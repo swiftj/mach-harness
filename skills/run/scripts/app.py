@@ -396,13 +396,15 @@ def host_pid(app: App, project: Path) -> Optional[int]:
 
 def identify(app: App, project: Path) -> Tuple[Optional[int], Optional[str]]:
     """Which process is this project's `app`, and how MACH knows: (pid, "host" | "lock" | "command"), or (None, None).
-    1. host.json written for this project, naming a live process of this program; 2. the process holding the exclusive lock
+    1. host.json written for this project, naming a live process of this program that holds this project's lock; 2. the process holding the exclusive lock
     on this project's lock file, running this program (whatever release started it, however --project was spelled);
     3. exactly one process of this program whose command line names this project with --project."""
-    pid = host_pid(app, project)
-    if pid is not None and is_program(app, pid):
-        return pid, "host"
     holders = sorted({pid for pid in lock_holders(project / app.folder / "lock") if is_program(app, pid)})
+    pid = host_pid(app, project)
+    # host.json is only a note: the process it names must hold this project's lock, or, where MACH cannot read who holds
+    # it, name this project on its command line. A stale or copied note never points MACH at another project's program.
+    if pid is not None and is_program(app, pid) and (pid in holders or (not holders and names_project(command_line(pid), project))):
+        return pid, "host"
     if len(holders) == 1:
         return holders[0], "lock"
     found = [pid for pid, words in all_processes()

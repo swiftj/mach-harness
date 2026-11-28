@@ -445,12 +445,23 @@ class BrowserAndWordsTest(Base):
         self.assertEqual((code, self.world.signalled), (0, [pid]))
         self.assertNotIn(7777, self.world.signalled + self.world.killed)
 
+    def test_a_host_file_naming_this_project_but_another_projects_process_is_not_trusted(self):
+        """A stale or copied note: this project's name, the pid of another project's Factory Floor. Only the lock holder is stopped."""
+        pid = self.world.run_already(app.FLOOR, "0.28.0")
+        folder = self.project / app.FLOOR.folder
+        (folder / "host.json").write_text(json.dumps({"program": "mach-observer", "version": "0.28.0", "pid": 7777, "port": 1,
+                                                       "project": str(self.project)}))
+        self.world.processes = [(7777, "/x/mach-observer --project /elsewhere")]
+        self.assertEqual(app.identify(app.FLOOR, self.project), (pid, "lock"))
+        code, result = self.mach_app("floor", "stop")
+        self.assertEqual((code, self.world.signalled), (0, [pid]))
+        self.assertNotIn(7777, self.world.signalled + self.world.killed)
+
     def test_a_host_file_for_this_project_is_trusted_without_its_command_line(self):
         pid = self.world.run_already(app.FLOOR, "0.28.0")
         folder = self.project / app.FLOOR.folder
         (folder / "host.json").write_text(json.dumps({"program": "mach-observer", "version": "0.28.0", "pid": pid, "port": 1,
                                                        "project": str(self.project) + "/."}))
-        self.world.holders = []
         self.world.command_line = lambda p: "mach-observer" if p == pid else ""
         app.command_line = self.world.command_line
         self.assertEqual(app.identify(app.FLOOR, self.project), (pid, "host"))
