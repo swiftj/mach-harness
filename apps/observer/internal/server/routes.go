@@ -104,7 +104,8 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		// decisions: a person's decision on a ticket in "Needs you" is recorded through MACH's run.py
 		// (decide do); stop: the Factory's running work can be stopped (factory stop). Both false when
 		// run.py was not found. execution stays false: the Floor never starts, enables or dispatches work.
-		"capabilities": map[string]any{"decisions": s.opts.Act != nil, "stop": s.opts.Act != nil, "execution": false,
+		// host_stop: POST /api/v1/host/stop ends this observer (the Factory Floor), as SIGTERM does.
+		"capabilities": map[string]any{"decisions": s.opts.Act != nil, "stop": s.opts.Act != nil, "execution": false, "host_stop": s.opts.StopHost != nil,
 			"snapshot": true, "artifacts": true, "analytics": true,
 			"evidence_media": set.EvidenceMedia, "evidence_media_setting": `.factory/config.json "floor": {"evidence_media": true}`,
 			"stream_observations": streamObs},

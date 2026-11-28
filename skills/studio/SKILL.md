@@ -80,7 +80,7 @@ The same workspace has a visual interface that runs on the PM's own machine. It 
 1. **At the start of a conversation**, run `APP link` once and give the PM its sentences in one or two lines with what you tell them about where things stand. It starts the app quietly when it is not running and opens no browser. If it says the app is not installed, say that in one short line and carry on here.
 2. **"Open the app"**: run `APP`. It opens the app in the PM's browser and gives a fresh link for a second browser.
 3. **A new link, or a second browser**: run `APP link`.
-4. **Stopping**: when the PM asks, run `APP stop`. Otherwise it keeps running, after this conversation too, until it is stopped or this computer restarts.
+4. **Stopping**: when the PM asks, run `APP stop`. It stops this project's Product Studio whichever release started it. The PM can also stop it in the app: "Stop Product Studio" in its "More" menu. Otherwise it keeps running, after this conversation too, until it is stopped or this computer restarts.
 
 When `APP` says something did not work, its sentences already say what to do next: pass them on as they are. MACH does all of that: never start, stop, build or download the program yourself, and never look for it anywhere else.
 

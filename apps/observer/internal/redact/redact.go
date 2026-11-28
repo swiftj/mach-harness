@@ -31,7 +31,12 @@ import (
 // (before 2000, or more than a day after its line was read) is no own time, so events stored
 // under 5 may carry a year-9999 time and order; words the replies are made of are never learned
 // as names.
-const Version = 6
+// 7 (0.29.0): station.entered, station.exited and gate.evaluated keep carried_on (added in 0.28.0 without a new
+// version, so an index written by 0.27 kept them stripped and the Floor read a stale round).
+const Version = 7
+
+// RulesDigestForVersion is RulesDigest() for the rules Version was set for (digest_test.go).
+const RulesDigestForVersion = "c431a4db48f9cb4783ae70ac180c6f2d2f4eecd14bca484f747f2015b1c994d9"
 
 // pathRest is the rest of a path in text: up to white space, a quote, a backtick or a bracket.
 const pathRest = "[^\\s\"'`<>|;,()\\[\\]{}]*"

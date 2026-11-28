@@ -43,6 +43,9 @@ class World:
         self.installer_calls = []
         self.installer_answer = None  # callable(argv) -> (code, out, err), or None: "nothing to do"
         self.stops_on_signal = True
+        self.stops_on_kill = True
+        self.killed = []
+        self.holders = None         # pids lsof would name for a lock; None: the running program's own
         self.processes = []         # extra (pid, command) rows for ps
 
     def folder(self, a):
@@ -102,9 +105,19 @@ class World:
         rows = [(info["pid"], self.command_line(info["pid"])) for info in self.running.values()]
         return rows + list(self.processes)
 
-    def signal_process(self, pid):
-        self.signalled.append(pid)
-        if self.stops_on_signal:
+    def program_name(self, pid):
+        words = self.command_line(pid).split()
+        return Path(words[0]).name if words else ""
+
+    def lock_holders(self, path):
+        if self.holders is not None:
+            return list(self.holders)
+        key = next((a.key for a in app.APPS.values() if path == self.project / a.folder / "lock"), None)
+        return [self.running[key]["pid"]] if key in self.running else []
+
+    def signal_process(self, pid, sig=app.signal.SIGTERM):
+        (self.killed if sig == app.signal.SIGKILL else self.signalled).append(pid)
+        if self.stops_on_signal or (sig == app.signal.SIGKILL and self.stops_on_kill):
             key, _ = self.by_pid(pid)
             del self.running[key]
             for name in ("host.json", "link"):
@@ -148,7 +161,7 @@ class Base(unittest.TestCase):
         self.world = World(self, self.project, self.root)
         replaced = {"mach_root": lambda: self.root, "installer": lambda root, project: root / "bin" / "mach"}
         for name in ("program_version", "start_detached", "process_alive", "command_line", "all_processes", "signal_process",
-                     "lock_held", "open_in_browser", "run_installer"):
+                     "lock_held", "open_in_browser", "run_installer", "program_name", "lock_holders"):
             replaced[name] = getattr(self.world, name)
         for name, value in replaced.items():
             previous = getattr(app, name)
@@ -320,6 +333,7 @@ class RunningOneTest(Base):
         self.world.processes = [(pid, "/x/mach-studio --project /elsewhere --no-open")]
         self.world.all_processes = lambda: list(self.world.processes)
         app.all_processes = self.world.all_processes
+        self.world.holders = []  # lsof names no holder of this project's lock
         code, result = self.mach_app()
         self.assertEqual(self.world.signalled, [])
 
@@ -348,9 +362,17 @@ class RunningOneTest(Base):
         self.world.install(app.STUDIO, "0.26.0")
         self.world.run_already(app.STUDIO, "0.24.0")
         self.world.stops_on_signal = False
+        self.world.stops_on_kill = False
         code, result = self.mach_app()
         self.assertEqual((code, result["running"], self.world.started), (0, "already", []))
         self.assertIn("did not stop within 1 seconds", self.said(result))
+
+    def test_a_program_that_ignores_sigterm_is_killed_once_it_still_holds_the_lock(self):
+        self.world.install(app.STUDIO, "0.26.0")
+        pid = self.world.run_already(app.STUDIO, "0.24.0")
+        self.world.stops_on_signal = False
+        code, result = self.mach_app()
+        self.assertEqual((code, result["running"], self.world.signalled, self.world.killed), (0, "replaced", [pid], [pid]))
 
     def test_a_program_that_stops_as_it_starts_says_why(self):
         self.world.install(app.STUDIO, "0.26.0")
@@ -402,7 +424,50 @@ class BrowserAndWordsTest(Base):
         self.world.run_already(app.STUDIO, "0.26.0", ours=False)
         code, result = self.mach_app("stop")
         self.assertEqual((code, self.world.signalled), (1, []))
-        self.assertIn("MACH did not stop it: MACH cannot tell which process it is.", self.said(result))
+        lock = self.project / ".factory/local/studio/lock"
+        self.assertIn(f"MACH did not stop it: MACH cannot tell which process it is. To stop it yourself, run this in a terminal: "
+                      f"kill $(lsof -t -- {lock})", self.said(result))
+        self.assertNotIn("Activity Monitor", self.said(result))
+
+    def test_the_lock_holder_is_stopped_with_no_host_file_and_another_command_line(self):
+        pid = self.world.run_already(app.FLOOR, "0.27.0", host_file=False)
+        self.world.command_line = lambda p: "/old/release/mach-observer --project ./. --mach-run /x/run.py" if p == pid else ""
+        app.command_line = self.world.command_line
+        code, result = self.mach_app("floor", "stop")
+        self.assertEqual((code, self.world.signalled, result["in_words"]), (0, [pid], ["The Factory Floor is stopped."]))
+
+    def test_a_host_file_from_another_project_is_not_trusted(self):
+        pid = self.world.run_already(app.FLOOR, "0.27.0")
+        folder = self.project / app.FLOOR.folder
+        (folder / "host.json").write_text(json.dumps({"program": "mach-observer", "version": "0.27.0", "pid": 7777, "port": 1, "project": "/elsewhere"}))
+        self.world.processes = [(7777, "/x/mach-observer --project /elsewhere")]
+        code, result = self.mach_app("floor", "stop")
+        self.assertEqual((code, self.world.signalled), (0, [pid]))
+        self.assertNotIn(7777, self.world.signalled + self.world.killed)
+
+    def test_a_host_file_for_this_project_is_trusted_without_its_command_line(self):
+        pid = self.world.run_already(app.FLOOR, "0.28.0")
+        folder = self.project / app.FLOOR.folder
+        (folder / "host.json").write_text(json.dumps({"program": "mach-observer", "version": "0.28.0", "pid": pid, "port": 1,
+                                                       "project": str(self.project) + "/."}))
+        self.world.holders = []
+        self.world.command_line = lambda p: "mach-observer" if p == pid else ""
+        app.command_line = self.world.command_line
+        self.assertEqual(app.identify(app.FLOOR, self.project), (pid, "host"))
+        self.assertEqual(app.find_running(app.FLOOR, self.project)["version"], "0.28.0")
+
+    def test_a_person_start_stops_an_older_floor_and_says_how_to_open_the_new_one(self):
+        pid = self.world.run_already(app.FLOOR, "0.24.0")
+        self.world.run_already(app.STUDIO, "0.26.0")
+        said = app.replace_outdated(self.project)
+        self.assertEqual(self.world.signalled, [pid])
+        self.assertEqual(said, ["An older Factory Floor (0.24.0) was running for this project, so MACH stopped it; /mach:run floor opens the new one."])
+
+    def test_nothing_is_replaced_inside_a_supervised_execution(self):
+        self.world.run_already(app.FLOOR, "0.24.0")
+        os.environ[app.EXECUTION_ENV] = "e-1"
+        self.addCleanup(os.environ.pop, app.EXECUTION_ENV, None)
+        self.assertEqual((app.replace_outdated(self.project), self.world.signalled), ([], []))
 
     def test_unknown_words_say_the_forms(self):
         code, result = self.mach_app("please", "dance")
@@ -507,6 +572,20 @@ class RealPiecesTest(unittest.TestCase):
             (folder / "link").unlink()
             (folder / "link").write_text("http://example.com/?t=" + TOKEN + "\n")
             self.assertIsNone(app.read_link(folder))
+
+    def test_the_lock_holder_is_found_by_lsof(self):
+        if not (app.shutil.which("lsof") or os.path.isfile("/usr/sbin/lsof")) and not Path("/proc").is_dir():
+            self.skipTest("this computer has neither lsof nor /proc")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "lock"
+            path.write_text("")
+            holder = subprocess.Popen(["python3", "-c", "import fcntl,sys,time; f=open(sys.argv[1]); fcntl.flock(f, fcntl.LOCK_EX); "
+                                       "print('held', flush=True); time.sleep(30)", str(path)], stdout=subprocess.PIPE, text=True)
+            self.addCleanup(holder.stdout.close)
+            self.addCleanup(holder.wait)
+            self.addCleanup(holder.kill)
+            self.assertEqual(holder.stdout.readline().strip(), "held")
+            self.assertIn(holder.pid, app.lock_holders(path))
 
     def test_is_ours_reads_the_program_name_and_the_project(self):
         lines = {11: "/p/.factory/bin/mach-studio --project /proj --engine /e/studio.py --no-open",

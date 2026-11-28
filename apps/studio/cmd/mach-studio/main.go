@@ -163,9 +163,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		defer hostDir.RemoveLink()
 		linkKept = true
 	}
+	// The page's "Stop Product Studio" (POST /api/host/stop) ends the host as SIGTERM does.
+	ctx, stopHost := context.WithCancel(ctx)
+	defer stopHost()
 	srv := server.New(server.Options{
 		Engine: eng, Guard: guard, Bridge: bridge, UI: webui.Handler(),
-		Logger: logger, EngineInstall: located.Install, LinkKept: linkKept,
+		Logger: logger, EngineInstall: located.Install, LinkKept: linkKept, StopHost: stopHost,
 	}).HTTPServer()
 
 	fmt.Fprintf(stdout, "MACH Product Studio for %s\n", filepath.Base(project))

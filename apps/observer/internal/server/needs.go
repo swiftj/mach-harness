@@ -52,7 +52,7 @@ const (
 )
 
 // writeRoute: the only paths a POST may reach. Everything else answers GET only.
-var writeRoute = regexp.MustCompile(`^/api/v1/(needs/[^/]+/[^/]+|factory/stop)$`)
+var writeRoute = regexp.MustCompile(`^/api/v1/(needs/[^/]+/[^/]+|factory/stop|host/stop)$`)
 
 // unavailableWords: what the page is told when run.py was not found.
 const unavailableWords = "MACH was not found beside the observer or in this project, so the Factory Floor cannot record decisions here. The commands to run in Claude Code are shown instead."
