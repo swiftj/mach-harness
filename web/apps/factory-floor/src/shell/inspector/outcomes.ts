@@ -13,6 +13,7 @@ const STATION_OUTCOME_WORDS: Readonly<Record<string, string>> = {
   PASS: "passed",
   FAIL_WITH_EVIDENCE: "failed, with evidence",
   INCOMPLETE_EVIDENCE: "evidence incomplete",
+  NEEDS_PERSON: "stopped for a person: some checks could not be proven, and nothing failed",
   APPROVE: "approve",
   REJECT: "reject",
   // A person's answer at the approval gate (M9): a wait's outcome and the human-approval visit's.

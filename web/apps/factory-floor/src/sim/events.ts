@@ -100,7 +100,8 @@ export interface FactoryLimits {
 }
 
 export type ReviewOutcome = "APPROVED" | "AWAITING_HUMAN" | "REJECTED" | "ESCALATE";
-export type VerificationStatus = "PASS" | "FAIL_WITH_EVIDENCE" | "INCOMPLETE_EVIDENCE";
+/** NEEDS_PERSON (0.29.0): a check nothing could prove and nothing failed; the ticket stops for a person, it is not a failure. */
+export type VerificationStatus = "PASS" | "FAIL_WITH_EVIDENCE" | "INCOMPLETE_EVIDENCE" | "NEEDS_PERSON";
 export type TargetKind = "scenario" | "matrix rule" | "holdout" | "design mock";
 
 /** M15: what verify.py compare records for a design mock (M14 part C), as the simulation writes it. */

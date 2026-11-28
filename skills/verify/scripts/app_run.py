@@ -103,9 +103,25 @@ def normalise(raw: Any) -> Dict[str, Any]:
         if not is_local(str(base)):
             raise RecipeError(f"verify.run 'base_url' {base} is not on this machine. MACH runs the app on localhost only.")
         recipe["base_url"] = str(base).rstrip("/")
+    if raw.get("detached") is True:
+        recipe["detached"] = True  # the start command starts the app in the background and ends; only `stop` stops it
     timeout = raw.get("timeout", READY_TIMEOUT)
     recipe["timeout"] = int(timeout) if isinstance(timeout, (int, float)) and not isinstance(timeout, bool) and 1 <= timeout <= 1800 else READY_TIMEOUT
     return recipe
+
+
+def likely_stop(start: str) -> Optional[str]:
+    """The command that most likely stops what a background start started, when the start's form says it; else None."""
+    for up, down in ((r"\bdocker compose\b(.*?)\bup\b", "docker compose{} down"), (r"\bdocker-compose\b(.*?)\bup\b", "docker-compose{} down"),
+                     (r"\bpodman compose\b(.*?)\bup\b", "podman compose{} down")):
+        match = re.search(up, start)
+        if match:
+            files = " ".join(re.findall(r"(?:-f|--file|-p|--project-name)\s+\S+", match.group(1)))
+            return down.format(" " + files if files else "")
+    match = re.search(r"\bdocker run\b.*?--name[ =](\S+)", start)
+    if match:
+        return f"docker rm -f {match.group(1)}"
+    return None
 
 
 def secret_names(env: Dict[str, str]) -> List[str]:
@@ -130,7 +146,7 @@ def base_from(ready: Dict[str, Any]) -> Optional[str]:
 def describe(recipe: Dict[str, Any]) -> str:
     ready = recipe["ready"]
     how = (f"{ready['url']} answers" if ready.get("url") else f"port {ready['port']} opens" if ready.get("port") else f"it prints '{ready['log']}'")
-    return (f"MACH starts the app with '{recipe['start']}', waits up to {recipe['timeout']} seconds until {how}"
+    return (f"MACH starts the app with '{recipe['start']}'" + (" (in the background)" if recipe.get("detached") else "") + f", waits up to {recipe['timeout']} seconds until {how}"
             + (f", seeds it with '{recipe['seed']}'" if recipe.get("seed") else "")
             + (f", and stops it with '{recipe['stop']}' and by ending its process group." if recipe.get("stop") else ", and stops it by ending its process group."))
 
@@ -222,6 +238,8 @@ class App:
         self.problem: Optional[str] = None
         self.seconds = 0.0
         self.stopped_how: List[str] = []
+        self.detached = False  # the start command ended well and the app runs on in the background (said, or inferred)
+        self.needs_stop: Optional[str] = None  # set when a background start has no stop command: the likely one, or ""
 
     def _argv(self, command: str) -> Tuple[Dict[str, str], List[str]]:
         argv = shlex.split(command)
@@ -245,8 +263,17 @@ class App:
             return f"port {ready['port']} is already taken{who_listens(int(ready['port']))}"
         return None
 
+    def stop_needed(self) -> str:
+        likely = likely_stop(self.recipe["start"])
+        self.needs_stop = likely or ""
+        return ("The app starts in the background, so MACH can stop it only with a stop command, and the recipe has none"
+                + (f": add --stop \"{likely}\"." if likely else ": add --stop with the command that stops it."))
+
     def start(self) -> bool:
         self.log.parent.mkdir(parents=True, exist_ok=True)
+        if self.recipe.get("detached") and not self.recipe.get("stop"):
+            self.problem = self.stop_needed() + " MACH did not start it."
+            return False
         busy = self.taken()
         if busy:
             # Never drive whatever happens to answer there: say what, and how to go on.
@@ -267,19 +294,24 @@ class App:
             return False
         ready, limit = self.recipe["ready"], self.recipe["timeout"]
         while True:
-            # Ready means the process MACH started is alive and answers. A start command that ends, however it ends, is a failed
-            # start: what answers then is not known to be this app.
+            # Ready means the process MACH started is alive and answers. A start command that ends with an error is a failed start.
+            # One that ends well started the app in the background (`docker compose up -d`): readiness is then the only sign of
+            # life (nothing answered before MACH started it), and only the recipe's stop command can stop it.
             code = self.process.poll()
-            if code is not None:
+            if code is not None and code != 0:
                 self.problem = (f"The start command ended (exit code {code}) before the app was ready, so MACH did not drive anything. "
                                 f"What it printed:\n{self.tail(15)}")
                 break
+            if code == 0 and not self.detached:
+                self.detached = True
+                self._write("\n(the start command ended well: the app runs in the background; MACH waits for it to be ready)\n")
             if self._is_ready(ready):
-                time.sleep(SETTLE)  # still alive a moment later: a start that answers and ends at once is not ready
-                if self.process.poll() is None:
-                    self.ready = True
-                    break
-                continue
+                if not self.detached:
+                    time.sleep(SETTLE)  # still alive a moment later: a start that answers and ends at once is not ready
+                    if self.process.poll() is not None:
+                        continue
+                self.ready = True
+                break
             if time.monotonic() - started >= limit:
                 self.problem = f"The app was not ready after {limit} seconds, so MACH stopped it."
                 break
@@ -288,6 +320,9 @@ class App:
                 break
             time.sleep(0.25)
         self.seconds = round(time.monotonic() - started, 1)
+        if self.ready and self.detached and not self.recipe.get("stop"):
+            # Started in the background with no way to stop it: never driven. stop() tries the likely command once, to clean up.
+            self.ready, self.problem = False, self.stop_needed()
         if self.ready and self.recipe.get("seed"):
             self._write(f"\n=== seed $ {self.recipe['seed']}\n")
             env, argv = self._argv(self.recipe["seed"])
@@ -308,7 +343,7 @@ class App:
             return False
 
     def _is_ready(self, ready: Dict[str, Any]) -> bool:
-        if self.process is None or self.process.poll() is not None:
+        if self.process is None or (self.process.poll() is not None and not self.detached):
             return False
         if ready.get("log") and not self._log_has(ready["log"]):
             return False
@@ -319,13 +354,15 @@ class App:
         return True
 
     def stop(self) -> None:
-        """Always safe to call; runs the stop command if any, then ends the whole process group."""
-        if self.recipe.get("stop"):
+        """Always safe to call; runs the stop command if any, then ends the whole process group. A background start with no stop
+        command, that did start something, gets the likely stop command once, so nothing is left running."""
+        command = self.recipe.get("stop") or (self.needs_stop if self.detached and self.needs_stop else None)
+        if command:
             try:
-                env, argv = self._argv(self.recipe["stop"])
+                env, argv = self._argv(command)
                 done = subprocess.run(argv, cwd=str(self.cwd), capture_output=True, text=True, errors="replace", env=env,
                                       stdin=subprocess.DEVNULL, timeout=STOP_TIMEOUT)
-                self._write(f"\n=== stop $ {self.recipe['stop']} (exit code {done.returncode})\n{done.stdout}{done.stderr}")
+                self._write(f"\n=== stop $ {command} (exit code {done.returncode})\n{done.stdout}{done.stderr}")
                 self.stopped_how.append("stop command")
             except (OSError, subprocess.TimeoutExpired) as exc:
                 self._write(f"\n=== stop command did not finish: {exc}\n")

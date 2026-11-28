@@ -399,7 +399,7 @@ func (l *Lifecycle) data(ev *event.Event, typ, station string, in map[string]any
 		d["subject"] = subject
 		d["status"] = nil
 		if gate == "verify.verdict" {
-			d["status"] = enum(reason, "PASS", "FAIL_WITH_EVIDENCE")
+			d["status"] = enum(reason, "PASS", "FAIL_WITH_EVIDENCE", "NEEDS_PERSON") // NEEDS_PERSON (0.29.0): a stop for a person, not a failure
 		} else if gate == "verify.finish" && verdict == "refused" && reason == "incomplete-evidence" {
 			d["status"] = "INCOMPLETE_EVIDENCE"
 		}

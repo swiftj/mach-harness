@@ -637,6 +637,12 @@ def stopped_reason(root: Path, cell: Dict[str, Any], config: Dict[str, Any]) -> 
     limit = rounds_rule().limit(config, root)
     decision = load_json(root / "review" / "decision.json", {}) or {}
     summary = load_json(root / "evidence" / "summary.json", {}) or {}
+    if isinstance(summary, dict) and summary.get("status") == rounds_rule().NOT_PROVEN:
+        # Nothing failed: verification could not prove some checks at all. Said as it is, never as a failure.
+        ids = rounds_rule().unproven_ids(summary)
+        return (f"MACH could not prove {', '.join(ids) or 'some checks'}: the check could not be driven and no test names it. Nothing showed it "
+                "failing. A person can carry it on with a fix: the builder gets a round on the same branch with exactly what is unproven and "
+                f"what the person says to do, and that round is not counted against the ticket ({skill('run')} decide {root.name}).")
     what = "it failed"
     if isinstance(decision, dict) and decision.get("outcome") == "ESCALATE":
         what = "a person sent it back" if decision.get("rejected_by") == "a person" else "the review panel rejected it"

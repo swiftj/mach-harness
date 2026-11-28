@@ -46,6 +46,19 @@ with open(sys.argv[1], "w") as handle:
     handle.write(str(os.getpid()))
 time.sleep(120)
 """
+# A background start, as `docker compose up -d` is: it starts a server in its own session and ends at once.
+BACKGROUND = """import os, subprocess, sys
+child = subprocess.Popen([sys.executable, "-m", "http.server", sys.argv[2], "--bind", "127.0.0.1"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+with open(sys.argv[1], "w") as handle:
+    handle.write(str(child.pid))
+"""
+# Its stop command: ends that server and leaves a mark that it ran.
+BACKGROUND_STOP = """import os, signal, sys
+os.kill(int(open(sys.argv[1]).read()), signal.SIGTERM)
+with open(sys.argv[2], "a") as handle:
+    handle.write("stopped\\n")
+"""
 HTTP_DRIVER = """import os, sys
 import mach_verify as mv
 print("argv", sys.argv[1:])
@@ -296,6 +309,78 @@ class AppRunTest(Steps, Base):
         self.assertEqual(done["checks"][0]["exit_code"], 124)
         self.assertTrue(gone(int(child.read_text())), "the driver's child was left running at the time limit")
 
+    def background(self, stop=True, detached=None, timeout=30, port=None):
+        port = port or free_port()
+        self._n = getattr(self, "_n", 0) + 1
+        start, halt = self.outside("background.py"), self.outside("background_stop.py")
+        start.write_text(BACKGROUND)
+        halt.write_text(BACKGROUND_STOP)
+        pid, mark = self.outside(f"background-{self._n}.pid"), self.outside(f"stopped-{self._n}.txt")
+
+        def end_it():
+            if pid.is_file():
+                try:
+                    os.kill(int(pid.read_text()), 9)
+                except OSError:
+                    pass
+        self.addCleanup(end_it)
+        recipe = {"start": f"{sys.executable} {start} {pid} {port}", "ready": f"http://127.0.0.1:{port}/", "timeout": timeout}
+        if stop:
+            recipe["stop"] = f"{sys.executable} {halt} {pid} {mark}"
+        if detached is not None:
+            recipe["detached"] = detached
+        return recipe, pid, mark
+
+    def test_a_detached_start_is_driven_and_its_stop_command_always_runs(self):
+        recipe, pid, mark = self.background(detached=True)
+        self.configure({"run": recipe})
+        self.v_ok("start", "LOCAL-001")
+        self.driver("AC-01", HTTP_DRIVER)
+        done = self.v_ok("capture", "LOCAL-001", "AC-01")
+        self.assertEqual(done["status"], "CAPTURED")
+        self.assertIn("stop command", done["app"])
+        self.assertIn("HTTP 200", (self.evidence / "checks/AC-01/01-get.http").read_text())
+        self.assertEqual(mark.read_text(), "stopped\n")
+        self.assertTrue(gone(int(pid.read_text())), "the background app was left running")
+        # A driver that fails: the stop command still runs.
+        self.driver("AC-02", "raise SystemExit('the driver broke')\n")
+        self.assertEqual(self.v_ok("capture", "LOCAL-001", "AC-02")["status"], "DRIVER_FAILED")
+        self.assertEqual(mark.read_text(), "stopped\nstopped\n")
+        self.assertTrue(gone(int(pid.read_text())))
+
+    def test_a_detached_start_that_never_gets_ready_is_still_stopped(self):
+        recipe, pid, mark = self.background(timeout=2)
+        recipe["ready"] = f"http://127.0.0.1:{free_port()}/"  # the app starts, but nothing answers where MACH waits
+        self.configure({"run": recipe})
+        self.v_ok("start", "LOCAL-001")
+        self.driver("AC-01", HTTP_DRIVER)
+        done = self.v_ok("capture", "LOCAL-001", "AC-01")
+        self.assertEqual(done["status"], "APP_NOT_READY")
+        self.assertEqual(mark.read_text(), "stopped\n")
+        self.assertTrue(gone(int(pid.read_text())))
+
+    def test_a_detached_start_without_a_stop_command_falls_to_tests_and_says_what_to_add(self):
+        recipe, pid, _ = self.background(stop=False, detached=True)
+        self.configure({"run": recipe})
+        self.v_ok("start", "LOCAL-001")
+        self.driver("AC-01", HTTP_DRIVER)
+        done = self.v_ok("capture", "LOCAL-001", "AC-01")
+        self.assertEqual(done["status"], "PROVEN_BY_TESTS")
+        self.assertIn("needs a stop command", done["said"].replace("can stop it only with a stop command", "needs a stop command"))
+        self.assertFalse(pid.exists(), "MACH started an app it could not stop")
+        self.assertIn("--stop", done["next"])
+        # save-run asks for the stop command with the likely one, and keeps nothing until it is given.
+        self.v_ok("start", "LOCAL-001")
+        compose = self.v_ok("save-run", "LOCAL-001", "--start", "docker compose up -d", "--ready", str(free_port()), "--detached")
+        self.assertEqual((compose["status"], compose["likely_stop"]), ("NEEDS_STOP", "docker compose down"))
+        inferred = self.background(stop=False)[0]
+        answer = self.v_ok("save-run", "LOCAL-001", "--start", inferred["start"], "--ready", inferred["ready"])
+        self.assertEqual(answer["status"], "NEEDS_STOP")
+        self.assertEqual(self.read_config()["verify"]["run"], recipe, "nothing was saved")
+        complete = self.background()[0]
+        saved = self.v_ok("save-run", "LOCAL-001", "--start", complete["start"], "--ready", complete["ready"], "--stop", complete["stop"])
+        self.assertEqual((saved["status"], saved["recipe"]["detached"]), ("SAVED", True))
+
     def test_an_app_that_cannot_run_here_is_proven_by_tests(self):
         self.set_cell(app_type="mobile")
         old = verify.WHICH
@@ -329,12 +414,25 @@ class RecipeTest(unittest.TestCase):
             with app:
                 self.assertTrue(app.ready, app.tail())
             self.assertTrue(gone(app.process.pid))
-            # A start that prints the line and ends is not ready: what answers then is not this app.
+            # A start that ends well runs the app in the background: never driven without a stop command to stop it.
             ended = app_run.App(app_run.normalise({"start": f"{sys.executable} -c \"print('Listening on 1')\"", "ready": "Listening on", "timeout": 20}),
                                 Path(tmp), dict(os.environ), log)
             with ended:
                 self.assertFalse(ended.ready)
-            self.assertIn("ended (exit code 0) before the app was ready", ended.problem)
+            self.assertIn("starts in the background", ended.problem)
+            # One that ends with an error is a failed start.
+            failed = app_run.App(app_run.normalise({"start": f"{sys.executable} -c \"raise SystemExit(4)\"", "ready": "Listening on", "timeout": 20}),
+                                 Path(tmp), dict(os.environ), log)
+            with failed:
+                self.assertFalse(failed.ready)
+            self.assertIn("ended (exit code 4) before the app was ready", failed.problem)
+
+    def test_the_likely_stop_command(self):
+        self.assertEqual(app_run.likely_stop("docker compose up -d"), "docker compose down")
+        self.assertEqual(app_run.likely_stop("docker compose -f dev.yml up -d web"), "docker compose -f dev.yml down")
+        self.assertEqual(app_run.likely_stop("docker-compose up -d"), "docker-compose down")
+        self.assertEqual(app_run.likely_stop("docker run -d --name shop -p 8080:80 shop"), "docker rm -f shop")
+        self.assertIsNone(app_run.likely_stop("npm run dev"))
 
 
 class HelperTest(Steps, Base):

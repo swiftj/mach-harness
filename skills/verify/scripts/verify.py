@@ -1604,6 +1604,17 @@ def app_not_ready(cell: Cell, app: Any, ids: Sequence[str]) -> int:
     tries.append({"at": now(), "start": app.recipe["start"], "problem": app.problem, "seconds": app.seconds})
     out: Dict[str, Any] = {"status": "APP_NOT_READY", "problem": app.problem, "app_log": f"evidence/{APP_LOG}", "log_tail": app.tail(),
                            "tries": len(tries), "checks": list(ids)}
+    if getattr(app, "needs_stop", None) is not None:
+        # The recipe starts the app in the background and has no stop command: MACH never drives what it cannot stop. Not a
+        # refusal: this run is proven by the tests, and the recipe is completed with save-run.
+        said = fall_to_tests(cell, f"{app.problem} (verify.run in .factory/config.json)")
+        out.update(status="PROVEN_BY_TESTS", said=said, recipe_needs_stop=app.needs_stop or None,
+                   next=(f"Complete the recipe: verify.py save-run {cell.ticket_id} --start \"{app.recipe['start']}\" --ready <as before> --stop "
+                         f"\"{app.needs_stop or '<the command that stops it>'}\". Meanwhile read evidence/{CHECKS_DIR}/<ID>/{TESTS_LOG} for each check "
+                         "and record it."))
+        cell.save()
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+        return 0
     if len(tries) >= cell.max_tries():
         said = fall_to_tests(cell, f"The app did not start after {len(tries)} tries ({app.problem}).")
         out.update(status="PROVEN_BY_TESTS", said=said,
@@ -2018,6 +2029,8 @@ def cmd_save_run(cell: Cell, args: argparse.Namespace) -> int:
         raise VerifyError(f"Not kept: {', '.join(secret)} looks like a secret, and verify.run is kept in the project's settings. Give the app "
                           "synthetic values only (a test-only key or a fake service), then try again.", code="secret-in-recipe")
     raw: Dict[str, Any] = {"start": args.start, "ready": args.ready}
+    if args.detached:
+        raw["detached"] = True
     for key, value in (("stop", args.stop), ("seed", args.seed), ("base_url", args.base_url), ("timeout", args.timeout)):
         if value:
             raw[key] = value
@@ -2030,12 +2043,18 @@ def cmd_save_run(cell: Cell, args: argparse.Namespace) -> int:
     app = make_app(cell, recipe)
     with app:
         ready = app.ready
+    if not ready and app.needs_stop is not None:  # a background start: it needs its stop command before MACH keeps it
+        print(json.dumps({"status": "NEEDS_STOP", "problem": app.problem, "likely_stop": app.needs_stop or None, "stopped": app.stopped_how,
+                          "next": f"Nothing was saved. Try again with --stop \"{app.needs_stop or '<the command that stops it>'}\": MACH runs it after "
+                                  "every capture, also when one fails or the run is stopped."}, indent=2, ensure_ascii=False))
+        return 0
     if not ready:  # a guess that did not work: never counted toward any cap, and nothing is saved
         print(json.dumps({"status": "NOT_READY", "problem": app.problem, "app_log": f"evidence/{APP_LOG}", "log_tail": app.tail(),
                           "next": "Nothing was saved. Read the app's log, find another way in the project's own documentation, and try save-run again."},
                          indent=2, ensure_ascii=False))
         return 0
-    kept = {"start": recipe["start"], "ready": recipe["ready"], **{key: recipe[key] for key in ("stop", "seed", "env", "base_url") if recipe.get(key)},
+    kept = {"start": recipe["start"], "ready": recipe["ready"], **({"detached": True} if app.detached else {}),
+            **{key: recipe[key] for key in ("stop", "seed", "env", "base_url") if recipe.get(key)},
             **({"timeout": recipe["timeout"]} if recipe["timeout"] != app_run.READY_TIMEOUT else {})}
     path = cell.project / ".factory" / "config.json"
     config = load_json(path, {}) if path.is_file() else {}
@@ -2167,6 +2186,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seed", help="a command run once the app is ready, such as 'python3 .factory/verify-kit/seed.py'")
     p.add_argument("--env", action="append", help="NAME=VALUE for the app, synthetic values only (repeatable)")
     p.add_argument("--base-url", help="the app's base address, when it is not the ready address's")
+    p.add_argument("--detached", action="store_true", help="the start command starts the app in the background and ends (docker compose up -d); needs --stop")
     p.add_argument("--timeout", type=int, help=f"seconds to wait for ready (default {app_run.READY_TIMEOUT if app_run else 120})")
     p.set_defaults(func=cmd_save_run)
     p = sub.add_parser("kit", help="list the project's verify kit (.factory/verify-kit), or add a file from the evidence folder to it")
