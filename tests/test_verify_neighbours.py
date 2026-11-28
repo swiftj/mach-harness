@@ -98,10 +98,11 @@ class Steps:
         git(self.project, "commit", "-q", "-m", "shipped slices")
         return git(self.project, "rev-parse", "HEAD").stdout.strip()
 
-    def in_epic(self, depends_on=()):
+    def in_epic(self, depends_on=(), risk="High"):
         path = self.cellroot / "cell.json"
         info = json.loads(path.read_text())
         info["product"] = {"slice_id": "SLICE-001", "epic_id": "EPIC-001", "depends_on": list(depends_on)}
+        info["risk"] = risk  # 0.29.0: neighbours are driven again at High risk, unless verify.neighbours is set
         path.write_text(json.dumps(info))
 
     def configure(self, data):
@@ -175,7 +176,21 @@ class VerifyNeighboursTest(Steps, VerifyBase):
 
     def test_no_epic_means_no_neighbours(self):
         self.ship(2)
+        path = self.cellroot / "cell.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), risk="High")))
         self.assert_unchanged("belongs to no epic")
+
+    def test_below_high_risk_no_neighbours_are_driven_unless_the_project_sets_it(self):
+        self.ship(2, 3, 4)
+        self.in_epic(depends_on=["SLICE-002"], risk="Medium")
+        self.assert_unchanged("driven again only for a High-risk change unless the project sets verify.neighbours, and this change is Medium risk")
+        self.configure({"verify": {"neighbours": 1}})  # a project that sets it keeps its meaning at every risk
+        started = self.v_ok("start", TICKET)
+        self.assertEqual([item["id"] for item in started["prove"]], TARGETS + ["NEIGHBOUR-1"])
+        self.configure({"verify": {"neighbours": 2, "proof": "tests"}})  # nothing is driven when the tests are the proof
+        started = self.v_ok("start", TICKET)
+        self.assertEqual([item["id"] for item in started["prove"]], TARGETS)
+        self.assertIn("proven by its tests", started["neighbours_note"])
 
     def test_nothing_shipped_in_the_epic_means_no_neighbours(self):
         self.ship(2, epic="EPIC-002")

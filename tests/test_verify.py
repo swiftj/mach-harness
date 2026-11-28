@@ -108,10 +108,14 @@ class StartTest(Base):
         self.assertEqual((started["status"], started["app_type"], started["suite"]["passed"], started["contracts"]["valid"]), ("STARTED", "library", True, True))
         self.assertEqual([t["id"] for t in started["prove"]], TARGETS + ["H-edge-case"])
         self.assertEqual(started["prove"][3]["conditions"]["Admin active"], ["No"])
-        self.assertIn("with data you choose yourself", started["prove"][3]["prove"])
+        # A scenario is driven; a matrix rule is proven by the builder's tests unless the spec tags it [proof: drive].
+        self.assertEqual([t["proof"] for t in started["prove"]], ["drive"] * 3 + ["tests"] * 5 + ["drive"])
+        self.assertIn("Proven by the builder's tests", started["prove"][3]["prove"])
+        self.assertEqual(started["prove"][0]["driver"], "evidence/checks/AC-01/driver.py")
         self.assertIn("transcript of calling the library", started["required_evidence"][0])
         log = (self.evidence / "test-suite.log").read_text()
         self.assertIn("exit code: 0", log)
+        self.assertIn("Not run again: the build station's finish ran the whole suite on exactly this commit", log)
         self.assertIn("no contract files", (self.evidence / "contract-check.log").read_text())
         self.assertEqual(git(self.work, "status", "--porcelain").stdout, "")
 
@@ -308,7 +312,9 @@ class FinishTest(Base):
         self.assertEqual((done["status"], done["checks_passed"], done["checks_failed"]), ("PASS", 8, 0))
         summary = json.loads((self.evidence / "summary.json").read_text())
         self.assertEqual((summary["status"], summary["contract_valid"], summary["holdout_tests_passed"], summary["app_type"]), ("PASS", True, True, "library"))
-        self.assertEqual(sorted(e["file"] for e in summary["evidence_files"]), ["consumer-run.log", "contract-check.log", "test-suite.log"])
+        self.assertEqual(sorted(e["file"] for e in summary["evidence_files"]),
+                         [f"checks/R{n}/tests.log" for n in range(1, 6)] + ["consumer-run.log", "contract-check.log", "test-suite.log", "tests-run.log"])
+        self.assertEqual((summary["proof"]["proof"], summary["proof"]["by_tests"]), ("drive", ["R1", "R2", "R3", "R4", "R5"]))
         self.assertEqual(summary["checks"]["R2"]["kind"], "matrix rule")
         cell = self.cell_json()
         self.assertEqual((cell["stage"], cell["verification"]), ("verified", "PASS"))
@@ -342,9 +348,8 @@ class FinishTest(Base):
         self.prove_all()
         out = self.v_refused("finish", "LOCAL-001")
         self.assertIn("No screenshot was captured", out)
-        self.assertIn("No recording of the flow was captured", out)
+        self.assertNotIn("recording", out)  # 0.29.0: a web slice needs screenshots only, unless verify.required_evidence asks
         self.capture("ac-01.png", "png")
-        self.capture("flow.webm", "video")
         self.assertEqual(self.v_ok("finish", "LOCAL-001")["status"], "PASS")
 
     def test_cli_exit_codes_must_be_real_and_cover_every_check(self):
@@ -356,7 +361,8 @@ class FinishTest(Base):
         self.capture("exit-codes.json", "[]")
         self.assertIn("exit-codes.json must be a list of", self.v_refused("finish", "LOCAL-001"))
         self.capture("exit-codes.json", json.dumps([{"command": "tool count a.txt", "exit_code": 0, "check": "AC-01"}, {"command": "tool count b.txt", "exit_code": 2, "check": ["AC-02", "R1"]}]))
-        self.assertIn("exit-codes.json has no command for: AC-03, R2, R3, R4, R5", self.v_refused("finish", "LOCAL-001"))
+        # Only the driven checks need a command: the matrix rules are proven by the builder's tests.
+        self.assertIn("exit-codes.json has no command for: AC-03.", self.v_refused("finish", "LOCAL-001"))
         self.capture("exit-codes.json", json.dumps([{"command": f"tool check {t}", "exit_code": 0, "check": t} for t in TARGETS]))
         done = self.v_ok("finish", "LOCAL-001")
         summary = json.loads((self.evidence / "summary.json").read_text())
@@ -583,6 +589,7 @@ class AutomaticCheckTest(Base):
         self.built()
         report = json.loads((self.cellroot / "build-report.json").read_text())
         report["tests"]["command"] = f"{sys.executable} -c 'raise SystemExit(4)'"
+        report["tests"].pop("ran_on")  # no record of a run on this commit, so the suite is run again
         (self.cellroot / "build-report.json").write_text(json.dumps(report))
         cell = self.cell_json()
         cell["contracts"] = ["app/__init__.py", "proto/missing.schema.json"]

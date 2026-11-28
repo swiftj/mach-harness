@@ -81,6 +81,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 TICKET_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$")
 TASK_RE = re.compile(r"^\s*[-*+]\s+\[([ xX])\]\s+((?:R\d+-)?T\d+)\s+\[(test|impl|contract|refactor|docs)\]\s+(.*)$")
 ID_RE = re.compile(r"\b(?:FR|INV|AC)-\d{2,}\b")
+SUITE_LOG = "build-suite.log"  # in the cell folder: the finish's whole-suite run, which the verify station may reuse
 PATH_RE = re.compile(r"`([^`\s()<>]+)`")
 # The plan template puts a task's files after an em dash, in backticks, before its ID list:
 #   - [ ] T02 [impl] <what> — `<file>`, `<file>` (<FR-NN>)
@@ -1683,6 +1684,13 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         print("NOT FINISHED:\n- " + "\n- ".join(problems))
         return 1
 
+    # The verify station reuses this run instead of running the suite again when nothing changed after it: it needs the
+    # commit the suite ran on, and keeps the output beside the report (build-suite.log) so the reuse can show it.
+    tests["ran_on"] = git(cell.work, "rev-parse", "HEAD").stdout.strip()
+    if tests.get("output"):
+        (cell.root / SUITE_LOG).write_text(f"$ {tests['command']}\n(in {cell.work}, at {now()})\n\n{tests['output'].rstrip()}\n\n"
+                                           f"exit code: {tests['exit_code']}\nseconds: {tests['seconds']}\n", encoding="utf-8")
+        tests["log"] = SUITE_LOG
     baseline = cell.state["baseline"]
     changes = own_changes(cell)
     stat = git(cell.work, "diff", "--shortstat", *diff_args(changes)).stdout.strip()
@@ -1713,6 +1721,8 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
                         "not_a_secret": [{"task": d.get("task"), "reason": d.get("detail"), "candidates": d.get("candidates") or []}
                                          for d in cell.state.get("deviations") or [] if d.get("type") == "not-a-secret"]},
     }
+    if isinstance(cell.state.get("test_file_cmd"), str):  # the checked way to run only some test files; verify runs the tests that name its checks
+        report["test_file_command"] = cell.state["test_file_cmd"]
     if cell.state.get("command_changes"):  # only when the commands changed while building, so a build without a change reports as before
         report["command_changes"] = cell.state["command_changes"]
     if lane_record(cell) is not None:

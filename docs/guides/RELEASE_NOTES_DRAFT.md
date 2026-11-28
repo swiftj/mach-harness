@@ -33,6 +33,20 @@ What is new in each release, newest first, followed by supported platforms, what
 | Every ticket on this computer shows | A ticket whose recent records only mention it (a person needed, its run's progress) now shows on the Line from the observer's summary. The note about a workspace whose records have not arrived waits until the page has caught up. |
 | Stop the Factory Floor | The source menu offers "Stop the Factory Floor" where the Floor can be stopped from the page. It asks first, then the page says the Floor is stopped and that `/mach floor` opens it again. The Factory keeps working. |
 
+### Verify is faster
+
+| Change | What it is |
+| --- | --- |
+| MACH runs the app | Set `verify.run` in `.factory/config.json` (how to start the app, how to know it is ready, and optionally how to stop and seed it) and MACH starts it for each capture, waits for it, and always stops it, also when something fails. Works for a dev server, `docker compose up` or an emulator. |
+| The way to run the app is found once | When a project has no `verify.run`, nothing stops. The verifier finds the way once and MACH keeps the one that works in `.factory/config.json`, says so, and every later ticket uses it. You can change it there. |
+| A few lines per check | Each check has its own small driver, written with MACH's own helper for requests, commands, screenshots and waiting. A fix to one check reruns only that check and keeps every other check's record. |
+| A verify kit | Shared setup that works (test data, faked services, signing in) is kept in `.factory/verify-kit/` beside your settings, and every ticket starts from it. It never holds secrets. |
+| Screenshots for web | A web change needs screenshots only. Ask for a recording or trace with `verify.required_evidence`. |
+| The tests run once | When the build already ran the whole suite on exactly the same code and it passed, Verify uses that run and says so. |
+| No endless retries | A check whose driver fails three times (`verify.max_tries`) is marked not proven, with its last output, and Verify carries on with the others. The ticket goes back with exactly what is not proven. |
+| Less to drive | Decision matrix rules are proven by the builder's tests unless the spec tags them `[proof: drive]`; a scenario tagged `[proof: tests]` is too. Neighbouring shipped scenarios are driven again only for a High-risk change, unless `verify.neighbours` is set. |
+| Tests as the proof | Set `verify.proof` to `tests`, for the project or one app type, and no app is started: the builder's tests and their results are the proof, the verifier checks each test really asserts what the spec says, and the review panel is told which proof was used. An app that cannot run on this machine is proven by its tests for that ticket, and Verify says so. |
+
 ## What changed in 0.28.0
 
 A ticket that stops is carried on from where it stands, never started again, and each of the two apps opens with its own command.
