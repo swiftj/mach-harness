@@ -20,8 +20,9 @@ func TestAVisitWhoseExecutionEndedIsClosedThere(t *testing.T) {
 	evs := []*feedtest.Ev{
 		feedtest.New("execution-record", "execution.process_started", 1000).Exec(xa).Ticket("T-4").Data(map[string]any{}),
 		lc("station.entered", 2000, "T-4", "build#1", 1).Exec(xa).Data(map[string]any{"station": "build", "action": "revise"}),
-		lc("station.entered", 2500, "T-4", "human-approval#1", 1).Exec(xa).Data(map[string]any{"station": "human-approval"}),
 		ended(10000),
+		// After the execution ended: an entry into another station before then would have closed the build visit itself.
+		lc("station.entered", 11500, "T-4", "human-approval#1", 1).Exec(xa).Data(map[string]any{"station": "human-approval"}),
 		lc("gate.evaluated", 15000, "T-4", "human-approval#1", 1).Data(map[string]any{"gate": "x", "verdict": "passed"}), // history goes on to 15 s
 	}
 	s := project(evs...)
@@ -46,7 +47,7 @@ func TestAVisitWhoseExecutionEndedIsClosedThere(t *testing.T) {
 	// /concurrency: not active after the bound.
 	at := feedtest.At
 	b := Concurrency(s, at(5000), at(15000), 5000, map[string]bool{"visit": true})
-	if b[0].Active["visit"].Max != 2 || b[1].Active["visit"].Max != 2 || b[1].Active["visit"].Mean >= 2 {
+	if b[0].Active["visit"].Max != 1 || b[1].Active["visit"].Max != 1 || b[1].Active["visit"].Mean >= 1 {
 		t.Fatalf("buckets %+v", b)
 	}
 	if b = Concurrency(s, at(11000), at(15000), 1000, map[string]bool{"visit": true}); b[0].Active["visit"].Max != 1 || b[3].Active["visit"].Max != 1 {
@@ -105,6 +106,28 @@ func TestAVisitEnteredAgainIsSuperseded(t *testing.T) {
 	marks, _ := Marks(s, MarkFilter{Kinds: map[string]bool{"interruption": true}}, 10)
 	if len(marks) != 1 || feedStr(marks[0].Verdict) != "superseded" {
 		t.Fatalf("%+v", marks)
+	}
+}
+
+// A cell that goes back from Verify to Build without Verify's exit: the Build entry closes the open
+// Verify visit (superseded), whatever the entry names as unclosed_visit, as the scene does.
+func TestAnEntryIntoAnotherStationClosesTheOpenVisit(t *testing.T) {
+	s := project(
+		lc("station.entered", 1000, "T-4", "build#1", 1).Data(map[string]any{"station": "build"}),
+		lc("station.exited", 2000, "T-4", "build#1", 1).Data(map[string]any{"station": "build", "outcome": "built"}),
+		lc("station.entered", 3000, "T-4", "verify#1", 1).Data(map[string]any{"station": "verify"}),
+		lc("station.entered", 6000, "T-4", "build#2", 2).Data(map[string]any{"station": "build", "unclosed_visit": "build#1"}),
+	)
+	got := byID(Spans(s, SpanFilter{Kinds: map[string]bool{"visit": true}}))
+	sp := got["visit:visit:T-4/verify#1"]
+	if sp == nil || sp.End == nil || sp.End.Rule != "unclosed-visit" || sp.End.Reason != "superseded" || sp.End.Basis != "inferred" || *sp.Duration.MaxMS != 3000 {
+		t.Fatalf("verify %+v", sp)
+	}
+	if b := got["visit:visit:T-4/build#2"]; b == nil || b.End != nil {
+		t.Fatalf("the build visit is the open one: %+v", b)
+	}
+	if b := got["visit:visit:T-4/build#1"]; b == nil || b.End == nil || b.End.Basis != "recorded" {
+		t.Fatalf("an exited visit keeps its exit: %+v", b)
 	}
 }
 

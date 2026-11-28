@@ -188,8 +188,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		defer os.Remove(path) // a stale link must not outlive the observer
 	}
 	done := make(chan struct{})
+	// The page's "Stop the Factory Floor" (POST /api/v1/host/stop) ends the observer as SIGTERM does.
+	ctx, stopHost := context.WithCancel(ctx)
+	defer stopHost()
 	srvOpts := server.Options{Root: root, Guard: guard, Log: feedLog, Projector: proj, Catalog: artifact.New(root),
-		Ingest: ingestSource{loop}, Factory: factorySource{root}, UI: webui.Handler(), Logger: logger, Done: done, LinkFile: linkFile}
+		Ingest: ingestSource{loop}, Factory: factorySource{root}, UI: webui.Handler(), Logger: logger, Done: done, LinkFile: linkFile,
+		StopHost: stopHost}
 	runner, why := actor(root, indexDir, *machRun, *python)
 	if runner != nil {
 		srvOpts.Act = runner

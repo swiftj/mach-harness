@@ -514,7 +514,7 @@ A person opens it by typing `/mach floor` (`/mach:run floor` with the plugin), w
 
 1. **Open it**: run `FLOOR`. It opens the Factory Floor in the person's browser and gives a fresh link for a second browser.
 2. **The link without a window**, or a second browser: run `FLOOR link`.
-3. **Stopping**: when the person asks, run `FLOOR stop`. Otherwise it keeps running, after this conversation too, until it is stopped or this computer restarts.
+3. **Stopping**: when the person asks, run `FLOOR stop`. It stops this project's Factory Floor whichever release started it. The Factory Floor can also be stopped from its own page. Otherwise it keeps running, after this conversation too, until it is stopped or this computer restarts. When a person's `pull` or `factory start` finds a Factory Floor from an older release running, MACH stops it and says in one line that `/mach floor` opens the new one: pass that line on.
 
 When it says something did not work, its sentences already say what to do next: pass them on as they are. MACH does all of that: never start, stop, build or download the program yourself, and never look for it anywhere else.
 

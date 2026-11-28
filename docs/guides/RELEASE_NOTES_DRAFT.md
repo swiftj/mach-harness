@@ -2,6 +2,18 @@
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
+## What changed in 0.29.0
+
+### Stopping the two apps
+
+| Change | What it is |
+| --- | --- |
+| `stop` always stops it | `/mach floor stop` and `/mach-studio stop` stop this project's app whichever release of MACH started it. If MACH ever cannot, it gives you one command to paste into a terminal. |
+| Stop from the app | Product Studio has "Stop Product Studio" in its "More" menu. It asks first, then the page says Product Studio is stopped and that `/mach-studio` opens it again. The Factory Floor can be stopped from its page too. |
+| An older app is replaced when you start | `/mach pull` and starting the Factory stop a Factory Floor or Product Studio left running from an older release, and say in one line how to open the new one. |
+| The right round after updating | The Factory Floor reads its records again after an update, so a ticket that was given a fresh set of rounds shows Round 1, not its old count. |
+| A ticket is in one station at a time | When a ticket goes back from Verify to Build, the Factory Floor no longer shows Verify as still working. |
+
 ## What changed in 0.28.0
 
 A ticket that stops is carried on from where it stands, never started again, and each of the two apps opens with its own command.

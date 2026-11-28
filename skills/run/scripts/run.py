@@ -2301,8 +2301,23 @@ def cmd_pull(project: Project, args: argparse.Namespace) -> int:
                     for ticket in fresh["carried_on"]}
         report["fresh_rounds"] = {"reset": fresh["reset"], "carried_on": fresh["carried_on"]}
         report["in_words"] = fresh_words(fresh, {key: value for key, value in carrying.items() if value}) + list(report.get("in_words") or [])
+    replaced = [] if args.dry_run else outdated_apps(project)
+    if replaced:
+        report["apps_replaced"] = replaced
+        report["in_words"] = list(report.get("in_words") or []) + replaced
     print(json.dumps(report, indent=2, ensure_ascii=False) if args.json else pull.human(report))
     return 0
+
+
+def outdated_apps(project: Project) -> List[str]:
+    """A person's start stops either of this project's two browser apps when it is from an older release than the one
+    installed here (app.py replace_outdated): one line each, saying how to open the new one. Never fails the command."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import app as mach_apps
+        return mach_apps.replace_outdated(project.root)
+    except Exception:
+        return []
 
 
 def needs_you(project: Project) -> List[Dict[str, Any]]:
@@ -3122,6 +3137,10 @@ def cmd_factory(project: Project, args: argparse.Namespace) -> int:
         fresh["said"] = fresh_words(fresh, {ticket: "factory" for ticket in fresh["carried_on"]} if running else {})
         result["fresh_rounds"] = {key: fresh[key] for key in ("reset", "carried_on", "said")}
         result["in_words"] = " ".join(part for part in (*fresh["said"], result.get("in_words")) if isinstance(part, str) and part)
+    replaced = outdated_apps(project) if started else []
+    if replaced:
+        result["apps_replaced"] = replaced
+        result["in_words"] = " ".join(part for part in (result.get("in_words"), *replaced) if isinstance(part, str) and part)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 1 if args.action in ("enable", "start") and not result.get("ready", True) and not result.get("enabled") else 0
 

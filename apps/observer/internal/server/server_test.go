@@ -61,7 +61,8 @@ type config struct {
 	maxStreams   int
 	batch        int
 	events       []map[string]any
-	act          Actor // MACH's run.py for the Floor's decisions and stop; none when nil
+	act          Actor  // MACH's run.py for the Floor's decisions and stop; none when nil
+	stopHost     func() // ends the observer (POST /api/v1/host/stop); none when nil
 }
 
 func start(t *testing.T, c config) *harness {
@@ -85,7 +86,7 @@ func start(t *testing.T, c config) *harness {
 	fac := &fakeFactory{st: FactoryState{Present: true, Report: map[string]any{"policy": map[string]any{"effective": "supervised"}}, Effective: "supervised",
 		Enabled: true, Autonomy: "supervised", PolicyUsable: true, LeasePresent: true, LeaseLive: true, LeaseAgeSec: ptr(2.0), ReadAt: time.Now()}}
 	s := New(Options{Root: root, Guard: guard, Log: mem, Projector: proj, Catalog: artifact.New(root), Ingest: in, Factory: fac, UI: webui.Handler(),
-		Done: done, Heartbeat: c.heartbeat, WriteTimeout: c.writeTimeout, MaxStreams: c.maxStreams, StreamBatch: c.batch, LinkFile: ".factory/local/observer/link", Act: c.act})
+		Done: done, Heartbeat: c.heartbeat, WriteTimeout: c.writeTimeout, MaxStreams: c.maxStreams, StreamBatch: c.batch, LinkFile: ".factory/local/observer/link", Act: c.act, StopHost: c.stopHost})
 	hs := s.HTTPServer()
 	go hs.Serve(l)
 	go proj.Run(done)
