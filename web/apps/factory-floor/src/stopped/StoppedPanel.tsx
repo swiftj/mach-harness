@@ -139,8 +139,8 @@ export function StoppedPanel({ ticketId, cell, sentence, at, need, live }: { tic
           ) : (
             "When it stopped is not recorded"
           )}
+          {/* Where, said once here; the rounds are listed below, so the round is not repeated. */}
           {view.station ? ` · at ${view.station}` : ""}
-          {view.round !== null ? ` · round ${view.round}` : ""}
         </p>
       </section>
       <Part title="What failed" id={`${uid}-failed`}>

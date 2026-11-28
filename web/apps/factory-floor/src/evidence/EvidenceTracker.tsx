@@ -22,7 +22,7 @@ import { StateGlyph } from "../shell/glyphs";
 import { FREE_TEXT_LABEL, ObserverError, type ArtifactTextResult, type CellEvidence, type ObserverClient } from "../live/observer";
 import { unchecked } from "../text/unchecked";
 import { UncheckedNote, UncheckedText } from "../text/UncheckedText";
-import type { CellState } from "../sim";
+import { restartBase, type CellState } from "../sim";
 import { RecordedForTicket } from "./Recorded";
 import {
   ARCHIVE_WORDS,
@@ -195,6 +195,11 @@ function TrackerPanel({ open }: { open: EvidenceOpen }) {
     [step],
   );
 
+  // The rounds before a person last started or carried the work on (sim/rounds.ts): this run's count from 1.
+  const restart = useSceneStore((s) => {
+    const cell = s.log.sceneAt(s.now).cells[open.ticket];
+    return cell ? restartBase(cell) : 0;
+  });
   const file = model && current ? selectedFile(model, current) : null;
   const check = model && current ? findCheck(model, current.check) : null;
   const description = sim
@@ -229,7 +234,7 @@ function TrackerPanel({ open }: { open: EvidenceOpen }) {
           )
         ) : model && current ? (
           <div className="grid min-h-0 gap-3 lg:h-[68vh] lg:grid-cols-[minmax(280px,320px)_minmax(220px,280px)_minmax(0,1fr)]">
-            <ChecksColumn model={model} current={current} failedOnly={failedOnly} onFailedOnly={setFailedOnly} onChoose={choose} />
+            <ChecksColumn model={model} current={current} failedOnly={failedOnly} onFailedOnly={setFailedOnly} onChoose={choose} restart={restart} />
             <FilesColumn model={model} check={check} current={current} onChoose={choose} />
             <ViewerColumn model={model} check={check} file={file} client={client ?? null} />
           </div>
@@ -297,7 +302,7 @@ function NotKeptNote({ words }: { words: { readonly title: string; readonly deta
 
 // ---------------------------------------------------------------- checks
 
-function ChecksColumn({ model, current, failedOnly, onFailedOnly, onChoose }: { model: EvidenceModel; current: EvidenceSelection; failedOnly: boolean; onFailedOnly: (on: boolean) => void; onChoose: (s: EvidenceSelection) => void }) {
+function ChecksColumn({ model, current, failedOnly, onFailedOnly, onChoose, restart }: { model: EvidenceModel; current: EvidenceSelection; failedOnly: boolean; onFailedOnly: (on: boolean) => void; onChoose: (s: EvidenceSelection) => void; restart: number }) {
   const failed = listedChecks(model, true).length;
   return (
     <section aria-labelledby="evidence-checks" className="flex min-h-0 flex-col rounded-sm border border-line" data-evidence-checks="">
@@ -317,7 +322,7 @@ function ChecksColumn({ model, current, failedOnly, onFailedOnly, onChoose }: { 
           return (
             <div key={run.key} className="mb-2" role="group" aria-labelledby={headingId}>
               <p id={headingId} className="px-1.5 pb-1 pt-1 text-caption font-semibold text-ink-muted">
-                {runWords(run)}
+                {runWords(run, restart)}
               </p>
               <ul className="flex flex-col">
                 {checks.map((c) => (

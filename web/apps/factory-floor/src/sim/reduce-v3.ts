@@ -32,6 +32,7 @@ import type {
   VerificationState,
 } from "./model";
 import { gateId } from "./model";
+import { humanizeCodes } from "./human";
 import type { Authority, EntityMeta, HistoryGapState } from "./provenance";
 import type { AnyV3Event, CarriedOnData, FactoryEventV3, UnknownV3Event, V3DataMap } from "./v3";
 import { isEntityRefString, isKnownV3Kind, isSentBack, occurredMs, timeQualityOf } from "./v3";
@@ -523,7 +524,7 @@ function apply(input: Scene, e: AnyV3Event, definitions: ProductDefinitions): Sc
       // M7: parked at once after an execution that was not progressing: the code, for the page's words.
       const code = s.executions[e.ids.execution_id ?? ""]?.notProgressing ?? null;
       if (ticket && closedTicket(s, ticket)) return s; // M7 N7: asked about an abandoned or reissued ticket: nobody waits on it
-      return { ...s, supervisor: { ...s.supervisor, attention: put(s.supervisor.attention, key, { reason: e.data.reason, at: t, seq, code, needs: e.data.needs ?? null }) } };
+      return { ...s, supervisor: { ...s.supervisor, attention: put(s.supervisor.attention, key, { reason: humanizeCodes(e.data.reason), at: t, seq, code, needs: e.data.needs ?? null }) } };
     }
     case "scheduling.decided": {
       const d = e.data;
@@ -1509,6 +1510,8 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
   for (const c of st.cells ?? []) {
     const stage = stageOf(c.stage);
     const prior = s.cells[c.ticket_id];
+    // A ticket the window names without opening it: seeded only when the scene has no cell for it.
+    if (c.if_absent && prior) continue;
     const cell: CellState = prior ?? { ...newCell(c.ticket_id, c.slice_id ?? "", definitions, at, meta(["title", "summary", "risk", "appType", "openedAt"])), title: c.slice_id ?? c.ticket_id };
     let next: CellState = { ...cell, stage: stage ?? cell.stage, round: (typeof c.round === "number" && c.round >= 1 ? c.round : null) ?? (typeof c.rounds === "number" && c.rounds >= 1 ? c.rounds : null) ?? cell.round, roundMax: c.round_max ?? cell.roundMax ?? null, roundBase: c.round_base ?? cell.roundBase ?? null, meta: { ...cell.meta, authority: "reconstructed", eventId: e.id, fields: stage ? { ...cell.meta.fields, stage: "reconstructed" } : cell.meta.fields } };
     // The plan's facts as the observer projected them (`plan`, else the cell's own app type and risk).

@@ -26,6 +26,11 @@ What is new in each release, newest first, followed by supported platforms, what
 | A tidier details pane | One heading ("Ticket 6", its slice and title), one status line, the reason in a sentence, and each fact once: Round, Plan, Tests ("passing, 12 tests"), Branch. Repeated and rarely useful lines are gone. |
 | The Evidence Tracker | The evidence player is now the Evidence Tracker. The pane has one Evidence section; everything recorded for a ticket is in the Evidence Tracker, under "Everything recorded for this ticket", closed until you open it. |
 | The Floor shows where work goes on | The one station at work in each ticket breathes: a slow glow on the machine and a small moving sign of its work. The Line's working marker breathes the same way. A stopped ticket stays still, and nothing moves when your system asks for reduced motion. |
+| A carried-on ticket reads this run | After a person carries a ticket on, the Floor counts from that moment: "A person carried it on with a fix. The builder is working on it, in round 1." Failures and refusals from before stay in the Evidence Tracker, under "Before it was carried on", and no longer light a machine or show beside the ticket. No round is ever called the last. |
+| Codes read as words | What a ticket waits for reads in words, such as "waiting for a conflict with main to be settled" instead of a code. |
+| Each thing said once | "What just happened" names a ticket once. A stopped ticket's details say where and when it stopped once, with one word for each station. A landed ticket stands at Clean up until clean-up closes it. |
+| "Needs you" stays small | The list takes at most about a quarter of the page and scrolls inside when it is longer, so the Line keeps most of the page. |
+| Every ticket on this computer shows | A ticket whose recent records only mention it (a person needed, its run's progress) now shows on the Line from the observer's summary. The note about a workspace whose records have not arrived waits until the page has caught up. |
 | Stop the Factory Floor | The source menu offers "Stop the Factory Floor" where the Floor can be stopped from the page. It asks first, then the page says the Floor is stopped and that `/mach floor` opens it again. The Factory keeps working. |
 
 ## What changed in 0.28.0

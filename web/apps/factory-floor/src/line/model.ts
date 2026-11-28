@@ -25,7 +25,6 @@ import {
   roundNow,
   roundAt,
   roundShown,
-  lastRound,
   stationActivityWords,
   capacityWaitOf,
   cellStopOf,
@@ -178,6 +177,8 @@ export interface LineRow {
   readonly times: readonly StationTime[];
   /** Judging rounds started (verification or review) since a person last started or carried the work on. */
   readonly roundsUsed: number;
+  /** The round in force, as a person reads it (counted from the last carry-on); absent for a ticket not yet judged. */
+  readonly round?: number;
   /** The round limit in force (sim/rounds.ts): the configured one, or the one a person's carry-on set. */
   readonly roundLimit?: number;
   /** Recorded spend across its executions; null when none is recorded. `partial`: a record says it may be under-reported, or only some executions recorded one. */
@@ -305,6 +306,14 @@ function revisionWhy(cell: CellState): string | null {
   const lastVerify = verifications.at(-1) ?? null;
   const reviewAt = lastReview?.decidedAt ?? -1;
   const verifyAt = lastVerify?.decidedAt ?? -1;
+  // The last judging was before a person carried it on: this run's words, never a round of the run before.
+  const lastJudged = reviewAt >= verifyAt ? lastReview : lastVerify;
+  if (lastJudged && roundShown(cell, lastJudged.round) === null) {
+    const carry = carryOns(cell).at(-1);
+    return carry?.by === "person-decision"
+      ? `A person carried it on with a fix. The builder is working on it, in round ${roundNow(cell)}.`
+      : `A person started work on it again. The builder is fixing what the last round found, in round ${roundNow(cell)}.`;
+  }
   if (lastReview?.humanSentBack && reviewAt >= verifyAt) return `A person sent it back in round ${roundName(cell, lastReview.round)}. The builder is working on their reason.`;
   if (lastReview && lastReview.outcome === "REJECTED" && reviewAt >= verifyAt) {
     const blockers = lastReview.findings.filter((f) => f.severity === "blocker" && !f.outvoted).length;
@@ -460,6 +469,7 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
     risk: cell.meta.unknown.includes("risk") ? null : cell.risk,
     times: stationTimes(cell, now),
     roundsUsed: roundsUsed(cell),
+    round: roundNow(cell),
     roundLimit: roundLimit(cell),
     cost: ticketCost(scene, cell.ticketId),
     openedAt: cell.openedAt,
@@ -472,7 +482,8 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
   const closedAt = finishedAt(cell);
   if (landed) {
     const cleaned = closedAt !== null || cell.visits.some((v) => v.station === "cleanup" && v.leftAt !== null);
-    const column = cleaned ? CLEANUP : MERGE;
+    // Merged, it waits at Clean up until cleanup closes it: the box, the station named and the words agree.
+    const column = CLEANUP;
     return {
       ...base,
       state: "landed",
@@ -514,8 +525,8 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
     const why = parked
       ? `${parkedWords(parked.notProgressing)}.`
       : lastReview?.outcome === "ESCALATE"
-        ? `Review rejected it in round ${roundShown(cell, lastReview.round) ?? lastReview.round}, the last round it had. The line has stopped work on it.`
-        : `It used its judging rounds without passing. The line has stopped work on it.`;
+        ? `Review rejected it in round ${roundShown(cell, lastReview.round) ?? lastReview.round}. The line has stopped work on it until a person carries it on.`
+        : `It used its judging rounds without passing. The line has stopped work on it until a person carries it on.`;
     return {
       ...base,
       state: "stopped",
@@ -653,7 +664,7 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
       since: open.enteredAt,
       held: null,
       why: revision ?? `${(LINE_STATIONS[column] as LineStation).worker} at work. ${(LINE_STATIONS[column] as LineStation).does}`,
-      needs: revision && lastRound(cell) ? `Nothing yet. This is round ${roundNow(cell)}, its last: another rejection stops the ticket for you.` : "Nothing. It moves on by itself.",
+      needs: "Nothing. It moves on by itself.",
       command: command("explain", cell.ticketId),
     };
   }

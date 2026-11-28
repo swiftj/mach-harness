@@ -62,6 +62,21 @@ export function roundNow(cell: RoundCell): number {
   return Math.max(1, cell.round - restartBase(cell));
 }
 
+/** When a person last started or carried the work on, or null when no record says one did. */
+export function carriedOnAt(cell: RoundCell): number | null {
+  const all = carryOns(cell);
+  return all.length ? all[all.length - 1]!.at : null;
+}
+
+/**
+ * Whether a record belongs to this run: at or after the last time a person started or carried the
+ * work on (all records when none did). A refusal or a failure from the run before says nothing of now.
+ */
+export function inThisRun(cell: RoundCell, at: number): boolean {
+  const since = carriedOnAt(cell);
+  return since === null || at >= since;
+}
+
 /** "Round 1": the round in force, with no limit after it. */
 export function roundWords(cell: RoundCell): string {
   return `Round ${roundNow(cell)}`;

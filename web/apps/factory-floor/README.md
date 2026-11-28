@@ -8,7 +8,7 @@ Three workspaces:
 - **Floor** (`src/atlas/`): the Factory Atlas, the plant drawn in axonometric, with the inspector, camera follow and Theater Mode.
 - **Analytics** (`src/analytics/`): Factory Analytics, with the inspector on request.
 
-The evidence player (`src/evidence/`) opens over any workspace.
+The Evidence Tracker (`src/evidence/`) opens over any workspace.
 
 ## Run
 
@@ -39,7 +39,7 @@ The browser suites run Playwright's Chromium against the Vite dev server. They b
 
 ```sh
 pnpm --filter @mach/factory-floor test:e2e:floor       # the Line over the Simulation; an empty live project
-pnpm --filter @mach/factory-floor test:e2e:evidence    # the evidence player, live and simulated
+pnpm --filter @mach/factory-floor test:e2e:evidence    # the Evidence Tracker, live and simulated
 pnpm --filter @mach/factory-floor test:e2e:analytics   # Analytics: proof page, shell, live observer
 ```
 
@@ -61,7 +61,7 @@ Main app (`/`):
 | `?sel=<ref>` after any route, e.g. `#line?sel=cell:131` | Select an entity (any `EntityRef`). The Floor also frames it |
 | `#floor?theater=1` | Open the Floor in Theater Mode |
 | `#analytics?area=&win=&risk=&app=&model=&station=&cmp=&focus=&pick=` | Analytics' area, period, filters, comparison, open rows and cross-filter (grammar in `src/shell/source/hash.ts`) |
-| `evidence=<ticket>&check=<id>` after any route | Open the evidence player for one ticket at one check |
+| `evidence=<ticket>&check=<id>` after any route | Open the Evidence Tracker for one ticket at one check |
 
 The address never names a moment. Anything it does not recognise is ignored.
 
@@ -117,7 +117,7 @@ On the Floor:
 | `Arrows` | Move to the nearest entity in that direction (the Atlas focused) |
 | `Enter` / `Space` | Select the focused entity |
 
-In the evidence player: `,` / `.` for the previous / next file, `[` / `]` for the previous / next check.
+In the Evidence Tracker: `,` / `.` for the previous / next file, `[` / `]` for the previous / next check.
 
 ## Rendering choices
 

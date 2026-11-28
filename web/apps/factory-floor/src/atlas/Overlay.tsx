@@ -13,7 +13,7 @@
  */
 import { memo, type ReactNode } from "react";
 import { Callout, SelectionBrackets, fc, modelTiers, project, regions, round, screenBounds, type Lod, type PlanBox, type RegionKind } from "@mach/ui";
-import { gateWords, isKnown, nextRoundAfter, refId, refKind, roundNow, sliceHoldOf, stationNameWords, type EntityRef, type Scene } from "../sim";
+import { gateWords, isKnown, nextRoundAfter, refId, refKind, roundNow, roundShown,sliceHoldOf, stationNameWords, type EntityRef, type Scene } from "../sim";
 import { cellStatusWords } from "../shell/vocab";
 import { useScene, useSceneStore } from "../scene";
 import { useAtlas, useNowKeyed } from "./context";
@@ -424,12 +424,13 @@ function calloutOffers(L: PlantLayout, scene: Scene, t: number, reduced: boolean
     for (const cell of Object.values(scene.cells)) {
       const v = cell.verifications[cell.verifications.length - 1];
       const bay = L.bayByTicket.get(cell.ticketId);
-      if (!v || !bay || v.status !== "FAIL_WITH_EVIDENCE" || v.decidedAt === null) continue;
+      // A failure from before a person carried the work on is not this run's: no callout for it.
+      if (!v || !bay || v.status !== "FAIL_WITH_EVIDENCE" || v.decidedAt === null || roundShown(cell, v.round) === null) continue;
       const failed = v.checks.filter((c) => c.result === "fail");
       const next = nextRoundAfter(cell, v.round);
       // One reading on every screen: the round in force, counted from the last time a person carried the work on.
       const now = roundNow(cell);
-      const then = next !== null ? `round ${now}, back to build` : cell.stage === "blocked" ? `round ${now}, stopped for a person` : `round ${now}, the last`;
+      const then = next !== null ? `round ${now}, back to build` : cell.stage === "blocked" ? `round ${now}, stopped for a person` : `round ${now}`;
       put(`vf-${cell.ticketId}`, { ...bay.gate, z: PLATE_Z + 36 }, `Verification failed · ${failed.map((c) => c.targetId).join(", ")}`, `${v.checks.length - failed.length} of ${v.checks.length} proven; ${then}`, "fail", q(anim("stateChange", t - v.decidedAt, reduced)), 1);
     }
   }

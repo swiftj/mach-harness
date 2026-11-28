@@ -53,7 +53,7 @@ test("the stopped panel: the sentence, the failed items of the last round, every
   const v = S.stoppedView({ ticketId: "6", cell, sentence: row.why, at: row.since, need: null });
   assert.equal(v.sentence, row.why);
   assert.ok(v.at !== null, "it says when it stopped");
-  assert.equal(v.station, "Verification");
+  assert.equal(v.station, "Verify", "one word for the station, as the Line says it");
   assert.equal(v.round, 3, "the round it stopped in, never against a total");
   assert.deepEqual(v.failed.map((f) => [f.from, f.id, f.round]), [["verifier", "AC-03", 3], ["verifier", "AC-05", 3]]);
   const rounds = v.rounds.filter((g) => g.kind === "round");
@@ -121,7 +121,7 @@ test("a person's carry-on: the rounds count from 1 again, before and after the r
   const row = L.rowOfCell(scene, cell, now(scene));
   assert.equal(row.state, "working");
   assert.equal(row.activity, "Building", "the marker says what is happening now");
-  assert.match(row.needs, /round 1, its last/);
+  assert.equal(row.needs, "Nothing. It moves on by itself.", "never \"its last\": a person can always carry it on");
   assert.doesNotMatch(row.needs, /\d+ of \d+/);
   assert.equal(row.sentBack.times, 3, "the carry-on takes up the same send-back");
   assert.equal(sim.nextRoundAfter(cell, 4), null);

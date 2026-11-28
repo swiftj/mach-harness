@@ -76,7 +76,7 @@ are POST only (405 with `Allow: POST`; [below](#decisions-and-the-stop)). Every 
 `Host` `127.0.0.1:<port>` or `localhost:<port>` (403), no foreign `Origin` or `Sec-Fetch-Site`
 (403), and a plain path (no `..`, `//`, `%2f`, `%2e`, `%5c`, `%00`: 400). Every reply is
 `{"ok":true,"data":…}` or `{"ok":false,"error":{"kind","message",…}}` with `Cache-Control: no-store`
-and the page policy: the M5 CSP plus `media-src 'self'`, so the evidence player can play a recording this origin
+and the page policy: the M5 CSP plus `media-src 'self'`, so the Evidence Tracker can play a recording this origin
 serves (`security.ContentSecurityPolicy`, held exactly by `TestPagePolicyIsExact`). The event schema is chosen with `?schema=3` or `X-MACH-Event-Schema: 3`; absent
 means 3; any other value is 400 `invalid` with `supported: [3]`. Cursors are `<generation>.<pos>`.
 

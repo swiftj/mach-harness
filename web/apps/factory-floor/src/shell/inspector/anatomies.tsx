@@ -371,7 +371,7 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
           ]}
         />
       </Section>
-      <Section title="Rounds" aside={rounds.length ? <span className="text-caption text-ink-subtle">Since it was last started</span> : undefined}>
+      <Section title="Rounds" aside={carriedAt !== null ? <span className="text-caption text-ink-subtle">Since it was last started</span> : undefined}>
         <ol className="flex flex-col gap-2">
           {groups.map((g) => {
             if (g.kind === "carried-on") {
