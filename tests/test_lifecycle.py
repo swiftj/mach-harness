@@ -132,6 +132,9 @@ class Base(ReviewBase):
     def v_ok(self, *argv):
         code, out, err = self.vrun(*argv)
         self.assertEqual(code, 0, err + out)
+        if argv and argv[0] == "start":  # start prints a short plain summary; the detail is in the file it names
+            self.assertIn("Next:", out)
+            return {}
         return json.loads(out)
 
     def v_refused(self, *argv):
