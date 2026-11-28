@@ -11,9 +11,9 @@
  * The simulation keeps the M6.0 telemetry class of its events (exists, derivable, missing): it says
  * what MACH would know today, which is a different question from where a real value came from.
  */
-import { EVENT_CATALOG, findAgent, refKind, sourceRuntimeOf, streamObservationOf, type AnyRef, type AnySimEvent, type EntityMeta, type Scene } from "../../sim";
+import { EVENT_CATALOG, findAgent, plainWords, refKind, sourceRuntimeOf, streamObservationOf, type AnyRef, type AnySimEvent, type EntityMeta, type Scene } from "../../sim";
 import { useScene, useSceneStore } from "../../scene";
-import { AuthorityBadge, Facts, Mono, Section, TelemetryBadge, useEntityEvents } from "./parts";
+import { AUTHORITY_WORDS, AuthorityBadge, Facts, Section, TelemetryBadge, useEntityEvents } from "./parts";
 import { recordTimesWords, runtimeStateWords } from "./words";
 
 const FIELD_WORDS: Readonly<Record<string, string>> = {
@@ -105,31 +105,29 @@ export function Provenance({ entity, value }: { entity: AnyRef; value: unknown }
   if (source === "simulation") {
     const kind = latest ? (latest.event as AnySimEvent).type : null;
     return (
-      <Section title="Record" id={`rec-${entity}`}>
+      <Section title="How this is known" id={`rec-${entity}`}>
         <Facts
           facts={[
-            ["Authority", <AuthorityBadge key="a" authority="simulated" />],
-            kind ? ["Telemetry today", <TelemetryBadge key="t" telemetry={EVENT_CATALOG[kind]?.telemetry ?? "missing"} />] : null,
-            latest ? ["Source record", <Mono key="r">{latest.id}</Mono>] : null,
+            ["Source", <AuthorityBadge key="a" authority="simulated" />],
+            kind ? ["Would MACH know it today", <TelemetryBadge key="t" telemetry={EVENT_CATALOG[kind]?.telemetry ?? "missing"} />] : null,
           ]}
         />
       </Section>
     );
   }
 
-  const recordId = meta?.eventId || latest?.id || null;
   const times = meta ? recordTimesWords(meta) : null;
-  const fields = meta ? Object.entries(meta.fields) : [];
+  const fields = meta ? Object.entries(meta.fields).filter(([, a]) => a !== (meta.authority as string)) : [];
   const inferred = meta ? Object.entries(meta.inferred) : [];
+  const authority = meta?.authority ?? latest?.authority ?? null;
   return (
-    <Section title="Record" id={`rec-${entity}`}>
+    <Section title="How this is known" id={`rec-${entity}`}>
       <Facts
         facts={[
-          ["Authority", meta ? <AuthorityBadge key="a" authority={meta.authority} /> : latest ? <AuthorityBadge key="a" authority={latest.authority} /> : "Not recorded"],
+          ["Source", authority ? <AuthorityBadge key="a" authority={authority} /> : "Not recorded"],
           times ? ["Times", times] : null,
-          ["Source record", recordId ? <Mono key="r">{recordId}</Mono> : "Not recorded"],
           runtime ? ["Runtime", runtime] : null,
-          fields.length ? ["Fields from elsewhere", <span key="f">{fields.map(([f, a]) => `${fieldWord(f)}: ${a}`).join("; ")}</span>] : null,
+          fields.length ? ["Known otherwise", <span key="f">{fields.map(([f, a]) => `${fieldWord(f)}: ${(AUTHORITY_WORDS[a as keyof typeof AUTHORITY_WORDS]?.label ?? a).toLowerCase()}`).join("; ")}</span>] : null,
         ]}
       />
       {meta?.unknown.length ? (
@@ -144,7 +142,7 @@ export function Provenance({ entity, value }: { entity: AnyRef; value: unknown }
           <ul className="mt-0.5 list-disc pl-4 text-body-sm text-ink-muted">
             {inferred.map(([field, rule]) => (
               <li key={field}>
-                {fieldWord(field)}: {RULE_WORDS[rule] ?? rule}
+                {fieldWord(field)}: {RULE_WORDS[rule] ?? plainWords(rule).toLowerCase()}
               </li>
             ))}
           </ul>

@@ -56,7 +56,7 @@ export function useFreeTextLabel(artifact: Pick<ArtifactState, "id" | "ticketId"
 }
 
 /**
- * The catalog entries for a ticket (metadata only), for the evidence player's entry points to map a
+ * The catalog entries for a ticket (metadata only), for the Evidence Tracker's entry points to map a
  * scene artifact to its catalog id (M6.4). Null for the simulation, before the catalog answers, or when
  * it could not be read.
  */

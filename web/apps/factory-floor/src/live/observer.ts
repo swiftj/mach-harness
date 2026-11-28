@@ -74,6 +74,8 @@ export interface ObserverSession {
   readonly decisions?: boolean;
   /** `capabilities.stop` (M23): the Factory's running work can be stopped here. */
   readonly stop?: boolean;
+  /** `capabilities.host_stop` (0.29.0): the Factory Floor itself can be stopped from the page (`POST /host/stop`). */
+  readonly hostStop?: boolean;
 }
 
 /** A decision's inputs as the observer takes them (`POST /needs/{ticket}/{option}`); each only where the option asks for it. */
@@ -178,7 +180,7 @@ export interface ArtifactEntry {
   readonly freeText: boolean;
   /** The observer's own words for it (`free_text_note`), e.g. "free text, not checked for names"; null when not free text. */
   readonly freeTextNote: string | null;
-  // ---- M6.4 (evidence player): read so the player can say where a file is read from, what it proves and why it is withheld.
+  // ---- M6.4 (Evidence Tracker): read so the player can say where a file is read from, what it proves and why it is withheld.
   /** `cell` (the live worktree's cell folder) or `archive` (the finished ticket's archive); null when the reply does not say. */
   readonly origin?: "cell" | "archive" | null;
   /** `artifact:<ticket>:<path>` (no version); null when absent. */
@@ -468,7 +470,7 @@ export interface ObserverClient {
   artifactContent(id: string): Promise<{ readonly text: string; readonly labels: ContentLabels }>;
   /** The current slices, cells and executions, paged through (see ObserverSummaries). */
   summaries(): Promise<ObserverSummaries>;
-  // ---- M6.4 (evidence player). Optional like the M6.3 methods; createObserverClient has them all.
+  // ---- M6.4 (Evidence Tracker). Optional like the M6.3 methods; createObserverClient has them all.
   /** `/cells/{ticket}/evidence`: the cell's checks, each with its files linked to the catalog. */
   cellEvidence?(ticket: string, signal?: AbortSignal): Promise<CellEvidence>;
   /**
@@ -515,6 +517,12 @@ export interface ObserverClient {
   decide?(ticket: string, option: string, body: DecisionBody): Promise<Readonly<Record<string, unknown>>>;
   /** `POST /api/v1/factory/stop`: the Factory's running work on this computer stops. */
   stopFactory?(): Promise<Readonly<Record<string, unknown>>>;
+  /**
+   * `POST /api/v1/host/stop`: the Factory Floor itself (the observer serving this page) stops; the
+   * Factory's work goes on. Accepted is any 2xx (the observer answers 202 before it goes); a refusal
+   * throws with the observer's words.
+   */
+  stopHost?(): Promise<void>;
 }
 
 /** The filters every analytics route reads (M6_5_DESIGN.md 3); a route that cannot honour one answers 400. Values are identifiers or codes, never prose. */
@@ -950,6 +958,7 @@ export function createObserverClient(options: { readonly fetch: FetchLike; reado
         evidenceMedia: bool(capabilities.evidence_media),
         decisions: capabilities.decisions === true,
         stop: capabilities.stop === true,
+        hostStop: capabilities.host_stop === true,
       };
     },
     async events(after, limit = 1000) {
@@ -1146,6 +1155,30 @@ export function createObserverClient(options: { readonly fetch: FetchLike; reado
     },
     async stopFactory() {
       return post("/factory/stop", {});
+    },
+    async stopHost() {
+      // The same headers as every other write; the reply may be empty (202, then the observer goes).
+      if (!csrf) await get("/session").then((d) => (csrf = str(d.csrf_token)));
+      let response: FetchResponseLike;
+      try {
+        response = await options.fetch(`${base}/host/stop`, {
+          method: "POST",
+          body: "{}",
+          headers: { "Content-Type": "application/json", Accept: "application/json", "X-MACH-CSRF": csrf ?? "", "X-MACH-Event-Schema": String(EVENT_SCHEMA) },
+          credentials: "same-origin",
+        });
+      } catch (error) {
+        throw new ObserverError("network", error instanceof Error ? error.message : "The observer could not be reached.", 0);
+      }
+      if (response.status >= 200 && response.status < 300) return;
+      let reply: Record<string, unknown> = {};
+      try {
+        reply = obj(await response.json());
+      } catch {
+        // No words of its own: said below.
+      }
+      const error = obj(reply.error);
+      throw new ObserverError(KINDS[str(error.kind) ?? ""] ?? "protocol", str(error.message) ?? `The observer answered ${response.status}.`, response.status, error);
     },
   };
 }

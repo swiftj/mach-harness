@@ -13,6 +13,7 @@
  */
 import type { CellState, GateEvaluation, GateState, Scene } from "./model";
 import { gateId } from "./model";
+import { gateWords, reasonWords } from "./human";
 import type { GateKind } from "./vocabulary";
 
 /** A gate state in one word. */
@@ -30,13 +31,14 @@ export function gateStateWords(gate: Pick<GateState, "state" | "reasonCode"> & {
   // The person's gate refuses only one way: they sent the change back to the build station (M9).
   if (gate.gate === "human-approval" && gate.state === "failed") return "Sent back by a person";
   const word = GATE_STATE_WORDS[gate.state];
-  return (gate.state === "overridden" || gate.state === "failed") && gate.reasonCode ? `${word}: ${gate.reasonCode}` : word;
+  // A code ("test-amended") reads as words; words already given (a sentence with spaces) stay as they are.
+  const reason = gate.reasonCode && /\s/.test(gate.reasonCode) ? gate.reasonCode : reasonWords(gate.reasonCode);
+  return (gate.state === "overridden" || gate.state === "failed") && gate.reasonCode ? `${word}: ${reason}` : word;
 }
 
-/** A lifecycle gate's own name in words: `frozen-tests` "Frozen tests", `verify.start` "Verify start". */
+/** A lifecycle gate's own name in words: `frozen-tests` "Tests left unchanged", `verify.start` "Starting verification" (sim/human.ts). */
 export function recordedGateWords(name: string): string {
-  const words = name.replace(/[-._]+/g, " ").trim();
-  return words ? words[0]!.toUpperCase() + words.slice(1) : "Gate";
+  return gateWords(name);
 }
 
 /**

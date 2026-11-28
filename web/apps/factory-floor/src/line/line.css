@@ -1,19 +1,23 @@
-/* The Line's one rule utilities cannot say: the working marker's pulse, only when motion is welcome. */
-.mach-line-pulse {
+/*
+ * The Line's one rule utilities cannot say: the working marker breathes, in the same language as the
+ * Floor's working station (style guide 5.3): a live ring and a soft glow fading in and out over 3.2s,
+ * opacity only, only when motion is welcome. At rest, and under reduced motion, the ring is not drawn:
+ * the marker's own live border and shape say it works.
+ */
+.mach-line-breathe {
   opacity: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .mach-line-pulse {
-    animation: mach-line-pulse 2.4s var(--mach-ease-standard) infinite;
+  .mach-line-breathe {
+    animation: mach-line-breathe 3.2s ease-in-out infinite;
   }
 }
-@keyframes mach-line-pulse {
-  0% {
-    opacity: 0.7;
-    transform: scale(1);
-  }
+@keyframes mach-line-breathe {
+  0%,
   100% {
-    opacity: 0;
-    transform: scale(1.12);
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 0.8;
   }
 }

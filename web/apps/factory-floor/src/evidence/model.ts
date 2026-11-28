@@ -1,5 +1,5 @@
 /**
- * The evidence player's model (M6.4, docs/mach-next/M6_4_EVIDENCE_PLAYER.md section 4). Pure: no
+ * The Evidence Tracker's model (M6.4, docs/mach-next/M6_4_EVIDENCE_PLAYER.md section 4). Pure: no
  * React, no fetch, no window, so every rule is tested in plain node (test/evidence-model.test.mjs).
  *
  * What it decides:
@@ -179,7 +179,7 @@ export function reasonWords(reason: EvidenceReason, cls: FileClass = "none"): st
     case "too-large":
       return "The file is larger than the observer serves.";
     case "changed":
-      return "The file changed after the observer catalogued it, so it is not served. Reopen the player to read the catalog again.";
+      return "The file changed after the observer catalogued it, so it is not served. Close the Evidence Tracker and open it again to read the catalog afresh.";
     case "credential-name":
       return "Its name looks like it holds credentials, so its content is never served.";
     case "link":
@@ -197,7 +197,7 @@ export function reasonWords(reason: EvidenceReason, cls: FileClass = "none"): st
     case "unavailable":
       return "The observer was busy and did not serve the file, even when asked again. Try again in a moment.";
     case "not-found":
-      return "The observer no longer has this file in its catalog. Reopen the player to read the catalog again.";
+      return "The observer no longer has this file in its catalog. Close the Evidence Tracker and open it again to read the catalog afresh.";
     case "unauthorized":
       return "This browser's session with the observer has ended. Open the Factory Floor's link again.";
     case "network":
@@ -583,11 +583,14 @@ export function contentRequest(model: EvidenceModel, sel: EvidenceSelection): Co
 
 // ---------------------------------------------------------------- run and file words
 
-/** A run's heading: "Round 2, verification visit verify#2" (identifiers only). */
+/**
+ * A run's heading: "Round 2", or "Round 2, verification 3" when the verify station ran more often
+ * than the rounds (a verification repeated in a round). Never a raw visit id.
+ */
 export function runWords(run: Pick<EvidenceRun, "round" | "visitId">): string {
   const round = run.round === null ? "Round not recorded" : `Round ${run.round}`;
-  const visit = run.visitId ? run.visitId.slice(run.visitId.lastIndexOf("/") + 1) : null;
-  return visit ? `${round}, visit ${visit}` : round;
+  const n = run.visitId ? Number(/#(\d+)$/.exec(run.visitId)?.[1] ?? NaN) : NaN;
+  return Number.isInteger(n) && n !== run.round ? `${round}, verification ${n}` : round;
 }
 
 /** A size in words: "12 KB" (binary steps), or null when not recorded. */

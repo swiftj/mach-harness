@@ -138,8 +138,9 @@ export interface RetryLoopProps {
   from: Vec3;
   /** Where it returns (the build station). */
   to: Vec3;
-  /** The judging round this return starts (2 or 3); used rounds are filled pips. */
+  /** The judging round this return starts, as a person reads it; one filled pip per round of this run. */
   round: number;
+  /** Deprecated: kept for compatibility and no longer drawn. A round is never shown against a fixed total. */
   maxRounds?: number;
   /** 0..1 draw (verifyReturn). */
   progress?: number;
@@ -154,10 +155,11 @@ export interface RetryLoopProps {
 
 /**
  * The return-to-build loop: a dashed arc in the fail ink, lifted above the floor (Atlas) or above the
- * lane (Blueprint), arrowed back to the build station. At its crest, three pips count the judging
- * rounds: filled for rounds used, open for rounds left. The third is the escalation limit.
+ * lane (Blueprint), arrowed back to the build station. At its crest, one pip for each judging round
+ * of this run, all filled: a count, never slots against a fixed total.
  */
-export function RetryLoop({ from, to, round: judging, maxRounds = 3, progress = 1, variant = "atlas", lift, crestY, lod = "mid", dimmed }: RetryLoopProps) {
+export function RetryLoop({ from, to, round: judging, progress = 1, variant = "atlas", lift, crestY, lod = "mid", dimmed }: RetryLoopProps) {
+  const pips = Math.max(1, Math.min(9, Math.round(judging)));
   const ids = useFactoryIds();
   const p = clamp01(progress);
   if (p <= 0) return null;
@@ -172,7 +174,7 @@ export function RetryLoop({ from, to, round: judging, maxRounds = 3, progress = 
   const crest = variant === "atlas" ? project(pointAlong(path3, 0.5).point) : { x: (from.x + to.x) / 2, y: path3[1]!.y };
   const pipsOn = segment(p, 0.5, 0.8);
   return (
-    <g role="img" aria-label={`Returned to build: round ${judging} of ${maxRounds}`} style={{ opacity: dimmed ? dimmedOpacity : 1 }}>
+    <g role="img" aria-label={`Returned to build: round ${judging}`} style={{ opacity: dimmed ? dimmedOpacity : 1 }}>
       <path
         d={variant === "atlas" ? roundedPath(screen(drawn, variant), 0) : roundedPath(screen(drawn, variant), 10)}
         markerEnd={p >= 1 ? `url(#${ids.arrowFail})` : undefined}
@@ -180,13 +182,13 @@ export function RetryLoop({ from, to, round: judging, maxRounds = 3, progress = 
         style={{ fill: "none", stroke: fc("fail"), strokeWidth: 1.6, strokeDasharray: "5 3", strokeLinecap: "round" }}
       />
       <g transform={`translate(${round(crest.x)} ${round(crest.y - 9)})`} style={{ opacity: pipsOn }} aria-hidden="true">
-        <rect x={-((maxRounds * 9) / 2) - 3} y={-6} width={maxRounds * 9 + 6} height={12} rx={6} style={{ fill: fc("plate-top"), stroke: fc("fail"), strokeWidth: 1 }} />
-        {Array.from({ length: maxRounds }, (_, i) => (
-          <circle key={i} cx={-((maxRounds - 1) * 9) / 2 + i * 9} cy={0} r={2.6} style={{ fill: i < judging ? fc("fail") : fc("plate-top"), stroke: fc("fail"), strokeWidth: 1 }} />
+        <rect x={-((pips * 9) / 2) - 3} y={-6} width={pips * 9 + 6} height={12} rx={6} style={{ fill: fc("plate-top"), stroke: fc("fail"), strokeWidth: 1 }} />
+        {Array.from({ length: pips }, (_, i) => (
+          <circle key={i} cx={-((pips - 1) * 9) / 2 + i * 9} cy={0} r={2.6} style={{ fill: fc("fail"), stroke: fc("fail"), strokeWidth: 1 }} />
         ))}
         {lod === "near" || variant === "blueprint" ? (
-          <text x={(maxRounds * 9) / 2 + 8} y={3.5} style={{ fill: fc("fail"), fontSize: 10, fontWeight: 600 }}>
-            Round {judging} of {maxRounds}
+          <text x={(pips * 9) / 2 + 8} y={3.5} style={{ fill: fc("fail"), fontSize: 10, fontWeight: 600 }}>
+            Round {judging}
           </text>
         ) : null}
       </g>

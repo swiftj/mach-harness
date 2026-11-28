@@ -1,27 +1,21 @@
 /**
- * Building blocks of the inspector: sections, facts, links to related entities, provenance (who
- * stands behind a value, how its time is known, the record it came from) and the evidence list (the
- * events behind an entity). The simulation's events carry their M6.0 telemetry class; real events
- * carry their authority and time precision.
+ * Building blocks of the inspector: sections, facts, links to related entities, and provenance (who
+ * stands behind a value, how its time is known). The records behind an entity are listed in the
+ * Evidence Tracker (src/evidence/Recorded.tsx), never in the pane.
  */
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import { cn } from "@mach/ui";
-import { entriesBehind, EVENT_CATALOG, eventsFor, isSceneLog, timingAt, type AnyRef, type AnySimEvent, type EntityRef, type Authority, type LogEntry, type Telemetry } from "../../sim";
+import { entriesBehind, eventsFor, isSceneLog, timingAt, type AnyRef, type EntityRef, type Authority, type LogEntry, type Telemetry } from "../../sim";
 import { analyticsStationOf, showInAnalytics, useNowEffect, useSceneStore, useStore, type AnalyticsTarget } from "../../scene";
 import { visitAnalyticsWindow } from "../../scene/analytics";
 import { duration as durationWords, selectable, TELEMETRY_WORDS } from "../vocab";
-import { When } from "../When";
 import { formatHash } from "../source/hash";
 import { elapsedWords } from "./words";
-import { EventWords } from "./FreeText";
-import { freeTextDataKeys } from "../../text/fields";
-import { useDisplayPolicy } from "../displayPolicy";
-import type { DisplayPolicy } from "../../text/unchecked";
 
 export function Section({ title, children, aside, id }: { title: string; children: ReactNode; aside?: ReactNode; id?: string }) {
   return (
-    <section className="border-t border-line px-5 py-4" aria-labelledby={id}>
-      <div className="mb-2.5 flex items-baseline justify-between gap-3">
+    <section className="border-t border-line px-4 py-3" aria-labelledby={id}>
+      <div className="mb-2 flex items-baseline justify-between gap-3">
         <h3 id={id} className="text-label text-ink">
           {title}
         </h3>
@@ -37,7 +31,7 @@ export type Fact = [string, ReactNode] | null | false | undefined;
 export function Facts({ facts }: { facts: Fact[] }) {
   const shown = facts.filter((f): f is [string, ReactNode] => Boolean(f));
   return (
-    <dl className="grid grid-cols-[minmax(96px,auto)_1fr] gap-x-4 gap-y-1.5 text-body-sm">
+    <dl className="grid grid-cols-[minmax(88px,auto)_1fr] gap-x-4 gap-y-1 text-body-sm">
       {shown.map(([k, v]) => (
         <div key={k} className="contents">
           <dt className="text-ink-subtle">{k}</dt>
@@ -151,11 +145,12 @@ export function TelemetryBadge({ telemetry }: { telemetry: Telemetry }) {
   );
 }
 
+/** Who stands behind a value, in a person's words: never "authoritative" or "reconstructed" on their own. */
 export const AUTHORITY_WORDS: Record<Authority, { label: string; description: string }> = {
-  authoritative: { label: "Authoritative", description: "A MACH script recorded it as it decided it, in a write-once or append-only record." },
-  observed: { label: "Observed", description: "Seen in a runtime record MACH did not decide (Claude's stream, or the supervisor sampling a cell)." },
-  reconstructed: { label: "Reconstructed", description: "Derived afterwards by the observer from state files, archives or other events." },
-  simulated: { label: "Simulated", description: "Invented by the simulation. Never real execution." },
+  authoritative: { label: "Recorded by MACH", description: "MACH wrote it down as it decided it, in a record that is never rewritten." },
+  observed: { label: "Seen as it ran", description: "Seen in what Claude Code or the supervisor reported while the work ran, not decided by MACH." },
+  reconstructed: { label: "Pieced together", description: "Worked out afterwards by the observer from the files and records it found." },
+  simulated: { label: "Simulated", description: "Made up by the simulation. Never real work." },
 };
 
 /** Who stands behind a value: text, a glyph and a tone, never colour alone. */
@@ -214,65 +209,6 @@ export function timeCaveatWords(precision: LogEntry["precision"] | "measured" | 
   }
 }
 
-/**
- * A few key fields of an event's data, as short text. A field the free-text policy names is never
- * printed here raw: the event's sentence above carries it, contained (`EventWords`).
- */
-export function keyFields(event: { type?: string; data?: unknown }, policy: DisplayPolicy | null = null): Array<[string, string]> {
-  const data = (event.data ?? {}) as Record<string, unknown>;
-  const prose = freeTextDataKeys(policy, event.type ?? "");
-  const out: Array<[string, string]> = [];
-  for (const [k, v] of Object.entries(data)) {
-    if (out.length >= 4) break;
-    if (v === null || v === undefined || prose.has(k)) continue;
-    if (typeof v === "string") out.push([k, v.length > 48 ? `${v.slice(0, 46)}…` : v]);
-    else if (typeof v === "number" || typeof v === "boolean") out.push([k, String(v)]);
-    else if (Array.isArray(v)) out.push([k, `${v.length} item${v.length === 1 ? "" : "s"}`]);
-  }
-  return out;
-}
-
-const isSim = (entry: LogEntry) => entry.event.schema_version !== 3;
-
-export function EventRow({ entry, current }: { entry: LogEntry; current?: boolean }) {
-  const event = entry.event;
-  const policy = useDisplayPolicy();
-  const fields = keyFields(event as { type?: string; data?: unknown }, policy);
-  const sim = isSim(entry);
-  const caveat = sim ? null : [timeCaveatWords(entry.precision), entry.late ? "arrived late" : null].filter(Boolean).join(", ");
-  return (
-    <li className={cn("relative border-l-2 py-2 pl-3", current ? "border-factory-select" : "border-line")} data-event-id={entry.id}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-mono text-[12px] font-semibold text-ink">{event.type}</span>
-        {sim ? <TelemetryBadge telemetry={EVENT_CATALOG[(event as AnySimEvent).type]?.telemetry ?? "missing"} /> : <AuthorityBadge authority={entry.authority} />}
-        <span className="ml-auto font-mono text-[11px] text-ink-subtle tabular">
-          <When t={entry.t} precision="second" />
-          {sim ? ` · seq ${(event as AnySimEvent).seq}` : ""}
-        </span>
-      </div>
-      <p className="mt-1 text-body-sm text-ink-muted">
-        <EventWords entry={entry} />
-      </p>
-      {sim ? null : (
-        <p className="mt-0.5 text-caption text-ink-subtle">
-          {caveat ? `${caveat[0]!.toUpperCase()}${caveat.slice(1)}. ` : null}
-          <span className="font-mono text-[11px] break-all">{entry.id}</span>
-        </p>
-      )}
-      {fields.length ? (
-        <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px] text-ink-subtle">
-          {fields.map(([k, v]) => (
-            <span key={k} className="min-w-0 break-all">
-              {k}: <span className="text-ink-muted">{v}</span>
-            </span>
-          ))}
-        </p>
-      ) : null}
-      {current ? <p className="mt-1.5 text-caption text-ink-subtle">Latest event behind what you see</p> : null}
-    </li>
-  );
-}
-
 function upperBoundByT(entries: readonly LogEntry[], t: number): number {
   let lo = 0;
   let hi = entries.length;
@@ -298,93 +234,19 @@ export function useEntityEvents(entity: AnyRef): { all: readonly LogEntry[]; hap
   return { all, happened };
 }
 
-/** "Why it looks like this" and the evidence: every event behind the entity so far. */
-export function Evidence({ entity }: { entity: AnyRef }) {
-  const { all, happened } = useEntityEvents(entity);
-  const [showAll, setShowAll] = useState(false);
-  const past = all.slice(0, happened);
-  const later = all.length - happened;
-  const latest = past[past.length - 1];
-  const limit = showAll ? past.length : 6;
-  const listed = past.slice(-limit).reverse();
-  const sim = latest ? isSim(latest) : false;
-  const counts = useMemo(() => {
-    const telemetry: Record<Telemetry, number> = { exists: 0, derivable: 0, missing: 0 };
-    const authority: Record<Authority, number> = { authoritative: 0, observed: 0, reconstructed: 0, simulated: 0 };
-    for (const e of all.slice(0, happened)) {
-      if (isSim(e)) telemetry[EVENT_CATALOG[(e.event as AnySimEvent).type]?.telemetry ?? "missing"] += 1;
-      else authority[e.authority] += 1;
-    }
-    return { telemetry, authority };
-  }, [all, happened]);
-  return (
-    <Section
-      title="Evidence"
-      id={`ev-${entity}`}
-      aside={
-        <span className="text-caption text-ink-subtle tabular">
-          {past.length} event{past.length === 1 ? "" : "s"}
-          {later ? `, ${later} later` : ""}
-        </span>
-      }
-    >
-      {past.length === 0 ? (
-        <p className="text-body-sm text-ink-muted">No event received touches this yet.</p>
-      ) : (
-        <>
-          {sim ? (
-            <p className="mb-2 flex flex-wrap items-center gap-1.5 text-caption text-ink-subtle">
-              Today MACH would know:
-              {(["exists", "derivable", "missing"] as const).map((k) =>
-                counts.telemetry[k] ? (
-                  <span key={k} className="inline-flex items-center gap-1">
-                    <TelemetryBadge telemetry={k} />
-                    <span className="tabular">{counts.telemetry[k]}</span>
-                  </span>
-                ) : null,
-              )}
-            </p>
-          ) : (
-            <p className="mb-2 flex flex-wrap items-center gap-1.5 text-caption text-ink-subtle">
-              Recorded as:
-              {(["authoritative", "observed", "reconstructed"] as const).map((k) =>
-                counts.authority[k] ? (
-                  <span key={k} className="inline-flex items-center gap-1">
-                    <AuthorityBadge authority={k} />
-                    <span className="tabular">{counts.authority[k]}</span>
-                  </span>
-                ) : null,
-              )}
-            </p>
-          )}
-          <ol className="flex flex-col gap-0.5" aria-label="Events, newest first">
-            {listed.map((e) => (
-              <EventRow key={e.id} entry={e} current={e === latest} />
-            ))}
-          </ol>
-          {past.length > 6 ? (
-            <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 text-caption font-semibold text-accent-ink underline underline-offset-[3px]">
-              {showAll ? "Show the latest 6" : `Show all ${past.length}`}
-            </button>
-          ) : null}
-        </>
-      )}
-    </Section>
-  );
-}
-
 /**
  * Elapsed time of work, as known now: "for 2 min 10 s" while it runs, the whole span once
  * it has finished. Never a fraction or a time left (nobody knows how long work in flight will take).
  * Written straight to the DOM as time moves, so it never re-renders the inspector.
  */
-export function Elapsed({ startedAt, finishedAt, mode = "work" }: { startedAt: number; finishedAt: number | null; mode?: "work" | "wait" | "ended-unrecorded" | "interrupted" | "open" }) {
+export function Elapsed({ startedAt, finishedAt, mode = "work" }: { startedAt: number; finishedAt: number | null; mode?: "work" | "wait" | "ended-unrecorded" | "interrupted" | "open" | "for" }) {
   const ref = useRef<HTMLSpanElement>(null);
   useNowEffect(
     (s) => {
       const timing = timingAt(startedAt, finishedAt, s.now);
+      // "for 8 min 53 s": the words after a status that already says what is happening ("Verifying").
       // A wait on a person is never "at work" (D14); a visit that never exited is bounded, not "took" (D4).
-      const text = elapsedWords(mode === "ended-unrecorded" && timing.finished ? "ended-unrecorded" : mode, timing.started, timing.finished, durationWords(timing.elapsed));
+      const text = mode === "for" ? `for ${durationWords(timing.elapsed)}` : elapsedWords(mode === "ended-unrecorded" && timing.finished ? "ended-unrecorded" : mode, timing.started, timing.finished, durationWords(timing.elapsed));
       if (ref.current && ref.current.textContent !== text) ref.current.textContent = text;
     },
     [startedAt, finishedAt, mode],

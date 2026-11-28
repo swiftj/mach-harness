@@ -81,10 +81,8 @@ export interface StationMachineProps extends Common {
   elapsed?: number;
   /** A fraction with a real denominator, drawn as the dial's filled sector and "7 of 8" in the near label. */
   fraction?: Fraction;
-  /** The judging round as a person reads it, when the station has run more than once. */
+  /** The judging round as a person reads it, when the station has run more than once. Never shown against a total. */
   round?: number;
-  /** The round limit that round is read against (the app reads both from its records; default 3). */
-  rounds?: number;
   /** Visible label override (default: the station's name). */
   label?: string;
   /** Letter the station's name on the machine's front (lit) face, like a maker's plate. Shown at mid and near zoom. */
@@ -105,15 +103,15 @@ function fractionWords(f: Fraction | undefined): string {
  * with one tick per minute of elapsed work; only a measured `fraction` fills the dial. Idle ones have a
  * dashed rim; settled ones are quiet; planned ones are dashed outlines.
  */
-export function StationMachine({ kind, state, elapsed, fraction, round: judging, rounds = 3, label, nameplate, settled, planned, at, variant = "atlas", lod = "mid", dimmed, showLabel }: StationMachineProps) {
+export function StationMachine({ kind, state, elapsed, fraction, round: judging, label, nameplate, settled, planned, at, variant = "atlas", lod = "mid", dimmed, showLabel }: StationMachineProps) {
   const look = stations[kind];
   const st = markLook(state);
   const fw = fractionWords(fraction);
   const timing = state === "active" && elapsed !== undefined ? `, for ${formatElapsed(elapsed)}` : "";
-  const name = `${label ?? look.label}: ${planned ? "not reached yet" : st.label}${timing}${fw ? `, ${fw}` : ""}${judging && judging > 1 ? `, round ${judging} of ${Math.max(rounds, judging ?? 0)}` : ""}`;
+  const name = `${label ?? look.label}: ${planned ? "not reached yet" : st.label}${timing}${fw ? `, ${fw}` : ""}${judging && judging > 1 ? `, round ${judging}` : ""}`;
   const ink = fc(st.ink);
   if (variant === "blueprint")
-    return <ProcessSymbol kind={kind} state={state} elapsed={elapsed} fraction={fraction} round={judging} rounds={rounds} at={at} label={label ?? look.label} name={name} showLabel={showLabel ?? true} dimmed={dimmed} settled={settled} planned={planned} />;
+    return <ProcessSymbol kind={kind} state={state} elapsed={elapsed} fraction={fraction} round={judging} at={at} label={label ?? look.label} name={name} showLabel={showLabel ?? true} dimmed={dimmed} settled={settled} planned={planned} />;
 
   const s = factoryTokens.size.stationPad;
   const z = at.z ?? 0;
@@ -145,8 +143,11 @@ export function StationMachine({ kind, state, elapsed, fraction, round: judging,
         </g>
         {working ? (
           <g aria-hidden="true">
+            {/* The one working station of a cell breathes (style guide 5.3): its top face glows in and out. */}
+            <rect className="mach-breathe" x={box.x} y={box.y} width={s} height={s} style={{ fill: fc("live") }} />
             {/* Working: a live ring, and one tick per minute it has run. Never a fill. */}
             <circle cx={at.x} cy={at.y} r={r} style={{ fill: "none", stroke: fc("live"), strokeOpacity: f === null ? 0.85 : 0.3, strokeWidth: (f === null ? 1.4 : 2) * planeStroke }} />
+            <WorkSign kind={kind} cx={at.x} cy={at.y} r={r} weight={planeStroke} />
             {ticks > 0 ? (
               <g transform={`translate(${at.x} ${at.y})`}>
                 <ElapsedTicks r={r + 1.5} count={ticks} color={fc("live")} length={3} strokeWidth={1.2 * planeStroke} />
@@ -184,10 +185,34 @@ export function StationMachine({ kind, state, elapsed, fraction, round: judging,
             {planned ? "Not reached yet" : st.label}
             {working && elapsed !== undefined ? ` · ${formatElapsed(elapsed)}` : ""}
             {fw ? ` · ${fw}` : ""}
-            {judging && judging > 1 ? ` · round ${judging} of ${Math.max(rounds, judging)}` : ""}
+            {judging && judging > 1 ? ` · round ${judging}` : ""}
           </text>
         </g>
       ) : null}
+    </g>
+  );
+}
+
+/**
+ * One small sign of work at a working station's dial, suited to what the station does, moving only
+ * while motion is welcome (`mach-work-sign`, styles/index.css; none under reduced motion, where the
+ * static live ring alone says it works). Build: a spark going round the dial, as a tool turns. Verify:
+ * a short arc sweeping the dial, as a scanner reads. Anything else (plan, groom...): a slower spark.
+ * Only transform and opacity animate, so many cells stay cheap to draw.
+ */
+export function WorkSign({ kind, cx, cy, r, weight = 1 }: { kind: StationKind; cx: number; cy: number; r: number; weight?: number }) {
+  const pace = kind === "build" || kind === "audit" ? "build" : kind === "verify" || kind === "review" ? "verify" : "plan";
+  return (
+    <g transform={`translate(${round(cx)} ${round(cy)})`} aria-hidden="true">
+      <g className="mach-work-sign" data-pace={pace}>
+        {/* The full dial and a margin for the spark, invisible: it centres the group's own box on the dial so it turns about its middle. */}
+        <circle r={r + 2.5 * weight} style={{ fill: "none", stroke: "none" }} />
+        {pace === "verify" ? (
+          <path d={`M0 ${-r}A${r} ${r} 0 0 1 ${round(r * Math.sin(Math.PI / 4))} ${round(-r * Math.cos(Math.PI / 4))}`} style={{ fill: "none", stroke: fc("live"), strokeWidth: 2.2 * weight, strokeLinecap: "round" }} />
+        ) : (
+          <circle cx={0} cy={-r} r={1.9 * weight} style={{ fill: fc("live") }} />
+        )}
+      </g>
     </g>
   );
 }
@@ -199,7 +224,6 @@ function ProcessSymbol({
   elapsed,
   fraction,
   round: judging,
-  rounds = 3,
   at,
   label,
   name,
@@ -213,7 +237,6 @@ function ProcessSymbol({
   elapsed?: number;
   fraction?: Fraction;
   round?: number;
-  rounds?: number;
   at: Vec3;
   label: string;
   name: string;
@@ -246,8 +269,11 @@ function ProcessSymbol({
       <StationSymbol kind={kind} size={17} color={state === "idle" || planned ? fc("ink-soft") : fc("ink")} strokeWidth={1.35} />
       {working ? (
         <g aria-hidden="true">
+          {/* The one working station of a cell breathes (style guide 5.3). */}
+          <circle className="mach-breathe" r={r} style={{ fill: fc("live") }} />
           <circle r={r + 3.5} style={{ fill: "none", stroke: fc("live"), strokeWidth: 1.2, strokeOpacity: f === null ? 0.85 : 0.3 }} />
           {elapsed !== undefined ? <ElapsedTicks r={r + 4.5} count={elapsedTicks(elapsed)} color={fc("live")} length={2.6} /> : null}
+          <WorkSign kind={kind} cx={0} cy={0} r={r + 3.5} weight={1} />
         </g>
       ) : null}
       {f !== null && !planned && f > 0.001 ? (
@@ -264,7 +290,7 @@ function ProcessSymbol({
       ) : null}
       {judging && judging > 1 ? (
         <text x={-r - 2} y={-r + 2} textAnchor="end" style={{ fill: fc("fail"), fontSize: 9.5, fontWeight: 700 }} className="tabular">
-          {judging}/{Math.max(rounds, judging)}
+          R{judging}
         </text>
       ) : null}
       {showLabel ? (

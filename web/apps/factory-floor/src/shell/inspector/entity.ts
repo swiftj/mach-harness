@@ -10,6 +10,7 @@ import {
   gateOfRef,
   isKnown,
   refId,
+  roundAt,
   stableEntityAt,
   type ActorId,
   type AnyRef,
@@ -126,13 +127,14 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
     }
     case "cell": {
       const c = scene.cells[id];
-      return { ...base, name: c && isKnown(c.meta, "title") ? c.title : `Cell ${id}` };
+      return { ...base, name: c && isKnown(c.meta, "title") ? c.title : `Ticket ${id}` };
     }
     case "execution":
       return { ...base, name: `Execution of ${scene.executions[id]?.ticketId ?? "a ticket"}` };
     case "gate": {
       const g = gateOfRef(scene, id);
-      return { ...base, name: g ? `${gateName(g)}${g.round ? `, round ${g.round}` : ""}` : id };
+      const owner = g ? scene.cells[g.ticketId] : undefined;
+      return { ...base, name: g ? `${gateName(g)}${g.round ? `, round ${owner ? roundAt(owner, g.round, g.openedAt) : g.round}` : ""}` : id };
     }
     case "dependency": {
       const [from, to] = id.split("->");

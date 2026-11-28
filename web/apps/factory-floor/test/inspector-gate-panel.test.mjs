@@ -44,9 +44,11 @@ test("the link selects the ticket's cell, its slice before it has a cell, and no
 
 test("the link is a real link with an accessible name, and following it moves focus to the new heading", () => {
   const inspector = src("shell/inspector/Inspector.tsx");
-  assert.match(inspector, /<IdLine entity=\{entity\} id=\{identity\.id\} \/>/);
-  assert.match(inspector, /<EntityLink to=\{owner\} label=\{`Back to \$\{parts\.ticketId\}`\}>\s*\{parts\.ticketId\}\s*<\/EntityLink>\s*\{parts\.rest\}/);
-  assert.doesNotMatch(inspector.slice(inspector.indexOf("function IdLine")), /^\s*<p[^>]*truncate/m, "the id line wraps, so the link's focus ring is never clipped");
+  // 0.29.0: no lone id line under the heading; the line under it links back to the owning ticket in words.
+  assert.match(inspector, /<Subtitle entity=\{entity\} kindWord=\{kindWord\} name=\{heading\} \/>/);
+  assert.match(inspector, /<EntityLink to=\{owner\} label=\{`Back to ticket \$\{parts\.ticketId\}`\}>\s*Ticket \{parts\.ticketId\}\s*<\/EntityLink>/);
+  assert.doesNotMatch(inspector, /function IdLine/);
+  assert.doesNotMatch(inspector.slice(inspector.indexOf("function Subtitle")), /^\s*<p[^>]*truncate/m, "the line wraps, so the link's focus ring is never clipped");
   const parts = src("shell/inspector/parts.tsx");
   const link = parts.slice(parts.indexOf("export function EntityLink"), parts.indexOf("export function RefLink"));
   assert.match(link, /<a\s+href=\{href\}\s+aria-label=\{label\}/, "an anchor with an address");
@@ -90,11 +92,11 @@ test("a recorded reason code reads in plain words", () => {
   assert.equal(O.gatePositionWords({ state: "failed", reasonCode: "sent-back", gate: "human-approval" }), "Sent back by a person");
 });
 
-test("a code the table does not know is shown as recorded, never dropped or guessed at", () => {
-  assert.deepEqual(O.gateReasonOf("lane-code-not-written-yet"), { words: "lane-code-not-written-yet", code: "lane-code-not-written-yet", known: false });
-  assert.equal(O.gatePositionWords({ state: "failed", reasonCode: "lane-code-not-written-yet" }), "Refused: lane-code-not-written-yet");
+test("a code the table does not know is read as words, never dropped, guessed at or shown raw", () => {
+  assert.deepEqual(O.gateReasonOf("lane-code-not-written-yet"), { words: "lane code not written yet", code: "lane-code-not-written-yet", known: false });
+  assert.equal(O.gatePositionWords({ state: "failed", reasonCode: "lane-code-not-written-yet" }), "Refused: lane code not written yet");
   const decision = O.gateDecisionOf(sim.recordedGate("LOCAL-001", "LOCAL-001/build.join", [evaluation({ gate: "build.join", reasonCode: "lane-code-not-written-yet" })]), null);
-  assert.deepEqual(decision.reason, { words: "lane-code-not-written-yet", code: "lane-code-not-written-yet", known: false });
+  assert.deepEqual(decision.reason, { words: "lane code not written yet", code: "lane-code-not-written-yet", known: false });
 });
 
 test("no reason recorded: the verdict once, and 'No reason was recorded', never 'Refused: refused'", () => {
@@ -111,12 +113,12 @@ test("no reason recorded: the verdict once, and 'No reason was recorded', never 
   assert.equal(O.evaluationWords(evaluation({ reasonCode: "refused" })), "Refused: no reason was recorded");
 });
 
-test("the event's own sentence (Why it looks like this, Evidence) never repeats the verdict as its reason", () => {
+test("the event's own sentence never repeats the verdict as its reason, and names no gate or code raw", () => {
   const said = (verdict, reason_code) => sim.describeV3({ type: "gate.evaluated", ids: { ticket_id: "LOCAL-001" }, data: { gate: "plan.replan", verdict, reason_code, subject: null, status: null, audit_tier: null, counts: {} } });
-  assert.equal(said("refused", "refused"), "LOCAL-001: gate plan.replan refused.");
-  assert.equal(said("passed", "PASS"), "LOCAL-001: gate plan.replan passed.");
-  assert.equal(said("refused", "plan-invalid"), "LOCAL-001: gate plan.replan refused (plan-invalid).");
-  assert.equal(said("refused", null), "LOCAL-001: gate plan.replan refused.");
+  assert.equal(said("refused", "refused"), "LOCAL-001: planning again refused.");
+  assert.equal(said("passed", "PASS"), "LOCAL-001: planning again passed.");
+  assert.equal(said("refused", "plan-invalid"), "LOCAL-001: planning again refused, because the plan is not valid.");
+  assert.equal(said("refused", null), "LOCAL-001: planning again refused.");
 });
 
 test("a gate's Decision: the reason of the evaluation that set it, its subject, and the gate's sentence only where it adds something", () => {

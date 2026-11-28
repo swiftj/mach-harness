@@ -23,8 +23,10 @@ import {
   carryOns,
   roundLimit,
   roundNow,
-  roundAgainstLimit,
-  shownRound,
+  roundAt,
+  roundShown,
+  lastRound,
+  stationActivityWords,
   capacityWaitOf,
   cellStopOf,
   mockWaitsOf,
@@ -146,6 +148,8 @@ export interface LineRow {
   readonly passed: readonly number[];
   /** Short words on the marker beside the state: "task 4 of 9", "9 of 14 checks". Our words only. */
   readonly detail: string | null;
+  /** Working: what the station at work is doing now ("Verifying"), the marker's word. */
+  readonly activity?: string;
   /** Since when it has been in this state (source time), or null when no record says. */
   readonly since: number | null;
   /** Work sent back to an earlier station: from the column that sent it, to the column it went back to, how many times. */
@@ -172,7 +176,7 @@ export interface LineRow {
   /** M15: the merge-time recheck sent it back this many times (each a repeat review round, no judging round used). */
   readonly rechecks?: number;
   readonly times: readonly StationTime[];
-  /** Judging rounds started (verification or review) in the current allowance, of `roundLimit`. */
+  /** Judging rounds started (verification or review) since a person last started or carried the work on. */
   readonly roundsUsed: number;
   /** The round limit in force (sim/rounds.ts): the configured one, or the one a person's carry-on set. */
   readonly roundLimit?: number;
@@ -223,15 +227,14 @@ export function stationTimes(cell: CellState, now: number): StationTime[] {
 }
 
 /**
- * The judging rounds started in the current allowance: the highest round a verification or review began
- * since a person last gave the ticket a fresh set of rounds (all of them when none did), never above the
- * limit in force.
+ * The judging rounds started since a person last started or carried the work on (all of them when none
+ * did): the highest round, as a person reads it, a verification or review began.
  */
 export function roundsUsed(cell: CellState): number {
   let n = 0;
-  for (const v of cell.verifications) n = Math.max(n, shownRound(cell, v.round) ?? 0);
-  for (const r of cell.reviews) n = Math.max(n, shownRound(cell, r.round) ?? 0);
-  return Math.min(n, roundLimit(cell));
+  for (const v of cell.verifications) n = Math.max(n, roundShown(cell, v.round) ?? 0);
+  for (const r of cell.reviews) n = Math.max(n, roundShown(cell, r.round) ?? 0);
+  return n;
 }
 
 /** The recorded spend of an execution, or null (never 0 for "not recorded"). */
@@ -290,10 +293,9 @@ function sentBackOf(cell: CellState): LineRow["sentBack"] {
 }
 
 /** The last judging outcome before the open build visit (a revision), in words. */
-/** A recorded round in words: "3", or "4 (1 of 3 of its fresh set)" once a person gave it a fresh set of rounds. */
+/** A recorded round in words, as a person reads it now: counted from the last time a person carried the work on ("1"). */
 export function roundName(cell: CellState, round: number): string {
-  const shown = shownRound(cell, round);
-  return (cell.roundBase ?? 0) > 0 && shown !== null ? `${round} (${shown} of ${roundLimit(cell)} of its fresh set)` : String(round);
+  return String(roundShown(cell, round) ?? round);
 }
 
 function revisionWhy(cell: CellState): string | null {
@@ -408,13 +410,13 @@ export function reviewOfVisit(cell: Pick<CellState, "visits" | "reviews">, v: St
 }
 
 /**
- * "round 1", or "round 1, repeat 1 (no judging round used)" for a repeat review round. Once a person
- * changed the ticket's rounds, a round says how it read when it ran: "round 4 (4 of 4)", "round 4 (1 of 3)".
+ * "round 1", or "round 1, repeat 1 (no judging round used)" for a repeat review round. A round reads
+ * as it did when it ran: counted from the last time a person carried the work on before it.
  */
 export function visitRoundWords(cell: (Pick<CellState, "visits" | "reviews"> & Partial<Pick<CellState, "round" | "stage" | "carriedOn" | "roundBase" | "roundMax">>) | null, v: StationVisit): string {
   const repeat = cell && v.station === "review" ? (reviewOfVisit(cell, v)?.repeat ?? 0) : 0;
-  const read = cell?.carriedOn?.length ? ` (${roundAgainstLimit({ round: cell.round ?? v.round, stage: cell.stage ?? "building", carriedOn: cell.carriedOn }, v.round, v.enteredAt)})` : "";
-  return repeat > 0 ? `round ${v.round}${read}, repeat ${repeat} (no judging round used)` : `round ${v.round}${read}`;
+  const n = cell?.carriedOn?.length ? roundAt({ round: cell.round ?? v.round, stage: cell.stage ?? "building", carriedOn: cell.carriedOn }, v.round, v.enteredAt) : v.round;
+  return repeat > 0 ? `round ${n}, repeat ${repeat} (no judging round used)` : `round ${n}`;
 }
 
 /** The verb a "Needs you" item starts with: what the person must do (style guide 8.8). */
@@ -512,8 +514,8 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
     const why = parked
       ? `${parkedWords(parked.notProgressing)}.`
       : lastReview?.outcome === "ESCALATE"
-        ? `Review rejected it in round ${Math.min(shownRound(cell, lastReview.round) ?? lastReview.round, roundLimit(cell))}, the last of ${roundLimit(cell)}. The line has stopped work on it.`
-        : `It used its ${roundLimit(cell)} judging rounds without passing. The line has stopped work on it.`;
+        ? `Review rejected it in round ${roundShown(cell, lastReview.round) ?? lastReview.round}, the last round it had. The line has stopped work on it.`
+        : `It used its judging rounds without passing. The line has stopped work on it.`;
     return {
       ...base,
       state: "stopped",
@@ -647,10 +649,11 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
       beforeMerge: false,
       passed: passedColumns(cell, column),
       detail: workingDetail(cell, column),
+      activity: stationActivityWords(open.station),
       since: open.enteredAt,
       held: null,
       why: revision ?? `${(LINE_STATIONS[column] as LineStation).worker} at work. ${(LINE_STATIONS[column] as LineStation).does}`,
-      needs: revision && roundNow(cell) >= roundLimit(cell) ? `Nothing yet. This is round ${roundNow(cell)} of ${roundLimit(cell)}, the last: another rejection stops the ticket for you.` : "Nothing. It moves on by itself.",
+      needs: revision && lastRound(cell) ? `Nothing yet. This is round ${roundNow(cell)}, its last: another rejection stops the ticket for you.` : "Nothing. It moves on by itself.",
       command: command("explain", cell.ticketId),
     };
   }

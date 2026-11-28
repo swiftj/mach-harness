@@ -14,7 +14,9 @@
  *   with unattended runs off on this machine, or paused), as a compact chip in the top bar whose popover holds the
  *   whole notice, so it never covers the Line or the Floor.
  *
- * Nothing here starts, pauses, schedules or approves anything; the menu only chooses what to read.
+ * Nothing here starts, pauses, schedules or approves anything; the menu chooses what to read, and,
+ * where the observer allows it, offers "Stop the Factory Floor" (the page's own server; the Factory's
+ * work goes on).
  */
 import { Check, ChevronDown } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
@@ -30,6 +32,7 @@ import type { SourceChoice } from "./source/boot";
 import { duration as durationWords, isMoment, timecode } from "./vocab";
 import { When } from "./When";
 import { LOST_RANGES_ACTION, lostRangeLines, lostRangeSentence } from "./gaps";
+import { StopFloorButton, StopFloorDialog } from "./StopFloor";
 
 // ---------------------------------------------------------------- the two sources
 
@@ -113,7 +116,9 @@ export function SourceBadge({ open: openProp, onOpenChange }: { open?: boolean; 
     setOpen(false);
     if (choice !== source) switchTo(choice);
   };
+  const [stopping, setStopping] = useState(false);
   return (
+    <>
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
@@ -145,8 +150,16 @@ export function SourceBadge({ open: openProp, onOpenChange }: { open?: boolean; 
             <span className="block text-caption text-ink-muted">The M6.0 scenario: invented work, for demonstration. Never real.</span>
           </MenuItem>
         </div>
+        <StopFloorButton
+          onClick={() => {
+            setOpen(false);
+            setStopping(true);
+          }}
+        />
       </PopoverContent>
     </Popover>
+    <StopFloorDialog open={stopping} onOpenChange={setStopping} />
+    </>
   );
 }
 

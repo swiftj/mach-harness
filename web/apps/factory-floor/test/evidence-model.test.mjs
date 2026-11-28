@@ -1,4 +1,4 @@
-// M6.4: the evidence player (docs/mach-next/M6_4_EVIDENCE_PLAYER.md sections 3, 4 and 6). The client's
+// M6.4: the Evidence Tracker (docs/mach-next/M6_4_EVIDENCE_PLAYER.md sections 3, 4 and 6). The client's
 // new calls (a cell's evidence, served text with its headers, refusals as reason codes, one retry on
 // 503), the player's model (grouping by run, the failed filter, stepping across files and checks, every
 // withheld state and its words, the integrity banner, what is requested and when, media off, the
@@ -184,7 +184,8 @@ test("checks are grouped by verification run (round and visit), newest first, ea
   assert.deepEqual(m.runs.map((r) => [r.round, r.visitId]), [[2, `${T}/verify#2`], [1, `${T}/verify#1`]]);
   assert.deepEqual(m.runs[1].checks.map((c) => c.id), ["AC-01", "R1", "H-1"]);
   assert.deepEqual(m.runs[0].checks.map((c) => c.id), ["AC-01", "R2"]);
-  assert.equal(M.runWords(m.runs[0]), "Round 2, visit verify#2");
+  assert.equal(M.runWords(m.runs[0]), "Round 2", "never a raw visit id");
+  assert.equal(M.runWords({ round: 2, visitId: "T/verify#3" }), "Round 2, verification 3");
   assert.equal(M.runWords({ round: null, visitId: null }), "Round not recorded");
   assert.deepEqual(M.listedChecks(m).map((c) => c.key), [`2|${T}/verify#2/AC-01`, `2|${T}/verify#2/R2`, `1|${T}/verify#1/AC-01`, `1|${T}/verify#1/R1`, `1|${T}/verify#1/H-1`]);
   assert.deepEqual([M.kindWords("scenario"), M.kindWords("matrix rule"), M.kindWords("holdout"), M.kindWords(null)], ["Scenario", "Matrix rule", "Holdout", "Kind not recorded"]);
@@ -278,7 +279,7 @@ test("integrity is always said; a file that does not match its recorded hash say
   assert.match(M.INTEGRITY_WORDS.unchecked.banner, /not shown as proof/);
   assert.ok(M.INTEGRITY_WORDS.missing.banner);
   for (const k of ["match", "mismatch", "missing", "unchecked", "simulated"]) assert.ok(M.INTEGRITY_WORDS[k].fact, k);
-  const player = readFileSync(new URL("../src/evidence/EvidencePlayer.tsx", import.meta.url), "utf8");
+  const player = readFileSync(new URL("../src/evidence/EvidenceTracker.tsx", import.meta.url), "utf8");
   // The banner is the integrity's, except for a file not kept after cleanup (cleanup.archive), which says that instead of "not there".
   assert.match(player, /const banner = fileBanner\(file\);/);
   for (const k of ["match", "mismatch", "missing", "unchecked", "simulated"]) assert.equal(M.fileBanner({ integrity: k, reason: null }), M.INTEGRITY_WORDS[k].banner, k);
@@ -314,7 +315,7 @@ test("content is requested only for the file selected: one request at most, by c
 });
 
 test("the player's viewer asks for content only through contentRequest, inside the keyed viewer of the one selected file, and drops it on moving on", () => {
-  const player = readFileSync(new URL("../src/evidence/EvidencePlayer.tsx", import.meta.url), "utf8");
+  const player = readFileSync(new URL("../src/evidence/EvidenceTracker.tsx", import.meta.url), "utf8");
   // One place reads content: the selected file's viewer, keyed by file so moving on unmounts it.
   assert.equal((player.match(/client\.artifactText\(/g) ?? []).length, 1);
   assert.equal((player.match(/artifactContentUrl\?\.\(/g) ?? []).length, 1);

@@ -22,22 +22,23 @@ const sceneOf = (events) => {
 };
 const now = (scene) => Math.max(...Object.values(scene.cells).flatMap((c) => c.visits.map((v) => v.leftAt ?? v.enteredAt))) + 60_000;
 
-test("stopped after its third round: round 3 of 3, stopped, no next round, never 4 of 3", () => {
+test("stopped after its third round: Round 3, stopped, no next round, never against a total", () => {
   const scene = sceneOf(stoppedRun());
   const cell = scene.cells["6"];
   assert.equal(cell.stage, "blocked");
-  assert.equal(sim.roundOfWords(cell), "3 of 3");
-  assert.equal(sim.roundLimit(cell), 3);
+  assert.equal(sim.roundWords(cell), "Round 3");
+  assert.equal(sim.roundLimit(cell), 3, "the limit is still read, to know whether another round follows");
+  assert.equal(sim.lastRound(cell), true);
   assert.equal(sim.nextRoundAfter(cell, 3), null, "no round follows the last");
   assert.equal(sim.stoppedForPerson(cell), true);
   const row = L.rowOfCell(scene, cell, now(scene));
   assert.equal(row.state, "stopped");
   assert.equal(row.roundsUsed, 3);
-  assert.equal(row.roundLimit, 3);
   assert.deepEqual(row.sentBack, { from: 3, to: 2, times: 3 });
   assert.equal(L.sentBackTimesWords(row.sentBack.times), "Sent back 3 times");
   assert.equal(L.drawsSentBack(row), false, "a stopped ticket draws no detached arc");
-  assert.match(row.why, /It used its 3 judging rounds without passing/);
+  assert.match(row.why, /It used its judging rounds without passing/);
+  assert.doesNotMatch(row.why, /\d+ of \d+/);
   // The activity is a wait for a person, and says what follows.
   const a = sim.activityOf(scene, sim.ref.cell("6"));
   assert.equal(a.state, "waiting-person");
@@ -53,11 +54,15 @@ test("the stopped panel: the sentence, the failed items of the last round, every
   assert.equal(v.sentence, row.why);
   assert.ok(v.at !== null, "it says when it stopped");
   assert.equal(v.station, "Verification");
-  assert.deepEqual(v.round, { used: 3, max: 3 });
+  assert.equal(v.round, 3, "the round it stopped in, never against a total");
   assert.deepEqual(v.failed.map((f) => [f.from, f.id, f.round]), [["verifier", "AC-03", 3], ["verifier", "AC-05", 3]]);
   const rounds = v.rounds.filter((g) => g.kind === "round");
-  assert.deepEqual(rounds.map((g) => g.round), [1, 2, 3]);
-  assert.deepEqual(rounds.map((g) => S.roundResultWords(g)), ["Verification failed: 4 of 5 proven", "Verification failed: 4 of 5 proven", "Verification failed: 3 of 5 proven"]);
+  assert.deepEqual(rounds.map((g) => g.reads), [1, 2, 3]);
+  assert.deepEqual(rounds.map((g) => S.roundResultWords(g)), ["Verification failed: 4 of 5 checks proven", "Verification failed: 4 of 5 checks proven", "Verification failed: 3 of 5 checks proven"]);
+  // A verification still running says so, with no count yet; one cut short says that.
+  assert.equal(S.verificationWords({ status: "running", checks: [{ result: "pending" }, { result: "pending" }] }), "Verifying now");
+  assert.equal(S.verificationWords({ status: "stopped", checks: [] }), "Verification stopped before a verdict");
+  assert.equal(S.verificationWords({ status: "PASS", checks: [{ result: "pass" }] }), "Verification passed: 1 of 1 check proven");
 });
 
 test("MACH's facts of the stop lead when its list is read: the IDs, the texts and the notes, contained", () => {
@@ -96,11 +101,11 @@ test("MACH's facts of the stop lead when its list is read: the IDs, the texts an
   assert.match(N.carryOnNext(null), /if none is running, \/mach pull/);
 });
 
-test("a person's carry-on: 3 of 4 until the revision starts, then 4 of 4; the carry-on is no new send-back", () => {
+test("a person's carry-on: the rounds count from 1 again, before and after the revision starts; the carry-on is no new send-back", () => {
   const decided = sceneOf(stoppedRun({ carry: [{ by: "person-decision", max: 4, then: "decided" }] })).cells["6"];
   assert.equal(decided.stage, "built", "no longer stopped");
-  assert.equal(sim.roundOfWords(decided), "3 of 4");
-  assert.equal(sim.nextRoundAfter(decided, 3), 4, "the round to come");
+  assert.equal(sim.roundWords(decided), "Round 1");
+  assert.equal(sim.nextRoundAfter(decided, 3), 1, "the round to come, as a person reads it");
   assert.equal(decided.carriedOn[0].outcome, "carried-on-by-person");
   assert.equal(decided.carriedOn[0].stoppedAt, "verify");
   const decidedScene = sceneOf(stoppedRun({ carry: [{ by: "person-decision", max: 4, then: "decided" }] }));
@@ -111,48 +116,49 @@ test("a person's carry-on: 3 of 4 until the revision starts, then 4 of 4; the ca
   const scene = sceneOf(stoppedRun({ carry: [{ by: "person-decision", max: 4, then: "build" }] }));
   const cell = scene.cells["6"];
   assert.equal(cell.stage, "building");
-  assert.equal(sim.roundOfWords(cell), "4 of 4");
+  assert.equal(sim.roundWords(cell), "Round 1");
   assert.equal(cell.carriedOn.length, 1);
   const row = L.rowOfCell(scene, cell, now(scene));
   assert.equal(row.state, "working");
-  assert.equal(row.roundLimit, 4);
-  assert.match(row.needs, /round 4 of 4, the last/);
+  assert.equal(row.activity, "Building", "the marker says what is happening now");
+  assert.match(row.needs, /round 1, its last/);
+  assert.doesNotMatch(row.needs, /\d+ of \d+/);
   assert.equal(row.sentBack.times, 3, "the carry-on takes up the same send-back");
   assert.equal(sim.nextRoundAfter(cell, 4), null);
   assert.equal(sim.carriedOnTitle(cell.carriedOn[0]), "Carried on, with one more round");
-  assert.match(sim.carriedOnWords(cell.carriedOn[0]), /one more round\. Its next round reads 4 of 4\./);
+  assert.match(sim.carriedOnWords(cell.carriedOn[0]), /one more round\. Its rounds count from 1 again\./);
 });
 
-test("a person starting the Factory gives a fresh set: round 4 reads 1 of 3, round 5 reads 2 of 3; sent back counts across both sets", () => {
+test("a person starting the Factory gives a fresh set: round 4 reads 1, round 5 reads 2; only those rounds are listed; sent back counts across both sets", () => {
   const scene = sceneOf(stoppedRun({ carry: [{ by: "person-start", max: 3, then: "fail-build" }] }));
   const cell = scene.cells["6"];
   assert.equal(cell.round, 5, "the round's own number, as recorded");
-  assert.equal(sim.roundOfWords(cell), "2 of 3");
-  assert.equal(sim.roundAgainstLimit(cell, 4), "1 of 3");
-  assert.equal(sim.roundAgainstLimit(cell, 2), "2, of an earlier set of rounds");
+  assert.equal(sim.roundWords(cell), "Round 2");
+  assert.equal(sim.roundShown(cell, 4), 1);
+  assert.equal(sim.roundShown(cell, 2), null, "a round from before the fresh set is not counted now");
   const row = L.rowOfCell(scene, cell, now(scene));
   assert.equal(row.state, "working");
-  assert.equal(row.roundsUsed, 1, "rounds used in the set in force");
-  assert.equal(row.why, "Verification failed in round 4 (1 of 3 of its fresh set). The builder is fixing what it found.");
+  assert.equal(row.roundsUsed, 1, "rounds used since the fresh set");
+  assert.equal(row.why, "Verification failed in round 1. The builder is fixing what it found.");
   assert.equal(row.sentBack.times, 4, "every time it was sent back to build, across both sets");
   assert.equal(L.sentBackTimesWords(row.sentBack.times), "Sent back 4 times");
   assert.equal(L.drawsSentBack(row), true, "at work again at Build: both ends are drawn");
   const groups = sim.roundGroups(cell);
-  assert.deepEqual(groups.map((g) => (g.kind === "round" ? `round ${g.round}${g.reads ? ` (${g.reads})` : ""}` : `carry ${g.carry.by}`)), ["round 1 (1 of 3)", "round 2 (2 of 3)", "round 3 (3 of 3)", "carry person-start", "round 4 (1 of 3)"]);
-  assert.equal(groups[4].verification.checks.find((c) => c.targetId === "AC-05").result, "fail");
-  // A fresh count on a ticket that was not stopped (rounds-reset) is listed too.
+  assert.deepEqual(groups.map((g) => (g.kind === "round" ? `round ${g.reads}` : `carry ${g.carry.by}`)), ["carry person-start", "round 1"], "only the rounds since the person started it, numbered from 1");
+  assert.equal(groups[1].verification.checks.find((c) => c.targetId === "AC-05").result, "fail");
+  // A fresh count on a ticket that was not stopped (rounds-reset): the last record leads.
   const reset = sceneOf(stoppedRun({ carry: [{ by: "person-decision", max: 4, then: "build" }], reset: true })).cells["6"];
-  assert.equal(sim.roundOfWords(reset), "1 of 3");
+  assert.equal(sim.roundWords(reset), "Round 1");
   assert.equal(sim.carriedOnTitle(reset.carriedOn[1]), "A fresh set of rounds");
+  assert.equal(sim.roundGroups(reset)[0].carry, reset.carriedOn[1]);
 });
 
-
-test("without a carry-on record, a round that really started reads as its own limit, never above it", () => {
+test("without a carry-on record, a round reads as its plain number", () => {
   const scene = sceneOf(stoppedRun({ extraBuild: true }));
   const cell = scene.cells["6"];
   assert.equal(cell.round, 4);
-  assert.equal(sim.roundOfWords(cell), "4 of 4");
-  assert.equal(sim.roundAgainstLimit(cell, 2), "2 of 4");
+  assert.equal(sim.roundWords(cell), "Round 4");
+  assert.equal(sim.roundAt(cell, 2), 2);
 });
 
 test("the screens read rounds through one helper: no 'of 3' literal, no next round after the last", () => {

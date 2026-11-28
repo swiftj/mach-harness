@@ -2,7 +2,7 @@
  * The store and the address's hash, both ways (grammar: ./hash.ts). No React and no window: the
  * shell passes a host (the browser's), tests pass a fake.
  *
- * Reading: the route, the selection, Theater Mode, Analytics' view and the evidence player apply at
+ * Reading: the route, the selection, Theater Mode, Analytics' view and the Evidence Tracker apply at
  * once, at start-up (applyHash, before the first render) and whenever the hash changes (Back).
  *
  * Writing (never on every frame): a new history entry (`pushHash`) when the workspace changes, or the
@@ -21,7 +21,7 @@ export interface HashHost {
   onHashChange(listener: () => void): () => void;
 }
 
-/** Apply everything in the hash: route, selection, Theater Mode, Analytics' view, the evidence player. */
+/** Apply everything in the hash: route, selection, Theater Mode, Analytics' view, the Evidence Tracker. */
 export function applyHash(store: SceneStore, h: HashState): void {
   const floor = h.route === "floor";
   if (floor) {
@@ -40,7 +40,7 @@ export function applyHash(store: SceneStore, h: HashState): void {
   }
   if (h.sel) store.select(h.sel, { focus: floor });
   if (h.theater) store.setTheater(true);
-  // M6.4: the evidence player, by ticket and check only; an address without it closes it (Back).
+  // M6.4: the Evidence Tracker, by ticket and check only; an address without it closes it (Back).
   const ev = store.getState().evidence;
   if (h.evidence) {
     if (!ev || ev.ticket !== h.evidence.ticket) store.openEvidence(h.evidence.ticket, { check: h.evidence.check });

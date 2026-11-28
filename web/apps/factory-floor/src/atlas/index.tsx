@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { FactoryScene, StateMark, factoryTokens, lodForZoom, screenBounds, type Lod, type RegionKind } from "@mach/ui";
 import { isStale, timeScaleOf, useScene, useSceneActions, useSceneStore, useStore } from "../scene";
-import { bayPlaces, baysAt, baysKey, epicsInArrivalOrder, isFinishedAt, refKind, type EntityRef, type Scene } from "../sim";
+import { bayPlaces, baysAt, baysKey, cellAtWorkWords, epicsInArrivalOrder, isFinishedAt, refKind, type EntityRef, type Scene } from "../sim";
 import { AtlasContext, useHighlight, type AtlasContextValue } from "./context";
 import { createCamera, frame, visibleRect, zoomAt, type Camera, type ScreenRect } from "./camera";
 import { PLATE_Z, plantLayout, type PlantLayout } from "./layout";
@@ -47,7 +47,8 @@ function captionsOf(scene: Scene, stale: boolean, t: number): { captions: Partia
   const cells = all.filter((c) => !isFinishedAt(c, t));
   const finishedCount = all.length - cells.length;
   // On a stale connection nothing is said to be working: the floor is "as last seen".
-  const working = stale ? [] : cells.filter((c) => c.station && ["plan", "groom", "build", "verify", "audit"].includes(c.station) && c.activeAgentIds.length > 0);
+  // At work: a station is at work on it, the rule every status word follows ("Building"), never a stopped cell.
+  const working = stale ? [] : cells.filter((c) => c.station && ["plan", "groom", "build", "verify", "audit"].includes(c.station) && cellAtWorkWords(c) !== null);
   const waiting = Object.values(scene.slices).filter((s) => s.scheduler === "waiting-on-dependency").length;
   const epics = epicsInArrivalOrder(scene);
   const sliceCount = Object.keys(scene.slices).length;

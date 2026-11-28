@@ -1,0 +1,341 @@
+/**
+ * Human words for every machine name the Floor knows: event types, gates, reason codes and stations.
+ * No raw event type ("station.entered"), gate id ("build.revise"), reason code ("incomplete-evidence")
+ * or data key reaches a person: every view asks here, and a name this table does not know still reads
+ * as words (dots, dashes and underscores become spaces), never as the raw id.
+ *
+ * test/human-words.test.mjs holds the rule: every known type and gate has words, and none has a dot.
+ */
+import type { StationId } from "./vocabulary";
+
+/** What happened, in a few words, for each event type the Floor knows (the observer's and the simulation's). */
+export const EVENT_WORDS: Readonly<Record<string, string>> = {
+  // Intake and the line
+  "intake.validated": "Backlog read",
+  "intake.refused": "Backlog refused",
+  "slice.materialized": "Ticket opened",
+  "slice.integrated": "Slice integrated",
+  "dependency.resolved": "Ready to start",
+  "dependency.blocked": "Waiting on another slice",
+  "work.scheduled": "Work scheduled",
+  "revision.superseded": "Replaced by a newer revision",
+  "revision.discovered": "New revision found",
+  "human.required": "A person is needed",
+  "factory.activated": "Factory turned on",
+  "factory.disabled": "Factory turned off",
+  "factory.paused": "Factory paused",
+  "factory.resumed": "Factory resumed",
+  "scheduling.decided": "Scheduling decided",
+  "work.claimed": "Work picked up",
+  "execution.started": "Run started",
+  "station.observed": "Stage seen by the supervisor",
+  "recovery.started": "Recovery started",
+  "execution.completed": "Run ended",
+  "execution.failed": "Run failed",
+  // A cell's lifecycle
+  "station.entered": "Station started",
+  "station.exited": "Station finished",
+  "gate.evaluated": "Check made",
+  "build.task_completed": "Task step done",
+  "verify.check_recorded": "Check recorded",
+  "verify.targets_listed": "Checks to prove listed",
+  "review.round_started": "Review started",
+  "review.verdict_submitted": "Reviewer voted",
+  "review.decided": "Review decided",
+  "review.finding": "Review finding",
+  "review.exception_recorded": "Exception recorded",
+  "review.scan_recorded": "Secret scan recorded",
+  "human.approval_recorded": "A person decided",
+  "merge.completed": "Merged",
+  "cleanup.completed": "Cleaned up",
+  // Executions and runs
+  "execution.process_started": "Process started",
+  "execution.process_ended": "Process ended",
+  "execution.usage": "Usage recorded",
+  "run.recorded": "Run record kept",
+  "session.initialized": "Claude Code session started",
+  "workflow.started": "Workflow started",
+  "workflow.phases_declared": "Workflow steps listed",
+  "workflow.finished": "Workflow finished",
+  "agent.queued": "Agent queued",
+  "agent.started": "Agent started",
+  "agent.progressed": "Agent at work",
+  "agent.finished": "Agent finished",
+  "tool.called": "Tool used",
+  "tool.returned": "Tool returned",
+  "tool.refused": "Tool refused",
+  // What the observer adds
+  "artifact.recorded": "File recorded",
+  "capacity.wait_changed": "Waiting for a place to run",
+  "history.began": "History starts here",
+  "history.gap": "Gap in the history",
+  "client.history_missing": "History not loaded",
+  "client.snapshot_applied": "State loaded from the observer",
+  // The simulation's own kinds
+  "workflow.phase": "Workflow step",
+  "station.left": "Station finished",
+  "cell.stage_changed": "Stage changed",
+  "tool.started": "Tool used",
+  "tool.finished": "Tool returned",
+  "artifact.written": "File written",
+  "gate.checked": "Check made",
+  "task.started": "Task started",
+  "task.red": "Test seen failing",
+  "task.green": "Test passing",
+  "task.done": "Task done",
+  "test.result": "Tests ran",
+  "build.revised": "Revision started",
+  "verification.started": "Verification started",
+  "evidence.captured": "Evidence captured",
+  "verification.verdict": "Verification decided",
+  "review.started": "Review started",
+  "review.vote": "Reviewer voted",
+  "merge.revalidated": "Checked again before merge",
+};
+
+/** A name read as words: dots, dashes and underscores become spaces, the first letter upper case. */
+export function plainWords(name: string): string {
+  const words = name.replace(/[._\-/:#]+/g, " ").replace(/\s+/g, " ").trim();
+  return words ? words[0]!.toUpperCase() + words.slice(1) : "";
+}
+
+/** An event type in words: "station.entered" reads "Station started"; one this table does not know reads as words. */
+export function eventTypeWords(type: string): string {
+  return EVENT_WORDS[type] ?? (plainWords(type) || "A record");
+}
+
+/** What a station does while it is at work on a cell. */
+export const STATION_ACTIVITY: Readonly<Record<StationId, string>> = {
+  intake: "Reading the backlog",
+  groom: "Grooming",
+  plan: "Planning",
+  audit: "Auditing",
+  build: "Building",
+  verify: "Verifying",
+  review: "Reviewing",
+  "human-approval": "Waiting for a person",
+  merge: "Merging",
+  cleanup: "Cleaning up",
+  observe: "Observing",
+};
+
+/** A station's name, as a person says it. */
+export const STATION_NAMES: Readonly<Record<StationId, string>> = {
+  intake: "Intake",
+  groom: "Groom",
+  plan: "Plan",
+  audit: "Audit",
+  build: "Build",
+  verify: "Verify",
+  review: "Review",
+  "human-approval": "Person's approval",
+  merge: "Merge",
+  cleanup: "Clean-up",
+  observe: "Observe",
+};
+
+/** "Verifying": what a station does while at work; a station this table does not know reads as words. */
+export function stationActivityWords(station: string | null | undefined): string {
+  if (!station) return "Working";
+  return STATION_ACTIVITY[station as StationId] ?? `At ${plainWords(station).toLowerCase()}`;
+}
+
+/**
+ * What a cell is doing now, when a station is at work on it ("Verifying"); null when nothing is (then
+ * the last stage reached says where it stands, "Built"). Stopped for a person, or merged, it is not at
+ * work whatever visit is open. Every view's status word for a cell starts here.
+ */
+export function cellAtWorkWords(cell: { readonly stage: string; readonly station: string | null; readonly merged?: unknown }): string | null {
+  if (!cell.station || cell.stage === "blocked" || cell.merged) return null;
+  return stationActivityWords(cell.station);
+}
+
+/** "Verify": a station's name; one this table does not know reads as words. */
+export function stationNameWords(station: string | null | undefined): string {
+  if (!station) return "A station";
+  return STATION_NAMES[station as StationId] ?? plainWords(station);
+}
+
+/** Every gate the Floor knows: the line's own gate kinds and each lifecycle check MACH's stations record. */
+export const GATE_WORDS: Readonly<Record<string, string>> = {
+  // The line's gate kinds
+  audit: "Readiness check",
+  "plan-check": "Plan check",
+  "red-before-green": "Tests fail before they pass",
+  verification: "Verification",
+  review: "Review",
+  "human-approval": "A person's approval",
+  "merge-revalidation": "Checks again before merge",
+  // Lifecycle checks (gate.evaluated `gate`)
+  "audit.readiness": "Readiness check",
+  "groom.finalize": "Spec sign-off",
+  "groom.policy": "Grooming rules",
+  "plan.check": "Plan check",
+  "plan.spec": "Spec questions",
+  "plan.replan": "Planning again",
+  "plan.adr": "Architecture decision check",
+  "build.start": "Starting the build",
+  "build.revise": "Starting a revision",
+  "build.red": "Test seen failing first",
+  "build.green": "Test seen passing",
+  "build.task": "A task step",
+  "build.finish": "Finishing the build",
+  "build.join": "Joining the lanes",
+  "build.lanes-open": "Opening the lanes",
+  "build.set-commands": "Setting the test commands",
+  "build.hand-back": "Handing a lane back",
+  "red-before-green.task": "Tests fail before they pass",
+  "frozen-tests": "Tests left unchanged",
+  "round-limit": "Another round",
+  "verify.start": "Starting verification",
+  "verify.check": "Recording a check",
+  "verify.finish": "Finishing verification",
+  "verify.verdict": "Verification verdict",
+  "verify.compare": "Comparing with the design",
+  "review.start": "Starting the review",
+  "review.verdict": "A reviewer's vote",
+  "review.decide": "The review's decision",
+  "merge.run": "Starting the merge",
+  "merge.land": "Landing on main",
+  "merge.main_moved": "Main moved on",
+  "merge.landed_overlap": "Overlap with work already landed",
+  "cleanup.run": "Cleaning up",
+};
+
+/** A gate or check in words; one this table does not know reads by its station and its step ("Build: lanes close"). */
+export function gateWords(gate: string | null | undefined): string {
+  if (!gate) return "A check";
+  const known = GATE_WORDS[gate];
+  if (known) return known;
+  const m = /^([a-z-]+)[.]([a-z0-9._-]+)$/.exec(gate);
+  if (m && STATION_NAMES[m[1] as StationId]) return `${STATION_NAMES[m[1] as StationId]}: ${plainWords(m[2]!).toLowerCase()}`;
+  return plainWords(gate) || "A check";
+}
+
+/** Reason codes the stations record, in words. */
+export const REASON_WORDS: Readonly<Record<string, string>> = {
+  "adr-accepted": "the architecture decision was accepted",
+  "adr-changed": "an architecture decision changed",
+  "adr-conflict": "it conflicts with an architecture decision",
+  "adr-exception": "a person allowed an exception to an architecture decision",
+  "approval-void": "the approval no longer holds",
+  "commands-set": "the test commands were set",
+  "incomplete-evidence": "the evidence is incomplete",
+  "join-started": "joining the lanes had started",
+  "landed-on-moved-branch": "it landed after main moved on",
+  "landed-overlap": "it overlaps work already landed",
+  "lane-handed-back": "a lane was handed back",
+  "lane-made-fresh": "a lane was started afresh",
+  "lane-set-aside": "a lane was set aside",
+  "main-moved": "main moved on",
+  "not-finished": "the work is not finished",
+  "open-questions": "the spec has open questions",
+  "plan-invalid": "the plan is not valid",
+  "policy-accepted": "the rules were accepted",
+  "round-limit": "its rounds are used",
+  sequential: "the work runs one step at a time",
+  "spec-changed": "the spec changed",
+  "spec-invalid": "the spec is not valid",
+  "spec-question": "the spec has a question",
+  "step-recovered": "a step was picked up again",
+  "test-passed-first-run": "a test passed the first time it ran",
+  "not-red-first": "a test was not seen failing first",
+  "frozen-tests-changed": "tests that must not change were changed",
+};
+
+/** A cell's recorded stage in words, for sentences ("stopped for a person", not "blocked"). */
+export const STAGE_WORDS: Readonly<Record<string, string>> = {
+  interview: "being groomed",
+  "spec-open": "with open questions on its spec",
+  "spec-ready": "with its spec ready",
+  planned: "planned",
+  building: "building",
+  built: "built",
+  verified: "verified",
+  "awaiting-human": "waiting for a person's approval",
+  approved: "approved",
+  "pr-open": "with its pull request open",
+  merged: "merged",
+  blocked: "stopped for a person",
+};
+
+/** A stage in words; one this table does not know reads as words. */
+export function stageWords(stage: string | null | undefined): string {
+  if (!stage) return "at a stage not recorded";
+  return STAGE_WORDS[stage] ?? plainWords(stage).toLowerCase();
+}
+
+/** How a station's visit ended, as the stations record it, in words. */
+export const OUTCOME_WORDS: Readonly<Record<string, string>> = {
+  PASS: "passed",
+  FAIL_WITH_EVIDENCE: "failed, with evidence",
+  INCOMPLETE_EVIDENCE: "the evidence is incomplete",
+  APPROVED: "approved",
+  REJECTED: "rejected",
+  AWAITING_HUMAN: "approved, a person must approve too",
+  ESCALATE: "stopped for a person",
+  escalated: "stopped for a person",
+  built: "built",
+  planned: "planned",
+  merged: "merged",
+  done: "done",
+  passed: "passed",
+  failed: "failed",
+  stopped: "stopped",
+  archived: "archived",
+};
+
+/** A station's outcome in words; one this table does not know reads as words. */
+export function outcomeWords(outcome: string | null | undefined): string {
+  if (!outcome) return "no outcome recorded";
+  return OUTCOME_WORDS[outcome] ?? plainWords(outcome).toLowerCase();
+}
+
+/** A reason code in words; one this table does not know reads as words, lower case ("not ready yet"). */
+export function reasonWords(code: string | null | undefined): string {
+  if (!code) return "";
+  return REASON_WORDS[code] ?? OUTCOME_WORDS[code] ?? plainWords(code).toLowerCase();
+}
+
+/** A verdict in words. */
+export function verdictWords(verdict: string | null | undefined): string {
+  switch (verdict) {
+    case "passed":
+    case "pass":
+      return "passed";
+    case "refused":
+    case "refuse":
+      return "refused";
+    case "overridden":
+    case "override":
+      return "allowed by a person";
+    default:
+      return verdict ? plainWords(verdict).toLowerCase() : "decided";
+  }
+}
+
+/**
+ * One event's title in words, saying what happened where the data says more than the type alone:
+ * "Verify station started", "Starting a revision: refused". Never a raw type, gate or code.
+ */
+export function eventTitle(event: { readonly type: string; readonly data?: unknown; readonly ids?: { readonly station?: string | null } | null }): string {
+  const d = (event.data ?? {}) as Record<string, unknown>;
+  const station = typeof d.station === "string" ? d.station : (event.ids?.station ?? null);
+  switch (event.type) {
+    case "station.entered":
+      return station ? `${stationNameWords(station)} station started` : EVENT_WORDS["station.entered"]!;
+    case "station.exited":
+    case "station.left":
+      return station ? `${stationNameWords(station)} station finished` : EVENT_WORDS["station.exited"]!;
+    case "gate.evaluated":
+    case "gate.checked": {
+      const gate = typeof d.gate === "string" ? d.gate : null;
+      const verdict = typeof d.verdict === "string" ? d.verdict : typeof d.outcome === "string" ? d.outcome : typeof d.result === "string" ? d.result : null;
+      // A verification's verdict fails or passes; any other check is refused or passed.
+      const said = gate === "verify.verdict" && (verdict === "refused" || verdict === "refuse") ? "failed" : verdictWords(verdict);
+      return gate ? `${gateWords(gate)}${verdict ? `: ${said}` : ""}` : eventTypeWords(event.type);
+    }
+    default:
+      return eventTypeWords(event.type);
+  }
+}

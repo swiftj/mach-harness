@@ -208,7 +208,7 @@ test("gaps by class: unknown-type is received-not-interpreted (complete), evicte
   gap(1, T0, { source_key: `stream/${X1}`, from_seq: 2, to_seq: 8, reason: "unexpected-shape", count: 7, class: "unknown-type", history_lost: false });
   const a = logOf(finalize(f.out));
   assert.equal(a.head().completeness.state, "complete");
-  assert.match(sim.describeEntry(a.entries().find((e) => e.event.type === "history.gap")), /^7 record\(s\) received, not interpreted \(unexpected-shape\)\.$/);
+  assert.match(sim.describeEntry(a.entries().find((e) => e.event.type === "history.gap")), /^7 record\(s\) received, not interpreted \(unexpected shape\)\.$/);
   gap(2, T0 + 10, { source_key: "intake", from_seq: null, to_seq: null, reason: "evicted", count: 1200, class: "evicted", history_lost: true });
   const b = logOf(finalize(f.out));
   assert.equal(b.head().completeness.state, "partial");

@@ -8,8 +8,10 @@ import { Crosshair, X } from "lucide-react";
 import { type ReactNode } from "react";
 import { stations as stationLooks, type FactoryMarkShape, type FactoryState, type StationKind } from "@mach/ui";
 import {
+  eventTitle,
   executionStatusOf,
   finalScene,
+  isKnown,
   visitStatusOf,
   whyOf,
   refId,
@@ -37,7 +39,7 @@ import {
 import { historyEndedAt, useScene, useSceneStore, useStore } from "../../scene";
 import { ActorGlyph, AgentGlyph, ArtifactGlyph, CellGlyph, DependencyGlyph, ExecutionGlyph, GateGlyphSmall, SliceGlyph, StateWord, StationGlyph, ToolGlyph, ProjectGlyph } from "../glyphs";
 import { IconButton } from "../IconButton";
-import { artifactOf, selectable, gateOf, kindOf, gateState, outcomeState, roleOf, runState, schedulerLook, stageLook, tierOf, toolFamily, getTimeBase } from "../vocab";
+import { artifactOf, selectable, gateOf, kindOf, gateState, outcomeState, roleOf, runState, schedulerLook, cellStatusLook, tierOf, toolFamily, getTimeBase } from "../vocab";
 import {
   ActorAnatomy,
   AgentAnatomy,
@@ -58,7 +60,7 @@ import {
 import { identityOf, parseStation, pickedVisitOf, selectEntity } from "./entity";
 import { ownerOfId, ownerRefOf } from "./owner";
 import { When } from "../When";
-import { AuthorityBadge, EntityLink, Evidence, StationHistoryLink, timeCaveatWords, useEntityEvents } from "./parts";
+import { Elapsed, EntityLink, StationHistoryLink, timeCaveatWords, useEntityEvents } from "./parts";
 import { analyticsStationOf } from "../../scene/analytics";
 import { Provenance } from "./Provenance";
 import { stationAcrossWords } from "./words";
@@ -99,7 +101,8 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
       const c = value as CellState;
       // Abandoned (cleanup's run record): finished, its work deleted; never "in progress" at the stage it was at.
       if (c.runRecord?.outcome === "abandoned") return { glyph: <CellGlyph size={28} state="idle" />, state: "idle", word: "Abandoned: its work was deleted", phase: "finished", since: c.runRecord.at, sinceWord: "Abandoned" };
-      const l = stageLook(c.stage);
+      // What is happening now wins: "Verifying" while the verify station works, "Built" only when nothing does.
+      const l = cellStatusLook(c);
       return { glyph: <CellGlyph size={28} state={l.state} />, state: l.state, mark: l.mark, word: l.label, ...cellTiming(c) };
     }
     case "station": {
@@ -229,74 +232,142 @@ function GlobalStation({ id }: { id: string }) {
   );
 }
 
+/** The heading: a cell is the ticket ("Ticket 6"); anything else as `identityOf` names it. */
+export function headingOf(entity: AnyRef, name: string): string {
+  return kindOf(entity) === "cell" ? `Ticket ${refId(entity)}` : name;
+}
+
 /**
- * The entity's id under its name. An id that starts with the ticket owning it ("LOCAL-001/groom.finalize",
- * "LOCAL-001:evidence/run.log") makes that ticket a link back to it (its cell, or its slice before it
- * has one), so a person who followed a gate or a file can return and pick another; the rest stays text.
+ * The one line under the heading, saying only what the heading does not. A cell: its slice and its
+ * title when recorded. Anything a ticket owns: what it is ("Gate", unless its name says so) and
+ * a link back to that ticket. Never a lone id.
  */
-function IdLine({ entity, id }: { entity: AnyRef; id: string }) {
+function Subtitle({ entity, kindWord, name }: { entity: AnyRef; kindWord: string; name: string }) {
   const owner = useScene((s) => ownerRefOf(s, entity));
   const parts = owner ? ownerOfId(entity) : null;
+  const cell = useScene((s) => (kindOf(entity) === "cell" ? (s.cells[refId(entity)] ?? null) : null));
+  if (kindOf(entity) === "cell") {
+    if (!cell) return null;
+    const title = isKnown(cell.meta, "title") && cell.title ? cell.title : null;
+    return (
+      <p className="mt-0.5 text-body-sm text-ink-muted [overflow-wrap:anywhere]" data-inspector-subtitle="">
+        <span className="font-mono text-[12px]">{cell.sliceId}</span>
+        {title ? (
+          <>
+            {" · "}
+            <FreeText field="sliceTitle" text={title} />
+          </>
+        ) : null}
+      </p>
+    );
+  }
+  const showKind = !name.toLowerCase().startsWith(kindWord.toLowerCase());
+  if (!showKind && !(owner && parts)) return null;
   return (
-    // Wrapped, never cut off: a cut-off line would also clip the link's focus ring.
-    <p className="mt-0.5 font-mono text-[12px] text-ink-muted [overflow-wrap:anywhere]" title={id} data-inspector-id="">
-      {parts && owner ? (
-        <>
-          <EntityLink to={owner} label={`Back to ${parts.ticketId}`}>
-            {parts.ticketId}
-          </EntityLink>
-          {parts.rest}
-        </>
-      ) : (
-        id
-      )}
+    <p className="mt-0.5 text-body-sm text-ink-muted" data-inspector-subtitle="">
+      {showKind ? kindWord : null}
+      {showKind && owner && parts ? " · " : null}
+      {owner && parts ? (
+        <EntityLink to={owner} label={`Back to ticket ${parts.ticketId}`}>
+          Ticket {parts.ticketId}
+        </EntityLink>
+      ) : null}
     </p>
   );
 }
 
-/** Where the entity stands now: not seen yet, in progress, or finished. */
+/**
+ * A cell's status, said once (rule: what is happening now wins). While a station is at work: what it
+ * is doing and for how long this visit has run ("Verifying for 8 min 53 s"). Otherwise the last stage
+ * reached ("Built"). Under it, small: when the ticket first started and when a person last carried it on.
+ */
+function CellStatus({ cell }: { cell: CellState }) {
+  const look = cellStatusLook(cell);
+  const working = Boolean(cell.station) && cell.stage !== "blocked" && !cell.merged;
+  const carry = cell.carriedOn?.length ? cell.carriedOn[cell.carriedOn.length - 1]! : null;
+  const stoppedAt = cell.stage === "blocked" ? ([...cell.stageHistory].reverse().find((h) => h.stage === "blocked")?.at ?? null) : null;
+  return (
+    <div className="mt-2" data-inspector-status="">
+      <p className="flex flex-wrap items-baseline gap-x-1.5">
+        <StateWord state={look.state} mark={look.mark} label={look.label} className="text-body-sm" />
+        {working && cell.stationSince !== null ? (
+          <span className="text-body-sm text-ink-muted">
+            <Elapsed startedAt={cell.stationSince} finishedAt={null} mode="for" />
+          </span>
+        ) : null}
+      </p>
+      <p className="mt-0.5 text-caption text-ink-subtle">
+        Started <When t={cell.openedAt} inline age={false} />.
+        {carry ? (
+          <>
+            {" "}
+            Carried on <When t={carry.at} inline age={false} />.
+          </>
+        ) : null}
+        {stoppedAt !== null ? (
+          <>
+            {" "}
+            Stopped <When t={stoppedAt} inline age={false} />.
+          </>
+        ) : null}
+        {cell.merged ? (
+          <>
+            {" "}
+            Merged <When t={cell.merged.at} inline age={false} />.
+          </>
+        ) : null}
+      </p>
+    </div>
+  );
+}
+
+/** Where anything other than a cell stands now: not seen yet, in progress, or finished. */
 function TimeStatus({ look }: { look: Look | null }) {
   if (!look) {
     return (
-      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-sm border border-dashed border-line-strong px-3 py-2 text-body-sm">
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-sm border border-dashed border-line-strong px-3 py-2 text-body-sm">
         <span className="text-ink">Nothing recorded for it yet.</span>
       </div>
     );
   }
   return (
-    <p className="mt-2 text-caption text-ink-muted">
-      {look.since !== null ? (
-        <>
-          {getTimeBase() === "wall" ? timingWords(look).replace(/ at$/, "") : timingWords(look)} <When t={look.since} inline className="font-mono text-ink" />
-        </>
-      ) : look.phase === "running" ? (
-        "In progress"
-      ) : (
-        "Finished"
-      )}
-      .
-    </p>
+    <div className="mt-2">
+      <StateWord state={look.state} mark={look.mark} label={look.word} className="text-body-sm" />
+      <p className="mt-0.5 text-caption text-ink-subtle">
+        {look.since !== null ? (
+          <>
+            {getTimeBase() === "wall" ? timingWords(look).replace(/ at$/, "") : timingWords(look)} <When t={look.since} inline />
+          </>
+        ) : look.phase === "running" ? (
+          "In progress"
+        ) : (
+          "Finished"
+        )}
+        .
+      </p>
+    </div>
   );
 }
 
+/**
+ * The reason line: the latest record behind what is shown, as a sentence, and under it, small, what
+ * happened and when ("Verify station started today 09:46:06"). Never a raw event type.
+ */
 function Why({ entity }: { entity: AnyRef }) {
   const { all, happened } = useEntityEvents(entity);
   // Among records at the same moment, the deciding one explains it: authoritative > observed > reconstructed (D24).
   const latest = whyOf(all, happened);
   if (!latest) return null;
+  const caveat = latest.event.schema_version === 3 ? timeCaveatWords(latest.precision) : null;
   return (
-    <div className="mx-5 mb-4 rounded-sm bg-surface-sunken px-3 py-2.5">
-      <p className="text-caption text-ink-subtle">Why it looks like this</p>
-      <p className="mt-0.5 text-body-sm text-ink">
+    <div className="mx-4 mb-3 rounded-sm bg-surface-sunken px-3 py-2" data-inspector-why="">
+      <p className="text-body-sm text-ink">
         <EventWords entry={latest} />
       </p>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="font-mono text-[11px] text-ink-subtle tabular">
-          {latest.event.type}, <When t={latest.t} precision="second" />
-        </span>
-        {latest.event.schema_version === 3 ? <AuthorityBadge authority={latest.authority} /> : null}
-        {latest.event.schema_version === 3 && timeCaveatWords(latest.precision) ? <span className="text-caption text-ink-subtle">{timeCaveatWords(latest.precision)}</span> : null}
-      </div>
+      <p className="mt-0.5 text-caption text-ink-subtle">
+        {eventTitle(latest.event as { type: string; data?: unknown })} <When t={latest.t} precision="second" inline age={false} />
+        {caveat ? `. ${caveat}` : ""}
+      </p>
     </div>
   );
 }
@@ -315,25 +386,25 @@ function Selected({ entity }: { entity: AnyRef }) {
   // Strings, so a new event re-renders the header only when the name itself changes.
   const name = useSceneStore((s) => identityOf(entity, namingScene(s)).name);
   const kindWord = useSceneStore((s) => identityOf(entity, namingScene(s)).kindWord);
-  const identity = { name, kindWord, id: refId(entity) };
   const focusable = selectable(entity);
   const historyEnd = useSceneStore(historyEndedAt);
   const holds = useScene((s) => s.supervisor.holds);
   const look = value ? lookOf(entity, value, historyEnd, holds) : null;
   const { all } = useEntityEvents(entity);
   const unknown = all.length === 0 && !value;
+  const heading = headingOf(entity, name);
+  const cell = kindOf(entity) === "cell" && value && (value as CellState).runRecord?.outcome !== "abandoned" ? (value as CellState) : null;
   return (
     <div>
-      <header className="sticky top-0 z-10 border-b border-line bg-surface px-5 pb-4 pt-4">
+      <header className="sticky top-0 z-10 border-b border-line bg-surface px-4 pb-3 pt-3">
         <div className="flex items-start gap-3">
-          <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-sm border border-line bg-factory-ground">{look?.glyph ?? <span className="size-4 rounded-full border border-dashed border-line-strong" />}</span>
+          <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-line bg-factory-ground">{look?.glyph ?? <span className="size-4 rounded-full border border-dashed border-line-strong" />}</span>
           <div className="min-w-0 flex-1">
-            <p className="text-caption text-ink-subtle">{identity.kindWord}</p>
-            <h2 tabIndex={-1} data-inspector-heading="" className="font-sans text-title-3 font-bold leading-snug text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--mach-focus)]">
+            <h2 tabIndex={-1} data-inspector-heading="" title={refId(entity)} className="font-sans text-title-3 font-bold leading-snug text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--mach-focus)]">
               {/* An agent is named by its label (agent.started data.label): prose, contained. */}
-              {proseName(kindOf(entity)) && !identity.name.endsWith(refId(entity)) ? <FreeText field={proseName(kindOf(entity))!} text={identity.name} /> : identity.name}
+              {kindOf(entity) !== "cell" && proseName(kindOf(entity)) && !heading.endsWith(refId(entity)) ? <FreeText field={proseName(kindOf(entity))!} text={heading} /> : heading}
             </h2>
-            <IdLine entity={entity} id={identity.id} />
+            <Subtitle entity={entity} kindWord={kindWord} name={heading} />
           </div>
           <div className="-mr-2 -mt-1 flex shrink-0 items-center">
             {focusable ? (
@@ -346,24 +417,18 @@ function Selected({ entity }: { entity: AnyRef }) {
             </IconButton>
           </div>
         </div>
-        {look ? (
-          <div className="mt-2.5">
-            <StateWord state={look.state} mark={look.mark} label={look.word} />
-          </div>
-        ) : null}
-        <TimeStatus look={look} />
+        {cell ? <CellStatus cell={cell} /> : <TimeStatus look={look} />}
       </header>
-      {unknown ? <p className="px-5 py-4 text-body-sm text-ink-muted">No record of that entity has been received. If it appears, this shows it.</p> : null}
+      {unknown ? <p className="px-4 py-3 text-body-sm text-ink-muted">No record of that entity has been received. If it appears, this shows it.</p> : null}
       {value ? (
-        <div className="pt-4">
+        <div className="pt-3">
           <Why entity={entity} />
           <Anatomy entity={entity} value={value} />
         </div>
       ) : null}
       {value || all.length ? <Provenance entity={entity} value={value} /> : null}
-      <Evidence entity={entity} />
       {/* One label for the panel (C3): titles and labels in its links are contained without a label each. */}
-      <p className="px-5 pb-4">
+      <p className="px-4 pb-3">
         <FreeTextLabel what="Titles, labels and reasons from the record" />
       </p>
     </div>
