@@ -64,6 +64,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -103,12 +104,14 @@ SCREEN_SETTINGS = ("prefer", "require", "never")  # verify.screen_evidence; anyt
 CHECKS_DIR = "checks"  # evidence/checks/<ID>/: one check's driver and everything it captured, so each check is hashed on its own
 DRIVER = "driver.py"
 RUN_LOG = "run.log"
+CHECK_RUN = "run.json"  # evidence/checks/<ID>/run.json: that check's own env and seed, for its capture only
 TESTS_LOG = "tests.log"  # evidence/checks/<ID>/tests.log: for a check proven by tests, the tests that name it and their run
 TESTS_RUN = "tests-run.log"
 APP_LOG = "app-run.log"
 KIT_DIR = ".factory/verify-kit"  # beside the project's settings: shared seeding, faked services, sign-in helpers. Never secrets.
 KIT_SUFFIXES = (".py", ".json", ".sql", ".txt", ".md", ".yaml", ".yml", ".csv", ".toml", ".js", ".ts", ".http")
 PROOFS = ("drive", "tests")
+OLD_TEMPLATE_NEIGHBOURS = 2  # what templates/config.json shipped as verify.neighbours before 0.29.0
 DEFAULT_TRIES = 3
 PROOF_TAG_RE = re.compile(r"\[proof:\s*(tests|drive)\]", re.IGNORECASE)
 PROOF_LINE_RE = re.compile(r"^\s*(?:[-*+]\s+)?\[proof:\s*(tests|drive)\]\s*:?\s*(.+)$", re.IGNORECASE)
@@ -404,14 +407,41 @@ class Cell:
             self._tags = found
         return self._tags
 
-    def check_proof(self, target_id: str, kind: str) -> str:
-        """drive or tests, for one check. Scenarios and holdouts are driven, matrix rules proven by tests, unless the spec tags them."""
-        if self.tests_only():
-            return "tests"
+    def named_ids(self) -> set:
+        """The check IDs that some test file in the checkout writes exactly as the spec does."""
+        if getattr(self, "_named", None) is None:
+            ids = [str(s["id"]) for s in self.spec.get("scenarios") or [] if s.get("id")]
+            ids += [str(r["id"]) for r in (self.spec.get("decision_matrix") or {}).get("rules") or [] if r.get("id")]
+            ids += [h["id"] for h in self.holdouts()]
+            found = naming_tests(self, ids, test_files(self)) if (self.work / ".git").exists() or self.work.is_dir() else {}
+            self._named = {key for key, value in found.items() if value}
+        return self._named
+
+    def check_proof_why(self, target_id: str, kind: str) -> Tuple[str, str]:
+        """(drive or tests, and why) for one check. Scenarios and holdouts are driven. A matrix rule is proven by the tests that
+        name it, and driven when none does. A tag in the spec, the project's verify.proof, or a driver that could not reach a
+        verdict at the cap, decide otherwise; each is said."""
+        fallen = (self.results.get("not_driven") or {}).get(target_id)
+        if fallen:
+            return "tests", f"not driven: {fallen.get('reason')}"
+        proof = self.proof()
+        if proof["proof"] == "tests":
+            source = str(proof.get("source") or "")
+            return "tests", ("not driven: " + (f"{source} is 'tests', the project's choice" if source.startswith("verify.proof")
+                                                else str(proof.get("why") or source)))
         tag = self.tags().get(target_id) if kind != NEIGHBOUR_KIND else None
-        if tag:
-            return tag
-        return "tests" if kind == "matrix rule" else "drive"
+        if tag == "tests":
+            return "tests", "not driven: the spec tags it [proof: tests]"
+        if tag == "drive":
+            return "drive", "driven: the spec tags it [proof: drive]"
+        if kind == "matrix rule":
+            if target_id in self.named_ids():
+                return "tests", "not driven: a decision matrix rule is proven by the builder's tests that name it"
+            return "drive", "driven: no test names this decision matrix rule"
+        return "drive", f"driven: the default for a {kind}"
+
+    def check_proof(self, target_id: str, kind: str) -> str:
+        return self.check_proof_why(target_id, kind)[0]
 
     def driven(self) -> bool:
         """Whether any check is proven by driving the app."""
@@ -459,6 +489,8 @@ class Cell:
                                 "prove": f"This scenario shipped with {item['slice_id']} ({item['scenario']}). Follow its steps on the built result with "
                                          "the scenario's own data and capture what happens: it must still hold."})
         for target in targets:
+            target["proof_why"] = ("driven: a shipped scenario of a neighbouring slice" if target["kind"] == NEIGHBOUR_KIND
+                                   else self.check_proof_why(target["id"], target["kind"])[1])
             target["evidence_folder"] = f"evidence/{CHECKS_DIR}/{target['id']}/"
             if target["proof"] == "drive":
                 target["driver"] = f"evidence/{CHECKS_DIR}/{target['id']}/{DRIVER}"
@@ -612,9 +644,8 @@ def decide_proof(cell: Cell) -> Dict[str, Any]:
     A missing recipe is never a refusal: an app that cannot run here is proven by its tests, with the choice said."""
     value, source = cell.proof_setting()
     app_type = str(cell.info.get("app_type") or "")
-    fallback = cell.info.get("verify_proof_fallback")
-    if value == "drive" and isinstance(fallback, dict) and fallback.get("head") and fallback.get("head") == cell.head():
-        return {"proof": "tests", "source": "fallback", "why": str(fallback.get("why") or ""), "said": str(fallback.get("said") or "")}
+    # A fallback to tests (the app did not start with the recipe in force) lasts for one verification run only: every start
+    # tries to run the app again, and a recipe that works overrides it at once (save-run).
     if value == "tests":
         return {"proof": "tests", "source": source,
                 "why": f"{source} is 'tests' in .factory/config.json, so the builder's tests and their results are the proof, and no app is started."}
@@ -635,6 +666,8 @@ def reused_suite(cell: Cell, command: str, head: str) -> Optional[Dict[str, Any]
         return None
     saved = cell.root / str(tests.get("log")) if isinstance(tests.get("log"), str) and "/" not in tests["log"] else None
     output = saved.read_text(encoding="utf-8", errors="replace") if saved is not None and saved.is_file() else ""
+    if not output.strip():
+        return None  # the finish itself reused an earlier run and kept no output: run the suite, so test-suite.log holds real output
     at = cell.build.get("finished_at") or "its finish"
     note = (f"Not run again: the build station's finish ran the whole suite on exactly this commit ({head[:12]}) at {at}, and it passed. "
             "MACH reuses that run.")
@@ -685,7 +718,9 @@ def run_named_tests(cell: Cell, files: Sequence[str], suite: Dict[str, Any]) -> 
                      if isinstance(cell.section(section).get("commands"), dict))
     log = cell.evidence / TESTS_RUN
     if isinstance(template, str) and "{files}" in template and files and (configured or all(name.endswith(".py") for name in files)):
-        result = run_logged(cell, template.replace("{files}", " ".join(shlex.quote(name) for name in files)), log)
+        verbose = re.sub(r"(-m unittest)(?=\s)", r"\1 -v", template, count=1) if "-m unittest" in template and " -v" not in template else \
+            re.sub(r"((?:^|\s)\S*pytest)(?=\s)", r"\1 -v", template, count=1) if "pytest" in template and " -v" not in template else template
+        result = run_logged(cell, verbose.replace("{files}", " ".join(shlex.quote(name) for name in files)), log)
         return {**result, "scope": "the tests that name these checks"}
     if suite.get("has_output", True) and (cell.evidence / suite["log"]).is_file():
         shutil.copyfile(str(cell.evidence / suite["log"]), str(log))
@@ -718,42 +753,114 @@ def prepare_test_evidence(cell: Cell, targets: Sequence[Dict[str, Any]], suite: 
     used = sorted({entry["file"] for entries in named.values() for entry in entries})
     run = run_named_tests(cell, used, suite)
     run_text = (cell.evidence / run["log"]).read_text(encoding="utf-8", errors="replace").splitlines() if (cell.evidence / run["log"]).is_file() else []
-    proof = cell.proof()
+    results, blocks = test_results(run_text)
+    checks: Dict[str, Any] = dict((cell.results.get("tests_proof") or {}).get("checks") or {})
     for target in chosen:
         folder = cell.check_dir(target["id"])
         folder.mkdir(parents=True, exist_ok=True)
         entries = named[target["id"]]
-        stems = {Path(entry["file"]).stem for entry in entries}
-        mentions = [line for line in run_text if any(stem and stem in line for stem in stems)][:40]
-        why = (proof.get("why") if proof["proof"] == "tests" else
-               "the spec tags it [proof: tests]." if cell.tags().get(target["id"]) == "tests" else
-               "a decision matrix rule is proven by the builder's tests unless the spec tags it [proof: drive].")
+        why = target.get("proof_why") or cell.check_proof_why(target["id"], target["kind"])[1]
         lines = [f"{target['id']} ({target['kind']})" + (f": {target['title']}" if target.get("title") else ""),
-                 f"Proven by the builder's tests: {why}", "", "What the spec says must hold:", *(spec_lines(target) or ["  (see the spec)"]), ""]
+                 f"Proven by the builder's tests ({why}).", "", "What the spec says must hold:", *(spec_lines(target) or ["  (see the spec)"]), ""]
+        tests: List[Dict[str, Any]] = []
+        for entry in entries:
+            source = (cell.work / entry["file"]).read_text(encoding="utf-8", errors="replace").splitlines()
+            for name in enclosing_tests(source, [n - 1 for n in entry["lines"]]):
+                result = results.get((Path(entry["file"]).stem, name)) or results.get(("", name))
+                tests.append({"file": entry["file"], "test": name, "result": result or "no result in the run"})
+        failed = [item for item in tests if item["result"] in ("FAIL", "ERROR")]
+        known = [item for item in tests if item["result"] in ("ok", "FAIL", "ERROR")]
+        passed = None if not entries else False if failed else True if known else (run["exit_code"] == 0)
         if entries:
-            lines.append(f"Tests that name {target['id']}:")
+            lines.append(f"Tests that name {target['id']}, with their result in the run:")
+            lines += [f"  {item['result']:<8} {item['file']} :: {item['test']}" for item in tests] or ["  (no test function found around the mentions)"]
+            for item in failed:
+                block = blocks.get(item["test"])
+                if block:
+                    lines += ["", f"Output of {item['test']}:", *[f"  {line}" for line in block[:40]]]
             for entry in entries:
                 lines += ["", f"{entry['file']} (lines {', '.join(str(n) for n in entry['lines'])}):", *entry["excerpt"]]
         else:
-            lines += [f"No test names {target['id']}."]
-            if target["kind"] == "matrix rule":
-                lines.append("A table-driven test of the decision matrix may cover it without naming it. Read the build's test files "
-                             f"({', '.join(files[:8]) or 'none found'}), and record pass only if one of its cases sets up these conditions and "
-                             "asserts this outcome and these side effects; otherwise record a failed check saying which test is missing.")
-            else:
-                lines.append("Record a failed check saying which test is missing, unless you find one that proves it under another name.")
+            lines += [f"No test names {target['id']}. A pass cannot be recorded for it: record a failed check saying which test is missing."]
         lines += ["", f"The run: $ {run['command']}", f"  {run['scope']}; exit code {run['exit_code']}; {run['seconds']} seconds; "
                   f"the whole output is in evidence/{run['log']}."]
         if run.get("reused"):
             lines.append(f"  {suite.get('note') or 'The build station ran it on this commit.'}")
-        if mentions:
-            lines += ["", "Lines of the run that mention these tests:", *[f"  {line}" for line in mentions]]
-        tail = [line for line in run_text[-15:] if line.strip()]
-        if tail:
-            lines += ["", "The end of the run:", *[f"  {line}" for line in tail]]
         (folder / TESTS_LOG).write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return {"run": {key: run.get(key) for key in ("command", "exit_code", "passed", "seconds", "log", "scope")},
-            "checks": {target["id"]: [entry["file"] for entry in named[target["id"]]] for target in chosen}}
+        checks[target["id"]] = {"files": [entry["file"] for entry in entries], "tests": tests, "passed": passed, "why": why}
+    return {"run": {key: run.get(key) for key in ("command", "exit_code", "passed", "seconds", "log", "scope")}, "checks": checks}
+
+
+TEST_DEF_RE = re.compile(r"^(\s*)(?:async\s+)?def\s+(test\w*)")
+CLASS_RE = re.compile(r"^(\s*)class\s+\w+")
+
+
+def enclosing_tests(source: List[str], hits: Sequence[int]) -> List[str]:
+    """The test functions a mention of an ID belongs to: the one it is in, every test of the class it is in, or, for a mention
+    at the top of the file, every test in the file."""
+    names: List[str] = []
+    all_tests = [(index, m.group(2)) for index, line in enumerate(source) for m in [TEST_DEF_RE.match(line)] if m]
+    for hit in hits:
+        found = None
+        for index in range(min(hit, len(source) - 1), -1, -1):
+            line = source[index]
+            test = TEST_DEF_RE.match(line)
+            if test:
+                found = [test.group(2)]
+                break
+            klass = CLASS_RE.match(line)
+            if klass:
+                end = next((i for i in range(index + 1, len(source)) if CLASS_RE.match(source[i]) and len(CLASS_RE.match(source[i]).group(1)) <= len(klass.group(1))),
+                           len(source))
+                found = [name for i, name in all_tests if index < i < end]
+                break
+            if line and not line[0].isspace() and index != hit and not line.lstrip().startswith(("#", "@", '"', "'")):
+                break  # top-level code between: the mention is at module level
+        for name in found if found is not None else [name for _, name in all_tests]:
+            if name not in names:
+                names.append(name)
+    return names
+
+
+UNITTEST_RE = re.compile(r"^(test\w*) \(([\w.]+)\)")
+PYTEST_RE = re.compile(r"^(?:\S*?/)?([\w.-]+?)(?:\.py)?::(?:\w+::)?(test\w*)(?:\[[^\]]*\])?\s+(PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)")
+STATUS_MAP = {"ok": "ok", "FAIL": "FAIL", "ERROR": "ERROR", "PASSED": "ok", "FAILED": "FAIL", "XPASS": "ok", "XFAIL": "skipped", "SKIPPED": "skipped"}
+
+
+def test_results(lines: Sequence[str]) -> Tuple[Dict[Tuple[str, str], str], Dict[str, List[str]]]:
+    """Each test's result from a verbose unittest or pytest run, keyed by (file stem, test name) and by ('', name); and each failing
+    test's own output block."""
+    results: Dict[Tuple[str, str], str] = {}
+    pending: Optional[Tuple[str, str]] = None
+    for line in lines:
+        match = PYTEST_RE.match(line.strip())
+        if match:
+            status = STATUS_MAP[match.group(3)]
+            results[(match.group(1), match.group(2))] = results[("", match.group(2))] = status
+            continue
+        match = UNITTEST_RE.match(line)
+        if match:
+            parts = [part for part in match.group(2).split(".") if part.startswith("test") and part != match.group(1)]
+            pending = (parts[-1] if parts else "", match.group(1))
+        if (pending and " ... " in line) or (pending and line.rstrip() in ("ok", "FAIL", "ERROR")):
+            word = line.rsplit(" ... ", 1)[-1].strip().split(" ")[0] if " ... " in line else line.strip()
+            status = "skipped" if word.startswith("skipped") else STATUS_MAP.get(word, word)
+            results[pending] = results[("", pending[1])] = status
+            pending = None
+    blocks: Dict[str, List[str]] = {}
+    current: Optional[str] = None
+    for line in lines:
+        head = re.match(r"^(?:FAIL|ERROR): (test\w*)", line) or re.match(r"^_{3,} (?:\w+\.)?(test\w*)(?:\[.*\])? _{3,}$", line)
+        if head:
+            current = head.group(1)
+            blocks[current] = []
+            continue
+        if current is not None:
+            if re.match(r"^(?:={20,}|Ran \d+ tests?|=+ short test summary)", line) or re.match(r"^_{3,} ", line):
+                current = None
+                continue
+            blocks[current].append(line)
+    return results, blocks
 
 
 def check_exit_codes(cell: Cell, targets: Sequence[Dict[str, Any]]) -> List[str]:
@@ -901,8 +1008,14 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
     telemetry(cell.root, "station.entered", "verify", lambda: {
         "stage": stage, "head": lifecycle.short(head), "items": len(targets), "suite_passed": bool(suite["passed"]), "contracts_valid": bool(contracts["valid"]),
         "previous_evidence": f"evidence/{archive.name}" if archive else None})
-    print(json.dumps({
+    points_path, points = entry_points(cell)
+    in_force = recipe_in_force(cell)
+    detail = {
         "status": "STARTED", "ticket_id": cell.ticket_id, "app_type": app_type, "workdir": str(cell.work), "evidence_dir": str(cell.evidence),
+        "entry_points": ({"file": str(points_path), "text": points} if points else
+                         {"file": None, "said": "The builder left no entry points note. Find what the app answers with mv.discover() (for web: "
+                                                "the root page and the same-origin links on it) instead of guessing routes."}),
+        "run_recipe": in_force,
         "suite": suite, "contracts": contracts,
         "required_evidence": [item["kind"] + " (" + ", ".join(item["match"]) + ")" for item in cell.required_evidence()],
         **({"evidence_mode": mode["mode"], "evidence_mode_why": mode["why"]} if mode else {}),
@@ -926,8 +1039,38 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
         **({"driver_tools": driver_tools(cell)} if cell.driven() else {}),
         "max_tries": cell.max_tries(),
         "next": next_step(cell, mode, check),
-    }, indent=2, ensure_ascii=False))
+    }
+    (cell.root / START_DETAIL).write_text(json.dumps(detail, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(start_summary(cell, detail, targets, suite, in_force, points_path if points else None))
     return 0
+
+
+START_DETAIL = "verify-start.json"  # in the cell folder: everything start found, for the verifier to read as it needs
+
+
+def start_summary(cell: Cell, detail: Dict[str, Any], targets: Sequence[Dict[str, Any]], suite: Dict[str, Any], in_force: Dict[str, Any],
+                  points: Optional[Path]) -> str:
+    """What start prints: a short plain summary. Everything else is in verify-start.json, which it names."""
+    proof = detail["proof"]
+    lines = [f"Verification of {cell.ticket_id} started ({cell.results.get('app_type')}, commit {str(cell.results.get('head'))[:12]}).",
+             f"Proof: {proof['proof']}. {proof.get('said') or proof['why']}",
+             f"Suite: {'passed' if suite['passed'] else 'FAILED'}" + (" (the build's run on this commit, reused)" if suite.get("reused") else "")
+             + f"; contracts {'well formed' if detail['contracts']['valid'] else 'NOT well formed'}.",
+             "", "Checks to prove:"]
+    for target in targets:
+        title = f" {target['title']}" if target.get("title") else ""
+        lines.append(f"  {target['id']:<12} {target['proof']:<6} {target['proof_why']}.{title[:70]}")
+    lines += ["", in_force["said"]]
+    if cell.driven() and "app" in detail and not detail["app"].get("recipe"):
+        lines.append(detail["app"]["said"])
+    lines.append(f"Entry points: {points}" if points else f"Entry points: none from the builder. {detail['entry_points']['said']}")
+    if detail.get("required_evidence"):
+        lines.append(f"Required evidence: {'; '.join(detail['required_evidence'])}.")
+    if detail.get("capture_instead"):
+        lines.append(detail["capture_instead"])
+    lines += [f"Records file: {detail['records_file']}", f"Everything else (steps, conditions, tools, kit, notes): {cell.root / START_DETAIL}",
+              "", f"Next: {detail['next']}"]
+    return "\n".join(lines)
 
 
 def kit_listing(cell: Cell) -> Dict[str, Any]:
@@ -964,7 +1107,8 @@ def next_step(cell: Cell, mode: Optional[Dict[str, Any]], check: Optional[Dict[s
         return ("Nothing is driven: every check is proven by the builder's tests. For each check, read evidence/checks/<ID>/tests.log and the tests "
                 "it names, then record it (the check's folder is its evidence): pass only if the tests really exercise every Then line; a weak or "
                 "missing test is a failed check with a note saying what is missing.")
-    words = ("For each check to drive, write a few lines in evidence/checks/<ID>/driver.py with the helper module, run "
+    words = ("For each check to drive, write a few lines in evidence/checks/<ID>/driver.py with the helper module (start from the entry "
+             "points), run "
              f"'verify.py capture {cell.ticket_id} <ID>' (or several IDs, or 'all'), read its folder, and record it. For each check proven by "
              "tests, read evidence/checks/<ID>/tests.log and record it. Record all at once with 'record --from' and the records_file.")
     if mode and mode["mode"] == "headless":
@@ -981,7 +1125,12 @@ def choose_neighbours(cell: Cell) -> Dict[str, Any]:
     if cell.tests_only():
         return {"chosen": [], "note": "No neighbouring shipped scenarios: this ticket is proven by its tests, so nothing is driven."}
     risk = cell.info.get("risk")
-    if "neighbours" not in cell.section("verify") and risk != "High":
+    section = cell.section("verify")
+    # Before 0.29.0 every installed project's settings carried "neighbours": 2 from MACH's template, and MACH never rewrites a
+    # project's settings. So 2, the template's old value, reads as not set (High risk only); any other number, or
+    # "neighbours_every_risk": true beside it, is the project's own choice and applies at every risk.
+    chosen = "neighbours" in section and (section.get("neighbours") != OLD_TEMPLATE_NEIGHBOURS or section.get("neighbours_every_risk") is True)
+    if not chosen and risk != "High":
         return {"chosen": [], "note": "No neighbouring shipped scenarios: they are driven again only for a High-risk change unless the project sets "
                                       f"verify.neighbours, and this change is {risk + ' risk' if isinstance(risk, str) and risk else 'not marked High risk'}."}
     try:
@@ -1013,12 +1162,50 @@ def evidence_path(cell: Cell, name: str, what: str) -> Path:
     return path
 
 
+def not_seen(cell: Cell, target_id: str) -> List[str]:
+    """The lines where the check's driver noted that what the spec says was NOT seen (mv.expect), in its latest capture."""
+    path = cell.check_dir(target_id) / "observed.txt"
+    try:
+        return [line.strip() for line in path.read_text(encoding="utf-8", errors="replace").splitlines() if "NOT seen:" in line]
+    except OSError:
+        return []
+
+
+def pass_problem(cell: Cell, target_id: str, proof: str) -> Optional[str]:
+    """Why MACH's own output says this check did not hold, so it cannot be recorded as a pass. None when nothing says so."""
+    unproven = (cell.results.get("unproven") or {}).get(target_id)
+    if unproven:
+        return (f"{target_id} is marked unproven after {unproven.get('tries')} tries: MACH never saw it hold, so it cannot be recorded as a pass. "
+                "Carry on with the other checks; finish says what happens to it.")
+    if proof == "tests":
+        info = ((cell.results.get("tests_proof") or {}).get("checks") or {}).get(target_id) or {}
+        if not info.get("files"):
+            return (f"No test names {target_id}, so the builder's tests do not prove it. Record a failed check saying which test is missing "
+                    f"(evidence/{CHECKS_DIR}/{target_id}/{TESTS_LOG}).")
+        if info.get("passed") is not True:
+            return (f"A test that names {target_id} did not pass in the run, or the run failed (evidence/{CHECKS_DIR}/{target_id}/{TESTS_LOG}). "
+                    "Record a failed check with what the run shows.")
+        return None
+    tries = (cell.results.get("tries") or {}).get(target_id) or []
+    if tries and tries[-1].get("exit_code") != 0:
+        return (f"The latest capture of {target_id} ended with exit code {tries[-1].get('exit_code')}: its driver did not finish. Fix the driver "
+                "and capture it again, or record what you saw as a failure.")
+    seen = not_seen(cell, target_id)
+    if seen:
+        return f"The driver for {target_id} noted that the spec was not met: {seen[0]}. Record it as a failure with that evidence."
+    return None
+
+
 def checked_record(cell: Cell, known: Dict[str, Dict[str, Any]], target: Any, result: Any, evidence: Any, note: Any) -> Dict[str, Any]:
     """One check, with every condition a record must meet. Raises VerifyError; changes nothing."""
     if target not in known:
         raise VerifyError(f"{target} is not something this verification must prove. Expected one of: {', '.join(known)}.", code="unknown-item")
     if result not in ("pass", "fail"):
         raise VerifyError(f"{target}: the result must be 'pass' or 'fail'.")
+    if result == "pass" and known[target].get("kind") != "design mock":
+        problem = pass_problem(cell, str(target), str(known[target].get("proof") or "drive"))
+        if problem:
+            raise VerifyError(f"{target} cannot be recorded as a pass: {problem}", code="pass-contradicted")
     note = " ".join(note.split()) if isinstance(note, str) else ""
     if len(note) < 20:
         raise VerifyError("The note must say what you did and what you observed, in a sentence; for a failure, what was expected and what happened instead.")
@@ -1114,7 +1301,9 @@ def driver_env(cell: Cell, check_id: Optional[str] = None, base_url: Optional[st
     the project's verify kit on the import path, and, when MACH started the app, its base address."""
     env, _ = command_env_module().environment(cell.project, cell.work, [])  # the same rule as the suite's run (command_env.py)
     kit = cell.project / KIT_DIR
-    paths = [str(cell.work), str(HELPER.parent), *([str(kit)] if kit.is_dir() else []), *([env["PYTHONPATH"]] if env.get("PYTHONPATH") else [])]
+    # MACH's helper and the kit come first, so nothing in the build's checkout can stand in for them (shadowing() refuses a
+    # checkout that tries); the checkout follows, so a driver imports the built code as a consumer would.
+    paths = [str(HELPER.parent), *([str(kit)] if kit.is_dir() else []), str(cell.work), *([env["PYTHONPATH"]] if env.get("PYTHONPATH") else [])]
     env.update({"MACH_VERIFY_WORKDIR": str(cell.work), "MACH_VERIFY_EVIDENCE": str(cell.evidence), "PYTHONPATH": os.pathsep.join(paths)})
     if kit.is_dir():
         env["MACH_VERIFY_KIT"] = str(kit)
@@ -1125,18 +1314,95 @@ def driver_env(cell: Cell, check_id: Optional[str] = None, base_url: Optional[st
     return env
 
 
+def stopped_by_signal(signum: int, frame: Any) -> None:
+    raise SystemExit(143)  # the finally blocks then end the driver's group and stop the app
+
+
+def end_group(process: subprocess.Popen) -> None:
+    """End a driver's whole process group: what it started too. Quiet when it is already gone."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(process.pid, sig)
+        except OSError:
+            return
+        try:
+            process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            continue
+        if sig == signal.SIGTERM:
+            try:  # the leader is gone; a child it left in the group may not be
+                os.killpg(process.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            return
+
+
 def run_driver(argv: List[str], cwd: Path, env: Dict[str, str], timeout: int, stdin: Optional[Path] = None) -> Tuple[int, str, str, float]:
+    """Run one driver in its own process group, and end the whole group when it finishes, at the time limit, and when this
+    station is stopped (SIGTERM or Ctrl-C), so nothing a driver started is left running."""
     started = time.monotonic()
+    previous = None
+    try:
+        previous = signal.signal(signal.SIGTERM, stopped_by_signal)
+    except ValueError:  # not the main thread
+        previous = None
+    process = None
     try:
         with (stdin.open("rb") if stdin else open(os.devnull, "rb")) as feed:
-            done = subprocess.run(argv, cwd=str(cwd), stdin=feed, capture_output=True, timeout=timeout, env=env)
-        code = done.returncode
-        output, errors = done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
-    except subprocess.TimeoutExpired as exc:
-        code = 124
-        output = (exc.stdout or b"").decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-        errors = f"Still running after {timeout} seconds; stopped."
+            process = subprocess.Popen(argv, cwd=str(cwd), stdin=feed, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, start_new_session=True)
+            try:
+                out, err = process.communicate(timeout=timeout)
+                code = process.returncode
+                output, errors = out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
+            except subprocess.TimeoutExpired:
+                end_group(process)
+                out, _ = process.communicate()
+                code, output, errors = 124, (out or b"").decode("utf-8", "replace"), f"Still running after {timeout} seconds; stopped."
+    finally:
+        if process is not None:
+            end_group(process)
+        if previous is not None:
+            try:
+                signal.signal(signal.SIGTERM, previous)
+            except ValueError:
+                pass
     return code, output, errors, round(time.monotonic() - started, 1)
+
+
+def shadowing(cell: Cell) -> List[str]:
+    """Modules at the top of the build's checkout with the name of MACH's helper or of a kit module. A driver puts the checkout on
+    its import path, so such a module would be confused with them, one way or the other."""
+    found = []
+    names = {"mach_verify": "MACH's driver helper"}
+    kit = cell.project / KIT_DIR
+    if kit.is_dir():
+        for path in kit.iterdir():
+            if path.suffix == ".py" or (path.is_dir() and (path / "__init__.py").is_file()):
+                names.setdefault(path.stem if path.suffix else path.name, f"the verify kit's {path.name}")
+    for name, what in sorted(names.items()):
+        for candidate in (cell.work / f"{name}.py", cell.work / name / "__init__.py"):
+            if candidate.is_file():
+                found.append(f"{candidate.relative_to(cell.work).as_posix()} has the name of {what}")
+                break
+    return found
+
+
+def refuse_shadowing(cell: Cell) -> None:
+    clashes = shadowing(cell)
+    if not clashes:
+        return
+    helper = [item for item in clashes if "MACH's driver helper" in item]
+    if helper:
+        finding = ("The build's checkout has a module named mach_verify at its top level, the name of MACH's driver helper, so no check can be "
+                   "driven safely. The builder renames it.")
+        findings = cell.results.setdefault("build_findings", [])
+        if finding not in findings:
+            findings.append(finding)
+            cell.save()
+        raise VerifyError(f"Not captured: {'; '.join(clashes)}. This is recorded as a finding against the build, and finish sends it back with it. "
+                          "Carry on with the checks proven by tests, then finish.", code="helper-shadowed")
+    raise VerifyError(f"Not captured: {'; '.join(clashes)}. Give the kit file another name: verify.py kit {cell.ticket_id} --rename <its name> "
+                      "--as <another name>.py, import it by that name, and capture again.", code="kit-shadowed")
 
 
 def make_app(cell: Cell, recipe: Dict[str, Any]) -> Any:
@@ -1187,26 +1453,44 @@ def capture_checks(cell: Cell, args: argparse.Namespace, items: List[str]) -> in
     for key in ids:
         if key in unproven:
             outcomes.append({"id": key, "status": "UNPROVEN", "said": f"{key} is marked unproven after {unproven[key]['tries']} tries. MACH does not "
-                             "run it again; carry on with the other checks. finish sends it back with what is unproven."})
+                             "run it again; carry on with the other checks. finish says what happens to it."})
+        elif key in (cell.results.get("not_driven") or {}):
+            outcomes.append({"id": key, "status": "PROVEN_BY_TESTS", "said": f"{key} is no longer driven ({cell.results['not_driven'][key]['reason']}). "
+                             f"Read evidence/{CHECKS_DIR}/{key}/{TESTS_LOG} and record it."})
         elif not (cell.check_dir(key) / DRIVER).is_file():
             outcomes.append({"id": key, "status": "NO_DRIVER", "said": f"Write evidence/{CHECKS_DIR}/{key}/{DRIVER} first."})
         else:
             runnable.append(key)
     if not runnable and all(item["status"] == "NO_DRIVER" for item in outcomes):
         raise VerifyError(f"No driver for {', '.join(ids)}. Write evidence/{CHECKS_DIR}/<ID>/{DRIVER} with the helper module first.", code="no-driver")
+    if runnable:
+        refuse_shadowing(cell)
     recipe, problem = cell.run_recipe()
-    app = make_app(cell, recipe) if runnable and recipe and app_run is not None and not args.no_app else None
-    said_app = None
-    if app is None:
-        outcomes += [capture_one(cell, key, None, args) for key in runnable]
-        if runnable and cell.results.get("app_type") in NEEDS_RUN and not recipe and not args.no_app:
-            said_app = app_guidance(cell, None, problem)["said"]
-    else:
+    # A check may carry its own overrides (evidence/checks/<ID>/run.json: env, seed), applied only when it is captured: the app
+    # is started again just for it, and nothing is saved to the project's settings.
+    groups: List[Tuple[Optional[Dict[str, Any]], List[str]]] = []
+    shared = [key for key in runnable if not (cell.check_dir(key) / CHECK_RUN).is_file()]
+    if shared:
+        groups.append((None, shared))
+    for key in runnable:
+        if key not in shared:
+            groups.append((check_overrides(cell, key, recipe), [key]))
+    said_app: List[str] = []
+    for overrides, keys in groups:
+        used = recipe if overrides is None else overrides
+        app = make_app(cell, used) if used and app_run is not None and not args.no_app else None
+        if app is None:
+            outcomes += [capture_one(cell, key, None, args) for key in keys]
+            if cell.results.get("app_type") in NEEDS_RUN and not recipe and not args.no_app:
+                said_app.append(app_guidance(cell, None, problem)["said"])
+            continue
         with app:
             if not app.ready:
-                return app_not_ready(cell, app, runnable)
-            outcomes += [capture_one(cell, key, app, args) for key in runnable]
-        said_app = f"MACH started the app ({app.seconds} seconds to ready) and stopped it: {', '.join(app.stopped_how)}."
+                return app_not_ready(cell, app, keys)
+            outcomes += [capture_one(cell, key, app, args) for key in keys]
+        said_app.append(f"MACH started the app" + (f" with {keys[0]}'s own overrides" if overrides is not None else "")
+                        + f" ({app.seconds} seconds to ready) and stopped it: {', '.join(app.stopped_how)}.")
+    said_app = " ".join(dict.fromkeys(said_app)) or None
     cell.save()
     remaining = [key for key in known if key not in cell.results["records"] and key not in unproven]
     print(json.dumps({"status": "CAPTURED" if len(outcomes) > 1 else outcomes[0]["status"], "checks": outcomes,
@@ -1214,6 +1498,28 @@ def capture_checks(cell: Cell, args: argparse.Namespace, items: List[str]) -> in
                       "next": "Read each check's folder, then record it; a check's folder is its evidence. A driver that failed: fix it and capture that "
                               f"check again (at most {cell.max_tries()} failed tries per check)."}, indent=2, ensure_ascii=False))
     return 0
+
+
+def check_overrides(cell: Cell, key: str, recipe: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The recipe in force with one check's own env and seed (evidence/checks/<ID>/run.json), for that check's capture only."""
+    data = load_json(cell.check_dir(key) / CHECK_RUN)
+    if not isinstance(data, dict) or set(data) - {"env", "seed"}:
+        raise VerifyError(f"evidence/{CHECKS_DIR}/{key}/{CHECK_RUN} must be a JSON object with 'env' (names to plain values) and or 'seed' (a "
+                          "command), such as {\"env\": {\"MAIL_URL\": \"http://127.0.0.1:9/\"}}.", code="overrides-invalid")
+    if recipe is None:
+        raise VerifyError(f"{key} has its own overrides ({CHECK_RUN}), which change how MACH starts the app, but the project has no verify.run yet. "
+                          f"Find how the app runs and keep it with 'verify.py save-run {cell.ticket_id} ...', then capture {key} again.",
+                          code="overrides-without-recipe")
+    env = data.get("env") or {}
+    if not isinstance(env, dict) or not all(isinstance(k, str) and isinstance(v, (str, int, float)) for k, v in env.items()):
+        raise VerifyError(f"'env' in evidence/{CHECKS_DIR}/{key}/{CHECK_RUN} must map names to plain values.", code="overrides-invalid")
+    secret = app_run.secret_names({k: str(v) for k, v in env.items()}) + [k for k, v in env.items() if secret_kinds(str(v))]
+    if secret:
+        raise VerifyError(f"{', '.join(secret)} in {key}'s {CHECK_RUN} looks like a secret. Evidence holds synthetic values only.", code="secret-in-overrides")
+    merged = dict(recipe, env={**(recipe.get("env") or {}), **{k: str(v) for k, v in env.items()}})
+    if isinstance(data.get("seed"), str) and data["seed"].strip():
+        merged["seed"] = data["seed"].strip()
+    return merged
 
 
 def capture_one(cell: Cell, key: str, app: Any, args: argparse.Namespace) -> Dict[str, Any]:
@@ -1251,19 +1557,49 @@ def capture_one(cell: Cell, key: str, app: Any, args: argparse.Namespace) -> Dic
     if dropped:
         outcome["record_dropped"] = f"The earlier record of {key} was dropped: its evidence was captured again. Record it again."
     if code != 0 and failed >= cell.max_tries():
-        last_note = next((item["note"] for item in reversed(tries) if item.get("note")), "")
-        cell.results.setdefault("unproven", {})[key] = {"tries": len(tries), "failed_tries": failed, "exit_code": code, "at": now(),
-                                                        "last_output": f"{CHECKS_DIR}/{key}/{RUN_LOG}", "note": last_note}
-        outcome.update(status="UNPROVEN", said=f"The driver for {key} failed {failed} times, the most MACH tries (verify.max_tries). {key} is marked "
-                       "unproven with its last output and your note; carry on with the other checks. finish sends it back with exactly what is unproven.")
+        outcome.update(at_the_cap(cell, key, app, tries, failed, code))
     elif code != 0:
         outcome["said"] = (f"The driver did not finish its work (exit code {code}); try {failed} of {cell.max_tries()}. Read {RUN_LOG}, fix the driver "
                            "(not the app), and capture again. Give --note to say what you tried.")
     return outcome
 
 
+def at_the_cap(cell: Cell, key: str, app: Any, tries: List[Dict[str, Any]], failed: int, code: int) -> Dict[str, Any]:
+    """A check's driver failed verify.max_tries times. A broken driver never costs the builder a round:
+    - the driver's own expectations saw the app contradict the spec (a NOT seen, with the app answering): a failed check, with that
+      evidence, back to the builder as any failure;
+    - otherwise (the driver crashed or reached no verdict): that one check is proven by its tests instead, marked not driven with the
+      reason; when no test names it either, it is unproven, and finish stops the ticket for a person, who carries it on."""
+    last_note = next((item["note"] for item in reversed(tries) if item.get("note")), "")
+    seen = not_seen(cell, key)
+    target = next((t for t in cell.targets() if t["id"] == key), {"kind": "check"})
+    answered = app is None or bool(getattr(app, "ready", False))
+    if seen and answered:
+        files = [{"file": name, "sha256": sha(cell.evidence / name), "bytes": (cell.evidence / name).stat().st_size} for name in check_folder_files(cell, key)]
+        cell.results["records"][key] = {"kind": target["kind"], "result": "fail", "at": now(), "by": "MACH", "evidence": files,
+                                        "note": f"The driver's own expectations saw the app not do what the spec says ({'; '.join(seen[:3])}). "
+                                                f"MACH recorded this after {failed} failed tries." + (f" The verifier's note: {last_note}" if last_note else "")}
+        return {"status": "FAILED", "said": f"{key} is recorded as failed: the driver saw the app contradict the spec ({seen[0]}). It goes back to the "
+                                            "builder with that evidence. Carry on with the other checks."}
+    reason = (f"its driver failed {failed} times without a verdict (last exit code {code})" + (f"; the verifier's note: {last_note}" if last_note else ""))
+    cell.results.setdefault("not_driven", {})[key] = {"reason": reason, "at": now(), "last_output": f"{CHECKS_DIR}/{key}/{RUN_LOG}"}
+    target = next(t for t in cell.targets() if t["id"] == key)
+    prepared = prepare_test_evidence(cell, [target], cell.results["suite"])
+    if prepared:
+        cell.results["tests_proof"] = {**prepared, "checks": {**((cell.results.get("tests_proof") or {}).get("checks") or {}), **prepared["checks"]}}
+    named = ((cell.results.get("tests_proof") or {}).get("checks") or {}).get(key) or {}
+    if named.get("files"):
+        return {"status": "PROVEN_BY_TESTS", "said": f"{key} is not driven: {reason}. It is proven by the builder's tests instead: read "
+                                                     f"evidence/{CHECKS_DIR}/{key}/{TESTS_LOG}, audit them, and record it. Carry on with the other checks."}
+    cell.results.setdefault("unproven", {})[key] = {"tries": len(tries), "failed_tries": failed, "exit_code": code, "at": now(),
+                                                    "last_output": f"{CHECKS_DIR}/{key}/{RUN_LOG}", "note": last_note, "reason": reason}
+    return {"status": "UNPROVEN", "said": f"{key} is not driven ({reason}), and no test names it, so it is unproven. MACH does not run it again. "
+                                          "Carry on with the other checks; finish stops the ticket for a person, who carries it on with guidance."}
+
+
 def app_not_ready(cell: Cell, app: Any, ids: Sequence[str]) -> int:
-    """The app did not start: one try of running it. At verify.max_tries MACH proves this ticket by its tests instead."""
+    """The app did not start with the recipe in force: one try of running it. At verify.max_tries MACH proves this ticket by its
+    tests for this verification run; the next start tries the app again."""
     tries = cell.results.setdefault("run_tries", [])
     tries.append({"at": now(), "start": app.recipe["start"], "problem": app.problem, "seconds": app.seconds})
     out: Dict[str, Any] = {"status": "APP_NOT_READY", "problem": app.problem, "app_log": f"evidence/{APP_LOG}", "log_tail": app.tail(),
@@ -1282,11 +1618,10 @@ def app_not_ready(cell: Cell, app: Any, ids: Sequence[str]) -> int:
 
 
 def fall_to_tests(cell: Cell, why: str) -> str:
-    """This ticket cannot be driven here: prove it by its tests, with the choice recorded on the cell and said."""
-    said = f"{why} MACH proves this ticket by its tests instead, and the next ticket tries to run the app again."
-    cell.info["verify_proof_fallback"] = {"head": cell.results.get("head"), "why": why, "said": said, "at": now()}
-    cell.save_info()
-    cell.results["proof"] = {"proof": "tests", "source": "fallback", "why": why, "said": said}
+    """The app cannot be started here with the recipe in force: prove this verification run by the tests, with the choice said.
+    The next start tries the app again, and a recipe that works (save-run) overrides it at once."""
+    said = f"{why} MACH proves this verification by the builder's tests instead; the next start tries to run the app again."
+    cell.results["proof"] = {"proof": "tests", "source": "fallback", "why": why, "said": said, "at": now()}
     cell.results.pop("evidence_mode", None)
     prepared = prepare_test_evidence(cell, cell.targets(), cell.results["suite"])
     if prepared:
@@ -1315,18 +1650,23 @@ def capture_driver(cell: Cell, args: argparse.Namespace) -> int:
         stdin = evidence_path(cell, args.input, "The input file")
         if not stdin.is_file():
             raise VerifyError(f"Input file '{args.input}' does not exist in the evidence folder.", code="no-input")
+    refuse_shadowing(cell)
     recipe, _ = cell.run_recipe()
     app = make_app(cell, recipe) if recipe and app_run is not None and not args.no_app and not cell.tests_only() else None
-    base = recipe.get("base_url") if app is not None else None
-    passed = list(args.args or []) + (["--base-url", base] if base else [])
-    argv = [sys.executable, "-B", str(driver), *passed]
-    shown = " ".join(shlex.quote(part) for part in ["python3", "-B", f"evidence/{driver.relative_to(cell.evidence.resolve()).as_posix()}", *passed])
+
+    def command(base: Optional[str]) -> Tuple[List[str], str]:
+        passed = list(args.args or []) + (["--base-url", base] if base else [])
+        return ([sys.executable, "-B", str(driver), *passed],
+                " ".join(shlex.quote(part) for part in ["python3", "-B", f"evidence/{driver.relative_to(cell.evidence.resolve()).as_posix()}", *passed]))
     if app is None:
+        argv, shown = command(None)
         code, output, errors, seconds = run_driver(argv, cell.work, driver_env(cell, None, None), args.timeout, stdin)
     else:
         with app:
             if not app.ready:
                 return app_not_ready(cell, app, [args.driver])
+            base = app.recipe.get("base_url")
+            argv, shown = command(base)
             code, output, errors, seconds = run_driver(argv, cell.work, driver_env(cell, None, base), args.timeout, stdin)
     out.parent.mkdir(parents=True, exist_ok=True)
     text = (f"$ {shown}" + (f" < evidence/{args.input}" if args.input else "") + f"\n(in {cell.work}, at {now()})\n\n"
@@ -1437,6 +1777,49 @@ def mock_verdict(cell: Cell) -> Any:
     return incomplete, {"mocks": shown, "mock_findings": findings}
 
 
+ENTRY_POINTS = "entry-points.md"  # in the cell folder: the builder's way in for the verifier (build.py finish --entry-points)
+
+
+def entry_points(cell: Cell) -> Tuple[Path, Optional[str]]:
+    """The builder's entry points note (routes, commands, screens, how to sign in, test accounts), or None when there is none."""
+    path = cell.root / ENTRY_POINTS
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return path, None
+    return path, (text or None)
+
+
+def recipe_in_force(cell: Cell) -> Dict[str, Any]:
+    """The verify.run in force, and whether this verification saved or changed it, in a sentence a reviewer can read."""
+    raw = cell.run_recipe_raw()
+    saved = cell.results.get("run_recipe_saved")
+    said = ("No verify.run is set; MACH did not start the app." if raw is None else
+            f"verify.run in force: start '{raw.get('start')}', ready {json.dumps(raw.get('ready'))}"
+            + (f", stop '{raw['stop']}'" if raw.get("stop") else "") + (f", seed '{raw['seed']}'" if raw.get("seed") else "")
+            + (f", env {', '.join(sorted(raw['env']))}" if isinstance(raw.get("env"), dict) and raw["env"] else "") + ".")
+    if saved:
+        said += (" This verification changed it (the earlier one is in run_recipe_saved.replaced)." if saved.get("replaced")
+                 else " This verification saved it.")
+    return {"recipe": raw, "saved_by_this_ticket": bool(saved), "changed_by_this_ticket": bool(saved and saved.get("replaced")), "said": said}
+
+
+def tag_findings(cell: Cell) -> List[str]:
+    """[proof: ...] tags the builder's own commits added: a person's choice made by the builder, for the review panel to see."""
+    if getattr(cell, "_tag_findings", None) is None:
+        found: List[str] = []
+        baseline, head = cell.build.get("baseline"), cell.results.get("head") or cell.build.get("head")
+        if baseline and head:
+            current = None
+            for line in git(cell.work, "diff", "-U0", f"{baseline}..{head}").stdout.splitlines():
+                if line.startswith("+++ "):
+                    current = line[6:] if line.startswith("+++ b/") else line[4:]
+                elif line.startswith("+") and not line.startswith("+++") and PROOF_TAG_RE.search(line):
+                    found.append(f"{current}: {line[1:].strip()[:200]}")
+        cell._tag_findings = found
+    return cell._tag_findings
+
+
 def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
     cell.require_started()
     records = cell.results["records"]
@@ -1445,11 +1828,18 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
     incomplete: List[str] = []
     if changed_files(cell):
         incomplete.append("The cell's code has uncommitted changes. A verifier never edits the cell's code; discard them and start again.")
-    unproven = {key: value for key, value in (cell.results.get("unproven") or {}).items() if key not in records}
+    all_unproven = dict(cell.results.get("unproven") or {})
+    unproven = {key: value for key, value in all_unproven.items() if (records.get(key) or {}).get("result") != "fail"}
     missing = [target["id"] for target in targets if target["id"] not in records]
-    waiting = [key for key in missing if key not in unproven]  # a check MACH stopped trying is not waited for: it goes back as unproven
+    waiting = [key for key in missing if key not in unproven]  # a check MACH stopped trying is not waited for
     if waiting:
         incomplete.append(f"Not proven yet: {', '.join(waiting)}.")
+    by_id = {target["id"]: target for target in targets}
+    for key, record in records.items():  # a pass MACH's own output contradicts never stands, whenever it was recorded
+        if record["result"] == "pass" and key in by_id and record.get("kind") != "design mock":
+            problem = pass_problem(cell, key, by_id[key]["proof"])
+            if problem:
+                incomplete.append(f"{key} is recorded as a pass, but MACH's own output says otherwise. {problem}")
     files = cell.evidence_files()
     captured = [name for name in files if name not in AUTO_FILES and not (cell.results.get("mocks") and name.split("/")[0] == MOCKS_DIR)
                 and not (name.split("/")[0] == CHECKS_DIR and Path(name).name == TESTS_LOG)]  # MACH wrote those: no evidence of driving
@@ -1490,17 +1880,18 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
                  if record["kind"] == NEIGHBOUR_KIND and target_id in shipped_from else f"{target_id} ({record['kind']}): {record['note']}")
                 for target_id, record in records.items() if record["result"] == "fail"]
     kinds = {target["id"]: target["kind"] for target in targets}
-    for key, item in unproven.items():
-        if key in kinds:
-            failures.append(f"{key} ({kinds[key]}): not proven. The verifier's driver for it failed {item.get('failed_tries')} times, the most MACH tries; "
-                            f"its last output is evidence/{item.get('last_output')}."
-                            + (f" The verifier's note: {item['note']}" if item.get("note") else " The verifier left no note."))
+    failures += list(cell.results.get("build_findings") or [])
+    not_proven = [f"{key} ({kinds.get(key, 'check')}): not proven. It was not driven ({item.get('reason') or 'its driver reached no verdict'}), and no "
+                  f"test names it. Its last output is evidence/{item.get('last_output')}." for key, item in unproven.items()]
     if not suite["passed"]:
         failures.append(f"The test suite fails when rerun in the cell (exit code {suite['exit_code']}); see evidence/{suite['log']}.")
     if not contracts["valid"]:
         failures.append(f"A contract file is missing or malformed; see evidence/{contracts['log']}.")
 
-    status = "FAIL_WITH_EVIDENCE" if failures else "INCOMPLETE_EVIDENCE" if incomplete else "PASS"
+    # A check nothing could prove (its driver reached no verdict and no test names it) is never sent back by itself, and never a
+    # pass: with no failure beside it, the ticket stops for a person, who carries it on with guidance (run.py decide do ... carry-on).
+    status = ("FAIL_WITH_EVIDENCE" if failures else "INCOMPLETE_EVIDENCE" if incomplete else "NEEDS_PERSON" if not_proven else "PASS")
+    failures += not_proven if status != "INCOMPLETE_EVIDENCE" else []
     if status == "INCOMPLETE_EVIDENCE":
         telemetry(cell.root, "gate.evaluated", "verify", lambda: {"gate": "verify.finish", "outcome": "refuse", "reason_code": "incomplete-evidence",
                                                                   "overridden_by_reason": False, "problems": len(incomplete), "unproven": missing})
@@ -1518,12 +1909,23 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
                                **({"proof": proofs[target_id]} if target_id in proofs else {})} for target_id, r in records.items()},
         "unproven": missing,
         "proof": {**cell.proof(), "by_tests": [key for key, value in proofs.items() if value == "tests"],
-                  "driven": [key for key, value in proofs.items() if value == "drive"]},
-        **({"unproven_checks": unproven} if unproven else {}),
+                  "driven": [key for key, value in proofs.items() if value == "drive"],
+                  "not_driven": {target["id"]: target["proof_why"] for target in targets if target["proof"] == "tests"},
+                  **({"fallback": {key: cell.results["proof"].get(key) for key in ("why", "said", "at")}}
+                     if (cell.results.get("proof") or {}).get("source") == "fallback" else {}),
+                  **({"tags_added_by_build": tag_findings(cell)} if tag_findings(cell) else {})},
+        "unproven_checks": all_unproven,
+        "tries": {key: {"tries": len(items), "failed": sum(1 for item in items if item.get("exit_code") != 0)}
+                  for key, items in (cell.results.get("tries") or {}).items()},
+        **({"app_start_tries": cell.results["run_tries"]} if cell.results.get("run_tries") else {}),
+        **({"not_driven_at_the_cap": cell.results["not_driven"]} if cell.results.get("not_driven") else {}),
+        **({"build_findings": cell.results["build_findings"]} if cell.results.get("build_findings") else {}),
         **({"tests_proof": cell.results["tests_proof"]} if cell.results.get("tests_proof") else {}),
         **({"suite_reused": suite["reused"]} if suite.get("reused") else {}),
+        "run_recipe": recipe_in_force(cell),
         **({"run_recipe_saved": cell.results["run_recipe_saved"]} if cell.results.get("run_recipe_saved") else {}),
         **({"kit_added": cell.results["kit_added"]} if cell.results.get("kit_added") else {}),
+        **({"entry_points": entry_points(cell)[1]} if entry_points(cell)[1] else {}),
         "evidence_files": [{"file": name, "sha256": sha(cell.evidence / name)} for name in files if name not in ("summary.json", "results.json")],
         "evidence_kinds": {item["kind"]: [name for name in captured if any(fnmatch.fnmatch(Path(name).name.lower(), p.lower()) for p in item["match"])]
                            for item in cell.required_evidence()},
@@ -1540,16 +1942,16 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
             findings += [said, ""]
         findings += [f"{index}. {failure}" for index, failure in enumerate(failures, start=1)]
         if unproven:
-            findings += ["", "## Not proven", "", "MACH stopped trying these checks after the verifier's driver failed "
-                         f"{cell.max_tries()} times. Nothing showed them failing either: the builder makes sure each one can be shown to hold "
-                         "(a clear way in for the driver, the data it needs, a message it can read), and the next verification proves it.", "",
+            findings += ["", "## Not proven", "", "MACH stopped driving these checks after the verifier's driver reached no verdict "
+                         f"{cell.max_tries()} times, and no test names them. Nothing showed them failing either. A person decides how to carry "
+                         "on: for example, a test that names each one, or an entry point the driver can use.", "",
                          *[f"- {key}: last output in evidence/{item.get('last_output')}" for key, item in unproven.items()]]
         if summary.get("neighbour_failures"):
             findings += ["", "## A shipped scenario no longer holds", "", NEIGHBOUR_FINDINGS]
         (cell.evidence / "findings.md").write_text("\n".join(findings) + "\n", encoding="utf-8")
         summary["evidence_files"].append({"file": "findings.md", "sha256": sha(cell.evidence / "findings.md")})
     (cell.evidence / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    cell.info["stage"] = "verified" if status == "PASS" else "built"
+    cell.info["stage"] = "verified" if status == "PASS" else "blocked" if status == "NEEDS_PERSON" else "built"
     cell.info["verification"] = status
     cell.save_info()
     telemetry(cell.root, "gate.evaluated", "verify", lambda: {"gate": "verify.verdict", "outcome": "pass" if status == "PASS" else "refuse",
@@ -1564,8 +1966,13 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         **({"evidence_mode": "headless", "evidence": said} if said else {}),
         "proof": summary["proof"]["proof"], **({"proof_said": summary["proof"]["said"]} if summary["proof"].get("said") else {}),
         **({"unproven": sorted(unproven)} if unproven else {}),
-        **({"run_recipe_saved": cell.results["run_recipe_saved"]["said"]} if cell.results.get("run_recipe_saved") else {}),
+        **({"not_driven": summary["proof"]["not_driven"]} if summary["proof"]["not_driven"] else {}),
+        "run_recipe": summary["run_recipe"]["said"],
+        **({"kit_added": [f"{item['name']} ({item.get('sha256', '')[:12]})" for item in cell.results["kit_added"]]} if cell.results.get("kit_added") else {}),
         "next": "Ready for the review station." if status == "PASS"
+        else (f"This ticket stops for a person: nothing could prove {', '.join(sorted(unproven))}, and nothing showed it failing. A person carries "
+              f"it on with guidance: run.py decide do {cell.ticket_id} carry-on, saying what the builder should add (a test that names it, or an "
+              "entry point the driver can use).") if status == "NEEDS_PERSON"
         else f"Return the ticket to the build station: build revise {cell.ticket_id} --findings {cell.evidence / 'findings.md'}",
     }, indent=2, ensure_ascii=False))
     return 0 if status == "PASS" else 1
@@ -1623,8 +2030,11 @@ def cmd_save_run(cell: Cell, args: argparse.Namespace) -> int:
     app = make_app(cell, recipe)
     with app:
         ready = app.ready
-    if not ready:
-        return app_not_ready(cell, app, [])
+    if not ready:  # a guess that did not work: never counted toward any cap, and nothing is saved
+        print(json.dumps({"status": "NOT_READY", "problem": app.problem, "app_log": f"evidence/{APP_LOG}", "log_tail": app.tail(),
+                          "next": "Nothing was saved. Read the app's log, find another way in the project's own documentation, and try save-run again."},
+                         indent=2, ensure_ascii=False))
+        return 0
     kept = {"start": recipe["start"], "ready": recipe["ready"], **{key: recipe[key] for key in ("stop", "seed", "env", "base_url") if recipe.get(key)},
             **({"timeout": recipe["timeout"]} if recipe["timeout"] != app_run.READY_TIMEOUT else {})}
     path = cell.project / ".factory" / "config.json"
@@ -1649,6 +2059,10 @@ def cmd_save_run(cell: Cell, args: argparse.Namespace) -> int:
             + app_run.describe(recipe))
     cell.results["run_recipe"] = recipe
     cell.results["run_recipe_saved"] = {"recipe": kept, "at": now(), "said": said, **({"replaced": replaced} if replaced else {})}
+    if (cell.results.get("proof") or {}).get("source") == "fallback":  # a recipe that works overrides the fallback at once
+        cell.results["proof"] = decide_proof(cell)
+        cell.results["run_tries"] = []
+        said += " The app runs again, so this verification drives it again."
     cell.save()
     print(json.dumps({"status": "SAVED", "where": str(path), "setting": "verify.run", "recipe": kept, "seconds_to_ready": app.seconds,
                       "stopped": app.stopped_how, "said": said, **({"replaced": replaced} if replaced else {}),
@@ -1692,7 +2106,22 @@ def cmd_kit(cell: Cell, args: argparse.Namespace) -> int:
         target.parent.mkdir(parents=True, exist_ok=True)
         replaced = target.is_file()
         target.write_text(text, encoding="utf-8")
-        added = {"name": name, "from": f"evidence/{source.relative_to(cell.evidence.resolve()).as_posix()}", "replaced": replaced, "at": now()}
+        added = {"name": name, "from": f"evidence/{source.relative_to(cell.evidence.resolve()).as_posix()}", "replaced": replaced, "at": now(),
+                 "sha256": sha(target)}
+        cell.results.setdefault("kit_added", []).append(added)
+        cell.save()
+    elif args.rename:
+        cell.require_started()
+        old = kit / args.rename
+        name = args.as_name or ""
+        if not old.is_file() or kit.resolve() not in old.resolve().parents:
+            raise VerifyError(f"'{args.rename}' is not a file in the verify kit ({kit}).", code="kit-missing")
+        if not re.fullmatch(r"[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\.[A-Za-z0-9]+", name) or Path(name).suffix.lower() not in KIT_SUFFIXES \
+                or (kit / name).exists():
+            raise VerifyError(f"Give a new, unused name with --as, such as kit_{Path(args.rename).name}.", code="kit-name")
+        (kit / name).parent.mkdir(parents=True, exist_ok=True)
+        old.rename(kit / name)
+        added = {"name": name, "renamed_from": args.rename, "at": now(), "sha256": sha(kit / name)}
         cell.results.setdefault("kit_added", []).append(added)
         cell.save()
     print(json.dumps({"status": "ADDED" if added else "KIT", **kit_listing(cell), **({"added": added} if added else {}),
@@ -1743,6 +2172,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("kit", help="list the project's verify kit (.factory/verify-kit), or add a file from the evidence folder to it")
     p.add_argument("ticket_id")
     p.add_argument("--add", help="a file in the evidence folder to add to the kit")
+    p.add_argument("--rename", help="a file already in the kit to give another name (with --as)")
     p.add_argument("--as", dest="as_name", help="its name in the kit, such as seed.py or fakes/mail.py")
     p.set_defaults(func=cmd_kit)
     p = sub.add_parser("compare", help="M14 C: record a design mock side by side with a capture of the built screen from this run")

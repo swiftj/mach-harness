@@ -32,7 +32,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
-__all__ = ["base_url", "check_id", "folder", "workdir", "kit_dir", "path", "save", "note", "expect", "http", "Response", "run",
+__all__ = ["base_url", "check_id", "folder", "workdir", "kit_dir", "path", "save", "note", "expect", "http", "Response", "run", "discover",
            "wait_for", "port_open", "screenshot", "NoScreen"]
 
 _counter = {"n": 0}
@@ -140,8 +140,29 @@ class Response:
         return f"<Response {self.status} {self.url}>"
 
 
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "[::1]")
+
+
+def _local(url: str) -> bool:
+    return (urllib.parse.urlparse(url).hostname or "").lower() in LOCAL_HOSTS
+
+
+class _LocalOnly(urllib.request.HTTPRedirectHandler):
+    """A redirect is followed only while it stays on this machine."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        if not _local(newurl):
+            raise urllib.error.HTTPError(newurl, code, f"redirect to {newurl}, which is not on this machine, not followed", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_LocalOnly)
+
+
 def _url(target: str) -> str:
     if re.match(r"^[a-z][a-z0-9+.-]*://", target, re.I):
+        if not _local(target):
+            raise ValueError(f"{target} is not on this machine. MACH drives the app on localhost only.")
         return target
     base = base_url()
     if not base:
@@ -168,7 +189,7 @@ def http(method: str, target: str, *, json_body: Any = None, data: Union[str, by
         body = data
     request = urllib.request.Request(url, data=body, method=method.upper(), headers=sent_headers)
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as answer:  # noqa: S310  a local app MACH started
+        with _OPENER.open(request, timeout=timeout) as answer:  # localhost only, and no redirect off it
             response = Response(answer.status, dict(answer.headers.items()), answer.read(), url)
     except urllib.error.HTTPError as error:
         response = Response(error.code, dict(error.headers.items()) if error.headers else {}, error.read() or b"", url)
@@ -180,6 +201,38 @@ def http(method: str, target: str, *, json_body: Any = None, data: Union[str, by
     saved.write_text(dump, encoding="utf-8")
     print(f"[{check_id()}] {method.upper()} {url} -> {response.status} (saved {saved.name})", flush=True)
     return response
+
+
+def discover(start: str = "/", name: str = "discovered.json") -> List[Dict[str, Any]]:
+    """What the app answers, without reading its code: the start page and every same-origin link on it, one level deep, each
+    with its status. Saved in this check's folder. Use it when the builder left no entry points note, instead of guessing."""
+    first = http("GET", start, name="discover-start")
+    origin = urllib.parse.urlparse(first.url)
+    links = re.findall(r"""(?:href|action)\s*=\s*["']([^"'#]+)""", first.text, re.I)
+    seen: List[Dict[str, Any]] = [{"path": origin.path or "/", "status": first.status}]
+    for link in links:
+        absolute = urllib.parse.urljoin(first.url, link)
+        parts = urllib.parse.urlparse(absolute)
+        if (parts.scheme, parts.netloc) != (origin.scheme, origin.netloc):
+            continue
+        path = parts.path + (f"?{parts.query}" if parts.query else "")
+        if any(item["path"] == path for item in seen):
+            continue
+        try:
+            request = urllib.request.Request(absolute, method="GET")
+            with _OPENER.open(request, timeout=10) as answer:
+                status = answer.status
+        except urllib.error.HTTPError as error:
+            status = error.code
+        except Exception as exc:  # noqa: BLE001
+            status = f"no answer: {exc}"
+        seen.append({"path": path, "status": status})
+        if len(seen) >= 60:
+            break
+    save(name, seen)
+    for item in seen:
+        print(f"[{check_id()}] {item['status']}  {item['path']}", flush=True)
+    return seen
 
 
 def run(argv: Sequence[str], *, name: Optional[str] = None, input: Optional[str] = None, timeout: float = 120,  # noqa: A002

@@ -106,6 +106,8 @@ Repeat until `BUILD next <ticket>` says all tasks are done:
 
 Run `BUILD finish <ticket>`. It reruns the suite and the linter, and checks that every task is done, nothing is uncommitted, and every spec ID is named by a test. Fix what it reports and rerun. Fix lint findings in the code; do not disable rules.
 
+The verifier proves your work from outside and may not read the code, so leave it a way in: write a short note with the Write tool outside the checkout (in the cell folder, `entry-points-draft.md`) naming the routes, commands or screens each scenario uses, how to sign in, and any test accounts (synthetic only), and pass it with `BUILD finish <ticket> --entry-points <that file>`. MACH keeps it in the cell as `entry-points.md`. A finish without one is never refused.
+
 On `BUILT` it writes `build-report.json` in the cell. Report, briefly and without claiming the work is correct:
 
 - that the ticket is built, on which branch, with the diff size;
