@@ -66,7 +66,7 @@ export const NO_FIXTURE: Fixture = Object.freeze({
 });
 
 /**
- * The evidence player (M6.4), open over the workspace for one ticket. The address carries only the
+ * The Evidence Tracker (M6.4), open over the workspace for one ticket. The address carries only the
  * ticket and the check (both identifiers); `start` says which file to begin at and is kept in memory
  * only, never written to the address, storage or a title (a scene artifact id holds its path).
  */
@@ -122,7 +122,7 @@ export interface SceneStoreState {
   readonly analytics: AnalyticsViewState;
   /** Theater Mode: the Floor only; always off while another workspace is up. */
   readonly theater: boolean;
-  /** The evidence player, when open (M6.4): one ticket, and the check it shows. Interface state only. */
+  /** The Evidence Tracker, when open (M6.4): one ticket, and the check it shows. Interface state only. */
   readonly evidence: EvidenceOpen | null;
   readonly reducedMotion: boolean;
   /**
@@ -169,7 +169,7 @@ export interface SceneStore {
   setTheater(on: boolean): void;
   /** The decision whose page Decisions shows, by ID (null: the list). Anything that is not an ADR ID is ignored. */
   setDecision(id: string | null): void;
-  /** Open the evidence player for a ticket (M6.4), at a check and, in memory only, a file. An id that is not an identifier is refused. */
+  /** Open the Evidence Tracker for a ticket (M6.4), at a check and, in memory only, a file. An id that is not an identifier is refused. */
   openEvidence(ticket: string, options?: { readonly check?: string | null; readonly start?: EvidenceOpen["start"] }): void;
   /** The check the open player shows (written to the address); nothing when the player is closed or the id is not an identifier. */
   setEvidenceCheck(check: string | null): void;

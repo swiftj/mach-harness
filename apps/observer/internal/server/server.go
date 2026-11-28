@@ -1,8 +1,8 @@
-// Package server is the observer's HTTP surface. Every route reads, except two (M23): a person's
+// Package server is the observer's HTTP surface. Every route reads, except three: a person's
 // decision on a ticket waiting for them (POST /api/v1/needs/{ticket}/{option}) and the Factory's
 // stop (POST /api/v1/factory/stop), each of which runs MACH's own run.py through internal/act
-// (needs.go). The request checks follow M5's host (apps/studio/internal/server): POST is accepted
-// on those two paths only, and every other method, and POST anywhere else, is refused before
+// (needs.go), and stopping the observer itself (POST /api/v1/host/stop, hoststop.go). The request
+// checks follow M5's host (apps/studio/internal/server): POST is accepted on those paths only, and every other method, and POST anywhere else, is refused before
 // routing, so no other route can be reached by a write. A write also needs the Origin of this host
 // and the session's CSRF token.
 //
@@ -134,8 +134,11 @@ type Options struct {
 	Factory   FactorySource
 	// Act runs MACH's run.py for "Needs you", a decision and the stop; nil when run.py was not
 	// found (capabilities.decisions and .stop are then false and those routes answer unavailable).
-	Act          Actor
-	UI           http.Handler
+	Act Actor
+	UI  http.Handler
+	// StopHost ends this observer the way SIGTERM does (POST /api/v1/host/stop); nil when it cannot
+	// (capabilities.host_stop is then false and the route answers unavailable).
+	StopHost     func()
 	Logger       *log.Logger
 	Started      time.Time
 	LinkFile     string        // where the next one-time link is kept, project-relative ("" when memory-only)
@@ -237,6 +240,7 @@ func New(opts Options) *Server {
 	// The only two writes (needs.go). ServeHTTP lets POST reach these paths and no other.
 	s.api.HandleFunc("POST /api/v1/needs/{ticket}/{option}", s.decide)
 	s.api.HandleFunc("POST /api/v1/factory/stop", s.stop)
+	s.api.HandleFunc("POST /api/v1/host/stop", s.hostStop)
 	s.api.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, fail(KindNotFound, "There is no such route."))
 	})

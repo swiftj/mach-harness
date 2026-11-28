@@ -90,7 +90,7 @@ test("the supervisor's recorded stop says main-conflict; an unknown code reads a
   const known = planned(history()).intake("human.required", { reason: "waiting for main-conflict", needs: "main-conflict" }).scene();
   const row = rowOf(known, "T-15");
   assert.equal(row.stop, "main-conflict");
-  assert.equal(row.personWords, "waiting for main-conflict");
+  assert.equal(row.personWords, "waiting for a conflict with main to be settled", "the code reads as words");
   const unknown = planned(history()).intake("human.required", { reason: "waiting for a-future-stop", needs: null }).scene();
   const other = rowOf(unknown, "T-15");
   assert.equal(other.state, "person");

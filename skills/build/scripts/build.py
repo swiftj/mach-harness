@@ -81,6 +81,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 TICKET_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$")
 TASK_RE = re.compile(r"^\s*[-*+]\s+\[([ xX])\]\s+((?:R\d+-)?T\d+)\s+\[(test|impl|contract|refactor|docs)\]\s+(.*)$")
 ID_RE = re.compile(r"\b(?:FR|INV|AC)-\d{2,}\b")
+SUITE_LOG = "build-suite.log"  # in the cell folder: the finish's whole-suite run, which the verify station may reuse
 PATH_RE = re.compile(r"`([^`\s()<>]+)`")
 # The plan template puts a task's files after an em dash, in backticks, before its ID list:
 #   - [ ] T02 [impl] <what> — `<file>`, `<file>` (<FR-NN>)
@@ -1683,6 +1684,13 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         print("NOT FINISHED:\n- " + "\n- ".join(problems))
         return 1
 
+    # The verify station reuses this run instead of running the suite again when nothing changed after it: it needs the
+    # commit the suite ran on, and keeps the output beside the report (build-suite.log) so the reuse can show it.
+    tests["ran_on"] = git(cell.work, "rev-parse", "HEAD").stdout.strip()
+    if tests.get("output"):
+        (cell.root / SUITE_LOG).write_text(f"$ {tests['command']}\n(in {cell.work}, at {now()})\n\n{tests['output'].rstrip()}\n\n"
+                                           f"exit code: {tests['exit_code']}\nseconds: {tests['seconds']}\n", encoding="utf-8")
+        tests["log"] = SUITE_LOG
     baseline = cell.state["baseline"]
     changes = own_changes(cell)
     stat = git(cell.work, "diff", "--shortstat", *diff_args(changes)).stdout.strip()
@@ -1713,6 +1721,11 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
                         "not_a_secret": [{"task": d.get("task"), "reason": d.get("detail"), "candidates": d.get("candidates") or []}
                                          for d in cell.state.get("deviations") or [] if d.get("type") == "not-a-secret"]},
     }
+    if isinstance(cell.state.get("test_file_cmd"), str):  # the checked way to run only some test files; verify runs the tests that name its checks
+        report["test_file_command"] = cell.state["test_file_cmd"]
+    points = keep_entry_points(cell, getattr(args, "entry_points", None))
+    if points:
+        report["entry_points"] = points
     if cell.state.get("command_changes"):  # only when the commands changed while building, so a build without a change reports as before
         report["command_changes"] = cell.state["command_changes"]
     if lane_record(cell) is not None:
@@ -1731,6 +1744,26 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         "next": "Hand the cell to the verify station. The builder does not verify or review its own work.",
     }, indent=2))
     return 0
+
+
+ENTRY_POINTS = "entry-points.md"  # in the cell folder: the verifier's way in, without reading the code
+
+
+def keep_entry_points(cell: Cell, source: Optional[Path]) -> Optional[str]:
+    """The builder's entry points note (routes, commands, screens, how to sign in, test accounts), copied into the cell for the
+    verify station. A note given again replaces the last one; none given keeps any earlier one. Never refuses the finish."""
+    target = cell.root / ENTRY_POINTS
+    if source is not None:
+        path = source if source.is_absolute() else Path.cwd() / source
+        if not path.is_file() and (cell.work / source).is_file():
+            path = cell.work / source
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            text = ""
+        if text:
+            target.write_text(text[:20000] + "\n", encoding="utf-8")
+    return ENTRY_POINTS if target.is_file() else None
 
 
 def adrs_report(cell: Cell) -> Dict[str, Any]:
@@ -3433,6 +3466,9 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "next":
             p.add_argument("--lane", metavar="L", help="the next task of this lane, in the lane's own worktree")
             p.add_argument("--holder", metavar="H", help="in a lane: the holder the lane was handed to (the lane prompt names it); refused once another holder has taken the lane over")
+        if name == "finish":
+            p.add_argument("--entry-points", metavar="FILE", type=Path,
+                           help="a short note for the verifier: routes, commands, screens, how to sign in, test accounts (synthetic only); kept in the cell")
         p.set_defaults(func=func)
 
     p = sub.add_parser("set-commands", help="give a build in progress its test or lint command, or change it; recorded for review, nothing undone")

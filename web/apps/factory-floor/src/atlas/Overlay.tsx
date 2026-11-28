@@ -13,7 +13,8 @@
  */
 import { memo, type ReactNode } from "react";
 import { Callout, SelectionBrackets, fc, modelTiers, project, regions, round, screenBounds, type Lod, type PlanBox, type RegionKind } from "@mach/ui";
-import { isKnown, nextRoundAfter, refId, refKind, roundOfWords, sliceHoldOf, type EntityRef, type Scene } from "../sim";
+import { gateWords, isKnown, nextRoundAfter, refId, refKind, roundNow, roundShown,sliceHoldOf, stationNameWords, type EntityRef, type Scene } from "../sim";
+import { cellStatusWords } from "../shell/vocab";
 import { useScene, useSceneStore } from "../scene";
 import { useAtlas, useNowKeyed } from "./context";
 import { AFTERGLOW, agentsElapsedKey, animating, anim, fmtElapsed, fmtElapsedKnown, chamberOccupant, latestGate, ticketOfRef, placeAgents, q, uiTier, type ViewMode } from "./derive";
@@ -31,16 +32,22 @@ function Scaled({ x, y, k, children }: { x: number; y: number; k: number; childr
 function shortName(scene: Scene, entity: EntityRef): string {
   const id = refId(entity);
   switch (refKind(entity)) {
-    case "cell":
-      return `${id} · ${scene.cells[id]?.stage ?? ""}`;
+    case "cell": {
+      const cell = scene.cells[id];
+      return cell ? `${id} · ${cellStatusWords(cell).toLowerCase()}` : id;
+    }
     case "slice":
-      return `${id} · ${sliceHoldOf(scene, scene.slices[id]) ? "held by the supervisor" : (scene.slices[id]?.scheduler ?? "")}`;
-    case "gate":
-      return id.replace("/", " · ");
+      return `${id} · ${sliceHoldOf(scene, scene.slices[id]) ? "held by the supervisor" : (scene.slices[id]?.scheduler ?? "").replace(/-/g, " ")}`;
+    case "gate": {
+      const [ticket, gate] = id.split("/");
+      return gate ? `${ticket} · ${gateWords(gate.replace(/#\d+$/, ""))}` : id;
+    }
     case "dependency":
       return id.replace("->", " waits for ");
-    case "station":
-      return id.replace("/", " · ");
+    case "station": {
+      const [ticket, station] = id.split("/");
+      return station ? `${ticket} · ${stationNameWords(station)}` : stationNameWords(id);
+    }
     case "artifact":
       return id.split(":").slice(1).join(":");
     case "agent": {
@@ -417,12 +424,13 @@ function calloutOffers(L: PlantLayout, scene: Scene, t: number, reduced: boolean
     for (const cell of Object.values(scene.cells)) {
       const v = cell.verifications[cell.verifications.length - 1];
       const bay = L.bayByTicket.get(cell.ticketId);
-      if (!v || !bay || v.status !== "FAIL_WITH_EVIDENCE" || v.decidedAt === null) continue;
+      // A failure from before a person carried the work on is not this run's: no callout for it.
+      if (!v || !bay || v.status !== "FAIL_WITH_EVIDENCE" || v.decidedAt === null || roundShown(cell, v.round) === null) continue;
       const failed = v.checks.filter((c) => c.result === "fail");
       const next = nextRoundAfter(cell, v.round);
-      // One reading on every screen: the round in force and its limit, as the Facts and the Line say it.
-      const now = roundOfWords(cell);
-      const then = next !== null ? `round ${now}, back to build` : cell.stage === "blocked" ? `round ${now}, stopped for a person` : `round ${now}, the last`;
+      // One reading on every screen: the round in force, counted from the last time a person carried the work on.
+      const now = roundNow(cell);
+      const then = next !== null ? `round ${now}, back to build` : cell.stage === "blocked" ? `round ${now}, stopped for a person` : `round ${now}`;
       put(`vf-${cell.ticketId}`, { ...bay.gate, z: PLATE_Z + 36 }, `Verification failed · ${failed.map((c) => c.targetId).join(", ")}`, `${v.checks.length - failed.length} of ${v.checks.length} proven; ${then}`, "fail", q(anim("stateChange", t - v.decidedAt, reduced)), 1);
     }
   }

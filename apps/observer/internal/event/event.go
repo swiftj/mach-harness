@@ -37,10 +37,11 @@ import (
 // code), only for a small change. Revision 9 (M22) is additive: build.task_completed gains lane (the
 // lane a task was built in; its commit is then the lane's own commit), gate.evaluated gains lane on a
 // build gate about one lane (build.join's lane-set-aside), and task_id also takes J-T01, the task the
-// join adds when lanes fail together.
+// join adds when lanes fail together. Revision 10 (0.29.0) is additive: gate.evaluated's status also
+// takes NEEDS_PERSON, verify.py's verdict when a check could not be proven at all and nothing failed.
 const (
 	Version  = 3
-	Revision = 9
+	Revision = 10
 )
 
 // Gap classes (history.gap data.class, revision 2): what a gap means for the history a reader

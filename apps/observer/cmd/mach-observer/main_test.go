@@ -383,8 +383,8 @@ func TestSourceBoundary(t *testing.T) {
 		"http.NewRequest": true, "http.NewRequestWithContext": true, "net.Dialer": true, "net.Resolver": true, "net.LookupHost": true,
 		"net.LookupIP": true, "net.LookupAddr": true, "tls.Dial": true, "syscall.ForkExec": true, "syscall.Exec": true}
 	allowedWriters := map[string]bool{"internal/store/store.go": true, "internal/lock/lock_unix.go": true, "cmd/mach-observer/main.go": true,
-		"internal/project/persist.go": true, // the saved projection, in the observer's own folder
-		"internal/act/answers.go":     true, // a person's answers for run.py, a private file in the observer's own folder, removed after
+		"internal/project/persist.go":  true,                                                                                // the saved projection, in the observer's own folder
+		"internal/act/answers.go":      true,                                                                                // a person's answers for run.py, a private file in the observer's own folder, removed after
 		"internal/tail/fileid_unix.go": true, "internal/factory/pid_unix.go": true, "internal/normalize/open_unix.go": true} // these open read-only (checked below)
 	readOnlyOpeners := map[string]bool{"internal/tail/fileid_unix.go": true, "internal/factory/pid_unix.go": true, "internal/normalize/open_unix.go": true,
 		"internal/artifact/safe.go": true}

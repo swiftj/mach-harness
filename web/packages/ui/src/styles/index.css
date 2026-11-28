@@ -249,6 +249,53 @@
   from { background-position: 100% 0; }
   to { background-position: 0 0; }
 }
+/*
+ * The factory drawing's one working station per cell breathes (style guide 5.3): a glow on the
+ * machine's lit face, in and out over 3.2s, and one small sign of its work at its dial (a spark
+ * round the dial: build 3.2s, anything else 4.8s; verify a short arc sweeping it in 2.4s). Opacity and
+ * transform only. At rest, and always under reduced motion, both are invisible: the static live ring
+ * alone says the station works. Never on an idle, waiting or stopped machine: only a working one draws them.
+ */
+.mach-breathe {
+  opacity: 0;
+}
+.mach-work-sign {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mach-breathe {
+    animation: mach-breathe 3.2s ease-in-out infinite;
+  }
+  .mach-work-sign {
+    opacity: 0.9;
+    animation: mach-work-sign 4.8s linear infinite;
+  }
+  .mach-work-sign[data-pace="build"] {
+    animation-duration: 3.2s;
+  }
+  .mach-work-sign[data-pace="verify"] {
+    animation-duration: 2.4s;
+  }
+}
+@keyframes mach-breathe {
+  0%,
+  100% {
+    opacity: 0.04;
+  }
+  50% {
+    opacity: 0.24;
+  }
+}
+@keyframes mach-work-sign {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
 @keyframes mach-pulse-ring {
   0% { opacity: 0.55; transform: scale(1); }
   100% { opacity: 0; transform: scale(2.2); }

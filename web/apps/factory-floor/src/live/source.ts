@@ -452,8 +452,37 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
  * window's start. Everything an event of the window touches is left to the events. Null when nothing
  * is left.
  */
+/** The event types that open a ticket's cell in the scene (sim/reduce-v3.ts ensureCell). */
+const OPENS_CELL: ReadonlySet<string> = new Set([
+  "dependency.resolved",
+  "dependency.blocked",
+  "work.scheduled",
+  "work.claimed",
+  "station.observed",
+  "station.entered",
+  "station.exited",
+  "gate.evaluated",
+  "build.task_completed",
+  "verify.targets_listed",
+  "verify.check_recorded",
+  "review.round_started",
+  "review.verdict_submitted",
+  "review.decided",
+  "review.finding",
+  "human.approval_recorded",
+  "merge.completed",
+  "cleanup.completed",
+  "run.recorded",
+  "artifact.recorded",
+  "history.began",
+]);
+
 export function untouched(state: ObserverSnapshotState, events: readonly EngineEvent[]): ObserverSnapshotState | null {
   const touched = new Set<string>();
+  // The tickets the window opens a cell for (OPENS_CELL): a ticket the window names only in records that
+  // open nothing (a supervisor's human.required, its execution's stream) would otherwise be neither
+  // seeded nor opened, and never shown ("none of its records have reached this page yet").
+  const opened = new Set<string>();
   for (const e of events) {
     if (!isV3(e)) continue;
     const ids = e.ids;
@@ -461,9 +490,14 @@ export function untouched(state: ObserverSnapshotState, events: readonly EngineE
     if (ids.ticket_id) touched.add(`cell:${ids.ticket_id}`);
     if (ids.execution_id) touched.add(`execution:${ids.execution_id}`);
     for (const r of e.entities) touched.add(r);
+    if (ids.ticket_id && OPENS_CELL.has(e.type)) opened.add(ids.ticket_id);
   }
   const slices = (state.slices ?? []).filter((x) => !touched.has(`slice:${x.slice_id}`) && !(x.ticket_id && touched.has(`cell:${x.ticket_id}`)));
-  const cells = (state.cells ?? []).filter((c) => !touched.has(`cell:${c.ticket_id}`) && !(c.slice_id && touched.has(`slice:${c.slice_id}`)));
+  const cells = (state.cells ?? []).flatMap((c) => {
+    if (!touched.has(`cell:${c.ticket_id}`) && !(c.slice_id && touched.has(`slice:${c.slice_id}`))) return [c];
+    // Named by the window but never opened by it: seeded only when the scene does not hold it already.
+    return opened.has(c.ticket_id) ? [] : [{ ...c, if_absent: true }];
+  });
   const executions = (state.executions ?? []).filter((x) => !touched.has(`execution:${x.execution_id}`) && !(x.ticket_id && touched.has(`cell:${x.ticket_id}`)));
   if (!slices.length && !cells.length && !executions.length) return null;
   return { slices, cells, executions, gates: [], history: state.history ?? null };

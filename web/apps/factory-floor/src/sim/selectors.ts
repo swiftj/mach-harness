@@ -40,6 +40,7 @@ import { gateId, isActorRef, ref, refId, refKind } from "./model";
 import type { CapacityWaitState, GateEvaluation, LiveEntityKind, LiveRef } from "./model";
 import { gateOfRef } from "./gates";
 import { cellStopOf } from "./stops";
+import { stationActivityWords } from "./human";
 
 /**
  * Where events come from: a simulation fixture (the M6.0 API, returning the fixture's own events) or
@@ -1031,7 +1032,7 @@ function cellActivity(scene: Scene, cell: CellState): Activity {
   // The simulation keeps M6.0's reading (a cell at a station is at work); its executions never end
   // without a record.
   if (authority === "simulated") {
-    if (cell.station) return { state: "executing", reason: `At ${cell.station}.`, since: cell.stationSince, authority };
+    if (cell.station) return { state: "executing", reason: `${stationActivityWords(cell.station)}.`, since: cell.stationSince, authority };
     if (execution && (execution.state === "running" || execution.state === "claimed")) return { state: "executing", reason: "Its execution is running.", since: execution.startedAt ?? execution.claimedAt, authority: execution.meta.authority };
   } else {
     // Live: at work only while the execution doing the work is running. A station visit left open by
@@ -1039,7 +1040,7 @@ function cellActivity(scene: Scene, cell: CellState): Activity {
     if (cell.station) {
       const open = cell.visits.findLast((v) => v.station === cell.station && v.leftAt === null);
       const owner = open?.executionId ? scene.executions[open.executionId] : execution;
-      if (!owner || !hasEnded(owner)) return { state: "executing", reason: `At ${cell.station}.`, since: cell.stationSince, authority };
+      if (!owner || !hasEnded(owner)) return { state: "executing", reason: `${stationActivityWords(cell.station)}.`, since: cell.stationSince, authority };
     }
     if (execution && !hasEnded(execution)) return { state: "executing", reason: execution.state === "claimed" ? "Claimed by the supervisor; its process has not started." : "Its execution is running.", since: execution.startedAt ?? execution.claimedAt, authority: execution.meta.authority };
   }

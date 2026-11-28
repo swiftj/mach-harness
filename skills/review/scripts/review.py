@@ -465,6 +465,11 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
     missing = [entry["file"] for entry in cell.summary.get("evidence_files") or [] if not (cell.root / "evidence" / entry["file"]).is_file()]
     if missing:
         raise ReviewError(f"Evidence listed in the verification summary is missing: {', '.join(missing[:5])}. Verify the ticket again.", code="evidence-missing")
+    changed = [entry["file"] for entry in cell.summary.get("evidence_files") or []
+               if isinstance(entry.get("sha256"), str) and sha256_of(cell.root / "evidence" / entry["file"]) != entry["sha256"]]
+    if changed:
+        raise ReviewError(f"Evidence changed after verification finished: {', '.join(changed[:5])}. The panel judges only what the verifier "
+                          f"recorded, so the ticket is verified again: verify.py start {cell.ticket_id}, then finish.", code="evidence-changed")
     risk = cell.info.get("risk") if cell.info.get("risk") in PANELS else "High"
     labels = ticket_labels(cell)
     tuning = TUNING_LABEL in labels
@@ -560,6 +565,9 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
     headless = packet_evidence_mode(cell)
     if headless is not None:  # only when the change was verified without screenshots, so other packets are as before
         cell.packet["evidence_mode"] = headless
+    proof = packet_proof(cell)
+    if proof is not None:  # how each check was proven (0.29.0): by driving the app, by the builder's tests, or both
+        cell.packet["proof"] = proof
     carry_scan_answers(cell, found, earlier if delta else None)
     found["answering_seat"] = "security" if any(seat["role"] == "security" for seat in rules["panel"]) else rules["panel"][0]["role"]
     cell.packet["security_scan"] = found
@@ -604,6 +612,56 @@ def packet_evidence_mode(cell: Cell) -> Optional[Dict[str, Any]]:
         return None
     return {"mode": "headless", "reason": str(mode.get("reason") or "")[:40], "why": str(mode.get("why") or "")[:300],
             "said": str(mode.get("said") or "")[:300], "note": HEADLESS_NOTE}
+
+
+PROOF_NOTES = {
+    "drive": "Every check was proven by driving the running app: open each check's evidence folder (evidence/checks/<ID>/) and judge what it shows.",
+    "tests": ("No app was run for this change: the builder's tests and their results are the proof, and the verifier audited each test against "
+              "the spec. Do not reject it for lacking screenshots or a recording. Read each check's evidence/checks/<ID>/tests.log and the "
+              "tests it names, and judge whether each test really sets up its Given and asserts every Then line; one that would pass against a "
+              "do-nothing implementation is a blocker citing the check's ID."),
+    "both": ("Some checks were proven by driving the running app and the others by the builder's tests (by_tests lists them). For a check "
+             "proven by tests, read evidence/checks/<ID>/tests.log and the tests it names, and judge whether they really assert every Then "
+             "line; for a driven check, judge what its evidence folder shows."),
+}
+
+
+def sha256_of(path: Path) -> Optional[str]:
+    import hashlib
+    try:
+        digest = hashlib.sha256()
+        with path.open("rb") as handle:
+            for block in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(block)
+        return digest.hexdigest()
+    except OSError:
+        return None
+
+
+def packet_proof(cell: Cell) -> Optional[Dict[str, Any]]:
+    """How the verify station proved each check, from its summary: which checks were not driven and why (a person's setting, a
+    tag, a fallback), unproven checks, tries per check, the verify.run in force and whether this ticket saved or changed it, kit
+    files this ticket added, and tags the builder's commits added. None for a summary from before 0.29.0."""
+    proof = cell.summary.get("proof")
+    if not isinstance(proof, dict) or proof.get("proof") not in ("drive", "tests"):
+        return None
+    by_tests = [str(item) for item in proof.get("by_tests") or []][:60]
+    driven = [str(item) for item in proof.get("driven") or []][:60]
+    used = "tests" if by_tests and not driven else "both" if by_tests else "drive"
+    recipe = cell.summary.get("run_recipe") if isinstance(cell.summary.get("run_recipe"), dict) else {}
+    tags = [str(item)[:300] for item in proof.get("tags_added_by_build") or []][:20]
+    return {"proof": used, "setting": proof["proof"], "source": str(proof.get("source") or ""), "why": str(proof.get("why") or "")[:400],
+            **({"said": str(proof["said"])[:400]} if proof.get("said") else {}),
+            "by_tests": by_tests, "driven": driven,
+            "not_driven": {str(key): str(value)[:300] for key, value in (proof.get("not_driven") or {}).items()},
+            **({"fallback": proof["fallback"]} if proof.get("fallback") else {}),
+            "unproven": cell.summary.get("unproven_checks") or {}, "tries": cell.summary.get("tries") or {},
+            "run_recipe": {key: recipe.get(key) for key in ("recipe", "saved_by_this_ticket", "changed_by_this_ticket", "said")} if recipe else None,
+            "kit_added": [{key: item.get(key) for key in ("name", "sha256", "renamed_from")} for item in cell.summary.get("kit_added") or []
+                          if isinstance(item, dict)],
+            **({"tags_added_by_build": tags, "tags_note": "The builder's own commits added these [proof: ...] tags after the plan was approved. Which "
+                "checks are driven is a person's choice: treat each as a finding, and a check it took off driving as unproven."} if tags else {}),
+            "for_seat": "product", "note": PROOF_NOTES[used]}
 
 
 def eval_comparison(project: Path, ticket_id: str, head: str) -> Dict[str, Any]:

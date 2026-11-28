@@ -1,6 +1,59 @@
-# MACH release notes: 0.28.0
+# MACH release notes: 0.29.0
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.29.0
+
+### Stopping the two apps
+
+| Change | What it is |
+| --- | --- |
+| `stop` always stops it | `/mach floor stop` and `/mach-studio stop` stop this project's app whichever release of MACH started it. If MACH ever cannot, it gives you one command to paste into a terminal. |
+| Stop from the app | Product Studio has "Stop Product Studio" in its "More" menu. It asks first, then the page says Product Studio is stopped and that `/mach-studio` opens it again. The Factory Floor can be stopped from its page too. |
+| An older app is replaced when you start | `/mach pull` and starting the Factory stop a Factory Floor or Product Studio left running from an older release, and say in one line how to open the new one. |
+| The right round after updating | The Factory Floor reads its records again after an update, so a ticket that was given a fresh set of rounds shows Round 1, not its old count. |
+| A ticket is in one station at a time | When a ticket goes back from Verify to Build, the Factory Floor no longer shows Verify as still working. |
+
+### The Factory Floor
+
+| Change | What it is |
+| --- | --- |
+| Rounds count from 1 again | A round is a plain number, never "of" a total. It counts from the last time a person started the work or carried it on, so a ticket carried on after its fourth round reads "Round 1". A stopped box still says how often it was sent back. |
+| Only this run's rounds | A ticket's Rounds list shows only the rounds since a person last started it or carried it on, numbered from 1. A verification still running reads "Verifying now"; a finished one says "9 of 11 checks proven". |
+| One station at work | A ticket is worked on at one station at a time, and the Floor shows exactly that one. When a ticket moves on to another station, the station it left stops reading as working, and a verification cut short stops reading as running. |
+| Says what is happening now | While a station works on a ticket, the Floor says what it is doing and for how long: "Verifying for 8 min 53 s", on the ticket's details, on the drawing and on the Line. "Built" or "Planned" shows only when nothing is at work. Under it: when the ticket started and when it was last carried on. |
+| Plain words, no machine names | Every event, check and reason reads in words: "Verify station started today 09:46:06", "Refused: starting the build". The details no longer show record types, check names, reason codes or data keys, and "Authoritative" is now "Recorded by MACH". |
+| A tidier details pane | One heading ("Ticket 6", its slice and title), one status line, the reason in a sentence, and each fact once: Round, Plan, Tests ("passing, 12 tests"), Branch. Repeated and rarely useful lines are gone. |
+| The Evidence Tracker | The evidence player is now the Evidence Tracker. The pane has one Evidence section; everything recorded for a ticket is in the Evidence Tracker, under "Everything recorded for this ticket", closed until you open it. |
+| The Floor shows where work goes on | The one station at work in each ticket breathes: a slow glow on the machine and a small moving sign of its work. The Line's working marker breathes the same way. A stopped ticket stays still, and nothing moves when your system asks for reduced motion. |
+| A carried-on ticket reads this run | After a person carries a ticket on, the Floor counts from that moment: "A person carried it on with a fix. The builder is working on it, in round 1." Failures and refusals from before stay in the Evidence Tracker, under "Before it was carried on", and no longer light a machine or show beside the ticket. No round is ever called the last. |
+| Codes read as words | What a ticket waits for reads in words, such as "waiting for a conflict with main to be settled" instead of a code. |
+| Each thing said once | "What just happened" names a ticket once. A stopped ticket's details say where and when it stopped once, with one word for each station. A landed ticket stands at Clean up until clean-up closes it. |
+| "Needs you" stays small | The list takes at most about a quarter of the page and scrolls inside when it is longer, so the Line keeps most of the page. |
+| Every ticket on this computer shows | A ticket whose recent records only mention it (a person needed, its run's progress) now shows on the Line from the observer's summary. The note about a workspace whose records have not arrived waits until the page has caught up. |
+| Stop the Factory Floor | The source menu offers "Stop the Factory Floor" where the Floor can be stopped from the page. It asks first, then the page says the Floor is stopped and that `/mach floor` opens it again. The Factory keeps working. |
+
+### Verify is faster
+
+| Change | What it is |
+| --- | --- |
+| MACH runs the app | Set `verify.run` in `.factory/config.json` (how to start the app, how to know it is ready, and optionally how to stop and seed it) and MACH starts it for each capture, waits for it, and always stops it, also when something fails. Works for a dev server, `docker compose up` or an emulator. |
+| The way to run the app is found once | When a project has no `verify.run`, nothing stops. The verifier finds the way once and MACH keeps the one that works in `.factory/config.json`, says so, and every later ticket uses it. You can change it there. |
+| A few lines per check | Each check has its own small driver, written with MACH's own helper for requests, commands, screenshots and waiting. A fix to one check reruns only that check and keeps every other check's record. |
+| A verify kit | Shared setup that works (test data, faked services, signing in) is kept in `.factory/verify-kit/` beside your settings, and every ticket starts from it. It never holds secrets. |
+| Screenshots for web | A web change needs screenshots only. Ask for a recording or trace with `verify.required_evidence`. |
+| The tests run once | When the build already ran the whole suite on exactly the same code and it passed, Verify uses that run and says so. |
+| No endless retries | After three failed tries of a check's driver (`verify.max_tries`), Verify stops running it. If the driver saw the app get it wrong, that is a failed check. Otherwise the check is proven by the tests that name it, or, when none does, the ticket stops for you to carry on with guidance. A broken driver never costs the builder a round. |
+| A check nothing could prove | When a check could not be driven and no test names it, and nothing failed, the ticket stops for you in those words, never as a failure. "Carry on with a fix" hands the builder exactly what is unproven and your words, in a round not counted against the ticket. The Factory Floor says it in words. |
+| Apps started in the background | `docker compose up -d` works: say `--detached` and give the stop command (`--stop "docker compose down"`), and MACH runs it after every capture, also when something fails. Without one MACH asks for it, suggests the likely command, and proves that run by the tests. |
+| A pass has to be true | Verify will not record a pass that its own output contradicts: a driver that did not finish, something it noted as not seen, or a test that is missing or failed. |
+| The right app, every time | Verify never drives a program that was already on the port. It says which program holds it, and `{port}` in `verify.run` lets MACH pick a free port each time. Everything a driver starts is stopped with it. |
+| A way in for the verifier | The builder can leave a short note on routes, screens and test accounts (`build.py finish --entry-points`). Without one, the verifier lists what the app answers instead of guessing. |
+| One check's own conditions | A check can start the app with its own settings, such as an email service that does not answer, without changing your project's settings. |
+| A short start | `verify start` prints a short summary and keeps the detail in a file it names. Each test a check relies on is listed with its own result. |
+| The panel sees how it was proven | The review panel sees which checks were not driven and why, any check not proven, tries per check, the way MACH ran the app and whether this ticket saved it, files added to the verify kit, and any proof tag the builder's own commits added. Review stops when evidence changed after Verify finished. |
+| Less to drive | Decision matrix rules are proven by the builder's tests when a test names them, unless the spec tags them `[proof: drive]`; a scenario tagged `[proof: tests]` is too. Neighbouring shipped scenarios are driven again only for a High-risk change. MACH's settings template no longer sets `verify.neighbours`, and the old template's value of 2 now reads as not set; set another number, or `"neighbours_every_risk": true`, to drive them at every risk. |
+| Tests as the proof | Set `verify.proof` to `tests`, for the project or one app type, and no app is started: the builder's tests and their results are the proof, the verifier checks each test really asserts what the spec says, and the review panel is told which proof was used. An app that cannot run on this machine is proven by its tests for that ticket, and Verify says so. |
 
 ## What changed in 0.28.0
 

@@ -649,9 +649,22 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         if report.get("findings_file"):
             show_first.append(relative(root, cellroot / report["findings_file"]))
         facts["stopped"] = stopped_facts(root, cellroot, report)
+        verified = load_json(cellroot / "evidence" / "summary.json", {}) or {}
+        not_proven = state == "escalated" and isinstance(verified, dict) and verified.get("status") == "NEEDS_PERSON"
+        if not_proven:  # nothing failed: say what is true, never that verification failed it
+            ids = sorted(str(key) for key in (verified.get("unproven_checks") or {}))
+            facts["summary"] = (f"MACH could not prove {', '.join(ids) or 'some checks'}: the check could not be driven and no test names it. "
+                                "Nothing showed it failing. A person can carry it on with a fix: the builder gets a round on the same branch with "
+                                "exactly what is unproven and their words, not counted against the ticket.")
+            facts["unproven"] = ids
         build = load_json(cellroot / "build.json", {}) or {}
         if isinstance(build, dict) and build.get("tasks"):
-            options.append(carry_on_option(ticket))
+            item = carry_on_option(ticket)
+            if not_proven:
+                item["does"] = ("The builder gets a round on the same branch with exactly what MACH could not prove and what the person says to do "
+                                "(for example, a test that names each check, or a way in the driver can use); nothing already built is redone, the "
+                                "round is not counted against the ticket, and verification and review then run again as normal.")
+            options.append(item)
         elif replan_allowed(cellroot, stage):
             options.append(replan(ticket))
         else:

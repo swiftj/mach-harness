@@ -161,6 +161,13 @@ class SequentialAsBeforeTest(test_build.Base):
             test_build.class_template.step(self, "project", self.project.parent, self.sample_project)
         after = self.script(setting)
         self.maxDiff = None
+        # 0.29.0 records, at every setting, what the verify station needs to reuse the finish's suite run (the commit it ran on,
+        # its output beside the report, the checked per-file command). Those are not lanes; the rest must be exactly as before.
+        for name in ("build-report.json", "first_report"):
+            after[0][name]["tests"].pop("ran_on", None)
+            after[0][name]["tests"].pop("log", None)
+            after[0][name].pop("test_file_command", None)
+        after[0]["cell files"] = [name for name in after[0]["cell files"] if name != "build-suite.log"]
         self.assertEqual(after[1], before[1], "the same commits, with the same trees and messages")
         self.assertEqual(after[0]["outputs"], before[0]["outputs"], "every command prints the same")
         for name in ("build.json", "build-report.json", "first_report", "cell.json", "plan.md", "lifecycle", "cell files"):

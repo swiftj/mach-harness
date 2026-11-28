@@ -75,8 +75,8 @@ test("D6: the cell's Gates list holds every evaluated gate once, the frozen-test
   assert.ok(frozen, `frozen-tests is listed: ${[...byRef.keys()].join(", ")}`);
   assert.equal(frozen.state, "overridden");
   assert.equal(frozen.reasonCode, "test-amended");
-  assert.equal(sim.gateStateWords(frozen), "Overridden: test-amended");
-  assert.equal(sim.recordedGateWords(frozen.recorded.name), "Frozen tests");
+  assert.equal(sim.gateStateWords(frozen), "Overridden: test amended", "a code reads as words, never raw");
+  assert.equal(sim.recordedGateWords(frozen.recorded.name), "Tests left unchanged", "the shared table of human words");
   // Every evaluated gate is reachable from the list: the evaluation's own gate, or the gate state it is.
   for (const g of head.cells[TICKET].gateLog) {
     const shown = sim.gateOfRef(head, g.ref.slice("gate:".length));

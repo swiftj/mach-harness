@@ -14,7 +14,7 @@
  * Every way out goes through the scene store: a row shows its ticket on the Line or its entity on the
  * Floor; the Shell's address sync gives each such move a history entry, so the browser's Back returns
  * here with the same area, period, filters, pick and drawer. Analytics never fetches an artifact: a
- * verification or review row opens on the Line, whose full record reaches the evidence player.
+ * verification or review row opens on the Line, whose full record reaches the Evidence Tracker.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";

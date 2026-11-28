@@ -8,7 +8,7 @@
  * verification's checks, the last rejected review's blocking findings, the findings file it wrote. A
  * figure no record carries is left out, never guessed.
  */
-import { roundGroups, roundLimit, shownRound, type CellState, type RoundGroup, type VerificationState, type ReviewRoundState } from "../sim";
+import { roundGroups, roundShown, type CellState, type RoundGroup, type VerificationState, type ReviewRoundState } from "../sim";
 import type { NeedTicket, StoppedFacts } from "../needs/model";
 import type { UncheckedText } from "../text/unchecked";
 
@@ -26,7 +26,8 @@ export interface StoppedView {
   readonly at: number | null;
   /** The station that stopped it, in words ("Verification", "Review"), or null. */
   readonly station: string | null;
-  readonly round: { readonly used: number | null; readonly max: number | null };
+  /** The round it stopped in, as a person reads it (counted from the last time a person carried it on); null when not known. */
+  readonly round: number | null;
   readonly failed: readonly FailedItem[];
   /** The findings file, project-relative; never a link. */
   readonly findingsFile: string | null;
@@ -34,7 +35,8 @@ export interface StoppedView {
   readonly rounds: readonly RoundGroup<VerificationState, ReviewRoundState>[];
 }
 
-const STATION_WORDS: Readonly<Record<string, string>> = { verify: "Verification", review: "Review", build: "Build", "human-approval": "a person's approval", person: "a person's approval", merge: "Merge" };
+// One word for a station everywhere, as the Line's columns say it: "Verify", never "Verification" beside it.
+const STATION_WORDS: Readonly<Record<string, string>> = { verify: "Verify", review: "Review", build: "Build", "human-approval": "a person's approval", person: "a person's approval", merge: "Merge" };
 
 /** The last judging round that failed, and the station that judged it, from the records. */
 function lastFailure(cell: CellState): { station: "verify" | "review"; round: number } | null {
@@ -70,16 +72,14 @@ export function stoppedView(input: { readonly ticketId: string; readonly cell: C
   const facts: StoppedFacts | null = need?.stopped ?? null;
   const last = cell ? lastFailure(cell) : null;
   const station = facts?.station ?? last?.station ?? null;
-  const usedFromRecords = cell ? Math.min(Math.max(0, ...cell.verifications.map((v) => shownRound(cell, v.round) ?? 0), ...cell.reviews.map((r) => shownRound(cell, r.round) ?? 0)), roundLimit(cell)) : null;
+  const usedFromRecords = cell ? Math.max(0, ...cell.verifications.map((v) => roundShown(cell, v.round) ?? 0), ...cell.reviews.map((r) => roundShown(cell, r.round) ?? 0)) : null;
   return {
     ticketId: input.ticketId,
     sentence: need?.summary ?? input.sentence,
     at: input.at,
     station: station ? (STATION_WORDS[station] ?? station) : null,
-    round: {
-      used: facts?.round.used ?? (usedFromRecords ? usedFromRecords : null),
-      max: facts?.round.max ?? (cell ? roundLimit(cell) : null),
-    },
+    // The records count from the last carry-on, as every other view does; MACH's own count when there are none.
+    round: usedFromRecords ? usedFromRecords : (facts?.round.used ?? null),
     // MACH's items lead; when it names none, the failed checks and blocking findings the records hold.
     failed: facts && facts.failed.length ? facts.failed.map((f) => ({ from: "mach" as const, ...f })) : cell ? failedFromRecords(cell) : [],
     findingsFile: facts?.findingsFile ?? (cell ? findingsFromRecords(cell) : null),
@@ -87,14 +87,24 @@ export function stoppedView(input: { readonly ticketId: string; readonly cell: C
   };
 }
 
-/** A round's result in words: "Verification failed: 9 of 11 proven", "Review rejected, 2 blocking findings". */
+/**
+ * A verification in words, saying what its numbers are: "Verifying now" while it runs (no count yet),
+ * "Verification passed: 11 of 11 checks proven", "Verification failed: 9 of 11 checks proven".
+ */
+export function verificationWords(v: Pick<VerificationState, "status" | "checks">): string {
+  if (v.status === "running") return "Verifying now";
+  if (v.status === "stopped") return "Verification stopped before a verdict";
+  const passed = v.checks.filter((c) => c.result === "pass").length;
+  const of = v.checks.length ? `: ${passed} of ${v.checks.length} ${v.checks.length === 1 ? "check" : "checks"} proven` : "";
+  return v.status === "PASS" ? `Verification passed${of}` : `Verification failed${of}`;
+}
+
+/** A round's result in words: "Verification failed: 9 of 11 checks proven", "Review rejected, 2 blocking findings". */
 export function roundResultWords(g: Extract<RoundGroup<VerificationState, ReviewRoundState>, { kind: "round" }>): string {
   const parts: string[] = [];
   const v = g.verification;
   if (v) {
-    const passed = v.checks.filter((c) => c.result === "pass").length;
-    const of = v.checks.length ? `: ${passed} of ${v.checks.length} proven` : "";
-    parts.push(v.status === "running" ? "Verification running" : v.status === "PASS" ? `Verification passed${of}` : `Verification failed${of}`);
+    parts.push(verificationWords(v));
   }
   const r = g.review;
   if (r) {

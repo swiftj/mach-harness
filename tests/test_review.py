@@ -47,6 +47,8 @@ class Base(BuildBase):
         with redirect_stdout(out), redirect_stderr(err):
             code = verify.main(["--project", str(self.project), *argv])
         self.assertEqual(code, 0, err.getvalue() + out.getvalue())
+        if argv and argv[0] == "start":  # start prints a short plain summary; the detail is in verify-start.json
+            return json.loads((self.cellroot / "verify-start.json").read_text())
         return json.loads(out.getvalue())
 
     def verified(self):

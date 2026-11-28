@@ -46,6 +46,9 @@ type Options struct {
 	Logger        *log.Logger
 	EngineInstall string // explicit, plugin or project
 	LinkKept      bool   // the host keeps the next unused one-time link in a private file
+	// StopHost ends the host the way SIGTERM does (POST /api/host/stop); nil when the page cannot
+	// stop it (capabilities.host_stop is then false and the route answers unavailable).
+	StopHost func()
 }
 
 // Server is the HTTP handler for one project.
@@ -79,6 +82,7 @@ func New(opts Options) *Server {
 	s.api.HandleFunc("POST /api/interview/{id}/reply", s.interviewReply)
 	s.api.HandleFunc("POST /api/interview/{id}/interrupt", s.interviewControl(false))
 	s.api.HandleFunc("POST /api/interview/{id}/stop", s.interviewControl(true))
+	s.api.HandleFunc("POST /api/host/stop", s.hostStop)
 	s.api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeEnvelope(w, http.StatusNotFound, engine.Fail(engine.KindInvalid, "There is no such route."))
 	})
@@ -235,7 +239,8 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	available, reason := s.opts.Bridge.Available()
 	continueCommand := s.opts.Bridge.ContinueCommand()
 	capabilities := map[string]any{"interview": available, "interview_reason": nil, "continue_command": continueCommand,
-		"explore_command": interview.ExploreCommandOf(continueCommand), "needs_command": interview.NeedsCommandOf(continueCommand)}
+		"explore_command": interview.ExploreCommandOf(continueCommand), "needs_command": interview.NeedsCommandOf(continueCommand),
+		"host_stop": s.opts.StopHost != nil}
 	if !available {
 		capabilities["interview_reason"] = reason
 	}

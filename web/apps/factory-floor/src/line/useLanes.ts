@@ -1,7 +1,7 @@
 /**
  * M22: the lanes of the tickets the Line asks about, read from the observer (`/cells/{ticket}`'s
  * `lanes`) and read again whenever the ticket's events change (a task done, a gate evaluated, a
- * visit begun), as the evidence player does. Only with an observer: the Simulation has no lanes, and
+ * visit begun), as the Evidence Tracker does. Only with an observer: the Simulation has no lanes, and
  * none are invented for it.
  */
 import { useEffect, useRef, useState } from "react";

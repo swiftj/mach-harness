@@ -418,7 +418,8 @@ export interface CarriedOnState {
 
 export interface VerificationState {
   readonly round: number;
-  readonly status: "running" | VerificationStatus;
+  /** "stopped": another station was entered while it ran, before it recorded a verdict. */
+  readonly status: "running" | "stopped" | VerificationStatus;
   readonly startedAt: number;
   readonly decidedAt: number | null;
   readonly checks: readonly VerificationCheck[];

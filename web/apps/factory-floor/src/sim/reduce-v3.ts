@@ -32,6 +32,7 @@ import type {
   VerificationState,
 } from "./model";
 import { gateId } from "./model";
+import { humanizeCodes } from "./human";
 import type { Authority, EntityMeta, HistoryGapState } from "./provenance";
 import type { AnyV3Event, CarriedOnData, FactoryEventV3, UnknownV3Event, V3DataMap } from "./v3";
 import { isEntityRefString, isKnownV3Kind, isSentBack, occurredMs, timeQualityOf } from "./v3";
@@ -163,6 +164,7 @@ function outcomeOf(word: string): StationOutcome {
       return "archived";
     case "escalated":
     case "ESCALATE":
+    case "NEEDS_PERSON":
     case "stopped":
     case "spec-open":
       return "stopped";
@@ -523,7 +525,7 @@ function apply(input: Scene, e: AnyV3Event, definitions: ProductDefinitions): Sc
       // M7: parked at once after an execution that was not progressing: the code, for the page's words.
       const code = s.executions[e.ids.execution_id ?? ""]?.notProgressing ?? null;
       if (ticket && closedTicket(s, ticket)) return s; // M7 N7: asked about an abandoned or reissued ticket: nobody waits on it
-      return { ...s, supervisor: { ...s.supervisor, attention: put(s.supervisor.attention, key, { reason: e.data.reason, at: t, seq, code, needs: e.data.needs ?? null }) } };
+      return { ...s, supervisor: { ...s.supervisor, attention: put(s.supervisor.attention, key, { reason: humanizeCodes(e.data.reason), at: t, seq, code, needs: e.data.needs ?? null }) } };
     }
     case "scheduling.decided": {
       const d = e.data;
@@ -1121,6 +1123,11 @@ function stationEntered(input: Scene, e: E<"station.entered">, at: number): Scen
     const id = d.unclosed_visit.includes("/") ? d.unclosed_visit : `${ticket}/${d.unclosed_visit}`;
     s = withCell(s, ticket, (c) => closeVisits(c, (v) => v.visitId === id, "superseded", at, e));
   }
+  // One station works on a cell at a time: entering one ends every other station's visit still open
+  // there, as superseded (the observer's rule too). A verification still running there stops reading
+  // as running: it ended without a verdict.
+  s = withCell(s, ticket, (c) => closeVisits(c, (v) => v.station !== d.station, "superseded", at, e));
+  if (d.station !== "verify") s = withCell(s, ticket, (c) => (c.verifications.some((v) => v.status === "running") ? { ...c, verifications: c.verifications.map((v) => (v.status === "running" ? { ...v, status: "stopped" as const } : v)) } : c));
   s = withCell(s, ticket, (c) => ({
     ...c,
     station: d.station,
@@ -1297,8 +1304,9 @@ function gateEvaluated(input: Scene, e: E<"gate.evaluated">, at: number): Scene 
       const passedCount = typeof counts.checks_passed === "number" ? counts.checks_passed : null;
       const failedCount = typeof counts.checks_failed === "number" ? counts.checks_failed : null;
       const detail = passedCount !== null && failedCount !== null ? `${status}: ${passedCount} passed, ${failedCount} failed` : status;
-      s = setGate(s, ticket, "verification", r, word === "overridden" ? "overridden" : status === "PASS" ? "passed" : "failed", word === "overridden" ? overrideDetail(d) : detail, at, e.pos, meta, d.reason_code);
-      return status === "PASS" || word === "overridden" ? s : { ...s, counters: bump(s.counters, { verificationFailures: 1 }) };
+      s = setGate(s, ticket, "verification", r, word === "overridden" ? "overridden" : status === "PASS" ? "passed" : status === "NEEDS_PERSON" ? "waiting" : "failed", word === "overridden" ? overrideDetail(d) : detail, at, e.pos, meta, d.reason_code);
+      // NEEDS_PERSON is a stop for a person, not a failed verification: it is not counted as one.
+      return status === "PASS" || status === "NEEDS_PERSON" || word === "overridden" ? s : { ...s, counters: bump(s.counters, { verificationFailures: 1 }) };
     }
     case "build.red":
     case "build.green":
@@ -1504,8 +1512,10 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
   for (const c of st.cells ?? []) {
     const stage = stageOf(c.stage);
     const prior = s.cells[c.ticket_id];
+    // A ticket the window names without opening it: seeded only when the scene has no cell for it.
+    if (c.if_absent && prior) continue;
     const cell: CellState = prior ?? { ...newCell(c.ticket_id, c.slice_id ?? "", definitions, at, meta(["title", "summary", "risk", "appType", "openedAt"])), title: c.slice_id ?? c.ticket_id };
-    let next: CellState = { ...cell, stage: stage ?? cell.stage, round: c.rounds ?? cell.round, roundMax: c.round_max ?? cell.roundMax ?? null, roundBase: c.round_base ?? cell.roundBase ?? null, meta: { ...cell.meta, authority: "reconstructed", eventId: e.id, fields: stage ? { ...cell.meta.fields, stage: "reconstructed" } : cell.meta.fields } };
+    let next: CellState = { ...cell, stage: stage ?? cell.stage, round: (typeof c.round === "number" && c.round >= 1 ? c.round : null) ?? (typeof c.rounds === "number" && c.rounds >= 1 ? c.rounds : null) ?? cell.round, roundMax: c.round_max ?? cell.roundMax ?? null, roundBase: c.round_base ?? cell.roundBase ?? null, meta: { ...cell.meta, authority: "reconstructed", eventId: e.id, fields: stage ? { ...cell.meta.fields, stage: "reconstructed" } : cell.meta.fields } };
     // The plan's facts as the observer projected them (`plan`, else the cell's own app type and risk).
     const plan = c.plan ?? null;
     next = withPlanFacts(next, { appType: plan?.app_type ?? c.app_type ?? null, risk: riskOf(plan?.risk ?? c.risk), contracts: countOf(plan?.contracts), tasks: countOf(plan?.tasks) }, plan?.recorded_by ?? null, "reconstructed");

@@ -14,7 +14,7 @@ import {
   type StationKind,
   type ToolFamily,
 } from "@mach/ui";
-import { ENTITY_KINDS, gateNameWords, MODELS, type ActorId, type AgentRole, type AnyRef, type EntityRef, type ArtifactKind, type CellStage, type EntityKind, type GateKind, type GateState, type ModelId, type SchedulerState, type StationOutcome, type Telemetry, type ToolName } from "../sim";
+import { ENTITY_KINDS, gateNameWords, MODELS, cellAtWorkWords, type ActorId, type AgentRole, type AnyRef, type EntityRef, type ArtifactKind, type CellStage, type EntityKind, type GateKind, type GateState, type ModelId, type SchedulerState, type StationOutcome, type Telemetry, type ToolName } from "../sim";
 
 // ---------------------------------------------------------------- time
 
@@ -165,7 +165,7 @@ export function gateState(state: GateState["state"]): FactoryState {
 // One source of truth for a gate's state in words, shared with the Atlas (D10).
 export { GATE_STATE_WORDS, gateStateWords } from "../sim";
 
-/** A gate's name: its kind's words, or a recorded gate's own lifecycle name ("Frozen tests"). */
+/** A gate's name: its kind's words, or a recorded gate's own lifecycle name in words ("Tests left unchanged"). */
 export function gateName(gate: Pick<GateState, "gate" | "recorded">): string {
   return gateNameWords(gate, GATE_WORDS);
 }
@@ -177,6 +177,22 @@ export function runState(status: "running" | "done" | "ok" | "error"): FactorySt
 export function stageLook(stage: CellStage): { label: string; state: FactoryState; mark?: FactoryMarkShape } {
   if (stage === "spec-open") return { label: "Spec has open questions", state: "human" };
   return cellStages[stage];
+}
+
+/**
+ * A cell's status in one word, for every place that names it (the pane's chip, the scene, the Line):
+ * while a station is at work on it, what that station is doing ("Verifying"); a finished stage
+ * ("Built") only when nothing is at work. Stopped for a person and merged say so whatever is open.
+ */
+export function cellStatusLook(cell: { readonly stage: CellStage; readonly station: string | null; readonly merged?: unknown }): { label: string; state: FactoryState; mark?: FactoryMarkShape } {
+  const atWork = cellAtWorkWords(cell);
+  if (atWork) return { label: atWork, state: cell.station === "human-approval" ? "human" : "active" };
+  return stageLook(cell.stage);
+}
+
+/** `cellStatusLook`'s word alone. */
+export function cellStatusWords(cell: { readonly stage: CellStage; readonly station: string | null; readonly merged?: unknown }): string {
+  return cellStatusLook(cell).label;
 }
 
 export function schedulerLook(state: SchedulerState): { label: string; state: FactoryState; mark?: FactoryMarkShape } {

@@ -25,15 +25,16 @@ Every step is decided here, with no judgement left to whoever runs it:
    bring it up to date.
 2. Whether one runs: the program holds an exclusive lock on its folder's `lock` file while it runs, and writes
    `host.json` (its release, process and port) and `link` (the next unused one-time link) beside it. The release that
-   runs is reused; an older one is stopped (SIGTERM, only after its command line shows it is this program for this
-   project) and the right one started. A lock left by a program that is gone is free, so its files are ignored.
+   runs is reused; an older one is stopped and the right one started. Which process it is: the one host.json (written
+   for this project) names, else the one holding the lock, else the one whose command line names this project; always
+   one running this program. SIGTERM, then SIGKILL if it still holds the lock after STOP_WAIT. A lock left by a program that is gone is free, so its files are ignored.
 3. Starting: in its own session and process group, detached from this command so it keeps running for the session,
    output to `app.log` in its folder; Product Studio with `--project`, `--engine` (this MACH's studio.py) and
    `--no-open`; the Factory Floor with `--project` and `--mach-run` (this MACH's run.py).
 4. Opening: the link, checked to be a loopback one-time link, is passed to this computer's own opener (`open` on
    macOS, `xdg-open` on Linux) and to nothing else. Once opened it is spent, so the answer gives the fresh one.
 
-Tests replace `start_detached`, `process_alive`, `command_line`, `open_in_browser`, `signal_process`, `lock_held` and
+Tests replace `start_detached`, `process_alive`, `command_line`, `program_name`, `lock_holders`, `open_in_browser`, `signal_process`, `lock_held` and
 `run_installer`, and set MACH_APP_NO_START, so no test can start a program or open a browser. Standard library only.
 """
 
@@ -43,6 +44,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -61,6 +63,7 @@ LINK_RE = re.compile(r"^http://127\.0\.0\.1:\d{1,5}/\?t=[A-Za-z0-9_-]{16,}$")
 PRINTED_RE = re.compile(r"^Open: (\S+)\s*$", re.MULTILINE)
 START_WAIT = 30.0  # seconds a starting program has to show its link
 STOP_WAIT = 20.0  # seconds a stopped program has to let go of its lock (Product Studio ends its interviews first)
+KILL_WAIT = 5.0  # seconds, after SIGKILL, for the lock to be let go
 FRESH_WAIT = 5.0  # seconds to wait, after a browser opened a link, for the program's next one
 POLL = 0.1
 MANIFEST = ".factory/.mach-manifest.json"
@@ -224,10 +227,57 @@ def all_processes() -> List[Tuple[int, str]]:
     return found
 
 
-def signal_process(pid: int) -> None:
+def program_name(pid: int) -> str:
+    """The file name of the program a process runs (`ps -o comm=`, else its command line's first word); "" when unknown."""
+    try:
+        done = subprocess.run(["ps", "-o", "comm=", "-p", str(int(pid))], capture_output=True, text=True, timeout=10, check=False)
+        name = done.stdout.strip() if done.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError, ValueError):
+        name = ""
+    if not name:
+        words = command_line(pid).split()
+        name = words[0] if words else ""
+    return Path(name).name if name else ""
+
+
+def lock_holders(path: Path) -> List[int]:
+    """The processes that have `path` open: `lsof -t` where this computer has it, and on Linux a look through /proc for
+    the same file (device and inode). [] when none can be found."""
+    found: List[int] = []
+    lsof = shutil.which("lsof") or next((p for p in ("/usr/sbin/lsof", "/usr/bin/lsof") if os.path.isfile(p)), None)
+    if lsof:
+        try:
+            done = subprocess.run([lsof, "-t", "--", str(path)], capture_output=True, text=True, timeout=10, check=False)
+            found = [int(word) for word in done.stdout.split() if word.isdigit()]
+        except (OSError, subprocess.SubprocessError):
+            found = []
+    proc = Path("/proc")
+    if not found and platform.system() == "Linux" and proc.is_dir():
+        try:
+            want = os.stat(str(path))
+        except OSError:
+            return []
+        for entry in proc.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                for fd in (entry / "fd").iterdir():
+                    try:
+                        info = os.stat(str(fd))
+                    except OSError:
+                        continue
+                    if (info.st_dev, info.st_ino) == (want.st_dev, want.st_ino):
+                        found.append(int(entry.name))
+                        break
+            except OSError:
+                continue
+    return [pid for pid in found if pid != os.getpid()]
+
+
+def signal_process(pid: int, sig: int = signal.SIGTERM) -> None:
     if os.environ.get(NO_START_ENV):
         raise OSError(f"stopping MACH's apps is switched off in this environment ({NO_START_ENV} is set)")
-    os.kill(pid, signal.SIGTERM)
+    os.kill(pid, sig)
 
 
 def lock_held(path: Path) -> bool:
@@ -320,37 +370,131 @@ def names_project(words: str, project: Path) -> bool:
     return f" --project {project} " in f" {words} "
 
 
+def same_folder(given: Any, project: Path) -> bool:
+    """Whether a folder named in a host file is this project, both resolved (so a link or a different spelling counts)."""
+    if not isinstance(given, str) or not given:
+        return False
+    try:
+        return os.path.realpath(given) == os.path.realpath(str(project))
+    except (OSError, ValueError):
+        return False
+
+
+def is_program(app: App, pid: Any) -> bool:
+    """Whether a live process, not this one, runs the program named exactly `app.program`."""
+    return type(pid) is int and pid > 0 and pid != os.getpid() and process_alive(pid) and program_name(pid) == app.program
+
+
+def host_pid(app: App, project: Path) -> Optional[int]:
+    """The process host.json names, when that file was written for this project (its `project`, resolved) by this program."""
+    host = read_host(project / app.folder)
+    pid = host.get("pid")
+    if host.get("program") == app.program and type(pid) is int and same_folder(host.get("project"), project):
+        return pid
+    return None
+
+
+def identify(app: App, project: Path) -> Tuple[Optional[int], Optional[str]]:
+    """Which process is this project's `app`, and how MACH knows: (pid, "host" | "lock" | "command"), or (None, None).
+    1. host.json written for this project, naming a live process of this program that holds this project's lock; 2. the process holding the exclusive lock
+    on this project's lock file, running this program (whatever release started it, however --project was spelled);
+    3. exactly one process of this program whose command line names this project with --project."""
+    holders = sorted({pid for pid in lock_holders(project / app.folder / "lock") if is_program(app, pid)})
+    pid = host_pid(app, project)
+    # host.json is only a note: the process it names must hold this project's lock, or, where MACH cannot read who holds
+    # it, name this project on its command line. A stale or copied note never points MACH at another project's program.
+    if pid is not None and is_program(app, pid) and (pid in holders or (not holders and names_project(command_line(pid), project))):
+        return pid, "host"
+    if len(holders) == 1:
+        return holders[0], "lock"
+    found = [pid for pid, words in all_processes()
+             if words.split() and Path(words.split()[0]).name == app.program and names_project(words, project) and pid != os.getpid()]
+    if len(found) == 1:
+        return found[0], "command"
+    return None, None
+
+
 def find_running(app: App, project: Path) -> Optional[Dict[str, Any]]:
     """The program running for this project, or None: {"pid": int or None, "version": str or None}. The lock says
-    whether one runs; host.json which release and process it is. A program from before host.json was written says
-    neither, so its process is looked for by its command line (exactly one, or none is named)."""
+    whether one runs; host.json which release it is, when it names the same process."""
     folder = project / app.folder
     if not lock_held(folder / "lock"):
         return None
+    pid, _ = identify(app, project)
     host = read_host(folder)
-    pid = host.get("pid")
-    if host.get("program") == app.program and type(pid) is int and is_ours(app, pid, project):
-        return {"pid": pid, "version": host.get("version") if isinstance(host.get("version"), str) else None}
-    found = [pid for pid, words in all_processes()
-             if words.split() and Path(words.split()[0]).name == app.program and names_project(words, project) and pid != os.getpid()]
-    return {"pid": found[0] if len(found) == 1 else None, "version": None}
+    version = host.get("version") if pid is not None and host.get("pid") == pid and isinstance(host.get("version"), str) else None
+    return {"pid": pid, "version": version}
+
+
+def stop_command(app: App, pid: Optional[int], project: Path) -> str:
+    """One command a person can paste into a terminal to stop it themselves."""
+    if pid is not None:
+        return f"kill {pid}"
+    return f"kill $(lsof -t -- {shlex.quote(str(project / app.folder / 'lock'))})"
 
 
 def stop_running(app: App, running: Dict[str, Any], project: Path) -> Optional[str]:
-    """Stop the running program, checked again just before it is signalled. None, or why it was not stopped."""
-    pid = running.get("pid")
-    if pid is None or not is_ours(app, pid, project):
+    """Stop the running program, identified again just before it is signalled: SIGTERM, and, when it still holds the lock
+    after STOP_WAIT, SIGKILL (the lock and the program's name prove which process it is). None, or why it was not stopped."""
+    lock = project / app.folder / "lock"
+    pid, _ = identify(app, project)
+    if pid is None:
         return "MACH cannot tell which process it is"
     try:
         signal_process(pid)
     except OSError as exc:
         return str(exc)
-    deadline = time.monotonic() + STOP_WAIT
-    while time.monotonic() < deadline:
-        if not lock_held(project / app.folder / "lock"):
+    if wait_released(lock, STOP_WAIT):
+        return None
+    again, _ = identify(app, project)
+    if again == pid:
+        try:
+            signal_process(pid, signal.SIGKILL)
+        except OSError as exc:
+            return f"it did not stop within {int(STOP_WAIT)} seconds, and then {exc}"
+        if wait_released(lock, KILL_WAIT):
             return None
-        time.sleep(POLL)
     return f"it did not stop within {int(STOP_WAIT)} seconds"
+
+
+def wait_released(lock: Path, seconds: float) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if not lock_held(lock):
+            return True
+        time.sleep(POLL)
+    return not lock_held(lock)
+
+
+def version_tuple(version: Optional[str]) -> Optional[Tuple[int, ...]]:
+    parts = (version or "").split(".")
+    return tuple(int(p) for p in parts) if len(parts) == 3 and all(p.isdigit() for p in parts) else None
+
+
+def replace_outdated(project: Path) -> List[str]:
+    """At a person's start (/mach pull, factory start): stop this project's Factory Floor or Product Studio when it is from
+    an older release than the one installed here, and say so in one line each, with the command that opens the new one.
+    Never inside a supervised Factory execution; never fails the command that asked."""
+    if os.environ.get(EXECUTION_ENV):
+        return []
+    said: List[str] = []
+    try:
+        root = mach_root()
+        installed = version_tuple(installed_version(root, project))
+        if installed is None:
+            return []
+        for app in (FLOOR, STUDIO):
+            running = find_running(app, project)
+            if running is None:
+                continue
+            was = version_tuple(running["version"])
+            if was is None or was >= installed or stop_running(app, running, project):
+                continue
+            said.append(f"An older {app.title.replace('The ', '')} ({running['version']}) was running for this project, so MACH stopped it; "
+                        f"{command_name(root, app)} opens the new one.")
+    except Exception:
+        return said
+    return said
 
 
 def prepare_folder(project: Path, app: App) -> Path:
@@ -431,7 +575,7 @@ def act(app: App, action: str, project: Path, browser: bool, check_newer: bool =
         why = stop_running(app, running, project)
         if why:
             result["problem"] = f"{app.title} is running for this project, but MACH did not stop it: {why}."
-            said.append(result["problem"] + f" Quitting the program named {app.program} (in Activity Monitor on a Mac) stops it.")
+            said.append(result["problem"] + f" To stop it yourself, run this in a terminal: {stop_command(app, running.get('pid'), project)}")
         else:
             said.append(f"{app.title} is stopped.")
         return result

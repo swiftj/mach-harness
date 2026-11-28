@@ -40,13 +40,14 @@ import {
   type Vec3,
 } from "@mach/ui";
 import { AgentHead, FloorLettering, PlanDimension, StationSymbol, TaskBoard as TaskBoardMark, cellAnatomy, cellStages, factoryTokens, lampPool, markLook, useFactoryIds, type MarkState, type StationKind, type TaskCell } from "@mach/ui";
-import { allowanceAt, nextRoundAfter, roundLimit, roundNow, roundOfWords, shownRoundAt, BELT_PHASES, WAITING_FOR_CLEANUP, waitingForCleanup, activityLabel, activityOf, capacityWaitOf, type CapacityWaitState, type GateRefusal, type ActivityState, agentTimingAt, isKnown, ref, visitTimingAt, type CellState, type EntityRef, type ExecutionState, type GateState, type SceneLog, type StationId } from "../sim";
+import { inThisRun, nextRoundAfter, roundAt, roundNow, roundShown, roundWords, stationActivityWords, stationNameWords, gateWords, reasonWords, BELT_PHASES, WAITING_FOR_CLEANUP, waitingForCleanup, activityLabel, activityOf, capacityWaitOf, type CapacityWaitState, type GateRefusal, type ActivityState, agentTimingAt, isKnown, ref, visitTimingAt, type CellState, type EntityRef, type ExecutionState, type GateState, type SceneLog, type StationId } from "../sim";
 import { useScene, useSceneStore } from "../scene";
 import { Hit, isDimmed, useAtlas, useHighlight, useNowKeyed } from "./context";
 import { activityMark, activityWord, visitMark, visitWord, animating, anim, callsOf, countedToolsOf, fmtElapsed, idOf, secondOf, lampLevel, gateView, gateWord, latestGate, placeAgents, q, toolFamily, uiArtifact, uiRole, uiTier, type PadName, type PlacedAgent, type ViewMode } from "./derive";
 import { FLOOR_Z, PLATE_Z, boxAt, type BaySlot, type PlantLayout } from "./layout";
 import { Card } from "./reduced";
 import { wallMoment } from "../shell/time";
+import { cellStatusWords } from "../shell/vocab";
 
 const CELL_W = 216;
 const CELL_D = 148;
@@ -66,27 +67,42 @@ function uiStage(stage: CellState["stage"]): UiStage {
  * station is drawn "unknown": reconstructed from the stage, never a recorded pass.
  */
 function machineState(cell: CellState, kinds: readonly StationId[], named: StationId, activity: ActivityState | null = null): MachineState {
+  // Stopped for a person: the station that stopped it is drawn stopped, never working (it stays still).
+  if (cell.stage === "blocked" && cell.station && kinds.includes(cell.station)) return { state: "blocked", word: "stopped for a person" };
+  // One station works on a cell at a time: only the machine of the station the cell is at now.
   if (cell.station && kinds.includes(cell.station)) {
-    return { state: activity && activity !== "executing" ? activityMark(activity) : "active", round: cell.round > 1 ? { n: roundNow(cell), of: roundLimit(cell) } : undefined, word: cell.station === named ? undefined : `at ${cell.station}` };
+    const n = roundNow(cell);
+    return { state: activity && activity !== "executing" ? activityMark(activity) : "active", round: n > 1 ? n : undefined, word: cell.station === named ? undefined : stationActivityWords(cell.station).toLowerCase() };
   }
-  const last = [...cell.visits].reverse().find((v) => v.station === named);
+  const found = [...cell.visits].reverse().find((v) => v.station === named);
+  // A judging station's visit from before a person carried the work on is not this run's: not reached yet.
+  const last = found && (named === "verify" || named === "review") && roundShown(cell, found.round) === null ? undefined : found;
+  if (found && !last) return { state: "idle", word: "not reached yet in this run" };
   if (!last) {
     if (cell.visits.length === 0 && stagePast(cell.stage, named)) return { state: "unknown", word: "reconstructed from the cell's stage, no visit recorded" };
     const other = [...cell.visits].reverse().find((v) => kinds.includes(v.station));
-    return { state: "idle", word: other ? `not reached yet; ${other.station} ${other.leftAt === null ? "working" : `ended: ${visitWord(other)}`}` : "not reached yet" };
+    return { state: "idle", word: other ? `not reached yet; ${stationNameWords(other.station).toLowerCase()} ${other.leftAt === null && cell.station === other.station ? "working" : `ended: ${visitWord(other)}`}` : "not reached yet" };
   }
-  // A past visit keeps the round and the limit it had when it ran, whatever a later carry-on changed.
-  const round = last.round > 1 ? { n: shownRoundAt(cell, last.round, last.enteredAt), of: Math.max(allowanceAt(cell, last.enteredAt).max, shownRoundAt(cell, last.round, last.enteredAt)) } : undefined;
-  const state = visitMark(last);
-  return { state, round, word: state === "succeeded" || state === "failed" || state === "active" ? undefined : visitWord(last) };
+  // A past visit keeps the round it had when it ran, whatever a later carry-on changed.
+  const n = roundAt(cell, last.round, last.enteredAt);
+  const round = n > 1 ? n : undefined;
+  // A visit left open while the cell is at another station is not working there: it was superseded.
+  const state: MarkState = last.leftAt === null && cell.station !== last.station ? "interrupted" : visitMark(last);
+  return { state, round, word: state === "succeeded" || state === "failed" || state === "active" ? undefined : state === "interrupted" && last.leftAt === null ? "ended when the work moved on" : visitWord(last) };
 }
 
 interface MachineState {
   state: MarkState;
-  /** The judging round as a person read it then, and the limit then (sim/rounds.ts). */
-  round?: { readonly n: number; readonly of: number };
+  /** The judging round as a person read it then (sim/rounds.ts), shown when above 1. */
+  round?: number;
   /** Words for its accessible name when the state alone would mislead. */
   word?: string;
+}
+
+/** The verdict gate of this run only: one decided before a person carried the work on is not reached yet (null). */
+function thisRunGate(gate: GateState | null, cell: CellState | undefined): GateState | null {
+  if (!gate || !cell || gate.round === null || gate.round === undefined) return gate;
+  return roundShown(cell, gate.round) === null ? null : gate;
 }
 
 const STAGE_ORDER: readonly CellState["stage"][] = ["interview", "spec-open", "spec-ready", "planned", "building", "built", "verified", "awaiting-human", "approved", "pr-open", "merged"];
@@ -142,15 +158,16 @@ function SummaryBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; vis
   // Merged and not yet closed by cleanup: unfinished business, said plainly; the double ring is for finished work.
   const awaitingCleanup = waitingForCleanup(cell);
   const activityText = useScene((s) => (awaitingCleanup ? WAITING_FOR_CLEANUP : mode.live ? activityLabel(activityOf(s, ref.cell(ticket), { stale: mode.stale }), activityWord) : null));
-  const vgate = useScene((s) => latestGate(s, "verification", ticket));
+  const vgate = useScene((s) => thisRunGate(latestGate(s, "verification", ticket), s.cells[ticket]));
   const { x, y } = bay.origin;
   const a = cellAnatomy(bay.origin, PLATE_Z);
   const dim = isDimmed(highlight, ref.cell(ticket));
   const lamp = q(lampLevel(cell, t, reduced));
   const completion = cell.merged ? q(anim("cellComplete", t - cell.merged.at, reduced)) : 0;
   const stage = cellStages[uiStage(cell.stage)];
-  const mastState: MarkState = awaitingCleanup ? "succeeded" : activity && !(activity === "completed" && cell.merged) ? activityMark(activity) : stage.state;
-  const mastMark = awaitingCleanup || (activity && !(activity === "completed" && cell.merged)) ? undefined : stage.mark;
+  const atWork = Boolean(cell.station) && cell.stage !== "blocked" && (!activity || activity === "executing");
+  const mastState: MarkState = awaitingCleanup ? "succeeded" : atWork ? (cell.station === "human-approval" ? "human" : "active") : activity && !(activity === "completed" && cell.merged) ? activityMark(activity) : stage.state;
+  const mastMark = awaitingCleanup || atWork || (activity && !(activity === "completed" && cell.merged)) ? undefined : stage.mark;
   const floor = prismFaces({ x, y, w: CELL_W, d: CELL_D, z: PLATE_Z, h: 4 });
   const wallZ = FLOOR_Z + factoryTokens.elevation.cellRim;
   const walls = [project({ x, y: y + CELL_D, z: wallZ }), project({ x, y, z: wallZ }), project({ x: x + CELL_W, y, z: wallZ })];
@@ -165,14 +182,15 @@ function SummaryBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; vis
     ["build", "build", 22],
     ["verify", "verify", 18],
   ];
-  const gate: MarkState | null = vgate ? (vgate.state === "passed" || vgate.state === "skipped" || vgate.state === "overridden" ? "succeeded" : vgate.state === "failed" ? "failed" : vgate.state === "waiting" ? "human" : "active") : null;
+  // An open verdict gate is checking only while the cell is at verify; left open when the work moved on, it is not.
+  const gate: MarkState | null = vgate ? (vgate.state === "passed" || vgate.state === "skipped" || vgate.state === "overridden" ? "succeeded" : vgate.state === "failed" ? "failed" : vgate.state === "waiting" ? "human" : cell.station === "verify" ? "active" : "interrupted") : null;
   const gateTop = project({ ...bay.gate, z: (bay.gate.z ?? PLATE_Z) + 30 });
   // Element budget (a dense plant draws nine or more of these at mid zoom): no wrapper elements that
   // carry nothing. The bay is a fragment; each machine's footprint and symbol sit directly in the
   // cell's group (both are aria-hidden, as their wrapper was).
   return (
     <>
-      <g role="group" aria-label={`Cell ${ticket}: ${activityText ?? stage.label}`} style={{ opacity: dim ? dimmedOpacity : 1 }}>
+      <g role="group" aria-label={`Ticket ${ticket}: ${cell.station && cell.stage !== "blocked" ? cellStatusWords(cell) : (activityText ?? cellStatusWords(cell))}`} style={{ opacity: dim ? dimmedOpacity : 1 }}>
         <polygon aria-hidden="true" points={toPoints(floor.top)} style={{ fill: fc("floor"), stroke: fc("plate-edge"), strokeWidth: 0.8 }} />
         <g transform={planeTransform(FLOOR_Z)} aria-hidden="true">
           {lamp > 0 ? <ellipse cx={pool.cx} cy={pool.cy} rx={pool.rx} ry={pool.ry} style={{ fill: `url(#${ids.lamp})`, opacity: lamp }} /> : null}
@@ -194,7 +212,7 @@ function SummaryBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; vis
           const idle = st[pad].state === "idle" || finished;
           return (
             <Fragment key={pad}>
-              <polygon aria-hidden="true" points={toPoints(top)} style={{ fill: idle ? fc("machine-top") : fc(look.soft), stroke: idle ? fc("plate-edge") : fc(look.ink), strokeWidth: 1 }} />
+              <polygon aria-hidden="true" points={toPoints(top)} className={st[pad].state === "active" && !finished && !mode.stale ? "mach-breathe" : undefined} style={{ fill: idle ? fc("machine-top") : fc(look.soft), stroke: idle ? fc("plate-edge") : fc(look.ink), strokeWidth: 1 }} />
               <StationSymbol kind={kind} x={round(c.x)} y={round(c.y)} size={lod === "far" ? 18 : 14} color={idle ? fc("ink-soft") : fc(look.ink === "live" ? "live" : "ink")} strokeWidth={1.3} />
             </Fragment>
           );
@@ -335,7 +353,7 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
     const c = s.cells[ticket];
     return c?.executionId ? s.executions[c.executionId] : undefined;
   });
-  const vgate = useScene((s) => latestGate(s, "verification", ticket));
+  const vgate = useScene((s) => thisRunGate(latestGate(s, "verification", ticket), s.cells[ticket]));
   // Live and replay: what is known about the cell's activity (the nine states; stale on a stale connection).
   const activity = useScene((s) => (mode.live ? activityOf(s, ref.cell(ticket), { stale: mode.stale }).state : null));
   // Its words: the activity's own label when the state alone says too little (R6: idle, outcome not recorded yet).
@@ -347,7 +365,8 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   // refusals with no matching gate (build.start, verify.start, merge.run...). Drawn, never folded away.
   const wait = useScene((s) => capacityWaitOf(s, ticket));
   // From the cell's own gate log (the same object until the cell changes): never a new array per read.
-  const refusals = useMemo(() => cell.gateLog.filter((g) => g.verdict === "refused" && g.gateId === null).map((g) => ({ ...g, ticketId: ticket })), [cell.gateLog, ticket]);
+  // This run's only: a refusal from before a person carried the work on says nothing of now.
+  const refusals = useMemo(() => cell.gateLog.filter((g) => g.verdict === "refused" && g.gateId === null && inThisRun(cell, g.at)).map((g) => ({ ...g, ticketId: ticket })), [cell, ticket]);
   const { x, y } = bay.origin;
   const cellRef = ref.cell(cell.ticketId);
   const dimCell = isDimmed(highlight, cellRef);
@@ -361,7 +380,9 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   const agents = placeAgents(L, cell, t, reduced, mode);
   const inBay = agents.filter((a) => a.at.z === FLOOR_Z).sort((a, b) => depthOf(a.at) - depthOf(b.at));
   // The mast shows what is known about the cell's activity (live, replay); a merged cell cleanup has not closed yet says so (once closed, it leaves for the Finished shelf).
-  const mast = awaitingCleanup ? { state: "succeeded" as MarkState, label: WAITING_FOR_CLEANUP } : activity && !(activity === "completed" && cell.merged) ? { state: activityMark(activity), label: activityText ?? activityWord(activity) } : undefined;
+  // While a station is at work on the cell, the mast says what it is doing ("Verifying"), never the last stage finished.
+  const atWork = cell.station && cell.stage !== "blocked" && (!activity || activity === "executing") ? { state: (cell.station === "human-approval" ? "human" : "active") as MarkState, label: stationActivityWords(cell.station) } : undefined;
+  const mast = awaitingCleanup ? { state: "succeeded" as MarkState, label: WAITING_FOR_CLEANUP } : atWork ?? (activity && !(activity === "completed" && cell.merged) ? { state: activityMark(activity), label: activityText ?? activityWord(activity) } : undefined);
 
   if (!visible) {
     return <CellPlate origin={bay.origin} ticket={cell.ticketId} stage={uiStage(cell.stage)} activity={mast} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} />;
@@ -411,8 +432,7 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
           fraction={fraction}
           settled={finished}
           planned={st.state === "idle"}
-          round={st.round?.n}
-          rounds={st.round?.of}
+          round={st.round}
           at={at}
           lod={lod}
           dimmed={!dimCell && isDimmed(highlight, cellRef, sref)}
@@ -451,11 +471,12 @@ function clockS(t: number): string {
   return wallMoment(t, "second").inline;
 }
 
-/** Refusals grouped by gate and reason, newest last: "verify.start (incomplete-evidence) ×2, last today 22:53:10". */
-/** A refused gate in words where its code would mislead a reader (the round limit); other gates by their recorded name. */
+/** A refused gate in words (sim/human.ts): the round limit says what it refused. */
 function refusedGateWords(gate: string): string {
-  return gate === "round-limit" ? "another round: its rounds are used" : gate;
+  return gate === "round-limit" ? "another round: its rounds are used" : gateWords(gate).toLowerCase();
 }
+
+/** Refusals grouped by gate and reason, newest last: "starting verification (the evidence is incomplete) ×2". */
 
 function refusalGroups(refusals: readonly GateRefusal[]): { key: string; gate: string; reason: string | null; count: number; last: number }[] {
   const groups = new Map<string, { key: string; gate: string; reason: string | null; count: number; last: number }>();
@@ -474,7 +495,7 @@ function refusalGroups(refusals: readonly GateRefusal[]): { key: string; gate: s
 function noticesWords(wait: CapacityWaitState | null, refusals: readonly GateRefusal[]): string {
   const out: string[] = [];
   if (wait) out.push(`waits for an execution place since ${clockS(wait.since)}${wait.limit !== null ? `, at most ${wait.limit} at once` : ""}`);
-  for (const g of refusalGroups(refusals)) out.push(`refused at ${refusedGateWords(g.gate)}${g.reason && g.reason !== g.gate ? ` (${g.reason})` : ""}${g.count > 1 ? ` ${g.count} times` : ""}, last at ${clockS(g.last)}`);
+  for (const g of refusalGroups(refusals)) out.push(`refused: ${refusedGateWords(g.gate)}${g.reason && g.reason !== g.gate ? `, because ${reasonWords(g.reason)}` : ""}${g.count > 1 ? `, ${g.count} times` : ""}, last at ${clockS(g.last)}`);
   return out.join("; ");
 }
 
@@ -488,9 +509,16 @@ function noticesWords(wait: CapacityWaitState | null, refusals: readonly GateRef
 function Notices({ x, y, wait, refusals, overrides, lines: max }: { x: number; y: number; wait: CapacityWaitState | null; refusals: readonly GateRefusal[]; overrides: CellState["gateLog"]; lines: number }) {
   const groups = refusalGroups(refusals);
   const lines: { key: string; kind: "wait" | "refused" | "override"; text: string }[] = [];
-  if (overrides.length) lines.push({ key: "over", kind: "override", text: `OVERRIDDEN ${overrides.map((o) => o.gate).join(", ")}` });
-  if (wait) lines.push({ key: "wait", kind: "wait", text: `WAITS FOR AN EXECUTION PLACE${wait.limit !== null ? ` · MAX ${wait.limit}` : ""}` });
-  if (groups.length) lines.push({ key: "ref", kind: "refused", text: `REFUSED ${groups.map((g) => `${refusedGateWords(g.gate)}${g.count > 1 ? ` ×${g.count}` : ""}`).join(", ")}` });
+  // Plain words, said once each: a check refused three times reads "Refused 3 times: starting the build".
+  const distinct = (names: readonly string[]) => [...new Set(names)];
+  if (overrides.length) lines.push({ key: "over", kind: "override", text: `Allowed past: ${distinct(overrides.map((o) => gateWords(o.gate).toLowerCase())).join(", ")}` });
+  if (wait) lines.push({ key: "wait", kind: "wait", text: `Waits for a place to run${wait.limit !== null ? `, at most ${wait.limit} at once` : ""}` });
+  if (groups.length) {
+    const byGate = new Map<string, number>();
+    for (const g of groups) byGate.set(refusedGateWords(g.gate), (byGate.get(refusedGateWords(g.gate)) ?? 0) + g.count);
+    const parts = [...byGate.entries()].map(([words, n]) => `${words}${n > 1 ? ` (${n} times)` : ""}`);
+    lines.push({ key: "ref", kind: "refused", text: `Refused: ${parts.join(", ")}` });
+  }
   if (!lines.length) return null;
   // A dense plant at mid zoom letters only the first line (the element budget); near zoom letters all.
   const shown = lines.slice(0, max);
@@ -561,10 +589,10 @@ interface HitItem {
 function bayHits(bay: BaySlot, cell: CellState, agents: PlacedAgent[], gate: GateState | null, lod: Lod, st: Record<"intent" | "build" | "verify", MachineState>, activity?: string, notices = ""): HitItem[] {
   const { x, y } = bay.origin;
   const T = cell.ticketId;
-  const items: HitItem[] = [{ entity: ref.cell(T), label: `Cell ${T}: ${cell.stage}${activity ? `, ${activity.toLowerCase()}` : ""}, round ${roundOfWords(cell)}${cell.stage === "blocked" ? ", stopped for a person" : ""}${notices ? `; ${notices}` : ""}`, box: { x, y, w: CELL_W, d: CELL_D, z: FLOOR_Z, h: 0 } }];
+  const items: HitItem[] = [{ entity: ref.cell(T), label: `Ticket ${T}: ${cellStatusWords(cell).toLowerCase()}${activity && !cell.station ? `, ${activity.toLowerCase()}` : ""}, ${roundWords(cell).toLowerCase()}${notices ? `; ${notices}` : ""}`, box: { x, y, w: CELL_W, d: CELL_D, z: FLOOR_Z, h: 0 } }];
   const machine = (pad: "intent" | "build" | "verify", station: "plan" | "build" | "verify", name: string, h: number) => {
     const s = st[pad];
-    items.push({ entity: ref.station(station, T), label: `${name} station, ${T}: ${s.state}${s.word ? ` (${s.word})` : ""}${s.round ? `, round ${s.round.n} of ${s.round.of}` : ""}`, box: boxAt(bay.pads[pad], 40, 40, h) });
+    items.push({ entity: ref.station(station, T), label: `${name} station, ${T}: ${s.state}${s.word ? ` (${s.word})` : ""}${s.round ? `, round ${s.round}` : ""}`, box: boxAt(bay.pads[pad], 40, 40, h) });
   };
   machine("intent", "plan", "Plan", 12);
   machine("build", "build", "Build", 22);
@@ -581,13 +609,13 @@ function bayHits(bay: BaySlot, cell: CellState, agents: PlacedAgent[], gate: Gat
       const green = cell.tasks.filter((k) => k.status === "green" || k.status === "done").length;
       const red = cell.tasks.filter((k) => k.status === "red").length;
       const over = overridesOf(cell);
-      items.push({ entity: `gate:${T}/red-before-green`, label: `Red before green, ${T}: ${cell.tasks.length} tasks, ${red} seen failing first, ${green} passing${over.length ? `; overridden: ${over.map((o) => `${o.gate}${o.reasonCode ? ` (${o.reasonCode})` : ""}`).join(", ")}` : ""}`, box: { x: x + 60, y: y + 80, w: 38, d: Math.ceil(cell.tasks.length / 5) * 6.4 + 2, z: FLOOR_Z, h: 1 } });
+      items.push({ entity: `gate:${T}/red-before-green`, label: `Red before green, ${T}: ${cell.tasks.length} tasks, ${red} seen failing first, ${green} passing${over.length ? `; allowed past: ${over.map((o) => `${gateWords(o.gate).toLowerCase()}${o.reasonCode ? `, because ${reasonWords(o.reasonCode)}` : ""}`).join("; ")}` : ""}`, box: { x: x + 60, y: y + 80, w: 38, d: Math.ceil(cell.tasks.length / 5) * 6.4 + 2, z: FLOOR_Z, h: 1 } });
     }
   }
   // The verdict gate and its results rack are one entity: the gate carries the checks in its name.
   const ver = cell.verifications[cell.verifications.length - 1];
   const checks = ver ? `, ${ver.checks.filter((c) => c.result === "pass").length} of ${ver.checks.length} checks passed` : "";
-  items.push({ entity: `gate:${gate ? gate.id : `${T}/verification#1`}`, label: `Verification verdict gate, ${T}: ${gateWord(gate)}${gate ? `, round ${gate.round}` : ""}${checks}`, box: boxAt(bay.gate, 8, 46, 36) });
+  items.push({ entity: `gate:${gate ? gate.id : `${T}/verification#1`}`, label: `Verification verdict gate, ${T}: ${gateWord(gate)}${gate?.round ? `, round ${roundAt(cell, gate.round, gate.openedAt)}` : ""}${checks}`, box: boxAt(bay.gate, 8, 46, 36) });
   return items;
 }
 
@@ -698,7 +726,7 @@ function Shelf({ bay, cell, t, reduced, lod, highlight }: { bay: BaySlot; cell: 
  */
 export function overridesOf(cell: CellState): CellState["gateLog"] {
   const latest = new Map<string, CellState["gateLog"][number]>();
-  for (const g of cell.gateLog) if (g.verdict === "overridden") latest.set(g.gate, g);
+  for (const g of cell.gateLog) if (g.verdict === "overridden" && inThisRun(cell, g.at)) latest.set(g.gate, g);
   return [...latest.values()];
 }
 
@@ -877,8 +905,9 @@ function VerificationGate({ bay, gate: g, t, reduced, lod, dimmed }: { bay: BayS
 function VerifyLoop({ bay, cell, t, reduced, lod, dimmed }: { bay: BaySlot; cell: CellState; t: number; reduced: boolean; lod: Lod; dimmed: boolean }) {
   const failed = [...cell.verifications].reverse().find((v) => v.status === "FAIL_WITH_EVIDENCE" && v.decidedAt !== null);
   if (!failed || failed.decidedAt === null) return null;
-  // A later verification has run since: that return to build is over.
-  if (cell.verifications.at(-1) !== failed) return null;
+  // A later verification has run since: that return to build is over. A failure from before a person
+  // carried the work on is not this run's: the carry-on took the work back to build.
+  if (cell.verifications.at(-1) !== failed || roundShown(cell, failed.round) === null) return null;
   // No return to build when no round follows: the failed round was the last, or a person must decide.
   const next = nextRoundAfter(cell, failed.round);
   if (next === null) return null;
@@ -891,7 +920,7 @@ function VerifyLoop({ bay, cell, t, reduced, lod, dimmed }: { bay: BaySlot; cell
   return (
     <g>
       {/* One reading on every screen: the round in force and its limit, as the Facts and the Line say it. */}
-      <RetryLoop from={from} to={to} round={roundNow(cell)} maxRounds={roundLimit(cell)} progress={p} lod={lod} dimmed={dimmed} />
+      <RetryLoop from={from} to={to} round={roundNow(cell)} progress={p} lod={lod} dimmed={dimmed} />
       {p > 0.2 && p < 1 ? (
         findings ? (
           <g aria-hidden="true">

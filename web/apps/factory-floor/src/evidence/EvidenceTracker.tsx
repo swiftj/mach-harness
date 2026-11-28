@@ -1,5 +1,5 @@
 /**
- * The evidence player (M6.4, docs/mach-next/M6_4_EVIDENCE_PLAYER.md section 4): a panel over the
+ * The Evidence Tracker (M6.4, docs/mach-next/M6_4_EVIDENCE_PLAYER.md section 4): a panel over the
  * workspace, for one ticket, showing what the verifier captured for each check beside the check it
  * proves. Read only: nothing here changes, approves, starts, downloads or deletes anything.
  *
@@ -22,7 +22,8 @@ import { StateGlyph } from "../shell/glyphs";
 import { FREE_TEXT_LABEL, ObserverError, type ArtifactTextResult, type CellEvidence, type ObserverClient } from "../live/observer";
 import { unchecked } from "../text/unchecked";
 import { UncheckedNote, UncheckedText } from "../text/UncheckedText";
-import type { CellState } from "../sim";
+import { restartBase, type CellState } from "../sim";
+import { RecordedForTicket } from "./Recorded";
 import {
   ARCHIVE_WORDS,
   CLASS_WORDS,
@@ -64,7 +65,7 @@ import {
 const NAME_MAX = 80;
 
 /** Mounted once by the shell; open while the store says so (`openEvidence`, or the address). */
-export function EvidencePlayer() {
+export function EvidenceTracker() {
   const store = useStore();
   const open = useSceneStore((s) => s.evidence);
   const onOpenChange = useCallback((next: boolean) => {
@@ -72,7 +73,7 @@ export function EvidencePlayer() {
   }, [store]);
   return (
     <Dialog open={open !== null} onOpenChange={onOpenChange}>
-      {open ? <PlayerPanel key={open.ticket} open={open} /> : null}
+      {open ? <TrackerPanel key={open.ticket} open={open} /> : null}
     </Dialog>
   );
 }
@@ -127,7 +128,7 @@ function useLiveModel(client: ObserverClient | null, ticket: string, enabled: bo
           ? error.kind === "not_found"
             ? `The observer has no record of cell ${ticket}.`
             : error.kind === "unavailable"
-              ? "The observer was busy and did not answer, even when asked again. Close the player and open it again in a moment."
+              ? "The observer was busy and did not answer, even when asked again. Close the Evidence Tracker and open it again in a moment."
               : error.kind === "unauthorized"
                 ? "This browser's session with the observer has ended. Open the Factory Floor's link again."
                 : "The observer did not answer."
@@ -149,7 +150,7 @@ function useLiveModel(client: ObserverClient | null, ticket: string, enabled: bo
 
 // ---------------------------------------------------------------- the panel
 
-function PlayerPanel({ open }: { open: EvidenceOpen }) {
+function TrackerPanel({ open }: { open: EvidenceOpen }) {
   const store = useStore();
   const source = useSceneStore((s) => s.source);
   const { client } = useSource();
@@ -194,6 +195,11 @@ function PlayerPanel({ open }: { open: EvidenceOpen }) {
     [step],
   );
 
+  // The rounds before a person last started or carried the work on (sim/rounds.ts): this run's count from 1.
+  const restart = useSceneStore((s) => {
+    const cell = s.log.sceneAt(s.now).cells[open.ticket];
+    return cell ? restartBase(cell) : 0;
+  });
   const file = model && current ? selectedFile(model, current) : null;
   const check = model && current ? findCheck(model, current.check) : null;
   const description = sim
@@ -202,12 +208,12 @@ function PlayerPanel({ open }: { open: EvidenceOpen }) {
 
   return (
     <DialogContent
-      title={`Evidence, ${open.ticket}`}
+      title={`Evidence Tracker, ticket ${open.ticket}`}
       description={description}
       width="lg"
       className="top-[3vh] max-h-[94vh] max-w-[min(1320px,calc(100vw-2rem))]"
       onKeyDown={onKeyDown}
-      data-evidence-player=""
+      data-evidence-tracker=""
       footer={<Stepping onStep={step} disabled={!model || !current} />}
     >
       <div className="flex flex-col gap-3 pb-1">
@@ -228,11 +234,12 @@ function PlayerPanel({ open }: { open: EvidenceOpen }) {
           )
         ) : model && current ? (
           <div className="grid min-h-0 gap-3 lg:h-[68vh] lg:grid-cols-[minmax(280px,320px)_minmax(220px,280px)_minmax(0,1fr)]">
-            <ChecksColumn model={model} current={current} failedOnly={failedOnly} onFailedOnly={setFailedOnly} onChoose={choose} />
+            <ChecksColumn model={model} current={current} failedOnly={failedOnly} onFailedOnly={setFailedOnly} onChoose={choose} restart={restart} />
             <FilesColumn model={model} check={check} current={current} onChoose={choose} />
             <ViewerColumn model={model} check={check} file={file} client={client ?? null} />
           </div>
         ) : null}
+        <RecordedForTicket ticket={open.ticket} />
       </div>
     </DialogContent>
   );
@@ -246,7 +253,7 @@ function Stepping({ onStep, disabled }: { onStep: (what: "file" | "check", direc
   );
   return (
     <div className="flex w-full flex-wrap items-center justify-between gap-2">
-      <span className="text-caption text-ink-subtle">Read only: the player changes nothing in the Factory.</span>
+      <span className="text-caption text-ink-subtle">Read only: the Evidence Tracker changes nothing in the Factory.</span>
       <span className="flex flex-wrap gap-2">
         {b("Previous check", "[", "check", -1)}
         {b("Previous file", ",", "file", -1)}
@@ -295,7 +302,7 @@ function NotKeptNote({ words }: { words: { readonly title: string; readonly deta
 
 // ---------------------------------------------------------------- checks
 
-function ChecksColumn({ model, current, failedOnly, onFailedOnly, onChoose }: { model: EvidenceModel; current: EvidenceSelection; failedOnly: boolean; onFailedOnly: (on: boolean) => void; onChoose: (s: EvidenceSelection) => void }) {
+function ChecksColumn({ model, current, failedOnly, onFailedOnly, onChoose, restart }: { model: EvidenceModel; current: EvidenceSelection; failedOnly: boolean; onFailedOnly: (on: boolean) => void; onChoose: (s: EvidenceSelection) => void; restart: number }) {
   const failed = listedChecks(model, true).length;
   return (
     <section aria-labelledby="evidence-checks" className="flex min-h-0 flex-col rounded-sm border border-line" data-evidence-checks="">
@@ -315,7 +322,7 @@ function ChecksColumn({ model, current, failedOnly, onFailedOnly, onChoose }: { 
           return (
             <div key={run.key} className="mb-2" role="group" aria-labelledby={headingId}>
               <p id={headingId} className="px-1.5 pb-1 pt-1 text-caption font-semibold text-ink-muted">
-                {runWords(run)}
+                {runWords(run, restart)}
               </p>
               <ul className="flex flex-col">
                 {checks.map((c) => (

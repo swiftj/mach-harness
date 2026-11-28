@@ -28,19 +28,21 @@ const centre = (column: number) => ((column + 0.5) / COLS) * 100;
 /** The boundary after a column (a person's approval sits between Review and Merge). */
 const boundary = (column: number) => ((column + 1) / COLS) * 100;
 
-/** The words on a marker: what the station recorded, else the state. */
+/** The words on a marker: what the station at work is doing ("Verifying"), else the state. */
 export function markerLabel(row: LineRow): string {
-  if (row.state === "working") return row.detail ?? STATE_WORDS.working;
+  if (row.state === "working") return row.activity ?? row.detail ?? STATE_WORDS.working;
   if (row.state === "person") return row.beforeMerge ? "Your approval" : STATE_WORDS.person;
   return STATE_WORDS[row.state];
 }
 
-/** The line under a marker: how long, in plain words, and what it is waiting on. */
+/** The line under a marker: how long this visit has run ("for 8 min 53 s, 3 of 11 checks"), and what it is waiting on. */
 export function underWords(row: LineRow, now: number): string | null {
   const since = row.since !== null ? duration(Math.max(0, now - row.since)) : null;
   switch (row.state) {
-    case "working":
-      return since ? `working ${since}` : null;
+    case "working": {
+      const detail = row.activity && row.detail ? row.detail : null;
+      return since ? `for ${since}${detail ? `, ${detail}` : ""}` : detail;
+    }
     case "held":
       return row.detail ?? (since ? `held ${since}` : null);
     case "person":
@@ -232,7 +234,7 @@ export function Board({ rows, stats, now, landedHidden, selectedTicket, selected
                     type="button"
                     data-row-button=""
                     aria-pressed={selected}
-                    aria-label={`${row.ticketId}: ${STATE_WORDS[row.state]}${row.beforeMerge ? ", before Merge" : `, at ${station}`}`}
+                    aria-label={`${row.ticketId}: ${row.state === "working" && row.activity ? row.activity : STATE_WORDS[row.state]}${row.beforeMerge ? ", before Merge" : `, at ${station}`}`}
                     aria-keyshortcuts="Enter Space ArrowUp ArrowDown"
                     onKeyDown={(e) => onRowKey(e, row)}
                     onClick={(e) => {

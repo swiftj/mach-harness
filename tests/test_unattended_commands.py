@@ -192,6 +192,9 @@ class MatcherTest(unittest.TestCase):
     def test_the_plain_forms_are_allowed(self):
         verify_py, review_py = ROOT / "skills/verify/scripts/verify.py", ROOT / "skills/review/scripts/review.py"
         for command in (f"python3 {verify_py} capture T driver.py --out consumer-run.log -- --seats 5",
+                        f"python3 {verify_py} capture T AC-01 R2 --note 'the form needs a signed-in admin'",
+                        f'python3 {verify_py} save-run T --start "docker compose up" --ready http://127.0.0.1:8080/ --stop "docker compose down"',
+                        f"python3 {verify_py} kit T --add kit/seed.py --as seed.py",
                         f"python3 {verify_py} record T --from /p/.factory/worktrees/T/verify-records.json",
                         f"python3 {verify_py} record T AC-01 --result pass --evidence a.log --note 'Seats 3 of 5 -> 4 of 5; done & checked (twice).'",
                         f"python3 {review_py} submit T --reviewer security",
@@ -237,7 +240,8 @@ class InstructionsTest(unittest.TestCase):
 
     def test_the_new_forms_are_what_verify_and_review_prescribe(self):
         commands = [command for _, _, command, _ in self.commands()]
-        self.assertIn("VERIFY capture <ticket> driver.py --out consumer-run.log", commands)
+        self.assertIn("VERIFY capture <ticket> AC-01", commands)  # 0.29.0: one driver per check, MACH runs the app
+        self.assertIn("VERIFY save-run <ticket> --start \"npm run dev -- --port 4173\" --ready http://127.0.0.1:4173/", commands)
         self.assertIn("VERIFY record <ticket> --from <records_file>", commands)
         self.assertIn("REVIEW submit <ticket> --reviewer <your seat>", commands)
 

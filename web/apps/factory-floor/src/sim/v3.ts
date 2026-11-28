@@ -194,7 +194,7 @@ export interface V3DataMap {
     /** Revision 8 (M18), on the groom exit of a small change only: the kind, whether it became a full slice, and the rule's code. */
     kind?: "small" | null; widened?: boolean | null; widened_rule?: string | null; carried_on?: CarriedOnData | null };
   /** Revision 9 (M22): `lane` on a build gate about one lane (build.join's lane-set-aside) only. */
-  "gate.evaluated": { gate: string; verdict: "passed" | "refused" | "overridden"; reason_code: string | null; subject: string | null; status: "PASS" | "FAIL_WITH_EVIDENCE" | "INCOMPLETE_EVIDENCE" | null; audit_tier: string | null; counts: Counts; lane?: string | null; carried_on?: CarriedOnData | null };
+  "gate.evaluated": { gate: string; verdict: "passed" | "refused" | "overridden"; reason_code: string | null; subject: string | null; status: "PASS" | "FAIL_WITH_EVIDENCE" | "INCOMPLETE_EVIDENCE" | "NEEDS_PERSON" | null; audit_tier: string | null; counts: Counts; lane?: string | null; carried_on?: CarriedOnData | null };
   /** Revision 9 (M22): `lane` on a task built in a lane only (its commit is then the lane's own commit); `task_id` may be J-T01, the join's task. */
   "build.task_completed": { task_id: string; kind: "test" | "impl" | "contract" | "refactor" | "docs"; step: "red" | "green" | "done"; first_run: "pass" | "fail" | "not-run" | null; suite: "unknown" | "red" | "green" | null; commit: string | null; lane?: string | null };
   "verify.check_recorded": { target_id: string; target_kind: "scenario" | "matrix rule" | "holdout" | "design mock"; result: "pass" | "fail"; evidence: Array<{ file: string; sha256: string | null; bytes?: number | null }>; rerecorded: boolean };
@@ -292,7 +292,11 @@ export interface ObserverSnapshotState {
     readonly stage?: string | null;
     readonly risk?: string | null;
     readonly current_visit?: string | null;
+    /** The cell's round: the observer writes `round` (apps/observer/internal/project/views.go); `rounds` is read too. */
+    readonly round?: number | null;
     readonly rounds?: number | null;
+    /** The page's own mark (live/source.ts untouched): seed this cell only when the scene does not hold it. */
+    readonly if_absent?: boolean;
     /** The round limit a person's carry-on set (the observer's `round_max`); null: the configured one. */
     readonly round_max?: number | null;
     /** The rounds that no longer count (a person started the Factory: the observer's `round_base`). */

@@ -5,7 +5,7 @@
  * risers, and the supervisor's conduits lit for each running execution.
  */
 import { ArtifactCard, DependencyLink, Escalation, Packet, RetryLoop, RoutePath, fc, pointAlong, project, round, type Vec3 } from "@mach/ui";
-import { nextRoundAfter, ref, roundLimit, roundNow, type CellState } from "../sim";
+import { nextRoundAfter, ref, roundNow, roundShown, type CellState } from "../sim";
 import { useScene, useSceneStore } from "../scene";
 import { Hit, isDimmed, useAtlas, useHighlight, useNowKeyed } from "./context";
 import { animating, anim, legsInFlight, onFloor, q, workStation } from "./derive";
@@ -91,7 +91,8 @@ export function Transit() {
     const r = cell.reviews[i]!;
     // No return to build when no round follows: the rejected round was the last, or a person must decide.
     const next = nextRoundAfter(cell, r.round);
-    if (next === null) return [];
+    // A rejection from before a person carried the work on is not this run's.
+    if (next === null || roundShown(cell, r.round) === null) return [];
     return [{ cell, bay, r, next, p: q(anim("verifyReturn", t - (r.decidedAt as number), reduced)) }];
   });
 
@@ -99,7 +100,7 @@ export function Transit() {
     <g>
       {returns.map(({ cell, bay, p }) => (
         <g key={`ret-${cell.ticketId}`} style={{ opacity: isDimmed(highlight, ref.cell(cell.ticketId)) ? 0.28 : 1 }}>
-          <RetryLoop from={L.review.entry} to={{ ...bay.pads.build, z: FLOOR_Z }} round={roundNow(cell)} maxRounds={roundLimit(cell)} progress={p} lift={92} lod={lod} />
+          <RetryLoop from={L.review.entry} to={{ ...bay.pads.build, z: FLOOR_Z }} round={roundNow(cell)} progress={p} lift={92} lod={lod} />
         </g>
       ))}
       {legs.map(({ leg, p }) => {

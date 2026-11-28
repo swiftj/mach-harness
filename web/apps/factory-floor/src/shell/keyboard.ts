@@ -14,7 +14,7 @@ export interface ShellCommands {
   openHelp(): void;
   /** Open the source menu. */
   openSource(): void;
-  /** True while a dialog (the help sheet, the evidence player, a ticket's full record) owns the keyboard. */
+  /** True while a dialog (the help sheet, the Evidence Tracker, a ticket's full record) owns the keyboard. */
   modalOpen(): boolean;
 }
 
@@ -46,9 +46,9 @@ export const KEYMAP: KeyBinding[] = [
   { keys: ["I"], action: "Show or hide the inspector (Floor and Analytics)", group: "Panels", workspace: WITH_INSPECTOR },
   { keys: ["?"], action: "This list", group: "Panels" },
   { keys: ["S"], action: "Choose the source: Live Factory or Simulation", group: "Panels" },
-  // M6.4: the evidence player's own keys, handled inside its panel (which owns the keyboard while open).
-  { keys: [",", "."], action: "Evidence player: previous / next file", group: "Panels", view: true },
-  { keys: ["[", "]"], action: "Evidence player: previous / next check", group: "Panels", view: true },
+  // M6.4: the Evidence Tracker's own keys, handled inside its panel (which owns the keyboard while open).
+  { keys: [",", "."], action: "Evidence Tracker: previous / next file", group: "Panels", view: true },
+  { keys: ["[", "]"], action: "Evidence Tracker: previous / next check", group: "Panels", view: true },
   { keys: ["Escape"], action: "Decisions: from one decision back to the list", group: "Panels", view: true, workspace: "decisions" },
   { keys: ["↑", "↓"], action: "Previous / next ticket", group: "Line", view: true },
   { keys: ["Space"], action: "Show the focused ticket or station in the side panel", group: "Line", view: true },

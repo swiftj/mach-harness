@@ -376,7 +376,7 @@ mostly React's fibers for the Atlas and the Blueprint (153,000 DOM nodes: the hi
 mounted for fast switching) and the scene log (about 25 MB). The Blueprint is gone now, so this
 figure is out of date and has not been measured again.
 
-## M6.4: the evidence player's calls
+## M6.4: the Evidence Tracker's calls
 
 `docs/mach-next/M6_4_EVIDENCE_PLAYER.md`; the player is `src/evidence/`. Tests: `test/evidence-model.test.mjs`, `e2e/evidence.e2e.mjs`.
 

@@ -68,6 +68,9 @@ class Base(BuildBase):
     def v_ok(self, *argv):
         code, out, err = self.run_verify(*argv)
         self.assertEqual(code, 0, err + out)
+        if argv and argv[0] == "start":  # start prints a short plain summary; the detail is in the file it names
+            self.assertIn("Next:", out)
+            return json.loads((self.cellroot / "verify-start.json").read_text())
         return json.loads(out)
 
     def v_refused(self, *argv):
@@ -108,7 +111,11 @@ class StartTest(Base):
         self.assertEqual((started["status"], started["app_type"], started["suite"]["passed"], started["contracts"]["valid"]), ("STARTED", "library", True, True))
         self.assertEqual([t["id"] for t in started["prove"]], TARGETS + ["H-edge-case"])
         self.assertEqual(started["prove"][3]["conditions"]["Admin active"], ["No"])
+        # A scenario is driven; a matrix rule is proven by the tests that name it, and driven when none does (as here).
+        self.assertEqual([t["proof"] for t in started["prove"]], ["drive"] * 9)
+        self.assertEqual(started["prove"][3]["proof_why"], "driven: no test names this decision matrix rule")
         self.assertIn("with data you choose yourself", started["prove"][3]["prove"])
+        self.assertEqual(started["prove"][0]["driver"], "evidence/checks/AC-01/driver.py")
         self.assertIn("transcript of calling the library", started["required_evidence"][0])
         log = (self.evidence / "test-suite.log").read_text()
         self.assertIn("exit code: 0", log)
@@ -309,6 +316,7 @@ class FinishTest(Base):
         summary = json.loads((self.evidence / "summary.json").read_text())
         self.assertEqual((summary["status"], summary["contract_valid"], summary["holdout_tests_passed"], summary["app_type"]), ("PASS", True, True, "library"))
         self.assertEqual(sorted(e["file"] for e in summary["evidence_files"]), ["consumer-run.log", "contract-check.log", "test-suite.log"])
+        self.assertEqual((summary["proof"]["proof"], summary["proof"]["by_tests"]), ("drive", []))
         self.assertEqual(summary["checks"]["R2"]["kind"], "matrix rule")
         cell = self.cell_json()
         self.assertEqual((cell["stage"], cell["verification"]), ("verified", "PASS"))
@@ -342,9 +350,8 @@ class FinishTest(Base):
         self.prove_all()
         out = self.v_refused("finish", "LOCAL-001")
         self.assertIn("No screenshot was captured", out)
-        self.assertIn("No recording of the flow was captured", out)
+        self.assertNotIn("recording", out)  # 0.29.0: a web slice needs screenshots only, unless verify.required_evidence asks
         self.capture("ac-01.png", "png")
-        self.capture("flow.webm", "video")
         self.assertEqual(self.v_ok("finish", "LOCAL-001")["status"], "PASS")
 
     def test_cli_exit_codes_must_be_real_and_cover_every_check(self):
@@ -583,6 +590,7 @@ class AutomaticCheckTest(Base):
         self.built()
         report = json.loads((self.cellroot / "build-report.json").read_text())
         report["tests"]["command"] = f"{sys.executable} -c 'raise SystemExit(4)'"
+        report["tests"].pop("ran_on")  # no record of a run on this commit, so the suite is run again
         (self.cellroot / "build-report.json").write_text(json.dumps(report))
         cell = self.cell_json()
         cell["contracts"] = ["app/__init__.py", "proto/missing.schema.json"]

@@ -116,7 +116,7 @@ application/json`. A GET never needs Origin or the CSRF token.
 | Route | Body | `data` |
 |-------|------|--------|
 | `GET /?t=<token>` | | sets the cookie, redirects to `/` (303); a used or wrong token is 401 |
-| `GET /api/session` | | `{project: {folder, path, name, project_id}, csrf_token, capabilities: {interview, interview_reason, continue_command, explore_command, needs_command}, versions: {host, api, engine_install}, engine_problem}` |
+| `GET /api/session` | | `{project: {folder, path, name, project_id}, csrf_token, capabilities: {interview, interview_reason, continue_command, explore_command, needs_command, host_stop}, versions: {host, api, engine_install}, engine_problem}` |
 | `POST /api/ops/<operation>` (`?interrupt=true`) | that operation's arguments (contract 8.1) | the engine's JSON. An operation that changes what a conversation is writing right now is a `conflict` whose message is a warning and whose hint is `{kind: "interrupt_turn", target: <subject>}`; the same request with `?interrupt=true` stops that reply, waits for it, and goes ahead |
 | `GET /api/drafts/spec/<SLICE>` | | `{slice_id, kind, exists, markdown, path, spec_name_pattern, editable, edit_refusal}` |
 | `PUT /api/drafts/spec/<SLICE>` | `{markdown, name?, interrupt?}` | `{slice_id, kind, path, check}`. While an interview turn is running for the slice: `conflict`, message "The interviewer is writing SLICE-001's draft right now. Saving stops its reply first, and your edit replaces what it wrote.", hint `{kind: "interrupt_turn", target: "SLICE-001"}`; with `interrupt: true` the turn is stopped, waited for, and the edit written |
@@ -130,6 +130,7 @@ application/json`. A GET never needs Origin or the CSRF token.
 | `POST /api/interview/<id>/reply` | `{text, interrupt?}` (up to 8000 characters) | `{sent: true}`; `conflict` after the interview ended. While a turn is running: `conflict`, message "The interviewer is still writing its reply. Sending yours stops it first.", hint `{kind: "interrupt_turn", target: null}`; with `interrupt: true` the turn is stopped, waited for, and the reply sent |
 | `POST /api/interview/<id>/interrupt` | `{}` | `{interrupted: true}` once the turn has stopped; `conflict` when no turn is running |
 | `POST /api/interview/<id>/stop` | `{}` | `{stopped: true}`; the draft, the saved note and the Claude session remain |
+| `POST /api/host/stop` | `{}` | `202 {stopping: true}`, then Product Studio stops as on SIGTERM: every interview is ended first. `unavailable` when this host cannot stop itself from the page |
 
 `continue_command` is `/mach:studio continue` (plugin) or `/mach-studio continue`
 (project install); the app adds the slice ID. `explore_command` (M16) is the same install's

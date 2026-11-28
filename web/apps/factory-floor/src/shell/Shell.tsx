@@ -34,7 +34,7 @@ import { useSource } from "./source/context";
 import { parseHash } from "./source/hash";
 import { applyHash, browserHashHost, createHashSync } from "./source/hashSync";
 import { HelpSheet } from "./HelpSheet";
-import { EvidencePlayer } from "../evidence/EvidencePlayer";
+import { EvidenceTracker } from "../evidence/EvidenceTracker";
 import { Inspector } from "./inspector/Inspector";
 import { useShellKeys } from "./keyboard";
 import { AtlasView } from "../atlas";
@@ -287,7 +287,7 @@ export function Shell() {
         setHelp(true);
       },
       openSource: () => setSourceOpen(true),
-      // The help sheet, the evidence player (M6.4) or a ticket's full record: a panel over the workspace that owns the keyboard while open.
+      // The help sheet, the Evidence Tracker (M6.4) or a ticket's full record: a panel over the workspace that owns the keyboard while open.
       modalOpen: () => helpRef.current || store.getState().evidence !== null || document.querySelector("[data-line-record]") !== null,
     }),
     [toggleInspector, store],
@@ -395,7 +395,7 @@ export function Shell() {
 
       <Announcer />
       <HelpSheet open={help} onOpenChange={setHelp} opener={helpOpener} />
-      <EvidencePlayer />
+      <EvidenceTracker />
     </div>
     </NeedsProvider>
   );

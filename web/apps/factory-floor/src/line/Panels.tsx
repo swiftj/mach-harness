@@ -6,7 +6,7 @@
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { CommandLine } from "@mach/ui";
-import { MAX_ROUNDS, type EntityRef, type Moment } from "../sim";
+import type { EntityRef, Moment } from "../sim";
 import { useSceneStore } from "../scene";
 import { FreeText, FreeTextLabel, KindWords } from "../shell/inspector/FreeText";
 import { quotingKindOf } from "../shell/history";
@@ -14,7 +14,7 @@ import { duration, getTimeBase, timecode, wallMoment } from "../shell/time";
 import { When } from "../shell/When";
 import { LINE_STATIONS, sentBackWords, smallChangeWords, timesWords, type LineRow, type StationStat, type StationTime } from "./model";
 import { StatePill } from "./Marks";
-import { costWords, modelWords } from "./words";
+import { costWords, feedParts, modelWords } from "./words";
 import { EpicName, issueWords } from "./Epic";
 import { CommandsPart, LanesPart } from "./Lanes";
 import type { CommandsPanel, LanesPanel } from "./lanesModel";
@@ -109,8 +109,10 @@ export function TicketPanel({
         {row.title ? <FreeText field="sliceTitle" text={row.title} labelled /> : "Title not recorded"}
       </h3>
       <p className="mt-2 flex flex-wrap items-center gap-2">
-        <StatePill state={row.state} />
-        <span className="text-body-sm text-ink-muted">{row.beforeMerge ? `at ${station}, before Merge` : `at ${station}`}</span>
+        <StatePill state={row.state} label={row.state === "working" ? row.activity : undefined} />
+        {/* "Building" already says where it is; another state says the station. */}
+        {/* A stopped ticket's panel says where it stopped, once. */}
+        {(row.state === "working" && row.activity && !row.beforeMerge) || stopped ? null : <span className="text-body-sm text-ink-muted">{row.beforeMerge ? `at ${station}, before Merge` : `at ${station}`}</span>}
       </p>
       {stopped ? (
         <div className="mt-5">{stopped}</div>
@@ -165,19 +167,22 @@ export function TicketPanel({
             ["Issue", issueWords(row.issue) ?? "not recorded"],
             ["Epic", row.epicTitle || row.epicId ? (
               <span key="e">
-                <EpicName row={row} />
-                {row.epicTitle && row.epicId ? <span className="ml-1 font-mono text-caption text-ink-muted">{row.epicId}</span> : null}
+                {/* The name a person wrote, then its ID; the panel says once, under the facts, that names are not checked. */}
+                <EpicName row={row} labelled />
+                {row.epicTitle && row.epicId ? <span className="font-mono text-caption text-ink-muted">{` · ${row.epicId}`}</span> : null}
               </span>
             ) : "not recorded"],
             ...(row.smallChange ? ([["Small change", row.smallChange.widened ? smallChangeWords(row.smallChange) : "yes"]] as const) : []),
             ["Jira", row.jira ? <span key="j" className="font-mono text-[13px]">{row.jira}</span> : "not recorded"],
             ["Risk", row.risk ?? "not recorded"],
-            ["Rounds used", `${row.roundsUsed} of ${row.roundLimit ?? MAX_ROUNDS}`],
+            // The round in force, counted from the last carry-on; a stopped ticket's rounds are listed above.
+            ...(row.state === "stopped" ? [] : ([["Round", String(row.round ?? 1)]] as const)),
             ...(row.rechecks ? ([["Rechecked", `the merge-time check sent it back ${timesWords(row.rechecks)}; no judging round used`]] as const) : []),
             ["Change record", row.changeRecord ? <span key="c" className="break-all font-mono text-[13px]">{row.changeRecord}</span> : "not recorded"],
             ["Cost", costWords(row.cost)],
           ]}
         />
+        {row.title || row.epicTitle ? <p className="mt-2 text-caption text-ink-subtle" data-free-text-note="">People wrote the title and the epic's name; MACH does not check them for names.</p> : null}
       </Part>
       <p className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2">
         <button type="button" onClick={onRecord} data-open-record="" className="rounded-sm border border-line-control bg-surface px-3 py-1.5 text-body-sm font-semibold text-ink hover:bg-surface-sunken">
@@ -265,19 +270,25 @@ export function Feed({ moments, onTicket }: { moments: readonly Moment[]; onTick
         </p>
       ) : (
         <ul className="mt-3 divide-y divide-line border-y border-line" data-feed="">
-          {moments.map((m) => (
-            <li key={m.id} className="grid grid-cols-[minmax(76px,max-content)_minmax(0,1fr)] gap-2 py-2 text-body-sm">
-              <FeedTime t={m.t} />
-              <span className="min-w-0 text-ink">
-                {m.ticketId ? (
-                  <button type="button" onClick={() => onTicket(`cell:${m.ticketId}`)} className="mr-1 font-mono text-[12.5px] font-semibold text-accent-ink underline decoration-1 underline-offset-[3px]">
-                    {m.ticketId}
-                  </button>
-                ) : null}
-                <KindWords kind={source === "simulation" ? null : quotingKindOf(log, m)} text={m.text} />
-              </span>
-            </li>
-          ))}
+          {moments.map((m) => {
+            const kind = source === "simulation" ? null : quotingKindOf(log, m);
+            // The ticket is named once: the link stands where the sentence names it.
+            const parts = m.ticketId ? feedParts(m.text, m.ticketId) : null;
+            return (
+              <li key={m.id} className="grid grid-cols-[minmax(76px,max-content)_minmax(0,1fr)] gap-2 py-2 text-body-sm">
+                <FeedTime t={m.t} />
+                <span className="min-w-0 text-ink" data-feed-sentence="">
+                  {parts?.before ? <KindWords kind={kind} text={parts.before} /> : null}
+                  {m.ticketId ? (
+                    <button type="button" onClick={() => onTicket(`cell:${m.ticketId}`)} className="font-mono text-[12.5px] font-semibold text-accent-ink underline decoration-1 underline-offset-[3px]">
+                      {m.ticketId}
+                    </button>
+                  ) : null}
+                  <KindWords kind={kind} text={parts ? parts.after : m.text} />
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
       <FreeTextLabel what="Reasons and titles quoted from the record" className="mt-3 block text-caption text-ink-subtle" />

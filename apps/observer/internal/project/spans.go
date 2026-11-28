@@ -608,14 +608,13 @@ func visitBound(s *State, c *Cell, i int) (bound *Stamp, rule, reason string) {
 			break
 		}
 	}
-	// A visit whose only exit was written by cleanup: the cell entering any other station shows it
-	// had moved on (one station at a time per cell), so the first such entry bounds it too.
-	if v.ClosedBy == "cleanup" {
-		for _, w := range c.Visits[i+1:] {
-			if w.Station != v.Station && w.Entered != nil {
-				consider(w.Entered, "unclosed-visit", "superseded")
-				break
-			}
+	// The cell entering any other station shows the visit had moved on (one station at a time per
+	// cell): the first such entry before its exit bounds it too, as the scene closes every other
+	// station's open visit on an entry (a Verify left open when the cell went back to Build).
+	for _, w := range c.Visits[i+1:] {
+		if w.Station != v.Station && w.Entered != nil {
+			consider(w.Entered, "unclosed-visit", "superseded")
+			break
 		}
 	}
 	return bound, rule, reason

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { AppShell, Badge, ConnectionIndicator, HintProvider, MachMark, NavMenu, NavMenuItem, ThemeSwitch, TopBar, savedState, useConnectionState, type Status } from "@mach/ui";
 import { client, usingFixtures } from "./api/client";
@@ -8,6 +8,7 @@ import { AppHint } from "./shared/AppHint";
 import { sliceSectionLabel } from "./shared/SliceSections";
 import { shapeBreadcrumb } from "./features/shape/shell/steps";
 import { needsBreadcrumb } from "./features/needs/shell/paths";
+import { StopStudio, StudioStopped } from "./shared/StopStudio";
 
 /**
  * The frame of every screen. No rail: the project home is the default screen and leads everywhere;
@@ -24,6 +25,9 @@ export function Layout() {
   const projectName = status.data?.project?.name ?? session.data?.project.name ?? session.data?.project.folder ?? "Project";
   const here = location.pathname;
   const atHome = here === "/";
+  const [stopped, setStopped] = useState(false);
+
+  if (stopped) return <StudioStopped session={session.data} />;
 
   return (
     <AppShell
@@ -50,7 +54,16 @@ export function Layout() {
             </>
           }
           actions={
-            <NavMenu label="More" current={Boolean(destinationFor(here))} footer={<ThemeSwitch />}>
+            <NavMenu
+              label="More"
+              current={Boolean(destinationFor(here))}
+              footer={
+                <>
+                  <ThemeSwitch />
+                  <StopStudio session={session.data} onStopped={() => setStopped(true)} />
+                </>
+              }
+            >
               <NavMenuItem asChild label="Project home" description="Epics, slices and what to do next" current={atHome}>
                 <Link to="/" />
               </NavMenuItem>

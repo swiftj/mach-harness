@@ -99,8 +99,7 @@ function Rounds({ view }: { view: StoppedView }) {
         ) : (
           <li key={g.key} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 text-body-sm">
             <span className="font-semibold text-ink">
-              Round {g.round}
-              {g.reads ? <span className="block text-caption font-normal text-ink-muted">reads {g.reads}</span> : null}
+              Round {g.reads}
             </span>
             <span className="text-ink">
               {roundResultWords(g)}
@@ -140,8 +139,8 @@ export function StoppedPanel({ ticketId, cell, sentence, at, need, live }: { tic
           ) : (
             "When it stopped is not recorded"
           )}
+          {/* Where, said once here; the rounds are listed below, so the round is not repeated. */}
           {view.station ? ` · at ${view.station}` : ""}
-          {view.round.used !== null && view.round.max !== null ? ` · round ${Math.min(view.round.used, view.round.max)} of ${view.round.max}` : ""}
         </p>
       </section>
       <Part title="What failed" id={`${uid}-failed`}>

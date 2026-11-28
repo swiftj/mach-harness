@@ -66,6 +66,12 @@ func startWith(t *testing.T, bridge func(project string) interview.Bridge) *host
 // startOpts: linkKept is whether the host keeps the next unused link in a file (main decides it).
 func startOpts(t *testing.T, bridge func(project string) interview.Bridge, linkKept bool) *host {
 	t.Helper()
+	return startStoppable(t, bridge, linkKept, nil)
+}
+
+// startStoppable: stopHost is what POST /api/host/stop calls (nil: the page cannot stop the host).
+func startStoppable(t *testing.T, bridge func(project string) interview.Bridge, linkKept bool, stopHost func()) *host {
+	t.Helper()
 	project := testkit.NewProject(t)
 	var b interview.Bridge = interview.Unavailable{}
 	if bridge != nil {
@@ -83,7 +89,7 @@ func startOpts(t *testing.T, bridge func(project string) interview.Bridge, linkK
 	logs := &syncBuffer{}
 	srv := server.New(server.Options{
 		Engine: testkit.NewEngine(t, project), Guard: guard, Bridge: b, UI: webui.Handler(),
-		Logger: log.New(logs, "", 0), EngineInstall: "explicit", LinkKept: linkKept,
+		Logger: log.New(logs, "", 0), EngineInstall: "explicit", LinkKept: linkKept, StopHost: stopHost,
 	}).HTTPServer()
 	go srv.Serve(listener)
 	t.Cleanup(func() {
