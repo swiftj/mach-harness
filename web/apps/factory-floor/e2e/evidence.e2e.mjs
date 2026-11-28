@@ -1,5 +1,5 @@
 /* global window */
-// M6.4: the evidence player over a real mach-observer serving a small synthetic history (mach-synth:
+// M6.4: the Evidence Tracker over a real mach-observer serving a small synthetic history (mach-synth:
 // verification checks with text evidence files). No screenshot or recording is taken: the assertions
 // read the dialog's structure, its words, the address and the requests the page made.
 import { after, before, test } from "node:test";
@@ -82,7 +82,7 @@ test("the player opens from the address over a live observer, lists the checks, 
   const { page, context } = await openApp(browser, obs, `#floor?evidence=${target.ticket}&check=${target.check}`, { waitReady: false });
   try {
     await sceneReady(page, { optional: true });
-    const dialog = page.locator("[data-evidence-player]");
+    const dialog = page.locator("[data-evidence-tracker]");
     await dialog.waitFor({ timeout: 30_000 });
     assert.equal(await dialog.getAttribute("role"), "dialog");
     await page.locator("[data-evidence-check]").first().waitFor({ timeout: 30_000 });
@@ -122,7 +122,7 @@ test("the player opens from the address over a live observer, lists the checks, 
       assert.equal(await files.first().getAttribute("data-evidence-state"), "missing");
     }
     // Stepping by key moves to the next check; nothing is loaded ahead.
-    await page.locator("[data-evidence-player]").press("]");
+    await page.locator("[data-evidence-tracker]").press("]");
     await sleep(800);
     await noteSelected();
     const content = page.requests.filter((r) => /\/api\/v1\/artifacts\/[^/]+\/content/.test(r.url));
@@ -160,7 +160,7 @@ test("the simulation: its checks with sample content the app draws itself, label
       window.__machSim.useManualClock();
       window.__machSim.seek(3_000_000);
     });
-    const dialog = page.locator("[data-evidence-player]");
+    const dialog = page.locator("[data-evidence-tracker]");
     await dialog.waitFor({ timeout: 30_000 });
     await page.locator("[data-evidence-simulation]").waitFor({ timeout: 15_000 });
     assert.match(await page.locator("[data-evidence-simulation]").innerText(), /Simulation\. .*not a capture/);
@@ -170,7 +170,7 @@ test("the simulation: its checks with sample content the app draws itself, label
     await drawing.waitFor({ timeout: 15_000 });
     assert.match(await drawing.getAttribute("aria-label"), /^Simulated screenshot, check AC-01$/);
     // Its second file is the flow's recording: there is none in a simulation.
-    await page.locator("[data-evidence-player]").press(".");
+    await page.locator("[data-evidence-tracker]").press(".");
     await page.locator("[data-evidence-withheld]").waitFor({ timeout: 10_000 });
     assert.match(await page.locator("[data-evidence-withheld]").innerText(), /There is no recording in a simulation/);
     // (The shell itself asks whether an observer answers at start-up; the player asks for nothing.)

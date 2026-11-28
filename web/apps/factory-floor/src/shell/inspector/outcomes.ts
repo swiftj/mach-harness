@@ -2,7 +2,7 @@
  * The stations' own outcome words in plain words, for the inspector and the Line. The raw word is
  * still shown where the record is quoted ("The station said").
  */
-import { gateStateWords, visitStatusOf, type GateEvaluation, type GateState, type StationVisit } from "../../sim";
+import { gateStateWords, reasonWords, visitStatusOf, type GateEvaluation, type GateState, type StationVisit } from "../../sim";
 
 /** The stations' own outcome words (review.py, verify.py) in plain words; the raw word stays beside them. */
 const STATION_OUTCOME_WORDS: Readonly<Record<string, string>> = {
@@ -320,7 +320,8 @@ export function gateReasonOf(code: string | null | undefined): { readonly words:
   const c = code?.trim();
   if (!c || VERDICT_ONLY.has(c.toLowerCase())) return null;
   const words = GATE_REASON_WORDS[c] ?? STATION_OUTCOME_WORDS[c];
-  return words ? { words, code: c, known: true } : { words: c, code: c, known: false };
+  // A code this table does not know: the shared table's words, else the code read as words (never raw).
+  return words ? { words, code: c, known: true } : { words: reasonWords(c), code: c, known: false };
 }
 
 /** What a gate's panel says when a refusal or an override recorded no reason. */

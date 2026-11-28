@@ -10,6 +10,7 @@ import type { AnyV3Event, UnknownV3Event } from "./v3";
 import { isKnownV3Kind, isSentBack, isV3 } from "./v3";
 import { gapClassWord } from "./provenance";
 import { gapClassOf } from "./reduce-v3";
+import { eventTypeWords, gateWords, outcomeWords, plainWords, reasonWords, stageWords, stationNameWords, verdictWords } from "./human";
 
 const SIGNIFICANCE: Readonly<Record<string, Significance>> = {
   "factory.activated": "chapter",
@@ -74,10 +75,10 @@ function roleWords(role: string | null | undefined): string {
 }
 
 export function describeV3(event: AnyV3Event | UnknownV3Event): string {
-  if (!isKnownV3Kind(event.type)) return `An event this version does not understand (${event.type}).`;
+  if (!isKnownV3Kind(event.type)) return `A record this version of the Floor does not understand yet (${eventTypeWords(event.type).toLowerCase()}).`;
   const e = event as AnyV3Event;
   const who = e.ids.ticket_id ?? e.ids.slice_id ?? "the Factory";
-  const station = e.ids.station ?? "a station";
+  const station = e.ids.station ? `the ${stationNameWords(e.ids.station).toLowerCase()} station` : "a station";
   switch (e.type) {
     case "slice.materialized":
       return `${e.ids.slice_id} became ticket ${e.ids.ticket_id}.`;
@@ -104,35 +105,35 @@ export function describeV3(event: AnyV3Event | UnknownV3Event): string {
     case "execution.started":
       return `An execution started for ${who}.`;
     case "execution.completed":
-      return `The execution for ${who} ended${e.data.stage ? ` at ${e.data.stage}` : ""}.`;
+      return `The run for ${who} ended${e.data.stage ? ` (${stageWords(e.data.stage)})` : ""}.`;
     case "execution.failed":
       return `The execution for ${who} failed.`;
     case "execution.process_ended":
       return `The execution's process ${e.data.ended === "exited" ? "exited" : e.data.ended}.`;
     case "station.observed":
-      return `The supervisor saw ${who} at ${e.data.stage} (sampled).`;
+      return `The supervisor looked in on ${who}: it was ${stageWords(e.data.stage)}.`;
     case "station.entered":
       // The build station's refusal of another round: the ticket stops for a person (stage blocked).
       if (e.data.stage === "blocked") return `${who} stopped for a person: it used its judging rounds without passing, and the build station will not run another.`;
-      return `${who} entered ${e.data.station}${e.data.action === "revise" ? " to revise" : ""}.`;
+      return `${who}: the ${stationNameWords(e.data.station).toLowerCase()} station started${e.data.action === "revise" ? " a revision" : ""}.`;
     case "station.exited": {
       const c = e.data.carried_on;
-      if (c?.outcome === "rounds-reset") return `A person started work on ${who} again, which gave it a fresh set of rounds${c.round !== null && c.max !== null ? `: round ${c.round} of ${c.max}` : ""}.`;
+      if (c?.outcome === "rounds-reset") return `A person started work on ${who} again, which gave it a fresh set of rounds: its rounds count from 1 again.`;
       if (c) {
-        const reads = c.round !== null && c.max !== null ? `, round ${c.round} of ${c.max}` : "";
         return c.by === "person-start"
-          ? `A person started work on ${who} again, which gave it a fresh set of rounds${reads}: it is carried on from the build step.`
-          : `A person carried ${who} on with a fix, which gave it one more round${reads}: it is carried on from the build step.`;
+          ? `A person started work on ${who} again, which gave it a fresh set of rounds: it is carried on from the build step, at round 1.`
+          : `A person carried ${who} on with a fix, which gave it one more round: it is carried on from the build step, at round 1.`;
       }
-      if (e.data.outcome === "escalated") return `${who} left ${e.data.station}: stopped for a person.`;
-      return `${who} left ${e.data.station}: ${e.data.outcome}.`;
+      if (e.data.outcome === "escalated") return `${who}: the ${stationNameWords(e.data.station).toLowerCase()} station stopped it for a person.`;
+      return `${who}: the ${stationNameWords(e.data.station).toLowerCase()} station finished (${outcomeWords(e.data.outcome)}).`;
     }
     case "run.recorded":
       return e.data.outcome === "abandoned" ? `${who} was abandoned: its work was deleted, and nothing of it was merged.` : `${who} is finished: merged, and its record kept.`;
     case "gate.evaluated":
       if (e.data.gate === "round-limit" && e.data.verdict === "refused") return `${who}: the build station refused another round: it has used every round it is allowed.`;
+      if (e.data.gate === "verify.verdict") return `${who}: the verification ${e.data.verdict === "passed" ? "passed" : e.data.verdict === "overridden" ? "was allowed past by a person" : `failed${e.data.reason_code === "INCOMPLETE_EVIDENCE" ? ": the evidence is incomplete" : ""}`}.`;
       // A code that only repeats the verdict (the intent station's `refused`) is not a reason: never "refused (refused)".
-      return `${who}: gate ${e.data.gate} ${e.data.verdict}${e.data.reason_code && !/^(refused?|pass(ed)?|overridden|override)$/i.test(e.data.reason_code) ? ` (${e.data.reason_code})` : ""}.`;
+      return `${who}: ${gateWords(e.data.gate).toLowerCase()} ${verdictWords(e.data.verdict)}${e.data.reason_code && !/^(refused?|pass(ed)?|overridden|override)$/i.test(e.data.reason_code) ? `, because ${reasonWords(e.data.reason_code)}` : ""}.`;
     case "build.task_completed":
       return `${who}: task ${e.data.task_id} ${e.data.step}.`;
     case "verify.check_recorded":
@@ -142,13 +143,13 @@ export function describeV3(event: AnyV3Event | UnknownV3Event): string {
     case "review.verdict_submitted":
       return `${who}: the ${e.data.seat} seat voted ${e.data.vote}.`;
     case "review.decided":
-      return `${who}: review ${e.data.outcome} (${e.data.approvals} approve, ${e.data.approvals_needed} needed).`;
+      return `${who}: the review ${e.data.outcome === "APPROVED" ? "approved it" : e.data.outcome === "REJECTED" ? "rejected it" : e.data.outcome === "AWAITING_HUMAN" ? "approved it, and a person must approve too" : e.data.outcome === "ESCALATE" ? "stopped it for a person" : `decided (${plainWords(String(e.data.outcome)).toLowerCase()})`} (${e.data.approvals} approved, ${e.data.approvals_needed} needed).`;
     case "human.approval_recorded":
       return isSentBack(e.data.decision) ? `${who}: sent back to the build station by a person.` : `${who}: a person approved.`;
     case "merge.completed":
       return `${who} merged.`;
     case "cleanup.completed":
-      return `${who} cleaned up (${e.data.outcome}).`;
+      return `${who} cleaned up (${plainWords(String(e.data.outcome ?? "outcome not recorded")).toLowerCase()}).`;
     case "workflow.started":
       return `A Dynamic Workflow (${e.data.workflow}) started for ${who}.`;
     case "workflow.finished":
@@ -160,7 +161,7 @@ export function describeV3(event: AnyV3Event | UnknownV3Event): string {
     case "agent.progressed":
       return `Progress: ${e.data.tool_calls ?? "?"} tool call(s) so far.`;
     case "agent.finished":
-      return `Finished (${e.data.status}).`;
+      return `Finished (${plainWords(String(e.data.status ?? "how is not recorded")).toLowerCase()}).`;
     case "tool.refused":
       return `${e.data.tool} was refused in ${station}.`;
     case "history.gap": {
@@ -168,17 +169,18 @@ export function describeV3(event: AnyV3Event | UnknownV3Event): string {
       const cls = typeof e.data.class === "string" && e.data.class ? e.data.class : gapClassOf(e.data.reason);
       const lost = typeof e.data.history_lost === "boolean" ? e.data.history_lost : cls !== "unknown-type" && cls !== "conflict";
       const n = e.data.count ?? "Some";
-      if (cls === "unknown-type") return `${n} record(s) received, not interpreted (${e.data.reason}).`;
-      if (cls === "conflict") return `A record was read again with different content; the first copy was kept (${e.data.reason}).`;
-      return lost ? `${n} record(s) of history lost: ${gapClassWord(cls)} (${e.data.reason}).` : `${n} record(s): ${gapClassWord(cls)} (${e.data.reason}).`;
+      const why = plainWords(String(e.data.reason ?? "")).toLowerCase() || "no reason recorded";
+      if (cls === "unknown-type") return `${n} record(s) received, not interpreted (${why}).`;
+      if (cls === "conflict") return `A record was read again with different content; the first copy was kept (${why}).`;
+      return lost ? `${n} record(s) of history lost: ${gapClassWord(cls)} (${why}).` : `${n} record(s): ${gapClassWord(cls)} (${why}).`;
     }
     case "history.began":
-      return `History for ${who} begins here (${e.data.reason}).`;
+      return `History for ${who} begins here (${plainWords(String(e.data.reason ?? "")).toLowerCase() || "no reason recorded"}).`;
     case "client.history_missing":
       return e.data.reason === "window" ? "History before here is not loaded." : e.data.reason === "reset" ? "The observer rebuilt its index; the scene was reloaded." : "History missed while disconnected; the scene was reloaded.";
     case "client.snapshot_applied":
       return "Seeded from the observer's projected state (reconstructed), for what no later event here describes.";
     default:
-      return `${e.type.replace(/[._]/g, " ")} for ${who}.`;
+      return `${eventTypeWords(e.type)} for ${who}.`;
   }
 }

@@ -1,11 +1,11 @@
 /**
  * A ticket's full record, station by station: every visit in the order it happened, who worked
  * there (the models recorded), how long it took and how that is known, what the station decided,
- * and what to look at, from which the evidence player is reached. Read only.
+ * and what to look at, from which the Evidence Tracker is reached. Read only.
  */
 import { Fragment, type ReactNode } from "react";
 import { CommandLine, Dialog, DialogContent } from "@mach/ui";
-import { MAX_ROUNDS, carriedOnTitle, carriedOnWords, type CarriedOnState, type CellState, type StationVisit } from "../sim";
+import { carriedOnTitle, carriedOnWords, type CarriedOnState, type CellState, type StationVisit } from "../sim";
 import { useScene, useStore } from "../scene";
 import { FreeText } from "../shell/inspector/FreeText";
 import { visitStateWords } from "../shell/inspector/outcomes";
@@ -142,9 +142,9 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
             ) : null}
             <EpicLine row={row} className="mt-1 block text-body-sm text-ink-muted" />
             <p className="mt-2 flex flex-wrap items-center gap-2 text-body-sm text-ink-muted">
-              <StatePill state={row.state} />
+              <StatePill state={row.state} label={row.state === "working" ? row.activity : undefined} />
               <span>
-                {row.risk ? `${row.risk} risk` : "Risk not recorded"}. Rounds used: {row.roundsUsed} of {row.roundLimit ?? MAX_ROUNDS}. Cost: {costWords(row.cost)}.
+                {row.risk ? `${row.risk} risk` : "Risk not recorded"}. Rounds used: {row.roundsUsed}. Cost: {costWords(row.cost)}.
               </span>
             </p>
             <p className="mt-1 text-body-sm text-ink-muted" data-record-ids="">

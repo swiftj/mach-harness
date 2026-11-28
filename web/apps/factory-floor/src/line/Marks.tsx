@@ -69,7 +69,7 @@ export function Marker({ state, label }: { state: LineState; label: string }) {
         state === "stopped" ? "rounded-xs" : "rounded-full",
       )}
     >
-      {state === "working" ? <span aria-hidden="true" className="mach-line-pulse pointer-events-none absolute -inset-[3px] rounded-full border-[1.5px] border-factory-live" /> : null}
+      {state === "working" ? <span aria-hidden="true" className="mach-line-breathe pointer-events-none absolute -inset-[4px] rounded-full border-[1.5px] border-factory-live shadow-[0_0_8px_var(--mach-factory-live)]" /> : null}
       <StateShape state={state} size={11} />
       <span className="truncate">{label}</span>
     </span>

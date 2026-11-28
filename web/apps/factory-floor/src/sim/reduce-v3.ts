@@ -1121,6 +1121,11 @@ function stationEntered(input: Scene, e: E<"station.entered">, at: number): Scen
     const id = d.unclosed_visit.includes("/") ? d.unclosed_visit : `${ticket}/${d.unclosed_visit}`;
     s = withCell(s, ticket, (c) => closeVisits(c, (v) => v.visitId === id, "superseded", at, e));
   }
+  // One station works on a cell at a time: entering one ends every other station's visit still open
+  // there, as superseded (the observer's rule too). A verification still running there stops reading
+  // as running: it ended without a verdict.
+  s = withCell(s, ticket, (c) => closeVisits(c, (v) => v.station !== d.station, "superseded", at, e));
+  if (d.station !== "verify") s = withCell(s, ticket, (c) => (c.verifications.some((v) => v.status === "running") ? { ...c, verifications: c.verifications.map((v) => (v.status === "running" ? { ...v, status: "stopped" as const } : v)) } : c));
   s = withCell(s, ticket, (c) => ({
     ...c,
     station: d.station,
@@ -1505,7 +1510,7 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
     const stage = stageOf(c.stage);
     const prior = s.cells[c.ticket_id];
     const cell: CellState = prior ?? { ...newCell(c.ticket_id, c.slice_id ?? "", definitions, at, meta(["title", "summary", "risk", "appType", "openedAt"])), title: c.slice_id ?? c.ticket_id };
-    let next: CellState = { ...cell, stage: stage ?? cell.stage, round: c.rounds ?? cell.round, roundMax: c.round_max ?? cell.roundMax ?? null, roundBase: c.round_base ?? cell.roundBase ?? null, meta: { ...cell.meta, authority: "reconstructed", eventId: e.id, fields: stage ? { ...cell.meta.fields, stage: "reconstructed" } : cell.meta.fields } };
+    let next: CellState = { ...cell, stage: stage ?? cell.stage, round: (typeof c.round === "number" && c.round >= 1 ? c.round : null) ?? (typeof c.rounds === "number" && c.rounds >= 1 ? c.rounds : null) ?? cell.round, roundMax: c.round_max ?? cell.roundMax ?? null, roundBase: c.round_base ?? cell.roundBase ?? null, meta: { ...cell.meta, authority: "reconstructed", eventId: e.id, fields: stage ? { ...cell.meta.fields, stage: "reconstructed" } : cell.meta.fields } };
     // The plan's facts as the observer projected them (`plan`, else the cell's own app type and risk).
     const plan = c.plan ?? null;
     next = withPlanFacts(next, { appType: plan?.app_type ?? c.app_type ?? null, risk: riskOf(plan?.risk ?? c.risk), contracts: countOf(plan?.contracts), tasks: countOf(plan?.tasks) }, plan?.recorded_by ?? null, "reconstructed");

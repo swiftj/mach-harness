@@ -138,6 +138,12 @@
     transition: filter 260ms linear, opacity 260ms linear;
   }
 }
+/* As last seen, nothing breathes: work can no longer be said to be going on. */
+.atlas-viewport[data-connection="stale"] .mach-breathe,
+.atlas-viewport[data-connection="stale"] .mach-work-sign {
+  animation: none;
+  opacity: 0;
+}
 .atlas-stale-stamp {
   position: absolute;
   left: 50%;

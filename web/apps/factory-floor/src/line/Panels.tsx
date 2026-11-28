@@ -6,7 +6,7 @@
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { CommandLine } from "@mach/ui";
-import { MAX_ROUNDS, type EntityRef, type Moment } from "../sim";
+import type { EntityRef, Moment } from "../sim";
 import { useSceneStore } from "../scene";
 import { FreeText, FreeTextLabel, KindWords } from "../shell/inspector/FreeText";
 import { quotingKindOf } from "../shell/history";
@@ -109,8 +109,9 @@ export function TicketPanel({
         {row.title ? <FreeText field="sliceTitle" text={row.title} labelled /> : "Title not recorded"}
       </h3>
       <p className="mt-2 flex flex-wrap items-center gap-2">
-        <StatePill state={row.state} />
-        <span className="text-body-sm text-ink-muted">{row.beforeMerge ? `at ${station}, before Merge` : `at ${station}`}</span>
+        <StatePill state={row.state} label={row.state === "working" ? row.activity : undefined} />
+        {/* "Building" already says where it is; another state says the station. */}
+        {row.state === "working" && row.activity && !row.beforeMerge ? null : <span className="text-body-sm text-ink-muted">{row.beforeMerge ? `at ${station}, before Merge` : `at ${station}`}</span>}
       </p>
       {stopped ? (
         <div className="mt-5">{stopped}</div>
@@ -172,7 +173,7 @@ export function TicketPanel({
             ...(row.smallChange ? ([["Small change", row.smallChange.widened ? smallChangeWords(row.smallChange) : "yes"]] as const) : []),
             ["Jira", row.jira ? <span key="j" className="font-mono text-[13px]">{row.jira}</span> : "not recorded"],
             ["Risk", row.risk ?? "not recorded"],
-            ["Rounds used", `${row.roundsUsed} of ${row.roundLimit ?? MAX_ROUNDS}`],
+            ["Rounds used", String(row.roundsUsed)],
             ...(row.rechecks ? ([["Rechecked", `the merge-time check sent it back ${timesWords(row.rechecks)}; no judging round used`]] as const) : []),
             ["Change record", row.changeRecord ? <span key="c" className="break-all font-mono text-[13px]">{row.changeRecord}</span> : "not recorded"],
             ["Cost", costWords(row.cost)],

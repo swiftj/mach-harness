@@ -21,7 +21,7 @@ import { getSceneStore, SceneStoreProvider, type SceneStore } from "./scene";
 import { Shell } from "./shell";
 import { createBrowserLive, observerClient, probeObserver, requestedSource, urlFor, type Probe, type SourceChoice } from "./shell/source/boot";
 import { SourceContext, useSourceInfo, type ObserverPresence } from "./shell/source/context";
-import { NoSession, Probing } from "./shell/source/Gate";
+import { FloorStopped, NoSession, Probing } from "./shell/source/Gate";
 import { setTimeBase } from "./shell/vocab";
 
 type Target = "pending" | "no-session" | SourceChoice;
@@ -95,6 +95,12 @@ export function App() {
     if (choice !== "simulation") setGeneration((n) => n + 1);
   }, []);
   const retry = useCallback(() => setGeneration((n) => n + 1), []);
+  // "Stop the Factory Floor" was accepted: the page says so and reads nothing more.
+  const [floorIsStopped, setFloorIsStopped] = useState(false);
+  const floorStopped = useCallback(() => setFloorIsStopped(true), []);
+  useEffect(() => {
+    if (floorIsStopped) live?.source.stop();
+  }, [floorIsStopped, live]);
 
   const observer: ObserverPresence = answer?.kind === "observer" ? "answered" : answer?.kind === "no-session" ? "no-session" : "none";
   const notice = target === "simulation" && want !== "simulation" && answer?.kind === "none" ? "No observer: showing the simulation" : null;
@@ -110,9 +116,13 @@ export function App() {
     can: {
       decide: target === "live" && answer?.kind === "observer" && answer.session.decisions === true,
       stop: target === "live" && answer?.kind === "observer" && answer.session.stop === true,
+      // Stopping the Factory Floor itself: only where the observer says it can (`capabilities.host_stop`).
+      stopFloor: answer?.kind === "observer" && answer.session.hostStop === true && !!client.stopHost,
     },
+    floorStopped,
   });
 
+  if (floorIsStopped) return <FloorStopped />;
   if (target === "pending") return <Probing label="Looking for the observer" />;
   if (target === "no-session") return <NoSession message={answer?.kind === "no-session" ? answer.message : ""} onRetry={retry} onSimulation={() => switchTo("simulation")} />;
   if (!store) return <Probing label="Connecting to the observer" />;

@@ -4,7 +4,7 @@
  * working now, who is waiting and why, and the counts so far, from received facts only.
  */
 import { useMemo } from "react";
-import { holdOf, isKnown, parkedWords, ref, streamObservationOf, type CellStage } from "../../sim";
+import { eventTypeWords, holdOf, isKnown, parkedWords, ref, streamObservationOf, type CellStage } from "../../sim";
 import { useScene, useSceneStore } from "../../scene";
 import { ActorGlyph, CellGlyph, SliceGlyph } from "../glyphs";
 import { indexFor, lastAtOrBefore, quotingKindOf } from "../history";
@@ -245,7 +245,7 @@ function Actors() {
           const a = actors[id];
           return (
             <RefLink key={id} to={ref.actor(id)} glyph={<ActorGlyph actor={id} size={20} />} detail={a.lastActedAt !== null ? `${a.acts} acts, last ${timecodeInline(a.lastActedAt)}` : "not yet"}>
-              {ACTOR_WORDS[id].role} {a.lastKind ? <span className="font-mono text-[12px] text-ink-muted">{a.lastKind}</span> : null}
+              {ACTOR_WORDS[id].role} {a.lastKind ? <span className="text-caption text-ink-muted">{eventTypeWords(a.lastKind).toLowerCase()}</span> : null}
             </RefLink>
           );
         })}

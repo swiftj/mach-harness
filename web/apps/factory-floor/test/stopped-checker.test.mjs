@@ -32,33 +32,34 @@ const nOfM = (words) => {
   return m ? [Number(m[1]), Number(m[2])] : null;
 };
 
-test("no round reads above its limit, in any reading, in any scenario", () => {
+test("no round is ever worded against a total ('of N'), in any reading, in any scenario", () => {
   for (const [name, options] of Object.entries(SCENARIOS)) {
     const scene = sceneOf(stoppedRun(options));
     const cell = scene.cells["6"];
     const judged = cell.visits.filter((v) => v.round);
-    const readings = [sim.roundOfWords(cell), ...judged.map((v) => sim.roundAgainstLimit(cell, v.round, v.enteredAt)), ...judged.map((v) => L.visitRoundWords(cell, v))];
-    for (const g of sim.roundGroups(cell)) if (g.kind === "round" && g.reads) readings.push(g.reads);
-    const row = L.rowOfCell(scene, cell, now(scene));
-    readings.push(`${row.roundsUsed} of ${row.roundLimit}`);
-    for (const words of readings) {
-      const r = nOfM(words);
-      if (r) assert.ok(r[0] <= r[1], `${name}: "${words}" reads above its limit`);
-    }
+    const readings = [sim.roundWords(cell), ...judged.map((v) => `round ${sim.roundAt(cell, v.round, v.enteredAt)}`), ...judged.map((v) => L.visitRoundWords(cell, v))];
+    for (const g of sim.roundGroups(cell)) if (g.kind === "carried-on") readings.push(sim.carriedOnWords(g.carry));
+    for (const words of readings) assert.equal(nOfM(words), null, `${name}: "${words}" reads a round against a total`);
     // One reading of the round in force everywhere: the scene's loop, the callout, the Facts and the Line use it.
-    assert.equal(`${sim.roundNow(cell)} of ${sim.roundLimit(cell)}`, sim.roundOfWords(cell), name);
+    assert.equal(`Round ${sim.roundNow(cell)}`, sim.roundWords(cell), name);
+    assert.ok(sim.roundNow(cell) >= 1, name);
   }
 });
 
-test("a past round keeps its reading: round 4 ran as 4 of 4, and after a later fresh set it still reads 4 of 4", () => {
+test("a carry-on or a fresh set counts the rounds from 1 again; a past round keeps the number it had when it ran", () => {
   const scene = sceneOf(stoppedRun(SCENARIOS["carried, then a fresh set"]));
   const cell = scene.cells["6"];
-  assert.equal(sim.roundOfWords(cell), "1 of 3", "the round in force reads against the fresh set");
+  assert.equal(sim.roundWords(cell), "Round 1", "the round in force counts from the last time a person started the work");
   const build4 = cell.visits.find((v) => v.station === "build" && v.round === 4);
-  assert.equal(sim.roundAgainstLimit(cell, 4, build4.enteredAt), "4 of 4");
-  assert.equal(L.visitRoundWords(cell, build4), "round 4 (4 of 4)");
+  assert.equal(sim.roundAt(cell, 4, build4.enteredAt), 1, "round 4 ran as the first round after the carry-on");
+  assert.equal(L.visitRoundWords(cell, build4), "round 1");
   const build3 = cell.visits.find((v) => v.station === "build" && v.round === 3);
-  assert.equal(sim.roundAgainstLimit(cell, 3, build3.enteredAt), "3 of 3");
+  assert.equal(sim.roundAt(cell, 3, build3.enteredAt), 3, "before any carry-on, the round reads as recorded");
+  // The Rounds list holds only the rounds since the last carry-on, numbered from 1, after that carry-on.
+  const groups = sim.roundGroups(cell);
+  assert.equal(groups[0].kind, "carried-on");
+  assert.ok(groups.filter((g) => g.kind === "carried-on").length === 1, "only the last carry-on");
+  for (const g of groups.filter((x) => x.kind === "round")) assert.ok(g.reads >= 1 && g.round > 3, "no round from before the carry-on");
 });
 
 test("a carried-on ticket waiting for the line says so from the records, since the carry-on", () => {
@@ -88,7 +89,7 @@ test("What just happened: a stop, a carry-on, a fresh set and an abandon each ha
   const events = stoppedRun({ carry: [{ by: "person-decision", max: 4, then: "decided" }], reset: true });
   const said = events.map((e) => ({ text: sim.describeV3(e), major: sim.significanceOfEvent(e) === "major" }));
   assert.ok(said.some((s) => s.major && s.text === "6 stopped for a person: it used its judging rounds without passing, and the build station will not run another."));
-  assert.ok(said.some((s) => s.major && s.text === "A person carried 6 on with a fix, which gave it one more round, round 4 of 4: it is carried on from the build step."));
+  assert.ok(said.some((s) => s.major && s.text === "A person carried 6 on with a fix, which gave it one more round: it is carried on from the build step, at round 1."));
   assert.ok(said.some((s) => s.major && /^A person started work on 6 again, which gave it a fresh set of rounds/.test(s.text)));
   assert.ok(said.some((s) => s.text === "6: the build station refused another round: it has used every round it is allowed."));
   const abandon = { type: "run.recorded", schema_version: 3, ids: { ticket_id: "6" }, data: { outcome: "abandoned" } };
@@ -100,8 +101,12 @@ test("every round on the drawing comes through sim/rounds.ts: no 'of 3' in the s
   const ui = readFileSync(new URL("../../../packages/ui/src/factory/machines.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(ui, /of 3`/);
   assert.doesNotMatch(ui, /×\{judging\}/);
+  assert.doesNotMatch(ui, /round \$\{judging\} of|\{judging\}\/\{|rounds = 3/, "no round against a total in the machines");
+  const routes = readFileSync(new URL("../../../packages/ui/src/factory/routes.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(routes, /Round \{judging\} of|round \$\{judging\} of/, "the retry loop says the round alone");
   const bay = src("atlas/Bay.tsx");
-  assert.match(bay, /round=\{st\.round\?\.n\}\s*rounds=\{st\.round\?\.of\}/);
+  assert.match(bay, /round=\{st\.round\}/);
+  assert.doesNotMatch(bay, /rounds=\{/);
   assert.match(bay, /RetryLoop from=\{from\} to=\{to\} round=\{roundNow\(cell\)\}/);
   assert.doesNotMatch(src("atlas/Air.tsx"), /blocked-requires-sme/);
   assert.doesNotMatch(src("line/Workspace.tsx"), /keeps its item/);

@@ -12,7 +12,7 @@
  * never names a moment: the Factory Floor shows only the present.
  * - `sel` uses the store's ref grammar (`<kind>:<id>`); anything else is ignored.
  * - `theater=1`: the Floor only (read, never written).
- * - `evidence=<ticket>` and `check=<id>`: the evidence player open over any workspace (M6.4), for one
+ * - `evidence=<ticket>` and `check=<id>`: the Evidence Tracker open over any workspace (M6.4), for one
  *   ticket at one check. Identifiers only (never a path, a file name or prose); anything else is dropped.
  *
  * Analytics (M6.5 design section 4), its interface state (scene/analytics.ts) and nothing else:
@@ -66,7 +66,7 @@ export interface HashState {
   readonly theater: boolean;
   /** Analytics' whole interface state, defaults filled in. Null unless the route is `analytics`. */
   readonly analytics: AnalyticsViewState | null;
-  /** The evidence player (M6.4): a ticket and, optionally, a check. Null when the address names none. */
+  /** The Evidence Tracker (M6.4): a ticket and, optionally, a check. Null when the address names none. */
   readonly evidence: HashEvidence | null;
   /** The decision whose page is open (route `decisions` only); null for the list. */
   readonly decision: string | null;
@@ -268,7 +268,7 @@ export interface HashWrite {
   readonly sel: EntityRef | null;
   /** Written when the route is `analytics`. */
   readonly analytics?: AnalyticsViewState;
-  /** The evidence player, when open: written last, identifiers only. */
+  /** The Evidence Tracker, when open: written last, identifiers only. */
   readonly evidence?: HashEvidence | null;
   /** Written when the route is `decisions`: the decision whose page is open. */
   readonly decision?: string | null;

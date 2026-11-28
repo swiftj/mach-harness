@@ -14,6 +14,20 @@ What is new in each release, newest first, followed by supported platforms, what
 | The right round after updating | The Factory Floor reads its records again after an update, so a ticket that was given a fresh set of rounds shows Round 1, not its old count. |
 | A ticket is in one station at a time | When a ticket goes back from Verify to Build, the Factory Floor no longer shows Verify as still working. |
 
+### The Factory Floor
+
+| Change | What it is |
+| --- | --- |
+| Rounds count from 1 again | A round is a plain number, never "of" a total. It counts from the last time a person started the work or carried it on, so a ticket carried on after its fourth round reads "Round 1". A stopped box still says how often it was sent back. |
+| Only this run's rounds | A ticket's Rounds list shows only the rounds since a person last started it or carried it on, numbered from 1. A verification still running reads "Verifying now"; a finished one says "9 of 11 checks proven". |
+| One station at work | A ticket is worked on at one station at a time, and the Floor shows exactly that one. When a ticket moves on to another station, the station it left stops reading as working, and a verification cut short stops reading as running. |
+| Says what is happening now | While a station works on a ticket, the Floor says what it is doing and for how long: "Verifying for 8 min 53 s", on the ticket's details, on the drawing and on the Line. "Built" or "Planned" shows only when nothing is at work. Under it: when the ticket started and when it was last carried on. |
+| Plain words, no machine names | Every event, check and reason reads in words: "Verify station started today 09:46:06", "Refused: starting the build". The details no longer show record types, check names, reason codes or data keys, and "Authoritative" is now "Recorded by MACH". |
+| A tidier details pane | One heading ("Ticket 6", its slice and title), one status line, the reason in a sentence, and each fact once: Round, Plan, Tests ("passing, 12 tests"), Branch. Repeated and rarely useful lines are gone. |
+| The Evidence Tracker | The evidence player is now the Evidence Tracker. The pane has one Evidence section; everything recorded for a ticket is in the Evidence Tracker, under "Everything recorded for this ticket", closed until you open it. |
+| The Floor shows where work goes on | The one station at work in each ticket breathes: a slow glow on the machine and a small moving sign of its work. The Line's working marker breathes the same way. A stopped ticket stays still, and nothing moves when your system asks for reduced motion. |
+| Stop the Factory Floor | The source menu offers "Stop the Factory Floor" where the Floor can be stopped from the page. It asks first, then the page says the Floor is stopped and that `/mach floor` opens it again. The Factory keeps working. |
+
 ## What changed in 0.28.0
 
 A ticket that stops is carried on from where it stands, never started again, and each of the two apps opens with its own command.

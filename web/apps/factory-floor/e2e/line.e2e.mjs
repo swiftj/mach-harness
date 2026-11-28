@@ -96,7 +96,7 @@ describe("the Line over the Simulation", () => {
     }
   });
 
-  test("keyboard: Space shows a ticket, the arrows move between rows, Enter opens its full record, from which the evidence player opens", async () => {
+  test("keyboard: Space shows a ticket, the arrows move between rows, Enter opens its full record, from which the Evidence Tracker opens", async () => {
     const { page, context } = await openLine();
     try {
       const first = page.locator("[data-line-row] [data-row-button]").first();
@@ -117,10 +117,10 @@ describe("the Line over the Simulation", () => {
       await page.keyboard.press("2");
       assert.equal(await page.locator("[data-workspace-shown='line']").count(), 1);
       await record.locator("[data-open-evidence]").first().click();
-      await page.locator("[data-evidence-player]").waitFor({ timeout: 10_000 });
+      await page.locator("[data-evidence-tracker]").waitFor({ timeout: 10_000 });
       assert.equal(await page.locator("[data-line-record]").count(), 0, "the record closes for the player");
       await page.keyboard.press("Escape");
-      await page.locator("[data-evidence-player]").waitFor({ state: "detached", timeout: 10_000 });
+      await page.locator("[data-evidence-tracker]").waitFor({ state: "detached", timeout: 10_000 });
       // A double-click opens the record too, and Escape closes it.
       await page.locator("[data-line-row='134']").dblclick({ position: { x: 400, y: 30 } });
       await page.locator("[data-line-record='134']").waitFor({ timeout: 5_000 });

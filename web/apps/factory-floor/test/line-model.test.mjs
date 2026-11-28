@@ -97,7 +97,7 @@ test("stopped: a blocked cell is stopped at its last station, says why, and need
   const blocked = { ...cell, stage: "blocked", reviews: [...cell.reviews.slice(0, -1), { ...lastReview, outcome: "ESCALATE", round: MAX_ROUNDS }] };
   const r = L.rowOfCell(scene, blocked, t);
   assert.equal(r.state, "stopped");
-  assert.match(r.why, new RegExp(`round ${MAX_ROUNDS}, the last of ${MAX_ROUNDS}`));
+  assert.match(r.why, new RegExp(`round ${MAX_ROUNDS}, the last round it had`));
   assert.equal(r.command, "/mach decide 132");
   assert.equal(r.needs, "Read what failed, then carry it on with a fix: the builder takes it up again at the build step. /mach decide in Claude Code lists what can be done.");
 });

@@ -160,7 +160,7 @@ export const cellStages: Record<CellStage, CellStageLook> = {
   approved: { label: "Approved", state: "succeeded", step: 7 },
   "pr-open": { label: "Pull request open", state: "active", step: 8 },
   merged: { label: "Merged", state: "succeeded", mark: "double-ring", step: 9 },
-  blocked: { label: "Blocked, escalated", state: "blocked", step: -1 },
+  blocked: { label: "Stopped for a person", state: "blocked", step: -1 },
 };
 
 /* ------------------------------------------------------------------------------------------------ */

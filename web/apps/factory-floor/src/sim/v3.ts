@@ -292,6 +292,8 @@ export interface ObserverSnapshotState {
     readonly stage?: string | null;
     readonly risk?: string | null;
     readonly current_visit?: string | null;
+    /** The cell's round: the observer writes `round` (apps/observer/internal/project/views.go); `rounds` is read too. */
+    readonly round?: number | null;
     readonly rounds?: number | null;
     /** The round limit a person's carry-on set (the observer's `round_max`); null: the configured one. */
     readonly round_max?: number | null;

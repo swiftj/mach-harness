@@ -27,10 +27,12 @@ export interface SourceInfo {
    * What a person can do here (M23, the session's capabilities): record a decision on a ticket in "Needs you", and
    * stop the Factory. Both false for the Simulation and wherever the observer cannot reach MACH's run.py.
    */
-  readonly can?: { readonly decide: boolean; readonly stop: boolean };
+  readonly can?: { readonly decide: boolean; readonly stop: boolean; readonly stopFloor?: boolean };
+  /** Called once the observer accepted "Stop the Factory Floor": the app shows its stopped page. */
+  readonly floorStopped?: () => void;
 }
 
-export const CANNOT = { decide: false, stop: false } as const;
+export const CANNOT = { decide: false, stop: false, stopFloor: false } as const;
 
 const FALLBACK: SourceInfo = {
   requested: null,
@@ -50,8 +52,12 @@ export function useSource(): SourceInfo {
 
 /** The value for the provider, stable while its parts are. */
 export function useSourceInfo(info: SourceInfo): SourceInfo {
-  const { requested, observer, notice, project, switchTo, client = null } = info;
+  const { requested, observer, notice, project, switchTo, client = null, floorStopped } = info;
   const decide = info.can?.decide === true;
   const stop = info.can?.stop === true;
-  return useMemo(() => ({ requested, observer, notice, project, switchTo, client, can: { decide, stop } }), [requested, observer, notice, project, switchTo, client, decide, stop]);
+  const stopFloor = info.can?.stopFloor === true;
+  return useMemo(
+    () => ({ requested, observer, notice, project, switchTo, client, can: { decide, stop, stopFloor }, ...(floorStopped ? { floorStopped } : {}) }),
+    [requested, observer, notice, project, switchTo, client, decide, stop, stopFloor, floorStopped],
+  );
 }

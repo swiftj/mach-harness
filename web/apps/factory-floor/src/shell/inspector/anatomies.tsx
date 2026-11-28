@@ -10,7 +10,7 @@ import {
   ACTOR_KINDS,
   activityOf,
   holdOf,
-  artifactCountsOf,
+
   costCompletenessOf,
   cellGateList,
   executionStatusOf,
@@ -21,9 +21,12 @@ import {
   type Scene,
   carriedOnTitle,
   carriedOnWords,
-  roundAgainstLimit,
+  roundAt,
   roundGroups,
-  roundOfWords,
+  roundNow,
+  roundShown,
+  eventTitle,
+  eventTypeWords,
   stoppedForPerson,
   ref,
   type ActorState,
@@ -81,6 +84,7 @@ import { landedCommitOf, type CommitLink } from "../../line/lanesModel";
 import { lanesKey, useCellLanes } from "../../line/useLanes";
 import { rowOfCell } from "../../line/model";
 import { StoppedPanel } from "../../stopped/StoppedPanel";
+import { verificationWords } from "../../stopped/model";
 import { useNeeds } from "../../needs/context";
 import { historyEndedAt, useSceneStore } from "../../scene";
 import { isStale, type FactoryStatus } from "../../scene/connection";
@@ -124,10 +128,10 @@ function AgentLink({ agent }: { agent: AgentState }) {
 
 /**
  * What the inspector shows of an artifact (I-45, M6.4): its recorded facts. Its content is never read
- * here; a file a verification check cites opens in the evidence player (src/evidence), through the
+ * here; a file a verification check cites opens in the Evidence Tracker (src/evidence), through the
  * observer's guarded content route by catalog id, beside the check it proves, with its free-text label.
  */
-export const ARTIFACT_CONTENT_NOTE = "These are the artifact's recorded facts. A file a verification check cites opens in the evidence player, beside the check it proves; any other file is listed here with its facts only.";
+export const ARTIFACT_CONTENT_NOTE = "These are the artifact's recorded facts. A file a verification check cites opens in the Evidence Tracker, beside the check it proves; any other file is listed here with its facts only.";
 
 /**
  * The persistent label on an evidence document served as free text the observer could not check for
@@ -152,10 +156,11 @@ export function ArtifactLink({ artifact }: { artifact: ArtifactState }) {
 }
 
 function GateLink({ gate, to }: { gate: GateState; to?: EntityRef }) {
+  const cell = useScene((s) => s.cells[gate.ticketId] ?? null);
   return (
     <RefLink to={to ?? ref.gate(gate.id)} glyph={<GateGlyphSmall kind={gateOf(gate.gate)} size={18} state={gateState(gate.state)} />} detail={gatePositionWords(gate)}>
       {gateName(gate)}
-      {gate.round ? `, round ${gate.round}` : ""}
+      {gate.round ? `, round ${cell ? roundAt(cell, gate.round, gate.openedAt) : gate.round}` : ""}
       {gate.recorded && gate.recorded.evaluations.at(-1)?.subject ? <span className="text-ink-subtle">, {gate.recorded.evaluations.at(-1)?.subject}</span> : null}
     </RefLink>
   );
@@ -328,81 +333,71 @@ function CellStopped({ cell }: { cell: CellState }) {
 
 export function CellAnatomy({ cell }: { cell: CellState }) {
   const gates = useScene((s) => s.gates);
-  const look = stageLook(cell.stage);
   const active = cell.activeAgentIds.map((id) => cell.agents[id]).filter((a): a is AgentState => Boolean(a));
   // Every gate evaluated for this cell (D6): its gate states and every evaluation no gate state
-  // stands for (each override, refusal and pass: frozen-tests, build.start...), each a link.
+  // stands for (each override, refusal and pass), each a link.
   // (from the cell and the gate record, both stable objects: a selector returning a new array would re-render forever)
   const gateList = useMemo(() => cellGateList({ cells: { [cell.ticketId]: cell }, gates } as unknown as Scene, cell.ticketId), [cell, gates]);
-  const factory = useSceneStore((s) => s.factoryStatus);
-  const agentsLine = useScene((s) => agentsOf(s, factory, cell.executionId, cell.agentOrder.length, active.length));
-  const artifactCounts = artifactCountsOf(cell);
   const recordedChecks = cell.verifications.reduce((n, v) => n + v.checks.filter((c) => c.result !== "pending").length, 0);
-  // Live: what the cell is doing now, from what is recorded (the nine states; idle between two
-  // executions is said as such, never "working"). A string, so the selector is stable.
+  // Live: what the cell is waiting on, from what is recorded. While a station is at work the status
+  // line above already says so ("Verifying for 8 min 53 s"); "Now" is said only when it says more.
   const live = cell.meta.authority !== "simulated";
   const stale = useSceneStore((s) => isStale(s.connection));
-  const now = useScene((s) => (live ? activityOf(s, ref.cell(cell.ticketId), { stale }).reason : null));
+  const now = useScene((s) => (live ? nowWords(activityOf(s, ref.cell(cell.ticketId), { stale }), cell.station) : null));
   // A wait on a dependency or a person quotes the record's own words (its reasons, what it waits for): contained.
   const nowQuotes = useScene((s) => (live ? ["waiting-dependency", "waiting-person"].includes(activityOf(s, ref.cell(cell.ticketId), { stale }).state) : false));
+  const groups = roundGroups(cell);
+  const rounds = groups.filter((g) => g.kind === "round");
+  // Since the last time a person started or carried the work on, as the Rounds list: checks of a round
+  // before it, and the stages it went through before it, belong to an earlier run.
+  const carriedAt = cell.carriedOn?.length ? cell.carriedOn[cell.carriedOn.length - 1]!.at : null;
+  const checks = gateList.filter((g) => !g.gate.round || roundShown(cell, g.gate.round) !== null);
+  const stages = carriedAt === null ? cell.stageHistory : cell.stageHistory.filter((h) => h.at >= carriedAt);
   return (
     <>
       {stoppedForPerson(cell) ? <CellStopped cell={cell} /> : null}
-      <Section title="Facts">
+      <Section title="Details">
         <Facts
           facts={[
-            ["Stage", <StateWord key="s" state={look.state} mark={look.mark} label={look.label} />],
-            ["Round", stoppedForPerson(cell) ? `${roundOfWords(cell)}, stopped for a person` : roundOfWords(cell)],
-            ["Slice", <Mono key="sl">{cell.sliceId}</Mono>],
             now ? ["Now", nowQuotes ? <FreeText key="n" field="waitReason" text={now} /> : now] : null,
-            ["Risk", isKnown(cell.meta, "risk") ? cell.risk : <NotRecorded key="r" />],
-            ["App type", isKnown(cell.meta, "appType") ? cell.appType : cell.plan?.appType ? <Mono key="a">{cell.plan.appType}</Mono> : <NotRecorded key="a" />],
-            live ? ["Plan", cell.plan ? planWords(cell.plan) : <NotRecorded key="p" />] : null,
-            ["Worktree", <Mono key="w" muted>{`.factory/worktrees/${cell.ticketId}/repo`}</Mono>],
+            ["Round", roundNow(cell)],
+            // The plan's line says its app type and risk; said once, so only without a plan line.
+            live && cell.plan ? ["Plan", planWords(cell.plan)] : null,
+            live && cell.plan ? null : ["Risk", isKnown(cell.meta, "risk") ? cell.risk : <NotRecorded key="r" />],
+            live && cell.plan ? null : isKnown(cell.meta, "appType") ? ["App type", cell.appType] : cell.plan?.appType ? ["App type", <Mono key="a">{cell.plan.appType}</Mono>] : null,
+            testsWords(cell) ? ["Tests", testsWords(cell)] : null,
             ["Branch", <Mono key="b" muted>{cell.branch}</Mono>],
-            ["At station", cell.station ? <span key="st">{STATION_WORDS[cell.station as StationKind]}, <Elapsed startedAt={cell.stationSince ?? 0} finishedAt={null} /></span> : "Between stations"],
-            ["Suite", cell.lastTest ? `${cell.suite}, ${cell.lastTest.passed} passed, ${cell.lastTest.failed} failed` : cell.suite === "unknown" ? <NotRecorded key="s" /> : cell.suite],
-            ["Agents", agentsLine],
-            // Two different counts, each named for what it is (D13); the files available to view are the observer's catalog.
-            ["Artifacts referenced", `${artifactCounts.distinct} distinct`],
-            artifactCounts.records !== artifactCounts.distinct ? ["Artifact records", `${artifactCounts.records} received (a file recorded again counts again)`] : null,
             cell.merged ? ["Merged", <Mono key="m">{`${cell.merged.commit.slice(0, 7)}, `}<When t={cell.merged.at} inline /></Mono>] : null,
           ]}
         />
       </Section>
-      <Section title="Rounds">
-        {cell.verifications.length === 0 && cell.reviews.length === 0 ? <Empty>No verification or review yet.</Empty> : null}
-        <ol className="flex flex-col gap-3">
-          {roundGroups(cell).map((g) => {
+      <Section title="Rounds" aside={rounds.length ? <span className="text-caption text-ink-subtle">Since it was last started</span> : undefined}>
+        <ol className="flex flex-col gap-2">
+          {groups.map((g) => {
             if (g.kind === "carried-on") {
               return (
-                <li key={g.key} className="rounded-sm border border-dashed border-factory-human bg-factory-human-soft px-3 py-2" data-round-carried-on={g.carry.by ?? ""}>
+                <li key={g.key} className="rounded-sm border border-dashed border-factory-human bg-factory-human-soft px-3 py-1.5" data-round-carried-on={g.carry.by ?? ""}>
                   <p className="text-caption font-semibold text-ink">
                     {carriedOnTitle(g.carry)}, <When t={g.carry.at} inline />
                   </p>
-                  <p className="mt-0.5 text-caption text-ink-muted">{carriedOnWords(g.carry)}</p>
+                  <p className="text-caption text-ink-muted">{carriedOnWords(g.carry)}</p>
                 </li>
               );
             }
-            const n = g.round;
             const v = g.verification;
             const r = g.review;
-            const passed = v ? v.checks.filter((c) => c.result === "pass").length : 0;
             return (
-              <li key={g.key} className="rounded-sm border border-line px-3 py-2">
-                <p className="mb-1 text-caption font-semibold text-ink">
-                  Round {n}
-                  {g.reads ? <span className="font-normal text-ink-muted"> · reads {g.reads}</span> : null}
-                </p>
+              <li key={g.key} className="rounded-sm border border-line px-3 py-1.5">
+                <p className="text-caption font-semibold text-ink">Round {g.reads}</p>
                 <RefList>
                   {v ? (
-                    <RefLink to={ref.gate(`${cell.ticketId}/verification#${n}`)} glyph={<GateGlyphSmall kind="verification" size={18} state={v.status === "running" ? "active" : v.status === "PASS" ? "succeeded" : "failed"} />} detail={`${passed} of ${v.checks.length}`}>
-                      Verification {v.status === "running" ? "running" : v.status === "PASS" ? "passed" : "failed"}
+                    <RefLink to={ref.gate(`${cell.ticketId}/verification#${g.round}`)} glyph={<GateGlyphSmall kind="verification" size={18} state={v.status === "running" ? "active" : v.status === "PASS" ? "succeeded" : v.status === "stopped" ? "idle" : "failed"} />}>
+                      {verificationWords(v)}
                     </RefLink>
                   ) : null}
                   {r ? (
-                    <RefLink to={ref.gate(`${cell.ticketId}/review#${n}`)} glyph={<GateGlyphSmall kind="consensus" size={18} state={r.outcome === null ? "active" : r.outcome === "APPROVED" ? "succeeded" : r.outcome === "AWAITING_HUMAN" ? "human" : "failed"} />} detail={reviewTally(r)}>
-                      Review {r.outcome ? r.outcome.toLowerCase().replace("_", " ") : "in progress"}
+                    <RefLink to={ref.gate(`${cell.ticketId}/review#${g.round}`)} glyph={<GateGlyphSmall kind="consensus" size={18} state={r.outcome === null ? "active" : r.outcome === "APPROVED" ? "succeeded" : r.outcome === "AWAITING_HUMAN" ? "human" : "failed"} />} detail={r.outcome === null ? undefined : reviewTally(r)}>
+                      {r.outcome === null ? "Reviewing now" : r.outcome === "APPROVED" ? "Review approved" : r.outcome === "AWAITING_HUMAN" ? "Review approved, a person must approve too" : r.outcome === "ESCALATE" ? "Review stopped it for a person" : "Review rejected"}
                     </RefLink>
                   ) : null}
                 </RefList>
@@ -410,60 +405,77 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
             );
           })}
         </ol>
+        {rounds.length === 0 ? <Empty>{groups.length ? "No verification or review since then." : "No verification or review yet."}</Empty> : null}
       </Section>
       <Section title="Evidence" aside={<span className="text-caption text-ink-subtle">{recordedChecks} {recordedChecks === 1 ? "check" : "checks"} recorded</span>}>
-        <p className="mb-2 text-body-sm text-ink-muted">What the verifier captured for each check: screenshots, recordings and transcripts, beside the check they prove.</p>
-        <OpenEvidence ticket={cell.ticketId}>Open the evidence player</OpenEvidence>
+        <p className="mb-2 text-body-sm text-ink-muted">What the verifier captured for each check, and everything recorded for this ticket.</p>
+        <OpenEvidence ticket={cell.ticketId}>Open the Evidence Tracker</OpenEvidence>
       </Section>
-      <Section title="Stage history">
-        <ol className="flex flex-col gap-1 text-body-sm">
-          {cell.stageHistory.map((h) => {
-            const l = stageLook(h.stage);
-            return (
-              <li key={h.seq} className="flex items-center gap-2">
-                <StateGlyph state={l.state} mark={l.mark} size={11} />
-                <span className="w-24 shrink-0 text-ink">{l.label}</span>
-                <span className="min-w-0 flex-1 truncate text-caption text-ink-subtle" title={h.by}>
-                  {h.by}
-                </span>
-                <Mono muted><When t={h.at} /></Mono>
-              </li>
-            );
-          })}
-        </ol>
-      </Section>
-      <Section title={active.length ? "Working now" : "Agents"}>
-        {active.length ? (
+      {active.length ? (
+        <Section title="Working now">
           <RefList>
             {active.map((a) => (
               <AgentLink key={a.id} agent={a} />
             ))}
           </RefList>
-        ) : null}
-        {active.length ? <FreeTextLabel what="Agent labels" /> : (
-          <Empty>No agent is working in this cell now. {cell.agentOrder.length} have worked here.</Empty>
-        )}
-      </Section>
-      <Section title="Gates">
-        {gateList.length ? (
+          <FreeTextLabel what="Agent labels" />
+        </Section>
+      ) : null}
+      {checks.length ? (
+        <Section title="Checks">
           <RefList>
-            {gateList.map((g) => (
+            {checks.map((g) => (
               <GateLink key={g.ref} gate={g.gate} to={g.ref} />
             ))}
           </RefList>
-        ) : (
-          <Empty>No gate has been reached.</Empty>
-        )}
+        </Section>
+      ) : null}
+      <Section title="Stages" aside={carriedAt !== null ? <span className="text-caption text-ink-subtle">Since it was last started</span> : undefined}>
+        <ol className="flex flex-col gap-1 text-body-sm">
+          {stages.map((h) => {
+            const l = stageLook(h.stage);
+            return (
+              <li key={h.seq} className="flex items-center gap-2">
+                <StateGlyph state={l.state} mark={l.mark} size={11} />
+                <span className="min-w-0 flex-1 truncate text-ink">{l.label}</span>
+                <span className="shrink-0 text-caption text-ink-subtle">
+                  <When t={h.at} />
+                </span>
+              </li>
+            );
+          })}
+        </ol>
       </Section>
-      <Section title="Latest artifacts" aside={<span className="text-caption text-ink-subtle">{cell.artifacts.length} in all</span>}>
-        <RefList>
-          {cell.artifacts.slice(-6).reverse().map((a) => (
-            <ArtifactLink key={a.id} artifact={a} />
-          ))}
-        </RefList>
-      </Section>
+      {cell.artifacts.length ? (
+        <Section title="Latest files" aside={<span className="text-caption text-ink-subtle">{cell.artifacts.length} in all</span>}>
+          <RefList>
+            {cell.artifacts.slice(-6).reverse().map((a) => (
+              <ArtifactLink key={a.id} artifact={a} />
+            ))}
+          </RefList>
+        </Section>
+      ) : null}
     </>
   );
+}
+
+/** "Now" for a cell: what it waits on, or null while a station is at work (the status line says that already). */
+function nowWords(activity: { readonly state: string; readonly reason: string }, station: string | null): string | null {
+  const said = activity.state === "executing" && station !== null;
+  // Not printed here: the caller prints it, through FreeText where it quotes a record.
+  const words = said ? null : activity.reason;
+  return words;
+}
+
+/** The cell's tests in words for a person: "passing, 12 tests" or "failing, 2 of 14 tests"; null when nothing is recorded. */
+export function testsWords(cell: Pick<CellState, "suite" | "lastTest">): string | null {
+  const t = cell.lastTest;
+  if (t) {
+    const all = t.passed + t.failed;
+    if (t.failed > 0) return `failing, ${t.failed} of ${all} ${all === 1 ? "test" : "tests"}`;
+    return `passing, ${all} ${all === 1 ? "test" : "tests"}`;
+  }
+  return cell.suite === "green" ? "passing" : cell.suite === "red" ? "failing" : null;
 }
 
 // ---------------------------------------------------------------- station visit
@@ -479,12 +491,10 @@ export function StationAnatomy({ id, cell }: { id: string; cell: CellState }) {
   const related = Object.values(gates).filter((g) => g.ticketId === cell.ticketId && (gateKinds[station] ?? []).includes(g.gate));
   return (
     <>
-      <Section title="Facts" aside={<StationHistoryLink kind={station} />}>
+      <Section title="Details" aside={<StationHistoryLink kind={station} />}>
         <Facts
           facts={[
-            ["Station", STATION_WORDS[kind]],
             ["Skill", <Mono key="k">{stationLooks[kind]?.skill ?? station}</Mono>],
-            ["Cell", <Mono key="c">{cell.ticketId}</Mono>],
             ["Visits", visits.length],
             station === "merge" && cell.merged ? ["Merged", <Mono key="m">{`${cell.merged.commit.slice(0, 7)}${cell.merged.revalidated ? ", revalidated" : ""}`}</Mono>] : null,
           ]}
@@ -500,7 +510,8 @@ export function StationAnatomy({ id, cell }: { id: string; cell: CellState }) {
                 <StationGlyph kind={kind} size={22} state={state} />
                 <div className="min-w-0 flex-1">
                   <p className="text-body-sm text-ink">
-                    Round {v.round}, {v.action}
+                    Round {roundAt(cell, v.round, v.enteredAt)}
+                    {v.action === "revise" ? ", a revision" : ""}
                     <span className="text-ink-muted">
                       {" "}
                       {status.state === "ended" ? `${visitStateWords(v).toLowerCase()}, ` : status.state === "ended-unrecorded" ? "" : `${status.word.toLowerCase()}, `}<Elapsed startedAt={v.enteredAt} finishedAt={v.leftAt} mode={status.state === "waiting-person" ? "wait" : status.state === "ended-unrecorded" ? "ended-unrecorded" : v.interrupted ? "interrupted" : "work"} />
@@ -760,7 +771,7 @@ export function ArtifactAnatomy({ artifact }: { artifact: ArtifactState }) {
   const freeText = useFreeTextLabel(artifact);
   const writer = artifact.writer.agentId && cell ? (cell.agents[artifact.writer.agentId] ?? null) : null;
   const base = artifact.path.split("/").pop() ?? artifact.path;
-  // M6.4: a file a verification check cites opens in the evidence player at that check.
+  // M6.4: a file a verification check cites opens in the Evidence Tracker at that check.
   const citing = useMemo(() => (cell ? checkCitingPath(cell, artifact.path) : null), [cell, artifact.path]);
   // Consumers: tool calls in this cell, after the write, whose target names the file. Derived from the
   // calls' short targets, so it is a lower bound.
@@ -813,7 +824,7 @@ export function ArtifactAnatomy({ artifact }: { artifact: ArtifactState }) {
         {citing ? (
           <div className="mt-2">
             <OpenEvidence ticket={artifact.ticketId} check={citing.checkId} start={{ sceneArtifactId: artifact.id, path: artifact.path }}>
-              {`Open in the evidence player (${citing.checkId}, round ${citing.round})`}
+              {`Open in the Evidence Tracker (${citing.checkId}, round ${citing.round})`}
             </OpenEvidence>
           </div>
         ) : null}
@@ -861,7 +872,7 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
           facts={[
             decision.reason ? ["Reason", decision.reason === "none" ? NO_REASON_WORDS : <ReasonWords key="r" reason={decision.reason} />] : null,
             decision.subject ? ["For", <Mono key="s">{decision.subject}</Mono>] : null,
-            gate.round ? ["Round", cell ? roundAgainstLimit(cell, gate.round, gate.openedAt) : String(gate.round)] : null,
+            gate.round ? ["Round", cell ? roundAt(cell, gate.round, gate.openedAt) : gate.round] : null,
             reachedEarlier ? ["Reached", at(gate.openedAt)] : null,
             waitingSince !== null ? ["Waiting", <Elapsed key="w" startedAt={waitingSince} finishedAt={null} mode="wait" />] : null,
             // Once merged, where the merge is (its station's visits): reached from here only.
@@ -982,12 +993,8 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
   );
 }
 
-/**
- * A recorded reason in plain words (the code itself stays in the evidence, with its record); a code
- * the table does not know, as recorded, in mono.
- */
+/** A recorded reason in plain words; a code the table does not know is read as words too (sim/human.ts), never shown raw. */
 function ReasonWords({ reason }: { reason: { readonly words: string; readonly code: string; readonly known: boolean } }) {
-  if (!reason.known) return <Mono>{reason.code}</Mono>;
   return <span>{`${reason.words[0]!.toUpperCase()}${reason.words.slice(1)}`}</span>;
 }
 
@@ -1254,7 +1261,7 @@ export function ActorAnatomy({ actor }: { actor: ActorState }) {
             ["Code", <Mono key="c">{actor.code}</Mono>],
             ["Acts so far", actor.acts],
             ["Last acted", at(actor.lastActedAt)],
-            actor.lastKind ? ["Last event", <Mono key="k">{actor.lastKind}</Mono>] : null,
+            actor.lastKind ? ["Last event", eventTypeWords(actor.lastKind)] : null,
           ]}
         />
         <p className="mt-3 text-caption text-ink-subtle">Not a Claude agent: part of MACH that runs inside the supervisor's tick and writes events of its own.</p>
@@ -1264,7 +1271,7 @@ export function ActorAnatomy({ actor }: { actor: ActorState }) {
         {decision ? (
           <div className="border-l-2 border-factory-select pl-3">
             <p className="font-mono text-[11px] text-ink-subtle tabular">
-              {decision.event.type}, <When t={decision.t} precision="second" />
+              {eventTitle(decision.event as { type: string; data?: unknown })} <When t={decision.t} precision="second" inline />
             </p>
             <p className="mt-0.5 text-body-sm text-ink">
               <EventWords entry={decision} labelled={held.length > 0} />
@@ -1324,7 +1331,7 @@ export function VisitAnatomy({ visit }: { visit: VisitEntity }) {
             // The station is a link to every visit of this ticket to it (the ticket is the header's link).
             ["Station", <EntityLink key="st" to={ref.station(visit.station, visit.ticketId)} label={`Every visit to ${STATION_WORDS[kind] ?? visit.station} in ${visit.ticketId}`}>{STATION_WORDS[kind] ?? visit.station}</EntityLink>],
             ["Cell", <Mono key="c">{visit.ticketId}</Mono>],
-            ["Round", roundAgainstLimit(cellOfVisit ?? { round: visit.round, stage: "building" }, visit.round, visit.enteredAt)],
+            ["Round", roundAt(cellOfVisit ?? { round: visit.round, stage: "building" }, visit.round, visit.enteredAt)],
             ["Step", isKnown(visit.meta, "action") ? visit.action : <NotRecorded key="a" />],
             ["Entered", at(visit.enteredAt)],
             ["State", visitStateWords(visit)],
@@ -1383,7 +1390,7 @@ export function SeatAnatomy({ seat }: { seat: SeatEntity }) {
           facts={[
             ["Seat", seat.seat],
             ["Cell", <Mono key="c">{seat.ticketId}</Mono>],
-            ["Round", roundAgainstLimit(cellOfSeat ?? { round: seat.round, stage: "building" }, seat.round, seatStartedAt ?? undefined)],
+            ["Round", roundAt(cellOfSeat ?? { round: seat.round, stage: "building" }, seat.round, seatStartedAt ?? undefined)],
             ["Review", <EntityLink key="g" to={ref.gate(`${seat.ticketId}/review#${seat.round}`)}>Review, round {seat.round}</EntityLink>],
             ["Model", seatModelName(seat.model) ?? <NotRecorded key="m" />],
             ["Vote", seat.vote ? outcomeStateWords(seat.vote) : "not yet"],

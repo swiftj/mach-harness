@@ -80,7 +80,7 @@ test("containField: an opaque value at the field's limit, a placeholder wherever
 // ---------------------------------------------------------------- the source guard
 
 // The inspector files: every anatomy, the header, the evidence list, the run now; and the Line's board, panels and record, which show the same fields.
-const INSPECTOR_FILES = ["shell/inspector/anatomies.tsx", "shell/inspector/Inspector.tsx", "shell/inspector/parts.tsx", "shell/inspector/RunNow.tsx", "shell/inspector/Provenance.tsx", "evidence/EvidencePlayer.tsx", "evidence/OpenEvidence.tsx", "line/Board.tsx", "line/Panels.tsx", "line/Record.tsx", "line/Workspace.tsx"];
+const INSPECTOR_FILES = ["shell/inspector/anatomies.tsx", "shell/inspector/Inspector.tsx", "shell/inspector/parts.tsx", "shell/inspector/RunNow.tsx", "shell/inspector/Provenance.tsx", "evidence/EvidenceTracker.tsx", "evidence/OpenEvidence.tsx", "line/Board.tsx", "line/Panels.tsx", "line/Record.tsx", "line/Workspace.tsx"];
 
 // How the scene names each policy field (text/fields.ts KNOWN_FREE_TEXT_FIELDS, through the reducers).
 const POLICY_READS = [
@@ -184,7 +184,7 @@ test("the session's policy is read outside analytics/: one shared hook over the 
 
 import { readdirSync, statSync } from "node:fs";
 
-// M6.4: the evidence player's folder is scanned like the inspectors it opens from.
+// M6.4: the Evidence Tracker's folder is scanned like the inspectors it opens from.
 const ROOTS = ["atlas", "shell", "line", "evidence"];
 const walk = (dir) =>
   readdirSync(new URL(`../src/${dir}`, import.meta.url)).flatMap((name) => {
@@ -308,7 +308,7 @@ test("a sentence is treated as quoting prose only when it carries one of its eve
   assert.match(src("shell/inspector/FreeText.tsx"), /quotesFreeText\(policy, entry, words\)/);
 });
 
-// ---------------------------------------------------------------- M6.4: the evidence player (design 4.3, rules 2, 3 and 6; C1 to C4)
+// ---------------------------------------------------------------- M6.4: the Evidence Tracker (design 4.3, rules 2, 3 and 6; C1 to C4)
 
 const EVIDENCE_FILES = walk("evidence");
 const codeOf = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
@@ -339,11 +339,11 @@ export function playerOffenders(file, text) {
   return out;
 }
 
-test("guard: the evidence player renders content as text nodes only, names with IDs and types, keeps names contained and stores nothing", () => {
+test("guard: the Evidence Tracker renders content as text nodes only, names with IDs and types, keeps names contained and stores nothing", () => {
   assert.ok(EVIDENCE_FILES.length >= 3, `scanned ${EVIDENCE_FILES.join(", ")}`);
   const found = EVIDENCE_FILES.flatMap((f) => playerOffenders(f, src(f)));
   assert.deepEqual(found, [], `\n${found.map((x) => x.join("  ")).join("\n")}`);
-  const player = src("evidence/EvidencePlayer.tsx");
+  const player = src("evidence/EvidenceTracker.tsx");
   // File names go through the one contained component, at a bounded length, the label once per panel.
   assert.match(player, /<UncheckedText text=\{unchecked\(file\.name, "artifact path_rel", NAME_MAX\)\} max=\{NAME_MAX\} labelled expandable=\{false\} \/>/);
   assert.match(player, /File names: <UncheckedNote \/>/);
