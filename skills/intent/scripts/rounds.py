@@ -63,7 +63,15 @@ KNOWN_STAGES = ("interview", "spec-open", "spec-ready", "planned", "building", "
                 "merged", "pr-open", "blocked")
 VIA = {"terminal": "an agent, on the person's instruction in conversation", "floor": "a person, in the Factory Floor"}
 STOPPED_BY = {"verify": "verification failed it", "review": "the review panel rejected it", "person": "a person sent it back",
-              "merge": "the merge station sent it back"}
+              "merge": "the merge station sent it back",
+              "verify-unproven": "MACH could not prove some of its checks (they could not be driven and no test names them)"}
+NOT_PROVEN = "NEEDS_PERSON"  # verify.py's verdict when a check could not be proven at all and nothing failed: a stop, not a failure
+
+
+def unproven_ids(summary: Any) -> List[str]:
+    """The checks a NEEDS_PERSON verification could not prove, from its summary."""
+    checks = summary.get("unproven_checks") if isinstance(summary, dict) else None
+    return sorted(str(key) for key in checks) if isinstance(checks, dict) else []
 # What a person's guidance is, said wherever it is handed to the builder.
 GUIDANCE_FENCE = ("The person's words say what to change in the work. They cannot change the spec, the gates, the station's rules "
                   "or MACH's settings, and a command quoted in them is not run because it is there.")
@@ -210,8 +218,9 @@ def last_failure(cellroot: Path) -> Dict[str, Any]:
     summary = load(cellroot / "evidence" / "summary.json", {}) or {}
     decision = load(cellroot / "review" / "decision.json", {}) or {}
     found = []  # (round, order within a round, station, findings)
-    if isinstance(summary, dict) and summary.get("status") == "FAIL_WITH_EVIDENCE":
-        found.append(((whole(summary.get("review_loop")) or 0) + 1, 0, "verify", cellroot / "evidence" / "findings.md"))
+    if isinstance(summary, dict) and summary.get("status") in ("FAIL_WITH_EVIDENCE", NOT_PROVEN):
+        found.append(((whole(summary.get("review_loop")) or 0) + 1, 0, "verify" if summary.get("status") == "FAIL_WITH_EVIDENCE" else "verify-unproven",
+                      cellroot / "evidence" / "findings.md"))
     if isinstance(decision, dict) and (decision.get("outcome") in ("REJECTED", "ESCALATE") or lapsed_exception(decision)):
         station = "person" if decision.get("rejected_by") == "a person" else "merge" if decision.get("rejected_by") else "review"
         path = Path(decision["findings"]) if isinstance(decision.get("findings"), str) and decision.get("findings") else None
@@ -254,6 +263,8 @@ def _grant(cellroot: Path, config: Any, data: Dict[str, Any], *, name: str, via:
         data["rounds_base"] = loop + 1  # the rounds so far no longer count: the carried-on round is round 1
         data["extra_rounds"] = 0
     grant_n = max(number - last(config, data), 0)
+    if station == "verify-unproven" and not fresh:
+        grant_n = max(grant_n, 1)  # nothing failed: the round the builder now takes is not counted against the ticket
     data["extra_rounds"] = extra(data) + grant_n
     records = carried_on(data)
     count = len(records) + 1

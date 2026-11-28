@@ -164,6 +164,7 @@ function outcomeOf(word: string): StationOutcome {
       return "archived";
     case "escalated":
     case "ESCALATE":
+    case "NEEDS_PERSON":
     case "stopped":
     case "spec-open":
       return "stopped";
@@ -1303,8 +1304,9 @@ function gateEvaluated(input: Scene, e: E<"gate.evaluated">, at: number): Scene 
       const passedCount = typeof counts.checks_passed === "number" ? counts.checks_passed : null;
       const failedCount = typeof counts.checks_failed === "number" ? counts.checks_failed : null;
       const detail = passedCount !== null && failedCount !== null ? `${status}: ${passedCount} passed, ${failedCount} failed` : status;
-      s = setGate(s, ticket, "verification", r, word === "overridden" ? "overridden" : status === "PASS" ? "passed" : "failed", word === "overridden" ? overrideDetail(d) : detail, at, e.pos, meta, d.reason_code);
-      return status === "PASS" || word === "overridden" ? s : { ...s, counters: bump(s.counters, { verificationFailures: 1 }) };
+      s = setGate(s, ticket, "verification", r, word === "overridden" ? "overridden" : status === "PASS" ? "passed" : status === "NEEDS_PERSON" ? "waiting" : "failed", word === "overridden" ? overrideDetail(d) : detail, at, e.pos, meta, d.reason_code);
+      // NEEDS_PERSON is a stop for a person, not a failed verification: it is not counted as one.
+      return status === "PASS" || status === "NEEDS_PERSON" || word === "overridden" ? s : { ...s, counters: bump(s.counters, { verificationFailures: 1 }) };
     }
     case "build.red":
     case "build.green":

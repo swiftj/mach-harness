@@ -447,5 +447,69 @@ class RealRoundsTest(ReviewBase):
         self.assertTrue((self.cellroot / "review-findings-3.md").is_file(), "the revision's findings copy is named for its own loop")
 
 
+class NotProvenTest(FileCells):
+    """0.29.0: verify.py's NEEDS_PERSON (a check nothing could prove, and nothing failed) is a stop for a person, said as it is,
+    carried on like any stop, and never counted as a failed round."""
+
+    def not_proven(self, loop=0):
+        self.write("cell.json", {"ticket_id": TICKET, "stage": "blocked", "risk": "Medium", "isolation": "none", "verification": "NEEDS_PERSON"})
+        self.write("build.json", {"loop": loop, "tasks": [{"id": "T01", "status": "done"}]})
+        self.write("evidence/findings.md", "# Verification findings\n\n1. R1 (matrix rule): not proven. It was not driven (its driver failed 3 times "
+                                            "without a verdict), and no test names it.\n\n## Not proven\n")
+        self.write("evidence/summary.json", {"status": "NEEDS_PERSON", "review_loop": loop, "head": "x", "unproven": ["R1"], "checks": {},
+                                             "unproven_checks": {"R1": {"tries": 3, "failed_tries": 3, "reason": "its driver failed 3 times without a verdict",
+                                                                        "last_output": "checks/R1/run.log"}}})
+        return self.cellroot / "evidence/findings.md"
+
+    def station(self):
+        project = self.project
+
+        def call(name, argv):
+            if name != "build":
+                return 0, json.dumps({"status": "OK"}), ""
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = build.main(["--project", str(project), *argv])
+            return code, out.getvalue(), err.getvalue()
+        return call
+
+    def test_the_stop_says_what_is_true_and_carry_on_hands_the_builder_what_is_unproven(self):
+        import act
+        from test_mach_decide_do import FakeLine, NOW
+        findings = self.not_proven()
+        step = self.next()
+        self.assertEqual((step["action"], step["needs"]), ("stop", "person-to-take-over"))
+        self.assertIn("MACH could not prove R1: the check could not be driven and no test names it", step["reason"])
+        self.assertNotIn("failed", step["reason"])
+        item = self.decided()
+        self.assertEqual((item["options"][0]["key"], item["options"][0]["recommended"]), ("carry-on", True))
+        self.assertEqual(item["options"][0]["label"], "Carry on with a fix")
+        self.assertIn("MACH could not prove R1", item["situation"]["summary"])
+        self.assertEqual(item["situation"]["unproven"], ["R1"])
+        report = self.report()
+        self.assertEqual((report["headline_code"], report["rounds_used"]), ("not_proven", 1))
+        self.assertIn("MACH could not prove", report["headline"])
+        project = run.Project(self.project)
+        result = act.main(TICKET, "carry-on", self.project, by="Dana Smith", guidance="Name R1 in the matrix test.", station=self.station(),
+                          report=lambda t: decide.main([t], self.project, config=project.config, next_step=lambda x: run.next_step(project, x, False), now=NOW),
+                          line=lambda: FakeLine(self.project), carry_on=lambda: {"supervisor": "woken", "pid": 1, "why_not": None}, now=NOW)
+        self.assertTrue(result["done"], result)
+        step = self.next()
+        self.assertEqual((step["action"], step["stage"]), ("revise", "built"))
+        self.assertEqual(step["findings"], str(findings))
+        guidance = Path(step["guidance"]).read_text()
+        self.assertIn("MACH could not prove some of its checks", guidance)
+        self.assertIn("> Name R1 in the matrix test.", guidance)
+        allowance = rounds.allowance(self.cellroot)
+        self.assertEqual(allowance["extra_rounds"], 1, "the round the builder now takes is not counted against the ticket")
+
+    def test_a_persons_start_gives_it_fresh_rounds(self):
+        findings = self.not_proven(loop=2)
+        done = run.fresh_rounds(run.Project(self.project), [TICKET])
+        self.assertEqual(len(done["carried_on"]), 1, done)
+        step = self.next()
+        self.assertEqual((step["action"], step["findings"]), ("revise", str(findings)))
+
+
 if __name__ == "__main__":
     unittest.main()

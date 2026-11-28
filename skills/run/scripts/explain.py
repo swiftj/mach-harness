@@ -41,9 +41,11 @@ VETO_IMPACTS = ("critical", "high")
 IMPACTS = ("critical", "high", "medium", "low")
 FAILING_STAGES = ("built", "building", "blocked")
 # Which station's failure a headline is: what stopped a ticket last, for a person carrying it on (decide.py's facts.stopped).
-LAST_FAILURE_STATION = {"verification_failed": "verify", "review_rejected": "review", "sent_back_by_person": "person", "sent_back_by_merge": "merge"}
+LAST_FAILURE_STATION = {"verification_failed": "verify", "review_rejected": "review", "sent_back_by_person": "person", "sent_back_by_merge": "merge",
+                        "not_proven": "verify"}
 HEADLINES = {
     "verification_failed": "Verification failed",
+    "not_proven": "MACH could not prove some checks: they could not be driven and no test names them; nothing failed",
     "verification_incomplete": "Verification could not finish: items were left unproven",
     "review_rejected": "The review panel rejected the build",
     "sent_back_by_merge": "The merge station sent the build back",
@@ -234,9 +236,14 @@ def verification_causes(cellroot: Path, summary: Dict[str, Any], index: Dict[str
                            source_file="evidence/summary.json"))
     if summary.get("contract_valid") is False:
         found.append(cause("verification", "contracts", index, detail="A contract file is missing or malformed.", source_file="evidence/summary.json"))
+    unproven = summary.get("unproven_checks") if isinstance(summary.get("unproven_checks"), dict) else {}
     for ident in summary.get("unproven") or []:
         if isinstance(ident, str):
-            found.append(cause("verification", ident, index, detail="Not proven: no evidence was recorded for this item.", source_file="evidence/summary.json"))
+            item = unproven.get(ident) if isinstance(unproven.get(ident), dict) else None
+            found.append(cause("verification", ident, index, source_file="evidence/summary.json",
+                               file=f"evidence/{clean(item.get('last_output'), 200)}" if item and item.get("last_output") else None,
+                               detail=("Not proven: the check could not be driven and no test names it. " + (clean(item.get("reason")) or "")).strip()
+                               if item else "Not proven: no evidence was recorded for this item."))
     return found
 
 
@@ -488,7 +495,7 @@ def explain(root: Path, ticket_id: str, next_info: Dict[str, Any], config: Optio
 
     loop = build.get("loop") if isinstance(build.get("loop"), int) and not isinstance(build.get("loop"), bool) else 0
     used = max(loop + 1 - rounds_base(cellroot), 0) if (cellroot / "build.json").is_file() else 0  # rounds a person's start set aside do not count
-    if stage == "blocked":
+    if stage == "blocked" and summary.get("status") != "NEEDS_PERSON":  # a check nothing could prove used no round
         used = max(used, limit)
     base.update({"stage": stage, "risk": clean(cell.get("risk"), 20), "rounds_used": used, "rounds_left": max(limit - used, 0)})
 
@@ -496,9 +503,10 @@ def explain(root: Path, ticket_id: str, next_info: Dict[str, Any], config: Optio
     headline = None
     if stage in FAILING_STAGES:
         candidates = []  # (round, order within a round, headline, causes, findings file)
-        if summary.get("status") == "FAIL_WITH_EVIDENCE":
+        if summary.get("status") in ("FAIL_WITH_EVIDENCE", "NEEDS_PERSON"):
             number = summary.get("review_loop") if isinstance(summary.get("review_loop"), int) else 0
-            candidates.append((number + 1, 0, "verification_failed", verification_causes(cellroot, summary, index), "evidence/findings.md"))
+            candidates.append((number + 1, 0, "verification_failed" if summary.get("status") == "FAIL_WITH_EVIDENCE" else "not_proven",
+                               verification_causes(cellroot, summary, index), "evidence/findings.md"))
         if decision.get("outcome") in ("REJECTED", "ESCALATE"):
             number = decision.get("round") if isinstance(decision.get("round"), int) else 0
             if decision.get("rejected_by") == "a person":
@@ -539,7 +547,13 @@ def explain(root: Path, ticket_id: str, next_info: Dict[str, Any], config: Optio
             causes.insert(0, cause("build_gate", clean(gate.get("gate"), 60), index, source_file="lifecycle.jsonl",
                                    detail=f"The {clean(gate.get('gate'), 60)} gate refused ({clean(gate.get('reason_code'), 60) or 'no reason code'}).",
                                    task=clean(gate.get("task"), 20)))
-        if stage == "blocked":
+        if stage == "blocked" and headline == "not_proven":
+            ids = [str(item) for item in summary.get("unproven") or [] if isinstance(item, str)]
+            causes.insert(0, cause("blocked", "not-proven", index, source_file="evidence/summary.json",
+                                   detail=f"MACH could not prove {', '.join(ids) or 'some checks'}: the check could not be driven and no test names it. "
+                                          "Nothing showed it failing, so it stopped for a person. A person can carry it on with a fix: the builder gets a "
+                                          "round on the same branch with what is unproven and their words, not counted against the ticket."))
+        elif stage == "blocked":
             headline = "escalated"
             causes.insert(0, cause("blocked", "round-limit", index, source_file="cell.json",
                                    detail=f"It failed round {used} of {limit}, the last, so it stopped for a person. A person can carry it on with a fix: "
