@@ -13,15 +13,19 @@ The recipe is the project's `verify.run` setting in .factory/config.json:
     }}
 
 `ready` may also be written as a plain string: an address (http://...), a port number, or a line the app prints.
+`{port}` written anywhere in the recipe makes MACH pick a free port for each start. Nothing may answer at the ready address
+before MACH starts the app, and ready means the started process is alive: MACH never drives another program by mistake.
 A recipe may instead be keyed by app type ({"web": {...}, "api": {...}}).
 
 Only the local machine: a ready address or base address must be on localhost, 127.0.0.1 or [::1].
 Standard library only.
 """
 
+import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import socket
 import subprocess
@@ -33,6 +37,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 READY_TIMEOUT = 120
+SETTLE = 0.5  # seconds the started process must stay alive once it looks ready
+PORT_TOKEN = "{port}"  # written in a recipe where the port goes: MACH picks a free port for each start
 STOP_TIMEOUT = 30
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "[::1]")
 SECRET_NAME_RE = re.compile(r"(TOKEN|SECRET|PASSWORD|PASSWD|PRIVATE|API_?KEY|CREDENTIAL)", re.I)
@@ -58,7 +64,8 @@ def normalise(raw: Any) -> Dict[str, Any]:
         ready = {"port": int(ready)}
     elif isinstance(ready, str):
         text = ready.strip()
-        ready = {"url": text} if re.match(r"^https?://", text, re.I) else {"port": int(text)} if text.isdigit() else {"log": text}
+        ready = ({"url": text} if re.match(r"^https?://", text, re.I) else {"port": int(text)} if text.isdigit()
+                 else {"port": PORT_TOKEN} if text == PORT_TOKEN else {"log": text})
     if not isinstance(ready, dict) or not any(key in ready for key in ("url", "port", "log")):
         raise RecipeError("verify.run needs 'ready': an address to answer (url), a port to open (port) or a line the app prints (log).")
     recipe: Dict[str, Any] = {"start": start.strip(), "ready": {}}
@@ -68,13 +75,16 @@ def normalise(raw: Any) -> Dict[str, Any]:
             raise RecipeError(f"verify.run 'ready' address {url} is not on this machine. MACH runs the app on localhost only.")
         recipe["ready"]["url"] = url
     if ready.get("port") is not None:
-        try:
-            port = int(ready["port"])
-        except (TypeError, ValueError):
-            raise RecipeError("verify.run 'ready' port must be a number.")
-        if not 0 < port < 65536:
-            raise RecipeError("verify.run 'ready' port must be from 1 to 65535.")
-        recipe["ready"]["port"] = port
+        if str(ready["port"]).strip() == PORT_TOKEN:
+            recipe["ready"]["port"] = PORT_TOKEN
+        else:
+            try:
+                port = int(ready["port"])
+            except (TypeError, ValueError):
+                raise RecipeError(f"verify.run 'ready' port must be a number, or {PORT_TOKEN} for one MACH picks.")
+            if not 0 < port < 65536:
+                raise RecipeError("verify.run 'ready' port must be from 1 to 65535.")
+            recipe["ready"]["port"] = port
     if ready.get("log"):
         recipe["ready"]["log"] = str(ready["log"])
     stop = raw.get("stop")
@@ -125,14 +135,58 @@ def describe(recipe: Dict[str, Any]) -> str:
             + (f", and stops it with '{recipe['stop']}' and by ending its process group." if recipe.get("stop") else ", and stops it by ending its process group."))
 
 
+class LocalOnly(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only while it stays on this machine."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        if not is_local(newurl):
+            raise urllib.error.HTTPError(newurl, code, f"redirect to {newurl}, which is not on this machine, not followed", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+LOCAL_OPENER = urllib.request.build_opener(LocalOnly)
+
+
 def _answers(url: str) -> bool:
+    if not is_local(url):
+        return False
     try:
-        with urllib.request.urlopen(url, timeout=2):  # noqa: S310  localhost only, checked above
+        with LOCAL_OPENER.open(url, timeout=2):
             return True
     except urllib.error.HTTPError:
         return True  # it answered; a 404 or 500 still means it is up
     except Exception:  # noqa: BLE001
         return False
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def fill(value: Any, port: int) -> Any:
+    """The recipe with {port} replaced by the port MACH picked, everywhere it is written."""
+    if isinstance(value, str):
+        return value.replace(PORT_TOKEN, str(port))
+    if isinstance(value, dict):
+        return {key: (port if key == "port" and item == PORT_TOKEN else fill(item, port)) for key, item in value.items()}
+    if isinstance(value, list):
+        return [fill(item, port) for item in value]
+    return value
+
+
+def who_listens(port: int) -> str:
+    """Which process listens on the port, when this machine can tell (lsof); else empty."""
+    if not shutil.which("lsof"):
+        return ""
+    try:
+        done = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fpc"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    pid = next((line[1:] for line in done.stdout.splitlines() if line.startswith("p")), "")
+    name = next((line[1:] for line in done.stdout.splitlines() if line.startswith("c")), "")
+    return f" (process {pid}{', ' + name if name else ''})" if pid else ""
 
 
 def _port_open(port: int) -> bool:
@@ -151,7 +205,14 @@ class App:
     def __init__(self, recipe: Dict[str, Any], cwd: Path, env: Dict[str, str], log: Path,
                  environment: Optional[Callable[[List[str]], Tuple[Dict[str, str], List[str]]]] = None) -> None:
         self.recipe, self.cwd, self.log = recipe, cwd, log
+        self.port: Optional[int] = None
+        if PORT_TOKEN in json.dumps(recipe):  # the recipe leaves the port to MACH: a free one for each start
+            self.port = free_port()
+            recipe = fill(recipe, self.port)
+            self.recipe = recipe
         self.env = dict(env, **recipe.get("env", {}))
+        if self.port is not None:
+            self.env["MACH_APP_PORT"] = str(self.port)
         if recipe.get("base_url"):
             self.env["MACH_BASE_URL"] = recipe["base_url"]
         self.environment = environment
@@ -174,8 +235,26 @@ class App:
         with self.log.open("a", encoding="utf-8") as handle:
             handle.write(text)
 
+    def taken(self) -> Optional[str]:
+        """What already answers where this app should, before MACH starts it; None when nothing does."""
+        ready = self.recipe["ready"]
+        if ready.get("url") and _answers(ready["url"]):
+            port = urllib.parse.urlparse(ready["url"]).port or (443 if ready["url"].startswith("https") else 80)
+            return f"{ready['url']} already answers, on port {port}{who_listens(port)}"
+        if ready.get("port") and _port_open(int(ready["port"])):
+            return f"port {ready['port']} is already taken{who_listens(int(ready['port']))}"
+        return None
+
     def start(self) -> bool:
         self.log.parent.mkdir(parents=True, exist_ok=True)
+        busy = self.taken()
+        if busy:
+            # Never drive whatever happens to answer there: say what, and how to go on.
+            self.problem = (f"Before MACH started the app, {busy}. MACH did not start it, so it cannot drive another program by mistake. "
+                            f"Stop that program, or write {PORT_TOKEN} in verify.run where the port goes (for example "
+                            f"'--port {PORT_TOKEN}' and ready 'http://127.0.0.1:{PORT_TOKEN}/'), and MACH picks a free port for each start.")
+            self._write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} not started: {busy}\n")
+            return False
         self._write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} $ {self.recipe['start']} (in {self.cwd})\n")
         started = time.monotonic()
         env, argv = self._argv(self.recipe["start"])
@@ -188,14 +267,21 @@ class App:
             return False
         ready, limit = self.recipe["ready"], self.recipe["timeout"]
         while True:
-            if self._is_ready(ready):
-                self.ready = True
-                break
-            # A start command that ends well (docker compose up -d) may leave the app running: MACH keeps asking until the
-            # time is up. One that ends with an error, or ends while MACH waits for a line it prints, will not become ready.
+            # Ready means the process MACH started is alive and answers. A start command that ends, however it ends, is a failed
+            # start: what answers then is not known to be this app.
             code = self.process.poll()
-            if code is not None and (code != 0 or ready.get("log")):
-                self.problem = f"The app stopped (exit code {code}) before it was ready."
+            if code is not None:
+                self.problem = (f"The start command ended (exit code {code}) before the app was ready, so MACH did not drive anything. "
+                                f"What it printed:\n{self.tail(15)}")
+                break
+            if self._is_ready(ready):
+                time.sleep(SETTLE)  # still alive a moment later: a start that answers and ends at once is not ready
+                if self.process.poll() is None:
+                    self.ready = True
+                    break
+                continue
+            if time.monotonic() - started >= limit:
+                self.problem = f"The app was not ready after {limit} seconds, so MACH stopped it."
                 break
             if time.monotonic() - started >= limit:
                 self.problem = f"The app was not ready after {limit} seconds, so MACH stopped it."
@@ -222,6 +308,8 @@ class App:
             return False
 
     def _is_ready(self, ready: Dict[str, Any]) -> bool:
+        if self.process is None or self.process.poll() is not None:
+            return False
         if ready.get("log") and not self._log_has(ready["log"]):
             return False
         if ready.get("port") and not _port_open(int(ready["port"])):

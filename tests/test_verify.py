@@ -68,6 +68,9 @@ class Base(BuildBase):
     def v_ok(self, *argv):
         code, out, err = self.run_verify(*argv)
         self.assertEqual(code, 0, err + out)
+        if argv and argv[0] == "start":  # start prints a short plain summary; the detail is in the file it names
+            self.assertIn("Next:", out)
+            return json.loads((self.cellroot / "verify-start.json").read_text())
         return json.loads(out)
 
     def v_refused(self, *argv):
@@ -108,14 +111,14 @@ class StartTest(Base):
         self.assertEqual((started["status"], started["app_type"], started["suite"]["passed"], started["contracts"]["valid"]), ("STARTED", "library", True, True))
         self.assertEqual([t["id"] for t in started["prove"]], TARGETS + ["H-edge-case"])
         self.assertEqual(started["prove"][3]["conditions"]["Admin active"], ["No"])
-        # A scenario is driven; a matrix rule is proven by the builder's tests unless the spec tags it [proof: drive].
-        self.assertEqual([t["proof"] for t in started["prove"]], ["drive"] * 3 + ["tests"] * 5 + ["drive"])
-        self.assertIn("Proven by the builder's tests", started["prove"][3]["prove"])
+        # A scenario is driven; a matrix rule is proven by the tests that name it, and driven when none does (as here).
+        self.assertEqual([t["proof"] for t in started["prove"]], ["drive"] * 9)
+        self.assertEqual(started["prove"][3]["proof_why"], "driven: no test names this decision matrix rule")
+        self.assertIn("with data you choose yourself", started["prove"][3]["prove"])
         self.assertEqual(started["prove"][0]["driver"], "evidence/checks/AC-01/driver.py")
         self.assertIn("transcript of calling the library", started["required_evidence"][0])
         log = (self.evidence / "test-suite.log").read_text()
         self.assertIn("exit code: 0", log)
-        self.assertIn("Not run again: the build station's finish ran the whole suite on exactly this commit", log)
         self.assertIn("no contract files", (self.evidence / "contract-check.log").read_text())
         self.assertEqual(git(self.work, "status", "--porcelain").stdout, "")
 
@@ -312,9 +315,8 @@ class FinishTest(Base):
         self.assertEqual((done["status"], done["checks_passed"], done["checks_failed"]), ("PASS", 8, 0))
         summary = json.loads((self.evidence / "summary.json").read_text())
         self.assertEqual((summary["status"], summary["contract_valid"], summary["holdout_tests_passed"], summary["app_type"]), ("PASS", True, True, "library"))
-        self.assertEqual(sorted(e["file"] for e in summary["evidence_files"]),
-                         [f"checks/R{n}/tests.log" for n in range(1, 6)] + ["consumer-run.log", "contract-check.log", "test-suite.log", "tests-run.log"])
-        self.assertEqual((summary["proof"]["proof"], summary["proof"]["by_tests"]), ("drive", ["R1", "R2", "R3", "R4", "R5"]))
+        self.assertEqual(sorted(e["file"] for e in summary["evidence_files"]), ["consumer-run.log", "contract-check.log", "test-suite.log"])
+        self.assertEqual((summary["proof"]["proof"], summary["proof"]["by_tests"]), ("drive", []))
         self.assertEqual(summary["checks"]["R2"]["kind"], "matrix rule")
         cell = self.cell_json()
         self.assertEqual((cell["stage"], cell["verification"]), ("verified", "PASS"))
@@ -361,8 +363,7 @@ class FinishTest(Base):
         self.capture("exit-codes.json", "[]")
         self.assertIn("exit-codes.json must be a list of", self.v_refused("finish", "LOCAL-001"))
         self.capture("exit-codes.json", json.dumps([{"command": "tool count a.txt", "exit_code": 0, "check": "AC-01"}, {"command": "tool count b.txt", "exit_code": 2, "check": ["AC-02", "R1"]}]))
-        # Only the driven checks need a command: the matrix rules are proven by the builder's tests.
-        self.assertIn("exit-codes.json has no command for: AC-03.", self.v_refused("finish", "LOCAL-001"))
+        self.assertIn("exit-codes.json has no command for: AC-03, R2, R3, R4, R5", self.v_refused("finish", "LOCAL-001"))
         self.capture("exit-codes.json", json.dumps([{"command": f"tool check {t}", "exit_code": 0, "check": t} for t in TARGETS]))
         done = self.v_ok("finish", "LOCAL-001")
         summary = json.loads((self.evidence / "summary.json").read_text())
