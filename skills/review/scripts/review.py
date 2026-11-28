@@ -560,6 +560,9 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
     headless = packet_evidence_mode(cell)
     if headless is not None:  # only when the change was verified without screenshots, so other packets are as before
         cell.packet["evidence_mode"] = headless
+    proof = packet_proof(cell)
+    if proof is not None:  # how each check was proven (0.29.0): by driving the app, by the builder's tests, or both
+        cell.packet["proof"] = proof
     carry_scan_answers(cell, found, earlier if delta else None)
     found["answering_seat"] = "security" if any(seat["role"] == "security" for seat in rules["panel"]) else rules["panel"][0]["role"]
     cell.packet["security_scan"] = found
@@ -604,6 +607,30 @@ def packet_evidence_mode(cell: Cell) -> Optional[Dict[str, Any]]:
         return None
     return {"mode": "headless", "reason": str(mode.get("reason") or "")[:40], "why": str(mode.get("why") or "")[:300],
             "said": str(mode.get("said") or "")[:300], "note": HEADLESS_NOTE}
+
+
+PROOF_NOTES = {
+    "drive": "Every check was proven by driving the running app: open each check's evidence folder (evidence/checks/<ID>/) and judge what it shows.",
+    "tests": ("No app was run for this change: the builder's tests and their results are the proof, and the verifier audited each test against "
+              "the spec. Do not reject it for lacking screenshots or a recording. Read each check's evidence/checks/<ID>/tests.log and the "
+              "tests it names, and judge whether each test really sets up its Given and asserts every Then line; one that would pass against a "
+              "do-nothing implementation is a blocker citing the check's ID."),
+    "both": ("Some checks were proven by driving the running app and the others by the builder's tests (by_tests lists them). For a check "
+             "proven by tests, read evidence/checks/<ID>/tests.log and the tests it names, and judge whether they really assert every Then "
+             "line; for a driven check, judge what its evidence folder shows."),
+}
+
+
+def packet_proof(cell: Cell) -> Optional[Dict[str, Any]]:
+    """How the verify station proved each check, from its summary. None for a summary from before 0.29.0."""
+    proof = cell.summary.get("proof")
+    if not isinstance(proof, dict) or proof.get("proof") not in ("drive", "tests"):
+        return None
+    by_tests = [str(item) for item in proof.get("by_tests") or []][:60]
+    driven = [str(item) for item in proof.get("driven") or []][:60]
+    used = "tests" if by_tests and not driven else "both" if by_tests else "drive"
+    return {"proof": used, "setting": proof["proof"], "why": str(proof.get("why") or "")[:400], **({"said": str(proof["said"])[:400]} if proof.get("said") else {}),
+            "by_tests": by_tests, "driven": driven, "for_seat": "product", "note": PROOF_NOTES[used]}
 
 
 def eval_comparison(project: Path, ticket_id: str, head: str) -> Dict[str, Any]:
