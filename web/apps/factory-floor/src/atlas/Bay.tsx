@@ -40,7 +40,7 @@ import {
   type Vec3,
 } from "@mach/ui";
 import { AgentHead, FloorLettering, PlanDimension, StationSymbol, TaskBoard as TaskBoardMark, cellAnatomy, cellStages, factoryTokens, lampPool, markLook, useFactoryIds, type MarkState, type StationKind, type TaskCell } from "@mach/ui";
-import { nextRoundAfter, roundAt, roundNow, roundWords, stationActivityWords, stationNameWords, gateWords, reasonWords, BELT_PHASES, WAITING_FOR_CLEANUP, waitingForCleanup, activityLabel, activityOf, capacityWaitOf, type CapacityWaitState, type GateRefusal, type ActivityState, agentTimingAt, isKnown, ref, visitTimingAt, type CellState, type EntityRef, type ExecutionState, type GateState, type SceneLog, type StationId } from "../sim";
+import { inThisRun, nextRoundAfter, roundAt, roundNow, roundShown, roundWords, stationActivityWords, stationNameWords, gateWords, reasonWords, BELT_PHASES, WAITING_FOR_CLEANUP, waitingForCleanup, activityLabel, activityOf, capacityWaitOf, type CapacityWaitState, type GateRefusal, type ActivityState, agentTimingAt, isKnown, ref, visitTimingAt, type CellState, type EntityRef, type ExecutionState, type GateState, type SceneLog, type StationId } from "../sim";
 import { useScene, useSceneStore } from "../scene";
 import { Hit, isDimmed, useAtlas, useHighlight, useNowKeyed } from "./context";
 import { activityMark, activityWord, visitMark, visitWord, animating, anim, callsOf, countedToolsOf, fmtElapsed, idOf, secondOf, lampLevel, gateView, gateWord, latestGate, placeAgents, q, toolFamily, uiArtifact, uiRole, uiTier, type PadName, type PlacedAgent, type ViewMode } from "./derive";
@@ -74,7 +74,10 @@ function machineState(cell: CellState, kinds: readonly StationId[], named: Stati
     const n = roundNow(cell);
     return { state: activity && activity !== "executing" ? activityMark(activity) : "active", round: n > 1 ? n : undefined, word: cell.station === named ? undefined : stationActivityWords(cell.station).toLowerCase() };
   }
-  const last = [...cell.visits].reverse().find((v) => v.station === named);
+  const found = [...cell.visits].reverse().find((v) => v.station === named);
+  // A judging station's visit from before a person carried the work on is not this run's: not reached yet.
+  const last = found && (named === "verify" || named === "review") && roundShown(cell, found.round) === null ? undefined : found;
+  if (found && !last) return { state: "idle", word: "not reached yet in this run" };
   if (!last) {
     if (cell.visits.length === 0 && stagePast(cell.stage, named)) return { state: "unknown", word: "reconstructed from the cell's stage, no visit recorded" };
     const other = [...cell.visits].reverse().find((v) => kinds.includes(v.station));
@@ -94,6 +97,12 @@ interface MachineState {
   round?: number;
   /** Words for its accessible name when the state alone would mislead. */
   word?: string;
+}
+
+/** The verdict gate of this run only: one decided before a person carried the work on is not reached yet (null). */
+function thisRunGate(gate: GateState | null, cell: CellState | undefined): GateState | null {
+  if (!gate || !cell || gate.round === null || gate.round === undefined) return gate;
+  return roundShown(cell, gate.round) === null ? null : gate;
 }
 
 const STAGE_ORDER: readonly CellState["stage"][] = ["interview", "spec-open", "spec-ready", "planned", "building", "built", "verified", "awaiting-human", "approved", "pr-open", "merged"];
@@ -149,7 +158,7 @@ function SummaryBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; vis
   // Merged and not yet closed by cleanup: unfinished business, said plainly; the double ring is for finished work.
   const awaitingCleanup = waitingForCleanup(cell);
   const activityText = useScene((s) => (awaitingCleanup ? WAITING_FOR_CLEANUP : mode.live ? activityLabel(activityOf(s, ref.cell(ticket), { stale: mode.stale }), activityWord) : null));
-  const vgate = useScene((s) => latestGate(s, "verification", ticket));
+  const vgate = useScene((s) => thisRunGate(latestGate(s, "verification", ticket), s.cells[ticket]));
   const { x, y } = bay.origin;
   const a = cellAnatomy(bay.origin, PLATE_Z);
   const dim = isDimmed(highlight, ref.cell(ticket));
@@ -344,7 +353,7 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
     const c = s.cells[ticket];
     return c?.executionId ? s.executions[c.executionId] : undefined;
   });
-  const vgate = useScene((s) => latestGate(s, "verification", ticket));
+  const vgate = useScene((s) => thisRunGate(latestGate(s, "verification", ticket), s.cells[ticket]));
   // Live and replay: what is known about the cell's activity (the nine states; stale on a stale connection).
   const activity = useScene((s) => (mode.live ? activityOf(s, ref.cell(ticket), { stale: mode.stale }).state : null));
   // Its words: the activity's own label when the state alone says too little (R6: idle, outcome not recorded yet).
@@ -356,7 +365,8 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   // refusals with no matching gate (build.start, verify.start, merge.run...). Drawn, never folded away.
   const wait = useScene((s) => capacityWaitOf(s, ticket));
   // From the cell's own gate log (the same object until the cell changes): never a new array per read.
-  const refusals = useMemo(() => cell.gateLog.filter((g) => g.verdict === "refused" && g.gateId === null).map((g) => ({ ...g, ticketId: ticket })), [cell.gateLog, ticket]);
+  // This run's only: a refusal from before a person carried the work on says nothing of now.
+  const refusals = useMemo(() => cell.gateLog.filter((g) => g.verdict === "refused" && g.gateId === null && inThisRun(cell, g.at)).map((g) => ({ ...g, ticketId: ticket })), [cell, ticket]);
   const { x, y } = bay.origin;
   const cellRef = ref.cell(cell.ticketId);
   const dimCell = isDimmed(highlight, cellRef);
@@ -579,7 +589,7 @@ interface HitItem {
 function bayHits(bay: BaySlot, cell: CellState, agents: PlacedAgent[], gate: GateState | null, lod: Lod, st: Record<"intent" | "build" | "verify", MachineState>, activity?: string, notices = ""): HitItem[] {
   const { x, y } = bay.origin;
   const T = cell.ticketId;
-  const items: HitItem[] = [{ entity: ref.cell(T), label: `Ticket ${T}: ${cellStatusWords(cell).toLowerCase()}${activity && !cell.station ? `, ${activity.toLowerCase()}` : ""}, ${roundWords(cell).toLowerCase()}${cell.stage === "blocked" ? ", stopped for a person" : ""}${notices ? `; ${notices}` : ""}`, box: { x, y, w: CELL_W, d: CELL_D, z: FLOOR_Z, h: 0 } }];
+  const items: HitItem[] = [{ entity: ref.cell(T), label: `Ticket ${T}: ${cellStatusWords(cell).toLowerCase()}${activity && !cell.station ? `, ${activity.toLowerCase()}` : ""}, ${roundWords(cell).toLowerCase()}${notices ? `; ${notices}` : ""}`, box: { x, y, w: CELL_W, d: CELL_D, z: FLOOR_Z, h: 0 } }];
   const machine = (pad: "intent" | "build" | "verify", station: "plan" | "build" | "verify", name: string, h: number) => {
     const s = st[pad];
     items.push({ entity: ref.station(station, T), label: `${name} station, ${T}: ${s.state}${s.word ? ` (${s.word})` : ""}${s.round ? `, round ${s.round}` : ""}`, box: boxAt(bay.pads[pad], 40, 40, h) });
@@ -716,7 +726,7 @@ function Shelf({ bay, cell, t, reduced, lod, highlight }: { bay: BaySlot; cell: 
  */
 export function overridesOf(cell: CellState): CellState["gateLog"] {
   const latest = new Map<string, CellState["gateLog"][number]>();
-  for (const g of cell.gateLog) if (g.verdict === "overridden") latest.set(g.gate, g);
+  for (const g of cell.gateLog) if (g.verdict === "overridden" && inThisRun(cell, g.at)) latest.set(g.gate, g);
   return [...latest.values()];
 }
 
@@ -895,8 +905,9 @@ function VerificationGate({ bay, gate: g, t, reduced, lod, dimmed }: { bay: BayS
 function VerifyLoop({ bay, cell, t, reduced, lod, dimmed }: { bay: BaySlot; cell: CellState; t: number; reduced: boolean; lod: Lod; dimmed: boolean }) {
   const failed = [...cell.verifications].reverse().find((v) => v.status === "FAIL_WITH_EVIDENCE" && v.decidedAt !== null);
   if (!failed || failed.decidedAt === null) return null;
-  // A later verification has run since: that return to build is over.
-  if (cell.verifications.at(-1) !== failed) return null;
+  // A later verification has run since: that return to build is over. A failure from before a person
+  // carried the work on is not this run's: the carry-on took the work back to build.
+  if (cell.verifications.at(-1) !== failed || roundShown(cell, failed.round) === null) return null;
   // No return to build when no round follows: the failed round was the last, or a person must decide.
   const next = nextRoundAfter(cell, failed.round);
   if (next === null) return null;

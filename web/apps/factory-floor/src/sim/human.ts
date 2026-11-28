@@ -241,6 +241,14 @@ export const REASON_WORDS: Readonly<Record<string, string>> = {
   "test-passed-first-run": "a test passed the first time it ran",
   "not-red-first": "a test was not seen failing first",
   "frozen-tests-changed": "tests that must not change were changed",
+  // What the supervisor says a ticket waits for (`human.required`, "waiting for <code>").
+  "main-conflict": "a conflict with main to be settled",
+  "policy-owner": "the owner of a policy to decide",
+  "human-approval": "approval",
+  "needs-person": "a person",
+  "open-questions-on-spec": "answers to the spec's open questions",
+  "design-mocks": "its design mocks",
+  "not-progressing": "it was not making progress",
 };
 
 /** A cell's recorded stage in words, for sentences ("stopped for a person", not "blocked"). */
@@ -289,6 +297,20 @@ export const OUTCOME_WORDS: Readonly<Record<string, string>> = {
 export function outcomeWords(outcome: string | null | undefined): string {
   if (!outcome) return "no outcome recorded";
   return OUTCOME_WORDS[outcome] ?? plainWords(outcome).toLowerCase();
+}
+
+/** English words that are written with a hyphen, never codes: left as they are in a sentence. */
+export const HYPHENATED_WORDS: ReadonlySet<string> = new Set(["sign-off", "clean-up", "follow-up", "read-only", "one-time", "re-run", "re-check", "built-in", "up-to-date", "set-up", "e-mail", "co-author", "first-pass", "write-once", "append-only", "so-far"]);
+
+/** A code inside a sentence: lower case, joined by a hyphen, a dot or an underscore, not part of a path or a word. */
+export const CODE_IN_TEXT = /(?<![A-Za-z0-9/@:#._-])[a-z][a-z0-9]*(?:[-_.][a-z0-9]+)+(?![A-Za-z0-9/@#])/g;
+
+/**
+ * A sentence with every code in it read as words: "waiting for main-conflict" reads "waiting for a
+ * conflict with main to be settled". English hyphenated words ("sign-off") and paths stay as written.
+ */
+export function humanizeCodes(text: string): string {
+  return text.replace(CODE_IN_TEXT, (code) => (HYPHENATED_WORDS.has(code) ? code : reasonWords(code)));
 }
 
 /** A reason code in words; one this table does not know reads as words, lower case ("not ready yet"). */

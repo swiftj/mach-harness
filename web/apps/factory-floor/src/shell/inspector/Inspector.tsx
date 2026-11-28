@@ -285,7 +285,7 @@ function CellStatus({ cell }: { cell: CellState }) {
   const look = cellStatusLook(cell);
   const working = Boolean(cell.station) && cell.stage !== "blocked" && !cell.merged;
   const carry = cell.carriedOn?.length ? cell.carriedOn[cell.carriedOn.length - 1]! : null;
-  const stoppedAt = cell.stage === "blocked" ? ([...cell.stageHistory].reverse().find((h) => h.stage === "blocked")?.at ?? null) : null;
+  // Stopped for a person: the stopped panel below says when it stopped, once.
   return (
     <div className="mt-2" data-inspector-status="">
       <p className="flex flex-wrap items-baseline gap-x-1.5">
@@ -302,12 +302,6 @@ function CellStatus({ cell }: { cell: CellState }) {
           <>
             {" "}
             Carried on <When t={carry.at} inline age={false} />.
-          </>
-        ) : null}
-        {stoppedAt !== null ? (
-          <>
-            {" "}
-            Stopped <When t={stoppedAt} inline age={false} />.
           </>
         ) : null}
         {cell.merged ? (

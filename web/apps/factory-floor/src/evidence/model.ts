@@ -587,8 +587,12 @@ export function contentRequest(model: EvidenceModel, sel: EvidenceSelection): Co
  * A run's heading: "Round 2", or "Round 2, verification 3" when the verify station ran more often
  * than the rounds (a verification repeated in a round). Never a raw visit id.
  */
-export function runWords(run: Pick<EvidenceRun, "round" | "visitId">): string {
-  const round = run.round === null ? "Round not recorded" : `Round ${run.round}`;
+export function runWords(run: Pick<EvidenceRun, "round" | "visitId">, restart = 0): string {
+  // This run's rounds count from 1, as everywhere else (sim/rounds.ts); a round from before a person
+  // last started or carried the work on says so, with the number it had then.
+  const earlier = run.round !== null && run.round <= restart;
+  const shown = run.round === null ? null : earlier ? run.round : run.round - restart;
+  const round = shown === null ? "Round not recorded" : earlier ? `Before it was carried on: round ${shown}` : `Round ${shown}`;
   const n = run.visitId ? Number(/#(\d+)$/.exec(run.visitId)?.[1] ?? NaN) : NaN;
   return Number.isInteger(n) && n !== run.round ? `${round}, verification ${n}` : round;
 }

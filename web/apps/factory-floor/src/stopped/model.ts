@@ -35,7 +35,8 @@ export interface StoppedView {
   readonly rounds: readonly RoundGroup<VerificationState, ReviewRoundState>[];
 }
 
-const STATION_WORDS: Readonly<Record<string, string>> = { verify: "Verification", review: "Review", build: "Build", "human-approval": "a person's approval", person: "a person's approval", merge: "Merge" };
+// One word for a station everywhere, as the Line's columns say it: "Verify", never "Verification" beside it.
+const STATION_WORDS: Readonly<Record<string, string>> = { verify: "Verify", review: "Review", build: "Build", "human-approval": "a person's approval", person: "a person's approval", merge: "Merge" };
 
 /** The last judging round that failed, and the station that judged it, from the records. */
 function lastFailure(cell: CellState): { station: "verify" | "review"; round: number } | null {

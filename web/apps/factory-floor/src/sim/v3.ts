@@ -295,6 +295,8 @@ export interface ObserverSnapshotState {
     /** The cell's round: the observer writes `round` (apps/observer/internal/project/views.go); `rounds` is read too. */
     readonly round?: number | null;
     readonly rounds?: number | null;
+    /** The page's own mark (live/source.ts untouched): seed this cell only when the scene does not hold it. */
+    readonly if_absent?: boolean;
     /** The round limit a person's carry-on set (the observer's `round_max`); null: the configured one. */
     readonly round_max?: number | null;
     /** The rounds that no longer count (a person started the Factory: the observer's `round_base`). */

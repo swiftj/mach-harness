@@ -10,7 +10,7 @@ import type { AnyV3Event, UnknownV3Event } from "./v3";
 import { isKnownV3Kind, isSentBack, isV3 } from "./v3";
 import { gapClassWord } from "./provenance";
 import { gapClassOf } from "./reduce-v3";
-import { eventTypeWords, gateWords, outcomeWords, plainWords, reasonWords, stageWords, stationNameWords, verdictWords } from "./human";
+import { eventTypeWords, gateWords, humanizeCodes, outcomeWords, plainWords, reasonWords, stageWords, stationNameWords, verdictWords } from "./human";
 
 const SIGNIFICANCE: Readonly<Record<string, Significance>> = {
   "factory.activated": "chapter",
@@ -74,7 +74,19 @@ function roleWords(role: string | null | undefined): string {
   return role === "engineer" ? "An engineer" : role === "supervisor" ? "The supervisor" : "A person";
 }
 
+/** Kinds whose sentence quotes a label someone wrote (an agent's, a tool's): quoted as written. */
+const QUOTES_LABELS = /^(agent|tool)\./;
+
+/**
+ * One version 3 event's sentence. Every code a record carries inside it (a reason, a stage, a
+ * "waiting for main-conflict") reads as words (sim/human.ts), except where it quotes a label.
+ */
 export function describeV3(event: AnyV3Event | UnknownV3Event): string {
+  const said = sentenceOf(event);
+  return QUOTES_LABELS.test(event.type) ? said : humanizeCodes(said);
+}
+
+function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
   if (!isKnownV3Kind(event.type)) return `A record this version of the Floor does not understand yet (${eventTypeWords(event.type).toLowerCase()}).`;
   const e = event as AnyV3Event;
   const who = e.ids.ticket_id ?? e.ids.slice_id ?? "the Factory";

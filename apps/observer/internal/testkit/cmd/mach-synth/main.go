@@ -51,6 +51,7 @@ func run(args []string) error {
 	maxPar := fs.Int("max-parallel", 0, "with --analytics: the supervisor's max_parallel (default 4)")
 	profile := fs.String("profile", "", "with --analytics: \"realistic\" for real-time durations, a working week and provenance configurations (the history is as long as the work; --hours is not used)")
 	stopped := fs.Bool("stopped", false, "add tickets stopped for a person after their last round, one carried on with one more round and one given a fresh set of rounds; not with --analytics")
+	verifying := fs.Bool("verifying", false, "add a ticket the verify station is at work on when the history ends, and one its verification has just sent back to build; not with --analytics")
 	m15 := fs.Bool("m15", false, "add the M13 and M14 states the Factory Floor shows (a conflict with main, a policy concern, a merge-time recheck with a repeat review round and a design mock, a slice waiting for its mocks, Jira keys, change records); not with --analytics")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -77,7 +78,10 @@ func run(args []string) error {
 		}
 		return err
 	}
-	o := synth.Options{Out: abs, Cells: *cells, Events: *events, Seed: *seed, Hours: *hours, AgentsPerExecution: *agents, M15: *m15, Stopped: *stopped}
+	o := synth.Options{Out: abs, Cells: *cells, Events: *events, Seed: *seed, Hours: *hours, AgentsPerExecution: *agents, M15: *m15, Stopped: *stopped, Verifying: *verifying}
+	if *verifying && *analytics {
+		return fmt.Errorf("--verifying does not apply with --analytics")
+	}
 	if *stopped && *analytics {
 		return fmt.Errorf("--stopped does not apply with --analytics")
 	}

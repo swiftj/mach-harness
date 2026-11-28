@@ -52,6 +52,9 @@ type Options struct {
 	// decision (one more round) and one given a fresh set of rounds by a person starting the Factory
 	// (stopped.go). Off by default; not with Analytics.
 	Stopped bool
+	// Verifying adds a ticket mid-verification at the end of the history and one whose verification
+	// has just sent it back to build (verifying.go). Off by default; not with Analytics.
+	Verifying bool
 }
 
 // DefaultEnd is the fixed end of a default history, so the default output is repeatable.

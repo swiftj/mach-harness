@@ -33,6 +33,7 @@ export function OnDiskNotice({ clock = wallClock }: { readonly clock?: () => num
   const live = useSceneStore((s) => s.source !== "simulation");
   const sources = useSceneStore((s) => s.factoryStatus?.sources);
   const scene = useSceneStore((s) => s.log.sceneAt(s.now));
+  const caughtUp = useSceneStore((s) => s.connection?.state === "live");
   // The grace for a folder just made is measured on the wall clock: look again every few seconds.
   const [now, setNow] = useState(clock);
   useEffect(() => {
@@ -42,7 +43,9 @@ export function OnDiskNotice({ clock = wallClock }: { readonly clock?: () => num
   }, [live, clock]);
   if (!live || !sources) return null;
   const folders: CellFolder[] = sources.flatMap((s) => (s.cell ? [s.cell] : []));
-  const lines: OnDiskLine[] = onDiskLines(folders, scene, now);
+  // While the page is still catching up on the history, a ticket's records may simply not have come
+  // yet: only a workspace whose stations wrote nothing at all is said before the connection is live.
+  const lines: OnDiskLine[] = onDiskLines(folders, scene, now).filter((l) => caughtUp || l.kind === "no-records");
   if (!lines.length) return null;
   return (
     <div role="status" data-on-disk={lines.map((l) => `${l.ticketId}:${l.kind}`).join(",")} className="flex flex-col gap-1 border-t border-warning-line bg-warning-soft px-4 py-2">

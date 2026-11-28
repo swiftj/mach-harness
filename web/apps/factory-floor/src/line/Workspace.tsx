@@ -87,9 +87,10 @@ function NeedsYou({
   notRunning: boolean;
 }) {
   return (
-    <section aria-labelledby="needs-you" className="flex flex-wrap items-stretch gap-3 border-b border-line bg-canvas px-4 py-3" data-needs-you={items.length}>
+    // At most about a quarter of the page (220px): more tickets scroll inside, so the Line keeps most of it.
+    <section aria-labelledby="needs-you" className="flex max-h-[min(25vh,220px)] shrink-0 flex-wrap items-stretch gap-2 overflow-y-auto overscroll-contain border-b border-line bg-canvas px-4 py-2.5" data-needs-you={items.length}>
       <h2 id="needs-you" tabIndex={-1} className="self-center text-label text-ink outline-none min-[700px]:min-w-[88px]">
-        Needs you
+        Needs you{items.length > 2 ? <span className="ml-1 font-normal text-ink-muted tabular">({items.length})</span> : null}
       </h2>
       {items.length === 0 ? (
         <p className="self-center text-body-sm text-ink-muted" data-needs-none="">
@@ -111,14 +112,14 @@ function NeedsYou({
               type="button"
               onClick={() => onPick(item)}
               data-need={item.ticketId}
-              className={cn("flex min-w-0 flex-[1_1_300px] items-center gap-3 rounded-md border px-3.5 py-2.5 text-left", STATE_TONE[state], state === "stopped" && "rounded-xs")}
+              className={cn("flex min-w-0 flex-[1_1_300px] items-center gap-3 rounded-md border px-3 py-2 text-left", STATE_TONE[state], state === "stopped" && "rounded-xs")}
             >
               <StateShape state={state} size={14} />
               <span className="min-w-0 flex-1">
                 <span className="block text-body-sm font-semibold text-ink">
                   {row ? needVerb(row) : "Decide on"} <span className="font-mono text-[13px]">{item.ticketId}</span>
                 </span>
-                <span className="block text-body-sm text-ink-muted" data-need-said={said ? "" : undefined}>
+                <span className="block line-clamp-2 text-body-sm text-ink-muted" data-need-said={said ? "" : undefined}>
                   {said ?? item.need?.summary ?? row?.why}
                 </span>
                 {warning ? (
