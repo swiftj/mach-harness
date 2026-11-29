@@ -115,7 +115,7 @@ func (g *gen) newStream(x *execution) *streamGen {
 			continue
 		}
 		res := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "tool_result", "tool_use_id": c.id,
-			"content": "<synthetic>", "is_error": false}}}, "parent_tool_use_id": nil, "session_id": session}
+			"content": "<synthetic>", "is_error": c.failed}}}, "parent_tool_use_id": nil, "session_id": session}
 		if c.tool == "Workflow" {
 			res["tool_use_result"] = map[string]any{"status": "async_launched", "taskId": x.taskID, "taskType": "local_workflow", "workflowName": "mach-belt"}
 		}

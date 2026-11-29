@@ -215,6 +215,7 @@ type mainCall struct {
 	called float64
 	ret    float64
 	noTime bool // the record carries no timestamp (placed by arrival when read live)
+	failed bool // the tool's result came back as an error (is_error true)
 }
 
 type execution struct {

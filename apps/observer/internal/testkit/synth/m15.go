@@ -117,6 +117,10 @@ func (g *gen) writeM15() error {
 	mockFile := "mocks/" + mockHex + ".png"
 	start := map[string]any{"risk": "Medium", "max_rounds": 3, "tuning": false, "approvals_needed": 2, "human_approval_required": false,
 		"seats": []any{"architecture", "security", "product"}, "models": map[string]any{"architecture": "sonnet", "security": "sonnet", "product": "sonnet"}, "delta": false}
+	// Each seat's vote, as review.py records it before the decision: the decision's three approvals are these.
+	vote := func(seat string) map[string]any {
+		return map[string]any{"round": 1, "seat": seat, "vote": "APPROVE", "blockers": 0, "notes": 0, "rules": []any{}}
+	}
 	decided := map[string]any{"decision": "APPROVED", "approvals": 3, "needed": 2, "votes": map[string]any{"architecture": "APPROVE", "security": "APPROVE", "product": "APPROVE"}, "blockers": 0}
 	recheck := append(append([]m15Rec{}, groomed...),
 		in(0.912, "build", 1, 1, "planned"),
@@ -130,6 +134,9 @@ func (g *gen) writeM15() error {
 		out(0.924, "verify", 1, 1, "PASS", "verified"),
 		in(0.925, "review", 1, 1, "verified"),
 		m15Rec{0.9251, "review.round_started", "review", 1, 1, start},
+		m15Rec{0.9252, "review.verdict_submitted", "review", 1, 1, vote("architecture")},
+		m15Rec{0.9253, "review.verdict_submitted", "review", 1, 1, vote("security")},
+		m15Rec{0.9254, "review.verdict_submitted", "review", 1, 1, vote("product")},
 		m15Rec{0.926, "review.decided", "review", 1, 1, decided},
 		out(0.927, "review", 1, 1, "APPROVED", "approved"),
 		in(0.928, "merge", 1, 1, "approved"),
@@ -143,6 +150,9 @@ func (g *gen) writeM15() error {
 		out(0.934, "verify", 2, 1, "PASS", "verified"),
 		in(0.935, "review", 2, 1, "verified"),
 		m15Rec{0.9351, "review.round_started", "review", 2, 1, start},
+		m15Rec{0.9352, "review.verdict_submitted", "review", 2, 1, vote("architecture")},
+		m15Rec{0.9353, "review.verdict_submitted", "review", 2, 1, vote("security")},
+		m15Rec{0.9354, "review.verdict_submitted", "review", 2, 1, vote("product")},
 		m15Rec{0.936, "review.decided", "review", 2, 1, decided},
 		out(0.937, "review", 2, 1, "APPROVED", "approved"),
 		in(0.938, "merge", 2, 1, "approved"),

@@ -48,7 +48,7 @@ func judged(from float64, round, visit int) []m15Rec {
 		{at(0), "station.entered", "verify", visit, round, map[string]any{"stage": "built"}},
 		verifyCheck(at(1), visit, round, "AC-01", "pass"),
 		verifyCheck(at(2), visit, round, "AC-02", "pass"),
-		{at(3), "gate.evaluated", "verify", visit, round, map[string]any{"gate": "verify.verdict", "outcome": "pass", "reason_code": nil, "overridden_by_reason": false}},
+		{at(3), "gate.evaluated", "verify", visit, round, map[string]any{"gate": "verify.verdict", "outcome": "pass", "reason_code": "PASS", "overridden_by_reason": false}},
 		{at(4), "station.exited", "verify", visit, round, map[string]any{"outcome": "PASS", "stage": "verified"}},
 		{at(5), "station.entered", "review", visit, round, map[string]any{"stage": "verified", "round": round}},
 		{at(6), "review.round_started", "review", visit, round, map[string]any{"round": round, "max_rounds": 3, "risk": "High", "tuning": false, "seats": seats,
@@ -137,14 +137,14 @@ func (g *gen) writeApprovals() error {
 		recs                 []m15Rec
 		decisions            map[string][]byte
 	}{
-		{approvedTicket, "approved", "SLICE-093", 0, approved, map[string][]byte{
+		{approvedTicket, "approved", "SLICE-080", 0, approved, map[string][]byte{
 			"review/round-1/decision.json": decisionFile(1, "APPROVED", map[string]any{"by": SynthApprover, "note": "Checked the totals with finance.", "recorded_at": approvedAt, "recorded_by": "factory floor"}, nil),
 		}},
-		{sendBackTicket, "awaiting-human", "SLICE-094", 1, back, map[string][]byte{
+		{sendBackTicket, "awaiting-human", "SLICE-081", 1, back, map[string][]byte{
 			"review/round-1/decision.json": decisionFile(1, "REJECTED", nil, map[string]any{"by": SynthApprover, "reason": "The totals must round half up, as finance asked.", "recorded_at": sentAt, "recorded_by": "terminal"}),
 			"review/round-2/decision.json": decisionFile(2, "AWAITING_HUMAN", nil, nil),
 		}},
-		{lateTicket, "approved", "SLICE-095", 1, late, map[string][]byte{
+		{lateTicket, "approved", "SLICE-082", 1, late, map[string][]byte{
 			"review/round-1/decision.json": decisionFile(1, "REJECTED", nil, map[string]any{"by": SynthApprover, "reason": "Refunds over the daily limit need a second check.", "recorded_at": lateSentAt, "recorded_by": "terminal"}),
 			"review/round-2/decision.json": decisionFile(2, "APPROVED", map[string]any{"by": SynthApprover2, "note": nil, "recorded_at": lateApprovedAt, "recorded_by": "factory floor"}, nil),
 			// Round 1's votes, as review.py keeps them: a blocker the panel outvoted and a note, so the
@@ -155,7 +155,7 @@ func (g *gen) writeApprovals() error {
 			"review/round-1/votes/product.json": voteFile("APPROVE", []map[string]any{{"severity": "note", "rule": nil, "file": "src/refunds/RefundForm.tsx",
 				"title": "The currency symbol sits after the amount for euro refunds."}}),
 		}},
-		{justBackTicket, "built", "SLICE-096", 1, justBack, map[string][]byte{
+		{justBackTicket, "built", "SLICE-083", 1, justBack, map[string][]byte{
 			"review/round-1/decision.json": decisionFile(1, "REJECTED", nil, map[string]any{"by": SynthApprover2, "reason": "The refund email must name the original order.", "recorded_at": justBackAt, "recorded_by": "factory floor"}),
 		}},
 	}

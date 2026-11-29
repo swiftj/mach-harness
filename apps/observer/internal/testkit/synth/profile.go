@@ -168,7 +168,13 @@ func (w *world) buildExecution(c *cell, seg segment, t0 float64) *execution {
 	// The main loop looks before it starts the workflow: individually observable tool calls.
 	for _, tool := range []string{"Bash", "Read"} {
 		d := w.between(0.8, 3.5)
-		x.calls = append(x.calls, w.call(tool, t, t+d, seg.noWorkflow))
+		call := w.call(tool, t, t+d, seg.noWorkflow)
+		if tool == "Bash" && c.n == 2 && c.attempts == 1 && w.an == nil {
+			// A tool call that failed: the main loop's first command for SYN-003 came back as an error, and it carried on.
+			call.failed = true
+			w.feature["failed_tool_call"] = call.id
+		}
+		x.calls = append(x.calls, call)
 		t += d + w.between(1, 4)
 	}
 	if seg.noWorkflow {
@@ -483,6 +489,15 @@ func (w *world) visitRecords(c *cell, x *execution, vs vspec, from, to float64) 
 						w.feature["late_lifecycle_batch"] = c.ticket + "/build#" + fmt.Sprint(n)
 					}
 				}
+				if k == 1 && vs.station == "build" && c.n == 2 && w.an == nil {
+					// A gate passed by a recorded override, as build.py's report_overrides writes it: the builder touched a file
+					// the plan did not name and gave its reason, kept in build.json's deviations (never in the lifecycle log).
+					rec(ft-10, "gate.evaluated", map[string]any{"gate": "scope", "outcome": "override", "reason_code": "files-outside-plan",
+						"overridden_by_reason": true, "task": task})
+					c.files["build.json"] = []byte(`{"loop": 0, "tasks": [], "deviations": [{"task": "` + task + `", "type": "files-outside-plan", ` +
+						`"detail": "src/money/round.ts: the rounding helper the planned file imports had the bug the scenario shows", "loop": 0}]}` + "\n")
+					w.feature["overridden_gate"] = c.ticket + "/build#" + fmt.Sprint(n)
+				}
 				c.head = w.commit()
 				rec(ft, "build.task_completed", map[string]any{"task": task, "kind": "impl", "step": "green", "first_run": "pass", "suite": "green", "commit": c.head})
 				w.buildStep(c, rec, ft, task, false)
@@ -492,7 +507,10 @@ func (w *world) visitRecords(c *cell, x *execution, vs vspec, from, to float64) 
 		rec(to, "station.exited", map[string]any{"outcome": "built", "stage": "built", "head": c.head, "tasks_done": steps})
 		w.setStage(c, to, "built")
 	case "verify":
-		items := []string{"AC-01", "AC-02", "AC-03", "R1", "R2"}[:3+w.rng.IntN(3)]
+		// Every target the spec lists (spec.json: AC-01 to AC-03, R1 and R2) is recorded, as verify.py records each one: a
+		// passing round has them all passed. The draw is kept so every later draw stays as it was.
+		_ = w.rng.IntN(3)
+		items := []string{"AC-01", "AC-02", "AC-03", "R1", "R2"}
 		rec(from, "station.entered", map[string]any{"stage": c.stage, "head": c.head, "items": len(items), "suite_passed": true, "contracts_valid": true})
 		rec(at(0.03), "gate.evaluated", map[string]any{"gate": "verify.start", "outcome": "pass", "reason_code": nil})
 		fail := vs.outcome == "FAIL"
@@ -522,7 +540,11 @@ func (w *world) visitRecords(c *cell, x *execution, vs vspec, from, to float64) 
 		if fail {
 			verdict, stage = "FAIL_WITH_EVIDENCE", "built"
 		}
-		rec(at(0.95), "gate.evaluated", map[string]any{"gate": "verify.verdict", "outcome": "pass", "reason_code": verdict})
+		outcome := "pass" // verify.py: "pass" only for PASS, "refuse" for every other verdict
+		if verdict != "PASS" {
+			outcome = "refuse"
+		}
+		rec(at(0.95), "gate.evaluated", map[string]any{"gate": "verify.verdict", "outcome": outcome, "reason_code": verdict, "overridden_by_reason": false})
 		rec(to, "station.exited", map[string]any{"outcome": verdict, "stage": stage})
 		w.setStage(c, to, stage)
 	case "merge":
