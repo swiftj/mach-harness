@@ -259,7 +259,9 @@ export function LineWorkspace() {
     if (!needs.list) return model.needs.map((r) => ({ ticketId: r.ticketId, row: r, need: null }));
     // MACH's list as it is now: a ticket that has left it (decided, here or elsewhere) leaves the strip. What a
     // decision made here answered stays in the ticket's side panel.
-    return needs.list.tickets.map((t) => ({ ticketId: t.ticketId, row: rows.find((r) => r.ticketId === t.ticketId) ?? null, need: t }));
+    // One list with the count (sim/now.ts waitingForPerson): MACH's, then what the records say waits for a person that MACH does not list.
+    const listed = new Set(needs.list.tickets.map((t) => t.ticketId));
+    return [...needs.list.tickets.map((t) => ({ ticketId: t.ticketId, row: rows.find((r) => r.ticketId === t.ticketId) ?? null, need: t })), ...model.needs.filter((r) => !listed.has(r.ticketId)).map((r) => ({ ticketId: r.ticketId, row: r, need: null }))];
   }, [needs.list, model.needs, rows]);
   // A ticket MACH lists that no record on this page shows yet is opened here, not through the store's selection.
   const [picked, setPicked] = useState<{ readonly ticket: string; readonly selection: EntityRef | null } | null>(null);

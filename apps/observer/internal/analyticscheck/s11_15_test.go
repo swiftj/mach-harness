@@ -101,7 +101,7 @@ func TestS12IncompleteUsage(t *testing.T) {
 	fig(t, "K2", k2, f64(1.75/3), f64(1.75), f64(3), f64(3))
 	// Coverage counts executions: X2 completed with no usage record, so it is excluded. The pair with
 	// no cost (X3's opus usage) is a different unit and is listed apart, under coverage.other.
-	if ex := excluded(k2); ex["completed with no usage record from the stream"] != 1 {
+	if ex := excluded(k2); ex["completed with no usage reported by Claude Code"] != 1 {
 		t.Errorf("K2 excluded %v", ex)
 	}
 	other := map[string]float64{}

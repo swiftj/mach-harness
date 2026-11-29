@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mach/observer/internal/factory"
 	"net/http"
 	"sort"
 	"strconv"
@@ -227,7 +228,10 @@ func (s *Server) factoryStatus(w http.ResponseWriter, r *http.Request) {
 		"recorded_mode": recorded,
 		// running: whether a Factory supervisor runs here and how it was started, as MACH's own
 		// `factory status` says (act.ParseStatus); null when run.py was not found or has not answered.
-		"running":   s.running(r.Context()),
+		"running": s.running(r.Context()),
+		// claims: the cells a driver was handed a step of and may be at work on (a Claude Code
+		// conversation running /mach <ticket>, a belt run), fresh by claim.py's rule.
+		"claims":    factory.FreshClaims(s.opts.Root, now),
 		"read_at":   ms(fs.ReadAt),
 		"freshness": fresh,
 	}))

@@ -191,7 +191,7 @@ export const stations: Record<StationKind, StationLook> = {
   review: { label: "Review", skill: "/mach-review", height: e.stationLow, region: "review" },
   "human-approval": { label: "Person's approval", skill: "review.py approve-human", height: 30, region: "human" },
   merge: { label: "Merge", skill: "/mach-merge", height: 16, region: "integration" },
-  cleanup: { label: "Cleanup", skill: "/mach-cleanup", height: 10, region: "archive" },
+  cleanup: { label: "Clean-up", skill: "/mach-cleanup", height: 10, region: "archive" },
   observe: { label: "Observe", skill: "/mach-observe", height: 20, region: "archive" },
 };
 
@@ -232,7 +232,7 @@ export const agentRoles: Record<AgentRole, { label: string }> = {
   intent: { label: "Intent worker" },
   audit: { label: "Audit worker" },
   merge: { label: "Merge worker" },
-  cleanup: { label: "Cleanup worker" },
+  cleanup: { label: "Clean-up worker" },
   observe: { label: "Observer" },
 };
 

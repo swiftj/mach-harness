@@ -304,6 +304,27 @@ export interface SnapshotReview {
   readonly outcome: string | null;
   readonly approvals: number | null;
   readonly decided_ms: number | null;
+  /** The blocking findings the decision counted; absent from older observers. */
+  readonly blockers?: number | null;
+}
+
+/** One lifecycle gate evaluation as the observer's summary gives it. */
+export interface SnapshotGate {
+  readonly gate: string;
+  readonly verdict: string;
+  readonly reason_code: string | null;
+  readonly round: number | null;
+  readonly at_ms: number | null;
+}
+
+/** One verification check as the observer's summary gives it: the item, its result, the visit and round it was recorded in. */
+export interface SnapshotCheck {
+  readonly visit_id: string | null;
+  readonly round: number | null;
+  readonly target_id: string;
+  readonly target_kind: string | null;
+  readonly result: string;
+  readonly at_ms: number | null;
 }
 
 /**
@@ -342,6 +363,10 @@ export interface ObserverSnapshotState {
      */
     readonly visits?: ReadonlyArray<SnapshotVisit>;
     readonly reviews?: ReadonlyArray<SnapshotReview>;
+    /** This run's verification checks (observer: `seed.checks`); absent from older observers. */
+    readonly checks?: ReadonlyArray<SnapshotCheck>;
+    /** This run's lifecycle gate evaluations (observer: `seed.gates`); absent from older observers. */
+    readonly gates?: ReadonlyArray<SnapshotGate>;
     readonly approvals?: ReadonlyArray<{ readonly round: number; readonly decision: string; readonly at_ms: number | null }>;
     readonly required?: { readonly reason: string; readonly at_ms: number } | null;
     readonly approval_gate?: { readonly round: number | null; readonly opened_ms: number | null; readonly closed_ms: number | null; readonly closed_by: string | null } | null;

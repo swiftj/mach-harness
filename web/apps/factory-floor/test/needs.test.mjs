@@ -262,3 +262,12 @@ test("the words: MACH acts, plain sentences, no em dash, no internal terms", () 
   ].join("\n");
   for (const bad of [/\bengine\b/i, /(?<![.\w])kind\b/i, /\ba script\b/i, /\bthe script\b/i, /—/]) assert.ok(!bad.test(words), `${bad} appears`);
 });
+
+test("MACH could not list what waits: an empty list not read, so the page reads the records alone", () => {
+  const list = N.readNeeds({ tickets: [], order: [], read: false, reason: "MACH could not list what waits for a person here.", read_at: "2026-11-29T12:00:00Z" });
+  assert.equal(list.read, false);
+  assert.equal(list.reason, "MACH could not list what waits for a person here.");
+  assert.equal(N.machListOf(list), null, "not read: no answer from MACH, rather than an answer that nothing waits");
+  const read = N.readNeeds({ tickets: [], order: [], read_at: "2026-11-29T12:00:00Z" });
+  assert.deepEqual(N.machListOf(read), [], "read and empty: nothing waits");
+});

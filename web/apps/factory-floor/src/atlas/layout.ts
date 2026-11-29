@@ -8,7 +8,8 @@
  * Finished shelf in the archive, and its place stays free until the next ticket takes it). A bay's
  * position is a function of its place and the floor's columns alone (spatial memory): the first nine
  * fill columns of three, the next ones a fourth row across the three columns. The floor's size is the
- * number of places (the most tickets at work at once over the history), never the number of tickets
+ * number of places (the most tickets in the line at once over the history: a workspace each, whether or not
+ * a Factory run is at work on it; `max_parallel` limits runs, not this), never the number of tickets
  * now, so nothing downstream moves when one leaves. It is always at least three rows deep, so the
  * intake's centre line does not move as the first slices arrive. What grows is the floor's width (a new
  * column) or depth (the fourth row), and with it the regions downstream.

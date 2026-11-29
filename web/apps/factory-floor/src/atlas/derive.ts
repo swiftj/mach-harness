@@ -354,7 +354,8 @@ export function visitWord(v: StationVisit): string {
 export function ticketMark(now: TicketNow, stale = false): { state: MarkState; label: string } {
   switch (now.state) {
     case "working":
-      return { state: stale ? "stale" : "active", label: now.word };
+      // Nothing recorded for a while and no run known live: drawn as last seen, never breathing.
+      return { state: stale || now.live === false ? "stale" : "active", label: now.word };
     case "person":
       return { state: "human", label: now.word };
     case "stopped":
@@ -364,7 +365,8 @@ export function ticketMark(now: TicketNow, stale = false): { state: MarkState; l
     case "closed":
       return { state: "idle", label: now.word };
     case "held":
-      return { state: "waiting", label: now.word };
+      // Work open when the Factory went still is drawn as last seen.
+      return { state: now.held === "last-record" ? "stale" : "waiting", label: now.word };
   }
 }
 
@@ -385,6 +387,9 @@ export interface MachineState {
 export function machineStateOf(cell: CellState, now: TicketNow, kinds: readonly StationId[], named: StationId, activity: ActivityState | null = null): MachineState {
   const here = now.station !== null && kinds.includes(now.station);
   if (now.state === "stopped" && here) return { state: "blocked", word: "stopped for a person", round: now.round > 1 ? now.round : undefined };
+  // Nothing is at work while the Factory is still: the station is drawn as last seen, never breathing.
+  if (now.held === "last-record" && here && now.open) return { state: "stale", word: now.word.toLowerCase(), round: now.round > 1 ? now.round : undefined };
+  if (now.state === "working" && now.live === false && here && now.open) return { state: "stale", word: `${now.word.toLowerCase()}, nothing recorded lately`, round: now.round > 1 ? now.round : undefined };
   if (now.state === "working" && here && now.open) {
     return { state: activity && activity !== "executing" ? activityMark(activity) : "active", round: now.round > 1 ? now.round : undefined, word: now.station === named ? undefined : stationActivityWords(now.station).toLowerCase() };
   }

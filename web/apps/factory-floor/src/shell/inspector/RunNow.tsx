@@ -4,7 +4,7 @@
  * working now, who is waiting and why, and the counts so far, from received facts only.
  */
 import { useMemo } from "react";
-import { floorCounts, holdOf, isKnown, parkedWords, ref, runningExecutionCount, streamObservationOf, ticketNow, type CellStage } from "../../sim";
+import { floorCounts, holdOf, isKnown, parkedWords, ref, streamObservationOf, ticketNow, type CellStage } from "../../sim";
 import { useScene, useSceneStore } from "../../scene";
 import { ActorGlyph, CellGlyph, SliceGlyph } from "../glyphs";
 import { indexFor, lastAtOrBefore, momentText, quotingKindOf } from "../history";
@@ -185,7 +185,6 @@ function ReceivedCounts() {
   const counters = useScene((s) => s.counters);
   // The tickets' counts from one pass over the tickets the page holds (sim/now.ts floorCounts), as the Floor and the Line say them.
   const counts = useScene(floorCounts);
-  const running = useScene(runningExecutionCount);
   const executions = useScene((s) => s.executions);
   const cells = useScene((s) => s.cells);
   const events = useSceneStore((s) => s.cursor);
@@ -223,11 +222,12 @@ function ReceivedCounts() {
       <Facts
         facts={[
           ["Events", `${events.toLocaleString("en-GB")} received so far`],
-          ["Executions", `${running} running, ${executionCount} seen`],
-          ["Tickets", `${counts.inLine} in the line, ${counts.ticketsWorking} at work, ${counts.needPerson} waiting for a person`],
-          ["Agents", `${counts.agentsWorking} at work, ${counters.agentsStarted} started${unobserved ? `; not observed in ${unobserved} of ${executionCount} execution${executionCount === 1 ? "" : "s"}` : ""}`],
-          ["Tool calls", countOnly ? `${perCall.toLocaleString("en-GB")} observed one by one; ${counted.toLocaleString("en-GB")} reported as counts by ${countOnly} workflow agent${countOnly === 1 ? "" : "s"}` : `${perCall.toLocaleString("en-GB")} observed`],
-          ["Review rounds", `${counters.reviewRounds}; ${plural(counters.blockers, "blocking finding")}, ${plural(counters.notes, "note")}`],
+          // Each count once (sim/now.ts floorCounts), each saying what it counts, so two never read as one.
+          ["Factory runs", `${counts.runsWorking} at work now${counts.places !== null ? ` (at most ${counts.places} at once)` : ""}, ${counts.runsSeen} recorded`],
+          ["Tickets", `${counts.inLine} in the line: ${counts.ticketsWorking} at work now, ${counts.needPerson} waiting for a person${counts.needPersonSlices ? `; and ${plural(counts.needPersonSlices, "slice")} waiting for a person before it is a ticket` : ""}`],
+          ["Agents", `${counts.agentsWorking} at work now, ${counters.agentsStarted.toLocaleString("en-GB")} started in the records loaded${unobserved ? `; not observed in ${unobserved} of ${counts.runsSeen} Factory run${counts.runsSeen === 1 ? "" : "s"}` : ""}`],
+          ["Tool calls", countOnly ? `${perCall.toLocaleString("en-GB")} observed one by one; ${counted.toLocaleString("en-GB")} reported as counts by ${countOnly.toLocaleString("en-GB")} workflow agent${countOnly === 1 ? "" : "s"}` : `${perCall.toLocaleString("en-GB")} observed`],
+          ["Review rounds", `${counts.reviewRounds} across the tickets held, with ${plural(counts.blockingFindings, "blocking finding")}`],
           ["People", `${counts.approvalsByPerson} approval${counts.approvalsByPerson === 1 ? "" : "s"} by a person${counts.sentBackByPerson ? `; ${counts.sentBackByPerson} sent back to the build station` : ""}`],
           ["Landed", `${counts.merged} merged, ${counts.finished} finished`],
           // A cost no record gives is left out, not said to be missing.
@@ -272,7 +272,7 @@ function Actors() {
         {(["supervisor", "scheduler"] as const).map((id) => {
           const a = actors[id];
           return (
-            <RefLink key={id} to={ref.actor(id)} glyph={<ActorGlyph actor={id} size={20} />} detail={a.lastActedAt !== null ? `Acted ${a.acts.toLocaleString("en-GB")} time${a.acts === 1 ? "" : "s"}, last at ${timecodeInline(a.lastActedAt)}` : "Nothing recorded yet"}>
+            <RefLink key={id} to={ref.actor(id)} glyph={<ActorGlyph actor={id} size={20} />} detail={a.lastActedAt !== null ? `Acted ${a.acts.toLocaleString("en-GB")} time${a.acts === 1 ? "" : "s"}, last at ${timecodeInline(a.lastActedAt)}` : "Not in the records loaded"}>
               {ACTOR_WORDS[id].role}
             </RefLink>
           );

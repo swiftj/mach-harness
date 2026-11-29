@@ -10,7 +10,11 @@ It answers the three requests the observer makes (internal/act):
 
     --project=<root> decide --json                  every cell at stage blocked, as "escalated", with
                                                      situation.stopped and the options carry-on (takes
-                                                     guidance) and abandon, in the contract's shape
+                                                     guidance) and abandon, in the contract's shape;
+                                                     and, as run.py lists them, a cell waiting for a
+                                                     person's approval, one approved for a person to
+                                                     merge, and a spec waiting for answers or for a
+                                                     policy's owner (only carry-on is recorded)
     --project=<root> decide do <ticket> carry-on [--guidance=<text>] [--by=<name>] --via=floor --json
                                                      appends the build station's carried-on-by-person
                                                      record (one more round) to the cell's lifecycle
@@ -61,10 +65,45 @@ def stopped_facts(root: Path, folder: Path):
             "findings_file": str(findings[-1].relative_to(root)) if findings else None}
 
 
+ABANDON = {"key": "abandon", "label": "Abandon the ticket", "does": "MACH takes the ticket off the line and deletes its work for good.",
+           "route": "cleanup.py abandon", "needs_reason": True, "recommended": False, "do": True, "needs": [], "confirm": True, "takes_over": False, "takes": []}
+
+# The other states run.py's decide lists for a synthetic project, in its own words, so the Factory Floor's count of what
+# waits for a person reads as it does beside MACH (the stand-in records only carry-on).
+WAITING = {
+    "awaiting-human": ("approval", "The review panel approved this change, and a person must approve it before it can merge.",
+                       [{"key": "approve", "label": "Approve", "does": "Records your approval; the Factory carries the ticket on to merge.", "needs_reason": False, "recommended": True, "do": True},
+                        {"key": "send-back", "label": "Send back", "does": "Sends the change back to the build station with your reason.", "needs_reason": True, "recommended": False, "do": True}]),
+    "approved": ("merge", "Approved; the project's settings leave merging this ticket to a person.",
+                 [{"key": "merge", "label": "Merge it now", "does": "MACH merges the approved commit into the main branch, and clean-up follows.", "needs_reason": False, "recommended": True, "do": True}]),
+}
+
+
+def waiting_item(ticket: str, info: dict):
+    stage = info.get("stage")
+    if stage == "spec-open":
+        if info.get("policy_concerns_open"):
+            state, summary, options = "policy-owner", "The spec flags a policy statement this slice cannot meet; it waits for the policy's owner, or for the spec to change.", [
+                {"key": "wait", "label": "Wait for the policy's owner", "does": "Nothing changes until the policy's owner accepts the concern.", "needs_reason": False, "recommended": True, "do": False}]
+        else:
+            state, summary, options = "answers", "The spec has open questions only the product owner can answer.", [
+                {"key": "answer", "label": "Answer the questions", "does": "Your answers go to the next grooming.", "needs_reason": False, "recommended": True, "do": False}]
+    elif stage in WAITING:
+        state, summary, options = WAITING[stage]
+    else:
+        return None
+    full = [dict({"route": "", "needs": [], "confirm": o["key"] in ("approve", "merge"), "takes_over": False, "takes": []}, **o) for o in options] + [ABANDON]
+    return {"ticket_id": ticket, "state": state, "decide_command": f"/mach decide {ticket}", "warnings": [],
+            "situation": {"summary": summary, "stage": stage, "title": info.get("title")}, "show_first": [], "options": full}
+
+
 def decide_list(root: Path) -> dict:
     tickets = []
     for folder, info in cells(root):
         if info.get("stage") != "blocked":
+            item = waiting_item(folder.name, info)
+            if item:
+                tickets.append(item)
             continue
         ticket = folder.name
         tickets.append({

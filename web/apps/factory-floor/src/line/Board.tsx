@@ -32,6 +32,8 @@ const boundary = (column: number) => ((column + 1) / COLS) * 100;
 export function markerLabel(row: LineRow): string {
   if (row.state === "working") return row.activity ?? row.detail ?? STATE_WORDS.working;
   if (row.state === "person") return STATE_WORDS.person;
+  // Held: the one word every view says ("Sent back to Build", "Waits for a place to run"), never a bare "Held".
+  if (row.state === "held" && row.word) return row.word;
   return STATE_WORDS[row.state];
 }
 
@@ -40,6 +42,8 @@ export function underWords(row: LineRow, now: number): string | null {
   const since = row.since !== null ? duration(Math.max(0, now - row.since)) : null;
   switch (row.state) {
     case "working": {
+      // Nothing recorded for a while: said instead of how long it has been at work (sim/now.ts recordSilence).
+      if (row.quietSince !== undefined) return `nothing recorded for ${duration(Math.max(0, now - row.quietSince))}`;
       const detail = row.activity && row.detail ? row.detail : null;
       return since ? `for ${since}${detail ? `, ${detail}` : ""}` : detail;
     }
@@ -50,7 +54,7 @@ export function underWords(row: LineRow, now: number): string | null {
       if (row.stop && row.detail) return since ? `${row.detail}, ${since}` : row.detail;
       return since ? `waiting ${since}` : "waiting";
     case "stopped":
-      // How often it was sent back, counted across every round a person gave it; the rounds when it never was.
+      // How often it was sent back since a person last started or carried it on (as its round counts); the rounds when it never was.
       // "back to Build": a failed check, a rejecting review or a person may have sent it; its panel says which, round by round.
       if (row.sentBack && row.sentBack.times > 0) return `back to Build ${timesWords(row.sentBack.times)}`;
       return row.roundsUsed > 0 ? `${row.roundsUsed} round${row.roundsUsed === 1 ? "" : "s"} used` : null;
@@ -115,11 +119,11 @@ function Lane({ row, now, onStopped }: { row: LineRow; now: number; onStopped?: 
               onStopped(row);
             }}
           >
-            <Marker state={row.state} label={markerLabel(row)} />
+            <Marker state={row.state} label={markerLabel(row)} breathe={row.live !== false} />
           </button>
         ) : (
           <span aria-hidden="true">
-            <Marker state={row.state} label={markerLabel(row)} />
+            <Marker state={row.state} label={markerLabel(row)} breathe={row.live !== false} />
           </span>
         )}
         {under ? (
@@ -237,7 +241,7 @@ export function Board({ rows, stats, now, landedHidden, selectedTicket, selected
                     type="button"
                     data-row-button=""
                     aria-pressed={selected}
-                    aria-label={`${row.ticketId}: ${row.state === "working" && row.activity ? row.activity : STATE_WORDS[row.state]}${row.beforeMerge ? ", before Merge" : `, at ${station}`}`}
+                    aria-label={`${row.ticketId}: ${markerLabel(row)}${row.beforeMerge ? ", before Merge" : `, at ${station}`}`}
                     aria-keyshortcuts="Enter Space ArrowUp ArrowDown"
                     onKeyDown={(e) => onRowKey(e, row)}
                     onClick={(e) => {

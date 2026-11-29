@@ -96,6 +96,15 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	defer heartbeat.Stop()
 	scanned := pos // with a filter, how far the server has looked
 	for {
+		// Stopping ends the stream between batches, even while it is catching up: the reply is
+		// finished cleanly, never cut off mid-way when the server closes.
+		select {
+		case <-s.opts.Done:
+			return
+		case <-r.Context().Done():
+			return
+		default:
+		}
 		changed := s.opts.Log.Changed() // taken before reading, so no append is missed
 		recs, err := s.opts.Log.After(scanned, s.opts.StreamBatch)
 		if errors.Is(err, feed.ErrExpired) {

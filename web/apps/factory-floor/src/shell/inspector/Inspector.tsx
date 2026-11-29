@@ -141,7 +141,7 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
     case "tool": {
       const c = value as ToolCallState;
       const state = runState(c.status);
-      return { glyph: <ToolGlyph family={toolFamily(c.tool, c.target)} size={28} state={state} />, state, word: c.status === "running" ? "Running" : c.status === "ok" ? "Returned" : "Error", phase: c.status === "running" ? "running" : "finished", since: c.status === "running" ? c.startedAt : c.finishedAt };
+      return { glyph: <ToolGlyph family={toolFamily(c.tool, c.target)} size={28} state={state} />, state, word: c.status === "running" ? "Running" : c.status === "ok" ? "Returned" : "Failed", phase: c.status === "running" ? "running" : "finished", since: c.status === "running" ? c.startedAt : c.finishedAt };
     }
     case "artifact": {
       const a = value as ArtifactState;

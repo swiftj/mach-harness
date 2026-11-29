@@ -23,7 +23,7 @@ import type { StationId } from "./vocabulary";
 import { STATION_NAMES, stationActivityWords, stationNameWords } from "./human";
 import { approverName, peopleVersion } from "./people";
 import { carryOns, roundNow } from "./rounds";
-import { cellStopOf, type CellStop } from "./stops";
+import { cellStopOf, mockWaitsOf, type CellStop } from "./stops";
 import { finishedAt } from "./places";
 
 // ---------------------------------------------------------------- MACH's own answer
@@ -66,6 +66,82 @@ export function machAnswerOf(ticket: string): MachAnswer | null | undefined {
   return answers === null ? undefined : (answers.get(ticket) ?? null);
 }
 
+// ---------------------------------------------------------------- what the page knows of who is at work
+
+/**
+ * Past this age of the newest record, the records alone no longer say work goes on: a station records
+ * something every few minutes while it works (the same ten minutes the freshness warning uses,
+ * shell/freshness.ts STALE_RECORD_MS). Nothing is said to have stopped: MACH records no such cause.
+ */
+export const STILL_AFTER_MS = 10 * 60_000;
+
+/**
+ * Nothing recorded for STILL_AFTER_MS, and what else the page knows of who may be at work (the
+ * observer's /factory/status): whether a Factory runs here (MACH's own `factory status`; null when it
+ * cannot tell), whether that run is known live (its supervisor's heartbeat is fresh), and the tickets
+ * a driver holds a fresh claim on (a Claude Code conversation running `/mach <ticket>`, a belt run:
+ * claim.json, fresh by claim.py's rule).
+ */
+export interface RecordSilence {
+  /** The last record's time. */
+  readonly since: number;
+  readonly running: boolean | null;
+  readonly runLive: boolean;
+  readonly claimed: ReadonlySet<string>;
+}
+
+let silence: RecordSilence | null = null;
+let stillVersion = 0;
+
+/** Bumped whenever the silence or what is known with it changes. */
+export function factoryStillVersion(): number {
+  return stillVersion;
+}
+
+/**
+ * The silence, from the observer's status and the newest record: null while records are recent (or
+ * nothing is recorded yet). No Factory runs here when MACH's `factory status` says so, or when its
+ * records leave it disabled with no supervisor holding the line.
+ */
+export function recordSilenceFrom(input: {
+  readonly running: boolean | null | undefined;
+  readonly recordedState?: string | null;
+  readonly leasePresent?: boolean | null;
+  readonly heartbeatFresh?: boolean | null;
+  readonly claims?: readonly { readonly ticketId: string }[] | null;
+  readonly lastRecordAt: number | null;
+  readonly wallNow: number;
+}): RecordSilence | null {
+  if (input.lastRecordAt === null || !(input.wallNow - input.lastRecordAt > STILL_AFTER_MS)) return null;
+  const noFactory = input.running === false || ((input.running === null || input.running === undefined) && input.recordedState === "disabled" && input.leasePresent === false);
+  const running = noFactory ? false : input.running === true ? true : null;
+  return { since: input.lastRecordAt, running, runLive: running === true && input.heartbeatFresh === true, claimed: new Set((input.claims ?? []).map((c) => c.ticketId)) };
+}
+
+const sameSilence = (a: RecordSilence | null, b: RecordSilence | null): boolean =>
+  a === b || (a !== null && b !== null && a.since === b.since && a.running === b.running && a.runLive === b.runLive && a.claimed.size === b.claimed.size && [...a.claimed].every((t) => b.claimed.has(t)));
+
+/** Keeps the silence (null: records are recent, or nothing is known). True when it changed. */
+export function setRecordSilence(next: RecordSilence | null): boolean {
+  if (sameSilence(silence, next)) return false;
+  silence = next;
+  stillVersion += 1;
+  return true;
+}
+
+/** The silence, or null. */
+export function recordSilence(): RecordSilence | null {
+  return silence;
+}
+
+/**
+ * The last record's time when no Factory runs here and nothing has been recorded since: no Factory
+ * run is at work then (the places, the runs, the agents). Null otherwise.
+ */
+export function factoryStillAt(): number | null {
+  return silence && silence.running === false ? silence.since : null;
+}
+
 // ---------------------------------------------------------------- the answer
 
 /**
@@ -81,8 +157,8 @@ export type TicketState = "working" | "held" | "person" | "stopped" | "landed" |
 /** What a person must do: approve (or send back), merge, answer the spec's questions, settle a conflict, the policy's owner decides, or decide what happens next. */
 export type PersonAsk = "approve" | "merge" | "answer" | "conflict" | "policy" | "decide";
 
-/** Why a ticket nothing is at work on is held. */
-export type HeldWhy = "capacity" | "dependency" | "carried" | "recheck" | "sent-back" | "next" | "merge-next" | "clean-up";
+/** Why a ticket nothing is at work on is held. `last-record`: a station was at work at the last record, no Factory runs now, and no driver holds it. */
+export type HeldWhy = "capacity" | "dependency" | "carried" | "recheck" | "sent-back" | "next" | "merge-next" | "clean-up" | "last-record";
 
 /** A person's last answer at the approval gate. */
 export interface PersonDecision {
@@ -137,6 +213,12 @@ export interface TicketNow {
   readonly capacity: { readonly since: number; readonly limit: number | null } | null;
   /** Clean-up has closed it (merged or not). */
   readonly finished: boolean;
+  /** Held `last-record`: what the station was doing at the last record ("Building"). */
+  readonly wasDoing?: string;
+  /** Working, with nothing recorded for a while: since when (the last record); absent while records are recent. */
+  readonly quietSince?: number;
+  /** Working with nothing recorded for a while: whether a run is known live (its supervisor's heartbeat is fresh), so it may be drawn breathing. Absent: records are recent. */
+  readonly live?: boolean;
 }
 
 const JUDGES: ReadonlySet<StationId> = new Set<StationId>(["verify", "review", "human-approval", "merge"]);
@@ -248,6 +330,15 @@ export function approvalWaitSince(scene: Pick<Scene, "gates">, cell: CellState):
   return r?.decidedAt ?? null;
 }
 
+/** A wait MACH's list names (its state `policy-owner` or `main-conflict`) that the records the page holds do not show. */
+function machStop(mach: MachAnswer | null | undefined, cell: CellState, attention: AttentionEntry | null): CellStop | null {
+  if (!mach || cell.merged || cell.stage === "blocked") return null;
+  const since = attention?.at ?? [...cell.stageHistory].reverse().find((h) => h.stage === cell.stage)?.at ?? null;
+  if (mach.state === "policy-owner" && cell.stage === "spec-open") return { kind: "policy-owner", since, basis: "supervisor", times: 0 };
+  if (mach.state === "main-conflict" && (cell.stage === "planned" || cell.stage === "built" || cell.stage === "building")) return { kind: "main-conflict", since, basis: "supervisor", times: 0 };
+  return null;
+}
+
 const nameOf = (station: StationId | null): string => (station ? stationNameWords(station) : "a station not recorded");
 
 const SENT_BACK_BY: Readonly<Record<string, TicketNow["sentBackBy"]>> = { verify: "verify", review: "review", "human-approval": "person", merge: "merge" };
@@ -258,7 +349,7 @@ const cache = new WeakMap<Scene, Map<string, TicketNow>>();
 export function ticketNow(scene: Scene, cell: CellState): TicketNow {
   let perScene = cache.get(scene);
   if (!perScene) cache.set(scene, (perScene = new Map()));
-  const key = `${cell.ticketId}\u0000${peopleVersion()}\u0000${answersVersion}`;
+  const key = `${cell.ticketId}\u0000${peopleVersion()}\u0000${answersVersion}\u0000${stillVersion}`;
   if (scene.cells[cell.ticketId] === cell) {
     const hit = perScene.get(key);
     if (hit) return hit;
@@ -283,7 +374,29 @@ export function ticketNowOf(scene: Scene, ticket: string): TicketNow | null {
   return cell ? ticketNow(scene, cell) : null;
 }
 
+/**
+ * A ticket at work when nothing has been recorded for a while (`recordSilence`) says only what the
+ * records and the observer's status say, never a cause MACH did not record:
+ * - no Factory runs here and no driver holds a claim on it: nothing is at work on it, and it reads
+ *   "Building at the last record" (held `last-record`), from that record;
+ * - a Factory runs, a driver holds a fresh claim (a person's `/mach <ticket>` in Claude Code), or the
+ *   page cannot tell: it may still be at work, so it stays "Building" with how long nothing has been
+ *   recorded (`quietSince`); it breathes only where a run is known live (`live`).
+ * No visit is closed and nothing is made up.
+ */
 function derive(scene: Scene, cell: CellState): TicketNow {
+  const out = deriveNow(scene, cell);
+  if (out.state !== "working" || silence === null || cell.meta.authority === "simulated") return out;
+  if (silence.running === false && !silence.claimed.has(cell.ticketId)) {
+    const at = out.word === "Working" ? "At work" : out.word;
+    // From the last record the page holds, or this ticket's own later one (the observer's summary can be newer than the window).
+    return { ...out, state: "held", held: "last-record", wasDoing: out.word, word: `${at} at the last record`, since: Math.max(silence.since, out.since ?? silence.since) };
+  }
+  const live = silence.runLive && runningExecutionOf(scene, cell.ticketId) !== null;
+  return { ...out, quietSince: Math.max(silence.since, out.since ?? silence.since), live };
+}
+
+function deriveNow(scene: Scene, cell: CellState): TicketNow {
   const attention = scene.supervisor.attention[cell.ticketId] ?? (cell.sliceId ? scene.supervisor.attention[cell.sliceId] : undefined) ?? null;
   const parked = Object.values(scene.executions).filter((x) => x.ticketId === cell.ticketId && x.notProgressing).at(-1) ?? null;
   const decision = lastPersonDecision(cell);
@@ -348,7 +461,9 @@ function derive(scene: Scene, cell: CellState): TicketNow {
   }
 
   // M15: the waits M13 and M14 added, each with its own reason.
-  const stop = open ? null : cellStopOf(scene, cell);
+  // The records' own reading first; where the page holds none of them (a ticket seeded from the
+  // observer's summary), MACH's list names the same wait.
+  const stop = open ? null : (cellStopOf(scene, cell) ?? machStop(mach, cell, attention));
   if (stop?.kind === "main-conflict") return { ...base, ...at("build"), stop, state: "person", ask: "conflict", word: "Waits for a person: conflict with main", since: stop.since };
   if (stop?.kind === "policy-owner") return { ...base, ...at("groom"), stop, state: "person", ask: "policy", word: "Waits for the policy's owner", since: stop.since };
   if (stop?.kind === "merge-recheck") return { ...base, ...at("verify"), stop, state: "held", held: "recheck", sentBackBy: "merge", word: "Held: back to verify", since: stop.since };
@@ -500,14 +615,22 @@ export interface FloorCounts {
   readonly inLine: number;
   /** Tickets a station or a Factory run is at work on now (`ticketNow` working). */
   readonly ticketsWorking: number;
-  /** Factory runs at work now (each takes one place); a ticket worked on in a conversation takes none. */
+  /** Factory runs at work now (each takes one place); a ticket worked on in a conversation takes none. None while the Factory is still. */
   readonly runsWorking: number;
-  /** The most runs the Factory starts at once, when recorded. */
+  /** Factory runs the page holds a record of. */
+  readonly runsSeen: number;
+  /** The most Factory runs at once, when recorded (`max_parallel`): runs, not tickets. */
   readonly places: number | null;
-  /** Agents at work now. */
+  /** Agents at work now; none while the Factory is still. */
   readonly agentsWorking: number;
-  /** Tickets waiting for a person or stopped. */
+  /** Tickets waiting for a person or stopped (`waitingForPerson`, the tickets of it). */
   readonly needPerson: number;
+  /** Slices intake holds for a person (their design mocks), before they are tickets. */
+  readonly needPersonSlices: number;
+  /** Judging review rounds across the tickets the page holds (each round once, a repeat included in it). */
+  readonly reviewRounds: number;
+  /** Blocking findings the review decisions counted (or the findings recorded, where loaded), across the same rounds. */
+  readonly blockingFindings: number;
   /** Approvals and send-backs by a person, one per answer, across every ticket the page holds. */
   readonly approvalsByPerson: number;
   readonly sentBackByPerson: number;
@@ -517,36 +640,91 @@ export interface FloorCounts {
   readonly finished: number;
 }
 
-const countsCache = new WeakMap<Scene, FloorCounts>();
+const countsCache = new WeakMap<Scene, { readonly key: string; readonly out: FloorCounts }>();
+
+/** MACH's list of what waits for a person, as last read (ticket ids, MACH's order); null when not read. */
+export function machListed(): readonly string[] | null {
+  return answers === null ? null : [...answers.keys()];
+}
+
+/**
+ * What waits for a person, one definition for every count and list: each ticket `ticketNow` says waits
+ * for a person or stopped, each ticket MACH's own list names (it offers a decision on it), and each slice
+ * intake holds for a person (its design mocks). Tickets first, MACH's order where it gives one.
+ */
+export function waitingForPerson(scene: Scene): { readonly tickets: readonly string[]; readonly slices: readonly string[] } {
+  const tickets: string[] = [...(machListed() ?? [])];
+  const seen = new Set(tickets);
+  const ours = Object.values(scene.cells)
+    .map((cell) => ticketNow(scene, cell))
+    .filter((t) => (t.state === "person" || t.state === "stopped") && !seen.has(t.ticketId))
+    .sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity) || (a.ticketId < b.ticketId ? -1 : 1));
+  for (const t of ours) tickets.push(t.ticketId);
+  return { tickets, slices: mockWaitsOf(scene).map((w) => w.sliceId) };
+}
 
 /** Every count the Floor and the Line show, from one pass over the tickets the page holds, so they agree. */
 export function floorCounts(scene: Scene): FloorCounts {
+  const key = `${peopleVersion()}\u0000${answersVersion}\u0000${stillVersion}`;
   const hit = countsCache.get(scene);
-  if (hit) return hit;
+  if (hit && hit.key === key) return hit.out;
   let inLine = 0;
   let ticketsWorking = 0;
-  let needPerson = 0;
   let approvals = 0;
   let sendBacks = 0;
   let merged = 0;
   let finished = 0;
   let agents = 0;
+  let rounds = 0;
+  let blockers = 0;
   for (const cell of Object.values(scene.cells)) {
     const t = ticketNow(scene, cell);
     if (t.finished) finished += 1;
     else inLine += 1;
     if (t.state === "working") ticketsWorking += 1;
-    if (t.state === "person" || t.state === "stopped") needPerson += 1;
     if (t.state === "landed") merged += 1;
     for (const r of cell.reviews) {
       if (r.humanApproval) approvals += 1;
       if (r.humanSentBack) sendBacks += 1;
+      if (!r.repeat) rounds += 1;
+      const recorded = r.findings.filter((f) => f.severity === "blocker" && !f.outvoted).length;
+      blockers += recorded || (r.blockersDecided ?? 0);
     }
     agents += cell.activeAgentIds.length;
   }
+  const still = factoryStillAt() !== null;
   let runs = 0;
   for (const x of Object.values(scene.executions)) if (x.state === "running" && !executionEnded(x)) runs += 1;
-  const out: FloorCounts = { inLine, ticketsWorking, runsWorking: runs, places: scene.factory.limits?.max_parallel ?? null, agentsWorking: agents, needPerson, approvalsByPerson: approvals, sentBackByPerson: sendBacks, merged, finished };
-  countsCache.set(scene, out);
+  const waiting = waitingForPerson(scene);
+  const out: FloorCounts = {
+    inLine,
+    ticketsWorking,
+    runsWorking: still ? 0 : runs,
+    runsSeen: Object.keys(scene.executions).length,
+    places: scene.factory.limits?.max_parallel ?? null,
+    agentsWorking: still ? 0 : agents,
+    needPerson: waiting.tickets.length,
+    needPersonSlices: waiting.slices.length,
+    reviewRounds: rounds,
+    blockingFindings: blockers,
+    approvalsByPerson: approvals,
+    sentBackByPerson: sendBacks,
+    merged,
+    finished,
+  };
+  countsCache.set(scene, { key, out });
   return out;
+}
+
+/** The project's integration branch as recorded (the product's definitions, or the records'); null when none says, never assumed "main". */
+export function integrationBranchOf(scene: Pick<Scene, "project">): string | null {
+  return scene.project?.integrationBranch || null;
+}
+
+/** Factory runs at work now, as the places count says it: none when no Factory runs and nothing is recorded (`factoryStillAt`). */
+export function runsAtWork(scene: Pick<Scene, "executions">): number {
+  if (factoryStillAt() !== null) return 0;
+  let n = 0;
+  for (const x of Object.values(scene.executions)) if (x.state === "running" && !executionEnded(x)) n += 1;
+  return n;
 }

@@ -128,12 +128,12 @@ func (g *gen) writeApprovals() error {
 		return nil
 	}
 	// Each judging round starts after the build before it ends (builtOnce spans 0.0105): times only go forward.
-	approved := append(builtOnce(0.95), judged(0.961, 1, 1)...)
+	approved := append(builtOnce(0.95, "High"), judged(0.961, 1, 1)...)
 	approved = append(approved,
 		m15Rec{0.9725, "human.approval_recorded", "human-approval", 1, 1, map[string]any{"round": 1, "decision": "APPROVED", "note_given": true}},
 		m15Rec{0.9726, "station.exited", "human-approval", 1, 1, map[string]any{"outcome": "approved", "stage": "approved"}},
 	)
-	back := append(builtOnce(0.925), judged(0.936, 1, 1)...)
+	back := append(builtOnce(0.925, "High"), judged(0.936, 1, 1)...)
 	back = append(back,
 		m15Rec{0.948, "human.approval_recorded", "human-approval", 1, 1, map[string]any{"round": 1, "decision": "SENT_BACK", "note_given": true}},
 		m15Rec{0.9481, "station.exited", "human-approval", 1, 1, map[string]any{"outcome": "sent-back", "stage": "built"}},
@@ -141,7 +141,7 @@ func (g *gen) writeApprovals() error {
 		m15Rec{0.96, "station.exited", "build", 2, 2, map[string]any{"outcome": "built", "stage": "built"}},
 	)
 	back = append(back, judged(0.982, 2, 2)...)
-	late := append(builtOnce(0.2), judged(0.211, 1, 1)...)
+	late := append(builtOnce(0.2, "High"), judged(0.211, 1, 1)...)
 	late = append(late,
 		m15Rec{0.22, "human.approval_recorded", "human-approval", 1, 1, map[string]any{"round": 1, "decision": "SENT_BACK", "note_given": true}},
 		m15Rec{0.2201, "station.exited", "human-approval", 1, 1, map[string]any{"outcome": "sent-back", "stage": "built"}},
@@ -157,13 +157,13 @@ func (g *gen) writeApprovals() error {
 	sentAt := isoS(w.ms(w.endT * 0.948))
 	lateSentAt := isoS(w.ms(w.endT * 0.22))
 	lateApprovedAt := isoS(w.ms(w.endT * 0.968))
-	justBack := append(builtOnce(0.97), judged(0.981, 1, 1)...)
+	justBack := append(builtOnce(0.97, "High"), judged(0.981, 1, 1)...)
 	justBack = append(justBack,
 		m15Rec{0.995, "human.approval_recorded", "human-approval", 1, 1, map[string]any{"round": 1, "decision": "SENT_BACK", "note_given": true}},
 		m15Rec{0.9951, "station.exited", "human-approval", 1, 1, map[string]any{"outcome": "sent-back", "stage": "built"}},
 	)
 	justBackAt := isoS(w.ms(w.endT * 0.995))
-	noName := append(builtOnce(0.9), judged(0.911, 1, 1)...)
+	noName := append(builtOnce(0.9, "High"), judged(0.911, 1, 1)...)
 	noName = append(noName,
 		m15Rec{0.921, "human.approval_recorded", "human-approval", 1, 1, map[string]any{"round": 1, "decision": "APPROVED", "note_given": false}},
 		m15Rec{0.9211, "station.exited", "human-approval", 1, 1, map[string]any{"outcome": "approved", "stage": "approved"}},

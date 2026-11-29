@@ -49,6 +49,7 @@ import {
   type StationId,
   type StationVisit,
 } from "../sim";
+import { durationWords } from "@mach/ui/datetime";
 
 // ---------------------------------------------------------------- the stations
 
@@ -153,6 +154,12 @@ export interface LineRow {
   readonly detail: string | null;
   /** Working: what the station at work is doing now ("Verifying"), the marker's word. */
   readonly activity?: string;
+  /** The one status word every view says (`ticketNow`'s): a held ticket's marker says it ("Sent back to Build"). */
+  readonly word?: string;
+  /** Working with nothing recorded for a while: since when; the line under the marker says it. */
+  readonly quietSince?: number;
+  /** Working with nothing recorded for a while: whether a run is known live (the marker breathes only then). */
+  readonly live?: boolean;
   /** Since when it has been in this state (source time), or null when no record says. */
   readonly since: number | null;
   /** Work sent back to an earlier station: from the column that sent it, to the column it went back to, how many times. */
@@ -196,7 +203,7 @@ export interface LineRow {
 const ROUND_WORDS = ["", "once", "twice"];
 export const timesWords = (n: number): string => ROUND_WORDS[n] ?? `${n} times`;
 
-/** "sent back once", "sent back twice", "sent back 3 times" (lower case, as every line under a marker): under a stopped ticket's marker, counted across every set of rounds. */
+/** "sent back once", "sent back twice", "sent back 3 times" (lower case, as every line under a marker): under a stopped ticket's marker, counted since a person last started or carried it on. */
 export function sentBackTimesWords(times: number): string {
   return `sent back ${timesWords(times)}`;
 }
@@ -216,13 +223,21 @@ function visitMs(v: StationVisit, now: number): StationTime["ms"] {
   return Math.max(0, v.leftAt - v.enteredAt);
 }
 
+/**
+ * The build station's refusal of another round: no build, the ticket stopped where it was judged. Its exit is
+ * "escalated", or, once a person carried it on, the carry-on itself (the observer's summary records it so).
+ */
+const REFUSAL_EXITS: ReadonlySet<string> = new Set(["escalated", "carried-on-by-person", "rounds-reset"]);
+export const refusedRound = (v: StationVisit): boolean => v.station === "build" && v.outcomeWord !== null && REFUSAL_EXITS.has(v.outcomeWord);
+
 /** Where the time went, one entry per visit, in the order they happened. Interrupted visits are left out (their span is not time spent). */
 export function stationTimes(cell: CellState, now: number): StationTime[] {
   const seen = new Set<string>();
   const out: StationTime[] = [];
   for (const v of cell.visits) {
     const column = columnOf(v.station);
-    if (column === null || v.interrupted) continue;
+    // Interrupted visits, and the build station's refusal of another round (no work: it stopped where it was judged), are left out.
+    if (column === null || v.interrupted || refusedRound(v)) continue;
     const person = v.station === "human-approval";
     const key = person ? "person" : String(column);
     const rework = seen.has(key);
@@ -278,26 +293,22 @@ export function ticketCost(scene: Scene, ticketId: string): LineRow["cost"] {
   return { usd, partial: partial || recorded < total };
 }
 
-/** The visits sent back to Build (a revision), and the judging station that sent the last one. */
+/**
+ * The visits sent back to Build (a revision) since a person last started or carried the work on, and the
+ * judging station that sent the last one: the same rule as the round a person reads (sim/rounds.ts), so
+ * "back to Build twice" and "round 3" count the same rounds. The first build after a carry-on takes the
+ * stopped work up again and is not another send-back.
+ */
 function sentBackOf(cell: CellState): LineRow["sentBack"] {
   let builds = 0;
   let from: number | null = null;
   let last: number | null = null;
-  // A person's carry-on takes the stopped work up again at the build station: the first build visit after
-  // it carries on the send-back that stopped it, and is not counted as another.
-  const carried = carryOns(cell).filter((c) => c.outcome === "carried-on-by-person").map((c) => c.at);
-  const skip = new Set<StationVisit>();
-  for (const at of carried) {
-    const next = cell.visits.find((v) => v.station === "build" && v.enteredAt >= at);
-    if (next) skip.add(next);
-  }
+  const since = carryOns(cell).at(-1)?.at ?? Number.NEGATIVE_INFINITY;
   for (const v of cell.visits) {
     const c = columnOf(v.station);
-    if (c === null) continue;
-    if (skip.has(v)) {
-      last = c;
-      continue;
-    }
+    if (c === null || v.enteredAt < since) continue;
+    // The build station's refusal of another round is no build: the ticket stopped where it was judged.
+    if (refusedRound(v)) continue;
     if (c === BUILD) {
       builds += 1;
       if (builds > 1 && last !== null && last > BUILD) from = last;
@@ -476,6 +487,7 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
     detail: null as string | null,
     since: t.since,
     held: null as HeldReason | null,
+    word: t.word,
   };
   const attention = t.attention;
 
@@ -595,11 +607,15 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
   if (t.state === "working") {
     const revision = column === BUILD && cell.visits.filter((v) => v.station === "build").length > 1 ? revisionWhy(cell) : null;
     const st = LINE_STATIONS[column] as LineStation;
+    // Nothing recorded for a while: said, with how long; it may still be at work (a Factory runs, a person holds it, or the page cannot tell).
+    const quiet = t.quietSince !== undefined ? `Nothing recorded for ${durationWords(Math.max(0, now - t.quietSince))}.` : null;
+    const why = revision ?? (t.open ? `${st.worker} at work. ${st.does}` : `A Factory run is at work on it; the ${st.name.toLowerCase()} step is next.`);
     return {
       ...base,
       detail: t.open ? workingDetail(cell, column) : null,
       activity: t.word,
-      why: revision ?? (t.open ? `${st.worker} at work. ${st.does}` : `A Factory run is at work on it; the ${st.name.toLowerCase()} step is next.`),
+      ...(t.quietSince !== undefined ? { quietSince: t.quietSince, live: t.live === true } : {}),
+      why: quiet ? `${why} ${quiet}` : why,
       needs: "Nothing. It moves on by itself.",
       command: command("explain", cell.ticketId),
     };
@@ -609,6 +625,19 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
   const next = (LINE_STATIONS[column] as LineStation).name;
   const step = column === BUILD ? "the build step" : `the ${next.toLowerCase()} step`;
   const carried = t.carried;
+  if (t.held === "last-record") {
+    // Only what the records and the status say: what the station was doing at the last record, and that no Factory runs now.
+    const ago = t.since !== null ? `${durationWords(Math.max(0, now - t.since))} ago` : null;
+    const words = `${t.word}${ago ? `, ${ago}` : ""}. No Factory is running now.`;
+    return {
+      ...base,
+      detail: ago,
+      held: { kind: "next", words },
+      why: words,
+      needs: `Nothing from you. A Factory running here takes it up again; if none is running, /mach pull in Claude Code carries it on from ${step}.`,
+      command: command("explain", cell.ticketId),
+    };
+  }
   const held: HeldReason =
     t.held === "capacity"
       ? { kind: "capacity", words: `Waiting for a free place to work${t.capacity?.limit != null ? ` (at most ${t.capacity.limit} at once)` : ""}.` }
@@ -623,7 +652,21 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
               : { kind: "next", words: `Next: ${next}. Its last step finished; the next has not started yet.` };
   return {
     ...base,
-    detail: t.held === "sent-back" ? "sent back" : held.kind === "next" || held.kind === "carried" ? `next: ${next.toLowerCase()}` : held.kind === "capacity" ? "no free place" : "waits on another",
+    // The marker says the word (`word`); the line under it adds what the word does not.
+    detail:
+      t.held === "sent-back"
+        ? sentBackDetail(t)
+        : held.kind === "capacity"
+          ? t.capacity?.limit != null
+            ? `at most ${t.capacity.limit} at once`
+            : null
+          : held.kind === "dependency"
+            ? t.blocking.length
+              ? `on ${t.blocking.join(", ")}`
+              : null
+            : t.held === "merge-next" || t.held === "carried"
+              ? `next: ${next.toLowerCase()}`
+              : null,
     held,
     why: held.words,
     needs: carried
@@ -634,6 +677,11 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
 }
 
 const CLEAN_UP = STATION_NAMES.cleanup.toLowerCase();
+
+/** Under a sent-back marker, who sent it (the marker itself says "Sent back to Build"). */
+function sentBackDetail(t: TicketNow): string {
+  return t.sentBackBy === "person" ? "by a person" : t.sentBackBy === "verify" ? "by verification" : t.sentBackBy === "review" ? "by review" : t.sentBackBy === "merge" ? "by the merge check" : "to be built again";
+}
 
 /** Who sent the work back to the build station, in one sentence. */
 function sentBackByWords(t: TicketNow, cell: CellState): string {

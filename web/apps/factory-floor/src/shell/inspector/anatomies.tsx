@@ -722,7 +722,7 @@ function PerCallAgent({ agent }: { agent: AgentState }) {
             </p>
             <RefList>
               {agent.toolCalls.slice(-8).reverse().map((c) => (
-                <RefLink key={c.id} to={ref.tool(c.id)} glyph={<ToolGlyph family={toolFamily(c.tool, c.target)} size={16} state={runState(c.status)} />} detail={c.status === "running" ? "running" : <When t={c.startedAt} />}>
+                <RefLink key={c.id} to={ref.tool(c.id)} glyph={<ToolGlyph family={toolFamily(c.tool, c.target)} size={16} state={runState(c.status)} />} detail={c.status === "running" ? "running" : c.status === "error" ? <span className="font-semibold text-factory-fail">Failed · <When t={c.startedAt} /></span> : <When t={c.startedAt} />}>
                   {/* What it did, in words: never a path into MACH's folders or a script's flags. */}
                   <span className="text-body-sm">{toolCallWords(c.toolName || c.tool, c.target)}</span>
                 </RefLink>
@@ -1210,9 +1210,14 @@ export function ExecutionAnatomy({ execution }: { execution: ExecutionState }) {
               : null,
             execution.phase ? ["Belt phase", <FreeText key="ph" field="agentPhase" text={execution.phase} />] : null,
             execution.phases.length ? ["Declared phases", <DeclaredPhases key="dp" phases={execution.phases} />] : null,
-            isKnown(execution.meta, "claimedAt") ? ["Claimed", at(execution.claimedAt)] : null,
-            // A run that is over and never recorded its start: not "not yet".
-            execution.startedAt === null && !status.running ? null : ["Started", at(execution.startedAt)],
+            // Claimed and started within a minute read as one moment: said once. A time no record gives is left out.
+            ...(isKnown(execution.meta, "claimedAt") && execution.startedAt !== null && !apart(execution.claimedAt, execution.startedAt)
+              ? [["Claimed and started", at(execution.startedAt)] as [string, ReactNode]]
+              : [
+                  isKnown(execution.meta, "claimedAt") ? (["Claimed", at(execution.claimedAt)] as [string, ReactNode]) : null,
+                  // A run that is over and never recorded its start: not "not yet".
+                  execution.startedAt === null && !status.running ? null : (["Started", at(execution.startedAt)] as [string, ReactNode]),
+                ]),
             // The execution ended when its process ended (measured, from the process record); the
             // supervisor's record of its end, when later, is said on its own line (one rule everywhere).
             // The header shows the end of an execution that ended: not repeated here.

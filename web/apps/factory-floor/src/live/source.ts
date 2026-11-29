@@ -47,7 +47,7 @@ import { provenance } from "../sim/provenance";
 import type { AnyV3Event, EngineEvent, ObserverSnapshotState } from "../sim/v3";
 import { isV3, parseV3 } from "../sim/v3";
 import type { Clock } from "../scene/clock";
-import type { ConnectionStatus } from "../scene/connection";
+import type { ConnectionStatus, FactoryStatus } from "../scene/connection";
 import { DISCONNECTED_AFTER, INITIAL_CONNECTION } from "../scene/connection";
 import type { SceneStore } from "../scene/store";
 import { createSceneStore } from "../scene/store";
@@ -55,6 +55,7 @@ import type { ObserverClient } from "./observer";
 import { ObserverError, parseCursor, timeOf } from "./observer";
 import { learnApprovers } from "./people";
 import { clientEvent } from "./markers";
+import { recordSilenceFrom, setRecordSilence } from "../sim/now";
 
 /** The parts of the browser's EventSource the source uses. */
 export interface EventSourceLike {
@@ -96,6 +97,8 @@ export interface LiveSourceOptions {
    * observer's summaries and this many events (D17); what is before them is never loaded.
    */
   readonly liveWindow?: number;
+  /** The wall clock (Unix ms; the browser passes Date.now): how old the last record is, to tell a Factory gone still (sim/now.ts). Without it, never still. */
+  readonly wallClock?: () => number;
 }
 
 export interface LiveSource {
@@ -408,7 +411,20 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     return cursor;
   };
 
+  // Nothing recorded for a while, with what the status says of who may be at work (sim/now.ts
+  // recordSilence): every reading of a ticket says only that. Asked with each status read and each
+  // second (a record arriving, or the history loading, changes the answer).
+  let lastStatus: FactoryStatus | null = null;
+  const checkStill = (): void => {
+    const f = lastStatus;
+    const silence = f
+      ? recordSilenceFrom({ running: f.running?.running, recordedState: f.recordedState, leasePresent: f.supervisor.leasePresent, heartbeatFresh: f.supervisor.heartbeatFresh, claims: f.claims ?? null, lastRecordAt: log.headTime(), wallNow: options.wallClock?.() ?? Number.NEGATIVE_INFINITY })
+      : null;
+    if (setRecordSilence(silence)) store.logChanged();
+  };
+
   const checkStale = (): void => {
+    checkStill();
     if (status.state !== "live") return;
     if (clock.now() - lastMessageWall > staleAfterMs) publish({ state: "stale", staleSince: confirmed() || null, reason: "Nothing heard from the observer; what is shown may have changed." });
   };
@@ -427,6 +443,8 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
         // An older observer: no delivery figure.
       }
       store.setFactoryStatus(merged);
+      lastStatus = merged;
+      checkStill();
       publish({ deliveryLagMs: merged.delivery?.lastHoldMs ?? status.deliveryLagMs, supervisor: { heartbeatAgeSeconds: s.supervisor.heartbeatAgeSeconds, live: s.supervisor.heartbeatFresh, present: s.supervisor.leasePresent === true, readAt: s.readAt } });
     } catch {
       // Status is advisory; the stream's own state already says whether the observer answers.
@@ -450,6 +468,7 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
       if (staleTimer !== null) timers.clearInterval(staleTimer);
       if (statusTimer !== null) timers.clearInterval(statusTimer);
       retryTimer = staleTimer = statusTimer = null;
+      setRecordSilence(null);
       publish({ state: "disconnected", attempts: 0, reason: "Closed.", staleSince: confirmed() || null });
     },
     status: () => ({ ...status, received: status.received }),

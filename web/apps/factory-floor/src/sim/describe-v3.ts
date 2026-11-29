@@ -219,7 +219,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
           : `A person carried ${who} on with a fix, which gave it one more round: it is carried on from the build step, at round 1.`;
       }
       if (e.data.outcome === "escalated") return `${who}: the ${stationNameWords(e.data.station).toLowerCase()} station stopped it for a person.`;
-      if (e.data.station === "human-approval" && (e.data.outcome === "approved" || e.data.outcome === "sent-back")) return e.data.outcome === "approved" ? `${who} is approved and moves on to merge.` : `${who} went back to the build station.`;
+      if (e.data.station === "human-approval" && (e.data.outcome === "approved" || e.data.outcome === "sent-back")) return e.data.outcome === "approved" ? `A person approved ${who}: it is ready to merge.` : `${who} went back to the build station.`;
       // A person's approval station "finishes" when the person answers: that answer has its own sentence.
       if (e.data.station === "human-approval") return `${who}: a person answered at the approval step (${outcomeWords(e.data.outcome)}).`;
       return `${who}: the ${stationNameWords(e.data.station).toLowerCase()} station finished (${outcomeWords(e.data.outcome)}).`;

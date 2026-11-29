@@ -94,6 +94,18 @@ export interface NeedTicket {
 export interface NeedsList {
   readonly tickets: readonly NeedTicket[];
   readonly readAt: number | null;
+  /**
+   * False when MACH could not list what waits (the observer then answers an empty list with `read: false`
+   * and its reason): the page reads the records alone, as where it cannot reach MACH. Absent: read.
+   */
+  readonly read?: boolean;
+  /** The observer's plain sentence when the list was not read. */
+  readonly reason?: string | null;
+}
+
+/** MACH's list for the one reading of each ticket (sim/now.ts setMachAnswers): null when it was not read. */
+export function machListOf(list: NeedsList | null | undefined): readonly NeedTicket[] | null {
+  return list && list.read !== false ? list.tickets : null;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -244,7 +256,8 @@ export function readNeeds(data: unknown): NeedsList {
     });
   }
   const at = str(d.read_at);
-  return { tickets, readAt: at && Number.isFinite(Date.parse(at)) ? Date.parse(at) : null };
+  const read = d.read !== false;
+  return { tickets, readAt: at && Number.isFinite(Date.parse(at)) ? Date.parse(at) : null, ...(read ? {} : { read: false, reason: str(d.reason)?.slice(0, 600) ?? null }) };
 }
 
 /** What the observer answered for one decision (`decide do`, without the person's name). */
