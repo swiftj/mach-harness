@@ -6,7 +6,7 @@
  */
 import { Crosshair, X } from "lucide-react";
 import { type ReactNode } from "react";
-import { stations as stationLooks, type FactoryMarkShape, type FactoryState, type StationKind } from "@mach/ui";
+import type { FactoryMarkShape, FactoryState, StationKind } from "@mach/ui";
 import {
   eventTitle,
   executionStatusOf,
@@ -65,7 +65,7 @@ import { analyticsStationOf } from "../../scene/analytics";
 import { Provenance } from "./Provenance";
 import { stationAcrossWords } from "./words";
 import { RunNow } from "./RunNow";
-import { EventWords, FreeText, FreeTextLabel } from "./FreeText";
+import { EventWords, FreeText } from "./FreeText";
 import { gatePositionWords, visitStateWords } from "./outcomes";
 import { cellTiming, stationAcrossTiming, stationTiming, timingWords, type Timing } from "./timing";
 
@@ -167,12 +167,12 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
     case "seat": {
       const v = value as SeatEntity;
       const state: FactoryState = v.vote === "APPROVE" ? "succeeded" : v.vote === "REJECT" ? "failed" : "waiting";
-      return { glyph: <GateGlyphSmall kind={gateOf("review")} size={28} state={state} />, state, word: v.vote === "APPROVE" ? "Approved" : v.vote === "REJECT" ? "Rejected" : "No vote yet", phase: v.vote ? "finished" : "running", since: v.votedAt };
+      return { glyph: <GateGlyphSmall kind={gateOf("review")} size={28} state={state} />, state, word: v.vote === "APPROVE" ? "Voted to approve" : v.vote === "REJECT" ? "Voted to reject" : "No vote yet", phase: v.vote ? "finished" : "running", since: v.votedAt };
     }
     case "workflow": {
       const v = value as WorkflowEntity;
       const state: FactoryState = v.status === "running" ? "active" : v.status === "completed" ? "succeeded" : v.status === "killed" ? "failed" : "idle";
-      return { glyph: <ExecutionGlyph size={28} state={state} />, state, word: v.status === "running" ? "Running" : v.status === "completed" ? "Completed" : v.status === "killed" ? "Killed" : "Not recorded", phase: v.status === "running" ? "running" : "finished", since: v.finishedAt };
+      return { glyph: <ExecutionGlyph size={28} state={state} />, state, word: v.status === "running" ? "Running" : v.status === "completed" ? "Completed" : v.status === "killed" ? "Stopped before it finished" : "How it ended is not recorded", phase: v.status === "running" ? "running" : "finished", since: v.finishedAt };
     }
     case "project":
       return { glyph: <ProjectGlyph size={28} />, state: "idle", word: "Project", phase: "running", since: null };
@@ -221,7 +221,7 @@ function GlobalStation({ id }: { id: string }) {
   return (
     <div className="border-t border-line px-5 py-4 text-body-sm text-ink-muted">
       <p>
-        <span className="font-mono text-[12px] text-ink">{stationLooks[kind]?.skill}</span>. {here.length ? `At work now for ${here.map((c) => c.ticketId).join(", ")}.` : "No cell is here now."}
+        {here.length ? `At work now for ${here.map((c) => c.ticketId).join(", ")}.` : "No ticket is here now."}
       </p>
       {analyticsStationOf(kind) ? (
         <p className="mt-2">
@@ -388,6 +388,8 @@ function Selected({ entity }: { entity: AnyRef }) {
   const unknown = all.length === 0 && !value;
   const heading = headingOf(entity, name);
   const cell = kindOf(entity) === "cell" && value && (value as CellState).runRecord?.outcome !== "abandoned" ? (value as CellState) : null;
+  // The times the header shows: "How this is known" never calls one of them not recorded.
+  const shownTimes = cell ? { start: true, end: Boolean(cell.merged) } : { start: look?.phase === "running" && look.since !== null, end: look?.phase === "finished" && look.since !== null };
   return (
     <div>
       <header className="sticky top-0 z-10 border-b border-line bg-surface px-4 pb-3 pt-3">
@@ -420,11 +422,7 @@ function Selected({ entity }: { entity: AnyRef }) {
           <Anatomy entity={entity} value={value} />
         </div>
       ) : null}
-      {value || all.length ? <Provenance entity={entity} value={value} /> : null}
-      {/* One label for the panel (C3): titles and labels in its links are contained without a label each. */}
-      <p className="px-4 pb-3">
-        <FreeTextLabel what="Titles, labels and reasons from the record" />
-      </p>
+      {value || all.length ? <Provenance entity={entity} value={value} shown={shownTimes} /> : null}
     </div>
   );
 }

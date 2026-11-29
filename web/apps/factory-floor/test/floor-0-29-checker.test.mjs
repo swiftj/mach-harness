@@ -91,7 +91,8 @@ test("3: 'What just happened' names the ticket once, as the link, where the sent
   assert.deepEqual(W.feedParts("SLICE-008 is integrated.", "SYN-008"), { before: "", after: " SLICE-008 is integrated." });
   assert.deepEqual(W.feedParts("SYN-0012 merged.", "SYN-001"), { before: "", after: " SYN-0012 merged." }, "never a part of a longer ID");
   const feed = src("line/Panels.tsx");
-  assert.match(feed, /const parts = m\.ticketId \? feedParts\(m\.text, m\.ticketId\) : null;/);
+  // 0.30.0: a person's answer is described again as it reads now, so it names them (momentText).
+  assert.match(feed, /const text = source === "simulation" \? m\.text : momentText\(log, m\);\s*const parts = m\.ticketId \? feedParts\(text, m\.ticketId\) : null;/);
   assert.doesNotMatch(feed, /<KindWords kind=\{[^}]*\} text=\{m\.text\} \/>\s*<\/span>\s*<\/li>/);
 });
 
@@ -116,9 +117,10 @@ test("4: a stopped ticket: one word for the station, its stop time once, its rou
 
 test("5: the epic fact: the name, then its ID, apart; one plain sentence about names under the facts", () => {
   const line = src("line/Panels.tsx");
-  assert.match(line, /<EpicName row=\{row\} labelled \/>/);
+  assert.match(line, /<EpicName row=\{row\} \/>/);
   assert.match(line, /\{` · \$\{row\.epicId\}`\}/);
-  assert.match(line, /People wrote the title and the epic's name; MACH does not check them for names\./);
+  // 0.30.0: no sentence about names under the facts: it told a person nothing.
+  assert.doesNotMatch(line, /check them for names|data-free-text-note/);
 });
 
 // ---------------------------------------------------------------- 6. a landed ticket

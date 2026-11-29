@@ -45,7 +45,7 @@ export const EVENT_WORDS: Readonly<Record<string, string>> = {
   "review.finding": "Review finding",
   "review.exception_recorded": "Exception recorded",
   "review.scan_recorded": "Secret scan recorded",
-  "human.approval_recorded": "A person decided",
+  "human.approval_recorded": "Decided at the approval gate",
   "merge.completed": "Merged",
   "cleanup.completed": "Cleaned up",
   // Executions and runs
@@ -336,6 +336,90 @@ export function humanizeCodes(text: string): string {
 export function reasonWords(code: string | null | undefined): string {
   if (!code) return "";
   return REASON_WORDS[code] ?? OUTCOME_WORDS[code] ?? plainWords(code).toLowerCase();
+}
+
+/** How a recorded file compares with the hash its record gives (`artifact.recorded` integrity), in words. */
+export const INTEGRITY_WORDS: Readonly<Record<string, string>> = {
+  match: "matches the hash MACH recorded",
+  mismatch: "differs from the hash MACH recorded",
+  missing: "missing from disk",
+  unchecked: "not compared with a recorded hash",
+};
+
+/**
+ * A record's field names in words, for every place that lists what a record holds or lacks (the
+ * pane's "How this is known"): never a data key such as `by_role` or `note_given`.
+ */
+export const FIELD_WORDS: Readonly<Record<string, string>> = {
+  title: "Title",
+  risk: "Risk",
+  appType: "App type",
+  app_type: "App type",
+  effort: "Effort",
+  tier: "Tier",
+  model: "Model",
+  phase: "Phase",
+  startedAt: "Start time",
+  started_at: "Start time",
+  costUsd: "Cost",
+  cost_usd: "Cost",
+  stage: "Stage",
+  next: "Next step",
+  attempt: "Attempt",
+  claimedAt: "Claim time",
+  text: "Task text",
+  files: "Files",
+  ids: "Requirement IDs",
+  writer: "Writer",
+  summary: "Summary",
+  kind: "What it is",
+  epicTitle: "Epic",
+  approvedAt: "Approval time",
+  discoveredAt: "Arrival time",
+  outcome: "How it ended",
+  ticket_id: "Ticket",
+  slice_id: "Slice",
+  station: "Station",
+  seat: "Seat",
+  leftAt: "End time",
+  by_role: "By role",
+  by: "By",
+  note_given: "Note",
+  note: "Note",
+  decision: "Decision",
+  reason: "Reason",
+  reason_code: "Reason",
+  verdict: "Verdict",
+  vote: "Vote",
+  round: "Round",
+  action: "Step",
+  gate: "Check",
+  subject: "For",
+  status: "Status",
+  head: "Commit",
+  commit: "Commit",
+};
+
+/** A field name in words; one this table does not know reads as words ("Started at" for startedAt), never the raw key. */
+export function fieldWords(name: string): string {
+  return FIELD_WORDS[name] ?? (plainWords(name.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()) || "A field");
+}
+
+/**
+ * A field's value in words: a person's role ("person" reads "A person"), a yes or no ("note_given:
+ * false" reads "No note"), a decision or outcome code in the table's words, anything else as words.
+ */
+export function fieldValueWords(name: string, value: unknown): string {
+  if (value === null || value === undefined || value === "") return "Not recorded";
+  if (name === "note_given") return value === true ? "A note was given" : "No note";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "number") return value.toLocaleString("en-GB");
+  if (typeof value !== "string") return "Recorded";
+  if (name === "by_role") return value === "person" ? "A person" : value === "engineer" ? "An engineer" : value === "supervisor" ? "The supervisor" : plainWords(value);
+  if (name === "decision") return value.toUpperCase() === "SENT_BACK" ? "Sent back to the build station" : value.toUpperCase() === "APPROVED" ? "Approved" : plainWords(value);
+  const words = OUTCOME_WORDS[value] ?? REASON_WORDS[value];
+  if (words) return words[0]!.toUpperCase() + words.slice(1);
+  return /^[a-z0-9]+([._-][a-z0-9]+)+$/.test(value) || /^[A-Z][A-Z_]+$/.test(value) ? plainWords(value.toLowerCase()) : value;
 }
 
 /** A verdict in words. */

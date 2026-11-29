@@ -12,6 +12,7 @@ export type { SimIndex } from "./engine";
 export * from "./provenance";
 export * from "./rounds";
 export * from "./human";
+export * from "./people";
 export * from "./v3";
 export { createSceneLog, isSceneLog, reuse } from "./log";
 export type { LogEntry, SceneLog, SceneLogOptions, IngestResult, LogStats } from "./log";

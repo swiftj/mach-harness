@@ -205,7 +205,8 @@ export function sliceTitle(s: { readonly id: string; readonly title: string }): 
 /** A seat's model by its name ("Claude Opus 5.5"); a model the vocabulary does not know, as recorded; null when none is. */
 export function seatModelName(model: string | null | undefined): string | null {
   if (!model) return null;
-  return (MODELS as Readonly<Record<string, { name: string }>>)[model]?.name ?? model;
+  for (const [key, m] of Object.entries(MODELS as Readonly<Record<string, { name: string; modelId?: string }>>)) if (model === key || model === m.modelId) return m.name;
+  return model;
 }
 
 /** The reviewer of a review seat, by the seat and model its record carries: never by its agent's opaque id. */

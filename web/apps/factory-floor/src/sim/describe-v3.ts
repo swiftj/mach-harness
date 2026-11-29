@@ -11,6 +11,7 @@ import { isKnownV3Kind, isSentBack, isV3 } from "./v3";
 import { gapClassWord } from "./provenance";
 import { gapClassOf } from "./reduce-v3";
 import { eventTypeWords, gateWords, humanizeCodes, outcomeWords, plainWords, reasonWords, stageWords, stationNameWords, verdictWords } from "./human";
+import { approverName, personWords } from "./people";
 
 const SIGNIFICANCE: Readonly<Record<string, Significance>> = {
   "factory.activated": "chapter",
@@ -86,6 +87,14 @@ export function describeV3(event: AnyV3Event | UnknownV3Event): string {
   return QUOTES_LABELS.test(event.type) ? said : humanizeCodes(said);
 }
 
+/**
+ * A person's answer at the approval gate, naming them by the name MACH recorded (src/sim/people.ts);
+ * "a person" when none is recorded: "6: Sam Rivera approved.", "6: Sam Rivera sent it back to the build station."
+ */
+export function approvalSentence(who: string, sentBack: boolean, name: string | null): string {
+  return sentBack ? `${who}: ${personWords(name)} sent it back to the build station.` : `${who}: ${personWords(name)} approved.`;
+}
+
 function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
   if (!isKnownV3Kind(event.type)) return `A record this version of the Floor does not understand yet (${eventTypeWords(event.type).toLowerCase()}).`;
   const e = event as AnyV3Event;
@@ -121,7 +130,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "execution.failed":
       return `The execution for ${who} failed.`;
     case "execution.process_ended":
-      return `The execution's process ${e.data.ended === "exited" ? "exited" : e.data.ended}.`;
+      return `The run's process ${e.data.ended === "exited" ? "exited" : plainWords(String(e.data.ended ?? "ended")).toLowerCase()}.`;
     case "station.observed":
       return `The supervisor looked in on ${who}: it was ${stageWords(e.data.stage)}.`;
     case "station.entered":
@@ -153,11 +162,11 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "review.round_started":
       return `${who}: review round ${e.ids.round ?? ""} seated ${e.data.panel.length} reviewer(s).`;
     case "review.verdict_submitted":
-      return `${who}: the ${e.data.seat} seat voted ${e.data.vote}.`;
+      return `${who}: the ${e.data.seat} seat voted ${e.data.vote === "APPROVE" ? "to approve" : e.data.vote === "REJECT" ? "to reject" : plainWords(String(e.data.vote)).toLowerCase()}.`;
     case "review.decided":
       return `${who}: the review ${e.data.outcome === "APPROVED" ? "approved it" : e.data.outcome === "REJECTED" ? "rejected it" : e.data.outcome === "AWAITING_HUMAN" ? "approved it, and a person must approve too" : e.data.outcome === "ESCALATE" ? "stopped it for a person" : `decided (${plainWords(String(e.data.outcome)).toLowerCase()})`} (${e.data.approvals} approved, ${e.data.approvals_needed} needed).`;
     case "human.approval_recorded":
-      return isSentBack(e.data.decision) ? `${who}: sent back to the build station by a person.` : `${who}: a person approved.`;
+      return approvalSentence(who, isSentBack(e.data.decision), e.ids.ticket_id ? approverName(e.ids.ticket_id, e.ids.round, isSentBack(e.data.decision) ? "sent-back" : "approved") : null);
     case "merge.completed":
       return `${who} merged.`;
     case "cleanup.completed":
@@ -165,7 +174,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "workflow.started":
       return `A Dynamic Workflow (${e.data.workflow}) started for ${who}.`;
     case "workflow.finished":
-      return `The workflow for ${who} ended: ${e.data.status}.`;
+      return `The workflow for ${who} ended: ${plainWords(String(e.data.status ?? "how is not recorded")).toLowerCase()}.`;
     case "agent.queued":
       return `Queued: ${e.data.label}.`;
     case "agent.started":

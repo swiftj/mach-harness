@@ -13,8 +13,7 @@ import { CommandLine } from "@mach/ui";
 import { useId, type ReactNode } from "react";
 import { type CellState } from "../sim";
 import { FreeText } from "../shell/inspector/FreeText";
-import { UncheckedNote, UncheckedText } from "../text/UncheckedText";
-import { useDisplayPolicy } from "../shell/displayPolicy";
+import { UncheckedText } from "../text/UncheckedText";
 import { When } from "../shell/When";
 import { carriedOnTitle, carriedOnWords } from "../sim";
 import { DecidePanel } from "../needs/Decide";
@@ -33,9 +32,7 @@ function Part({ title, children, id }: { title: string; children: ReactNode; id?
 }
 
 function Failed({ view }: { view: StoppedView }) {
-  const policy = useDisplayPolicy();
   if (view.failed.length === 0) return <p className="text-body-sm text-ink-muted">No failed item is recorded for its last round.</p>;
-  const quoted = view.failed.some((f) => f.from !== "verifier");
   return (
     <>
       <ul className="flex flex-col divide-y divide-line rounded-sm border border-line" data-stopped-failed={view.failed.length}>
@@ -49,12 +46,12 @@ function Failed({ view }: { view: StoppedView }) {
                 <>
                   {f.text ? (
                     <span className="block text-ink">
-                      <UncheckedText text={f.text} labelled />
+                      <UncheckedText text={f.text} />
                     </span>
                   ) : null}
                   {f.note ? (
                     <span className="mt-0.5 block border-l-2 border-line-strong pl-2 text-ink-muted">
-                      <UncheckedText text={f.note} labelled />
+                      <UncheckedText text={f.note} />
                     </span>
                   ) : null}
                   {!f.text && !f.note ? <span className="text-ink-muted">No words recorded.</span> : null}
@@ -62,7 +59,7 @@ function Failed({ view }: { view: StoppedView }) {
               ) : f.from === "reviewer" ? (
                 <>
                   <span className="block text-ink">
-                    <FreeText field="findingTitle" text={f.title} labelled />
+                    <FreeText field="findingTitle" text={f.title} />
                   </span>
                   <span className="block text-caption text-ink-muted">The {f.seat} reviewer, round {f.round}: a blocking finding</span>
                 </>
@@ -73,11 +70,6 @@ function Failed({ view }: { view: StoppedView }) {
           </li>
         ))}
       </ul>
-      {quoted ? (
-        <p className="mt-1 text-caption text-ink-subtle">
-          Recorded words: <UncheckedNote note={policy.declared ? policy.note : null} />
-        </p>
-      ) : null}
     </>
   );
 }

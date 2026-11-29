@@ -89,7 +89,9 @@ test("a recorded reason code reads in plain words", () => {
   assert.equal(O.gatePositionWords({ state: "failed", reasonCode: "plan-invalid" }), "Refused: the plan did not pass its check");
   assert.equal(O.gatePositionWords({ state: "overridden", reasonCode: "test-passed-first-run" }), "Overridden: a new test passed before any code was written");
   assert.equal(O.gatePositionWords({ state: "failed", reasonCode: "FAIL_WITH_EVIDENCE" }), "Refused: failed, with evidence");
-  assert.equal(O.gatePositionWords({ state: "failed", reasonCode: "sent-back", gate: "human-approval" }), "Sent back by a person");
+  // 0.30.0: the person is named once, in the gate's "The approver"; the verdict says what happened.
+  assert.equal(O.gatePositionWords({ state: "failed", reasonCode: "sent-back", gate: "human-approval" }), "Sent back to the build station");
+  assert.equal(O.gatePositionWords({ state: "passed", reasonCode: null, gate: "human-approval" }), "Approved");
 });
 
 test("a code the table does not know is read as words, never dropped, guessed at or shown raw", () => {
@@ -221,7 +223,9 @@ test("the gate's Decision repeats nothing the header shows (name, position, deci
   const anat = src("shell/inspector/anatomies.tsx");
   const gate = anat.slice(anat.indexOf("export function GateAnatomy"), anat.indexOf("function ReasonWords"));
   assert.doesNotMatch(gate, /\["Gate", gateName\(gate\)\]|\["Position"|\["Decided"/);
-  assert.match(gate, /reachedEarlier \? \["Reached", at\(gate\.openedAt\)\] : null/);
+  // 0.30.0: how long it was open, from when: one fact, never a "Reached" time beside the header's.
+  assert.doesNotMatch(gate, /\["Reached"/);
+  assert.match(gate, /gate\.gate === "human-approval" \? "Waited" : "Open for"/);
   assert.match(gate, /\["Reason", decision\.reason === "none" \? NO_REASON_WORDS : <ReasonWords/);
   assert.match(src("shell/inspector/Inspector.tsx"), /word: gatePositionWords\(\{ \.\.\.g, reasonCode: null \}\)/, "the header shows the verdict; the reason is said once, below");
 });

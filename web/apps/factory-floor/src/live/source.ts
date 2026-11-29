@@ -53,6 +53,7 @@ import type { SceneStore } from "../scene/store";
 import { createSceneStore } from "../scene/store";
 import type { ObserverClient } from "./observer";
 import { ObserverError, parseCursor, timeOf } from "./observer";
+import { learnApprovers } from "./people";
 import { clientEvent } from "./markers";
 
 /** The parts of the browser's EventSource the source uses. */
@@ -127,6 +128,8 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
   let recovering = false;
   let markers = 0;
   let refused = 0;
+  /** Answers at the approval gate received, by ticket. */
+  const answers = new Map<string, number>();
   const liveWindow = Math.max(1000, options.liveWindow ?? 20_000);
 
   const publish = (patch: Partial<ConnectionStatus>): void => {
@@ -149,8 +152,16 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     let flagged = 0;
     for (const e of events) if (isV3(e) && e.late && !log.entry(e.id)) flagged += 1;
     for (const e of events) if (isV3(e) && !e.id.startsWith("k:")) seeTotal(e.pos);
+    // A person's answer at the approval gate: who it was is read from MACH's record of it (src/live/people.ts).
+    const answered: string[] = [];
+    for (const e of events) if (isV3(e) && e.type === "human.approval_recorded" && e.ids.ticket_id && !log.entry(e.id)) answered.push(e.ids.ticket_id);
     const result = log.ingest(events);
     if (result.added) store.logChanged();
+    for (const ticket of answered) {
+      const n = (answers.get(ticket) ?? 0) + 1;
+      answers.set(ticket, n);
+      learnApprovers(client, ticket, n);
+    }
     const head = log.headTime();
     publish({
       received: status.received + result.added,

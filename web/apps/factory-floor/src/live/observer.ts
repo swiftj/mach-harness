@@ -13,6 +13,7 @@
 import type { FactoryStatus, RuntimeState, RuntimeSummary } from "../scene/connection";
 import type { LostRange, ObserverHistory } from "../sim/provenance";
 import type { ObserverSnapshotState } from "../sim/v3";
+import { readApprovers, type Approver } from "../sim/people";
 
 export type { FactoryStatus, RuntimeState, RuntimeSummary };
 
@@ -132,6 +133,11 @@ export interface ObserverCell {
   readonly appType: string | null;
   readonly round: number | null;
   readonly plan: ObserverPlanFacts | null;
+  /**
+   * Who answered at the approval gate, by the name MACH recorded (`approvers`, the owner's decision of
+   * 2026-11-29); null when the reply has none (no person decided, or an observer from before it).
+   */
+  readonly approvers: readonly Approver[] | null;
   /** The projection's cursor the reply describes. */
   readonly cursor: string | null;
 }
@@ -422,14 +428,6 @@ export function readMockFacts(value: unknown): MockFacts | null {
     differences: strings(m.differences),
     freeText: m.free_text === true,
   };
-}
-
-/** The label every listing or opening of a free-text evidence document carries (R1). */
-export const FREE_TEXT_LABEL = "Free text, not checked for names";
-
-/** The label for a catalog entry, or null when it holds no free text. */
-export function freeTextLabel(entry: Pick<ArtifactEntry, "freeText"> | null | undefined): string | null {
-  return entry?.freeText ? FREE_TEXT_LABEL : null;
 }
 
 /** What an artifact content reply's headers say (`X-MACH-Free-Text`, `X-MACH-Redacted`). */
@@ -992,7 +990,7 @@ export function createObserverClient(options: { readonly fetch: FetchLike; reado
     },
     async cell(ticket) {
       const d = await get(`/cells/${encodeURIComponent(ticket)}`);
-      return { ticketId: str(d.ticket_id) ?? ticket, sliceId: str(d.slice_id) || null, stage: str(d.stage) || null, risk: str(d.risk) || null, appType: str(d.app_type) || null, round: num(d.round), plan: planOf(d.plan), cursor: str(d.cursor) };
+      return { ticketId: str(d.ticket_id) ?? ticket, sliceId: str(d.slice_id) || null, stage: str(d.stage) || null, risk: str(d.risk) || null, appType: str(d.app_type) || null, round: num(d.round), plan: planOf(d.plan), approvers: readApprovers(d.approvers), cursor: str(d.cursor) };
     },
     async artifacts(query = {}) {
       const q = new URLSearchParams();

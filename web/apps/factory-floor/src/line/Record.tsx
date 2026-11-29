@@ -5,7 +5,8 @@
  */
 import { Fragment, type ReactNode } from "react";
 import { CommandLine, Dialog, DialogContent } from "@mach/ui";
-import { carriedOnTitle, carriedOnWords, type CarriedOnState, type CellState, type StationVisit } from "../sim";
+import { approverName, carriedOnTitle, carriedOnWords, PersonWords, type CarriedOnState, type CellState, type StationVisit } from "../sim";
+import { usePeopleVersion } from "../live/people";
 import { useScene, useStore } from "../scene";
 import { FreeText } from "../shell/inspector/FreeText";
 import { visitStateWords } from "../shell/inspector/outcomes";
@@ -27,6 +28,13 @@ function visitModels(cell: CellState, v: StationVisit): string | null {
     if (name) names.push(name);
   }
   return modelWords(names);
+}
+
+/** Who answered at the approval gate in a visit, by the name MACH recorded; "A person" when none is. */
+function personOfVisit(cell: CellState, v: StationVisit): string {
+  const review = cell.reviews.find((r) => r.round === v.round);
+  const sentBack = Boolean(review?.humanSentBack) && !review?.humanApproval;
+  return PersonWords(approverName(cell.ticketId, v.round, sentBack ? "sent-back" : "approved", (sentBack ? review?.humanSentBack : review?.humanApproval)?.by));
 }
 
 function visitTime(v: StationVisit, now: number): string {
@@ -118,6 +126,8 @@ function CarriedRow({ c }: { c: CarriedOnState }) {
 export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: number; onClose: () => void }) {
   const store = useStore();
   const cell = useScene((s) => (row ? (s.cells[row.ticketId] ?? null) : null));
+  // A person's answer names them once their name arrives (src/live/people.ts).
+  usePeopleVersion();
   const visits = cell ? cell.visits.filter((v) => columnOf(v.station) !== null) : [];
   const evidence = () => {
     if (!row) return;
@@ -184,7 +194,7 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
                             {again ? <span className="ml-1.5 rounded-xs border border-factory-fail px-1 text-caption font-semibold text-factory-fail">again</span> : null}
                             <span className="block text-caption text-ink-subtle">{visitRoundWords(cell, v)}</span>
                           </Cell>
-                          <Cell>{cell ? (visitModels(cell, v) ?? <span className="text-ink-muted">not recorded</span>) : null}</Cell>
+                          <Cell>{cell && v.station === "human-approval" && v.leftAt !== null ? personOfVisit(cell, v) : cell ? (visitModels(cell, v) ?? <span className="text-ink-muted">not recorded</span>) : null}</Cell>
                           <Cell className="whitespace-nowrap">
                             <When t={v.enteredAt} precision="second" age={false} />
                           </Cell>

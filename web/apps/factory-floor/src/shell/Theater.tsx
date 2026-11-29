@@ -8,7 +8,8 @@ import { Minimize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@mach/ui";
 import { useSceneStore, useStore } from "../scene";
-import { indexFor, lastAtOrBefore, quotingKindOf } from "./history";
+import { indexFor, lastAtOrBefore, momentText, quotingKindOf } from "./history";
+import { usePeopleVersion } from "../live/people";
 import { ConnectionBadge, SourceStamp } from "./SourceBadge";
 import { FollowState } from "./FollowState";
 import { IconButton } from "./IconButton";
@@ -22,18 +23,19 @@ function Caption() {
   const chapter = useSceneStore((s) => lastAtOrBefore(indexFor(s).landmarks, s.now));
   const moment = useSceneStore((s) => lastAtOrBefore(indexFor(s).moments, s.now));
   const log = useSceneStore((s) => s.log);
+  usePeopleVersion();
   if (!chapter && !moment) return null;
   const recent = moment && (!chapter || moment.t >= chapter.t) && moment.text !== chapter?.title ? moment : null;
   return (
     <div className="min-w-0" data-theater-caption="">
       {chapter ? (
         <p className="truncate font-sans text-body-lg font-semibold leading-snug text-ink">
-          <KindWords kind={chapter.eventType} text={chapter.title} />
+          <KindWords kind={chapter.eventType} text={momentText(log, { id: chapter.id, text: chapter.title })} />
         </p>
       ) : null}
       {recent ? (
         <p className={chapter ? "truncate text-body-sm text-ink-muted" : "truncate font-sans text-body-lg font-semibold leading-snug text-ink"}>
-          <KindWords kind={quotingKindOf(log, recent)} text={recent.text} />
+          <KindWords kind={quotingKindOf(log, recent)} text={momentText(log, recent)} />
         </p>
       ) : null}
     </div>

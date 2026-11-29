@@ -17,8 +17,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Badge, Banner, Button, Checkbox, CommandLine, ConfirmDialog, Field, Input, Textarea, cn } from "@mach/ui";
-import { UncheckedText, UncheckedNote } from "../text/UncheckedText";
-import { useDisplayPolicy } from "../shell/displayPolicy";
+import { UncheckedText } from "../text/UncheckedText";
 import { useNeeds, type Outcome, type Waiting } from "./context";
 import { CARRY_ON, TAKES_WORDS, WAITING_WORDS, answersPayload, carryOnNext, confirmWords, decisionBody, missingInput, waitedWords, type AnswerDraft, type NeedOption, type NeedTicket, type TakesName } from "./model";
 import { useSceneStore } from "../scene";
@@ -121,12 +120,8 @@ function NameField() {
 }
 
 function Answers({ ticket, drafts, onChange }: { ticket: NeedTicket; drafts: Record<number, AnswerDraft>; onChange: (n: number, d: AnswerDraft) => void }) {
-  const policy = useDisplayPolicy();
   return (
     <div className="mt-3 flex flex-col gap-4" data-decide-answers="">
-      <p className="text-caption text-ink-subtle">
-        Questions: <UncheckedNote note={policy.declared ? policy.note : null} />
-      </p>
       {ticket.questions.map((q) => {
         const d = drafts[q.n] ?? { mode: null, text: "" };
         const open = d.mode === "open";
@@ -134,11 +129,11 @@ function Answers({ ticket, drafts, onChange }: { ticket: NeedTicket; drafts: Rec
           <fieldset key={q.n} className="flex flex-col gap-2 rounded-md border border-line px-3 py-2.5">
             <legend className="px-1 text-label text-ink">Question {q.n}</legend>
             <p className="text-body-sm text-ink">
-              <UncheckedText text={q.text} labelled />
+              <UncheckedText text={q.text} />
             </p>
             {q.followUp ? (
               <p className="text-body-sm text-ink-muted">
-                <UncheckedText text={q.followUp} labelled />
+                <UncheckedText text={q.followUp} />
               </p>
             ) : null}
             <Field label={`Your answer to question ${q.n}`}>
@@ -155,7 +150,6 @@ function Answers({ ticket, drafts, onChange }: { ticket: NeedTicket; drafts: Rec
 /** The decision part of a ticket's panel: everything a person needs to decide here. */
 export function DecidePanel({ ticket, compact = false, preselect = false }: { ticket: NeedTicket; compact?: boolean; preselect?: boolean }) {
   const needs = useNeeds();
-  const policy = useDisplayPolicy();
   // `preselect`: the recommended option is open from the start (a stopped ticket's "Carry on with a fix"), when it can be done here.
   const [chosen, setChosen] = useState<NeedOption | null>(() => (preselect ? (ticket.options.find((o) => o.recommended && o.canDo) ?? null) : null));
   const [reason, setReason] = useState("");
@@ -233,22 +227,19 @@ export function DecidePanel({ ticket, compact = false, preselect = false }: { ti
         <div className="mt-2 flex flex-col gap-1 border-l-2 border-line-strong pl-3">
           {ticket.title ? (
             <p className="text-body-sm text-ink">
-              <UncheckedText text={ticket.title} labelled />
+              <UncheckedText text={ticket.title} />
             </p>
           ) : null}
           {ticket.reason ? (
             <p className="text-body-sm text-ink">
-              <UncheckedText text={ticket.reason} labelled />
+              <UncheckedText text={ticket.reason} />
             </p>
           ) : null}
           {ticket.details.map((t, i) => (
             <p key={i} className="text-body-sm text-ink-muted">
-              <UncheckedText text={t} labelled />
+              <UncheckedText text={t} />
             </p>
           ))}
-          <p className="text-caption text-ink-subtle">
-            Recorded words: <UncheckedNote note={policy.declared ? policy.note : null} />
-          </p>
         </div>
       ) : null}
       {ticket.showFirst.length > 0 && !compact ? (

@@ -97,7 +97,7 @@ export function toContractRow(r: MetricRow): ContractRow | null {
     sources: r.sources,
     ...(r.target_check && r.target_check.direction !== "unknown" ? { target_check: { value: r.target_check.value, direction: r.target_check.direction, met: r.target_check.met } } : {}),
     group_dims: r.group_dims,
-    ...(dropped ? { groups_reason: `${dropped} group${dropped === 1 ? "" : "s"} named in free text not checked for names are listed apart` } : r.groups_reason ? { groups_reason: r.groups_reason } : {}),
+    ...(dropped ? { groups_reason: `${dropped} group${dropped === 1 ? "" : "s"} named in people's own words ${dropped === 1 ? "is" : "are"} listed apart` } : r.groups_reason ? { groups_reason: r.groups_reason } : {}),
     ...(r.buckets ? { buckets: r.buckets.map((b) => ({ ...figure(b), period: b.period, from_ms: b.from_ms, to_ms: b.to_ms, suspect: b.suspect })) } : {}),
     suspect: r.suspect,
   };

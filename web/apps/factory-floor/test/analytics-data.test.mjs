@@ -351,7 +351,7 @@ test("the contract adapter: rows, runs and per-run configs; prose groups left ou
   const k7 = (await data.metrics({ groupBy: ["phase"] })).value.metrics[0];
   const row = D.toContractRow(k7);
   assert.deepEqual(row.groups, []);
-  assert.match(row.groups_reason, /free text/);
+  assert.match(row.groups_reason, /named in people's own words are listed apart/);
   const runs = (await data.runs({})).value.items;
   const configs = D.configsOf(runs);
   assert.deepEqual(configs[runs[0].ticket_id], [null, null], "no provenance recorded: null per execution");

@@ -53,6 +53,7 @@ test("a review tally reads approvals of seats, then approvals needed, never 'x o
 test("the decided review gate's detail does not print approvals over approvals needed", () => {
   for (const gate of Object.values(end.gates)) {
     if (gate.gate !== "review" || gate.decidedAt === null) continue;
-    assert.match(gate.detail, /: \d+ approved, \d+ needed$/, gate.detail);
+    assert.match(gate.detail, /: \d+ approved, \d+ needed\.$/, gate.detail);
+    assert.doesNotMatch(gate.detail, /APPROVED|REJECTED|AWAITING_HUMAN|ESCALATE/, "the outcome in words");
   }
 });

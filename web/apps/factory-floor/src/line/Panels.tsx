@@ -8,8 +8,9 @@ import type { ReactNode } from "react";
 import { CommandLine } from "@mach/ui";
 import type { EntityRef, Moment } from "../sim";
 import { useSceneStore } from "../scene";
-import { FreeText, FreeTextLabel, KindWords } from "../shell/inspector/FreeText";
-import { quotingKindOf } from "../shell/history";
+import { FreeText, KindWords } from "../shell/inspector/FreeText";
+import { momentText, quotingKindOf } from "../shell/history";
+import { usePeopleVersion } from "../live/people";
 import { duration, getTimeBase, timecode, wallMoment } from "../shell/time";
 import { When } from "../shell/When";
 import { LINE_STATIONS, sentBackWords, smallChangeWords, timesWords, type LineRow, type StationStat, type StationTime } from "./model";
@@ -60,7 +61,7 @@ function TimeBars({ times }: { times: readonly StationTime[] }) {
     <ul className="grid grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-body-sm" data-time-bars="">
       {times.map((t, i) => (
         <li key={i} className="contents">
-          <span className="truncate text-ink">{LINE_STATIONS[t.column]!.name}</span>
+          <span className="truncate text-ink">{t.person ? "A person" : LINE_STATIONS[t.column]!.name}</span>
           <span className="h-2 min-w-0">
             <span
               className={t.basis === "so-far" ? "block h-full rounded-xs bg-factory-live" : t.rework ? "block h-full rounded-xs bg-factory-fail" : "block h-full rounded-xs bg-factory-route"}
@@ -106,7 +107,7 @@ export function TicketPanel({
       <Back onBack={onBack} />
       <p className="mt-4 font-mono text-[13px] text-ink-muted">{row.ticketId}</p>
       <h3 tabIndex={-1} data-inspector-heading="" className="font-sans text-title-3 font-bold leading-snug text-ink outline-none">
-        {row.title ? <FreeText field="sliceTitle" text={row.title} labelled /> : "Title not recorded"}
+        {row.title ? <FreeText field="sliceTitle" text={row.title} /> : "Title not recorded"}
       </h3>
       <p className="mt-2 flex flex-wrap items-center gap-2">
         <StatePill state={row.state} label={row.state === "working" ? row.activity : undefined} />
@@ -168,7 +169,7 @@ export function TicketPanel({
             ["Epic", row.epicTitle || row.epicId ? (
               <span key="e">
                 {/* The name a person wrote, then its ID; the panel says once, under the facts, that names are not checked. */}
-                <EpicName row={row} labelled />
+                <EpicName row={row} />
                 {row.epicTitle && row.epicId ? <span className="font-mono text-caption text-ink-muted">{` · ${row.epicId}`}</span> : null}
               </span>
             ) : "not recorded"],
@@ -182,7 +183,6 @@ export function TicketPanel({
             ["Cost", costWords(row.cost)],
           ]}
         />
-        {row.title || row.epicTitle ? <p className="mt-2 text-caption text-ink-subtle" data-free-text-note="">People wrote the title and the epic's name; MACH does not check them for names.</p> : null}
       </Part>
       <p className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2">
         <button type="button" onClick={onRecord} data-open-record="" className="rounded-sm border border-line-control bg-surface px-3 py-1.5 text-body-sm font-semibold text-ink hover:bg-surface-sunken">
@@ -258,6 +258,7 @@ function FeedTime({ t }: { t: number }) {
 export function Feed({ moments, onTicket }: { moments: readonly Moment[]; onTicket: (ref: EntityRef) => void }) {
   const log = useSceneStore((s) => s.log);
   const source = useSceneStore((s) => s.source);
+  usePeopleVersion();
   return (
     <div data-line-panel="feed">
       <h3 tabIndex={-1} data-inspector-heading="" className="font-sans text-title-3 font-bold leading-snug text-ink outline-none">
@@ -273,7 +274,8 @@ export function Feed({ moments, onTicket }: { moments: readonly Moment[]; onTick
           {moments.map((m) => {
             const kind = source === "simulation" ? null : quotingKindOf(log, m);
             // The ticket is named once: the link stands where the sentence names it.
-            const parts = m.ticketId ? feedParts(m.text, m.ticketId) : null;
+            const text = source === "simulation" ? m.text : momentText(log, m);
+            const parts = m.ticketId ? feedParts(text, m.ticketId) : null;
             return (
               <li key={m.id} className="grid grid-cols-[minmax(76px,max-content)_minmax(0,1fr)] gap-2 py-2 text-body-sm">
                 <FeedTime t={m.t} />
@@ -284,14 +286,13 @@ export function Feed({ moments, onTicket }: { moments: readonly Moment[]; onTick
                       {m.ticketId}
                     </button>
                   ) : null}
-                  <KindWords kind={kind} text={parts ? parts.after : m.text} />
+                  <KindWords kind={kind} text={parts ? parts.after : text} />
                 </span>
               </li>
             );
           })}
         </ul>
       )}
-      <FreeTextLabel what="Reasons and titles quoted from the record" className="mt-3 block text-caption text-ink-subtle" />
     </div>
   );
 }

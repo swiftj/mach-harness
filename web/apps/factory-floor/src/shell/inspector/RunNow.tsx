@@ -7,13 +7,14 @@ import { useMemo } from "react";
 import { eventTypeWords, holdOf, isKnown, parkedWords, ref, streamObservationOf, type CellStage } from "../../sim";
 import { useScene, useSceneStore } from "../../scene";
 import { ActorGlyph, CellGlyph, SliceGlyph } from "../glyphs";
-import { indexFor, lastAtOrBefore, quotingKindOf } from "../history";
+import { indexFor, lastAtOrBefore, momentText, quotingKindOf } from "../history";
+import { usePeopleVersion } from "../../live/people";
 import { ConnectionFacts } from "../SourceBadge";
 import { ACTOR_WORDS, schedulerLook, stageLook, timecodeInline } from "../vocab";
 import { When } from "../When";
 import { mayBeUnderReported, recordedCost } from "./anatomies";
 import { Facts, NotRecorded, RefLink, RefList, Section } from "./parts";
-import { FreeText, FreeTextLabel, KindWords } from "./FreeText";
+import { FreeText, KindWords } from "./FreeText";
 import { sliceTitle } from "./words";
 
 export function RunNow() {
@@ -23,6 +24,7 @@ export function RunNow() {
   const chapter = useSceneStore((s) => lastAtOrBefore(indexFor(s).landmarks, s.now));
   const moment = useSceneStore((s) => lastAtOrBefore(indexFor(s).moments, s.now));
   const log = useSceneStore((s) => s.log);
+  usePeopleVersion();
   // A key per cell (stage and how many agents work): the list re-renders when one of those changes,
   // not on every tool call.
   const cellKey = useScene((s) =>
@@ -48,7 +50,7 @@ export function RunNow() {
               Chapter {n} of {index.landmarks.length}, from <When t={chapter.t} inline />
             </p>
             <h2 className="mt-0.5 font-sans text-title-3 font-bold text-ink">
-              <KindWords kind={chapter.eventType} text={chapter.title} />
+              <KindWords kind={chapter.eventType} text={momentText(log, { id: chapter.id, text: chapter.title })} />
             </h2>
             {chapter.summary ? <p className="mt-1.5 text-body-sm text-ink-muted">{chapter.summary}</p> : null}
           </>
@@ -56,7 +58,7 @@ export function RunNow() {
           <>
             <p className="mt-3 text-caption text-ink-subtle tabular">Last landmark, <When t={chapter.t} inline /></p>
             <h2 className="mt-0.5 font-sans text-title-3 font-bold text-ink">
-              <KindWords kind={chapter.eventType} text={chapter.title} />
+              <KindWords kind={chapter.eventType} text={momentText(log, { id: chapter.id, text: chapter.title })} />
             </h2>
           </>
         ) : null}
@@ -64,7 +66,7 @@ export function RunNow() {
           <div className="mt-4 border-l-2 border-factory-select pl-3">
             <p className="font-mono text-[11px] text-ink-subtle tabular">Latest significant moment, <When t={moment.t} precision="second" inline /></p>
             <p className="mt-0.5 text-body-sm text-ink">
-              <KindWords kind={source === "simulation" ? null : quotingKindOf(log, moment)} text={moment.text} />
+              <KindWords kind={source === "simulation" ? null : quotingKindOf(log, moment)} text={momentText(log, moment)} />
             </p>
           </div>
         ) : null}
@@ -91,7 +93,7 @@ export function RunNow() {
           <RefList>
             {Object.entries(attention).map(([id, a]) => (
               <RefLink key={id} to={ref.gate(`${id}/human-approval`)} glyph={<CellGlyph size={18} state="human" />} detail="a person">
-                <span className="font-mono text-[12px]">{id}</span> {parkedWords(a.code) ?? <FreeText field="personNeeded" text={a.reason} labelled expandable={false} />}
+                <span className="font-mono text-[12px]">{id}</span> {parkedWords(a.code) ?? <FreeText field="personNeeded" text={a.reason} expandable={false} />}
               </RefLink>
             ))}
             {waiting.map((s) => {
@@ -102,29 +104,25 @@ export function RunNow() {
                   <RefLink to={ref.slice(s.id)} glyph={<SliceGlyph size={18} state={look.state} mark={look.mark} />} detail={look.label}>
                     {/* A slice with no title of its own is named by its id, once (never "SLICE-002 SLICE-002"). */}
                     <span className="font-mono text-[12px]">{s.id}</span>
-                    {sliceTitle(s) ? <span className="text-ink-muted"> <FreeText field="sliceTitle" text={sliceTitle(s)} labelled expandable={false} /></span> : null}
+                    {sliceTitle(s) ? <span className="text-ink-muted"> <FreeText field="sliceTitle" text={sliceTitle(s)} expandable={false} /></span> : null}
                   </RefLink>
                   {hold ? (
                     <p className="mb-1 ml-8 text-caption text-ink-subtle">
-                      <FreeText field="heldWhy" text={hold.why} labelled />
+                      <FreeText field="heldWhy" text={hold.why} />
                     </p>
                   ) : s.reasons[0] ? (
                     <p className="mb-1 ml-8 text-caption text-ink-subtle">
-                      <FreeText field="waitReason" text={s.reasons.join(" ")} labelled />
+                      <FreeText field="waitReason" text={s.reasons.join(" ")} />
                     </p>
                   ) : null}
                 </div>
               );
             })}
           </RefList>
-          <FreeTextLabel what="Reasons" />
         </Section>
       ) : null}
       <Actors />
       {source === "simulation" ? <RunCounts /> : <ReceivedCounts />}
-      <p className="px-5 pb-4">
-        <FreeTextLabel what="Titles and reasons from the record" />
-      </p>
     </div>
   );
 }
@@ -230,7 +228,7 @@ function CellRow({ ticketId, stage, working }: { ticketId: string; stage: CellSt
   });
   return (
     <RefLink to={ref.cell(ticketId)} glyph={<CellGlyph size={20} state={look.state} />} detail={working ? `${look.label}, ${working} working` : look.label}>
-      <span className="font-mono text-[12px]">{ticketId}</span> <span className="text-ink-muted"><FreeText field="sliceTitle" text={title} labelled expandable={false} /></span>
+      <span className="font-mono text-[12px]">{ticketId}</span> <span className="text-ink-muted"><FreeText field="sliceTitle" text={title} expandable={false} /></span>
     </RefLink>
   );
 }

@@ -5,7 +5,7 @@
  * the scene, so it re-renders when that entity changes, not on every tick.
  */
 import { useMemo, type ReactNode } from "react";
-import { stations as stationLooks, type StationKind } from "@mach/ui";
+import type { StationKind } from "@mach/ui";
 import {
   ACTOR_KINDS,
   activityOf,
@@ -13,7 +13,6 @@ import {
 
   costCompletenessOf,
   cellGateList,
-  executionStatusOf,
   isKnown,
   sourceRuntimeOf,
   streamObservationOf,
@@ -44,8 +43,15 @@ import {
   type ToolCallState,
   type VisitEntity,
   type WorkflowEntity,
-  executionEndedAt,
-  parkedWords,
+
+  approverName,
+  personWords,
+  eventTypeWords as kindWords,
+  plainWords,
+  stageWords,
+  outcomeWords,
+  stationNameWords,
+  INTEGRITY_WORDS,
 } from "../../sim";
 import { useScene } from "../../scene";
 import { AgentGlyph, ArtifactGlyph, DependencyGlyph, GateGlyphSmall, StateGlyph, StateWord, StationGlyph, ToolGlyph } from "../glyphs";
@@ -68,15 +74,17 @@ import {
   timecode,
   timecodeInline,
   toolFamily,
+  duration as durationWords,
 } from "../vocab";
 import { When } from "../When";
 import { Elapsed, EntityLink, Facts, Mono, NotRecorded, RecurrenceLink, RefLink, RefList, Section, StationHistoryLink, useEntityEvents, VisitHistoryLink } from "./parts";
 import { parseStation } from "./entity";
 import { reviewTally } from "./timing";
 import { activityNote, agentsWords, interruptionWords, modelCostsOf, planWords, reviewerWords, runtimeWords, seatModelName, visitLeftWords } from "./words";
-import { useFreeTextLabel } from "./catalog";
-import { EventWords, FreeText, FreeTextLabel } from "./FreeText";
-import { evaluationWords, gateDecisionOf, gatePositionWords, NO_REASON_WORDS, outcomeStateWords, outcomeWordsOf, visitStateWords } from "./outcomes";
+import { EventWords, FreeText } from "./FreeText";
+import { ApproverPart } from "./Approver";
+import { useApprovers } from "../../live/people";
+import { evaluationWords, gateDecisionOf, gatePositionWords, NO_REASON_WORDS, outcomeWordsOf, visitStateWords } from "./outcomes";
 import { OpenEvidence } from "../../evidence/OpenEvidence";
 import { checkCitingPath } from "../../evidence/model";
 import { useSource } from "../source/context";
@@ -121,7 +129,7 @@ function AgentLink({ agent }: { agent: AgentState }) {
   const word = agentWord(agent);
   return (
     <RefLink to={ref.agent(agent.id)} glyph={<AgentGlyph tier={tierOf(agent.model)} agentRole={roleOf(agent.role)} size={20} state={runState(agent.status)} />} detail={agent.status === "running" ? "working" : <When t={agent.startedAt} age={false} />}>
-      {word} <FreeText field="agentLabel" text={agent.label} labelled expandable={false} className="text-ink-subtle" />
+      {word} <FreeText field="agentLabel" text={agent.label} expandable={false} className="text-ink-subtle" />
     </RefLink>
   );
 }
@@ -129,28 +137,14 @@ function AgentLink({ agent }: { agent: AgentState }) {
 /**
  * What the inspector shows of an artifact (I-45, M6.4): its recorded facts. Its content is never read
  * here; a file a verification check cites opens in the Evidence Tracker (src/evidence), through the
- * observer's guarded content route by catalog id, beside the check it proves, with its free-text label.
+ * observer's guarded content route by catalog id, beside the check it proves.
  */
-export const ARTIFACT_CONTENT_NOTE = "These are the artifact's recorded facts. A file a verification check cites opens in the Evidence Tracker, beside the check it proves; any other file is listed here with its facts only.";
-
-/**
- * The persistent label on an evidence document served as free text the observer could not check for
- * names (R1, the product owner's decision): text, so it is read with the row or fact it sits in.
- */
-function FreeTextNote({ label, block = false }: { label: string; block?: boolean }) {
-  return (
-    <span data-free-text="" className={block ? "mt-1 block text-caption font-semibold text-warning-ink" : "ml-1.5 text-caption font-semibold text-warning-ink"}>
-      {block ? label : `· ${label}`}
-    </span>
-  );
-}
+export const ARTIFACT_CONTENT_NOTE = "A file a verification check cites opens in the Evidence Tracker, beside the check it proves; any other file is listed here with its facts only.";
 
 export function ArtifactLink({ artifact }: { artifact: ArtifactState }) {
-  const freeText = useFreeTextLabel(artifact);
   return (
     <RefLink to={ref.artifact(artifact.id)} glyph={<ArtifactGlyph kind={artifactOf(artifact.kind)} size={18} failed={/findings/.test(artifact.kind)} />} detail={<When t={artifact.writtenAt} age={false} />}>
       <span className="font-mono text-[12px]">{artifact.label}</span>
-      {freeText ? <FreeTextNote label={freeText} /> : null}
     </RefLink>
   );
 }
@@ -178,19 +172,16 @@ function IdLink({ to, id, label }: { to: EntityRef; id: string; label?: string }
   );
 }
 
-/** Refused requests as the supervisor recorded them (`refused_tools[]`, free text): each contained, labelled once. */
+/** Refused requests as the supervisor recorded them (`refused_tools[]`, free text): each contained. */
 function RefusedTools({ tools }: { tools: readonly string[] }) {
   return (
-    <span className="flex flex-col">
-      <span>
-        {tools.map((t, i) => (
-          <span key={i}>
-            {i ? ", " : null}
-            <FreeText field="refusedTool" text={t} labelled />
-          </span>
-        ))}
-      </span>
-      <FreeTextLabel className="text-caption text-ink-subtle" />
+    <span>
+      {tools.map((t, i) => (
+        <span key={i}>
+          {i ? ", " : null}
+          <FreeText field="refusedTool" text={t} />
+        </span>
+      ))}
     </span>
   );
 }
@@ -199,22 +190,25 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="text-body-sm text-ink-muted">{children}</p>;
 }
 
-/** A workflow's declared phase titles (`workflow.phases_declared`, prose): each contained, the label once. */
+/** A workflow's declared phase titles (`workflow.phases_declared`, prose): each contained. */
 function DeclaredPhases({ phases }: { phases: readonly string[] }) {
   return (
-    <span className="flex flex-col">
-      <span>
-        {phases.map((p, i) => (
-          <span key={`${i}-${p.length}`}>
-            {i ? ", " : null}
-            <FreeText field="declaredPhase" text={p} labelled />
-          </span>
-        ))}
-      </span>
-      <FreeTextLabel className="text-caption text-ink-subtle" />
+    <span>
+      {phases.map((p, i) => (
+        <span key={`${i}-${p.length}`}>
+          {i ? ", " : null}
+          <FreeText field="declaredPhase" text={p} />
+        </span>
+      ))}
     </span>
   );
 }
+
+/** A recorded code in plain words, first letter upper case ("Needs review" for needs-review). */
+const said = (code: string | null | undefined): string => plainWords(String(code ?? "")) || "Not recorded";
+
+/** A recorded round as a person reads it now, when the ticket is held; as recorded otherwise. */
+const roundShownOf = (cell: CellState | null, round: number, at?: number | null): number => (cell ? roundAt(cell, round, at ?? undefined) : round);
 
 // ---------------------------------------------------------------- slice
 
@@ -236,15 +230,11 @@ export function SliceAnatomy({ slice }: { slice: SliceState }) {
   const blocks = Object.values(deps).filter((d) => d.to === slice.id);
   // M6.6 D2: held by the line supervisor, in its recorded words only (no wait kind is claimed).
   const hold = holdOf(useScene((s) => s.supervisor.holds), slice);
-  const look = hold ? { label: "Eligible, held by the supervisor", state: "waiting" as const, mark: undefined } : schedulerLook(slice.scheduler);
   return (
     <>
-      <Section title="Scheduler">
+      <Section title="Details">
         <Facts
           facts={[
-            ["State", <StateWord key="s" state={look.state} mark={look.mark} label={look.label} />],
-            ["Since", at(slice.since)],
-            hold ? ["Held since", at(hold.since)] : null,
             ["Risk", isKnown(slice.meta, "risk") ? slice.risk : <NotRecorded key="r" />],
             // The ticket's cell, once it has one: a link (the only way to it from here).
             ["Ticket", slice.ticketId ? cell ? <IdLink key="t" to={ref.cell(cell.ticketId)} id={slice.ticketId} /> : <Mono key="t">{slice.ticketId}</Mono> : <NotRecorded key="t" />],
@@ -257,9 +247,8 @@ export function SliceAnatomy({ slice }: { slice: SliceState }) {
           <div className="mt-3 rounded-sm border border-dashed border-factory-wait bg-factory-wait-soft px-3 py-2">
             <p className="text-caption font-semibold text-ink">Why the supervisor holds it, in its words</p>
             <p className="mt-1 text-body-sm text-ink-muted">
-              <FreeText field="heldWhy" text={hold.why} labelled />
+              <FreeText field="heldWhy" text={hold.why} />
             </p>
-            <FreeTextLabel />
           </div>
         ) : null}
         {slice.reasons.length ? (
@@ -268,11 +257,10 @@ export function SliceAnatomy({ slice }: { slice: SliceState }) {
             <ul className="mt-1 list-disc pl-4 text-body-sm text-ink-muted">
               {slice.reasons.map((r) => (
                 <li key={r}>
-                  <FreeText field="waitReason" text={r} labelled />
+                  <FreeText field="waitReason" text={r} />
                 </li>
               ))}
             </ul>
-            <FreeTextLabel />
           </div>
         ) : null}
         {slice.summary ? <p className="mt-3 text-body-sm text-ink-muted">{slice.summary}</p> : null}
@@ -333,6 +321,9 @@ function CellStopped({ cell }: { cell: CellState }) {
 
 export function CellAnatomy({ cell }: { cell: CellState }) {
   const gates = useScene((s) => s.gates);
+  // A person's answer is named by the name MACH recorded (src/live/people.ts): asked for while the pane shows it.
+  const { client } = useSource();
+  useApprovers(client, cell.ticketId, cell.reviews.filter((r) => r.humanApproval || r.humanSentBack).length);
   const active = cell.activeAgentIds.map((id) => cell.agents[id]).filter((a): a is AgentState => Boolean(a));
   // Every gate evaluated for this cell (D6): its gate states and every evaluation no gate state
   // stands for (each override, refusal and pass), each a link.
@@ -397,7 +388,14 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
                   ) : null}
                   {r ? (
                     <RefLink to={ref.gate(`${cell.ticketId}/review#${g.round}`)} glyph={<GateGlyphSmall kind="consensus" size={18} state={r.outcome === null ? "active" : r.outcome === "APPROVED" ? "succeeded" : r.outcome === "AWAITING_HUMAN" ? "human" : "failed"} />} detail={r.outcome === null ? undefined : reviewTally(r)}>
-                      {r.outcome === null ? "Reviewing now" : r.outcome === "APPROVED" ? "Review approved" : r.outcome === "AWAITING_HUMAN" ? "Review approved, a person must approve too" : r.outcome === "ESCALATE" ? "Review stopped it for a person" : "Review rejected"}
+                      {r.outcome === null ? "Reviewing now" : r.outcome === "APPROVED" ? "Review approved" : r.outcome === "AWAITING_HUMAN" ? "Review approved, and a person must approve too" : r.outcome === "ESCALATE" ? "Review stopped it for a person" : "Review rejected"}
+                    </RefLink>
+                  ) : null}
+                  {r?.humanApproval || r?.humanSentBack ? (
+                    <RefLink to={ref.gate(`${cell.ticketId}/human-approval`)} glyph={<GateGlyphSmall kind="human" size={18} state={r.humanApproval ? "succeeded" : "failed"} />} detail={<When t={(r.humanApproval ?? r.humanSentBack)!.at} age={false} />}>
+                      {r.humanApproval
+                        ? `Approved by ${personWords(approverName(cell.ticketId, r.round, "approved", r.humanApproval.by))}`
+                        : `Sent back by ${personWords(approverName(cell.ticketId, r.round, "sent-back", r.humanSentBack!.by))}`}
                     </RefLink>
                   ) : null}
                 </RefList>
@@ -418,7 +416,6 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
               <AgentLink key={a.id} agent={a} />
             ))}
           </RefList>
-          <FreeTextLabel what="Agent labels" />
         </Section>
       ) : null}
       {checks.length ? (
@@ -494,7 +491,6 @@ export function StationAnatomy({ id, cell }: { id: string; cell: CellState }) {
       <Section title="Details" aside={<StationHistoryLink kind={station} />}>
         <Facts
           facts={[
-            ["Skill", <Mono key="k">{stationLooks[kind]?.skill ?? station}</Mono>],
             ["Visits", visits.length],
             station === "merge" && cell.merged ? ["Merged", <Mono key="m">{`${cell.merged.commit.slice(0, 7)}${cell.merged.revalidated ? ", revalidated" : ""}`}</Mono>] : null,
           ]}
@@ -546,7 +542,6 @@ export function StationAnatomy({ id, cell }: { id: string; cell: CellState }) {
         ) : (
           <Empty>No agent has worked at this station yet.</Empty>
         )}
-        {agents.length ? <FreeTextLabel what="Agent labels" /> : null}
       </Section>
       {artifacts.length ? (
         <Section title="Written here" aside={<span className="text-caption text-ink-subtle">{artifacts.length}</span>}>
@@ -581,7 +576,6 @@ function CountOnlyAgent({ agent }: { agent: AgentState }) {
             ["Phase", known("phase") && agent.phase ? <FreeText key="p" field="agentPhase" text={agent.phase} /> : <NotRecorded key="p" />],
             ["Model", known("model") ? `${modelName(agent.model)}${agent.modelName && agent.modelName !== agent.model ? ` (${agent.modelName})` : ""}` : agent.modelName ? <Mono key="m">{agent.modelName}</Mono> : <NotRecorded key="m" />],
             agent.agentType ? ["Agent type", <Mono key="t">{agent.agentType}</Mono>] : null,
-            ["State", agent.lifecycle === "queued" ? "Queued in its workflow" : agent.lifecycle === "unknown" ? "Ended; how is not recorded" : agent.lifecycle === "running" ? "Running" : agent.lifecycle === "error" ? "Ended in an error" : "Finished"],
             agent.lifecycle === "queued" ? null : ["Started", known("startedAt") ? at(agent.startedAt) : <NotRecorded key="s" />],
             agent.lifecycle === "queued" ? null : ["Elapsed", agent.durationMs !== null ? `took ${durationOf(agent.durationMs)}` : <Elapsed key="e" startedAt={agent.startedAt} finishedAt={agent.finishedAt} />],
             ["Tokens", agent.tokens !== null ? agent.tokens.toLocaleString("en-GB") : <NotRecorded key="k" />],
@@ -629,13 +623,13 @@ function PerCallAgent({ agent }: { agent: AgentState }) {
             ["Role", ROLE_WORDS[agent.role]],
             agent.seat ? ["Seat", agent.seat] : null,
             ["Model", isKnown(agent.meta, "model") ? `${modelName(agent.model)} (${agent.tier} tier)` : agent.modelName ? <Mono key="m">{agent.modelName}</Mono> : <NotRecorded key="m" />],
-            ["Effort", isKnown(agent.meta, "effort") ? agent.effort : <NotRecorded key="ef" />],
+            ["Effort", isKnown(agent.meta, "effort") ? said(agent.effort) : <NotRecorded key="ef" />],
             agent.agentType ? ["Agent type", <Mono key="t">{agent.agentType}</Mono>] : null,
             ["Working on", <FreeText key="w" field="agentLabel" text={agent.label} />],
             ["Belt phase", isKnown(agent.meta, "phase") ? <FreeText key="ph" field="agentPhase" text={agent.phase} /> : <NotRecorded key="ph" />],
             agent.station ? ["Station", STATION_WORDS[agent.station as StationKind]] : null,
-            ["Started", at(agent.startedAt)],
-            ["Finished", agent.finishedAt === null ? "not yet" : at(agent.finishedAt)],
+            // The header says when it started (at work) or finished; the other one is said here.
+            agent.status === "running" ? null : ["Started", at(agent.startedAt)],
             ["Time at work", <Elapsed key="e" startedAt={agent.startedAt} finishedAt={agent.finishedAt} />],
             agent.summary ? ["Reported", agent.summary] : null,
             note ? ["Read as", note] : null,
@@ -679,7 +673,6 @@ function PerCallAgent({ agent }: { agent: AgentState }) {
               <AgentLink key={a.id} agent={a} />
             ))}
           </RefList>
-          <FreeTextLabel what="Agent labels" />
         </Section>
       ) : null}
       {produced.length ? (
@@ -714,10 +707,10 @@ export function ToolAnatomy({ call }: { call: ToolCallState }) {
         <Facts
           facts={[
             ["Tool", call.toolName || call.tool],
-            ["Family", toolFamily(call.tool, call.target)],
-            ["Started", at(call.startedAt)],
+            ["What it does", said(toolFamily(call.tool, call.target))],
+            call.status === "running" ? null : ["Started", at(call.startedAt)],
             ["Time", <Elapsed key="e" startedAt={call.startedAt} finishedAt={call.finishedAt} />],
-            ["Outcome", call.result === "unknown" ? "Not recorded: its execution ended before it returned" : call.status === "running" ? "Running" : call.status === "ok" ? "Returned" : "Returned an error"],
+            call.result === "unknown" ? ["Outcome", "Not recorded: its run ended before it returned"] : null,
             call.summary ? ["Result", call.summary] : null,
             // A call's id does not name its ticket: the agent that made it and the ticket are linked here.
             agent ? ["Made by", <EntityLink key="ag" to={ref.agent(agent.id)}>{agentWord(agent)}</EntityLink>] : null,
@@ -768,7 +761,6 @@ const LANE_COMMIT_WORDS: Readonly<Record<CommitLink["state"], string>> = {
 export function ArtifactAnatomy({ artifact }: { artifact: ArtifactState }) {
   const cell = useScene((s) => s.cells[artifact.ticketId] ?? null);
   const laneCommit = useLaneCommit(artifact, cell);
-  const freeText = useFreeTextLabel(artifact);
   const writer = artifact.writer.agentId && cell ? (cell.agents[artifact.writer.agentId] ?? null) : null;
   const base = artifact.path.split("/").pop() ?? artifact.path;
   // M6.4: a file a verification check cites opens in the Evidence Tracker at that check.
@@ -794,14 +786,12 @@ export function ArtifactAnatomy({ artifact }: { artifact: ArtifactState }) {
         <Facts
           facts={[
             ["File", <Mono key="p">{artifact.path}</Mono>],
-            ["Kind", artifact.kind],
-            ["Version", artifact.version],
+            ["What it is", said(artifact.kind)],
             artifact.sha ? ["Commit", <Mono key="s">{artifact.sha.slice(0, 7)}</Mono>] : null,
-            ["Written", at(artifact.writtenAt)],
-            artifact.station ? ["At station", STATION_WORDS[artifact.station as StationKind]] : null,
-            artifact.round ? ["Round", artifact.round] : null,
-            ["Written by", writer ? <span key="w">{ROLE_WORDS[writer.role]} (<FreeText field="agentLabel" text={writer.label} />)</span> : artifact.writer.script ? <Mono key="w">{artifact.writer.script}</Mono> : <NotRecorded key="w" />],
-            artifact.record ? ["Integrity", `${artifact.record.integrity}, ${artifact.record.nature}${artifact.record.bytes !== null ? `, ${artifact.record.bytes.toLocaleString("en-GB")} bytes` : ""}`] : null,
+            artifact.station ? ["Station", STATION_WORDS[artifact.station as StationKind] ?? stationNameWords(artifact.station)] : null,
+            artifact.round ? ["Round", cell ? roundAt(cell, artifact.round, artifact.writtenAt) : artifact.round] : null,
+            ["Written by", writer ? <span key="w">{ROLE_WORDS[writer.role]} (<FreeText field="agentLabel" text={writer.label} />)</span> : artifact.writer.script ? `MACH${artifact.station ? `, at the ${stationNameWords(artifact.station).toLowerCase()} station` : ""}` : <NotRecorded key="w" />],
+            artifact.record ? ["Checked", `${INTEGRITY_WORDS[artifact.record.integrity] ?? said(artifact.record.integrity)}${artifact.record.bytes !== null ? `, ${artifact.record.bytes.toLocaleString("en-GB")} bytes` : ""}`] : null,
             laneCommit !== undefined
               ? [
                   "Lane",
@@ -814,7 +804,6 @@ export function ArtifactAnatomy({ artifact }: { artifact: ArtifactState }) {
                   ),
                 ]
               : null,
-            freeText ? ["Content", <FreeTextNote key="ft" label={freeText} block />] : null,
           ]}
         />
         {artifact.summary && isKnown(artifact.meta, "summary") ? <p className="mt-3 text-body-sm text-ink-muted">{artifact.summary}</p> : null}
@@ -833,13 +822,13 @@ export function ArtifactAnatomy({ artifact }: { artifact: ArtifactState }) {
         <RefList>
           {writer ? <AgentLink agent={writer} /> : null}
           {artifact.writer.callId ? (
-            <RefLink to={ref.tool(artifact.writer.callId)} glyph={<ToolGlyph family="write" size={16} />} detail="wrote it">
-              <span className="font-mono text-[12px]">{artifact.writer.callId}</span>
+            <RefLink to={ref.tool(artifact.writer.callId)} glyph={<ToolGlyph family="write" size={16} />}>
+              The tool call that wrote it
             </RefLink>
           ) : null}
           {readers.slice(0, 6).map(({ call, agent }) => (
             <RefLink key={call.id} to={ref.tool(call.id)} glyph={<ToolGlyph family={toolFamily(call.tool, call.target)} size={16} />} detail={<When t={call.startedAt} age={false} />}>
-              {ROLE_WORDS[agent.role]} <span className="font-mono text-[12px] text-ink-muted">{call.tool}</span>
+              {ROLE_WORDS[agent.role]}, with {call.toolName || call.tool}
             </RefLink>
           ))}
         </RefList>
@@ -863,8 +852,9 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
   const evaluation = useMemo(() => (gate.recorded || !cell ? null : ([...cell.gateLog].reverse().find((g) => g.gateId === gate.id) ?? null)), [gate, cell]);
   const decision = gateDecisionOf(gate, evaluation);
   // The header names the gate, shows its position and when it was decided (or reached, while open):
-  // none of them is repeated here.
-  const reachedEarlier = gate.decidedAt !== null && gate.openedAt !== gate.decidedAt;
+  // none of them is repeated here. A gate decided after it was reached says how long it was open,
+  // from when: one fact, never a second time beside the header's.
+  const openFor = gate.decidedAt !== null && gate.openedAt < gate.decidedAt ? gate.decidedAt - gate.openedAt : null;
   return (
     <>
       <Section title="Decision" aside={recurs ? <RecurrenceLink kind={recurs} /> : undefined}>
@@ -873,8 +863,15 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
             decision.reason ? ["Reason", decision.reason === "none" ? NO_REASON_WORDS : <ReasonWords key="r" reason={decision.reason} />] : null,
             decision.subject ? ["For", <Mono key="s">{decision.subject}</Mono>] : null,
             gate.round ? ["Round", cell ? roundAt(cell, gate.round, gate.openedAt) : gate.round] : null,
-            reachedEarlier ? ["Reached", at(gate.openedAt)] : null,
-            waitingSince !== null ? ["Waiting", <Elapsed key="w" startedAt={waitingSince} finishedAt={null} mode="wait" />] : null,
+            openFor !== null
+              ? [
+                  gate.gate === "human-approval" ? "Waited" : "Open for",
+                  <span key="o">
+                    {durationWords(openFor)}, from <When t={gate.openedAt} inline age={false} />
+                  </span>,
+                ]
+              : null,
+            waitingSince !== null ? ["Waiting", <Elapsed key="w" startedAt={waitingSince} finishedAt={null} mode="for" />] : null,
             // Once merged, where the merge is (its station's visits): reached from here only.
             cell?.merged && gate.gate === "merge-revalidation" ? ["Merged", <EntityLink key="m" to={ref.station("merge", gate.ticketId)}>Merge of {gate.ticketId}</EntityLink>] : null,
           ]}
@@ -892,7 +889,8 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
             </ol>
           </div>
         ) : null}
-        {decision.detail ? <p className="mt-3 text-body-sm text-ink-muted">{decision.detail}</p> : null}
+        {/* A verification, a review and a person's approval say what happened in their own sections below. */}
+        {decision.detail && gate.gate !== "verification" && gate.gate !== "review" && gate.gate !== "human-approval" ? <p className="mt-3 text-body-sm text-ink-muted">{decision.detail}</p> : null}
       </Section>
       {verification ? (
         <Section title="What it checked" aside={<span className="text-caption text-ink-subtle">{verification.checks.filter((c) => c.result === "pass").length} of {verification.checks.length} proven</span>}>
@@ -915,7 +913,7 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-caption text-ink-subtle">Evidence required: {verification.requiredEvidence.join(", ")}</p>
+          {verification.requiredEvidence.length ? <p className="mt-2 text-caption text-ink-subtle">Evidence asked for: {verification.requiredEvidence.map((e) => plainWords(e).toLowerCase()).join(", ")}.</p> : null}
         </Section>
       ) : null}
       {review && gate.gate === "review" ? (
@@ -926,7 +924,7 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
                 <StateGlyph state={seat.vote === null ? "active" : seat.vote === "APPROVE" ? "succeeded" : "failed"} size={12} />
                 <span className="flex-1 text-ink">{seat.seat}</span>
                 <span className="text-caption text-ink-muted">{modelName(seat.model)}</span>
-                <span className="w-16 text-right text-caption font-semibold text-ink">{seat.vote ? seat.vote.toLowerCase() : "voting"}</span>
+                <span className="w-20 text-right text-caption font-semibold text-ink">{seat.vote === "APPROVE" ? "approved" : seat.vote === "REJECT" ? "rejected" : seat.vote ? outcomeWords(seat.vote) : "voting"}</span>
               </li>
             ))}
           </ul>
@@ -938,57 +936,12 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
                   <FindingLink key={f.id} finding={f} />
                 ))}
               </RefList>
-              <FreeTextLabel what="Finding titles" />
             </div>
           ) : null}
-          {review.delta ? <p className="mt-2 text-caption text-ink-subtle">Delta review since {review.delta.sinceCommit.slice(0, 7)}: {review.delta.filesChanged.length} files changed.</p> : null}
+          {review.delta ? <p className="mt-2 text-caption text-ink-subtle">A review of what changed since {review.delta.sinceCommit.slice(0, 7)}: {review.delta.filesChanged.length} {review.delta.filesChanged.length === 1 ? "file" : "files"}.</p> : null}
         </Section>
       ) : null}
-      {gate.gate === "human-approval" ? (
-        <Section title="The person">
-          {review?.humanApproval ? (
-            <div className="flex items-start gap-3 rounded-sm border border-factory-human bg-factory-human-soft px-3 py-2">
-              <GateGlyphSmall kind="human" size={24} state="succeeded" />
-              <div>
-                <p className="text-body-sm font-semibold text-ink">Approved by {review.humanApproval.by}</p>
-                <p className="mt-0.5 text-body-sm text-ink-muted">
-                  <When t={review.humanApproval.at} className="font-mono text-[12px]" />
-                  {review.humanApproval.note ? `, “${review.humanApproval.note}”` : ", no note"}
-                </p>
-              </div>
-            </div>
-          ) : review?.humanSentBack ? (
-            <div className="flex items-start gap-3 rounded-sm border border-factory-human bg-factory-human-soft px-3 py-2">
-              <GateGlyphSmall kind="human" size={24} state="failed" />
-              <div>
-                <p className="text-body-sm font-semibold text-ink">Sent back by {review.humanSentBack.by}</p>
-                <p className="mt-0.5 text-body-sm text-ink-muted">
-                  <When t={review.humanSentBack.at} className="font-mono text-[12px]" />
-                  {review.humanSentBack.noteGiven ? ", with a reason (not shown here)" : ", no reason given"}. The change went back to the build station; it was not approved.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <Empty>
-              {attention ? (
-                <>
-                  Waiting for a person: {parkedWords(attention.code) ?? <FreeText field="personNeeded" text={attention.reason} />}.
-                </>
-              ) : (
-                "Waiting for a person to approve this High-risk change."
-              )}{" "}
-              Nothing moves until they do.
-            </Empty>
-          )}
-          {review?.humanApprovalReasons.length ? (
-            <ul className="mt-2 list-disc pl-4 text-body-sm text-ink-muted">
-              {review.humanApprovalReasons.map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ul>
-          ) : null}
-        </Section>
-      ) : null}
+      {gate.gate === "human-approval" ? <ApproverPart gate={gate} review={review ?? null} attention={attention} /> : null}
     </>
   );
 }
@@ -1001,7 +954,7 @@ function ReasonWords({ reason }: { reason: { readonly words: string; readonly co
 function FindingLink({ finding }: { finding: FindingState }) {
   return (
     <RefLink to={ref.finding(finding.id)} glyph={<ArtifactGlyph kind="findings" size={16} failed={finding.severity === "blocker"} />} detail={finding.severity === "blocker" ? (finding.outvoted ? "blocker, outvoted" : "blocker") : "note"}>
-      <span className="text-ink-muted">{finding.seat}:</span> <FreeText field="findingTitle" text={finding.title} labelled expandable={false} />
+      <span className="text-ink-muted">{finding.seat}:</span> <FreeText field="findingTitle" text={finding.title} expandable={false} />
     </RefLink>
   );
 }
@@ -1011,6 +964,7 @@ function FindingLink({ finding }: { finding: FindingState }) {
 export function FindingAnatomy({ finding }: { finding: FindingState }) {
   const ticketId = finding.id.split("/")[0] ?? "";
   const round = useScene((s) => s.cells[ticketId]?.reviews.find((r) => r.round === finding.round) ?? null);
+  const cellOfFinding = useScene((s) => s.cells[ticketId] ?? null);
   const seat = round?.seats.find((x) => x.seat === finding.seat);
   return (
     <>
@@ -1019,19 +973,18 @@ export function FindingAnatomy({ finding }: { finding: FindingState }) {
           <blockquote className="text-body text-ink">
             <FreeText field="findingTitle" text={finding.title} />
           </blockquote>
-          <figcaption className="mt-1 text-caption text-ink-subtle">The {finding.seat} reviewer, round {finding.round}</figcaption>
+          <figcaption className="mt-1 text-caption text-ink-subtle">The {finding.seat} reviewer, round {roundShownOf(cellOfFinding, finding.round, round?.startedAt)}</figcaption>
         </figure>
         <Facts
           facts={[
             ["Severity", finding.severity === "blocker" ? <StateWord key="s" state="failed" label="Blocker" /> : "Note"],
             finding.rule ? ["Rule broken", <Mono key="r">{finding.rule}</Mono>] : null,
             finding.file ? ["File", <Mono key="f">{finding.file}</Mono>] : null,
-            ["Recorded", at(finding.at)],
             finding.outvoted ? ["Outcome", "Outvoted: reported, not hidden"] : null,
-            seat ? ["Seat's vote", seat.vote ? seat.vote.toLowerCase() : "not yet"] : null,
+            seat ? ["Seat's vote", seat.vote === "APPROVE" ? "approved" : seat.vote === "REJECT" ? "rejected" : "not yet"] : null,
             // The round's gate and the seat's reviewer, each a link (the ticket is the header's link).
-            round ? ["Review", <EntityLink key="g" to={ref.gate(`${ticketId}/review#${finding.round}`)}>Review consensus, round {finding.round}</EntityLink>] : null,
-            round ? ["Round's outcome", round.outcome ? outcomeWordsOf(round.outcome).words : "in progress"] : null,
+            round ? ["Review", <EntityLink key="g" to={ref.gate(`${ticketId}/review#${finding.round}`)}>Review, round {roundShownOf(cellOfFinding, finding.round, round.startedAt)}</EntityLink>] : null,
+            round ? ["Review's outcome", round.outcome ? outcomeWordsOf(round.outcome).words : "in progress"] : null,
             seat?.agentId ? ["Reviewer", <EntityLink key="a" to={ref.agent(seat.agentId)}>Reviewer, {seat.seat} seat</EntityLink>] : null,
           ]}
         />
@@ -1068,8 +1021,7 @@ export function DependencyAnatomy({ dependency }: { dependency: DependencyState 
               // Each slice is a link to it where it is named.
               ["Waits", from ? <IdLink key="f" to={ref.slice(from.id)} id={dependency.from} /> : <Mono key="f">{dependency.from}</Mono>],
               ["For", to ? <IdLink key="t" to={ref.slice(to.id)} id={dependency.to} /> : <Mono key="t">{dependency.to}</Mono>],
-              ["State", <StateWord key="s" state={satisfied ? "succeeded" : "waiting"} label={satisfied ? "Satisfied" : "Blocking"} />],
-              ["Cleared", dependency.satisfiedAt === null ? "not yet" : at(dependency.satisfiedAt)],
+              satisfied ? null : ["Cleared", "not yet"],
             ]}
           />
         </div>
@@ -1133,31 +1085,31 @@ export function ExecutionAnatomy({ execution }: { execution: ExecutionState }) {
           facts={[
             // An execution's id does not name its ticket: the ticket is linked here.
             ["Ticket", ticketCell ? <IdLink key="t" to={ref.cell(execution.ticketId)} id={execution.ticketId} /> : <Mono key="t">{execution.ticketId}</Mono>],
-            ["State", executionStatusOf(execution, historyEnd).word],
             ["Attempt", isKnown(execution.meta, "attempt") ? execution.attempt : <NotRecorded key="at" />],
-            ["Asked to", isKnown(execution.meta, "next") ? execution.next : <NotRecorded key="n" />],
+            ["Asked to", isKnown(execution.meta, "next") ? plainWords(String(execution.next)).toLowerCase() : <NotRecorded key="n" />],
             execution.workflow ? ["Workflow", <Mono key="w">{execution.workflow}</Mono>] : null,
-            execution.workflowStatus ? ["Workflow ended", execution.workflowStatus === "running" ? "Still running" : execution.workflowStatus] : null,
+            execution.workflowStatus ? ["Workflow ended", execution.workflowStatus === "running" ? "Still running" : said(execution.workflowStatus)] : null,
             execution.phase ? ["Belt phase", <FreeText key="ph" field="agentPhase" text={execution.phase} />] : null,
             execution.phases.length ? ["Declared phases", <DeclaredPhases key="dp" phases={execution.phases} />] : null,
             ["Claimed", isKnown(execution.meta, "claimedAt") ? at(execution.claimedAt) : <NotRecorded key="c" />],
             ["Started", at(execution.startedAt)],
             // The execution ended when its process ended (measured, from the process record); the
             // supervisor's record of its end, when later, is said on its own line (one rule everywhere).
-            ["Ended", at(executionEndedAt(execution))],
+            // The header shows the end of an execution that ended: not repeated here.
             real && execution.processEndedAt !== null && execution.endedAt !== null && execution.endedAt !== execution.processEndedAt
-              ? ["Recorded by the supervisor", at(execution.endedAt)]
+              ? ["End recorded by the supervisor", at(execution.endedAt)]
               : null,
             real && execution.processStartedAt !== null
-              ? ["Process", `${execution.processEndedAt !== null ? spanCode(execution.processStartedAt, execution.processEndedAt) : `${timecode(execution.processStartedAt)} to ${historyEnd !== null ? `no end recorded (the history ends ${timecodeInline(historyEnd, true)})` : "now"}`}${execution.ended ? `, ${execution.ended}` : ""}${execution.exitCode !== null ? `, exit ${execution.exitCode}` : ""}`]
+              ? ["Process", `${execution.processEndedAt !== null ? spanCode(execution.processStartedAt, execution.processEndedAt) : `${timecode(execution.processStartedAt)} to ${historyEnd !== null ? `no end recorded (the history ends ${timecodeInline(historyEnd, true)})` : "now"}`}${execution.ended ? `, ${plainWords(execution.ended).toLowerCase()}` : ""}${execution.exitCode !== null ? `, exit code ${execution.exitCode}` : ""}`]
               : null,
-            execution.recovery ? ["Recovery", execution.recovery] : null,
+            execution.recovery ? ["Recovery", said(execution.recovery)] : null,
             execution.outcome
               ? [
                   "Outcome",
                   <span key="o">
-                    {execution.outcome.stage ?? "?"}, next {execution.outcome.next}
-                    {execution.outcome.waitingFor ? (
+                    {execution.outcome.stage ? `It ended ${stageWords(execution.outcome.stage)}` : "Its stage at the end is not recorded"}
+                    {execution.outcome.next && execution.outcome.next !== "stop" ? `; next step: ${plainWords(String(execution.outcome.next)).toLowerCase()}` : ""}
+                    {execution.outcome.waitingFor && !/person/.test(execution.outcome.stage ? stageWords(execution.outcome.stage) : "") ? (
                       <>
                         , waiting for <FreeText field="waitingFor" text={execution.outcome.waitingFor} />
                       </>
@@ -1193,7 +1145,7 @@ export function ExecutionAnatomy({ execution }: { execution: ExecutionState }) {
       </Section>
       {models.length ? (
         <Section title="Cost by model" aside={<span className="text-caption text-ink-subtle">recorded; never per agent</span>}>
-          <Facts facts={models.map(([name, cost]): [string, ReactNode] => [name, cost === null ? <NotRecorded key={name} /> : usd(cost)])} />
+          <Facts facts={models.map(([name, cost]): [string, ReactNode] => [seatModelName(name) ?? name, cost === null ? <NotRecorded key={name} /> : usd(cost)])} />
           {under ? <p className="mt-2 text-caption text-warning-ink">These may be under-reported: {underReportedWhy(execution)}.</p> : null}
         </Section>
       ) : null}
@@ -1258,10 +1210,7 @@ export function ActorAnatomy({ actor }: { actor: ActorState }) {
         <p className="mb-3 text-body-sm text-ink-muted">{words.does}</p>
         <Facts
           facts={[
-            ["Code", <Mono key="c">{actor.code}</Mono>],
-            ["Acts so far", actor.acts],
-            ["Last acted", at(actor.lastActedAt)],
-            actor.lastKind ? ["Last event", eventTypeWords(actor.lastKind)] : null,
+            actor.lastKind ? ["Last record", eventTypeWords(actor.lastKind)] : null,
           ]}
         />
         <p className="mt-3 text-caption text-ink-subtle">Not a Claude agent: part of MACH that runs inside the supervisor's tick and writes events of its own.</p>
@@ -1270,22 +1219,21 @@ export function ActorAnatomy({ actor }: { actor: ActorState }) {
       <Section title="Last decision">
         {decision ? (
           <div className="border-l-2 border-factory-select pl-3">
-            <p className="font-mono text-[11px] text-ink-subtle tabular">
+            <p className="text-caption text-ink-subtle">
               {eventTitle(decision.event as { type: string; data?: unknown })} <When t={decision.t} precision="second" inline />
             </p>
             <p className="mt-0.5 text-body-sm text-ink">
-              <EventWords entry={decision} labelled={held.length > 0} />
+              <EventWords entry={decision} />
             </p>
             {held.length ? (
               <>
                 <ul className="mt-1 list-disc pl-4 text-caption text-ink-muted">
                   {held.map((h) => (
                     <li key={`${h.slice_id ?? h.ticket_id}`}>
-                      <span className="font-mono">{h.slice_id ?? h.ticket_id}</span>: <FreeText field="heldWhy" text={h.why} labelled />
+                      <span className="font-mono">{h.slice_id ?? h.ticket_id}</span>: <FreeText field="heldWhy" text={h.why} />
                     </li>
                   ))}
                 </ul>
-                <FreeTextLabel what="Why each is held" />
               </>
             ) : null}
           </div>
@@ -1297,7 +1245,7 @@ export function ActorAnatomy({ actor }: { actor: ActorState }) {
         <ul className="flex flex-col gap-1">
           {byKind.map(([kind, n]) => (
             <li key={kind} className="flex items-center justify-between gap-3 text-body-sm">
-              <span className="font-mono text-[12px] text-ink">{kind}</span>
+              <span className="text-ink">{kindWords(kind)}</span>
               <span className="tabular text-ink-muted">{n}</span>
             </li>
           ))}
@@ -1330,12 +1278,10 @@ export function VisitAnatomy({ visit }: { visit: VisitEntity }) {
           facts={[
             // The station is a link to every visit of this ticket to it (the ticket is the header's link).
             ["Station", <EntityLink key="st" to={ref.station(visit.station, visit.ticketId)} label={`Every visit to ${STATION_WORDS[kind] ?? visit.station} in ${visit.ticketId}`}>{STATION_WORDS[kind] ?? visit.station}</EntityLink>],
-            ["Cell", <Mono key="c">{visit.ticketId}</Mono>],
             ["Round", roundAt(cellOfVisit ?? { round: visit.round, stage: "building" }, visit.round, visit.enteredAt)],
-            ["Step", isKnown(visit.meta, "action") ? visit.action : <NotRecorded key="a" />],
-            ["Entered", at(visit.enteredAt)],
-            ["State", visitStateWords(visit)],
-            ["Left", status.state === "ended" ? at(visit.leftAt) : visitLeftWords(visit, status, (t) => timecodeInline(t, true))],
+            ["Step", isKnown(visit.meta, "action") ? plainWords(String(visit.action)) : <NotRecorded key="a" />],
+            visit.leftAt === null ? null : ["Entered", at(visit.enteredAt)],
+            status.state === "ended" ? null : ["Left", visitLeftWords(visit, status, (t) => timecodeInline(t, true))],
             visit.interrupted ? ["Not continuous", interruptionWords(visit, (t) => timecodeInline(t, true))] : null,
             [
               "Duration",
@@ -1353,7 +1299,6 @@ export function VisitAnatomy({ visit }: { visit: VisitEntity }) {
                 <Elapsed key="e" startedAt={visit.enteredAt} finishedAt={visit.leftAt} mode="work" />
               ),
             ],
-            ["The station said", visit.outcomeWord ? <Mono key="o">{visit.outcomeWord}</Mono> : visit.leftAt === null ? "not yet" : <NotRecorded key="o" />],
             status.detail ? ["Why", status.detail] : null,
           ]}
         />
@@ -1388,13 +1333,8 @@ export function SeatAnatomy({ seat }: { seat: SeatEntity }) {
       <Section title="Facts">
         <Facts
           facts={[
-            ["Seat", seat.seat],
-            ["Cell", <Mono key="c">{seat.ticketId}</Mono>],
-            ["Round", roundAt(cellOfSeat ?? { round: seat.round, stage: "building" }, seat.round, seatStartedAt ?? undefined)],
-            ["Review", <EntityLink key="g" to={ref.gate(`${seat.ticketId}/review#${seat.round}`)}>Review, round {seat.round}</EntityLink>],
+            ["Review", <EntityLink key="g" to={ref.gate(`${seat.ticketId}/review#${seat.round}`)}>Review, round {roundAt(cellOfSeat ?? { round: seat.round, stage: "building" }, seat.round, seatStartedAt ?? undefined)}</EntityLink>],
             ["Model", seatModelName(seat.model) ?? <NotRecorded key="m" />],
-            ["Vote", seat.vote ? outcomeStateWords(seat.vote) : "not yet"],
-            seat.votedAt !== null ? ["Voted", at(seat.votedAt)] : null,
             seat.votedLate ? ["Arrived", "late: recorded after events that come after it"] : null,
             ["Findings", seat.findings],
             ["Reviewer", seat.agentId ? <ReviewerWords key="r" seat={seat} /> : "not seen"],
@@ -1416,9 +1356,7 @@ export function WorkflowAnatomy({ workflow }: { workflow: WorkflowEntity }) {
             // A workflow's id does not name its ticket: the execution and the ticket are linked here.
             ["Execution", <IdLink key="x" to={ref.execution(workflow.executionId)} id={workflow.executionId} />],
             ["Ticket", workflow.ticketId ? <IdLink key="t" to={ref.cell(workflow.ticketId)} id={workflow.ticketId} /> : <NotRecorded key="t" />],
-            ["Status", workflow.status === null ? <NotRecorded key="s" /> : workflow.status === "running" ? "Running" : workflow.status],
-            workflow.stopReason ? ["Stopped by", workflow.stopReason] : null,
-            ["Ended", workflow.finishedAt === null ? "not yet" : at(workflow.finishedAt)],
+            workflow.stopReason ? ["Stopped by", said(workflow.stopReason)] : null,
             ["Declared phases", workflow.phases.length ? <DeclaredPhases key="p" phases={workflow.phases} /> : <NotRecorded key="p" />],
             ["Agents started", workflow.agentIds.length],
             workflow.queued ? ["Queued, not started", workflow.queued] : null,
@@ -1440,10 +1378,10 @@ export function ProjectAnatomy({ project }: { project: ProjectEntity }) {
           ["Project", <Mono key="p">{project.id}</Mono>],
           ["Name", project.name ?? <NotRecorded key="n" />],
           ["Integration branch", project.integrationBranch ? <Mono key="b">{project.integrationBranch}</Mono> : <NotRecorded key="b" />],
-          ["Factory", f.enabled ? `${f.paused ? "Paused" : "Enabled"}${f.autonomy ? `, ${f.autonomy}` : ""}` : "Not enabled in the history received"],
+          ["Factory", f.enabled ? `${f.paused ? "Paused" : "Enabled"}${f.autonomy ? `, ${plainWords(f.autonomy).toLowerCase()}` : ""}` : "Not enabled in the history received"],
           ["Slices", project.slices],
-          ["Cells", project.cells],
-          ["Executions", project.executions],
+          ["Tickets", project.cells],
+          ["Runs", project.executions],
         ]}
       />
     </Section>

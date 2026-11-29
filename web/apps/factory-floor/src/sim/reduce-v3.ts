@@ -32,7 +32,7 @@ import type {
   VerificationState,
 } from "./model";
 import { gateId } from "./model";
-import { humanizeCodes } from "./human";
+import { humanizeCodes, outcomeWords, reasonWords } from "./human";
 import type { Authority, EntityMeta, HistoryGapState } from "./provenance";
 import type { AnyV3Event, CarriedOnData, FactoryEventV3, UnknownV3Event, V3DataMap } from "./v3";
 import { isEntityRefString, isKnownV3Kind, isSentBack, occurredMs, timeQualityOf } from "./v3";
@@ -1295,7 +1295,7 @@ function gateEvaluated(input: Scene, e: E<"gate.evaluated">, at: number): Scene 
     case "audit.readiness":
       return setGate(s, ticket, "audit", null, word, word === "overridden" ? overrideDetail(d) : d.audit_tier ? `Readiness ${d.audit_tier}.` : passed ? "Readiness gate passed." : "Readiness gate refused.", at, e.pos, meta, d.reason_code);
     case "plan.check":
-      return setGate(s, ticket, "plan-check", null, word, word === "overridden" ? overrideDetail(d) : passed ? "The plan covers every requirement." : `Refused: ${d.reason_code ?? "no reason code"}.`, at, e.pos, meta, d.reason_code);
+      return setGate(s, ticket, "plan-check", null, word, word === "overridden" ? overrideDetail(d) : passed ? "The plan covers every requirement." : d.reason_code ? `Refused: ${reasonWords(d.reason_code)}.` : "Refused.", at, e.pos, meta, d.reason_code);
     case "verify.verdict": {
       const r = round ?? s.cells[ticket]?.round ?? 1;
       const status = d.status ?? (passed ? "PASS" : "FAIL_WITH_EVIDENCE");
@@ -1303,7 +1303,8 @@ function gateEvaluated(input: Scene, e: E<"gate.evaluated">, at: number): Scene 
       const counts = d.counts;
       const passedCount = typeof counts.checks_passed === "number" ? counts.checks_passed : null;
       const failedCount = typeof counts.checks_failed === "number" ? counts.checks_failed : null;
-      const detail = passedCount !== null && failedCount !== null ? `${status}: ${passedCount} passed, ${failedCount} failed` : status;
+      const said = outcomeWords(status);
+      const detail = `${said[0]!.toUpperCase()}${said.slice(1)}${passedCount !== null && failedCount !== null ? `: ${passedCount} passed, ${failedCount} failed` : ""}.`;
       s = setGate(s, ticket, "verification", r, word === "overridden" ? "overridden" : status === "PASS" ? "passed" : status === "NEEDS_PERSON" ? "waiting" : "failed", word === "overridden" ? overrideDetail(d) : detail, at, e.pos, meta, d.reason_code);
       // NEEDS_PERSON is a stop for a person, not a failed verification: it is not counted as one.
       return status === "PASS" || status === "NEEDS_PERSON" || word === "overridden" ? s : { ...s, counters: bump(s.counters, { verificationFailures: 1 }) };
@@ -1312,10 +1313,10 @@ function gateEvaluated(input: Scene, e: E<"gate.evaluated">, at: number): Scene 
     case "build.green":
     case "red-before-green":
       if (word === "overridden") return setGate(s, ticket, "red-before-green", null, "overridden", overrideDetail(d), at, e.pos, meta, d.reason_code);
-      return passed ? s : setGate(s, ticket, "red-before-green", null, "failed", `Refused ${d.gate.startsWith("build.") ? `${d.gate.slice(6)} step` : "the red-before-green check"}${d.subject ? ` for ${d.subject}` : ""}: ${d.reason_code ?? "no reason code"}.`, at, e.pos, meta, d.reason_code);
+      return passed ? s : setGate(s, ticket, "red-before-green", null, "failed", `Refused${d.subject ? ` for ${d.subject}` : ""}${d.reason_code ? `: ${reasonWords(d.reason_code)}` : ""}.`, at, e.pos, meta, d.reason_code);
     case "merge.land":
       if (word === "overridden") return setGate(s, ticket, "merge-revalidation", null, "overridden", overrideDetail(d), at, e.pos, meta, d.reason_code);
-      return passed ? s : setGate(s, ticket, "merge-revalidation", null, "failed", `Refused: ${d.reason_code ?? "no reason code"}.`, at, e.pos, meta, d.reason_code);
+      return passed ? s : setGate(s, ticket, "merge-revalidation", null, "failed", d.reason_code ? `Refused: ${reasonWords(d.reason_code)}.` : "Refused.", at, e.pos, meta, d.reason_code);
     default:
       return s;
   }
@@ -1357,7 +1358,7 @@ function reviewStarted(input: Scene, e: E<"review.round_started">, at: number): 
   const restarted = !repeat && cell.reviews.some((r) => r.round === round && (r.repeat ?? 0) === 0);
   s = withCell(s, ticket, (c) => ({ ...c, reviews: restarted ? c.reviews.map((r) => (r.round === round && (r.repeat ?? 0) === 0 ? state : r)) : [...c.reviews, state], risk: d.risk, meta: { ...c.meta, unknown: without(c.meta.unknown, "risk") } }));
   s = withSliceRisk(s, cell.sliceId || e.ids.slice_id, d.risk, e);
-  s = setGate(s, ticket ?? "", "review", round, "open", `${d.panel.length} seat(s), ${d.approvals_needed} approval(s) needed`, at, e.pos, metaOf(e));
+  s = setGate(s, ticket ?? "", "review", round, "open", `${d.panel.length} ${d.panel.length === 1 ? "seat" : "seats"}, ${d.approvals_needed} ${d.approvals_needed === 1 ? "approval" : "approvals"} needed.`, at, e.pos, metaOf(e));
   // A repeat uses no judging round: it is not counted as another review round.
   return restarted || repeat ? s : { ...s, counters: bump(s.counters, { reviewRounds: 1 }) };
 }
@@ -1383,7 +1384,7 @@ function reviewDecided(input: Scene, e: E<"review.decided">, at: number): Scene 
       findings: r.findings.map((f) => (passed && f.severity === "blocker" ? { ...f, outvoted: true } : f)),
     })),
   }));
-  s = setGate(s, ticket ?? "", "review", round, passed ? "passed" : "failed", `${d.outcome}: ${d.approvals} approved, ${d.approvals_needed} needed`, at, e.pos, metaOf(e));
+  s = setGate(s, ticket ?? "", "review", round, passed ? "passed" : "failed", `${outcomeWords(d.outcome)[0]!.toUpperCase()}${outcomeWords(d.outcome).slice(1)}: ${d.approvals} approved, ${d.approvals_needed} needed.`, at, e.pos, metaOf(e));
   if (d.outcome === "AWAITING_HUMAN") s = setGate(reopenSentBack(s, ticket ?? "", at), ticket ?? "", "human-approval", round, "waiting", "The panel approved; a person must approve before merge.", at, e.pos, metaOf(e));
   return s;
 }
@@ -1534,7 +1535,7 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
     const kind = g.gate as Parameters<typeof gateId>[1];
     const state = g.state === "passed" || g.state === "failed" || g.state === "waiting" || g.state === "open" || g.state === "skipped" ? g.state : null;
     if (!state) continue;
-    s = setGate(s, g.ticket_id, kind, g.round ?? null, state, "From the observer's snapshot.", at, 0, meta());
+    s = setGate(s, g.ticket_id, kind, g.round ?? null, state, "Read from the observer's summary of the ticket.", at, 0, meta());
   }
   return { ...s, completeness: { ...s.completeness, state: "reconstructed", since: at, observer: st.history ?? s.completeness.observer } };
 }

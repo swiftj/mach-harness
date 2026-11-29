@@ -29,6 +29,9 @@ import { gateId } from "./model";
 import { actorOf, emptyActors } from "./actors";
 import type { GateKind, SchedulerState } from "./vocabulary";
 import { MAX_ROUNDS } from "./vocabulary";
+import { outcomeWords } from "./human";
+
+const capital = (w: string): string => (w ? w[0]!.toUpperCase() + w.slice(1) : w);
 
 /** The live-only fields of an execution, empty: the simulation never sets them. */
 export const EMPTY_EXECUTION_EXTRAS = {
@@ -176,8 +179,11 @@ export function setGate(
   const id = gateId(ticket, gate, round ?? undefined);
   const before = scene.gates[id];
   const decided = state === "open" || state === "waiting" ? null : t;
+  // A gate one id stands for in every round (a person's approval, the readiness check) reached again
+  // after it was decided is that round's: it opens again now, at that round, never "reached" days ago.
+  const again = before !== undefined && before.decidedAt !== null && round !== null && before.round !== null && round !== before.round;
   const next: GateState = before
-    ? { ...before, state, detail, decidedAt: decided, seq, meta, reasonCode: reasonCode ?? before.reasonCode }
+    ? { ...before, state, detail, decidedAt: decided, seq, meta, reasonCode: reasonCode ?? before.reasonCode, ...(again ? { round, openedAt: t, reasonCode } : round !== null && before.round === null ? { round } : {}) }
     : { id, ticketId: ticket, gate, round, state, detail, openedAt: t, decidedAt: decided, seq, reasonCode, meta };
   return { ...scene, gates: put(scene.gates, id, next) };
 }
@@ -611,7 +617,7 @@ function reduceEvent(scene: Scene, event: AnySimEvent, definitions: ProductDefin
     case "verification.verdict": {
       const d = event.data;
       s = withCell(s, ticket, (cell) => ({ ...cell, verifications: replaceLast(cell.verifications, (v) => v.round === d.round, (v) => ({ ...v, status: d.status, decidedAt: t })) }));
-      s = setGate(s, ticket ?? "", "verification", d.round, d.status === "PASS" ? "passed" : "failed", `${d.status}: ${d.checks_passed} passed, ${d.checks_failed} failed`, t, seq);
+      s = setGate(s, ticket ?? "", "verification", d.round, d.status === "PASS" ? "passed" : "failed", `${capital(outcomeWords(d.status))}: ${d.checks_passed} passed, ${d.checks_failed} failed.`, t, seq);
       return d.status === "PASS" ? s : { ...s, counters: bump(s.counters, { verificationFailures: 1 }) };
     }
     // ------------------------------------------------ review
@@ -640,7 +646,7 @@ function reduceEvent(scene: Scene, event: AnySimEvent, definitions: ProductDefin
         decidedLate: false,
       };
       s = withCell(s, ticket, (cell) => ({ ...cell, reviews: [...cell.reviews, round] }));
-      s = setGate(s, ticket ?? "", "review", d.round, "open", `${d.panel.length} seat(s), ${d.approvals_needed} approval(s) needed`, t, seq);
+      s = setGate(s, ticket ?? "", "review", d.round, "open", `${d.panel.length} ${d.panel.length === 1 ? "seat" : "seats"}, ${d.approvals_needed} ${d.approvals_needed === 1 ? "approval" : "approvals"} needed.`, t, seq);
       return { ...s, counters: bump(s.counters, { reviewRounds: 1 }) };
     }
     case "review.finding": {
@@ -676,7 +682,7 @@ function reduceEvent(scene: Scene, event: AnySimEvent, definitions: ProductDefin
           findings: r.findings.map((f) => (passed && f.severity === "blocker" ? { ...f, outvoted: true } : f)),
         })),
       }));
-      s = setGate(s, ticket ?? "", "review", d.round, passed ? "passed" : "failed", `${d.outcome}: ${d.approvals} approved, ${d.approvals_needed} needed`, t, seq);
+      s = setGate(s, ticket ?? "", "review", d.round, passed ? "passed" : "failed", `${capital(outcomeWords(d.outcome))}: ${d.approvals} approved, ${d.approvals_needed} needed.`, t, seq);
       if (d.outcome === "AWAITING_HUMAN") s = setGate(s, ticket ?? "", "human-approval", d.round, "waiting", "The panel approved; a person must approve before merge.", t, seq);
       return s;
     }

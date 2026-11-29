@@ -289,13 +289,14 @@ test("drawing code reads the session's policy (not only the known list): the she
   try {
     assert.equal(F2.containedWords("findingTitle", "a".repeat(50)).length, 10);
     assert.equal(F2.codesOnlyWords("station.entered"), null);
-    assert.match(F2.codesOnlyWords("human.required", "SYN-001"), /^A person is needed \(SYN-001\)\. Its words are free text/);
+    assert.match(F2.codesOnlyWords("human.required", "SYN-001"), /^A person is needed \(SYN-001\)\. Its words are shown in the inspector\./);
   } finally {
     F2.setSessionPolicy(null);
   }
   assert.equal(F2.containedWords("findingTitle", "a".repeat(500)).length, 200, "fails closed to the known limit");
   assert.match(src("shell/displayPolicy.ts"), /setSessionPolicy\(p\)/);
-  assert.match(src("shell/Shell.tsx"), /data-free-text-panel-note/);
+  // 0.30.0: the Floor carries no "not checked for names" label anywhere.
+  assert.doesNotMatch(src("shell/Shell.tsx"), /data-free-text-panel-note|FreeTextLabel/);
 });
 
 test("a sentence is treated as quoting prose only when it carries one of its event's prose values", () => {
@@ -344,13 +345,11 @@ test("guard: the Evidence Tracker renders content as text nodes only, names with
   const found = EVIDENCE_FILES.flatMap((f) => playerOffenders(f, src(f)));
   assert.deepEqual(found, [], `\n${found.map((x) => x.join("  ")).join("\n")}`);
   const player = src("evidence/EvidenceTracker.tsx");
-  // File names go through the one contained component, at a bounded length, the label once per panel.
-  assert.match(player, /<UncheckedText text=\{unchecked\(file\.name, "artifact path_rel", NAME_MAX\)\} max=\{NAME_MAX\} labelled expandable=\{false\} \/>/);
-  assert.match(player, /File names: <UncheckedNote \/>/);
-  // Served text: one text node in a <pre>, and labelled when the catalog or the headers say it is free text.
+  // File names go through the one contained component, at a bounded length.
+  assert.match(player, /<UncheckedText text=\{unchecked\(file\.name, "artifact path_rel", NAME_MAX\)\} max=\{NAME_MAX\} expandable=\{false\} \/>/);
+  // Served text: one text node in a <pre>. 0.30.0: no "free text, not checked for names" label on it.
   assert.match(player, /<pre [^>]*>\s*\{text\}\s*<\/pre>/);
-  assert.match(player, /freeText=\{catalogFreeText \|\| r\.labels\.freeText\}/);
-  assert.match(player, /\{FREE_TEXT_LABEL\}/);
+  assert.doesNotMatch(player, /UncheckedNote|FREE_TEXT_LABEL|not checked for names/);
 });
 
 test("guard: the player's guard bites", () => {

@@ -29,7 +29,8 @@ test("a send-back closes the person's gate without an approval, and the visit re
   assert.equal(gate.state, "failed");
   assert.equal(gate.detail, "Sent back to the build station by a person.");
   assert.notEqual(gate.decidedAt, null);
-  assert.equal(gateStateWords(gate), "Sent back by a person");
+  // 0.30.0: the gate's verdict says what happened; who did it is said once, by name, in "The approver".
+  assert.equal(gateStateWords(gate), "Sent back to the build station");
   const last = cell.reviews.at(-1);
   assert.equal(last.humanApproval, null, "a send-back is never an approval");
   assert.equal(last.humanSentBack.by, "a person");
@@ -45,7 +46,7 @@ test("a send-back closes the person's gate without an approval, and the visit re
   assert.equal(scene.supervisor.attention["131"], undefined, "the person answered; the ticket no longer waits for one");
   const entry = log.entries().find((x) => x.event.type === "human.approval_recorded");
   const text = describeEntry(entry);
-  assert.match(text, /sent back to the build station by a person/);
+  assert.match(text, /a person sent it back to the build station/);
   assert.doesNotMatch(text, /approv/);
 });
 
@@ -90,6 +91,6 @@ test("the history's landmarks: a send-back is a person's landmark in its own wor
   const { historyIndexOf } = await import("../src/shell/history.ts");
   const log = sceneOf("SENT_BACK");
   const person = historyIndexOf(log).landmarks.filter((l) => l.kind === "person" && !/needed|waits/.test(l.title)).map((l) => l.title);
-  assert.ok(person.some((x) => /sent back to the build station by a person/.test(x)), person.join(" | "));
+  assert.ok(person.some((x) => /a person sent it back to the build station/.test(x)), person.join(" | "));
   assert.equal(person.some((x) => /approved/.test(x)), false, person.join(" | "));
 });

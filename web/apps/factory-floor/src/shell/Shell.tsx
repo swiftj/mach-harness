@@ -42,7 +42,6 @@ import { THEATER_BOTTOM, THEATER_TOP, TheaterOverlay } from "./Theater";
 import { FollowState } from "./FollowState";
 import { IconButton } from "./IconButton";
 import "./shell.css";
-import { FreeTextLabel } from "./inspector/FreeText";
 import { NeedsProvider } from "../needs/context";
 import { FactoryRunning, NeedsCount } from "../needs/TopBar";
 
@@ -346,12 +345,6 @@ export function Shell() {
             </div>
           </SceneStoreProvider>
           {theater || !onFloor ? null : <StageNotice />}
-          {/* One label for the panel (I-05, C3): the Floor draws agent labels, finding titles and recorded reasons bounded, never labelled one by one. */}
-          {theater || !onFloor || source === "simulation" ? null : (
-            <p className="pointer-events-none absolute left-3 top-2 z-20 whitespace-nowrap rounded-xs bg-surface/90 px-2 py-0.5 text-caption text-ink-muted" data-free-text-panel-note="">
-              <FreeTextLabel what="Titles, labels and reasons" className="inline" />
-            </p>
-          )}
           {theater && onFloor ? <TheaterOverlay /> : null}
         </div>
         {onLine ? (

@@ -139,7 +139,6 @@ export function TelemetryBadge({ telemetry }: { telemetry: Telemetry }) {
         ) : null}
         {telemetry === "missing" ? <circle cx="4" cy="4" r="3" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.2, strokeDasharray: "1.6 1.4" }} /> : null}
       </svg>
-      <span className="sr-only">Telemetry: </span>
       {words.label}
     </span>
   );
@@ -179,7 +178,6 @@ export function AuthorityBadge({ authority }: { authority: Authority }) {
         {authority === "reconstructed" ? <path d="M1 7L4 1L7 7Z" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.1, strokeLinejoin: "round" }} /> : null}
         {authority === "simulated" ? <circle cx="4" cy="4" r="3" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.2, strokeDasharray: "1.6 1.4" }} /> : null}
       </svg>
-      <span className="sr-only">Authority: </span>
       {words.label}
     </span>
   );

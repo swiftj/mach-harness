@@ -19,7 +19,7 @@ import { useSceneStore, useStore } from "../scene";
 import { ObserverError } from "../live/observer";
 import { SourceStamp } from "../shell/SourceBadge";
 import { useSource } from "../shell/source/context";
-import { UncheckedNote, UncheckedText } from "../text/UncheckedText";
+import { UncheckedText } from "../text/UncheckedText";
 import type { UncheckedText as Unchecked } from "../text/unchecked";
 import { SAMPLE_DECISIONS, sampleDecision } from "./fixture";
 import {
@@ -200,7 +200,7 @@ function AdrLinks({ ids, onOpen }: { ids: readonly string[]; onOpen: (id: string
 }
 
 function Contained({ text, max }: { text: Unchecked | null; max?: number }) {
-  return <UncheckedText text={text} labelled {...(max !== undefined ? { max } : {})} />;
+  return <UncheckedText text={text} {...(max !== undefined ? { max } : {})} />;
 }
 
 function StatusMark({ a }: { a: Pick<AdrRow, "status" | "supersededBy" | "binding" | "problems" | "unread"> }) {
@@ -254,8 +254,7 @@ function ListView({ load, onOpen, onRetry }: { load: Load<DecisionsView>; onOpen
               id="decisions-all"
               note={
                 <>
-                  {v.adrs.length === 0 ? "None yet. " : `${v.adrs.length} in ${v.dir ?? "the ADR folder"}: ${s.binding} in force, ${s.proposed} proposed, ${s.withProblems} with problems. `}
-                  Titles and problems: <UncheckedNote />.
+                  {v.adrs.length === 0 ? "None yet." : `${v.adrs.length} in ${v.dir ?? "the ADR folder"}: ${s.binding} in force, ${s.proposed} proposed, ${s.withProblems} with problems.`}
                 </>
               }
             >
@@ -418,7 +417,7 @@ function Waiting({ v, onOpen }: { v: DecisionsView; onOpen: (id: string) => void
   const held = new Set(v.stopped.filter((s) => s.needs === "adr-acceptance").map((s) => s.ticket));
   const proposals = v.proposals.filter((p) => !held.has(p.ticket));
   return (
-    <Section title="Waiting on a person" id="decisions-waiting" note={<>Tickets stopped on a decision, and proposals that need accepting. Recorded words: <UncheckedNote />.</>}>
+    <Section title="Waiting on a person" id="decisions-waiting" note={<>Tickets stopped on a decision, and proposals that need accepting.</>}>
       {nothing ? (
         <p className="text-body-sm text-ink-muted">Nothing waits on a person about a decision. A ticket that stops on one appears here.</p>
       ) : (
@@ -538,7 +537,6 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
         <>
           <p className="flex flex-wrap items-center gap-2">
             <StatusMark a={a} />
-            <span className="text-caption text-ink-muted">Titles, text and reasons on this page: <UncheckedNote /></span>
           </p>
           <Facts
             rows={[
@@ -584,7 +582,7 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
           {/* A region that scrolls: focusable, named by the ID only (never by its words). */}
           {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
           <pre role="region" className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-surface-sunken p-4 font-mono text-[13px] leading-relaxed text-ink" data-decision-text="" tabIndex={0} aria-label={`The text of ${p.id}`}>
-            <UncheckedText text={p.text} labelled expandable={false} />
+            <UncheckedText text={p.text} expandable={false} />
           </pre>
         </Section>
       ) : a?.unread ? (

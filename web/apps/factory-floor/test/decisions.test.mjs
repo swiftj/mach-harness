@@ -288,6 +288,7 @@ test("guard: people's words reach the screen only through UncheckedText, and nev
       assert.ok(!printed, `printed raw: ${line.trim()}`);
     }
   }
-  assert.match(ui, /<UncheckedText text=\{p\.text\} labelled expandable=\{false\} \/>/);
-  assert.match(ui, /<UncheckedNote \/>/);
+  assert.match(ui, /<UncheckedText text=\{p\.text\} expandable=\{false\} \/>/);
+  // 0.30.0: no visible label on people's words ("free text, not checked for names" told a person nothing).
+  assert.doesNotMatch(ui, /UncheckedNote|not checked for names/);
 });

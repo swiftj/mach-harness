@@ -40,7 +40,8 @@ import { gateId, isActorRef, ref, refId, refKind } from "./model";
 import type { CapacityWaitState, GateEvaluation, LiveEntityKind, LiveRef } from "./model";
 import { gateOfRef } from "./gates";
 import { cellStopOf } from "./stops";
-import { stationActivityWords } from "./human";
+import { reasonWords, stationActivityWords } from "./human";
+import { approverName, PersonWords } from "./people";
 
 /**
  * Where events come from: a simulation fixture (the M6.0 API, returning the fixture's own events) or
@@ -1116,9 +1117,11 @@ function awaitingMerge(scene: Scene, cell: CellState, authority: Authority): Act
   }
   const refused = [...cell.gateLog].reverse().find((g) => (g.gate === "merge.run" || g.gate === "merge.land") && g.verdict === "refused");
   if (refused && refused.at >= (since ?? 0)) {
-    return { state: "waiting-person", reason: `${label}. The merge station was refused (${refused.reasonCode ?? "no reason code"}).`, since: refused.at, authority, awaiting: { step: "merge", label, by: "person", basis: refused.eventId } };
+    return { state: "waiting-person", reason: `${label}. The merge station was refused${refused.reasonCode ? `: ${reasonWords(refused.reasonCode)}` : ""}.`, since: refused.at, authority, awaiting: { step: "merge", label, by: "person", basis: refused.eventId } };
   }
-  return { state: "completed", reason: `${label}. ${pr ? "The pull request has not landed." : "Review approved it."} Who merges is not recorded.`, since, authority, awaiting: { step: "merge", label, by: null, basis: null } };
+  const person = [...cell.reviews].reverse().find((r) => r.humanApproval);
+  const approved = person ? `${PersonWords(approverName(cell.ticketId, person.round, "approved", person.humanApproval!.by))} approved it.` : "Review approved it.";
+  return { state: "completed", reason: `${label}. ${pr ? "The pull request has not landed." : approved} Who merges is not recorded.`, since, authority, awaiting: { step: "merge", label, by: null, basis: null } };
 }
 
 // ---------------------------------------------------------------- live-only entities

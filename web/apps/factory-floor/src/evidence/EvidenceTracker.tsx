@@ -19,9 +19,9 @@ import { Banner, Button, Dialog, DialogContent, Kbd, cn } from "@mach/ui";
 import { useSceneStore, useStore, type EvidenceOpen } from "../scene";
 import { useSource } from "../shell/source/context";
 import { StateGlyph } from "../shell/glyphs";
-import { FREE_TEXT_LABEL, ObserverError, type ArtifactTextResult, type CellEvidence, type ObserverClient } from "../live/observer";
+import { ObserverError, type ArtifactTextResult, type CellEvidence, type ObserverClient } from "../live/observer";
 import { unchecked } from "../text/unchecked";
-import { UncheckedNote, UncheckedText } from "../text/UncheckedText";
+import { UncheckedText } from "../text/UncheckedText";
 import { restartBase, type CellState } from "../sim";
 import { RecordedForTicket } from "./Recorded";
 import {
@@ -366,8 +366,7 @@ function CheckButton({ check, selected, onChoose }: { check: EvidenceCheck; sele
 
 // ---------------------------------------------------------------- files
 
-function FilesColumn({ model, check, current, onChoose }: { model: EvidenceModel; check: EvidenceCheck | null; current: EvidenceSelection; onChoose: (s: EvidenceSelection) => void }) {
-  const sim = model.source === "simulation";
+function FilesColumn({ check, current, onChoose }: { model: EvidenceModel; check: EvidenceCheck | null; current: EvidenceSelection; onChoose: (s: EvidenceSelection) => void }) {
   return (
     <section aria-labelledby="evidence-files" className="flex min-h-0 flex-col rounded-sm border border-line" data-evidence-files="">
       <div className="border-b border-line px-3 py-2">
@@ -388,13 +387,6 @@ function FilesColumn({ model, check, current, onChoose }: { model: EvidenceModel
           </ul>
         )}
       </div>
-      <p className="border-t border-line px-3 py-1.5 text-caption text-ink-subtle">
-        {sim ? "File names are the simulation's own." : (
-          <>
-            File names: <UncheckedNote />
-          </>
-        )}
-      </p>
     </section>
   );
 }
@@ -415,7 +407,7 @@ function FileButton({ file, index, count, checkId, selected, onChoose }: { file:
       )}
     >
       <span className="w-full min-w-0 truncate font-mono text-[12px] text-ink">
-        <UncheckedText text={unchecked(file.name, "artifact path_rel", NAME_MAX)} max={NAME_MAX} labelled expandable={false} />
+        <UncheckedText text={unchecked(file.name, "artifact path_rel", NAME_MAX)} max={NAME_MAX} expandable={false} />
       </span>
       <span className="flex flex-wrap gap-x-2 text-caption text-ink-subtle">
         <span>{CLASS_WORDS[file.cls]}</span>
@@ -502,7 +494,6 @@ function MockCompare({ model, check, file, client }: { model: EvidenceModel; che
             <UncheckedText text={unchecked(mock.note, "mock note", 280)} max={280} />
           </p>
         ) : null}
-        {mock.freeText ? <UncheckedNote className="text-caption text-ink-subtle opacity-70" /> : null}
       </div>
       <div className="grid min-h-0 gap-3 sm:grid-cols-2" data-mock-sides="">
         {sides.map(([f, words], i) => (
@@ -541,9 +532,9 @@ function Viewer({ model, check, file, index, client }: { model: EvidenceModel; c
     case "simulated":
       if (request.content.kind === "image") return <SimulatedImage checkId={request.content.checkId} result={request.content.result} round={request.content.round} role={request.content.role ?? null} label={`Simulated ${request.content.role ? ROLE_WORDS[request.content.role].toLowerCase() : "screenshot"}, check ${check.id}`} />;
       if (request.content.kind === "video") return <Withheld words={SIM_RECORDING_WORDS} />;
-      return <TextBody text={request.content.text} label={`Simulated text, check ${check.id}, file ${index + 1}`} truncated={false} freeText={false} redacted={null} simulated />;
+      return <TextBody text={request.content.text} label={`Simulated text, check ${check.id}, file ${index + 1}`} truncated={false} redacted={null} simulated />;
     case "text":
-      return client ? <LiveText client={client} artifactId={request.artifactId} label={`Text, check ${check.id}, file ${index + 1}`} catalogFreeText={file.freeText} /> : <Withheld words={reasonWords("network")} />;
+      return client ? <LiveText client={client} artifactId={request.artifactId} label={`Text, check ${check.id}, file ${index + 1}`} /> : <Withheld words={reasonWords("network")} />;
     case "image":
     case "video": {
       const url = client?.artifactContentUrl?.(request.artifactId) ?? null;
@@ -586,7 +577,7 @@ function useText(client: ObserverClient, artifactId: string): ArtifactTextResult
   return result && result.id === artifactId ? result.r : null;
 }
 
-function LiveText({ client, artifactId, label, catalogFreeText }: { client: ObserverClient; artifactId: string; label: string; catalogFreeText: boolean }) {
+function LiveText({ client, artifactId, label }: { client: ObserverClient; artifactId: string; label: string }) {
   const r = useText(client, artifactId);
   if (!r) {
     return (
@@ -596,11 +587,11 @@ function LiveText({ client, artifactId, label, catalogFreeText }: { client: Obse
     );
   }
   if (!r.ok) return <Withheld words={reasonWords(r.reason)} />;
-  return <TextBody text={r.text} label={label} truncated={r.labels.truncated} freeText={catalogFreeText || r.labels.freeText} redacted={r.labels.redacted} evidenceMatch={r.labels.evidenceMatch} />;
+  return <TextBody text={r.text} label={label} truncated={r.labels.truncated} redacted={r.labels.redacted} evidenceMatch={r.labels.evidenceMatch} />;
 }
 
 /** Plain text in a text node, monospaced, with its line count; never markup, never links. */
-function TextBody({ text, label, truncated, freeText, redacted, evidenceMatch = "match", simulated = false }: { text: string; label: string; truncated: boolean; freeText: boolean; redacted: number | null; evidenceMatch?: string | null; simulated?: boolean }) {
+function TextBody({ text, label, truncated, redacted, evidenceMatch = "match", simulated = false }: { text: string; label: string; truncated: boolean; redacted: number | null; evidenceMatch?: string | null; simulated?: boolean }) {
   const lines = lineCount(text);
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1.5" data-evidence-text="">
@@ -609,11 +600,6 @@ function TextBody({ text, label, truncated, freeText, redacted, evidenceMatch = 
           {lines} {lines === 1 ? "line" : "lines"}
         </span>
         {simulated ? <span>The simulation's sample text</span> : null}
-        {freeText ? (
-          <span className="font-semibold text-warning-ink" data-free-text="">
-            {FREE_TEXT_LABEL}
-          </span>
-        ) : null}
         {redacted ? <span>{redacted} {redacted === 1 ? "value" : "values"} replaced by the observer</span> : null}
       </p>
       {truncated ? (
@@ -733,7 +719,6 @@ function FileFacts({ file, model }: { file: EvidenceFile; model: EvidenceModel }
   if (file.mediaType) facts.push(["Type", <span key="t" className="font-mono text-[12px]">{file.mediaType}</span>]);
   const size = sizeWords(file.bytes);
   if (size) facts.push(["Size", size]);
-  if (file.freeText) facts.push(["Content", <span key="f" className="font-semibold text-warning-ink" data-free-text="">{FREE_TEXT_LABEL}</span>]);
   if (model.source !== "simulation" && file.state !== "ready") facts.push(["State", STATE_WORDS[file.state]]);
   return (
     <dl className="grid grid-cols-[minmax(84px,auto)_1fr] gap-x-4 gap-y-1 border-t border-line pt-2 text-body-sm" data-evidence-facts="">

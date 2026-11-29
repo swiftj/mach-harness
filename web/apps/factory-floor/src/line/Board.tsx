@@ -11,7 +11,7 @@
  */
 import { useCallback, type KeyboardEvent } from "react";
 import { cn } from "@mach/ui";
-import { FreeText, FreeTextLabel } from "../shell/inspector/FreeText";
+import { FreeText } from "../shell/inspector/FreeText";
 import { duration } from "../shell/time";
 import { LINE_STATIONS, STATE_WORDS, drawsSentBack, sentBackTimesWords, timesWords, type LineRow, type StationStat } from "./model";
 import { Marker, PassedNode } from "./Marks";
@@ -200,7 +200,6 @@ export function Board({ rows, stats, now, landedHidden, selectedTicket, selected
         </div>
         <div className="relative flex flex-col justify-end pb-2 pr-2">
           <span className="text-label text-factory-ink">Tickets</span>
-          <FreeTextLabel what="Titles and epic names" className="text-[12px] leading-tight text-ink-muted" />
         </div>
         {LINE_STATIONS.map((s, i) => (
           <StationHeading key={s.key} column={i} stat={stats[i]} selected={selectedColumn === i} onPick={onStation} />
@@ -247,12 +246,12 @@ export function Board({ rows, stats, now, landedHidden, selectedTicket, selected
                   </button>
                   {row.title ? (
                     <span className="mt-0.5 line-clamp-2 text-body-sm leading-snug text-factory-ink">
-                      <FreeText field="sliceTitle" text={row.title} labelled expandable={false} />
+                      <FreeText field="sliceTitle" text={row.title} expandable={false} />
                     </span>
                   ) : (
                     <span className="mt-0.5 text-caption text-ink-muted">title not recorded</span>
                   )}
-                  <EpicLine row={row} labelled className="mt-0.5 line-clamp-1 text-caption text-ink-muted" />
+                  <EpicLine row={row} className="mt-0.5 line-clamp-1 text-caption text-ink-muted" />
                 </div>
                 <div className={cn("col-span-7 min-w-0", selected ? "bg-surface/60" : "group-hover:bg-surface/40")}>
                   <Lane row={row} now={now} onStopped={onStopped} />

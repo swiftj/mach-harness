@@ -14,7 +14,7 @@ import {
   type StationKind,
   type ToolFamily,
 } from "@mach/ui";
-import { ENTITY_KINDS, gateNameWords, MODELS, cellAtWorkWords, type ActorId, type AgentRole, type AnyRef, type EntityRef, type ArtifactKind, type CellStage, type EntityKind, type GateKind, type GateState, type ModelId, type SchedulerState, type StationOutcome, type Telemetry, type ToolName } from "../sim";
+import { ENTITY_KINDS, GATE_WORDS as HUMAN_GATE_WORDS, gateNameWords, MODELS, cellAtWorkWords, type ActorId, type AgentRole, type AnyRef, type EntityRef, type ArtifactKind, type CellStage, type EntityKind, type GateKind, type GateState, type ModelId, type SchedulerState, type StationOutcome, type Telemetry, type ToolName } from "../sim";
 
 // ---------------------------------------------------------------- time
 
@@ -80,14 +80,15 @@ export function gateOf(gate: GateKind | "recorded"): GrammarGate {
   }
 }
 
+/** A gate's name, as the one table of words says it (sim/human.ts). */
 export const GATE_WORDS: Record<GateKind, string> = {
-  audit: "Audit gate",
-  "plan-check": "Plan check",
-  "red-before-green": "Red before green",
-  verification: "Verification verdict",
-  review: "Review consensus",
-  "human-approval": "Human approval",
-  "merge-revalidation": "Merge revalidation",
+  audit: HUMAN_GATE_WORDS.audit!,
+  "plan-check": HUMAN_GATE_WORDS["plan-check"]!,
+  "red-before-green": HUMAN_GATE_WORDS["red-before-green"]!,
+  verification: HUMAN_GATE_WORDS.verification!,
+  review: HUMAN_GATE_WORDS.review!,
+  "human-approval": HUMAN_GATE_WORDS["human-approval"]!,
+  "merge-revalidation": HUMAN_GATE_WORDS["merge-revalidation"]!,
 };
 
 export function artifactOf(kind: ArtifactKind): GrammarArtifact {
@@ -258,18 +259,18 @@ export const ACTOR_WORDS: Record<ActorId, { role: string; does: string }> = {
 export const KIND_WORDS: Record<ShellKind, string> = {
   actor: "Actor",
   slice: "Slice",
-  cell: "Cell",
+  cell: "Ticket",
   station: "Station visit",
   execution: "Execution",
   agent: "Agent",
   tool: "Tool call",
-  artifact: "Artifact",
+  artifact: "File",
   gate: "Gate",
   dependency: "Dependency",
   finding: "Review finding",
   project: "Project",
   workflow: "Workflow",
-  visit: "Visit",
+  visit: "Station visit",
   seat: "Review seat",
 };
 

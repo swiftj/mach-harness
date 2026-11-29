@@ -11,40 +11,10 @@
  * The simulation keeps the M6.0 telemetry class of its events (exists, derivable, missing): it says
  * what MACH would know today, which is a different question from where a real value came from.
  */
-import { EVENT_CATALOG, findAgent, plainWords, refKind, sourceRuntimeOf, streamObservationOf, type AnyRef, type AnySimEvent, type EntityMeta, type Scene } from "../../sim";
+import { EVENT_CATALOG, fieldWords, findAgent, plainWords, refKind, sourceRuntimeOf, streamObservationOf, type AnyRef, type AnySimEvent, type EntityMeta, type Scene } from "../../sim";
 import { useScene, useSceneStore } from "../../scene";
 import { AUTHORITY_WORDS, AuthorityBadge, Facts, Section, TelemetryBadge, useEntityEvents } from "./parts";
 import { recordTimesWords, runtimeStateWords } from "./words";
-
-const FIELD_WORDS: Readonly<Record<string, string>> = {
-  title: "Title",
-  risk: "Risk",
-  appType: "App type",
-  effort: "Effort",
-  tier: "Tier",
-  model: "Model",
-  phase: "Phase",
-  startedAt: "Start time",
-  costUsd: "Cost",
-  stage: "Stage",
-  next: "Next step",
-  attempt: "Attempt",
-  claimedAt: "Claim time",
-  text: "Task text",
-  files: "Files",
-  ids: "Requirement ids",
-  writer: "Writer",
-  summary: "Summary",
-  kind: "Kind",
-  epicTitle: "Epic",
-  approvedAt: "Approval time",
-  discoveredAt: "Arrival time",
-  outcome: "How it ended",
-  ticket_id: "Ticket",
-  station: "Station",
-  seat: "Seat",
-  leftAt: "End time",
-};
 
 export const RULE_WORDS: Readonly<Record<string, string>> = {
   label: "read from its label",
@@ -54,7 +24,8 @@ export const RULE_WORDS: Readonly<Record<string, string>> = {
   "execution-ended": "bounded by its execution's end: it never recorded an exit",
 };
 
-export const fieldWord = (field: string) => FIELD_WORDS[field] ?? field.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
+/** A field name in words, from the one table (sim/human.ts). */
+export const fieldWord = (field: string): string => fieldWords(field);
 
 /** The entity's meta, if it has one (a station visit: its latest visit's). */
 function metaOf(entity: AnyRef, value: unknown): EntityMeta | null {
@@ -87,7 +58,16 @@ function streamExecutionOf(scene: Scene, entity: AnyRef, value: unknown): string
   }
 }
 
-export function Provenance({ entity, value }: { entity: AnyRef; value: unknown }) {
+/**
+ * Which of an entity's times the pane already shows (its header's "since"): a "Times" line never says
+ * a time is not recorded when the pane shows that time.
+ */
+export interface ShownTimes {
+  readonly start: boolean;
+  readonly end: boolean;
+}
+
+export function Provenance({ entity, value, shown = { start: false, end: false } }: { entity: AnyRef; value: unknown; shown?: ShownTimes }) {
   const source = useSceneStore((s) => s.source);
   const { all, happened } = useEntityEvents(entity);
   const latest = all[happened - 1] ?? null;
@@ -116,7 +96,7 @@ export function Provenance({ entity, value }: { entity: AnyRef; value: unknown }
     );
   }
 
-  const times = meta ? recordTimesWords(meta) : null;
+  const times = meta ? recordTimesWords({ start: shown.start && meta.start === "unknown" ? "measured" : meta.start, end: shown.end && meta.end === "unknown" ? "measured" : meta.end }) : null;
   const fields = meta ? Object.entries(meta.fields).filter(([, a]) => a !== (meta.authority as string)) : [];
   const inferred = meta ? Object.entries(meta.inferred) : [];
   const authority = meta?.authority ?? latest?.authority ?? null;

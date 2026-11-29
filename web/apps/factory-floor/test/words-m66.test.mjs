@@ -161,7 +161,7 @@ test("I-22: the Factory-level station never says 'Not visited' when a cell has b
 
 test("I-45 (updated for M6.4): the artifact section shows recorded facts; a file a check cites opens in the Evidence Tracker, never inline", () => {
   const anat = src("shell/inspector/anatomies.tsx");
-  assert.match(anat, /export const ARTIFACT_CONTENT_NOTE = "These are the artifact's recorded facts\. A file a verification check cites opens in the Evidence Tracker, beside the check it proves; any other file is listed here with its facts only\."/);
+  assert.match(anat, /export const ARTIFACT_CONTENT_NOTE = "A file a verification check cites opens in the Evidence Tracker, beside the check it proves; any other file is listed here with its facts only\."/);
   assert.doesNotMatch(anat, /Evidence Theater, a later milestone/, "the old 'not opened here' wording is gone");
   const artifact = anat.slice(anat.indexOf("export function ArtifactAnatomy"), anat.indexOf("export function GateAnatomy"));
   assert.match(artifact, /\{ARTIFACT_CONTENT_NOTE\}/);

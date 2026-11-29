@@ -11,6 +11,7 @@ import {
   isKnown,
   refId,
   roundAt,
+  stationNameWords,
   stableEntityAt,
   type ActorId,
   type AnyRef,
@@ -134,7 +135,7 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
     case "gate": {
       const g = gateOfRef(scene, id);
       const owner = g ? scene.cells[g.ticketId] : undefined;
-      return { ...base, name: g ? `${gateName(g)}${g.round ? `, round ${owner ? roundAt(owner, g.round, g.openedAt) : g.round}` : ""}` : id };
+      return { ...base, name: g ? `${gateName(g)}${g.round ? `, round ${owner ? roundAt(owner, g.round, g.openedAt) : g.round}` : ""}` : "A check" };
     }
     case "dependency": {
       const [from, to] = id.split("->");
@@ -159,15 +160,19 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
     }
     case "station": {
       const { ticketId, station } = parseStation(id);
-      return { ...base, kindWord: ticketId ? "Station visit" : "Station", name: `${STATION_WORDS[station as StationKind] ?? station}${ticketId ? ` in ${ticketId}` : ""}` };
+      // The ticket is the header's link back, so the name does not repeat it.
+      return { ...base, kindWord: ticketId ? "Station visits" : "Station", name: STATION_WORDS[station as StationKind] ?? stationNameWords(station) };
     }
     case "visit": {
       const v = stableEntityAt(scene, entity);
-      return { ...base, name: v?.kind === "visit" ? `${STATION_WORDS[v.value.station as StationKind] ?? v.value.station}, round ${v.value.round}, in ${v.value.ticketId}` : id };
+      const cell = v?.kind === "visit" ? scene.cells[v.value.ticketId] : undefined;
+      return { ...base, name: v?.kind === "visit" ? `${STATION_WORDS[v.value.station as StationKind] ?? stationNameWords(v.value.station)}, round ${cell ? roundAt(cell, v.value.round, v.value.enteredAt) : v.value.round}` : "A station visit" };
     }
     case "seat": {
       const v = stableEntityAt(scene, entity);
-      return { ...base, name: v?.kind === "seat" ? `The ${v.value.seat} seat, round ${v.value.round}, ${v.value.ticketId}` : id };
+      const cell = v?.kind === "seat" ? scene.cells[v.value.ticketId] : undefined;
+      const started = v?.kind === "seat" ? cell?.reviews.find((r) => r.round === v.value.round)?.startedAt : undefined;
+      return { ...base, name: v?.kind === "seat" ? `The ${v.value.seat} seat, round ${cell ? roundAt(cell, v.value.round, started) : v.value.round}` : "A review seat" };
     }
     case "workflow": {
       const v = stableEntityAt(scene, entity);

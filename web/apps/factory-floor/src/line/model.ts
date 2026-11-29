@@ -20,6 +20,8 @@
  */
 import {
   MODELS,
+  approverName,
+  PersonWords,
   carryOns,
   roundLimit,
   roundNow,
@@ -125,6 +127,8 @@ export interface StationTime {
   /** A second or later visit to this column: work sent back. */
   readonly rework: boolean;
   readonly round: number;
+  /** A wait for a person's approval (counted in the Review column), never a review station's work. */
+  readonly person?: boolean;
 }
 
 export interface LineRow {
@@ -214,15 +218,17 @@ function visitMs(v: StationVisit, now: number): StationTime["ms"] {
 
 /** Where the time went, one entry per visit, in the order they happened. Interrupted visits are left out (their span is not time spent). */
 export function stationTimes(cell: CellState, now: number): StationTime[] {
-  const seen = new Set<number>();
+  const seen = new Set<string>();
   const out: StationTime[] = [];
   for (const v of cell.visits) {
     const column = columnOf(v.station);
     if (column === null || v.interrupted) continue;
-    const rework = seen.has(column);
-    seen.add(column);
+    const person = v.station === "human-approval";
+    const key = person ? "person" : String(column);
+    const rework = seen.has(key);
+    seen.add(key);
     const basis: StationTime["basis"] = v.leftAt === null ? "so-far" : v.unclosed ? "at-most" : "measured";
-    out.push({ column, ms: visitMs(v, now), basis, rework, round: v.round });
+    out.push({ column, ms: visitMs(v, now), basis, rework, round: v.round, ...(person ? { person } : {}) });
   }
   return out;
 }
@@ -314,7 +320,7 @@ function revisionWhy(cell: CellState): string | null {
       ? `A person carried it on with a fix. The builder is working on it, in round ${roundNow(cell)}.`
       : `A person started work on it again. The builder is fixing what the last round found, in round ${roundNow(cell)}.`;
   }
-  if (lastReview?.humanSentBack && reviewAt >= verifyAt) return `A person sent it back in round ${roundName(cell, lastReview.round)}. The builder is working on their reason.`;
+  if (lastReview?.humanSentBack && reviewAt >= verifyAt) return `${PersonWords(approverName(cell.ticketId, lastReview.round, "sent-back", lastReview.humanSentBack.by))} sent it back in round ${roundName(cell, lastReview.round)}. The builder is working on their reason.`;
   if (lastReview && lastReview.outcome === "REJECTED" && reviewAt >= verifyAt) {
     const blockers = lastReview.findings.filter((f) => f.severity === "blocker" && !f.outvoted).length;
     return `Review rejected round ${roundName(cell, lastReview.round)}${blockers ? ` with ${blockers} blocking finding${blockers === 1 ? "" : "s"}` : ""}. The builder is fixing what it found.`;

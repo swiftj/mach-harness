@@ -30,6 +30,7 @@ import { DecidePanel, OutcomeLine } from "../needs/Decide";
 import { NOT_RUNNING, NOT_RUNNING_STOPPED, WAITING_WORDS, type NeedTicket } from "../needs/model";
 import { Back } from "./Panels";
 import { StoppedPanel } from "../stopped/StoppedPanel";
+import { usePeopleVersion } from "../live/people";
 
 /** After a stopped ticket is opened: focus "What stopped it" once its panel is drawn. */
 export function focusStopped(ticket: string): void {
@@ -154,7 +155,9 @@ export function LineWorkspace() {
   // The feed's clock: the time of the last moment at or before now, so the feed changes only when a
   // moment is reached (not every frame) and never lists one later than the clock.
   const feedNow = useSceneStore((s) => lastAtOrBefore(indexFor(s).moments, s.now)?.t ?? Number.NEGATIVE_INFINITY);
-  const model = useMemo(() => lineModel(scene, now), [scene, now]);
+  // A person's name arriving (src/live/people.ts) changes what a row says.
+  const people = usePeopleVersion();
+  const model = useMemo(() => lineModel(scene, now), [scene, now, people]); // eslint-disable-line react-hooks/exhaustive-deps
   const stats = useMemo(() => stationStats(scene, model.rows), [scene, model.rows]);
   const feed = useMemo(() => feedOf(moments, feedNow), [moments, feedNow]);
   const notice = useStageNotice();

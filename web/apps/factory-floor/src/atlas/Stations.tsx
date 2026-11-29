@@ -30,7 +30,8 @@ import {
 } from "@mach/ui";
 import { chamberGate } from "./consensus";
 import { FloorLettering } from "@mach/ui";
-import { PANELS, finishedAt, finishedCells, finishedOutcomeWords, capacityWaitOf, capacityWaits, epicsInArrivalOrder, eventsInWindow, sliceHoldOf, type CapacityWaitState, type SliceHold, ref, type Risk, type CellState, type EntityRef, type GateState, type LogEntry, type Scene, type SceneLog, type SliceState } from "../sim";
+import { usePeopleVersion } from "../live/people";
+import { PANELS, approverName, personWords, finishedAt, finishedCells, finishedOutcomeWords, capacityWaitOf, capacityWaits, epicsInArrivalOrder, eventsInWindow, sliceHoldOf, type CapacityWaitState, type SliceHold, ref, type Risk, type CellState, type EntityRef, type GateState, type LogEntry, type Scene, type SceneLog, type SliceState } from "../sim";
 import { useScene, useSceneStore } from "../scene";
 import { Hit, isDimmed, useAtlas, useHighlight, useNowKeyed } from "./context";
 import { AFTERGLOW, RATE, agentsElapsedKey, animating, anim, chamberOccupant, gateView, gateWord, latestGate, panelsSitting, placeAgents, q, ticketOfRef, type PlacedAgent } from "./derive";
@@ -413,13 +414,15 @@ function Findings({ occ, roundIndex, L, t, reduced, lod }: { occ: CellState; rou
 
 export function GatehouseWorks() {
   const { lod, layout: L } = useAtlas();
+  // The register names each approver once their name arrives (src/live/people.ts).
+  usePeopleVersion();
   const { t, reduced, scene } = useFrame((f, now) => (animating(f, now, has("human.approval_recorded", "review.decided", "station.entered", "station.exited", "human.required")) ? now : "settled"));
   const highlight = useHighlight();
   const gate = latestGate(scene, "human-approval");
   const v = gateView(gate, t, reduced);
   const H = L.human;
   const waiting = gate?.state === "waiting";
-  const approvals = Object.values(scene.cells).flatMap((c) => c.reviews.filter((r) => r.humanApproval).map((r) => ({ ticket: c.ticketId, by: r.humanApproval!.by, at: r.humanApproval!.at }))).sort((a, b) => a.at - b.at);
+  const approvals = Object.values(scene.cells).flatMap((c) => c.reviews.filter((r) => r.humanApproval).map((r) => ({ ticket: c.ticketId, by: personWords(approverName(c.ticketId, r.round, "approved", r.humanApproval!.by)), at: r.humanApproval!.at }))).sort((a, b) => a.at - b.at);
   // Send-backs are a person's answer too, never counted as approvals (M9).
   const sentBack = Object.values(scene.cells).reduce((n, c) => n + c.reviews.filter((r) => r.humanSentBack).length, 0);
   const dim = gate ? isDimmed(highlight, ref.cell(gate.ticketId)) : false;

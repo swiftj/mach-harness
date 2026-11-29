@@ -13,7 +13,7 @@
  */
 import { memo, type ReactNode } from "react";
 import { Callout, SelectionBrackets, fc, modelTiers, project, regions, round, screenBounds, type Lod, type PlanBox, type RegionKind } from "@mach/ui";
-import { gateWords, isKnown, nextRoundAfter, refId, refKind, roundNow, roundShown,sliceHoldOf, stationNameWords, type EntityRef, type Scene } from "../sim";
+import { approverName, gateWords, isKnown, nextRoundAfter, personWords, refId, refKind, roundAt, roundNow, roundShown, sliceHoldOf, stationNameWords, type EntityRef, type Scene } from "../sim";
 import { cellStatusWords } from "../shell/vocab";
 import { useScene, useSceneStore } from "../scene";
 import { useAtlas, useNowKeyed } from "./context";
@@ -443,7 +443,7 @@ function calloutOffers(L: PlantLayout, scene: Scene, t: number, reduced: boolean
       const b = r.findings.find((f) => f.severity === "blocker");
       put(`rej-${occ.cell.ticketId}`, { ...L.review.gate, z: PLATE_Z + 40 }, `Rejected · ${b?.seat ?? ""} blocker ${b?.rule ?? ""}`, b ? containedWords("findingTitle", b.title, 58) : undefined, "fail", op, 1);
     } else {
-      put(`dec-${occ.cell.ticketId}`, { ...L.review.gate, z: PLATE_Z + 40 }, `${r.outcome === "AWAITING_HUMAN" ? "Passed panel · needs a person" : "Approved"} · ${r.approvals} of ${r.seats.length}`, `${occ.cell.ticketId}, round ${r.round}${r.delta ? ", delta review" : ""}`, r.outcome === "AWAITING_HUMAN" ? "human" : "ink", op);
+      put(`dec-${occ.cell.ticketId}`, { ...L.review.gate, z: PLATE_Z + 40 }, `${r.outcome === "AWAITING_HUMAN" ? "Passed panel · needs a person" : "Approved"} · ${r.approvals} of ${r.seats.length}`, `${occ.cell.ticketId}, round ${roundAt(occ.cell, r.round, r.startedAt)}${r.delta ? ", a review of what changed" : ""}`, r.outcome === "AWAITING_HUMAN" ? "human" : "ink", op);
     }
     for (const f of r.findings.filter((x) => x.outvoted)) {
       if (f.seat === "general") continue;
@@ -457,12 +457,14 @@ function calloutOffers(L: PlantLayout, scene: Scene, t: number, reduced: boolean
     const at = { ...L.human.gate, z: PLATE_Z + 50 };
     if (hg.state === "waiting") {
       const reasons = cell?.reviews[cell.reviews.length - 1]?.humanApprovalReasons ?? [];
-      put("hw", at, `${hg.ticketId} waits for a person`, reasons.length ? `Because ${reasons.join("; ")}` : "Human approval required", "human", 1, 2);
+      put("hw", at, `${hg.ticketId} waits for a person`, reasons.length ? `Because ${reasons.join("; ")}` : "A person must approve", "human", 1, 2);
     } else if (hg.state === "passed" && hg.decidedAt !== null && !(cell?.archived)) {
-      const by = cell?.reviews.find((x) => x.humanApproval)?.humanApproval?.by ?? "a person";
+      const r = cell ? [...cell.reviews].reverse().find((x) => x.humanApproval) : undefined;
+      const by = personWords(cell && r ? approverName(cell.ticketId, r.round, "approved", r.humanApproval!.by) : null);
       put("ha", at, `Approved by ${by}`, `${hg.ticketId} released to merge`, "human", q(anim("humanRelease", t - hg.decidedAt, reduced)));
     } else if (hg.state === "failed" && hg.decidedAt !== null && !(cell?.archived)) {
-      const by = [...(cell?.reviews ?? [])].reverse().find((x) => x.humanSentBack)?.humanSentBack?.by ?? "a person";
+      const r = cell ? [...cell.reviews].reverse().find((x) => x.humanSentBack) : undefined;
+      const by = personWords(cell && r ? approverName(cell.ticketId, r.round, "sent-back", r.humanSentBack!.by) : null);
       put("hs", at, `Sent back by ${by}`, `${hg.ticketId} back to the build station, not approved`, "fail", q(anim("humanRelease", t - hg.decidedAt, reduced)));
     }
   }
