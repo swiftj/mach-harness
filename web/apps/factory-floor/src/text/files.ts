@@ -309,8 +309,9 @@ export function toolTargetWords(target: string | null | undefined, tool?: string
   // A guide a MACH skill reads: "references/reviewer-brief.md".
   const guide = /^references\/([a-z0-9-]+)\.md$/i.exec(t);
   if (guide) return `MACH's ${guide[1]!.replace(/-/g, " ")} guide`;
-  // A search or a file pattern is kept as typed (it is the project's, not a file of MACH's).
-  if ((tool === "Glob" || tool === "Grep") && !isMachPath(t)) return t;
+  // A search or a file pattern is said by what it does, never as its raw argument ("message .*Request", "proto/**/*.proto").
+  if (tool === "Grep") return "the code for a pattern";
+  if (tool === "Glob" || /[*?]/.test(t)) return "files matching a pattern";
   // A path: by what it is.
   if (!/\s/.test(t) && (t.includes("/") || /\.[a-z0-9]+$/i.test(t))) return pathNameInline(t);
   // A command or a search kept as typed, unless it names a MACH path.
