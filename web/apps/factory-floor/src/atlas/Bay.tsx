@@ -803,11 +803,7 @@ function Branch({ bay, cell, t, reduced, lod }: { bay: BaySlot; cell: CellState;
         // Reduced motion: the ring appears at its size and fades in; it does not grow.
         return p < 1 ? <circle key={c.id} cx={x0 + 4 + i * step} cy={by} r={reduced ? 1.9 : 1.9 * Math.max(0.2, p)} style={{ fill: fc("plate-top"), stroke: fc("ink"), strokeWidth: 0.9 * planeStroke, opacity: reduced ? p : 1 }} /> : null;
       })}
-      {lod === "near" ? (
-        <text x={x0 - 3} y={by + 1.8} textAnchor="end" style={{ fill: "var(--mach-ink-subtle)", fontSize: 5.5, fontFamily: "var(--mach-font-mono)" }} className="notranslate">
-          {cell.branch}
-        </text>
-      ) : null}
+      {/* The branch's name is not lettered here: it printed over the slice's lettering beside the ticket. The ticket's pane names it. */}
     </g>
   );
 }
