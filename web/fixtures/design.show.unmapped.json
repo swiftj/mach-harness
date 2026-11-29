@@ -65,7 +65,7 @@
       },
       {
         "topic": "framework",
-        "means": "Framework and application type: the frameworks the code is built on, and what kind of application it is."
+        "means": "Framework and application type: the frameworks the code is built on, and what the application is: a website, a service, a library or a command-line tool."
       },
       {
         "topic": "storage",
@@ -73,7 +73,7 @@
       },
       {
         "topic": "testing",
-        "means": "Testing approach: the test runner, the kinds of tests, and where they live."
+        "means": "Testing approach: the test runner, which tests are written (unit, integration, end to end), and where they live."
       },
       {
         "topic": "deployment",

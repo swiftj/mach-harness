@@ -1022,7 +1022,7 @@ def check_findings(cell: Cell, data: Any, reviewer: Optional[str] = None) -> Lis
             delta = cell.packet.get("delta")
             outside_delta = bool(severity == "blocker" and in_checkout and delta and name not in delta["files_changed"] and name not in delta["earlier_blocker_files"])
             if outside_delta and not vetoing:
-                raise ReviewError(f"{label}: this is round {cell.packet['round']}, and '{name}' did not change since the last round and had no blocker then. "
+                raise ReviewError(f"{label}: this is round {cell.packet['round']}, and '{name}' did not change since the previous round and had no blocker then. "
                                   "A later round judges the fix: whether earlier blockers are resolved, and problems in what changed. Record this as a note "
                                   "(a high or critical security defect is the exception: mark it \"class\": \"security\" with its \"impact\" and it may block on any file).")
             new_in_delta = outside_delta  # a high or critical security defect is never held back for being found late
@@ -1283,7 +1283,7 @@ def recount(decision: Dict[str, Any], by_seat: Dict[str, Dict[str, List[str]]], 
 
 
 def findings_markdown(cell: Cell, votes: Dict[str, Dict[str, Any]], outcome: str) -> str:
-    lines = [f"# Review findings for {cell.ticket_id}, round {cell.counted(cell.packet['round'])} of {cell.max_loops()}", "",
+    lines = [f"# Review findings for {cell.ticket_id}, round {cell.counted(cell.packet['round'])}", "",
              f"Outcome: {outcome}. " + ", ".join(f"{role}: {vote['vote']}" for role, vote in votes.items()) + ".", ""]
     sections = (("blocker", "Blockers: each must be fixed", lambda f: f["severity"] == "blocker"),
                 ("note", "Notes: do not block", lambda f: f["severity"] == "note" and not is_nit(f)),
@@ -1375,7 +1375,7 @@ def cmd_tally(cell: Cell, args: argparse.Namespace) -> int:
         "AWAITING_HUMAN": "The panel approved, but a person must approve before merge because " + (" and ".join(cell.packet.get("human_approval_reasons") or []) or "the project requires it")
         + ". Show them the findings and wait; record their decision with approve-human.",
         "REJECTED": f"Post the findings on the ticket, then return it to the build station: build revise {cell.ticket_id} --findings {findings_path}",
-        "ESCALATE": (f"The review panel rejected round {cell.counted(cell.packet['round'])} of {cell.max_loops()}, the last, so the ticket stops here for a person. "
+        "ESCALATE": (f"The review panel rejected round {cell.counted(cell.packet['round'])}, and the ticket has no rounds left, so it stops here for a person. "
                      f"A person carries it on with a fix: run.py decide do {cell.ticket_id} carry-on, with what the builder should do differently, or the "
                      "same from the Factory Floor; the builder then gets one more round on this branch. Do not send it to the build station until then. "
                      "Label the ticket 'blocked-requires-sme', set its state to blocked, and give the person the findings."),
@@ -1746,10 +1746,10 @@ def cmd_send_back(cell: Cell, args: argparse.Namespace) -> int:
         raise ReviewError("--reason must say, in the person's own words, what has to change before they will approve.", code="reason-missing")
     number = decision.get("round") if type(decision.get("round")) is int else cell.packet["round"]
     last = cell.counted(number) >= cell.max_loops()
-    shown, of = cell.counted(number), cell.max_loops()
+    shown = cell.counted(number)
     panel_findings = decision.get("findings")
     path = cell.folder / "person-findings.md"
-    path.write_text(f"# Sent back by a person: {cell.ticket_id}, round {shown} of {of}\n\n"
+    path.write_text(f"# Sent back by a person: {cell.ticket_id}, round {shown}\n\n"
                     f"The review panel approved this round, and {name} sent it back before approving it.\n\n"
                     f"1. **Sent back by a person.** {reason}\n\n"
                     f"The panel's own findings for this round, none of them blocking, are in {panel_findings}.\n", encoding="utf-8")
@@ -1759,7 +1759,7 @@ def cmd_send_back(cell: Cell, args: argparse.Namespace) -> int:
         # A person's send-back never stops the ticket: in the last round their reason is the guidance, and the builder gets one more
         # round in the same step, recorded as their carry-on (rounds.grant).
         if rounds is None:
-            raise ReviewError("The intent station's rounds.py could not be loaded, so the last round's send-back cannot grant the next one. "
+            raise ReviewError("The intent station's rounds.py could not be loaded, so a send-back with no rounds left cannot grant the next one. "
                               "Install MACH again.", code="rounds-missing")
         try:
             granted = rounds.grant(cell.root, cell.config, by=name, via=via, guidance=reason, station="person", findings=path, failed_round=number)
@@ -1777,8 +1777,8 @@ def cmd_send_back(cell: Cell, args: argparse.Namespace) -> int:
     telemetry(cell.root, "station.exited", "human-approval", lambda: {"outcome": "sent-back", "stage": "built"})
     print(json.dumps({"outcome": "REJECTED", "round": number, "sent_back_by": name, "findings": str(path),
                       **({"carried_on": {"round": granted["round"], "max_rounds": granted["max_rounds"], "guidance": granted["guidance"]}} if granted else {}),
-                      "next": (f"This was round {shown} of {of}, the last, so {name}'s send-back also gives the builder one more round, round "
-                               f"{granted['round']} of {granted['max_rounds']}, with their reason as the finding and the guidance. Return it to the build "
+                      "next": (f"This was round {shown} and the ticket had no rounds left, so {name}'s send-back also gives the builder one more round, round "
+                               f"{granted['round']}, with their reason as the finding and the guidance. Return it to the build "
                                f"station: build revise {cell.ticket_id} --findings {path}" if granted else
                                f"Return it to the build station: build revise {cell.ticket_id} --findings {path}")}, indent=2))
     return 0

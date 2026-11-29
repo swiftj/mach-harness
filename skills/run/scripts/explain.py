@@ -52,7 +52,7 @@ HEADLINES = {
     "sent_back_by_person": "A person sent the change back after the panel approved it",
     "merge_refused": "The merge station stopped",
     "build_gate_refused": "A build gate refused",
-    "escalated": "The ticket failed its last round and stopped for a person, who can carry it on with a fix",
+    "escalated": "The ticket failed a round with no rounds left and stopped for a person, who can carry it on with a fix",
     "waiting_for_person": "Nothing failed; the ticket is waiting for a person",
     "nothing_failed": "Nothing failed",
     "not_started": "No cell yet: the ticket has not been groomed",
@@ -556,7 +556,7 @@ def explain(root: Path, ticket_id: str, next_info: Dict[str, Any], config: Optio
         elif stage == "blocked":
             headline = "escalated"
             causes.insert(0, cause("blocked", "round-limit", index, source_file="cell.json",
-                                   detail=f"It failed round {used} of {limit}, the last, so it stopped for a person. A person can carry it on with a fix: "
+                                   detail=f"It failed round {used} and had no rounds left, so it stopped for a person. A person can carry it on with a fix: "
                                           "the builder gets one more round on the same branch, with these findings and their words."))
     elif stage in ("approved", "pr-open"):
         gate = refused_gate(records, "merge")
@@ -850,7 +850,7 @@ def human(report: Dict[str, Any]) -> str:
     if report.get("evidence"):  # a finished ticket whose archive was not kept: said plainly, not as something missing
         lines.append(report["evidence"])
     if report.get("headline_code") not in ("unknown_ticket", "archived", "finished", "abandoned"):
-        lines.append(f"Rounds: {report['rounds_used']} of {report['max_rounds']} used, {report['rounds_left']} left.")
+        lines.append(f"Rounds: {report['rounds_used']} used, {report['rounds_left']} left.")
     nxt = report.get("next") or {}
     if nxt.get("action"):
         lines.append(f"Next: {nxt['action']}" + (f" ({nxt['reason']})" if nxt.get("reason") else ""))

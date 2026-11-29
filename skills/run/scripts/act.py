@@ -640,13 +640,13 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
         result["station"] = run_station(station, key, [ticket, f"--by={name}", f"--reason={reason}", f"--via={via}"])
         if (result["station"]["answer"] or {}).get("outcome") == "ESCALATE":
             result["ticket"] = update_ticket(station, ticket, ["--state=blocked", "--label=blocked-requires-sme"])
-            done = (f"{ticket} is sent back with {name}'s reason. It was its last round, so it stops for a person: {run_skill} decide do {ticket} "
+            done = (f"{ticket} is sent back with {name}'s reason. It had no rounds left, so it stops for a person: {run_skill} decide do {ticket} "
                     "carry-on gives the builder one more round, with that reason as the finding.")
         elif isinstance((result["station"]["answer"] or {}).get("carried_on"), dict):
             # The last round: a person's send-back never stops the ticket. Their reason is the guidance for one more round.
             more = result["station"]["answer"]["carried_on"]
-            done, what = (f"{ticket} is sent back with {name}'s reason. It was its last round, so the builder gets one more, round {more.get('round')} "
-                          f"of {more.get('max_rounds')}, with that reason as the finding.", "the builder revises it")
+            done, what = (f"{ticket} is sent back with {name}'s reason. It had no rounds left, so the builder gets one more, round {more.get('round')}, "
+                          "with that reason as the finding.", "the builder revises it")
         else:
             done, what = f"{ticket} is sent back with {name}'s reason, which uses one of its rounds.", "the builder revises it"
     elif key == "merge":
@@ -689,7 +689,7 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
         result["station"] = run_station(station, key, [ticket, f"--by={name}", f"--via={via}"] + ([f"--guidance={words}"] if words else []))
         answer = result["station"]["answer"] or {}
         result["ticket"] = update_ticket(station, ticket, ["--state=in_progress", "--remove-label=blocked-requires-sme"])
-        done = (f"{name} carried {ticket} on: round {answer.get('round')} of {answer.get('max_rounds')}, on the same branch, with the last findings"
+        done = (f"{name} carried {ticket} on: round {answer.get('round')}, on the same branch, with the last findings"
                 + (" and their guidance." if words else "."))
         what = "the builder revises it, then verification and review run again"
     elif key == "set-test-command":

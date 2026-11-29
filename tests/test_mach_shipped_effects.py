@@ -363,7 +363,7 @@ class ReviewDeltaTest(ReviewBase):
         self.assertEqual(delta["since_commit"], merges[-1]["merge_commit"])
         self.assertEqual((delta["files_changed"], delta["main_merged_after"]), (["README.md"], earlier_head))
         self.assertNotIn("OTHER_TICKET", Path(delta["diff"]).read_text())
-        self.assertIn("did not change since the last round", self.bad(self.blocker(file="other/feature.py", line=1)))
+        self.assertIn("did not change since the previous round", self.bad(self.blocker(file="other/feature.py", line=1)))
         self.assertEqual(self.vote("architecture", self.blocker(file="README.md", line=1))["vote"], "REJECT")
 
     def test_with_no_merge_the_delta_starts_at_the_earlier_head(self):

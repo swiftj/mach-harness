@@ -9,7 +9,7 @@ cell.json can undo it. It holds `rounds_base` (the rounds that no longer count),
 by carrying the ticket on) and `carried_on` (each carry-on, oldest first). A cell from before this file is read from
 cell.json's same keys, once, and never written there again.
 
-    counted round   = the round's own number - rounds_base          (what a person reads: "round 1 of 3")
+    counted round   = the round's own number - rounds_base          (what a person reads: "round 1")
     limit           = review.max_loops + extra_rounds               (3 when max_loops is not set)
     last            = rounds_base + limit                           (the round number that, failed, stops the ticket)
 
@@ -356,7 +356,7 @@ def who(entry: Dict[str, Any]) -> str:
         return (f"MACH gave this ticket a fresh set of rounds when {name} started the Factory" if entry.get("start") == "factory"
                 else f"MACH gave this ticket a fresh set of rounds when {name} started work on it again")
     if entry.get("sent_back"):
-        return f"{name} sent it back with this reason, in its last round, and the builder has one more"
+        return f"{name} sent it back with this reason when it had no rounds left, and the builder has one more"
     return f"{name} carried this ticket on after it stopped"
 
 

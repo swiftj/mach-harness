@@ -174,7 +174,8 @@ class CarryOnTest(FileCells):
         step = self.next()
         self.assertEqual((step["action"], step["needs"]), ("stop", "person-to-take-over"))
         self.assertIn("A person can carry it on with a fix", step["reason"])
-        self.assertIn("round 3 of 3", step["reason"])
+        self.assertIn("round 3, with no rounds left", step["reason"])
+        self.assertNotIn(" of 3", step["reason"])
         for text in (step["reason"], run.NEEDS_TEXT["person-to-take-over"]):
             self.assertNotIn("abandon", text.lower())
 
@@ -400,7 +401,7 @@ class ReviewLiveRoundsTest(ReviewBase):
         self.cast(rejecting=("architecture", "product"))
         code, done = self.tally()
         self.assertEqual(done["outcome"], "REJECTED", "round 1 of 3 now: not the last")
-        self.assertIn("round 1 of 3", (self.cellroot / "review/round-3/findings.md").read_text())
+        self.assertIn("round 1\n", (self.cellroot / "review/round-3/findings.md").read_text())
         step = run.next_step(run.Project(self.project), TICKET, False)
         self.assertEqual(step["action"], "revise")
         report = explain.explain(self.project, TICKET, step, {})[0]

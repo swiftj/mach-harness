@@ -248,7 +248,7 @@ class StationTest(Base):
         result = self.do("send-back", reason="Still wrong after three rounds.")
         self.assertEqual(self.station.calls[-1], ("ticket", ["update", TICKET, "--state=blocked", "--label=blocked-requires-sme"]))
         self.assertEqual((result["supervisor"], self.carried), ("none", []))
-        self.assertIn("It was its last round, so it stops for a person: /mach decide do LOCAL-001 carry-on gives the builder one more round", result["now"])
+        self.assertIn("It had no rounds left, so it stops for a person: /mach decide do LOCAL-001 carry-on gives the builder one more round", result["now"])
         self.assertEqual(result["ticket"], {"updated": True})
 
     def test_send_back_in_the_last_round_carries_the_ticket_on_with_the_reason(self):
@@ -257,7 +257,7 @@ class StationTest(Base):
         self.station.answers[("review", "send-back")] = (0, json.dumps({"outcome": "REJECTED", "carried_on": {"round": 4, "max_rounds": 4}}), "")
         result = self.do("send-back", reason="Still wrong after three rounds.")
         self.assertEqual((result["supervisor"], self.carried), ("woken", [True]))
-        self.assertIn("It was its last round, so the builder gets one more, round 4 of 4, with that reason as the finding.", result["now"])
+        self.assertIn("It had no rounds left, so the builder gets one more, round 4, with that reason as the finding.", result["now"])
 
     def test_a_station_refusal_is_said_in_its_own_words_and_nothing_else_happens(self):
         self.awaiting()
@@ -323,7 +323,7 @@ class CarryOnTest(Base):
             ("build", ["carry-on", TICKET, "--by=Dana Smith", "--via=terminal", "--guidance=Only R2 is left: wire the retry to the queue."]),
             ("ticket", ["update", TICKET, "--state=in_progress", "--remove-label=blocked-requires-sme"])])
         self.assertEqual((result["done"], result["unparked"], self.carried), (True, True, [True]))
-        self.assertTrue(result["now"].startswith("Dana Smith carried LOCAL-001 on: round 4 of 4, on the same branch, with the last findings and their guidance."),
+        self.assertTrue(result["now"].startswith("Dana Smith carried LOCAL-001 on: round 4, on the same branch, with the last findings and their guidance."),
                         result["now"])
 
     def test_carry_on_without_guidance_and_guidance_only_where_it_is_taken(self):

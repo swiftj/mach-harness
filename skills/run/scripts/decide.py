@@ -92,7 +92,7 @@ SUMMARY = {
     "policy-owner": "The spec flags a policy statement this slice cannot meet; it waits for the policy's owner, or for the spec to change so it is met.",
     "product-answer": "The contract engineer found a defect in the slice's spec; the question waits for the product manager on the slice's issue.",
     "build-gate": "The build stopped at a gate.",
-    "escalated": "The ticket failed its last round and stopped for a person. A person can carry it on with a fix: one more round for the builder, on the same branch.",
+    "escalated": "The ticket failed a round with no rounds left and stopped for a person. A person can carry it on with a fix: one more round for the builder, on the same branch.",
     "stuck": "The cell is in a stage the line does not know, so it stopped for a person, who can carry it on.",
     "bronze": "The repository's readiness tier is Bronze, so only hardening tickets may be built.",
     "parked": "The Factory supervisor took this ticket out of automatic execution until a person says to carry on.",
@@ -565,10 +565,14 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
                                   "The review station records the person's approval of this round, and the line carries the ticket on to its next step.",
                                   f"approve {ticket}"))
         else:
-            facts["note"] = "This round's findings file is missing, so approval is not offered: a person sees the findings before approving."
+            # A deliberate rule: a person approves only after reading what the panel found. The panel's findings are written once,
+            # when the round is tallied, so a missing file is not rewritten here; sending it back gets a new round with new findings.
+            facts["note"] = ("Approving is not offered because the review findings for this round are missing from the ticket's folder, and a "
+                             "person reads the findings before approving. Send it back with what you want looked at: the builder revises it, and "
+                             "the review panel reviews it again and writes new findings for you to read.")
         last = type(decision.get("round")) is int and decision["round"] - explain.rounds_base(cellroot) >= explain.max_rounds(config, cellroot)
         options.append(option("send-back", "Send it back",
-                              ("The review station records the person's reason, and as this is the ticket's last round the builder also gets one more "
+                              ("The review station records the person's reason, and as the ticket has no rounds left the builder also gets one more "
                                "round, with the reason as the finding and the guidance."
                                if last else "The review station records the person's reason as the finding to answer, and the builder revises; it uses one of the ticket's rounds."),
                               f'send-back {ticket} "<why>"', needs_reason=True))

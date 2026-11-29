@@ -32,7 +32,7 @@ function Part({ title, children, id }: { title: string; children: ReactNode; id?
 }
 
 function Failed({ view }: { view: StoppedView }) {
-  if (view.failed.length === 0) return <p className="text-body-sm text-ink-muted">No failed item is recorded for its last round.</p>;
+  if (view.failed.length === 0) return <p className="text-body-sm text-ink-muted">No failed item is recorded for the round it stopped in.</p>;
   return (
     <>
       <ul className="flex flex-col divide-y divide-line rounded-sm border border-line" data-stopped-failed={view.failed.length}>

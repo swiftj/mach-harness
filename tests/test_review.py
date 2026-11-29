@@ -367,7 +367,7 @@ class TallyTest(Base):
         self.assertEqual((cell["stage"], cell["review"]), ("approved", "APPROVED"))
         findings = (self.round / "findings.md").read_text()
         self.assertEqual(done["findings"], str(self.round / "findings.md"))
-        self.assertIn("# Review findings for LOCAL-001, round 1 of 3", findings)
+        self.assertIn("# Review findings for LOCAL-001, round 1\n", findings)
         self.assertIn("Outcome: APPROVED. architecture: APPROVE, security: APPROVE, product: REJECT.", findings)
         self.assertIn("## Blockers: each must be fixed", findings)
         self.assertIn(f"1. **Email is never validated** (product; `app/invite.py:2`). Breaks: FR-01. {DETAIL}", findings)
@@ -431,7 +431,7 @@ class TallyTest(Base):
         self.assertIn("A person carries it on with a fix", done["next"])
         cell = self.cell_json()
         self.assertEqual((cell["stage"], cell["review"]), ("blocked", "ESCALATE"))
-        self.assertIn("round 3 of 3", (folder / "findings.md").read_text())
+        self.assertIn("round 3\n", (folder / "findings.md").read_text())
         self.assertEqual(self.decision()["outcome"], "ESCALATE")
 
     def test_a_security_blocker_cannot_be_outvoted(self):
@@ -804,7 +804,7 @@ class LaterRoundTest(Base):
         self.assertNotIn("def invite", Path(delta["diff"]).read_text(), "the delta holds only what changed since round one")
         self.assertEqual(len(packet["paths"]["earlier_findings"]), 1)
         refusal = self.bad(self.blocker(file="tests/test_invite.py", line=1))
-        self.assertIn("did not change since the last round and had no blocker then", refusal)
+        self.assertIn("did not change since the previous round and had no blocker then", refusal)
         self.assertEqual(self.vote("architecture", self.blocker(file="README.md", line=1))["vote"], "REJECT", "a blocker in what changed is allowed")
         self.assertEqual(self.vote("security", self.blocker())["vote"], "REJECT", "an earlier blocker that is still not fixed may be raised again")
         self.assertEqual(self.vote("product", self.note(file="tests/test_invite.py", line=1), self.blocker(file="evidence/consumer-run.log", line=1, rule="AC-01"))["vote"], "REJECT",
@@ -814,7 +814,7 @@ class LaterRoundTest(Base):
         self.second_round()
         security = self.blocker(file="tests/test_invite.py", line=1, rule="REVIEW.md: no secrets", **{"class": "security", "impact": "high"})
         self.assertIn("a high or critical security defect is the exception", self.bad(self.blocker(file="tests/test_invite.py", line=1)))
-        self.assertIn("did not change since the last round", self.bad(dict(security, impact="medium")), "only high or critical impact is exempt")
+        self.assertIn("did not change since the previous round", self.bad(dict(security, impact="medium")), "only high or critical impact is exempt")
         self.assertEqual(self.vote("architecture", security)["vote"], "REJECT")
         stored = json.loads((self.round / "votes/architecture.json").read_text())["findings"][0]
         self.assertEqual((stored["file"], stored["impact"], stored["new_in_delta"]), ("tests/test_invite.py", "high", True))

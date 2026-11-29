@@ -1796,7 +1796,7 @@ def cmd_revise(cell: Cell, args: argparse.Namespace) -> int:
         telemetry(cell.root, "station.exited", "build", lambda: {"outcome": "escalated", "stage": "blocked"})
         print(json.dumps({
             "status": "ESCALATE", "loops_used": counted,
-            "action": (f"This ticket failed round {counted} of {limit}, so it stops here for a person. A person carries it on with a fix: "
+            "action": (f"This ticket failed round {counted} and has no rounds left, so it stops here for a person. A person carries it on with a fix: "
                        f"run.py decide do {cell.ticket_id} carry-on, with what the builder should do differently, or the same from the Factory Floor. "
                        "The builder then gets one more round on this branch, with the findings and the person's words, and nothing already "
                        "built is redone. Do not build again until then. Label the ticket 'blocked-requires-sme', set its state to blocked, "
@@ -1865,7 +1865,7 @@ def cmd_carry_on(cell: Cell, args: argparse.Namespace) -> int:
     except rule.RoundsError as exc:
         raise BuildError(str(exc), code=exc.code)
     findings = done.get("findings")
-    print(json.dumps({**done, "next": (f"The builder revises it in round {done['round']} of {done['max_rounds']}: build.py revise {cell.ticket_id}"
+    print(json.dumps({**done, "next": (f"The builder revises it in round {done['round']}: build.py revise {cell.ticket_id}"
                                        + (f" --findings {findings}" if findings else "")
                                        + ". Take the label 'blocked-requires-sme' off the ticket and set its state to in_progress, with the ticket skill.")},
                      indent=2, ensure_ascii=False))

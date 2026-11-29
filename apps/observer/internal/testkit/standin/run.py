@@ -69,7 +69,7 @@ def decide_list(root: Path) -> dict:
         ticket = folder.name
         tickets.append({
             "ticket_id": ticket, "state": "escalated", "decide_command": f"/mach decide {ticket}", "warnings": [],
-            "situation": {"summary": "The ticket failed its last judging round and was stopped for a person: the line will not run it again until a person decides.",
+            "situation": {"summary": "The ticket failed a judging round with no rounds left and was stopped for a person: the line will not run it again until a person decides.",
                           "stage": "blocked", "title": info.get("title"), "stopped": stopped_facts(root, folder)},
             "show_first": [],
             "options": [

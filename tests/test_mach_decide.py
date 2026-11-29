@@ -138,7 +138,7 @@ class ApprovalAndMergeTest(Base):
         self.write(TICKET, "review/round-3/findings.md", "# Findings\n")
         self.write(TICKET, "review/decision.json", {"outcome": "AWAITING_HUMAN", "round": 3,
                                                     "findings": str(self.project / ".factory/worktrees" / TICKET / "review/round-3/findings.md")})
-        self.assertIn("as this is the ticket's last round the builder also gets one more round, with the reason as the finding and the guidance",
+        self.assertIn("as the ticket has no rounds left the builder also gets one more round, with the reason as the finding and the guidance",
                       self.one()["options"][1]["does"])
 
     def test_approve_is_not_offered_without_the_findings_file(self):
@@ -147,7 +147,8 @@ class ApprovalAndMergeTest(Base):
         item = self.one()
         self.assertEqual(self.keys(item)[0], ["send-back", "abandon"], "sending it back stays a way forward")
         self.assertEqual(item["show_first"], [])
-        self.assertIn("findings file is missing", item["situation"]["note"])
+        self.assertIn("the review findings for this round are missing", item["situation"]["note"])
+        self.assertIn("Send it back", item["situation"]["note"])
 
     def test_an_approved_ticket_kept_for_a_person_offers_the_merge(self):
         self.cell(stage="approved", branch=f"feature/{TICKET}")

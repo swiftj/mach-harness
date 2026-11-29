@@ -278,7 +278,7 @@ Each answer's `next` says what comes now; follow it, so the engineer never needs
 
 | Say | Not |
 |---|---|
-| "The Makefile runs `python3 -m unittest discover`, so the test runner is unittest; I've recorded that in ADR-0002. Next: CI tests only Python 3.12, but the code declares 3.9 or later. Should 3.12 be the supported version? I recommend yes: it is the only one that is tested." | "ADR-0002 has open points: which test runner; which kinds of tests. Correct the drafts and settle their open points." |
+| "The Makefile runs `python3 -m unittest discover`, so the test runner is unittest; I've recorded that in ADR-0002. Next: CI tests only Python 3.12, but the code declares 3.9 or later. Should 3.12 be the supported version? I recommend yes: it is the only one that is tested." | "ADR-0002 has open points: which test runner; which tests are written. Correct the drafts and settle their open points." |
 | "All six decisions are settled. Shall I mark them accepted?" Then: "They take effect once they are on the main branch; MACH needs no review for that. This project is set up for a team, so I'd open a pull request for a colleague to read. If you work alone, say so and I'll commit them to main instead. Ticket 27 can be planned once they are there." | "Next steps: 1. Correct the drafts. 2. Accept them. 3. Commit them. 4. Run /mach 27." |
 
 **Decisions that changed after planning.** A newly accepted or changed ADR applies to tickets planned afterwards. `RUN next`, `RUN status` and `RUN explain` flag a ticket planned before it (`adrs` in the digest and the row, `adrs.changed_since_plan` in explain). Say so in one line; the ticket is never restarted or blocked for it. An engineer may re-plan it (`replan`) if they want it to follow the new decision.

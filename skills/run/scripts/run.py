@@ -571,8 +571,8 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
             guidance = root / carried["guidance"] if isinstance(carried.get("guidance"), str) and carried["guidance"] else None
             guided = guidance is not None and guidance.is_file()
             who = rounds_rule().who(carried)
-            return step(ticket_id, stage, "revise", f"{who}; the builder revises it in round {carried.get('round')} "
-                        f"of {carried.get('max_rounds')}, with the last findings" + (" and the person's guidance." if guided else "."),
+            return step(ticket_id, stage, "revise", f"{who}; the builder revises it in round {carried.get('round')}, "
+                        "with the last findings" + (" and the person's guidance." if guided else "."),
                         agent_type=agent_type("builder"), findings=findings, guidance=str(guidance) if guided else None,
                         prompt=f"Revise MACH ticket {ticket_id}. {who}. Findings: {findings or 'none recorded'}."
                         + (f" The person's guidance, in their words: {guidance}. Read it first. {rounds_rule().GUIDANCE_FENCE}" if guided else "")
@@ -650,7 +650,7 @@ def stopped_reason(root: Path, cell: Dict[str, Any], config: Dict[str, Any]) -> 
     elif isinstance(summary, dict) and summary.get("status") == "FAIL_WITH_EVIDENCE":
         what = "verification failed it"
     counted = min(rounds_rule().used(root, loop), limit)
-    return (f"The ticket stopped after {what} in round {counted} of {limit}, its last. A person can carry it on with a fix: the builder "
+    return (f"The ticket stopped after {what} in round {counted}, with no rounds left. A person can carry it on with a fix: the builder "
             f"gets one more round on the same branch, with the findings and what the person says to do ({skill('run')} decide {root.name}).")
 
 
@@ -895,7 +895,7 @@ NEEDS_TEXT = {
     "policy-owner": "A policy's owner accepts the flagged concern, or the spec changes so the policy is met.",
     "human-approval": "Approve the change, or not, after reading the review findings.",
     "merge": "Merge the approved branch; the project's settings keep merging for a person.",
-    "person-to-take-over": "It failed its last round. Carry it on with a fix: the builder gets one more round, with the findings and your words.",
+    "person-to-take-over": "It failed a round and has no rounds left. Carry it on with a fix: the builder gets one more round, with the findings and your words.",
     "repository-hardening": "Harden the repository first: its readiness tier is Bronze.",
     "person": "Dispatch this ticket on its own.",
     "worker-in-cell": "Another worker is on this ticket's step, so the Factory left it alone. Name the ticket (/mach <ticket>) and MACH takes it over at once.",
