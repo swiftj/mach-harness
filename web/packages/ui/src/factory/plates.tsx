@@ -335,7 +335,7 @@ export function CellPlate({ origin, ticket, slice, stage, z = factoryTokens.elev
   const mast = project(a.mast);
   const mastTop = project({ ...a.mast, z: a.mast.z + 20 });
   return (
-    <g role="group" aria-label={`Cell ${ticket}: ${look.label}`} style={{ opacity: dimmed ? dimmedOpacity : 1 }}>
+    <g role="group" aria-label={`Ticket ${ticket}: ${look.label}`} style={{ opacity: dimmed ? dimmedOpacity : 1 }}>
       {/* Floor slab. */}
       <Prism box={{ x, y, w, d, z, h: 4 }} top="floor" hatch="none">
         {lamp > 0 ? <ellipse aria-hidden="true" cx={pool.cx} cy={pool.cy} rx={pool.rx} ry={pool.ry} style={{ fill: `url(#${ids.lamp})`, opacity: lamp }} /> : null}

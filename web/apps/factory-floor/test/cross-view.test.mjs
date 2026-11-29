@@ -136,6 +136,17 @@ test("a ticket reads the same whether its records are loaded or it was seeded fr
   }
 });
 
+test("asked twice of the same scene, the reading is the same object (a React selector must not loop)", () => {
+  const scene = windowed();
+  for (const ticket of F.tickets) {
+    const cell = scene.cells[ticket];
+    const copy = { ...cell };
+    assert.equal(sim.ticketNow(scene, cell), sim.ticketNow(scene, cell), ticket);
+    assert.equal(sim.ticketNow(scene, copy), sim.ticketNow(scene, copy), `${ticket}: a view's copy`);
+    assert.equal(sim.ticketStages(scene, copy), sim.ticketStages(scene, copy), `${ticket}: its Stages`);
+  }
+});
+
 test("the approval gate's wait is one moment: the gate, the ticket pane, the Line and the record of reaching it", () => {
   const scene = windowed();
   const cell = scene.cells["SYN-SENDBACK1"];

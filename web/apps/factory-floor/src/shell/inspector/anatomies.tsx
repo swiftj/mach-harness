@@ -19,6 +19,7 @@ import {
   sourceRuntimeOf,
   streamObservationOf,
   ticketStages,
+  ticketNow,
   visitStatusOf,
   type Scene,
   carriedOnTitle,
@@ -65,7 +66,7 @@ import { AgentGlyph, ArtifactGlyph, DependencyGlyph, GateGlyphSmall, StateGlyph,
 import {
   ACTOR_WORDS,
   artifactOf,
-  cellStatusLook,
+  ticketLook,
   gateName,
   gateOf,
   gateState,
@@ -382,7 +383,7 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
   // Stopped for a person: the stopped panel above says why and lists the rounds so far, once.
   const stopped = stoppedForPerson(cell);
   // "Now" only when it says more than the status line ("Merged." under "Merged" says nothing).
-  const look = useScene((s) => cellStatusLook(s, cell));
+  const look = ticketLook(useScene((s) => ticketNow(s, cell)));
   const status = look.label.toLowerCase();
   // Nor when the status line already says it waits for a person ("A person must approve." under "Waiting for a person").
   const headerSays = look.state === "human";

@@ -427,6 +427,9 @@ export function needVerbOf(row: Pick<LineRow, "state" | "beforeMerge" | "stop"> 
     if (keys.has("approve")) return "Approve or send back";
     if (keys.has("merge")) return "Merge";
     if (keys.has("send-back")) return "Send back";
+    // MACH's own state, so a ticket seeded from the observer's summary reads as one whose records are loaded.
+    if (need.state === "policy-owner") return "Ask the policy's owner about";
+    if (need.state === "main-conflict") return "Resolve the conflict with main on";
   }
   return row ? needVerb(row) : "Decide on";
 }

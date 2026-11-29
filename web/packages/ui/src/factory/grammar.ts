@@ -206,11 +206,11 @@ export type RegionKind = "intake" | "floor" | "review" | "human" | "integration"
 
 export const regions: Record<RegionKind, { label: string; description: string }> = {
   intake: { label: "Intake and scheduling", description: "Slices marked ready arrive, tickets are filed, the scheduler decides what may start." },
-  floor: { label: "Construction floor", description: "One cell per ticket: grooming, planning, building and verification, each in its own worktree." },
+  floor: { label: "Construction floor", description: "One place per ticket: grooming, planning, building and verification, each in its own worktree." },
   review: { label: "Review chamber", description: "Three fresh reviewers in parallel; their findings decide the vote." },
   human: { label: "Person's approval", description: "Where high-risk work waits for a person." },
   integration: { label: "Integration", description: "Approved work is revalidated and merged into the main line." },
-  archive: { label: "Archive and observe", description: "Finished cells are archived; the observer learns from the record." },
+  archive: { label: "Archive and observe", description: "Finished tickets are archived; the observer learns from the record." },
 };
 
 /* ------------------------------------------------------------------------------------------------ */

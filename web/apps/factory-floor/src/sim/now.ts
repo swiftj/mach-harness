@@ -259,12 +259,23 @@ export function ticketNow(scene: Scene, cell: CellState): TicketNow {
   let perScene = cache.get(scene);
   if (!perScene) cache.set(scene, (perScene = new Map()));
   const key = `${cell.ticketId}\u0000${peopleVersion()}\u0000${answersVersion}`;
-  const hit = perScene.get(key);
-  if (hit && scene.cells[cell.ticketId] === cell) return hit;
+  if (scene.cells[cell.ticketId] === cell) {
+    const hit = perScene.get(key);
+    if (hit) return hit;
+    const out = derive(scene, cell);
+    perScene.set(key, out);
+    return out;
+  }
+  // A cell that is not the scene's own (a view's copy): answered once per cell object too, so a React
+  // selector asking it returns the same object while nothing changed.
+  const own = byCell.get(cell);
+  if (own && own.scene === scene && own.key === key) return own.out;
   const out = derive(scene, cell);
-  if (scene.cells[cell.ticketId] === cell) perScene.set(key, out);
+  byCell.set(cell, { scene, key, out });
   return out;
 }
+
+const byCell = new WeakMap<CellState, { readonly scene: Scene; readonly key: string; readonly out: TicketNow }>();
 
 /** `ticketNow` by ticket id; null when the scene holds no cell for it. */
 export function ticketNowOf(scene: Scene, ticket: string): TicketNow | null {
