@@ -220,7 +220,7 @@ export function plan(lane: Lane, t: number, c: CellContent): number {
     lane.ev(end - 400, "gate.checked", {
       gate: "plan-check",
       passed: true,
-      detail: `Every requirement and scenario is assigned to a task, tests come before implementation, and ${c.contracts.length} contract(s) exist.` + (changesExisting ? " An existing contract changes, so the ticket is High risk." : ""),
+      detail: `Every requirement and scenario is assigned to a task, tests come before implementation, and ${c.contracts.length} ${c.contracts.length === 1 ? "contract exists" : "contracts exist"}.` + (changesExisting ? " An existing contract changes, so the ticket is High risk." : ""),
       tier: null,
       score: null,
     }, call.started);

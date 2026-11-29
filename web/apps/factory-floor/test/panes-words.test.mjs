@@ -16,6 +16,7 @@ const { SceneStoreProvider } = await import("../src/scene/react.ts");
 const { Inspector } = await import("../src/shell/inspector/Inspector.tsx");
 const { TooltipProvider } = await import("@mach/ui");
 const { EVENT_WORDS } = await import("../src/sim/human.ts");
+const outcomes = await import("../src/shell/inspector/outcomes.ts");
 
 /** Every event type either history can hold: the simulation's and the observer's. */
 const EVENT_TYPES = [...new Set([...Object.keys(EVENT_WORDS), ...sim.CATALOG_ENTRIES.map((e) => e.type ?? e.kind).filter(Boolean)])];
@@ -45,6 +46,16 @@ export function rawIn(text) {
   for (const m of text.matchAll(/\bRound \d+ of \d+\b/gi)) found.push(`"${m[0]}"`);
   if (/not checked for names/i.test(text)) found.push("the 'not checked for names' label");
   if (/\bauthoritative\b/i.test(text)) found.push("the word 'authoritative'");
+  // Each fact once: a round the heading names is not a fact again below it ("Review, round 2 ... Round 2").
+  for (const m of text.matchAll(/, round (\d+)\b[\s\S]*?\bRound \1\b/g)) found.push(`round ${m[1]} said twice`);
+  // A check named twice ("AC-01 AC-01"), or offered as evidence with no file ("Evidence for AC-01, 0 files").
+  for (const m of text.matchAll(/\b([A-Z]{1,4}\d*-\d+)\s+\1\b/g)) found.push(`"${m[0]}"`);
+  if (/\b0 files\b/.test(text)) found.push("'0 files'");
+  // An open thing said to have no recorded end, and the approval gate called a station.
+  if (/\b(Waiting|Open|In progress) since\b[\s\S]*End not recorded, or still open/.test(text)) found.push("'End not recorded' on something open");
+  if (/approval station (started|finished)/i.test(text)) found.push("'approval station'");
+  // The round-limit check names the round it is about once: "Starting round 3".
+  if (/Another round, round \d/.test(text)) found.push("'Another round, round N'");
   return found;
 }
 
@@ -71,6 +82,7 @@ function entitiesOf(scene) {
     }
     for (const a of c.artifacts.slice(0, 4)) out.add(`artifact:${a.id}`);
     for (const r of c.reviews) for (const f of r.findings) out.add(`finding:${f.id}`);
+    for (const r of c.reviews) for (const seat of r.seats) out.add(`seat:${c.ticketId}/review#${r.round}/${seat.seat}`);
   }
   return [...out];
 }
@@ -88,6 +100,8 @@ test("every pane of the simulation's whole run reads in words: no event type, fi
     const text = render(store);
     panes += 1;
     for (const f of rawIn(text)) offenders.push(`${entity}: ${f}`);
+    // A gate, a finding and a review seat read in whole words: never "1 contract(s)".
+    if (/^(gate|finding|seat):/.test(entity) && /\w\(s\)/.test(text)) offenders.push(`${entity}: a '(s)' plural`);
   }
   assert.ok(panes > 40, `rendered ${panes} panes`);
   assert.deepEqual(offenders, [], offenders.slice(0, 40).join("\n"));
@@ -159,12 +173,42 @@ test("a send-back names the person and gives their reason", () => {
   }
 });
 
+test("a person's approval still waiting: since when and for how long once, in the header; no empty Decision, no 'End not recorded'", () => {
+  sim.clearApprovers();
+  const store = liveStore(beltRun({ approve: false }).events);
+  store.select("gate:131/human-approval");
+  const gate = render(store);
+  // The header: the verdict, then since when and (drawn live, empty here) for how long.
+  assert.match(gate, /Waiting for a person Waiting since [^.]+ , \./);
+  assert.doesNotMatch(gate, /In progress since|End not recorded|Decision|\. \./);
+  assert.match(gate, /131 is waiting for a person to approve it\. Reached the approval gate/);
+  assert.match(gate, /The approver No answer yet\. Nothing moves until a person approves this change or sends it back\./);
+  assert.deepEqual(rawIn(gate), []);
+});
+
+test("a passed gate never gives an earlier refusal as its reason", () => {
+  const { gateDecisionOf } = outcomes;
+  const passed = { state: "passed", reasonCode: null, detail: "3 test tasks seen failing first, then 3 implementation tasks seen passing.", recorded: null, gate: "red-before-green" };
+  const d = gateDecisionOf(passed, { verdict: "refused", reasonCode: "suite-red", subject: "T4", at: 1 });
+  assert.equal(d.reason, null);
+  assert.equal(d.subject, null);
+  assert.match(d.detail, /seen failing first/);
+  // A pass's code the table does not know only repeats the pass; one it knows is said.
+  assert.equal(gateDecisionOf(passed, { verdict: "passed", reasonCode: "suite-green", subject: "T1", at: 1 }).reason, null);
+  assert.ok(gateDecisionOf({ ...passed, gate: "merge-revalidation" }, { verdict: "passed", reasonCode: "landed-overlap", subject: null, at: 1 }).reason);
+});
+
 test("the guard bites: what the owner saw is caught", () => {
   assert.ok(rawIn("Why it looks like this human.approval_recorded today").some((x) => x.includes("human.approval_recorded")));
   assert.ok(rawIn("Evidence by_role: person decision: APPROVED note_given: false").some((x) => x.includes("by_role")));
   assert.ok(rawIn("Decision Round 5 of 5").some((x) => x.includes("Round 5 of 5")));
   assert.ok(rawIn("Titles, labels and reasons from the record: free text, not checked for names").length);
   assert.ok(rawIn("Recorded as: Authoritative 1").length);
+  assert.ok(rawIn("A person's approval, round 5 Gate Decision Round 5 Waited").some((x) => x.includes("round 5 said twice")));
+  assert.ok(rawIn("What it checked AC-01 AC-01 Evidence for AC-01, 0 files").length >= 2);
+  assert.ok(rawIn("Waiting since today 08:23 AM. How this is known Times End not recorded, or still open").length);
+  assert.ok(rawIn("SYN-1: the person's approval station started.").length);
+  assert.ok(rawIn("Another round, round 3 Gate · Ticket 6").length);
   assert.deepEqual(rawIn("Approved by Sam Rivera. Round 5. Waited 20 h 13 min, from yesterday 11:16. A person's approval."), []);
 });
 

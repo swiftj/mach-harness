@@ -136,6 +136,8 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "station.entered":
       // The build station's refusal of another round: the ticket stops for a person (stage blocked).
       if (e.data.stage === "blocked") return `${who} stopped for a person: it used its judging rounds without passing, and the build station will not run another.`;
+      // The approval gate is a person's decision, not a station at work.
+      if (e.data.station === "human-approval") return `${who} is waiting for a person to approve it.`;
       return `${who}: the ${stationNameWords(e.data.station).toLowerCase()} station started${e.data.action === "revise" ? " a revision" : ""}.`;
     case "station.exited": {
       const c = e.data.carried_on;
@@ -146,6 +148,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
           : `A person carried ${who} on with a fix, which gave it one more round: it is carried on from the build step, at round 1.`;
       }
       if (e.data.outcome === "escalated") return `${who}: the ${stationNameWords(e.data.station).toLowerCase()} station stopped it for a person.`;
+      if (e.data.station === "human-approval" && (e.data.outcome === "approved" || e.data.outcome === "sent-back")) return e.data.outcome === "approved" ? `${who} is approved and moves on to merge.` : `${who} went back to the build station.`;
       return `${who}: the ${stationNameWords(e.data.station).toLowerCase()} station finished (${outcomeWords(e.data.outcome)}).`;
     }
     case "run.recorded":
@@ -160,7 +163,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "verify.check_recorded":
       return `${who}: ${e.data.target_id} ${e.data.result === "pass" ? "proven" : "failed"}.`;
     case "review.round_started":
-      return `${who}: review round ${e.ids.round ?? ""} seated ${e.data.panel.length} reviewer(s).`;
+      return `${who}: review round ${e.ids.round ?? ""} seated ${e.data.panel.length} ${e.data.panel.length === 1 ? "reviewer" : "reviewers"}.`;
     case "review.verdict_submitted":
       return `${who}: the ${e.data.seat} seat voted ${e.data.vote === "APPROVE" ? "to approve" : e.data.vote === "REJECT" ? "to reject" : plainWords(String(e.data.vote)).toLowerCase()}.`;
     case "review.decided":

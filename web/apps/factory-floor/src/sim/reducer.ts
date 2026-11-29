@@ -574,7 +574,7 @@ function reduceEvent(scene: Scene, event: AnySimEvent, definitions: ProductDefin
       const cell = ticket ? s.cells[ticket] : undefined;
       const reds = cell?.tasks.filter((x) => x.status === "red").length ?? 0;
       const greens = cell?.tasks.filter((x) => x.status === "green").length ?? 0;
-      return setGate(s, ticket ?? "", "red-before-green", null, "passed", `${reds} test task(s) seen failing first; ${greens} implementation task(s) green.`, t, seq);
+      return setGate(s, ticket ?? "", "red-before-green", null, "passed", `${reds} test ${reds === 1 ? "task" : "tasks"} seen failing first, then ${greens} implementation ${greens === 1 ? "task" : "tasks"} seen passing.`, t, seq);
     }
     case "test.result": {
       const d = event.data;

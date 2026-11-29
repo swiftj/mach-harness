@@ -448,9 +448,11 @@ export function eventTitle(event: { readonly type: string; readonly data?: unkno
   const station = typeof d.station === "string" ? d.station : (event.ids?.station ?? null);
   switch (event.type) {
     case "station.entered":
+      if (station === "human-approval") return "Reached the approval gate";
       return station ? `${stationNameWords(station)} station started` : EVENT_WORDS["station.entered"]!;
     case "station.exited":
     case "station.left":
+      if (station === "human-approval") return "Left the approval gate";
       return station ? `${stationNameWords(station)} station finished` : EVENT_WORDS["station.exited"]!;
     case "gate.evaluated":
     case "gate.checked": {

@@ -16,7 +16,12 @@ import (
 //     approve-human writes it;
 //   - SYN-SENDBACK1: approved by the panel in round 1 and sent back by a person with their reason
 //     (human_send_back), built and verified again in round 2, and waiting for that person's
-//     approval when the history ends.
+//     approval when the history ends;
+//   - SYN-APPROVE2: sent back by one person in round 1, built, verified and approved by the panel
+//     again in round 2, then waiting for a person overnight (about 22 hours) and approved by another
+//     person with no note: a gate reached again in a later round, decided the day after it was reached;
+//   - SYN-SENDBACK2: approved by the panel and just sent back by a person with their reason when the
+//     history ends, before the build station starts again.
 //
 // The name is invented ("Sam Rivera"); the lifecycle events carry the role only, as MACH writes
 // them. Off by default; not with Analytics.
@@ -24,8 +29,12 @@ import (
 const (
 	approvedTicket = "SYN-APPROVE1"
 	sendBackTicket = "SYN-SENDBACK1"
+	lateTicket     = "SYN-APPROVE2"
+	justBackTicket = "SYN-SENDBACK2"
 	// SynthApprover is the invented name of the person who decides at the approval gate.
 	SynthApprover = "Sam Rivera"
+	// SynthApprover2 is the invented name of a second person, who approves SYN-APPROVE2.
+	SynthApprover2 = "Priya Natarajan"
 )
 
 func (w *world) approvalsOn() bool { return w.o.Approvals && w.an == nil }
@@ -71,18 +80,28 @@ func decisionFile(round int, outcome string, approval, sendBack map[string]any) 
 	return append(b, '\n')
 }
 
-// writeApprovals writes the two cells (live folders).
+// voteFile is a seat's votes/<seat>.json as review.py writes it.
+func voteFile(vote string, findings []map[string]any) []byte {
+	if findings == nil {
+		findings = []map[string]any{}
+	}
+	b, _ := json.MarshalIndent(map[string]any{"vote": vote, "findings": findings}, "", "  ")
+	return append(b, '\n')
+}
+
+// writeApprovals writes the three cells (live folders).
 func (g *gen) writeApprovals() error {
 	w := g.w
 	if !w.approvalsOn() {
 		return nil
 	}
-	approved := append(builtOnce(0.955), judged(0.962, 1, 1)...)
+	// Each judging round starts after the build before it ends (builtOnce spans 0.0105): times only go forward.
+	approved := append(builtOnce(0.95), judged(0.961, 1, 1)...)
 	approved = append(approved,
 		m15Rec{0.9725, "human.approval_recorded", "human-approval", 1, 1, map[string]any{"round": 1, "decision": "APPROVED", "note_given": true}},
 		m15Rec{0.9726, "station.exited", "human-approval", 1, 1, map[string]any{"outcome": "approved", "stage": "approved"}},
 	)
-	back := append(builtOnce(0.93), judged(0.937, 1, 1)...)
+	back := append(builtOnce(0.925), judged(0.936, 1, 1)...)
 	back = append(back,
 		m15Rec{0.948, "human.approval_recorded", "human-approval", 1, 1, map[string]any{"round": 1, "decision": "SENT_BACK", "note_given": true}},
 		m15Rec{0.9481, "station.exited", "human-approval", 1, 1, map[string]any{"outcome": "sent-back", "stage": "built"}},
@@ -90,8 +109,28 @@ func (g *gen) writeApprovals() error {
 		m15Rec{0.96, "station.exited", "build", 2, 2, map[string]any{"outcome": "built", "stage": "built"}},
 	)
 	back = append(back, judged(0.982, 2, 2)...)
+	late := append(builtOnce(0.2), judged(0.211, 1, 1)...)
+	late = append(late,
+		m15Rec{0.22, "human.approval_recorded", "human-approval", 1, 1, map[string]any{"round": 1, "decision": "SENT_BACK", "note_given": true}},
+		m15Rec{0.2201, "station.exited", "human-approval", 1, 1, map[string]any{"outcome": "sent-back", "stage": "built"}},
+		m15Rec{0.223, "station.entered", "build", 2, 2, map[string]any{"stage": "building", "revision": 1, "findings_copied": true}},
+		m15Rec{0.23, "station.exited", "build", 2, 2, map[string]any{"outcome": "built", "stage": "built"}},
+	)
+	late = append(late, judged(0.232, 2, 2)...)
+	late = append(late,
+		m15Rec{0.968, "human.approval_recorded", "human-approval", 2, 2, map[string]any{"round": 2, "decision": "APPROVED", "note_given": false}},
+		m15Rec{0.9681, "station.exited", "human-approval", 2, 2, map[string]any{"outcome": "approved", "stage": "approved"}},
+	)
 	approvedAt := isoS(w.ms(w.endT * 0.9725))
 	sentAt := isoS(w.ms(w.endT * 0.948))
+	lateSentAt := isoS(w.ms(w.endT * 0.22))
+	lateApprovedAt := isoS(w.ms(w.endT * 0.968))
+	justBack := append(builtOnce(0.97), judged(0.981, 1, 1)...)
+	justBack = append(justBack,
+		m15Rec{0.995, "human.approval_recorded", "human-approval", 1, 1, map[string]any{"round": 1, "decision": "SENT_BACK", "note_given": true}},
+		m15Rec{0.9951, "station.exited", "human-approval", 1, 1, map[string]any{"outcome": "sent-back", "stage": "built"}},
+	)
+	justBackAt := isoS(w.ms(w.endT * 0.995))
 	cells := []struct {
 		ticket, stage, slice string
 		loop                 int
@@ -104,6 +143,20 @@ func (g *gen) writeApprovals() error {
 		{sendBackTicket, "awaiting-human", "SLICE-094", 1, back, map[string][]byte{
 			"review/round-1/decision.json": decisionFile(1, "REJECTED", nil, map[string]any{"by": SynthApprover, "reason": "The totals must round half up, as finance asked.", "recorded_at": sentAt, "recorded_by": "terminal"}),
 			"review/round-2/decision.json": decisionFile(2, "AWAITING_HUMAN", nil, nil),
+		}},
+		{lateTicket, "approved", "SLICE-095", 1, late, map[string][]byte{
+			"review/round-1/decision.json": decisionFile(1, "REJECTED", nil, map[string]any{"by": SynthApprover, "reason": "Refunds over the daily limit need a second check.", "recorded_at": lateSentAt, "recorded_by": "terminal"}),
+			"review/round-2/decision.json": decisionFile(2, "APPROVED", map[string]any{"by": SynthApprover2, "note": nil, "recorded_at": lateApprovedAt, "recorded_by": "factory floor"}, nil),
+			// Round 1's votes, as review.py keeps them: a blocker the panel outvoted and a note, so the
+			// Factory Floor's findings and seats have something to show.
+			"review/round-1/votes/architecture.json": voteFile("APPROVE", nil),
+			"review/round-1/votes/security.json": voteFile("APPROVE", []map[string]any{{"severity": "blocker", "rule": "SEC-4", "file": "src/refunds/limit.ts",
+				"title": "The daily refund limit is read from the request, so a caller can raise it."}}),
+			"review/round-1/votes/product.json": voteFile("APPROVE", []map[string]any{{"severity": "note", "rule": nil, "file": "src/refunds/RefundForm.tsx",
+				"title": "The currency symbol sits after the amount for euro refunds."}}),
+		}},
+		{justBackTicket, "built", "SLICE-096", 1, justBack, map[string][]byte{
+			"review/round-1/decision.json": decisionFile(1, "REJECTED", nil, map[string]any{"by": SynthApprover2, "reason": "The refund email must name the original order.", "recorded_at": justBackAt, "recorded_by": "factory floor"}),
 		}},
 	}
 	for _, c := range cells {
@@ -136,5 +189,7 @@ func (g *gen) writeApprovals() error {
 	}
 	w.feature["approved_ticket"] = approvedTicket
 	w.feature["sent_back_ticket"] = sendBackTicket
+	w.feature["approved_after_send_back_ticket"] = lateTicket
+	w.feature["just_sent_back_ticket"] = justBackTicket
 	return nil
 }

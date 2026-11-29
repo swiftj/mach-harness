@@ -52,9 +52,10 @@ import {
   outcomeWords,
   stationNameWords,
   INTEGRITY_WORDS,
+  whyOf,
 } from "../../sim";
 import { useScene } from "../../scene";
-import { AgentGlyph, ArtifactGlyph, DependencyGlyph, GateGlyphSmall, StateGlyph, StateWord, StationGlyph, ToolGlyph } from "../glyphs";
+import { AgentGlyph, ArtifactGlyph, DependencyGlyph, GateGlyphSmall, StateGlyph, StationGlyph, ToolGlyph } from "../glyphs";
 import {
   ACTOR_WORDS,
   artifactOf,
@@ -77,10 +78,10 @@ import {
   duration as durationWords,
 } from "../vocab";
 import { When } from "../When";
-import { Elapsed, EntityLink, Facts, Mono, NotRecorded, RecurrenceLink, RefLink, RefList, Section, StationHistoryLink, useEntityEvents, VisitHistoryLink } from "./parts";
+import { Elapsed, EntityLink, Facts, Mono, NotRecorded, RecurrenceLink, RefLink, RefList, Section, StationHistoryLink, useEntityEvents, VisitHistoryLink, type Fact } from "./parts";
 import { parseStation } from "./entity";
 import { reviewTally } from "./timing";
-import { activityNote, agentsWords, interruptionWords, modelCostsOf, planWords, reviewerWords, runtimeWords, seatModelName, visitLeftWords } from "./words";
+import { activityNote, agentsWords, interruptionWords, modelCostsOf, planWords, runtimeWords, seatModelName, visitLeftWords } from "./words";
 import { EventWords, FreeText } from "./FreeText";
 import { ApproverPart } from "./Approver";
 import { useApprovers } from "../../live/people";
@@ -845,7 +846,6 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
   const attention = useScene((s) => s.supervisor.attention[gate.ticketId] ?? null);
   const verification = gate.gate === "verification" && cell ? cell.verifications.find((v) => v.round === gate.round) : undefined;
   const review = (gate.gate === "review" || gate.gate === "human-approval") && cell ? (gate.gate === "review" ? cell.reviews.find((r) => r.round === gate.round) : [...cell.reviews].reverse().find((r) => r.humanApprovalRequired)) : undefined;
-  const waitingSince = gate.state === "waiting" ? Math.max(0, gate.openedAt) : null;
   // A review rejection or a failed verification: how often it recurs is Analytics' Quality area.
   const recurs = gate.state === "failed" && (gate.gate === "review" || gate.gate === "verification") ? (gate.gate === "review" ? "review" : "verify") : null;
   // The lifecycle evaluation that set this gate state, if one did (the latest), for its reason and subject.
@@ -855,14 +855,13 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
   // none of them is repeated here. A gate decided after it was reached says how long it was open,
   // from when: one fact, never a second time beside the header's.
   const openFor = gate.decidedAt !== null && gate.openedAt < gate.decidedAt ? gate.decidedAt - gate.openedAt : null;
-  return (
-    <>
-      <Section title="Decision" aside={recurs ? <RecurrenceLink kind={recurs} /> : undefined}>
-        <Facts
-          facts={[
-            decision.reason ? ["Reason", decision.reason === "none" ? NO_REASON_WORDS : <ReasonWords key="r" reason={decision.reason} />] : null,
+  const facts: Fact[] = [
+            // A failed verification's reason is its heading's verdict ("Failed, with evidence"): said once, there.
+            decision.reason && !(gate.gate === "verification" && gate.state === "failed")
+              ? [gate.state === "passed" ? (gate.gate === "merge-revalidation" ? "Checked because" : "Note") : "Reason", decision.reason === "none" ? NO_REASON_WORDS : <ReasonWords key="r" reason={decision.reason} />]
+              : null,
             decision.subject ? ["For", <Mono key="s">{decision.subject}</Mono>] : null,
-            gate.round ? ["Round", cell ? roundAt(cell, gate.round, gate.openedAt) : gate.round] : null,
+            // The round is in the heading ("Review, round 2"); how long an open gate has waited is in the header.
             openFor !== null
               ? [
                   gate.gate === "human-approval" ? "Waited" : "Open for",
@@ -871,11 +870,23 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
                   </span>,
                 ]
               : null,
-            waitingSince !== null ? ["Waiting", <Elapsed key="w" startedAt={waitingSince} finishedAt={null} mode="for" />] : null,
             // Once merged, where the merge is (its station's visits): reached from here only.
             cell?.merged && gate.gate === "merge-revalidation" ? ["Merged", <EntityLink key="m" to={ref.station("merge", gate.ticketId)}>Merge of {gate.ticketId}</EntityLink>] : null,
-          ]}
-        />
+  ];
+  // A verification, a review and a person's approval say what happened in their own sections below.
+  // The gate's own sentence, once: not when the reason line above already says it word for word.
+  const { all: gateEvents, happened } = useEntityEvents(ref.gate(gate.id));
+  const latest = whyOf(gateEvents, happened);
+  const whySays = (latest?.event as { data?: { detail?: unknown } } | undefined)?.data?.detail;
+  const own = decision.detail && gate.gate !== "verification" && gate.gate !== "review" && gate.gate !== "human-approval" && whySays !== decision.detail ? decision.detail : null;
+  const detail = own ? `${own[0]!.toUpperCase()}${own.slice(1)}` : null;
+  // Nothing to say beyond the header (an open gate): no empty "Decision".
+  const decided = facts.some(Boolean) || decision.evaluations.length > 0 || detail !== null || recurs !== null;
+  return (
+    <>
+      {decided ? (
+      <Section title="Decision" aside={recurs ? <RecurrenceLink kind={recurs} /> : undefined}>
+        <Facts facts={facts} />
         {decision.evaluations.length ? (
           <div className="mt-3">
             <p className="text-caption text-ink-subtle">Evaluated {decision.evaluations.length} times, oldest first</p>
@@ -889,9 +900,9 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
             </ol>
           </div>
         ) : null}
-        {/* A verification, a review and a person's approval say what happened in their own sections below. */}
-        {decision.detail && gate.gate !== "verification" && gate.gate !== "review" && gate.gate !== "human-approval" ? <p className="mt-3 text-body-sm text-ink-muted">{decision.detail}</p> : null}
+        {detail ? <p className="mt-3 text-body-sm text-ink-muted">{detail}</p> : null}
       </Section>
+      ) : null}
       {verification ? (
         <Section title="What it checked" aside={<span className="text-caption text-ink-subtle">{verification.checks.filter((c) => c.result === "pass").length} of {verification.checks.length} proven</span>}>
           <ul className="flex flex-col gap-1.5">
@@ -902,10 +913,13 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
                 </span>
                 <span className="w-9 shrink-0 font-mono text-[12px] text-ink-muted">{c.targetId}</span>
                 <span className="min-w-0 flex-1 text-ink">
-                  {c.title}
+                  {/* A check recorded without a title is named by its id, shown once. */}
+                  {c.title && c.title !== c.targetId ? c.title : null}
                   {c.note ? <span className="block text-caption text-factory-fail">{c.note}</span> : null}
                 </span>
-                {c.result !== "pending" ? (
+                {c.result !== "pending" && c.evidence.length === 0 ? <span className="shrink-0 text-caption text-ink-subtle">No file recorded</span> : null}
+                {c.result === "pending" && gate.decidedAt !== null ? <span className="shrink-0 text-caption text-ink-subtle">Not checked</span> : null}
+                {c.result !== "pending" && c.evidence.length > 0 ? (
                   <OpenEvidence ticket={gate.ticketId} check={c.targetId} variant="ghost" className="shrink-0">
                     {`Evidence for ${c.targetId}, ${c.evidence.length} ${c.evidence.length === 1 ? "file" : "files"}`}
                   </OpenEvidence>
@@ -913,7 +927,7 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
               </li>
             ))}
           </ul>
-          {verification.requiredEvidence.length ? <p className="mt-2 text-caption text-ink-subtle">Evidence asked for: {verification.requiredEvidence.map((e) => plainWords(e).toLowerCase()).join(", ")}.</p> : null}
+          {verification.requiredEvidence.length ? <p className="mt-2 text-caption text-ink-subtle">Evidence asked for: {verification.requiredEvidence.map((e) => plainWords(e.replace(/\s*\([^)]*\)\s*$/, "")).toLowerCase()).join(", ")}.</p> : null}
         </Section>
       ) : null}
       {review && gate.gate === "review" ? (
@@ -922,9 +936,10 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
             {review.seats.map((seat) => (
               <li key={seat.seat} className="flex items-center gap-2 text-body-sm">
                 <StateGlyph state={seat.vote === null ? "active" : seat.vote === "APPROVE" ? "succeeded" : "failed"} size={12} />
-                <span className="flex-1 text-ink">{seat.seat}</span>
+                <span className="flex-1 text-ink">{`${seat.seat.charAt(0).toUpperCase()}${seat.seat.slice(1)}`}</span>
                 <span className="text-caption text-ink-muted">{modelName(seat.model)}</span>
-                <span className="w-20 text-right text-caption font-semibold text-ink">{seat.vote === "APPROVE" ? "approved" : seat.vote === "REJECT" ? "rejected" : seat.vote ? outcomeWords(seat.vote) : "voting"}</span>
+                {/* A seat with no vote on a decided review did not vote as far as the record says: never "voting" after the decision. */}
+                <span className="w-20 text-right text-caption font-semibold text-ink">{seat.vote === "APPROVE" ? "approved" : seat.vote === "REJECT" ? "rejected" : seat.vote ? outcomeWords(seat.vote) : gate.decidedAt !== null ? "no vote" : "voting"}</span>
               </li>
             ))}
           </ul>
@@ -933,7 +948,7 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
               <p className="mb-1 text-caption font-semibold text-ink">Findings</p>
               <RefList>
                 {review.findings.map((f) => (
-                  <FindingLink key={f.id} finding={f} />
+                  <FindingLink key={f.id} finding={f} seat />
                 ))}
               </RefList>
             </div>
@@ -951,10 +966,12 @@ function ReasonWords({ reason }: { reason: { readonly words: string; readonly co
   return <span>{`${reason.words[0]!.toUpperCase()}${reason.words.slice(1)}`}</span>;
 }
 
-function FindingLink({ finding }: { finding: FindingState }) {
+/** A finding as a link; `seat` names its seat first, where the list mixes seats (a review's findings). */
+function FindingLink({ finding, seat = false }: { finding: FindingState; seat?: boolean }) {
   return (
     <RefLink to={ref.finding(finding.id)} glyph={<ArtifactGlyph kind="findings" size={16} failed={finding.severity === "blocker"} />} detail={finding.severity === "blocker" ? (finding.outvoted ? "blocker, outvoted" : "blocker") : "note"}>
-      <span className="text-ink-muted">{finding.seat}:</span> <FreeText field="findingTitle" text={finding.title} expandable={false} />
+      {seat ? <span className="text-ink-muted">{`${finding.seat.charAt(0).toUpperCase()}${finding.seat.slice(1)}:`} </span> : null}
+      <FreeText field="findingTitle" text={finding.title} expandable={false} />
     </RefLink>
   );
 }
@@ -973,19 +990,23 @@ export function FindingAnatomy({ finding }: { finding: FindingState }) {
           <blockquote className="text-body text-ink">
             <FreeText field="findingTitle" text={finding.title} />
           </blockquote>
-          <figcaption className="mt-1 text-caption text-ink-subtle">The {finding.seat} reviewer, round {roundShownOf(cellOfFinding, finding.round, round?.startedAt)}</figcaption>
+          {/* The quote, then the facts: the heading names its seat, the status line its severity. */}
         </figure>
         <Facts
           facts={[
-            ["Severity", finding.severity === "blocker" ? <StateWord key="s" state="failed" label="Blocker" /> : "Note"],
             finding.rule ? ["Rule broken", <Mono key="r">{finding.rule}</Mono>] : null,
             finding.file ? ["File", <Mono key="f">{finding.file}</Mono>] : null,
-            finding.outvoted ? ["Outcome", "Outvoted: reported, not hidden"] : null,
-            seat ? ["Seat's vote", seat.vote === "APPROVE" ? "approved" : seat.vote === "REJECT" ? "rejected" : "not yet"] : null,
-            // The round's gate and the seat's reviewer, each a link (the ticket is the header's link).
-            round ? ["Review", <EntityLink key="g" to={ref.gate(`${ticketId}/review#${finding.round}`)}>Review, round {roundShownOf(cellOfFinding, finding.round, round.startedAt)}</EntityLink>] : null,
-            round ? ["Review's outcome", round.outcome ? outcomeWordsOf(round.outcome).words : "in progress"] : null,
-            seat?.agentId ? ["Reviewer", <EntityLink key="a" to={ref.agent(seat.agentId)}>Reviewer, {seat.seat} seat</EntityLink>] : null,
+            // The seat's own vote: a link to the seat. The round's review: a link, with how it ended.
+            seat ? ["Seat's vote", <EntityLink key="v" to={ref.seat(ticketId, finding.round, finding.seat)}>{seat.vote === "APPROVE" ? "Approved" : seat.vote === "REJECT" ? "Rejected" : round?.decidedAt != null ? "No vote recorded" : "Not yet"}</EntityLink>] : null,
+            round
+              ? [
+                  "Review",
+                  <EntityLink key="g" to={ref.gate(`${ticketId}/review#${finding.round}`)}>
+                    {`Round ${roundShownOf(cellOfFinding, finding.round, round.startedAt)}, ${round.outcome === "APPROVED" || round.outcome === "AWAITING_HUMAN" ? "approved" : round.outcome === "REJECTED" ? "rejected" : round.outcome ? outcomeWordsOf(round.outcome).words : "in progress"}`}
+                  </EntityLink>,
+                ]
+              : null,
+            seat?.agentId ? ["Reviewer", <EntityLink key="a" to={ref.agent(seat.agentId)}>{seatModelName(seat.model) ? `The reviewer agent, on ${seatModelName(seat.model)}` : "The reviewer agent"}</EntityLink>] : null,
           ]}
         />
       </Section>
@@ -1315,8 +1336,8 @@ export function VisitAnatomy({ visit }: { visit: VisitEntity }) {
 function ReviewerWords({ seat }: { seat: SeatEntity }) {
   return (
     <span className="flex min-w-0 flex-col">
-      {/* A link to the reviewer agent (it is shown by its seat and model, never its id). */}
-      <span>{seat.agentId ? <EntityLink to={ref.agent(seat.agentId)}>{reviewerWords(seat.seat, seatModelName(seat.model))}</EntityLink> : reviewerWords(seat.seat, seatModelName(seat.model))}</span>
+      {/* A link to the reviewer agent, by its model (the heading names the seat): never by its id. */}
+      <span>{seat.agentId ? <EntityLink to={ref.agent(seat.agentId)}>{seatModelName(seat.model) ? `The reviewer agent, on ${seatModelName(seat.model)}` : "The reviewer agent"}</EntityLink> : null}</span>
       <span className="font-mono text-[11px] text-ink-subtle [overflow-wrap:anywhere]" title="The reviewer agent's id">
         <span className="sr-only">Agent id: </span>
         {seat.agentId}
@@ -1327,19 +1348,29 @@ function ReviewerWords({ seat }: { seat: SeatEntity }) {
 
 export function SeatAnatomy({ seat }: { seat: SeatEntity }) {
   const cellOfSeat = useScene((s) => s.cells[seat.ticketId] ?? null);
-  const seatStartedAt = cellOfSeat?.reviews.find((r) => r.round === seat.round)?.startedAt ?? null;
+  const findings = cellOfSeat?.reviews.find((r) => r.round === seat.round)?.findings.filter((f) => f.seat === seat.seat) ?? [];
   return (
     <>
-      <Section title="Facts">
+      {/* The heading names the seat and its round; each fact below is said once. */}
+      <Section title="Details">
         <Facts
           facts={[
-            ["Review", <EntityLink key="g" to={ref.gate(`${seat.ticketId}/review#${seat.round}`)}>Review, round {roundAt(cellOfSeat ?? { round: seat.round, stage: "building" }, seat.round, seatStartedAt ?? undefined)}</EntityLink>],
-            ["Model", seatModelName(seat.model) ?? <NotRecorded key="m" />],
+            ["Review", <EntityLink key="g" to={ref.gate(`${seat.ticketId}/review#${seat.round}`)}>Every seat's vote and the decision</EntityLink>],
+            // The model once: in the reviewer's link when the agent is seen, else on its own.
+            seat.agentId ? ["Reviewer", <ReviewerWords key="r" seat={seat} />] : ["Model", seatModelName(seat.model) ?? <NotRecorded key="m" />],
             seat.votedLate ? ["Arrived", "late: recorded after events that come after it"] : null,
-            ["Findings", seat.findings],
-            ["Reviewer", seat.agentId ? <ReviewerWords key="r" seat={seat} /> : "not seen"],
+            ["Findings", findings.length ? `${findings.length}` : "None"],
           ]}
         />
+        {findings.length ? (
+          <div className="mt-2">
+            <RefList>
+              {findings.map((f) => (
+                <FindingLink key={f.id} finding={f} />
+              ))}
+            </RefList>
+          </div>
+        ) : null}
       </Section>
     </>
   );

@@ -262,6 +262,8 @@ export interface SeatEntity {
   readonly eventId: string;
   readonly late: boolean;
   readonly findings: number;
+  /** When its review was decided (null while it is open): a seat with no vote after that did not vote. */
+  readonly reviewDecidedAt?: number | null;
 }
 
 /** A Dynamic Workflow (`workflow:<execution>/<task>`), as its execution records it. Its agents are found by identity. */
@@ -429,6 +431,7 @@ export function entityAt(scene: Scene, entity: AnyRef): EntityState | null {
                 eventId: round.eventId,
                 late: round.late,
                 findings: round.findings.filter((f) => f.seat === seat.seat).length,
+                reviewDecidedAt: round.decidedAt,
               },
             };
           }

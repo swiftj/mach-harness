@@ -14,7 +14,6 @@ import { useSource } from "../source/context";
 import { GateGlyphSmall } from "../glyphs";
 import { When } from "../When";
 import { Section } from "./parts";
-import { FreeText } from "./FreeText";
 
 /** Characters of a person's note shown before "Show all" (the observer serves at most 600). */
 const NOTE_MAX = 600;
@@ -70,6 +69,7 @@ export function ApproverPart({ gate, review, attention }: { gate: GateState; rev
   const now = open ? null : current;
   const earlier = all.filter((a) => a !== now);
   const roundOf = (round: number, at: number) => (cell ? roundAt(cell, round, at) : round);
+  const parked = attention ? parkedWords(attention.code) : null;
   return (
     <Section title="The approver">
       {now ? (
@@ -81,20 +81,15 @@ export function ApproverPart({ gate, review, attention }: { gate: GateState; rev
               {personWords(now.by)}
             </p>
             {/* When is the header's "Finished" time: not repeated here. */}
-            {now.sentBack ? <p className="mt-0.5 text-caption text-ink-subtle">The change went back to the build station; it was not approved.</p> : null}
+            {/* Where a send-back went is the header's verdict ("Sent back to the build station"): not repeated here. */}
             <Note answer={now} />
           </div>
         </div>
       ) : (
         <p className="text-body-sm text-ink-muted">
-          {attention ? (
-            <>
-              Waiting for a person: {parkedWords(attention.code) ?? <FreeText field="personNeeded" text={attention.reason} />}.
-            </>
-          ) : (
-            "Waiting for a person to approve this change."
-          )}{" "}
-          Nothing moves until they do.
+          {/* The header already says it waits for a person, and since when: only what it adds. */}
+          {parked ? `${parked[0]!.toUpperCase()}${parked.slice(1).replace(/\.$/, "")}. ` : null}
+          No answer yet. Nothing moves until a person approves this change or sends it back.
         </p>
       )}
       {review?.humanApprovalReasons.length ? (
@@ -109,7 +104,7 @@ export function ApproverPart({ gate, review, attention }: { gate: GateState; rev
       ) : null}
       {earlier.length ? (
         <div className="mt-3">
-          <p className="text-caption text-ink-subtle">Earlier, oldest first</p>
+          <p className="text-caption text-ink-subtle">{earlier.length > 1 ? "Earlier answers, oldest first" : "Earlier answer"}</p>
           <ol className="mt-1 flex flex-col gap-2">
             {earlier.map((a) => (
               <li key={`${a.round}-${a.at}`} className="text-body-sm">

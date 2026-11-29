@@ -135,7 +135,10 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
     case "gate": {
       const g = gateOfRef(scene, id);
       const owner = g ? scene.cells[g.ticketId] : undefined;
-      return { ...base, name: g ? `${gateName(g)}${g.round ? `, round ${owner ? roundAt(owner, g.round, g.openedAt) : g.round}` : ""}` : "A check" };
+      const n = g?.round ? (owner ? roundAt(owner, g.round, g.openedAt) : g.round) : null;
+      // The round-limit check is about the round asked for: "Starting round 3", never "Another round, round 3".
+      if (g && n !== null && gateName(g) === "Another round") return { ...base, name: `Starting round ${n}` };
+      return { ...base, name: g ? `${gateName(g)}${n !== null ? `, round ${n}` : ""}` : "A check" };
     }
     case "dependency": {
       const [from, to] = id.split("->");
