@@ -5,7 +5,7 @@
  */
 import { Fragment, type ReactNode } from "react";
 import { CommandLine, Dialog, DialogContent } from "@mach/ui";
-import { approverName, carriedOnTitle, carriedOnWords, HYPHENATED_WORDS, PersonWords, plainWords, type CarriedOnState, type CellState, type StationVisit } from "../sim";
+import { approverName, STATION_NAMES, carriedOnTitle, carriedOnWords, HYPHENATED_WORDS, PersonWords, plainWords, type CarriedOnState, type CellState, type StationVisit } from "../sim";
 import { usePeopleVersion } from "../live/people";
 import { useScene, useStore } from "../scene";
 import { FreeText } from "../shell/inspector/FreeText";
@@ -214,7 +214,7 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
                         ))}
                         <tr key={`${v.station}-${v.enteredAt}-${i}`}>
                           <Cell>
-                            <span className="font-semibold text-ink">{v.station === "human-approval" ? "A person's approval" : v.station === "audit" ? "Readiness check" : LINE_STATIONS[column]!.name}</span>
+                            <span className="font-semibold text-ink">{v.station === "human-approval" ? STATION_NAMES["human-approval"] : v.station === "audit" ? "Readiness check" : LINE_STATIONS[column]!.name}</span>
                             {again ? <span className="ml-1.5 rounded-xs border border-factory-fail px-1 text-caption font-semibold text-factory-fail">again</span> : null}
                             <span className="block text-caption text-ink-subtle">{visitRoundWords(cell, v)}</span>
                           </Cell>

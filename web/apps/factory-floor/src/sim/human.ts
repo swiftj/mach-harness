@@ -164,7 +164,7 @@ export const GATE_WORDS: Readonly<Record<string, string>> = {
   "red-before-green": "Tests fail before they pass",
   verification: "Verification",
   review: "Review",
-  "human-approval": "A person's approval",
+  "human-approval": "Person's approval",
   "merge-revalidation": "Checks again before merge",
   // Lifecycle checks (gate.evaluated `gate`)
   "audit.readiness": "Readiness check",

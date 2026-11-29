@@ -1595,7 +1595,7 @@ export function reviewRepeatWords(repeat: number | null | undefined, voidReason:
 
 export function voidedDecisionWords(voided: { readonly reason_code: string; readonly outcome_before?: string } | null | undefined): string | null {
   if (!voided) return null;
-  const was = voided.outcome_before === "APPROVED" ? "Approved" : voided.outcome_before === "AWAITING_HUMAN" ? "Awaiting a person" : "Decided";
+  const was = voided.outcome_before === "APPROVED" ? "Approved" : voided.outcome_before === "AWAITING_HUMAN" ? "Waiting for a person's approval" : "Decided";
   return `${was}, then voided: ${VOID_REASON_WORDS[voided.reason_code] ?? "the reason is not recorded"}. Not the standing decision.`;
 }
 
