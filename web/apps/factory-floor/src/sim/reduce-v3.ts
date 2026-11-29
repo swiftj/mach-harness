@@ -17,6 +17,7 @@
 import type { FactoryLimits, StationOutcome } from "./events";
 import type {
   AgentState,
+  CarriedOnState,
   ArtifactState,
   CellState,
   DependencyState,
@@ -1642,6 +1643,14 @@ function seededHistory(input: CellState, c: SnapshotCell, at: number, meta: (unk
         history.push({ stage: s, at: when, seq: 0, by: v.station });
       }
     }
+    // Each verification's verdict, as its visit's exit recorded it (the checks themselves are the window's).
+    const verdicts = ["PASS", "FAIL_WITH_EVIDENCE", "INCOMPLETE_EVIDENCE", "NEEDS_PERSON"] as const;
+    if (!cell.verifications.length) {
+      const verifications: VerificationState[] = seeded
+        .filter((v) => v.station === "verify" && v.leftAt !== null && (verdicts as readonly string[]).includes(v.outcomeWord ?? ""))
+        .map((v) => ({ round: v.round, status: v.outcomeWord as (typeof verdicts)[number], startedAt: v.enteredAt, decidedAt: v.leftAt, checks: [], requiredEvidence: [], listed: null }));
+      cell = { ...cell, verifications };
+    }
     const open = seeded.at(-1)!.leftAt === null ? seeded.at(-1)! : null;
     cell = { ...cell, visits: seeded, stageHistory: cell.stageHistory.length ? cell.stageHistory : history, station: open?.station ?? null, action: open?.action ?? null, stationSince: open?.enteredAt ?? null };
   }
@@ -1681,6 +1690,21 @@ function seededHistory(input: CellState, c: SnapshotCell, at: number, meta: (unk
         : { ...r, outcome: "APPROVED", humanApproval: { by: "a person", note: null, at: a.at_ms, eventId: "", late: false } };
     }
     cell = { ...cell, reviews };
+  }
+  // Each time a person carried it on or started the Factory: the round a person reads counts from the last.
+  if (!(cell.carriedOn ?? []).length && (c.carried_on ?? []).length) {
+    const carriedOn: CarriedOnState[] = (c.carried_on ?? []).map((x) => ({
+      at: x.at_ms,
+      outcome: x.outcome === "rounds-reset" ? "rounds-reset" : "carried-on-by-person",
+      round: x.round,
+      max: x.max,
+      number: x.number,
+      base: x.base,
+      by: x.by === "person-start" || x.by === "person-decision" ? x.by : null,
+      stoppedAt: x.stopped_at === "verify" || x.stopped_at === "review" || x.stopped_at === "person" || x.stopped_at === "merge" ? x.stopped_at : null,
+      eventId: "",
+    }));
+    cell = { ...cell, carriedOn };
   }
   if (!cell.merged && c.merge) cell = { ...cell, merged: { commit: c.merge.commit, at: c.merge.at_ms, revalidated: c.merge.revalidated } };
   if (!cell.archived && c.cleanup) cell = { ...cell, archived: { archive: c.cleanup.archive ?? "", at: c.cleanup.at_ms } };

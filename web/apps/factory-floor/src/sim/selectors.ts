@@ -1045,7 +1045,7 @@ function cellActivity(scene: Scene, cell: CellState): Activity {
       return { state: "waiting-person", reason: personReason(now), since: now.since, authority, label, ...(now.ask === "merge" ? { awaiting: { step: "merge" as const, label: cell.stage === "pr-open" ? "Pull request open, not merged yet" : "Approved, not merged yet", by: "person" as const, basis: null } } : {}) };
     }
     case "working": {
-      return { state: "executing", reason: `${now.word}.`, since: now.since, authority };
+      return { state: "executing", reason: `${now.word}.`, since: now.since, authority, label };
     }
     case "held": {
       const x = cell.executionId ? scene.executions[cell.executionId] : undefined;

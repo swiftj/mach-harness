@@ -808,7 +808,7 @@ const msOf = (value: unknown): number | null => {
  * open `human_gates` request for a person, `merge`, `cleanup`), so a ticket seeded from it reads the same
  * as one whose records the page holds (sim/now.ts). Read tolerantly: anything unreadable is left out.
  */
-function summaryFacts(cell: Record<string, unknown>): Pick<NonNullable<ObserverSnapshotState["cells"]>[number], "visits" | "reviews" | "approvals" | "required" | "approval_gate" | "merge" | "cleanup"> {
+function summaryFacts(cell: Record<string, unknown>): Pick<NonNullable<ObserverSnapshotState["cells"]>[number], "visits" | "reviews" | "approvals" | "required" | "approval_gate" | "merge" | "cleanup" | "carried_on"> {
   // The cell list carries it under `seed` (the observer's project.CellSeed); the snapshot, at the top level.
   const c = cell.seed && typeof cell.seed === "object" ? obj(cell.seed) : cell;
   const visits = list(c.visits)
@@ -867,6 +867,10 @@ function summaryFacts(cell: Record<string, unknown>): Pick<NonNullable<ObserverS
     approval_gate: approval ? { round: num(approval.round), opened_ms: msOf(approval.opened), closed_ms: approval.closed ? msOf(approval.closed) : null, closed_by: str(approval.closed_by) || null } : null,
     merge: c.merge && msOf(merge.at) !== null ? { commit: str(merge.merge_commit) || str(merge.landed_commit) || "", at_ms: msOf(merge.at)!, revalidated: merge.revalidated === true } : null,
     cleanup: c.cleanup && msOf(cleanup.at) !== null ? { outcome: str(cleanup.outcome) || null, archive: str(cleanup.archive) || null, at_ms: msOf(cleanup.at)! } : null,
+    carried_on: list(c.carried_on ?? cell.carried_on)
+      .map((x) => obj(x))
+      .filter((x) => typeof x.outcome === "string" && msOf(x.at) !== null)
+      .map((x) => ({ outcome: x.outcome as string, round: num(x.round), max: num(x.max), number: num(x.number), base: num(x.base), by: str(x.by) || null, stopped_at: str(x.stopped_at) || null, at_ms: msOf(x.at)! })),
   };
 }
 

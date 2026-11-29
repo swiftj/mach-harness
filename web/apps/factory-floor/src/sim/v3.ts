@@ -347,6 +347,8 @@ export interface ObserverSnapshotState {
     readonly approval_gate?: { readonly round: number | null; readonly opened_ms: number | null; readonly closed_ms: number | null; readonly closed_by: string | null } | null;
     readonly merge?: { readonly commit: string; readonly at_ms: number; readonly revalidated: boolean } | null;
     readonly cleanup?: { readonly outcome: string | null; readonly archive: string | null; readonly at_ms: number } | null;
+    /** Each time a person carried it on or started the Factory (the build station's `carried_on`), oldest first. */
+    readonly carried_on?: ReadonlyArray<{ readonly outcome: string; readonly round: number | null; readonly max: number | null; readonly number: number | null; readonly base: number | null; readonly by: string | null; readonly stopped_at: string | null; readonly at_ms: number }>;
   }>;
   readonly executions?: ReadonlyArray<{ readonly execution_id: string; readonly ticket_id?: string | null; readonly state?: string | null; readonly attempt?: number | null }>;
   readonly gates?: ReadonlyArray<{ readonly ticket_id: string; readonly gate: string; readonly round?: number | null; readonly state?: string | null }>;

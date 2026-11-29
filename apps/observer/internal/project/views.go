@@ -649,11 +649,12 @@ func Cells(s *State, stage string, archived *bool) []map[string]any {
 // projection already holds; the Factory Floor reads it in web/apps/factory-floor/src/live/observer.ts.
 func CellSeed(s *State, c *Cell) map[string]any {
 	seed := map[string]any{
-		"visits":    orEmpty(runList(c.Visits, c.RunFrom.Visits)),
-		"reviews":   orEmpty(runList(c.Reviews, c.RunFrom.Reviews)),
-		"approvals": orEmpty(runList(c.Approvals, c.RunFrom.Approvals)),
-		"merge":     c.Merge,
-		"cleanup":   c.Cleanup,
+		"visits":     orEmpty(runList(c.Visits, c.RunFrom.Visits)),
+		"reviews":    orEmpty(runList(c.Reviews, c.RunFrom.Reviews)),
+		"approvals":  orEmpty(runList(c.Approvals, c.RunFrom.Approvals)),
+		"merge":      c.Merge,
+		"cleanup":    c.Cleanup,
+		"carried_on": orEmpty(c.CarriedOn),
 	}
 	gates := []*HumanGate{}
 	for _, k := range sortedKeys(s.Gates) {
