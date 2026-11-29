@@ -22,6 +22,12 @@ export const RULE_WORDS: Readonly<Record<string, string>> = {
   execution: "taken from its execution",
   "unclosed-visit": "bounded by the next entry: it never recorded an exit",
   "execution-ended": "bounded by its execution's end: it never recorded an exit",
+  "process-ended": "taken from when its run's process ended",
+  station: "taken from its station",
+  "awaiting-human": "taken from its station: it waits for a person",
+  "no-agent-type": "no agent type was recorded, so it is read as the run's main agent",
+  "unrecognised-agent-type": "its agent type is not one MACH names, so it is read as the run's main agent",
+  "closed-by-cleanup": "placed at the clean-up: it never recorded an exit",
 };
 
 /** A field name in words, from the one table (sim/human.ts). */
@@ -100,6 +106,10 @@ export function Provenance({ entity, value, shown = { start: false, end: false }
   const fields = meta ? Object.entries(meta.fields).filter(([, a]) => a !== (meta.authority as string)) : [];
   const inferred = meta ? Object.entries(meta.inferred) : [];
   const authority = meta?.authority ?? latest?.authority ?? null;
+  // Nothing stands behind it (a station across every ticket): no section that only says "Not recorded".
+  if (!meta && !authority && !runtime) return null;
+  // A start the pane shows (placed by the observer, and said so under "Times") is not also "not recorded".
+  const unknown = meta ? meta.unknown.filter((f) => !((f === "startedAt" || f === "started_at") && meta.start !== "unknown")) : [];
   return (
     <Section title="How this is known" id={`rec-${entity}`}>
       <Facts
@@ -110,10 +120,10 @@ export function Provenance({ entity, value, shown = { start: false, end: false }
           fields.length ? ["Known otherwise", <span key="f">{fields.map(([f, a]) => `${fieldWord(f)}: ${(AUTHORITY_WORDS[a as keyof typeof AUTHORITY_WORDS]?.label ?? a).toLowerCase()}`).join("; ")}</span>] : null,
         ]}
       />
-      {meta?.unknown.length ? (
+      {unknown.length ? (
         <div className="mt-3">
           <p className="text-caption font-semibold text-ink">Not recorded</p>
-          <p className="mt-0.5 text-body-sm text-ink-muted">{meta.unknown.map(fieldWord).join(", ")}. These apply but no record says them; nothing here stands in for them.</p>
+          <p className="mt-0.5 text-body-sm text-ink-muted">{unknown.map(fieldWord).join(", ")}. These apply but no record says them; nothing here stands in for them.</p>
         </div>
       ) : null}
       {inferred.length ? (

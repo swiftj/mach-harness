@@ -2,14 +2,14 @@
  * The stations' own outcome words in plain words, for the inspector and the Line. The raw word is
  * still shown where the record is quoted ("The station said").
  */
-import { gateStateWords, reasonWords, visitStatusOf, type GateEvaluation, type GateState, type StationVisit } from "../../sim";
+import { eventTypeWords, gateStateWords, outcomeWords, reasonWords, visitStatusOf, type GateEvaluation, type GateState, type StationVisit } from "../../sim";
 
 /** The stations' own outcome words (review.py, verify.py) in plain words; the raw word stays beside them. */
 const STATION_OUTCOME_WORDS: Readonly<Record<string, string>> = {
   AWAITING_HUMAN: "review approved; waiting for a person's approval",
   APPROVED: "approved",
   REJECTED: "rejected",
-  ESCALATE: "escalated to a person",
+  ESCALATE: "stopped for a person",
   PASS: "passed",
   FAIL_WITH_EVIDENCE: "failed, with evidence",
   INCOMPLETE_EVIDENCE: "evidence incomplete",
@@ -25,9 +25,10 @@ const STATION_OUTCOME_WORDS: Readonly<Record<string, string>> = {
 export function outcomeWordsOf(outcome: string): { words: string; own: string | null } {
   const words = STATION_OUTCOME_WORDS[outcome];
   if (words) return { words, own: outcome };
-  // A wait's outcome is the record that closed it (an event type such as work.claimed): said as such.
-  if (/^[a-z_]+\.[a-z_]+$/.test(outcome)) return { words: `closed by a ${outcome} record`, own: null };
-  return { words: outcome, own: null };
+  // A wait's outcome is the record that closed it (an event type such as work.claimed): said in its words.
+  if (/^[a-z_]+\.[a-z_]+$/.test(outcome)) return { words: `closed when "${eventTypeWords(outcome)}" was recorded`, own: null };
+  // Any other word the stations write ("spec-ready", "escalated") reads through the one table.
+  return { words: /^[A-Za-z0-9_-]+$/.test(outcome) ? outcomeWords(outcome) : outcome, own: null };
 }
 
 /**

@@ -10,7 +10,7 @@ import type { AnyV3Event, UnknownV3Event } from "./v3";
 import { isKnownV3Kind, isSentBack, isV3 } from "./v3";
 import { gapClassWord } from "./provenance";
 import { gapClassOf } from "./reduce-v3";
-import { eventTypeWords, gateWords, humanizeCodes, outcomeWords, plainWords, reasonWords, stageWords, stationNameWords, verdictWords } from "./human";
+import { eventTypeWords, gateWords, humanizeCodes, outcomeWords, plainWords, reasonWords, stageWords, stationNameWords, TARGET_CLASS_WORDS, verdictWords } from "./human";
 import { approverName, personWords } from "./people";
 
 const SIGNIFICANCE: Readonly<Record<string, Significance>> = {
@@ -76,7 +76,25 @@ function roleWords(role: string | null | undefined): string {
 }
 
 /** Kinds whose sentence quotes a label someone wrote (an agent's, a tool's): quoted as written. */
-const QUOTES_LABELS = /^(agent|tool)\./;
+const QUOTES_LABELS = /^(agent|tool|artifact)\./;
+
+/** "3 tool calls": a count with its noun, never "call(s)". */
+const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
+
+/** A label quoted at the end of a sentence: no second full stop after one it already has. */
+const ending = (text: string): string => (/[.?!]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
+
+/** How a run's process ended, as a sentence's verb. */
+const PROCESS_ENDED: Readonly<Record<string, string>> = { exited: "exited", "timed-out": "was stopped: it ran out of time", interrupted: "was interrupted", "could-not-start": "could not start" };
+
+/** Why the supervisor started a recovery, in words. */
+const RECOVERY_WORDS: Readonly<Record<string, string>> = {
+  "ended-while-unwatched": "its run ended while no supervisor was watching",
+  "still-running": "its run was still going when the supervisor looked again",
+  "claim-never-started": "it was picked up but its run never started",
+  "outcome-unknown": "how its run ended is not known",
+  "took-over-from-dead-supervisor": "the supervisor that was running it had stopped",
+};
 
 /**
  * One version 3 event's sentence. Every code a record carries inside it (a reason, a stage, a
@@ -95,12 +113,65 @@ export function approvalSentence(who: string, sentBack: boolean, name: string | 
   return sentBack ? `${who}: ${personWords(name)} sent it back to the build station.` : `${who}: ${personWords(name)} approved.`;
 }
 
+/** A review's exception (M12: which findings a person excepted) or its secret scan (counts only), in words. */
+function reviewRecordSentence(event: UnknownV3Event): string {
+  const who = event.ids.ticket_id ?? "A ticket";
+  const d = event.data as Record<string, unknown>;
+  const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  if (event.type === "review.exception_recorded") {
+    const findings = Array.isArray(d.findings) ? d.findings.length : 0;
+    return `${who}: a person recorded an exception for ${count(findings, "review finding")}${d.expires_given === true ? ", with an end date" : ""}.`;
+  }
+  if (d.enabled === false) return `${who}: the secret scan is off for this project.`;
+  const found = n(d.secret_candidates) || n(d.flagged);
+  const deps = n(d.dependencies_added);
+  return `${who}: the secret scan ${found ? `flagged ${count(found, "possible secret")}, ${n(d.real).toLocaleString("en-GB")} of them real` : "found no possible secret"}${deps ? `; ${count(deps, "dependency", "dependencies")} added, ${n(d.concerns).toLocaleString("en-GB")} with a concern` : ""}.`;
+}
+
 function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
+  // Two kinds the observer serves (codes and counts only) that the reducer does not read: said in words all the same.
+  if (event.type === "review.exception_recorded" || event.type === "review.scan_recorded") return reviewRecordSentence(event as UnknownV3Event);
   if (!isKnownV3Kind(event.type)) return `A record this version of the Floor does not understand yet (${eventTypeWords(event.type).toLowerCase()}).`;
   const e = event as AnyV3Event;
   const who = e.ids.ticket_id ?? e.ids.slice_id ?? "the Factory";
   const station = e.ids.station ? `the ${stationNameWords(e.ids.station).toLowerCase()} station` : "a station";
   switch (e.type) {
+    case "intake.validated":
+      return `Intake read ${e.ids.slice_id ?? "a slice"} from the backlog.`;
+    case "intake.refused":
+      if (e.data.waiting === "mocks") return `${e.ids.slice_id ?? "A slice"} waits for its design mocks.`;
+      return `Intake refused ${e.ids.slice_id ?? "a slice"}${e.data.problems.length ? `: ${e.data.problems.join(" ")}` : "."}`;
+    case "revision.superseded":
+      return `A newer revision of ${e.ids.slice_id ?? who} replaced this one (${plainWords(String(e.data.effect ?? "")).toLowerCase() || "what it means for the work is not recorded"}).`;
+    case "revision.discovered":
+      return `The supervisor found a new product commit${e.data.commit ? `, ${String(e.data.commit).slice(0, 7)}` : ""}.`;
+    case "scheduling.decided": {
+      const d = e.data;
+      const parts = [d.dispatched.length ? `scheduled ${d.dispatched.join(", ")}` : "", d.started.length ? `started ${d.started.join(", ")}` : "", d.held.length ? `held ${count(d.held.length, "slice")} back` : ""].filter(Boolean);
+      return parts.length ? `The supervisor ${parts.join(", ")}.` : "The supervisor had nothing new to start.";
+    }
+    case "recovery.started":
+      return `The supervisor is recovering the run of ${who}: ${RECOVERY_WORDS[e.data.kind] ?? (plainWords(String(e.data.kind ?? "")).toLowerCase() || "why is not recorded")}.`;
+    case "execution.process_started":
+      return "The run's process started.";
+    case "execution.usage":
+      return typeof e.data.total_cost_usd === "number" ? `The run for ${who} recorded what it used: $${e.data.total_cost_usd.toFixed(2)}.` : `The run for ${who} recorded what it used; no cost was recorded.`;
+    case "session.initialized":
+      return `A Claude Code session started for ${who}${e.data.claude_code_version ? ` (Claude Code ${e.data.claude_code_version})` : ""}.`;
+    case "workflow.phases_declared":
+      return `The workflow listed ${count(e.data.phases.length, "step")}.`;
+    case "tool.called":
+      return `An agent used ${e.data.tool} ${e.data.path_rel ? `on ${e.data.path_rel}` : `for ${TARGET_CLASS_WORDS[e.data.target_class] ?? "a command"}`}.`;
+    case "tool.returned":
+      return e.data.status === "ok" ? "The tool call returned." : e.data.status === "error" ? "The tool call failed." : "The tool call ended; how is not recorded.";
+    case "artifact.recorded":
+      return `${who}: ${e.data.path_rel} was recorded${e.data.integrity === "mismatch" ? ", and it differs from the hash MACH recorded" : e.data.integrity === "missing" ? ", but it is missing from disk" : ""}.`;
+    case "capacity.wait_changed":
+      return e.data.state === "released" ? `${who} has a place to run.` : `${who} waits for a place to run${typeof e.data.limit === "number" ? `: ${count(e.data.limit, "run")} at once are allowed` : ""}.`;
+    case "verify.targets_listed":
+      return `${who}: ${count(e.data.targets.length, "check")} to prove.`;
+    case "review.finding":
+      return `${who}: the ${e.data.seat} seat found a ${e.data.severity === "blocker" ? "blocker" : "note"}: ${e.data.title}`;
     case "slice.materialized":
       return `${e.ids.slice_id} became ticket ${e.ids.ticket_id}.`;
     case "slice.integrated":
@@ -110,7 +181,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "dependency.blocked":
       return `${e.ids.slice_id} waits. ${e.data.reasons.join(" ")}`;
     case "work.scheduled":
-      return `${e.ids.slice_id ?? who} dispatched: cell ${e.ids.ticket_id} opened.`;
+      return `${e.ids.slice_id ?? who} was scheduled: ticket ${e.ids.ticket_id} opened.`;
     case "human.required":
       return `A person is needed for ${who}: ${e.data.reason}`;
     case "factory.activated":
@@ -124,13 +195,13 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "work.claimed":
       return `The supervisor claimed ${who} (attempt ${e.data.attempt}).`;
     case "execution.started":
-      return `An execution started for ${who}.`;
+      return `A run started for ${who}.`;
     case "execution.completed":
       return `The run for ${who} ended${e.data.stage ? ` (${stageWords(e.data.stage)})` : ""}.`;
     case "execution.failed":
-      return `The execution for ${who} failed.`;
+      return `The run for ${who} failed (attempt ${e.data.attempt}).`;
     case "execution.process_ended":
-      return `The run's process ${e.data.ended === "exited" ? "exited" : plainWords(String(e.data.ended ?? "ended")).toLowerCase()}.`;
+      return `The run's process ${PROCESS_ENDED[String(e.data.ended)] ?? "ended"}.`;
     case "station.observed":
       return `The supervisor looked in on ${who}: it was ${stageWords(e.data.stage)}.`;
     case "station.entered":
@@ -156,11 +227,11 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
       // A code that only repeats the verdict (the intent station's `refused`) is not a reason: never "refused (refused)".
       return `${who}: ${gateWords(e.data.gate).toLowerCase()} ${verdictWords(e.data.verdict)}${e.data.reason_code && !/^(refused?|pass(ed)?|overridden|override)$/i.test(e.data.reason_code) ? `, because ${reasonWords(e.data.reason_code)}` : ""}.`;
     case "build.task_completed":
-      return `${who}: task ${e.data.task_id} ${e.data.step}.`;
+      return `${who}: task ${e.data.task_id} ${e.data.step === "red" ? "has a new test, seen failing first" : e.data.step === "green" ? "passes its tests" : e.data.step === "done" ? "is committed" : plainWords(String(e.data.step ?? "")).toLowerCase() || "moved on"}${e.data.lane ? `, in lane ${e.data.lane}` : ""}.`;
     case "verify.check_recorded":
       return `${who}: ${e.data.target_id} ${e.data.result === "pass" ? "proven" : "failed"}.`;
     case "review.round_started":
-      return `${who}: review round ${e.ids.round ?? ""} seated ${e.data.panel.length} reviewer(s).`;
+      return `${who}: review round ${e.ids.round ?? ""} started with ${count(e.data.panel.length, "reviewer")}.`;
     case "review.verdict_submitted":
       return `${who}: the ${e.data.seat} seat voted ${e.data.vote === "APPROVE" ? "to approve" : e.data.vote === "REJECT" ? "to reject" : plainWords(String(e.data.vote)).toLowerCase()}.`;
     case "review.decided":
@@ -168,32 +239,32 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "human.approval_recorded":
       return approvalSentence(who, isSentBack(e.data.decision), e.ids.ticket_id ? approverName(e.ids.ticket_id, e.ids.round, isSentBack(e.data.decision) ? "sent-back" : "approved") : null);
     case "merge.completed":
-      return `${who} merged.`;
+      return `${who} merged${e.data.merge_commit ? ` as ${e.data.merge_commit.slice(0, 7)}` : ""}.`;
     case "cleanup.completed":
-      return `${who} cleaned up (${plainWords(String(e.data.outcome ?? "outcome not recorded")).toLowerCase()}).`;
+      return e.data.outcome === "merged" ? `${who} was cleaned up after it merged.` : e.data.outcome === "abandoned" ? `${who} was cleaned up: it was abandoned.` : `${who} was cleaned up.`;
     case "workflow.started":
-      return `A Dynamic Workflow (${e.data.workflow}) started for ${who}.`;
+      return `A workflow started for ${who}.`;
     case "workflow.finished":
-      return `The workflow for ${who} ended: ${plainWords(String(e.data.status ?? "how is not recorded")).toLowerCase()}.`;
+      return e.data.status === "completed" ? `The workflow for ${who} finished.` : e.data.status === "killed" ? `The workflow for ${who} was stopped before it finished.` : `The workflow for ${who} ended; how is not recorded.`;
     case "agent.queued":
-      return `Queued: ${e.data.label}.`;
+      return `Queued: ${ending(e.data.label)}`;
     case "agent.started":
-      return `Started: ${e.data.label}.`;
+      return `Started: ${ending(e.data.label)}`;
     case "agent.progressed":
-      return `Progress: ${e.data.tool_calls ?? "?"} tool call(s) so far.`;
+      return typeof e.data.tool_calls === "number" ? `The agent has made ${count(e.data.tool_calls, "tool call")} so far.` : "The agent is at work.";
     case "agent.finished":
-      return `Finished (${plainWords(String(e.data.status ?? "how is not recorded")).toLowerCase()}).`;
+      return e.data.status === "done" ? "The agent finished." : e.data.status === "error" ? "The agent stopped with an error." : "The agent ended; how is not recorded.";
     case "tool.refused":
       return `${e.data.tool} was refused in ${station}.`;
     case "history.gap": {
       // Said by the gap's class (observer M6.2): only a history-losing class is "lost".
       const cls = typeof e.data.class === "string" && e.data.class ? e.data.class : gapClassOf(e.data.reason);
       const lost = typeof e.data.history_lost === "boolean" ? e.data.history_lost : cls !== "unknown-type" && cls !== "conflict";
-      const n = e.data.count ?? "Some";
+      const n = typeof e.data.count === "number" ? count(e.data.count, "record") : "Some records";
       const why = plainWords(String(e.data.reason ?? "")).toLowerCase() || "no reason recorded";
-      if (cls === "unknown-type") return `${n} record(s) received, not interpreted (${why}).`;
+      if (cls === "unknown-type") return `${n} received, not interpreted (${why}).`;
       if (cls === "conflict") return `A record was read again with different content; the first copy was kept (${why}).`;
-      return lost ? `${n} record(s) of history lost: ${gapClassWord(cls)} (${why}).` : `${n} record(s): ${gapClassWord(cls)} (${why}).`;
+      return lost ? `${n} of history lost: ${gapClassWord(cls)} (${why}).` : `${n}: ${gapClassWord(cls)} (${why}).`;
     }
     case "history.began":
       return `History for ${who} begins here (${plainWords(String(e.data.reason ?? "")).toLowerCase() || "no reason recorded"}).`;
@@ -202,6 +273,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "client.snapshot_applied":
       return "Seeded from the observer's projected state (reconstructed), for what no later event here describes.";
     default:
-      return `${eventTypeWords(e.type)} for ${who}.`;
+      // Every known kind has its own sentence above; this stays for a kind added before its words are.
+      return `${eventTypeWords(event.type)} for ${who}.`;
   }
 }

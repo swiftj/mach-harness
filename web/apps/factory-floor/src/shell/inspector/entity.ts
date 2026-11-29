@@ -2,13 +2,13 @@
  * Reading the selected entity from the scene now, with selectors that return the
  * scene's own (stable) objects, so the inspector re-renders only when that entity changes.
  */
-import type { StationKind } from "@mach/ui";
 import {
   findAgent,
   findArtifact,
   findToolCall,
   gateOfRef,
   isKnown,
+  plainWords,
   refId,
   roundAt,
   stationNameWords,
@@ -20,7 +20,7 @@ import {
   type StationId,
   type VisitEntity,
 } from "../../sim";
-import { ACTOR_WORDS, gateName, kindOf, KIND_WORDS, ROLE_WORDS, STATION_WORDS, type ShellKind } from "../vocab";
+import { ACTOR_WORDS, gateName, kindOf, KIND_WORDS, ROLE_WORDS, type ShellKind } from "../vocab";
 
 export function findFinding(scene: Scene, id: string): FindingState | null {
   const ticket = id.split("/")[0] ?? "";
@@ -121,7 +121,8 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
   const base = { kind, kindWord: KIND_WORDS[kind], id };
   switch (kind) {
     case "actor":
-      return { ...base, name: ACTOR_WORDS[id as ActorId]?.role ?? id };
+      // An engineer or a person is named in the records by role only.
+      return { ...base, name: ACTOR_WORDS[id as ActorId]?.role ?? (id === "engineer" ? "An engineer" : id === "person" ? "A person" : plainWords(id)) };
     case "slice": {
       const sl = scene.slices[id];
       return { ...base, name: sl && sl.title && isKnown(sl.meta, "title") ? sl.title : `Slice ${id}` };
@@ -161,12 +162,12 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
     case "station": {
       const { ticketId, station } = parseStation(id);
       // The ticket is the header's link back, so the name does not repeat it.
-      return { ...base, kindWord: ticketId ? "Station visits" : "Station", name: STATION_WORDS[station as StationKind] ?? stationNameWords(station) };
+      return { ...base, kindWord: ticketId ? "Station visits" : "Station", name: stationNameWords(station) };
     }
     case "visit": {
       const v = stableEntityAt(scene, entity);
       const cell = v?.kind === "visit" ? scene.cells[v.value.ticketId] : undefined;
-      return { ...base, name: v?.kind === "visit" ? `${STATION_WORDS[v.value.station as StationKind] ?? stationNameWords(v.value.station)}, round ${cell ? roundAt(cell, v.value.round, v.value.enteredAt) : v.value.round}` : "A station visit" };
+      return { ...base, name: v?.kind === "visit" ? `${stationNameWords(v.value.station)}, round ${cell ? roundAt(cell, v.value.round, v.value.enteredAt) : v.value.round}` : "A station visit" };
     }
     case "seat": {
       const v = stableEntityAt(scene, entity);

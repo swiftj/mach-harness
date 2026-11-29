@@ -48,13 +48,13 @@ export function RecordedForTicket({ ticket }: { ticket: string }) {
         </button>
       </h3>
       <div id={id} hidden={!open}>
-        {open ? <RecordedList entries={all} happened={happened} /> : null}
+        {open ? <RecordedList entries={all} happened={happened} ticket={ticket} /> : null}
       </div>
     </section>
   );
 }
 
-function RecordedList({ entries, happened }: { entries: readonly LogEntry[]; happened: number }) {
+function RecordedList({ entries, happened, ticket }: { entries: readonly LogEntry[]; happened: number; ticket: string }) {
   // Newest first.
   const rows = useMemo(() => entries.slice(0, happened).reverse(), [entries, happened]);
   const [top, setTop] = useState(0);
@@ -88,7 +88,7 @@ function RecordedList({ entries, happened }: { entries: readonly LogEntry[]; hap
               </span>
             </p>
             <p className="truncate text-caption text-ink-muted">
-              <EventWords entry={entry} />
+              <EventWords entry={entry} ticket={ticket} />
             </p>
           </li>
         ))}

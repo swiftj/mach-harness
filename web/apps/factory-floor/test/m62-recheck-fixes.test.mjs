@@ -154,7 +154,7 @@ test("R4: a visit that ended without an exit record says when, as text, never '[
   const clock = (t) => new Date(t).toISOString().slice(11, 19);
   const left = words.visitLeftWords(visit, status, clock);
   assert.equal(typeof left, "string");
-  assert.equal(left, "no exit record; ended by 22:47:00 at the latest");
+  assert.equal(left, "by 22:47:00 at the latest");
   assert.doesNotMatch(String(left), /object/);
   assert.equal(words.visitLeftWords({ leftAt: null }, { state: "waiting-person" }, clock), "not yet: waiting for a person");
   assert.equal(words.visitLeftWords({ leftAt: null }, { state: "working" }, clock), "still open");
