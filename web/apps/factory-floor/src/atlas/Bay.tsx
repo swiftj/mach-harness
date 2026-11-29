@@ -866,7 +866,7 @@ export function AgentFigure({ placed, lod, dimmed, proxied }: { placed: PlacedAg
   const seat = a.seat && a.seat !== "general" ? a.seat : undefined;
   // Reduced motion (spec e: agentArrive / agentLeave "fade"): the figure stands at full height and
   // only its opacity follows arrival and departure; the post never grows or sinks.
-  const marker = <AgentMarker agentRole={uiRole(a)} tier={uiTier(a.model)} tierKnown={placed.tierKnown} open={placed.open} seat={seat} state={placed.state} elapsed={placed.state === "active" && placed.elapsedKnown ? placed.elapsed : undefined} arrive={placed.reduced ? 1 : placed.arrive} leave={placed.reduced ? 0 : placed.leave} at={placed.at} lod={lod} dimmed={dimmed} showLabel={false} />;
+  const marker = <AgentMarker agentRole={uiRole(a)} tier={uiTier(a.model)} tierKnown={placed.tierKnown} open={placed.open} seat={seat} state={placed.state} elapsed={placed.state === "active" && placed.elapsedKnown ? placed.elapsed : undefined} arrive={placed.reduced ? 1 : placed.arrive} leave={placed.reduced ? 0 : placed.leave} at={placed.at} lod={lod} dimmed={dimmed} showLabel={false} ariaLabel={agentLabel(placed)} />;
   const figure = placed.reduced ? <g style={{ opacity: q(Math.max(0, Math.min(1, placed.arrive * (1 - placed.leave)))) }}>{marker}</g> : marker;
   if (proxied) return figure;
   return (

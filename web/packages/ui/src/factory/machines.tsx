@@ -343,6 +343,8 @@ export interface AgentMarkerProps extends Common {
   label?: string;
   /** Where the visible label goes in the Atlas: beside the head (default) or centred below the floor disc. */
   labelPosition?: "beside" | "below";
+  /** Its whole accessible name, when the caller words it from what is recorded (the Floor's agents): replaces the generic one. */
+  ariaLabel?: string;
 }
 
 /**
@@ -352,7 +354,7 @@ export interface AgentMarkerProps extends Common {
  * has worked (never a fill toward an unknown end). A reviewer carries its seat
  * letter. Arrival grows the post up from the disc; departure sinks it back.
  */
-export function AgentMarker({ agentRole: role, tier, seat, state, tierKnown = true, open = false, elapsed, arrive = 1, leave = 0, label, labelPosition = "beside", at, variant = "atlas", lod = "mid", dimmed, showLabel }: AgentMarkerProps) {
+export function AgentMarker({ agentRole: role, tier, seat, state, tierKnown = true, open = false, elapsed, arrive = 1, leave = 0, label, labelPosition = "beside", ariaLabel, at, variant = "atlas", lod = "mid", dimmed, showLabel }: AgentMarkerProps) {
   const tierLook = modelTiers[tier];
   const st = markLook(state);
   const roleLabel = role === "reviewer" && seat ? `${reviewerSeats[seat].label} reviewer` : agentRoles[role].label;
@@ -372,7 +374,7 @@ export function AgentMarker({ agentRole: role, tier, seat, state, tierKnown = tr
 
   if (variant === "blueprint") {
     return (
-      <g role="img" aria-label={name} transform={`translate(${round(at.x)} ${round(at.y)})`} style={{ opacity: (dimmed ? dimmedOpacity : 1) * present }}>
+      <g role="img" aria-label={ariaLabel ?? name} transform={`translate(${round(at.x)} ${round(at.y)})`} style={{ opacity: (dimmed ? dimmedOpacity : 1) * present }}>
         {headDrawn}
         {state === "active" ? (
           <g aria-hidden="true">

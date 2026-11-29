@@ -37,9 +37,7 @@ export function RecordAge({ clock = wallClock }: { readonly clock?: () => number
   useEffect(() => {
     const words = freshnessAnnouncement(tone.current, f);
     tone.current = f.tone;
-    // No Factory runs and the records are quiet: an earlier warning no longer holds, so it is taken back, not left to be read.
-    if (f.still) setSaid("");
-    else if (words) setSaid(words);
+    if (words) setSaid(words);
   }, [f]);
   if (!live) return null;
   const warn = f.tone === "warning";
@@ -69,7 +67,8 @@ export function RecordAge({ clock = wallClock }: { readonly clock?: () => number
         </time>
       </Tooltip>
       <span role="status" aria-live="polite" className="sr-only" data-announcer="freshness">
-        {said}
+        {/* No Factory runs and the records are quiet: an earlier warning no longer holds, so it is not left to be read. */}
+        {f.still ? "" : said}
       </span>
     </>
   );
