@@ -136,11 +136,11 @@ test("6: a landed ticket stands at Clean up, says so, and its words agree", () =
 
 // ---------------------------------------------------------------- 7. "Needs you" is capped
 
-test("7: 'Needs you' shows at most two rows of whole cards, one line with its count on a phone; more tickets scroll inside, a row at a time", () => {
+test("7: 'Needs you' shows at most two rows of whole cards, one line with its count on a phone; more tickets scroll inside", () => {
   const ws = src("line/Workspace.tsx");
   const band = ws.slice(ws.indexOf("function NeedsYou("), ws.indexOf("export function LineWorkspace"));
-  assert.match(band, /snap-y[^"]*overflow-y-auto[^"]*min-\[700px\]:max-h-\[124px\]/);
-  assert.match(band, /min-h-\[44px\] min-w-0 flex-\[1_1_260px\] snap-start/);
+  assert.match(band, /overflow-y-auto[^"]*min-\[700px\]:max-h-\[160px\]/);
+  assert.match(band, /min-h-\[44px\] min-w-0 flex-\[1_1_260px\]/);
   // On a phone: one tappable line with the count, the cards behind it.
   assert.match(band, /data-needs-toggle=""/);
   assert.match(band, /aria-expanded=\{open\}/);

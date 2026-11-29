@@ -107,7 +107,7 @@ function NeedsYou({
   const listId = useId();
   return (
     // Each card says what you must do, whole (never cut): the reason is in the ticket's panel. At most two
-    // rows show; more tickets scroll inside, a row at a time (snap). The line on how the work carries on
+    // rows show; more tickets scroll inside, from the top. The line on how the work carries on
     // stands under them, never half in view.
     <>
     {items.length > 0 ? (
@@ -128,7 +128,7 @@ function NeedsYou({
       id={listId}
       aria-labelledby="needs-you"
       className={cn(
-        "max-h-[148px] shrink-0 snap-y snap-proximity scroll-py-2 flex-wrap items-stretch gap-2 overflow-y-auto overscroll-contain border-b border-line bg-canvas px-4 py-2 min-[700px]:flex min-[700px]:max-h-[124px] min-[700px]:py-2.5",
+        "max-h-[148px] shrink-0 flex-wrap items-stretch gap-2 overflow-y-auto overscroll-contain border-b border-line bg-canvas px-4 py-2 min-[700px]:flex min-[700px]:max-h-[160px] min-[700px]:py-2.5",
         items.length > 0 && !open ? "hidden" : "flex",
       )}
       data-needs-you={items.length}
@@ -156,7 +156,7 @@ function NeedsYou({
               type="button"
               onClick={() => (onPick(item), setOpen(false))}
               data-need={item.ticketId}
-              className={cn("flex min-h-[44px] min-w-0 flex-[1_1_260px] snap-start items-center gap-2.5 rounded-md border px-3 py-1.5 text-left", STATE_TONE[state], state === "stopped" && "rounded-xs")}
+              className={cn("flex min-h-[44px] min-w-0 flex-[1_1_260px] items-center gap-2.5 rounded-md border px-3 py-1.5 text-left", STATE_TONE[state], state === "stopped" && "rounded-xs")}
             >
               <StateShape state={state} size={14} />
               <span className="min-w-0 flex-1">
