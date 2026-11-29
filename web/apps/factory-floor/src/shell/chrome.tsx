@@ -34,7 +34,7 @@ export function Brand() {
     <div className="flex shrink-0 items-center gap-2.5">
       <MachMark size={18} />
       <span className="text-label text-ink">
-        MACH <span className="font-normal text-ink-muted max-[899px]:sr-only">Factory Floor</span>
+        MACH <span className="font-normal text-ink-muted max-[1599px]:sr-only">Factory Floor</span>
       </span>
     </div>
   );
@@ -45,14 +45,14 @@ function SimulatedRun({ compact }: { compact?: boolean }) {
   return (
     <div className="flex min-w-0 items-baseline gap-2.5">
       {/* The run's name gives way last: the history's start, then the epic, are cut first. */}
-      <h1 className="max-w-[45%] shrink-0 truncate font-sans text-body-lg font-bold leading-none text-ink">
+      <h1 className="max-w-full shrink-0 truncate font-sans text-body-lg font-bold leading-none text-ink" title={RUN.epicTitle}>
         {RUN.epicTitle}
         <span className="sr-only">, a simulated run of the MACH Factory</span>
       </h1>
-      <span className="shrink-0 font-mono text-caption text-ink-subtle max-[799px]:hidden">{RUN.epicId}</span>
+      <span className="min-w-0 shrink truncate font-mono text-caption text-ink-subtle max-[1279px]:hidden">{RUN.epicId}</span>
       {compact ? null : (
         <span className="hidden min-w-0 truncate text-caption text-ink-subtle min-[1360px]:inline">
-          {RUN.project}, {RUN.date} from {RUN.startClock} UTC
+          {RUN.project}, {RUN.date}
         </span>
       )}
     </div>
@@ -63,7 +63,8 @@ function SimulatedRun({ compact }: { compact?: boolean }) {
 function RealRun({ compact }: { compact?: boolean }) {
   const { project } = useSource();
   const start = useSceneStore((s) => s.extent.start);
-  const held = useSceneStore((s) => s.log.size() > 0);
+  // Said once the first read of history is over, so the start does not change under the reader while it loads.
+  const held = useSceneStore((s) => s.log.size() > 0 && s.connection !== null && s.connection.state !== "connecting");
   // Epic ids (codes, never names), in the order their first slice arrived: a string so the title
   // re-renders only when a new epic appears.
   const epics = useScene((s) => epicsInArrivalOrder(s).join(" "));
@@ -72,12 +73,12 @@ function RealRun({ compact }: { compact?: boolean }) {
   return (
     <div className="flex min-w-0 items-baseline gap-2.5">
       {/* The run's name gives way last: the history's start, then the epics, are cut first. */}
-      <h1 className="max-w-[45%] shrink-0 truncate font-sans text-body-lg font-bold leading-none text-ink">
+      <h1 className="max-w-full shrink-0 truncate font-sans text-body-lg font-bold leading-none text-ink" title={title}>
         {title}
         <span className="sr-only">, real execution of the MACH Factory, live</span>
       </h1>
       {list.length ? (
-        <span className="shrink-0 font-mono text-caption text-ink-subtle max-[799px]:hidden" title={list.join(", ")}>
+        <span className="min-w-0 shrink truncate font-mono text-caption text-ink-subtle max-[1279px]:hidden" title={list.join(", ")}>
           {list.length > 2 ? `${list.at(-1)} and ${list.length - 1} more` : list.join(", ")}
         </span>
       ) : null}
@@ -156,7 +157,8 @@ export function WorkspaceSwitch({ value, onChange }: { value: Workspace; onChang
         >
           <input type="radio" name={name} value={w.value} checked={value === w.value} onChange={() => onChange(w.value)} aria-keyshortcuts={w.keys.replace(/,\s*/g, " ")} className="sr-only" />
           <WorkspaceIcon workspace={w.value} />
-          <span className="max-[1099px]:sr-only">{w.label}</span>
+          {/* Named on a phone, where the switch has a row of its own; between 640 and 1100 px the icon alone, named for assistive tech. */}
+          <span className="min-[640px]:max-[1099px]:sr-only">{w.label}</span>
         </label>
       ))}
     </fieldset>
@@ -199,7 +201,7 @@ export function PlacesChip() {
           ))}
         </span>
       ) : null}
-      <span className="max-[1279px]:sr-only">{words}</span>
+      <span className="max-[1599px]:sr-only">{words}</span>
     </span>
   );
 }

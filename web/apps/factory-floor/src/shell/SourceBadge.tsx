@@ -23,13 +23,13 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { cn, Popover, PopoverContent, PopoverTrigger } from "@mach/ui";
 import { useSceneStore, type ConnectionStatus } from "../scene";
 import { refId, refKind, sourceRuntimeOf, streamObservationOf, type Completeness, type SceneSource } from "../sim";
-import { completenessWords, deliveryLagWords, receivedWords, runtimeStateWords, runtimeSummaryWords } from "./inspector/words";
+import { completenessWords, receivedWords, runtimeStateWords, runtimeSummaryWords } from "./inspector/words";
 import { useSource } from "./source/context";
 import { connectionLook, noticesFor, unavailableSourceWords, type ConnectionLook, type Notice } from "./notices";
 
 export { connectionLook, noticesFor, type ConnectionLook, type Notice } from "./notices";
 import type { SourceChoice } from "./source/boot";
-import { duration as durationWords, isMoment, timecode } from "./vocab";
+import { duration as durationWords, isMoment, timecodeInline } from "./vocab";
 import { When } from "./When";
 import { LOST_RANGES_ACTION, lostRangeLines, lostRangeSentence } from "./gaps";
 import { StopFloorButton, StopFloorDialog } from "./StopFloor";
@@ -193,8 +193,17 @@ const CONNECTION_TONE: Record<ConnectionLook["state"], string> = {
   disconnected: "border-danger-line bg-danger-soft text-danger-ink",
 };
 
-/** Seconds, in words, or "Not recorded". */
-const ageWords = (seconds: number | null | undefined) => (seconds === null || seconds === undefined ? "Not recorded" : seconds < 1 ? "under a second" : durationWords(seconds * 1000));
+/** Seconds, in words. */
+const ageWords = (seconds: number) => (seconds < 1 ? "under a second" : durationWords(seconds * 1000));
+
+const maxOf = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.max(a, b));
+
+/** The last value that was not null: a fact once reported is not taken back between two reports. */
+function useLastKnown(value: number | null): number | null {
+  const [kept, setKept] = useState<number | null>(value);
+  if (value !== null && value !== kept) setKept(value);
+  return value ?? kept;
+}
 
 /** The facts behind the connection badge: also shown in the inspector's "the run now". */
 export function ConnectionFacts({ connection }: { connection: ConnectionStatus }) {
@@ -213,16 +222,22 @@ export function ConnectionFacts({ connection }: { connection: ConnectionStatus }
   });
   // Every stream's runtime, summed by the observer (`/health` `ingest.runtime`, observer M6.2).
   const runtimes = factory?.runtime ? runtimeSummaryWords(factory.runtime) : null;
+  // How far behind the Factory this page is: the observer's settled history and how long it held the
+  // newest record, said once. The last value reported is kept, so the line never flips to nothing
+  // between two reports.
+  const behind = useLastKnown(maxOf(connection.sourceLagMs, connection.deliveryLagMs ?? factory?.delivery?.lastHoldMs ?? null));
   const rows: Array<[string, ReactNode]> = [
-    ["Connection", look.sentence],
+    // Under the "Connection" heading: its state, not a second "Connection".
+    ["State", look.sentence],
     ...(unavailable ? ([["Sources", `Unavailable: ${unavailable}`]] as Array<[string, ReactNode]>) : []),
-    ["Last confirmed", isMoment(connection.confirmedAt) ? <When key="c" t={connection.confirmedAt} precision="second" /> : "Nothing yet"],
-    ["Settled history", connection.sourceLagMs !== null ? `trails now by ${connection.sourceLagMs < 1000 ? "under a second" : durationWords(connection.sourceLagMs)}` : "Not reported"],
-    ["Delivery lag", deliveryLagWords(connection.deliveryLagMs ?? factory?.delivery?.lastHoldMs ?? null)],
-    [
-      "Supervisor heartbeat",
-      leasePresent === false ? "No supervisor lease: no Factory Supervisor is running here." : heartbeat === null ? "Not recorded" : `${ageWords(heartbeat)} ago${fresh === false ? ", not fresh" : fresh ? ", fresh" : ""}`,
-    ],
+    ["Last confirmed", isMoment(connection.confirmedAt) ? <When key="c" t={connection.confirmedAt} /> : "Nothing yet"],
+    ...(behind !== null ? ([["Behind the Factory", behind < 1000 ? "under a second" : durationWords(behind)]] as Array<[string, ReactNode]>) : []),
+    // A heartbeat no record gives is left out, not said to be missing.
+    ...(leasePresent === false
+      ? ([["Supervisor", "No Factory Supervisor is running here."]] as Array<[string, ReactNode]>)
+      : heartbeat !== null
+        ? ([["Supervisor heartbeat", `${ageWords(heartbeat)} ago${fresh === false ? ", not fresh" : fresh ? ", fresh" : ""}`]] as Array<[string, ReactNode]>)
+        : []),
     ["Received", receivedWords(connection)],
   ];
   if (runtimes) rows.push(["Claude Code streams", runtimes]);
@@ -260,8 +275,8 @@ export function ConnectionBadge() {
           className={cn("inline-flex h-6 min-w-0 shrink items-center gap-1.5 rounded-full border px-2 text-caption font-semibold tabular", look.unavailable ? CONNECTION_TONE.stale : CONNECTION_TONE[look.state])}
         >
           <ConnectionGlyph state={look.state} />
-          {/* A longer label ("Stale since 18:50:00", "Disconnected, retrying") folds to its glyph below 1280 px, so the top bar never clips (M6.6); the name keeps it. */}
-          <span className={cn("truncate", look.unavailable ? "max-[1279px]:sr-only" : look.state === "live" || look.state === "connecting" ? "max-[1099px]:sr-only" : "max-[1279px]:sr-only")}>{look.label}</span>
+          {/* "Live" is always said beside its dot; a longer label ("Stale since 18:50", "Disconnected, retrying") folds to its glyph below 1280 px, so the top bar never clips (M6.6); the name keeps it. */}
+          <span className={cn("truncate", look.unavailable ? "max-[1279px]:sr-only" : look.state === "live" || look.state === "connecting" ? "" : "max-[1279px]:sr-only")}>{look.label}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-96" aria-label="Connection">
@@ -300,7 +315,9 @@ export function CompletenessBadge() {
   const [state, sinceText, ...rest] = key.split("|");
   const why = rest.join("|");
   const since = sinceText ? Number(sinceText) : null;
-  const label = state === "reconstructed" ? `Reconstructed${since !== null ? ` since ${timecode(since, false)}` : ""}` : state === "partial" ? `Partial${since !== null ? ` since ${timecode(since, false)}` : ""}` : "Not all interpreted";
+  // The label is the state alone: how far back the history goes is said once, in the top bar ("History held from"); since when it is partial, in the popover.
+  const label = state === "reconstructed" ? "Reconstructed" : state === "partial" ? "Partial" : "Not all interpreted";
+  const sinceWords = since !== null && state !== "not-interpreted" ? ` Since ${timecodeInline(since)}.` : "";
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -320,7 +337,7 @@ export function CompletenessBadge() {
       </PopoverTrigger>
       <PopoverContent className="w-[28rem] max-w-[calc(100vw-2rem)]" aria-label="History not complete">
         <p className="text-label text-ink">History not complete</p>
-        <p className="mt-1 text-body-sm text-ink-muted">{why}</p>
+        <p className="mt-1 text-body-sm text-ink-muted">{why}{sinceWords}</p>
         {ranges.length ? (
           <>
             <p className="mt-3 text-label text-ink-muted">What was lost</p>
@@ -412,7 +429,7 @@ export function FactoryStateChip() {
             <circle cx="5" cy="5" r="4" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.2 }} />
             <path d="M5 4.4V7.4M5 2.6V2.8" style={{ stroke: "currentColor", strokeWidth: 1.3, strokeLinecap: "round" }} />
           </svg>
-          <span className="max-[1439px]:sr-only">{n.chip}</span>
+          <span className="max-[1599px]:sr-only">{n.chip}</span>
           <span id={bodyId} className="sr-only">
             {n.body}
           </span>

@@ -162,7 +162,8 @@ function TopBar({ inspectorOpen, onInspector, onHelp, sourceOpen, onSource }: { 
         />
       </nav>
       <span className="h-5 w-px shrink-0 bg-line max-[639px]:hidden" aria-hidden="true" />
-      <div className="min-w-0 flex-1 basis-0 overflow-hidden max-[639px]:order-last max-[639px]:basis-full">
+      {/* At least room for the project's name: the chips wrap before the name is cut to a letter. */}
+      <div className="min-w-[9rem] flex-1 basis-0 overflow-hidden max-[639px]:order-last max-[639px]:basis-full">
         <RunIdentity />
       </div>
       {/* At most the bar's width, so its chips wrap at 390 px instead of being cut off. */}
@@ -185,11 +186,11 @@ function TopBar({ inspectorOpen, onInspector, onHelp, sourceOpen, onSource }: { 
           onClick={() => store.setTheater(true)}
           aria-keyshortcuts="T"
           aria-label="Theater"
-          className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2 text-body-sm text-ink-muted hover:bg-surface-sunken hover:text-ink min-[1100px]:px-2.5 [&_svg]:size-4"
+          className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2 text-body-sm text-ink-muted hover:bg-surface-sunken hover:text-ink min-[1600px]:px-2.5 [&_svg]:size-4"
           title="Theater Mode (T)"
         >
           <TvMinimalPlay aria-hidden="true" />
-          <span className="hidden min-[1100px]:inline" aria-hidden="true">
+          <span className="hidden min-[1600px]:inline" aria-hidden="true">
             Theater
           </span>
         </button>

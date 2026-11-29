@@ -92,6 +92,7 @@ import { ApproverPart } from "./Approver";
 import { useApprovers } from "../../live/people";
 import { evaluationWords, gateDecisionOf, gatePositionWords, NO_REASON_WORDS, outcomeWordsOf, visitStateWords } from "./outcomes";
 import { OpenEvidence } from "../../evidence/OpenEvidence";
+import { fileName } from "../../text/files";
 import { checkCitingPath } from "../../evidence/model";
 import { useSource } from "../source/context";
 import { landedCommitOf, type CommitLink } from "../../line/lanesModel";
@@ -171,10 +172,13 @@ function AgentLink({ agent }: { agent: AgentState }) {
  */
 export const ARTIFACT_CONTENT_NOTE = "A file a verification check cites opens in the Evidence Tracker, beside the check it proves; any other file is listed here with its facts only.";
 
+/** A file by what it is ("Review decision, round 2"); where it is, in its tooltip and its own pane. */
 export function ArtifactLink({ artifact }: { artifact: ArtifactState }) {
+  const cell = useScene((s) => s.cells[artifact.ticketId] ?? null);
+  const named = fileName({ ...artifact, round: artifact.round !== null && cell ? roundAt(cell, artifact.round, artifact.writtenAt) : artifact.round });
   return (
     <RefLink to={ref.artifact(artifact.id)} glyph={<ArtifactGlyph kind={artifactOf(artifact.kind)} size={18} failed={/findings/.test(artifact.kind)} />} detail={<When t={artifact.writtenAt} age={false} />}>
-      <span className="font-mono text-[12px]">{artifact.label}</span>
+      <span title={named.path ?? undefined}>{named.name}</span>
     </RefLink>
   );
 }
@@ -271,8 +275,9 @@ export function SliceAnatomy({ slice }: { slice: SliceState }) {
             ["Risk", isKnown(slice.meta, "risk") ? slice.risk : <NotRecorded key="r" />],
             // The ticket's cell, once it has one: a link (the only way to it from here).
             ["Ticket", slice.ticketId ? cell ? <IdLink key="t" to={ref.cell(cell.ticketId)} id={slice.ticketId} /> : <Mono key="t">{slice.ticketId}</Mono> : <NotRecorded key="t" />],
-            ["Issue", slice.issue !== null ? <Mono key="i">#{slice.issue}</Mono> : <NotRecorded key="i" />],
-            ["Epic", <EpicWords key="e" epicId={slice.epicId} epicTitle={slice.epicTitle} />],
+            // An issue or an epic no record gives is left out (a project with no issue tracker has none on any slice).
+            slice.issue !== null ? ["Issue", <Mono key="i">#{slice.issue}</Mono>] : null,
+            slice.epicId || slice.epicTitle?.trim() ? ["Epic", <EpicWords key="e" epicId={slice.epicId} epicTitle={slice.epicTitle} />] : null,
             slice.integratedCommit ? ["Integrated", <Mono key="c">{slice.integratedCommit.slice(0, 7)}</Mono>] : null,
           ]}
         />
@@ -365,7 +370,6 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
   // stands for (each override, refusal and pass), each a link.
   // (from the cell and the gate record, both stable objects: a selector returning a new array would re-render forever)
   const gateList = useMemo(() => cellGateList({ cells: { [cell.ticketId]: cell }, gates } as unknown as Scene, cell.ticketId), [cell, gates]);
-  const recordedChecks = cell.verifications.reduce((n, v) => n + v.checks.filter((c) => c.result !== "pending").length, 0);
   // Live: what the cell is waiting on, from what is recorded. While a station is at work the status
   // line above already says so ("Verifying for 8 min 53 s"); "Now" is said only when it says more.
   const live = cell.meta.authority !== "simulated";
@@ -379,11 +383,15 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
   const stopped = stoppedForPerson(cell);
   // "Now" only when it says more than the status line ("Merged." under "Merged" says nothing).
   const status = cellStatusLook(cell).label.toLowerCase();
-  const nowShown = now && !stopped && now.replace(/\.$/, "").toLowerCase() !== status ? now : null;
+  // Nor when the status line already says it waits for a person ("A person must approve." under "Waiting for a person").
+  const headerSays = cellStatusLook(cell).state === "human";
+  const nowShown = now && !stopped && !headerSays && now.replace(/\.$/, "").toLowerCase() !== status ? now : null;
   // Since the last time a person started or carried the work on, as the Rounds list: checks of a round
   // before it, and the stages it went through before it, belong to an earlier run.
   const carriedAt = cell.carriedOn?.length ? cell.carriedOn[cell.carriedOn.length - 1]!.at : null;
-  const checks = gateList.filter((g) => !g.gate.round || roundShown(cell, g.gate.round) !== null);
+  // A round's verification, review and person's approval are listed under Rounds (or the stopped panel's
+  // rounds), each a link to its gate: Checks lists the other checks, so no round is named three times.
+  const checks = gateList.filter((g) => (!g.gate.round || roundShown(cell, g.gate.round) !== null) && !ROUND_GATES.has(g.gate.gate));
   const stages = carriedAt === null ? cell.stageHistory : cell.stageHistory.filter((h) => h.at >= carriedAt);
   return (
     <>
@@ -392,7 +400,8 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
         <Facts
           facts={[
             nowShown ? ["Now", nowQuotes ? <FreeText key="n" field="waitReason" text={nowShown} /> : nowShown] : null,
-            ["Round", roundNow(cell)],
+            // The round is the last one under Rounds; said here only when no Rounds list is shown.
+            stopped || rounds.length === 0 ? ["Round", roundNow(cell)] : null,
             // The plan's line says its app type and risk; said once, so only without a plan line.
             live && cell.plan ? ["Plan", planWords(cell.plan)] : null,
             live && cell.plan ? null : ["Risk", isKnown(cell.meta, "risk") ? cell.risk : <NotRecorded key="r" />],
@@ -449,7 +458,7 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
         {rounds.length === 0 ? <Empty>{groups.length ? "No verification or review since then." : "No verification or review yet."}</Empty> : null}
       </Section>
       )}
-      <Section title="Evidence" aside={<span className="text-caption text-ink-subtle">{recordedChecks} {recordedChecks === 1 ? "check" : "checks"} recorded</span>}>
+      <Section title="Evidence">
         <p className="mb-2 text-body-sm text-ink-muted">What the verifier captured for each check, and everything recorded for this ticket.</p>
         <OpenEvidence ticket={cell.ticketId}>Open the Evidence Tracker</OpenEvidence>
       </Section>
@@ -502,6 +511,9 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
     </>
   );
 }
+
+/** The gates a ticket's Rounds list names: not listed again under Checks. */
+const ROUND_GATES: ReadonlySet<string> = new Set(["verification", "review", "human-approval"]);
 
 /** "Now" for a cell: what it waits on, or null while a station is at work (the status line says that already). */
 function nowWords(activity: { readonly state: string; readonly reason: string }, station: string | null): string | null {
@@ -561,7 +573,7 @@ export function StationAnatomy({ id, cell }: { id: string; cell: CellState }) {
                   <p className="font-mono text-[11px] text-ink-subtle tabular">
                     {v.leftAt === null ? `${timecode(v.enteredAt)} to now` : spanCode(v.enteredAt, v.leftAt, status.state === "ended-unrecorded" ? "at most " : "")}
                   </p>
-                  {v.interrupted ? <p className="text-[11px] text-ink-subtle">Not continuous: {interruptionWords(v, (t) => timecodeInline(t, true))}.</p> : null}
+                  {v.interrupted ? <p className="text-[11px] text-ink-subtle">Not continuous: {interruptionWords(v, (t) => timecodeInline(t))}.</p> : null}
                 </div>
               </li>
             );
@@ -813,6 +825,9 @@ export function ArtifactAnatomy({ artifact }: { artifact: ArtifactState }) {
   const laneCommit = useLaneCommit(artifact, cell);
   const writer = artifact.writer.agentId && cell ? (cell.agents[artifact.writer.agentId] ?? null) : null;
   const base = artifact.path.split("/").pop() ?? artifact.path;
+  // The heading names the file by what it is; where it is in the ticket's folder is a quiet second fact.
+  const named = fileName({ ...artifact, round: artifact.round !== null && cell ? roundAt(cell, artifact.round, artifact.writtenAt) : artifact.round });
+  const kindSaid = said(artifact.kind);
   // M6.4: a file a verification check cites opens in the Evidence Tracker at that check.
   const citing = useMemo(() => (cell ? checkCitingPath(cell, artifact.path) : null), [cell, artifact.path]);
   // Consumers: tool calls in this cell, after the write, whose target names the file. Derived from the
@@ -836,11 +851,11 @@ export function ArtifactAnatomy({ artifact }: { artifact: ArtifactState }) {
         <Facts
           facts={[
             // The heading is the file's name; its path only when it says more.
-            artifact.path !== artifact.label ? ["File", <Mono key="p">{artifact.path}</Mono>] : null,
-            ["What it is", said(artifact.kind)],
-            artifact.sha ? ["Commit", <Mono key="s">{artifact.sha.slice(0, 7)}</Mono>] : null,
+            named.path ? ["Where it is", <Mono key="p" muted>{named.path}</Mono>] : null,
+            named.name.toLowerCase().includes(kindSaid.toLowerCase()) ? null : ["What it is", kindSaid],
+            artifact.sha && !/commit/i.test(named.name) ? ["Commit", <Mono key="s">{artifact.sha.slice(0, 7)}</Mono>] : null,
             artifact.station ? ["Station", stationNameWords(artifact.station)] : null,
-            artifact.round ? ["Round", cell ? roundAt(cell, artifact.round, artifact.writtenAt) : artifact.round] : null,
+            artifact.round && !/, round \d/.test(named.name) ? ["Round", cell ? roundAt(cell, artifact.round, artifact.writtenAt) : artifact.round] : null,
             // A writer no record names is listed once, under "How this is known".
             writer ? ["Written by", <span key="w">{ROLE_WORDS[writer.role]} (<FreeText field="agentLabel" text={writer.label} />)</span>] : artifact.writer.script ? ["Written by", `MACH${artifact.station ? `, at the ${stationNameWords(artifact.station).toLowerCase()} station` : ""}`] : isKnown(artifact.meta, "writer") ? ["Written by", <NotRecorded key="w" />] : null,
             artifact.record ? ["Checked", `${plainWords(INTEGRITY_WORDS[artifact.record.integrity] ?? said(artifact.record.integrity)).replace(/^./, (c) => c.toUpperCase())}${artifact.record.bytes !== null ? `, ${artifact.record.bytes.toLocaleString("en-GB")} bytes` : ""}`] : null,
@@ -915,14 +930,14 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
             // The round is in the heading ("Review, round 2"); how long an open gate has waited is in the header.
             openFor !== null
               ? [
-                  gate.gate === "human-approval" ? "Waited" : "Open for",
+                  gate.gate === "human-approval" ? "Waited" : "Decided after",
                   <span key="o">
                     {durationWords(openFor)}, from <When t={gate.openedAt} inline age={false} />
                   </span>,
                 ]
               : null,
             // Once merged, where the merge is (its station's visits): reached from here only.
-            cell?.merged && gate.gate === "merge-revalidation" ? ["Merged", <EntityLink key="m" to={ref.station("merge", gate.ticketId)}>Merge of {gate.ticketId}</EntityLink>] : null,
+            cell?.merged && gate.gate === "merge-revalidation" ? ["Then", <EntityLink key="m" to={ref.station("merge", gate.ticketId)}>It merged: the merge station's visits</EntityLink>] : null,
   ];
   // A verification, a review and a person's approval say what happened in their own sections below.
   // The gate's own sentence, once: not when the reason line above already says it word for word.
@@ -1165,7 +1180,7 @@ export function ExecutionAnatomy({ execution }: { execution: ExecutionState }) {
               ? spanCode(execution.processStartedAt, processEnd)
               : `${timecode(execution.processStartedAt)} onwards`
             : null,
-          processEnd === null ? (status.running ? "still running" : historyEnd !== null ? `no end recorded (the history ends ${timecodeInline(historyEnd, true)})` : null) : null,
+          processEnd === null ? (status.running ? "still running" : historyEnd !== null ? `no end recorded (the history ends ${timecodeInline(historyEnd)})` : null) : null,
           // How the process ended, unless the status line already says it ("Interrupted").
           execution.ended && plainWords(execution.ended).toLowerCase() !== status.word.toLowerCase() ? plainWords(execution.ended).toLowerCase() : null,
           execution.exitCode !== null ? `exit code ${execution.exitCode}` : null,
@@ -1328,7 +1343,7 @@ export function ActorAnatomy({ actor }: { actor: ActorState }) {
             ) : (
               <>
                 <p className="text-caption text-ink-subtle">
-                  {eventTitle(decision.event as { type: string; data?: unknown })} <When t={decision.t} precision="second" inline />
+                  {eventTitle(decision.event as { type: string; data?: unknown })} <When t={decision.t} inline />
                 </p>
                 <p className="mt-0.5 text-body-sm text-ink">
                   <EventWords entry={decision} />
@@ -1392,8 +1407,8 @@ export function VisitAnatomy({ visit }: { visit: VisitEntity }) {
             !isKnown(visit.meta, "action") ? ["Step", <NotRecorded key="a" />] : plainWords(String(visit.action)).toLowerCase() === stationNameWords(visit.station).toLowerCase() ? null : ["Step", plainWords(String(visit.action))],
             visit.leftAt === null ? null : ["Entered", at(visit.enteredAt)],
             // An ended visit's end is the header's ("Finished", or "Ended by" when it recorded no exit).
-            status.state === "ended" || status.state === "ended-unrecorded" ? null : ["Left", visitLeftWords(visit, status, (t) => timecodeInline(t, true))],
-            visit.interrupted ? ["Not continuous", interruptionWords(visit, (t) => timecodeInline(t, true))] : null,
+            status.state === "ended" || status.state === "ended-unrecorded" ? null : ["Left", visitLeftWords(visit, status, (t) => timecodeInline(t))],
+            visit.interrupted ? ["Not continuous", interruptionWords(visit, (t) => timecodeInline(t))] : null,
             [
               "Duration",
               visit.durationMs !== null ? (

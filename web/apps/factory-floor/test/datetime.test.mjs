@@ -68,16 +68,40 @@ test("the locale sets the words: a 12-hour locale keeps its own clock", () => {
   assert.equal(D.momentWords("2026-11-27T14:53:26Z", { ...GB, locale: "en-US" }).text, "Today 02:53 PM");
 });
 
-test("the Factory Floor's time codes: real history dated, the Simulation's scenario code unchanged", () => {
+test("the Factory Floor's time codes: real history dated to the minute, the Simulation's one scenario code (mm:ss)", () => {
   time.setTimeBase("scenario");
-  assert.equal(time.timecode(252_500), "04:12.5");
+  assert.equal(time.timecode(252_500), "04:12");
+  assert.equal(time.timecode(252_500, true), "04:12", "no tenths anywhere");
   assert.equal(time.timecodeInline(252_500), "04:12");
   assert.equal(time.spanCode(252_000, 258_000, "at most "), "04:12 to at most 04:18");
   time.setTimeBase("wall");
   const t = Date.now();
-  assert.equal(time.timecode(t), time.wallMoment(t, "second").text);
+  assert.equal(time.timecode(t), time.wallMoment(t).text, "to the minute");
+  assert.equal(time.timecode(t, true), time.wallMoment(t, "second").text, "to the second only when asked (a list of records)");
   assert.match(time.timecode(t), /^Today /);
   assert.match(time.timecodeInline(t), /^today /);
-  assert.match(time.spanCode(t, t + 1000), /^Today .+ to \d/);
+  assert.match(time.spanCode(t, t + 60_000), /^Today .+ to \d/);
   time.setTimeBase("scenario");
+});
+
+test("the day first, whatever the locale's order; the clock in the locale's own cycle", () => {
+  const US = { ...GB, locale: "en-US" };
+  assert.equal(D.momentWords("2026-11-24T20:02:00Z", { ...US, dayFirst: true }).text, "24 Nov 08:02 PM");
+  assert.equal(D.momentWords("2025-11-24T20:02:00Z", { ...US, dayFirst: true }).text, "24 Nov 2025, 08:02 PM");
+  assert.equal(D.momentWords("2026-11-24T20:02:00Z", { ...GB, dayFirst: true }).text, "24 Nov 20:02");
+  // Product Studio keeps the locale's order.
+  assert.equal(D.momentWords("2026-11-24T20:02:00Z", US).text, "Nov 24 08:02 PM");
+  assert.equal(D.dayWords("2026-11-24T20:02:00Z", { ...US, dayFirst: true }), "24 Nov");
+  assert.equal(D.dayWords("2025-11-24T20:02:00Z", { ...US, dayFirst: true }), "24 Nov 2025");
+  // The Floor's moments are always day first.
+  assert.match(time.wallMoment(Date.parse("2026-01-05T12:00:00Z"), "minute", Date.parse("2026-01-20T12:00:00Z")).text, /^5 Jan /);
+});
+
+test("one duration format: every number with its unit, two units at most", () => {
+  assert.equal(D.durationWords(48_000), "48 s");
+  assert.equal(D.durationWords(252_000), "4 min 12 s");
+  assert.equal(D.durationWords((5 * 60 + 54) * 60_000), "5 h 54 min");
+  assert.equal(D.durationWords(3_600_000), "1 h");
+  assert.equal(D.durationWords((39 * 60) * 60_000), "1 d 15 h");
+  assert.equal(time.duration((5 * 60 + 54) * 60_000), "5 h 54 min", "the Floor's duration is the shared one");
 });

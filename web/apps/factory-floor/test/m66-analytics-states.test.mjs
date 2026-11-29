@@ -37,7 +37,7 @@ test("I-03: incomplete history is said in the words for a gap, with suspect days
   const w = H.historyWords(h);
   assert.equal(w.title, "Incomplete history.");
   assert.match(w.body, /^History is missing here: /);
-  assert.ok(w.body.includes(`not received (4 records) at ${said(nov(3, 9, 29, 13))}`), "the moment, as the person's zone says it");
+  assert.ok(w.body.includes(`not received (4 records) at ${said(nov(3, 9, 29, 13), "second")}`), "the moment, as the person's zone says it");
   assert.match(w.body, /History was repaired or kept apart: a conflicting copy, the first kept \(1 record\)/);
   assert.match(w.body, /Figures for 3 Nov, 6 Nov \(UTC\) may count less than happened/);
   assert.match(w.body, /Nothing is filled in/);

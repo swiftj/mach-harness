@@ -68,7 +68,7 @@ test("no panel has a Related section; what it held is linked where it is named",
   // Links no other place gives, moved beside what names them.
   assert.match(part("export function SliceAnatomy", "export function CellAnatomy"), /ref\.dependency\(d\.from, d\.to\)/, "a slice's dependencies");
   assert.match(part("export function SliceAnatomy", "export function CellAnatomy"), /\["Ticket", slice\.ticketId \? cell \? <IdLink/, "a slice's cell");
-  assert.match(part("export function GateAnatomy", "function ReasonWords"), /\["Merged", <EntityLink key="m" to=\{ref\.station\("merge", gate\.ticketId\)\}>/, "a merged gate's merge");
+  assert.match(part("export function GateAnatomy", "function ReasonWords"), /\["Then", <EntityLink key="m" to=\{ref\.station\("merge", gate\.ticketId\)\}>/, "a merged gate's merge");
   assert.match(part("export function FindingAnatomy", "export function DependencyAnatomy"), /ref\.gate\(`\$\{ticketId\}\/review#\$\{finding\.round\}`\)[\s\S]*ref\.agent\(seat\.agentId\)/, "a finding's round and reviewer");
   assert.match(part("export function DependencyAnatomy", "// ---------------------------------------------------------------- execution"),/<IdLink to=\{ref\.slice\(id\)\}[\s\S]*slice\(dependency\.from, from\)[\s\S]*slice\(dependency\.to, to\)/, "a dependency's slices, linked in its sentence");
   assert.match(part("export function ExecutionAnatomy", "function allAgentsOf"), /\["Ticket", ticketCell \? <IdLink/, "an execution's ticket (its id does not name it)");
@@ -226,7 +226,7 @@ test("the gate's Decision repeats nothing the header shows (name, position, deci
   assert.doesNotMatch(gate, /\["Gate", gateName\(gate\)\]|\["Position"|\["Decided"/);
   // 0.30.0: how long it was open, from when: one fact, never a "Reached" time beside the header's.
   assert.doesNotMatch(gate, /\["Reached"/);
-  assert.match(gate, /gate\.gate === "human-approval" \? "Waited" : "Open for"/);
+  assert.match(gate, /gate\.gate === "human-approval" \? "Waited" : "Decided after"/);
   assert.match(gate, /: "Reason", decision\.reason === "none" \? NO_REASON_WORDS : <ReasonWords/);
   // The round is the heading's ("A person's approval, round 2"); an open gate's wait is the header's ("Waiting since 08:23, for 28 min").
   assert.doesNotMatch(gate, /\["Round"|\["Waiting"/);
