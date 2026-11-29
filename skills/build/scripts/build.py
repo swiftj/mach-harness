@@ -187,6 +187,8 @@ def taken_over(project: Optional[Path], ticket_id: Any, holder: Optional[str], c
 def guarded(project: Optional[Path], ticket_id: Any, holder: Optional[str], run: Any) -> Any:
     """After a take-over, every station call first says, once, which commits were made outside MACH's stations since (claim.watch;
     nothing is reset, and the reviewers see them), then records the commit it ends on as a station's (claim.record)."""
+    if workspace is not None:  # a ticket whose checkout is a clone: the project and the clone take each other's refs before and after
+        run = (lambda step: lambda: workspace.around(project, ticket_id, step, BuildError))(run)
     if _claim is None or project is None or not isinstance(ticket_id, str):
         return run()
     cell_dir = Path(project) / ".factory" / "worktrees" / ticket_id
@@ -342,6 +344,14 @@ class Cell:
     @property
     def work(self) -> Path:
         return self.root / "repo" if self.info.get("isolation") == "worktree" else self.project
+
+    @property
+    def git_home(self) -> Path:
+        """Where the Git that holds the ticket's branch, its lane branches and its lanes' worktrees runs: the ticket's clone when its
+        checkout is a clone (workspace.git_home), else the project, whose refs a worktree shares."""
+        if workspace is not None and self.info.get("isolation") == "worktree":
+            return workspace.git_home(self.project, self.work)
+        return self.project
 
     def section(self, name: str) -> Dict[str, Any]:
         value = self.config.get(name)
@@ -985,11 +995,13 @@ def ensure_isolated(cell: Cell) -> None:
     branch = cell.info.get("branch") or f"feature/{cell.ticket_id}"  # a taken-over slice's own branch (feature/<ticket>-<name>) is kept
     if workspace is None:
         raise BuildError("The intent station's workspace.py is not installed beside this skill, so the ticket's workspace cannot be made.", code="worktree-failed")
-    try:  # the same sparse worktree cell.py open makes: it never holds .claude/ or .mcp.json
-        workspace.create(cell.project, cell.root / "repo", branch)
+    try:  # the same sparse checkout cell.py open makes (a worktree, or a clone: workspace.isolation): it never holds .claude/ or .mcp.json
+        made = workspace.create_checkout(cell.project, cell.root / "repo", branch)
     except workspace.WorkspaceError as exc:
         raise BuildError(f"The build did not start, and no work happens in the project root instead. {exc}", code="worktree-failed")
-    cell.info.update({"isolation": "worktree", "branch": branch})
+    if made.get("notice"):
+        print(f"note: {made['notice']}", file=sys.stderr)
+    cell.info.update({"isolation": "worktree", "branch": branch, "checkout": made["checkout"]})
     cell.info.pop("note", None)
     cell.save_info()
 
@@ -1023,6 +1035,11 @@ def bring_up_to_date(cell: Cell, when: str, loop: int, findings: Optional[str] =
     judged by the scope, frozen-test or secrets gates, and later tasks are compared with the merged result."""
     if not update_from_main_enabled(cell) or cell.info.get("isolation") != "worktree":
         return None
+    if workspace is not None:  # a clone takes the main checkout's HEAD first, so the same commit is merged as in a worktree
+        try:
+            workspace.sync_in(cell.project, cell.work)
+        except workspace.WorkspaceError as exc:
+            raise BuildError(f"{exc} The branch was not brought up to date with main, and nothing was changed.", code="checkout-sync-failed")
     main_head = git(cell.project, "rev-parse", "--verify", "-q", "HEAD").stdout.strip()
     head = git(cell.work, "rev-parse", "HEAD").stdout.strip()
     main = main_name(cell)
@@ -2928,7 +2945,7 @@ def others_using(cell: Cell, minutes: int) -> Tuple[int, List[Dict[str, Any]]]:
 
 
 def registered_worktree(cell: Cell, repo: Path, branch: str) -> bool:
-    listed = git(cell.project, "worktree", "list", "--porcelain").stdout.splitlines()
+    listed = git(cell.git_home, "worktree", "list", "--porcelain").stdout.splitlines()
     paths = {Path(line[len("worktree "):]).resolve() for line in listed if line.startswith("worktree ")}
     return repo.resolve() in paths and git(repo, "symbolic-ref", "-q", "--short", "HEAD").stdout.strip() == branch
 
@@ -2981,7 +2998,7 @@ def lane_status(cell: Cell, entry: Dict[str, Any]) -> str:
 
 def next_ref(cell: Cell, prefix: str) -> str:
     """The next free numbered ref under `prefix` (no trailing slash): <prefix>/1, <prefix>/2, ..."""
-    taken = git(cell.project, "for-each-ref", "--format=%(refname)", prefix + "/").stdout.split()
+    taken = git(cell.git_home, "for-each-ref", "--format=%(refname)", prefix + "/").stdout.split()
     number = len(taken) + 1
     while f"{prefix}/{number}" in taken:
         number += 1
@@ -3018,7 +3035,7 @@ def not_this_build(cell: Cell, lane: "Lane", entry: Dict[str, Any], fork: str, b
             if mine and (mine.get("text") != task.get("text") or sorted(mine.get("files") or []) != sorted(task.get("files") or [])):
                 return f"its task {task.get('id')} is not the task of that name in this build's plan"
         return None
-    tip = git(cell.project, "rev-parse", "--verify", "-q", f"refs/heads/{branch}").stdout.strip()
+    tip = git(cell.git_home, "rev-parse", "--verify", "-q", f"refs/heads/{branch}").stdout.strip()
     if tip and tip != fork:
         return f"its branch {branch} is at {tip[:10]}, but this build has not handed the lane out yet and starts it from {fork[:10]}"
     return None
@@ -3037,18 +3054,18 @@ def make_lane_fresh(cell: Cell, landing: Any, lane: "Lane", entry: Dict[str, Any
             saved = landing.set_aside_files(lane.work, stray, next_ref(cell, f"refs/mach/lane-files/{cell.ticket_id}/{name}"),
                                             f"Uncommitted files in lane {name}, set aside when the lane was made fresh [{cell.ticket_id}]")
             files_ref = saved["ref"]
-    tip = git(cell.project, "rev-parse", "--verify", "-q", f"refs/heads/{branch}").stdout.strip()
+    tip = git(cell.git_home, "rev-parse", "--verify", "-q", f"refs/heads/{branch}").stdout.strip()
     commits = git(cell.work, "rev-list", "--reverse", tip, "--not", "HEAD").stdout.split() if tip else []  # what the ticket's branch lacks
     ref = None
     if tip and commits:
         ref = set_aside_ref(cell, name)
-        if git(cell.project, "update-ref", ref, tip).returncode != 0:
+        if git(cell.git_home, "update-ref", ref, tip).returncode != 0:
             raise BuildError(f"Lane {name}'s branch {branch} belongs to another build, and the station could not keep its tip {tip[:10]} under "
                              f"{ref}, so nothing was changed. Run build.py lanes-open {cell.ticket_id} again; if it fails the same way, the Git error "
                              "is in the project's repository.", code="lane-not-kept")
     # Only the lane's own registered worktree is removed; a folder Git does not know as it is left for lanes-open's refusal to name.
     ours = lane.work.exists() and registered_worktree(cell, lane.work, branch)
-    left = landing.remove(cell.project, [lane.work] if ours else [], [branch] if tip else [])
+    left = landing.remove(cell.git_home, [lane.work] if ours else [], [branch] if tip else [])
     if left:
         raise BuildError(f"Lane {name} belongs to another build and could not be cleared for this one: {'; '.join(left)}. Its work is kept"
                          + (f" under {ref}" if ref else "") + f". Run build.py lanes-open {cell.ticket_id} again once that is put right.",
@@ -3085,7 +3102,7 @@ def make_lane_fresh(cell: Cell, landing: Any, lane: "Lane", entry: Dict[str, Any
 def checked_out_elsewhere(cell: Cell, branch: str, repo: Path) -> Optional[str]:
     """The folder of another worktree that has `branch` checked out, or None."""
     path = None
-    for line in git(cell.project, "worktree", "list", "--porcelain").stdout.splitlines():
+    for line in git(cell.git_home, "worktree", "list", "--porcelain").stdout.splitlines():
         if line.startswith("worktree "):
             path = line[len("worktree "):]
         elif line == f"branch refs/heads/{branch}" and path and Path(path).resolve() != repo.resolve():
@@ -3098,18 +3115,18 @@ def remake_worktree(cell: Cell, lane: "Lane", entry: Dict[str, Any], branch: str
     the old folder is dropped first (`git worktree prune`), so the folder can be made again. A lane branch that is checked out
     in another worktree (a person's) is left to it: the lane goes on, on a new branch made at its last recorded commit, recorded
     as a deviation. Returns (the branch, whether this call made it)."""
-    git(cell.project, "worktree", "prune")
+    git(cell.git_home, "worktree", "prune")
     name = entry["lane"]
     committed = [t["commit"] for t in lane.state.get("tasks") or [] if t.get("status") == "done" and t.get("commit")]
-    has_branch = git(cell.project, "show-ref", "--verify", "-q", f"refs/heads/{branch}").returncode == 0
+    has_branch = git(cell.git_home, "show-ref", "--verify", "-q", f"refs/heads/{branch}").returncode == 0
     elsewhere = checked_out_elsewhere(cell, branch, lane.work) if has_branch else None
     if elsewhere:
         start = committed[-1] if committed else fork
         base, number = f"mach-lane/{cell.ticket_id}/{name}", 2
-        while git(cell.project, "show-ref", "--verify", "-q", f"refs/heads/{base}-{number}").returncode == 0:
+        while git(cell.git_home, "show-ref", "--verify", "-q", f"refs/heads/{base}-{number}").returncode == 0:
             number += 1
         old, branch = branch, f"{base}-{number}"
-        if git(cell.project, "branch", branch, start).returncode != 0:
+        if git(cell.git_home, "branch", branch, start).returncode != 0:
             raise BuildError(f"Lane {name}'s branch {old} is checked out in {elsewhere}, and Git could not make a new branch for the lane, so "
                              f"nothing was changed. Run build.py lanes-open {cell.ticket_id} again.", code="lane-branch-failed")
         entry["branch"] = branch
@@ -3122,8 +3139,8 @@ def remake_worktree(cell: Cell, lane: "Lane", entry: Dict[str, Any], branch: str
         return branch, True
     if committed and not has_branch:
         # The branch is gone but the lane recorded its commits: put the branch back at the last one, so no work is lost.
-        if git(cell.project, "cat-file", "-e", f"{committed[-1]}^{{commit}}").returncode == 0 \
-                and git(cell.project, "branch", branch, committed[-1]).returncode == 0:
+        if git(cell.git_home, "cat-file", "-e", f"{committed[-1]}^{{commit}}").returncode == 0 \
+                and git(cell.git_home, "branch", branch, committed[-1]).returncode == 0:
             has_branch = True
         else:  # the commits themselves are gone: the lane starts again from the fork point, and says so
             lane.state["restarted"] = {"at": now(), "why": f"its branch {branch} and its commits were gone"}
@@ -3259,10 +3276,10 @@ def cmd_lanes_open(cell: Cell, args: argparse.Namespace) -> int:
                     lane.folder.mkdir(parents=True, exist_ok=True)
                     started = time.monotonic()
                     try:  # sparse like the cell's own: never .claude/ or .mcp.json
-                        workspace.create(cell.project, lane.work, branch, start=fork)
+                        workspace.create(cell.git_home, lane.work, branch, start=fork)
                     except workspace.WorkspaceError as exc:
                         for other, other_branch, new in made:  # only what this call made
-                            workspace._undo(cell.project, other.work, other_branch, new)  # noqa: SLF001
+                            workspace._undo(cell.git_home, other.work, other_branch, new)  # noqa: SLF001
                         raise BuildError(f"Lane {entry['lane']}'s worktree could not be made, so no lane was opened. {exc}", code="worktree-failed")
                     seconds = round(time.monotonic() - started, 1)
                     made.append((lane, branch, new_branch))
@@ -3468,7 +3485,7 @@ def cmd_join(cell: Cell, args: argparse.Namespace) -> int:
             return run_tests(Checkout(cell, Path(folder)))
 
         result = landing.join_lanes(
-            cell.project, cell.work, join_repo, f"mach-lane/{cell.ticket_id}/join", str(record.get("fork") or ""), tasks,
+            cell.git_home, cell.work, join_repo, f"mach-lane/{cell.ticket_id}/join", str(record.get("fork") or ""), tasks,
             {name: list(lane.state.get("test_files") or []) for name, lane in views.items()}, run_suite,
             lane_folders={name: lane.work for name, lane in views.items()},
             lane_branches={entry["lane"]: entry.get("branch") or f"mach-lane/{cell.ticket_id}/{entry['lane']}" for entry in record["lanes"]},

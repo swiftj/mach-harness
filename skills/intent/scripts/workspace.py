@@ -23,26 +23,66 @@ protects those settings too, so inside it Git cannot turn the extension on and t
 installer turns it on when it installs (bin/mach, outside any sandbox); `create` turns it on when it can, and when it
 cannot it says so before anything is made, with the one command a person runs in a terminal.
 
+A ticket's checkout may instead be a plain local clone of the project, with its own `.git`, at the same place
+(`create_checkout`). Git keeps every worktree's admin folder in the main repository's `.git/worktrees/`, and a strict
+sandbox that protects the repository's Git folders refuses that, and refuses `.git/config` too; a clone needs neither.
+`workspace.isolation` in .factory/config.json chooses: `auto` (the default) tries the worktree and, when Git refuses to
+write its own admin folders or settings, undoes what it made, makes a clone, and remembers that for this machine in
+.factory/local/workspace.json, so later tickets go straight to a clone; `worktree` always a worktree; `clone` always a clone.
+A clone is made the same sparse way:
+
+    git clone --no-checkout <project> <cell>/repo        (a plain local clone, never --shared)
+    git -C <cell>/repo sparse-checkout set --no-cone '/*' '!.claude/' '!.mcp.json'
+    git -C <cell>/repo checkout -q -b <branch> <start>
+
+Its remote `origin` has the project's own origin URL (none when the project has none), and the project is the remote
+`mach-project`. Refs are not shared with the project as a worktree's are, so the stations call sync_out (the project takes
+the ticket's branch, its lane branches and its refs/mach/ refs from the clone) and sync_in (the clone takes the project's
+branches, origin's branches as the project last fetched them, refs/mach/ and the main checkout's HEAD). Both do nothing
+for a worktree. A lane, and the join, is a worktree of the ticket's own checkout (git_home), so a clone's lanes live in
+the clone's own Git. Removing a clone is deleting its folder; nothing of it is in the project's `.git`.
+
 Shared by cell.py (open), build.py (a cell groomed before the repository had history, and each lane of a build), landing.py
 (the join's worktree) and the doctor (a throwaway
 worktree made the same way). Standard library only.
 """
 
+import json
+import os
 import re
 import shutil
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 MIN_GIT = (2, 36)
 PATTERNS = ("/*", "!.claude/", "!.mcp.json")
 LEFT_OUT = "the .claude folder and .mcp.json"
 SETTING = "extensions.worktreeConfig"
 TURN_ON = f"git config {SETTING} true"
+ISOLATION = "workspace.isolation"
+CHOICES = ("auto", "worktree", "clone")
+REMEMBERED = (".factory", "local", "workspace.json")
+PROJECT_REMOTE = "mach-project"
+CLONE_HINT = (f'Or set {ISOLATION} to "clone" in .factory/config.json, and MACH keeps each ticket\'s work in its own clone '
+              "under .factory/worktrees instead, which needs neither.")
+# What Git says when it cannot write its own admin folders or settings: a sandbox protecting the repository's Git folders.
+REFUSED_WORDS = ("operation not permitted", "permission denied", "could not create", "could not lock config file", "unable to",
+                 "read-only file system")
+# What Git says for a real problem a clone would not fix.
+REAL_WORDS = ("already checked out", "already exists", "already used by worktree", "invalid reference", "not a valid", "is not a commit")
 
 
 class WorkspaceError(Exception):
-    """A workspace that could not be made. The message says what Git said and what to do; nothing was left behind."""
+    """A workspace that could not be made. The message says what Git said and what to do; nothing was left behind.
+    `step` is the step that failed ("version", "exists", "setting", "add", "sparse", "reset", "clone", "sync") and
+    `said` Git's words, so create_checkout can tell a sandbox's refusal from a real error."""
+
+    def __init__(self, message: str, step: Optional[str] = None, said: Optional[str] = None) -> None:
+        super().__init__(message)
+        self.step = step
+        self.said = said
 
 
 def git(args: Sequence[str], cwd: Path) -> subprocess.CompletedProcess:
@@ -154,18 +194,13 @@ def create(project: Path, repo: Path, branch: Optional[str], start: Optional[str
     checkout or any of its worktrees (a lane is made beside its cell's worktree): Git keeps one record of every worktree,
     and the sparse rule is written to the new worktree's own configuration either way. On any failure everything it made
     is removed and WorkspaceError says what Git said and what to do."""
-    problem = version_problem(git_version(project))
-    if problem:
-        raise WorkspaceError(f"{problem} Nothing was made. Install a newer Git, then run this again; /mach doctor checks it.")
-    if repo.exists():
-        raise WorkspaceError(f"{repo} already exists, so Git cannot make the workspace there. Nothing was changed. "
-                             "Move that folder aside (or finish its ticket with cleanup), then run this again.")
+    _check_can_make(project, repo)
     refused = turn_on_setting(project)
     if refused:
         raise WorkspaceError(f"A ticket's workspace needs one Git setting in this repository ({SETTING}), and it could not be turned on from "
                              f"here: Git said: {refused}. This happens when Claude Code runs in a sandbox, which protects the repository's Git "
                              f"settings. Nothing was made. Run this once in the project, in a terminal outside Claude Code: {TURN_ON} "
-                             "(running MACH's installer again does the same), then run this again.")
+                             "(running MACH's installer again does the same), then run this again.", step="setting", said=refused)
     made_branch = False
     if start is not None and (not start or start.startswith("-")):
         raise WorkspaceError(f"'{start}' is not a commit to make the workspace from. Nothing was made.")
@@ -176,10 +211,10 @@ def create(project: Path, repo: Path, branch: Optional[str], start: Optional[str
     else:
         add = ["worktree", "add", "--no-checkout", "-b", branch, str(repo)] + ([start] if start else [])
         made_branch = True
-    steps = [(add, project, "git worktree add"),
-             (["sparse-checkout", "set", "--no-cone", *PATTERNS], repo, "git sparse-checkout set"),
-             (["reset", "-q", "--hard", "HEAD"], repo, "git reset --hard")]
-    for argv, cwd, label in steps:
+    steps = [(add, project, "git worktree add", "add"),
+             (["sparse-checkout", "set", "--no-cone", *PATTERNS], repo, "git sparse-checkout set", "sparse"),
+             (["reset", "-q", "--hard", "HEAD"], repo, "git reset --hard", "reset")]
+    for argv, cwd, label, step in steps:
         try:
             done = git(argv, cwd)
         except OSError as exc:
@@ -189,4 +224,316 @@ def create(project: Path, repo: Path, branch: Optional[str], start: Optional[str
             tail = (" Nothing was left behind." if not left else
                     " These could not be removed and need a person: " + "; ".join(left) + ".")
             raise WorkspaceError(f"Git could not make the ticket's workspace: {label} said: {_said(done)}.{tail} "
-                                 "Fix what Git reports (run /mach doctor: it makes a throwaway workspace the same way), then run this again.")
+                                 "Fix what Git reports (run /mach doctor: it makes a throwaway workspace the same way), then run this again.",
+                                 step=step, said=_said(done))
+
+
+def _check_can_make(project: Path, repo: Path) -> None:
+    problem = version_problem(git_version(project))
+    if problem:
+        raise WorkspaceError(f"{problem} Nothing was made. Install a newer Git, then run this again; /mach doctor checks it.", step="version")
+    if repo.exists():
+        raise WorkspaceError(f"{repo} already exists, so Git cannot make the workspace there. Nothing was changed. "
+                             "Move that folder aside (or finish its ticket with cleanup), then run this again.", step="exists")
+
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# A ticket's checkout: a worktree or a clone (workspace.isolation)
+# ---------------------------------------------------------------------------------------------------------------------------
+
+def isolation_setting(project: Path) -> str:
+    """workspace.isolation from .factory/config.json: auto (the default, and for a value MACH does not know), worktree or clone."""
+    try:
+        config = json.loads((Path(project) / ".factory" / "config.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        config = {}
+    section = config.get("workspace") if isinstance(config, dict) else None
+    value = section.get("isolation") if isinstance(section, dict) else None
+    return value if value in CHOICES else "auto"
+
+
+def _remembered_path(project: Path) -> Path:
+    return Path(project).joinpath(*REMEMBERED)
+
+
+def remembered(project: Path) -> Optional[Dict[str, Any]]:
+    """What this machine remembers about making a ticket's checkout here ({"checkout": "clone", "why", "git_said", "at"}), or None."""
+    try:
+        data = json.loads(_remembered_path(project).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and data.get("checkout") == "clone" else None
+
+
+def _remember(project: Path, said: str) -> None:
+    """Remember for this machine that Git cannot make a worktree here. Machine-local (.factory/local/ is never shared by Git);
+    a failure to write it only means the next ticket tries a worktree first again."""
+    path = _remembered_path(project)
+    record = {"checkout": "clone", "why": "Git could not make a worktree in this repository: a sandbox protecting the repository's Git folders.",
+              "git_said": said, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    try:
+        if any(folder.is_symlink() for folder in (path.parent.parent, path.parent)):
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        os.replace(str(temporary), str(path))
+    except OSError:
+        pass
+
+
+def refused_by_sandbox(exc: "WorkspaceError") -> bool:
+    """Whether a failure to make a worktree is Git being refused its own admin folders or settings. Only the setting step and
+    the `git worktree add` step can be; for those, Git's words decide, and when they say neither way it counts as refused."""
+    if exc.step not in ("setting", "add"):
+        return False
+    words = (exc.said or "").lower()
+    if any(word in words for word in REFUSED_WORDS):
+        return True
+    return not any(word in words for word in REAL_WORDS)
+
+
+def notice(said: str) -> str:
+    """The sentence a person reads, once per machine, when MACH keeps tickets in clones because Git refused a worktree."""
+    return (f"Git could not make a worktree here ({said}), which is what a sandbox protecting the repository's Git folders produces, "
+            "so MACH keeps each ticket's work in its own clone under .factory/worktrees instead. Nothing else changes. "
+            f"To choose yourself, set {ISOLATION} in .factory/config.json.")
+
+
+def create_checkout(project: Path, repo: Path, branch: Optional[str], start: Optional[str] = None) -> Dict[str, Any]:
+    """Make a ticket's checkout at `repo`, the way workspace.isolation says. Returns {"checkout": "worktree" | "clone",
+    "notice": the sentence for a person when `auto` fell back to a clone just now, else None}. Raises WorkspaceError with
+    nothing left behind, as create does."""
+    choice = isolation_setting(project)
+    if choice == "clone" or (choice == "auto" and remembered(project)):
+        create_clone(project, repo, branch, start)
+        return {"checkout": "clone", "notice": None}
+    try:
+        create(project, repo, branch, start)
+        return {"checkout": "worktree", "notice": None}
+    except WorkspaceError as exc:
+        if not refused_by_sandbox(exc):
+            raise
+        if choice == "worktree":
+            raise WorkspaceError(f"{exc} {CLONE_HINT}", step=exc.step, said=exc.said) from None
+        said = exc.said or "it gave no reason"
+    create_clone(project, repo, branch, start)
+    _remember(project, said)
+    return {"checkout": "clone", "notice": notice(said)}
+
+
+def _project_origin(project: Path) -> Tuple[Optional[str], Optional[str]]:
+    url = git(["config", "--get", "remote.origin.url"], project).stdout.strip() or None
+    push = git(["config", "--get", "remote.origin.pushurl"], project).stdout.strip() or None
+    return url, push
+
+
+def create_clone(project: Path, repo: Path, branch: Optional[str], start: Optional[str] = None) -> None:
+    """Make the ticket's checkout at `repo` as a plain local clone of the project, the sparse way, on `branch` (at the project's
+    branch when it has one, else made from `start` or the main checkout's HEAD; detached when `branch` is None). The project then
+    holds the branch too (sync_out), as it does for a worktree. On any failure the folder is removed and WorkspaceError says
+    what Git said; nothing is ever written to the project's .git but the branch itself."""
+    _check_can_make(project, repo)
+    if start is not None and (not start or start.startswith("-")):
+        raise WorkspaceError(f"'{start}' is not a commit to make the workspace from. Nothing was made.")
+    if branch and git(["show-ref", "--verify", "-q", f"refs/heads/{branch}"], project).returncode == 0:
+        at, new = git(["rev-parse", "--verify", "-q", f"refs/heads/{branch}^{{commit}}"], project).stdout.strip(), False
+    else:
+        at, new = git(["rev-parse", "--verify", "-q", f"{start or 'HEAD'}^{{commit}}"], project).stdout.strip(), True
+    if not at:
+        raise WorkspaceError(f"'{start or 'HEAD'}' is not a commit in the project, so the workspace cannot be made from it. Nothing was made.")
+    url, push = _project_origin(project)
+    repo.parent.mkdir(parents=True, exist_ok=True)
+    steps: List[Tuple[List[str], Path, str]] = [
+        (["clone", "--quiet", "--no-checkout", "--origin", PROJECT_REMOTE, "--", str(Path(project).resolve()), str(repo)], Path(project), "git clone"),
+    ]
+    if url:
+        steps.append((["remote", "add", "origin", url], repo, "git remote add origin"))
+        if push:
+            steps.append((["config", "remote.origin.pushurl", push], repo, "git config remote.origin.pushurl"))
+    for key in ("user.name", "user.email", "commit.gpgsign"):  # how commits are made, when the project says it only in its own settings; nothing else is copied
+        value = git(["config", "--local", "--get", key], project).stdout.strip()
+        if value:
+            steps.append((["config", key, value], repo, f"git config {key}"))
+    steps.append((["sparse-checkout", "set", "--no-cone", *PATTERNS], repo, "git sparse-checkout set"))
+    if branch is None:
+        steps.append((["checkout", "-q", "--detach", at], repo, "git checkout"))
+    else:
+        steps.append((["checkout", "-q", "-B" if not new else "-b", branch, at], repo, "git checkout"))
+    for argv, cwd, label in steps:
+        try:
+            done = git(argv, cwd)
+        except OSError as exc:
+            done = subprocess.CompletedProcess(argv, 1, "", str(exc))
+        if done.returncode != 0:
+            shutil.rmtree(str(repo), ignore_errors=True)
+            tail = " Nothing was left behind." if not repo.exists() else f" The folder {repo} could not be removed and needs a person."
+            raise WorkspaceError(f"Git could not make the ticket's clone: {label} said: {_said(done)}.{tail} "
+                                 "Fix what Git reports, then run this again.", step="clone", said=_said(done))
+    try:
+        sync_in(project, repo)
+        if branch:
+            sync_out(project, repo, branch)
+    except WorkspaceError as exc:
+        shutil.rmtree(str(repo), ignore_errors=True)
+        if new and branch and git(["rev-parse", "--verify", "-q", f"refs/heads/{branch}"], project).stdout.strip() == at:
+            git(["branch", "-D", branch], project)
+        raise WorkspaceError(f"{exc} The clone was removed again; nothing was left behind.", step="clone", said=exc.said) from None
+
+
+def is_clone(repo: Path) -> bool:
+    """Whether a ticket's checkout is a clone: its .git is a folder (a worktree's .git is a file)."""
+    return (Path(repo) / ".git").is_dir()
+
+
+def checkout_of(cell: Dict[str, Any]) -> Optional[str]:
+    """How a ticket's checkout was made, from its cell.json: "worktree" or "clone"; None when it has no checkout of its own.
+    A ticket opened before this was recorded has no `checkout` and is a worktree."""
+    if cell.get("isolation") != "worktree":
+        return None
+    return "clone" if cell.get("checkout") == "clone" else "worktree"
+
+
+def git_home(project: Path, repo: Path) -> Path:
+    """Where the Git that holds a ticket's branch, its lane branches and its lanes' worktrees runs: the clone itself for a
+    clone, the project for a worktree (whose refs are the project's)."""
+    return Path(repo) if is_clone(repo) else Path(project)
+
+
+def list_checkouts(project: Path) -> List[Dict[str, Any]]:
+    """Every checkout of the project: Git's worktrees (`git worktree list`, the main checkout first) and the clones under
+    .factory/worktrees/*/repo. Each {"path", "branch" (None when detached), "checkout": "main" | "worktree" | "clone"}."""
+    found: List[Dict[str, Any]] = []
+    path: Optional[str] = None
+    branch: Optional[str] = None
+    for line in git(["worktree", "list", "--porcelain"], project).stdout.splitlines() + [""]:
+        if line.startswith("worktree "):
+            path, branch = line[len("worktree "):], None
+        elif line.startswith("branch refs/heads/"):
+            branch = line[len("branch refs/heads/"):]
+        elif not line.strip() and path is not None:
+            found.append({"path": path, "branch": branch, "checkout": "main" if not found else "worktree"})
+            path = None
+    base = Path(project) / ".factory" / "worktrees"
+    for repo in sorted(base.glob("*/repo")) if base.is_dir() else []:
+        if repo.is_symlink() or not is_clone(repo):
+            continue
+        name = git(["symbolic-ref", "-q", "--short", "HEAD"], repo).stdout.strip() or None
+        found.append({"path": str(repo.resolve()), "branch": name, "checkout": "clone"})
+    return found
+
+
+def remove_checkout(project: Path, repo: Path) -> Optional[str]:
+    """Remove a ticket's checkout: a clone's folder is deleted; a worktree is removed with Git, and Git's stale record dropped.
+    None when it is gone; otherwise what stopped it."""
+    repo = Path(repo)
+    if is_clone(repo):
+        shutil.rmtree(str(repo), ignore_errors=True)
+        return f"the folder {repo} could not be deleted" if repo.exists() else None
+    if repo.exists():
+        done = git(["worktree", "remove", "--force", "--force", str(repo)], project)
+        if done.returncode != 0 or repo.exists():
+            return f"git could not remove the worktree {repo}: {_said(done)}"
+    git(["worktree", "prune"], project)
+    return None
+
+
+def _ticket_of(repo: Path) -> str:
+    return Path(repo).parent.name
+
+
+def _checked_out(repo: Path) -> List[str]:
+    return [line[len("branch refs/heads/"):] for line in git(["worktree", "list", "--porcelain"], repo).stdout.splitlines()
+            if line.startswith("branch refs/heads/")]
+
+
+def _fetch(cwd: Path, source: Path, refspecs: Sequence[str], what: str, prune: bool = False) -> None:
+    argv = ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head"] + (["--prune"] if prune else []) + ["--", str(Path(source).resolve()), *refspecs]
+    try:
+        done = git(argv, cwd)
+    except OSError as exc:
+        done = subprocess.CompletedProcess(argv, 1, "", str(exc))
+    if done.returncode != 0:
+        raise WorkspaceError(f"MACH could not {what}: Git said: {_said(done)}. Nothing else was changed; run the step again, and if Git says the "
+                             "same, fix what it reports.", step="sync", said=_said(done))
+
+
+def sync_in(project: Path, repo: Path, main: Optional[str] = None) -> None:
+    """A clone takes what the stations read from the project, so the same names resolve in it as in a worktree: every branch
+    of the project but the ones the clone has checked out and this ticket's lane branches (main among them, whatever it is
+    called), origin's branches as the project last fetched them, every ref under refs/mach/, and the objects of the main
+    checkout's HEAD. Nothing for a worktree. Raises WorkspaceError, plainly, when Git refuses. `main` is accepted for the
+    callers' sake: main is one of the project's branches."""
+    if not is_clone(repo):
+        return
+    ticket = _ticket_of(repo)
+    keep = sorted(set(_checked_out(repo)))
+    refspecs = ["+refs/heads/*:refs/heads/*", *[f"^refs/heads/{name}" for name in keep], f"^refs/heads/mach-lane/{ticket}/*",
+                "+refs/remotes/origin/*:refs/remotes/origin/*", "+refs/mach/*:refs/mach/*"]
+    _fetch(repo, project, refspecs, "bring the project's main branch and MACH's refs into the ticket's clone")
+    head = git(["rev-parse", "--verify", "-q", "HEAD^{commit}"], project).stdout.strip()
+    if head and git(["cat-file", "-e", f"{head}^{{commit}}"], repo).returncode != 0:
+        # A detached main checkout: its commit is on no branch, so it is fetched by name.
+        done = git(["fetch", "--quiet", "--no-tags", "--", str(Path(project).resolve()), "HEAD"], repo)
+        if done.returncode != 0:
+            raise WorkspaceError(f"MACH could not bring the main checkout's commit into the ticket's clone: Git said: {_said(done)}.", step="sync", said=_said(done))
+
+
+def sync_out(project: Path, repo: Path, branch: Optional[str] = None) -> None:
+    """The project takes the ticket's branch from its clone (as the clone has it: the clone is where the branch is checked out,
+    as a worktree's is), its lane branches (mach-lane/<ticket>/, a lane the clone no longer has dropped too) and its refs under
+    refs/mach/<kind>/<ticket>/. Only objects and refs are written in the project's .git. Nothing for a worktree. Raises
+    WorkspaceError, plainly, when Git refuses."""
+    if not is_clone(repo):
+        return
+    ticket = _ticket_of(repo)
+    branch = branch or git(["symbolic-ref", "-q", "--short", "HEAD"], repo).stdout.strip() or None
+    refspecs = [f"+refs/mach/{kind}/{ticket}/*:refs/mach/{kind}/{ticket}/*" for kind in ("replan", "lane-files", "lanes-set-aside", "cell-files")]
+    if branch and git(["show-ref", "--verify", "-q", f"refs/heads/{branch}"], repo).returncode == 0:
+        refspecs.insert(0, f"+refs/heads/{branch}:refs/heads/{branch}")
+    _fetch(project, repo, refspecs, f"bring the ticket's branch{' ' + branch if branch else ''} from its clone into the project")
+    _fetch(project, repo, [f"+refs/heads/mach-lane/{ticket}/*:refs/heads/mach-lane/{ticket}/*"],
+           f"bring the ticket's lane branches from its clone into the project", prune=True)
+
+
+def settle(project: Optional[Path], ticket_id: Any, before: bool) -> None:
+    """For a station step on a ticket whose checkout is a clone: before the step, the project takes the ticket's branch and the
+    clone takes main and the shared refs (sync_out, then sync_in); after it, the project takes what the step committed
+    (sync_out). Nothing for a worktree, or when there is no such ticket. Raises WorkspaceError when Git refuses."""
+    if project is None or not isinstance(ticket_id, str) or not ticket_id:
+        return
+    root = Path(project) / ".factory" / "worktrees" / ticket_id
+    try:
+        cell = json.loads((root / "cell.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    repo = root / "repo"
+    if not isinstance(cell, dict) or checkout_of(cell) != "clone" or repo.is_symlink() or not is_clone(repo):
+        return
+    branch = cell.get("branch") if isinstance(cell.get("branch"), str) else None
+    sync_out(project, repo, branch)
+    if before:
+        sync_in(project, repo)
+
+
+def around(project: Optional[Path], ticket_id: Any, run: Any, error: Any) -> Any:
+    """Run one station step with settle before and after it. A failed sync before the step stops it (raised as `error`, with
+    code checkout-sync-failed); one after a step that went through is raised the same way, and one after a step that itself
+    failed is said as a warning, so the step's own error is what the caller sees."""
+    try:
+        settle(project, ticket_id, True)
+    except WorkspaceError as exc:
+        raise error(str(exc), code="checkout-sync-failed") from None
+    finished = False
+    try:
+        result = run()
+        finished = True
+    finally:
+        try:
+            settle(project, ticket_id, False)
+        except WorkspaceError as exc:
+            if finished:
+                raise error(str(exc), code="checkout-sync-failed") from None
+            import sys
+            print(f"warning: {exc}", file=sys.stderr)
+    return result

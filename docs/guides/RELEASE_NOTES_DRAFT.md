@@ -16,6 +16,16 @@ What is new in each release, newest first, followed by supported platforms, what
 | "I resolved it: carry on" | A person who resolved the conflict themself says so: MACH checks their merge (main in it, nothing left unresolved, the spec unchanged), records it as theirs, and the ticket is verified and reviewed again. If it is not resolved yet, MACH says why in one sentence and the builder's option stays on offer. |
 | One way for all four conflicts | A conflict found when the build starts, when a revision starts, when the merge station renumbers a spec, or when another copy of the slice landed first is resolved the same way. A conflict found while merging an approved ticket now voids the approval and goes the same way too. |
 
+### Working under a strict sandbox
+
+| Change | What it is |
+| --- | --- |
+| A ticket's checkout as a clone | Under a Claude Code sandbox that protects the project's Git folders, Git cannot make a worktree (`git worktree add` cannot write `.git/worktrees/`, and `.git/config` cannot be written). MACH then keeps the ticket's work in a plain local clone of the project at the same place, `.factory/worktrees/<ticket>/repo`, and the ticket goes on. Committing, building in lanes, bringing main in, merging and cleaning up work as before. |
+| Chosen for you, said once | MACH tries a worktree first. When Git refuses it for that reason, MACH undoes what it made, makes a clone, says so once on this machine with Git's own words, and remembers it in `.factory/local/workspace.json`, so later tickets go straight to a clone. |
+| `workspace.isolation` | A new setting in `.factory/config.json`: `auto` (the default) as above, `worktree` (always a worktree; when Git refuses it, the ticket stops as before, and the message now names this setting), or `clone` (always a clone). |
+| The same rules | A clone leaves out `.claude/` and `.mcp.json` as a worktree does, gets no hooks or credentials of its own, and uses the same branch name and the same gates. Its `origin` is the project's own `origin`, so a pull request is pushed from it as from a worktree. |
+| The project stays current | Each station step brings the ticket's branch, its lane branches and the refs MACH keeps for it into the project, and brings main and those refs into the clone, so the main checkout, `git log` there and the Factory Floor see the ticket's commits as soon as a step ends. Removing a clone deletes its folder; nothing of it is left in the project's `.git`. |
+
 ## What changed in 0.30.0
 
 ### The Factory Floor

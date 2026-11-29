@@ -1545,7 +1545,8 @@ def set_aside_for_takeover(project: Project, ticket_id: str, action: str) -> Opt
         return None
     work = project.cell_dir(ticket_id) / "repo"
     prefix = f"refs/mach/cell-files/{ticket_id}/taken-over-"
-    taken = git(project.root, "for-each-ref", "--format=%(refname)", prefix.rstrip("-").rsplit("/", 1)[0] + "/").stdout.split()
+    # Listed in the checkout's own Git: the project's for a worktree, the clone's for a clone (whose refs the project takes next).
+    taken = git(work, "for-each-ref", "--format=%(refname)", prefix.rstrip("-").rsplit("/", 1)[0] + "/").stdout.split()
     ref = f"{prefix}{1 + sum(1 for name in taken if name.startswith(prefix))}"
     try:
         kept = claims().set_aside(work, ref, f"Uncommitted files of the worker a person took {ticket_id} over from [{ticket_id}]")
@@ -1554,6 +1555,16 @@ def set_aside_for_takeover(project: Project, ticket_id: str, action: str) -> Opt
                 "they are still in the ticket's checkout. The build station says what to do with them at its next step.")
     if not kept:
         return None
+    if (work / ".git").is_dir():  # a clone (workspace.py): the project takes the ref now, as it holds a worktree's
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mach_workspace", sibling("intent") / "scripts" / "workspace.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        try:
+            module.sync_out(project.root, work, cell.get("branch"))
+        except module.WorkspaceError as exc:
+            return (f"The worker that was taken over left {len(kept['paths'])} uncommitted file(s); they are kept under {ref} in the ticket's clone, "
+                    f"but the project could not take that ref yet ({str(exc)[:200]}). The next station step tries again.")
     return (f"The worker that was taken over left {len(kept['paths'])} uncommitted file(s); they are kept under {ref} "
             f"(git checkout {ref} -- <file> brings one back), and the new worker starts from the last commit.")
 

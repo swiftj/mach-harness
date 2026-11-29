@@ -482,7 +482,7 @@ def cmd_open(project: Path, args: argparse.Namespace) -> int:
         if not re.fullmatch(rf"feature/{re.escape(ticket_id)}-[a-z0-9][a-z0-9-]{{0,38}}", given):
             raise CellError(f"--branch must be feature/{ticket_id}-<a short lowercase name>, not '{given}'. Nothing was opened.", code="bad-branch")
         branch = given
-    isolation, note = "none", ""
+    isolation, note, made = "none", "", None
     inside = git(["rev-parse", "--is-inside-work-tree"], project)
     if inside.returncode != 0 and any((folder / ".git").exists() for folder in (project, *project.parents)):
         # Git is here but refused to answer (an ownership rule, a broken repository): never take that for "no Git"
@@ -496,7 +496,7 @@ def cmd_open(project: Path, args: argparse.Namespace) -> int:
     else:
         ensure_ignored(project)
         try:  # a sparse worktree that never holds .claude/ or .mcp.json (workspace.py); never the project root instead
-            workspace.create(project, root / "repo", branch)
+            made = workspace.create_checkout(project, root / "repo", branch)
         except workspace.WorkspaceError as exc:
             if fresh:
                 shutil.rmtree(str(root), ignore_errors=True)
@@ -518,13 +518,15 @@ def cmd_open(project: Path, args: argparse.Namespace) -> int:
         "contracts": [],
         "created_at": now(),
     }
+    if made:  # how the checkout was made (workspace.isolation): a worktree, or a clone where Git refused the worktree
+        cell["checkout"] = made["checkout"]
     if note:
         cell["note"] = note
     open_small(project, cell, args)  # M18: on the engineer's word or the ticket's label; nothing is added otherwise
     write_cell(project, cell)
     telemetry(root, "station.entered", "groom", lambda: {"stage": "interview", "mode": cell["mode"], "isolation": isolation})
     (workdir(project, cell) / "specs" / "slices").mkdir(parents=True, exist_ok=True)
-    print(json.dumps(describe(project, cell), indent=2))
+    print(json.dumps({**describe(project, cell), **({"checkout_notice": made["notice"]} if made and made.get("notice") else {})}, indent=2))
     return 0
 
 
@@ -2102,16 +2104,17 @@ def lanes_survey(project: Path, root: Path, cell: Dict[str, Any]) -> Optional[Di
     branch under mach-lane/<ticket>/, and the lanes' state files. Reads only. None for a cell that never had lanes, so a
     re-plan of any other build says and does what it always did. Raises, with nothing changed, for a folder under lanes/
     that is not one of this ticket's lane worktrees: what is in it is held nowhere else, so a person moves it first."""
+    home = workspace.git_home(project, root / "repo")  # a clone's lanes are in its own Git; a worktree's in the project's
     ticket_id = cell["ticket_id"]
     folder = root / "lanes"
     prefix = f"refs/heads/{LANE_BRANCH_PREFIX}{ticket_id}/"
     branches: Dict[str, str] = {}
-    for line in git(["for-each-ref", "--format=%(refname) %(objectname)", prefix], project).stdout.splitlines():
+    for line in git(["for-each-ref", "--format=%(refname) %(objectname)", prefix], home).stdout.splitlines():
         name, _, sha = line.partition(" ")
         if name.startswith(prefix) and len(name) > len(prefix) and sha.strip():
             branches[name[len(prefix):]] = sha.strip()
     base = str(folder.resolve()) + os.sep if folder.exists() else str(folder) + os.sep
-    records = [(path, branch) for path, branch in registered_worktrees(project) if str(path.resolve()).startswith(base) or str(path).startswith(base)]
+    records = [(path, branch) for path, branch in registered_worktrees(home) if str(path.resolve()).startswith(base) or str(path).startswith(base)]
     if not folder.is_dir() and not branches and not records:
         return None
     if folder.is_symlink():
@@ -2179,6 +2182,7 @@ def save_lanes(project: Path, cell: Dict[str, Any], state: Dict[str, Any], surve
     cell's own are, is kept under lanes_ref(); then the lane and join worktrees are removed with Git's records of them and
     the mach-lane/<ticket>/ branches are deleted. Every ref is made before anything is removed: if Git refuses one, the refs
     this call made are taken back and nothing is changed. The state files move later, with the plan (move_lane_files)."""
+    home = workspace.git_home(project, work)  # a clone's lane branches, worktrees and refs are in its own Git
     ticket_id = cell["ticket_id"]
     record = state.get("lanes") if isinstance(state.get("lanes"), dict) else {}
     fork = record.get("fork") or None
@@ -2187,9 +2191,9 @@ def save_lanes(project: Path, cell: Dict[str, Any], state: Dict[str, Any], surve
     names = sorted(set(survey["trees"]) | set(survey["branches"]), key=lambda name: (name == "join", len(name), name))
 
     def commits_on(tip: str) -> List[Dict[str, Any]]:
-        since = [fork] if fork and git(["merge-base", "--is-ancestor", fork, tip], project).returncode == 0 else [x for x in (main_head,) if x]
+        since = [fork] if fork and git(["merge-base", "--is-ancestor", fork, tip], home).returncode == 0 else [x for x in (main_head,) if x]
         found = []
-        for line in git(["log", "--reverse", "--format=%H %s", tip, *[f"^{base}" for base in since]], project).stdout.splitlines():
+        for line in git(["log", "--reverse", "--format=%H %s", tip, *[f"^{base}" for base in since]], home).stdout.splitlines():
             sha, _, subject = line.partition(" ")
             found.append({"commit": sha, "subject": subject[:120], "bring_back": f"{where} cherry-pick {sha}"})
         return found
@@ -2205,7 +2209,7 @@ def save_lanes(project: Path, cell: Dict[str, Any], state: Dict[str, Any], surve
                  "saved_as": lanes_ref(ticket_id, number, name), "tip": uncommitted["commit"] if uncommitted else tip, "commits": commits_on(tip),
                  "uncommitted": uncommitted}
         branch_tip = survey["branches"].get(name)
-        if branch_tip and branch_tip != tip and git(["merge-base", "--is-ancestor", branch_tip, entry["tip"]], project).returncode != 0:
+        if branch_tip and branch_tip != tip and git(["merge-base", "--is-ancestor", branch_tip, entry["tip"]], home).returncode != 0:
             entry["branch_tip"] = {"commit": branch_tip, "saved_as": entry["saved_as"] + "-branch"}  # the branch moved away from its worktree
         saved.append(entry)
     made: List[str] = []
@@ -2213,10 +2217,10 @@ def save_lanes(project: Path, cell: Dict[str, Any], state: Dict[str, Any], surve
         targets = [(entry, "saved_as", entry["tip"])] + ([(entry["branch_tip"], "saved_as", entry["branch_tip"]["commit"])] if entry.get("branch_tip") else [])
         for holder, key, sha in targets:
             try:
-                holder[key], new = keep_ref(project, holder[key], sha)
+                holder[key], new = keep_ref(home, holder[key], sha)
             except CellError as refused:
                 for back in made:
-                    git(["update-ref", "-d", back], project)
+                    git(["update-ref", "-d", back], home)
                 raise CellError(f"Could not keep lane {entry['lane']}'s work as {holder[key]} ({refused}), so nothing was changed: the lanes, the "
                                 f"plan and the build are where they were. Run the re-plan again; if Git refuses the same way, the error above is "
                                 f"Git's, from the repository at {project}.", code="ref-refused")
@@ -2227,7 +2231,7 @@ def save_lanes(project: Path, cell: Dict[str, Any], state: Dict[str, Any], surve
     # A ref kept by an earlier attempt of this re-plan that stopped part way, for a lane that is gone now: named too.
     ours = {entry["saved_as"] for entry in saved} | {entry["branch_tip"]["saved_as"] for entry in saved if entry.get("branch_tip")}
     prefix = lanes_ref(ticket_id, number, "")
-    for line in git(["for-each-ref", "--format=%(refname) %(objectname)", prefix], project).stdout.splitlines():
+    for line in git(["for-each-ref", "--format=%(refname) %(objectname)", prefix], home).stdout.splitlines():
         ref, _, sha = line.partition(" ")
         if ref.startswith(prefix) and ref not in ours and sha.strip():
             saved.append({"lane": ref[len(prefix):], "branch": None, "saved_as": ref, "tip": sha.strip(), "commits": commits_on(sha.strip()),
@@ -2237,12 +2241,12 @@ def save_lanes(project: Path, cell: Dict[str, Any], state: Dict[str, Any], surve
         tree = survey["trees"].get(name)
         if tree is None:
             continue
-        done = git(["worktree", "remove", "--force", "--force", str(tree["repo"])], project)
+        done = git(["worktree", "remove", "--force", "--force", str(tree["repo"])], home)
         if done.returncode != 0 and tree["repo"].exists():
             left.append(f"{tree['repo']} ({(done.stderr or done.stdout).strip()[:200]})")
         else:
             removed.append(str(tree["repo"]))
-    git(["worktree", "prune"], project)
+    git(["worktree", "prune"], home)
     if left:
         raise CellError("Every lane's work is kept (" + ", ".join(sorted(ours)) + "), but Git would not remove the lane worktree " + "; ".join(left)
                         + ". The plan, the build and the ticket's branch were not changed" + (f"; these lane worktrees were removed: {', '.join(removed)}" if removed else "")
@@ -2250,7 +2254,7 @@ def save_lanes(project: Path, cell: Dict[str, Any], state: Dict[str, Any], surve
     deleted, kept = [], []
     for name, sha in sorted(survey["branches"].items()):
         branch = f"{LANE_BRANCH_PREFIX}{ticket_id}/{name}"
-        (deleted if git(["update-ref", "-d", f"refs/heads/{branch}", sha], project).returncode == 0 else kept).append(branch)
+        (deleted if git(["update-ref", "-d", f"refs/heads/{branch}", sha], home).returncode == 0 else kept).append(branch)
     return {"kept_in": None, "state_files": survey["files"], "saved": saved, "worktrees_removed": removed,
             "worktree_records_dropped": [str(path) for path in survey["stale"]], "branches_deleted": deleted, "branches_kept": kept}
 
@@ -2973,7 +2977,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         said = claims.watch(cell_dir, ticket)
         if said:
             print(f"warning: {said}", file=sys.stderr)
-        code = args.func(project, args)
+        # A ticket whose checkout is a clone: the project and the clone take each other's refs before and after (workspace.around).
+        code = workspace.around(project, ticket, lambda: args.func(project, args), CellError)
         claims.record(cell_dir)
         return code
     except CellError as exc:

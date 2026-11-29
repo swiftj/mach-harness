@@ -273,6 +273,7 @@ class NoFallbackTest(test_cell.Base, Sandbox):
         stops before anything is made and says the one command to run. When it is already on, nothing needs writing."""
         real = workspace.git
         self.assertFalse(workspace.setting_on(self.project))
+        put(self.project, {".factory/config.json": json.dumps({"workspace": {"isolation": "worktree"}})})  # auto would make a clone
 
         def sandboxed(args, cwd):
             if list(args[:2]) == ["config", workspace.SETTING]:
@@ -285,6 +286,7 @@ class NoFallbackTest(test_cell.Base, Sandbox):
         self.assertIn("could not be turned on from here: Git said: error: could not lock config file .git/config: Operation not permitted.", err)
         self.assertIn("in a terminal outside Claude Code: git config extensions.worktreeConfig true", err)
         self.assertIn("Nothing was made.", err)
+        self.assertTrue(err.strip().endswith(workspace.CLONE_HINT), "the setting that makes MACH use a clone is named last")
         self.assertEqual(self.leftovers(), {"folder": False, "branch": False, "worktree": False})
         # As the installer leaves it: already on, so opening a ticket writes nothing to the repository's settings.
         git(self.project, "config", workspace.SETTING, "true")
