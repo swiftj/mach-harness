@@ -418,13 +418,14 @@ def program_items(root: Path, project: Path, version: str, args: argparse.Namesp
     return items, "\n".join(notes), records
 
 
-def scaffold_items(root: Path, project: Path, provider: str = "local") -> List[Item]:
-    """MACH's scaffold files. `provider` goes into the configuration as tickets.provider: it is used only when the
-    configuration is created, since a seed is never written over (ticket_home, ticket_settings)."""
+def scaffold_items(root: Path, project: Path, provider: str = "local", isolation: str = "auto") -> List[Item]:
+    """MACH's scaffold files. `provider` goes into the configuration as tickets.provider, and `isolation` as
+    workspace.isolation: they are used only when the configuration is created, since a seed is never written over
+    (ticket_home, ticket_settings, isolation_settings)."""
     templates = root / "templates"
     items = [Item(".factory/bin/mach", Path(__file__).resolve().read_bytes(), "managed", True)]
     items += [Item(dest, (templates / name).read_bytes(), "managed") for dest, name in MANAGED_TEMPLATES.items()]
-    items += [Item(dest, config_seed((templates / name).read_bytes(), provider) if dest == CONFIG else (templates / name).read_bytes(), "seed")
+    items += [Item(dest, isolation_seed(config_seed((templates / name).read_bytes(), provider), isolation) if dest == CONFIG else (templates / name).read_bytes(), "seed")
               for dest, name in SEEDS.items()]
     if not any((project / name).exists() for name in MAKEFILE_NAMES):
         items.append(Item("Makefile", (templates / "Makefile").read_bytes(), "seed"))
@@ -647,8 +648,10 @@ def cmd_install(args: argparse.Namespace) -> int:
     records: Dict[str, Dict[str, str]] = {}
     home = ticket_home(project)
     fresh = not (project / CONFIG).exists()
+    had = None if fresh else isolation_in(project)
+    isolation = None if args.no_scaffold else choose_isolation(args, ask=(fresh or had is None) and not args.dry_run)
     if not args.no_scaffold:
-        items += scaffold_items(root, project, home[0])
+        items += scaffold_items(root, project, home[0], isolation or ISOLATION_DEFAULT)
         components.append("scaffold")
         programs, note, records = program_items(root, project, version, args)
         items += programs
@@ -656,6 +659,7 @@ def cmd_install(args: argparse.Namespace) -> int:
     worktree_settings(project, args.dry_run)
     if not args.no_scaffold:
         ticket_settings(project, home, fresh, args.dry_run)
+        isolation_settings(project, isolation, fresh, had, args.dry_run)
     print(f"\n{note}" if note else "", end="\n" if note else "")
     return code
 
@@ -696,6 +700,108 @@ def worktree_settings(project: Path, dry: bool) -> None:
             print(f"  git      could not set {WORKTREE_SETTING} ({said}). Run in the project: {command}")
     except (OSError, subprocess.SubprocessError) as exc:
         print(f"  git      could not set {WORKTREE_SETTING} ({exc.__class__.__name__}). Run in the project: {command}")
+
+
+# How each ticket's work is kept apart: workspace.isolation in .factory/config.json (skills/intent/scripts/workspace.py).
+ISOLATION_ENV = "MACH_ISOLATION"
+ISOLATION_DEFAULT = "auto"
+ISOLATION_CHOICES = {
+    "auto": "Automatic (recommended): Git worktrees, or a clone for each ticket where a sandbox stops Git making worktrees",
+    "worktree": "Always Git worktrees",
+    "clone": "Always a clone for each ticket",
+}
+ISOLATION_QUESTION = "How should MACH keep each ticket's work apart?"
+
+
+def isolation_in(project: Path) -> Optional[str]:
+    """workspace.isolation as the project's existing configuration says it, or None when it does not say."""
+    try:
+        config = json.loads((project / CONFIG).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    section = config.get("workspace") if isinstance(config, dict) else None
+    value = section.get("isolation") if isinstance(section, dict) else None
+    return value if isinstance(value, str) else None
+
+
+def interactive() -> bool:
+    """Whether a person is at a terminal to answer (never when install.sh is piped from curl, in CI, or under a test)."""
+    try:
+        return sys.stdin.isatty() and sys.stdout.isatty()
+    except (AttributeError, ValueError):
+        return False
+
+
+def choose_isolation(args: argparse.Namespace, ask: bool) -> Optional[str]:
+    """The person's choice: --isolation, else MACH_ISOLATION, else their answer when the installer runs in a terminal and
+    the configuration does not say yet. None when nobody chose (the default, auto, holds then)."""
+    given = getattr(args, "isolation", None)
+    if given:
+        return given
+    named = os.environ.get(ISOLATION_ENV, "").strip().lower()
+    if named:
+        if named not in ISOLATION_CHOICES:
+            raise Fail(f"{ISOLATION_ENV} is '{named}'; it can be {', '.join(ISOLATION_CHOICES)}.")
+        return named
+    if not ask or not interactive():
+        return None
+    keys = list(ISOLATION_CHOICES)
+    print(ISOLATION_QUESTION)
+    for number, key in enumerate(keys, 1):
+        print(f"  {number}. {ISOLATION_CHOICES[key]}")
+    while True:
+        try:
+            answer = input("Choose 1, 2 or 3 [1]: ").strip()
+        except EOFError:
+            return None
+        if answer in ("", "1", "2", "3"):
+            return keys[int(answer or "1") - 1]
+        print("Type 1, 2 or 3, or press Return for 1.")
+
+
+def isolation_seed(data: bytes, isolation: str) -> bytes:
+    """The configuration template with workspace.isolation set to `isolation` (the template says auto)."""
+    if isolation == ISOLATION_DEFAULT:
+        return data
+    text = data.decode("utf-8")
+    changed = re.sub(r'("workspace":\s*\{\s*"isolation":\s*)"auto"', lambda found: found.group(1) + json.dumps(isolation), text, count=1)
+    if changed != text:
+        return changed.encode("utf-8")
+    config = json.loads(text)
+    config.setdefault("workspace", {})["isolation"] = isolation
+    return (json.dumps(config, indent=2) + "\n").encode("utf-8")
+
+
+def isolation_settings(project: Path, chosen: Optional[str], fresh: bool, had: Optional[str], dry: bool) -> None:
+    """Say how each ticket's work is kept apart. A configuration written by this run has the person's choice, or auto. In
+    one that was already there, a value a person set is never changed; when it has none, a choice other than auto is
+    added (auto needs nothing written: it is what an absent setting means)."""
+    lead = "  checkout "
+    if fresh:
+        value = chosen or ISOLATION_DEFAULT
+        print(f"{lead}each ticket's work {'would be' if dry else 'is'} kept apart: {ISOLATION_CHOICES[value].replace(' (recommended)', '')} "
+              f'(workspace.isolation "{value}")')
+        return
+    if had is not None:
+        if chosen and chosen != had:
+            print(f'{lead}kept workspace.isolation "{had}", as .factory/config.json says; change it there to "{chosen}" if you want that')
+        return
+    if not chosen or chosen == ISOLATION_DEFAULT:
+        return
+    if dry:
+        print(f'{lead}would set workspace.isolation "{chosen}" in .factory/config.json')
+        return
+    try:
+        config = json.loads((project / CONFIG).read_text(encoding="utf-8"))
+        if not isinstance(config, dict):
+            raise ValueError("not an object")
+        section = config.get("workspace") if isinstance(config.get("workspace"), dict) else {}
+        config["workspace"] = {**section, "isolation": chosen}
+        (project / CONFIG).write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        print(f'{lead}could not set workspace.isolation ({exc.__class__.__name__}); set it to "{chosen}" in .factory/config.json yourself')
+        return
+    print(f'{lead}set workspace.isolation "{chosen}" in .factory/config.json: {ISOLATION_CHOICES[chosen]}')
 
 
 # The shared remote on GitHub, read as Product Studio reads it: the address as it is
@@ -1075,6 +1181,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p.add_argument("--no-scaffold", action="store_true", help="install only the skills and agents")
     p.add_argument("--no-studio", action="store_true", help="do not download the visual Product Studio app")
     p.add_argument("--no-floor", action="store_true", help="do not download the Factory Floor (the Factory's read-only observer)")
+    p.add_argument("--isolation", choices=list(ISOLATION_CHOICES), help="how each ticket's work is kept apart (workspace.isolation; "
+                   f"default auto, or {ISOLATION_ENV}); asked in a terminal when the configuration does not say")
     p.set_defaults(func=cmd_install)
     p = sub.add_parser("scaffold", help="create only the factory files (for projects that use the MACH plugin)")
     common(p)

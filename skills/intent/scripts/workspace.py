@@ -35,8 +35,9 @@ A clone is made the same sparse way:
     git -C <cell>/repo sparse-checkout set --no-cone '/*' '!.claude/' '!.mcp.json'
     git -C <cell>/repo checkout -q -b <branch> <start>
 
-Its remote `origin` has the project's own origin URL (none when the project has none), and the project is the remote
-`mach-project`. Refs are not shared with the project as a worktree's are, so the stations call sync_out (the project takes
+Its remote `origin` has the project's own origin URL (none when the project has none, or when the URL holds a password),
+and the project is the remote `mach-project`. MACH never fetches or pushes the real remote from a clone: the project does,
+after sync_out, so the project's own transport settings apply. Refs are not shared with the project as a worktree's are, so the stations call sync_out (the project takes
 the ticket's branch, its lane branches and its refs/mach/ refs from the clone) and sync_in (the clone takes the project's
 branches, origin's branches as the project last fetched them, refs/mach/ and the main checkout's HEAD). Both do nothing
 for a worktree. A lane, and the join, is a worktree of the ticket's own checkout (git_home), so a clone's lanes live in
@@ -199,8 +200,8 @@ def create(project: Path, repo: Path, branch: Optional[str], start: Optional[str
     if refused:
         raise WorkspaceError(f"A ticket's workspace needs one Git setting in this repository ({SETTING}), and it could not be turned on from "
                              f"here: Git said: {refused}. This happens when Claude Code runs in a sandbox, which protects the repository's Git "
-                             f"settings. Nothing was made. Run this once in the project, in a terminal outside Claude Code: {TURN_ON} "
-                             "(running MACH's installer again does the same), then run this again.", step="setting", said=refused)
+                             f"settings. Nothing was made. To keep worktrees (workspace.isolation 'worktree'), run this once in the project, in a "
+                             f"terminal outside Claude Code: {TURN_ON} (running MACH's installer again does the same), then run this again.", step="setting", said=refused)
     made_branch = False
     if start is not None and (not start or start.startswith("-")):
         raise WorkspaceError(f"'{start}' is not a commit to make the workspace from. Nothing was made.")
@@ -265,7 +266,7 @@ def remembered(project: Path) -> Optional[Dict[str, Any]]:
     return data if isinstance(data, dict) and data.get("checkout") == "clone" else None
 
 
-def _remember(project: Path, said: str) -> None:
+def remember(project: Path, said: str) -> None:
     """Remember for this machine that Git cannot make a worktree here. Machine-local (.factory/local/ is never shared by Git);
     a failure to write it only means the next ticket tries a worktree first again."""
     path = _remembered_path(project)
@@ -278,6 +279,16 @@ def _remember(project: Path, said: str) -> None:
         temporary = path.with_name(path.name + ".tmp")
         temporary.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         os.replace(str(temporary), str(path))
+    except OSError:
+        pass
+
+
+def forget(project: Path) -> None:
+    """Clear what this machine remembers (a worktree works here again), so `auto` tries a worktree first again."""
+    try:
+        _remembered_path(project).unlink()
+    except FileNotFoundError:
+        pass
     except OSError:
         pass
 
@@ -318,13 +329,21 @@ def create_checkout(project: Path, repo: Path, branch: Optional[str], start: Opt
             raise WorkspaceError(f"{exc} {CLONE_HINT}", step=exc.step, said=exc.said) from None
         said = exc.said or "it gave no reason"
     create_clone(project, repo, branch, start)
-    _remember(project, said)
+    remember(project, said)
     return {"checkout": "clone", "notice": notice(said)}
 
 
+SECRET_IN_URL = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/@]*:[^/@]*@")
+
+
 def _project_origin(project: Path) -> Tuple[Optional[str], Optional[str]]:
+    """The project's origin addresses, for the clone's own `origin`, so its names (origin/<main>) read as in the project. An
+    address with a password in it is never copied. MACH itself never fetches or pushes the real remote from a clone: the
+    project does (merge.push_branch, the stations' fetches), with its own settings."""
     url = git(["config", "--get", "remote.origin.url"], project).stdout.strip() or None
     push = git(["config", "--get", "remote.origin.pushurl"], project).stdout.strip() or None
+    url = None if url and SECRET_IN_URL.match(url) else url
+    push = None if not url or (push and SECRET_IN_URL.match(push)) else push
     return url, push
 
 

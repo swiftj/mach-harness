@@ -311,6 +311,37 @@ class FallbackTest(test_cell.Base):
         self.assertEqual(git(repo, "remote", "get-url", "origin").stdout.strip(), "https://example.invalid/team/app.git")
         self.assertEqual(Path(git(repo, "remote", "get-url", workspace.PROJECT_REMOTE).stdout.strip()).resolve(), self.project.resolve())
 
+    def test_the_branch_is_pushed_from_the_project_with_the_projects_own_settings(self):
+        """A pull request's push from a clone goes through the project: a project-only url.<base>.insteadOf rewrite (as a
+        credential helper, a proxy or an SSH command would be) applies, and the clone never needed it."""
+        sys.path.insert(0, str(ROOT / "skills" / "merge" / "scripts"))
+        import merge  # noqa: E402
+        remote = Path(self.tmp.name) / "remote.git"
+        self.assertEqual(git(self.project.parent, "init", "-q", "--bare", str(remote)).returncode, 0)
+        git(self.project, "remote", "add", "origin", "mach-test://team/app.git")
+        git(self.project, "config", f"url.{remote.as_uri()}.insteadOf", "mach-test://team/app.git")
+        self.assertEqual(git(self.project, "push", "-q", "origin", "main").returncode, 0, "the rewrite is what makes the remote reachable")
+        protect(self.project)
+        self.open_json("LOCAL-001")
+        repo = self.project / ".factory/worktrees/LOCAL-001/repo"
+        self.assertEqual(git(repo, "config", "--get-regexp", r"^url\.").stdout, "", "the clone holds no transport settings")
+        self.assertNotEqual(git(repo, "push", "-q", "origin", "feature/LOCAL-001").returncode, 0, "from the clone itself the remote is unknown")
+        put(repo, {"app.py": "x = 1\n"})
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "work")
+        pushed = merge.push_branch(merge.Cell(self.project, "LOCAL-001"))
+        self.assertEqual(pushed.returncode, 0, pushed.stderr)
+        self.assertEqual(git(remote, "rev-parse", "feature/LOCAL-001").stdout, git(repo, "rev-parse", "HEAD").stdout)
+        self.assertEqual(git(self.project, "config", "--get", "branch.feature/LOCAL-001.remote").stdout, "", "no upstream is written in the project")
+
+    def test_an_origin_with_a_password_in_it_is_not_copied(self):
+        git(self.project, "remote", "add", "origin", "https://someone:s3cret@example.invalid/team/app.git")
+        self.setting("clone")
+        self.open_json("LOCAL-001")
+        repo = self.project / ".factory/worktrees/LOCAL-001/repo"
+        self.assertNotIn("s3cret", (repo / ".git" / "config").read_text())
+        self.assertEqual(git(repo, "remote").stdout.split(), [workspace.PROJECT_REMOTE])
+
     def test_worktree_forced_keeps_the_error_and_names_the_setting(self):
         self.setting("worktree")
         protect(self.project)

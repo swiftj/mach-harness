@@ -2,13 +2,14 @@
 """MACH doctor: checks that this workstation and project are ready for the MACH line.
 
 Read-only by default, but for one throwaway ticket workspace it makes and removes to prove one can be made
-(check_workspace), and one small file (or empty folder) it makes and removes in the usual cache folder of each package
+(check_workspace: a worktree, or a clone where Git refuses one, as workspace.isolation says; under `auto` it records what
+it found in .factory/local/workspace.json, as a first ticket would), and one small file (or empty folder) it makes and removes in the usual cache folder of each package
 manager the project uses, to see whether it can be written from here (check_caches). For a project that builds web, desktop
 or mobile apps it starts a headless browser (or the screen capture) for a moment, with a time limit, through the verify
 station's browser.py, to say whether verification will have screenshots (check_screen). It measures and reports; a check that could not be performed is
 "not_checked", never "ok". With --fix it creates only the installer's standard data folders that
 are missing, and only when .factory/ already exists. It never writes a settings file, never enables
-or installs anything, starts no MACH station or agent, and never reads the machine-local Factory
+or installs anything, starts no MACH station or agent, and reads nothing else in the machine-local Factory
 folder (.factory/local/). Its only network access is `gh` (`auth status`, and `label list` and up to five `api`
 reads when origin is on github.com), whose output is never shown: only exit codes and parsed fields are used. Standard library only.
 
@@ -113,7 +114,7 @@ def check_git(project: Path) -> List[Dict[str, str]]:
         return [check("git", title, "not_checked", f"{version}; could not ask Git about the project.", "Check that Git works in this folder.")]
     if code != 0:
         return [check("git", title, "fail", f"{version}; this project is not a Git repository.",
-                      "Run 'git init' and make a first commit; MACH builds each ticket in its own Git worktree.")]
+                      "Run 'git init' and make a first commit; MACH builds each ticket in its own checkout.")]
     code, _, _ = run([program, "worktree", "list"], project, GIT_TIMEOUT)
     if code is None:
         return [check("git", title, "not_checked", f"{version}; 'git worktree list' did not answer.", "Check that Git works in this folder.")]
@@ -125,14 +126,17 @@ def check_git(project: Path) -> List[Dict[str, str]]:
         return [check("git", title, "not_checked", f"{version}; could not find out whether the project has a commit.", "")]
     if code != 0:
         return [check("git", title, "warn", f"{version}; the repository has no commit yet, so tickets are built in the project folder itself.",
-                      "Make a first commit so each ticket gets its own isolated worktree.")]
-    return [check("git", title, "ok", f"{version}; worktrees work and the repository has commits.")]
+                      "Make a first commit so each ticket gets its own checkout.")]
+    return [check("git", title, "ok", f"{version}; Git can list worktrees and the repository has commits. Ticket workspaces says which checkout each ticket gets.")]
 
 
 def check_workspace(project: Path) -> List[Dict[str, str]]:
-    """Makes and removes a throwaway ticket workspace the way cell.py does (workspace.py: a sparse worktree that never
-    holds .claude/ or .mcp.json), detached so no branch is made, under .factory/worktrees/. Its only writes: that folder
-    and Git's record of it, both removed, and extensions.worktreeConfig, which every cell sets anyway."""
+    """Makes and removes a throwaway ticket workspace under .factory/worktrees/ the way a ticket's is made (workspace.py:
+    sparse, never holding .claude/ or .mcp.json; detached, so no branch or ref is made), as workspace.isolation says: a
+    worktree, and where Git refuses one, a clone. Its writes: that folder (and, for a worktree, Git's record of it), both
+    removed; extensions.worktreeConfig, which every worktree sets anyway; and, under `auto`, what it found in
+    .factory/local/workspace.json, exactly as a first ticket would record it, or that record cleared when a worktree works
+    again."""
     title = "Ticket workspaces"
     folder = project / ".factory" / "worktrees"
     if git_run(project, "rev-parse", "--verify", "--quiet", "HEAD") != 0 or not folder.is_dir():
@@ -150,20 +154,85 @@ def check_workspace(project: Path) -> List[Dict[str, str]]:
     too_old = workspace.version_problem(version)
     if too_old:
         return [check("workspace", title, "fail", too_old, "Install a newer Git, then run this check again.")]
-    probe = folder / f".doctor-{os.getpid()}-{os.urandom(3).hex()}"
-    try:
-        workspace.create(project, probe, None)
-    except workspace.WorkspaceError as exc:
-        return [check("workspace", title, "fail", str(exc), "Fix what Git reports; until then no ticket can be opened.")]
-    held = [name for name in (".claude", ".mcp.json") if (probe / name).exists()]
-    done = git_run(project, "worktree", "remove", "--force", "--force", str(probe))
-    if done != 0 or probe.exists():
-        return [check("workspace", title, "warn", f"A throwaway workspace was made, but {probe} could not be removed.",
-                      f"Run: git worktree remove --force {probe}")]
-    if held:
-        return [check("workspace", title, "fail", f"A throwaway workspace still held {', '.join(held)}.",
-                      "Install a newer Git, then run this check again.")]
-    return [check("workspace", title, "ok", f"Git {workspace.version_text(version)} makes a ticket's workspace without {workspace.LEFT_OUT}.")]
+    setting = workspace.isolation_setting(project)
+    left_out = f"without {workspace.LEFT_OUT}"
+
+    def probe_path() -> Path:
+        return folder / f".doctor-{os.getpid()}-{os.urandom(3).hex()}"
+
+    def try_worktree() -> Tuple[Optional[str], Optional[Dict[str, str]]]:
+        """(Git's words when Git refused the worktree for the sandbox's reason, or None when it was made; a finished check
+        for any other outcome)."""
+        probe = probe_path()
+        try:
+            workspace.create(project, probe, None)
+        except workspace.WorkspaceError as exc:
+            if workspace.refused_by_sandbox(exc):
+                return exc.said or str(exc), None
+            return None, check("workspace", title, "fail", str(exc), "Fix what Git reports; until then no ticket can be opened.")
+        held = [name for name in (".claude", ".mcp.json") if (probe / name).exists()]
+        problem = workspace.remove_checkout(project, probe)
+        if problem:
+            return None, check("workspace", title, "warn", f"A throwaway workspace was made, but {problem}.", f"Run: git worktree remove --force {probe}")
+        if held:
+            return None, check("workspace", title, "fail", f"A throwaway workspace still held {', '.join(held)}.", "Install a newer Git, then run this check again.")
+        return None, None
+
+    def try_clone() -> Tuple[Optional[str], Optional[Dict[str, str]]]:
+        probe = probe_path()
+        try:
+            workspace.create_clone(project, probe, None)
+        except workspace.WorkspaceError as exc:
+            return exc.said or str(exc), None
+        held = [name for name in (".claude", ".mcp.json") if (probe / name).exists()]
+        problem = workspace.remove_checkout(project, probe)
+        if problem:
+            return None, check("workspace", title, "warn", f"A throwaway clone was made, but {problem}.", f"Delete the folder {probe}.")
+        if held:
+            return None, check("workspace", title, "fail", f"A throwaway clone still held {', '.join(held)}.", "Install a newer Git, then run this check again.")
+        return None, None
+
+    allow = ("Let Git write under .factory/worktrees in this project and fetch into the project's .git (the sandbox's rules for Git), "
+             "then run this check again; until then no ticket can be opened.")
+    if setting == "clone":
+        said, done = try_clone()
+        if done:
+            return [done]
+        if said:
+            return [check("workspace", title, "fail", f"Git could not make a clone for a ticket here ({said}), and workspace.isolation is \"clone\".", allow)]
+        return [check("workspace", title, "ok", f"Git {workspace.version_text(version)} makes each ticket's work its own clone under "
+                      f".factory/worktrees, {left_out}, as workspace.isolation \"clone\" says.")]
+
+    refused, done = try_worktree()
+    if done:
+        return [done]
+    if refused is None:
+        cleared = ""
+        if setting == "auto" and workspace.remembered(project):
+            workspace.forget(project)
+            cleared = (" MACH had been keeping each ticket's work in its own clone on this machine, because Git could not make worktrees "
+                       "here before; it can now, so new tickets get a worktree again.")
+        return [check("workspace", title, "ok", f"Git {workspace.version_text(version)} makes each ticket's workspace as a Git worktree, {left_out}.{cleared}")]
+    clone_said, done = try_clone()
+    if done:
+        return [done]
+    if setting == "worktree":
+        if clone_said:
+            return [check("workspace", title, "fail", f"Git could not make a worktree here ({refused}), and workspace.isolation is \"worktree\", so no ticket "
+                          f"can be opened. A clone could not be made here either ({clone_said}).", allow)]
+        return [check("workspace", title, "fail", f"Git could not make a worktree here ({refused}), and workspace.isolation is \"worktree\", so no ticket "
+                      "can be opened. A clone for each ticket works here.",
+                      'Set workspace.isolation to "auto" or "clone" in .factory/config.json, and MACH keeps each ticket\'s work in its own clone. '
+                      f"To keep worktrees, run this once in the project, in a terminal outside Claude Code: {workspace.TURN_ON}.")]
+    if clone_said:
+        return [check("workspace", title, "fail", f"Git could neither make a worktree here ({refused}) nor a clone for a ticket ({clone_said}).", allow)]
+    first = workspace.remembered(project) is None
+    if first:
+        workspace.remember(project, refused)
+    return [check("workspace", title, "ok",
+                  (f"Git could not make a worktree here ({refused}), which is what a sandbox protecting the repository's Git folders produces, so "
+                   if first else "Git cannot make a worktree here, so ")
+                  + f"MACH keeps each ticket's work in its own clone under .factory/worktrees, {left_out}. Nothing needs doing.")]
 
 
 def git_run(project: Path, *args: str) -> Optional[int]:

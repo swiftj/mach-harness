@@ -304,7 +304,8 @@ class DoctorTest(unittest.TestCase):
             code, checks, _, out = self.checks("--fix")
             _, text = self.run_doctor()
         self.assertEqual(code, 0)
-        self.assertEqual(touched, [])
+        # Only what this machine remembers about tickets' checkouts (workspace.json, the Ticket workspaces check) is read.
+        self.assertEqual([name for name in touched if Path(name).name != "workspace.json"], [])
         for output in (out, text):
             self.assertNotIn("runner", output)
             self.assertNotIn(".factory/local", output)
@@ -577,6 +578,114 @@ exit 1''')
         for call in ast.walk(ast.parse(source)):
             if isinstance(call, ast.Call) and getattr(call.func, "attr", "") == "run" and getattr(call.func.value, "id", "") == "subprocess":
                 self.assertIn("timeout", {k.arg for k in call.keywords})
+
+
+class WorkspaceCheckoutTest(unittest.TestCase):
+    """Ticket workspaces: which checkout this machine gets, a worktree or a clone (workspace.isolation), simulating a sandbox
+    that protects the project's Git folders by making them read-only, as tests/test_workspace_clone.py does."""
+
+    def git(self, *args):
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+        return subprocess.run(["git", *args], cwd=str(self.project), capture_output=True, text=True, env=env)
+
+    def setUp(self):
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            self.skipTest("as root, a read-only folder refuses nothing")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.project = Path(tmp.name).resolve() / "project"
+        (self.project / ".factory" / "worktrees").mkdir(parents=True)
+        (self.project / ".gitignore").write_text(".factory/\n")
+        (self.project / ".claude").mkdir()
+        (self.project / ".claude" / "settings.json").write_text("{}\n")
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "init")
+        self.remembered = self.project / ".factory" / "local" / "workspace.json"
+        self.locked = []
+        self.addCleanup(lambda: [os.chmod(path, 0o755) for path in self.locked if path.is_dir()])
+
+    def lock(self, path):
+        path.mkdir(parents=True, exist_ok=True)
+        os.chmod(path, 0o555)
+        self.locked.append(path)
+
+    def setting(self, value):
+        (self.project / ".factory" / "config.json").write_text(json.dumps({"workspace": {"isolation": value}}))
+
+    def state(self):
+        """Everything of the project's Git a probe could leave behind: refs, worktree records, admin folders, the folder it used."""
+        admin = self.project / ".git" / "worktrees"
+        return (self.git("for-each-ref").stdout, self.git("worktree", "list", "--porcelain").stdout,
+                sorted(os.listdir(admin)) if admin.is_dir() else [], sorted(os.listdir(self.project / ".factory" / "worktrees")))
+
+    def checked(self):
+        before = self.state()
+        [found] = doctor.check_workspace(self.project)
+        self.assertEqual(self.state(), before, "the probe left nothing behind")
+        return found
+
+    def test_a_worktree_works(self):
+        found = self.checked()
+        self.assertEqual(found["status"], "ok", found)
+        self.assertTrue(found["detail"].endswith(" makes each ticket's workspace as a Git worktree, without the .claude folder and .mcp.json."), found)
+        self.assertFalse(self.remembered.exists())
+
+    def test_a_refused_worktree_and_a_clone_that_works_is_ok_and_recorded_once(self):
+        self.lock(self.project / ".git" / "worktrees")
+        found = self.checked()
+        self.assertEqual((found["status"], found["fix"]), ("ok", ""), found)
+        self.assertTrue(found["detail"].startswith("Git could not make a worktree here (fatal: could not create directory of"), found)
+        self.assertIn("Permission denied), which is what a sandbox protecting the repository's Git folders produces, so MACH keeps each "
+                      "ticket's work in its own clone under .factory/worktrees, without the .claude folder and .mcp.json. Nothing needs doing.",
+                      found["detail"])
+        record = json.loads(self.remembered.read_text())
+        self.assertEqual(record["checkout"], "clone")
+        self.assertIn("Permission denied", record["git_said"])
+        again = self.checked()
+        self.assertEqual(again["detail"], "Git cannot make a worktree here, so MACH keeps each ticket's work in its own clone under "
+                                          ".factory/worktrees, without the .claude folder and .mcp.json. Nothing needs doing.")
+        self.assertEqual(json.loads(self.remembered.read_text()), record, "recorded once")
+
+    def test_a_relaxed_sandbox_clears_the_remembered_clone(self):
+        self.lock(self.project / ".git" / "worktrees")
+        self.checked()
+        os.chmod(self.project / ".git" / "worktrees", 0o755)
+        found = self.checked()
+        self.assertEqual(found["status"], "ok", found)
+        self.assertTrue(found["detail"].endswith("MACH had been keeping each ticket's work in its own clone on this machine, because Git could "
+                                                 "not make worktrees here before; it can now, so new tickets get a worktree again."), found)
+        self.assertFalse(self.remembered.exists())
+
+    def test_both_refused_fail_with_each_of_gits_words_and_what_to_allow(self):
+        self.lock(self.project / ".git" / "worktrees")
+        self.lock(self.project / ".factory" / "worktrees")
+        found = self.checked()
+        self.assertEqual(found["status"], "fail", found)
+        self.assertTrue(found["detail"].startswith("Git could neither make a worktree here (fatal:"), found)
+        self.assertIn(") nor a clone for a ticket (", found["detail"])
+        self.assertEqual(found["fix"], "Let Git write under .factory/worktrees in this project and fetch into the project's .git (the sandbox's "
+                                       "rules for Git), then run this check again; until then no ticket can be opened.")
+        self.assertFalse(self.remembered.exists())
+
+    def test_worktree_forced_and_refused_names_the_setting_and_what_works(self):
+        self.setting("worktree")
+        self.lock(self.project / ".git" / "worktrees")
+        found = self.checked()
+        self.assertEqual(found["status"], "fail", found)
+        self.assertIn('and workspace.isolation is "worktree", so no ticket can be opened. A clone for each ticket works here.', found["detail"])
+        self.assertTrue(found["fix"].startswith('Set workspace.isolation to "auto" or "clone" in .factory/config.json, and MACH keeps each '
+                                                "ticket's work in its own clone. To keep worktrees, run this once in the project, in a terminal "
+                                                "outside Claude Code: git config extensions.worktreeConfig true."), found)
+        self.assertFalse(self.remembered.exists(), "only auto records what it found")
+
+    def test_clone_forced_makes_and_removes_a_clone(self):
+        self.setting("clone")
+        found = self.checked()
+        self.assertEqual(found["status"], "ok", found)
+        self.assertIn('makes each ticket\'s work its own clone under .factory/worktrees, without the .claude folder and .mcp.json, as '
+                      'workspace.isolation "clone" says.', found["detail"])
+        self.assertFalse(self.remembered.exists())
 
 
 if __name__ == "__main__":

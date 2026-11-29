@@ -1568,6 +1568,17 @@ def post_findings(cell: Cell, url: str, head: str) -> Dict[str, Any]:
     return {"posted": False, "reason": reason + f" Attempt {entry['attempts']} of {MAX_POST_ATTEMPTS}; the merge went ahead."}
 
 
+def push_branch(cell: Cell) -> subprocess.CompletedProcess:
+    """Push the ticket's branch to origin. From a worktree, as always (-u). From a clone (workspace.py), the project takes the
+    branch first and pushes it itself, so the project's own transport settings (credential helpers, url.<base>.insteadOf,
+    proxies, an SSH command) apply exactly as for a worktree; no upstream is written, as the project's .git/config may be
+    protected."""
+    if workspace is not None and cell.info.get("isolation") == "worktree" and workspace.is_clone(cell.work):
+        clone_sync(cell, "out")
+        return git_remote(cell.project, "push", "origin", f"refs/heads/{cell.branch}:refs/heads/{cell.branch}")
+    return git(cell.work, "push", "-u", "origin", cell.branch)
+
+
 def land_by_pr(cell: Cell, main: str, merge_now: bool, tested_on: str) -> Dict[str, Any]:
     """Push, open (once) and merge the pull request. tested_on is the origin/<main> commit the branch was re-validated
     against. Immediately before merging, origin's <main> is read again; if it moved, nothing is merged and the result
@@ -1575,7 +1586,7 @@ def land_by_pr(cell: Cell, main: str, merge_now: bool, tested_on: str) -> Dict[s
     (--match-head-commit); it has no such guard for the base, so after merging the merge commit's first parent is
     compared with tested_on and any difference is reported."""
     head = cell.head()
-    pushed = git(cell.work, "push", "-u", "origin", cell.branch)
+    pushed = push_branch(cell)
     if pushed.returncode != 0:
         raise MergeError("The branch could not be pushed: " + (pushed.stderr.strip().splitlines() or ["git push failed"])[-1])
     url = cell.info.get("pull_request")

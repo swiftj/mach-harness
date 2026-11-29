@@ -14,6 +14,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 _loader = SourceFileLoader("mach_cli", str(ROOT / "bin" / "mach"))
@@ -322,6 +323,79 @@ class InstallTest(Base):
         code, out = run("install", "--project", str(ROOT), "--dry-run")
         self.assertEqual(code, 2)
         self.assertIn("MACH repository itself", out)
+
+
+class IsolationTest(Base):
+    """How each ticket's work is kept apart (workspace.isolation): auto with no question when not asked in a terminal, a flag
+    and an environment variable to choose without one, three plain choices when asked, and never over a value a person set."""
+
+    def setUp(self):
+        super().setUp()
+        self.setenv("MACH_ISOLATION", None)
+
+    def config(self):
+        return json.loads((self.project / ".factory/config.json").read_text())
+
+    def lines(self, out):
+        return [line for line in out.splitlines() if line.startswith("  checkout ")]
+
+    def test_a_new_install_is_auto_with_no_question(self):
+        with mock.patch("builtins.input", side_effect=AssertionError("no question when not in a terminal")):
+            code, out = self.mach("install")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.config()["workspace"], {"isolation": "auto"})
+        self.assertEqual(self.lines(out), ['  checkout each ticket\'s work is kept apart: Automatic: Git worktrees, or a clone for each ticket '
+                                           'where a sandbox stops Git making worktrees (workspace.isolation "auto")'])
+
+    def test_the_flag_and_the_environment_variable_choose_without_a_question(self):
+        code, out = self.mach("install", "--isolation", "clone")
+        self.assertEqual((code, self.config()["workspace"]["isolation"]), (0, "clone"), out)
+        self.assertEqual(self.config()["tickets"]["provider"], "local", "the rest of the configuration is as the template has it")
+        other = Path(self.tmp.name) / "other"
+        other.mkdir()
+        self.setenv("MACH_ISOLATION", "worktree")
+        code, out = run("install", "--project", str(other))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.loads((other / ".factory/config.json").read_text())["workspace"]["isolation"], "worktree")
+        self.setenv("MACH_ISOLATION", "both")
+        code, out = run("install", "--project", str(other))
+        self.assertEqual(code, 2, out)
+        self.assertIn("MACH_ISOLATION is 'both'; it can be auto, worktree, clone.", out)
+
+    def test_in_a_terminal_it_asks_with_three_plain_choices(self):
+        with mock.patch.object(mach, "interactive", return_value=True), mock.patch("builtins.input", side_effect=["4", "3"]) as asked:
+            code, out = self.mach("install")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(asked.call_count, 2)
+        self.assertIn("How should MACH keep each ticket's work apart?\n"
+                      "  1. Automatic (recommended): Git worktrees, or a clone for each ticket where a sandbox stops Git making worktrees\n"
+                      "  2. Always Git worktrees\n"
+                      "  3. Always a clone for each ticket\n", out)
+        self.assertIn("Type 1, 2 or 3, or press Return for 1.", out)
+        self.assertEqual(self.config()["workspace"]["isolation"], "clone")
+
+    def test_an_update_never_changes_a_value_a_person_set_and_adds_a_choice_where_none_is(self):
+        self.assertEqual(self.mach("install")[0], 0)
+        path = self.project / ".factory/config.json"
+        config = self.config()
+        config.pop("workspace")
+        config["review"]["max_loops"] = 7
+        path.write_text(json.dumps(config, indent=2) + "\n")
+        code, out = self.mach("install")  # no choice: nothing is written, absent means auto
+        self.assertEqual((code, "workspace" in self.config()), (0, False), out)
+        code, out = self.mach("install", "--isolation", "clone")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.config()["workspace"]["isolation"], self.config()["review"]["max_loops"]), ("clone", 7))
+        self.assertIn('  checkout set workspace.isolation "clone" in .factory/config.json', out)
+        code, out = self.mach("install", "--isolation", "worktree")
+        self.assertEqual((code, self.config()["workspace"]["isolation"]), (0, "clone"), out)
+        self.assertIn('  checkout kept workspace.isolation "clone", as .factory/config.json says; change it there to "worktree" if you want that', out)
+
+    def test_a_dry_run_writes_nothing(self):
+        code, out = self.mach("install", "--dry-run", "--isolation", "clone")
+        self.assertEqual(code, 0, out)
+        self.assertFalse((self.project / ".factory/config.json").exists())
+        self.assertIn("would be kept apart: Always a clone for each ticket", out)
 
 
 class TicketHomeTest(Base):
