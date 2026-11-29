@@ -49,6 +49,17 @@ pnpm --filter @mach/factory-floor test:e2e:analytics   # Analytics: proof page, 
 
 `pnpm --filter @mach/factory-floor capture` runs `scripts/capture.mjs`. It builds the app with `vite build --mode capture` (the production build plus the development hook below), serves it with `vite preview` on `127.0.0.1:4186`, opens the Floor and takes screenshots of the Atlas on the Simulation's manual clock. See `screenshots/README.md`. It has not been run since the redesign.
 
+## Reading every screen
+
+`pnpm --filter @mach/factory-floor screens` runs `scripts/read-screens.mjs`. It makes a project with `mach-synth`, starts the observer on a free port with the tests' stand-in for MACH, opens the Line, each ticket's panel and full record, the Evidence Tracker, the Floor at fit and zoomed, every pane the panes link to, Analytics, Decisions and Help, and writes all the text and accessible labels to `screens.txt`. It then counts, screen by screen, each pattern given with `--find` (with none: the words the style guide keeps off the screen) into `found.txt`, and stops the observer it started. Build first: `pnpm build` here, then `make build` in `apps/observer`.
+
+- `-- --find "<pattern>"`, as often as needed: what to look for.
+- `-- --synth "<mach-synth flags>"`: another generated project, for example `"--approvals --stopped --cells 400"`.
+- `-- --project <folder>`: an existing project, which it only reads. `--real` lists decisions with this checkout's `run.py` in place of the stand-in.
+- `-- --out <folder>` and `-- --cap <number>` (how many panes of each type).
+
+Use it to answer "does any screen still say X" before and after a change to wording.
+
 ## Addresses
 
 Main app (`/`):
