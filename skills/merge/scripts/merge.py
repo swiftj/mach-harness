@@ -350,7 +350,7 @@ def intake_rules() -> Any:
     if not _INTAKE:
         found = None
         skills = Path(__file__).resolve().parent.parent.parent
-        for name in ("mach-run", "run"):
+        for name in ("mach", "run"):
             path = skills / name / "scripts" / "intake.py"
             if path.is_file():
                 spec = importlib.util.spec_from_file_location("mach_intake_for_merge", path)
