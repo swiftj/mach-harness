@@ -48,7 +48,7 @@ var Templates = map[string]Text{
 	},
 	RuleWaitP90: {
 		Title:     "One in ten {wait} lasted {p90} or more",
-		Condition: "Of {measured} measured {wait} ({waits} recorded), one in ten lasted {p90} or more; the middle one lasted {median}.",
+		Condition: "Of {measured} measured {wait}{also_recorded}, one in ten lasted {p90} or more; the middle one lasted {median}.",
 		Why: "A long tail means some tickets or slices spent much longer waiting than the typical one. " +
 			"A wait is recorded time in which no station was working on the item.",
 		Investigation: "Open the longest {wait} and read when each began and ended, and what the item waited on." + gatesStay,

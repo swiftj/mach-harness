@@ -70,7 +70,7 @@ test("labels the review found missing are on screen", () => {
   const pulse = src("analytics/ui/areas/Pulse.tsx");
   assert.match(pulse, /plural\(executions, "execution"\)\} claimed/, "X1's denominator, said");
   assert.match(pulse, /Base: the executions claimed in this window, each counted once by how it ended\./);
-  assert.match(pulse, /\{coverageText\(st\.row\.coverage\)\} counted/, "the ladder step's coverage");
+  assert.match(pulse, /\{coverageText\(st\.row!\.coverage\)\} counted/, "the ladder step's coverage");
   const flow = src("analytics/ui/areas/Flow.tsx");
   assert.match(flow, /Measured visits only, from each ticket's station history/);
   assert.match(flow, /Measured waits only: a wait still open is not counted\./);
@@ -80,7 +80,9 @@ test("labels the review found missing are on screen", () => {
   assert.match(q, /Put together from the review records/);
   const eco = src("analytics/ui/areas/Economics.tsx");
   assert.match(eco, /Per-model usage from Claude Code's reports/);
-  assert.match(eco, /coverage \$\{coverageText\(t\.K3\.coverage\)\}/);
+  // Per-model usage's coverage is said once, under the tokens figure (its Readout), not again in the charts' feet (the owner, 0.30.0).
+  assert.match(eco, /<Readout row=\{t\.K3\} label="Tokens per model, per execution" \/>/);
+  assert.doesNotMatch(eco, /coverage \$\{coverageText\(t\.K[23]\.coverage\)\}/);
 });
 
 test("integration is not acceptance: the standing note, and the Economics block is 'Cost beside integrated work'", () => {
@@ -88,7 +90,8 @@ test("integration is not acceptance: the standing note, and the Economics block 
   assert.match(kit, /ACCEPTANCE_NOTE = "MACH records integration, not business acceptance\."/);
   // The definition popover says it too, wherever T2's catalog name is opened.
   assert.match(kit, /row\.id === "T2" \? <p[^>]*>\{ACCEPTANCE_NOTE\}<\/p>/);
-  assert.match(src("analytics/ui/areas/Pulse.tsx"), /Slices integrated counts slices whose commit reached the integration branch\. \{ACCEPTANCE_NOTE\}/);
+  // Without a release readiness snapshot, product acceptance is one sentence, not a step that reads "Not recorded" (the owner, 0.30.0).
+  assert.match(src("analytics/ui/areas/Pulse.tsx"), /Slices integrated counts slices whose commit reached the integration branch\. \{readiness \? ACCEPTANCE_NOTE : PRODUCT_ACCEPTANCE_NOTE\}/);
   const eco = src("analytics/ui/areas/Economics.tsx");
   assert.match(eco, /title="Cost beside integrated work"/);
   assert.doesNotMatch(eco, /verified delivery/);

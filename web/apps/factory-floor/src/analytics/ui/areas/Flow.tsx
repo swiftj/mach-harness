@@ -44,6 +44,9 @@ function useCameFromVisit(): { station: Station; ms: number | null; ticketId: st
   return { station: station as Station, ms: ms ? Number(ms) : null, ticketId: ticketId ?? "", round: Number(round) };
 }
 
+/** A move in the table, in words: onward, back to build to revise, or off the line. */
+const MOVE_WORDS: Readonly<Record<string, string>> = { forward: "onward", revise: "back to build, to revise", exit: "left the line" };
+
 export function Flow(props: FlowProps) {
   return (
     <AreaFrame id="flow" title="Flow and bottlenecks" intro="Where time goes between dispatch and merge, measured from each ticket's station history. Waits are shown apart from work." props={props}>
@@ -77,7 +80,7 @@ function FlowBody({ station, setStation }: { station: Station | null; setStation
       {cameFrom ? <CameFrom visit={cameFrom} group={groupOf(c1, cameFrom.station)} why={missing ? (t.C1?.null_reason ?? missing.why) : null} /> : null}
       <div className="an-readouts">
         <Readout row={t.C3} label="Dispatch to merge" drill={{ key: "C3", title: "Product tickets, dispatch to merge", unit: "ms" }} />
-        <Readout row={t.C4} label="Ready to integrated" drill={{ key: "C4", title: "Slices, ready to integrated", unit: "ms" }} />
+        <Readout row={t.C4} label="Ready to integration" drill={{ key: "C4", title: "Slices, from ready to integration", unit: "ms" }} />
         <Readout row={t.C2} label="Station visits per ticket" />
         <Readout row={t.X2} label="Gate refusals" />
       </div>
@@ -98,7 +101,7 @@ function FlowBody({ station, setStation }: { station: Station | null; setStation
             title="Moves between stations"
             question="Select a station to read its visits below; the arrows move between stations."
             summary={`Recorded moves between stations. ${s.transitions.filter((x) => transitionKind(x) === "revise").reduce((n, x) => n + x.count, 0)} moves went back to build to revise.${station ? ` ${STATION_WORDS[station]} is selected.` : ""}`}
-            table={{ columns: [{ label: "From" }, { label: "To" }, { label: "Moves", num: true }, { label: "Tickets", num: true }, { label: "Kind" }], rows: s.transitions.map((x) => [STATION_WORDS[x.from], STATION_WORDS[x.to], count(x.count), count(x.tickets), transitionKind(x)]) }}
+            table={{ columns: [{ label: "From" }, { label: "To" }, { label: "Moves", num: true }, { label: "Tickets", num: true }, { label: "What it was" }], rows: s.transitions.map((x) => [STATION_WORDS[x.from], STATION_WORDS[x.to], count(x.count), count(x.tickets), MOVE_WORDS[transitionKind(x)] ?? transitionKind(x)]) }}
             foot="Each station shows its median measured visit and how many visits were measured. Line width is the number of recorded moves between two stations, not the path of any one ticket. Where a count does not fit beside its line it is left out of the drawing; every count is in the hover card and the table. Red loops go back to build after a failed verification or a rejected review. The bar in each station is its share of measured station time; ⊘ counts gate refusals."
           >
             <FlowDiagram transitions={s.transitions} facts={facts} loads={loads} selected={station} onSelect={setStation} humanFacts={{ waits: t.W3?.denominator_value ?? 0, p50: t.W3?.p50_ms ?? null, open: w3Open.n, openAtLeast: w3Open.atLeast }} />
@@ -270,7 +273,7 @@ function StationDetail({ station }: { station: Station }) {
         chart="flow-visit-durations"
         title="Visit durations"
         question="Every measured visit, in buckets of a doubling of time."
-        summary={`${g.denominator} measured visits to ${station}; median ${p50Text(g)}${shows.p90 ? `, 90th percentile ${p90Text(g)}` : ""}, longest ${durationText(g.max_ms)}.`}
+        summary={`${plural(g.denominator ?? 0, "measured visit")} to ${STATION_WORDS[station]}; median ${p50Text(g)}${shows.p90 ? `, 90th percentile ${p90Text(g)}` : ""}, longest ${durationText(g.max_ms)}.`}
         table={{ columns: [{ label: "From" }, { label: "To" }, { label: "Visits", num: true }], rows: bins.map((b) => [durationText(b.fromMs), durationText(b.toMs), count(b.count)]) }}
         foot={<>Percentiles marked “about” are read inside the observer's buckets; the others are exact, over every measured visit. <LogNote /></>}
       >
@@ -289,7 +292,7 @@ function StationDetail({ station }: { station: Station }) {
       </div>
       {agents ? (
         <p className="text-body-sm text-ink-muted">
-          Agents labelled for {station}: <span className="an-num font-semibold text-ink">{count(agents.denominator)}</span>, median <span className="an-num font-semibold text-ink">{p50Text(agents)}</span>
+          Agents labelled for {STATION_WORDS[station]}:<span className="an-num font-semibold text-ink">{count(agents.denominator)}</span>, median <span className="an-num font-semibold text-ink">{p50Text(agents)}</span>
           {tools?.value !== null && tools?.value !== undefined ? (
             <>
               , <span className="an-num font-semibold text-ink">{tools.value.toFixed(1)}</span> tool calls each on average (a count only)

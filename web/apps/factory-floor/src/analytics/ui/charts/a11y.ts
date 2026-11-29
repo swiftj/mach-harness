@@ -17,25 +17,17 @@ export function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const UNIT_WORDS: Readonly<Record<string, [string, string]>> = {
-  ms: ["millisecond", "milliseconds"],
-  s: ["second", "seconds"],
-  min: ["minute", "minutes"],
-  h: ["hour", "hours"],
-  d: ["day", "days"],
-};
-
 /**
- * Text as a screen reader should say it: "1 h 48 min" becomes "1 hour 48 minutes", "67%" becomes
- * "67 percent", "8.55 M" becomes "8.55 million", "< $0.01" becomes "less than $0.01", and a lone dash
- * (no value) becomes "no value". Everything else is left as written.
+ * Text as a screen reader should say it: "67%" becomes "67 percent", "8.55 M" becomes "8.55
+ * million", "< $0.01" becomes "less than $0.01", and a lone dash (no value) becomes "no value".
+ * A duration keeps the app's one format ("1 h 48 min", from the shared formatter), as every other
+ * screen gives it (the owner, 0.30.0). Everything else is left as written.
  */
 export function spoken(text: string): string {
   return text
     .replace(/(^|[\s(:,])–(?=$|[.,;)])/g, "$1no value")
     .replace(/<\s?\$/g, "less than $")
     .replace(/(\d+(?:\.\d+)?)\s?%/g, "$1 percent")
-    .replace(/\b(\d+(?:\.\d+)?) (ms|s|min|h|d)\b/g, (_, n: string, u: string) => `${n} ${UNIT_WORDS[u]![n === "1" ? 0 : 1]}`)
     .replace(/\b(\d+(?:\.\d+)?) k\b/g, "$1 thousand")
     .replace(/\b(\d+(?:\.\d+)?) M\b/g, "$1 million")
     .replace(/\b(\d+(?:\.\d+)?) B\b/g, "$1 billion");

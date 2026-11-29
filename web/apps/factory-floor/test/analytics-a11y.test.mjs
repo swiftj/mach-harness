@@ -80,10 +80,11 @@ test("a dark system preference without a chosen theme gets the dark ramp too", (
   assert.deepEqual(ramp(blockAt(after, ":root:not([data-theme=\"light\"])")), RAMP.dark);
 });
 
-test("spoken: durations, shares, magnitudes and missing values read as words", () => {
-  assert.equal(A.spoken("median 1 h 48 min"), "median 1 hour 48 minutes");
-  assert.equal(A.spoken("2 d 1 h"), "2 days 1 hour");
-  assert.equal(A.spoken("1 min 5 s, 300 ms"), "1 minute 5 seconds, 300 milliseconds");
+test("spoken: shares, magnitudes and missing values read as words; durations keep the app's one format", () => {
+  // The owner, 0.30.0: one duration format everywhere, in the words a screen reader is given too.
+  assert.equal(A.spoken("median 1 h 48 min"), "median 1 h 48 min");
+  assert.equal(A.spoken("2 d 1 h"), "2 d 1 h");
+  assert.equal(A.spoken("1 min 5 s, 300 ms"), "1 min 5 s, 300 ms");
   assert.equal(A.spoken("share 67%"), "share 67 percent");
   assert.equal(A.spoken("8.55 M tokens, 34.2 k"), "8.55 million tokens, 34.2 thousand");
   assert.equal(A.spoken("cost < $0.01"), "cost less than $0.01");

@@ -147,8 +147,13 @@ test("transition kinds and reference words come from the record alone", () => {
   assert.equal(M.transitionKind({ from: "review", to: "build" }), "revise");
   assert.equal(M.transitionKind({ from: "build", to: "verify" }), "forward");
   assert.equal(M.transitionKind({ from: "review", to: "blocked" }), "exit");
-  assert.deepEqual(M.refLabel({ ref: "visit:SYN-050/build#2", ticket: "SYN-050", execution: null }), { primary: "SYN-050", secondary: "build, visit 2" });
+  assert.deepEqual(M.refLabel({ ref: "visit:SYN-050/build#2", ticket: "SYN-050", execution: null }), { primary: "SYN-050", secondary: "Build, visit 2" });
   // A kind without its own wording: the ticket and the kind in words, never the raw id.
   assert.deepEqual(M.refLabel({ ref: "human:SYN-004/required:i:beca3d62:95", ticket: null, execution: null }), { primary: "SYN-004", secondary: "waiting for a person" });
-  assert.deepEqual(M.refLabel({ ref: "gate:SYN-003/review#2", ticket: "SYN-003", execution: null }), { primary: "SYN-003", secondary: "review round 2" });
+  assert.deepEqual(M.refLabel({ ref: "gate:SYN-003/review#2", ticket: "SYN-003", execution: null }), { primary: "SYN-003", secondary: "Review, round 2" });
+  // The owner, 0.30.0: no key or id as words. A check, a person's approval, an execution, the ticket itself.
+  assert.deepEqual(M.refLabel({ ref: "gate:SYN-069/build", ticket: "SYN-069", execution: null }), { primary: "SYN-069", secondary: "a check at Build" });
+  assert.deepEqual(M.refLabel({ ref: "gate:SYN-066/approval:SYN-066#2", ticket: "SYN-066", execution: null }), { primary: "SYN-066", secondary: "a person's approval, round 2" });
+  assert.deepEqual(M.refLabel({ ref: "execution:xd023b1000f74", ticket: "SYN-100", execution: "xd023b1000f74" }), { primary: "SYN-100", secondary: "an execution" });
+  assert.deepEqual(M.refLabel({ ref: "cell:SYN-246", ticket: "SYN-246", execution: null }), { primary: "SYN-246", secondary: null });
 });

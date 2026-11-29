@@ -38,6 +38,8 @@ export interface RowsRequest {
   readonly key: string;
   readonly title: string;
   readonly unit: "ms" | "usd" | "count" | "rate" | "tokens";
+  /** For a "rate": what a row's 1 and 0 mean ("first pass", "more rounds"); without it a row shows no value, as a count's. */
+  readonly rateWords?: readonly [string, string];
   readonly about?: string;
   /** The population the rows are listed over when it is not the view's window (an Improvement Opportunity's last N runs or its own window). */
   readonly population?: { readonly lastRuns: number | null; readonly fromMs: number | null; readonly toMs: number | null };

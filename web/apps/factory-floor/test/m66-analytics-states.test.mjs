@@ -45,7 +45,11 @@ test("I-03: incomplete history is said in the words for a gap, with suspect days
   assert.match(H.historyWords({ partial: "evicted", gaps: [], suspect_days: [] }).body, /The observer's history is partial \(no longer held by the observer\)/);
   // Where the figures are: one line over the area, and a mark beside a suspect figure.
   const kit = src("analytics/ui/kit.tsx");
-  assert.match(kit, /snapshot\?\.history \? <HistoryLine history=\{snapshot\.history\} \/> : null/);
+  // Over the view's own window: a gap outside it does not touch its figures (0.30.0).
+  assert.match(kit, /snapshot\?\.history \? <HistoryLine history=\{historyIn\(snapshot\.history, snapshot\.window\.from_ms, snapshot\.window\.to_ms\)\} \/> : null/);
+  const g = { partial: "missing-seq", gaps: [{ class: "missing-seq", at_ms: Date.UTC(2026, 9, 30), count: 2 }], suspect_days: [] };
+  assert.equal(H.historyWords(H.historyIn(g, Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 2))), null, "a window that holds no gap reads as complete");
+  assert.ok(H.historyWords(H.historyIn(g, Date.UTC(2026, 9, 22), Date.UTC(2026, 10, 13))), "a window that holds the gap says so");
   assert.match(kit, /row\.suspect && h\.text !== null && !missing \? \([\s\S]*history incomplete here/);
   assert.match(src("analytics/wire/load.ts"), /history: SnapshotHistory = \{ partial: t\.history\.partial, gaps: t\.history\.gaps, suspect_days: t\.suspect_days \}/);
 });

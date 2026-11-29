@@ -8,7 +8,7 @@
  */
 import { contributorKey, groupedKey, MODELS, type MetricGroup } from "../../contract";
 import { rankGroups, valueBins } from "../../model/charts";
-import { agentStationName, count, coverageText, dayText, durationText, modelName, p50Text, pct, plural, tokens, usd } from "../../model/format";
+import { agentStationName, count, dayText, durationText, modelName, p50Text, pct, plural, tokens, usd } from "../../model/format";
 import { costExclusionWords, failedCostWords, failedResultCost, failedResultCostWords } from "../../model/costCoverage";
 import { useFailedCost } from "../failedCost";
 import { LIST_CAP, pageCut } from "../../model/capped";
@@ -84,18 +84,13 @@ function EconomicsBody({ model, setModel }: { model: string | null; setModel(m: 
   return (
     <>
       <div className="an-readouts">
+        {/* Each coverage is said once: the executions with a cost under the recorded total (per execution counts the same ones),
+            per ticket's under its own figure when it is short, per-model usage under the tokens. */}
         <RecordedTotal row={k1} />
-        <Readout row={k1} label="Per execution" drill={{ key: "K1", title: "Executions by recorded cost", unit: "usd" }} />
+        <Readout row={k1} label="Per execution" drill={{ key: "K1", title: "Executions by recorded cost", unit: "usd" }} coverage={false} />
         <Readout row={t.K4} label="Per ticket" drill={{ key: "K4", title: "Tickets by recorded cost", unit: "usd" }} />
         <Readout row={t.K3} label="Tokens per model, per execution" />
       </div>
-      {noCost && !rowMissing(k1) ? (
-        // Per execution and per ticket count recorded cost only: never read as full coverage when executions were left out.
-        <p className="-mt-2 mb-4 text-caption text-ink-muted" data-cost-coverage="">
-          Per execution and per ticket count recorded cost only: {count(k1?.coverage.covered ?? 0)} of {count(k1?.coverage.of ?? 0)} executions
-          {t.K4 ? `; per ticket covers ${coverageText(t.K4.coverage)}` : ""}.
-        </p>
-      ) : null}
       {failedLine && !rowMissing(k1) ? (
         <p className="-mt-2 mb-4 text-caption text-ink-muted" data-cost-outside-figure="">
           {failedLine}
@@ -103,8 +98,11 @@ function EconomicsBody({ model, setModel }: { model: string | null; setModel(m: 
       ) : null}
 
       {rowMissing(k1) ? null : noCost || noUsage ? (
-        <div className="rounded-md border border-warning-line bg-warning-soft px-4 py-3 text-body-sm text-warning-ink" role="note">
-          <strong className="font-semibold">Recording is incomplete.</strong> {plural(noCost, "execution")} of {count(k1?.coverage.of ?? 0)} carry no recorded cost{costWhy ? ` (${costWhy})` : ""}, and {plural(noUsage, "execution")}{usageOf !== null ? ` of ${count(usageOf)} ${t.K2?.coverage.unit ?? "completed executions"}` : ""} carry no per-model usage. Hand-driven work has no execution and no cost. Every total here is what was recorded, not what was spent.{" "}
+        // The counts are under the figures above; this says why they fall short, once.
+        <div className="rounded-md border border-warning-line bg-warning-soft px-4 py-3 text-body-sm text-warning-ink" role="note" data-cost-coverage="">
+          <strong className="font-semibold">Recording is incomplete.</strong> {noCost ? <>Why some executions carry no recorded cost: {costWhy ?? "the reply does not say"}. </> : null}
+          {noUsage ? <>Some {usageOf !== null ? (t.K2?.coverage.unit ?? "completed executions") : "executions"} carry no per-model usage. </> : null}
+          Hand-driven work has no execution and no cost. Every total here is what was recorded, not what was spent.{" "}
           {rows ? (
             <button type="button" className="underline" onClick={() => rows({ key: "K1", title: "Executions by recorded cost, including those without one", unit: "usd" })}>
               List them
@@ -132,12 +130,12 @@ function EconomicsBody({ model, setModel }: { model: string | null; setModel(m: 
           {rowMissing(k2) ? (
             <NotRecorded compact title={rowMissing(k2)!.title} what={rowMissing(k2)!.why} why="Nothing is drawn in its place." state="unavailable" />
           ) : (
-            <ChartFrame chart="economics-models" foot={`Per-model usage from Claude Code's reports${t.K2 ? `; coverage ${coverageText(t.K2.coverage)}${t.K2.coverage.unit ? ` ${t.K2.coverage.unit}` : ""}` : ""}.`} title="Executions using each model" question="Select a model to narrow every figure recorded per model. An execution that used three models is counted under each." summary={modelRows.map(({ m, g }) => `${modelName(m)}: ${g?.denominator ?? 0} executions, ${usd(g?.value)} per execution`).join("; ")} table={{ columns: [{ label: "Model" }, { label: "Executions", num: true }, { label: "Per execution", num: true }, { label: "Tokens each", num: true }], rows: modelRows.map((r) => [modelName(r.m), r.g ? count(r.g.denominator) : "–", usd(r.g?.value), tokens(r.tk?.value)]) }}>
+            <ChartFrame chart="economics-models" foot="Per-model usage from Claude Code's reports." title="Executions using each model" question="Select a model to narrow every figure recorded per model. An execution that used three models is counted under each." summary={modelRows.map(({ m, g }) => `${modelName(m)}: ${g?.denominator ?? 0} executions, ${usd(g?.value)} per execution`).join("; ")} table={{ columns: [{ label: "Model" }, { label: "Executions", num: true }, { label: "Per execution", num: true }, { label: "Tokens each", num: true }], rows: modelRows.map((r) => [modelName(r.m), r.g ? count(r.g.denominator) : "–", usd(r.g?.value), tokens(r.tk?.value)]) }}>
               <RankTable<(typeof modelRows)[number]>
                 caption="Executions using each model"
                 rows={modelRows}
                 rowKey={(r) => r.m}
-                rowName={(r) => `${r.m}: ${r.g ? `${plural(r.g.denominator ?? 0, "execution")}, ${usd(r.g.value)} recorded per execution` : model && model !== r.m ? `not in this view; select it to narrow to it` : "not used"}`}
+                rowName={(r) => `${modelName(r.m)}: ${r.g ? `${plural(r.g.denominator ?? 0, "execution")}, ${usd(r.g.value)} recorded per execution` : model && model !== r.m ? `not in this view; select it to narrow to it` : "not used"}`}
                 initial={{ key: "n", dir: "desc" }}
                 selected={model}
                 onActivate={(r) => setModel(model === r.m ? null : r.m)}
@@ -157,7 +155,7 @@ function EconomicsBody({ model, setModel }: { model: string | null; setModel(m: 
               title="Tokens: input, output and cache"
               summary={TOKEN_KINDS.map(([k, label]) => `${label}: ${tokens(k3k?.groups?.find((g) => g.key === k)?.numerator)}`).join("; ")}
               table={{ columns: [{ label: "Kind" }, { label: "Tokens", num: true }], rows: TOKEN_KINDS.map(([k, label]) => [label, tokens(k3k?.groups?.find((g) => g.key === k)?.numerator)]) }}
-              foot={`From per-model usage in Claude Code's reports${model ? `, ${modelName(model)} only` : ""}${t.K3 ? `; coverage ${coverageText(t.K3.coverage)}` : ""}. Claude Code does not split an agent's tokens this way. One hue, light to dark; the parts are of one whole.`}
+              foot={`From per-model usage in Claude Code's reports${model ? `, ${modelName(model)} only` : ""}. Claude Code does not split an agent's tokens this way. One hue, light to dark; the parts are of one whole.`}
             >
               <PartsBar
                 name="Tokens: input, output and cache"
@@ -290,7 +288,7 @@ function CostDistribution({ values, missing, withCost, cut }: { values: readonly
       title="Executions by recorded cost"
       summary={`${cut ? `${values.length} listed of ${withCost ?? "an unknown number of"}` : values.length} executions with a recorded cost, from ${usd(Math.min(...values))} to ${usd(Math.max(...values))}${cut ? " among those listed" : ""}; ${missing} without one.`}
       table={{ columns: [{ label: "Cost" }, { label: "Executions", num: true }], rows: bins.map((b) => [`${usd(b.from)} to ${usd(b.to)}`, count(b.count)]) }}
-      foot={`${plural(missing, "execution")} with no recorded cost are not placed in any bin.${cut ? ` The list behind these bins is cut at ${LIST_CAP} rows: ${values.length} of ${withCost ?? "more"} executions with a recorded cost are drawn, so the bins are lower bounds.` : ""}`}
+      foot={`${plural(missing, "execution")} with no recorded cost ${missing === 1 ? "is" : "are"} not placed in any bin.${cut ? ` The list behind these bins is cut at ${LIST_CAP} rows: ${values.length} of ${withCost ?? "more"} executions with a recorded cost are drawn, so the bins are lower bounds.` : ""}`}
     >
       <Columns label="Executions by recorded cost" height={140} format={count} points={bins.map((b, i) => ({ key: String(b.from), value: b.count, tick: i % every === 0 ? `$${b.from}` : undefined, card: { title: `${usd(b.from)} to ${usd(b.to)}`, rows: [["executions", count(b.count)]] } }))} />
     </ChartFrame>

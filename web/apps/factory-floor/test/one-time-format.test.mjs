@@ -158,3 +158,30 @@ test("no screen formats a time or a duration itself: the shared formatter does",
   }
   assert.deepEqual(offenders, []);
 });
+
+// ---------------------------------------------------------------- Analytics (0.30.0)
+
+test("every Analytics area says its durations in the one format, on screen and in the words given to a screen reader", async () => {
+  const { AnalyticsView } = await import("../src/analytics/ui/Workspace.tsx");
+  const L = await import("../src/analytics/wire/load.ts");
+  const Q = await import("../src/analytics/wire/query.ts");
+  const { beginSnapshot } = await import("../src/analytics/data/snapshot.ts");
+  const { simulatedAnalytics } = await import("../src/analytics/data/simulation.ts");
+  const { FIXTURE_END } = await import("../src/analytics/fixtures/index.ts");
+  // Every text the page holds, the hidden summaries and the marks' names included.
+  const all = (html) => words(html.replace(/aria-label="([^"]*)"/g, " $1 "));
+  const offenders = [];
+  for (const area of ["pulse", "flow", "quality", "economics", "reliability", "compare", "opportunities"]) {
+    const data = simulatedAnalytics();
+    const loaded = await L.loadArea({ session: beginSnapshot(data), data, source: "simulation", plan: Q.planFor(area, null), fromMs: null, toMs: null, filters: {}, model: null, contractFilters: { window: "all", risk: null, app_type: null, model: null }, endMs: FIXTURE_END });
+    const store = createSceneStore({ fixture: sim.SCENARIO, clock: manualClock() });
+    const view = { area, window: "all", risk: null, appType: null, model: null, station: null, pick: null, compare: null, rows: null };
+    const props = { data: loaded.data, insights: loaded.insights, configs: loaded.configs, source: "simulation", asOf: Q.asOfWords({ area: "simulation", window: "all" }), sourceLabel: "Simulation", view, onView() {}, onOpen() {} };
+    const text = all(renderToStaticMarkup(createElement(TooltipProvider, null, createElement(SceneStoreProvider, { store }, createElement(AnalyticsView, props)))));
+    assert.ok(text.length > 400, `${area} rendered`);
+    // Spelled-out durations ("3 minutes 32 seconds"), fractions of a second and approximations. (Table cells run
+    // together once tags are gone, so "a number without its unit" would read "2 d 9 h 114" across two cells.)
+    for (const f of strayTimes(text).filter((x) => /other words|fraction|≈/.test(x))) offenders.push(`${area}: ${f}`);
+  }
+  assert.deepEqual(offenders, [], offenders.slice(0, 20).join("\n"));
+});
