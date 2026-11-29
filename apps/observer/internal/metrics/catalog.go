@@ -86,7 +86,7 @@ var Catalog = []Def{
 	{ID: "W2b", Name: "Execution-capacity wait", Kind: "duration", Unit: "ms", Numerator: "capacity.wait_changed waiting to released", Denominator: "tickets ever held for capacity",
 		Dimensions: cellDims, Source: "reconstructed from scheduling.decided.held[] (rule held-sentence)", Authority: "reconstructed", Limitations: "supervised mode only; never inferred from silence; slice-level capacity waits are not counted", Avail: "yes", Stream: "observer", Open: true,
 		Partial: "the denominator is closed waits, not tickets: a ticket held twice counts twice"},
-	{ID: "W3", Name: "Human approval wait", Kind: "duration", Unit: "ms", Numerator: "review.decided AWAITING_HUMAN to human.approval_recorded", Denominator: "rounds awaiting a person",
+	{ID: "W3", Name: "Wait for a person's approval", Kind: "duration", Unit: "ms", Numerator: "review.decided AWAITING_HUMAN to human.approval_recorded", Denominator: "rounds awaiting a person",
 		Dimensions: cellDims, Source: "cell lifecycle", Authority: "authoritative", Avail: "lifecycle", Stream: "lifecycle", Open: true},
 	{ID: "W4", Name: "Supervisor start latency", Kind: "duration", Unit: "ms", Numerator: "work.claimed to execution.process_started", Denominator: "executions started",
 		Dimensions: with("stage"), Source: "intake log and execution records", Authority: "authoritative", Avail: "yes", Stream: "record", Open: true},

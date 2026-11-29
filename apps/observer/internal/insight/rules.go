@@ -179,13 +179,13 @@ func waitP90(e *eval) {
 			n = m.Count
 		}
 		if n < WaitMinMeasured {
-			e.ne(id, w.Kind, fill(reasonFewSubject, map[string]string{"min": itoa(WaitMinMeasured), "what": "waits of this kind", "n": itoa(n)}))
+			e.ne(id, w.Kind, fill(reasonFewSubject, map[string]string{"min": itoa(WaitMinMeasured), "what": "waits of this sort", "n": itoa(n)}))
 			continue
 		}
 		if m.P90MS < WaitP90MinMS {
 			continue
 		}
-		vars := map[string]string{"wait": waitLabels[w.Kind], "p90": dur(float64(m.P90MS)), "median": dur(float64(m.MedianMS)), "measured": itoa(m.Count), "waits": itoa(w.Count)}
+		vars := map[string]string{"wait": waitLabels[w.Kind], "Wait": upperFirst(waitLabels[w.Kind]), "p90": dur(float64(m.P90MS)), "median": dur(float64(m.MedianMS)), "measured": itoa(m.Count), "waits": itoa(w.Count)}
 		cov := ratioCov(float64(m.Count), float64(w.Count))
 		ms := []Measurement{
 			{Metric: waitMetric(w.Kind), Label: "90th percentile of measured waits", Value: f(float64(m.P90MS)), Unit: "ms", SampleCount: f(float64(m.Count)), Coverage: cov, Window: "selection"},
@@ -193,7 +193,7 @@ func waitP90(e *eval) {
 			{Metric: waitMetric(w.Kind), Label: "waits recorded (every basis)", Value: f(float64(w.Count)), Unit: "waits", Window: "selection"},
 			{Metric: waitMetric(w.Kind), Label: "unique tickets that waited", Value: f(float64(w.Tickets)), Unit: "tickets", Window: "selection"},
 		}
-		e.add(id, w.Kind, Note, "p90 >= "+dur(WaitP90MinMS), vars, ms, Sample{Count: float64(m.Count), Unit: "measured waits", CoverageShare: cov.Share, Population: "waits of this kind in the selection"},
+		e.add(id, w.Kind, Note, "p90 >= "+dur(WaitP90MinMS), vars, ms, Sample{Count: float64(m.Count), Unit: "measured waits", CoverageShare: cov.Share, Population: "waits of this sort in the selection"},
 			e.link("waits", map[string]string{"kind": w.Kind}, "impact", "exact", "", e.in.Window), false)
 	}
 }
@@ -233,7 +233,7 @@ func waitShare(e *eval) {
 			n = m.Count
 		}
 		if n < WaitMinMeasured {
-			e.ne(id, w.Kind, fill(reasonFewSubject, map[string]string{"min": itoa(WaitMinMeasured), "what": "waits of this kind", "n": itoa(n)}))
+			e.ne(id, w.Kind, fill(reasonFewSubject, map[string]string{"min": itoa(WaitMinMeasured), "what": "waits of this sort", "n": itoa(n)}))
 			continue
 		}
 		share := float64(m.TotalMS) / *c3.Numerator
@@ -248,7 +248,7 @@ func waitShare(e *eval) {
 			{Metric: waitMetric(w.Kind) + "/C3", Label: "wait total over dispatch-to-merge total", Value: f(share), Unit: "ratio", Numerator: f(float64(m.TotalMS)), Denominator: c3.Numerator, Window: "selection"},
 		}
 		e.add(id, w.Kind, Note, "share >= "+pct(WaitShareMin), vars, ms, Sample{Count: float64(m.Count), Unit: "measured waits", CoverageShare: ratioCov(float64(m.Count), float64(w.Count)).Share,
-			Population: "waits of this kind, and merged product tickets (C3), in the selection"},
+			Population: "waits of this sort, and merged product tickets (C3), in the selection"},
 			e.link("waits", map[string]string{"kind": w.Kind}, "impact", "exact", "", e.in.Window), false)
 	}
 	if !found {
@@ -809,6 +809,13 @@ func waitMetric(kind string) string {
 		return "S4"
 	}
 	return "waits"
+}
+
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 func fill(t string, vars map[string]string) string {

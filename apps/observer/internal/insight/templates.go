@@ -39,18 +39,18 @@ var Templates = map[string]Text{
 			"check whether a few tickets or many hold the time." + gatesStay,
 	},
 	RuleWaitP90: {
-		Title:     "{wait} waits have a 90th percentile of {p90}",
-		Condition: "The 90th percentile of measured {wait} waits is {p90} (median {median}), over {measured} measured of {waits} recorded waits. The rule's threshold is {threshold}.",
+		Title:     "{Wait} have a 90th percentile of {p90}",
+		Condition: "The 90th percentile of measured {wait} is {p90} (median {median}), over {measured} measured of {waits} recorded waits. The rule's threshold is {threshold}.",
 		Why: "A long upper tail means some tickets or slices spent much longer waiting than the typical one. " +
 			"A wait is recorded time in which no station was working on the item.",
-		Investigation: "Open the longest {wait} waits and read when each began and ended, and what the item waited on." + gatesStay,
+		Investigation: "Open the longest {wait} and read when each began and ended, and what the item waited on." + gatesStay,
 	},
 	RuleWaitShare: {
-		Title:     "Measured {wait} waits add up to {share} of the measured dispatch-to-merge time",
-		Condition: "Measured {wait} waits total {wait_time} over {measured} waits; the measured dispatch-to-merge time (C3) of the same selection totals {c3_time} over {c3_count} merged tickets. That is {share}; the rule's threshold is {threshold}.",
+		Title:     "Measured {wait} add up to {share} of the measured dispatch-to-merge time",
+		Condition: "Measured {wait} total {wait_time} over {measured} waits; the measured dispatch-to-merge time (C3) of the same selection totals {c3_time} over {c3_count} merged tickets. That is {share}; the rule's threshold is {threshold}.",
 		Why: "Both totals are recorded in the same selection, but they are not the same set of tickets: some waits belong to tickets " +
 			"not merged in it. The ratio places the waits beside the delivery time; it does not measure how much shorter delivery would have been.",
-		Investigation: "Open the {wait} waits by length and see which tickets they belong to and which station each ticket entered next." + gatesStay,
+		Investigation: "Open the {wait} by length and see which tickets they belong to and which station each ticket entered next." + gatesStay,
 	},
 	RuleRemediationShare: {
 		Title:     "Visits after the first judging round hold {share} of the measured station time",
@@ -64,14 +64,14 @@ var Templates = map[string]Text{
 		Condition: "{num} of {den} merged tickets passed on the first round (Q2 = {value}); the observe station's target is above {target}. Population: {population}.",
 		Why: "The observe station tracks this target for every finished ticket; a ticket that does not pass first goes through build, " +
 			"verification and review again.",
-		Investigation: "Read the verification failures and review rejections of the tickets that needed more than one round, grouped by kind. " +
+		Investigation: "Read the verification failures and review rejections of the tickets that needed more than one round, grouped by what failed. " +
 			"Any change to the Factory's rules goes through the observe station's factory-tuning ticket and its review.",
 	},
 	RuleRounds: {
 		Title:     "Average judging rounds {value}, above the observe station's target",
 		Condition: "Merged tickets took {num} judging rounds over {den} tickets (Q3 = {value}); the observe station's target is below {target}. Population: {population}.",
 		Why:       "The observe station tracks this target; each round past the first repeats build, verification and review for the same slice.",
-		Investigation: "Open the review rounds that were rejected and the verifications that failed, and look for kinds that repeat. " +
+		Investigation: "Open the review rounds that were rejected and the verifications that failed, and look for failures that repeat. " +
 			"Any change to the Factory's rules goes through the observe station's factory-tuning ticket and its review.",
 	},
 	RuleEscalation: {
@@ -91,12 +91,12 @@ var Templates = map[string]Text{
 		Title:         "Failed verification rate higher in the later window",
 		Condition:     "Verification verdicts that did not pass: {later} in the later window ({later_num} of {later_den}), {earlier} in the earlier window ({earlier_num} of {earlier_den}). The rule's threshold is {threshold}.",
 		Why:           "Two windows are two observations, not a trend. The difference is recorded; whether it continues is not known from them.",
-		Investigation: "Open the failed verifications of the later window and read which checks failed, by kind." + gatesStay,
+		Investigation: "Open the failed verifications of the later window and read which checks failed, grouped by what they check." + gatesStay,
 	},
 	RuleRecurringFailure: {
 		Title:     "Failed {kind} checks recur across {tickets} tickets",
-		Condition: "Failed verification checks of kind {kind} were recorded on {tickets} tickets ({count} checks), {share} of the {analyzed} tickets that visited verification. The rule (the observe station's pattern rule) needs at least {min_tickets} tickets and {min_share}.",
-		Why:       "The observe station treats a problem seen on several tickets as a pattern worth a rule proposal; this is the same test over the recorded check kinds.",
+		Condition: "Failed {kind} verification checks were recorded on {tickets} tickets ({count} checks), {share} of the {analyzed} tickets that visited verification. The rule (the observe station's pattern rule) needs at least {min_tickets} tickets and {min_share}.",
+		Why:       "The observe station treats a problem seen on several tickets as a pattern worth a rule proposal; this is the same test over the failed checks, grouped by what they check.",
 		Investigation: "Read the failed {kind} checks ticket by ticket and look for what they share. " +
 			"Any change to the Factory's rules goes through the observe station's factory-tuning ticket and its review.",
 	},
@@ -130,7 +130,7 @@ var Templates = map[string]Text{
 		Title:         "{measure} higher in the later window",
 		Condition:     "{measure}: {later} in the later window ({later_num} over {later_den}), {earlier} in the earlier window ({earlier_num} over {earlier_den}). The rule's threshold is {threshold}.",
 		Why:           "Two windows are two observations, not a trend. The difference is recorded; whether it continues is not known from them.",
-		Investigation: "Open the later window's executions of this kind and compare how they ended with the earlier window's." + gatesStay,
+		Investigation: "Open the later window's executions of this sort and compare how they ended with the earlier window's." + gatesStay,
 	},
 	RuleCostLater: {
 		Title:     "Recorded cost higher in the later window, with no more integrated slices",
@@ -156,8 +156,8 @@ var Templates = map[string]Text{
 
 // Labels for subjects (fixed words, never record text).
 var waitLabels = map[string]string{
-	"dependency": "dependency", "queue": "queue (eligible, not dispatched)", "capacity": "execution-capacity",
-	"capacity-slice": "slice capacity", "human-approval": "human approval", "person": "parked-for-a-person",
+	"dependency": "waits on a dependency", "queue": "waits in the queue (eligible, not dispatched)", "capacity": "waits for execution capacity",
+	"capacity-slice": "waits for slice capacity", "human-approval": "waits for a person's approval", "person": "waits while parked for a person",
 }
 
 var execMeasures = map[string]string{
