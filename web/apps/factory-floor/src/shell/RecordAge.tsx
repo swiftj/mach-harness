@@ -37,7 +37,9 @@ export function RecordAge({ clock = wallClock }: { readonly clock?: () => number
   useEffect(() => {
     const words = freshnessAnnouncement(tone.current, f);
     tone.current = f.tone;
-    if (words) setSaid(words);
+    // No Factory runs and the records are quiet: an earlier warning no longer holds, so it is taken back, not left to be read.
+    if (f.still) setSaid("");
+    else if (words) setSaid(words);
   }, [f]);
   if (!live) return null;
   const warn = f.tone === "warning";
