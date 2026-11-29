@@ -28,9 +28,8 @@ import {
   roundNow,
   roundAt,
   roundShown,
-  stationActivityWords,
-  capacityWaitOf,
-  cellStopOf,
+  ticketNow,
+  type TicketNow,
   mockWaitsOf,
   recheckCount,
   type CellStop,
@@ -39,7 +38,6 @@ import {
   isKnown,
   holdOf,
   parkedWords,
-  finishedAt,
   type CellState,
   type ExecutionState,
   type Moment,
@@ -81,13 +79,11 @@ export const LINE_STATIONS: readonly LineStation[] = [
 ];
 
 const COLUMN_OF: Readonly<Partial<Record<StationId, number>>> = Object.fromEntries(LINE_STATIONS.flatMap((s, i) => s.visits.map((v) => [v, i])));
-const GROOM = 0;
 const PLAN = 1;
 const BUILD = 2;
 const VERIFY = 3;
 const REVIEW = 4;
 const MERGE = 5;
-const CLEANUP = 6;
 
 /** The column a recorded station is drawn in, or null for one the Line does not show (intake, observe). */
 export function columnOf(station: StationId | null | undefined): number | null {
@@ -330,13 +326,6 @@ function revisionWhy(cell: CellState): string | null {
   return null;
 }
 
-function openVisit(cell: CellState): StationVisit | null {
-  for (let i = cell.visits.length - 1; i >= 0; i--) {
-    const v = cell.visits[i] as StationVisit;
-    if (v.leftAt === null && !v.unclosed) return v;
-  }
-  return null;
-}
 
 function passedColumns(cell: CellState, before: number): number[] {
   const done = new Set<number>();
@@ -367,46 +356,6 @@ function workingDetail(cell: CellState, column: number): string | null {
     return `${r.seats.filter((s) => s.vote !== null).length} of ${r.seats.length} votes`;
   }
   return null;
-}
-
-/** The column a ticket waits at when nothing is open, from its recorded stage (run.py's next step). */
-function waitingColumn(cell: CellState): number {
-  switch (cell.stage) {
-    case "interview":
-    case "spec-open":
-      return GROOM;
-    case "spec-ready":
-      return PLAN;
-    case "planned":
-    case "building":
-      return BUILD;
-    case "built": {
-      // A person carried it on and its revision has not started: the build station is next.
-      const carried = carryOns(cell).filter((c) => c.outcome === "carried-on-by-person").at(-1);
-      const lastBuildAt = [...cell.visits].reverse().find((v) => v.station === "build")?.enteredAt ?? Number.NEGATIVE_INFINITY;
-      if (carried && carried.at >= lastBuildAt) return BUILD;
-      const lastJudge = [...cell.visits].reverse().find((v) => v.station === "verify" || v.station === "review" || v.station === "merge");
-      const lastBuild = [...cell.visits].reverse().find((v) => v.station === "build");
-      // Judged after the last build and not passed: back to Build; otherwise on to Verify.
-      return lastJudge && lastBuild && lastJudge.enteredAt > lastBuild.enteredAt && lastJudge.outcome !== "passed" ? BUILD : VERIFY;
-    }
-    case "verified":
-    case "awaiting-human":
-      return REVIEW;
-    case "approved":
-    case "pr-open":
-      return MERGE;
-    case "merged":
-      return CLEANUP;
-    case "blocked": {
-      // At the station that failed it: the build station's refusal of another round is not where it stopped.
-      const judged = [...cell.visits].reverse().find((v) => v.station === "verify" || v.station === "review" || v.station === "human-approval" || v.station === "merge");
-      const lastBuild = [...cell.visits].reverse().find((v) => v.station === "build");
-      if (judged && lastBuild && judged.enteredAt < lastBuild.enteredAt && lastBuild.outcomeWord === "escalated") return columnOf(judged.station) ?? BUILD;
-      const last = [...cell.visits].reverse().find((v) => columnOf(v.station) !== null);
-      return columnOf(last?.station) ?? BUILD;
-    }
-  }
 }
 
 const command = (verb: "decide" | "explain", ticketId: string) => `/mach ${verb} ${ticketId}`;
@@ -452,23 +401,11 @@ export function needVerb(row: Pick<LineRow, "state" | "beforeMerge" | "stop">): 
 }
 
 /**
- * A row as MACH's own list of what waits for a person says it is (M23): a ticket the records alone read
- * as held ("Next: Merge", when the project leaves merging to a person) but that MACH lists as waiting for
- * a person waits for a person, so the Line, its panel and "Needs you" never contradict each other. A row
- * already stopped, working or waiting is left as the records say.
+ * Kept for callers written before MACH's own list was read in `ticketNow` (sim/now.ts, `setMachAnswers`):
+ * the row already says what MACH's list says.
  */
-export function rowWithNeed(row: LineRow, need: { readonly state?: string } | null | undefined): LineRow {
-  if (!need || row.state !== "held") return row;
-  return {
-    ...row,
-    state: "person",
-    held: null,
-    detail: null,
-    personWords: null,
-    why: `Its last step finished, and MACH waits for a person before the next${need.state === "merge" ? ": merging it" : ""}.`,
-    needs: "Decide what happens next.",
-    command: command("decide", row.ticketId),
-  };
+export function rowWithNeed(row: LineRow, _need?: { readonly state?: string } | null): LineRow {
+  return row;
 }
 
 /** The verb a person performs on an item in "Needs you", from MACH's own options when its list is read. */
@@ -493,12 +430,15 @@ function m15Facts(cell: CellState, slice: SliceState | undefined): Pick<LineRow,
 /** M18: the words for a small change beside a ticket's facts. */
 export const smallChangeWords = (f: SmallChangeFact): string => (f.widened ? "began as a small change, now a full slice" : "a small change");
 
-/** One cell as a row of the Line. */
+/**
+ * One cell as a row of the Line: where it is and what is happening to it is `ticketNow`'s (sim/now.ts),
+ * the one reading every view says; the Line adds its column, the marker's words and the commands.
+ */
 export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
   const slice = scene.slices[cell.sliceId];
   const title = cell.title.trim() && cell.title !== cell.ticketId ? cell.title : null;
-  const attention = scene.supervisor.attention[cell.ticketId] ?? (cell.sliceId ? scene.supervisor.attention[cell.sliceId] : undefined) ?? null;
-  const parked = [...Object.values(scene.executions)].filter((x) => x.ticketId === cell.ticketId && x.notProgressing).at(-1) ?? null;
+  const t = ticketNow(scene, cell);
+  const column = t.station === "human-approval" ? REVIEW : (columnOf(t.station) ?? (t.state === "stopped" ? BUILD : PLAN));
   const base = {
     ticketId: cell.ticketId,
     sliceId: cell.sliceId || null,
@@ -507,230 +447,166 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
     risk: cell.meta.unknown.includes("risk") ? null : cell.risk,
     times: stationTimes(cell, now),
     roundsUsed: roundsUsed(cell),
-    round: roundNow(cell),
+    round: t.round,
     roundLimit: roundLimit(cell),
     cost: ticketCost(scene, cell.ticketId),
     openedAt: cell.openedAt,
     sentBack: sentBackOf(cell),
     personWords: null as string | null,
     ...m15Facts(cell, slice),
+    state: t.state,
+    column,
+    beforeMerge: false,
+    passed: passedColumns(cell, column),
+    detail: null as string | null,
+    since: t.since,
+    held: null as HeldReason | null,
   };
-  const landed = cell.merged !== null || cell.stage === "merged" || cell.runRecord?.outcome === "merged";
+  const attention = t.attention;
 
-  const closedAt = finishedAt(cell);
-  if (landed) {
-    const cleaned = closedAt !== null || cell.visits.some((v) => v.station === "cleanup" && v.leftAt !== null);
-    // Merged, it waits at Clean up until cleanup closes it: the box, the station named and the words agree.
-    const column = CLEANUP;
+  if (t.state === "landed") {
     return {
       ...base,
-      state: "landed",
-      column,
-      beforeMerge: false,
-      passed: passedColumns(cell, column),
-      detail: null,
-      since: cleaned ? (closedAt ?? cell.merged?.at ?? null) : (cell.merged?.at ?? cell.runRecord?.at ?? null),
-      held: null,
-      why: cleaned ? "Finished: merged and cleaned up." : "Merged, waiting for cleanup: it is finished once cleanup closes it.",
-      needs: cleaned ? "Nothing." : "Nothing from you: cleanup closes it.",
+      why: t.finished ? "Finished: merged and cleaned up." : `Merged, waiting for ${CLEAN_UP}: it is finished once ${CLEAN_UP} closes it.`,
+      needs: t.finished ? "Nothing." : `Nothing from you: ${CLEAN_UP} closes it.`,
       command: command("explain", cell.ticketId),
-      finished: cleaned,
+      finished: t.finished,
     };
   }
-
-  if (closedAt !== null) {
-    // Closed by cleanup without a merge: abandoned (its run record says so), or cleaned up with no merge recorded.
+  if (t.state === "closed") {
     const abandoned = cell.runRecord?.outcome === "abandoned";
     return {
       ...base,
-      state: "closed",
-      column: CLEANUP,
-      beforeMerge: false,
-      passed: passedColumns(cell, CLEANUP),
-      detail: null,
-      since: closedAt,
-      held: null,
       why: abandoned ? "Finished: abandoned, and cleaned up. Nothing of it was merged." : "Finished: cleaned up with no merge recorded.",
       needs: "Nothing.",
       command: command("explain", cell.ticketId),
       finished: true,
     };
   }
-
-  if (cell.stage === "blocked" || parked) {
-    const column = waitingColumn({ ...cell, stage: "blocked" });
+  if (t.state === "stopped") {
     const lastReview = cell.reviews.at(-1);
-    const why = parked
-      ? `${parkedWords(parked.notProgressing)}.`
+    const why = t.parked
+      ? `${parkedWords(t.parked.notProgressing)}.`
       : lastReview?.outcome === "ESCALATE"
         ? `Review rejected it in round ${roundShown(cell, lastReview.round) ?? lastReview.round}. The line has stopped work on it until a person carries it on.`
         : `It used its judging rounds without passing. The line has stopped work on it until a person carries it on.`;
     return {
       ...base,
-      state: "stopped",
-      column,
-      beforeMerge: false,
-      passed: passedColumns(cell, column),
-      detail: null,
-      since: attention?.at ?? [...cell.stageHistory].reverse().find((h) => h.stage === "blocked")?.at ?? null,
-      held: null,
       why,
       needs: "Read what failed, then carry it on with a fix: the builder takes it up again at the build step. /mach decide in Claude Code lists what can be done.",
       command: command("decide", cell.ticketId),
     };
   }
-
-  const open = openVisit(cell);
-  // M15: the waits M13 and M14 added, each with its own reason (never the generic "a person is needed").
-  const stop = open ? null : cellStopOf(scene, cell);
-  if (stop?.kind === "main-conflict") {
+  if (t.stop?.kind === "main-conflict") {
     return {
       ...base,
-      stop: stop.kind,
-      personWords: stop.basis === "supervisor" ? (attention?.reason ?? null) : null,
-      state: "person",
-      column: BUILD,
-      beforeMerge: false,
-      passed: passedColumns(cell, BUILD),
+      stop: t.stop.kind,
+      personWords: t.stop.basis === "supervisor" ? (attention?.reason ?? null) : null,
       detail: "conflict with main",
-      since: stop.since,
-      held: null,
       why: "Bringing its branch up to date with the main branch conflicts. The build station changed nothing and waits for a person to resolve it.",
       needs: "Merge the main branch into the ticket's branch in its cell and resolve the conflict; the build then carries on. Or plan it again, or abandon it.",
       command: command("decide", cell.ticketId),
       alsoCommand: command("explain", cell.ticketId),
     };
   }
-  if (stop?.kind === "policy-owner") {
+  if (t.stop?.kind === "policy-owner") {
     return {
       ...base,
-      stop: stop.kind,
-      personWords: stop.basis === "supervisor" ? (attention?.reason ?? null) : null,
-      state: "person",
-      column: GROOM,
-      beforeMerge: false,
+      stop: t.stop.kind,
+      personWords: t.stop.basis === "supervisor" ? (attention?.reason ?? null) : null,
       passed: [],
       detail: "policy owner",
-      since: stop.since,
-      held: null,
       why: "The spec is held only by a policy concern: a statement of a policy pack it cannot meet. Only the policy's owner settles it.",
       needs: "The policy's owner accepts the concern in their own words, or the spec changes so the policy is met.",
       command: policyAcceptCommand(cell.ticketId),
       alsoCommand: command("explain", cell.ticketId),
     };
   }
-  if (stop?.kind === "merge-recheck") {
+  if (t.stop?.kind === "merge-recheck") {
     const held: HeldReason = { kind: "recheck", words: "Work that landed on the main branch after approval touches the same ground, so the approval did not carry over. It is verified and reviewed again on the merged result; this uses no judging round." };
     return {
       ...base,
-      stop: stop.kind,
-      sentBack: { from: MERGE, to: VERIFY, times: stop.times },
-      state: "held",
-      column: VERIFY,
-      beforeMerge: false,
-      passed: passedColumns(cell, VERIFY),
+      stop: t.stop.kind,
+      sentBack: { from: MERGE, to: VERIFY, times: t.stop.times },
       detail: "verify again",
-      since: stop.since,
       held,
       why: held.words,
       needs: "Nothing. It moves on by itself.",
       command: command("explain", cell.ticketId),
     };
   }
-  const waitingApproval = cell.stage === "awaiting-human" || open?.station === "human-approval";
-  if (waitingApproval || cell.stage === "spec-open" || attention) {
-    if (waitingApproval) {
+  if (t.state === "person") {
+    if (t.ask === "approve") {
       const r = cell.reviews.at(-1);
-      const votes = r && r.approvals !== null ? `${r.approvals} of ${r.seats.length} reviewers approved` : "Review approved it";
+      const votes = r && r.approvals !== null ? `${r.approvals} of ${r.seats.length} reviewers approved` : "The review panel approved it";
       return {
         ...base,
-        state: "person",
-        column: REVIEW,
         beforeMerge: true,
         passed: passedColumns(cell, REVIEW + 1),
-        detail: "your approval",
-        since: open?.station === "human-approval" ? open.enteredAt : (r?.decidedAt ?? attention?.at ?? null),
-        held: null,
-        why: `${votes}${r ? ` in round ${r.round}` : ""}. Its risk needs a person's approval before it merges.`,
+        why: `${votes}${r ? ` in round ${roundName(cell, r.round)}` : ""}. Its risk needs a person's approval before it merges.`,
         needs: "Approve it, or send it back with your reason.",
         command: command("decide", cell.ticketId),
       };
     }
-    if (cell.stage === "spec-open") {
+    if (t.ask === "answer") {
       return {
         ...base,
-        state: "person",
-        column: GROOM,
-        beforeMerge: false,
         passed: [],
         detail: "open questions",
-        since: [...cell.stageHistory].reverse().find((h) => h.stage === "spec-open")?.at ?? null,
-        held: null,
         why: "The spec still has open questions only the product owner can answer.",
         needs: "Answer the open questions; the interview goes on with you.",
         command: `/mach ${cell.ticketId}`,
       };
     }
-    const column = open ? (columnOf(open.station) ?? waitingColumn(cell)) : waitingColumn(cell);
+    if (t.ask === "merge") {
+      const by = t.decision?.decision === "approved" ? `${PersonWords(t.decision.name)} approved it` : "It is approved";
+      return {
+        ...base,
+        why: `${by}. The project's settings leave merging it to a person.`,
+        needs: "Merge it, or abandon it.",
+        command: command("decide", cell.ticketId),
+      };
+    }
     return {
       ...base,
       personWords: attention?.reason ?? null,
-      state: "person",
-      column,
-      beforeMerge: false,
-      passed: passedColumns(cell, column),
-      detail: null,
-      since: attention?.at ?? null,
-      held: null,
-      why: "The line recorded that a person is needed before it can go on.",
+      why: attention ? "The line recorded that a person is needed before it can go on." : "Its last step finished, and MACH waits for a person before the next.",
       needs: "Decide what happens next.",
       command: command("decide", cell.ticketId),
     };
   }
-
-  if (open) {
-    const column = columnOf(open.station) ?? waitingColumn(cell);
+  if (t.state === "working") {
     const revision = column === BUILD && cell.visits.filter((v) => v.station === "build").length > 1 ? revisionWhy(cell) : null;
+    const st = LINE_STATIONS[column] as LineStation;
     return {
       ...base,
-      state: "working",
-      column,
-      beforeMerge: false,
-      passed: passedColumns(cell, column),
-      detail: workingDetail(cell, column),
-      activity: stationActivityWords(open.station),
-      // A visit open since before the loaded history (seeded from the summary) has no known start.
-      since: open.meta.start === "unknown" ? null : open.enteredAt,
-      held: null,
-      why: revision ?? `${(LINE_STATIONS[column] as LineStation).worker} at work. ${(LINE_STATIONS[column] as LineStation).does}`,
+      detail: t.open ? workingDetail(cell, column) : null,
+      activity: t.word,
+      why: revision ?? (t.open ? `${st.worker} at work. ${st.does}` : `A Factory run is at work on it; the ${st.name.toLowerCase()} step is next.`),
       needs: "Nothing. It moves on by itself.",
       command: command("explain", cell.ticketId),
     };
   }
 
-  const column = waitingColumn(cell);
-  const wait = capacityWaitOf(scene, cell.ticketId) ?? (cell.capacityWait ? { since: cell.capacityWait.since, limit: cell.capacityWait.limit } : null);
-  const blocking = slice ? slice.dependsOn.filter((d) => scene.dependencies[`${slice.id}->${d}`]?.state === "blocking") : [];
-  // A person carried it on, or started work on it again, and its next step has not started: said from the records alone.
-  const lastEntry = cell.visits.at(-1)?.enteredAt ?? Number.NEGATIVE_INFINITY;
-  const carried = carryOns(cell).filter((c) => c.at >= lastEntry).at(-1) ?? null;
+  // Held: nothing is at work on it and no person is needed.
   const next = (LINE_STATIONS[column] as LineStation).name;
   const step = column === BUILD ? "the build step" : `the ${next.toLowerCase()} step`;
-  const held: HeldReason = wait
-    ? { kind: "capacity", words: `Waiting for a free place to work${wait.limit !== null ? ` (at most ${wait.limit} at once)` : ""}.` }
-    : blocking.length
-      ? { kind: "dependency", words: `Waits for ${blocking.join(", ")} to be merged first.` }
-      : carried
-        ? { kind: "carried", words: `${carried.outcome === "rounds-reset" || carried.by === "person-start" ? "A person started work on it again, which gave it a fresh set of rounds" : "A person carried it on with a fix, which gave it one more round"}. It waits for the line to take it up at ${step}.` }
-        : { kind: "next", words: `Next: ${next}. Its last step finished; the next has not started yet.` };
+  const carried = t.carried;
+  const held: HeldReason =
+    t.held === "capacity"
+      ? { kind: "capacity", words: `Waiting for a free place to work${t.capacity?.limit != null ? ` (at most ${t.capacity.limit} at once)` : ""}.` }
+      : t.held === "dependency"
+        ? { kind: "dependency", words: `Waits for ${t.blocking.join(", ")} to be merged first.` }
+        : t.held === "carried" && carried
+          ? { kind: "carried", words: `${carried.outcome === "rounds-reset" || carried.by === "person-start" ? "A person started work on it again, which gave it a fresh set of rounds" : "A person carried it on with a fix, which gave it one more round"}. It waits for the line to take it up at ${step}.` }
+          : t.held === "sent-back"
+            ? { kind: "next", words: `${sentBackByWords(t, cell)} It waits for the builder to take it up again.` }
+            : t.held === "merge-next"
+              ? { kind: "next", words: `${t.decision?.decision === "approved" ? `${PersonWords(t.decision.name)} approved it` : "It is approved"}; it is not merged yet.${t.merges === "line" ? " MACH merges it next." : ""}` }
+              : { kind: "next", words: `Next: ${next}. Its last step finished; the next has not started yet.` };
   return {
     ...base,
-    state: "held",
-    column,
-    beforeMerge: false,
-    passed: passedColumns(cell, column),
-    detail: held.kind === "next" || held.kind === "carried" ? `next: ${next.toLowerCase()}` : held.kind === "capacity" ? "no free place" : "waits on another",
-    since: wait?.since ?? carried?.at ?? cell.visits.at(-1)?.leftAt ?? cell.stationSince ?? null,
+    detail: t.held === "sent-back" ? "sent back" : held.kind === "next" || held.kind === "carried" ? `next: ${next.toLowerCase()}` : held.kind === "capacity" ? "no free place" : "waits on another",
     held,
     why: held.words,
     needs: carried
@@ -738,6 +614,16 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
       : "Nothing. It moves on when the line takes it up.",
     command: command("explain", cell.ticketId),
   };
+}
+
+const CLEAN_UP = STATION_NAMES.cleanup.toLowerCase();
+
+/** Who sent the work back to the build station, in one sentence. */
+function sentBackByWords(t: TicketNow, cell: CellState): string {
+  if (t.sentBackBy === "person" && t.decision?.decision === "sent-back") return `${PersonWords(t.decision.name)} sent it back to the build station in round ${roundName(cell, t.decision.round)}.`;
+  if (t.sentBackBy === "verify") return "Verification failed, so it goes back to the build station.";
+  if (t.sentBackBy === "review") return "Review rejected it, so it goes back to the build station.";
+  return "It was sent back to the build station.";
 }
 
 /** A slice with a ticket and no cell yet (approved, not dispatched): held before Plan, with its recorded reason. */

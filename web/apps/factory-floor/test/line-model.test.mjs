@@ -103,8 +103,10 @@ test("stopped: a blocked cell is stopped at its last station, says why, and need
 });
 
 test("held: a recorded wait for a free place says so, with its limit; otherwise the next station, never an invented reason", () => {
-  const { scene, t } = at(1_200_000);
-  const cell = { ...scene.cells["131"], visits: scene.cells["131"].visits.map((v) => (v.leftAt === null ? { ...v, leftAt: t, outcome: "done" } : v)), stage: "built" };
+  const { scene: at12, t } = at(1_200_000);
+  const cell = { ...at12.cells["131"], visits: at12.cells["131"].visits.map((v) => (v.leftAt === null ? { ...v, leftAt: t, outcome: "done" } : v)), stage: "built" };
+  // No Factory run at work on it either: a run at work between two stations is work (sim/now.ts).
+  const scene = { ...at12, executions: Object.fromEntries(Object.entries(at12.executions).filter(([, x]) => x.ticketId !== "131")) };
   const next = L.rowOfCell(scene, cell, t);
   assert.equal(next.state, "held");
   assert.equal(next.held.kind, "next");

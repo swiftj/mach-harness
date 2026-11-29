@@ -47,15 +47,31 @@ test("the verb follows what MACH offers", () => {
   assert.equal(L.needVerbOf(null, null), "Decide on");
 });
 
-test("a held row MACH lists as waiting for a person waits for a person", () => {
-  const held = { ticketId: "SYN-3", state: "held", held: { kind: "next", words: "Next: Merge." }, detail: "next: merge", personWords: null, why: "Next: Merge. Its last step finished; the next has not started yet.", needs: "Nothing. It moves on when the line takes it up.", command: "/mach explain SYN-3" };
-  const row = L.rowWithNeed(held, { state: "merge" });
+test("a ticket MACH lists as waiting for a person to merge it waits for a person, on the Line and everywhere else", async () => {
+  const { sim, live } = await import("./_load.mjs");
+  const { ev, finalize } = await import("./fixtures/v3.mjs");
+  const T0 = Date.UTC(2026, 10, 24, 9, 0, 0);
+  const life = (seq, type, station, t, data) => ev(type, { stream: "cell-lifecycle", key: `c:SYN-3:${seq}`, seq, t, ids: { ticket_id: "SYN-3", station, round: 1 }, data: { station, ...data } });
+  const log = sim.createSceneLog({ definitions: live.LIVE_DEFINITIONS, provenance: sim.provenance("live") });
+  log.ingest(finalize([
+    life(1, "station.entered", "review", T0, { stage: "verified", action: "review", resumed: false, unclosed_visit: null, head: null, counts: {} }),
+    life(2, "station.exited", "review", T0 + 60_000, { stage: "approved", outcome: "APPROVED", duration_ms: 60_000, counts: {} }),
+  ]));
+  const scene = log.head();
+  sim.setMachAnswers(null);
+  const before = L.rowOfCell(scene, scene.cells["SYN-3"], T0 + 120_000);
+  assert.equal(before.state, "held", "approved, and nothing says who merges: held at Merge");
+  assert.equal(sim.ticketNow(scene, scene.cells["SYN-3"]).word, "Approved, not merged yet");
+  sim.setMachAnswers([{ ticketId: "SYN-3", state: "merge", options: [{ key: "merge" }, { key: "abandon" }] }]);
+  const row = L.rowOfCell(scene, scene.cells["SYN-3"], T0 + 120_000);
   assert.equal(row.state, "person");
   assert.equal(row.held, null);
-  assert.equal(row.detail, null);
-  assert.match(row.why, /MACH waits for a person before the next: merging it\.$/);
+  assert.equal(L.LINE_STATIONS[row.column].name, "Merge");
+  assert.match(row.why, /The project's settings leave merging it to a person\.$/);
   assert.equal(row.command, "/mach decide SYN-3");
-  assert.equal(L.rowWithNeed(held, null), held);
-  const working = { ...held, state: "working" };
-  assert.equal(L.rowWithNeed(working, { state: "merge" }), working);
+  const now = sim.ticketNow(scene, scene.cells["SYN-3"]);
+  assert.equal(now.word, "Approved, waiting for a person to merge it");
+  assert.equal(now.merges, "person");
+  assert.equal(sim.activityOf(scene, "cell:SYN-3").label, now.word, "the drawing says the same");
+  sim.setMachAnswers(null);
 });

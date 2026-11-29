@@ -134,12 +134,12 @@ test("merged and not yet cleaned up: still on the working floor, said plainly", 
   log.ingest(finalize([...START, merged]));
   const cell = log.head().cells.T2;
   assert.equal(waitingForCleanup(cell), true);
-  assert.equal(WAITING_FOR_CLEANUP, "Merged, waiting for cleanup");
+  assert.equal(WAITING_FOR_CLEANUP, "Merged, waiting for clean-up");
   assert.equal(where(bayPlaces(log), T0 + 50_000).T2, 1, "on the floor until cleanup closes it");
   const row = L.lineModel(log.head(), T0 + 50_000).rows.find((r) => r.ticketId === "T2");
   assert.equal(row.state, "landed");
   assert.equal(row.finished, false);
-  assert.match(row.why, /^Merged, waiting for cleanup/);
+  assert.match(row.why, /^Merged, waiting for clean-up/);
 });
 
 test("a ticket used again keeps its place for its new run, and is off the floor between the runs", () => {
