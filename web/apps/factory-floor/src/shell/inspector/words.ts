@@ -3,7 +3,7 @@
  * D8, D13, D14, D17), as plain functions over the scene's own state, so they are tested
  * (test/m62-acceptance.test.mjs) rather than left inside JSX. No React here.
  */
-import { GAP_CLASS_WORDS, MODELS, type Completeness, type EntityMeta, type PlanFacts, type StationVisit, type StreamObservationState, type VisitStatus } from "../../sim";
+import { appTypeWords, GAP_CLASS_WORDS, MODELS, type Completeness, type EntityMeta, type PlanFacts, type StationVisit, type StreamObservationState, type VisitStatus } from "../../sim";
 import type { ConnectionStatus, RuntimeSummary } from "../../scene/connection";
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
@@ -41,7 +41,7 @@ export function runtimeStateWords(observation: StreamObservationState): string {
   const named = observation.version ? `Claude Code ${observation.version}` : "Claude Code, version not recorded";
   switch (observation.runtime) {
     case "proven":
-      return `${named}: proven (the observer's fixtures come from this version)`;
+      return `${named}: proven, a version MACH is tested with`;
     case "compatible-unproven":
       return `${named}: compatible, unproven (every record matched the known shapes)`;
     case "incompatible":
@@ -84,14 +84,15 @@ export function runtimeWords(observation: StreamObservationState): string | null
  * "not recorded" when the plan's exit did not say it, and where they came from.
  */
 export function planWords(plan: PlanFacts): string {
+  // Who stands behind the plan's facts is said once, under "How this is known"; not here.
   const parts = [
-    plan.appType ? `app type ${plan.appType}` : "app type not recorded",
+    appTypeWords(plan.appType),
     plan.risk ? `${plan.risk} risk` : "risk not recorded",
     plan.contracts !== null ? plural(plan.contracts, "contract") : "contracts not recorded",
     plan.tasks !== null ? plural(plan.tasks, "task") : "tasks not recorded",
   ];
-  const from = plan.authority === "reconstructed" ? "from the observer's summary of the plan's exit" : "recorded at the plan's exit";
-  return `${parts.join(", ")} (${from})`;
+  const words = parts.join(", ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /**
@@ -127,7 +128,8 @@ export function recordTimesWords(meta: Pick<EntityMeta, "start" | "end">): strin
   const parts: string[] = [];
   if (meta.start === "unknown") parts.push("start not recorded");
   else if (meta.start === "inferred") parts.push("start placed by the observer, not measured");
-  if (meta.end === "unknown") parts.push("end not recorded, or still open");
+  // Asked only of something that is over (the inspector passes a still-open end as shown).
+  if (meta.end === "unknown") parts.push("end not recorded");
   else if (meta.end === "inferred") parts.push("end placed by the observer, not measured");
   if (!parts.length) return null;
   const text = parts.join("; ");

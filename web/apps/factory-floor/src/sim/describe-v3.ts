@@ -180,7 +180,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "agent.started":
       return `Started: ${e.data.label}.`;
     case "agent.progressed":
-      return `Progress: ${e.data.tool_calls ?? "?"} tool call(s) so far.`;
+      return typeof e.data.tool_calls === "number" ? `An agent at work: ${e.data.tool_calls} ${e.data.tool_calls === 1 ? "tool call" : "tool calls"} so far.` : "An agent at work; how many tool calls it made is not recorded.";
     case "agent.finished":
       return `Finished (${plainWords(String(e.data.status ?? "how is not recorded")).toLowerCase()}).`;
     case "tool.refused":

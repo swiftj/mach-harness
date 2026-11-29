@@ -13,6 +13,8 @@ import {
 
   costCompletenessOf,
   cellGateList,
+  executionEndedAt,
+  executionStatusOf,
   isKnown,
   sourceRuntimeOf,
   streamObservationOf,
@@ -45,6 +47,8 @@ import {
   type WorkflowEntity,
 
   approverName,
+  appTypeWords,
+  RECOVERY_WORDS,
   personWords,
   eventTypeWords as kindWords,
   plainWords,
@@ -58,6 +62,7 @@ import { AgentGlyph, ArtifactGlyph, DependencyGlyph, GateGlyphSmall, StateGlyph,
 import {
   ACTOR_WORDS,
   artifactOf,
+  cellStatusLook,
   gateName,
   gateOf,
   gateState,
@@ -80,7 +85,7 @@ import { When } from "../When";
 import { Elapsed, EntityLink, Facts, Mono, NotRecorded, RecurrenceLink, RefLink, RefList, Section, StationHistoryLink, useEntityEvents, VisitHistoryLink } from "./parts";
 import { parseStation } from "./entity";
 import { reviewTally } from "./timing";
-import { activityNote, agentsWords, interruptionWords, modelCostsOf, planWords, reviewerWords, runtimeWords, seatModelName, visitLeftWords } from "./words";
+import { activityNote, agentsWords, interruptionWords, modelCostsOf, planWords, reviewerWords, runtimeStateWords, runtimeWords, seatModelName, visitLeftWords } from "./words";
 import { EventWords, FreeText } from "./FreeText";
 import { ApproverPart } from "./Approver";
 import { useApprovers } from "../../live/people";
@@ -226,8 +231,11 @@ function EpicWords({ epicId, epicTitle }: { epicId: string | null; epicTitle: st
 export function SliceAnatomy({ slice }: { slice: SliceState }) {
   const deps = useScene((s) => s.dependencies);
   const cell = useScene((s) => s.cells[slice.ticketId] ?? null);
-  const waitsFor = Object.values(deps).filter((d) => d.from === slice.id);
-  const blocks = Object.values(deps).filter((d) => d.to === slice.id);
+  // A dependency on a slice that is integrated holds nothing (dependencyNow), whatever its record says.
+  const integrated = useScene((s) => Object.values(s.slices).filter((x) => x.scheduler === "integrated").map((x) => x.id).join("\u0000"));
+  const done = new Set(integrated.split("\u0000"));
+  const waitsFor = Object.values(deps).filter((d) => d.from === slice.id).map((d) => dependencyNow(d, done.has(d.to)));
+  const blocks = Object.values(deps).filter((d) => d.to === slice.id).map((d) => dependencyNow(d, done.has(d.to)));
   // M6.6 D2: held by the line supervisor, in its recorded words only (no wait kind is claimed).
   const hold = holdOf(useScene((s) => s.supervisor.holds), slice);
   return (
@@ -282,6 +290,8 @@ export function SliceAnatomy({ slice }: { slice: SliceState }) {
           </div>
         ) : null}
       </Section>
+      {/* No empty heading: a slice seeded from the observer's summary may have no history held here. */}
+      {slice.history.length === 0 ? null : (
       <Section title="History">
         <ol className="flex flex-col gap-1 text-body-sm">
           {slice.history.map((h) => {
@@ -296,6 +306,7 @@ export function SliceAnatomy({ slice }: { slice: SliceState }) {
           })}
         </ol>
       </Section>
+      )}
     </>
   );
 }
@@ -313,7 +324,7 @@ function CellStopped({ cell }: { cell: CellState }) {
   const [since, why] = words.split("\u0000") as [string, string];
   const need = needs.find(cell.ticketId);
   return (
-    <div className="mb-5 rounded-sm border border-factory-fail bg-factory-fail-soft/40 px-3 py-3" data-cell-stopped={cell.ticketId}>
+    <div className="mx-4 mb-5 rounded-sm border border-factory-fail bg-factory-fail-soft/40 px-3 py-3" data-cell-stopped={cell.ticketId}>
       <StoppedPanel ticketId={cell.ticketId} cell={cell} sentence={why} at={since ? Number(since) : null} need={need} live={cell.meta.authority !== "simulated"} />
     </div>
   );
@@ -339,6 +350,11 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
   const nowQuotes = useScene((s) => (live ? ["waiting-dependency", "waiting-person"].includes(activityOf(s, ref.cell(cell.ticketId), { stale }).state) : false));
   const groups = roundGroups(cell);
   const rounds = groups.filter((g) => g.kind === "round");
+  // Stopped for a person: the stopped panel above says why and lists the rounds so far, once.
+  const stopped = stoppedForPerson(cell);
+  // "Now" only when it says more than the status line ("Merged." under "Merged" says nothing).
+  const status = cellStatusLook(cell).label.toLowerCase();
+  const nowShown = now && !stopped && now.replace(/\.$/, "").toLowerCase() !== status ? now : null;
   // Since the last time a person started or carried the work on, as the Rounds list: checks of a round
   // before it, and the stages it went through before it, belong to an earlier run.
   const carriedAt = cell.carriedOn?.length ? cell.carriedOn[cell.carriedOn.length - 1]!.at : null;
@@ -346,22 +362,24 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
   const stages = carriedAt === null ? cell.stageHistory : cell.stageHistory.filter((h) => h.at >= carriedAt);
   return (
     <>
-      {stoppedForPerson(cell) ? <CellStopped cell={cell} /> : null}
+      {stopped ? <CellStopped cell={cell} /> : null}
       <Section title="Details">
         <Facts
           facts={[
-            now ? ["Now", nowQuotes ? <FreeText key="n" field="waitReason" text={now} /> : now] : null,
+            nowShown ? ["Now", nowQuotes ? <FreeText key="n" field="waitReason" text={nowShown} /> : nowShown] : null,
             ["Round", roundNow(cell)],
             // The plan's line says its app type and risk; said once, so only without a plan line.
             live && cell.plan ? ["Plan", planWords(cell.plan)] : null,
             live && cell.plan ? null : ["Risk", isKnown(cell.meta, "risk") ? cell.risk : <NotRecorded key="r" />],
-            live && cell.plan ? null : isKnown(cell.meta, "appType") ? ["App type", cell.appType] : cell.plan?.appType ? ["App type", <Mono key="a">{cell.plan.appType}</Mono>] : null,
+            live && cell.plan ? null : isKnown(cell.meta, "appType") ? ["App type", appTypeWords(cell.appType)] : cell.plan?.appType ? ["App type", appTypeWords(cell.plan.appType)] : null,
             testsWords(cell) ? ["Tests", testsWords(cell)] : null,
             ["Branch", <Mono key="b" muted>{cell.branch}</Mono>],
-            cell.merged ? ["Merged", <Mono key="m">{`${cell.merged.commit.slice(0, 7)}, `}<When t={cell.merged.at} inline /></Mono>] : null,
+            // When it merged is in the status line under the heading: the commit only here.
+            cell.merged ? ["Merged", <Mono key="m">{cell.merged.commit.slice(0, 7)}</Mono>] : null,
           ]}
         />
       </Section>
+      {stopped ? null : (
       <Section title="Rounds" aside={carriedAt !== null ? <span className="text-caption text-ink-subtle">Since it was last started</span> : undefined}>
         <ol className="flex flex-col gap-2">
           {groups.map((g) => {
@@ -405,6 +423,7 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
         </ol>
         {rounds.length === 0 ? <Empty>{groups.length ? "No verification or review since then." : "No verification or review yet."}</Empty> : null}
       </Section>
+      )}
       <Section title="Evidence" aside={<span className="text-caption text-ink-subtle">{recordedChecks} {recordedChecks === 1 ? "check" : "checks"} recorded</span>}>
         <p className="mb-2 text-body-sm text-ink-muted">What the verifier captured for each check, and everything recorded for this ticket.</p>
         <OpenEvidence ticket={cell.ticketId}>Open the Evidence Tracker</OpenEvidence>
@@ -427,6 +446,8 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
           </RefList>
         </Section>
       ) : null}
+      {/* No empty heading: a ticket no stage is recorded for yet has no Stages section. */}
+      {stages.length === 0 ? null : (
       <Section title="Stages" aside={carriedAt !== null ? <span className="text-caption text-ink-subtle">Since it was last started</span> : undefined}>
         <ol className="flex flex-col gap-1 text-body-sm">
           {stages.map((h) => {
@@ -443,6 +464,7 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
           })}
         </ol>
       </Section>
+      )}
       {cell.artifacts.length ? (
         <Section title="Latest files" aside={<span className="text-caption text-ink-subtle">{cell.artifacts.length} in all</span>}>
           <RefList>
@@ -995,10 +1017,20 @@ export function FindingAnatomy({ finding }: { finding: FindingState }) {
 
 // ---------------------------------------------------------------- dependency
 
+/**
+ * A dependency as it stands: one whose slice is integrated holds nothing, even when no record of its
+ * release reached this page (its slice was integrated before the history held here).
+ */
+export function dependencyNow(dependency: DependencyState, toIntegrated: boolean): DependencyState {
+  return toIntegrated && dependency.state !== "satisfied" ? { ...dependency, state: "satisfied", satisfiedAt: null, satisfiedSeq: null } : dependency;
+}
+
 export function DependencyAnatomy({ dependency }: { dependency: DependencyState }) {
-  const from = useScene((s) => s.slices[dependency.from] ?? null);
-  const to = useScene((s) => s.slices[dependency.to] ?? null);
+  const from = useScene((s) => Boolean(s.slices[dependency.from]));
+  const to = useScene((s) => Boolean(s.slices[dependency.to]));
   const satisfied = dependency.state === "satisfied";
+  // Each slice is a link to it where the sentence names it; the heading names both, so no facts repeat them.
+  const slice = (id: string, known: boolean) => (known ? <IdLink to={ref.slice(id)} id={id} /> : <Mono>{id}</Mono>);
   return (
     <>
       <Section title="What it holds">
@@ -1006,24 +1038,14 @@ export function DependencyAnatomy({ dependency }: { dependency: DependencyState 
           <p className="text-body-sm text-ink">
             {satisfied ? (
               <>
-                <span className="font-mono text-[12px]">{dependency.to}</span> is integrated, so <span className="font-mono text-[12px]">{dependency.from}</span> is no longer held by it.
+                {slice(dependency.to, to)} is integrated, so {slice(dependency.from, from)} is no longer held by it.
               </>
             ) : (
               <>
-                <span className="font-mono text-[12px]">{dependency.from}</span> cannot be dispatched until <span className="font-mono text-[12px]">{dependency.to}</span> is integrated on main.
+                {slice(dependency.from, from)} cannot be dispatched until {slice(dependency.to, to)} is integrated on main.
               </>
             )}
           </p>
-        </div>
-        <div className="mt-3">
-          <Facts
-            facts={[
-              // Each slice is a link to it where it is named.
-              ["Waits", from ? <IdLink key="f" to={ref.slice(from.id)} id={dependency.from} /> : <Mono key="f">{dependency.from}</Mono>],
-              ["For", to ? <IdLink key="t" to={ref.slice(to.id)} id={dependency.to} /> : <Mono key="t">{dependency.to}</Mono>],
-              satisfied ? null : ["Cleared", "not yet"],
-            ]}
-          />
         </div>
       </Section>
     </>
@@ -1078,6 +1100,30 @@ export function ExecutionAnatomy({ execution }: { execution: ExecutionState }) {
   const models = useModelCosts(execution.id);
   const under = mayBeUnderReported(execution);
   const ticketCell = useScene((s) => Boolean(s.cells[execution.ticketId]));
+  const status = executionStatusOf(execution, historyEnd);
+  // Seen by the observer: the Claude Code version is said with its runtime under "How this is known".
+  const runtimeSaid = useScene((s) => (execution.meta.authority === "simulated" ? false : runtimeStateWords(streamObservationOf(s, execution.id, sourceRuntimeOf(factory?.sources, execution.id))) !== null));
+  // Moments a minute apart or less read the same in this pane: one is said, not both.
+  const apart = (a: number | null, b: number | null): boolean => a !== null && b !== null && Math.abs(a - b) >= 60_000;
+  const processEnd = execution.processEndedAt;
+  const processWords =
+    real && execution.processStartedAt !== null
+      ? [
+          // Its times only where they are not the start and end said above.
+          apart(execution.processStartedAt, execution.startedAt) || (processEnd !== null && apart(processEnd, executionEndedAt(execution)))
+            ? processEnd !== null
+              ? spanCode(execution.processStartedAt, processEnd)
+              : `${timecode(execution.processStartedAt)} onwards`
+            : null,
+          processEnd === null ? (status.running ? "still running" : historyEnd !== null ? `no end recorded (the history ends ${timecodeInline(historyEnd, true)})` : null) : null,
+          // How the process ended, unless the status line already says it ("Interrupted").
+          execution.ended && plainWords(execution.ended).toLowerCase() !== status.word.toLowerCase() ? plainWords(execution.ended).toLowerCase() : null,
+          execution.exitCode !== null ? `exit code ${execution.exitCode}` : null,
+        ].filter((x): x is string => Boolean(x))
+      : [];
+  // The workflow's own end: "still running" only while the run is; a run that ended without the
+  // workflow recording its end says so.
+  const workflowEnd = execution.workflowStatus === "running" ? (status.running ? "running" : "no end recorded") : execution.workflowStatus ? said(execution.workflowStatus).toLowerCase() : null;
   return (
     <>
       <Section title="Facts">
@@ -1087,22 +1133,29 @@ export function ExecutionAnatomy({ execution }: { execution: ExecutionState }) {
             ["Ticket", ticketCell ? <IdLink key="t" to={ref.cell(execution.ticketId)} id={execution.ticketId} /> : <Mono key="t">{execution.ticketId}</Mono>],
             ["Attempt", isKnown(execution.meta, "attempt") ? execution.attempt : <NotRecorded key="at" />],
             ["Asked to", isKnown(execution.meta, "next") ? plainWords(String(execution.next)).toLowerCase() : <NotRecorded key="n" />],
-            execution.workflow ? ["Workflow", <Mono key="w">{execution.workflow}</Mono>] : null,
-            execution.workflowStatus ? ["Workflow ended", execution.workflowStatus === "running" ? "Still running" : said(execution.workflowStatus)] : null,
+            execution.workflow || workflowEnd
+              ? [
+                  "Workflow",
+                  <span key="w">
+                    {execution.workflow ? <Mono>{execution.workflow}</Mono> : null}
+                    {workflowEnd ? (execution.workflow ? `, ${workflowEnd}` : workflowEnd.charAt(0).toUpperCase() + workflowEnd.slice(1)) : ""}
+                  </span>,
+                ]
+              : null,
             execution.phase ? ["Belt phase", <FreeText key="ph" field="agentPhase" text={execution.phase} />] : null,
             execution.phases.length ? ["Declared phases", <DeclaredPhases key="dp" phases={execution.phases} />] : null,
             ["Claimed", isKnown(execution.meta, "claimedAt") ? at(execution.claimedAt) : <NotRecorded key="c" />],
-            ["Started", at(execution.startedAt)],
+            // A run that is over and never recorded its start: not "not yet".
+            ["Started", execution.startedAt === null && !status.running ? <NotRecorded key="s" /> : at(execution.startedAt)],
             // The execution ended when its process ended (measured, from the process record); the
             // supervisor's record of its end, when later, is said on its own line (one rule everywhere).
             // The header shows the end of an execution that ended: not repeated here.
-            real && execution.processEndedAt !== null && execution.endedAt !== null && execution.endedAt !== execution.processEndedAt
+            real && processEnd !== null && execution.endedAt !== null && apart(execution.endedAt, processEnd)
               ? ["End recorded by the supervisor", at(execution.endedAt)]
               : null,
-            real && execution.processStartedAt !== null
-              ? ["Process", `${execution.processEndedAt !== null ? spanCode(execution.processStartedAt, execution.processEndedAt) : `${timecode(execution.processStartedAt)} to ${historyEnd !== null ? `no end recorded (the history ends ${timecodeInline(historyEnd, true)})` : "now"}`}${execution.ended ? `, ${plainWords(execution.ended).toLowerCase()}` : ""}${execution.exitCode !== null ? `, exit code ${execution.exitCode}` : ""}`]
-              : null,
-            execution.recovery ? ["Recovery", said(execution.recovery)] : null,
+            // Without a process record, the supervisor's end is the header's: said once, there.
+            processWords.length ? ["Process", processWords.join(", ")] : null,
+            execution.recovery ? ["Recovery", RECOVERY_WORDS[execution.recovery] ?? said(execution.recovery)] : null,
             execution.outcome
               ? [
                   "Outcome",
@@ -1124,13 +1177,13 @@ export function ExecutionAnatomy({ execution }: { execution: ExecutionState }) {
               ) : (
                 <span key="cost">
                   {usd(cost)}
-                  {real ? " (recorded)" : " (simulated)"}
+                  {real ? "" : " (simulated)"}
                   {under ? <span className="block text-caption text-warning-ink">May be under-reported: {underReportedWhy(execution)}.</span> : null}
                 </span>
               ),
             ],
             ["Agents", agentsLine],
-            execution.claudeCodeVersion || runtimeLine
+            (execution.claudeCodeVersion || runtimeLine) && !runtimeSaid
               ? [
                   "Claude Code",
                   <span key="v">
@@ -1144,7 +1197,7 @@ export function ExecutionAnatomy({ execution }: { execution: ExecutionState }) {
         />
       </Section>
       {models.length ? (
-        <Section title="Cost by model" aside={<span className="text-caption text-ink-subtle">recorded; never per agent</span>}>
+        <Section title="Cost by model">
           <Facts facts={models.map(([name, cost]): [string, ReactNode] => [seatModelName(name) ?? name, cost === null ? <NotRecorded key={name} /> : usd(cost)])} />
           {under ? <p className="mt-2 text-caption text-warning-ink">These may be under-reported: {underReportedWhy(execution)}.</p> : null}
         </Section>
@@ -1354,7 +1407,8 @@ export function WorkflowAnatomy({ workflow }: { workflow: WorkflowEntity }) {
           facts={[
             ["Workflow", workflow.name ? <Mono key="n">{workflow.name}</Mono> : <NotRecorded key="n" />],
             // A workflow's id does not name its ticket: the execution and the ticket are linked here.
-            ["Execution", <IdLink key="x" to={ref.execution(workflow.executionId)} id={workflow.executionId} />],
+            // The run by what it is, as its own pane is headed, never by its opaque id.
+            ["Run", <EntityLink key="x" to={ref.execution(workflow.executionId)}>{workflow.ticketId ? `Run of ${workflow.ticketId}` : "Its run"}</EntityLink>],
             ["Ticket", workflow.ticketId ? <IdLink key="t" to={ref.cell(workflow.ticketId)} id={workflow.ticketId} /> : <NotRecorded key="t" />],
             workflow.stopReason ? ["Stopped by", said(workflow.stopReason)] : null,
             ["Declared phases", workflow.phases.length ? <DeclaredPhases key="p" phases={workflow.phases} /> : <NotRecorded key="p" />],
@@ -1362,7 +1416,7 @@ export function WorkflowAnatomy({ workflow }: { workflow: WorkflowEntity }) {
             workflow.queued ? ["Queued, not started", workflow.queued] : null,
           ]}
         />
-        <p className="mt-3 text-caption text-ink-subtle">A phase list is declared, not entered: when the belt is in a phase is not recorded.</p>
+        <p className="mt-3 text-caption text-ink-subtle">The phases are the workflow's plan; which phase it was in at any moment is not recorded.</p>
       </Section>
     </>
   );
@@ -1370,15 +1424,13 @@ export function WorkflowAnatomy({ workflow }: { workflow: WorkflowEntity }) {
 
 /** The project: what the history holds about it. */
 export function ProjectAnatomy({ project }: { project: ProjectEntity }) {
-  const f = project.factory;
+  // Its id is the heading and the Factory's state the status line: neither is repeated here.
   return (
     <Section title="Facts">
       <Facts
         facts={[
-          ["Project", <Mono key="p">{project.id}</Mono>],
-          ["Name", project.name ?? <NotRecorded key="n" />],
+          project.name ? ["Name", project.name] : null,
           ["Integration branch", project.integrationBranch ? <Mono key="b">{project.integrationBranch}</Mono> : <NotRecorded key="b" />],
-          ["Factory", f.enabled ? `${f.paused ? "Paused" : "Enabled"}${f.autonomy ? `, ${plainWords(f.autonomy).toLowerCase()}` : ""}` : "Not enabled in the history received"],
           ["Slices", project.slices],
           ["Tickets", project.cells],
           ["Runs", project.executions],
