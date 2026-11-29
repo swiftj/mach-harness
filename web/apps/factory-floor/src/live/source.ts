@@ -494,6 +494,10 @@ export function untouched(state: ObserverSnapshotState, events: readonly EngineE
   // open nothing (a supervisor's human.required, its execution's stream) would otherwise be neither
   // seeded nor opened, and never shown ("none of its records have reached this page yet").
   const opened = new Set<string>();
+  // The slices the window materializes: a slice it names only otherwise (its ticket's records, another
+  // slice's dependency on it) is seeded too, when the scene does not hold it, so it is never shown as
+  // "nothing recorded" and a dependency on it is never read as blocking after it was integrated.
+  const materialized = new Set<string>();
   for (const e of events) {
     if (!isV3(e)) continue;
     const ids = e.ids;
@@ -502,8 +506,12 @@ export function untouched(state: ObserverSnapshotState, events: readonly EngineE
     if (ids.execution_id) touched.add(`execution:${ids.execution_id}`);
     for (const r of e.entities) touched.add(r);
     if (ids.ticket_id && OPENS_CELL.has(e.type)) opened.add(ids.ticket_id);
+    if (ids.slice_id && e.type === "slice.materialized") materialized.add(ids.slice_id);
   }
-  const slices = (state.slices ?? []).filter((x) => !touched.has(`slice:${x.slice_id}`) && !(x.ticket_id && touched.has(`cell:${x.ticket_id}`)));
+  const slices = (state.slices ?? []).flatMap((x) => {
+    if (!touched.has(`slice:${x.slice_id}`) && !(x.ticket_id && touched.has(`cell:${x.ticket_id}`))) return [x];
+    return materialized.has(x.slice_id) ? [] : [{ ...x, if_absent: true }];
+  });
   const cells = (state.cells ?? []).flatMap((c) => {
     if (!touched.has(`cell:${c.ticket_id}`) && !(c.slice_id && touched.has(`slice:${c.slice_id}`))) return [c];
     // Named by the window but never opened by it: seeded only when the scene does not hold it already.

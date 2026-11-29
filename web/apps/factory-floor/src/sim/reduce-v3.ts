@@ -1488,6 +1488,8 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
   for (const x of st.slices ?? []) {
     const scheduler = x.state ? SCHEDULER_WORDS[x.state] : undefined;
     const prior = s.slices[x.slice_id];
+    // A slice the window names without materializing it: seeded only when the scene has none.
+    if (x.if_absent && prior) continue;
     const slice: SliceState = prior
       ? { ...prior, scheduler: scheduler ?? prior.scheduler, meta: { ...prior.meta, authority: "reconstructed", eventId: e.id } }
       : {
@@ -1504,11 +1506,21 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
           scheduler: scheduler ?? "materialized",
           reasons: [],
           since: at,
-          integratedCommit: null,
+          integratedCommit: scheduler === "integrated" && typeof x.commit === "string" && x.commit ? x.commit : null,
           history: [],
           meta: meta([...(typeof x.title === "string" && x.title.trim() ? [] : ["title"]), "summary", "risk", "since", ...(scheduler ? [] : ["scheduler"])]),
         };
     s = { ...s, slices: put(s.slices, slice.id, slice) };
+  }
+  // A seeded slice's dependencies, as its materialization would have made them (that record is older
+  // than the window): satisfied when the slice it waits for is integrated, else holding. No moment is made up.
+  for (const x of st.slices ?? []) {
+    for (const to of x.dependencies ?? []) {
+      const key = `${x.slice_id}->${to}`;
+      if (s.dependencies[key]) continue;
+      const done = s.slices[to]?.scheduler === "integrated";
+      s = { ...s, dependencies: put(s.dependencies, key, { id: key, from: x.slice_id, to, state: done ? "satisfied" : "blocking", satisfiedAt: null, satisfiedSeq: null, meta: meta() }) };
+    }
   }
   for (const c of st.cells ?? []) {
     const stage = stageOf(c.stage);
