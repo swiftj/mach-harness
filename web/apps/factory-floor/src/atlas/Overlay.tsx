@@ -13,6 +13,7 @@
  */
 import { memo, type ReactNode } from "react";
 import { Callout, SelectionBrackets, fc, modelTiers, project, regions, round, screenBounds, type Lod, type PlanBox, type RegionKind } from "@mach/ui";
+import { usePeopleVersion } from "../live/people";
 import { approverName, gateWords, quietAt, isKnown, nextRoundAfter, personWords, refId, refKind, roundAt, roundNow, roundShown, sliceHoldOf, stationNameWords, type EntityRef, type Scene } from "../sim";
 import { cellStatusWords } from "../shell/vocab";
 import { duration } from "../shell/time";
@@ -117,6 +118,8 @@ export const Overlay = memo(function Overlay({ zoom, lod, focused, theater, view
     return `${occ ? occ.cell.ticketId + occ.roundIndex : "-"}|${deps}|${elapsedKey}`;
   });
   const reduced = useSceneStore((s) => s.reducedMotion);
+  // A person's name arriving (MACH's record of who answered) changes the call-outs' words.
+  usePeopleVersion();
   const selection = useSceneStore((s) => s.selection);
   const hovered = useSceneStore((s) => s.hovered);
   const scene = useScene();

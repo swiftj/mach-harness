@@ -242,6 +242,18 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     }
   };
 
+  /**
+   * Who answered at the approval gate, for every ticket the loaded history shows a person's answer on:
+   * asked of MACH's record once the history is in, so a ticket seeded from the observer's summary (its
+   * answer older than the records the page holds) names the person on the Line and the drawing too.
+   */
+  const learnLoadedApprovers = (): void => {
+    for (const cell of Object.values(log.head().cells)) {
+      const n = cell.reviews.filter((r) => r.humanApproval || r.humanSentBack).length;
+      if (n > 0) learnApprovers(client, cell.ticketId, n);
+    }
+  };
+
   const reconnectLater = (reason: string): void => {
     if (stopped || retryTimer !== null) return;
     const attempts = status.attempts + 1;
@@ -356,6 +368,7 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
       const start = status.cursor ?? (await startWindow(session.generation));
       const cursor = await backfill(start);
       publish({ cursor });
+      learnLoadedApprovers();
       openLive();
     } catch (error) {
       if (error instanceof ObserverError && error.kind === "cursor_expired") return recover("expired");
