@@ -284,6 +284,7 @@ export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
   "abort-failed": "git could not back the merge out",
   "by-missing": "no person's name was given",
   "no-worktree": "the ticket has no checkout of its own",
+  "guidance-unusable": "the person's guidance was not plain text of a usable length",
   "audit-missing": "there is no audit report",
   "audit-stale": "the audit report is out of date",
   "audit-helper-missing": "the build station could not read the audit report: a helper it needs is not installed beside it",

@@ -252,6 +252,56 @@ class RevalidationTest(Base):
         self.assertEqual(self.next()["action"], "verify", "verified and reviewed again: no gate is skipped")
         self.assertEqual(self.v_ok("start", "LOCAL-001")["status"], "STARTED")
 
+    def test_a_person_who_resolved_it_themself_is_carried_on_to_verify(self):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        sys.path.insert(0, str(ROOT / "skills" / "run" / "scripts"))
+        import act
+        import decide
+        import run
+        from test_build import build
+        approved = self.approved(mode="auto")
+        self.put(self.project, {"README.md": "# Sample\n\nmain rewrote this\n"})
+        self.commit_main()
+        main_head = git(self.project, "rev-parse", "HEAD").stdout.strip()
+        self.m_refused("run", "LOCAL-001")
+        self.ok("resolve-main", "LOCAL-001")
+        self.ok("resolve-main", "LOCAL-001", "--cannot", "The spec's README line and main's rewrite say opposite things.")
+
+        def station(name, argv):
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = build.main(["--project", str(self.project), *argv])
+            return code, out.getvalue(), err.getvalue()
+
+        def decide_run():
+            walk = lambda ticket: decide.main([ticket], self.project, config={}, next_step=lambda t: run.next_step(run.Project(self.project), t, False))
+            return act.main("LOCAL-001", "run", self.project, report=walk, by="Dana Lee", via="terminal", station=station, line=lambda: None,
+                            carry_on=lambda: {"supervisor": "none", "why_not": "No Factory supervisor runs here."})
+
+        # Not resolved yet: said in one sentence, nothing recorded, the builder still on offer.
+        early = decide_run()
+        self.assertFalse(early["done"])
+        self.assertIn(f"does not hold main ({main_head[:12]}) yet", early["now"])
+        self.assertIn("Let the builder resolve it is still on offer", early["now"])
+        self.assertIn("main_conflict", self.cell_json())
+        # The person merges main in themself and resolves it; carrying the option out records it as theirs.
+        git(self.work, "merge", "-q", main_head)
+        self.put(self.work, {"README.md": "# Sample\n\nAdmins can invite teammates.\n\nmain rewrote this\n"})
+        git(self.work, "commit", "-qam", "resolve")
+        head = git(self.work, "rev-parse", "HEAD").stdout.strip()
+        done = decide_run()
+        self.assertTrue(done["done"], done)
+        self.assertIn("Dana Lee's resolution of LOCAL-001's conflict with the main branch is recorded", done["now"])
+        cell = self.cell_json()
+        self.assertNotIn("main_conflict", cell)
+        self.assertEqual((cell["main_resolution"]["by"], cell["main_resolution"]["name"], cell["main_resolution"]["merge_commit"]), ("person", "Dana Lee", head))
+        report = json.loads((self.cellroot / "build-report.json").read_text())
+        self.assertEqual(report["head"], head)
+        self.assertNotEqual(head, approved)
+        self.assertEqual(self.next()["action"], "verify")
+        self.assertEqual(self.v_ok("start", "LOCAL-001")["status"], "STARTED", "verify does not refuse for code-changed")
+
     def test_a_renumbering_conflict_goes_the_same_way(self):
         approved = self.approved(mode="auto")
         self.put(self.project, {"README.md": "# Sample\n\nmain rewrote this\n"})

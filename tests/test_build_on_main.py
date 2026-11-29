@@ -121,7 +121,7 @@ class StartTest(MainBase):
         started = self.ok("start", TICKET)
         self.assertIn("A person brought the branch up to date", started["synced_with_main"])
         [merge] = self.state()["main_merges"]
-        self.assertEqual((merge["by"], merge["branch_commit"], merge["merge_commit"]), ("a person", before, self.head()))
+        self.assertEqual((merge["by"], merge["branch_commit"], merge["merge_commit"]), ("person", before, self.head()))
         self.assertNotIn("main_conflict", self.cell())
 
     def test_the_stop_lifts_when_main_moves_on(self):
@@ -302,7 +302,7 @@ class ReviseTest(MainBase):
         revising = self.ok("revise", TICKET, "--findings", findings)
         self.assertEqual(revising["loop"], 1)
         merge = self.state()["main_merges"][-1]
-        self.assertEqual((merge["by"], merge["branch_commit"], merge["merge_commit"]), ("a person", built_head, self.head()))
+        self.assertEqual((merge["by"], merge["branch_commit"], merge["merge_commit"]), ("person", built_head, self.head()))
         self.assertNotIn("main_conflict", self.cell())
 
     def test_the_escalating_round_does_not_merge(self):

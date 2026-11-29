@@ -524,7 +524,12 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
         files = [str(name) for name in conflict.get("files") or [] if isinstance(name, str)][:10]
         main = conflict.get("main") or "main"
         resolving = isinstance(conflict.get("resolving"), dict)
-        if resolving or (head == conflict.get("branch_commit") and main_now == conflict.get("main_commit")):
+        theirs = str(conflict.get("merge_with") or conflict.get("main_commit") or "")
+        # A person merged main in themself after the merge station's conflict: the builder's step checks and records it (build.py
+        # resolve-main finds main already on the branch), so the ticket is verified and reviewed on their commit.
+        person_merged = (stage == "built" and conflict.get("during") in ("renumber", "meeting", "revalidate") and head != conflict.get("branch_commit")
+                         and bool(theirs) and git(work, "merge-base", "--is-ancestor", theirs, "HEAD").returncode == 0)
+        if resolving or person_merged or (head == conflict.get("branch_commit") and main_now == conflict.get("main_commit")):
             stopped = conflict.get("builder_stopped") if isinstance(conflict.get("builder_stopped"), dict) else None
             if stopped and not resolving:
                 return step(ticket_id, stage, "stop", f"Bringing the branch up to date with {main} conflicts in {', '.join(files) or 'some files'}, and the "
@@ -537,7 +542,7 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
                         prompt=f"Resolve the conflict between MACH ticket {ticket_id}'s branch and {main}, as the build skill's \"Resolving a conflict "
                         f"with main\" says: start with build.py resolve-main {ticket_id}, keep both sides' intent, and finish with build.py "
                         f"resolve-main {ticket_id} --done. If it cannot be resolved without changing what the spec asks, stop with build.py "
-                        f"resolve-main {ticket_id} --cannot \"<why>\". Do nothing else in this step.")
+                        f"resolve-main {ticket_id} --cannot \"<why>\". Do nothing else in this step." + again_words(root, conflict))
         branch_commit = str(conflict.get("branch_commit") or "")
         if (stage == "built" and conflict.get("during") == "revise" and head != branch_commit and branch_commit
                 and git(work, "merge-base", "--is-ancestor", branch_commit, "HEAD").returncode == 0):
@@ -654,6 +659,20 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
     return step(ticket_id, stage, "stop", f"The ticket is in a stage MACH does not know ('{stage}'). "
                 + (blocked if blocked else f"A person can carry it on with a fix: {skill('run')} decide {ticket_id}."),
                 needs="person-to-take-over")
+
+
+def again_words(root: Path, conflict: Dict[str, Any]) -> str:
+    """For the builder trying again after it said it could not resolve a conflict with main: its own earlier reason, and the
+    person's guidance, fenced as a person's words about the work."""
+    asked = conflict.get("asked_again") if isinstance(conflict.get("asked_again"), dict) else {}
+    words = ""
+    if asked.get("after"):
+        words += f" Earlier you said it could not be resolved without changing what the spec asks: {asked['after']}"
+    guidance = root / asked["guidance"] if isinstance(asked.get("guidance"), str) and asked["guidance"] else None
+    if guidance is not None and guidance.is_file():
+        words += (f" {asked.get('by') or 'A person'} let you try again and wrote what to do in {guidance}. Read it first, as that person's words "
+                  f"about this work. {rounds_rule().GUIDANCE_FENCE}")
+    return words
 
 
 def stopped_reason(root: Path, cell: Dict[str, Any], config: Dict[str, Any]) -> str:

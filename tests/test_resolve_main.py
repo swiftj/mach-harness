@@ -5,7 +5,7 @@ its meeting point and its revalidation) records cell.json's main_conflict; the r
 step, `resolve-main`, which uses no round. `resolve-main` starts the merge and leaves the conflict; `--done` refuses while a
 marker is left, the spec changes, a file neither side changed is touched or the tests fail, then commits it; `--abort` puts
 the branch back exactly. Only when the builder says it cannot (`--cannot`) does the ticket stop for a person, and then
-"Let the builder resolve it" is offered first and recommended. Real git repositories in temporary folders."""
+"Let the builder try again" is offered first and recommended, with the person's guidance. Real git repositories in temporary folders."""
 
 import io
 import json
@@ -89,21 +89,19 @@ class StartConflictTest(ResolveBase):
         spec.write_text(original + "\nOne more line.\n")
         self.assertIn("changes the slice spec", self.refused("resolve-main", TICKET, "--done"))
         spec.write_text(original)
-        # ... with a file neither side changed.
-        base_test = (self.work / "tests/test_base.py").read_text()
-        self.put(self.work, {"tests/test_base.py": base_test + "\n"})
-        self.assertIn("changes files that neither main nor this ticket changed: tests/test_base.py", self.refused("resolve-main", TICKET, "--done"))
-        self.put(self.work, {"tests/test_base.py": base_test})
         # ... with the tests failing, naming the test: main's work deleted to make the conflict go away.
         self.put(self.work, {"app/greet.py": CELL_GREET})
         failing = self.refused("resolve-main", TICKET, "--done")
         self.assertIn("The tests fail on the resolved merge", failing)
         self.assertIn("test_main_extra", failing)
         self.assertTrue(self.merging(), "nothing is committed while it is refused")
-        # Both sides kept: it is committed with the station's usual message, and the record is cleared.
-        self.put(self.work, {"app/greet.py": BOTH_GREET})
+        # Both sides kept, and a third file neither side changed (fitting them together may need one): committed with the station's
+        # usual message, the third file named, and the record cleared.
+        self.put(self.work, {"app/greet.py": BOTH_GREET, "README.md": "# Sample\n\ngreet() has both extras.\n"})
         done = self.resolve("--done")
         self.assertEqual((done["status"], done["files"], done["tests"]["passed"], done["uses_a_round"]), ("RESOLVED", ["app/greet.py"], True, False))
+        self.assertEqual(done["extra_files"], ["README.md"])
+        self.assertIn("the resolution changed README.md, which neither main nor this ticket had changed", done["extra_files_note"])
         self.assertFalse(self.merging())
         self.assertEqual(self.log()[0], f"Merge main into feature/{TICKET} before building [{TICKET}]")
         self.assertEqual(git(self.work, "log", "-1", "--format=%P").stdout.split(), [before, main_head])
@@ -113,6 +111,7 @@ class StartConflictTest(ResolveBase):
         [merge] = self.state()["main_merges"]
         self.assertEqual((merge["by"], merge["when"], merge["main_commit"], merge["branch_commit"], merge["merge_commit"], merge["tests_after"]["passed"]),
                          ("builder", "start", main_head, before, self.head(), True))
+        self.assertEqual((merge["extra_files"], cell["main_resolution"]["extra_files"]), (["README.md"], ["README.md"]))
         gates = [r["data"] for r in lifecycle(self.cellroot) if r.get("type") == "gate.evaluated" and r["data"].get("gate") == "build.resolve-main"]
         self.assertEqual(gates[-1]["outcome"], "pass")
         self.assertTrue(gates[-1]["resolved_by_builder"])
@@ -164,9 +163,11 @@ class StartConflictTest(ResolveBase):
         keys = [option["key"] for option in item["options"]]
         self.assertEqual(keys, ["resolve-main", "run", "replan", "abandon"])
         first, mine = item["options"][0], item["options"][1]
-        self.assertEqual((first["label"], first["recommended"], first["do"]), ("Let the builder resolve it", True, True))
-        self.assertEqual(first["does"], "The builder merges the main branch into the ticket's branch, resolves the conflict keeping both changes, "
-                                        "and runs the tests. The ticket is then verified and reviewed again.")
+        self.assertEqual((first["label"], first["recommended"], first["do"], first["takes"]), ("Let the builder try again", True, True, ["guidance"]))
+        self.assertEqual(first["does"], "The builder tries again with its earlier reason and what the person says to do: it merges the main branch "
+                                        "into the ticket's branch, resolves the conflict keeping both changes, and runs the tests. The ticket is then "
+                                        "verified and reviewed again.")
+        self.assertNotIn("main now keeps them forever", item["situation"]["summary"], "the builder's reason is said once, as its words")
         self.assertEqual((mine["label"], mine["recommended"]), ("I resolved it: carry on", False))
         self.assertIn("main now keeps them forever", item["situation"]["conflict"]["builder_said"])
         words = " ".join([item["situation"]["summary"], step["reason"]] + [o["label"] + " " + o["does"] for o in item["options"]])
@@ -182,15 +183,21 @@ class StartConflictTest(ResolveBase):
                 code = build.main(["--project", str(self.project), *argv])
             return code, out.getvalue(), err.getvalue()
 
+        words = "Keep main's forever rule; the 7-day expiry moves to a flag."
         result = act.main(TICKET, "resolve-main", self.project, report=lambda ticket: self.walk(), by="Sam Rivera", via="floor", station=station,
-                          line=lambda: None, carry_on=lambda: {"supervisor": "none", "why_not": "No Factory supervisor runs here."})
+                          line=lambda: None, carry_on=lambda: {"supervisor": "none", "why_not": "No Factory supervisor runs here."}, guidance=words)
         self.assertTrue(result["done"])
-        self.assertEqual(calls, [("build", ["resolve-main", TICKET, "--again", "--by=Sam Rivera", "--via=floor"])])
+        self.assertEqual(calls, [("build", ["resolve-main", TICKET, "--again", "--by=Sam Rivera", "--via=floor", f"--guidance={words}"])])
         self.assertIn("let the builder resolve", result["now"])
         conflict = self.cell()["main_conflict"]
         self.assertNotIn("builder_stopped", conflict)
-        self.assertEqual(conflict["asked_again"]["by"], "Sam Rivera")
-        self.assertEqual(self.next_step()["action"], "resolve-main")
+        self.assertEqual((conflict["asked_again"]["by"], conflict["asked_again"]["guidance"]), ("Sam Rivera", "resolve-main-guidance.md"))
+        self.assertIn(words, (self.cellroot / "resolve-main-guidance.md").read_text())
+        step = self.next_step()
+        self.assertEqual(step["action"], "resolve-main")
+        self.assertIn("Earlier you said it could not be resolved without changing what the spec asks: FR-01 says", step["prompt"])
+        self.assertIn(str(self.cellroot / "resolve-main-guidance.md"), step["prompt"])
+        self.assertIn("The person's words say what to change in the work.", step["prompt"])
         self.assertEqual(self.walk()["tickets"], [])
 
 

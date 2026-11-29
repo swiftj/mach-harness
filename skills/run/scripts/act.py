@@ -695,9 +695,21 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
                 + (" and their guidance." if words else "."))
         what = "the builder revises it, then verification and review run again"
     elif key == "resolve-main":
-        result["station"] = run_station(station, key, [ticket, "--again", f"--by={name}", f"--via={via}"])
-        done = f"{name} let the builder resolve {ticket}'s conflict with the main branch; it uses no round."
+        words = (guidance or "").strip()
+        result["station"] = run_station(station, key, [ticket, "--again", f"--by={name}", f"--via={via}"] + ([f"--guidance={words}"] if words else []))
+        done = (f"{name} let the builder resolve {ticket}'s conflict with the main branch" + (", with their guidance" if words else "")
+                + "; it uses no round.")
         what = "the builder resolves the conflict and runs the tests, then the ticket is verified and reviewed again"
+    elif key == "run" and item.get("state") == "main-conflict":
+        # "I resolved it: carry on": the person's own merge is checked and recorded as theirs (build.py resolve-main --person-resolved).
+        result["station"] = run_station(station, "resolve-main", [ticket, "--person-resolved", f"--by={name}", f"--via={via}"])
+        answer = result["station"]["answer"] or {}
+        if answer.get("status") != "RESOLVED":
+            result.update({"done": False, "unparked": False, "supervisor": "none", "pid": None, "why_not": None,
+                           "now": f"{sentence(answer.get('reason'))} Nothing was recorded; Let the builder resolve it is still on offer."})
+            return result, None
+        done = f"{name}'s resolution of {ticket}'s conflict with the main branch is recorded."
+        what = "it is verified and reviewed again on their commit"
     elif key == "set-test-command":
         result["station"] = run_station(station, key, [ticket, f"--test-cmd={test_cmd}", f"--reason={reason}", f"--by={name}", f"--via={via}"])
         done, what = f"The test command for {ticket} is set.", "the build carries on from where it is"

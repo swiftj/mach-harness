@@ -1038,12 +1038,19 @@ def bring_up_to_date(cell: Cell, when: str, loop: int, findings: Optional[str] =
     if not main_head or is_ancestor(cell, main_head):
         if waiting is None:
             return None
+        if head == waiting.get("branch_commit") or not is_ancestor(cell, str(waiting.get("branch_commit") or "")):
+            cell.info.pop("main_conflict", None)
+            cell.save_info()
+            return None
+        # A person merged main into the branch and resolved the conflict; the revision or build starts from their commit, once it is
+        # checked as the option "I resolved it: carry on" checks it.
+        problem = person_resolution_problem(cell, waiting, str(waiting.get("merge_with") or waiting.get("main_commit") or main_head), main)
+        if problem:
+            raise BuildError(f"{problem} Nothing was changed. Let the builder resolve it: run.py decide do {cell.ticket_id} resolve-main.",
+                             code="main-conflict")
         cell.info.pop("main_conflict", None)
         cell.save_info()
-        if head == waiting.get("branch_commit") or not is_ancestor(cell, str(waiting.get("branch_commit") or "")):
-            return None
-        # A person merged main into the branch and resolved the conflict; the revision or build starts from their commit.
-        return {"when": when, "loop": loop, "by": "a person", "main": main, "main_commit": git(cell.work, "merge-base", "HEAD", main_head).stdout.strip() or None,
+        return {"when": when, "loop": loop, "by": "person", "main": main, "main_commit": git(cell.work, "merge-base", "HEAD", main_head).stdout.strip() or None,
                 "branch_commit": waiting.get("branch_commit"), "merge_commit": head, "behind": waiting.get("behind"), "at": now()}
     dirty = changed_files(cell)
     if dirty and isinstance(waiting, dict) and isinstance(waiting.get("resolving"), dict):
@@ -1093,7 +1100,7 @@ def bring_up_to_date(cell: Cell, when: str, loop: int, findings: Optional[str] =
 def merge_note(record: Optional[Dict[str, Any]]) -> Optional[str]:
     if not record:
         return None
-    if record.get("by") == "a person":
+    if record.get("by") in ("person", "a person"):
         return f"A person brought the branch up to date with {record.get('main')} and resolved the conflict; work continues from {str(record.get('merge_commit'))[:10]}."
     if record.get("by") == "builder":
         return (f"The builder brought the branch up to date with {record.get('main')} and resolved the conflict in "
@@ -1195,6 +1202,8 @@ def cmd_resolve_main(cell: Cell, args: argparse.Namespace) -> int:
                          "checkout. The line brings the branch up to date again at its next build or revision step.", code="main-commit-missing")
     if args.again:
         return resolve_again(cell, conflict, args)
+    if args.person_resolved:
+        return accept_person_resolution(cell, conflict, theirs, main, " ".join((args.by or "").split()) or None, args.via)
     if args.cannot:
         return resolve_cannot(cell, conflict, args.cannot, main)
     if args.abort:
@@ -1214,8 +1223,8 @@ def resolve_start(cell: Cell, conflict: Dict[str, Any], main: str, branch: str, 
     resumed = bool(under_way and resolving)
     if not under_way:
         if is_ancestor(cell, theirs):
-            raise BuildError(f"The branch already holds the {main} commit the conflict was found with ({theirs[:12]}); there is nothing to "
-                             "resolve. The line carries the ticket on from where it is.", code="already-up-to-date")
+            # A person already merged main in and resolved it: their commit is checked and recorded, and the ticket goes on.
+            return accept_person_resolution(cell, conflict, theirs, main, None, None)
         dirty = changed_files(cell)
         if dirty:
             raise BuildError(f"The ticket's checkout has uncommitted changes ({', '.join(dirty[:5])}), so the builder cannot start merging {main} "
@@ -1294,11 +1303,20 @@ def resolve_again(cell: Cell, conflict: Dict[str, Any], args: argparse.Namespace
     name = " ".join((args.by or "").split())
     if not name:
         raise BuildError("--again is a person's word: give their name with --by.", code="by-missing")
+    words = (args.guidance or "").strip()
+    if "\x00" in words or len(words) > 4000:
+        raise BuildError("The guidance must be plain text of at most 4000 characters.", code="guidance-unusable")
     stopped = conflict.pop("builder_stopped", None)
-    conflict["asked_again"] = {"by": name, "via": args.via, "at": now(), **({"after": stopped.get("reason")} if isinstance(stopped, dict) else {})}
+    asked: Dict[str, Any] = {"by": name, "via": args.via, "at": now(), **({"after": stopped.get("reason")} if isinstance(stopped, dict) else {})}
+    if words:
+        # Kept as the person's words, in their own file, as carry-on keeps its guidance; the builder reads it with its own earlier reason.
+        path = cell.root / "resolve-main-guidance.md"
+        path.write_text(f"# What {name} said about resolving the conflict with main\n\n{words}\n", encoding="utf-8")
+        asked["guidance"] = path.name
+    conflict["asked_again"] = asked
     cell.info["main_conflict"] = conflict
     cell.save_info()
-    print(json.dumps({"status": "ASKED", "ticket_id": cell.ticket_id, "by": name, "via": args.via,
+    print(json.dumps({"status": "ASKED", "ticket_id": cell.ticket_id, "by": name, "via": args.via, "guidance": asked.get("guidance"),
                       "next": f"The builder resolves the conflict with main next: build.py resolve-main {cell.ticket_id}. It uses none of the ticket's rounds."},
                      indent=2, ensure_ascii=False))
     return 0
@@ -1336,11 +1354,8 @@ def resolve_done(cell: Cell, conflict: Dict[str, Any], main: str, branch: str, t
     allowed = set(sides["ticket"]) | set(sides["main"])
     base = sides["base"]
     result = [name for name in git(cell.work, "diff", "--cached", "--name-only", "--no-renames", base).stdout.splitlines() if name.strip()] if base else []
-    outside = sorted(name for name in result if name not in allowed)
-    if outside:
-        raise BuildError(f"The merge changes files that neither {main} nor this ticket changed: {', '.join(outside[:10])}. A resolution only "
-                         f"settles the conflict between the two sides; put those files back (git checkout {head[:12]} -- <file>), then run "
-                         f"build.py resolve-main {cell.ticket_id} --done again. Nothing was committed.", code="files-outside-sides")
+    # Fitting the two sides together may need a file neither changed: allowed, recorded and named for the verifier and the reviewers.
+    extra = sorted(name for name in result if name not in allowed)
     command = cell.state.get("test_cmd") or find_command(cell, "test", None)
     if not command:
         raise BuildError(f"No test command is known for {cell.ticket_id}, so the resolved merge cannot be tested and is not committed. "
@@ -1366,26 +1381,83 @@ def resolve_done(cell: Cell, conflict: Dict[str, Any], main: str, branch: str, t
     merge_commit = git(cell.work, "rev-parse", "HEAD").stdout.strip()
     files = list(resolving.get("files") or conflict.get("files") or [])[:50]
     record = {"when": during, "loop": loop, "by": "builder", "main": main, "main_commit": theirs, "branch_commit": head, "merge_commit": merge_commit,
-              "behind": conflict.get("behind"), "files": files, "tests_after": tests, "started_at": resolving.get("started_at"), "at": now()}
+              "behind": conflict.get("behind"), "files": files, "extra_files": extra[:50], "tests_after": tests,
+              "started_at": resolving.get("started_at"), "at": now()}
+    record_resolution(cell, conflict, record)
+    telemetry(cell.root, "gate.evaluated", "build", lambda: {"gate": "build.resolve-main", "outcome": "pass", "reason_code": None, "overridden_by_reason": False,
+                                                             "resolved_by_builder": True, "synced_with_main": True, "files": len(files),
+                                                             "extra_files": len(extra), "tests_passed": True})
+    print(json.dumps({"status": "RESOLVED", "ticket_id": cell.ticket_id, "merge_commit": merge_commit[:12], "files": files, "extra_files": extra[:50],
+                      **({"extra_files_note": (f"Besides the conflicted files, the resolution changed {', '.join(extra[:10])}, which neither {main} nor "
+                                               "this ticket had changed. They are named in the build report for the verifier and the reviewers.")}
+                         if extra else {}),
+                      "tests": tests, "uses_a_round": False, "next": RESOLVE_NEXT.get(during, "The line names the next step.")}, indent=2, ensure_ascii=False))
+    return 0
+
+
+def record_resolution(cell: Cell, conflict: Dict[str, Any], record: Dict[str, Any]) -> None:
+    """A conflict with main resolved (by the builder, or by a person): recorded in build.json and cell.json, and the ticket goes on
+    as after any merge of main. A start or revision that found it takes it as its own merge; for the merge station's conflicts the
+    approval was voided, the build report's head moves to the merge, and the ticket is verified and reviewed again on it."""
+    during = record["when"]
     cell.state.setdefault("main_merges", []).append(record)
     cell.save()
     cell.info.pop("main_conflict", None)
-    cell.info["main_resolution"] = {k: record[k] for k in ("when", "main", "main_commit", "branch_commit", "merge_commit", "files", "tests_after", "at")}
+    cell.info["main_resolution"] = {k: record.get(k) for k in ("when", "by", "name", "main", "main_commit", "branch_commit", "merge_commit", "files",
+                                                               "extra_files", "tests_after", "at") if k in record}
     if during in ("start", "revise"):
         # The start or the revision that found the conflict runs next and takes this merge as its own (bring_up_to_date).
         cell.info["main_resolved"] = {**record, "findings": conflict.get("findings")}
     elif cell.info.get("stage") == "built":
-        # One of the merge station's conflicts: the approval was voided, and the ticket is verified and reviewed again on this merge.
         report = load_json(cell.root / "build-report.json", {}) or {}
         if isinstance(report, dict) and report:
-            report["head"] = merge_commit
+            report["head"] = record["merge_commit"]
             if isinstance(report.get("main_merges"), dict):
                 report["main_merges"].setdefault("merges", []).append(record)
             (cell.root / "build-report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     cell.save_info()
+
+
+def person_resolution_problem(cell: Cell, conflict: Dict[str, Any], theirs: str, main: str) -> Optional[str]:
+    """Why a person's own resolution of the conflict cannot be taken yet, in one plain sentence; None when it can."""
+    if merging_commit(cell) is not None:
+        return f"A merge of {main} is still under way in the ticket's checkout, so it is not resolved yet."
+    if not is_ancestor(cell, theirs):
+        return f"The ticket's branch does not hold {main} ({theirs[:12]}) yet, so the conflict is not resolved there."
+    dirty = changed_files(cell)
+    if dirty:
+        return f"The ticket's checkout has uncommitted changes ({', '.join(dirty[:5])}), so the resolution is not committed yet."
+    before = str(conflict.get("branch_commit") or "")
+    changed = files_between(cell, before, "HEAD") if before and is_ancestor(cell, before) else []
+    held = marker_files(cell, changed)
+    if held:
+        return f"Conflict markers are still in {', '.join(held[:10])} on the ticket's branch."
+    if not spec_unchanged(cell):
+        return f"The resolution on the ticket's branch changes the slice spec ({cell.info.get('spec_path')}), which only planning changes."
+    return None
+
+
+def accept_person_resolution(cell: Cell, conflict: Dict[str, Any], theirs: str, main: str, name: Optional[str], via: Optional[str]) -> int:
+    """A person resolved the conflict themself (the option "I resolved it: carry on", or a commit the builder's step finds already on
+    the branch): checked, then recorded as a person's resolution. Not resolved yet is said in one sentence, never refused: the builder
+    can still resolve it."""
+    problem = person_resolution_problem(cell, conflict, theirs, main)
+    if problem:
+        print(json.dumps({"status": "NOT_RESOLVED", "ticket_id": cell.ticket_id, "reason": problem,
+                          "next": f"Nothing was recorded. Let the builder resolve it: run.py decide do {cell.ticket_id} resolve-main."},
+                         indent=2, ensure_ascii=False))
+        return 0
+    head = git(cell.work, "rev-parse", "HEAD").stdout.strip()
+    during = str(conflict.get("during") or "start")
+    loop = conflict.get("loop") if isinstance(conflict.get("loop"), int) else int(cell.state.get("loop") or 0)
+    before = str(conflict.get("branch_commit") or "")
+    record = {"when": during, "loop": loop, "by": "person", **({"name": name} if name else {}), **({"via": via} if name and via else {}),
+              "main": main, "main_commit": theirs, "branch_commit": before or None, "merge_commit": head, "behind": conflict.get("behind"),
+              "files": list(conflict.get("files") or [])[:50], "at": now()}
+    record_resolution(cell, conflict, record)
     telemetry(cell.root, "gate.evaluated", "build", lambda: {"gate": "build.resolve-main", "outcome": "pass", "reason_code": None, "overridden_by_reason": False,
-                                                             "resolved_by_builder": True, "synced_with_main": True, "files": len(files), "tests_passed": True})
-    print(json.dumps({"status": "RESOLVED", "ticket_id": cell.ticket_id, "merge_commit": merge_commit[:12], "files": files, "tests": tests,
+                                                             "resolved_by_person": True, "synced_with_main": True})
+    print(json.dumps({"status": "RESOLVED", "ticket_id": cell.ticket_id, "by": "person", "name": name, "merge_commit": head[:12],
                       "uses_a_round": False, "next": RESOLVE_NEXT.get(during, "The line names the next step.")}, indent=2, ensure_ascii=False))
     return 0
 
@@ -3791,9 +3863,11 @@ def build_parser() -> argparse.ArgumentParser:
                      "what the two sides changed, the tests passing; then commit the merge")
     how.add_argument("--abort", action="store_true", help="back the merge out and leave the branch exactly as it was")
     how.add_argument("--cannot", metavar="WHY", help="it cannot be resolved without changing what the spec asks: back out and stop for a person, with why")
-    how.add_argument("--again", action="store_true", help="a person lets the builder try again after it stopped (with --by)")
-    p.add_argument("--by", help="with --again: the person's name")
-    p.add_argument("--via", choices=sorted(SET_BY_VIA), default="terminal", help="with --again: where the person decided")
+    how.add_argument("--again", action="store_true", help="a person lets the builder try again after it stopped (with --by, optional --guidance)")
+    how.add_argument("--person-resolved", action="store_true", help="a person says they resolved it themself: checked, then recorded as theirs")
+    p.add_argument("--by", help="with --again or --person-resolved: the person's name")
+    p.add_argument("--via", choices=sorted(SET_BY_VIA), default="terminal", help="with --again or --person-resolved: where the person decided")
+    p.add_argument("--guidance", help="with --again: what the builder should do differently, in the person's words (kept as their words)")
     p.set_defaults(func=cmd_resolve_main)
 
     p = sub.add_parser("set-commands", help="give a build in progress its test or lint command, or change it; recorded for review, nothing undone")
