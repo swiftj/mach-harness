@@ -12,6 +12,7 @@ import { gapClassWord } from "./provenance";
 import { gapClassOf } from "./reduce-v3";
 import { eventTypeWords, GAP_REASON_WORDS, gateWords, humanizeCodes, outcomeWords, plainWords, reasonWords, stageIsWords, stationNameWords, TARGET_CLASS_WORDS, verdictWords } from "./human";
 import { approverName, personWords } from "./people";
+import { recordedFileSentence } from "../text/files";
 
 const SIGNIFICANCE: Readonly<Record<string, Significance>> = {
   "factory.activated": "chapter",
@@ -111,6 +112,12 @@ const RECOVERY_WORDS: Readonly<Record<string, string>> = {
 };
 /** What a recorded file is (`artifact.recorded` nature). */
 const NATURE_WORDS: Readonly<Record<string, string>> = { evidence: "an evidence file", record: "a record file", code: "a code file", prose: "a document" };
+
+/** A review's count, as the panes say it ("3 of 3 reviewers approved, 3 needed"; shell/inspector/timing.ts reviewTally). */
+function reviewCount(d: { readonly approvals: number; readonly approvals_needed: number; readonly votes?: Readonly<Record<string, unknown>> | null }): string {
+  const seats = d.votes ? Object.keys(d.votes).length : 0;
+  return seats ? `${d.approvals} of ${seats} reviewers approved, ${d.approvals_needed} needed` : `${d.approvals} approved, ${d.approvals_needed} needed`;
+}
 
 /** Whether a reason only repeats the check's own name ("it overlaps work already landed" for "Overlap with work already landed"). */
 function repeats(reason: string, gate: string): boolean {
@@ -239,7 +246,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "review.verdict_submitted":
       return `${who}: the ${plainWords(String(e.data.seat)).toLowerCase()} seat voted ${e.data.vote === "APPROVE" ? "to approve" : e.data.vote === "REJECT" ? "to reject" : plainWords(String(e.data.vote)).toLowerCase()}.`;
     case "review.decided":
-      return `${who}: the review ${e.data.outcome === "APPROVED" ? "approved it" : e.data.outcome === "REJECTED" ? "rejected it" : e.data.outcome === "AWAITING_HUMAN" ? "approved it, and a person must approve too" : e.data.outcome === "ESCALATE" ? "stopped it for a person" : `decided (${plainWords(String(e.data.outcome)).toLowerCase()})`} (${count(e.data.approvals, "approval")}, ${e.data.approvals_needed} needed).`;
+      return `${who}: the review ${e.data.outcome === "APPROVED" ? "approved it" : e.data.outcome === "REJECTED" ? "rejected it" : e.data.outcome === "AWAITING_HUMAN" ? "approved it, and a person must approve too" : e.data.outcome === "ESCALATE" ? "stopped it for a person" : `decided (${plainWords(String(e.data.outcome)).toLowerCase()})`} (${reviewCount(e.data)}).`;
     case "review.finding":
       return `${who}: the ${plainWords(String(e.data.seat)).toLowerCase()} seat found ${e.data.severity === "blocker" ? "a blocker" : "a note"}: ${closed(String(e.data.title ?? ""))}`;
     case "human.approval_recorded":
@@ -249,7 +256,8 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "cleanup.completed":
       return e.data.outcome === "abandoned" ? `${who} was cleaned up after it was abandoned.` : e.data.outcome === "merged" ? `${who} was cleaned up after it merged.` : `${who} was cleaned up.`;
     case "artifact.recorded":
-      return `${who}: MACH recorded ${NATURE_WORDS[e.data.nature] ?? "a file"}, ${e.data.path_rel}${e.data.integrity === "mismatch" ? ", which differs from the hash MACH recorded" : e.data.integrity === "missing" ? ", which is missing from disk" : ""}.`;
+      // The file by what it is ("the review decision, round 2"), never its path (src/text/files.ts).
+      return recordedFileSentence(e) ?? `${who}: MACH recorded ${NATURE_WORDS[e.data.nature] ?? "a file"}.`;
     case "capacity.wait_changed":
       return e.data.state === "waiting" ? `${who} waits for a free place to run${typeof e.data.limit === "number" ? ` (at most ${e.data.limit} at once)` : ""}.` : `${who} has a place to run.`;
     case "session.initialized":

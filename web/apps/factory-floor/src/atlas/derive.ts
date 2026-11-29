@@ -268,14 +268,6 @@ export function agentMark(agent: AgentState, mode: ViewMode): MarkState {
   }
 }
 
-/** Elapsed time, as lettered beside work in flight: "40 s", "6 min", "1 h 12". */
-export function fmtElapsed(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return `${s} s`;
-  const m = Math.floor(s / 60);
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
-}
-
 // ---------------------------------------------------------------- gates
 
 export interface GateView {
@@ -822,17 +814,6 @@ export function countedToolsOf(cell: CellState): CountedTools {
   const out = { agents, running, calls, lastTool: pick?.lastTool ?? null, agent: pick };
   countCache.set(cell, out);
   return out;
-}
-
-/** Elapsed time as lettered: measured ("6 min"), placed ("≈ 6 min") or not recorded. */
-export function fmtElapsedKnown(ms: number, known: boolean, inferred: boolean): string {
-  if (!known) return "elapsed not recorded";
-  return `${inferred ? "≈ " : ""}${fmtElapsed(ms)}`;
-}
-
-export function fmtClock(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 
 /**

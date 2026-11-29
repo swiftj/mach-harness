@@ -183,3 +183,24 @@ test("the Line says finished plainly: a closed ticket is 'Abandoned', finished r
   const firstDone = model.rows.findIndex((r) => r.finished);
   assert.ok(model.rows.slice(firstDone).every((r) => r.finished));
 });
+
+test("a large floor is near square, so Fit frames the whole plant of 400 places", async () => {
+  const { floorColumns, bayCell } = layoutModule;
+  const { project } = await import("@mach/ui");
+  assert.equal(floorColumns(9), 3, "columns of three while there are nine");
+  assert.equal(floorColumns(12), 3);
+  assert.equal(floorColumns(400), 17, "17 columns of 24 rows, not 3 of 134");
+  assert.deepEqual(bayCell(18, 17), { col: 1, row: 1 });
+  const slots = Array.from({ length: 400 }, (_, i) => ({ sliceId: `S${i}`, ticketId: `T${i}`, index: i }));
+  const L4 = plantLayout(slots, 400);
+  const ratio = L4.regions.floor.w / L4.regions.floor.d;
+  assert.ok(ratio > 0.7 && ratio < 1.4, `near square (${ratio.toFixed(2)})`);
+  // The whole plant's projected size, framed at 1600 x 1000 px.
+  const pts = Object.values(L4.regions).flatMap((r) => [project({ x: r.x, y: r.y, z: 0 }), project({ x: r.x + r.w, y: r.y + r.d, z: 0 }), project({ x: r.x + r.w, y: r.y, z: 0 }), project({ x: r.x, y: r.y + r.d, z: 0 })]);
+  const w = Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
+  const h = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
+  const zoom = Math.min((1600 - 64) / w, (1000 - 48) / h);
+  assert.ok(zoom > 0.12, `Fit's zoom ${zoom.toFixed(3)}`);
+  // The holding pads stay inside the intake.
+  for (const b of L4.bays) assert.ok(b.pad.y >= L4.regions.intake.y && b.pad.y <= L4.regions.intake.y + L4.regions.intake.d);
+});

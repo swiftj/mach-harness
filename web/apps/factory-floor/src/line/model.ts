@@ -695,9 +695,10 @@ export function rowOfMockWait(wait: MockWait): LineRow {
     since: wait.since,
     sentBack: null,
     held: null,
-    why: "Intake holds this slice: its approved design mocks are not on the main branch yet, so it is not taken in. Intake's words:",
-    personWords: wait.reason,
-    needs: `Commit the approved pictures Product Studio wrote to product/ready/${wait.sliceId}/mocks/ on the main branch; the next intake takes the slice in.`,
+    // Said once, in a plain sentence: intake's own words name the same folder and the missing files, so they are not repeated.
+    why: "Intake holds this slice until its approved design mocks are on the main branch.",
+    personWords: null,
+    needs: `Commit the approved design mocks that Product Studio wrote for ${wait.sliceId}. They belong in the folder product/ready/${wait.sliceId}/mocks on the main branch. The next intake then takes the slice in.`,
     command: "/mach product status",
     alsoCommand: "/mach pull --dry-run",
     stop: "waiting-mocks",

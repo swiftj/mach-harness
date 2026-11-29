@@ -10,6 +10,7 @@
  */
 import type { DecisionBody } from "../live/observer";
 import { unchecked, type UncheckedText } from "../text/unchecked";
+import { durationWords } from "@mach/ui/datetime";
 
 export interface NeedOption {
   readonly key: string;
@@ -376,10 +377,9 @@ export const WAITING_WORDS = "Recording after another decision finishes";
 /** How often the page asks again while another decision is being recorded. */
 export const RETRY_MS = 2000;
 
-/** "for 12 s", "for 3 min": how long a decision made here has waited for another one. */
+/** "for 12 s", "for 3 min 5 s": how long a decision made here has waited for another one, in the one duration format. */
 export function waitedWords(ms: number): string {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return s < 60 ? `for ${s} s` : `for ${Math.floor(s / 60)} min`;
+  return `for ${durationWords(Math.max(0, ms))}`;
 }
 
 /** The sentence when something waits and no Factory runs here. */

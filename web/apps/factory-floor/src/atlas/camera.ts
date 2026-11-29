@@ -39,8 +39,19 @@ export interface CameraStore {
 
 const Z = factoryTokens.zoom;
 
-export function clampZoom(z: number): number {
-  return Math.min(Z.max, Math.max(Z.min, z));
+export function clampZoom(z: number, min: number = Z.min): number {
+  return Math.min(Z.max, Math.max(min, z));
+}
+
+/**
+ * The least zoom: the tokens' minimum, or lower when the whole plant needs it to be framed (a plant of
+ * hundreds of places), so Fit always frames it; the same margins as the Atlas's fit.
+ */
+export function lowestZoom(store: Pick<CameraStore, "bounds" | "viewport">): number {
+  const { width: vw, height: vh } = store.viewport;
+  const b = store.bounds;
+  if (vw <= 1 || b.width <= 0 || b.height <= 0) return Z.min;
+  return Math.max(0.05, Math.min(Z.min, (vw - 64) / b.width, (vh - 48) / b.height));
 }
 
 export function createCamera(bounds: ScreenRect): CameraStore {
@@ -66,7 +77,7 @@ export function createCamera(bounds: ScreenRect): CameraStore {
         cancelAnimationFrame(raf);
         raf = null;
       }
-      cam = clampPan({ ...next, zoom: clampZoom(next.zoom) }, store);
+      cam = clampPan({ ...next, zoom: clampZoom(next.zoom, lowestZoom(store)) }, store);
       for (const l of [...listeners]) l(cam, Boolean(opts?.user));
     },
     subscribe(listener) {
@@ -83,7 +94,7 @@ export function createCamera(bounds: ScreenRect): CameraStore {
       const from = cam;
       const t0 = performance.now();
       const lz0 = Math.log(from.zoom);
-      const lz1 = Math.log(clampZoom(target.zoom));
+      const lz1 = Math.log(clampZoom(target.zoom, lowestZoom(store)));
       const step = (now: number) => {
         const k = easings.standard(Math.min(1, (now - t0) / ms));
         const zoom = Math.exp(lz0 + (lz1 - lz0) * k);
@@ -135,7 +146,7 @@ export function frame(rect: ScreenRect, viewport: { width: number; height: numbe
 
 /** Zoom by `factor` keeping the world point under (cx, cy) fixed (spec f.1). */
 export function zoomAt(cam: Camera, factor: number, cx: number, cy: number): Camera {
-  const zoom = clampZoom(cam.zoom * factor);
+  const zoom = clampZoom(cam.zoom * factor, 0.05); // the store clamps to its own least zoom (lowestZoom)
   const k = zoom / cam.zoom;
   return { zoom, x: cx - (cx - cam.x) * k, y: cy - (cy - cam.y) * k };
 }

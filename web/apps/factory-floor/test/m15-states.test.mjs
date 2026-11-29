@@ -180,7 +180,9 @@ test("a slice waiting for its design mocks has a row and a Needs you entry until
   assert.equal(row.state, "person");
   assert.equal(row.stop, "waiting-mocks");
   assert.equal(row.issue, 90);
-  assert.equal(row.personWords, mocks);
+  // The folder is said once, in a plain sentence; intake's own words, which name it again, are not repeated.
+  assert.equal(row.personWords, null);
+  assert.match(row.needs, /in the folder product\/ready\/SLICE-090\/mocks on the main branch/);
   assert.equal(row.command, "/mach product status");
   assert.equal(L.needVerb(row), "Commit the design mocks for");
   assert.ok(model.needs.includes(row));

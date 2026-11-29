@@ -164,7 +164,7 @@ test("a decision on a held ticket, a take-over, and one another person's decisio
   assert.equal(N.readDecided({ done: true, already_decided: true }).alreadyDecided, false, "a recorded decision is never shown as someone else's");
   assert.equal(N.WAITING_WORDS, "Recording after another decision finishes");
   assert.equal(N.waitedWords(12_400), "for 12 s");
-  assert.equal(N.waitedWords(185_000), "for 3 min");
+  assert.equal(N.waitedWords(185_000), "for 3 min 5 s");
 });
 
 test("waiting for another decision: asked again by the page, said as waiting, never as an error", () => {
