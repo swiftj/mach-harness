@@ -4,7 +4,7 @@
  * working now, who is waiting and why, and the counts so far, from received facts only.
  */
 import { useMemo } from "react";
-import { eventTypeWords, holdOf, isKnown, parkedWords, ref, streamObservationOf, type CellStage } from "../../sim";
+import { holdOf, isKnown, parkedWords, ref, runningExecutionCount, stationActivityWords, streamObservationOf, type CellStage } from "../../sim";
 import { useScene, useSceneStore } from "../../scene";
 import { ActorGlyph, CellGlyph, SliceGlyph } from "../glyphs";
 import { indexFor, lastAtOrBefore, momentText, quotingKindOf } from "../history";
@@ -30,14 +30,15 @@ export function RunNow() {
   const cellKey = useScene((s) =>
     Object.values(s.cells)
       .sort((a, b) => a.openedAt - b.openedAt)
-      .map((c) => `${c.ticketId}:${c.stage}:${c.activeAgentIds.length}`)
+      // The station at work now (an open visit) says what it is doing; the stage alone lags it ("Built" while verifying).
+      .map((c) => `${c.ticketId}:${c.stage}:${c.activeAgentIds.length}:${c.visits.some((v) => v.leftAt === null) && c.station ? c.station : ""}`)
       .join("|"),
   );
   const slices = useScene((s) => s.slices);
   const attention = useScene((s) => s.supervisor.attention);
   // M6.6 D2: the supervisor's holds, by slice or ticket: a held slice says so, with its recorded words.
   const holds = useScene((s) => s.supervisor.holds);
-  const cellList = useMemo(() => (cellKey ? cellKey.split("|").map((k) => k.split(":") as [string, CellStage, string]) : []), [cellKey]);
+  const cellList = useMemo(() => (cellKey ? cellKey.split("|").map((k) => k.split(":") as [string, CellStage, string, string]) : []), [cellKey]);
   const waiting = Object.values(slices).filter((s) => s.scheduler === "waiting-on-dependency" || s.scheduler === "eligible");
   const n = chapter ? index.landmarks.indexOf(chapter) + 1 : 0;
   return (
@@ -80,8 +81,8 @@ export function RunNow() {
       <Section title="Cells">
         {cellList.length ? (
           <RefList>
-            {cellList.map(([ticketId, stage, working]) => (
-              <CellRow key={ticketId} ticketId={ticketId} stage={stage} working={Number(working)} />
+            {cellList.map(([ticketId, stage, working, station]) => (
+              <CellRow key={ticketId} ticketId={ticketId} stage={stage} working={Number(working)} station={station || null} />
             ))}
           </RefList>
         ) : (
@@ -92,7 +93,7 @@ export function RunNow() {
         <Section title="Waiting">
           <RefList>
             {Object.entries(attention).map(([id, a]) => (
-              <RefLink key={id} to={ref.gate(`${id}/human-approval`)} glyph={<CellGlyph size={18} state="human" />} detail="a person">
+              <RefLink key={id} to={ref.gate(`${id}/human-approval`)} glyph={<CellGlyph size={18} state="human" />} detail="Waiting for a person">
                 <span className="font-mono text-[12px]">{id}</span> {parkedWords(a.code) ?? <FreeText field="personNeeded" text={a.reason} expandable={false} />}
               </RefLink>
             ))}
@@ -159,6 +160,7 @@ function RunCounts() {
  */
 function ReceivedCounts() {
   const counters = useScene((s) => s.counters);
+  const running = useScene(runningExecutionCount);
   const executions = useScene((s) => s.executions);
   const cells = useScene((s) => s.cells);
   const events = useSceneStore((s) => s.cursor);
@@ -196,7 +198,7 @@ function ReceivedCounts() {
       <Facts
         facts={[
           ["Events", `${events.toLocaleString("en-GB")} received so far`],
-          ["Executions", `${counters.executionsRunning} running, ${executionCount} seen`],
+          ["Executions", `${running} running, ${executionCount} seen`],
           ["Agents", `${counters.agentsActive} working, ${counters.agentsStarted} started${unobserved ? `; not observed in ${unobserved} of ${executionCount} execution${executionCount === 1 ? "" : "s"}` : ""}`],
           ["Tool calls", countOnly ? `${perCall.toLocaleString("en-GB")} observed one by one; ${counted.toLocaleString("en-GB")} reported as counts by ${countOnly} workflow agent${countOnly === 1 ? "" : "s"}` : `${perCall.toLocaleString("en-GB")} observed`],
           ["Review rounds", `${counters.reviewRounds}, ${counters.blockers} blockers, ${counters.notes} notes`],
@@ -219,21 +221,22 @@ function ReceivedCounts() {
   );
 }
 
-function CellRow({ ticketId, stage, working }: { ticketId: string; stage: CellStage; working: number }) {
+function CellRow({ ticketId, stage, working, station }: { ticketId: string; stage: CellStage; working: number; station: string | null }) {
   const look = stageLook(stage);
+  const label = station ? stationActivityWords(station) : look.label;
   const title = useScene((s) => {
     const cell = s.cells[ticketId];
     if (!cell) return "";
     return isKnown(cell.meta, "title") ? cell.title : (s.slices[cell.sliceId]?.title ?? "");
   });
   return (
-    <RefLink to={ref.cell(ticketId)} glyph={<CellGlyph size={20} state={look.state} />} detail={working ? `${look.label}, ${working} working` : look.label}>
+    <RefLink to={ref.cell(ticketId)} glyph={<CellGlyph size={20} state={look.state} />} detail={working ? `${label}, ${working} agent${working === 1 ? "" : "s"} at work` : label}>
       <span className="font-mono text-[12px]">{ticketId}</span> <span className="text-ink-muted"><FreeText field="sliceTitle" text={title} expandable={false} /></span>
     </RefLink>
   );
 }
 
-/** The two actors that are not agents: the line supervisor and the scheduler, with their last act. */
+/** The two actors that are not agents: the line supervisor and the scheduler, with how often and when they last acted. */
 function Actors() {
   const actors = useScene((s) => s.actors);
   return (
@@ -242,8 +245,8 @@ function Actors() {
         {(["supervisor", "scheduler"] as const).map((id) => {
           const a = actors[id];
           return (
-            <RefLink key={id} to={ref.actor(id)} glyph={<ActorGlyph actor={id} size={20} />} detail={a.lastActedAt !== null ? `${a.acts} acts, last ${timecodeInline(a.lastActedAt)}` : "not yet"}>
-              {ACTOR_WORDS[id].role} {a.lastKind ? <span className="text-caption text-ink-muted">{eventTypeWords(a.lastKind).toLowerCase()}</span> : null}
+            <RefLink key={id} to={ref.actor(id)} glyph={<ActorGlyph actor={id} size={20} />} detail={a.lastActedAt !== null ? `Acted ${a.acts.toLocaleString("en-GB")} time${a.acts === 1 ? "" : "s"}, last at ${timecodeInline(a.lastActedAt)}` : "Nothing recorded yet"}>
+              {ACTOR_WORDS[id].role}
             </RefLink>
           );
         })}

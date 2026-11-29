@@ -164,9 +164,10 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
       return { ...base, name: f ? `${f.severity === "blocker" ? "Blocker" : "Note"} from the ${f.seat} seat` : id };
     }
     case "station": {
-      const { ticketId, station } = parseStation(id);
+      const { station } = parseStation(id);
       // The ticket is the header's link back, so the name does not repeat it.
-      return { ...base, kindWord: ticketId ? "Station visits" : "Station", name: stationNameWords(station) };
+      // "Station" in the eyebrow: the pane lists the visits under its own "Visits" heading, said once.
+      return { ...base, kindWord: "Station", name: stationNameWords(station) };
     }
     case "visit": {
       const v = stableEntityAt(scene, entity);

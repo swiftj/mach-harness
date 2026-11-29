@@ -13,6 +13,13 @@ What is new in each release, newest first, followed by supported platforms, what
 | Every pane in words | Every details pane (station, gate, agent, tool call, file, finding, review seat, visit, run, workflow, slice, dependency) reads in plain words like the ticket's: no record names, field names such as `by_role: person`, codes or "Round 5 of 5". |
 | Each fact once | A pane no longer says a time is unknown when it shows that time, or repeats the times and states its heading already shows. A gate says how long it waited ("Waited 20 h 13 min, from yesterday 11:16") instead of a separate "Reached" time, and a person's approval reached again in a later round shows that round. |
 | Clearer verdicts | A review that fails reads "Rejected", a verification "Failed, with evidence", and a person's gate "Approved" or "Sent back to the build station". |
+| Rounds as plain numbers | MACH says "It failed round 3 and had no rounds left", never "round 3 of 3, the last", in the Needs-you band, in `explain` and in what the stations write. |
+| Long histories show the present | On a history longer than the page loads, a ticket at work since before the loaded records shows at its station now ("Verifying", "Building"), with the time its visit began, never as held or not yet visited. A run still running counts as running. |
+| The overview lists say what is true now | With nothing selected, a ticket at work reads as what its station is doing ("Verifying"), the line supervisor and scheduler say how often and when they last acted, a ticket waiting for a person says so, and events that arrived out of time order are said in those words. |
+| Approval is not an alarm | "The approver" for an approval uses the success colours, keeping the person's sign; a send-back keeps the person's colours. |
+| One statement per fact | A visit whose end was not recorded says "How it ended is not known" once, with why. A run first seen in a later record says it is shown from that record. The project pane says "On this machine: the Factory is not enabled" when that is this machine's setting, so it never reads against a history of the Factory at work. A review seat in a review that was voided and repeated follows the repeat, as the gate does. The approval station's pane is headed "Station", with its visits listed once. |
+| Why approving is not offered | When a round's review findings are missing, MACH says why approving is not offered and that sending the change back gets a new review with new findings. |
+| Analytics in the product's words | The wait for a person's approval is called that ("Wait for a person's approval", "waits for a person's approval") in metrics and findings. |
 
 ## What changed in 0.29.0
 

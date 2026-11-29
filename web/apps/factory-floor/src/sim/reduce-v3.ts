@@ -27,6 +27,7 @@ import type {
   ReviewRoundState,
   Scene,
   SliceState,
+  StationVisit,
   TaskState,
   ToolCallState,
   VerificationState,
@@ -37,7 +38,7 @@ import type { Authority, EntityMeta, HistoryGapState } from "./provenance";
 import type { AnyV3Event, CarriedOnData, FactoryEventV3, UnknownV3Event, V3DataMap } from "./v3";
 import { isEntityRefString, isKnownV3Kind, isSentBack, occurredMs, timeQualityOf } from "./v3";
 import type { AgentRole, AppType, ArtifactKind, BeltPhase, CellStage, ModelId, Risk, StationId, StepAction, ToolName } from "./vocabulary";
-import { ARTIFACT_KINDS, BELT_PHASES, CELL_STAGES, RISKS, TOOLS } from "./vocabulary";
+import { ARTIFACT_KINDS, BELT_PHASES, CELL_STAGES, RISKS, STATIONS, TOOLS } from "./vocabulary";
 import { bump, EMPTY_EXECUTION_EXTRAS, newCell, put, replaceLast, schedule, setGate, withAgent, withCell, withExecution, withSlice } from "./reducer";
 
 type E<K extends keyof V3DataMap> = FactoryEventV3<K>;
@@ -133,7 +134,8 @@ function actionOf(recorded: StepAction | null, station: StationId): { action: St
   if (recorded) return { action: recorded, unknown: false, rule: null };
   const own = DEFAULT_ACTION[station];
   if (own) return { action: own, unknown: false, rule: "station" };
-  if (station === "human-approval") return { action: "stop", unknown: false, rule: "awaiting-human" };
+  // The approval station's step is waiting for a person by what the station is: nothing is inferred.
+  if (station === "human-approval") return { action: "stop", unknown: false, rule: null };
   return { action: "stop", unknown: true, rule: null };
 }
 
@@ -1535,7 +1537,27 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
     // The plan's facts as the observer projected them (`plan`, else the cell's own app type and risk).
     const plan = c.plan ?? null;
     next = withPlanFacts(next, { appType: plan?.app_type ?? c.app_type ?? null, risk: riskOf(plan?.risk ?? c.risk), contracts: countOf(plan?.contracts), tasks: countOf(plan?.tasks) }, plan?.recorded_by ?? null, "reconstructed");
+    // The station at work on it now, as the observer's summary says (`current_visit`), when its entry is
+    // older than what the page holds (live/source.ts untouched marks such a cell `current`): open since
+    // the moment the summary gives (`current_visit_entered`), else since a moment not known, and then no
+    // view says how long it has been at work.
+    const open = c.current && typeof c.current_visit === "string" ? /^(?:.*\/)?([a-z-]+)#(\d+)$/.exec(c.current_visit) : null;
+    const station = open && (STATIONS as readonly string[]).includes(open[1]!) ? (open[1] as StationId) : null;
+    if (station && !next.visits.some((v) => v.leftAt === null)) {
+      const round = next.round ?? Number(open![2]);
+      const action = actionOf(null, station).action;
+      const visitId = c.current_visit!.includes("/") ? c.current_visit! : `${c.ticket_id}/${c.current_visit}`;
+      // Its entry may be older than the window by position yet not by time (streams are read one by one): the time stands either way.
+      const since = typeof c.current_visit_entered_ms === "number" ? c.current_visit_entered_ms : null;
+      const visit: StationVisit = { station, action, round, enteredAt: since ?? at, enteredSeq: 0, leftAt: null, outcome: null, visitId, outcomeWord: null, durationMs: null, executionId: null, unclosed: null, meta: { ...meta(), start: since === null ? "unknown" : "measured" } };
+      next = { ...next, station, action, stationSince: since, visits: [...next.visits, visit] };
+      if (station === "verify" && !next.verifications.some((v) => v.round === round && v.status === "running")) {
+        next = { ...next, verifications: [...next.verifications, { round, status: "running", startedAt: since ?? at, decidedAt: null, checks: [], requiredEvidence: [], listed: null }] };
+      }
+    }
     s = { ...s, cells: put(s.cells, c.ticket_id, next) };
+    const opened = next.visits.at(-1);
+    if (station === "human-approval" && !s.gates[gateId(c.ticket_id, "human-approval")]) s = setGate(s, c.ticket_id, "human-approval", next.round ?? null, "waiting", "A person must approve before merge.", opened?.leftAt === null ? opened.enteredAt : at, 0, meta());
   }
   for (const x of st.executions ?? []) {
     const prior = s.executions[x.execution_id];

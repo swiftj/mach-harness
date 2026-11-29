@@ -292,11 +292,15 @@ export interface ObserverSnapshotState {
     readonly stage?: string | null;
     readonly risk?: string | null;
     readonly current_visit?: string | null;
+    /** When the visit at work now began (the observer's `current_visit_entered`), in milliseconds; null when not known. */
+    readonly current_visit_entered_ms?: number | null;
     /** The cell's round: the observer writes `round` (apps/observer/internal/project/views.go); `rounds` is read too. */
     readonly round?: number | null;
     readonly rounds?: number | null;
     /** The page's own mark (live/source.ts untouched): seed this cell only when the scene does not hold it. */
     readonly if_absent?: boolean;
+    /** The page's own mark (live/source.ts untouched): the window holds none of its station entries, so `current_visit` stands for its visit at work. */
+    readonly current?: boolean;
     /** The round limit a person's carry-on set (the observer's `round_max`); null: the configured one. */
     readonly round_max?: number | null;
     /** The rounds that no longer count (a person started the Factory: the observer's `round_base`). */

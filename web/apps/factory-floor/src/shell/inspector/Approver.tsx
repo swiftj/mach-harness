@@ -73,7 +73,12 @@ export function ApproverPart({ gate, review, attention }: { gate: GateState; rev
   return (
     <Section title="The approver">
       {now ? (
-        <div className="flex items-start gap-3 rounded-sm border border-factory-human bg-factory-human-soft px-3 py-2" data-approver={now.sentBack ? "sent-back" : "approved"}>
+        // An approval is success, never an alarm (STYLE_GUIDE 3: "A person approved it"): the person's glyph stays as the cue that a
+        // person answered, on the success tone. A send-back keeps the person's tone: it is a person's word, not a failure.
+        <div
+          className={`flex items-start gap-3 rounded-sm border px-3 py-2 ${now.sentBack ? "border-factory-human bg-factory-human-soft" : "border-success-line bg-success-soft"}`}
+          data-approver={now.sentBack ? "sent-back" : "approved"}
+        >
           <GateGlyphSmall kind="human" size={24} state={now.sentBack ? "failed" : "succeeded"} />
           <div className="min-w-0">
             <p className="text-body-sm font-semibold text-ink" data-approver-name="">

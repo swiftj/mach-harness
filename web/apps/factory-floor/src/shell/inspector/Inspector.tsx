@@ -204,12 +204,16 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
  * one, else what the history received says.
  */
 export function factoryWords(status: { readonly enabled: boolean | null; readonly paused: boolean | null; readonly autonomy: string | null } | null, history: ProjectEntity["factory"]): string {
-  const enabled = status?.enabled ?? (history.enabled || null);
-  const paused = status?.paused ?? history.paused;
-  const autonomy = status?.autonomy ?? history.autonomy ?? null;
+  // The observer's reading is this machine's own Factory setting (its machine-local policy), not what the
+  // history recorded elsewhere: said as such, so a history of the Factory at work never reads as a contradiction.
+  const mine = status && status.enabled !== null;
+  const enabled = mine ? status.enabled : history.enabled || null;
+  const paused = mine ? status.paused : history.paused;
+  const autonomy = (mine ? status.autonomy : history.autonomy) ?? null;
+  const where = mine ? "On this machine: the Factory is" : "The records show the Factory";
   if (enabled === null) return "Whether the Factory is enabled is not known";
-  if (!enabled) return "Factory not enabled";
-  return `Factory ${paused ? "paused" : "enabled"}${autonomy ? `, ${plainWords(autonomy).toLowerCase()}` : ""}`;
+  if (!enabled) return mine ? `${where} not enabled` : "The records do not show the Factory enabled";
+  return `${where} ${paused ? "paused" : "enabled"}${autonomy ? `, ${plainWords(autonomy).toLowerCase()}` : ""}`;
 }
 
 function Anatomy({ entity, value }: { entity: AnyRef; value: unknown }) {

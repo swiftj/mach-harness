@@ -595,11 +595,16 @@ func CellSummary(c *Cell) map[string]any {
 	if len(c.EarlierRuns) > 0 && c.RunStarted != nil {
 		created = c.RunStarted // the run at work's first record
 	}
+	// When the visit at work now began: a page that holds only the newest records shows it from here.
+	var currentEntered *Stamp
+	if v := c.visit(c.CurrentVisit); v != nil && c.CurrentVisit != "" {
+		currentEntered = v.Entered
+	}
 	return map[string]any{"ticket_id": c.TicketID, "cell_instance": c.CellInstance, "slice_id": c.SliceID, "epic_id": orNil(c.EpicID), "issue": issueOrNil(c.Issue), "stage": c.Stage,
 		"stage_source": c.StageSource, "risk": orNil(c.Risk), "app_type": orNil(c.AppType),
 		"plan": map[string]any{"app_type": orNil(c.AppType), "risk": orNil(c.Risk), "contracts": c.Contracts, "tasks": c.TasksPlanned,
 			"recorded_by": orNil(c.AppTypeSource)}, "created_at": TV(created), "updated_at": TV(c.Updated),
-		"current_visit": c.CurrentVisit, "round": c.Round, "round_max": c.RoundMax, "round_base": c.RoundBase, "visits": len(visits), "last_outcome": last, "lifecycle": c.Lifecycle,
+		"current_visit": c.CurrentVisit, "current_visit_entered": TV(currentEntered), "round": c.Round, "round_max": c.RoundMax, "round_base": c.RoundBase, "visits": len(visits), "last_outcome": last, "lifecycle": c.Lifecycle,
 		"archived": c.Archived, "merged": c.Merge != nil, "executions": nonNilS(c.Executions),
 		"abandoned": c.Abandoned != nil, "reissued_as": orNil(c.ReissuedAs), "earlier_runs": EarlierRuns(c),
 		"run_records_unattributed": c.RunRecordsUnattributed}

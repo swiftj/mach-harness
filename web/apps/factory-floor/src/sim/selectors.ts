@@ -413,7 +413,8 @@ export function entityAt(scene: Scene, entity: AnyRef): EntityState | null {
       return null;
     case "seat":
       for (const cell of Object.values(scene.cells)) {
-        for (const round of cell.reviews) {
+        // Newest first: a round voided and repeated (a merge-time recheck) is the repeat's seat, as its gate shows.
+        for (const round of [...cell.reviews].reverse()) {
           for (const seat of round.seats) {
             if (ref.seat(cell.ticketId, round.round, seat.seat) !== entity) continue;
             return {
@@ -855,6 +856,17 @@ export function authorityOf(meta: EntityMeta, field?: string): Authority {
 /** Whether a field's value is recorded (false: the scene holds a placeholder; draw "not recorded"). */
 export function isKnown(meta: EntityMeta, field: string): boolean {
   return !meta.unknown.includes(field);
+}
+
+/**
+ * The executions at work now, from the scene's executions themselves: running, its process not ended and
+ * no end recorded. A run the observer's summary says is still running counts though its start is older
+ * than the records the page holds; one it says was interrupted does not.
+ */
+export function runningExecutionCount(s: Pick<Scene, "executions">): number {
+  let n = 0;
+  for (const x of Object.values(s.executions)) if (x.state === "running" && !x.ended && x.endedAt == null && x.movedOnAt == null) n += 1;
+  return n;
 }
 
 /** Agents queued in a workflow and not yet started, across executions (live). */
@@ -1455,8 +1467,9 @@ export interface VisitStatus {
 
 export function visitStatusOf(visit: Pick<StationVisit, "station" | "leftAt" | "outcome" | "outcomeWord" | "unclosed">): VisitStatus {
   if (visit.unclosed) {
-    const detail = visit.unclosed.reason === "superseded" ? "The station was entered again before this visit recorded an exit; its outcome is not known." : "Its execution ended before this visit recorded an exit; its outcome is not known.";
-    return { state: "ended-unrecorded", word: "Ended without an exit record", detail };
+    // The status says the one fact (how it ended is not known); the detail says why, without repeating it.
+    const detail = visit.unclosed.reason === "superseded" ? "The station was entered again before this visit said how it went." : "Its run ended before this visit said how it went.";
+    return { state: "ended-unrecorded", word: "How it ended is not known", detail };
   }
   if (visit.leftAt === null) return visit.station === "human-approval" ? { state: "waiting-person", word: "Waiting for a person", detail: null } : { state: "working", word: "Working", detail: null };
   const word = visit.outcomeWord ?? visit.outcome ?? "ended";

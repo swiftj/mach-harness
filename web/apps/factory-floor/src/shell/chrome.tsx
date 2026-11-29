@@ -4,7 +4,7 @@
  */
 import { useId } from "react";
 import { cn, MachMark, fc } from "@mach/ui";
-import { EPIC, SCENARIO, epicsInArrivalOrder } from "../sim";
+import { EPIC, SCENARIO, epicsInArrivalOrder, runningExecutionCount } from "../sim";
 import { useScene, useSceneStore, type Workspace } from "../scene";
 import { SourceStamp } from "./SourceBadge";
 import { useSource } from "./source/context";
@@ -179,7 +179,7 @@ export function RegistrationMark() {
  * Not shown before anything is recorded.
  */
 export function PlacesChip() {
-  const running = useScene((s) => s.counters.executionsRunning);
+  const running = useScene(runningExecutionCount);
   const limit = useScene((s) => s.factory.limits?.max_parallel ?? null);
   const known = useScene((s) => s.factory.enabled || Object.keys(s.executions).length > 0);
   if (!known) return null;

@@ -699,7 +699,8 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
       passed: passedColumns(cell, column),
       detail: workingDetail(cell, column),
       activity: stationActivityWords(open.station),
-      since: open.enteredAt,
+      // A visit open since before the loaded history (seeded from the summary) has no known start.
+      since: open.meta.start === "unknown" ? null : open.enteredAt,
       held: null,
       why: revision ?? `${(LINE_STATIONS[column] as LineStation).worker} at work. ${(LINE_STATIONS[column] as LineStation).does}`,
       needs: "Nothing. It moves on by itself.",

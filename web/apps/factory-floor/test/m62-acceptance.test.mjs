@@ -151,7 +151,7 @@ test("D4: a visit superseded by the next entry is ended without an exit record, 
   assert.equal(v1.meta.end, "inferred");
   const status = visitStatusOf(v1);
   assert.equal(status.state, "ended-unrecorded");
-  assert.equal(status.word, "Ended without an exit record");
+  assert.equal(status.word, "How it ended is not known");
   assert.notEqual(status.word, "Working");
 });
 

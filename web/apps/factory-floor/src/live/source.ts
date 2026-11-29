@@ -498,6 +498,12 @@ export function untouched(state: ObserverSnapshotState, events: readonly EngineE
   // slice's dependency on it) is seeded too, when the scene does not hold it, so it is never shown as
   // "nothing recorded" and a dependency on it is never read as blocking after it was integrated.
   const materialized = new Set<string>();
+  // The tickets whose station entries reach into the window: any other ticket the window opens is at
+  // the station its summary names (`current_visit`) since before the window, in the stage the summary says.
+  const entered = new Set<string>();
+  // The executions whose claim or start is in the window: any other one the window names is in the state
+  // the summary gives (a run still running is never shown as merely claimed).
+  const began = new Set<string>();
   for (const e of events) {
     if (!isV3(e)) continue;
     const ids = e.ids;
@@ -506,6 +512,8 @@ export function untouched(state: ObserverSnapshotState, events: readonly EngineE
     if (ids.execution_id) touched.add(`execution:${ids.execution_id}`);
     for (const r of e.entities) touched.add(r);
     if (ids.ticket_id && OPENS_CELL.has(e.type)) opened.add(ids.ticket_id);
+    if (ids.ticket_id && (e.type === "station.entered" || e.type === "station.observed")) entered.add(ids.ticket_id);
+    if (ids.execution_id && (e.type === "work.claimed" || e.type === "execution.started")) began.add(ids.execution_id);
     if (ids.slice_id && e.type === "slice.materialized") materialized.add(ids.slice_id);
   }
   const slices = (state.slices ?? []).flatMap((x) => {
@@ -513,11 +521,14 @@ export function untouched(state: ObserverSnapshotState, events: readonly EngineE
     return materialized.has(x.slice_id) ? [] : [{ ...x, if_absent: true }];
   });
   const cells = (state.cells ?? []).flatMap((c) => {
-    if (!touched.has(`cell:${c.ticket_id}`) && !(c.slice_id && touched.has(`slice:${c.slice_id}`))) return [c];
+    if (!touched.has(`cell:${c.ticket_id}`) && !(c.slice_id && touched.has(`slice:${c.slice_id}`))) return [{ ...c, current: true }];
     // Named by the window but never opened by it: seeded only when the scene does not hold it already.
-    return opened.has(c.ticket_id) ? [] : [{ ...c, if_absent: true }];
+    if (!opened.has(c.ticket_id)) return [{ ...c, if_absent: true, current: true }];
+    // Opened by the window, but none of its station entries is in it: its stage and the station at work
+    // now come from the summary, so it is never shown as held or as not yet visited while it is at work.
+    return entered.has(c.ticket_id) ? [] : [{ ...c, current: true }];
   });
-  const executions = (state.executions ?? []).filter((x) => !touched.has(`execution:${x.execution_id}`) && !(x.ticket_id && touched.has(`cell:${x.ticket_id}`)));
+  const executions = (state.executions ?? []).filter((x) => !began.has(x.execution_id) || (!touched.has(`execution:${x.execution_id}`) && !(x.ticket_id && touched.has(`cell:${x.ticket_id}`))));
   if (!slices.length && !cells.length && !executions.length) return null;
   return { slices, cells, executions, gates: [], history: state.history ?? null };
 }

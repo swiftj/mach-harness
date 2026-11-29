@@ -163,7 +163,8 @@ export function receivedWords(c: Pick<ConnectionStatus, "received" | "duplicates
   else if (c.total !== null) parts.push(`all ${c.total.toLocaleString("en-GB")} held`);
   if (c.duplicates) parts.push(`${c.duplicates.toLocaleString("en-GB")} repeated`);
   if (c.late) parts.push(`${c.late.toLocaleString("en-GB")} marked late by the observer`);
-  if (c.reordered) parts.push(`${c.reordered.toLocaleString("en-GB")} placed before events already shown`);
+  // Arrivals older than what was already on the page: put in their place in time, not lost or late.
+  if (c.reordered) parts.push(`${c.reordered.toLocaleString("en-GB")} arrived out of time order and were put in their place`);
   return parts.join(", ");
 }
 

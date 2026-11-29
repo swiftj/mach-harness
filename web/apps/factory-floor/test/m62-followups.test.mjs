@@ -185,7 +185,8 @@ test("6. a slice's risk follows the cell's recorded risk; the human-approval vis
   const human = scene.cells["131"].visits.find((v) => v.station === "human-approval");
   assert.equal(human.action, "stop");
   assert.notEqual(human.action, "build");
-  assert.equal(human.meta.inferred.action, "awaiting-human");
+  // 0.30.0: the approval station's step is what the station is, not something the observer inferred.
+  assert.equal(human.meta.inferred.action, undefined);
   // A cell with no slice: its ticket is the lane title, its epic not recorded.
   const stray = ev("station.entered", { stream: "cell-lifecycle", key: "c:AUTO-1:aa", seq: 1, t: T0, ids: { ticket_id: "AUTO-1", cell_instance: "aa", visit_id: "AUTO-1/build#1", station: "build", round: 1 }, entities: ["cell:AUTO-1"], data: { station: "build", stage: "building", action: "build", resumed: false, unclosed_visit: null, head: null, counts: {} } });
   const home = cellHome(logOf(finalize([stray])).head(), "AUTO-1");

@@ -348,7 +348,7 @@ export function visitMark(v: StationVisit): MarkState {
 
 /** A visit's state in words, for a name: the station's own word, or why it has none. */
 export function visitWord(v: StationVisit): string {
-  if (v.unclosed) return `ended without an exit record (${v.unclosed.reason === "superseded" ? "the station was entered again" : "its execution ended"})`;
+  if (v.unclosed) return `how it ended is not known (${v.unclosed.reason === "superseded" ? "the station was entered again" : "its run ended first"})`;
   if (v.leftAt === null) return v.station === "human-approval" ? "waiting for a person" : "working";
   return v.outcomeWord ?? v.outcome ?? "ended, outcome not recorded";
 }

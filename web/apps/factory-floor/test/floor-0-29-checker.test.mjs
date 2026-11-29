@@ -160,6 +160,32 @@ test("8: a ticket whose window holds only records that do not open a cell is see
   assert.match(src("shell/OnDiskNotice.tsx"), /\.filter\(\(l\) => caughtUp \|\| l\.kind === "no-records"\)/);
 });
 
+test("8b: a ticket at work since before the window is at its station now, in the stage the summary says, with no made-up start", () => {
+  const state = { slices: [], cells: [{ ticket_id: "SYN-VERIFY1", slice_id: "SLICE-098", stage: "built", round: 1, current_visit: "SYN-VERIFY1/verify#1" }, { ticket_id: "SYN-007", slice_id: "SLICE-007", stage: "building", current_visit: "SYN-007/build#1" }, { ticket_id: "SYN-008", slice_id: "SLICE-008", stage: "building", round: 2, current_visit: "SYN-008/build#2", current_visit_entered_ms: Date.UTC(2026, 10, 24, 8, 0, 0) }], executions: [] };
+  const T0 = Date.UTC(2026, 10, 24, 9, 0, 0);
+  const window = [
+    // SYN-VERIFY1's entry to verify is older than the window: only a check of it is in it.
+    ev("verify.check_recorded", { stream: "cell-lifecycle", key: "c:SYN-VERIFY1:9", seq: 9, t: T0, ids: { ticket_id: "SYN-VERIFY1", station: "verify", round: 1 }, data: { target_id: "AC-01", target_kind: "acceptance", result: "pass", evidence: [] } }),
+    ev("station.entered", { stream: "cell-lifecycle", key: "c:SYN-007:1", seq: 1, t: T0, ids: { ticket_id: "SYN-007", station: "build", round: 1 }, data: { station: "build", stage: "building", action: "build", resumed: false, unclosed_visit: null, head: null, counts: {} } }),
+  ];
+  const seed = live.untouched(state, window);
+  assert.deepEqual(seed.cells.map((c) => [c.ticket_id, c.current === true, c.if_absent === true]), [["SYN-VERIFY1", true, false], ["SYN-008", true, false]], "SYN-007's entry is in the window: the records say where it is");
+  const snap = ev("client.snapshot_applied", { stream: "observer", key: "o:snap", seq: 1, t: T0 - 1, data: { state: seed } });
+  const scene = sceneOf(finalize([snap, ...window]));
+  const cell = scene.cells["SYN-VERIFY1"];
+  assert.equal(cell.station, "verify");
+  assert.equal(cell.stage, "built");
+  assert.equal(cell.stationSince, null, "when it entered is not known");
+  assert.equal(cell.verifications.at(-1).checks.length, 1, "the window's check lands on the running verification");
+  const row = L.rowOfCell(scene, cell, T0 + 1000);
+  assert.equal(row.state, "working");
+  assert.equal(row.since, null);
+  // The summary says when SYN-008's visit began: that moment, never the window's start.
+  assert.equal(scene.cells["SYN-008"].station, "build");
+  assert.equal(scene.cells["SYN-008"].stationSince, Date.UTC(2026, 10, 24, 8, 0, 0));
+  assert.equal(L.rowOfCell(scene, scene.cells["SYN-008"], T0 + 1000).since, Date.UTC(2026, 10, 24, 8, 0, 0));
+});
+
 // ---------------------------------------------------------------- the Evidence Tracker's rounds
 
 test("the Evidence Tracker numbers this run's rounds from 1 and says which came before the carry-on", () => {

@@ -780,6 +780,7 @@ export function readSnapshotState(data: unknown): ObserverSnapshotState {
         stage: str(c.stage),
         risk: str(c.risk) || null,
         current_visit: str(c.current_visit),
+        current_visit_entered_ms: timeView(c.current_visit_entered)?.atMs ?? null,
         rounds: num(c.round ?? c.rounds),
         round_max: num(c.round_max),
         round_base: num(c.round_base),

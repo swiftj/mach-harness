@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { FactoryScene, StateMark, factoryTokens, lodForZoom, screenBounds, type Lod, type RegionKind } from "@mach/ui";
 import { isStale, timeScaleOf, useScene, useSceneActions, useSceneStore, useStore } from "../scene";
-import { bayPlaces, baysAt, baysKey, cellAtWorkWords, epicsInArrivalOrder, isFinishedAt, refKind, type EntityRef, type Scene } from "../sim";
+import { bayPlaces, baysAt, baysKey, cellAtWorkWords, epicsInArrivalOrder, isFinishedAt, outcomeWords, refKind, type EntityRef, type Scene } from "../sim";
 import { AtlasContext, useHighlight, type AtlasContextValue } from "./context";
 import { createCamera, frame, visibleRect, zoomAt, type Camera, type ScreenRect } from "./camera";
 import { PLATE_Z, plantLayout, type PlantLayout } from "./layout";
@@ -62,7 +62,7 @@ function captionsOf(scene: Scene, stale: boolean, t: number): { captions: Partia
     captions: {
       intake: sliceCount ? `${epics.length > 1 ? `${epics.length} epics, latest ${epics.at(-1)}` : (epics[0] ?? "no epic recorded")} · ${sliceCount} slice${sliceCount === 1 ? "" : "s"} · ${waiting} waiting` : "Waiting for a slice marked ready",
       floor: `${cells.length} ticket${cells.length === 1 ? "" : "s"} in the line · ${stale ? "as last seen" : `${working.length} working`}`,
-      review: reviewing ? `${reviewing.ticketId} under review` : lastDecided ? `Last: ${lastDecided.c.ticketId} ${lastDecided.r.outcome?.toLowerCase().replace("_", " ")}` : "No panel sitting yet",
+      review: reviewing ? `${reviewing.ticketId} under review` : lastDecided ? `Last: ${lastDecided.c.ticketId} ${outcomeWords(lastDecided.r.outcome)}` : "No panel sitting yet",
       human: human ? `${human.ticketId} held` : "Clear",
       integration: `main · ${merged} merged`,
       archive: `${finishedCount} finished`,

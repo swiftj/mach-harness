@@ -115,10 +115,20 @@ export function Provenance({ entity, value, shown = { start: false, end: false }
   // The fields the pane's own facts already call not recorded are not listed again here.
   const said = SAID_IN_PANE[refKind(entity)] ?? [];
   // A start the pane shows (placed by the observer, and said so under "Times") is not also "not recorded".
-  const unknown = meta ? meta.unknown.filter((f) => !said.includes(f) && !((f === "startedAt" || f === "started_at") && meta.start !== "unknown")) : [];
-  const times = meta ? recordTimesWords({ start: shown.start && meta.start === "unknown" ? "measured" : meta.start, end: shown.end && meta.end === "unknown" ? "measured" : meta.end }) : null;
+  // A visit that ended without an exit record: its pane's status and "Why" say so, and that its outcome
+  // is not known, once. The end the observer placed and the missing outcome are not said again here.
+  const ended = meta !== null && refKind(entity) === "visit" && meta.inferred.leftAt !== undefined;
+  const unknown = meta ? meta.unknown.filter((f) => !said.includes(f) && !(ended && f === "outcome") && !((f === "startedAt" || f === "started_at") && meta.start !== "unknown")) : [];
+  // A run first seen in a later record: its claim and start are the facts above ("Not recorded"), so its
+  // placed start is said as what it is, the time of its first record, never as a start of its own.
+  const firstSeen = meta !== null && refKind(entity) === "execution" && meta.start === "inferred";
+  const placed = meta ? recordTimesWords({ start: firstSeen || (shown.start && meta.start === "unknown") ? "measured" : meta.start, end: ended || (shown.end && meta.end === "unknown") ? "measured" : meta.end }) : null;
+  const missing = firstSeen ? [meta.unknown.includes("claimedAt") ? "claim" : null, (value as { startedAt?: number | null } | null)?.startedAt == null ? "start" : null].filter(Boolean) : [];
+  const times = firstSeen
+    ? [missing.length ? `Shown from its first record, as its ${missing.join(" and ")} ${missing.length > 1 ? "were" : "was"} not recorded` : "Shown from its first record", placed ? placed.toLowerCase() : null].filter(Boolean).join("; ")
+    : placed;
   const fields = meta ? Object.entries(meta.fields).filter(([, a]) => a !== (meta.authority as string)) : [];
-  const inferred = meta ? Object.entries(meta.inferred) : [];
+  const inferred = meta ? Object.entries(meta.inferred).filter(([field]) => !(ended && field === "leftAt")) : [];
   const authority = meta?.authority ?? latest?.authority ?? null;
   // Nothing stands behind it (a station across every ticket): no section that only says "Not recorded".
   if (!meta && !authority && !runtime) return null;
