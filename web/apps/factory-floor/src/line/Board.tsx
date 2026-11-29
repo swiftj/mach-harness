@@ -37,6 +37,8 @@ export function markerLabel(row: LineRow): string {
   if (row.state === "person") return STATE_WORDS.person;
   // Held: the one word every view says ("Sent back to Build", "Waits for a place to run"), never a bare "Held".
   // "Building at the last record" would be cut on the marker: the marker says what it was doing, the line under it when.
+  // A wait on another slice: "Waiting" on the marker and "on SLICE-006" under it read as one sentence, never cut mid-word.
+  if (row.state === "held" && row.word === "Waiting on another slice") return "Waiting";
   if (row.state === "held" && row.word) return LAST_RECORD.exec(row.word)?.[1] ?? row.word;
   return STATE_WORDS[row.state];
 }
