@@ -29,11 +29,15 @@ const centre = (column: number) => ((column + 0.5) / COLS) * 100;
 const boundary = (column: number) => ((column + 1) / COLS) * 100;
 
 /** The words on a marker: what the station at work is doing ("Verifying"), else the state. */
+/** A ticket held at its last record ("Building at the last record"): what it was doing. */
+const LAST_RECORD = /^(.+) at the last record$/;
+
 export function markerLabel(row: LineRow): string {
   if (row.state === "working") return row.activity ?? row.detail ?? STATE_WORDS.working;
   if (row.state === "person") return STATE_WORDS.person;
   // Held: the one word every view says ("Sent back to Build", "Waits for a place to run"), never a bare "Held".
-  if (row.state === "held" && row.word) return row.word;
+  // "Building at the last record" would be cut on the marker: the marker says what it was doing, the line under it when.
+  if (row.state === "held" && row.word) return LAST_RECORD.exec(row.word)?.[1] ?? row.word;
   return STATE_WORDS[row.state];
 }
 
@@ -48,6 +52,7 @@ export function underWords(row: LineRow, now: number): string | null {
       return since ? `for ${since}${detail ? `, ${detail}` : ""}` : detail;
     }
     case "held":
+      if (row.word && LAST_RECORD.test(row.word)) return row.detail ? `last record ${row.detail}` : "at the last record";
       return row.detail ?? (since ? `held ${since}` : null);
     case "person":
       // M15: a wait M13 or M14 added says which (the marker keeps its state word).

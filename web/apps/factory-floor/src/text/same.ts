@@ -18,7 +18,10 @@ export function saysSame(a: string | null | undefined, b: string | null | undefi
   let shared = 0;
   for (const w of wa) if (wb.has(w)) shared += 1;
   const union = wa.size + wb.size - shared;
-  return union > 0 && shared / union >= 0.55;
+  // Or the shorter sentence is nearly all inside the longer one ("Approved; the settings leave merging to a person"
+  // inside "Approved. The branch … is ready to merge; the settings leave merging it to a person").
+  const shorter = Math.min(wa.size, wb.size);
+  return union > 0 && (shared / union >= 0.55 || (shorter >= 5 && shared / shorter >= 0.75));
 }
 
 /** The sentences of `items` that say something none of `said` (nor an earlier item) says, in order. */

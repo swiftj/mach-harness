@@ -386,7 +386,9 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
   const status = look.label.toLowerCase();
   // Nor when the status line already says it waits for a person ("A person must approve." under "Waiting for a person").
   const headerSays = look.state === "human";
-  const nowShown = now && !stopped && !headerSays && now.replace(/\.$/, "").toLowerCase() !== status ? now : null;
+  // A first sentence that only repeats the status line ("Building at the last record.") is left off: the rest is what "Now" adds.
+  const nowRest = now && now.toLowerCase().startsWith(`${status}. `) ? now.slice(status.length + 2) : now;
+  const nowShown = nowRest && !stopped && !headerSays && nowRest.replace(/\.$/, "").toLowerCase() !== status ? nowRest : null;
   // Since the last time a person started or carried the work on, as the Rounds list: checks of a round
   // before it, and the stages it went through before it, belong to an earlier run.
   const carriedAt = cell.carriedOn?.length ? cell.carriedOn[cell.carriedOn.length - 1]!.at : null;

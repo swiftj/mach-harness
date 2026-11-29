@@ -289,7 +289,9 @@ test("nothing recorded for a while: only what the records and the status say, ne
       let { scene, now, row } = at(held);
       assert.equal(now.state, "held", "nothing is at work on it");
       assert.equal(now.word, `${now.wasDoing} at the last record`);
-      assert.equal(B.markerLabel(row), now.word, "the Line's chip");
+      // The chip says what it was doing, whole (never cut); the line under it says when: "last record 17 d ago".
+      assert.equal(B.markerLabel(row), now.wasDoing, "the Line's chip");
+      assert.match(B.underWords(row, scene.now ?? Date.now()) ?? "", /^last record |^at the last record$/);
       assert.match(row.why, /at the last record, .+ ago\. No Factory is running now\.$/);
       assert.equal(D.ticketMark(now).state, "stale", "drawn as last seen, never breathing");
       assert.equal(sim.runningExecutionCount(scene), 0, "no run is at work");
