@@ -477,7 +477,7 @@ function calloutOffers(L: PlantLayout, scene: Scene, t: number, reduced: boolean
       const anchor = scene.cells[bay.ticketId] ? { x: bay.origin.x + 30, y: bay.origin.y + 74, z: FLOOR_Z + 30 } : { ...bay.pad, z: PLATE_Z + 20 };
       const still = Object.values(scene.dependencies).filter((o) => o.from === d.from && o.state === "blocking").map((o) => o.to);
       const text = still.length ? `${d.to} done · ${d.from} still waits` : `${d.from} unblocked`;
-      const detail = still.length ? `${d.to} integrated; ${d.from} waits for ${still.join(", ")}` : `${d.to} integrated; ${d.from} is eligible`;
+      const detail = still.length ? `${d.to} merged; ${d.from} waits for ${still.join(", ")}` : `${d.to} merged; ${d.from} can start`;
       put(`dep-${d.id}`, anchor, text, detail, "ink", q(anim("dependencyUnlock", t - d.satisfiedAt, reduced)));
     }
   }

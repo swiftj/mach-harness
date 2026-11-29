@@ -315,7 +315,7 @@ export function FreeBay({ slot, maxParallel }: { slot: { x: number; y: number; i
       {lod !== "far" ? (
         <g style={{ opacity: dimmedTextOpacity + 0.1 }}>
           <FloorLettering at={{ x: x + 14, y: y + 26, z: PLATE_Z }} text={`Bay ${slot.index + 1} · free`} size={9} font="sans" tone="subtle" weight={600} decorative />
-          {maxParallel !== null ? <FloorLettering at={{ x: x + 14, y: y + 40, z: PLATE_Z }} text={`At most ${maxParallel} cells at once (max_parallel)`} size={8} font="sans" tone="subtle" weight={500} decorative /> : null}
+          {maxParallel !== null ? <FloorLettering at={{ x: x + 14, y: y + 40, z: PLATE_Z }} text={`At most ${maxParallel} tickets at once`} size={8} font="sans" tone="subtle" weight={500} decorative /> : null}
           <PlanDimension from={{ x, y: y + CELL_D, z: PLATE_Z }} to={{ x: x + CELL_W, y: y + CELL_D, z: PLATE_Z }} offset={14} label="216 pu · one worktree per ticket" />
         </g>
       ) : null}
@@ -494,7 +494,7 @@ function refusalGroups(refusals: readonly GateRefusal[]): { key: string; gate: s
 /** The notices in words, for the cell's accessible name. */
 function noticesWords(wait: CapacityWaitState | null, refusals: readonly GateRefusal[]): string {
   const out: string[] = [];
-  if (wait) out.push(`waits for an execution place since ${clockS(wait.since)}${wait.limit !== null ? `, at most ${wait.limit} at once` : ""}`);
+  if (wait) out.push(`waits for a place to run since ${clockS(wait.since)}${wait.limit !== null ? `, at most ${wait.limit} at once` : ""}`);
   for (const g of refusalGroups(refusals)) out.push(`refused: ${refusedGateWords(g.gate)}${g.reason && g.reason !== g.gate ? `, because ${reasonWords(g.reason)}` : ""}${g.count > 1 ? `, ${g.count} times` : ""}, last at ${clockS(g.last)}`);
   return out.join("; ");
 }
@@ -602,7 +602,7 @@ function bayHits(bay: BaySlot, cell: CellState, agents: PlacedAgent[], gate: Gat
   }
   if (lod !== "far") {
     for (const { artifact: a, at } of shelfSlots(bay, cell)) {
-      const by = a.meta.authority === "reconstructed" ? "found by the observer (reconstructed)" : `written ${a.writer.agentId ? "by an agent" : "by a script"}`;
+      const by = a.meta.authority === "reconstructed" ? "found by the observer (reconstructed)" : `written ${a.writer.agentId ? "by an agent" : "by MACH"}`;
       items.push({ entity: ref.artifact(a.id), label: `Artifact ${a.label} (${a.path}), ${by}`, box: { x: at.x - 7, y: at.y - 1.5, w: 14, d: 3, z: FLOOR_Z, h: 18 } });
     }
     if (cell.tasks.length) {
@@ -677,7 +677,7 @@ function Console({ bay, cell, exec, t, reduced, lod, queued, stale }: { bay: Bay
         })}
       </g>
       {lod === "near" ? (
-        <FloorLettering at={{ x: x + 162, y: y + 14, z: FLOOR_Z }} text={running ? `mach:belt · ${cell.workflowPhase ?? "Preflight"}` : stale && exec?.workflowRunning ? `mach:belt · ${cell.workflowPhase ?? "Preflight"} · as last seen` : cell.stage === "blocked" ? "waits for a person" : exec ? "mach:belt · idle" : "no execution yet"} size={6.5} font="mono" tone={running ? "live" : "subtle"} weight={500} decorative />
+        <FloorLettering at={{ x: x + 162, y: y + 14, z: FLOOR_Z }} text={running ? `Workflow · ${cell.workflowPhase ?? "Preflight"}` : stale && exec?.workflowRunning ? `Workflow · ${cell.workflowPhase ?? "Preflight"} · as last seen` : cell.stage === "blocked" ? "waits for a person" : exec ? "Workflow · idle" : "no run yet"} size={6.5} font="mono" tone={running ? "live" : "subtle"} weight={500} decorative />
       ) : null}
       {queued > 0 ? (
         // Workflow agents queued and not started (agent.queued): a count at the console, no figures.

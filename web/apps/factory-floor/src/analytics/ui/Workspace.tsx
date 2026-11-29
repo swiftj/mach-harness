@@ -241,7 +241,7 @@ function FilterSelect({ label, value, options, onChange }: { label: string; valu
         <option value="">All</option>
         {options.map((o) => (
           <option key={o} value={o}>
-            {o}
+            {o === "cli" || o === "api" ? o.toUpperCase() : o[0]!.toUpperCase() + o.slice(1)}
           </option>
         ))}
       </select>

@@ -255,6 +255,12 @@ export function DecidePanel({ ticket, compact = false, preselect = false }: { ti
         </div>
       ) : null}
 
+      {ticket.note ? (
+        // MACH's own note on what it offers now ("approval is not offered: ..."), so a missing option is explained.
+        <p className="mt-2 text-body-sm text-ink-muted" data-decide-note="">
+          {ticket.note}
+        </p>
+      ) : null}
       <OutcomeLine outcome={outcome} ticket={ticket.ticketId} />
       <Warnings warnings={ticket.warnings} className="mt-3" />
       {waiting ? <WaitingLine waiting={waiting} onStop={() => needs.stopWaiting(ticket.ticketId)} className="mt-3" /> : null}

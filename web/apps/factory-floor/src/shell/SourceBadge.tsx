@@ -135,19 +135,18 @@ export function SourceBadge({ open: openProp, onOpenChange }: { open?: boolean; 
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-80 p-2" aria-label="What to show">
-        <p className="px-2 pb-1 pt-1 text-caption text-ink-subtle">{words.description}</p>
         <div role="menu" aria-label="Source" className="mt-1 flex flex-col">
           <MenuItem choice="live" current={source} available={real} onPick={pick}>
             <span className="flex items-center gap-1.5 text-body-sm font-semibold text-ink">
               <SourceGlyph source="live" /> Live Factory
             </span>
-            <span className="block text-caption text-ink-muted">{real ? "Real execution as it happens." : "Needs the observer: open the link the skill printed."}</span>
+            <span className="block text-caption text-ink-muted">{real ? SOURCE_WORDS.live.description : "Needs the observer: open the link /mach floor printed in Claude Code."}</span>
           </MenuItem>
           <MenuItem choice="simulation" current={source} available onPick={pick}>
             <span className="flex items-center gap-1.5 text-body-sm font-semibold text-ink">
               <SourceGlyph source="simulation" /> Simulation
             </span>
-            <span className="block text-caption text-ink-muted">The M6.0 scenario: invented work, for demonstration. Never real.</span>
+            <span className="block text-caption text-ink-muted">{SOURCE_WORDS.simulation.description}</span>
           </MenuItem>
         </div>
         <StopFloorButton

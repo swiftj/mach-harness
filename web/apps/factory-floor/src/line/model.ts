@@ -196,9 +196,9 @@ export interface LineRow {
 const ROUND_WORDS = ["", "once", "twice"];
 export const timesWords = (n: number): string => ROUND_WORDS[n] ?? `${n} times`;
 
-/** "Sent back once", "Sent back twice", "Sent back 3 times": under a stopped ticket's marker, counted across every set of rounds. */
+/** "sent back once", "sent back twice", "sent back 3 times" (lower case, as every line under a marker): under a stopped ticket's marker, counted across every set of rounds. */
 export function sentBackTimesWords(times: number): string {
-  return `Sent back ${timesWords(times)}`;
+  return `sent back ${timesWords(times)}`;
 }
 
 /**
@@ -448,6 +448,37 @@ export function needVerb(row: Pick<LineRow, "state" | "beforeMerge" | "stop">): 
     default:
       return "Decide on";
   }
+}
+
+/**
+ * A row as MACH's own list of what waits for a person says it is (M23): a ticket the records alone read
+ * as held ("Next: Merge", when the project leaves merging to a person) but that MACH lists as waiting for
+ * a person waits for a person, so the Line, its panel and "Needs you" never contradict each other. A row
+ * already stopped, working or waiting is left as the records say.
+ */
+export function rowWithNeed(row: LineRow, need: { readonly state?: string } | null | undefined): LineRow {
+  if (!need || row.state !== "held") return row;
+  return {
+    ...row,
+    state: "person",
+    held: null,
+    detail: null,
+    personWords: null,
+    why: `Its last step finished, and MACH waits for a person before the next${need.state === "merge" ? ": merging it" : ""}.`,
+    needs: "Decide what happens next.",
+    command: command("decide", row.ticketId),
+  };
+}
+
+/** The verb a person performs on an item in "Needs you", from MACH's own options when its list is read. */
+export function needVerbOf(row: Pick<LineRow, "state" | "beforeMerge" | "stop"> | null, need: { readonly state?: string; readonly options?: readonly { readonly key: string }[] } | null | undefined): string {
+  const keys = new Set((need?.options ?? []).map((o) => o.key));
+  // MACH's list says what is on offer: never "Approve" when approving is not offered now.
+  if (need && keys.size > 0) {
+    if (keys.has("merge") && !keys.has("approve")) return "Merge";
+    if (row?.beforeMerge && !keys.has("approve")) return "Decide on";
+  }
+  return row ? needVerb(row) : "Decide on";
 }
 
 /** The accept command for a policy concern, as the run skill routes it (M14 part A). The POL id and the owner's words are the person's to fill in. */

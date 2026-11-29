@@ -68,7 +68,7 @@ function QualityBody({ pick, setPick }: { pick: Pick | null; setPick(p: Pick | n
           {merged.length === 0 ? (
             <p className="text-body-sm text-ink-muted">No merged tickets in this window.</p>
           ) : (
-            <ChartFrame chart="quality-first-pass" title="Merged tickets by how they passed" summary={`${fp} of ${merged.length} merged tickets passed first time; ${merged.length - fp} were remediated.`} table={{ columns: [{ label: "How" }, { label: "Tickets", num: true }], rows: [["First pass", count(fp)], ["Remediated", count(merged.length - fp)]] }} foot={`${runRecordFoot(merged.length, t.T1?.numerator_value ?? null)} ${verdictAllowed(merged.length) ? "The upright mark is the observe station's target: above 85% first pass." : `Fewer than ${SMALL_SAMPLE} merged tickets: counts only, no target verdict.`}`}>
+            <ChartFrame chart="quality-first-pass" title="Merged tickets by how they passed" summary={`${fp} of ${merged.length} merged tickets passed first time; ${merged.length - fp} ${merged.length - fp === 1 ? "was" : "were"} remediated.`} table={{ columns: [{ label: "How" }, { label: "Tickets", num: true }], rows: [["First pass", count(fp)], ["Remediated", count(merged.length - fp)]] }} foot={`${runRecordFoot(merged.length, t.T1?.numerator_value ?? null)} ${verdictAllowed(merged.length) ? "The upright mark is the observe station's target: above 85% first pass." : `Fewer than ${SMALL_SAMPLE} merged tickets: counts only, no target verdict.`}`}>
               <PartsBar
                 name="Merged tickets by how they passed"
                 height={20}

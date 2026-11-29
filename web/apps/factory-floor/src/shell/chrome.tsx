@@ -186,7 +186,12 @@ export function PlacesChip() {
   const n = Math.max(0, running);
   const words = limit !== null ? `${n} of ${limit} place${limit === 1 ? "" : "s"} working` : `${n} working`;
   return (
-    <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-xs px-1 text-caption text-ink-muted" data-places={`${n}/${limit ?? ""}`}>
+    <span
+      className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-xs px-1 text-caption text-ink-muted"
+      data-places={`${n}/${limit ?? ""}`}
+      // The Line can show more tickets at work than this: a ticket worked on in a Claude Code conversation takes no place.
+      title={`The Factory's runs at work now${limit !== null ? `, of the ${limit} it runs at once` : ""}. A ticket worked on in a Claude Code conversation takes no place.`}
+    >
       {limit !== null && limit <= 8 ? (
         <span aria-hidden="true" className="inline-flex gap-[3px]">
           {Array.from({ length: limit }, (_, i) => (

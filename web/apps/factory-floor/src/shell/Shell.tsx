@@ -165,7 +165,8 @@ function TopBar({ inspectorOpen, onInspector, onHelp, sourceOpen, onSource }: { 
       <div className="min-w-0 flex-1 basis-0 overflow-hidden max-[639px]:order-last max-[639px]:basis-full">
         <RunIdentity />
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+      {/* At most the bar's width, so its chips wrap at 390 px instead of being cut off. */}
+      <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-1.5">
         <NeedsCount />
         <FactoryRunning />
         <SourceBadge open={sourceOpen} onOpenChange={onSource} />
