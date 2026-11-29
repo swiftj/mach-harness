@@ -9,6 +9,7 @@ this change, loaded from the repository's history.
 import importlib.util
 import io
 import json
+import re
 import shlex
 import subprocess
 import sys
@@ -403,7 +404,8 @@ class ExplainTest(Built):
         old_report, _ = old.explain(self.project, TICKET, {"action": "build"}, {})
         self.assertNotIn("lanes", new_report)
         self.assertEqual(new_report, old_report)
-        self.assertEqual(explain.human(new_report), old.human(old_report))
+        # Since 0.30.0 a round is a plain number: "1 used", where the explanation from before lanes said "1 of 3 used".
+        self.assertEqual(explain.human(new_report), re.sub(r"(\d+) of \d+ used", r"\1 used", old.human(old_report)))
         self.assertIsNone(explain.lanes_line(self.cellroot))
 
 
