@@ -850,7 +850,8 @@ export function ArtifactAnatomy({ artifact }: { artifact: ArtifactState }) {
         <Facts
           facts={[
             // The heading is the file's name; where it is, only behind "Copy path" below.
-            named.name.toLowerCase().includes(kindSaid.toLowerCase()) ? null : ["What it is", kindSaid],
+            // Named from its own file name ("Review decision, round 3"), the record's kind would only say it again, or say it otherwise.
+            named.name !== base || named.name.toLowerCase().includes(kindSaid.toLowerCase()) ? null : ["What it is", kindSaid],
             artifact.sha && !/commit/i.test(named.name) ? ["Commit", <Mono key="s">{artifact.sha.slice(0, 7)}</Mono>] : null,
             artifact.station ? ["Station", stationNameWords(artifact.station)] : null,
             artifact.round && !/, round \d/.test(named.name) ? ["Round", cell ? roundAt(cell, artifact.round, artifact.writtenAt) : artifact.round] : null,

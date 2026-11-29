@@ -98,7 +98,7 @@ export function RefLink({ to, glyph, children, detail }: { to: AnyRef; glyph?: R
         {/* The name wraps, never cut: it may be the only statement of its fact ("Review approved, and a person must approve too"). */}
         <span className="min-w-0 flex-1 text-ink [overflow-wrap:anywhere]">{children}</span>
         {/* A long detail wraps inside at most 55% of the row: it never pushes the name out of sight. */}
-        {detail ? <span className="max-w-[55%] shrink-0 text-right text-caption text-ink-subtle">{detail}</span> : null}
+        {detail ? <span className="max-w-[42%] shrink-0 text-right text-caption text-ink-subtle">{detail}</span> : null}
       </span>
     );
   }
@@ -110,7 +110,7 @@ export function RefLink({ to, glyph, children, detail }: { to: AnyRef; glyph?: R
     >
       {glyph ? <span className="inline-flex shrink-0">{glyph}</span> : null}
       <span className="min-w-0 flex-1 text-ink [overflow-wrap:anywhere] group-hover:underline group-hover:underline-offset-2">{children}</span>
-      {detail ? <span className="max-w-[55%] shrink-0 text-right text-caption text-ink-subtle">{detail}</span> : null}
+      {detail ? <span className="max-w-[42%] shrink-0 text-right text-caption text-ink-subtle">{detail}</span> : null}
     </button>
   );
 }

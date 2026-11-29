@@ -24,7 +24,7 @@ import { containedWords } from "../text/fields";
 import { PLATE_Z, FLOOR_Z, boxAt, type PlantLayout } from "./layout";
 import { locateScreen } from "./locate";
 import { placeUpright, type Box, type Slot, type Stage, type Upright } from "./place";
-import { lastToolWords } from "../text/files";
+import { fileName, lastToolWords, toolCallWords } from "../text/files";
 
 /** Text and callouts keep a readable size: scaled by 1/zoom, within limits. */
 function Scaled({ x, y, k, children }: { x: number; y: number; k: number; children: ReactNode }) {
@@ -50,12 +50,27 @@ function shortName(scene: Scene, entity: EntityRef): string {
       const [ticket, station] = id.split("/");
       return station ? `${ticket} · ${stationNameWords(station)}` : stationNameWords(id);
     }
-    case "artifact":
-      return id.split(":").slice(1).join(":");
+    case "artifact": {
+      // A file by what it is ("Review decision, round 3"), never its path or its id.
+      for (const c of Object.values(scene.cells)) {
+        const a = c.artifacts.find((x) => x.id === id);
+        if (a) return `${c.ticketId} · ${fileName({ ...a, round: a.round !== null ? roundAt(c, a.round, a.writtenAt) : a.round }).name}`;
+      }
+      return "A file";
+    }
+    case "tool": {
+      // A tool call by what it did ("Read the ticket's own record"), never its id or its target as kept.
+      for (const c of Object.values(scene.cells)) for (const a of Object.values(c.agents)) {
+        const call = a.toolCalls.find((x) => x.id === id);
+        if (call) return `${c.ticketId} · ${toolCallWords(call.toolName || call.tool, call.target)}`;
+      }
+      return "A tool call";
+    }
     case "agent": {
       for (const c of Object.values(scene.cells)) {
         const a = c.agents[id];
-        if (a) return `${containedWords("agentLabel", a.label, 40)} · ${isKnown(a.meta, "model") ? modelTiers[uiTier(a.model)].label : "model not recorded"}`;
+        // A model no record gives is left out, not said to be unknown beside the agent.
+        if (a) return `${containedWords("agentLabel", a.label, 40)}${isKnown(a.meta, "model") ? ` · ${modelTiers[uiTier(a.model)].label}` : ""}`;
       }
       return id;
     }
@@ -125,7 +140,17 @@ export const Overlay = memo(function Overlay({ zoom, lod, focused, theater, view
   const hovOffer = hov && hovered ? selectionOffer(hov, shortName(scene, hovered), k, zoom, fixed, "hover") : null;
   const offers: Offer[] = [...escalationBoxes(L, scene), ...callouts, ...(selOffer ? [selOffer] : []), ...agents.offers, ...(hovOffer ? [hovOffer] : [])];
   const slots = placeUpright(offers, stage);
-  const drawn = new Map(offers.map((o, i) => [o.key, o.draw(slots[i]!)]));
+  // A label that found no clear place is not drawn over another: callouts and the selection's label always
+  // stand; an agent's or the hovered thing's label that would overprint one placed before it is left out.
+  const held: Box[] = [];
+  const clear = offers.map((o, i) => {
+    const box = o.slots[slots[i]!]!.box;
+    const overprints = held.some((b) => b.x0 < box.x1 && box.x0 < b.x1 && b.y0 < box.y1 && box.y0 < b.y1);
+    const always = !(o.key.startsWith("agents-") || o.key === "hover");
+    if (always || !overprints) held.push(box);
+    return always || !overprints;
+  });
+  const drawn = new Map(offers.map((o, i) => [o.key, clear[i] ? o.draw(slots[i]!) : null]));
   const pick = (list: Offer[]) => list.map((o) => drawn.get(o.key));
 
   return (
@@ -248,7 +273,7 @@ function agentOffers(L: PlantLayout, scene: Scene, t: number, k: number, mode: V
     const more = list.length - shown.length;
     const rows = shown.map(({ base, a }) => {
       const name = mode.live ? (a.agent.label ? containedWords("agentLabel", a.agent.label, 30) : agentName(a)) : agentName(a);
-      const tierLabel = a.tierKnown ? modelTiers[uiTier(a.agent.model)].label : "model not recorded";
+      const tierLabel = a.tierKnown ? modelTiers[uiTier(a.agent.model)].label : "";
       const active = a.state === "active";
       if (!mode.live) {
         const tier = `${tierLabel}${active ? ` · ${duration(a.elapsed)}` : ""}`;
@@ -259,7 +284,7 @@ function agentOffers(L: PlantLayout, scene: Scene, t: number, k: number, mode: V
       // "≈", or not recorded); then what is known of its tools: a count and the last tool's name.
       const phase = isKnown(a.agent.meta, "phase") && a.agent.phase ? ` · ${containedWords("agentPhase", a.agent.phase, 24)}` : "";
       const when = active ? (a.elapsedKnown ? ` · ${a.elapsedInferred ? "about " : ""}${duration(a.elapsed)}` : "") : a.state === "stale" ? " · as last seen" : "";
-      const tier = `${tierLabel}${phase}${when}`;
+      const tier = `${tierLabel}${phase}${when}`.replace(/^ · /, "");
       const n = a.agent.toolCallCount;
       const tools = `${n === null ? "tool calls not reported" : `${n} tool call${n === 1 ? "" : "s"}`}${lastToolWords(a.agent.lastTool) ? ` · last ${lastToolWords(a.agent.lastTool)!.toLowerCase()}` : ""}`;
       const w = Math.max(name.length * 10 * EM, (tier.length + (active ? 3 : 0)) * 9 * EM, tools.length * 9 * EM);
