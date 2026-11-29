@@ -259,35 +259,74 @@ test("one count of what waits for a person, for the band, the Line's list and th
     }
   }));
 
-test("when no Factory runs and nothing is recorded, nothing is at work; with a Factory running, the present tense stays", () =>
+test("nothing recorded for a while: only what the records and the status say, never that the Factory stopped", () =>
   both((a) => {
     const working = F.tickets.filter((t) => sim.ticketNow(a, a.cells[t]).state === "working");
     assert.ok(working.length >= 3, "the history leaves tickets at work");
-    // The rule: no Factory, and a last record older than ten minutes.
-    assert.equal(sim.factoryStillFrom({ running: false, lastRecordAt: lastAt, wallNow: lastAt + 11 * 60_000 }), lastAt);
-    assert.equal(sim.factoryStillFrom({ running: false, lastRecordAt: lastAt, wallNow: lastAt + 60_000 }), null, "recorded a minute ago: still at work");
-    assert.equal(sim.factoryStillFrom({ running: true, lastRecordAt: lastAt, wallNow: lastAt + 17 * 86_400_000 }), null, "a Factory runs: present tense");
-    assert.equal(sim.factoryStillFrom({ running: null, lastRecordAt: lastAt, wallNow: lastAt + 17 * 86_400_000 }), null, "not known: as recorded");
-    sim.setFactoryStill(lastAt);
-    try {
+    const [held, ...rest] = working;
+    const silent = (over) => ({ since: lastAt, running: false, runLive: false, claimed: new Set(), ...over });
+    // The rule: ten minutes with no record; what runs is MACH's own status, and the claims are claim.json's.
+    assert.equal(sim.recordSilenceFrom({ running: false, lastRecordAt: lastAt, wallNow: lastAt + 60_000 }), null, "recorded a minute ago: as recorded");
+    const s0 = sim.recordSilenceFrom({ running: false, claims: [{ ticketId: held }], lastRecordAt: lastAt, wallNow: lastAt + 11 * 60_000 });
+    assert.deepEqual([s0.since, s0.running, s0.runLive, [...s0.claimed]], [lastAt, false, false, [held]]);
+    const s1 = sim.recordSilenceFrom({ running: true, heartbeatFresh: true, lastRecordAt: lastAt, wallNow: lastAt + 11 * 60_000 });
+    assert.deepEqual([s1.running, s1.runLive], [true, true]);
+    assert.equal(sim.recordSilenceFrom({ running: null, lastRecordAt: lastAt, wallNow: lastAt + 11 * 60_000 }).running, null, "not known: never 'no Factory'");
+    const words = [];
+    const read = (silence) => {
+      sim.setRecordSilence(silence);
       const scene = windowed();
-      for (const t of working) {
+      return (t) => {
         const now = sim.ticketNow(scene, scene.cells[t]);
-        assert.equal(now.state, "held", `${t}: nothing is at work`);
-        assert.match(now.word, /^Was [a-z ]+ when the Factory stopped$/, `${t}: what is true`);
-        const row = L.rowOfCell(scene, scene.cells[t], NOW);
-        assert.equal(B.markerLabel(row), now.word, `${t}: the Line's chip`);
-        assert.equal(D.ticketMark(now).state, "stale", `${t}: drawn as last seen, never breathing`);
-        assert.notEqual(sim.activityOf(scene, `cell:${t}`).state, "executing", `${t}: its activity`);
+        const row = L.rowOfCell(scene, scene.cells[t], lastAt + 14 * 60_000);
+        words.push(now.word, row.why, B.underWords(row, lastAt + 14 * 60_000) ?? "", sim.activityOf(scene, `cell:${t}`).reason);
+        return { scene, now, row };
+      };
+    };
+    try {
+      // 1. No Factory runs here and nobody holds the ticket: what the station was doing at the last record, and that no Factory runs now.
+      let at = read(silent({ claimed: new Set(rest) }));
+      let { scene, now, row } = at(held);
+      assert.equal(now.state, "held", "nothing is at work on it");
+      assert.equal(now.word, `${now.wasDoing} at the last record`);
+      assert.equal(B.markerLabel(row), now.word, "the Line's chip");
+      assert.match(row.why, /at the last record, .+ ago\. No Factory is running now\.$/);
+      assert.equal(D.ticketMark(now).state, "stale", "drawn as last seen, never breathing");
+      assert.equal(sim.runningExecutionCount(scene), 0, "no run is at work");
+      // 2. A person runs a ticket in Claude Code (/mach <ticket>), with no supervisor: its claim says someone may be at work.
+      for (const t of rest) {
+        ({ now, row } = at(t));
+        assert.equal(now.state, "working", `${t}: a person holds it, so it may be at work`);
+        assert.equal(now.quietSince, lastAt);
+        assert.equal(now.live, false, `${t}: no run known live`);
+        assert.equal(B.markerLabel(row), now.word);
+        assert.equal(B.underWords(row, lastAt + 14 * 60_000), "nothing recorded for 14 min");
+        assert.match(row.why, /Nothing recorded for 14 min\.$/);
+        assert.equal(D.ticketMark(now).state, "stale", `${t}: not breathing`);
       }
-      const c = sim.floorCounts(scene);
-      assert.deepEqual([c.ticketsWorking, c.runsWorking, c.agentsWorking], [0, 0, 0], "the Floor's counts");
-      assert.equal(sim.runningExecutionCount(scene), 0, "places in use");
+      assert.equal(sim.floorCounts(scene).ticketsWorking, rest.length, "the tickets a person holds count as at work, the other not");
+      // 3. A supervised Factory whose builder is in one long tool call: a live supervisor keeps the present tense.
+      at = read(silent({ running: true, runLive: true }));
+      for (const t of working) {
+        ({ scene, now, row } = at(t));
+        assert.equal(now.state, "working", `${t}: a Factory runs`);
+        assert.equal(now.live, sim.runningExecutionOf(scene, t) !== null, `${t}: breathes only where its run is known live`);
+        assert.equal(B.underWords(row, lastAt + 14 * 60_000), "nothing recorded for 14 min");
+      }
+      // 4. The page cannot tell whether a Factory runs: as recorded, with how long nothing has been.
+      at = read(silent({ running: null }));
+      for (const t of working) assert.equal(at(t).now.state, "working", `${t}: cannot tell`);
+      // Never a cause MACH did not record.
+      for (const w of words) assert.doesNotMatch(w, /Factory stopped|when the Factory|has stopped|was stopped/, w);
     } finally {
-      sim.setFactoryStill(null);
+      sim.setRecordSilence(null);
     }
     const scene = windowed();
-    for (const t of working) assert.equal(sim.ticketNow(scene, scene.cells[t]).state, "working", `${t}: a Factory running, or recording: at work`);
+    for (const t of working) {
+      const now = sim.ticketNow(scene, scene.cells[t]);
+      assert.equal(now.state, "working", `${t}: records recent: at work`);
+      assert.equal(now.live, undefined, `${t}: and breathing`);
+    }
   }));
 
 test("a person's approval reads as what it is: approved and ready to merge, never 'moves on to merge'", () => {

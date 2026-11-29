@@ -177,6 +177,11 @@ export interface FactoryStatus {
    * started (`session`: with a Claude Code session; `background`), since when, how many executions run.
    * Null or absent: not said (no run.py beside the observer, or an older observer).
    */
+  /**
+   * The tickets a driver holds a fresh claim on (`claims`, observer: claim.json fresh by claim.py's rule): a
+   * Claude Code conversation running `/mach <ticket>`, a belt run. Absent: not reported (an older observer).
+   */
+  readonly claims?: readonly { readonly ticketId: string; readonly step: string | null; readonly since: number | null; readonly renewedAt: number | null }[] | null;
   readonly running?: {
     readonly running: boolean | null;
     readonly lifetime: "session" | "background" | null;

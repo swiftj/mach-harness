@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { FactoryScene, StateMark, factoryTokens, lodForZoom, screenBounds, type Lod, type RegionKind } from "@mach/ui";
 import { isStale, timeScaleOf, useScene, useSceneActions, useSceneStore, useStore } from "../scene";
-import { bayPlaces, baysAt, baysKey, factoryStillAt, floorCounts, integrationBranchOf, ticketNow, epicsInArrivalOrder, isFinishedAt, outcomeWords, refKind, type EntityRef, type Scene } from "../sim";
+import { bayPlaces, baysAt, baysKey, recordSilence, floorCounts, integrationBranchOf, ticketNow, epicsInArrivalOrder, isFinishedAt, outcomeWords, refKind, type EntityRef, type Scene } from "../sim";
 import { AtlasContext, useHighlight, type AtlasContextValue } from "./context";
 import { createCamera, frame, visibleRect, zoomAt, type Camera, type ScreenRect } from "./camera";
 import { PLATE_Z, plantLayout, type PlantLayout } from "./layout";
@@ -109,8 +109,8 @@ export function AtlasView({ meter }: AtlasViewProps = {}) {
   setMotionSource(source, scale);
   const log = useSceneStore((s) => s.log);
   const logVersion = useSceneStore((s) => s.logVersion);
-  // Drawn as last seen on a stale connection, and while no Factory runs and nothing is recorded (sim/now.ts factoryStillAt).
-  const stale = useSceneStore((s) => isStale(s.connection) || (s.source !== "simulation" && factoryStillAt() !== null));
+  // Drawn as last seen on a stale connection, and while nothing is recorded and no run is known live (sim/now.ts recordSilence).
+  const stale = useSceneStore((s) => isStale(s.connection) || (s.source !== "simulation" && recordSilence() !== null && !recordSilence()!.runLive));
   // What the stale stamp says: the connection's state and the last confirmed moment (factory time).
   const staleSince = useSceneStore((s) => (isStale(s.connection) ? `${s.connection!.state}|${s.connection!.staleSince ?? s.now}` : null));
   const provenanceLabel = log.provenance.label;

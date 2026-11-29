@@ -55,7 +55,7 @@ import type { ObserverClient } from "./observer";
 import { ObserverError, parseCursor, timeOf } from "./observer";
 import { learnApprovers } from "./people";
 import { clientEvent } from "./markers";
-import { factoryStillFrom, setFactoryStill } from "../sim/now";
+import { recordSilenceFrom, setRecordSilence } from "../sim/now";
 
 /** The parts of the browser's EventSource the source uses. */
 export interface EventSourceLike {
@@ -411,14 +411,16 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     return cursor;
   };
 
-  // Nothing is at work while no Factory runs here and nothing has been recorded for a while: every
-  // reading of a ticket says so (sim/now.ts factoryStillAt), from the last record's time. Asked with each
-  // status read and each second (a record arriving, or the history loading, changes the answer).
+  // Nothing recorded for a while, with what the status says of who may be at work (sim/now.ts
+  // recordSilence): every reading of a ticket says only that. Asked with each status read and each
+  // second (a record arriving, or the history loading, changes the answer).
   let lastStatus: FactoryStatus | null = null;
   const checkStill = (): void => {
     const f = lastStatus;
-    const still = f ? factoryStillFrom({ running: f.running?.running, recordedState: f.recordedState, leasePresent: f.supervisor.leasePresent, lastRecordAt: log.headTime(), wallNow: options.wallClock?.() ?? Number.NEGATIVE_INFINITY }) : null;
-    if (setFactoryStill(still)) store.logChanged();
+    const silence = f
+      ? recordSilenceFrom({ running: f.running?.running, recordedState: f.recordedState, leasePresent: f.supervisor.leasePresent, heartbeatFresh: f.supervisor.heartbeatFresh, claims: f.claims ?? null, lastRecordAt: log.headTime(), wallNow: options.wallClock?.() ?? Number.NEGATIVE_INFINITY })
+      : null;
+    if (setRecordSilence(silence)) store.logChanged();
   };
 
   const checkStale = (): void => {
@@ -466,7 +468,7 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
       if (staleTimer !== null) timers.clearInterval(staleTimer);
       if (statusTimer !== null) timers.clearInterval(statusTimer);
       retryTimer = staleTimer = statusTimer = null;
-      setFactoryStill(null);
+      setRecordSilence(null);
       publish({ state: "disconnected", attempts: 0, reason: "Closed.", staleSince: confirmed() || null });
     },
     status: () => ({ ...status, received: status.received }),

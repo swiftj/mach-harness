@@ -1048,6 +1048,8 @@ function cellActivity(scene: Scene, cell: CellState): Activity {
       return { state: "waiting-person", reason: personReason(now), since: now.since, authority, label, ...(now.ask === "merge" ? { awaiting: { step: "merge" as const, label: cell.stage === "pr-open" ? "Pull request open, not merged yet" : "Approved, not merged yet", by: "person" as const, basis: null } } : {}) };
     }
     case "working": {
+      // Nothing recorded for a while and no run known live: as last seen.
+      if (now.live === false) return { state: "stale", reason: `${now.word}; nothing recorded since ${now.quietSince !== undefined ? "the last record" : "a while"}.`, since: now.since, authority, label };
       return { state: "executing", reason: `${now.word}.`, since: now.since, authority, label };
     }
     case "held": {
@@ -1068,7 +1070,7 @@ function cellActivity(scene: Scene, cell: CellState): Activity {
         const how = now.carried?.outcome === "rounds-reset" || now.carried?.by === "person-start" ? "A person started work on it again, which gave it a fresh set of rounds" : "A person carried it on with a fix, which gave it one more round";
         return { state: "waiting-resources", reason: `${how}. It waits for the line to take it up: a Factory running here does; if none is running, /mach pull in Claude Code carries it on.`, since: now.since, authority, label };
       }
-      if (now.held === "still") return { state: "unknown", reason: `${now.word}: no Factory runs here and nothing has been recorded since. A Factory, or /mach pull in Claude Code, takes it up again.`, since: now.since, authority, label };
+      if (now.held === "last-record") return { state: "unknown", reason: `${now.word}. No Factory is running now, and nothing has been recorded since. A Factory, or /mach pull in Claude Code, takes it up again.`, since: now.since, authority, label };
       if (now.held === "recheck") return { state: "unknown", reason: "The merge-time check sent it back to be verified and reviewed again; no judging round is used.", since: now.since, authority, label };
       // Between stations: what its last execution recorded, when there is one (live).
       if (x && authority !== "simulated" && executionEnded(x)) return { ...betweenExecutions(cell, x), label };

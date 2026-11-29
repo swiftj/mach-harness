@@ -156,6 +156,10 @@ export interface LineRow {
   readonly activity?: string;
   /** The one status word every view says (`ticketNow`'s): a held ticket's marker says it ("Sent back to Build"). */
   readonly word?: string;
+  /** Working with nothing recorded for a while: since when; the line under the marker says it. */
+  readonly quietSince?: number;
+  /** Working with nothing recorded for a while: whether a run is known live (the marker breathes only then). */
+  readonly live?: boolean;
   /** Since when it has been in this state (source time), or null when no record says. */
   readonly since: number | null;
   /** Work sent back to an earlier station: from the column that sent it, to the column it went back to, how many times. */
@@ -603,11 +607,15 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
   if (t.state === "working") {
     const revision = column === BUILD && cell.visits.filter((v) => v.station === "build").length > 1 ? revisionWhy(cell) : null;
     const st = LINE_STATIONS[column] as LineStation;
+    // Nothing recorded for a while: said, with how long; it may still be at work (a Factory runs, a person holds it, or the page cannot tell).
+    const quiet = t.quietSince !== undefined ? `Nothing recorded for ${durationWords(Math.max(0, now - t.quietSince))}.` : null;
+    const why = revision ?? (t.open ? `${st.worker} at work. ${st.does}` : `A Factory run is at work on it; the ${st.name.toLowerCase()} step is next.`);
     return {
       ...base,
       detail: t.open ? workingDetail(cell, column) : null,
       activity: t.word,
-      why: revision ?? (t.open ? `${st.worker} at work. ${st.does}` : `A Factory run is at work on it; the ${st.name.toLowerCase()} step is next.`),
+      ...(t.quietSince !== undefined ? { quietSince: t.quietSince, live: t.live === true } : {}),
+      why: quiet ? `${why} ${quiet}` : why,
       needs: "Nothing. It moves on by itself.",
       command: command("explain", cell.ticketId),
     };
@@ -617,9 +625,10 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
   const next = (LINE_STATIONS[column] as LineStation).name;
   const step = column === BUILD ? "the build step" : `the ${next.toLowerCase()} step`;
   const carried = t.carried;
-  if (t.held === "still") {
+  if (t.held === "last-record") {
+    // Only what the records and the status say: what the station was doing at the last record, and that no Factory runs now.
     const ago = t.since !== null ? `${durationWords(Math.max(0, now - t.since))} ago` : null;
-    const words = `${t.word}${ago ? `, ${ago}` : ""}. No Factory runs here and nothing has been recorded since, so nothing is at work on it now.`;
+    const words = `${t.word}${ago ? `, ${ago}` : ""}. No Factory is running now.`;
     return {
       ...base,
       detail: ago,

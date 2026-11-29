@@ -618,6 +618,12 @@ export function readFactoryStatus(data: unknown): FactoryStatus {
     delivery: ingest.delivery && typeof ingest.delivery === "object" ? { lastHoldMs: num(obj(ingest.delivery).last_hold_ms), p95HoldMs: num(obj(ingest.delivery).hold_ms_p95) } : null,
     readAt: timeOf(d.read_at),
     running: readRunning(d.running),
+    claims: Array.isArray(d.claims)
+      ? d.claims
+          .map((x) => obj(x))
+          .filter((c) => typeof c.ticket_id === "string")
+          .map((c) => ({ ticketId: c.ticket_id as string, step: str(c.step), since: timeOf(c.since), renewedAt: timeOf(c.renewed_at) }))
+      : null,
     // `/factory/status` carries neither; `/health` does (merged by the live source).
     runtime: null,
     history: null,

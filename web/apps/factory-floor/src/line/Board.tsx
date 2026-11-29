@@ -42,6 +42,8 @@ export function underWords(row: LineRow, now: number): string | null {
   const since = row.since !== null ? duration(Math.max(0, now - row.since)) : null;
   switch (row.state) {
     case "working": {
+      // Nothing recorded for a while: said instead of how long it has been at work (sim/now.ts recordSilence).
+      if (row.quietSince !== undefined) return `nothing recorded for ${duration(Math.max(0, now - row.quietSince))}`;
       const detail = row.activity && row.detail ? row.detail : null;
       return since ? `for ${since}${detail ? `, ${detail}` : ""}` : detail;
     }
@@ -117,11 +119,11 @@ function Lane({ row, now, onStopped }: { row: LineRow; now: number; onStopped?: 
               onStopped(row);
             }}
           >
-            <Marker state={row.state} label={markerLabel(row)} />
+            <Marker state={row.state} label={markerLabel(row)} breathe={row.live !== false} />
           </button>
         ) : (
           <span aria-hidden="true">
-            <Marker state={row.state} label={markerLabel(row)} />
+            <Marker state={row.state} label={markerLabel(row)} breathe={row.live !== false} />
           </span>
         )}
         {under ? (

@@ -66,52 +66,80 @@ export function machAnswerOf(ticket: string): MachAnswer | null | undefined {
   return answers === null ? undefined : (answers.get(ticket) ?? null);
 }
 
-// ---------------------------------------------------------------- whether anything is at work at all
+// ---------------------------------------------------------------- what the page knows of who is at work
 
 /**
- * Past this age of the newest record, with no Factory running, nothing is at work: a station records
+ * Past this age of the newest record, the records alone no longer say work goes on: a station records
  * something every few minutes while it works (the same ten minutes the freshness warning uses,
- * shell/freshness.ts STALE_RECORD_MS).
+ * shell/freshness.ts STALE_RECORD_MS). Nothing is said to have stopped: MACH records no such cause.
  */
 export const STILL_AFTER_MS = 10 * 60_000;
 
-let stillAt: number | null = null;
+/**
+ * Nothing recorded for STILL_AFTER_MS, and what else the page knows of who may be at work (the
+ * observer's /factory/status): whether a Factory runs here (MACH's own `factory status`; null when it
+ * cannot tell), whether that run is known live (its supervisor's heartbeat is fresh), and the tickets
+ * a driver holds a fresh claim on (a Claude Code conversation running `/mach <ticket>`, a belt run:
+ * claim.json, fresh by claim.py's rule).
+ */
+export interface RecordSilence {
+  /** The last record's time. */
+  readonly since: number;
+  readonly running: boolean | null;
+  readonly runLive: boolean;
+  readonly claimed: ReadonlySet<string>;
+}
+
+let silence: RecordSilence | null = null;
 let stillVersion = 0;
 
-/** Bumped whenever the Factory's stillness changes. */
+/** Bumped whenever the silence or what is known with it changes. */
 export function factoryStillVersion(): number {
   return stillVersion;
 }
 
 /**
- * When the Factory went still: no Factory runs here (MACH's own `factory status`, or its records leave
- * it disabled with no supervisor holding the line) and nothing has been recorded for STILL_AFTER_MS.
- * Then the last record's time; else null (a Factory runs, something is being recorded, or the status
- * is not read: the Simulation, an older observer).
+ * The silence, from the observer's status and the newest record: null while records are recent (or
+ * nothing is recorded yet). No Factory runs here when MACH's `factory status` says so, or when its
+ * records leave it disabled with no supervisor holding the line.
  */
-export function factoryStillFrom(input: {
+export function recordSilenceFrom(input: {
   readonly running: boolean | null | undefined;
   readonly recordedState?: string | null;
   readonly leasePresent?: boolean | null;
+  readonly heartbeatFresh?: boolean | null;
+  readonly claims?: readonly { readonly ticketId: string }[] | null;
   readonly lastRecordAt: number | null;
   readonly wallNow: number;
-}): number | null {
+}): RecordSilence | null {
+  if (input.lastRecordAt === null || !(input.wallNow - input.lastRecordAt > STILL_AFTER_MS)) return null;
   const noFactory = input.running === false || ((input.running === null || input.running === undefined) && input.recordedState === "disabled" && input.leasePresent === false);
-  if (!noFactory || input.lastRecordAt === null) return null;
-  return input.wallNow - input.lastRecordAt > STILL_AFTER_MS ? input.lastRecordAt : null;
+  const running = noFactory ? false : input.running === true ? true : null;
+  return { since: input.lastRecordAt, running, runLive: running === true && input.heartbeatFresh === true, claimed: new Set((input.claims ?? []).map((c) => c.ticketId)) };
 }
 
-/** Keeps the moment the Factory went still (null: it is not still, or not known). True when it changed. */
-export function setFactoryStill(at: number | null): boolean {
-  if (at === stillAt) return false;
-  stillAt = at;
+const sameSilence = (a: RecordSilence | null, b: RecordSilence | null): boolean =>
+  a === b || (a !== null && b !== null && a.since === b.since && a.running === b.running && a.runLive === b.runLive && a.claimed.size === b.claimed.size && [...a.claimed].every((t) => b.claimed.has(t)));
+
+/** Keeps the silence (null: records are recent, or nothing is known). True when it changed. */
+export function setRecordSilence(next: RecordSilence | null): boolean {
+  if (sameSilence(silence, next)) return false;
+  silence = next;
   stillVersion += 1;
   return true;
 }
 
-/** The moment the Factory went still, or null. Every reading of what is at work asks this. */
+/** The silence, or null. */
+export function recordSilence(): RecordSilence | null {
+  return silence;
+}
+
+/**
+ * The last record's time when no Factory runs here and nothing has been recorded since: no Factory
+ * run is at work then (the places, the runs, the agents). Null otherwise.
+ */
 export function factoryStillAt(): number | null {
-  return stillAt;
+  return silence && silence.running === false ? silence.since : null;
 }
 
 // ---------------------------------------------------------------- the answer
@@ -129,8 +157,8 @@ export type TicketState = "working" | "held" | "person" | "stopped" | "landed" |
 /** What a person must do: approve (or send back), merge, answer the spec's questions, settle a conflict, the policy's owner decides, or decide what happens next. */
 export type PersonAsk = "approve" | "merge" | "answer" | "conflict" | "policy" | "decide";
 
-/** Why a ticket nothing is at work on is held. `still`: work was open when the Factory stopped and nothing has been recorded since. */
-export type HeldWhy = "capacity" | "dependency" | "carried" | "recheck" | "sent-back" | "next" | "merge-next" | "clean-up" | "still";
+/** Why a ticket nothing is at work on is held. `last-record`: a station was at work at the last record, no Factory runs now, and no driver holds it. */
+export type HeldWhy = "capacity" | "dependency" | "carried" | "recheck" | "sent-back" | "next" | "merge-next" | "clean-up" | "last-record";
 
 /** A person's last answer at the approval gate. */
 export interface PersonDecision {
@@ -185,8 +213,12 @@ export interface TicketNow {
   readonly capacity: { readonly since: number; readonly limit: number | null } | null;
   /** Clean-up has closed it (merged or not). */
   readonly finished: boolean;
-  /** Held `still`: what was at work on it when the Factory stopped ("Building"), as the station's own word. */
+  /** Held `last-record`: what the station was doing at the last record ("Building"). */
   readonly wasDoing?: string;
+  /** Working, with nothing recorded for a while: since when (the last record); absent while records are recent. */
+  readonly quietSince?: number;
+  /** Working with nothing recorded for a while: whether a run is known live (its supervisor's heartbeat is fresh), so it may be drawn breathing. Absent: records are recent. */
+  readonly live?: boolean;
 }
 
 const JUDGES: ReadonlySet<StationId> = new Set<StationId>(["verify", "review", "human-approval", "merge"]);
@@ -343,17 +375,25 @@ export function ticketNowOf(scene: Scene, ticket: string): TicketNow | null {
 }
 
 /**
- * With no Factory running and nothing recorded for a while (`factoryStillAt`), nothing is at work: a
- * ticket whose last record is an open station visit was being worked on when the Factory stopped, and
- * waits for a Factory (or /mach pull) to take it up. Said so, from the moment the records stop; no
- * visit is closed and nothing is made up.
+ * A ticket at work when nothing has been recorded for a while (`recordSilence`) says only what the
+ * records and the observer's status say, never a cause MACH did not record:
+ * - no Factory runs here and no driver holds a claim on it: nothing is at work on it, and it reads
+ *   "Building at the last record" (held `last-record`), from that record;
+ * - a Factory runs, a driver holds a fresh claim (a person's `/mach <ticket>` in Claude Code), or the
+ *   page cannot tell: it may still be at work, so it stays "Building" with how long nothing has been
+ *   recorded (`quietSince`); it breathes only where a run is known live (`live`).
+ * No visit is closed and nothing is made up.
  */
 function derive(scene: Scene, cell: CellState): TicketNow {
   const out = deriveNow(scene, cell);
-  if (out.state !== "working" || stillAt === null || cell.meta.authority === "simulated") return out;
-  const doing = out.word === "Working" ? "at work" : out.word.toLowerCase();
-  // From the last record the page holds, or this ticket's own later one (the observer's summary can be newer than the window).
-  return { ...out, state: "held", held: "still", wasDoing: out.word, word: `Was ${doing} when the Factory stopped`, since: Math.max(stillAt, out.since ?? stillAt) };
+  if (out.state !== "working" || silence === null || cell.meta.authority === "simulated") return out;
+  if (silence.running === false && !silence.claimed.has(cell.ticketId)) {
+    const at = out.word === "Working" ? "At work" : out.word;
+    // From the last record the page holds, or this ticket's own later one (the observer's summary can be newer than the window).
+    return { ...out, state: "held", held: "last-record", wasDoing: out.word, word: `${at} at the last record`, since: Math.max(silence.since, out.since ?? silence.since) };
+  }
+  const live = silence.runLive && runningExecutionOf(scene, cell.ticketId) !== null;
+  return { ...out, quietSince: Math.max(silence.since, out.since ?? silence.since), live };
 }
 
 function deriveNow(scene: Scene, cell: CellState): TicketNow {
@@ -652,7 +692,7 @@ export function floorCounts(scene: Scene): FloorCounts {
     }
     agents += cell.activeAgentIds.length;
   }
-  const still = stillAt !== null;
+  const still = factoryStillAt() !== null;
   let runs = 0;
   for (const x of Object.values(scene.executions)) if (x.state === "running" && !executionEnded(x)) runs += 1;
   const waiting = waitingForPerson(scene);
@@ -681,9 +721,9 @@ export function integrationBranchOf(scene: Pick<Scene, "project">): string | nul
   return scene.project?.integrationBranch || null;
 }
 
-/** Factory runs at work now, as the places count says it: none while the Factory is still (`factoryStillAt`). */
+/** Factory runs at work now, as the places count says it: none when no Factory runs and nothing is recorded (`factoryStillAt`). */
 export function runsAtWork(scene: Pick<Scene, "executions">): number {
-  if (stillAt !== null) return 0;
+  if (factoryStillAt() !== null) return 0;
   let n = 0;
   for (const x of Object.values(scene.executions)) if (x.state === "running" && !executionEnded(x)) n += 1;
   return n;
