@@ -65,6 +65,15 @@ What is new in each release, newest first, followed by supported platforms, what
 | The stream ends cleanly | Stopping the Factory Floor ends the page's live stream between batches, even while it is still loading, so the browser never receives half a reply. |
 | Drawing labels that do not overprint | Station headings wrap instead of being cut ("typical 14 min 24 s"). While a ticket is picked on the Floor, no other ticket's status or "Round 2" is lettered over its callout, and only the first of a queue at a station is named. |
 
+### Stops
+
+| Change | What it is |
+| --- | --- |
+| Carry on, or why not | Every stopped ticket with its build offers "Carry on with a fix" first, whether verification failed it, the review panel or a person sent it back, the merge station sent it back, MACH could not prove a check, or it is in a stage MACH does not know. Where its build record is missing, MACH says so in one sentence and that once the record is back, looking at the ticket again offers "Carry on with a fix"; no summary, reason or headline promises a carry-on MACH does not then offer. |
+| What failed, once and in the spec's words | "What failed" names each failed item once, with the criterion's own words from the spec and what the verifier or reviewers found beside it. |
+| "Ticket", not "cell" | MACH's options, summaries, reasons and notes for a person say "ticket" where they said "cell". |
+| Test data like a real project | `mach-synth`'s built tickets now keep their build record, so its stopped tickets offer "Carry on with a fix" as real ones do. |
+
 ## What changed in 0.29.0
 
 ### Stopping the two apps

@@ -53,6 +53,7 @@ HEADLINES = {
     "merge_refused": "The merge station stopped",
     "build_gate_refused": "A build gate refused",
     "escalated": "The ticket failed a round with no rounds left and stopped for a person, who can carry it on with a fix",
+    "escalated_no_build": "The ticket failed a round with no rounds left and stopped for a person; MACH cannot carry it on with a fix until its build record is back",
     "waiting_for_person": "Nothing failed; the ticket is waiting for a person",
     "nothing_failed": "Nothing failed",
     "not_started": "No cell yet: the ticket has not been groomed",
@@ -200,7 +201,7 @@ def spec_index(spec: Any) -> Dict[str, str]:
                 index[entry["id"]] = clean(entry.get(field)) or ""
     for rule in ((spec.get("decision_matrix") or {}).get("rules") or []) if isinstance(spec.get("decision_matrix"), dict) else []:
         if isinstance(rule, dict) and isinstance(rule.get("id"), str):
-            index[rule["id"]] = clean(f"Expected: {rule.get('expected_outcome')}") or ""
+            index[rule["id"]] = clean(f"Expected: {rule.get('expected_outcome')}") if rule.get("expected_outcome") else ""
     return index
 
 
@@ -547,17 +548,21 @@ def explain(root: Path, ticket_id: str, next_info: Dict[str, Any], config: Optio
             causes.insert(0, cause("build_gate", clean(gate.get("gate"), 60), index, source_file="lifecycle.jsonl",
                                    detail=f"The {clean(gate.get('gate'), 60)} gate refused ({clean(gate.get('reason_code'), 60) or 'no reason code'}).",
                                    task=clean(gate.get("task"), 20)))
+        # What a person can do is said only as MACH then offers it: with no build to continue, the sentence says what is missing.
+        cannot = rounds_helper().cannot_carry_on(cellroot) if stage == "blocked" and rounds_helper() is not None else None
         if stage == "blocked" and headline == "not_proven":
             ids = [str(item) for item in summary.get("unproven") or [] if isinstance(item, str)]
             causes.insert(0, cause("blocked", "not-proven", index, source_file="evidence/summary.json",
                                    detail=f"MACH could not prove {', '.join(ids) or 'some checks'}: the check could not be driven and no test names it. "
-                                          "Nothing showed it failing, so it stopped for a person. A person can carry it on with a fix: the builder gets a "
-                                          "round on the same branch with what is unproven and their words, not counted against the ticket."))
+                                          "Nothing showed it failing, so it stopped for a person. "
+                                          + (cannot or "A person can carry it on with a fix: the builder gets a round on the same branch with what is "
+                                                       "unproven and their words, not counted against the ticket.")))
         elif stage == "blocked":
-            headline = "escalated"
+            headline = "escalated_no_build" if cannot else "escalated"
             causes.insert(0, cause("blocked", "round-limit", index, source_file="cell.json",
-                                   detail=f"It failed round {used} and had no rounds left, so it stopped for a person. A person can carry it on with a fix: "
-                                          "the builder gets one more round on the same branch, with these findings and their words."))
+                                   detail=f"It failed round {used} and had no rounds left, so it stopped for a person. "
+                                          + (cannot or "A person can carry it on with a fix: the builder gets one more round on the same branch, "
+                                                       "with these findings and their words.")))
     elif stage in ("approved", "pr-open"):
         gate = refused_gate(records, "merge")
         if gate:

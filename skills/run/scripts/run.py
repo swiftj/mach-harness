@@ -626,30 +626,35 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
         return step(ticket_id, stage, "stop", f"Approved. The branch {branch} is ready to merge; the project's settings leave merging it to a person." if branch else "Approved. Its branch is ready to merge; the project's settings leave merging it to a person.", needs="merge")
     if stage == "blocked":
         return step(ticket_id, stage, "stop", stopped_reason(root, cell, project.config) + early_note(cell), needs="person-to-take-over",
-                    command=f"{skill('run')} decide do {ticket_id} carry-on")
-    return step(ticket_id, stage, "stop", f"The cell is in an unknown stage ('{stage}'). A person can carry it on with a fix: {skill('run')} decide {ticket_id}.",
+                    command=f"{skill('run')} decide {ticket_id}" if rounds_rule().cannot_carry_on(root) else f"{skill('run')} decide do {ticket_id} carry-on")
+    blocked = rounds_rule().cannot_carry_on(root)
+    return step(ticket_id, stage, "stop", f"The ticket is in a stage MACH does not know ('{stage}'). "
+                + (blocked if blocked else f"A person can carry it on with a fix: {skill('run')} decide {ticket_id}."),
                 needs="person-to-take-over")
 
 
 def stopped_reason(root: Path, cell: Dict[str, Any], config: Dict[str, Any]) -> str:
     """Why a ticket stopped at its last round, and that a person carries it on with a fix, in one or two sentences."""
-    state = load_json(root / "build.json", {}) or {}
-    loop = state.get("loop") if isinstance(state, dict) and isinstance(state.get("loop"), int) else 0
     limit = rounds_rule().limit(config, root)
     decision = load_json(root / "review" / "decision.json", {}) or {}
     summary = load_json(root / "evidence" / "summary.json", {}) or {}
+    blocked = rounds_rule().cannot_carry_on(root)  # said, never a promise of an option MACH does not then offer
     if isinstance(summary, dict) and summary.get("status") == rounds_rule().NOT_PROVEN:
         # Nothing failed: verification could not prove some checks at all. Said as it is, never as a failure.
         ids = rounds_rule().unproven_ids(summary)
-        return (f"MACH could not prove {', '.join(ids) or 'some checks'}: the check could not be driven and no test names it. Nothing showed it "
-                "failing. A person can carry it on with a fix: the builder gets a round on the same branch with exactly what is unproven and "
+        head = f"MACH could not prove {', '.join(ids) or 'some checks'}: the check could not be driven and no test names it. Nothing showed it failing. "
+        if blocked:
+            return head + blocked
+        return (head + "A person can carry it on with a fix: the builder gets a round on the same branch with exactly what is unproven and "
                 f"what the person says to do, and that round is not counted against the ticket ({skill('run')} decide {root.name}).")
     what = "it failed"
     if isinstance(decision, dict) and decision.get("outcome") == "ESCALATE":
         what = "a person sent it back" if decision.get("rejected_by") == "a person" else "the review panel rejected it"
     elif isinstance(summary, dict) and summary.get("status") == "FAIL_WITH_EVIDENCE":
         what = "verification failed it"
-    counted = min(rounds_rule().used(root, loop), limit)
+    counted = limit  # it stopped at its last round (with no build record, the loop alone would say an earlier one)
+    if blocked:
+        return f"The ticket stopped after {what} in round {counted}, with no rounds left. {blocked}"
     return (f"The ticket stopped after {what} in round {counted}, with no rounds left. A person can carry it on with a fix: the builder "
             f"gets one more round on the same branch, with the findings and what the person says to do ({skill('run')} decide {root.name}).")
 
@@ -980,6 +985,15 @@ def recorded_cost(project: Project, ticket_ids: Sequence[str]) -> Dict[str, Any]
     return {"cost_usd": round(total, 6), "text": text}
 
 
+def needs_words(project: Project, ticket_id: str, needs: str, unknown: Optional[str] = None) -> str:
+    """What a person must decide, in NEEDS_TEXT's words; for a stopped ticket MACH cannot carry on with a fix, the sentence that
+    says what is missing instead, so no digest promises an option decide does not then offer."""
+    text = NEEDS_TEXT.get(needs, unknown or f"A person is needed ({needs}).")
+    if needs == "person-to-take-over":
+        text = rounds_rule().cannot_carry_on(project.cell_dir(ticket_id)) or text
+    return text.replace("<ticket>", ticket_id)
+
+
 def digest(project: Project, info: Dict[str, Any]) -> Dict[str, Any]:
     """Three lines for the top of a ticket's status: where it is, what a person must decide, time and cost."""
     ticket_id, stage, action = info.get("ticket_id"), info.get("stage"), info.get("action")
@@ -988,7 +1002,7 @@ def digest(project: Project, info: Dict[str, Any]) -> Dict[str, Any]:
     where = f"{ticket_id}: {place}; " + (f"stopped: {info.get('reason')}" if info.get("stop") else f"next: {action}. {info.get('reason')}")
     needs = info.get("needs") if info.get("stop") else None
     if needs and needs != "nothing":
-        decide = NEEDS_TEXT.get(needs, f"A person is needed ({needs}).").replace("<ticket>", str(ticket_id))
+        decide = needs_words(project, str(ticket_id), needs)
     elif info.get("interactive"):
         decide = "Answer the grooming interview, one question at a time."
     else:
@@ -1056,7 +1070,7 @@ def status_digest(project: Project, rows: List[Dict[str, Any]]) -> Dict[str, Any
     where = f"{len(rows)} ticket{'s' if len(rows) != 1 else ''}: {len(ready)} ready to run, {len(waiting)} waiting on a person"
     if worked:
         where += f", {len(worked)} with a worker on it now"
-    decide = "; ".join(f"{row['ticket_id']}: {NEEDS_TEXT.get(row['needs'], row['needs']).replace('<ticket>', str(row['ticket_id']))}" for row in waiting) or "Nothing"
+    decide = "; ".join(f"{row['ticket_id']}: {needs_words(project, str(row['ticket_id']), row['needs'], row['needs'])}" for row in waiting) or "Nothing"
     cost = recorded_cost(project, [row["ticket_id"] for row in rows])
     shown = {"where": where, "needs_person": decide, "time_and_cost": f"time per ticket: see its next step; cost {cost['text']}",
              "elapsed_seconds": None, "cost_usd": cost["cost_usd"]}
