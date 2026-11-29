@@ -14,6 +14,7 @@ import { shareText } from "../../model/sample";
 import { AreaFrame, NotRecorded, SectionHead, useAnalytics } from "../kit";
 import type { AreaData, OpportunitiesProps } from "../types";
 import { AreaLink } from "./shared";
+import { parseRowsKey } from "../../wire/view";
 
 export function Opportunities(props: OpportunitiesProps) {
   return (
@@ -173,7 +174,8 @@ function InsightCard({ f, label }: { f: Insight; label: string | null }) {
       </dl>
       <div className="flex flex-wrap items-center gap-4">
         <AreaLink to={areaOf(f)}>Open the figures</AreaLink>
-        {rows && contributorKey ? (
+        {/* Only a list the drawer can read gets a button: one that opens nothing is not shown. */}
+        {rows && contributorKey && parseRowsKey(contributorKey) ? (
           <button type="button" className="an-link text-body-sm" onClick={() => rows({ key: contributorKey, title: capitalFirst(f.title), unit: "count", population: insightPopulation(f), insight: f.id })}>
             {f.contributors?.relation === "related" ? "Related rows" : "Rows"}
           </button>

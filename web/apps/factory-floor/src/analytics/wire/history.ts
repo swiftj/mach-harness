@@ -32,6 +32,18 @@ const dayOf = (iso: string): number | null => {
   return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
 };
 
+/**
+ * The history as it bears on one window: a gap placed outside the window does not touch its figures,
+ * so a window that holds none of the gaps reads as complete ("Incomplete history … at 30 Oct" over a
+ * window of 1 Jan said a fact about other days). A gap with no time, and suspect days, are kept.
+ */
+export function historyIn(h: SnapshotHistory, fromMs: number, toMs: number): SnapshotHistory {
+  const gaps = h.gaps.filter((g) => g.at_ms === null || (g.at_ms >= fromMs && g.at_ms < toMs));
+  const dropped = gaps.length < h.gaps.length;
+  // The projection's partial reason is the gaps' own: when every gap fell outside, it goes with them.
+  return { ...h, gaps, partial: dropped && gaps.length === 0 ? null : h.partial };
+}
+
 /** The incomplete-history line for a view, or null when its history is complete. */
 export function historyWords(h: SnapshotHistory, moment: (t: number) => string = momentWords): { readonly title: string; readonly body: string; readonly days: readonly number[] } | null {
   const gaps = h.gaps;

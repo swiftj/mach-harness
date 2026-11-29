@@ -43,7 +43,8 @@ function useReadiness(enabled: boolean): string | null {
   return enabled ? line : null;
 }
 
-const PRODUCT_ACCEPTANCE_NOTE = "MACH's own records do not carry product acceptance; the release readiness snapshot does, when there is one.";
+/** Where no release readiness snapshot is read: why product acceptance is not a step here, in one sentence. */
+const PRODUCT_ACCEPTANCE_NOTE = "Whether the product accepted that work is not in MACH's records; a release readiness snapshot says it when there is one.";
 
 export function Pulse(props: PulseProps) {
   return (
@@ -118,17 +119,41 @@ function ownPopulation(f: Insight, w: { from_ms: number; to_ms: number }): boole
   return Math.abs(p.fromMs - w.from_ms) >= D1 || Math.abs(p.toMs - w.to_ms) >= D1 || !!f.window.comparison;
 }
 
+/**
+ * The days a window spans, as its own words name them ("22 Oct – 12 Nov" is 22 days) and as the
+ * per-day charts draw them: every UTC day from the first to the last, each counted once. One count
+ * for the lead, the note beside it and the charts' summaries, so they never say 42 and 43.
+ */
+export function windowDays(w: { from_ms: number; to_ms: number }): number {
+  return Math.max(1, Math.floor((w.to_ms - 1) / D) - Math.floor(w.from_ms / D) + 1);
+}
+
 function windowWords(s: { window: { from_ms: number; to_ms: number } }): string {
   return `window ${windowText(s.window.from_ms, s.window.to_ms)}`;
 }
 
 // ------------------------------------------------------------------------------------------ lead
 
+/**
+ * Whose first pass the lead counts, so one sentence never says two counts of merged tickets that
+ * disagree (the owner, 0.30.0: "merged 274 tickets" beside "the 275 merged tickets"). Tickets merged
+ * counts merges in the tickets' station histories; the first-pass rate counts the finished-ticket
+ * records, which also hold a ticket merged with no station history (T1's coverage leaves it out).
+ * When the two meet ("274 with a station history and one more without one"), it is "of those 275";
+ * otherwise the records are named as what is counted.
+ */
+export function firstPassOf(records: number | null, merged: number, unhistoried: number): string {
+  if (records !== null && records === merged + unhistoried) return unhistoried > 0 ? `of those ${count(records)} merged tickets` : "of them";
+  return `of the ${count(records)} merged tickets that have a finished-ticket record`;
+}
+
 function Lead() {
   const { snapshot: s, density } = useAnalytics();
   const t = s.totals;
-  const days = Math.round((s.window.to_ms - s.window.from_ms) / D);
+  const days = windowDays(s.window);
   const merged = t.T1?.numerator_value ?? 0;
+  // Merges the finished-ticket records hold that no station history records (T1's coverage leaves them out).
+  const unhistoried = t.T1 && !rowMissing(t.T1) && t.T1.coverage.of !== null && t.T1.coverage.covered === merged ? Math.max(0, t.T1.coverage.of - merged) : 0;
   const integrated = t.T2?.numerator_value ?? 0;
   const noCost = (t.K1?.coverage.of ?? 0) - (t.K1?.coverage.covered ?? 0);
   let body;
@@ -151,10 +176,11 @@ function Lead() {
   } else {
     body = (
       <>
-        In the {days} days to {dayText(s.window.to_ms - 1)} {rowMissing(t.T1) ? <>no merges are recorded (no ticket kept a station history), but</> : <>the Factory merged <Num row={t.T1} label="Tickets merged">{count(merged)}</Num> tickets, and</>} <Num row={t.T2} label="Slices integrated">{count(integrated)}</Num> product slices were integrated. {t.Q2 && t.Q2.value !== null ? <><Num row={t.Q2}>{valueText(t.Q2) ?? "–"}</Num> of the {count(t.Q2.denominator_value)} merged tickets with a finished-ticket record in these {days} days passed verification and review first time{verdictAllowed(t.Q2.denominator_value) ? ", against the observe station's target of above 85%" : ""}. </> : null}
+        In the {plural(days, "day")} to {dayText(s.window.to_ms - 1)} {rowMissing(t.T1) ? <>no merges are recorded (no ticket kept a station history), but</> : <>the Factory merged <Num row={t.T1} label="Tickets merged">{count(merged)}</Num> tickets{unhistoried > 0 ? <> with a station history and {unhistoried === 1 ? "one more" : `${count(unhistoried)} more`} without one</> : null}, and</>} <Num row={t.T2} label="Slices integrated">{count(integrated)}</Num> product slices were integrated. {t.Q2 && t.Q2.value !== null ? <><Num row={t.Q2}>{valueText(t.Q2) ?? "–"}</Num> {firstPassOf(t.Q2.denominator_value, merged, unhistoried)} passed verification and review first time{verdictAllowed(t.Q2.denominator_value) ? ", against the observe station's target of above 85%" : ""}. </> : null}
         {t.K1 && !rowMissing(t.K1) ? (
+          // How many executions carried no cost is said once, under the recorded total below.
           <>
-            Executions recorded <Num row={t.K1} label="Recorded total">{usd(t.K1.numerator_value)}</Num> of cost{noCost > 0 ? <>; {count(noCost)} of {count(t.K1.coverage.of ?? 0)} carried none, so that total is a lower bound</> : null}.
+            Executions recorded <Num row={t.K1} label="Recorded total" shows="numerator">{usd(t.K1.numerator_value)}</Num> of cost{noCost > 0 ? ", a lower bound: some recorded none" : ""}.
           </>
         ) : null}
       </>
@@ -180,7 +206,7 @@ function Lead() {
  */
 function LeadNote() {
   const { snapshot: s, asOf } = useAnalytics();
-  const days = Math.max(1, Math.round((s.window.to_ms - s.window.from_ms) / D));
+  const days = windowDays(s.window);
   const executions = s.totals.X1?.denominator_value ?? null;
   const thinnest = [...s.freshness].filter((f) => f.coverage.share !== null && f.coverage.share < 1).sort((a, b) => (a.coverage.share ?? 1) - (b.coverage.share ?? 1))[0];
   return (
@@ -236,9 +262,9 @@ function DeliveryTrend() {
       requires={[s.totals.T2]}
       title={`Merged and integrated, per ${unit}`}
       question={<>Two counts on one scale; slices are drawn outlined. {setWindow ? "Drag across the columns to look at those days alone." : null}</>}
-      summary={`Over ${t1.length} ${unit}s, ${s.totals.T1?.numerator_value ?? 0} tickets were merged and ${s.totals.T2?.numerator_value ?? 0} slices integrated; the most in one ${unit} was ${top}.`}
+      summary={`Over ${plural(grain === "day" ? windowDays(s.window) : t1.length, unit)}, ${plural(s.totals.T1?.numerator_value ?? 0, "ticket was merged", "tickets were merged")} and ${plural(s.totals.T2?.numerator_value ?? 0, "slice", "slices")} integrated; the most in one ${unit} was ${top}.`}
       table={table}
-      foot={<>{grain === "week" ? "The window holds too many days to draw one by one, so days are added into weeks ending on the window's last day. " : null}A period with nothing recorded is a zero count: both sources were read throughout. Merges of tickets without a station history are not counted ({coverageText(s.totals.T1!.coverage)} of merges counted).</>}
+      foot={<>{grain === "week" ? "The window holds too many days to draw one by one, so days are added into weeks ending on the window's last day. " : null}A period with nothing recorded is a zero count: both sources were read throughout. A merge of a ticket with no station history is not drawn.</>}
     >
       <div className="text-caption text-ink-muted">Tickets merged</div>
       {rowMissing(s.totals.T1) ? (
@@ -265,32 +291,36 @@ function Ladder() {
     { label: "Tickets merged", row: t.T1, value: rowMissing(t.T1) ? null : t.T1?.numerator_value ?? 0 },
     { label: "Slices integrated", row: t.T2, value: rowMissing(t.T2) ? null : t.T2?.numerator_value ?? 0 },
   ];
+  // T1's coverage (merges with no station history) is said in the lead's sentence above, so not again here.
+  const sayCoverage = (row: MetricRow | undefined) => !!row && row.id !== "T1" && row.coverage.share !== null && row.coverage.share < 1;
   return (
     <div className="mt-6">
-      <h3 className="text-label text-ink">From work done to product accepted</h3>
+      <h3 className="text-label text-ink">{readiness ? "From work done to product accepted" : "From work done to integration"}</h3>
       <p className="text-caption text-ink-muted">Each step is a different thing, counted on its own; one does not imply the next.</p>
       <ol className="an-ladder mt-2 border-y border-line">
         {steps.map((st, i) => (
           <li key={st.label} className={`px-3 py-2 ${i ? "border-l border-line" : ""}`} data-readout={st.row?.id} data-value={st.value ?? undefined}>
             <div className="flex items-start gap-1 text-caption text-ink-muted">
               <span className="min-w-0 pt-0.5">{st.label}</span>
-              {st.row ? <Definition row={st.row} label={st.label} /> : null}
+              {st.row ? <Definition row={st.row} label={st.label} shows="numerator" /> : null}
             </div>
             {st.value === null ? (
               <span className="text-body-sm text-ink-muted">{rowMissing(st.row)?.title ?? (st.row?.null_reason ? st.row.null_reason.replace(/^(not recorded|not available|no value):\s*/i, "") : "No value")}</span>
             ) : (
               <div className="an-fig text-[21px] text-ink">{count(st.value)}</div>
             )}
-            {st.value !== null && st.row && st.row.coverage.share !== null && st.row.coverage.share < 1 ? <div className="an-num text-caption text-ink-subtle">{coverageText(st.row.coverage)} counted</div> : null}
+            {st.value !== null && sayCoverage(st.row) ? <div className="an-num text-caption text-ink-subtle">{coverageText(st.row!.coverage)} counted</div> : null}
           </li>
         ))}
-        <li className="an-hatch border-l border-line px-3 py-2" data-state="not-recorded">
-          <div className="text-caption text-ink-muted">Accepted by product</div>
-          <div className="text-body-sm font-semibold text-ink">{readiness ? "From the release readiness snapshot" : "Not recorded"}</div>
-          <div className="text-caption text-ink-subtle">{readiness ?? PRODUCT_ACCEPTANCE_NOTE}</div>
-        </li>
+        {/* A step no record gives is left out, not shown as "Not recorded"; its absence is one sentence below. */}
+        {readiness ? (
+          <li className="border-l border-line px-3 py-2" data-readout="acceptance">
+            <div className="text-caption text-ink-muted">Accepted by product</div>
+            <div className="text-body-sm text-ink">{readiness}</div>
+          </li>
+        ) : null}
       </ol>
-      <p className="mt-1.5 text-caption text-ink-subtle">Slices integrated counts slices whose commit reached the integration branch. {ACCEPTANCE_NOTE}</p>
+      <p className="mt-1.5 text-caption text-ink-subtle">Slices integrated counts slices whose commit reached the integration branch. {readiness ? ACCEPTANCE_NOTE : PRODUCT_ACCEPTANCE_NOTE}</p>
     </div>
   );
 }
@@ -418,7 +448,8 @@ function CostPanel() {
     <Panel
       title="Recorded cost"
       to="economics"
-      question={missing ? "What did executions record as spent?" : t.K1?.numerator_value === null || t.K1?.numerator_value === undefined ? (t.K1?.null_reason ?? "No cost is counted for this view.") : `${usd(t.K1.numerator_value)} recorded, a lower bound.`}
+      // The total is the figure below (and in the lead): the question does not say it a third time.
+      question={missing ? "What did executions record as spent?" : t.K1?.numerator_value === null || t.K1?.numerator_value === undefined ? (t.K1?.null_reason ?? "No cost is counted for this view.") : "What did executions record as spent?"}
       chart={
         <div ref={box} className="min-w-0">{missing ? (
           <NotRecorded compact title={missing.title} what={missing.why} why="Nothing is drawn in its place." />

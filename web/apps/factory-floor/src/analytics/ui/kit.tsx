@@ -9,12 +9,13 @@ import { Popover, PopoverContent, PopoverTrigger, Spinner } from "@mach/ui";
 import { ChartColumn, Info, Rows3, Table2, X } from "lucide-react";
 import type { AnalyticsSnapshot, MetricRow } from "../contract";
 import type { AreaId } from "../model/findings";
-import { AUTHORITY_WORDS, BASIS_WORDS, coverageText, durationText, p50Text, p90Text, sampleText, sampleWords, sourceName, targetText, valueText, windowText } from "../model/format";
+import { BASIS_WORDS, count, coverageText, durationText, p50Text, p90Text, sampleText, sampleWords, targetText, valueText, windowText } from "../model/format";
+import { exclusionWords, measuresWords, sourceWords } from "../model/definition";
 import { densityOf, durationShows, verdictAllowed, type Density } from "../model/sample";
 import { nextMark } from "../model/series";
 import { chartKey } from "./keys";
 import { useRemembered } from "./remember";
-import { HISTORY_SUSPECT_WORDS, historyWords } from "../wire/history";
+import { HISTORY_SUSPECT_WORDS, historyIn, historyWords } from "../wire/history";
 import { spoken } from "./charts/a11y";
 import type { AreaData, AreaSource, Interval, OnOpen, RowsRequest } from "./types";
 
@@ -85,7 +86,7 @@ export function AreaFrame({ id, title, intro, props, children, aside }: { id: Ar
         </div>
         {aside}
       </header>
-      {snapshot?.history ? <HistoryLine history={snapshot.history} /> : null}
+      {snapshot?.history ? <HistoryLine history={historyIn(snapshot.history, snapshot.window.from_ms, snapshot.window.to_ms)} /> : null}
       {d.state === "ready" && d.stale ? (
         <p className="an-stale flex items-start gap-2 rounded-md border border-line px-3 py-2 text-body-sm text-ink-muted" role="status" data-state="stale">
           <span className="font-semibold text-ink">Not current.</span> {d.stale.reason} The figures below are as they were; {props.asOf.charAt(0).toLowerCase() + props.asOf.slice(1)}.
@@ -133,10 +134,16 @@ function HistoryLine({ history }: { history: NonNullable<AnalyticsSnapshot["hist
 
 // ------------------------------------------------------------------------------------ definition
 
-/** The catalog's definition of a row in a popover: formula, source and authority, limitations, availability. */
-export function Definition({ row, children, label }: { row: MetricRow; children?: ReactNode; label?: string | undefined }) {
+/**
+ * A figure's definition in a popover, in a person's words: what it measures, what it counts and over
+ * what period, how complete it is, where it is read from, and its limits. Never the catalog's code or
+ * a note about the catalog (the owner, 0.30.0). `shows` is "numerator" where the figure on screen is
+ * the count or total, not the catalog's rate or mean.
+ */
+export function Definition({ row, children, label, shows = "value" }: { row: MetricRow; children?: ReactNode; label?: string | undefined; shows?: "value" | "numerator" }) {
   const { snapshot } = useAnalytics();
-  const shownAs = label && label !== row.name ? label : null;
+  const days = Math.max(1, Math.floor((snapshot.window.to_ms - 1) / 86_400_000) - Math.floor(snapshot.window.from_ms / 86_400_000) + 1);
+  const notMeasured = row.basis_counts ? Object.entries(row.basis_counts).filter(([k, n]) => n && k !== "measured") : [];
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -154,65 +161,55 @@ export function Definition({ row, children, label }: { row: MetricRow; children?
       </PopoverTrigger>
       <PopoverContent className="w-96 p-0">
         <div className="border-b border-line px-4 py-3">
-          <div className="flex items-baseline gap-2">
-            <span className="an-mono rounded-xs bg-surface-sunken px-1 text-caption text-ink-muted" translate="no">
-              {row.id}
-            </span>
-            <span className="text-label">{row.name}</span>
-          </div>
-          {shownAs ? <p className="mt-0.5 text-caption text-ink-subtle">Shown here as “{shownAs}”; the catalog's name and meaning are unchanged.</p> : null}
+          <p className="text-label text-ink">{label ?? row.name}</p>
+          <p className="mt-1 text-body-sm text-ink" data-definition-measures="">
+            {measuresWords(row, shows)}
+          </p>
           {row.id === "T2" ? <p className="mt-0.5 text-caption text-ink-subtle">{ACCEPTANCE_NOTE}</p> : null}
         </div>
         <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 px-4 py-3 text-body-sm">
-          <dt className="text-ink-muted">Counts</dt>
-          <dd>{row.numerator || "–"}</dd>
-          <dt className="text-ink-muted">Over</dt>
-          <dd>{row.denominator || "–"}</dd>
-          <dt className="text-ink-muted">Source</dt>
-          <dd>
-            {sourceName(row.source)}
-            {row.authority ? <span className="text-ink-subtle"> ({AUTHORITY_WORDS[row.authority] ?? row.authority})</span> : null}
-          </dd>
-          <dt className="text-ink-muted">Known as</dt>
-          <dd>{BASIS_WORDS[row.basis]}</dd>
-          <dt className="text-ink-muted">Sample</dt>
-          <dd className="an-num">{row.value === null && row.denominator_value === null ? "none" : sampleText(row)}</dd>
-          <dt className="text-ink-muted">Coverage</dt>
+          <dt className="text-ink-muted">Period</dt>
           <dd className="an-num">
-            {coverageText(row.coverage)}
-            {(row.coverage.excluded ?? []).map((x) => (
-              <div key={x.reason} className="text-caption text-ink-subtle">
-                {x.count} left out: {x.reason}
-              </div>
-            ))}
+            {windowText(snapshot.window.from_ms, snapshot.window.to_ms)}, {days === 1 ? "1 day" : `${days} days`}
           </dd>
-          {row.basis_counts ? (
+          <dt className="text-ink-muted">Counted</dt>
+          {/* Where the figure is the count itself (the executions that completed), what is counted is that count, not the rate's base. */}
+          <dd className="an-num">{shows === "numerator" && row.kind !== "count" && row.unit !== "usd" && row.unit !== "tokens" && row.numerator_value !== null ? `${count(row.numerator_value)} ${row.numerator}` : row.value === null && row.denominator_value === null ? "nothing yet" : sampleText(row)}</dd>
+          {/* Coverage only where something was left out: a full coverage is the count above again. */}
+          {(row.coverage.share !== null && row.coverage.share < 1) || (row.coverage.excluded ?? []).length ? (
             <>
-              <dt className="text-ink-muted">Members</dt>
+              <dt className="text-ink-muted">How complete</dt>
               <dd className="an-num">
-                {Object.entries(row.basis_counts)
-                  .filter(([, n]) => n)
-                  .map(([k, n]) => `${n} ${k.replace("_", " ")}`)
-                  .join(", ") || "none"}
+                {row.coverage.share !== null ? `${coverageText(row.coverage)} counted` : null}
+                {(row.coverage.excluded ?? []).map((x) => (
+                  <div key={x.reason} className="text-caption text-ink-subtle">
+                    {x.count} {exclusionWords(x.reason)}
+                  </div>
+                ))}
               </dd>
+            </>
+          ) : null}
+          {notMeasured.length ? (
+            <>
+              <dt className="text-ink-muted">How known</dt>
+              <dd className="an-num">{Object.entries(row.basis_counts ?? {}).filter(([, n]) => n).map(([k, n]) => `${n} ${k === "not-recorded" || k === "not_recorded" ? "not recorded" : (BASIS_WORDS[k as keyof typeof BASIS_WORDS] ?? k.replace(/[-_]/g, " "))}`).join(", ")}</dd>
+            </>
+          ) : row.basis !== "measured" ? (
+            <>
+              <dt className="text-ink-muted">How known</dt>
+              <dd>{BASIS_WORDS[row.basis]}</dd>
             </>
           ) : null}
           {row.kind === "duration" && row.value !== null ? (
             <>
               <dt className="text-ink-muted">Mean</dt>
-              <dd className="an-num">{durationText(row.value)} (the catalog's value; the median leads because durations are skewed)</dd>
+              <dd className="an-num">{durationText(row.value)}. The figure leads with the median, which a few very long ones pull less.</dd>
             </>
           ) : null}
-          {row.p50_ms !== undefined ? (
+          {row.p50_ms !== undefined && row.percentile_basis === "histogram" ? (
             <>
               <dt className="text-ink-muted">Percentiles</dt>
-              <dd className="an-num">
-                {row.percentile_basis === "histogram"
-                  ? `read inside log-histogram buckets, so each is about: median between ${row.p50_bounds_ms ? `${durationText(row.p50_bounds_ms[0])} and ${durationText(row.p50_bounds_ms[1])}` : "its bucket's bounds"}${row.p90_bounds_ms ? `, 90th between ${durationText(row.p90_bounds_ms[0])} and ${durationText(row.p90_bounds_ms[1])}` : ""}`
-                  : row.percentile_basis === "exact"
-                    ? "exact: nearest rank over every measured value"
-                    : "basis not stated by this observer"}
-              </dd>
+              <dd className="an-num">{`each about, read from grouped values: the median between ${row.p50_bounds_ms ? `${durationText(row.p50_bounds_ms[0])} and ${durationText(row.p50_bounds_ms[1])}` : "its group's bounds"}${row.p90_bounds_ms ? `, the 90th between ${durationText(row.p90_bounds_ms[0])} and ${durationText(row.p90_bounds_ms[1])}` : ""}`}</dd>
             </>
           ) : null}
           {row.status === "partial" ? (
@@ -221,16 +218,14 @@ export function Definition({ row, children, label }: { row: MetricRow; children?
               <dd>{row.status_reason}</dd>
             </>
           ) : null}
-          <dt className="text-ink-muted">Window</dt>
-          <dd className="an-num">{windowText(snapshot.window.from_ms, snapshot.window.to_ms)}</dd>
           {row.target ? (
             <>
               <dt className="text-ink-muted">Target</dt>
-              <dd>
-                {targetText(row.target, row.kind)} <span className="text-ink-subtle">(observe station)</span>
-              </dd>
+              <dd>{targetText(row.target, row.kind)}, the observe station's target</dd>
             </>
           ) : null}
+          <dt className="text-ink-muted">Read from</dt>
+          <dd>{sourceWords(row)}</dd>
           {row.limitations ? (
             <>
               <dt className="text-ink-muted">Limits</dt>
@@ -276,7 +271,7 @@ export function headline(row: MetricRow): { readonly text: string | null; readon
  * of provenance: sample, coverage, basis; for a duration the catalog's mean beside the median. The
  * definition and the rows are one keystroke away.
  */
-export function Readout({ row, label, drill, size = "md", note }: { row: MetricRow | undefined; label?: string; drill?: RowsRequest; size?: "lg" | "md" | "sm"; note?: ReactNode }) {
+export function Readout({ row, label, drill, size = "md", note, coverage = true }: { row: MetricRow | undefined; label?: string; drill?: RowsRequest; size?: "lg" | "md" | "sm"; note?: ReactNode; /** False where a figure beside it already says the same coverage. */ coverage?: boolean }) {
   const { rows: open } = useAnalytics();
   if (!row) return null;
   const h = headline(row);
@@ -303,7 +298,7 @@ export function Readout({ row, label, drill, size = "md", note }: { row: MetricR
         {h.text !== null && !missing ? <span className="an-num">{sampleWords(row)}</span> : <span>{(row.null_reason ?? missing?.why ?? "").replace(/^not (recorded|available):\s*/, "")}</span>}
         {isDuration && shows.mean && h.lead === "median" ? <span className="an-num">mean {durationText(row.value)}</span> : null}
         {isDuration && shows.p90 && row.p90_ms !== undefined ? <span className="an-num">90th {p90Text(row)}</span> : null}
-        {row.coverage.share !== null && row.coverage.share < 1 ? <span className="an-num">coverage {coverageText(row.coverage)}</span> : null}
+        {coverage && row.coverage.share !== null && row.coverage.share < 1 ? <span className="an-num">coverage {coverageText(row.coverage)}</span> : null}
         {row.basis !== "measured" && h.text !== null && !missing ? <span>{BASIS_WORDS[row.basis]}</span> : null}
         {/* M6.6 (I-03): history in this window is incomplete (a gap in the observer's record): said where the figure is. */}
         {row.suspect && h.text !== null && !missing ? (

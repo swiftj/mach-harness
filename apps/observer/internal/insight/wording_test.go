@@ -26,6 +26,23 @@ func TestDurationWordsMatchTheFactoryFloor(t *testing.T) {
 	}
 }
 
+// The owner, 0.30.0: a count in a sentence is grouped as every count on the Factory Floor is
+// ("1,247 measured visits"), and a fact is said once ("538 measured waits", not "(538 recorded)").
+func TestCountsAreGroupedAndSaidOnce(t *testing.T) {
+	for in, want := range map[string]string{"7": "7", "538": "538", "1247": "1,247", "1234567": "1,234,567", "8 h": "8 h", "30.9%": "30.9%", "2026-11-04": "2026-11-04"} {
+		if got := group(in); got != want {
+			t.Errorf("group(%q) = %q, want %q", in, got, want)
+		}
+	}
+	same := fill(Templates[RuleWaitP90].Condition, map[string]string{"measured": "538", "wait": "waits", "also_recorded": "", "p90": "4 d 17 h", "median": "7 h 49 min"})
+	if strings.Contains(same, "recorded)") || !strings.HasPrefix(same, "Of 538 measured waits, one in ten") {
+		t.Errorf("equal counts said twice: %q", same)
+	}
+	if got := fill("over {later_visits} of {visits} measured visits", map[string]string{"later_visits": "449", "visits": "1247"}); got != "over 449 of 1,247 measured visits" {
+		t.Errorf("an ungrouped count: %q", got)
+	}
+}
+
 func TestMomentWordsMatchTheFactoryFloor(t *testing.T) {
 	ms := int64(1793784583000) // 2026-11-04 09:29:43 UTC
 	if got := dayText(&ms); got != "4 Nov, 09:29:43 UTC" {

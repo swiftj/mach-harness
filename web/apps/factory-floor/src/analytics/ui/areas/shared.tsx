@@ -10,10 +10,10 @@ import type { AreaId } from "../../model/findings";
 import { count, coverageText, sampleWords, usd } from "../../model/format";
 import { Definition, headline, rowMissing, stateOf, useAnalytics } from "../kit";
 
-export function Num({ row, children, label }: { row: MetricRow | undefined; children: string; label?: string }) {
+export function Num({ row, children, label, shows }: { row: MetricRow | undefined; children: string; label?: string; shows?: "value" | "numerator" }) {
   if (!row) return <>{children}</>;
   return (
-    <Definition row={row} label={label}>
+    <Definition row={row} label={label} shows={shows}>
       {children}
     </Definition>
   );
@@ -27,7 +27,7 @@ export function RecordedTotal({ row, size = "md" }: { row: MetricRow | undefined
     <div className="min-w-0" data-readout="K1" data-value={missing || row.numerator_value === null ? undefined : row.numerator_value} data-state={missing ? stateOf(row) : undefined}>
       <div className="flex items-center gap-1 text-body-sm text-ink-muted">
         <span>Recorded total</span>
-        <Definition row={row} label="Recorded total" />
+        <Definition row={row} label="Recorded total" shows="numerator" />
       </div>
       {missing ? (
         <>
@@ -93,7 +93,8 @@ export function AreaLink({ to, focus, children }: { to: AreaId; focus?: string; 
 export function NothingYet({ about }: { about: string }) {
   return (
     <div className="max-w-[72ch] rounded-md border border-line px-5 py-4" data-state="empty">
-      <h2 className="text-title-3 text-ink">Nothing has been recorded yet</h2>
+      {/* A window can be empty while the history is not: the title says what is true of both. */}
+      <h2 className="text-title-3 text-ink">Nothing recorded in this window</h2>
       <p className="mt-1 text-body text-ink-muted">{about}</p>
       <dl className="mt-4 grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)] gap-x-4 gap-y-2 text-body-sm">
         <dt className="text-ink">Station visits</dt>

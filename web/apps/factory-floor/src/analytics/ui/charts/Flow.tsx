@@ -17,6 +17,18 @@ const SANS = { fontFamily: "var(--mach-font-sans)" } as const;
 
 export const STATION_WORDS: Readonly<Record<FlowNode["station"], string>> = { groom: "Groom", plan: "Plan", audit: "Audit", build: "Build", verify: "Verify", review: "Review", human: "Person's approval", merge: "Merge", cleanup: "Clean-up", blocked: "Stopped for a person", abandoned: "Abandoned" };
 
+/**
+ * A recorded move in words, its count with the right number: "1 ticket stopped for a person at
+ * Review", "158 moves back to build from Verify, to revise", "12 times Build took a ticket up again".
+ */
+export function moveWords(e: { readonly kind: string; readonly from: FlowNode["station"]; readonly to: FlowNode["station"]; readonly count: number }): string {
+  const n = (one: string, many: string) => `${e.count.toLocaleString("en-GB")} ${e.count === 1 ? one : many}`;
+  if (e.kind === "revise") return `${n("move", "moves")} back to build from ${STATION_WORDS[e.from]}, to revise`;
+  if (e.kind === "exit") return `${n("ticket", "tickets")} ${e.to === "blocked" ? "stopped for a person" : e.to === "abandoned" ? "abandoned" : `left for ${STATION_WORDS[e.to]}`} at ${STATION_WORDS[e.from]}`;
+  if (e.from === e.to) return `${n("time", "times")} ${STATION_WORDS[e.from]} took a ticket up again`;
+  return `${n("move", "moves")} from ${STATION_WORDS[e.from]} to ${STATION_WORDS[e.to]}`;
+}
+
 export interface FlowStationFacts {
   readonly visits: number;
   readonly p50: number | null;
@@ -50,7 +62,7 @@ export function FlowDiagram({ transitions, facts, loads, selected, onSelect, hum
           const exit = e.kind === "exit";
           const faded = selected !== null && e.from !== selected && e.to !== selected;
           const tone = revise ? "var(--an-fail)" : exit ? "var(--an-halt)" : "var(--an-bar)";
-          const words = revise ? `${e.count} revise moves from ${STATION_WORDS[e.from]} back to build` : exit ? `${e.count} tickets left ${STATION_WORDS[e.from]} as ${STATION_WORDS[e.to].toLowerCase()}` : `${e.count} moves from ${STATION_WORDS[e.from]} to ${STATION_WORDS[e.to]}`;
+          const words = moveWords(e);
           return (
             <g key={`${e.from}>${e.to}`} style={{ opacity: faded ? 0.28 : 1 }}>
               <Mark

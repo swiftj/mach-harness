@@ -29,6 +29,18 @@ interface Ending {
   readonly row?: MetricRow | undefined;
 }
 
+/** Why Claude Code stopped a workflow, in words (the observer's stop_reason values). */
+const STOP_REASON_WORDS: Readonly<Record<string, string>> = { budget: "at its budget", stopped: "stopped", unknown: "with no reason recorded" };
+
+/**
+ * What a killed workflow is, with the reasons that occurred: "a workflow Claude Code reported killed:
+ * 2 at its budget, 1 stopped". A reason that did not occur is not listed ("killed: unknown 0").
+ */
+export function killedWords(groups: readonly { readonly key: string; readonly numerator: number | null }[]): string {
+  const seen = groups.filter((g) => (g.numerator ?? 0) > 0).map((g) => `${g.numerator} ${STOP_REASON_WORDS[g.key] ?? g.key.replace(/[-_]/g, " ")}`);
+  return `a workflow Claude Code reported killed${seen.length ? `: ${seen.join(", ")}` : ""}`;
+}
+
 export function Reliability(props: ReliabilityProps) {
   return (
     <AreaFrame id="reliability" title="Reliability and autonomy" intro="How executions ended and where a person stepped in. Each way of ending is counted apart, over its own base; they are not shares of one whole and do not add up." props={props}>
@@ -50,7 +62,7 @@ function ReliabilityBody({ pick, setPick }: { pick: Pick | null; setPick(p: Pick
     { key: "interrupted", label: "Interrupted from outside", what: "a recovery the supervisor started after an interruption", num: groupOf(s1, "interrupted")?.numerator ?? (s1 ? 0 : null), den: claimed, over: "claimed", tone: "var(--an-halt)", rows: { key: "S1", title: "Recoveries", unit: "count" }, row: t.S1 },
     { key: "unknown", label: "Outcome unknown", what: "an execution closed with its outcome unknown; counted as neither success nor failure", num: t.S2?.numerator_value ?? null, den: t.S2?.denominator_value ?? null, over: "claimed", tone: "var(--an-stale)", rows: { key: "S2", title: "Executions with an unknown outcome", unit: "count" }, row: t.S2 },
     { key: "parked", label: "Parked for a person", what: "a ticket parked for a person at the end of the execution", num: t.S4?.numerator_value ?? null, den: claimed, over: "claimed", tone: "var(--an-human)", rows: { key: "S4", title: "Executions that parked a ticket for a person", unit: "count" }, row: t.S4 },
-    { key: "killed", label: "Workflow killed", what: `a workflow Claude Code reported killed${(s6?.groups ?? []).length ? `: ${(s6?.groups ?? []).map((g) => `${g.key.replace(/[-_]/g, " ")} ${g.numerator}`).join(", ")}` : ""}`, num: t.S6?.numerator_value ?? null, den: t.S6?.denominator_value ?? null, over: "workflows finished", tone: "var(--an-halt)", row: t.S6 },
+    { key: "killed", label: "Workflow killed", what: killedWords(s6?.groups ?? []), num: t.S6?.numerator_value ?? null, den: t.S6?.denominator_value ?? null, over: "workflows finished", tone: "var(--an-halt)", row: t.S6 },
   ];
   const gates: Ending[] = [
     { key: "refused", label: "Gate refusals", what: "a check that refused the work", num: t.X2?.numerator_value ?? null, den: t.X2?.denominator_value ?? null, over: "checks made", tone: "var(--an-wait)", row: t.X2 },
@@ -99,7 +111,7 @@ function ReliabilityBody({ pick, setPick }: { pick: Pick | null; setPick(p: Pick
           <div className="grid grid-cols-2 gap-x-6 gap-y-5">
             <Readout row={t.W3} label="Waited for approval" drill={{ key: "W3", title: "Waits for a person's approval", unit: "ms" }} />
             <Readout row={t.R5} label="Escalated" drill={{ key: "R5", title: "Escalated tickets", unit: "count" }} />
-            <Readout row={t.S4} label="Parked by the supervisor" size="sm" />
+            <Readout row={t.S4} label="Parked for a person" size="sm" />
             <div data-readout="approved-by-a-person" data-value={humanRuns}>
               <div className="text-body-sm text-ink-muted">Finished with a person's approval</div>
               <div className="an-fig text-[19px] text-ink">{shareText(humanRuns, s.runs.length)}</div>
@@ -138,7 +150,8 @@ function EndingRows({ chart, title, rows, compact = false, selected, onPick }: {
             label: r.label,
             value: share,
             valueText: share === null ? (r.num === null ? "not recorded" : "no base to share over") : shareText(r.num!, r.den!).includes(" of ") ? shareText(r.num!, r.den!) : `${shareText(r.num!, r.den!)} (${count(r.num)} of ${count(r.den)})`,
-            card: { title: r.label, rows: [["count", r.num === null ? "not recorded" : count(r.num)], ["of", `${count(r.den)} ${r.over}`], ["share of its base", r.num !== null && r.den ? shareText(r.num, r.den) : "not computed"]], foot: r.num === null ? `Not recorded: ${(r.row?.status_reason ?? r.row?.null_reason ?? "this source records no such event").replace(/^not (recorded|available):\s*/, "")}.` : `Each is ${r.what}.` },
+            // Why there is no count is the row's null reason; a partial figure's reason ("a count only: …") says how a value falls short, not why there is none.
+            card: { title: r.label, rows: [["count", r.num === null ? "not recorded" : count(r.num)], ["of", `${count(r.den)} ${r.over}`], ["share of its base", r.num !== null && r.den ? shareText(r.num, r.den) : "not computed"]], foot: r.num === null ? `Not recorded: ${(r.row?.null_reason ?? "this source records no such event").replace(/^not (recorded|available):\s*/, "").replace(/\.$/, "")}.` : `Each is ${r.what}.` },
             tone: r.tone,
           };
         })}
