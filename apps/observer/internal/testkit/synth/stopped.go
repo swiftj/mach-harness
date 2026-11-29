@@ -150,7 +150,7 @@ func (g *gen) writeStopped() error {
 			g.cnt.add("cell-lifecycle", r.typ, 1)
 		}
 		info := map[string]any{"ticket_id": c.ticket, "stage": c.stage, "created_at": isoS(w.ms(w.endT * c.recs[0].f)), "round": 1, "mode": "headless",
-			"risk_tier": "Medium", "app_type": "web", "slice_id": c.slice, "title": "Overdue invoices", "product": map[string]any{"slice_id": c.slice, "epic_id": "EPIC-001", "source": "folder", "revision": 1},
+			"risk_tier": "Medium", "app_type": "web", "slice_id": c.slice, "branch": "feature/" + c.ticket, "title": "Overdue invoices", "product": map[string]any{"slice_id": c.slice, "epic_id": "EPIC-001", "source": "folder", "revision": 1},
 			"synthetic": true}
 		cellJSON, _ := json.MarshalIndent(info, "", "  ")
 		dir := g.path(".factory", "worktrees", c.ticket)

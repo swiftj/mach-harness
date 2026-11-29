@@ -187,7 +187,7 @@ func (g *gen) writeM15() error {
 			product["jira"] = c.jira
 		}
 		info := map[string]any{"ticket_id": c.ticket, "stage": c.stage, "created_at": isoS(w.ms(w.endT * c.recs[0].f)), "round": 1, "mode": "headless",
-			"risk_tier": "Medium", "app_type": "web", "slice_id": c.slice, "product": product, "synthetic": true}
+			"risk_tier": "Medium", "app_type": "web", "slice_id": c.slice, "branch": "feature/" + c.ticket, "product": product, "synthetic": true}
 		for k, v := range c.extra {
 			info[k] = v
 		}
