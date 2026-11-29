@@ -368,7 +368,7 @@ func (g *gen) writeCell(c *cell) error {
 		stage = s
 	}
 	cellJSON, _ := json.MarshalIndent(map[string]any{"ticket_id": c.ticket, "stage": stage, "created_at": isoS(w.ms(c.created)), "round": c.round,
-		"mode": "headless", "risk_tier": c.risk, "app_type": "cli", "slice_id": c.slice.id, "branch": "feature/" + c.ticket,
+		"mode": "headless", "risk_tier": c.risk, "app_type": "cli", "slice_id": c.slice.id,
 		"product": map[string]any{"slice_id": c.slice.id, "epic_id": c.slice.epic.id, "source": "folder", "revision": c.slice.rev}, "synthetic": true}, "", "  ")
 	files := map[string][]byte{"cell.json": append(cellJSON, '\n')}
 	if c.an != nil {
