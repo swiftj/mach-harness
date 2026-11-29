@@ -85,7 +85,7 @@ var Templates = map[string]Text{
 		Condition: "{num} of {den} finished tickets were escalated to a person ({value}).",
 		Why: "An escalated ticket reached the three-round limit or a question only a person can answer. " +
 			"Escalation is the line working as designed; the rate says how often it was needed.",
-		Investigation: "Open the escalated tickets and read the last round's findings for each." + gatesStay,
+		Investigation: "Open the escalated tickets and read the findings of the round each stopped in." + gatesStay,
 	},
 	RuleTrendRejections: {
 		Title:         "Review rejection rate higher in the later window",

@@ -139,7 +139,7 @@
      "id": "scorecard.escalation",
      "investigation": {
       "label": "Possible investigation (a suggestion to look further, not a conclusion)",
-      "text": "Open the escalated tickets and read the last round's findings for each. Verification, security review and a person's approval stay as they are whatever this shows."
+      "text": "Open the escalated tickets and read the findings of the round each stopped in. Verification, security review and a person's approval stay as they are whatever this shows."
      },
      "measurements": [
       {
