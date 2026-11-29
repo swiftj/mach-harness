@@ -260,7 +260,7 @@ class StartTest(Base):
         self.assertTrue(self.log()[0].startswith("Merge main into feature/LOCAL-001 before building"))
         self.assertEqual(self.state()["baseline"], git(self.work, "rev-parse", "HEAD").stdout.strip(), "the build's diff starts after the merge")
 
-    def test_cell_behind_main_with_a_conflict_needs_a_person(self):
+    def test_cell_behind_main_with_a_conflict_is_the_builders_to_resolve(self):
         self.groom()
         self.put(self.work, {"README.md": "# Sample\n\ncell side\n"})
         git(self.work, "commit", "-qam", "cell edit")
@@ -270,6 +270,7 @@ class StartTest(Base):
         refusal = self.refused("start", "LOCAL-001")
         self.assertIn("bringing the branch up to date conflicts in", refusal)
         self.assertIn("README.md", refusal)
+        self.assertIn("The builder resolves it next: build.py resolve-main LOCAL-001", refusal)
         self.assertEqual(git(self.work, "status", "--porcelain").stdout, "", "a failed merge is undone")
 
     def test_bronze_allows_only_hardening_tickets(self):

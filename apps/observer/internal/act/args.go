@@ -25,7 +25,7 @@ var (
 var Options = map[string]bool{
 	"approve": true, "send-back": true, "merge": true, "accept": true, "exception": true, "replan": true,
 	"set-test-command": true, "retry": true, "run": true, "revise": true, "answers": true, "abandon": true,
-	"take-over": true, "carry-on": true,
+	"take-over": true, "carry-on": true, "resolve-main": true,
 }
 
 // Takes are the optional free-text inputs an option may take (decide --json's `takes`), each sent as

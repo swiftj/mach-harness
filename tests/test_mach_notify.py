@@ -389,8 +389,8 @@ class MessageTest(Base):
                 self.assertTrue(sender.wait(ticket, f"stage-{install}", needs)["sent"])
                 self.assertEqual(self.receiver.texts(), [f"MACH · Shop team: {ticket} is waiting for a person.\n{run.NEEDS_TEXT[needs]}\nIn Claude Code: {command}, or on the Factory Floor."])
         self.assertEqual(self.receiver.texts(), ["MACH · Shop team: LOCAL-015 is waiting for a person.\n"
-                                                 "Bringing the ticket's branch up to date with the main branch conflicts; once the conflict is resolved on the ticket's branch, "
-                                                 "the build carries on.\nIn Claude Code: /mach:run decide, or on the Factory Floor."])
+                                                 "The builder could not resolve the conflict with the main branch without changing what the spec asks: "
+                                                 "plan it again, or let the builder try again.\nIn Claude Code: /mach:run decide, or on the Factory Floor."])
 
     def test_the_exact_text_for_each_parked_reason_code(self):
         self.set_address()

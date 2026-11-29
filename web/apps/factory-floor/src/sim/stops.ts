@@ -2,10 +2,12 @@
  * M15: the waits M13 and M14 added, read from what the scene holds. Pure. One reading for every
  * view, so the Line, the Floor and the inspector agree (test/m15-states.test.mjs).
  *
- * - `main-conflict` (M13, build on today's main): the build station refused to start or revise
- *   because merging the main branch in conflicts (a recorded `build.start`/`build.revise` refusal with
- *   reason code `main-conflict`, and no build entered since), or the supervisor recorded the stop
- *   (`needs: main-conflict`, revision 7). A person resolves it.
+ * - `main-conflict` (M13, build on today's main; 0.31.0): merging the main branch in conflicts, and the
+ *   builder, who resolves such a conflict itself (`build.resolve-main`), said it cannot without changing
+ *   what the spec asks (its `build.resolve-main` refusal with reason code `needs-the-spec-changed`, and
+ *   no build entered since), or the supervisor recorded the stop (`needs: main-conflict`, revision 7).
+ *   A person decides: the builder tries again, or the ticket is planned again. A conflict the build
+ *   station refused on alone is not a person's wait: the builder resolves it next.
  * - `policy-owner` (M14, policy packs): the spec is held at `spec-open` only by a policy concern: the
  *   finalize gate refused with `open-questions` while its count of open questions was 0, or the
  *   supervisor recorded the stop. The policy's owner acts.
@@ -61,8 +63,9 @@ export function cellStopOf(scene: Scene, cell: CellState): CellStop | null {
   }
   if (cell.stage === "planned" || cell.stage === "built" || cell.stage === "building") {
     const build = lastVisit(cell, "build");
-    const conflict = lastGate(cell, (g) => g.gate === "build.start" || g.gate === "build.revise");
-    if (conflict && conflict.verdict === "refused" && conflict.reasonCode === "main-conflict" && (!build || build.enteredAt <= conflict.at)) {
+    const conflict = lastGate(cell, (g) => g.gate === "build.start" || g.gate === "build.revise" || g.gate === "build.resolve-main");
+    const builderStopped = conflict?.gate === "build.resolve-main" && conflict.verdict === "refused" && conflict.reasonCode === "needs-the-spec-changed";
+    if (conflict && builderStopped && (!build || build.enteredAt <= conflict.at)) {
       return { kind: "main-conflict", since: conflict.at, basis: "station", times: 0 };
     }
     if (recorded?.needs === "main-conflict" && (!build || recorded.at === null || build.enteredAt <= recorded.at)) {

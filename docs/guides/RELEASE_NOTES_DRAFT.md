@@ -2,6 +2,19 @@
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
+## What changed in 0.31.0
+
+### A conflict with main
+
+| Change | What it is |
+| --- | --- |
+| The builder resolves it | When a ticket's branch cannot be brought up to date with the main branch because the merge conflicts, MACH no longer stops for a person. The builder merges the main branch in, resolves the conflict keeping both sides' changes, and runs the tests. The build or revision then carries on; a conflict found at merge time sends the ticket to be verified and reviewed again against main as it now is. |
+| New builder step | `build.py resolve-main <ticket>` starts the merge and shows each conflicted file with what main and the ticket each changed. `--done` refuses while a conflict marker is left, the slice spec changes, a file neither side changed is touched, or the tests fail, and names the failing tests; then it commits the merge. `--abort` puts the branch back exactly as it was. |
+| No round used | Resolving a conflict with main uses none of the ticket's rounds, and works when it has none left. |
+| An unattended Factory does it too | A supervised Factory runs the builder's resolution like any other builder step, without waiting for a person. |
+| When the builder cannot | If the conflict cannot be resolved without changing what the spec asks, the builder says why and the ticket stops for a person, who can let the builder try again or plan the ticket again. "Let the builder resolve it" is the first and recommended option, on the Factory Floor and in `/mach decide`. |
+| One way for all four conflicts | A conflict found when the build starts, when a revision starts, when the merge station renumbers a spec, or when another copy of the slice landed first is resolved the same way. A conflict found while merging an approved ticket now voids the approval and goes the same way too. |
+
 ## What changed in 0.30.0
 
 ### The Factory Floor

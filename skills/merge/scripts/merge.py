@@ -564,12 +564,12 @@ def renumber_theirs(cell: Cell, main: str, slice_id: str, theirs: str, new_id: s
             git(cell.work, "merge", "--abort")
             void_approval(cell, f"{slice_id} is held on {main} by another spec, and bringing {main} in to renumber it conflicts.")
             cell.info["main_conflict"] = {"during": "renumber", "main": main, "main_commit": git(cell.project, "rev-parse", "HEAD").stdout.strip(),
-                                          "branch_commit": before, "behind": None, "files": conflicts[:50], "folder": str(cell.work), "findings": None,
-                                          "at": now()}
+                                          "merge_with": main_head, "branch_commit": before, "behind": None, "files": conflicts[:50],
+                                          "folder": str(cell.work), "findings": None, "at": now()}
             cell.save_info()
             raise MergeError(f"{slice_id} is held on {main} by {theirs}, another slice, and bringing {main} into this branch to renumber that spec "
-                             f"conflicts in {', '.join(conflicts[:10]) or 'some files'}. Nothing was merged. A person merges {main} into {cell.branch} "
-                             f"in {cell.work} and resolves it; the merge then renumbers {theirs}.", code="main-conflict")
+                             f"conflicts in {', '.join(conflicts[:10]) or 'some files'}. Nothing was merged. " + BUILDER_RESOLVES
+                             + f" Then the merge renumbers {theirs}.", code="main-conflict")
     target = theirs.rsplit("/", 1)[0] + "/" + new_id + theirs.rsplit("/", 1)[-1][len(slice_id):]
     try:
         text = (cell.work / theirs).read_text(encoding="utf-8-sig")
@@ -626,12 +626,12 @@ def land_on_top(cell: Cell, main: str, main_head: str, landed: Dict[str, Any], b
             conflicts = [name for name in git(cell.work, "diff", "--name-only", "--diff-filter=U").stdout.splitlines() if name.strip()]
             git(cell.work, "merge", "--abort")
             void_approval(cell, f"Another copy of {slice_id} landed first, and bringing {main} into this copy conflicts.")
-            cell.info["main_conflict"] = {"during": "meeting", "main": main, "main_commit": local_main, "branch_commit": before, "behind": None,
-                                          "files": conflicts[:50], "folder": str(cell.work), "findings": None, "at": now()}
+            cell.info["main_conflict"] = {"during": "meeting", "main": main, "main_commit": local_main, "merge_with": main_head, "branch_commit": before,
+                                          "behind": None, "files": conflicts[:50], "folder": str(cell.work), "findings": None, "at": now()}
             cell.save_info()
             raise MergeError(f"Another copy of {slice_id} landed on {main} first (as {str(commit)[:12]}), and bringing {main} into this copy conflicts in "
-                             f"{', '.join(conflicts[:10]) or 'some files'}. Nothing was merged. A person merges {main} into {cell.branch} in {cell.work} "
-                             "and resolves it; then this copy is verified and reviewed against main and lands what it still changes.", code="main-conflict")
+                             f"{', '.join(conflicts[:10]) or 'some files'}. Nothing was merged. " + BUILDER_RESOLVES
+                             + " Then this copy lands what it still changes.", code="main-conflict")
         cell.info["landed_first"]["rechecked"] = commit
         void_approval(cell, f"Another copy of {slice_id} landed first: this copy now holds {main} and is verified and reviewed against it once.")
         raise MergeError(f"Another copy of {slice_id} landed on {main} first (as {str(commit)[:12]}), and this copy still changes something. {main} is "
@@ -869,6 +869,11 @@ def expired_exceptions(decision: Dict[str, Any]) -> List[Dict[str, Any]]:
     return lapsed
 
 
+# What happens to a conflict with main the merge station finds: said the same way by each of its three sources.
+BUILDER_RESOLVES = ("The approval no longer holds. The builder resolves the conflict next (build.py resolve-main), keeping both sides' changes "
+                    "and running the tests, which uses no round; then the ticket is verified and reviewed again against main as it now is.")
+
+
 def void_approval(cell: Cell, reason: str = "The branch changed after it was approved.", **extra: Any) -> None:
     """Something was added after review, or something that landed on main touches the same ground (M13): send the
     ticket back to be verified and reviewed again. No judging round is used: a re-verification that passes goes to a
@@ -1089,11 +1094,16 @@ def revalidate(cell: Cell, main: str, main_head: str) -> Optional[Dict[str, Any]
     before = cell.head()
     merged = git(cell.work, "merge", "--no-edit", "-m", f"Merge {main} into {cell.branch} before landing [{cell.ticket_id}]", main_head)
     if merged.returncode != 0:
-        conflicts = git(cell.work, "diff", "--name-only", "--diff-filter=U").stdout.split()
+        conflicts = [name for name in git(cell.work, "diff", "--name-only", "--diff-filter=U").stdout.splitlines() if name.strip()]
         git(cell.work, "merge", "--abort")
-        raise MergeError(f"{main} has moved on since this ticket was approved, and bringing the branch up to date conflicts in {', '.join(conflicts) or 'some files'}. "
-                         f"A person must merge {main} into {cell.branch} in {cell.work} and resolve it; the ticket then needs verifying and reviewing again.",
-                         code="revalidation-conflict")
+        # The approval was for the branch without today's main: it is voided, and the conflict is recorded for the builder to resolve.
+        void_approval(cell, f"{main} moved on since approval, and bringing it into this branch conflicts.")
+        cell.info["main_conflict"] = {"during": "revalidate", "main": main, "main_commit": git(cell.project, "rev-parse", "HEAD").stdout.strip(),
+                                      "merge_with": main_head, "branch_commit": before, "behind": None, "files": conflicts[:50],
+                                      "folder": str(cell.work), "findings": None, "at": now()}
+        cell.save_info()
+        raise MergeError(f"{main} has moved on since this ticket was approved, and bringing the branch up to date conflicts in "
+                         f"{', '.join(conflicts[:10]) or 'some files'}. Nothing was merged. " + BUILDER_RESOLVES, code="revalidation-conflict")
     suite = run_suite(cell)
     if not suite["passed"]:
         path = send_back(cell, f"The test suite fails once {main} is merged in.",

@@ -39,10 +39,10 @@ const USABLE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/
 const MAX_AT_ONCE = 8 // the belt's own fixed maximum, whatever a relay reports
 
 const MAX_STEPS = 16 // three judging rounds need at most 11 steps; this is a backstop
-const PHASE = { audit: 'Preflight', groom: 'Groom', plan: 'Groom', build: 'Build', 'build-lanes': 'Build', revise: 'Build', verify: 'Verify', review: 'Review', merge: 'Wrap up', cleanup: 'Wrap up' }
+const PHASE = { audit: 'Preflight', groom: 'Groom', plan: 'Groom', build: 'Build', 'build-lanes': 'Build', revise: 'Build', 'resolve-main': 'Build', verify: 'Verify', review: 'Review', merge: 'Wrap up', cleanup: 'Wrap up' }
 const text = { type: 'string' }
 // The fixed set of steps run.py names and of workers the factory ships, under both install forms (plugin, project).
-const ACTIONS = ['audit', 'groom', 'plan', 'build', 'build-lanes', 'revise', 'verify', 'review', 'merge', 'cleanup', 'stop', 'ERROR']
+const ACTIONS = ['audit', 'groom', 'plan', 'build', 'build-lanes', 'revise', 'resolve-main', 'verify', 'review', 'merge', 'cleanup', 'stop', 'ERROR']
 const AGENT_TYPES = ['builder', 'contract-engineer', 'verifier', 'reviewer'].flatMap(name => [`mach:${name}`, `mach-${name}`])
 const STEP = {
   type: 'object',
@@ -65,7 +65,7 @@ function cleanStep(step, agentTypes) {
   if (!step || typeof step !== 'object') return { error: 'run.py next returned nothing usable' }
   const action = clean(step.action)
   if (!action || action === 'ERROR') return { error: clean(step.reason) || 'run.py next failed' }
-  if (!['audit', 'groom', 'plan', 'build', 'build-lanes', 'revise', 'verify', 'review', 'merge', 'cleanup', 'stop'].includes(action)) {
+  if (!['audit', 'groom', 'plan', 'build', 'build-lanes', 'revise', 'resolve-main', 'verify', 'review', 'merge', 'cleanup', 'stop'].includes(action)) {
     return { error: `run.py next named an unknown step '${action.slice(0, 40)}'` }
   }
   const out = { action, stop: step.stop === true || action === 'stop', reason: clean(step.reason), stage: clean(step.stage), needs: clean(step.needs),

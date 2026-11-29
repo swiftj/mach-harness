@@ -559,8 +559,19 @@ class MeetingPointTest(SharedRemote):
         cell = self.cell_json()
         self.assertEqual((cell["stage"], cell["main_conflict"]["during"]), ("built", "meeting"))
         step = run.next_step(run.Project(self.project), "LOCAL-001", False, meet_on_main=True)  # as a person's next --by-person reads it
-        self.assertEqual(step["needs"], "main-conflict", "the routing sheet sends it to a person to resolve, never back to the merge")
+        self.assertEqual(step["action"], "resolve-main", "the routing sheet sends it to the builder to resolve, never back to the merge or to a person")
         self.assertTrue(changed is not None)
+        # The builder resolves it, keeping both sides; the copy is then verified and reviewed against main as it now is.
+        started = self.ok("resolve-main", "LOCAL-001")
+        self.assertEqual(started["status"], "RESOLVING")
+        for name in [entry["file"] for entry in started["files"]]:
+            path = self.work / name
+            kept = [line for line in path.read_text().splitlines() if not line.startswith(("<<<<<<<", "=======", ">>>>>>>"))]
+            path.write_text("\n".join(kept) + "\n")
+        done = self.ok("resolve-main", "LOCAL-001", "--done")
+        self.assertEqual(done["status"], "RESOLVED", done)
+        self.assertNotIn("main_conflict", self.cell_json())
+        self.assertEqual(run.next_step(run.Project(self.project), "LOCAL-001", False, meet_on_main=True)["action"], "verify")
 
     def test_e9_already_on_main_closes_this_copys_own_pull_request(self):
         self.slice_cell_like_main(mode="auto", method="pr")

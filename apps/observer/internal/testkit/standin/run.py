@@ -95,6 +95,18 @@ def waiting_item(ticket: str, info: dict):
         else:
             state, summary, options = "answers", "The spec has open questions only the product owner can answer.", [
                 {"key": "answer", "label": "Answer the questions", "does": "Your answers go to the next grooming.", "needs_reason": False, "recommended": True, "do": False}]
+    elif stage in ("planned", "built") and isinstance(info.get("main_conflict"), dict):
+        # As decide.py lists it (0.31.0): the builder resolves it first and recommended; a person who already resolved it may say so.
+        state, summary, options = "main-conflict", ("Bringing the ticket's branch up to date with the main branch conflicts, and the builder could not "
+                                                    "resolve it without changing what the spec asks. Nothing was changed; the builder can try again, or "
+                                                    "the ticket can be planned again."), [
+            {"key": "resolve-main", "label": "Let the builder resolve it", "does": "The builder merges the main branch into the ticket's branch, resolves "
+             "the conflict keeping both changes, and runs the tests. The ticket is then verified and reviewed again.", "needs_reason": False,
+             "recommended": True, "do": True, "route": f"resolve-main {ticket}", "takes_over": False},
+            {"key": "run", "label": "I resolved it: carry on", "does": "The line reads the branch again and carries the ticket on from the merge already "
+             "committed there, under the same gates.", "needs_reason": False, "recommended": False, "do": True},
+            {"key": "replan", "label": "Plan it again", "does": "The contract engineer plans the ticket again from its spec, with your reason.",
+             "needs_reason": True, "recommended": False, "do": True}]
     elif stage in WAITING:
         state, summary, options = WAITING[stage]
     else:
