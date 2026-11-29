@@ -532,7 +532,7 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
     return {
       ...base,
       stop: t.stop.kind,
-      personWords: t.stop.basis === "supervisor" ? (attention?.reason ?? null) : null,
+      personWords: t.stop.basis === "supervisor" ? ownWords(attention?.reason) : null,
       detail: "conflict with main",
       why: "Bringing its branch up to date with the main branch conflicts. The build station changed nothing and waits for a person to resolve it.",
       needs: "Merge the main branch into the ticket's branch and resolve the conflict; the build then carries on. Or plan it again, or abandon it.",
@@ -544,7 +544,7 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
     return {
       ...base,
       stop: t.stop.kind,
-      personWords: t.stop.basis === "supervisor" ? (attention?.reason ?? null) : null,
+      personWords: t.stop.basis === "supervisor" ? ownWords(attention?.reason) : null,
       passed: [],
       detail: "policy owner",
       why: "The spec is held only by a policy concern: a statement of a policy pack it cannot meet. Only the policy's owner settles it.",
@@ -678,6 +678,15 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
       : "Nothing. It moves on when the line takes it up.",
     command: command("explain", cell.ticketId),
   };
+}
+
+/**
+ * The supervisor's recorded words, unless they only name the wait the row's sentence already says
+ * ("waiting for the owner of a policy to decide" under "Only the policy's owner settles it"): one fact, said once.
+ */
+function ownWords(reason: string | null | undefined): string | null {
+  if (!reason) return null;
+  return /^waiting for/i.test(reason.trim()) ? null : reason;
 }
 
 const CLEAN_UP = STATION_NAMES.cleanup.toLowerCase();
