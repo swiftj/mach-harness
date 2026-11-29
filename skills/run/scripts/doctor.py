@@ -124,7 +124,7 @@ def check_git(project: Path) -> List[Dict[str, str]]:
     if code is None:
         return [check("git", title, "not_checked", f"{version}; could not find out whether the project has a commit.", "")]
     if code != 0:
-        return [check("git", title, "warn", f"{version}; the repository has no commit yet, so cells work in the project folder itself.",
+        return [check("git", title, "warn", f"{version}; the repository has no commit yet, so tickets are built in the project folder itself.",
                       "Make a first commit so each ticket gets its own isolated worktree.")]
     return [check("git", title, "ok", f"{version}; worktrees work and the repository has commits.")]
 

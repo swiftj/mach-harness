@@ -254,10 +254,26 @@ class StuckTest(Base):
         self.assertEqual((stopped["station"], stopped["round"], stopped["findings_file"]),
                          ("review", {"used": 3, "max": 3}, f".factory/worktrees/{TICKET}/review/round-3/findings.md"))
 
+    def test_two_seats_blocking_on_one_requirement_are_one_failed_item_in_its_words(self):
+        self.cell(stage="blocked")
+        self.write(TICKET, "build.json", {"loop": 2, "tasks": [{"id": "T01", "status": "done"}]})
+        self.write(TICKET, "spec.json", {"functional_requirements": [{"id": "FR-02", "text": "A failed send is retried three times."}]})
+        self.write(TICKET, "review/round-3/findings.md", "x")
+        for seat, detail in (("general", "The retry is never called."), ("tests", "No test covers the retry.")):
+            self.write(TICKET, f"review/round-3/votes/{seat}.json", {"reviewer": seat, "vote": "REJECT", "findings": [
+                {"severity": "blocker", "title": "FR-02 not met", "detail": detail, "rule": "FR-02"}]})
+        self.write(TICKET, "review/decision.json", {"outcome": "ESCALATE", "round": 3,
+                                                    "findings": str(self.project / ".factory/worktrees" / TICKET / "review/round-3/findings.md")})
+        failed = self.one()["situation"]["stopped"]["failed"]
+        self.assertEqual([(item["id"], item["text"]) for item in failed], [("FR-02", "A failed send is retried three times.")])
+        self.assertIn("The retry is never called.", failed[0]["note"])
+        self.assertIn("No test covers the retry.", failed[0]["note"])
+
     def test_an_unknown_stage(self):
         self.cell(stage="sideways")
         item = self.one()
         self.assertEqual((item["state"], self.keys(item)[0]), ("stuck", ["run", "abandon"]), "never only abandon")
+        self.assertIn("MACH cannot carry this ticket on with a fix because its build record", item["situation"]["summary"])
         self.write(TICKET, "build.json", {"loop": 0, "tasks": [{"id": "T01", "status": "done"}]})
         self.assertEqual(self.keys(self.one())[0], ["carry-on", "abandon"], "once building started, it is carried on")
 

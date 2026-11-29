@@ -180,7 +180,7 @@ def cell_dir(project: Path, ticket_id: str) -> Path:
 def read_cell(project: Path, ticket_id: str) -> Dict[str, Any]:
     path = cell_dir(project, ticket_id) / "cell.json"
     if not path.is_file():
-        raise CellError(f"No cell for {ticket_id}. Run: cell.py open {ticket_id}", code="no-cell")
+        raise CellError(f"MACH has no work on this machine for {ticket_id}. Run: cell.py open {ticket_id}", code="no-cell")
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -268,7 +268,7 @@ def commit(project: Path, cell: Dict[str, Any], paths: Sequence[str], message: s
         return None
     work = workdir(project, cell)
     if git(["add", "--", *paths], work).returncode != 0:
-        return "warning: could not stage the files; commit them on the cell's branch yourself."
+        return "warning: could not stage the files; commit them on the ticket's branch yourself."
     if git(["diff", "--cached", "--quiet", "--", *paths], work).returncode == 0:
         return None
     done = git(["commit", "-q", "-m", message, "--", *paths], work)
@@ -490,9 +490,9 @@ def cmd_open(project: Path, args: argparse.Namespace) -> int:
         raise CellError(f"{ticket_id} was not opened, and no work happens in the project root instead. Git could not read this "
                         f"repository: {(inside.stderr or '').strip()[:300] or 'it gave no reason'}. Fix what Git reports, then run this again.", code="git-unreadable")
     if inside.returncode != 0:
-        note = "The project is not a git repository, so the cell works in the project root."
+        note = "The project is not a git repository, so the ticket is worked on in the project root."
     elif git(["rev-parse", "--verify", "-q", "HEAD"], project).returncode != 0:
-        note = "The repository has no commits yet, so the cell works in the project root. Commit once to enable isolated cells."
+        note = "The repository has no commits yet, so the ticket is worked on in the project root. Commit once so each ticket gets a checkout of its own."
     else:
         ensure_ignored(project)
         try:  # a sparse worktree that never holds .claude/ or .mcp.json (workspace.py); never the project root instead
@@ -678,7 +678,7 @@ def resolve_spec(project: Path, cell: Dict[str, Any], given: Optional[str]) -> P
     work = workdir(project, cell)
     value = given or cell.get("spec_path")
     if not value:
-        raise CellError("No spec recorded for this cell yet. Pass --spec specs/slices/SLICE-NNN-name.md.", code="spec-not-recorded")
+        raise CellError("No spec recorded for this ticket yet. Pass --spec specs/slices/SLICE-NNN-name.md.", code="spec-not-recorded")
     path = Path(value)
     path = path if path.is_absolute() else work / path
     if not path.is_file():
@@ -1969,7 +1969,7 @@ def replan_commits(project: Path, cell: Dict[str, Any], state: Dict[str, Any], w
             "set_aside": [{key: item[key] for key in ("commit", "subject", "as")} for item in above if item["as"] != "main"]}
 
 
-def save_uncommitted(work: Path, tip: str, ticket_id: str, message: str = "Uncommitted work in the cell's checkout, saved by a re-plan") -> Optional[Dict[str, Any]]:
+def save_uncommitted(work: Path, tip: str, ticket_id: str, message: str = "Uncommitted work in the ticket's checkout, saved by a re-plan") -> Optional[Dict[str, Any]]:
     """Every uncommitted change in a checkout (the cell's, or a lane's), tracked and untracked, not ignored, as one commit on
     top of the tip, made through a separate index so the checkout and its own index are not touched. None when it is clean."""
     listed = git(["status", "--porcelain", "-z", "--untracked-files=all"], work).stdout.split("\0")
@@ -2042,7 +2042,7 @@ def cmd_replan(project: Path, args: argparse.Namespace) -> int:
     if stage == "spec-ready" and isinstance(cell.get("adr_conflict"), dict):
         return replan_after_adr(project, root, cell, reason, who)
     if stage not in REPLAN_STAGES:
-        raise CellError(f"Only a planned or building cell can be re-planned; {args.ticket_id} is '{stage}'.", code="wrong-stage")
+        raise CellError(f"Only a planned or building ticket can be planned again; {args.ticket_id} is '{stage}'.", code="wrong-stage")
     state = build_state(root)
     if int(state.get("loop") or 0) > 0 or (root / "review").exists() or (root / "evidence" / "summary.json").exists():
         raise CellError("This ticket has been through a judging round, and its rounds must stand, so it cannot be re-planned; nothing was changed. "
@@ -2115,7 +2115,7 @@ def lanes_survey(project: Path, root: Path, cell: Dict[str, Any]) -> Optional[Di
     if not folder.is_dir() and not branches and not records:
         return None
     if folder.is_symlink():
-        raise CellError(f"{folder} is a symbolic link, not the cell's own lanes folder, so the build cannot be set aside safely. Nothing was changed. "
+        raise CellError(f"{folder} is a symbolic link, not the ticket's own lanes folder, so the build cannot be set aside safely. Nothing was changed. "
                         f"Move it out of {root} to keep what it points at, then re-plan again.", code="lanes-folder-unknown")
     trees: Dict[str, Dict[str, Any]] = {}
     for lane in sorted(folder.iterdir()) if folder.is_dir() else []:
@@ -2245,7 +2245,7 @@ def save_lanes(project: Path, cell: Dict[str, Any], state: Dict[str, Any], surve
     git(["worktree", "prune"], project)
     if left:
         raise CellError("Every lane's work is kept (" + ", ".join(sorted(ours)) + "), but Git would not remove the lane worktree " + "; ".join(left)
-                        + ". The plan, the build and the cell's branch were not changed" + (f"; these lane worktrees were removed: {', '.join(removed)}" if removed else "")
+                        + ". The plan, the build and the ticket's branch were not changed" + (f"; these lane worktrees were removed: {', '.join(removed)}" if removed else "")
                         + ". Close anything that has a file open in that folder and re-plan again: what was kept stays kept, and the re-plan names it.", code="worktree-not-removed")
     deleted, kept = [], []
     for name, sha in sorted(survey["branches"].items()):
@@ -2463,9 +2463,9 @@ def cmd_adr_draft(project: Path, args: argparse.Namespace) -> int:
     cell = read_cell(project, args.ticket_id)
     root = cell_dir(project, args.ticket_id)
     if cell.get("stage") != "spec-ready":
-        raise CellError(f"An ADR is proposed while the plan is written, when the cell is spec-ready; {args.ticket_id} is '{cell.get('stage')}'.", code="wrong-stage")
+        raise CellError(f"An ADR is proposed while the plan is written, when the ticket is spec-ready; {args.ticket_id} is '{cell.get('stage')}'.", code="wrong-stage")
     if cell.get("isolation") != "worktree":
-        raise CellError("This cell has no branch of its own (the project has no git history yet), so it cannot propose an ADR. An engineer writes it with /mach adr new.", code="no-branch")
+        raise CellError("This ticket has no branch of its own (the project has no git history yet), so it cannot propose an ADR. An engineer writes it with /mach adr new.", code="no-branch")
     if TUNING_LABEL in ticket_labels(project, args.ticket_id):
         raise CellError("A factory-tuning ticket never proposes an ADR: architecture decisions are people's.", code="factory-tuning")
     title = " ".join((args.title or "").split())
@@ -2497,7 +2497,7 @@ def cmd_adr_conflict(project: Path, args: argparse.Namespace) -> int:
     cell = read_cell(project, args.ticket_id)
     root = cell_dir(project, args.ticket_id)
     if cell.get("stage") != "spec-ready":
-        raise CellError(f"A conflict with an ADR is recorded while the plan is written, when the cell is spec-ready; {args.ticket_id} is '{cell.get('stage')}'.", code="wrong-stage")
+        raise CellError(f"A conflict with an ADR is recorded while the plan is written, when the ticket is spec-ready; {args.ticket_id} is '{cell.get('stage')}'.", code="wrong-stage")
     record = binding_record(project, root, cell, args.adr)
     reason = " ".join((args.reason or "").split())
     if len(reason) < 20:
@@ -2520,7 +2520,7 @@ def cmd_spec_question(project: Path, args: argparse.Namespace) -> int:
     cell = read_cell(project, args.ticket_id)
     root = cell_dir(project, args.ticket_id)
     if cell.get("stage") != "spec-ready":
-        raise CellError(f"A question about the spec is asked while the plan is written, when the cell is spec-ready; {args.ticket_id} is '{cell.get('stage')}'.", code="wrong-stage")
+        raise CellError(f"A question about the spec is asked while the plan is written, when the ticket is spec-ready; {args.ticket_id} is '{cell.get('stage')}'.", code="wrong-stage")
     if not isinstance(cell.get("product"), dict):
         raise CellError(f"{args.ticket_id} was not handed over by Product Studio. Put the question to the product manager in the grooming interview instead.", code="not-from-studio")
     question = (args.question or "").strip()
@@ -2543,7 +2543,7 @@ def cmd_adr_exception(project: Path, args: argparse.Namespace) -> int:
     cell = read_cell(project, args.ticket_id)
     root = cell_dir(project, args.ticket_id)
     if cell.get("stage") != "spec-ready":
-        raise CellError(f"An exception to an ADR is recorded before the ticket is planned, when the cell is spec-ready; {args.ticket_id} is '{cell.get('stage')}'. "
+        raise CellError(f"An exception to an ADR is recorded before the ticket is planned, when the ticket is spec-ready; {args.ticket_id} is '{cell.get('stage')}'. "
                         "To plan a planned ticket again first, use replan.", code="wrong-stage")
     name = " ".join((args.by or "").split())
     if len(name) < 2:
@@ -2780,7 +2780,7 @@ def cmd_claim(project: Path, args: argparse.Namespace) -> int:
     import claim as claims  # the shared helper beside this script; loaded only for this command
     root = cell_dir(project, args.ticket_id)
     if not (root / "cell.json").is_file():
-        raise CellError(f"No cell for {args.ticket_id}. Run: cell.py open {args.ticket_id}", code="no-cell")
+        raise CellError(f"MACH has no work on this machine for {args.ticket_id}. Run: cell.py open {args.ticket_id}", code="no-cell")
     if args.step == "plan":
         refuse_without_baseline(project, args.ticket_id)
     holder = args.holder or claims.new_holder()
@@ -2801,7 +2801,7 @@ def cmd_claim(project: Path, args: argparse.Namespace) -> int:
     except claims.ClaimError as exc:
         raise CellError(str(exc), code="claim-refused")
     except OSError as exc:
-        raise CellError(f"The claim could not be recorded ({exc.__class__.__name__}), so the worker was not started. Run the claim again once the cell can be written.", code="claim-failed")
+        raise CellError(f"The claim could not be recorded ({exc.__class__.__name__}), so the worker was not started. Run the claim again once the ticket's folder can be written.", code="claim-failed")
     if result["refused"] and supervised:
         raise CellError(claims.in_words(result["refused"], limit) + " This supervised execution waits for it: a supervised execution never "
                         "takes a step over. A person who names the ticket takes it over at once.", code="claim-held")
@@ -2895,7 +2895,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--by-person", action="store_true", help="a person named this ticket: another worker's fresh claim is taken over; refused in a supervised execution")
     p.set_defaults(func=cmd_claim)
 
-    p = sub.add_parser("adrs", help="the architecture decisions for this cell: an index, the accepted ones that apply, proposals; reads only")
+    p = sub.add_parser("adrs", help="the architecture decisions for this ticket: an index, the accepted ones that apply, proposals; reads only")
     p.add_argument("ticket_id")
     p.add_argument("--app-type", help="the app type the plan will state, when the cell has none yet")
     p.add_argument("--topic", action="append", default=[], help="a topic word the slice concerns, such as database (repeatable)")

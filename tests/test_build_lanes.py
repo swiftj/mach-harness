@@ -72,6 +72,26 @@ def mask(value, project):
     return value
 
 
+REWORDED_0_30 = (("Hand the cell to the verify station", "Hand the ticket to the verify station"),
+                 ("The cell has uncommitted changes", "The ticket's checkout has uncommitted changes"),
+                 ("Uncommitted changes in the cell", "Uncommitted changes in the ticket's checkout"),
+                 ("This cell is already built", "This ticket is already built"),
+                 ("a built cell", "a built ticket"))
+
+
+def reworded(value):
+    """A recording from before 0.30.0, in its words for a person: "cell" said as "ticket" (REWORDED_0_30)."""
+    if isinstance(value, str):
+        for old, new in REWORDED_0_30:
+            value = value.replace(old, new)
+        return value
+    if isinstance(value, list):
+        return [reworded(item) for item in value]
+    if isinstance(value, dict):
+        return {key: reworded(item) for key, item in value.items()}
+    return value
+
+
 class SequentialAsBeforeTest(test_build.Base):
     """Design 15, scenario 12, with the owner's decision: a plan written without the parts or `after` marks is built exactly as
     before, whatever build.max_lanes says. The fixture plan would split into two lanes by the lane rule (T05 touches only the
@@ -169,7 +189,8 @@ class SequentialAsBeforeTest(test_build.Base):
             after[0][name].pop("test_file_command", None)
         after[0]["cell files"] = [name for name in after[0]["cell files"] if name != "build-suite.log"]
         self.assertEqual(after[1], before[1], "the same commits, with the same trees and messages")
-        self.assertEqual(after[0]["outputs"], before[0]["outputs"], "every command prints the same")
+        # 0.30.0 says "ticket" where the station said "cell" to a person; the words changed, not what the station does.
+        self.assertEqual(after[0]["outputs"], reworded(before[0]["outputs"]), "every command prints the same")
         for name in ("build.json", "build-report.json", "first_report", "cell.json", "plan.md", "lifecycle", "cell files"):
             self.assertEqual(after[0][name], before[0][name], name)
         self.assertFalse((self.cellroot / "lanes").exists(), "no lane is ever made")
@@ -553,7 +574,7 @@ class SharedFileTest(LaneBase):
         self.assertEqual([d["type"] for d in state["deviations"]], ["files-outside-plan", "lane-set-aside"], "the landed lane's override is copied in; the set-aside lane's is not")
         self.assertEqual(state["deviations"][0]["lane"], "L1")
         self.assertEqual((self.branches(), self.worktrees()), ([], []))
-        self.assertEqual(self.ok("next", TICKET)["task"], "T03", "the set-aside tasks are done in the cell, in plan order")
+        self.assertEqual(self.ok("next", TICKET)["task"], "T03", "the set-aside tasks are done on the ticket's branch, in plan order")
         self.assertEqual((self.work / "app/util.py").read_text(), util["app/util.py"], "where the first lane's work is committed")
         self.put(self.work, {"tests/test_release.py": RELEASE_TEST})
         self.ok("red", TICKET, "T03")
@@ -664,7 +685,7 @@ class HandBackTest(LaneBase):
         self.assertEqual((handed["status"], handed["finished"], handed["handed_back"]), ("HANDED_BACK", ["T03"], ["T04"]))
         self.assertIn("build.py join LOCAL-001", handed["next"])
         self.assertIn("already handed back", self.refused("hand-back", TICKET, "--lane", "L2", "--reason", "again"))
-        self.assertIn("was handed back to the cell (T04 needs app/invite.py, which L1 owns)", self.refused("next", TICKET, "--lane", "L2"))
+        self.assertIn("was handed back to the ticket's builder (T04 needs app/invite.py, which L1 owns)", self.refused("next", TICKET, "--lane", "L2"))
         self.put(self.lane_work("L2"), {"app/release.py": RELEASE})
         self.assertIn("was handed back", self.refused("green", TICKET, "T04"))
         (self.lane_work("L2") / "app/release.py").unlink()
@@ -697,7 +718,7 @@ class HandBackTest(LaneBase):
         report = json.loads((self.cellroot / "build-report.json").read_text())
         self.assertEqual([(t["id"], t.get("lane"), t.get("handed_back")) for t in report["tasks"]][:4],
                          [("T01", "L1", False), ("T02", "L1", False), ("T03", "L2", False), ("T04", "L2", True)])
-        self.assertEqual({s["task"]: s.get("lane") for s in report["timing"]["steps"]}["T04"], None, "T04 was built in the cell")
+        self.assertEqual({s["task"]: s.get("lane") for s in report["timing"]["steps"]}["T04"], None, "T04 was built on the ticket's branch")
         self.assertEqual(report["lanes"]["join"]["handed_back"], {"L2": ["T04"]})
         self.assertIn(("build.hand-back", "pass", "lane-handed-back"),
                       [(r["data"]["gate"], r["data"]["outcome"], r["data"]["reason_code"]) for r in self.lifecycle() if r["type"] == "gate.evaluated"])
@@ -912,7 +933,7 @@ class ResumeTest(LaneBase):
         self.assertEqual(git(self.work, "show", f"{ref}:app/stray.py").stdout, "X = 1\n", "nothing is lost: the ref keeps every file")
         deviation = [d for d in self.state()["deviations"] if d["type"] == "lane-files-set-aside"]
         self.assertEqual([(d["lane"], d["ref"], d["by"]) for d in deviation], [("L2", ref, "build station")])
-        self.assertIn(f"To bring one back in the cell's checkout: {where} checkout {ref} -- <path>.", deviation[0]["detail"])
+        self.assertIn(f"To bring one back in the ticket's checkout: {where} checkout {ref} -- <path>.", deviation[0]["detail"])
         self.assertEqual(self.state()["lanes"]["join"]["files_set_aside"][0]["ref"], ref)
         # The command it names works as written.
         done = subprocess.run(["git", "-C", str(self.work), "checkout", ref, "--", "app/stray.py"], capture_output=True, text=True)
@@ -978,7 +999,7 @@ class JoinRefusedTest(LaneBase):
         self.assertEqual(answer["landed"], 2)
         kept = answer["set_aside"][0]["kept_as"]
         self.assertEqual(git(self.work, "show", f"{kept}:app/release.py").stdout, RELEASE, "the lane's real work is kept under its ref")
-        self.assertEqual(self.ok("next", TICKET)["task"], "T03", "its tasks are built one at a time in the cell")
+        self.assertEqual(self.ok("next", TICKET)["task"], "T03", "its tasks are built one at a time on the ticket's branch")
         self.assertNotEqual(fork, git(self.work, "rev-parse", "HEAD").stdout.strip())
 
 
@@ -1050,7 +1071,7 @@ class NoDeadEndTest(LaneBase):
         joined = self.ok("join", TICKET)
         self.assertEqual([(item["lane"], item["because"][0]["why"]) for item in joined["set_aside"]], [("L1", "unrecorded-commits")])
         self.assertEqual(git(self.work, "log", "-1", "--format=%s", joined["set_aside"][0]["kept_as"]).stdout.strip(), "by hand", "kept")
-        self.assertEqual(self.ok("next", TICKET)["task"], "T01", "its tasks are built one at a time in the cell")
+        self.assertEqual(self.ok("next", TICKET)["task"], "T01", "its tasks are built one at a time on the ticket's branch")
 
     def test_a_build_one_task_at_a_time_killed_between_its_commit_and_its_record(self):
         self.ready(plan=PLAN)
@@ -1292,14 +1313,14 @@ class NoStallTest(LaneBase):
         (self.cellroot / "build.json").write_text(json.dumps(state))
         opened = self.ok("lanes-open", TICKET, "--holder", HOLDER)
         self.assertEqual(opened["status"], "SEQUENTIAL")
-        self.assertIn("The cell's suite is red where the lanes would open, so no lane could start from a passing suite.", opened["why"])
-        self.assertIn("the cell's builder makes the suite pass on the way: build.py next LOCAL-001 names the step", opened["why"])
+        self.assertIn("The ticket's test suite is red where the lanes would open, so no lane could start from a passing suite.", opened["why"])
+        self.assertIn("the ticket's builder makes the suite pass on the way: build.py next LOCAL-001 names the step", opened["why"])
         self.assertEqual(opened["recorded"], "A deviation for the reviewers, with this reason.")
         self.assertFalse((self.cellroot / "lanes/L1").exists(), "no lane worktree is made")
         state = self.state()
         self.assertEqual((state["lanes"]["state"], state["lanes"]["suite"]), ("sequential", "red"))
         self.assertEqual([(d["type"], d["detail"], d["by"]) for d in state["deviations"]], [("lanes-sequential", opened["why"], "build station")])
-        self.assertEqual(self.ok("next", TICKET)["task"], "T01", "the cell's builder carries on, one task at a time")
+        self.assertEqual(self.ok("next", TICKET)["task"], "T01", "the ticket's builder carries on, one task at a time")
         self.assertEqual(self.ok("lanes-open", TICKET, "--holder", HOLDER)["status"], "SEQUENTIAL", "asked again, the same answer")
         gates = [(r["data"]["gate"], r["data"]["outcome"], r["data"]["reason_code"]) for r in self.lifecycle() if r["type"] == "gate.evaluated"
                  and r["data"]["gate"] == "build.lanes-open"]

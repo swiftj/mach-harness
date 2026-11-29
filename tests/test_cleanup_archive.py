@@ -261,7 +261,7 @@ class DeletedForGoodTest(Base):
         self.assertTrue(plan["deletes_for_good"])
         self.assertEqual(plan["deletes"], {"unmerged_commits": 2, "uncommitted_files": 2, "lane_commits": 0, "refs": 3, "branch": BRANCH})
         self.assertEqual(plan["in_words"], f"Abandoning LOCAL-001 deletes its work from this machine for good: 2 unmerged commits and 2 uncommitted files go, "
-                                           f"with its cell, its worktrees, its local branch {BRANCH} and the 3 refs MACH kept for it. Nothing is archived or kept. "
+                                           f"with its folder, its worktrees, its local branch {BRANCH} and the 3 refs MACH kept for it. Nothing is archived or kept. "
                                            "Remote branches and GitHub are not touched. To keep an archive instead, a person asks for it with --keep-archive.")
         self.assertEqual((plan["would"]["archive"], plan["would"]["delete_branch"], plan["keep_in_git"]), (None, f"git branch -D {BRANCH}", []))
         self.assertIn("deleted for good", plan["next"])
@@ -351,7 +351,7 @@ class ForgetTest(Base):
         (self.archive / "runs.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
         listed = self.c_ok("forget", "--older-than", "30")
         self.assertEqual([entry["ticket_id"] for entry in listed["tickets"]], ["LOCAL-001"], "LOCAL-009 is too recent; LOCAL-0011 is open")
-        self.assertEqual(listed["skipped"], [{"ticket_id": "LOCAL-0011", "why": "still open in the line: it has a cell again"}])
+        self.assertEqual(listed["skipped"], [{"ticket_id": "LOCAL-0011", "why": "still open in the line: it has a folder again"}])
         self.c_ok("forget", "--older-than", "30", "--confirm")
         self.assertEqual(self.refs(), ["refs/mach/replan/LOCAL-0011/1"])
         self.assertNotIn(BRANCH, self.branches())

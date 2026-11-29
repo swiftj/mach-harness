@@ -1150,7 +1150,7 @@ class Factory:
                                       "ticket_id": fresh.get("ticket_id")})
         elif state == "active" and found.get("ticket_id") and self.answers_question(entry, row):
             self.apply_answer(ledger, entry, row, report)
-            report["applied"].append({**change, "effect": "the product manager answered the builders' question; the cell plans again"})
+            report["applied"].append({**change, "effect": "the product manager answered the builders' question; the ticket plans again"})
         else:  # work is in flight on the old revision: never change it underneath the line
             pending = {"revision": row["revision"], "digest": row["digest"], "key": row["key"], "row": {key: value for key, value in self.definition(row).items()}}
             if (entry.get("product_pending") or {}).get("digest") != row["digest"]:
@@ -1197,7 +1197,7 @@ class Factory:
 
     def apply_answer(self, ledger: Dict[str, Any], entry: Dict[str, Any], row: Dict[str, Any], report: Dict[str, Any]) -> None:
         self.emit(ledger, "revision.superseded", **self.about(entry), from_revision=entry.get("revision"), to_revision=row["revision"],
-                  effect="The product manager answered the builders' question with a new revision; the cell takes it and plans again.")
+                  effect="The product manager answered the builders' question with a new revision; the ticket takes it and plans again.")
         entry.pop("mocks", None), entry.pop("mocks_sha256", None)  # M14 C: the new revision's mocks, or none
         entry.pop("small", None)  # M18: the new revision's small-change record, or none
         entry.update(self.definition(row))
@@ -1863,7 +1863,7 @@ class Factory:
                     row["needs_person"] = True
                 cell_product = facts.get("cell_product") if isinstance(facts.get("cell_product"), dict) else {}
                 if cell_product and cell_product.get("digest") != entry.get("digest"):
-                    row["stale"].append("The cell was opened for a different revision than the ledger records.")
+                    row["stale"].append("The ticket was opened for a different revision than the ledger records.")
                     row["needs_person"] = True
                 if facts.get("behind_integration"):
                     row["baseline"] = f"Its branch is {facts['behind_integration']} commit(s) behind the integration branch; the build and merge stations bring it up to date."
@@ -1914,7 +1914,7 @@ class Factory:
                     row["reasons"].append("Everything it depends on is merged." if row["depends_on"] else "It depends on nothing.")
                 if interrupted:
                     row["reasons"].append(f"Its dispatch to ticket {entry.get('ticket_id')} was cut short before its spec passed the intent station's gate; "
-                                          "dispatching it again finishes that cell.")
+                                          "dispatching it again finishes that ticket.")
             rows[key] = row
 
         active = [key for key, row in rows.items() if row["state"] == "active"]
@@ -2125,7 +2125,7 @@ class Factory:
                 accepted.append(key)
         head = self.git(self.root, "rev-parse", "HEAD").stdout.strip()
         if accepted and head != plan["source"]["integration_head"]:
-            raise IntakeError(f"The main checkout is not on '{plan['source']['branch']}' at its latest local revision, and cells are opened from the checkout. "
+            raise IntakeError(f"The main checkout is not on '{plan['source']['branch']}' at its latest local revision, and tickets are started from the checkout. "
                               "Switch to it; dispatch never changes your checkout.")
         dispatched: List[Dict[str, Any]] = []
         for key in accepted:
@@ -2166,7 +2166,7 @@ class Factory:
         said = [line for item in dispatched for line in item.get("warnings") or []]
         return {**({"warnings": said} if said else {}), "dispatched": dispatched, "refused": refused, "tickets": tickets, "factory_started": False,
                 "next": ("Nothing was dispatched." if not tickets else
-                         "The cells are prepared and nothing is running. To run them, start the MACH belt workflow with these ticket IDs, "
+                         "The tickets are prepared and nothing is running. To run them, start the MACH belt workflow with these ticket IDs, "
                          "or run one ticket with the run skill. Every station gate applies as usual.")}
 
     def cell_intent(self, product_intent: str, ticket_id: str, title: str, actor: str, provider: str) -> str:
@@ -2275,11 +2275,11 @@ class Factory:
         for extra in existing[1:]:
             extra.unlink()
         if target.is_symlink():
-            raise IntakeError(f"In the cell for {ticket_id}, {target.name} is a symbolic link. Nothing was started.")
+            raise IntakeError(f"In the folder of {ticket_id}, {target.name} is a symbolic link. Nothing was started.")
         text = with_header(spec, spec_header(entry.get("epic") or {}, entry.get("issue"), serves_of(why)))
         target.write_text(text, encoding="utf-8")
         if text_sha(without_header(target.read_text(encoding="utf-8"))[0]) != entry.get("spec_sha256"):
-            raise IntakeError(f"In the cell for {ticket_id}, {target.name} is not the approved spec for {entry['slice_id']} revision {entry.get('revision')}. Nothing was started.")
+            raise IntakeError(f"In the folder of {ticket_id}, {target.name} is not the approved spec for {entry['slice_id']} revision {entry.get('revision')}. Nothing was started.")
         provider = "github" if entry.get("source") == "github" else LOCAL
         Path(described["intent_path"]).write_text(self.cell_intent(why, ticket_id, str(entry.get("title")), str(entry.get("approved_by") or ""), provider), encoding="utf-8")
         relative = str(target.relative_to(workdir))
@@ -2305,7 +2305,7 @@ class Factory:
         pictures = self.stored_mocks(entry)  # checked again by hash and content
         target = cell_dir / "mocks"
         if target.is_symlink():
-            raise IntakeError(f"In the cell for {entry.get('slice_id')}, mocks/ is a symbolic link. Nothing was started.")
+            raise IntakeError(f"In the folder of {entry.get('slice_id')}, mocks/ is a symbolic link. Nothing was started.")
         for old in sorted(target.iterdir()) if target.is_dir() else []:
             if old.is_file() or old.is_symlink():
                 old.unlink()
@@ -2351,7 +2351,7 @@ class Factory:
         existing = json.loads(cell_file.read_text(encoding="utf-8")) if cell_file.is_file() else None
         if isinstance(existing, dict) and existing.get("stage") != "interview":
             if (existing.get("product") or {}).get("digest") != entry.get("digest"):
-                raise IntakeError(f"Ticket {ticket_id} already has a cell that was not opened for this revision of {slice_id}. A person needs to look at it.")
+                raise IntakeError(f"Ticket {ticket_id} already has a folder that was not opened for this revision of {slice_id}. A person needs to look at it.")
             if not entry.get("dispatched_at"):
                 entry["dispatched_at"] = now()
                 self.save(ledger)
@@ -2361,7 +2361,7 @@ class Factory:
         title = " ".join(f"{slice_id}: {entry.get('title')}".split())
         opened = self.script("intent", "cell.py", "open", ticket_id, "--title", title, *(["--branch", branch] if branch else []))
         if opened.returncode != 0:
-            raise IntakeError(f"The cell for {ticket_id} could not be opened: {opened.stderr.strip() or opened.stdout.strip()}")
+            raise IntakeError(f"The folder of {ticket_id} could not be opened: {opened.stderr.strip() or opened.stdout.strip()}")
         cell = self.write_cell_spec(entry, ticket_id)
         entry["dispatched_at"] = now()
         entry.pop("reissued", None)  # in the line again: from here it is work in progress, as on its first dispatch

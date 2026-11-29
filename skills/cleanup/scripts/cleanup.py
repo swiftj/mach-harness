@@ -176,11 +176,11 @@ def locked_cell_path(project: Path, ticket_id: str) -> Path:
     base = project / ".factory" / "worktrees"
     root = base / ticket_id
     if root.is_symlink():
-        raise CleanupError(f"{root} is a symbolic link. Cleanup only removes real cell folders; look at where it points and remove the link yourself.", code="cell-folder-symlink")
+        raise CleanupError(f"{root} is a symbolic link. Cleanup only removes real ticket folders; look at where it points and remove the link yourself.", code="cell-folder-symlink")
     if base.resolve() != project.resolve() / ".factory" / "worktrees" or root.resolve().parent != base.resolve():
         raise CleanupError(f"{root} does not resolve to a folder inside {project / '.factory' / 'worktrees'}. Nothing was touched.", code="cell-folder-outside")
     if (root / "repo").is_symlink():
-        raise CleanupError(f"{root / 'repo'} is a symbolic link, not the cell's worktree. Nothing was touched.", code="cell-worktree-symlink")
+        raise CleanupError(f"{root / 'repo'} is a symbolic link, not the ticket's worktree. Nothing was touched.", code="cell-worktree-symlink")
     return root
 
 
@@ -192,8 +192,8 @@ class Cell:
         self.info = load_json(self.root / "cell.json")
         if not isinstance(self.info, dict):
             if self.root.is_dir():
-                raise CleanupError(f"The cell folder for {ticket_id} has no readable cell.json, so nothing about it can be checked. Inspect {self.root} yourself.", code="cell-json-unreadable")
-            raise CleanupError(f"No cell for {ticket_id}.", code="no-cell")
+                raise CleanupError(f"The folder of {ticket_id} has no readable cell.json, so nothing about it can be checked. Inspect {self.root} yourself.", code="cell-json-unreadable")
+            raise CleanupError(f"MACH has no work on this machine for {ticket_id}.", code="no-cell")
         self.repo = self.root / "repo"
         self.build = load_dict(self.root / "build-report.json")
 
@@ -1042,7 +1042,7 @@ def survey(cell: Cell, abandon: Optional[str], merged_as: Optional[str] = None, 
         for ref in plan["replan_refs"]:
             in_git.append(f"the ref {ref}, kept as it is")
         if plan["uncommitted"]:
-            in_git.append(f"the cell's uncommitted files ({len(plan['uncommitted'])}), kept as a commit under {CELL_FILES_PREFIX}{cell.ticket_id}/<n>")
+            in_git.append(f"the ticket's uncommitted files ({len(plan['uncommitted'])}), kept as a commit under {CELL_FILES_PREFIX}{cell.ticket_id}/<n>")
         for lane in sorted((lanes or {}).get("uncommitted") or {}):
             in_git.append(f"lane {lane}'s uncommitted files, kept as a commit under refs/mach/lane-files/{cell.ticket_id}/{lane}/<n>")
         if lanes is not None and lanes["unkept_commits"]:
@@ -1078,7 +1078,7 @@ def deleting(cell: Cell, plan: Dict[str, Any], decision: Dict[str, Any]) -> Dict
             "Only a person's --keep-archive keeps an abandoned ticket's work.")),
         "keep_branch": False, "keep_in_git": [], "archive_then": None, "deletes_for_good": True,
         "deletes": {"unmerged_commits": commits, "uncommitted_files": files, "lane_commits": lane_commits, "refs": refs, "branch": plan["branch"]},
-        "in_words": (f"Abandoning {cell.ticket_id} deletes its work from this machine for good: {', '.join(gone[:-1]) + ' and ' + gone[-1]} go, with its cell, "
+        "in_words": (f"Abandoning {cell.ticket_id} deletes its work from this machine for good: {', '.join(gone[:-1]) + ' and ' + gone[-1]} go, with its folder, "
                      f"its worktrees" + (f", its local branch {plan['branch']}" if would.get("delete_branch") else "")
                      + (f" and the {refs} ref{'s' if refs != 1 else ''} MACH kept for it" if refs else "")
                      + (f", and its earlier archive{'s' if len(earlier) != 1 else ''} ({', '.join(earlier)})" if earlier else "")
@@ -1121,7 +1121,7 @@ def survey_gates(cell: Cell, abandon: Optional[str], merged_as: Optional[str] = 
     has_branch, unmerged = False, 0
     if cell.isolated:
         if not own_branch(ticket_id, branch):
-            refusals.append(f"cell.json names the branch '{branch}', not 'feature/{ticket_id}'. Cleanup only deletes a cell's own feature branch; correct cell.json or remove the cell by hand.")
+            refusals.append(f"cell.json names the branch '{branch}', not 'feature/{ticket_id}'. Cleanup only deletes a ticket's own feature branch; correct cell.json or remove the ticket's folder by hand.")
         else:
             has_branch = branch_exists(project, branch)
             if not has_branch:
@@ -1144,17 +1144,17 @@ def survey_gates(cell: Cell, abandon: Optional[str], merged_as: Optional[str] = 
                             + ("If it was merged as a squash or a rebase, rerun with --merged-as <the commit it landed as>. " if stage in DONE_STAGES else "")
                             + "Only if the ticket is being given up, a person may ask for --abandon.")
         elif not abandoning and (merged or landed) and stage not in DONE_STAGES:
-            refusals.append(f"The work of {branch} is already in {name}, but review has not approved this ticket (the cell's stage is '{stage}'): it was merged early. "
+            refusals.append(f"The work of {branch} is already in {name}, but review has not approved this ticket (the ticket's stage is '{stage}'): it was merged early. "
                             "Finish the review so the record is true, then run cleanup again. --abandon is not the fix.")
     elif merged_as:
-        refusals.append("--merged-as applies only to a cell with its own branch; this cell has none.")
+        refusals.append("--merged-as applies only to a ticket with its own branch; this ticket has none.")
     elif not abandoning and stage not in DONE_STAGES:
-        refusals.append(f"Review has not approved this ticket (the cell's stage is '{stage}'). Finish the review, then run cleanup again.")
+        refusals.append(f"Review has not approved this ticket (the ticket's stage is '{stage}'). Finish the review, then run cleanup again.")
 
     dirty = cell.dirty()
     if dirty and not abandoning:
         shown = ", ".join(dirty[:5]) + (f" and {len(dirty) - 5} more" if len(dirty) > 5 else "")
-        refusals.append(f"The cell's worktree has uncommitted changes ({shown}). Removing it would lose them: commit or discard them in the cell first.")
+        refusals.append(f"The ticket's checkout has uncommitted changes ({shown}). Removing it would lose them: commit or discard them in the ticket's checkout first.")
 
     force = abandoning or bool(landed and not merged)
     bundle = abandoning and has_branch and unmerged > 0
@@ -1358,9 +1358,9 @@ def keep_work_in_git(cell: Cell, plan: Dict[str, Any], lanes: Optional[Dict[str,
     project, ticket = cell.project, cell.ticket_id
     made: List[Dict[str, Any]] = []
     if plan["uncommitted"] and cell.isolated and cell.repo.is_dir():
-        saved = keep_files(cell.repo, f"{CELL_FILES_PREFIX}{ticket}", f"Uncommitted files in the cell of {ticket}, kept by cleanup [{ticket}]")
+        saved = keep_files(cell.repo, f"{CELL_FILES_PREFIX}{ticket}", f"Uncommitted files of {ticket}, kept by cleanup [{ticket}]")
         if saved:
-            made.append({"ref": saved["ref"], "commit": saved["commit"], "holds": f"the cell's uncommitted files ({', '.join(saved['paths'][:5])}"
+            made.append({"ref": saved["ref"], "commit": saved["commit"], "holds": f"the ticket's uncommitted files ({', '.join(saved['paths'][:5])}"
                          + (", ..." if len(saved["paths"]) > 5 else "") + "), as one commit on top of the branch", "files": True})
     if lanes is None:
         return made
@@ -1563,7 +1563,7 @@ def kept_ref_holds(ref: str) -> str:
     if "-lanes/" in ref:
         return "a lane's work, set aside by a re-plan"
     if ref.startswith(CELL_FILES_PREFIX):
-        return "the cell's uncommitted files, as one commit on top of the branch"
+        return "the ticket's uncommitted files, as one commit on top of the branch"
     return "the branch as it was before a re-plan, with any uncommitted files as a commit on top"
 
 
@@ -1625,7 +1625,7 @@ def cmd_forget(project: Path, args: argparse.Namespace) -> int:
         if not TICKET_ID_RE.match(args.ticket_id):
             raise CleanupError(f"'{args.ticket_id}' is not a usable ticket ID.", code="bad-ticket-id")
         if open_cell(args.ticket_id):
-            raise CleanupError(f"{args.ticket_id} is still open in the line (it has a cell, .factory/worktrees/{args.ticket_id}), so nothing of it is "
+            raise CleanupError(f"{args.ticket_id} is still open in the line (it has a folder, .factory/worktrees/{args.ticket_id}), so nothing of it is "
                                "listed or deleted. Forget is for finished tickets.", code="ticket-open")
         tickets = [args.ticket_id]
     else:
@@ -1636,7 +1636,7 @@ def cmd_forget(project: Path, args: argparse.Namespace) -> int:
             if when is None or when.timestamp() > limit:
                 continue
             if open_cell(ticket):
-                skipped.append({"ticket_id": ticket, "why": "still open in the line: it has a cell again"})
+                skipped.append({"ticket_id": ticket, "why": "still open in the line: it has a folder again"})
                 continue
             tickets.append(ticket)
     found = [forget_one(project, ticket, by_ticket.get(ticket, [])) for ticket in tickets]
@@ -1695,17 +1695,17 @@ def cmd_orphans(project: Path, args: argparse.Namespace) -> int:
         entry: Dict[str, Any] = {"ticket_id": folder.name, "path": relative(project, folder), "stage": None, "reasons": []}
         info = load_json(folder / "cell.json")
         if folder.is_symlink():
-            entry["reasons"].append("The cell folder is a symbolic link; cleanup will not touch it.")
+            entry["reasons"].append("The ticket's folder is a symbolic link; cleanup will not touch it.")
         elif not TICKET_ID_RE.match(folder.name):
             entry["reasons"].append("The folder name is not a ticket ID.")
         elif not isinstance(info, dict):
-            entry["reasons"].append("No readable cell.json: not a cell, or a broken one. Inspect it by hand.")
+            entry["reasons"].append("No readable cell.json: not a ticket's folder, or a broken one. Inspect it by hand.")
         else:
             entry["stage"] = info.get("stage")
             branch = info.get("branch")
             if info.get("isolation") == "worktree":
                 if not (folder / "repo").is_dir():
-                    entry["reasons"].append("cell.json says the cell has a worktree, but repo/ is missing.")
+                    entry["reasons"].append("cell.json says the ticket has a worktree, but repo/ is missing.")
                 if isinstance(branch, str) and branch_exists(project, branch) and merged_into(project, branch, refs):
                     entry["reasons"].append(f"The branch {branch} is merged into {name}." if info.get("stage") in DONE_STAGES
                                             else f"The branch {branch} has nothing that is not in {name}, but the stage is '{info.get('stage')}': merged before approval, or no work committed yet.")
@@ -1743,11 +1743,11 @@ def cmd_status(project: Path, args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="MACH cleanup station: archive and remove finished cells.")
+    parser = argparse.ArgumentParser(description="MACH cleanup station: archive and remove finished tickets.")
     parser.add_argument("--project", type=Path, help="project root (default: nearest folder with .factory/ or .git)")
     sub = parser.add_subparsers(dest="command", required=True)
     for name, func, text in (("plan", cmd_plan, "dry run: print what 'run' would do and whether it is allowed"),
-                             ("run", cmd_run, "archive the cell, then remove its worktree, folder and local branch")):
+                             ("run", cmd_run, "archive the ticket's folder, then remove its worktree, folder and local branch")):
         p = sub.add_parser(name, help=text)
         p.add_argument("ticket_id")
         p.add_argument("--abandon", metavar="WHY", help="abandon an unmerged ticket, on a person's explicit request: its work is deleted from this machine for good (with --keep-archive it is archived instead)")
@@ -1763,10 +1763,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--older-than", type=int, metavar="DAYS", help="every finished ticket cleaned up at least this many days ago")
     p.add_argument("--confirm", action="store_true", help="delete what is listed; without it nothing is deleted")
     p.set_defaults(func=cmd_forget)
-    p = sub.add_parser("orphans", help="list cells that look finished or broken; removes nothing")
+    p = sub.add_parser("orphans", help="list tickets that look finished or broken; removes nothing")
     p.add_argument("--prune", action="store_true", help="also run 'git worktree prune' (drops git's stale records, never files)")
     p.set_defaults(func=cmd_orphans)
-    p = sub.add_parser("status", help="list every cell with its stage and whether its branch is merged")
+    p = sub.add_parser("status", help="list every ticket with its stage and whether its branch is merged")
     p.set_defaults(func=cmd_status)
     return parser
 

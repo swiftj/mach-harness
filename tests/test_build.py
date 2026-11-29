@@ -295,7 +295,7 @@ class StartTest(Base):
     def test_audit_gate_can_be_switched_off_and_failing_baseline_refuses(self):
         self.groom()
         self.put(self.project, {".factory/config.json": json.dumps({"build": {"require_audit": False, "commands": {"test": f"{sys.executable} -c 'raise SystemExit(3)'"}}})})
-        self.assertIn("already fail in the cell", self.refused("start", "LOCAL-001"))
+        self.assertIn("already fail on the ticket's branch", self.refused("start", "LOCAL-001"))
         self.put(self.project, {".factory/config.json": json.dumps({"build": {"require_audit": False}})})
         self.assertIn("No test command is known", self.refused("start", "LOCAL-001"))
         env_cmd = f"MACH_PROBE=1 {sys.executable} -c 'import os, sys; sys.exit(0 if os.environ.get(\"MACH_PROBE\") == \"1\" else 9)'"
@@ -312,7 +312,7 @@ class StartTest(Base):
     def test_ungroomed_or_changed_spec_refuses(self):
         self.cell_cmd("open", "LOCAL-001")
         self.assertIn("not 'planned'", self.refused("start", "LOCAL-001"))
-        self.assertIn("No cell for LOCAL-404", self.refused("start", "LOCAL-404"))
+        self.assertIn("MACH has no work on this machine for LOCAL-404", self.refused("start", "LOCAL-404"))
         self.groom()
         self.audit_report()
         spec = self.work / "specs/slices" / SPEC_NAME
@@ -666,7 +666,7 @@ class FinishTest(Base):
         self.put(self.work, {"notes.txt": "x"})
         out = self.refused("finish", "LOCAL-001")
         self.assertIn("Tasks not done: T03, T04, T05", out)
-        self.assertIn("Uncommitted changes in the cell: notes.txt", out)
+        self.assertIn("Uncommitted changes in the ticket's checkout: notes.txt", out)
         self.assertIn("No test names these spec IDs: INV-03, FR-06", out)
 
     def test_test_run_byproducts_are_not_changes(self):
@@ -713,7 +713,7 @@ class RevisionTest(Base):
         self.ready()
         self.ok("start", "LOCAL-001")
         self.assertIn("only during a revision round", self.refused("add-task", "LOCAL-001", "--kind", "impl", "--text", "x"))
-        self.assertIn("starts from a built cell", self.refused("revise", "LOCAL-001"))
+        self.assertIn("starts from a built ticket", self.refused("revise", "LOCAL-001"))
         self.build_through("T05")
         self.ok("finish", "LOCAL-001")
         findings = Path(self.tmp.name) / "findings.md"
@@ -750,7 +750,7 @@ class NoTestCommandTest(Base):
     def test_the_start_refuses_before_recording_anything_and_says_both_ways_forward(self):
         self.hardening_without_command()
         refusal = self.refused("start", "LOCAL-001")
-        for words in ("No test command is known for LOCAL-001", "Nothing was recorded and the cell stays planned",
+        for words in ("No test command is known for LOCAL-001", "Nothing was recorded and the ticket stays planned",
                       "--test-cmd (not given)", "build.commands.test and audit.commands.test in .factory/config.json",
                       "no test command in .factory/audit-report.json", 'build.py start LOCAL-001 --test-cmd "<command>"',
                       "or set build.commands.test in .factory/config.json", "it need not run yet", "build.py set-commands LOCAL-001"):

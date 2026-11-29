@@ -293,6 +293,32 @@ def _say(cellroot: Path, entry: Dict[str, Any], data_after: Dict[str, Any], via:
             "guidance": str(cellroot / entry["guidance"]) if entry["guidance"] else None}
 
 
+def missing_build(cellroot: Path) -> Optional[str]:
+    """Why a stopped ticket cannot be carried on with a fix, as a clause for a person ("its build record (...) is missing"), or None
+    when it can. A fix round continues the build the ticket already has, so it needs that build's record with its tasks: the one
+    condition carry_on checks, said the same way wherever the stop is explained (run.py, explain.py, decide.py)."""
+    path = Path(cellroot) / "build.json"
+    where = "build.json in the ticket's folder"
+    if not path.is_file():
+        return f"its build record ({where}) is missing"
+    state = load(path)
+    if not isinstance(state, dict):
+        return f"its build record ({where}) cannot be read"
+    if not state.get("tasks"):
+        return f"its build record ({where}) lists no build tasks"
+    return None
+
+
+def cannot_carry_on(cellroot: Path) -> Optional[str]:
+    """The one sentence a person reads when a stopped ticket cannot be carried on with a fix: what is missing and what they can
+    do. None when it can be carried on."""
+    missing = missing_build(cellroot)
+    if missing is None:
+        return None
+    return (f"MACH cannot carry this ticket on with a fix because {missing}, and a fix round continues that build; put that record back as the build left it, "
+            "then look at the ticket again and Carry on with a fix is offered.")
+
+
 def carry_on(cellroot: Path, config: Any, *, by: str, via: str = "terminal", guidance: Optional[str] = None,
              why: str = "person-decision", fresh: bool = False, start: Optional[str] = None) -> Dict[str, Any]:
     """A person's carry-on of a stopped ticket; with `fresh` (a person's start), its rounds also count from zero again.
@@ -301,16 +327,16 @@ def carry_on(cellroot: Path, config: Any, *, by: str, via: str = "terminal", gui
     cellroot = Path(cellroot)
     cell = load(cellroot / "cell.json")
     if not isinstance(cell, dict):
-        raise RoundsError(f"No cell for {cellroot.name}.", code="no-cell")
+        raise RoundsError(f"MACH has no work for {cellroot.name} on this machine.", code="no-cell")
     ticket, stage = cellroot.name, cell.get("stage")
     decision = load(cellroot / "review" / "decision.json", {}) or {}
     expired = stage in ("approved", "awaiting-human") and lapsed_exception(decision)
     if stage != "blocked" and stage in KNOWN_STAGES and not expired:
         raise RoundsError(f"{ticket} has not stopped for a person (its stage is '{stage}'), so there is nothing to carry on: "
                           "the line carries it on by itself. Nothing was changed.", code="not-stopped")
+    if missing_build(cellroot):
+        raise RoundsError(f"{cannot_carry_on(cellroot)} Nothing was changed.", code="not-started")
     state = load(cellroot / "build.json", {}) or {}
-    if not isinstance(state, dict) or not state.get("tasks"):
-        raise RoundsError(f"Building has not started for {ticket}, so there is no build to carry on. Nothing was changed.", code="not-started")
     failure = last_failure(cellroot)
     loop = whole(state.get("loop")) or 0
     with held(cellroot) as data:

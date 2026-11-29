@@ -431,7 +431,7 @@ def fast_forward(cell_repo: Path, tip: str, *, git: Optional[Runner] = None) -> 
         return
     dirty = _dirty(git, cell_repo, untracked=False)
     if dirty:
-        raise LandingError(f"The cell's checkout has uncommitted changes ({', '.join(dirty[:5])}), so its branch was not moved.", code="cell-dirty")
+        raise LandingError(f"The ticket's checkout has uncommitted changes ({', '.join(dirty[:5])}), so its branch was not moved.", code="cell-dirty")
     if git(["merge-base", "--is-ancestor", head, tip], cell_repo).returncode != 0:
         raise LandingError(f"The ticket's branch ({head[:10]}) is not behind the landed tip {tip[:10]}, so it cannot be fast-forwarded. "
                            "It was not changed.", code="not-fast-forward")
@@ -643,7 +643,7 @@ def join_lanes(project: Path, cell_repo: Path, join_repo: Path, join_branch: str
         result["fork"] = fork
         if len(order) < 2 or "" in order:
             return refuse("one-lane", "Lanes are joined only when two or more were opened and every task names its lane; "
-                                      "with one lane the build stays in order in the cell, and there is nothing to land.")
+                                      "with one lane the build stays in order on the ticket's branch, and there is nothing to land.")
         started = clock()
         # Each lane's commits must be a chain from the fork point, in its tasks' order, with nothing else on its branch. A lane that
         # is not is set aside (its work kept), never a reason to stop: its tasks are built again in the cell.
@@ -673,7 +673,7 @@ def join_lanes(project: Path, cell_repo: Path, join_repo: Path, join_branch: str
 
         head = _commit(git, cell_repo, "HEAD")
         if _dirty(git, cell_repo, untracked=False):
-            return refuse("cell-dirty", "The cell's own checkout has uncommitted changes to tracked files, so nothing was landed.")
+            return refuse("cell-dirty", "The ticket's own checkout has uncommitted changes to tracked files, so nothing was landed.")
 
         def landing_order() -> List[str]:
             clashes = overlaps(project, fork, {lane: by_lane[lane] for lane in kept()}, test_files, git=git)

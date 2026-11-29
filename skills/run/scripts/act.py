@@ -659,7 +659,7 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
         if answer.get("status") == "ALREADY_ON_MAIN":
             # A second copy of a slice that landed first, with nothing of its own left: closed out as merged, never abandoned.
             done, what = (f"Everything in {ticket} is already on the main branch: another copy of its slice landed first, so MACH closes "
-                          "this copy out as merged.", "cleanup removes its cell")
+                          "this copy out as merged.", "cleanup removes its folder")
         elif answer.get("status") == "RENUMBERED":
             done, what = (f"{ticket} is not merged yet. {sentence(answer.get('reason'))}",
                           "it is verified and reviewed again on the renamed spec, then merged")
@@ -732,7 +732,7 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
             result["ticket"] = update_ticket(station, ticket, ["--state=closed", "--label=abandoned", f"--comment={reason}"])
         restore = answer.get("restore")
         done = (f"{ticket} is abandoned: its work is deleted from this machine." if not restore else
-                f"{ticket} is abandoned and its cell is removed. Its archive is kept, as asked: {sentence(restore)}")
+                f"{ticket} is abandoned and its folder is removed. Its archive is kept, as asked: {sentence(restore)}")
 
     if key != "take-over" and choice.get("takes_over"):
         # The Factory is handed the ticket at the stage another worker holds: the step is taken from it, as the person asked

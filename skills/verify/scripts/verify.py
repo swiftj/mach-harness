@@ -307,7 +307,7 @@ class Cell:
         self.root = project / ".factory" / "worktrees" / ticket_id
         self.info = load_json(self.root / "cell.json")
         if not isinstance(self.info, dict):
-            raise VerifyError(f"No cell for {ticket_id}.")
+            raise VerifyError(f"MACH has no work on this machine for {ticket_id}.")
         self.evidence = self.root / "evidence"
         self.results_path = self.evidence / "results.json"
         self.results: Dict[str, Any] = load_json(self.results_path, {}) or {}
@@ -607,7 +607,7 @@ def check_contracts(cell: Cell) -> Dict[str, Any]:
         path = cell.work / name
         if not path.is_file():
             valid = False
-            lines.append(f"FAIL {name}: missing from the cell.")
+            lines.append(f"FAIL {name}: missing from the ticket's folder.")
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         if not text.strip():
@@ -946,21 +946,21 @@ def cmd_browser_check(cell: Cell, args: argparse.Namespace) -> int:
 def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
     stage = cell.info.get("stage")
     if stage not in ("built", "verified"):
-        raise VerifyError(f"The cell's stage is '{stage}'. Only a built cell can be verified; the build station must finish first.", code="wrong-stage")
+        raise VerifyError(f"The ticket's stage is '{stage}'. Only a built ticket can be verified; the build station must finish first.", code="wrong-stage")
     if not cell.build or cell.build.get("status") != "BUILT":
-        raise VerifyError("build-report.json is missing from the cell, so there is nothing certified as built to verify.", code="not-built")
+        raise VerifyError("build-report.json is missing from the ticket's folder, so there is nothing certified as built to verify.", code="not-built")
     head = cell.head()
     if cell.build.get("head") != head:
-        raise VerifyError("The cell's code changed after the build finished. Finish the build again before verifying.", code="code-changed")
+        raise VerifyError("The ticket's code changed after the build finished. Finish the build again before verifying.", code="code-changed")
     dirty = changed_files(cell)
     if dirty:
-        raise VerifyError(f"The cell has uncommitted changes ({', '.join(dirty[:5])}). Verification runs exactly what was built.", code="uncommitted-changes")
+        raise VerifyError(f"The ticket's checkout has uncommitted changes ({', '.join(dirty[:5])}). Verification runs exactly what was built.", code="uncommitted-changes")
     app_type = cell.info.get("app_type")
     if app_type not in REQUIRED_EVIDENCE:
-        raise VerifyError(f"The cell has no usable app type ('{app_type}'). The plan sets it; regroom the ticket.")
+        raise VerifyError(f"The ticket has no usable app type ('{app_type}'). The plan sets it; regroom the ticket.")
     command = test_command(cell)
     if not command:
-        raise VerifyError("No test command is recorded for this cell.")
+        raise VerifyError("No test command is recorded for this ticket.")
     proof = decide_proof(cell)
     cell.results = {"proof": proof}  # how each check is proven decides what is driven, and whether a screen is wanted
     check = screen_check(cell) if cell.driven() else None  # None unless a screen is wanted and may be tried
@@ -1226,7 +1226,7 @@ def checked_record(cell: Cell, known: Dict[str, Dict[str, Any]], target: Any, re
         if relative == "test-suite.log":
             raise VerifyError("The builder's own test run is not evidence for a check. Exercise the behavior yourself and capture that.", code="builder-evidence")
         if relative in AUTO_FILES:
-            raise VerifyError(f"'{relative}' is written by this script and cannot stand as your evidence.", code="station-file-as-evidence")
+            raise VerifyError(f"'{relative}' is written by the verify station itself and cannot stand as your evidence.", code="station-file-as-evidence")
         if cell.results.get("mocks") and relative.split("/")[0] == MOCKS_DIR:  # M14 C
             raise VerifyError(f"'{relative}' is the product manager's approved design mock, not evidence of this build. Capture the built screen yourself.",
                               code="mock-as-evidence")
@@ -1712,7 +1712,7 @@ def prepare_mocks(cell: Cell, app_type: Any) -> Dict[str, Dict[str, Any]]:
         source = folder / str(name)
         if (not isinstance(name, str) or not re.fullmatch(r"[0-9a-f]{64}\.(png|jpg)", name) or source.is_symlink() or not source.is_file()
                 or sha(source) != item.get("sha256") or name.split(".")[0] != item.get("sha256")):
-            raise VerifyError(f"The design mock {str(name)[:80]} in the cell is missing or is not the approved picture. Nothing was verified; a person needs to look at it.",
+            raise VerifyError(f"The design mock {str(name)[:80]} in the ticket's folder is missing or is not the approved picture. Nothing was verified; a person needs to look at it.",
                               code="mock-changed")
         shutil.copyfile(str(source), str(cell.evidence / MOCKS_DIR / name))
         found[f"MOCK-{number}"] = {"sha256": item["sha256"], "file": f"{MOCKS_DIR}/{name}", "for": item.get("for"), "binding": item.get("binding") is True,
@@ -1838,7 +1838,7 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
     suite, contracts = cell.results["suite"], cell.results["contracts"]
     incomplete: List[str] = []
     if changed_files(cell):
-        incomplete.append("The cell's code has uncommitted changes. A verifier never edits the cell's code; discard them and start again.")
+        incomplete.append("The ticket's code has uncommitted changes. A verifier never edits the ticket's code; discard them and start again.")
     all_unproven = dict(cell.results.get("unproven") or {})
     unproven = {key: value for key, value in all_unproven.items() if (records.get(key) or {}).get("result") != "fail"}
     missing = [target["id"] for target in targets if target["id"] not in records]
@@ -1895,7 +1895,7 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
     not_proven = [f"{key} ({kinds.get(key, 'check')}): not proven. It was not driven ({item.get('reason') or 'its driver reached no verdict'}), and no "
                   f"test names it. Its last output is evidence/{item.get('last_output')}." for key, item in unproven.items()]
     if not suite["passed"]:
-        failures.append(f"The test suite fails when rerun in the cell (exit code {suite['exit_code']}); see evidence/{suite['log']}.")
+        failures.append(f"The test suite fails when rerun on the ticket's branch (exit code {suite['exit_code']}); see evidence/{suite['log']}.")
     if not contracts["valid"]:
         failures.append(f"A contract file is missing or malformed; see evidence/{contracts['log']}.")
 
@@ -1948,7 +1948,7 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
     said = mode.get("said") if mode and mode["mode"] == "headless" else None
     if failures:
         findings = [f"# Verification findings for {cell.ticket_id} (review loop {cell.results['review_loop']})", "",
-                    "Each item is a behavior that does not match the spec. Evidence is in the cell's evidence/ folder.", ""]
+                    "Each item is a behavior that does not match the spec. Evidence is in the ticket's evidence/ folder.", ""]
         if said:
             findings += [said, ""]
         findings += [f"{index}. {failure}" for index, failure in enumerate(failures, start=1)]
@@ -2165,7 +2165,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--evidence", action="append", help="evidence file, relative to the evidence folder (repeatable)")
     p.add_argument("--note", help="what you did and what you observed")
     p.add_argument("--from", dest="records_from", type=Path, metavar="FILE",
-                   help=f"a JSON list of checks, each {{id, result, evidence, note}}, written outside the evidence folder (start prints the path: {RECORDS_FILE} in the cell)")
+                   help=f"a JSON list of checks, each {{id, result, evidence, note}}, written outside the evidence folder (start prints the path: {RECORDS_FILE} in the ticket's folder)")
     p.set_defaults(func=cmd_record)
     p = sub.add_parser("capture", help="run checks' own drivers against the app MACH starts, or one driver named by its file")
     p.add_argument("ticket_id")
