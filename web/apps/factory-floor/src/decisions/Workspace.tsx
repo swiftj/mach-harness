@@ -35,7 +35,7 @@ import {
   sameTextWords,
   stateWords,
   stopCommand,
-  summary,
+  summaryWords,
   type AdrRow,
   type BaselineTopic,
   type DecisionPage,
@@ -245,7 +245,6 @@ export function ListView({ load, onOpen, onRetry }: { load: Load<DecisionsView>;
       {() => {
         if (load.state !== "ready") return null;
         const v = load.data;
-        const s = summary(v);
         return (
           <>
             <Basis text={v.basis} />
@@ -254,11 +253,7 @@ export function ListView({ load, onOpen, onRetry }: { load: Load<DecisionsView>;
             <Section
               title="Every decision"
               id="decisions-all"
-              note={
-                <>
-                  {v.adrs.length === 0 ? "None yet." : `${v.adrs.length === 1 ? "1 decision" : `${v.adrs.length} decisions`}: ${s.binding} in force, ${s.proposed} proposed, ${s.withProblems} with problems.`}
-                </>
-              }
+              note={summaryWords(v)}
             >
               {v.adrs.length === 0 ? (
                 <EmptyState
@@ -351,11 +346,14 @@ function Baseline({ v, onOpen }: { v: DecisionsView; onOpen: (id: string) => voi
       id="decisions-baseline"
       note={
         <>
-          The topics this project requires an accepted decision on. A decision covers a topic by naming it. A person changes the list in the project's settings{" "}
-          <span className="font-mono" translate="no">
-            (adr.required_topics)
+          The topics this project requires an accepted decision on. A decision covers a topic by naming it. A person changes the list in the project's settings.{" "}
+          {/* The setting's name is a reference for whoever edits the settings: after the sentence, set apart, never inside it. */}
+          <span className="whitespace-nowrap text-ink-subtle" data-setting-ref="">
+            Setting:{" "}
+            <code className="font-mono text-[12px]" translate="no">
+              adr.required_topics
+            </code>
           </span>
-          .
         </>
       }
     >
@@ -514,7 +512,7 @@ export function DecisionView({
           <ArrowLeft aria-hidden="true" />
           Back to every decision
         </button>
-        <span className="ml-2 text-caption text-ink-subtle">(Escape)</span>
+        <span className="ml-2 text-caption text-ink-subtle">or press Escape</span>
       </p>
       <div>
         <p className="font-mono text-[13px] text-ink-muted">{id}</p>
@@ -575,6 +573,11 @@ function AppliesTo({ items }: { items: readonly string[] }) {
   );
 }
 
+/** What a decision applies to beyond its topics, which are listed on their own. */
+function beyondTopics(items: readonly string[]): readonly string[] {
+  return items.filter((x) => !x.startsWith("topic:"));
+}
+
 function Facts({ rows }: { rows: ReadonlyArray<readonly [string, ReactNode]> }) {
   return (
     <dl className="grid grid-cols-[minmax(0,140px)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-body-sm">
@@ -601,11 +604,16 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
           <Facts
             rows={[
               ["File", a.file ? <span key="f" className="break-all font-mono text-[13px]">{a.file}</span> : a.fileText ? <Contained key="f" text={a.fileText} /> : "not a plain path"],
-              ["Status", stateWords(a)],
-              ...(a.supersededBy ? ([["Superseded by", <AdrLink key="s" id={a.supersededBy} onOpen={onOpen} />]] as const) : []),
-              ...(a.supersedes.length ? ([["Supersedes", <AdrLinks key="u" ids={a.supersedes} onOpen={onOpen} />]] as const) : []),
+              // The status is the mark above, said once; the decision that replaced this one is a link here.
+              ...(a.supersededBy ? ([["Replaced by", <AdrLink key="s" id={a.supersededBy} onOpen={onOpen} />]] as const) : []),
+              ...(a.supersedes.length ? ([["Replaces", <AdrLinks key="u" ids={a.supersedes} onOpen={onOpen} />]] as const) : []),
               ["Topics", a.topics.length ? a.topics.map((t) => topicName(t, [])).join(", ") : "none"],
-              ["Applies to", a.appliesTo.length ? <AppliesTo key="a" items={a.appliesTo} /> : "nothing that can be shown"],
+              // The topics are listed above: "Applies to" names only what else it applies to (app types, paths, everything).
+              ...(beyondTopics(a.appliesTo).length
+                ? ([["Applies to", <AppliesTo key="a" items={beyondTopics(a.appliesTo)} />]] as const)
+                : a.appliesTo.length === 0 && !a.appliesToHidden
+                  ? ([["Applies to", "nothing that can be shown"]] as const)
+                  : []),
               ...(a.appliesToHidden ? ([["Not shown", `${a.appliesToHidden === 1 ? "1 more entry that is" : `${a.appliesToHidden} more entries that are`} not a plain app type, topic or path`]] as const) : []),
               ["Binds the Factory", a.binding ? "yes, once committed on the main branch" : "no"],
               ...(a.sameNumber.length ? ([["Same number", <span key="n" className="font-mono text-[13px]">{a.sameNumber.join(", ")}</span>]] as const) : []),
@@ -628,13 +636,16 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
         <p className="max-w-reading text-body-sm text-ink">No decision file on the main branch has this ID. A ticket proposes it on its own branch; it reaches the main branch with that ticket's change.</p>
       )}
 
-      <Section title="Where it is changed" id="decision-changed">
-        {a?.status === "proposed" ? <CommandLine command={COMMANDS.accept(p.id).command} purpose={COMMANDS.accept(p.id).purpose} /> : null}
-        {a?.status === "accepted" ? (
-          <p className="max-w-reading text-body-sm text-ink-muted">To replace it, a person writes a new decision whose status supersedes this one, and changes this file's status to superseded, in one pull request.</p>
-        ) : null}
-        {a?.status === "accepted" ? <CommandLine command={COMMANDS.new.command} purpose={COMMANDS.new.purpose} /> : null}
-      </Section>
+      {/* Only a proposed or accepted decision has a next step; a superseded or rejected one has none, so no empty section. */}
+      {a?.status === "proposed" || a?.status === "accepted" ? (
+        <Section title="Where it is changed" id="decision-changed">
+          {a.status === "proposed" ? <CommandLine command={COMMANDS.accept(p.id).command} purpose={COMMANDS.accept(p.id).purpose} /> : null}
+          {a.status === "accepted" ? (
+            <p className="max-w-reading text-body-sm text-ink-muted">To replace it, a person writes a new decision whose status supersedes this one, and changes this file's status to superseded, in one pull request.</p>
+          ) : null}
+          {a.status === "accepted" ? <CommandLine command={COMMANDS.new.command} purpose={COMMANDS.new.purpose} /> : null}
+        </Section>
+      ) : null}
 
       {p.text ? (
         <Section title="The decision as written" id="decision-text" note={`Plain text, as the file holds it${p.textCut ? `, cut at ${p.textLimit} characters: read the rest in its file` : ""}.`}>

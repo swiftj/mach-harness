@@ -89,7 +89,8 @@ export function valueText(r: ValueLike): string | null {
 
 const UNIT_NOUN: Readonly<Record<string, readonly [string, string]>> = {
   tickets: ["ticket", "tickets"], slices: ["slice", "slices"], visits: ["visit", "visits"], rounds: ["round", "rounds"], checks: ["failed check", "failed checks"],
-  findings: ["finding", "findings"], events: ["event", "events"], refusals: ["refusal", "refusals"], calls: ["call", "calls"], deviations: ["deviation", "deviations"],
+  // "events" is the catalog's unit for a count of times something happened (a ticket parked for a person): "38 times".
+  findings: ["finding", "findings"], events: ["time", "times"], refusals: ["refusal", "refusals"], calls: ["call", "calls"], deviations: ["deviation", "deviations"],
 };
 
 /** What the sample is, from the catalog's denominator words: "54 merged tickets", "432 visits". */
@@ -120,7 +121,9 @@ function shortNoun(denominator: string, n: number): string {
 /** "29 of 33 (88%)" or the reason coverage is not tracked. */
 export function coverageText(c: MetricRow["coverage"]): string {
   if (c.share === null || c.of === null || c.covered === null) return c.reason === "no value" ? "no value" : "not tracked";
-  return `${count(c.covered)} of ${count(c.of)} (${pct(c.share)})`;
+  // A share short of whole never reads as 100% ("274 of 275 (100%)"), nor one above nothing as 0%.
+  const shown = c.covered < c.of && pct(c.share) === "100%" ? "over 99%" : c.covered > 0 && pct(c.share) === "0%" ? "under 1%" : pct(c.share);
+  return `${count(c.covered)} of ${count(c.of)} (${shown})`;
 }
 
 /** How a value is known, in the Floor's words (I-10): measured, bounded, inferred (placed by rule), open, unknown, not recorded. */

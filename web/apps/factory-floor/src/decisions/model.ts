@@ -368,13 +368,23 @@ export function sameTextWords(v: boolean | null): string {
 }
 
 /** Summary counts for the list's header. */
-export function summary(v: DecisionsView): { readonly accepted: number; readonly binding: number; readonly proposed: number; readonly withProblems: number } {
+export function summary(v: DecisionsView): { readonly accepted: number; readonly binding: number; readonly proposed: number; readonly retired: number; readonly withProblems: number } {
+  const clean = v.adrs.filter((a) => a.problems.length === 0);
   return {
     accepted: v.adrs.filter((a) => a.status === "accepted").length,
     binding: v.adrs.filter((a) => a.binding).length,
-    proposed: v.adrs.filter((a) => a.status === "proposed").length,
+    proposed: clean.filter((a) => a.status === "proposed").length,
+    retired: clean.filter((a) => a.status === "superseded" || a.status === "deprecated" || a.status === "rejected").length,
     withProblems: v.adrs.filter((a) => a.problems.length > 0).length,
   };
+}
+
+/** The list's header in one sentence, every decision counted once: "6 decisions: 3 in force, 1 proposed, 1 no longer in force, 1 with problems." */
+export function summaryWords(v: DecisionsView): string {
+  if (v.adrs.length === 0) return "None yet.";
+  const s = summary(v);
+  const parts = [`${s.binding} in force`, s.proposed ? `${s.proposed} proposed` : null, s.retired ? `${s.retired} no longer in force` : null, s.withProblems ? `${s.withProblems} with problems` : null].filter((x): x is string => x !== null);
+  return `${v.adrs.length === 1 ? "1 decision" : `${v.adrs.length} decisions`}: ${parts.join(", ")}.`;
 }
 
 /** The ADRs in the order the list shows them: by number, a file without one last, in file order. */

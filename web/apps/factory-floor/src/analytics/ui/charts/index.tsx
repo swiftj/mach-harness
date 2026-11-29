@@ -360,6 +360,16 @@ export interface RankColumn<T> {
  * direction), paged, rows selectable with one Tab stop and the arrows. The bar column is drawn from
  * zero on the largest value of every row, not just the page, so pages compare.
  */
+/**
+ * A row button's name: the row's own words, which begin with what the row shows (label in name,
+ * WCAG 2.5.3). The visible cell is put first only when the words do not already begin with it, so
+ * a row never reads "Build: Build: 458 agents".
+ */
+export function rowLabel(cell: ReactNode, name: string): string {
+  if (typeof cell !== "string" || !cell) return name;
+  return name.toLowerCase().startsWith(cell.toLowerCase()) ? name : `${cell}: ${name}`;
+}
+
 export function RankTable<T>({ rows, columns, rowKey, rowName, initial, pageSize = 8, onActivate, selected, caption }: { rows: readonly T[]; columns: readonly RankColumn<T>[]; rowKey(r: T): string; rowName(r: T): string; initial: { readonly key: string; readonly dir: SortDir }; pageSize?: number; onActivate?: ((r: T) => void) | undefined; selected?: string | null | undefined; caption: string }) {
   // Remembered per ranking (its caption, a fixed interface string), so Back to Analytics finds it sorted as it was (I-15).
   const [sort, setSort] = useRemembered(`sort:${caption}`, initial);
@@ -370,7 +380,8 @@ export function RankTable<T>({ rows, columns, rowKey, rowName, initial, pageSize
   const nav = useMarkNav(pg.items.length);
   const maxOf = (c: RankColumn<T>) => Math.max(0, ...rows.map((r) => c.bar!.value(r) ?? 0));
   return (
-    <div>
+    // A wide table scrolls inside its own box at phone width (390 px), never the page.
+    <div className="max-w-full overflow-x-auto">
       <table className="an-table an-rank">
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -407,7 +418,7 @@ export function RankTable<T>({ rows, columns, rowKey, rowName, initial, pageSize
                         ref={nav.register(i)}
                         tabIndex={nav.tabIndex(i)}
                         aria-pressed={isSel}
-                        aria-label={`${typeof c.cell(r) === "string" ? `${c.cell(r) as string}: ` : ""}${rowName(r)}`}
+                        aria-label={rowLabel(c.cell(r), rowName(r))}
                         onClick={(e) => {
                           e.stopPropagation();
                           onActivate(r);

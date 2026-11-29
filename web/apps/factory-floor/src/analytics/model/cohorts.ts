@@ -44,9 +44,12 @@ export interface CohortOption {
 
 const cap = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 
+/** App types as people write them ("CLI apps", "gRPC apps", never "Cli apps"). */
+const APP_TYPE_WORDS: Readonly<Record<string, string>> = { web: "Web", cli: "CLI", api: "API", grpc: "gRPC", rest: "REST", desktop: "Desktop", mobile: "Mobile", library: "Library" };
+
 export function cohortLabel(by: CohortBy, key: string, mid?: number): string {
   if (by === "risk") return key === "unknown" ? "Risk not recorded" : `${cap(key)} risk`;
-  if (by === "app_type") return key === "unknown" ? "App type not recorded" : `${cap(key)} apps`;
+  if (by === "app_type") return key === "unknown" ? "App type not recorded" : `${APP_TYPE_WORDS[key] ?? cap(key)} apps`;
   if (by === "period") return key === "earlier" ? `Before ${mid !== undefined ? dayText(mid) : "the middle"}` : `From ${mid !== undefined ? dayText(mid) : "the middle"}`;
   if (key === NOT_RECORDED) return "Configuration not recorded";
   if (key === MIXED) return "More than one configuration";

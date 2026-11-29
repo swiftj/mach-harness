@@ -204,7 +204,8 @@ test("D8: cost exclusions are said in the observer's words; a failed execution's
   const eco = src("analytics/ui/areas/Economics.tsx");
   assert.doesNotMatch(eco, /a run without a result reports none/);
   assert.match(eco, /data-cost-coverage/);
-  assert.match(eco, /per ticket covers \$\{coverageText\(t\.K4\.coverage\)\}/);
+  // Per ticket's coverage is said under its own figure (the Readout shows it whenever it is short), not again in a sentence.
+  assert.match(eco, /<Readout row=\{t\.K4\} label="Per ticket"(?![^>]*coverage=\{false\})/);
   // Never added into the figures.
   assert.doesNotMatch(eco, /failedCost\.usd\s*\+|\+\s*failedCost/);
 });

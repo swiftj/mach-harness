@@ -146,6 +146,72 @@ test("Pulse says the steps of delivery once each: a count, never its unit again"
   assert.doesNotMatch(text, /Executions completed \S+ executions|Tickets merged \S+ tickets/);
 });
 
+// ---------------------------------------------------------------- behind a figure: the definition, the rows, Compare
+
+const DEF = await import("../src/analytics/model/definition.ts");
+const { Rows } = await import("../src/analytics/ui/areas/RefList.tsx");
+const { CATALOG } = await import("../src/analytics/fixtures/catalog.ts");
+const { pulse: pulseSrc } = { pulse: readFileSync(new URL("../src/analytics/ui/kit.tsx", import.meta.url), "utf8") };
+
+test("a figure's definition says what it measures, what it counts and over what period, never its code", () => {
+  // The pop-up's own words come from these; its frame (kit.tsx Definition) shows no id and no note about the catalog.
+  assert.doesNotMatch(pulseSrc, /\{row\.id\}\s*<\/span>|catalog's name and meaning/);
+  assert.match(pulseSrc, />Period</);
+  assert.match(pulseSrc, />Counted</);
+  const recorded = R.metrics?.data?.metrics ?? R.metrics?.data?.rows ?? [];
+  const rows = [...CATALOG, ...(Array.isArray(recorded) ? recorded : [])];
+  assert.ok(rows.length >= 40, "every catalog row is read");
+  for (const row of rows) {
+    if (!row.numerator) continue;
+    for (const shows of ["value", "numerator"]) {
+      const words = `${DEF.measuresWords(row, shows)} ${DEF.sourceWords(row)}`;
+      assert.deepEqual(faultsIn(words), [], `${row.id}: ${words}`);
+      assert.doesNotMatch(words, new RegExp(`\\b${row.id}\\b`), `${row.id}: its code`);
+      assert.doesNotMatch(words, /\(recorded by MACH as it happened\)|as Claude Code reported it$/, `${row.id}: how it is known said twice`);
+    }
+  }
+  assert.equal(DEF.measuresWords({ kind: "mean", unit: "usd", name: "Recorded cost per execution", numerator: "the cost Claude reported for each completed execution", denominator: "executions with a recorded cost" }, "numerator"), "The cost Claude reported for each completed execution, added up.");
+  assert.equal(DEF.measuresWords({ kind: "rate", unit: "", name: "Executions that moved the ticket", numerator: "executions that completed", denominator: "executions that completed or failed" }, "numerator"), "The number of executions that completed.");
+  assert.equal(DEF.exclusionWords("no merge in the lifecycle log"), "merged by its finished-ticket record, with no merge in its station history");
+  assert.deepEqual(faultsIn(DEF.exclusionWords("completed with no usage record from the stream")), []);
+});
+
+test("the rows behind a figure name the ticket and when, never an execution's id as words", async () => {
+  const pages = {};
+  for (const area of AREAS) Object.assign(pages, (await L.loadArea(input(simulatedAnalytics(), "simulation", area, FIXTURE_END))).data.value.contributors);
+  const keys = Object.keys(pages);
+  assert.ok(keys.length >= 5, "the drawer is read for several figures");
+  assert.ok(keys.some((k) => pages[k].items.some((c) => c.ref.startsWith("execution:"))), "executions are among the rows read");
+  const units = { K1: "usd", K4: "usd", C1: "ms", C3: "ms", W3: "ms", Q2: "rate" };
+  for (const key of keys) {
+    const metric = key.split("|")[0];
+    const req = { key, title: `Rows of ${metric}`, unit: units[metric] ?? "count", ...(metric === "Q2" ? { rateWords: ["first pass", "more rounds"] } : {}) };
+    const text = wordsOf(renderToStaticMarkup(createElement(TooltipProvider, null, createElement(Rows, { req, data: { state: "ready", value: pages[key] }, onClose() {}, onOpen() {} })))).replace(`Rows of ${metric}`, "");
+    // The drawer is a list of records: its moments are to the second, where their order matters.
+    assert.deepEqual(faultsIn(text).filter((f) => !f.startsWith("seconds outside a list of records")), [], `${key}: ${text.slice(0, 200)}`);
+    for (const c of pages[key].items) if (c.execution) assert.ok(!text.includes(`execution ${c.execution}`), `${key}: "execution ${c.execution}" as words`);
+    assert.doesNotMatch(text, /\b(?:build|verify|review|merge|groom|plan|audit|cleanup) (?:gate|round)\b|\bcontributing\b|\bserved\b|\byes\b/, `${key}: a key or an engineer's word`);
+  }
+});
+
+test("Compare with two groups chosen reads as a person's words, for each way of comparing", async () => {
+  const choices = [
+    { by: "risk", a: "Medium", b: "Low" },
+    { by: "app_type", a: "web", b: "api" },
+    { by: "period", a: null, b: null },
+  ];
+  for (const source of ["simulation", "live"]) {
+    const loaded = source === "simulation" ? await L.loadArea(input(simulatedAnalytics(), "simulation", "compare", FIXTURE_END)) : await L.loadArea(input(observer(), "live", "compare", null));
+    for (const compare of choices) {
+      const store = createSceneStore({ fixture: sim.SCENARIO, clock: manualClock() });
+      const props = { data: loaded.data, insights: loaded.insights, configs: loaded.configs, source, asOf: Q.asOfWords({ area: source, window: "all" }), sourceLabel: source, view: { ...VIEW, area: "compare", compare }, onView() {}, onOpen() {} };
+      const text = wordsOf(renderToStaticMarkup(createElement(TooltipProvider, null, createElement(SceneStoreProvider, { store }, createElement(AnalyticsView, props)))));
+      assert.deepEqual(faultsIn(text), [], `${source} ${compare.by}: ${text.slice(0, 200)}`);
+      assert.doesNotMatch(text, /\b(?:Cli|Api|Grpc) apps\b|\(\d+ points\)|\d+ (?:hours?|minutes?|seconds?)\b/, `${source} ${compare.by}`);
+    }
+  }
+});
+
 // ---------------------------------------------------------------- Decisions in force
 
 /** A project's reply as the observer gives it, with the baseline missing two topics, no folder of decisions, and a project-added topic. */
@@ -164,9 +230,11 @@ const decisions = (view) => wordsOf(renderToStaticMarkup(createElement(TooltipPr
 test("Decisions in force: topics by name, the setting named once beside what it does, and a person, never an engineer", () => {
   for (const reply of [F.SAMPLE_DECISIONS, liveReply()]) {
     const text = decisions(M.readDecisions(reply));
-    // The setting's name may appear once, as the secondary reference beside the sentence it belongs to.
+    // The setting's name may appear once, as a secondary reference after the sentence it belongs to, never inside it.
     assert.ok((text.match(/adr\.required_topics/g) ?? []).length <= 1, "the setting is named at most once");
-    const rest = text.replace("(adr.required_topics)", "").replace(/\S+\.md\b/g, "");
+    assert.match(text, /the project's settings\. Setting: adr\.required_topics/, "the sentence ends before the setting is named");
+    assert.doesNotMatch(text, /\(adr\.required_topics\)/, "not in brackets inside the sentence");
+    const rest = text.replace("Setting: adr.required_topics", "").replace(/\S+\.md\b/g, "");
     assert.deepEqual(faultsIn(rest), [], rest.slice(0, 300));
     assert.doesNotMatch(rest, /\bengineer\b(?! found)/, "a person decides, as everywhere else");
     assert.doesNotMatch(rest, /\.factory\/config\.json|docs\/adr|topic:</);
@@ -187,6 +255,9 @@ test("one decision's page: what it applies to in words, and its topics by name",
     const page = text.replace(/The decision as written[\s\S]*?(?=Tickets planned under it)/, "").replace(/Why: [^.]*\./g, "").replace(/\S+\.md\b/g, "");
     assert.deepEqual(faultsIn(page), [], `${id}: ${page.slice(0, 300)}`);
     assert.doesNotMatch(page, /topic:/, id);
+    // Each fact once: the status is the mark, a topic is not repeated as "the topic …", no empty section, Escape said in words.
+    assert.doesNotMatch(page, /\bStatus (?:Accepted|Proposed|Superseded)|the topic “|\(Escape\)/, id);
+    assert.doesNotMatch(page, /Where it is changed (?:The decision as written|Tickets planned)/, `${id}: an empty section`);
   }
 });
 

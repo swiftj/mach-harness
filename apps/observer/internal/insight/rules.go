@@ -186,6 +186,11 @@ func waitP90(e *eval) {
 			continue
 		}
 		vars := map[string]string{"wait": waitLabels[w.Kind], "Wait": upperFirst(waitLabels[w.Kind]), "p90": dur(float64(m.P90MS)), "median": dur(float64(m.MedianMS)), "measured": itoa(m.Count), "waits": itoa(w.Count)}
+		// How many were recorded is said only when it differs from how many were measured ("538 measured waits (538 recorded)" says one fact twice).
+		vars["also_recorded"] = ""
+		if w.Count != m.Count {
+			vars["also_recorded"] = " (" + group(itoa(w.Count)) + " recorded)"
+		}
 		cov := ratioCov(float64(m.Count), float64(w.Count))
 		ms := []Measurement{
 			{Metric: waitMetric(w.Kind), Label: "one in ten lasted at least", Value: f(float64(m.P90MS)), Unit: "ms", SampleCount: f(float64(m.Count)), Coverage: cov, Window: "selection"},
@@ -194,7 +199,7 @@ func waitP90(e *eval) {
 			{Metric: waitMetric(w.Kind), Label: "tickets that waited", Value: f(float64(w.Tickets)), Unit: "tickets", Window: "selection"},
 		}
 		e.add(id, w.Kind, Note, "when one wait in ten lasts "+dur(WaitP90MinMS)+" or more", vars, ms, Sample{Count: float64(m.Count), Unit: "measured waits", CoverageShare: cov.Share, Population: waitLabels[w.Kind] + " in this selection"},
-			e.link("waits", map[string]string{"kind": w.Kind}, "impact", "exact", "", e.in.Window), false)
+			e.waitLink(w.Kind, "impact", "", e.in.Window), false)
 	}
 }
 
@@ -249,7 +254,7 @@ func waitShare(e *eval) {
 		}
 		e.add(id, w.Kind, Note, "when these waits add up to "+pctWord(WaitShareMin)+" or more of the time from dispatch to merge", vars, ms, Sample{Count: float64(m.Count), Unit: "measured waits", CoverageShare: ratioCov(float64(m.Count), float64(w.Count)).Share,
 			Population: waitLabels[w.Kind] + ", and merged product tickets, in this selection"},
-			e.link("waits", map[string]string{"kind": w.Kind}, "impact", "exact", "", e.in.Window), false)
+			e.waitLink(w.Kind, "impact", "", e.in.Window), false)
 	}
 	if !found {
 		e.ne(id, "", reasonNoWaits)
@@ -458,7 +463,7 @@ func capacityHeld(e *eval) {
 	}
 	e.add(id, "", Note, "when it is recorded on "+itoa(CapacityMinDays)+" days or more, with "+itoa(CapacityMinWaits)+" waits or more", vars, ms,
 		Sample{Count: float64(c.Waits), Unit: "waits for a free place", Population: "waits for a free place the scheduler recorded in this selection"},
-		e.link("waits", map[string]string{"kind": c.Kind}, "recent", "exact", "lists the wait kind with more waits; the other is listed with group=kind:capacity or kind:capacity-slice", e.in.Window), false)
+		e.waitLink(c.Kind, "recent", "lists the wait kind with more waits; the other is listed with group=kind:capacity or kind:capacity-slice", e.in.Window), false)
 }
 
 var execOrder = []string{"S1", "S2", "X1", "interrupted"}
@@ -797,6 +802,16 @@ func unitOf(r metrics.Row) string {
 	return "ratio"
 }
 
+// waitLink links a wait finding to its waits: by the wait's own figure (W1, W2, W2b, W3, S4), the
+// key the Factory Floor's rows drawer and its address read; by "waits" and the kind only for a kind
+// no figure names alone (a slice's capacity wait).
+func (e *eval) waitLink(kind, order, note string, w Span) Contributors {
+	if m := waitMetric(kind); m != "waits" {
+		return e.link(m, nil, order, "exact", note, w)
+	}
+	return e.link("waits", map[string]string{"kind": kind}, order, "exact", note, w)
+}
+
 func waitMetric(kind string) string {
 	switch kind {
 	case project.WaitDependency:
@@ -824,9 +839,30 @@ func fill(t string, vars map[string]string) string {
 	keys := sortedKeys(vars)
 	pairs := make([]string, 0, 2*len(keys))
 	for _, k := range keys {
-		pairs = append(pairs, "{"+k+"}", vars[k])
+		pairs = append(pairs, "{"+k+"}", group(vars[k]))
 	}
 	return strings.NewReplacer(pairs...).Replace(t)
+}
+
+// group writes a whole number of four digits or more with its thousands marked, as the Factory Floor
+// prints every count ("1,247 measured visits", never "1247"); any other value is left as it is.
+func group(v string) string {
+	if len(v) < 4 {
+		return v
+	}
+	for _, r := range v {
+		if r < '0' || r > '9' {
+			return v
+		}
+	}
+	var b strings.Builder
+	for i, r := range v {
+		if i > 0 && (len(v)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func f(v float64) *float64 { return &v }

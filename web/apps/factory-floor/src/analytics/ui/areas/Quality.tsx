@@ -51,8 +51,8 @@ function QualityBody({ pick, setPick }: { pick: Pick | null; setPick(p: Pick | n
   return (
     <>
       <div className="an-readouts">
-        <Readout row={t.Q1} label="Round-1 verification passed" drill={{ key: "Q1", title: "Round-1 verifications", unit: "rate" }} />
-        <Readout row={t.Q2} label="First pass (observe)" drill={{ key: "Q2", title: "Merged tickets: first pass or not", unit: "rate" }} />
+        <Readout row={t.Q1} label="Round-1 verification passed" drill={{ key: "Q1", title: "Round-1 verifications that did not pass", unit: "count" }} />
+        <Readout row={t.Q2} label="First pass (observe)" drill={{ key: "Q2", title: "Merged tickets: first pass or not", unit: "rate", rateWords: ["first pass", "more rounds"] }} />
         <Readout row={t.Q3} label="Judging rounds (observe)" />
         <Readout row={t.R1} label="Review rounds rejected" drill={{ key: "R1", title: "Rejected or escalated review rounds", unit: "count" }} />
         <Readout row={t.R3} label="Security vetoes" />
@@ -115,7 +115,7 @@ function QualityBody({ pick, setPick }: { pick: Pick | null; setPick(p: Pick | n
       </div>
 
       <section className="an-section" id="paths">
-        <SectionHead title="Remediation paths" question="How finished tickets reached their outcome, from the run records.">
+        <SectionHead title="Remediation paths" question="How finished tickets reached their outcome, from their finished-ticket records.">
           {chip}
         </SectionHead>
         <Paths paths={remediationPaths(runs)} total={runs.length} onOpen={(id) => open(`cell:${id}`, "line")} narrowed={active && picked ? `${PICK_WORDS[active.dim]} ${active.value}` : null} />
@@ -322,7 +322,7 @@ function QualityCost({ runs: all }: { runs: readonly RunRecord[] }) {
       title="Recorded cost per merged ticket, by rounds"
       summary={rows.map((n) => `${n} ${n === 1 ? "round" : "rounds"}: ${known.filter((k) => k.r.rounds === n).length} tickets, median ${usd(medianOf(known.filter((k) => k.r.rounds === n).map((k) => k.cost)))}`).join("; ")}
       table={{ columns: [{ label: "Ticket" }, { label: "Rounds", num: true }, { label: "Recorded cost", num: true }], rows: known.map((k) => [<button key={k.r.ticket_id} type="button" className="an-link an-mono inline-flex min-h-6 items-center" onClick={() => open(`cell:${k.r.ticket_id}`, "line")}>{k.r.ticket_id}</button>, count(k.r.rounds), usd(k.cost)]) }}
-      foot={<>Each dot is one ticket (filled: passed in one round; open: needed more); the tick is the median of a row of at least {SMALL_SAMPLE}. {missing ? `${plural(missing, "merged ticket")} with no recorded cost (hand-driven, or no execution result) are not placed. ` : ""}The table view lists every ticket with a link. This compares groups of tickets as they happened; it does not say that rounds caused the cost.</>}
+      foot={<>Each dot is one ticket (filled: passed in one round; open: needed more); the tick is the median of a row of at least {SMALL_SAMPLE}. {missing ? `${plural(missing, "merged ticket")} with no recorded cost (hand-driven, or no execution result) ${missing === 1 ? "is" : "are"} not placed. ` : ""}The table view lists every ticket with a link. This compares groups of tickets as they happened; it does not say that rounds caused the cost.</>}
     >
       <div ref={ref} className="relative" style={{ height }}>
         <svg width={width} height={height} role="group" aria-label="Recorded cost per merged ticket, by rounds" style={{ display: "block" }}>
