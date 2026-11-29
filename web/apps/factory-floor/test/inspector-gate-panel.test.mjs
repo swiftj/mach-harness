@@ -70,7 +70,7 @@ test("no panel has a Related section; what it held is linked where it is named",
   assert.match(part("export function SliceAnatomy", "export function CellAnatomy"), /\["Ticket", slice\.ticketId \? cell \? <IdLink/, "a slice's cell");
   assert.match(part("export function GateAnatomy", "function ReasonWords"), /\["Merged", <EntityLink key="m" to=\{ref\.station\("merge", gate\.ticketId\)\}>/, "a merged gate's merge");
   assert.match(part("export function FindingAnatomy", "export function DependencyAnatomy"), /ref\.gate\(`\$\{ticketId\}\/review#\$\{finding\.round\}`\)[\s\S]*ref\.agent\(seat\.agentId\)/, "a finding's round and reviewer");
-  assert.match(part("export function DependencyAnatomy", "// ---------------------------------------------------------------- execution"),/ref\.slice\(from\.id\)[\s\S]*ref\.slice\(to\.id\)/, "a dependency's slices");
+  assert.match(part("export function DependencyAnatomy", "// ---------------------------------------------------------------- execution"),/<IdLink to=\{ref\.slice\(id\)\}[\s\S]*slice\(dependency\.from, from\)[\s\S]*slice\(dependency\.to, to\)/, "a dependency's slices, linked in its sentence");
   assert.match(part("export function ExecutionAnatomy", "function allAgentsOf"), /\["Ticket", ticketCell \? <IdLink/, "an execution's ticket (its id does not name it)");
   assert.match(part("export function VisitAnatomy", "function ReviewerWords"), /ref\.station\(visit\.station, visit\.ticketId\)/, "a visit's station");
   assert.match(part("export function SeatAnatomy", "export function WorkflowAnatomy"), /ref\.gate\(`\$\{seat\.ticketId\}\/review#\$\{seat\.round\}`\)/, "a seat's review");
@@ -215,8 +215,9 @@ test("the Record section no longer says 'Measured' beside a start and an end: a 
   assert.equal(words.recordTimesWords({ start: "measured", end: "measured" }), null, "recorded times need no note");
   assert.equal(words.recordTimesWords({ start: "simulated", end: "simulated" }), null);
   assert.equal(words.recordTimesWords({ start: "unknown", end: "measured" }), "Start not recorded");
-  assert.equal(words.recordTimesWords({ start: "measured", end: "unknown" }), "End not recorded, or still open");
-  assert.equal(words.recordTimesWords({ start: "inferred", end: "unknown" }), "Start placed by the observer, not measured; end not recorded, or still open");
+  // Something still open is passed as shown by the inspector: the line is about things that are over.
+  assert.equal(words.recordTimesWords({ start: "measured", end: "unknown" }), "End not recorded");
+  assert.equal(words.recordTimesWords({ start: "inferred", end: "unknown" }), "Start placed by the observer, not measured; end not recorded");
 });
 
 test("the gate's Decision repeats nothing the header shows (name, position, decided time)", () => {

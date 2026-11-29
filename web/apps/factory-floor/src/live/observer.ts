@@ -771,7 +771,7 @@ export function readSnapshotState(data: unknown): ObserverSnapshotState {
   const gates = list(d.gates).map((x) => obj(x));
   return {
     slices: slices.map((x) => ({ slice_id: x.slice_id as string, ticket_id: str(x.ticket_id), state: str(x.state), dependencies: strings(x.dependencies ?? x.depends_on), revision: num(x.revision),
-      title: str(x.title) || null, epic_id: str(x.epic_id) || null, epic_title: str(x.epic_title) || null, issue: num(x.issue) })),
+      title: str(x.title) || null, epic_id: str(x.epic_id) || null, epic_title: str(x.epic_title) || null, issue: num(x.issue), commit: str(x.commit) || null })),
     cells: cells.map((c) => {
       const plan = planOf(c.plan);
       return {

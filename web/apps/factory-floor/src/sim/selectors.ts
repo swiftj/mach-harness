@@ -41,7 +41,7 @@ import type { CapacityWaitState, GateEvaluation, LiveEntityKind, LiveRef } from 
 import { gateOfRef } from "./gates";
 import { cellStopOf } from "./stops";
 import { reasonWords, stationActivityWords } from "./human";
-import { approverName, PersonWords } from "./people";
+import { approverName, peopleVersion, PersonWords } from "./people";
 
 /**
  * Where events come from: a simulation fixture (the M6.0 API, returning the fixture's own events) or
@@ -914,7 +914,8 @@ export function activityOf(scene: Scene, entity: EntityRef, options: ActivityOpt
   // A scene never changes; views ask this for every bay on every store change, so it is answered once per scene.
   let perScene = activityCache.get(scene);
   if (!perScene) activityCache.set(scene, (perScene = new Map()));
-  const key = options.stale ? `${entity}\u0000stale` : entity;
+  // A person's name arriving (sim/people.ts) changes the words ("Sam Rivera approved it."), not the scene.
+  const key = `${options.stale ? `${entity}\u0000stale` : entity}\u0000${peopleVersion()}`;
   const hit = perScene.get(key);
   if (hit) return hit;
   const out = activityOfUncached(scene, entity, options);

@@ -318,6 +318,33 @@ export function outcomeWords(outcome: string | null | undefined): string {
   return OUTCOME_WORDS[outcome] ?? plainWords(outcome).toLowerCase();
 }
 
+/** An app type as the plan records it (`web`, `cli`), in words. */
+export const APP_TYPE_WORDS: Readonly<Record<string, string>> = {
+  web: "web app",
+  cli: "command-line tool",
+  api: "API",
+  rest: "REST API",
+  grpc: "gRPC service",
+  desktop: "desktop app",
+  mobile: "mobile app",
+  library: "library",
+};
+
+/** An app type in words; one this table does not know reads as words. */
+export function appTypeWords(appType: string | null | undefined): string {
+  if (!appType) return "app type not recorded";
+  return APP_TYPE_WORDS[appType] ?? plainWords(appType).toLowerCase();
+}
+
+/** Why the supervisor recovered a run (`recovery.started` kind), in words. */
+export const RECOVERY_WORDS: Readonly<Record<string, string>> = {
+  "ended-while-unwatched": "It ended while no supervisor was watching",
+  "still-running": "A supervisor found it still running after a restart",
+  "claim-never-started": "It was claimed but never started",
+  "outcome-unknown": "The supervisor could not learn how it ended",
+  "took-over-from-dead-supervisor": "A new supervisor took it over from one that had stopped",
+};
+
 /** English words that are written with a hyphen, never codes: left as they are in a sentence. */
 export const HYPHENATED_WORDS: ReadonlySet<string> = new Set(["sign-off", "clean-up", "follow-up", "read-only", "one-time", "re-run", "re-check", "built-in", "up-to-date", "set-up", "e-mail", "co-author", "first-pass", "write-once", "append-only", "so-far"]);
 

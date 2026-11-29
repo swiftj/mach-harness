@@ -5,13 +5,15 @@
  * evidence. With nothing selected: the run now.
  */
 import { Crosshair, X } from "lucide-react";
-import { type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { FactoryMarkShape, FactoryState, StationKind } from "@mach/ui";
 import {
   eventTitle,
   executionStatusOf,
   finalScene,
   isKnown,
+  occurredMs,
+  plainWords,
   visitStatusOf,
   whyOf,
   refId,
@@ -50,6 +52,7 @@ import {
   FindingAnatomy,
   GateAnatomy,
   ProjectAnatomy,
+  dependencyNow,
   SeatAnatomy,
   SliceAnatomy,
   StationAnatomy,
@@ -97,7 +100,10 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
       // M6.6 D2: held by the line supervisor (its words are in the Scheduler section), since that decision.
       const hold = holdOf(holds, s);
       const l = hold ? { label: "Eligible, held by the supervisor", state: "waiting" as const, mark: undefined } : schedulerLook(s.scheduler);
-      return { glyph: <SliceGlyph size={28} state={l.state} mark={l.mark} />, state: l.state, mark: l.mark, word: l.label, phase: s.scheduler === "integrated" ? "finished" : "running", since: hold ? hold.since : s.since };
+      // A slice seeded from the observer's summary has no recorded moment until a record of the window
+      // moves it: none is made up. "Since", for every state: a slice waiting is not "in progress".
+      const since = hold ? hold.since : isKnown(s.meta, "since") ? s.since : (s.history.at(-1)?.at ?? null);
+      return { glyph: <SliceGlyph size={28} state={l.state} mark={l.mark} />, state: l.state, mark: l.mark, word: l.label, phase: s.scheduler === "integrated" ? "finished" : "running", since, sinceWord: "Since" };
     }
     case "cell": {
       const c = value as CellState;
@@ -148,7 +154,7 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
     }
     case "dependency": {
       const d = value as DependencyState;
-      return { glyph: <DependencyGlyph size={28} satisfied={d.state === "satisfied"} />, state: d.state === "satisfied" ? "succeeded" : "waiting", word: d.state === "satisfied" ? "Satisfied" : "Blocking", phase: d.state === "satisfied" ? "finished" : "running", since: d.satisfiedAt };
+      return { glyph: <DependencyGlyph size={28} satisfied={d.state === "satisfied"} />, state: d.state === "satisfied" ? "succeeded" : "waiting", word: d.state === "satisfied" ? "Satisfied" : "Blocking", phase: d.state === "satisfied" ? "finished" : "running", since: d.satisfiedAt, sinceWord: "Since" };
     }
     case "finding": {
       const f = value as FindingState;
@@ -161,7 +167,9 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
       const state: FactoryState = status.running ? "active" : x.state === "failed" ? "failed" : x.state === "completed" ? "succeeded" : "idle";
       // No end recorded on a history that is no longer live: started then, nothing says it finished.
       if (historyEnd !== null && status.word === "No end recorded") return { glyph: <ExecutionGlyph size={28} state={state} />, state, mark: "ring-query", word: status.word, phase: "finished", since: x.startedAt ?? x.claimedAt, sinceWord: "Started at" };
-      return { glyph: <ExecutionGlyph size={28} state={state} />, state, word: status.word, phase: status.running ? "running" : "finished", since: executionEndedAt(x) ?? x.startedAt };
+      // A run that is over "ended" (an interrupted run did not finish); one running started.
+      const ended = executionEndedAt(x);
+      return { glyph: <ExecutionGlyph size={28} state={state} />, state, word: status.word, phase: status.running ? "running" : "finished", since: ended ?? x.startedAt, sinceWord: status.running ? "Started at" : ended !== null ? "Ended at" : "Started at" };
     }
     case "visit": {
       const v = value as VisitEntity;
@@ -183,8 +191,22 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
       return { glyph: <ExecutionGlyph size={28} state={state} />, state, word: v.status === "running" ? "Running" : v.status === "completed" ? "Completed" : v.status === "killed" ? "Stopped before it finished" : "How it ended is not recorded", phase: v.status === "running" ? "running" : "finished", since: v.finishedAt };
     }
     case "project":
-      return { glyph: <ProjectGlyph size={28} />, state: "idle", word: "Project", phase: "running", since: null };
+      // The word is the Factory's state (Selected fills it in from the observer's status).
+      return { glyph: <ProjectGlyph size={28} />, state: "idle", word: "", phase: "running", since: null };
   }
+}
+
+/**
+ * The Factory on this project, as a status: the observer's current reading of its policy when there is
+ * one, else what the history received says.
+ */
+export function factoryWords(status: { readonly enabled: boolean | null; readonly paused: boolean | null; readonly autonomy: string | null } | null, history: ProjectEntity["factory"]): string {
+  const enabled = status?.enabled ?? (history.enabled || null);
+  const paused = status?.paused ?? history.paused;
+  const autonomy = status?.autonomy ?? history.autonomy ?? null;
+  if (enabled === null) return "Whether the Factory is enabled is not known";
+  if (!enabled) return "Factory not enabled";
+  return `Factory ${paused ? "paused" : "enabled"}${autonomy ? `, ${plainWords(autonomy).toLowerCase()}` : ""}`;
 }
 
 function Anatomy({ entity, value }: { entity: AnyRef; value: unknown }) {
@@ -289,10 +311,22 @@ function Subtitle({ entity, kindWord, name }: { entity: AnyRef; kindWord: string
  * is doing and for how long this visit has run ("Verifying for 8 min 53 s"). Otherwise the last stage
  * reached ("Built"). Under it, small: when the ticket first started and when a person last carried it on.
  */
+/**
+ * A ticket no stage is recorded for yet, whose slice waits on another slice: it waits, it is not at a
+ * stage (the scene's default stage is not a fact). Otherwise as everywhere else.
+ */
+export function cellHeaderLook(cell: CellState, sliceScheduler: string | null): ReturnType<typeof cellStatusLook> {
+  if (!cell.station && !cell.merged && cell.stageHistory.length === 0 && sliceScheduler === "waiting-on-dependency") return { label: "Waiting on another slice", state: "waiting" };
+  return cellStatusLook(cell);
+}
+
 function CellStatus({ cell }: { cell: CellState }) {
-  const look = cellStatusLook(cell);
+  const sliceScheduler = useScene((s) => s.slices[cell.sliceId]?.scheduler ?? null);
+  const look = cellHeaderLook(cell, sliceScheduler);
   const working = Boolean(cell.station) && cell.stage !== "blocked" && !cell.merged;
   const carry = cell.carriedOn?.length ? cell.carriedOn[cell.carriedOn.length - 1]! : null;
+  // A start no record gives is not shown (the scene's placeholder is not a time).
+  const started = isKnown(cell.meta, "openedAt");
   // Stopped for a person: the stopped panel below says when it stopped, once.
   return (
     <div className="mt-2" data-inspector-status="">
@@ -304,8 +338,12 @@ function CellStatus({ cell }: { cell: CellState }) {
           </span>
         ) : null}
       </p>
-      <p className="mt-0.5 text-caption text-ink-subtle">
-        Started <When t={cell.openedAt} inline age={false} />.
+      <p className="mt-0.5 text-caption text-ink-subtle empty:hidden">
+        {started ? (
+          <>
+            Started <When t={cell.openedAt} inline age={false} />.
+          </>
+        ) : null}
         {carry ? (
           <>
             {" "}
@@ -324,34 +362,30 @@ function CellStatus({ cell }: { cell: CellState }) {
 }
 
 /** Where anything other than a cell stands now: not seen yet, in progress, or finished. */
-function TimeStatus({ look }: { look: Look | null }) {
+function TimeStatus({ look, records = false }: { look: Look | null; records?: boolean }) {
   if (!look) {
     return (
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-sm border border-dashed border-line-strong px-3 py-2 text-body-sm">
-        <span className="text-ink">Nothing recorded for it yet.</span>
+        {/* Some of its records are here, but not the ones that say where it stands: never "nothing recorded". */}
+        <span className="text-ink">{records ? "Where it stands is in records older than the history this page holds." : "Nothing recorded for it yet."}</span>
       </div>
     );
   }
   return (
     <div className="mt-2">
       <StateWord state={look.state} mark={look.mark} label={look.word} className="text-body-sm" />
-      <p className="mt-0.5 text-caption text-ink-subtle">
-        {look.since !== null ? (
-          <>
-            {getTimeBase() === "wall" ? timingWords(look).replace(/ at$/, "") : timingWords(look)} <When t={look.since} inline />
-            {look.openFor && look.phase === "running" ? (
-              <>
-                , <Elapsed startedAt={look.since} finishedAt={null} mode="for" />
-              </>
-            ) : null}
-          </>
-        ) : look.phase === "running" ? (
-          "In progress"
-        ) : (
-          "Finished"
-        )}
-        .
-      </p>
+      {/* No time recorded: nothing under the state ("In progress." under "Blocking" says nothing). */}
+      {look.since !== null ? (
+        <p className="mt-0.5 text-caption text-ink-subtle">
+          {getTimeBase() === "wall" ? timingWords(look).replace(/ at$/, "") : timingWords(look)} <When t={look.since} inline />
+          {look.openFor && look.phase === "running" ? (
+            <>
+              , <Elapsed startedAt={look.since} finishedAt={null} mode="for" />
+            </>
+          ) : null}
+          .
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -366,13 +400,17 @@ function Why({ entity }: { entity: AnyRef }) {
   const latest = whyOf(all, happened);
   if (!latest) return null;
   const caveat = latest.event.schema_version === 3 ? timeCaveatWords(latest.precision) : null;
+  // The moment the record says it happened, as the header and the facts read it; its place in the
+  // history's order only when it says none (else one pane shows two times for one record).
+  const timed = latest.event as Partial<Parameters<typeof occurredMs>[0]>;
+  const shownAt = latest.event.schema_version === 3 && timed.time ? (occurredMs(timed as Parameters<typeof occurredMs>[0]) ?? latest.t) : latest.t;
   return (
     <div className="mx-4 mb-3 rounded-sm bg-surface-sunken px-3 py-2" data-inspector-why="">
       <p className="text-body-sm text-ink">
         <EventWords entry={latest} />
       </p>
       <p className="mt-0.5 text-caption text-ink-subtle">
-        {eventTitle(latest.event as { type: string; data?: unknown })} <When t={latest.t} precision="second" inline age={false} />
+        {eventTitle(latest.event as { type: string; data?: unknown })} <When t={shownAt} precision="second" inline age={false} />
         {caveat ? `. ${caveat}` : ""}
       </p>
     </div>
@@ -389,22 +427,39 @@ function Selected({ entity }: { entity: AnyRef }) {
   // A simulated visit named by its ref is read through its station (pickedVisitOf).
   const picked = useScene((s) => pickedVisitOf(s, entity));
   const own = useScene((s) => selectEntity(s, entity));
-  const value = picked ?? own;
+  // A dependency whose slice is integrated holds nothing, whatever its own record last said.
+  const depTo = kindOf(entity) === "dependency" && own ? (own as DependencyState).to : null;
+  const depDone = useScene((s) => (depTo ? s.slices[depTo]?.scheduler === "integrated" : false));
+  const factoryStatus = useSceneStore((s) => s.factoryStatus);
+  const value = useMemo(() => {
+    const v = picked ?? own;
+    return depDone && v ? dependencyNow(v as DependencyState, true) : v;
+  }, [picked, own, depDone]);
   // Strings, so a new event re-renders the header only when the name itself changes.
   const name = useSceneStore((s) => identityOf(entity, namingScene(s)).name);
   const kindWord = useSceneStore((s) => identityOf(entity, namingScene(s)).kindWord);
   const focusable = selectable(entity);
   const historyEnd = useSceneStore(historyEndedAt);
   const holds = useScene((s) => s.supervisor.holds);
-  const look = value ? lookOf(entity, value, historyEnd, holds) : null;
+  // A workflow whose run is over is not running, whatever its last record said: no end of it was recorded.
+  const wfRun = kindOf(entity) === "workflow" && value ? (value as WorkflowEntity).executionId : null;
+  const wfRunOver = useScene((s) => (wfRun && s.executions[wfRun] ? !executionStatusOf(s.executions[wfRun], historyEnd).running : false));
+  const own_look = value ? lookOf(entity, value, historyEnd, holds) : null;
+  const look =
+    own_look && kindOf(entity) === "project"
+      ? { ...own_look, word: factoryWords(factoryStatus, (value as ProjectEntity).factory) }
+      : own_look && wfRunOver && (value as WorkflowEntity).status === "running"
+        ? { ...own_look, state: "idle" as const, mark: "ring-query" as const, word: "No end recorded; its run is over", phase: "finished" as const, since: null }
+        : own_look;
   const { all } = useEntityEvents(entity);
   const unknown = all.length === 0 && !value;
   const heading = headingOf(entity, name);
   const noWhy = kindOf(entity) === "finding" || kindOf(entity) === "seat";
   const cell = kindOf(entity) === "cell" && value && (value as CellState).runRecord?.outcome !== "abandoned" ? (value as CellState) : null;
   // The times the header shows: "How this is known" never calls one of them not recorded.
-  // Anything the header shows as still open has no end to record: "End not recorded, or still open" is never said of it.
-  const shownTimes = cell ? { start: true, end: Boolean(cell.merged) } : { start: look?.phase === "running" && look.since !== null, end: look?.phase === "running" || (look?.phase === "finished" && look.since !== null) };
+  // Something still open has no end to record: "end not recorded, or still open" says nothing a status
+  // line in the present tense does not (a ticket not merged, a slice not integrated, a dependency holding).
+  const shownTimes = cell ? { start: isKnown(cell.meta, "openedAt"), end: true } : { start: look?.phase === "running" && look.since !== null, end: look?.phase === "running" || (look?.phase === "finished" && look.since !== null) };
   return (
     <div>
       <header className="sticky top-0 z-10 border-b border-line bg-surface px-4 pb-3 pt-3">
@@ -428,7 +483,7 @@ function Selected({ entity }: { entity: AnyRef }) {
             </IconButton>
           </div>
         </div>
-        {cell ? <CellStatus cell={cell} /> : <TimeStatus look={look} />}
+        {cell ? <CellStatus cell={cell} /> : <TimeStatus look={look} records={all.length > 0} />}
       </header>
       {unknown ? <p className="px-4 py-3 text-body-sm text-ink-muted">No record of that entity has been received. If it appears, this shows it.</p> : null}
       {value ? (

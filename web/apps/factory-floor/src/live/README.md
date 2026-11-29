@@ -296,9 +296,9 @@ What changed:
   records were refused, so some may be missing"; the inspector's Record block has a "Runtime" row for
   executions, workflows, agents and tool calls; agents say how they were read ("Read as"); the
   connection facts list every stream's runtime (`/health` `ingest.runtime`).
-- **Plan facts.** The cell inspector shows "Plan: app type library, High risk, 2 contracts, 7 tasks
-  (recorded at the plan's exit)", or not recorded; the app type falls back to the plan's word when it
-  is not one the scene knows.
+- **Plan facts.** The cell inspector shows "Plan: Library, High risk, 2 contracts, 7 tasks" (the app
+  type in words; who stands behind the plan is under "How this is known"), or not recorded; the app
+  type falls back to the plan's word when it is not one the scene knows.
 - **A bounded start, never the whole state (D17).** Before: the live source read
   `/snapshot?at=<head - 20,000>` (the observer's whole projected state: every cell's detail, every
   execution's agents and tools; about 35 MB of JSON at 230,853 events), each history window read
@@ -308,7 +308,10 @@ What changed:
   never by events) and its newest `liveWindow` events (`/events?after=`), then the stream. Only what no
   event of the window touches is seeded from the summaries (its state at the summaries' cursor holds
   through the window, so it may stand at the window's start), as a reconstructed
-  `client.snapshot_applied` after a `client.history_missing` ("before the loaded window"). A gap or a
+  `client.snapshot_applied` after a `client.history_missing` ("before the loaded window"). A ticket
+  or a slice the window names without opening it (a slice it never materializes: one another slice
+  depends on, or whose ticket's records reach into the window) is seeded too, `if_absent`, so its pane
+  is never "nothing recorded" and a dependency on an integrated slice never reads as blocking. A gap or a
   reset runs the same bounded start again. Short histories (head within `liveWindow`, floor 0) are
   read whole, as before.
 - **Idle between executions (task 3).** `activityOf` on a live cell is `executing` only while the

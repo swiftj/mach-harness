@@ -96,7 +96,8 @@ export function RefLink({ to, glyph, children, detail }: { to: AnyRef; glyph?: R
       <span className="flex w-full min-w-0 items-center gap-2 px-1.5 py-1 text-body-sm">
         {glyph ? <span className="inline-flex shrink-0">{glyph}</span> : null}
         <span className="min-w-0 flex-1 truncate text-ink">{children}</span>
-        {detail ? <span className="shrink-0 text-caption text-ink-subtle">{detail}</span> : null}
+        {/* A long detail wraps inside at most 55% of the row: it never pushes the name out of sight. */}
+        {detail ? <span className="max-w-[55%] shrink-0 text-right text-caption text-ink-subtle">{detail}</span> : null}
       </span>
     );
   }
@@ -108,7 +109,7 @@ export function RefLink({ to, glyph, children, detail }: { to: AnyRef; glyph?: R
     >
       {glyph ? <span className="inline-flex shrink-0">{glyph}</span> : null}
       <span className="min-w-0 flex-1 truncate text-ink group-hover:underline group-hover:underline-offset-2">{children}</span>
-      {detail ? <span className="shrink-0 text-caption text-ink-subtle">{detail}</span> : null}
+      {detail ? <span className="max-w-[55%] shrink-0 text-right text-caption text-ink-subtle">{detail}</span> : null}
     </button>
   );
 }
