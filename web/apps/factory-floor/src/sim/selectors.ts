@@ -41,7 +41,7 @@ import type { CapacityWaitState, GateEvaluation, LiveEntityKind, LiveRef } from 
 import { gateOfRef } from "./gates";
 import { STATION_NAMES } from "./human";
 import { peopleVersion, PersonWords } from "./people";
-import { executionEnded, factoryStillAt, factoryStillVersion, machAnswersVersion, runsAtWork, ticketNow, type TicketNow } from "./now";
+import { executionEnded, factoryStillAt, factoryStillVersion, machAnswersVersion, quietAt, runsAtWork, ticketNow, type TicketNow } from "./now";
 
 /**
  * Where events come from: a simulation fixture (the M6.0 API, returning the fixture's own events) or
@@ -969,6 +969,8 @@ function activityOfUncached(scene: Scene, entity: EntityRef, options: ActivityOp
         case "queued":
           return { state: "waiting-resources", reason: "Queued in its workflow; not started.", since: agent.startedAt, authority };
         case "running":
+          // Its ticket's records quiet (sim/now.ts quietAt): what the last record says, never "running".
+          if (quietAt(agent.ticketId) !== null) return { state: "unknown", reason: "No end is recorded, and nothing has been recorded since.", since: agent.startedAt, authority, label: "Open at the last record" };
           return stale({ state: "executing", reason: "Running.", since: agent.startedAt, authority });
         case "done":
           return { state: "completed", reason: "Finished.", since: agent.finishedAt, authority };
@@ -1464,19 +1466,22 @@ export interface VisitStatus {
    * `ended`: an exit record closed it; `ended-unrecorded`: it never exited, and the scene closed it
    * at a bound (its next entry, or its execution's end).
    */
-  readonly state: "working" | "waiting-person" | "ended" | "ended-unrecorded";
+  readonly state: "working" | "quiet" | "waiting-person" | "ended" | "ended-unrecorded";
   readonly word: string;
   /** Why, when it ended without an exit record. */
   readonly detail: string | null;
 }
 
-export function visitStatusOf(visit: Pick<StationVisit, "station" | "leftAt" | "outcome" | "outcomeWord" | "unclosed">): VisitStatus {
+export function visitStatusOf(visit: Pick<StationVisit, "station" | "leftAt" | "outcome" | "outcomeWord" | "unclosed">, ticketId?: string | null): VisitStatus {
   if (visit.unclosed) {
     // The status says the one fact (how it ended is not known); the detail says why, without repeating it.
     const detail = visit.unclosed.reason === "superseded" ? "The station was entered again before this visit said how it went." : "Its run ended before this visit said how it went.";
     return { state: "ended-unrecorded", word: "How it ended is not known", detail };
   }
-  if (visit.leftAt === null) return visit.station === "human-approval" ? { state: "waiting-person", word: "Waiting for a person", detail: null } : { state: "working", word: "Working", detail: null };
+  if (visit.leftAt === null && visit.station === "human-approval") return { state: "waiting-person", word: "Waiting for a person", detail: null };
+  // Open, and its ticket's records quiet (sim/now.ts quietAt): what the last record says, never "working".
+  if (visit.leftAt === null && quietAt(ticketId) !== null) return { state: "quiet", word: "Open at the last record", detail: "No exit is recorded, and nothing has been recorded since." };
+  if (visit.leftAt === null) return { state: "working", word: "Working", detail: null };
   const word = visit.outcomeWord ?? visit.outcome ?? "ended";
   return { state: "ended", word: word.replace(/^./, (c) => c.toUpperCase()), detail: null };
 }

@@ -39,6 +39,8 @@ import {
   holdOf,
   type SupervisorState,
   ticketNow,
+  ticketOfEntity,
+  quietAt,
   type TicketNow,
 } from "../../sim";
 import { historyEndedAt, useScene, useSceneStore, useStore } from "../../scene";
@@ -82,6 +84,25 @@ interface Look extends Timing {
   word: string;
   /** An open gate: how long it has been open is said after its "since" time ("Waiting since 08:23, for 28 min"). */
   openFor?: boolean;
+  /** Its ticket's records are quiet (sim/now.ts quietAt): an open span is measured to this last record, never to the clock. */
+  until?: number;
+}
+
+/**
+ * What a look says when its ticket's records have gone quiet (sim/now.ts quietAt): something still
+ * open at the last record is "open at the last record", never at work or in progress, and how long it
+ * was open stops at that record. A person's wait stays a person's wait.
+ */
+function settled(look: Look, quiet: number | null): Look {
+  if (quiet === null || look.phase !== "running" || look.state === "human") return look;
+  const atWork = look.state === "active" || look.word === "Checking" || look.word === "Running" || look.word === "Working";
+  return {
+    ...look,
+    state: atWork ? "idle" : look.state,
+    word: atWork ? "Open at the last record" : look.word,
+    sinceWord: !look.sinceWord || /^(In progress|Latest visit began)/.test(look.sinceWord) ? "Open since" : look.sinceWord,
+    until: quiet,
+  };
 }
 
 /** The kinds named by free text (I-05): an agent by its label, a slice or cell by its title. */
@@ -96,7 +117,7 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
     case "actor": {
       const a = value as ActorState;
       // No act in the history held: said as a fact of the records, never as if it had refused or failed to act.
-      return { glyph: <ActorGlyph actor={a.id} size={28} />, state: "idle", word: a.acts ? `${a.acts} acts so far` : "No act recorded here yet", phase: "running", since: a.lastActedAt, sinceWord: "Last acted" };
+      return { glyph: <ActorGlyph actor={a.id} size={28} />, state: "idle", word: a.acts ? `${a.acts.toLocaleString("en-GB")} acts recorded` : "No act recorded here yet", phase: "running", since: a.lastActedAt, sinceWord: "Last acted" };
     }
     case "slice": {
       const s = value as SliceState;
@@ -127,8 +148,8 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
       const cell = (value as CellState).visits ? (value as CellState) : null;
       const visits = cell ? cell.visits.filter((v) => v.station === station) : [];
       const last = visits[visits.length - 1];
-      const status = last ? visitStatusOf(last) : null;
-      const state: FactoryState = !last || !status ? "idle" : status.state === "working" ? "active" : status.state === "waiting-person" ? "human" : status.state === "ended-unrecorded" ? "idle" : outcomeState(last.outcome);
+      const status = last ? visitStatusOf(last, ticketId) : null;
+      const state: FactoryState = !last || !status ? "idle" : status.state === "working" ? "active" : status.state === "waiting-person" ? "human" : status.state === "ended-unrecorded" || status.state === "quiet" ? "idle" : outcomeState(last.outcome);
       return { glyph: <StationGlyph kind={station as StationKind} size={28} state={state} />, state, word: last ? visitStateWords(last) : "Not visited", ...stationTiming(last) };
     }
     case "agent": {
@@ -177,8 +198,8 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
     }
     case "visit": {
       const v = value as VisitEntity;
-      const status = visitStatusOf(v);
-      const state: FactoryState = status.state === "working" ? "active" : status.state === "waiting-person" ? "human" : status.state === "ended-unrecorded" ? "idle" : outcomeState(v.outcome);
+      const status = visitStatusOf(v, v.ticketId);
+      const state: FactoryState = status.state === "working" ? "active" : status.state === "waiting-person" ? "human" : status.state === "ended-unrecorded" || status.state === "quiet" ? "idle" : outcomeState(v.outcome);
       // A visit that recorded no exit ended by a bound, not at a moment: "Ended by", never "Finished".
       return { glyph: <StationGlyph kind={v.station as StationKind} size={28} state={state} />, state, word: visitStateWords(v), phase: v.leftAt === null ? "running" : "finished", since: v.leftAt ?? v.enteredAt, ...(status.state === "ended-unrecorded" ? { sinceWord: "Ended by" } : {}) };
     }
@@ -256,14 +277,16 @@ function Anatomy({ entity, value }: { entity: AnyRef; value: unknown }) {
 function GlobalStation({ id }: { id: string }) {
   const kind = id as StationKind;
   const cells = useScene((s) => s.cells);
-  // The tickets the status line counts: here now, neither stopped for a person nor merged.
+  // The tickets the status line counts: here, neither stopped for a person nor merged. A ticket whose
+  // records are quiet (sim/now.ts quietAt) was here at the last record, not now.
   const here = Object.values(cells).filter((c) => c.station === kind && c.stage !== "blocked" && !c.merged);
+  const quiet = useScene(() => here.length > 0 && here.every((c) => quietAt(c.ticketId) !== null));
   return (
     <div className="border-t border-line px-4 py-3 text-body-sm text-ink-muted">
       <p>
         {here.length ? (
           <>
-            {kind === "human-approval" ? "Waiting for a person: " : "Here now: "}
+            {kind === "human-approval" ? "Waiting for a person: " : quiet ? "Here at the last record: " : "Here now: "}
             {here.map((c, i) => (
               <span key={c.ticketId}>
                 {i ? ", " : null}
@@ -273,7 +296,7 @@ function GlobalStation({ id }: { id: string }) {
             .
           </>
         ) : (
-          "No ticket is here now."
+          "No ticket is here."
         )}
       </p>
       {analyticsStationOf(kind) ? (
@@ -405,9 +428,15 @@ function TimeStatus({ look, records = false, named = 0 }: { look: Look | null; r
         <p className="mt-0.5 text-caption text-ink-subtle">
           {getTimeBase() === "wall" ? timingWords(look).replace(/ at$/, "") : timingWords(look)} <When t={look.since} inline />
           {look.openFor && look.phase === "running" ? (
-            <>
-              , <Elapsed startedAt={look.since} finishedAt={null} mode="for" />
-            </>
+            look.until !== undefined ? (
+              <>
+                , <Elapsed startedAt={look.since} finishedAt={look.until} mode="for" /> to the last record
+              </>
+            ) : (
+              <>
+                , <Elapsed startedAt={look.since} finishedAt={null} mode="for" />
+              </>
+            )
           ) : null}
           .
         </p>
@@ -482,7 +511,9 @@ function Selected({ entity }: { entity: AnyRef }) {
   const wfRun = kindOf(entity) === "workflow" && value ? (value as WorkflowEntity).executionId : null;
   const wfRunOver = useScene((s) => (wfRun && s.executions[wfRun] ? !executionStatusOf(s.executions[wfRun], historyEnd).running : false));
   const ticket = useScene((s) => (kindOf(entity) === "cell" && s.cells[refId(entity)] ? ticketNow(s, s.cells[refId(entity)]!) : null));
-  const own_look = value ? lookOf(entity, value, historyEnd, holds, ticket) : null;
+  // One answer to "is this live" for the entity's ticket (sim/now.ts quietAt): a quiet ticket's open things are open at the last record.
+  const quiet = useScene((s) => quietAt(ticketOfEntity(s, kindOf(entity), refId(entity))));
+  const own_look = value ? settled(lookOf(entity, value, historyEnd, holds, ticket), kindOf(entity) === "cell" ? null : quiet) : null;
   const look =
     own_look && kindOf(entity) === "project"
       ? { ...own_look, word: factoryWords(factoryStatus, (value as ProjectEntity).factory) }

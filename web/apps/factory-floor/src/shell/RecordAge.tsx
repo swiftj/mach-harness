@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn, Tooltip } from "@mach/ui";
 import { useSceneStore } from "../scene";
+import { quietAt } from "../sim";
 import { freshnessAnnouncement, freshnessOf, ticketsAtWork, type Freshness as FreshnessWords } from "./freshness";
 
 /** The tickets at work, as one key so the component re-renders only when the set changes. */
@@ -20,6 +21,8 @@ export function RecordAge({ clock = wallClock }: { readonly clock?: () => number
   const live = useSceneStore((s) => s.source !== "simulation" && s.connection !== null);
   const newest = useSceneStore((s) => s.log.headTime());
   const working = useSceneStore(atWorkKey);
+  // The one answer to "is this live" for the Factory as a whole (sim/now.ts quietAt).
+  const still = useSceneStore(() => quietAt() !== null);
   const [now, setNow] = useState(clock);
   useEffect(() => {
     if (!live) return;
@@ -27,7 +30,7 @@ export function RecordAge({ clock = wallClock }: { readonly clock?: () => number
     return () => window.clearInterval(id);
   }, [live, clock]);
   const count = working ? working.split(",").length : 0;
-  const f: FreshnessWords = useMemo(() => freshnessOf(newest, now, count), [newest, now, count]);
+  const f: FreshnessWords = useMemo(() => freshnessOf(newest, now, count, still), [newest, now, count, still]);
   // Announced once per change of tone, never per tick.
   const tone = useRef<FreshnessWords["tone"] | null>(null);
   const [said, setSaid] = useState("");

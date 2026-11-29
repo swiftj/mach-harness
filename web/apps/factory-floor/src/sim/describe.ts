@@ -6,6 +6,7 @@
  */
 import type { AnySimEvent } from "./events";
 import { gateWords, humanizeCodes, outcomeWords, plainWords, stageIsWords, stationNameWords } from "./human";
+import { approverName, PersonWords } from "./people";
 
 const voteWords = (vote: string): string => (vote === "APPROVE" ? "to approve" : vote === "REJECT" ? "to reject" : plainWords(vote).toLowerCase());
 const station = (s: string): string => `the ${stationNameWords(s).toLowerCase()} station`;
@@ -70,7 +71,12 @@ export function describe(event: AnySimEvent): string {
       if (event.data.station === "human-approval") return `${who} is waiting for a person to approve it. ${event.data.reason}`;
       return `${who}: ${station(event.data.station)} started${event.data.action === "revise" ? " a revision" : ""}, round ${event.data.round}. ${event.data.reason}`;
     case "station.left":
-      if (event.data.station === "human-approval" && ["approved", "sent-back"].includes(String(event.data.outcome))) return String(event.data.outcome) === "approved" ? `A person approved ${who}: it is ready to merge.` : `${who} went back to the build station.`;
+      if (event.data.station === "human-approval" && ["approved", "sent-back"].includes(String(event.data.outcome))) {
+        // The person by the name recorded (sim/people.ts), as every other sentence names them.
+        const sent = String(event.data.outcome) !== "approved";
+        const name = event.ticket_id ? approverName(event.ticket_id, null, sent ? "sent-back" : "approved") : null;
+        return sent ? `${PersonWords(name)} sent ${who} back to the build station.` : `${PersonWords(name)} approved ${who}: it is ready to merge.`;
+      }
       return `${who}: ${station(event.data.station)} finished (${outcomeWords(event.data.outcome)}).`;
     case "cell.stage_changed":
       return `${who} ${stageIsWords(event.data.to)} now.`;

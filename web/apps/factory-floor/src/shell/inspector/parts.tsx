@@ -105,6 +105,7 @@ export function RefLink({ to, glyph, children, detail }: { to: AnyRef; glyph?: R
   return (
     <button
       type="button"
+      data-ref={target}
       onClick={() => follow(select, target)}
       className="group flex w-full min-w-0 items-center gap-2 rounded-sm px-1.5 py-1 text-left text-body-sm hover:bg-surface-sunken"
     >
@@ -239,7 +240,7 @@ export function useEntityEvents(entity: AnyRef): { all: readonly LogEntry[]; hap
  * it has finished. Never a fraction or a time left (nobody knows how long work in flight will take).
  * Written straight to the DOM as time moves, so it never re-renders the inspector.
  */
-export function Elapsed({ startedAt, finishedAt, mode = "work" }: { startedAt: number; finishedAt: number | null; mode?: "work" | "wait" | "ended-unrecorded" | "interrupted" | "open" | "for" }) {
+export function Elapsed({ startedAt, finishedAt, mode = "work" }: { startedAt: number; finishedAt: number | null; mode?: "work" | "wait" | "ended-unrecorded" | "interrupted" | "open" | "for" | "quiet" }) {
   const ref = useRef<HTMLSpanElement>(null);
   useNowEffect(
     (s) => {

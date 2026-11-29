@@ -213,7 +213,8 @@ function HoldingPad({ bay, slice, cell, wait, hold, t, reduced, lod, dense, dimm
   // The pad's lettering is drawn outside its hit target, so the target's name is the whole sentence.
   return (
     <g style={{ opacity: dimmed ? 0.28 : 1 }}>
-      <Hit entity={ref.slice(bay.sliceId)} label={label}>
+      {/* A ticket with no slice holds its pad by its own id (`cell:<ticket>`): the pad selects the ticket, never a slice of that name. */}
+      <Hit entity={bay.sliceId.startsWith("cell:") ? (bay.sliceId as EntityRef) : ref.slice(bay.sliceId)} label={slice || !bay.sliceId.startsWith("cell:") ? label : `Holding pad ${bay.index + 1}: ${bay.sliceId.slice(5)}`}>
         {/* A pad whose slice has left for the floor, at far zoom or on a dense plant at mid: its outline only. */}
         {flat ? (
           <polygon points={toPoints(prismFaces({ x: p.x - 20, y: p.y - 20, w: 40, d: 40, z: PLATE_Z + 2, h: 0 }).top)} style={{ fill: fc("floor"), stroke: fc("plate-edge"), strokeWidth: 0.8 }} />

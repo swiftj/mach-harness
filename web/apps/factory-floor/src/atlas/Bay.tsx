@@ -40,7 +40,7 @@ import {
   type Vec3,
 } from "@mach/ui";
 import { AgentHead, FloorLettering, PlanDimension, StationSymbol, TaskBoard as TaskBoardMark, cellAnatomy, cellStages, factoryTokens, lampPool, markLook, useFactoryIds, type MarkState, type StationKind, type TaskCell } from "@mach/ui";
-import { humanizeCodes, inThisRun, nextRoundAfter, roundAt, roundNow, roundShown, roundWords, gateWords, reasonWords, BELT_PHASES, ticketNow, type TicketNow, activityOf, capacityWaitOf, type CapacityWaitState, type GateRefusal, type ActivityState, agentTimingAt, isKnown, ref, visitTimingAt, type CellState, type EntityRef, type ExecutionState, type GateState, type SceneLog } from "../sim";
+import { humanizeCodes, inThisRun, nextRoundAfter, roundAt, roundNow, roundShown, roundWords, gateWords, reasonWords, BELT_PHASES, ticketNow, quietAt, type TicketNow, activityOf, capacityWaitOf, type CapacityWaitState, type GateRefusal, type ActivityState, agentTimingAt, isKnown, ref, visitTimingAt, type CellState, type EntityRef, type ExecutionState, type GateState, type SceneLog } from "../sim";
 import { useScene, useSceneStore } from "../scene";
 import { Hit, isDimmed, useAtlas, useHighlight, useNowKeyed } from "./context";
 import { machineStateOf, ticketMark, type MachineState, animating, anim, callsOf, countedToolsOf, idOf, secondOf, lampLevel, gateView, gateWord, latestGate, placeAgents, q, toolFamily, uiArtifact, uiRole, uiTier, type PadName, type PlacedAgent, type ViewMode } from "./derive";
@@ -517,6 +517,8 @@ function clock(t: number): string {
 
 /** An agent's state in words, for its accessible name. */
 export function agentWord(placed: PlacedAgent): string {
+  // Drawn as last seen because its ticket's records are quiet (sim/now.ts quietAt), the connection live: said as such, never as a lost connection.
+  if (placed.state === "stale" && quietAt(placed.agent.ticketId) !== null) return "open at the last record";
   switch (placed.state) {
     case "active":
       return "working";
@@ -529,7 +531,7 @@ export function agentWord(placed: PlacedAgent): string {
     case "interrupted":
       return "interrupted";
     case "stale":
-      return "working when last seen; the connection is not live";
+      return "as last seen; the connection is not live";
     case "unknown":
       return "ended, how is not recorded";
     default:
@@ -579,7 +581,9 @@ function bayHits(bay: BaySlot, cell: CellState, agents: PlacedAgent[], gate: Gat
     }
   }
   // The verdict gate and its results rack are one entity: the gate carries the checks in its name.
-  const ver = cell.verifications[cell.verifications.length - 1];
+  // This run's verification only: one from before a person carried the work on is not this gate's (it reads "not reached yet", with no count).
+  const lastVer = cell.verifications[cell.verifications.length - 1];
+  const ver = lastVer && roundShown(cell, lastVer.round) !== null ? lastVer : undefined;
   // A count only where checks are recorded; a verification begun with no verdict says so, never "not reached yet, 0 of 0".
   const checks = ver && ver.checks.length ? `, ${ver.checks.filter((c) => c.result === "pass").length} of ${ver.checks.length} checks passed` : "";
   const verdict = !gate && ver?.status === "running" ? "no verdict yet" : gateWord(gate);
@@ -836,7 +840,18 @@ export function agentLabel(a: PlacedAgent): string {
   // A model no record gives is left out of the name, not said to be unknown.
   const tier = a.tierKnown ? `, ${modelTiers[uiTier(a.agent.model)].label}` : "";
   const tools = a.agent.observation === "count-only" ? `, ${a.agent.toolCallCount === null ? "tool calls not reported yet" : `${a.agent.toolCallCount} tool calls`}${lastToolWords(a.agent.lastTool) ? `, last ${lastToolWords(a.agent.lastTool)!.toLowerCase()}` : ""}` : "";
-  const elapsed = a.state === "active" || a.state === "stale" ? (a.elapsedKnown ? `, for ${a.elapsedInferred ? "about " : ""}${duration(a.elapsed)}` : "") : "";
+  // Its ticket's records quiet: how long it was open is measured to the last record, never to the clock.
+  const quiet = a.state === "stale" ? quietAt(a.agent.ticketId) : null;
+  const elapsed =
+    quiet !== null
+      ? a.elapsedKnown
+        ? `, ${a.elapsedInferred ? "about " : ""}${duration(Math.max(0, quiet - a.agent.startedAt))} to the last record`
+        : ""
+      : a.state === "active" || a.state === "stale"
+        ? a.elapsedKnown
+          ? `, for ${a.elapsedInferred ? "about " : ""}${duration(a.elapsed)}`
+          : ""
+        : "";
   return `${agentName(a)}${a.agent.role === "reviewer" ? " reviewer" : ""}${tier}, ${a.agent.ticketId}: ${agentWord(a)}${elapsed}${tools}${a.open ? " (reconstructed)" : ""}`;
 }
 

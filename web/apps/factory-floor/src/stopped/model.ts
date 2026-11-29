@@ -89,8 +89,9 @@ export function stoppedView(input: { readonly ticketId: string; readonly cell: C
  * A verification in words, saying what its numbers are: "Verifying now" while it runs (no count yet),
  * "Verification passed: 11 of 11 checks proven", "Verification failed: 9 of 11 checks proven".
  */
-export function verificationWords(v: Pick<VerificationState, "status" | "checks">): string {
-  if (v.status === "running") return "Verifying now";
+export function verificationWords(v: Pick<VerificationState, "status" | "checks">, quiet = false): string {
+  // Its ticket's records quiet (sim/now.ts quietAt): open at the last record, never "now".
+  if (v.status === "running") return quiet ? "Verification open at the last record" : "Verifying now";
   if (v.status === "stopped") return "Verification stopped before a verdict";
   // Each check once, by the latest record of it: a check recorded again (failed, then proven) counts once, so a
   // passed verification never reads "4 of 5 checks proven".
@@ -103,17 +104,17 @@ export function verificationWords(v: Pick<VerificationState, "status" | "checks"
 }
 
 /** A round's result in words: "Verification failed: 9 of 11 checks proven", "Review rejected, 2 blocking findings". */
-export function roundResultWords(g: Extract<RoundGroup<VerificationState, ReviewRoundState>, { kind: "round" }>): string {
+export function roundResultWords(g: Extract<RoundGroup<VerificationState, ReviewRoundState>, { kind: "round" }>, quiet = false): string {
   const parts: string[] = [];
   const v = g.verification;
   if (v) {
-    parts.push(verificationWords(v));
+    parts.push(verificationWords(v, quiet));
   }
   const r = g.review;
   if (r) {
     const blockers = r.findings.filter((f) => f.severity === "blocker" && !f.outvoted).length;
     const b = blockers ? `, ${blockers} blocking finding${blockers === 1 ? "" : "s"}` : "";
-    parts.push(r.outcome === null ? "Review in progress" : r.outcome === "APPROVED" ? "Review approved" : r.outcome === "AWAITING_HUMAN" ? "Review approved, waiting for a person" : `Review rejected${b}`);
+    parts.push(r.outcome === null ? (quiet ? "Review open at the last record" : "Review in progress") : r.outcome === "APPROVED" ? "Review approved" : r.outcome === "AWAITING_HUMAN" ? "Review approved, waiting for a person" : `Review rejected${b}`);
   }
   return parts.join(". ") || "Nothing judged in this round yet";
 }

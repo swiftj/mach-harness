@@ -374,7 +374,7 @@ export function Shell() {
 
       <aside
         tabIndex={-1}
-        aria-label={selectionWord ? `Inspector: ${selectionWord}` : "Inspector: the run now"}
+        aria-label={selectionWord ? `Inspector: ${selectionWord}` : "Inspector: nothing selected"}
         inert={theater || !inspectorOpen}
         hidden={onLine || inDecisions}
         className={cn(

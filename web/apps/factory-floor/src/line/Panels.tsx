@@ -51,7 +51,7 @@ function Facts({ rows }: { rows: ReadonlyArray<readonly [string, ReactNode]> }) 
   );
 }
 
-const BASIS_WORDS: Readonly<Record<StationTime["basis"], string>> = { measured: "", "so-far": " so far", "at-most": " at most" };
+const BASIS_WORDS: Readonly<Record<StationTime["basis"], string>> = { measured: "", "so-far": " so far", "last-record": " to the last record", "at-most": " at most" };
 
 /** Who answered at the approval gate, by the name MACH recorded; null when none is ("a person" adds nothing to "Person's approval"). */
 function whoOf(t: StationTime): string | null {
@@ -131,7 +131,8 @@ export function TicketPanel({
         {row.title ? <FreeText field="sliceTitle" text={row.title} /> : `Ticket ${row.ticketId}`}
       </h3>
       <p className="mt-2 flex flex-wrap items-center gap-2">
-        <StatePill state={row.state} label={row.state === "working" ? row.activity : undefined} />
+        {/* The row's own word ("Building at the last record", "Sent back to Build"): the header and the row say one state. */}
+        <StatePill state={row.state} label={row.state === "working" ? row.activity : row.state === "held" && row.word ? row.word : undefined} />
         {/* "Building" already says where it is; another state says the station. */}
         {/* A stopped ticket's panel says where it stopped, once. */}
         {(row.state === "working" && row.activity && !row.beforeMerge) || stopped ? null : <span className="text-body-sm text-ink-muted">{row.beforeMerge ? `at ${station}, before Merge` : `at ${station}`}</span>}

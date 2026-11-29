@@ -357,7 +357,7 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
                   {chosen.key === CARRY_ON ? chosen.label : `${chosen.label}: ${ticket.ticketId}`}
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => setChosen(null)} disabled={sending}>
-                  Not now
+                  Cancel
                 </Button>
               </div>
             </>
@@ -372,7 +372,7 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
           title={confirm.title}
           description={confirm.description}
           confirmLabel={confirm.verb}
-          cancelLabel="Not now"
+          cancelLabel="Cancel"
           tone={confirm.tone}
           onConfirm={send}
           error={dialogError ? { title: "Nothing was recorded", message: dialogError } : null}

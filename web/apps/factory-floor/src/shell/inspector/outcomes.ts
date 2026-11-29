@@ -2,7 +2,7 @@
  * The stations' own outcome words in plain words, for the inspector and the Line. The raw word is
  * still shown where the record is quoted ("The station said").
  */
-import { eventTypeWords, gateStateWords, outcomeWords, reasonWords, visitStatusOf, type GateEvaluation, type GateState, type StationVisit } from "../../sim";
+import { approverName, eventTypeWords, gateStateWords, outcomeWords, personWords, reasonWords, visitStatusOf, type GateEvaluation, type GateState, type StationVisit } from "../../sim";
 
 /** The stations' own outcome words (review.py, verify.py) in plain words; the raw word stays beside them. */
 const STATION_OUTCOME_WORDS: Readonly<Record<string, string>> = {
@@ -44,9 +44,17 @@ export function outcomeStateWords(outcome: string): string {
  * A station visit's state as one word, with a station's own outcome word in plain words
  * (visitStatusOf's word, which quotes the record, otherwise).
  */
-export function visitStateWords(visit: Pick<StationVisit, "station" | "leftAt" | "outcome" | "outcomeWord" | "unclosed">): string {
-  const status = visitStatusOf(visit);
-  return status.state === "ended" ? outcomeStateWords(visit.outcomeWord ?? visit.outcome ?? "ended") : status.word;
+export function visitStateWords(visit: Pick<StationVisit, "station" | "leftAt" | "outcome" | "outcomeWord" | "unclosed"> & Partial<Pick<StationVisit, "round">>, ticketId?: string | null): string {
+  const status = visitStatusOf(visit, ticketId);
+  if (status.state !== "ended") return status.word;
+  // A person's answer at the approval gate names the person MACH recorded (sim/people.ts), as every other view does.
+  const word = visit.outcomeWord ?? visit.outcome ?? "ended";
+  if (visit.station === "human-approval" && ticketId && (word === "sent-back" || word === "SENT_BACK" || word === "approved")) {
+    const sent = word !== "approved";
+    const who = personWords(approverName(ticketId, visit.round ?? null, sent ? "sent-back" : "approved"));
+    return sent ? `Sent back to the build station by ${who}` : `Approved by ${who}`;
+  }
+  return outcomeStateWords(word);
 }
 
 /**

@@ -15,6 +15,7 @@ import type { CellState, GateEvaluation, GateState, Scene } from "./model";
 import { gateId } from "./model";
 import { gateWords, reasonWords } from "./human";
 import type { GateKind } from "./vocabulary";
+import { quietAt } from "./now";
 
 /** A gate state in one word. */
 export const GATE_STATE_WORDS: Readonly<Record<GateState["state"], string>> = {
@@ -27,7 +28,9 @@ export const GATE_STATE_WORDS: Readonly<Record<GateState["state"], string>> = {
 };
 
 /** A gate's state in words, with the recorded reason code of an override or a refusal ("Overridden: test-passed-first-run"). */
-export function gateStateWords(gate: Pick<GateState, "state" | "reasonCode"> & { readonly gate?: GateState["gate"] }): string {
+export function gateStateWords(gate: Pick<GateState, "state" | "reasonCode"> & { readonly gate?: GateState["gate"]; readonly ticketId?: string }): string {
+  // Open while its ticket's records are quiet (sim/now.ts quietAt): open at the last record, never "Checking".
+  if (gate.state === "open" && gate.ticketId && quietAt(gate.ticketId) !== null) return "Open at the last record";
   // The person's gate refuses only one way: they sent the change back to the build station (M9).
   // Who answered is said where the person is named (the gate's "The approver"), once.
   if (gate.gate === "human-approval" && gate.state === "failed") return "Sent back to the build station";

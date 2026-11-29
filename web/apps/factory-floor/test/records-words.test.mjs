@@ -121,13 +121,13 @@ test("every record row reads in words: its own sentence, no record name, field n
 test("a record row's title says what happened when the record says more than its kind", () => {
   const row = (type, data) => sim.eventTitle(ev(type, { stream: "cell-lifecycle", key: "k", seq: 1, t: T0, ids: IDS, data }));
   assert.equal(row("station.entered", { station: "build", stage: "blocked", action: "revise", counts: {} }), "Stopped for a person");
-  assert.equal(row("station.exited", { station: "build", outcome: "escalated", counts: {}, carried_on: { ...carried, by: "person-decision" } }), "Carried on by a person");
-  assert.equal(row("station.exited", { station: "build", outcome: "escalated", counts: {}, carried_on: { ...carried, by: "person-start" } }), "Started again by a person");
+  assert.equal(row("station.exited", { station: "build", outcome: "escalated", counts: {}, carried_on: { ...carried, by: "person-decision" } }), "A person carried it on");
+  assert.equal(row("station.exited", { station: "build", outcome: "escalated", counts: {}, carried_on: { ...carried, by: "person-start" } }), "A person started it again");
   assert.equal(row("station.exited", { station: "verify", outcome: "PASS", counts: {} }), "Verify station finished");
 });
 
 test("the guard bites", () => {
-  assert.ok(faults("agent.progressed", "Agent at work", "Progress: ? tool call(s) so far.").includes("a placeholder"));
+  assert.ok(faults("agent.progressed", "Agent progress", "Progress: ? tool call(s) so far.").includes("a placeholder"));
   assert.ok(faults("tool.called", "Tool used", "Tool used for SYN-1.").includes("the fallback sentence"));
   assert.ok(faults("human.approval_recorded", "x", "by_role: person").some((f) => f.includes("by_role")));
   assert.ok(faults("gate.evaluated", "x", "refused because suite-green").some((f) => f.includes("suite-green")));

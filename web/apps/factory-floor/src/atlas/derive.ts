@@ -399,7 +399,8 @@ export function machineStateOf(cell: CellState, now: TicketNow, kinds: readonly 
   if (found && !last) return { state: "idle", word: "not reached yet in this run" };
   if (!last) {
     const other = [...cell.visits].reverse().find((v) => kinds.includes(v.station));
-    return { state: "idle", word: other ? `not reached yet; ${stationNameWords(other.station).toLowerCase()} ${other.leftAt === null && now.open === other ? "working" : `ended: ${visitWord(other)}`}` : "not reached yet" };
+    // The other station open: at work only while the ticket is (sim/now.ts ticketNow); open at the last record once its records are quiet.
+    return { state: "idle", word: other ? `not reached yet; ${stationNameWords(other.station).toLowerCase()} ${other.leftAt === null && now.open === other ? (now.state === "working" ? "working" : "open at the last record") : `ended: ${visitWord(other)}`}` : "not reached yet" };
   }
   // A past visit keeps the round it had when it ran, whatever a later carry-on changed.
   const n = roundAt(cell, last.round, last.enteredAt);

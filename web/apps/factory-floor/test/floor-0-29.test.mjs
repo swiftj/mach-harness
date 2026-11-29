@@ -148,7 +148,7 @@ test("B: the Rounds list holds only the rounds since the last carry-on, numbered
   const anat = src("shell/inspector/anatomies.tsx");
   assert.match(anat, /Round \{g\.reads\}/);
   assert.doesNotMatch(anat, /detail=\{`\$\{passed\} of \$\{v\.checks\.length\}`\}/, "no bare '0 of 11' beside a verification");
-  assert.match(anat, /\{verificationWords\(v\)\}/);
+  assert.match(anat, /\{verificationWords\(v, quiet !== null\)\}/);
 });
 
 // ---------------------------------------------------------------- E. no machine names

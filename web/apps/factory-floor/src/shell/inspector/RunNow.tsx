@@ -4,7 +4,7 @@
  * working now, who is waiting and why, and the counts so far, from received facts only.
  */
 import { useMemo } from "react";
-import { floorCounts, holdOf, isKnown, parkedWords, ref, streamObservationOf, ticketNow, type CellStage } from "../../sim";
+import { agentsAtWork, floorCounts, holdOf, isKnown, parkedWords, ref, streamObservationOf, ticketNow, type CellStage } from "../../sim";
 import { useScene, useSceneStore } from "../../scene";
 import { ActorGlyph, CellGlyph, SliceGlyph } from "../glyphs";
 import { indexFor, lastAtOrBefore, momentText, quotingKindOf } from "../history";
@@ -43,7 +43,8 @@ export function RunNow() {
     Object.values(s.cells)
       .sort((a, b) => a.openedAt - b.openedAt)
       // The station at work now (an open visit) says what it is doing; the stage alone lags it ("Built" while verifying).
-      .map((c) => `${c.ticketId}:${c.stage}:${c.activeAgentIds.length}:${c.visits.some((v) => v.leftAt === null) && c.station ? c.station : ""}`)
+      // Agents at work only while the ticket's records are live (sim/now.ts agentsAtWork): none on a quiet ticket.
+      .map((c) => `${c.ticketId}:${c.stage}:${agentsAtWork(c)}:${c.visits.some((v) => v.leftAt === null) && c.station ? c.station : ""}`)
       .join("|"),
   );
   const slices = useScene((s) => s.slices);
@@ -58,7 +59,7 @@ export function RunNow() {
   return (
     <div>
       <div className="px-5 pb-4 pt-5">
-        <p className="text-caption text-ink-subtle">{source === "simulation" ? "Nothing selected. The run now." : "Nothing selected. What has been received so far."}</p>
+        <p className="text-caption text-ink-subtle">{source === "simulation" ? "Nothing selected. The run now." : "Nothing selected. What has been received."}</p>
         {chapter && index.storyboard ? (
           <>
             <p className="mt-3 text-caption text-ink-subtle tabular">
@@ -218,17 +219,17 @@ function ReceivedCounts() {
   // Executions whose agents could not be observed (D7): their agents are not in the count.
   const unobserved = useScene((s) => Object.keys(s.executions).filter((id) => streamObservationOf(s, id).state === "not-observed").length);
   return (
-    <Section title="So far">
+    <Section title="Counts">
       <Facts
         facts={[
-          ["Events", `${events.toLocaleString("en-GB")} received so far`],
+          ["Events", `${events.toLocaleString("en-GB")} received`],
           // Each count once (sim/now.ts floorCounts), each saying what it counts, so two never read as one.
           ["Factory runs", `${counts.runsWorking} at work now${counts.places !== null ? ` (at most ${counts.places} at once)` : ""}, ${counts.runsSeen} recorded`],
           ["Tickets", `${counts.inLine} in the line: ${counts.ticketsWorking} at work now, ${counts.needPerson} waiting for a person${counts.needPersonSlices ? `; and ${plural(counts.needPersonSlices, "slice")} waiting for a person before it is a ticket` : ""}`],
           ["Agents", `${counts.agentsWorking} at work now, ${counters.agentsStarted.toLocaleString("en-GB")} started in the records loaded${unobserved ? `; not observed in ${unobserved} of ${counts.runsSeen} Factory run${counts.runsSeen === 1 ? "" : "s"}` : ""}`],
           ["Tool calls", countOnly ? `${perCall.toLocaleString("en-GB")} observed one by one; ${counted.toLocaleString("en-GB")} reported as counts by ${countOnly.toLocaleString("en-GB")} workflow agent${countOnly === 1 ? "" : "s"}` : `${perCall.toLocaleString("en-GB")} observed`],
           ["Review rounds", `${counts.reviewRounds} across the tickets held, with ${plural(counts.blockingFindings, "blocking finding")}`],
-          ["People", `${counts.approvalsByPerson} approval${counts.approvalsByPerson === 1 ? "" : "s"} by a person${counts.sentBackByPerson ? `; ${counts.sentBackByPerson} sent back to the build station` : ""}`],
+          ["People", `${counts.approvalsByPerson} approval${counts.approvalsByPerson === 1 ? "" : "s"}${counts.sentBackByPerson ? `; ${counts.sentBackByPerson} sent back to the build station` : ""}`],
           ["Landed", `${counts.merged} merged, ${counts.finished} finished`],
           // A cost no record gives is left out, not said to be missing.
           costed

@@ -4,7 +4,7 @@
  */
 import { useId } from "react";
 import { cn, MachMark, fc } from "@mach/ui";
-import { EPIC, SCENARIO, epicsInArrivalOrder, runningExecutionCount } from "../sim";
+import { EPIC, SCENARIO, epicsInArrivalOrder, runningExecutionCount, quietAt } from "../sim";
 import { useScene, useSceneStore, type Workspace } from "../scene";
 import { SourceStamp } from "./SourceBadge";
 import { useSource } from "./source/context";
@@ -178,16 +178,18 @@ export function PlacesChip() {
   const running = useScene(runningExecutionCount);
   const limit = useScene((s) => s.factory.limits?.max_parallel ?? null);
   const known = useScene((s) => s.factory.enabled || Object.keys(s.executions).length > 0);
+  // One answer to "is this live" for the Factory as a whole (sim/now.ts quietAt).
+  const still = useScene(() => quietAt() !== null);
   if (!known) return null;
   const n = Math.max(0, running);
   // What it counts, said: Factory runs (each takes a place), never tickets or agents (sim/now.ts floorCounts).
-  const words = limit !== null ? `${n} of ${limit} place${limit === 1 ? "" : "s"} in use` : `${n} Factory run${n === 1 ? "" : "s"} at work`;
+  const words = limit !== null ? `${n} of ${limit} place${limit === 1 ? "" : "s"} in use` : `${n} place${n === 1 ? "" : "s"} in use`;
   return (
     <span
       className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-xs px-1 text-caption text-ink-muted"
       data-places={`${n}/${limit ?? ""}`}
       // The Line can show more tickets at work than this: a ticket worked on in a Claude Code conversation takes no place.
-      title={`The Factory's runs at work now${limit !== null ? `, of the ${limit} it runs at once` : ""}. A ticket worked on in a Claude Code conversation takes no place.`}
+      title={still ? "No Factory is running now: no place is in use." : `The Factory's runs at work now${limit !== null ? `, of the ${limit} it runs at once` : ""}. A ticket worked on in a Claude Code conversation takes no place.`}
     >
       {limit !== null && limit <= 8 ? (
         <span aria-hidden="true" className="inline-flex gap-[3px]">

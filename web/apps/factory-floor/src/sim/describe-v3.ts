@@ -11,7 +11,7 @@ import { isKnownV3Kind, isSentBack, isV3 } from "./v3";
 import { gapClassWord } from "./provenance";
 import { gapClassOf } from "./reduce-v3";
 import { eventTypeWords, GAP_REASON_WORDS, gateWords, humanizeCodes, outcomeWords, plainWords, reasonWords, stageIsWords, stationNameWords, TARGET_CLASS_WORDS, verdictWords } from "./human";
-import { approverName, personWords } from "./people";
+import { approverName, personWords, PersonWords } from "./people";
 import { recordedFileSentence } from "../text/files";
 
 const SIGNIFICANCE: Readonly<Record<string, Significance>> = {
@@ -219,7 +219,11 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
           : `A person carried ${who} on with a fix, which gave it one more round: it is carried on from the build step, at round 1.`;
       }
       if (e.data.outcome === "escalated") return `${who}: the ${stationNameWords(e.data.station).toLowerCase()} station stopped it for a person.`;
-      if (e.data.station === "human-approval" && (e.data.outcome === "approved" || e.data.outcome === "sent-back")) return e.data.outcome === "approved" ? `A person approved ${who}: it is ready to merge.` : `${who} went back to the build station.`;
+      if (e.data.station === "human-approval" && (e.data.outcome === "approved" || e.data.outcome === "sent-back")) {
+        // The person by the name MACH recorded (sim/people.ts), as every other sentence and row names them.
+        const name = e.ids.ticket_id ? approverName(e.ids.ticket_id, e.ids.round, e.data.outcome === "approved" ? "approved" : "sent-back") : null;
+        return e.data.outcome === "approved" ? `${PersonWords(name)} approved ${who}: it is ready to merge.` : `${PersonWords(name)} sent ${who} back to the build station.`;
+      }
       // A person's approval station "finishes" when the person answers: that answer has its own sentence.
       if (e.data.station === "human-approval") return `${who}: a person answered at the approval step (${outcomeWords(e.data.outcome)}).`;
       return `${who}: the ${stationNameWords(e.data.station).toLowerCase()} station finished (${outcomeWords(e.data.outcome)}).`;
@@ -273,7 +277,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "agent.started":
       return `${who}: agent ${quoted(e.data.label)} started.`;
     case "agent.progressed":
-      return typeof e.data.tool_calls === "number" ? `${who}: an agent has made ${count(e.data.tool_calls, "tool call")} so far.` : `${who}: an agent is at work; how many tool calls it made is not recorded.`;
+      return typeof e.data.tool_calls === "number" ? `${who}: an agent reported ${count(e.data.tool_calls, "tool call")} made.` : `${who}: an agent reported its progress; how many tool calls it made is not recorded.`;
     case "agent.finished":
       return `${who}: an agent ${e.data.status === "done" ? "finished" : e.data.status === "error" ? "stopped with an error" : "ended; how is not recorded"}.`;
     case "tool.called":

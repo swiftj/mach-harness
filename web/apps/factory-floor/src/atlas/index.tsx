@@ -41,7 +41,7 @@ export interface AtlasViewProps {
 const Z = factoryTokens.zoom;
 const SVG_PAD = 120;
 
-function captionsOf(scene: Scene, stale: boolean, t: number): { captions: Partial<Record<RegionKind, string>>; active: Partial<Record<RegionKind, boolean>> } {
+function captionsOf(scene: Scene, stale: boolean, t: number, quiet = false): { captions: Partial<Record<RegionKind, string>>; active: Partial<Record<RegionKind, boolean>> } {
   // The working floor holds the tickets in the line; a finished one is on the Finished shelf.
   const all = Object.values(scene.cells);
   const cells = all.filter((c) => !isFinishedAt(c, t));
@@ -61,7 +61,8 @@ function captionsOf(scene: Scene, stale: boolean, t: number): { captions: Partia
   return {
     captions: {
       intake: sliceCount ? `${epics.length > 1 ? `${epics.length} epics, latest ${epics.at(-1)}` : (epics[0] ?? "no epic recorded")} · ${sliceCount} slice${sliceCount === 1 ? "" : "s"} · ${waiting} waiting` : "Waiting for a slice marked ready",
-      floor: `${counts.inLine} ticket${counts.inLine === 1 ? "" : "s"} in the line · ${stale ? "as last seen" : `${counts.ticketsWorking} at work`}`,
+      // Quiet records (the connection live) are "as at the last record"; a lost connection, "as last seen".
+      floor: `${counts.inLine} ticket${counts.inLine === 1 ? "" : "s"} in the line · ${quiet ? "as at the last record" : stale ? "as last seen" : `${counts.ticketsWorking} at work`}`,
       review: reviewing ? `${reviewing.ticketId} under review` : lastDecided ? `Last: ${lastDecided.c.ticketId} ${outcomeWords(lastDecided.r.outcome)}` : "No panel sitting yet",
       human: human ? `${human.ticketId} waiting for a person's approval` : "Clear",
       integration: `${integrationBranchOf(scene) ?? "Integration branch"} · ${merged} merged`,
@@ -78,11 +79,11 @@ function captionsOf(scene: Scene, stale: boolean, t: number): { captions: Partia
 }
 
 /** Plates and tracks re-render only when a caption, an active rule, the level of detail or dimming changes. */
-function PlantLayer({ layout, lod, stale }: { layout: PlantLayout; lod: Lod; stale: boolean }) {
+function PlantLayer({ layout, lod, stale, quiet }: { layout: PlantLayout; lod: Lod; stale: boolean; quiet: boolean }) {
   const scene = useScene();
   const highlight = useHighlight();
   // The scene is the one at the moment shown, so every finish it holds has happened by then.
-  const { captions, active } = captionsOf(scene, stale, Infinity);
+  const { captions, active } = captionsOf(scene, stale, Infinity, quiet);
   const key = JSON.stringify([captions, active]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the caption text, not object identity
   const stable = useMemo(() => ({ captions, active }), [key]);
@@ -110,7 +111,9 @@ export function AtlasView({ meter }: AtlasViewProps = {}) {
   const log = useSceneStore((s) => s.log);
   const logVersion = useSceneStore((s) => s.logVersion);
   // Drawn as last seen on a stale connection, and while nothing is recorded and no run is known live (sim/now.ts recordSilence).
-  const stale = useSceneStore((s) => isStale(s.connection) || (s.source !== "simulation" && recordSilence() !== null && !recordSilence()!.runLive));
+  // Two causes, worded apart: a connection that is not live ("as last seen"), and quiet records on a live connection ("as at the last record").
+  const quiet = useSceneStore((s) => !isStale(s.connection) && s.source !== "simulation" && recordSilence() !== null && !recordSilence()!.runLive);
+  const stale = useSceneStore((s) => isStale(s.connection)) || quiet;
   // What the stale stamp says: the connection's state and the last confirmed moment (factory time).
   const staleSince = useSceneStore((s) => (isStale(s.connection) ? `${s.connection!.state}|${s.connection!.staleSince ?? s.now}` : null));
   const provenanceLabel = log.provenance.label;
@@ -524,7 +527,7 @@ export function AtlasView({ meter }: AtlasViewProps = {}) {
         data-source={source}
         data-connection={stale ? "stale" : undefined}
         role="application"
-        aria-label={`Factory Atlas, ${source === "simulation" ? "a simulation" : provenanceLabel}${stale ? ", as last seen: the connection is not live" : ""}: the plant drawn in axonometric. Arrow keys move to the nearest part in that direction; Enter selects; Shift with arrows pans; plus and minus zoom; 0 fits.`}
+        aria-label={`Factory Atlas, ${source === "simulation" ? "a simulation" : provenanceLabel}${quiet ? ", as at the last record: nothing has been recorded for over ten minutes" : stale ? ", as last seen: the connection is not live" : ""}: the plant drawn in axonometric. Arrow keys move to the nearest part in that direction; Enter selects; Shift with arrows pans; plus and minus zoom; 0 fits.`}
         aria-roledescription="plant drawing"
         tabIndex={0}
         onPointerDown={onPointerDown}
@@ -548,7 +551,7 @@ export function AtlasView({ meter }: AtlasViewProps = {}) {
             viewBox={`${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`}
             style={{ left: bounds.x, top: bounds.y }}
           >
-            <PlantLayer layout={layout} lod={lod} stale={stale} />
+            <PlantLayer layout={layout} lod={lod} stale={stale} quiet={quiet} />
             <LiveConduits />
             <IntakeWorks />
             <FreeBays layout={layout} />

@@ -249,7 +249,7 @@ test("D7: a compatible but unproven runtime shows the agents, with a quiet 'unpr
   const o = streamObservationOf(head, x);
   assert.equal(o.state, "unproven");
   assert.equal(o.runtime, "compatible-unproven");
-  assert.equal(words.agentsWords(o, 1, 1), "1 working, 1 so far: agent activity from an unproven Claude Code version (2.1.323)");
+  assert.equal(words.agentsWords(o, 1, 1), "1 at work now, 1 started: agent activity from an unproven Claude Code version (2.1.323)");
   assert.match(words.runtimeWords(o), /^Claude Code 2\.1\.323: compatible, unproven/);
   // Proven: the plain count.
   assert.equal(words.agentsWords({ ...o, state: "observed", reason: null }, 1), "1");

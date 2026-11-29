@@ -125,7 +125,7 @@ function useLiveModel(client: ObserverClient | null, ticket: string, enabled: bo
       const words =
         error instanceof ObserverError
           ? error.kind === "not_found"
-            ? `The observer has no record of cell ${ticket}.`
+            ? `The observer has no record of ticket ${ticket}.`
             : error.kind === "unavailable"
               ? "The observer was busy and did not answer, even when asked again. Close the Evidence Tracker and open it again in a moment."
               : error.kind === "unauthorized"

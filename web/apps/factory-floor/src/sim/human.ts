@@ -59,7 +59,7 @@ export const EVENT_WORDS: Readonly<Record<string, string>> = {
   "workflow.finished": "Workflow finished",
   "agent.queued": "Agent queued",
   "agent.started": "Agent started",
-  "agent.progressed": "Agent at work",
+  "agent.progressed": "Agent progress",
   "agent.finished": "Agent finished",
   "tool.called": "Tool used",
   "tool.returned": "Tool returned",
@@ -550,7 +550,7 @@ export function eventTitle(event: { readonly type: string; readonly data?: unkno
     case "station.left": {
       // A person carrying the ticket on closes the stopped visit: that is what happened.
       const carried = d.carried_on as { outcome?: unknown; by?: unknown } | null | undefined;
-      if (carried) return carried.outcome === "rounds-reset" || carried.by === "person-start" ? "Started again by a person" : "Carried on by a person";
+      if (carried) return carried.outcome === "rounds-reset" || carried.by === "person-start" ? "A person started it again" : "A person carried it on";
       if (station === "human-approval") return "Left the approval gate";
       return station ? `${stationNameWords(station)} station finished` : EVENT_WORDS["station.exited"]!;
     }

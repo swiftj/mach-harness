@@ -140,7 +140,7 @@ export function StoppedPanel({ ticketId, cell, sentence, at, need, live, station
       <Part title="What failed" id={`${uid}-failed`}>
         <Failed view={view} />
       </Part>
-      <Part title="Rounds so far" id={`${uid}-rounds`}>
+      <Part title="Rounds" id={`${uid}-rounds`}>
         <Rounds view={view} />
       </Part>
       {/* The findings, named by what they are; the path only behind "Copy path", to open it in an editor. */}

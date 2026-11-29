@@ -113,7 +113,7 @@ test("sentences a person reads in the feed", () => {
   assert.equal(say("station.entered", DATA["station.entered"]), "SYN-1 is waiting for a person to approve it.");
   assert.equal(say("review.round_started", DATA["review.round_started"]), "SYN-1: review round 2 started, with 2 reviewers.");
   assert.equal(say("agent.queued", DATA["agent.queued"]), "SYN-1: agent “SYN-1: what next?” is queued.");
-  assert.equal(say("agent.progressed", { tool_calls: 3 }), "SYN-1: an agent has made 3 tool calls so far.");
+  assert.equal(say("agent.progressed", { tool_calls: 3 }), "SYN-1: an agent reported 3 tool calls made.");
   assert.equal(say("execution.process_ended", { ended: "interrupted" }), "The run's process for SYN-1 was interrupted.");
   assert.equal(say("history.gap", DATA["history.gap"], {}), "2 records of history lost: some records never arrived.");
   assert.equal(say("work.scheduled", DATA["work.scheduled"]), "SYN-1 opened for SLICE-001.");

@@ -30,6 +30,7 @@ import {
   roundAt,
   roundShown,
   ticketNow,
+  quietAt,
   type TicketNow,
   mockWaitsOf,
   recheckCount,
@@ -121,8 +122,8 @@ export interface StationTime {
   readonly column: number;
   /** Milliseconds, or null when no record gives the length. */
   readonly ms: number | null;
-  /** How the length is known: measured (entry and exit recorded), so far (still open), or at most (it never recorded an exit). */
-  readonly basis: "measured" | "so-far" | "at-most";
+  /** How the length is known: measured (entry and exit recorded), so far (still open), to the last record (open when the records went quiet), or at most (it never recorded an exit). */
+  readonly basis: "measured" | "so-far" | "last-record" | "at-most";
   /** A second or later visit to this column: work sent back. */
   readonly rework: boolean;
   readonly round: number;
@@ -232,6 +233,9 @@ export const refusedRound = (v: StationVisit): boolean => v.station === "build" 
 
 /** Where the time went, one entry per visit, in the order they happened. Interrupted visits are left out (their span is not time spent). */
 export function stationTimes(cell: CellState, now: number): StationTime[] {
+  // The one answer to "is this live" (sim/now.ts quietAt): an open visit of a quiet ticket is measured to the last record.
+  const quiet = quietAt(cell.ticketId);
+  const end = quiet ?? now;
   const seen = new Set<string>();
   const out: StationTime[] = [];
   for (const v of cell.visits) {
@@ -242,8 +246,8 @@ export function stationTimes(cell: CellState, now: number): StationTime[] {
     const key = person ? "person" : String(column);
     const rework = seen.has(key);
     seen.add(key);
-    const basis: StationTime["basis"] = v.leftAt === null ? "so-far" : v.unclosed ? "at-most" : "measured";
-    out.push({ column, ms: visitMs(v, now), basis, rework, round: v.round, ...(person ? { person, who: approvalWaitWho(cell, v) } : {}) });
+    const basis: StationTime["basis"] = v.leftAt === null ? (quiet !== null ? "last-record" : "so-far") : v.unclosed ? "at-most" : "measured";
+    out.push({ column, ms: visitMs(v, end), basis, rework, round: v.round, ...(person ? { person, who: approvalWaitWho(cell, v) } : {}) });
   }
   return out;
 }
@@ -454,7 +458,7 @@ function m15Facts(cell: CellState, slice: SliceState | undefined): Pick<LineRow,
 }
 
 /** M18: the words for a small change beside a ticket's facts. */
-export const smallChangeWords = (f: SmallChangeFact): string => (f.widened ? "began as a small change, now a full slice" : "a small change");
+export const smallChangeWords = (f: SmallChangeFact): string => (f.widened ? "began as a small change and became a full slice" : "a small change");
 
 /**
  * One cell as a row of the Line: where it is and what is happening to it is `ticketNow`'s (sim/now.ts),
@@ -531,7 +535,7 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
       personWords: t.stop.basis === "supervisor" ? (attention?.reason ?? null) : null,
       detail: "conflict with main",
       why: "Bringing its branch up to date with the main branch conflicts. The build station changed nothing and waits for a person to resolve it.",
-      needs: "Merge the main branch into the ticket's branch in its cell and resolve the conflict; the build then carries on. Or plan it again, or abandon it.",
+      needs: "Merge the main branch into the ticket's branch and resolve the conflict; the build then carries on. Or plan it again, or abandon it.",
       command: command("decide", cell.ticketId),
       alsoCommand: command("explain", cell.ticketId),
     };
@@ -680,7 +684,8 @@ const CLEAN_UP = STATION_NAMES.cleanup.toLowerCase();
 
 /** Under a sent-back marker, who sent it (the marker itself says "Sent back to Build"). */
 function sentBackDetail(t: TicketNow): string {
-  return t.sentBackBy === "person" ? "by a person" : t.sentBackBy === "verify" ? "by verification" : t.sentBackBy === "review" ? "by review" : t.sentBackBy === "merge" ? "by the merge check" : "to be built again";
+  // The person by the name MACH recorded (sim/people.ts personWords), never "a person" beside a recorded name.
+  return t.sentBackBy === "person" ? `by ${personWords(t.decision?.decision === "sent-back" ? t.decision.name : null)}` : t.sentBackBy === "verify" ? "by verification" : t.sentBackBy === "review" ? "by review" : t.sentBackBy === "merge" ? "by the merge check" : "to be built again";
 }
 
 /** Who sent the work back to the build station, in one sentence. */

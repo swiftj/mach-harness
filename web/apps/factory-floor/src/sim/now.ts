@@ -142,6 +142,51 @@ export function factoryStillAt(): number | null {
   return silence && silence.running === false ? silence.since : null;
 }
 
+/**
+ * The one answer to "is this live", for a ticket and for everything under it (its agents, tool
+ * calls, open visits, open gates, its station panes, its record), and, without a ticket, for the
+ * Factory as a whole (runs, places, stations across tickets, the counts).
+ *
+ * The last record's time when the records have gone quiet (nothing for STILL_AFTER_MS), no Factory
+ * runs here and no driver holds the ticket: nothing under it is then said to be at work, "now", "so
+ * far" or "in progress", and an open span is measured to that record, never to the clock (`openUntil`).
+ * Null while records are recent, while a Factory runs or the page cannot tell, or while a driver
+ * holds the ticket: then what is open may still be at work.
+ */
+export function quietAt(ticketId?: string | null): number | null {
+  if (!silence || silence.running !== false) return null;
+  if (ticketId && silence.claimed.has(ticketId)) return null;
+  return silence.since;
+}
+
+/** Where an open span ends when it is spoken of: the last record when the records are quiet (`quietAt`), else `now`. */
+export function openUntil(now: number, ticketId?: string | null): number {
+  return quietAt(ticketId) ?? now;
+}
+
+/** The ticket an entity belongs to, for `quietAt`: a cell, a station visit, a gate, a seat, an execution's, an agent's or a tool call's ticket. */
+export function ticketOfEntity(scene: Pick<Scene, "executions" | "cells">, kind: string, id: string): string | null {
+  switch (kind) {
+    case "cell":
+      return id;
+    case "station":
+    case "gate":
+    case "visit":
+    case "seat":
+      return id.includes("/") ? id.slice(0, id.indexOf("/")) : null;
+    case "execution":
+      return scene.executions[id]?.ticketId ?? null;
+    case "agent":
+      for (const c of Object.values(scene.cells)) if (c.agents[id]) return c.ticketId;
+      return null;
+    case "tool":
+      for (const c of Object.values(scene.cells)) for (const a of Object.values(c.agents)) if (a.toolCalls.some((t) => t.id === id)) return c.ticketId;
+      return null;
+    default:
+      return null;
+  }
+}
+
 // ---------------------------------------------------------------- the answer
 
 /**
@@ -690,19 +735,17 @@ export function floorCounts(scene: Scene): FloorCounts {
       const recorded = r.findings.filter((f) => f.severity === "blocker" && !f.outvoted).length;
       blockers += recorded || (r.blockersDecided ?? 0);
     }
-    agents += cell.activeAgentIds.length;
+    agents += agentsAtWork(cell);
   }
-  const still = factoryStillAt() !== null;
-  let runs = 0;
-  for (const x of Object.values(scene.executions)) if (x.state === "running" && !executionEnded(x)) runs += 1;
+  const runs = runsAtWork(scene);
   const waiting = waitingForPerson(scene);
   const out: FloorCounts = {
     inLine,
     ticketsWorking,
-    runsWorking: still ? 0 : runs,
+    runsWorking: runs,
     runsSeen: Object.keys(scene.executions).length,
     places: scene.factory.limits?.max_parallel ?? null,
-    agentsWorking: still ? 0 : agents,
+    agentsWorking: agents,
     needPerson: waiting.tickets.length,
     needPersonSlices: waiting.slices.length,
     reviewRounds: rounds,
@@ -723,8 +766,27 @@ export function integrationBranchOf(scene: Pick<Scene, "project">): string | nul
 
 /** Factory runs at work now, as the places count says it: none when no Factory runs and nothing is recorded (`factoryStillAt`). */
 export function runsAtWork(scene: Pick<Scene, "executions">): number {
-  if (factoryStillAt() !== null) return 0;
   let n = 0;
-  for (const x of Object.values(scene.executions)) if (x.state === "running" && !executionEnded(x)) n += 1;
+  for (const x of Object.values(scene.executions)) if (x.state === "running" && !executionEnded(x) && quietAt(x.ticketId) === null) n += 1;
   return n;
+}
+
+/** The agents at work on a ticket now, as every count and list says it: none when its records are quiet (`quietAt`). */
+export function agentsAtWork(cell: Pick<CellState, "ticketId" | "activeAgentIds">): number {
+  return quietAt(cell.ticketId) === null ? cell.activeAgentIds.length : 0;
+}
+
+/** Whether an agent, a tool call or a visit open in the records may be said to be at work now: open, and its ticket's records not quiet. */
+export function openAtWork(open: boolean, ticketId: string | null | undefined): boolean {
+  return open && quietAt(ticketId) === null;
+}
+
+/** An agent at work now: running in the records, and its ticket's records not quiet. */
+export function agentAtWorkNow(agent: { readonly status: string; readonly ticketId: string }): boolean {
+  return openAtWork(agent.status === "running", agent.ticketId);
+}
+
+/** A tool call under way now: running in the records, and its ticket's records not quiet. */
+export function toolAtWorkNow(call: { readonly status: string; readonly ticketId: string }): boolean {
+  return openAtWork(call.status === "running", call.ticketId);
 }

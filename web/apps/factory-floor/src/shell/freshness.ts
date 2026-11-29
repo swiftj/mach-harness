@@ -13,7 +13,7 @@
  * is nothing to expect, so it says so ("no ticket at work") and never warns.
  */
 import type { CellState, Scene } from "../sim";
-import { finishedAt } from "../sim";
+import { finishedAt, ticketNow } from "../sim";
 import { wallMoment } from "./time";
 
 /** Past this age of the newest record, while a ticket is at work, the freshness turns to the warning tone. */
@@ -57,10 +57,13 @@ export function atWork(cell: Pick<CellState, "visits" | "archived" | "runRecord"
   return Boolean(last && last.leftAt === null && last.station !== "human-approval");
 }
 
-/** The tickets at work in a scene. */
-export function ticketsAtWork(scene: Pick<Scene, "cells">): string[] {
+/**
+ * The tickets at work in a scene, as every count says it (sim/now.ts ticketNow `working`): a ticket
+ * whose records have gone quiet with no Factory running is at work at the last record, not now.
+ */
+export function ticketsAtWork(scene: Scene): string[] {
   return Object.values(scene.cells)
-    .filter(atWork)
+    .filter((c) => atWork(c) && ticketNow(scene, c).state === "working")
     .map((c) => c.ticketId)
     .sort();
 }
@@ -79,9 +82,14 @@ export interface Freshness {
  * The freshness words at `now` (Unix ms): the newest record's age, the warning tone past
  * STALE_RECORD_MS while `working` tickets are at work, "no ticket at work" when none is.
  */
-export function freshnessOf(newest: number | null, now: number, working: number): Freshness {
+export function freshnessOf(newest: number | null, now: number, working: number, still = false): Freshness {
   const exact = newest !== null ? exactUtc(newest) : null;
   const last = newest !== null ? `last record ${agoWords(now - newest)}` : null;
+  // No Factory runs here and nothing has been recorded for a while (sim/now.ts quietAt): the age of
+  // the last record, and nothing said to be at work.
+  if (still && last) {
+    return { text: last, tone: "neutral", at: newest, full: `${last[0]!.toUpperCase()}${last.slice(1)}, ${exact}. No Factory is running now.` };
+  }
   if (working === 0) {
     return { text: "no ticket at work", tone: "neutral", at: newest, full: `No ticket at work. ${last ? `The ${last}, ${exact}.` : "No record received yet."}` };
   }

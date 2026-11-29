@@ -5,7 +5,7 @@
  */
 import { Fragment, type ReactNode } from "react";
 import { CommandLine, CopyPath, Dialog, DialogContent } from "@mach/ui";
-import { approverName, STATION_NAMES, carriedOnTitle, carriedOnWords, HYPHENATED_WORDS, PersonWords, plainWords, type CarriedOnState, type CellState, type StationVisit } from "../sim";
+import { approverName, STATION_NAMES, carriedOnTitle, carriedOnWords, HYPHENATED_WORDS, PersonWords, plainWords, quietAt, type CarriedOnState, type CellState, type StationVisit } from "../sim";
 import { usePeopleVersion } from "../live/people";
 import { useScene, useStore } from "../scene";
 import { FreeText } from "../shell/inspector/FreeText";
@@ -13,7 +13,7 @@ import { visitStateWords } from "../shell/inspector/outcomes";
 import { planWords } from "../shell/inspector/words";
 import { duration } from "../shell/time";
 import { When } from "../shell/When";
-import { columnOf, LINE_STATIONS, reviewOfVisit, visitRoundWords, type LineRow } from "./model";
+import { columnOf, LINE_STATIONS, refusedRound, reviewOfVisit, visitRoundWords, type LineRow } from "./model";
 import { StatePill } from "./Marks";
 import { costWords, modelWords } from "./words";
 import { EpicLine } from "./Epic";
@@ -41,17 +41,20 @@ function personOfVisit(cell: CellState, v: StationVisit): string {
  * What a visit decided, in words: the Worker column already names the person who answered at the approval
  * step, so the result never says "by a person" beside their name; a stage code reads as words ("Spec ready").
  */
-function resultWords(v: StationVisit): string {
+function resultWords(v: StationVisit, ticketId: string): string {
   const o = v.outcomeWord ?? v.outcome ?? "";
   if (v.leftAt !== null && v.station === "human-approval" && /^sent[-_ ]?back$/i.test(o)) return "Sent back to the build station";
+  if (v.leftAt !== null && v.station === "human-approval" && o === "approved") return "Approved";
   if (v.leftAt !== null && (o === "ESCALATE" || o === "escalated")) return "Stopped for a person";
-  const w = visitStateWords(v);
+  const w = visitStateWords(v, ticketId);
   return /^[A-Za-z]+(-[a-z]+)+$/.test(w) && !HYPHENATED_WORDS.has(w.toLowerCase()) ? plainWords(w.toLowerCase()) : w;
 }
 
-function visitTime(v: StationVisit, now: number): string {
+function visitTime(v: StationVisit, now: number, ticketId: string): string {
   if (v.interrupted) return "not continuous";
-  if (v.leftAt === null) return `${duration(now - v.enteredAt)} so far`;
+  // Open: measured to now while its records are live, to the last record once they are quiet (sim/now.ts quietAt).
+  const quiet = quietAt(ticketId);
+  if (v.leftAt === null) return quiet !== null ? `${duration(Math.max(0, quiet - v.enteredAt))} to the last record` : `${duration(now - v.enteredAt)} so far`;
   const ms = v.durationMs ?? v.leftAt - v.enteredAt;
   return v.unclosed ? `at most ${duration(ms)}` : duration(ms);
 }
@@ -145,7 +148,8 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
   const cell = useScene((s) => (row ? (s.cells[row.ticketId] ?? null) : null));
   // A person's answer names them once their name arrives (src/live/people.ts).
   usePeopleVersion();
-  const visits = cell ? cell.visits.filter((v) => columnOf(v.station) !== null) : [];
+  // The build station's refusal of another round is no visit of work: the ticket stopped where it was judged (as "Where the time went" leaves it out).
+  const visits = cell ? cell.visits.filter((v) => columnOf(v.station) !== null && !refusedRound(v)) : [];
   const evidence = () => {
     if (!row) return;
     onClose();
@@ -169,14 +173,15 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
             ) : null}
             <EpicLine row={row} className="mt-1 block text-body-sm text-ink-muted" />
             <p className="mt-2 flex flex-wrap items-center gap-2 text-body-sm text-ink-muted">
-              <StatePill state={row.state} label={row.state === "working" ? row.activity : undefined} />
+              {/* The row's own word ("Building at the last record", "Sent back to Build"): the header and the row say one state. */}
+        <StatePill state={row.state} label={row.state === "working" ? row.activity : row.state === "held" && row.word ? row.word : undefined} />
               <span>
                 {/* A risk or a cost no record gives is left out. */}
                 {row.risk ? `${row.risk} risk. ` : ""}Round {row.round ?? 1}.{row.cost ? ` Cost: ${costWords(row.cost)}.` : ""}
               </span>
             </p>
             <p className="mt-1 text-body-sm text-ink-muted" data-record-ids="">
-              {row.smallChange ? <span data-small-change="">{row.smallChange.widened ? "Began as a small change, now a full slice. " : "A small change. "}</span> : null}
+              {row.smallChange ? <span data-small-change="">{row.smallChange.widened ? "Began as a small change and became a full slice. " : "A small change. "}</span> : null}
               {/* A Jira key and a change record only where there is one (a ticket at work has no change record yet). */}
               {row.jira ? (
                 <>
@@ -227,8 +232,8 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
                           <Cell className="whitespace-nowrap">
                             <When t={v.enteredAt} precision="second" age={false} />
                           </Cell>
-                          <Cell className="whitespace-nowrap tabular">{visitTime(v, now)}</Cell>
-                          <Cell>{resultWords(v)}</Cell>
+                          <Cell className="whitespace-nowrap tabular">{visitTime(v, now, cell?.ticketId ?? row.ticketId)}</Cell>
+                          <Cell>{resultWords(v, cell?.ticketId ?? row.ticketId)}</Cell>
                           <Cell>{cell ? <LookAt cell={cell} v={v} onEvidence={evidence} /> : null}</Cell>
                         </tr>
                         </Fragment>

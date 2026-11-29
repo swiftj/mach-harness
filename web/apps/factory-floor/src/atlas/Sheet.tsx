@@ -84,7 +84,7 @@ function TitleBlock({ x, y, title, lines }: { x: number; y: number; title: strin
 }
 
 const KEY: Array<[MarkState, string]> = [
-  ["active", "Working"],
+  ["active", "Active"],
   ["succeeded", "Passed"],
   ["failed", "Failed"],
   ["waiting", "Waiting"],

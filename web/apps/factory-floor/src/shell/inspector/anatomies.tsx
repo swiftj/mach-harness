@@ -9,6 +9,7 @@ import { CopyPath, type StationKind } from "@mach/ui";
 import {
   ACTOR_KINDS,
   activityOf,
+  quietAt,
   holdOf,
 
   costCompletenessOf,
@@ -128,6 +129,9 @@ function agentsOf(scene: Scene, status: FactoryStatus | null, executionId: strin
 
 const at = (t: number | null | undefined) => (t === null || t === undefined ? "not yet" : <Mono><When t={t} /></Mono>);
 
+/** The one answer to "is this live" for a ticket and what is under it (sim/now.ts quietAt): the last record's time when its records are quiet, else null. */
+const useQuiet = (ticketId: string | null | undefined): number | null => useScene(() => quietAt(ticketId));
+
 /** An agent by its role (and seat), never by its opaque id. */
 const agentWord = (agent: Pick<AgentState, "role" | "seat">): string => (agent.role === "reviewer" && agent.seat ? `Reviewer, ${agent.seat}` : ROLE_WORDS[agent.role]);
 
@@ -145,6 +149,8 @@ export function labelBeyondRole(label: string, ticketId: string, role: string): 
 }
 
 function AgentLink({ agent }: { agent: AgentState }) {
+  const quiet = useQuiet(agent.ticketId);
+  const running = agent.status === "running";
   // A workflow agent is named by its label alone, as its own pane is.
   const byLabel = agent.observation === "count-only" && Boolean(agent.label);
   const word = byLabel ? "" : agentWord(agent);
@@ -152,7 +158,7 @@ function AgentLink({ agent }: { agent: AgentState }) {
   // Standing alone, it starts a line: its first letter upper case.
   const more = !word && label ? label[0]!.toUpperCase() + label.slice(1) : label;
   return (
-    <RefLink to={ref.agent(agent.id)} glyph={<AgentGlyph tier={tierOf(agent.model)} agentRole={roleOf(agent.role)} size={20} state={runState(agent.status)} />} detail={agent.status === "running" ? "working" : <When t={agent.startedAt} />}>
+    <RefLink to={ref.agent(agent.id)} glyph={<AgentGlyph tier={tierOf(agent.model)} agentRole={roleOf(agent.role)} size={20} state={running && quiet !== null ? "idle" : runState(agent.status)} />} detail={running ? (quiet !== null ? "open at the last record" : "at work") : <When t={agent.startedAt} />}>
       {word}
       {more ? (
         <>
@@ -375,6 +381,8 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
   const live = cell.meta.authority !== "simulated";
   const stale = useSceneStore((s) => isStale(s.connection));
   const now = useScene((s) => (live ? nowWords(activityOf(s, ref.cell(cell.ticketId), { stale }), cell.station) : null));
+  // Its records quiet (sim/now.ts quietAt): what was open at the last record is said as such, never "now".
+  const quiet = useQuiet(cell.ticketId);
   // A wait on a dependency or a person quotes the record's own words (its reasons, what it waits for): contained.
   const nowQuotes = useScene((s) => (live ? ["waiting-dependency", "waiting-person"].includes(activityOf(s, ref.cell(cell.ticketId), { stale }).state) : false));
   const groups = roundGroups(cell);
@@ -403,7 +411,7 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
       <Section title="Details">
         <Facts
           facts={[
-            nowShown ? ["Now", nowQuotes ? <FreeText key="n" field="waitReason" text={nowShown} /> : nowShown] : null,
+            nowShown ? [quiet !== null ? "At the last record" : "Now", nowQuotes ? <FreeText key="n" field="waitReason" text={nowShown} /> : nowShown] : null,
             // The round is the last one under Rounds; said here only when no Rounds list is shown.
             stopped || rounds.length === 0 ? ["Round", roundNow(cell)] : null,
             // The plan's line says its app type and risk; said once, so only without a plan line.
@@ -439,13 +447,13 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
                 <p className="text-caption font-semibold text-ink">Round {g.reads}</p>
                 <RefList>
                   {v ? (
-                    <RefLink to={ref.gate(`${cell.ticketId}/verification#${g.round}`)} glyph={<GateGlyphSmall kind="verification" size={18} state={v.status === "running" ? "active" : v.status === "PASS" ? "succeeded" : v.status === "stopped" ? "idle" : "failed"} />}>
-                      {verificationWords(v)}
+                    <RefLink to={ref.gate(`${cell.ticketId}/verification#${g.round}`)} glyph={<GateGlyphSmall kind="verification" size={18} state={v.status === "running" ? (quiet !== null ? "idle" : "active") : v.status === "PASS" ? "succeeded" : v.status === "stopped" ? "idle" : "failed"} />}>
+                      {verificationWords(v, quiet !== null)}
                     </RefLink>
                   ) : null}
                   {r ? (
-                    <RefLink to={ref.gate(`${cell.ticketId}/review#${g.round}`)} glyph={<GateGlyphSmall kind="consensus" size={18} state={r.outcome === null ? "active" : r.outcome === "APPROVED" ? "succeeded" : r.outcome === "AWAITING_HUMAN" ? "human" : "failed"} />} detail={r.outcome === null ? undefined : reviewTally(r)}>
-                      {r.outcome === null ? "Reviewing now" : r.outcome === "APPROVED" ? "Review approved" : r.outcome === "AWAITING_HUMAN" ? "Review approved, and a person must approve too" : r.outcome === "ESCALATE" ? "Review stopped it for a person" : "Review rejected"}
+                    <RefLink to={ref.gate(`${cell.ticketId}/review#${g.round}`)} glyph={<GateGlyphSmall kind="consensus" size={18} state={r.outcome === null ? (quiet !== null ? "idle" : "active") : r.outcome === "APPROVED" ? "succeeded" : r.outcome === "AWAITING_HUMAN" ? "human" : "failed"} />} detail={r.outcome === null ? undefined : reviewTally(r)}>
+                      {r.outcome === null ? (quiet !== null ? "Review open at the last record" : "Reviewing now") : r.outcome === "APPROVED" ? "Review approved" : r.outcome === "AWAITING_HUMAN" ? "Review approved, and a person must approve too" : r.outcome === "ESCALATE" ? "Review stopped it for a person" : "Review rejected"}
                     </RefLink>
                   ) : null}
                   {r?.humanApproval || r?.humanSentBack ? (
@@ -468,7 +476,7 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
         <OpenEvidence ticket={cell.ticketId}>Open the Evidence Tracker</OpenEvidence>
       </Section>
       {active.length ? (
-        <Section title="Working now">
+        <Section title={quiet !== null ? "Agents open at the last record" : "At work now"}>
           <RefList>
             {active.map((a) => (
               <AgentLink key={a.id} agent={a} />
@@ -555,6 +563,7 @@ export function StationAnatomy({ id, cell }: { id: string; cell: CellState }) {
   const artifacts = cell.artifacts.filter((a) => a.station === station);
   const gateKinds: Record<string, string[]> = { verify: ["verification"], review: ["review"], "human-approval": ["human-approval"], merge: ["merge-revalidation"], build: ["audit", "red-before-green"], plan: ["plan-check"] };
   const related = Object.values(gates).filter((g) => g.ticketId === cell.ticketId && (gateKinds[station] ?? []).includes(g.gate));
+  const quiet = useQuiet(cell.ticketId);
   return (
     <>
       {/* The visits are listed below, so their count is not a fact of its own. */}
@@ -566,22 +575,24 @@ export function StationAnatomy({ id, cell }: { id: string; cell: CellState }) {
       <Section title="Visits" aside={<StationHistoryLink kind={station} />}>
         <ol className="flex flex-col gap-2">
           {visits.map((v) => {
-            const status = visitStatusOf(v);
-            const state = status.state === "working" ? "active" : status.state === "waiting-person" ? "human" : status.state === "ended-unrecorded" ? "idle" : outcomeState(v.outcome);
+            const status = visitStatusOf(v, cell.ticketId);
+            const state = status.state === "working" ? "active" : status.state === "waiting-person" ? "human" : status.state === "ended-unrecorded" || status.state === "quiet" ? "idle" : outcomeState(v.outcome);
+            const round = `Round ${roundAt(cell, v.round, v.enteredAt)}${v.action === "revise" ? ", a revision" : ""}`;
             return (
               <li key={v.enteredSeq} className="flex items-start gap-2.5 rounded-sm border border-line px-3 py-2">
                 <StationGlyph kind={kind} size={22} state={state} />
                 <div className="min-w-0 flex-1">
                   <p className="text-body-sm text-ink">
-                    Round {roundAt(cell, v.round, v.enteredAt)}
-                    {v.action === "revise" ? ", a revision" : ""}
+                    {/* Each visit opens its own pane, where it has one (a live visit is named by its lifecycle id). */}
+                    {v.visitId ? <EntityLink to={ref.visit(v.visitId)}>{round}</EntityLink> : round}
                     <span className="text-ink-muted">
                       {" "}
-                      {status.state === "ended" ? `${visitStateWords(v).toLowerCase()}, ` : status.state === "ended-unrecorded" ? "" : `${status.word.toLowerCase()}, `}<Elapsed startedAt={v.enteredAt} finishedAt={v.leftAt} mode={status.state === "waiting-person" ? "wait" : status.state === "ended-unrecorded" ? "ended-unrecorded" : v.interrupted ? "interrupted" : "work"} />
+                      {status.state === "ended" ? `${visitStateWords(v).toLowerCase()}, ` : status.state === "ended-unrecorded" || status.state === "quiet" ? "" : `${status.word.toLowerCase()}, `}
+                      <Elapsed startedAt={v.enteredAt} finishedAt={status.state === "quiet" ? quiet : v.leftAt} mode={status.state === "waiting-person" ? "wait" : status.state === "quiet" ? "quiet" : status.state === "ended-unrecorded" ? "ended-unrecorded" : v.interrupted ? "interrupted" : "work"} />
                     </span>
                   </p>
                   <p className="font-mono text-[11px] text-ink-subtle tabular">
-                    {v.leftAt === null ? `${timecode(v.enteredAt)} to now` : spanCode(v.enteredAt, v.leftAt, status.state === "ended-unrecorded" ? "at most " : "")}
+                    {v.leftAt === null ? (status.state === "quiet" && quiet !== null ? `${spanCode(v.enteredAt, quiet, "")}, the last record` : `${timecode(v.enteredAt)} to now`) : spanCode(v.enteredAt, v.leftAt, status.state === "ended-unrecorded" ? "at most " : "")}
                   </p>
                   {v.interrupted ? <p className="text-[11px] text-ink-subtle">Not continuous: {interruptionWords(v, (t) => timecodeInline(t))}.</p> : null}
                 </div>
@@ -645,7 +656,7 @@ function CountOnlyAgent({ agent }: { agent: AgentState }) {
             agentTypeWords(agent.agentType) ? ["Role", agentTypeWords(agent.agentType)] : null,
             agent.lifecycle === "queued" || !known("startedAt") ? null : ["Started", at(agent.startedAt)],
             // While it works the header says how long it has been at work: said once.
-            agent.lifecycle === "queued" || agent.status === "running" ? null : ["Time at work", agent.durationMs !== null ? durationOf(agent.durationMs) : <Elapsed key="e" startedAt={agent.startedAt} finishedAt={agent.finishedAt} />],
+            agent.lifecycle === "queued" || agent.status === "running" ? null : ["Time taken", agent.durationMs !== null ? durationOf(agent.durationMs) : <Elapsed key="e" startedAt={agent.startedAt} finishedAt={agent.finishedAt} />],
             // A count or a tool no record gives is left out, not shown as missing.
             agent.tokens !== null ? ["Tokens", agent.tokens.toLocaleString("en-GB")] : null,
             agent.toolCallCount !== null ? ["Tool calls", agent.toolCallCount.toLocaleString("en-GB")] : null,
@@ -685,6 +696,7 @@ function PerCallAgent({ agent }: { agent: AgentState }) {
   }, [agent.toolCalls]);
   const produced = cell ? cell.artifacts.filter((a) => a.writer.agentId === agent.id) : [];
   const note = useAgentNote(agent);
+  const quiet = useQuiet(agent.ticketId);
   return (
     <>
       <Section title="Facts">
@@ -695,13 +707,13 @@ function PerCallAgent({ agent }: { agent: AgentState }) {
             isKnown(agent.meta, "effort") ? ["Effort", said(agent.effort)] : null,
             // Its role is the heading's word: named again only when the record's type says something else.
             agentTypeWords(agent.agentType) && agentTypeWords(agent.agentType)!.toLowerCase() !== agentWord(agent).toLowerCase() ? ["Role", agentTypeWords(agent.agentType)] : null,
-            agent.label ? ["Working on", <FreeText key="w" field="agentLabel" text={agent.label} />] : null,
+            agent.label ? ["Its task", <FreeText key="w" field="agentLabel" text={agent.label} />] : null,
             isKnown(agent.meta, "phase") && agent.phase ? ["Phase", <FreeText key="ph" field="agentPhase" text={agent.phase} />] : null,
             agent.station ? ["Station", stationNameWords(agent.station)] : null,
             // The header says when it started (at work) or finished; the other one is said here.
             agent.status === "running" ? null : ["Started", at(agent.startedAt)],
             // While it works the header says for how long: said once.
-            agent.status === "running" ? null : ["Time at work", <Elapsed key="e" startedAt={agent.startedAt} finishedAt={agent.finishedAt} />],
+            agent.status === "running" ? null : ["Time taken", <Elapsed key="e" startedAt={agent.startedAt} finishedAt={agent.finishedAt} />],
             agent.summary ? ["Reported", agent.summary] : null,
             note ? ["Read as", note] : null,
             // An agent's id does not name its ticket: the ticket, the execution and the agent that started it are linked here.
@@ -724,7 +736,7 @@ function PerCallAgent({ agent }: { agent: AgentState }) {
             </p>
             <RefList>
               {agent.toolCalls.slice(-8).reverse().map((c) => (
-                <RefLink key={c.id} to={ref.tool(c.id)} glyph={<ToolGlyph family={toolFamily(c.tool, c.target)} size={16} state={runState(c.status)} />} detail={c.status === "running" ? "running" : c.status === "error" ? <span className="font-semibold text-factory-fail">Failed · <When t={c.startedAt} /></span> : <When t={c.startedAt} />}>
+                <RefLink key={c.id} to={ref.tool(c.id)} glyph={<ToolGlyph family={toolFamily(c.tool, c.target)} size={16} state={c.status === "running" && quiet !== null ? "idle" : runState(c.status)} />} detail={c.status === "running" ? (quiet !== null ? "open at the last record" : "running") : c.status === "error" ? <span className="font-semibold text-factory-fail">Failed · <When t={c.startedAt} /></span> : <When t={c.startedAt} />}>
                   {/* What it did, in words: never a path into MACH's folders or a script's flags. */}
                   <span className="text-body-sm">{toolCallWords(c.toolName || c.tool, c.target)}</span>
                 </RefLink>
@@ -765,6 +777,8 @@ export function ToolAnatomy({ call }: { call: ToolCallState }) {
   const agent = useScene((s) => s.cells[call.ticketId]?.agents[call.agentId] ?? null);
   const cell = useScene((s) => s.cells[call.ticketId] ?? null);
   const artifacts = cell ? cell.artifacts.filter((a) => call.artifactIds.includes(a.id)) : [];
+  const quiet = useQuiet(call.ticketId);
+  const openQuiet = call.status === "running" && quiet !== null;
   return (
     <>
       <Section title="Facts">
@@ -772,7 +786,7 @@ export function ToolAnatomy({ call }: { call: ToolCallState }) {
         <Facts
           facts={[
             call.status === "running" ? null : ["Started", at(call.startedAt)],
-            ["Time", <Elapsed key="e" startedAt={call.startedAt} finishedAt={call.finishedAt} />],
+            ["Time", <Elapsed key="e" startedAt={call.startedAt} finishedAt={openQuiet ? quiet : call.finishedAt} mode={openQuiet ? "quiet" : "work"} />],
             call.result === "unknown" ? ["Outcome", "Its run ended before it returned"] : null,
             call.summary ? ["Result", call.summary] : null,
             // A call's id does not name its ticket: the agent that made it and the ticket are linked here.
@@ -1295,7 +1309,7 @@ function SupervisorWaits() {
   const running = useSceneStore((s) => s.factoryStatus?.running?.running ?? null);
   const tickets = stopped ? stopped.split(" ") : [];
   return (
-    <Section title="What it does now">
+    <Section title="What it does">
       <p className="text-body-sm text-ink" data-supervisor-running={running === null ? "unknown" : running ? "yes" : "no"}>
         {running === true ? "A Factory runs here, so the supervisor ticks once a minute." : running === false ? "No Factory runs here, so the supervisor is not running. /mach pull in Claude Code starts it." : "Whether a Factory runs here is not known on this page."}
       </p>
@@ -1391,7 +1405,8 @@ export function ActorAnatomy({ actor }: { actor: ActorState }) {
 
 /** One station visit: when it began and ended, what the station said, and its round. */
 export function VisitAnatomy({ visit }: { visit: VisitEntity }) {
-  const status = visitStatusOf(visit);
+  const status = visitStatusOf(visit, visit.ticketId);
+  const quiet = useQuiet(visit.ticketId);
   const cellOfVisit = useScene((s) => s.cells[visit.ticketId] ?? null);
   const recurs = (visit.station === "review" || visit.station === "verify") && status.state === "ended" && outcomeState(visit.outcome) === "failed" ? visit.station : null;
   return (
@@ -1422,7 +1437,7 @@ export function VisitAnatomy({ visit }: { visit: VisitEntity }) {
                 // The recorded length, as it is: a length that is not measured says so (the branches below).
                 durationOf(visit.durationMs)
               ) : visit.leftAt === null ? (
-                <Elapsed key="e" startedAt={visit.enteredAt} finishedAt={null} mode={status.state === "waiting-person" ? "wait" : "work"} />
+                <Elapsed key="e" startedAt={visit.enteredAt} finishedAt={status.state === "quiet" ? quiet : null} mode={status.state === "waiting-person" ? "wait" : status.state === "quiet" ? "quiet" : "work"} />
               ) : status.state === "ended-unrecorded" ? (
                 <Elapsed key="e" startedAt={visit.enteredAt} finishedAt={visit.leftAt} mode="ended-unrecorded" />
               ) : visit.interrupted ? (
