@@ -392,7 +392,7 @@ function derive(scene: Scene, cell: CellState): TicketNow {
 
   const since = capacity?.since ?? carried?.at ?? cell.visits.at(-1)?.leftAt ?? cell.stationSince ?? null;
   if (capacity) return { ...base, ...at(next), state: "held", held: "capacity", word: "Waits for a place to run", since };
-  if (blocking.length) return { ...base, ...at(next), state: "held", held: "dependency", word: "Waits on another slice", since: slice?.since ?? since };
+  if (blocking.length || slice?.scheduler === "waiting-on-dependency") return { ...base, ...at(next), state: "held", held: "dependency", word: "Waiting on another slice", since: slice?.since ?? since };
 
   // A Factory run at work on it between two stations (claimed or running, not ended).
   const running = Object.values(scene.executions).find((x) => x.ticketId === cell.ticketId && (x.state === "running" || x.state === "claimed") && x.releasedAt == null && !executionEnded(x)) ?? null;
@@ -442,8 +442,17 @@ const STAGE_ENTRY_WORDS: Readonly<Record<string, { readonly word: string; readon
  * with what is happening now in `ticketNow`'s words: a ticket the verify station is at work on ends
  * "Verifying" (never "Built"); one at the approval gate waits from the one moment `approvalWaitSince` gives.
  */
+const stagesCache = new WeakMap<TicketNow, readonly StageEntry[]>();
 export function ticketStages(scene: Scene, cell: CellState): readonly StageEntry[] {
   const now = ticketNow(scene, cell);
+  const hit = stagesCache.get(now);
+  if (hit) return hit;
+  const out = stagesOf(scene, cell, now);
+  stagesCache.set(now, out);
+  return out;
+}
+
+function stagesOf(scene: Scene, cell: CellState, now: TicketNow): readonly StageEntry[] {
   const carriedAt = cell.carriedOn?.length ? cell.carriedOn[cell.carriedOn.length - 1]!.at : null;
   const history = carriedAt === null ? cell.stageHistory : cell.stageHistory.filter((h) => h.at >= carriedAt);
   const out: StageEntry[] = history.map((h) => {

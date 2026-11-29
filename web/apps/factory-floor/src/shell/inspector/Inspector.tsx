@@ -38,11 +38,13 @@ import {
   executionEndedAt,
   holdOf,
   type SupervisorState,
+  ticketNow,
+  type TicketNow,
 } from "../../sim";
 import { historyEndedAt, useScene, useSceneStore, useStore } from "../../scene";
 import { ActorGlyph, AgentGlyph, ArtifactGlyph, CellGlyph, DependencyGlyph, ExecutionGlyph, GateGlyphSmall, SliceGlyph, StateWord, StationGlyph, ToolGlyph, ProjectGlyph } from "../glyphs";
 import { IconButton } from "../IconButton";
-import { artifactOf, selectable, gateOf, kindOf, gateState, outcomeState, roleOf, runState, schedulerLook, cellStatusLook, tierOf, toolFamily, getTimeBase } from "../vocab";
+import { artifactOf, selectable, gateOf, kindOf, gateState, outcomeState, roleOf, runState, schedulerLook, ticketLook, tierOf, toolFamily, getTimeBase } from "../vocab";
 import {
   ActorAnatomy,
   AgentAnatomy,
@@ -88,7 +90,7 @@ function proseName(kind: string): "agentLabel" | "sliceTitle" | null {
 }
 
 /** Glyph, state and phase of an entity that exists now. */
-function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null, holds: SupervisorState["holds"] = undefined): Look {
+function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null, holds: SupervisorState["holds"] = undefined, now: TicketNow | null = null): Look {
   const id = refId(entity);
   switch (kindOf(entity)) {
     case "actor": {
@@ -110,8 +112,8 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
       const c = value as CellState;
       // Abandoned (cleanup's run record): finished, its work deleted; never "in progress" at the stage it was at.
       if (c.runRecord?.outcome === "abandoned") return { glyph: <CellGlyph size={28} state="idle" />, state: "idle", word: "Abandoned: its work was deleted", phase: "finished", since: c.runRecord.at, sinceWord: "Abandoned" };
-      // What is happening now wins: "Verifying" while the verify station works, "Built" only when nothing does.
-      const l = cellStatusLook(c);
+      // Where the ticket is and what is happening to it: the one reading every view says (sim/now.ts).
+      const l = now ? ticketLook(now) : { label: "", state: "idle" as const, mark: undefined };
       return { glyph: <CellGlyph size={28} state={l.state} />, state: l.state, mark: l.mark, word: l.label, ...cellTiming(c) };
     }
     case "station": {
@@ -336,15 +338,14 @@ function Subtitle({ entity, kindWord, name }: { entity: AnyRef; kindWord: string
  * A ticket no stage is recorded for yet, whose slice waits on another slice: it waits, it is not at a
  * stage (the scene's default stage is not a fact). Otherwise as everywhere else.
  */
-export function cellHeaderLook(cell: CellState, sliceScheduler: string | null): ReturnType<typeof cellStatusLook> {
-  if (!cell.station && !cell.merged && cell.stageHistory.length === 0 && sliceScheduler === "waiting-on-dependency") return { label: "Waiting on another slice", state: "waiting" };
-  return cellStatusLook(cell);
+export function cellHeaderLook(now: TicketNow): ReturnType<typeof ticketLook> {
+  return ticketLook(now);
 }
 
 function CellStatus({ cell }: { cell: CellState }) {
-  const sliceScheduler = useScene((s) => s.slices[cell.sliceId]?.scheduler ?? null);
-  const look = cellHeaderLook(cell, sliceScheduler);
-  const working = Boolean(cell.station) && cell.stage !== "blocked" && !cell.merged;
+  const now = useScene((s) => ticketNow(s, s.cells[cell.ticketId] ?? cell));
+  const look = cellHeaderLook(now);
+  const working = now.state === "working";
   const carry = cell.carriedOn?.length ? cell.carriedOn[cell.carriedOn.length - 1]! : null;
   // A start no record gives is not shown (the scene's placeholder is not a time).
   const started = isKnown(cell.meta, "openedAt");
@@ -353,9 +354,9 @@ function CellStatus({ cell }: { cell: CellState }) {
     <div className="mt-2" data-inspector-status="">
       <p className="flex flex-wrap items-baseline gap-x-1.5">
         <StateWord state={look.state} mark={look.mark} label={look.label} className="text-body-sm" />
-        {working && cell.stationSince !== null ? (
+        {working && now.since !== null ? (
           <span className="text-body-sm text-ink-muted">
-            <Elapsed startedAt={cell.stationSince} finishedAt={null} mode="for" />
+            <Elapsed startedAt={now.since} finishedAt={null} mode="for" />
           </span>
         ) : null}
       </p>
@@ -472,7 +473,8 @@ function Selected({ entity }: { entity: AnyRef }) {
   // A workflow whose run is over is not running, whatever its last record said: no end of it was recorded.
   const wfRun = kindOf(entity) === "workflow" && value ? (value as WorkflowEntity).executionId : null;
   const wfRunOver = useScene((s) => (wfRun && s.executions[wfRun] ? !executionStatusOf(s.executions[wfRun], historyEnd).running : false));
-  const own_look = value ? lookOf(entity, value, historyEnd, holds) : null;
+  const ticket = useScene((s) => (kindOf(entity) === "cell" && s.cells[refId(entity)] ? ticketNow(s, s.cells[refId(entity)]!) : null));
+  const own_look = value ? lookOf(entity, value, historyEnd, holds, ticket) : null;
   const look =
     own_look && kindOf(entity) === "project"
       ? { ...own_look, word: factoryWords(factoryStatus, (value as ProjectEntity).factory) }

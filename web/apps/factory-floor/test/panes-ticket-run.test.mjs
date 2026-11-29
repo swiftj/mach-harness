@@ -15,6 +15,7 @@ const { SceneStoreProvider } = await import("../src/scene/react.ts");
 const { Inspector, cellHeaderLook } = await import("../src/shell/inspector/Inspector.tsx");
 const { dependencyNow } = await import("../src/shell/inspector/anatomies.tsx");
 const words = await import("../src/shell/inspector/words.ts");
+const R = await import("../src/sim/reducer.ts");
 const { TooltipProvider } = await import("@mach/ui");
 
 const text = (html) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
@@ -103,9 +104,15 @@ test("the words behind those panes", () => {
   assert.equal(dependencyNow(blocking, true).state, "satisfied");
   assert.equal(dependencyNow(blocking, false), blocking);
   // A ticket no stage is recorded for, whose slice waits: it waits; it is not "Grooming".
-  const waiting = { station: null, merged: null, stageHistory: [], stage: "interview" };
-  assert.equal(cellHeaderLook(waiting, "waiting-on-dependency").label, "Waiting on another slice");
-  assert.notEqual(cellHeaderLook(waiting, "dispatched").label, "Waiting on another slice");
+  const sceneWith = (scheduler) => {
+    const s = sim.emptyScene(live.LIVE_DEFINITIONS, sim.provenance("live"));
+    const slice = { id: "S", title: "S", summary: "", epicId: null, epicTitle: null, issue: null, revision: 1, risk: "Medium", ticketId: "T", dependsOn: [], scheduler, reasons: [], since: 0, integratedCommit: null, history: [], meta: R.newCell("T", "S", live.LIVE_DEFINITIONS, 0).meta };
+    return { ...s, slices: { S: slice }, cells: { T: R.newCell("T", "S", live.LIVE_DEFINITIONS, 0) } };
+  };
+  const waiting = sceneWith("waiting-on-dependency");
+  assert.equal(cellHeaderLook(sim.ticketNow(waiting, waiting.cells.T)).label, "Waiting on another slice");
+  const going = sceneWith("dispatched");
+  assert.notEqual(cellHeaderLook(sim.ticketNow(going, going.cells.T)).label, "Waiting on another slice");
   // The plan's facts and the end of something that is over.
   assert.equal(words.planWords({ appType: "cli", risk: "Medium", contracts: 1, tasks: 4, authority: "authoritative" }), "Command-line tool, Medium risk, 1 contract, 4 tasks");
   assert.equal(words.recordTimesWords({ start: "measured", end: "unknown" }), "End not recorded");

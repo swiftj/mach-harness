@@ -34,7 +34,7 @@ function shortName(scene: Scene, entity: EntityRef): string {
   switch (refKind(entity)) {
     case "cell": {
       const cell = scene.cells[id];
-      return cell ? `${id} · ${cellStatusWords(cell).toLowerCase()}` : id;
+      return cell ? `${id} · ${cellStatusWords(scene, cell).toLowerCase()}` : id;
     }
     case "slice":
       return `${id} · ${sliceHoldOf(scene, scene.slices[id]) ? "held by the supervisor" : (scene.slices[id]?.scheduler ?? "").replace(/-/g, " ")}`;

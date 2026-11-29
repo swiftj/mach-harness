@@ -11,7 +11,7 @@
  * after it (`late`) is drawn at its end state: its travel already happened and is not replayed.
  */
 import { animationProgress, liftedArc, type ArtifactKind as UiArtifactKind, type FactoryAnimationName, type FactoryState, type GatePosition, type MarkState, type ModelTier as UiTier, type AgentRole as UiRole, type ToolFamily, type Vec3 } from "@mach/ui";
-import { agentTimingAt, createLogFold, entityAt, eventsInWindow, gateStateWords, isKnown, latestGateOf, toolActivity, type ActivityState, type AgentState, type ArtifactState, type CellState, type EntityRef, type GateState, type LogEntry, type Scene, type SceneLog, type SceneSource, type StationId, type StationVisit, type ToolCallState } from "../sim";
+import { agentTimingAt, createLogFold, entityAt, eventsInWindow, gateStateWords, isKnown, latestGateOf, roundAt, roundShown, stationActivityWords, stationNameWords, toolActivity, type TicketNow, type ActivityState, type AgentState, type ArtifactState, type CellState, type EntityRef, type GateState, type LogEntry, type Scene, type SceneLog, type SceneSource, type StationId, type StationVisit, type ToolCallState } from "../sim";
 import { PLAYBACK_BASE_RATE } from "../scene";
 import { FLOOR_Z, PLATE_Z, type BaySlot, type PlantLayout } from "./layout";
 
@@ -351,6 +351,78 @@ export function visitWord(v: StationVisit): string {
   if (v.unclosed) return `how it ended is not known (${v.unclosed.reason === "superseded" ? "the station was entered again" : "its run ended first"})`;
   if (v.leftAt === null) return v.station === "human-approval" ? "waiting for a person" : "working";
   return v.outcomeWord ?? v.outcome ?? "ended, outcome not recorded";
+}
+
+// ---------------------------------------------------------------- what a ticket is doing, as drawn
+
+/**
+ * A ticket's mast and label, from `ticketNow` (sim/now.ts), the one reading every view says: its word,
+ * and the mark that goes with it. A ticket at work on a stale connection is drawn as last seen.
+ */
+export function ticketMark(now: TicketNow, stale = false): { state: MarkState; label: string } {
+  switch (now.state) {
+    case "working":
+      return { state: stale ? "stale" : "active", label: now.word };
+    case "person":
+      return { state: "human", label: now.word };
+    case "stopped":
+      return { state: "blocked", label: now.word };
+    case "landed":
+      return { state: "succeeded", label: now.word };
+    case "closed":
+      return { state: "idle", label: now.word };
+    case "held":
+      return { state: "waiting", label: now.word };
+  }
+}
+
+export interface MachineState {
+  state: MarkState;
+  /** The judging round as a person read it then (sim/rounds.ts), shown when above 1. */
+  round?: number;
+  /** Words for its accessible name when the state alone would mislead. */
+  word?: string;
+}
+
+/**
+ * One machine of a ticket's bay (Plan, Build, Verify), from its own visits and `ticketNow`: the station
+ * the ticket stopped at is drawn stopped (one station for every view); the station at work on it now is
+ * drawn working; the others by their last visit. The build station's refusal of another round is a
+ * refusal, not where the ticket stopped.
+ */
+export function machineStateOf(cell: CellState, now: TicketNow, kinds: readonly StationId[], named: StationId, activity: ActivityState | null = null): MachineState {
+  const here = now.station !== null && kinds.includes(now.station);
+  if (now.state === "stopped" && here) return { state: "blocked", word: "stopped for a person", round: now.round > 1 ? now.round : undefined };
+  if (now.state === "working" && here && now.open) {
+    return { state: activity && activity !== "executing" ? activityMark(activity) : "active", round: now.round > 1 ? now.round : undefined, word: now.station === named ? undefined : stationActivityWords(now.station).toLowerCase() };
+  }
+  const found = [...cell.visits].reverse().find((v) => v.station === named);
+  // A judging station's visit from before a person carried the work on is not this run's: not reached yet.
+  const last = found && (named === "verify" || named === "review") && roundShown(cell, found.round) === null ? undefined : found;
+  if (found && !last) return { state: "idle", word: "not reached yet in this run" };
+  if (!last) {
+    const other = [...cell.visits].reverse().find((v) => kinds.includes(v.station));
+    return { state: "idle", word: other ? `not reached yet; ${stationNameWords(other.station).toLowerCase()} ${other.leftAt === null && now.open === other ? "working" : `ended: ${visitWord(other)}`}` : "not reached yet" };
+  }
+  // A past visit keeps the round it had when it ran, whatever a later carry-on changed.
+  const n = roundAt(cell, last.round, last.enteredAt);
+  const round = n > 1 ? n : undefined;
+  // The build station refused another round: the ticket stopped where its last round was judged.
+  if (last.outcomeWord === "escalated" && named === "build") return { state: "idle", round, word: "refused another round" };
+  // A visit left open while the ticket is elsewhere is not working there: it was superseded.
+  const state: MarkState = last.leftAt === null && now.open !== last ? "interrupted" : visitMark(last);
+  return { state, round, word: state === "succeeded" || state === "failed" || state === "active" ? undefined : state === "interrupted" && last.leftAt === null ? "ended when the work moved on" : visitWord(last) };
+}
+
+/**
+ * Where a ticket's work stands outside its bay (the review chamber, the approval gate, the merge),
+ * and how it is drawn there, from `ticketNow`; null when it stands in its bay, or has left the floor.
+ */
+export function parkedPlaceOf(now: TicketNow): { station: "review" | "human-approval" | "merge"; state: FactoryState } | null {
+  if (now.state === "landed" || now.state === "closed") return null;
+  const look: FactoryState = now.state === "working" ? "active" : now.state === "person" ? "human" : now.state === "stopped" ? "blocked" : "waiting";
+  if (now.station === "review" || now.station === "human-approval" || now.station === "merge") return { station: now.station, state: look };
+  return null;
 }
 
 // ---------------------------------------------------------------- where a cell's work is

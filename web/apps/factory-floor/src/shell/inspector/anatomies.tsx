@@ -18,6 +18,7 @@ import {
   isKnown,
   sourceRuntimeOf,
   streamObservationOf,
+  ticketStages,
   visitStatusOf,
   type Scene,
   carriedOnTitle,
@@ -74,7 +75,6 @@ import {
   ROLE_WORDS,
   runState,
   schedulerLook,
-  stageLook,
   tierOf,
   spanCode,
   timecode,
@@ -378,13 +378,14 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
   // Stopped for a person: the stopped panel above says why and lists the rounds so far, once.
   const stopped = stoppedForPerson(cell);
   // "Now" only when it says more than the status line ("Merged." under "Merged" says nothing).
-  const status = cellStatusLook(cell).label.toLowerCase();
+  const status = useScene((s) => cellStatusLook(s, cell).label.toLowerCase());
   const nowShown = now && !stopped && now.replace(/\.$/, "").toLowerCase() !== status ? now : null;
   // Since the last time a person started or carried the work on, as the Rounds list: checks of a round
   // before it, and the stages it went through before it, belong to an earlier run.
   const carriedAt = cell.carriedOn?.length ? cell.carriedOn[cell.carriedOn.length - 1]!.at : null;
   const checks = gateList.filter((g) => !g.gate.round || roundShown(cell, g.gate.round) !== null);
-  const stages = carriedAt === null ? cell.stageHistory : cell.stageHistory.filter((h) => h.at >= carriedAt);
+  // The stages since then, ending with what is happening now, in the words every view says (sim/now.ts).
+  const stages = useScene((s) => ticketStages(s, cell));
   return (
     <>
       {stopped ? <CellStopped cell={cell} /> : null}
@@ -476,11 +477,10 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
       <Section title="Stages" aside={carriedAt !== null ? <span className="text-caption text-ink-subtle">Since it was last started</span> : undefined}>
         <ol className="flex flex-col gap-1 text-body-sm">
           {stages.map((h) => {
-            const l = stageLook(h.stage);
             return (
-              <li key={h.seq} className="flex items-center gap-2">
-                <StateGlyph state={l.state} mark={l.mark} size={11} />
-                <span className="min-w-0 flex-1 truncate text-ink">{l.label}</span>
+              <li key={h.key} className="flex items-center gap-2">
+                <StateGlyph state={h.look} size={11} />
+                <span className="min-w-0 flex-1 truncate text-ink">{h.word}</span>
                 <span className="shrink-0 text-caption text-ink-subtle">
                   <When t={h.at} />
                 </span>

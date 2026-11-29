@@ -38,7 +38,8 @@ import type { Authority, EntityMeta, HistoryGapState } from "./provenance";
 import type { AnyV3Event, CarriedOnData, FactoryEventV3, UnknownV3Event, V3DataMap } from "./v3";
 import { isEntityRefString, isKnownV3Kind, isSentBack, occurredMs, timeQualityOf } from "./v3";
 import type { AgentRole, AppType, ArtifactKind, BeltPhase, CellStage, ModelId, Risk, StationId, StepAction, ToolName } from "./vocabulary";
-import { ARTIFACT_KINDS, BELT_PHASES, CELL_STAGES, RISKS, STATIONS, TOOLS } from "./vocabulary";
+import { ARTIFACT_KINDS, BELT_PHASES, CELL_STAGES, REVIEW_SEATS as REVIEW_SEAT_NAMES, RISKS, STATIONS, TOOLS } from "./vocabulary";
+import type { ReviewSeat as ReviewSeatName } from "./vocabulary";
 import { bump, EMPTY_EXECUTION_EXTRAS, newCell, put, replaceLast, schedule, setGate, withAgent, withCell, withExecution, withSlice } from "./reducer";
 
 type E<K extends keyof V3DataMap> = FactoryEventV3<K>;
@@ -1537,6 +1538,9 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
     // The plan's facts as the observer projected them (`plan`, else the cell's own app type and risk).
     const plan = c.plan ?? null;
     next = withPlanFacts(next, { appType: plan?.app_type ?? c.app_type ?? null, risk: riskOf(plan?.risk ?? c.risk), contracts: countOf(plan?.contracts), tasks: countOf(plan?.tasks) }, plan?.recorded_by ?? null, "reconstructed");
+    // A ticket the window holds no station entry of: what the summary says it went through, so it reads
+    // as one whose records are loaded (sim/now.ts). Only what the summary carries; nothing is made up.
+    if (c.current) next = seededHistory(next, c, at, meta);
     // The station at work on it now, as the observer's summary says (`current_visit`), when its entry is
     // older than what the page holds (live/source.ts untouched marks such a cell `current`): open since
     // the moment the summary gives (`current_visit_entered`), else since a moment not known, and then no
@@ -1555,9 +1559,22 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
         next = { ...next, verifications: [...next.verifications, { round, status: "running", startedAt: since ?? at, decidedAt: null, checks: [], requiredEvidence: [], listed: null }] };
       }
     }
+    if (next.station === "verify" && !next.verifications.some((v) => v.status === "running")) {
+      const open = next.visits.at(-1)!;
+      next = { ...next, verifications: [...next.verifications, { round: open.round, status: "running", startedAt: open.enteredAt, decidedAt: null, checks: [], requiredEvidence: [], listed: null }] };
+    }
     s = { ...s, cells: put(s.cells, c.ticket_id, next) };
     const opened = next.visits.at(-1);
-    if (station === "human-approval" && !s.gates[gateId(c.ticket_id, "human-approval")]) s = setGate(s, c.ticket_id, "human-approval", next.round ?? null, "waiting", "A person must approve before merge.", opened?.leftAt === null ? opened.enteredAt : at, 0, meta());
+    const gateNow = s.gates[gateId(c.ticket_id, "human-approval")];
+    if (next.station === "human-approval" && (!gateNow || gateNow.state !== "waiting")) s = setGate(s, c.ticket_id, "human-approval", opened?.round ?? next.round ?? null, "waiting", "A person must approve before merge.", opened?.leftAt === null && opened.meta.start !== "unknown" ? opened.enteredAt : (c.approval_gate?.opened_ms ?? at), 0, meta());
+    else if (c.current && !gateNow && c.approval_gate && c.approval_gate.closed_ms !== null) {
+      const sent = c.approval_gate.closed_by === "sent-back" || c.approval_gate.closed_by === "rejected";
+      s = setGate(s, c.ticket_id, "human-approval", c.approval_gate.round, sent ? "failed" : "passed", sent ? "Sent back to the build station by a person." : "Approved by a person.", c.approval_gate.closed_ms, 0, meta());
+    }
+    // An open request for a person the window does not hold (human.required, older than the window).
+    if (c.current && c.required && !s.supervisor.attention[c.ticket_id]) {
+      s = { ...s, supervisor: { ...s.supervisor, attention: put(s.supervisor.attention, c.ticket_id, { reason: humanizeCodes(c.required.reason), at: c.required.at_ms, seq: 0, code: null, needs: null }) } };
+    }
   }
   for (const x of st.executions ?? []) {
     const prior = s.executions[x.execution_id];
@@ -1575,6 +1592,92 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
     s = setGate(s, g.ticket_id, kind, g.round ?? null, state, "Read from the observer's summary of the ticket.", at, 0, meta());
   }
   return { ...s, completeness: { ...s.completeness, state: "reconstructed", since: at, observer: st.history ?? s.completeness.observer } };
+}
+
+type SnapshotCell = NonNullable<Extract<E<"client.snapshot_applied">["data"]["state"]["cells"], readonly unknown[]>>[number];
+
+/**
+ * A seeded ticket's history as the observer's summary gives it (`visits`, `reviews`, `approvals`, `merge`,
+ * `cleanup`): only where the scene holds none of its own, and each part `reconstructed`. Its stage history
+ * follows its visits' stages in and out. The visit open now is the one with no exit.
+ */
+function seededHistory(input: CellState, c: SnapshotCell, at: number, meta: (unknown?: string[]) => EntityMeta): CellState {
+  let cell = input;
+  const visits = (c.visits ?? []).filter((v) => (STATIONS as readonly string[]).includes(v.station) && v.entered_ms !== null);
+  if (!cell.visits.length && visits.length) {
+    const seeded: StationVisit[] = visits.map((v, i) => {
+      const station = v.station as StationId;
+      const open = v.exited_ms === null && i === visits.length - 1;
+      const left = open ? null : (v.exited_ms ?? v.entered_ms!);
+      return {
+        station,
+        action: actionOf(null, station).action,
+        round: v.round ?? 1,
+        enteredAt: v.entered_ms!,
+        enteredSeq: 0,
+        leftAt: left,
+        outcome: open || !v.outcome ? null : outcomeOf(v.outcome),
+        visitId: v.visit_id,
+        outcomeWord: v.outcome,
+        durationMs: v.duration_ms,
+        executionId: null,
+        unclosed: null,
+        meta: { ...meta(), start: "measured", end: open ? "unknown" : "measured" },
+      };
+    });
+    const history: CellState["stageHistory"][number][] = [];
+    let stage: CellStage | null = null;
+    for (const v of visits) {
+      for (const [word, when] of [[v.stage_in, v.entered_ms], [v.stage_out, v.exited_ms]] as const) {
+        const s = stageOf(word);
+        if (!s || s === stage || when === null) continue;
+        stage = s;
+        history.push({ stage: s, at: when, seq: 0, by: v.station });
+      }
+    }
+    const open = seeded.at(-1)!.leftAt === null ? seeded.at(-1)! : null;
+    cell = { ...cell, visits: seeded, stageHistory: cell.stageHistory.length ? cell.stageHistory : history, station: open?.station ?? null, action: open?.action ?? null, stationSince: open?.enteredAt ?? null };
+  }
+  if (!cell.reviews.length && (c.reviews ?? []).length) {
+    const reviews: ReviewRoundState[] = (c.reviews ?? []).map((r) => {
+      const outcome = r.outcome === "APPROVED" || r.outcome === "AWAITING_HUMAN" || r.outcome === "REJECTED" || r.outcome === "ESCALATE" ? r.outcome : null;
+      return {
+        round: r.round,
+        risk: riskOf(r.risk) ?? cell.risk,
+        approvalsNeeded: r.approvals_needed ?? r.seats.length,
+        humanApprovalRequired: r.human_approval_required,
+        humanApprovalReasons: [],
+        delta: null,
+        isDelta: r.delta,
+        seats: r.seats.filter((x) => (REVIEW_SEAT_NAMES as readonly string[]).includes(x.seat)).map((x) => ({ seat: x.seat as ReviewSeatName, model: modelIdOf(x.model) ?? "sonnet", agentId: null, vote: x.vote === "APPROVE" || x.vote === "REJECT" ? x.vote : null, votedAt: x.at_ms, votedEventId: null, votedLate: false })),
+        findings: [],
+        startedAt: r.started_ms ?? at,
+        outcome,
+        decidedAt: outcome ? (r.decided_ms ?? null) : null,
+        approvals: r.approvals,
+        overruledBlockersFrom: [],
+        humanApproval: null,
+        humanSentBack: null,
+        eventId: "",
+        late: false,
+        decidedEventId: null,
+        decidedLate: false,
+      };
+    });
+    // A person's answers at the approval gate, on the round each answered.
+    for (const a of c.approvals ?? []) {
+      const i = reviews.map((r) => r.round).lastIndexOf(a.round);
+      if (i < 0 || a.at_ms === null) continue;
+      const r = reviews[i]!;
+      reviews[i] = isSentBack(a.decision)
+        ? { ...r, humanSentBack: { by: "a person", noteGiven: false, at: a.at_ms, eventId: "", late: false } }
+        : { ...r, outcome: "APPROVED", humanApproval: { by: "a person", note: null, at: a.at_ms, eventId: "", late: false } };
+    }
+    cell = { ...cell, reviews };
+  }
+  if (!cell.merged && c.merge) cell = { ...cell, merged: { commit: c.merge.commit, at: c.merge.at_ms, revalidated: c.merge.revalidated } };
+  if (!cell.archived && c.cleanup) cell = { ...cell, archived: { archive: c.cleanup.archive ?? "", at: c.cleanup.at_ms } };
+  return cell;
 }
 
 function without_<T>(m: Readonly<Record<string, T>>, key: string): Record<string, T> {

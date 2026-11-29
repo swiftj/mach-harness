@@ -40,7 +40,7 @@ test("1: a ticket carried on after three failed rounds says this run's words: ro
   const bay = src("atlas/Bay.tsx");
   assert.match(bay, /g\.verdict === "refused" && g\.gateId === null && inThisRun\(cell, g\.at\)/, "the scene's strip and the cell's name drop refusals from before");
   assert.match(bay, /g\.verdict === "overridden" && inThisRun\(cell, g\.at\)/);
-  assert.match(bay, /\(named === "verify" \|\| named === "review"\) && roundShown\(cell, found\.round\) === null/, "a judging station of the run before reads not reached yet");
+  assert.match(src("atlas/derive.ts"), /\(named === "verify" \|\| named === "review"\) && roundShown\(cell, found\.round\) === null/, "a judging station of the run before reads not reached yet");
   assert.match(bay, /roundShown\(cell, failed\.round\) === null\) return null/, "no return-to-build loop for a failure from before");
   assert.match(src("atlas/Overlay.tsx"), /roundShown\(cell, v\.round\) === null\) continue;/, "no failure callout from before");
   for (const f of ["line/model.ts", "atlas/Overlay.tsx", "stopped/model.ts"]) assert.doesNotMatch(src(f), /its last|the last round it had|, the last`/, f);

@@ -786,6 +786,7 @@ export function readSnapshotState(data: unknown): ObserverSnapshotState {
         round_base: num(c.round_base),
         app_type: str(c.app_type) || null,
         plan: plan ? { app_type: plan.appType, risk: plan.risk, contracts: plan.contracts, tasks: plan.tasks, recorded_by: plan.recordedBy } : null,
+        ...summaryFacts(c),
       };
     }),
     executions: executions.map((x) => ({ execution_id: x.execution_id as string, ticket_id: str(x.ticket_id), state: str(x.state), attempt: num(x.attempt) })),
@@ -793,6 +794,77 @@ export function readSnapshotState(data: unknown): ObserverSnapshotState {
       .filter((g) => typeof g.ticket_id === "string" && (g.gate === undefined ? g.kind === "approval" : true))
       .map((g) => ({ ticket_id: g.ticket_id as string, gate: typeof g.gate === "string" ? g.gate : "human-approval", round: num(g.round), state: typeof g.state === "string" ? g.state : humanGateState(g) })),
     history: readObserverHistory(d.history),
+  };
+}
+
+/** A moment of the summary (`{at_ms}` or `{at}`), in ms; null when none. */
+const msOf = (value: unknown): number | null => {
+  const o = obj(value);
+  return num(o.at_ms) ?? timeOf(o.at) ?? null;
+};
+
+/**
+ * What the observer's summary of a ticket says beyond its stage (`visits`, `reviews`, `approvals`, an
+ * open `human_gates` request for a person, `merge`, `cleanup`), so a ticket seeded from it reads the same
+ * as one whose records the page holds (sim/now.ts). Read tolerantly: anything unreadable is left out.
+ */
+function summaryFacts(c: Record<string, unknown>): Pick<NonNullable<ObserverSnapshotState["cells"]>[number], "visits" | "reviews" | "approvals" | "required" | "approval_gate" | "merge" | "cleanup"> {
+  const visits = list(c.visits)
+    .map((x) => obj(x))
+    .filter((v) => typeof v.visit_id === "string" && typeof v.station === "string")
+    .map((v) => ({
+      visit_id: v.visit_id as string,
+      station: v.station as string,
+      round: num(v.round),
+      entered_ms: msOf(v.entered) ?? msOf(v.entered_at),
+      exited_ms: v.exited === null && v.exited_at == null ? null : (msOf(v.exited) ?? msOf(v.exited_at)),
+      outcome: str(v.outcome) || null,
+      stage_in: str(v.stage_in) || null,
+      stage_out: str(v.stage_out) || null,
+      duration_ms: num(v.recorded_duration_ms),
+    }));
+  const reviews = list(c.reviews)
+    .map((x) => obj(x))
+    .filter((r) => typeof r.round === "number")
+    .map((r) => {
+      const votes = obj(r.votes);
+      const verdicts = list(r.verdicts).map((x) => obj(x));
+      return {
+        round: r.round as number,
+        risk: str(r.risk) || null,
+        approvals_needed: num(r.approvals_needed),
+        human_approval_required: r.human_approval_required === true,
+        delta: r.delta === true,
+        seats: list(r.panel)
+          .map((x) => obj(x))
+          .filter((p) => typeof p.seat === "string")
+          .map((p) => {
+            const v = verdicts.find((x) => x.seat === p.seat);
+            return { seat: p.seat as string, model: str(p.model) || null, vote: str(v?.vote ?? votes[p.seat as string]) || null, at_ms: v ? msOf(v.at) : null };
+          }),
+        started_ms: msOf(r.started),
+        outcome: str(r.outcome) || null,
+        approvals: num(r.approvals),
+        decided_ms: msOf(r.decided),
+      };
+    });
+  const approvals = list(c.approvals)
+    .map((x) => obj(x))
+    .filter((a) => typeof a.round === "number" && typeof a.decision === "string")
+    .map((a) => ({ round: a.round as number, decision: a.decision as string, at_ms: msOf(a.at) }));
+  const gates = list(c.human_gates).map((x) => obj(x));
+  const open = gates.filter((g) => g.kind === "required" && !g.closed && typeof g.reason === "string").at(-1);
+  const approval = gates.filter((g) => g.kind === "approval").at(-1);
+  const merge = obj(c.merge);
+  const cleanup = obj(c.cleanup);
+  return {
+    visits,
+    reviews,
+    approvals,
+    required: open && msOf(open.opened) !== null ? { reason: open.reason as string, at_ms: msOf(open.opened)! } : null,
+    approval_gate: approval ? { round: num(approval.round), opened_ms: msOf(approval.opened), closed_ms: approval.closed ? msOf(approval.closed) : null, closed_by: str(approval.closed_by) || null } : null,
+    merge: c.merge && msOf(merge.at) !== null ? { commit: str(merge.merge_commit) || str(merge.landed_commit) || "", at_ms: msOf(merge.at)!, revalidated: merge.revalidated === true } : null,
+    cleanup: c.cleanup && msOf(cleanup.at) !== null ? { outcome: str(cleanup.outcome) || null, archive: str(cleanup.archive) || null, at_ms: msOf(cleanup.at)! } : null,
   };
 }
 

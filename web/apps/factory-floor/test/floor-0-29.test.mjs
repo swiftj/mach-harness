@@ -61,9 +61,10 @@ test("C: a verification still running when the work goes back to build stops rea
 });
 
 test("C: the Atlas lights only the machine of the station the cell is at; a stopped cell's machine is stopped, never working", () => {
-  const bay = src("atlas/Bay.tsx");
-  assert.match(bay, /const state: MarkState = last\.leftAt === null && cell\.station !== last\.station \? "interrupted" : visitMark\(last\)/);
-  assert.match(bay, /if \(cell\.stage === "blocked" && cell\.station && kinds\.includes\(cell\.station\)\) return \{ state: "blocked"/);
+  // The machines are read with ticketNow (sim/now.ts), in atlas/derive.ts.
+  const derive = src("atlas/derive.ts");
+  assert.match(derive, /const state: MarkState = last\.leftAt === null && now\.open !== last \? "interrupted" : visitMark\(last\)/);
+  assert.match(derive, /if \(now\.state === "stopped" && here\) return \{ state: "blocked"/);
 });
 
 test("C: the observer's snapshot round is read from `round` (what it writes), and from `rounds` too", () => {
@@ -92,15 +93,15 @@ test("D: while a station is at work, the cell's word is what it does now; a fini
   const scene = sceneOf(finalize(out));
   assert.equal(sim.activityOf(scene, sim.ref.cell("6")).reason, "Verifying.");
   // The pane, the scene label and the Line all ask the same rule.
-  assert.match(src("shell/vocab.ts"), /const atWork = cellAtWorkWords\(cell\)/);
-  assert.match(src("shell/inspector/Inspector.tsx"), /const l = cellStatusLook\(c\)/);
-  assert.match(src("atlas/Overlay.tsx"), /cellStatusWords\(cell\)\.toLowerCase\(\)/);
-  assert.match(src("atlas/Bay.tsx"), /label: stationActivityWords\(cell\.station\)/);
+  assert.match(src("shell/vocab.ts"), /return ticketLook\(ticketNow\(scene, cell\)\)/);
+  assert.match(src("shell/inspector/Inspector.tsx"), /const l = now \? ticketLook\(now\)/);
+  assert.match(src("atlas/Overlay.tsx"), /cellStatusWords\(scene, cell\)\.toLowerCase\(\)/);
+  assert.match(src("atlas/Bay.tsx"), /const mast = now \? ticketMark\(now, mode\.live && mode\.stale\) : undefined/);
 });
 
 test("D: the status line says how long this visit has run, and the start and the carry-on separately, never 'In progress since' beside a finished stage", () => {
   const pane = src("shell/inspector/Inspector.tsx");
-  assert.match(pane, /<Elapsed startedAt=\{cell\.stationSince\} finishedAt=\{null\} mode="for" \/>/, "Verifying for 8 min 53 s: this visit's own time");
+  assert.match(pane, /<Elapsed startedAt=\{now\.since\} finishedAt=\{null\} mode="for" \/>/, "Verifying for 8 min 53 s: this visit's own time");
   assert.match(pane, /Started <When t=\{cell\.openedAt\} inline age=\{false\} \/>\./);
   assert.match(pane, /Carried on <When t=\{carry\.at\} inline age=\{false\} \/>\./);
   assert.match(pane, /\{cell \? <CellStatus cell=\{cell\} \/> : <TimeStatus look=\{look\} records=\{all\.length > 0\} named=\{[^}]+\} \/>\}/, "a cell says its status its own way");

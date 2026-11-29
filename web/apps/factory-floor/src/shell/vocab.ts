@@ -14,7 +14,7 @@ import {
   type StationKind,
   type ToolFamily,
 } from "@mach/ui";
-import { ENTITY_KINDS, STATION_NAMES, GATE_WORDS as HUMAN_GATE_WORDS, gateNameWords, MODELS, cellAtWorkWords, type ActorId, type AgentRole, type AnyRef, type EntityRef, type ArtifactKind, type CellStage, type EntityKind, type GateKind, type GateState, type ModelId, type SchedulerState, type StationOutcome, type Telemetry, type ToolName } from "../sim";
+import { ENTITY_KINDS, STATION_NAMES, GATE_WORDS as HUMAN_GATE_WORDS, gateNameWords, MODELS, ticketNow, type TicketNow, type CellState, type Scene, type ActorId, type AgentRole, type AnyRef, type EntityRef, type ArtifactKind, type CellStage, type EntityKind, type GateKind, type GateState, type ModelId, type SchedulerState, type StationOutcome, type Telemetry, type ToolName } from "../sim";
 
 // ---------------------------------------------------------------- time
 
@@ -175,25 +175,32 @@ export function runState(status: "running" | "done" | "ok" | "error"): FactorySt
   return status === "running" ? "active" : status === "error" ? "failed" : "succeeded";
 }
 
+/** A recorded stage as the Stages list and its glyph say it, in the words `ticketStages` (sim/now.ts) uses. */
 export function stageLook(stage: CellStage): { label: string; state: FactoryState; mark?: FactoryMarkShape } {
-  if (stage === "spec-open") return { label: "Spec has open questions", state: "human" };
+  if (stage === "spec-open") return { label: "Waiting for answers to its spec", state: "human" };
+  if (stage === "awaiting-human") return { label: "Waiting for a person's approval", state: "human" };
   return cellStages[stage];
 }
 
+const TICKET_STATE_LOOK: Readonly<Record<TicketNow["state"], FactoryState>> = { working: "active", person: "human", stopped: "blocked", held: "waiting", landed: "succeeded", closed: "idle" };
+
 /**
- * A cell's status in one word, for every place that names it (the pane's chip, the scene, the Line):
- * while a station is at work on it, what that station is doing ("Verifying"); a finished stage
- * ("Built") only when nothing is at work. Stopped for a person and merged say so whatever is open.
+ * A ticket's status, for every place that names it (the pane's header, the drawing's labels, the cell
+ * lists, the Line): `ticketNow`'s word (sim/now.ts), the one reading of where a ticket is and what is
+ * happening to it, and the glyph state that goes with it.
  */
-export function cellStatusLook(cell: { readonly stage: CellStage; readonly station: string | null; readonly merged?: unknown }): { label: string; state: FactoryState; mark?: FactoryMarkShape } {
-  const atWork = cellAtWorkWords(cell);
-  if (atWork) return { label: atWork, state: cell.station === "human-approval" ? "human" : "active" };
-  return stageLook(cell.stage);
+export function ticketLook(now: TicketNow): { label: string; state: FactoryState; mark?: FactoryMarkShape } {
+  return { label: now.word, state: TICKET_STATE_LOOK[now.state], ...(now.state === "landed" ? { mark: "double-ring" as const } : {}) };
+}
+
+/** A ticket's status for a scene and a cell: `ticketLook(ticketNow(scene, cell))`. */
+export function cellStatusLook(scene: Scene, cell: CellState): { label: string; state: FactoryState; mark?: FactoryMarkShape } {
+  return ticketLook(ticketNow(scene, cell));
 }
 
 /** `cellStatusLook`'s word alone. */
-export function cellStatusWords(cell: { readonly stage: CellStage; readonly station: string | null; readonly merged?: unknown }): string {
-  return cellStatusLook(cell).label;
+export function cellStatusWords(scene: Scene, cell: CellState): string {
+  return ticketNow(scene, cell).word;
 }
 
 export function schedulerLook(state: SchedulerState): { label: string; state: FactoryState; mark?: FactoryMarkShape } {

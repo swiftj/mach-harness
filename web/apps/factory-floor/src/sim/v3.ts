@@ -279,6 +279,33 @@ export interface V3DataMap {
   "client.snapshot_applied": { cursor: string; generation: string; state: ObserverSnapshotState };
 }
 
+/** One station visit as the observer's summary gives it. */
+export interface SnapshotVisit {
+  readonly visit_id: string;
+  readonly station: string;
+  readonly round: number | null;
+  readonly entered_ms: number | null;
+  readonly exited_ms: number | null;
+  readonly outcome: string | null;
+  readonly stage_in: string | null;
+  readonly stage_out: string | null;
+  readonly duration_ms: number | null;
+}
+
+/** One review round as the observer's summary gives it. */
+export interface SnapshotReview {
+  readonly round: number;
+  readonly risk: string | null;
+  readonly approvals_needed: number | null;
+  readonly human_approval_required: boolean;
+  readonly delta: boolean;
+  readonly seats: ReadonlyArray<{ readonly seat: string; readonly model: string | null; readonly vote: string | null; readonly at_ms: number | null }>;
+  readonly started_ms: number | null;
+  readonly outcome: string | null;
+  readonly approvals: number | null;
+  readonly decided_ms: number | null;
+}
+
 /**
  * What the observer's `GET /api/v1/snapshot` returns as `state` (M6_1_OBSERVER_DESIGN.md section 10).
  * Not yet built by the observer; read tolerantly: every part optional, unknown fields ignored.
@@ -308,6 +335,18 @@ export interface ObserverSnapshotState {
     /** Observer M6.2: the cell's app type, and the plan's facts (`plan {app_type, risk, contracts, tasks, recorded_by}`). */
     readonly app_type?: string | null;
     readonly plan?: { readonly app_type: string | null; readonly risk: string | null; readonly contracts: number | null; readonly tasks: number | null; readonly recorded_by: string | null } | null;
+    /**
+     * The observer's summary of what the window does not hold (sim/now.ts reads a seeded ticket the same
+     * way as one whose records are loaded): its station visits, review rounds, a person's answers at the
+     * approval gate, an open request for a person, its merge and its clean-up. Absent from older observers.
+     */
+    readonly visits?: ReadonlyArray<SnapshotVisit>;
+    readonly reviews?: ReadonlyArray<SnapshotReview>;
+    readonly approvals?: ReadonlyArray<{ readonly round: number; readonly decision: string; readonly at_ms: number | null }>;
+    readonly required?: { readonly reason: string; readonly at_ms: number } | null;
+    readonly approval_gate?: { readonly round: number | null; readonly opened_ms: number | null; readonly closed_ms: number | null; readonly closed_by: string | null } | null;
+    readonly merge?: { readonly commit: string; readonly at_ms: number; readonly revalidated: boolean } | null;
+    readonly cleanup?: { readonly outcome: string | null; readonly archive: string | null; readonly at_ms: number } | null;
   }>;
   readonly executions?: ReadonlyArray<{ readonly execution_id: string; readonly ticket_id?: string | null; readonly state?: string | null; readonly attempt?: number | null }>;
   readonly gates?: ReadonlyArray<{ readonly ticket_id: string; readonly gate: string; readonly round?: number | null; readonly state?: string | null }>;
