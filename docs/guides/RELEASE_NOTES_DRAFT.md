@@ -2,6 +2,18 @@
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
+## What changed in 0.30.0
+
+### The Factory Floor
+
+| Change | What it is |
+| --- | --- |
+| The approver by name | The person who approved a change, or sent it back, is named as MACH recorded them: "Approved by Sam Rivera", with their note, or "No note." It shows in the gate's new "The approver" section, in the ticket's rounds, in "What just happened" ("6: Sam Rivera approved."), in the records, on the Line and on the Floor. Tickets approved before this release are named too, while their records are there. "A person" shows only when no name was recorded. |
+| No "not checked for names" labels | The labels such as "Titles, labels and reasons from the record: free text, not checked for names" are gone from every screen. Words people and agents wrote are still shown as plain text, cut to a length, and never as a button or a link. |
+| Every pane in words | Every details pane (station, gate, agent, tool call, file, finding, review seat, visit, run, workflow, slice, dependency) reads in plain words like the ticket's: no record names, field names such as `by_role: person`, codes or "Round 5 of 5". |
+| Each fact once | A pane no longer says a time is unknown when it shows that time, or repeats the times and states its heading already shows. A gate says how long it waited ("Waited 20 h 13 min, from yesterday 11:16") instead of a separate "Reached" time, and a person's approval reached again in a later round shows that round. |
+| Clearer verdicts | A review that fails reads "Rejected", a verification "Failed, with evidence", and a person's gate "Approved" or "Sent back to the build station". |
+
 ## What changed in 0.29.0
 
 ### Stopping the two apps
