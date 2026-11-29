@@ -465,6 +465,9 @@ function stagesOf(scene: Scene, cell: CellState, now: TicketNow): readonly Stage
   const look: StageEntry["look"] = now.state === "working" ? "active" : now.state === "person" ? "human" : now.state === "stopped" ? "blocked" : now.state === "landed" ? "succeeded" : now.state === "closed" ? "failed" : "idle";
   const since = now.since ?? now.open?.enteredAt ?? null;
   if (last && last.word === now.word) return out.map((e, i) => (i === out.length - 1 ? { ...e, now: true } : e));
+  // The last stage recorded is what is happening now, said in the one word ("Stopped at Verify", not
+  // "Stopped for a person" and then "Stopped at Verify" at the same moment).
+  if (last && (since === null || since <= last.at)) return out.map((e, i) => (i === out.length - 1 ? { ...e, word: now.word, now: true, look } : e));
   // What is happening now, when it says more than the last stage recorded ("Verifying" after "Built").
   if (since !== null && (!last || since >= last.at)) return [...out, { key: "now", word: now.word, at: since, now: true, look }];
   return out;
