@@ -371,6 +371,7 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   const { x, y } = bay.origin;
   const cellRef = ref.cell(cell.ticketId);
   const dimCell = isDimmed(highlight, cellRef);
+  const picked = useSceneStore((s) => s.selection === cellRef);
   const lamp = q(lampLevel(cell, t, reduced));
   // Work in flight is "working, for this long" (spec principle 7): elapsed, never a fill.
   const visit = cell.station ? cell.visits[cell.visits.length - 1] : undefined;
@@ -383,10 +384,11 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   // The mast shows what is known about the cell's activity (live, replay); a merged cell cleanup has not closed yet says so (once closed, it leaves for the Finished shelf).
   // While a station is at work on the cell, the mast says what it is doing ("Verifying"), never the last stage finished.
   const atWork = cell.station && cell.stage !== "blocked" && (!activity || activity === "executing") ? { state: (cell.station === "human-approval" ? "human" : "active") as MarkState, label: stationActivityWords(cell.station) } : undefined;
+  // While a ticket is picked, no mast is lettered but the picked one's callout: another's words, or its own a second time, would print over it (each mast keeps its mark and its name).
   const mast = awaitingCleanup ? { state: "succeeded" as MarkState, label: WAITING_FOR_CLEANUP } : atWork ?? (activity && !(activity === "completed" && cell.merged) ? { state: activityMark(activity), label: activityText ?? activityWord(activity) } : undefined);
 
   if (!visible) {
-    return <CellPlate origin={bay.origin} ticket={cell.ticketId} stage={uiStage(cell.stage)} activity={mast} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} />;
+    return <CellPlate origin={bay.origin} ticket={cell.ticketId} stage={uiStage(cell.stage)} activity={mast} mastLabel={!dimCell && !picked} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} />;
   }
 
   const intent = machineState(cell, ["groom", "plan"], "plan", activity);
@@ -399,7 +401,7 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   if (lod === "far" && finished && completion >= 1) {
     return (
       <g>
-        <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} rail />
+        <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} mastLabel={!dimCell && !picked} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} rail />
         <BayHits items={bayHits(bay, cell, inBay, vgate, lod, { intent, build, verify }, mast?.label, noticesWords(wait, refusals))} />
       </g>
     );
@@ -451,7 +453,7 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
 
   return (
     <g>
-      <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} lampIntensity={lamp} completion={completion} elapsed={stationElapsed} elapsedInferred={elapsedInferred} lod={lod} dimmed={dimCell} rail>
+      <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} mastLabel={!dimCell && !picked} lampIntensity={lamp} completion={completion} elapsed={stationElapsed} elapsedInferred={elapsedInferred} lod={lod} dimmed={dimCell} rail>
         {kids.map((k) => k.node)}
         {cell.historyBegan && lod !== "far" ? (
           // History begins part-way (history.began): said on the floor, beside the ticket.
@@ -904,6 +906,8 @@ function VerificationGate({ bay, gate: g, t, reduced, lod, dimmed }: { bay: BayS
 
 /** The return to build after a failed verification: the dashed arc over the line, pips at its crest. */
 function VerifyLoop({ bay, cell, t, reduced, lod, dimmed }: { bay: BaySlot; cell: CellState; t: number; reduced: boolean; lod: Lod; dimmed: boolean }) {
+  // Not drawn while another ticket is picked: its "Round 2" would print over that ticket's callout.
+  if (dimmed) return null;
   const failed = [...cell.verifications].reverse().find((v) => v.status === "FAIL_WITH_EVIDENCE" && v.decidedAt !== null);
   if (!failed || failed.decidedAt === null) return null;
   // A later verification has run since: that return to build is over. A failure from before a person
@@ -921,6 +925,7 @@ function VerifyLoop({ bay, cell, t, reduced, lod, dimmed }: { bay: BaySlot; cell
   return (
     <g>
       {/* One reading on every screen: the round in force and its limit, as the Facts and the Line say it. */}
+
       <RetryLoop from={from} to={to} round={roundNow(cell)} progress={p} lod={lod} dimmed={dimmed} />
       {p > 0.2 && p < 1 ? (
         findings ? (

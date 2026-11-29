@@ -80,7 +80,7 @@ function StationHeading({ column, stat, selected, onPick }: { column: number; st
       {/* Never cut: a heading's only value wraps to a second line instead. */}
       <span className="w-full text-caption text-ink-muted break-words">{models ?? station.worker}</span>
       {/* A typical time no record gives is left out, not said to be missing. */}
-      {stat?.typicalMs != null ? <span className="w-full text-caption text-ink-muted break-words">typical {duration(stat.typicalMs)}</span> : null}
+      {stat?.typicalMs != null ? <span className="w-full text-caption text-ink-muted break-words">typical <span className="whitespace-nowrap">{duration(stat.typicalMs)}</span></span> : null}
     </button>
   );
 }

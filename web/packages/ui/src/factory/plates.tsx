@@ -297,7 +297,9 @@ export interface CellPlateProps {
   progress?: number;
   /** How long the current stage has run, in factory ms: shown beside the stage word on the mast at near zoom. */
   elapsed?: number;
-  /** M6.2: the elapsed time's start was placed, not measured: lettered "≈ 6 min". */
+  /** Whether the mast's words are lettered at near zoom (default true): off while another thing is picked, so they never print over its callout. The mark and the name stay. */
+  mastLabel?: boolean;
+  /** M6.2: the elapsed time's start was placed, not measured: lettered "about 6 min". */
   elapsedInferred?: boolean;
   /**
    * M6.2, live: what the mast shows instead of the stage's own mark, when what is known about the
@@ -320,7 +322,7 @@ export interface CellPlateProps {
  * back corner carries the stage mark (and, at near zoom, how long the stage has run). The ticket ID
  * is lettered on the floor. A finished cell's floor settles to the calm `done` tone.
  */
-export function CellPlate({ origin, ticket, slice, stage, z = factoryTokens.elevation.regionPlate as number, lit, lampIntensity, completion = 0, elapsed, elapsedInferred, activity, lod = "mid", dimmed, rail = true, children }: CellPlateProps) {
+export function CellPlate({ origin, ticket, slice, stage, z = factoryTokens.elevation.regionPlate as number, lit, lampIntensity, completion = 0, elapsed, elapsedInferred, activity, mastLabel = true, lod = "mid", dimmed, rail = true, children }: CellPlateProps) {
   const ids = useFactoryIds();
   const a = cellAnatomy(origin, z);
   const { x: w, y: d } = a.size;
@@ -364,10 +366,10 @@ export function CellPlate({ origin, ticket, slice, stage, z = factoryTokens.elev
       <line aria-hidden="true" x1={mast.x} y1={mast.y} x2={mastTop.x} y2={mastTop.y} style={{ stroke: fc("ink-soft"), strokeWidth: 1.2 }} />
       <g transform={`translate(${round(mastTop.x)} ${round(mastTop.y - 6)})`}>
         <StateMark state={look.state} mark={look.mark} r={lod === "far" ? 8 : 6} />
-        {lod === "near" ? (
+        {lod === "near" && mastLabel ? (
           <text x={10} y={4} className="tabular" style={{ fill: "var(--mach-ink)", fontSize: 10.5, fontWeight: 600 }}>
             {look.label}
-            {look.state === "active" && elapsed !== undefined ? <tspan style={{ fill: "var(--mach-ink-muted)", fontWeight: 400 }}>{` · ${elapsedInferred ? "≈ " : ""}${formatElapsed(elapsed)}`}</tspan> : null}
+            {look.state === "active" && elapsed !== undefined ? <tspan style={{ fill: "var(--mach-ink-muted)", fontWeight: 400 }}>{` · ${elapsedInferred ? "about " : ""}${formatElapsed(elapsed)}`}</tspan> : null}
           </text>
         ) : null}
       </g>

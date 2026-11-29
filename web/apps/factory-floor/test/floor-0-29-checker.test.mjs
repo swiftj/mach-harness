@@ -138,7 +138,7 @@ test("6: a landed ticket stands at Clean up, says so, and its words agree", () =
 
 test("7: 'Needs you' shows at most two rows of whole cards (one on a phone); more tickets scroll inside, a row at a time", () => {
   const ws = src("line/Workspace.tsx");
-  assert.match(ws, /max-h-\[124px\][^"]*snap-mandatory[^"]*overflow-y-auto[^"]*min-\[700px\]:max-h-\[180px\]/);
+  assert.match(ws, /max-h-\[92px\][^"]*snap-y[^"]*overflow-y-auto[^"]*min-\[700px\]:max-h-\[180px\]/);
   assert.match(ws, /flex h-\[76px\] min-w-0 flex-\[1_1_300px\] snap-start/);
   assert.match(ws, /line-clamp-2/);
 });

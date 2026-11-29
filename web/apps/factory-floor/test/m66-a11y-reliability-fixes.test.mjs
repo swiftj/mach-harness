@@ -26,8 +26,8 @@ test("reflow: the top bar wraps instead of clipping, and its grid row grows with
   const shell = src("shell/Shell.tsx");
   assert.match(shell, /className="flex min-h-12 min-w-0 flex-wrap items-center/);
   assert.match(shell, /minmax\(\$\{TOP\}px,auto\) minmax\(0,1fr\)/);
-  // The run's title never forces a wrap (basis 0) but keeps room for the project's name; below 640 px it takes its own row.
-  assert.match(shell, /min-w-\[9rem\] flex-1 basis-0 overflow-hidden max-\[639px\]:order-last max-\[639px\]:basis-full/);
+  // The run's title never forces a wrap (basis 0) but keeps room for the project's name; below 640 px it shares the first row with the brand and the buttons.
+  assert.match(shell, /min-w-fit flex-1 basis-0 overflow-hidden max-\[639px\]:order-2 max-\[639px\]:min-w-0/);
   assert.match(shell, /<nav aria-label="Workspaces" className="flex shrink-0 flex-wrap/);
 });
 

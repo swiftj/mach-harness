@@ -225,12 +225,15 @@ export function ConnectionFacts({ connection }: { connection: ConnectionStatus }
   // How far behind the Factory this page is: the observer's settled history and how long it held the
   // newest record, said once. The last value reported is kept, so the line never flips to nothing
   // between two reports.
+  // Where the history this page holds begins: said here, once, after the first read is over (so it does not change under the reader while it loads).
+  const heldFrom = useSceneStore((s) => (s.log.size() > 0 && s.connection !== null && s.connection.state !== "connecting" && isMoment(s.extent.start) ? s.extent.start : null));
   const behind = useLastKnown(maxOf(connection.sourceLagMs, connection.deliveryLagMs ?? factory?.delivery?.lastHoldMs ?? null));
   const rows: Array<[string, ReactNode]> = [
     // Under the "Connection" heading: its state, not a second "Connection".
     ["State", look.sentence],
     ...(unavailable ? ([["Sources", `Unavailable: ${unavailable}`]] as Array<[string, ReactNode]>) : []),
     ["Last confirmed", isMoment(connection.confirmedAt) ? <When key="c" t={connection.confirmedAt} /> : "Nothing yet"],
+    ...(heldFrom !== null ? ([["History held from", <When key="h" t={heldFrom} />]] as Array<[string, ReactNode]>) : []),
     ...(behind !== null ? ([["Behind the Factory", behind < 1000 ? "under a second" : durationWords(behind)]] as Array<[string, ReactNode]>) : []),
     // A heartbeat no record gives is left out, not said to be missing.
     ...(leasePresent === false
