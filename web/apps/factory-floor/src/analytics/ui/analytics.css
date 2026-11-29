@@ -81,6 +81,33 @@
     box-shadow: var(--mach-shadow-3);
   }
 }
+/* A phone: the areas become one row above the sheet, scrolling sideways, so the sheet keeps the width. */
+@media (max-width: 639px) {
+  .an-layout,
+  .an-layout[data-drill="open"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .an-nav {
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--mach-line);
+    padding-block: 0;
+  }
+  .an-nav ul {
+    display: flex;
+  }
+  .an-nav li > button {
+    white-space: nowrap;
+    margin-top: 0;
+    border-top: 0;
+    padding-block: 8px;
+  }
+  .an-nav .an-nav-q {
+    display: none;
+  }
+}
 .an-drill {
   animation: an-drawer var(--mach-duration-base) var(--mach-ease-enter);
 }

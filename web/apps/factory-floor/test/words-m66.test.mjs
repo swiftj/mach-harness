@@ -43,10 +43,11 @@ test("I-09: one duration vocabulary: the shell's, Analytics' and the data layer'
   for (let h = 1; h < 72; h++) assert.doesNotMatch(Fmt.durationText(h * 3_600_000), / 0 (min|h)$/);
 });
 
-test("I-09: a moment reads as the shell says it: the shared moment words, to the second", () => {
+test("I-09: a moment reads as the shell says it: the shared moment words, to the minute (to the second in a list of records)", () => {
   const t = Date.UTC(2026, 10, 4, 9, 29, 43);
-  assert.equal(Fmt.clockText(t), time.wallMoment(t, "second").text);
-  assert.equal(Fmt.clockInline(t), time.wallMoment(t, "second").inline);
+  assert.equal(Fmt.clockText(t), time.wallMoment(t).text);
+  assert.equal(Fmt.clockRecord(t), time.wallMoment(t, "second").text);
+  assert.equal(Fmt.clockInline(t), time.wallMoment(t).inline);
   assert.doesNotMatch(Fmt.clockText(t), /UTC/);
 });
 

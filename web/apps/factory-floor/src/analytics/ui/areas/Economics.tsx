@@ -8,7 +8,7 @@
  */
 import { contributorKey, groupedKey, MODELS, type MetricGroup } from "../../contract";
 import { rankGroups, valueBins } from "../../model/charts";
-import { count, coverageText, dayText, durationText, p50Text, pct, plural, tokens, usd } from "../../model/format";
+import { agentStationName, count, coverageText, dayText, durationText, modelName, p50Text, pct, plural, tokens, usd } from "../../model/format";
 import { costExclusionWords, failedCostWords, failedResultCost, failedResultCostWords } from "../../model/costCoverage";
 import { useFailedCost } from "../failedCost";
 import { LIST_CAP, pageCut } from "../../model/capped";
@@ -47,7 +47,7 @@ function ModelControl({ model, setModel }: { model: string | null; setModel(m: s
       <div className="flex rounded-sm border border-line-control">
         {[null, ...MODELS].map((m) => (
           <button key={m ?? "all"} type="button" role="radio" aria-checked={model === m} onClick={() => setModel(m)} className={`h-7 px-2.5 text-body-sm ${model === m ? "bg-accent-soft font-semibold text-accent-ink" : "text-ink-muted hover:text-ink"}`}>
-            {m ?? "All"}
+            {m === null ? "All" : modelName(m)}
           </button>
         ))}
       </div>
@@ -126,13 +126,13 @@ function EconomicsBody({ model, setModel }: { model: string | null; setModel(m: 
 
       <div className="an-grid-2">
         <section className="an-section">
-          <SectionHead title="Model usage" question="Executions that used each model (K2), and recorded cost per execution for it.">
+          <SectionHead title="Model usage" question="Executions that used each model, and recorded cost per execution for it.">
             {chip}
           </SectionHead>
           {rowMissing(k2) ? (
             <NotRecorded compact title={rowMissing(k2)!.title} what={rowMissing(k2)!.why} why="Nothing is drawn in its place." state="unavailable" />
           ) : (
-            <ChartFrame chart="economics-models" foot={`Per-model usage from the execution stream (K2, K3)${t.K2 ? `; coverage ${coverageText(t.K2.coverage)}${t.K2.coverage.unit ? ` ${t.K2.coverage.unit}` : ""}` : ""}.`} title="Executions using each model" question="Select a model to narrow every figure recorded per model. An execution that used three models is counted under each." summary={modelRows.map(({ m, g }) => `${m}: ${g?.denominator ?? 0} executions, ${usd(g?.value)} per execution`).join("; ")} table={{ columns: [{ label: "Model" }, { label: "Executions", num: true }, { label: "Per execution", num: true }, { label: "Tokens each", num: true }], rows: modelRows.map((r) => [r.m, r.g ? count(r.g.denominator) : "–", usd(r.g?.value), tokens(r.tk?.value)]) }}>
+            <ChartFrame chart="economics-models" foot={`Per-model usage from Claude Code's reports${t.K2 ? `; coverage ${coverageText(t.K2.coverage)}${t.K2.coverage.unit ? ` ${t.K2.coverage.unit}` : ""}` : ""}.`} title="Executions using each model" question="Select a model to narrow every figure recorded per model. An execution that used three models is counted under each." summary={modelRows.map(({ m, g }) => `${modelName(m)}: ${g?.denominator ?? 0} executions, ${usd(g?.value)} per execution`).join("; ")} table={{ columns: [{ label: "Model" }, { label: "Executions", num: true }, { label: "Per execution", num: true }, { label: "Tokens each", num: true }], rows: modelRows.map((r) => [modelName(r.m), r.g ? count(r.g.denominator) : "–", usd(r.g?.value), tokens(r.tk?.value)]) }}>
               <RankTable<(typeof modelRows)[number]>
                 caption="Executions using each model"
                 rows={modelRows}
@@ -142,7 +142,7 @@ function EconomicsBody({ model, setModel }: { model: string | null; setModel(m: 
                 selected={model}
                 onActivate={(r) => setModel(model === r.m ? null : r.m)}
                 columns={[
-                  { key: "m", label: "Model", sort: (r) => r.m, cell: (r) => <span className="an-mono">{r.m}</span>, width: "18%" },
+                  { key: "m", label: "Model", sort: (r) => r.m, cell: (r) => modelName(r.m), width: "18%" },
                   { key: "n", label: "Executions", sort: (r) => r.g?.denominator ?? null, cell: (r) => (r.g ? count(r.g.denominator) : model && model !== r.m ? "not in this view" : "not used"), bar: { value: (r) => r.g?.denominator ?? null, tone: "var(--an-live)" } },
                   { key: "per", label: "Per execution", num: true, sort: (r) => r.g?.value ?? null, cell: (r) => usd(r.g?.value) },
                   { key: "tk", label: "Tokens each", num: true, sort: (r) => r.tk?.value ?? null, cell: (r) => tokens(r.tk?.value) },
@@ -152,15 +152,15 @@ function EconomicsBody({ model, setModel }: { model: string | null; setModel(m: 
           )}
           <div className="mt-6">
             <ChartFrame
-              chart="economics-token-kinds"
+              chart="economics-token-types"
               requires={[t.K3]}
-              title="Tokens by kind"
+              title="Tokens: input, output and cache"
               summary={TOKEN_KINDS.map(([k, label]) => `${label}: ${tokens(k3k?.groups?.find((g) => g.key === k)?.numerator)}`).join("; ")}
               table={{ columns: [{ label: "Kind" }, { label: "Tokens", num: true }], rows: TOKEN_KINDS.map(([k, label]) => [label, tokens(k3k?.groups?.find((g) => g.key === k)?.numerator)]) }}
-              foot={`From per-model usage in the execution stream${model ? `, ${model} only` : ""}${t.K3 ? `; coverage ${coverageText(t.K3.coverage)}` : ""}. The stream gives no token kinds per agent. One hue, light to dark; the parts are of one whole.`}
+              foot={`From per-model usage in Claude Code's reports${model ? `, ${modelName(model)} only` : ""}${t.K3 ? `; coverage ${coverageText(t.K3.coverage)}` : ""}. Claude Code does not split an agent's tokens this way. One hue, light to dark; the parts are of one whole.`}
             >
               <PartsBar
-                name="Tokens by kind"
+                name="Tokens: input, output and cache"
                 parts={TOKEN_KINDS.map(([k, label, tone]) => {
                   const v = k3k?.groups?.find((g) => g.key === k)?.numerator ?? 0;
                   const total = TOKEN_KINDS.reduce((n, [kk]) => n + (k3k?.groups?.find((g) => g.key === kk)?.numerator ?? 0), 0);
@@ -180,14 +180,14 @@ function EconomicsBody({ model, setModel }: { model: string | null; setModel(m: 
             <CostDistribution values={known} missing={noCost} withCost={k1?.coverage.covered ?? null} cut={pageCut(s.contributors.K1)} />
           )}
           <div className="mt-6 flex flex-col gap-3">
-            <NotRecorded title="Cost per agent or per station: not available" what={sentence(t.K5?.null_reason ?? "the stream gives no per-agent cost.")} why="Splitting an execution's cost by agent time or by tokens would be an estimate; it is never shown." compact />
-            <NotRecorded title="Turns and duration per execution: not available" what={sentence(t.K6?.null_reason ?? "not forwarded by the contract.")} why="The result's turn count and duration describe its last turn only." compact />
+            <NotRecorded title="Cost per agent or per station: not available" what={sentence(t.K5?.null_reason ?? "Claude Code reports no cost per agent.")} why="Splitting an execution's cost by agent time or by tokens would be an estimate; it is never shown." compact />
+            <NotRecorded title="Turns and duration per execution: not recorded" what={sentence(t.K6?.null_reason ?? "Claude Code reports them for an execution's last turn only, so MACH does not record them.")} why="Nothing is drawn in their place: a missing figure is not a zero." compact />
           </div>
         </section>
       </div>
 
       <section className="an-section">
-        <SectionHead title="Agents" question={`Per agent, from the execution stream${model ? `, ${model} only` : ""}. Station and seat are read from the agent's label.`}>
+        <SectionHead title="Agents" question={`Per agent, from Claude Code's reports${model ? `, ${modelName(model)} only` : ""}. Station and seat are read from the agent's label.`}>
           {chip}
         </SectionHead>
         <Agents />
@@ -198,7 +198,7 @@ function EconomicsBody({ model, setModel }: { model: string | null; setModel(m: 
 
 /** The observer's reason without its leading "not available:", as a sentence. */
 function sentence(reason: string): string {
-  const r = reason.replace(/^not available:\s*/, "");
+  const r = reason.replace(/^not (available|recorded):\s*/, "");
   return `${r.charAt(0).toUpperCase()}${r.slice(1)}${r.endsWith(".") || r.endsWith(")") ? "" : "."}`;
 }
 
@@ -271,7 +271,7 @@ function CostVsDelivery() {
     >
       <div className="text-caption text-ink-muted">Recorded cost</div>
       <Columns label="Recorded cost per week" height={92} format={(v) => usd(v).replace(".00", "")} points={costW.map((w) => ({ key: w.key, value: w.cost, flag: w.without > 0, card: { title: `Week to ${dayText(w.to - 1)}`, rows: [["recorded", usd(w.cost)], ["without a cost", count(w.without)]] } }))} />
-      <div className="mt-2 text-caption text-ink-muted">Tickets merged (T1)</div>
+      <div className="mt-2 text-caption text-ink-muted">Tickets merged</div>
       <Columns label="Tickets merged per week" height={104} format={count} tone="var(--an-pass)" points={costW.map((w, i) => ({ key: w.key, value: mergedOf(w.from, w.to), tick: i % every === 0 || i === costW.length - 1 ? dayText(w.to - 1) : undefined, card: { title: `Week to ${dayText(w.to - 1)}`, rows: [["tickets merged", count(mergedOf(w.from, w.to))]] } }))} />
     </ChartFrame>
   );
@@ -303,7 +303,7 @@ function Agents() {
   const k10 = s.grouped[groupedKey("K10", "station")];
   const k7 = s.grouped[groupedKey("K7", "station")];
   const k9 = s.grouped[groupedKey("K9", "phase")];
-  if (s.totals.K8?.basis === "not-recorded" || k8.length === 0) return <NotRecorded title="Agents not recorded" what="The execution stream carried no agent records in this window." why="Agents are observed from the stream's agent.started and agent.finished." />;
+  if (s.totals.K8?.basis === "not-recorded" || k8.length === 0) return <NotRecorded title="Agents not recorded" what="Claude Code reported no agents in this window." why="An agent is seen when Claude Code reports it starting and finishing." />;
   const rowsOf = (g: MetricGroup) => ({ g, tools: k10?.groups?.find((x) => x.key === g.key), tokens: k7?.groups?.find((x) => x.key === g.key) });
   const data = k8.map(rowsOf);
   return (
@@ -311,8 +311,8 @@ function Agents() {
       <ChartFrame
         chart="economics-agents"
         title="Agents by station"
-        question="Time from agent.started to agent.finished, tool calls (a count; which tools and how long each took are not recorded), and one token total per agent (no kinds). Sort by any column; select a row for its agents."
-        summary={data.map((d) => `${d.g.key}: ${d.g.denominator} agents, median ${p50Text(d.g)}, ${d.tools?.value?.toFixed(1) ?? "–"} tool calls each, ${tokens(d.tokens?.value)} tokens each`).join("; ")}
+        question="How long each agent worked, from starting to finishing; its tool calls (a count: which tools and how long each took are not recorded); and one token total per agent, not split. Sort by any column; select a row for its agents."
+        summary={data.map((d) => `${agentStationName(d.g.key)}: ${d.g.denominator} agents, median ${p50Text(d.g)}, ${d.tools?.value?.toFixed(1) ?? "–"} tool calls each, ${tokens(d.tokens?.value)} tokens each`).join("; ")}
         table={{ columns: [{ label: "Station" }, { label: "Agents", num: true }, { label: "Median time", num: true }, { label: "Mean", num: true }, { label: "Tool calls each", num: true }, { label: "Tokens each", num: true }], rows: data.map((d) => [d.g.key, count(d.g.denominator), p50Text(d.g), durationText(d.g.value), d.tools?.value === null || d.tools?.value === undefined ? "–" : d.tools.value.toFixed(1), tokens(d.tokens?.value)]) }}
         foot={<>{rowMissing(k9) ? "Queue time is not recorded per model." : (k9?.groups ?? []).length ? `Queue median: ${(k9?.groups ?? []).map((g) => `${g.key} ${p50Text(g)}`).join(", ")}.` : `Queue time by phase is not listed${k9?.groups_reason ? `: ${k9.groups_reason}` : ""}.`} Clerks that relay “what next?” carry no station{s.totals.K8?.coverage.share !== null && s.totals.K8 ? `; ${pct(s.totals.K8.coverage.share)} of agents covered` : ""}. Tool-call counts are not tool-call spans.</>}
       >
@@ -320,11 +320,11 @@ function Agents() {
           caption="Agents by station"
           rows={data}
           rowKey={(d) => d.g.key}
-          rowName={(d) => `${d.g.key}: ${plural(d.g.denominator ?? 0, "agent")}; open their rows`}
+          rowName={(d) => `${agentStationName(d.g.key)}: ${plural(d.g.denominator ?? 0, "agent")}; open their rows`}
           initial={{ key: "time", dir: "desc" }}
           onActivate={rows ? (d) => rows({ key: contributorKey("K8", "station", d.g.key), title: `Agents labelled ${d.g.key}, longest first`, unit: "ms" }) : undefined}
           columns={[
-            { key: "station", label: "Station", sort: (d) => d.g.key, cell: (d) => d.g.key, width: "14%" },
+            { key: "station", label: "Station", sort: (d) => d.g.key, cell: (d) => agentStationName(d.g.key), width: "14%" },
             { key: "n", label: "Agents", num: true, sort: (d) => d.g.denominator, cell: (d) => count(d.g.denominator) },
             { key: "time", label: "Median time", sort: (d) => d.g.p50_ms ?? null, cell: (d) => p50Text(d.g), bar: { value: (d) => d.g.p50_ms ?? null } },
             { key: "mean", label: "Mean", num: true, sort: (d) => d.g.value, cell: (d) => durationText(d.g.value) },

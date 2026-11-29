@@ -149,7 +149,7 @@ export function clerk(lane: Lane, t: number, label: string, command: string, pha
 export function startWorkflow(lane: Lane, t: number, sessionId: string, cause: Handle): number {
   lane.ev(t, "workflow.started", { workflow: "mach:belt", args: [lane.ticket], until: null, phases: ["Preflight", "Groom", "Build", "Verify", "Review", "Wrap up", "Learn"], session_id: sessionId }, cause);
   lane.ev(t + 200, "workflow.phase", { workflow: "mach:belt", phase: "Preflight" });
-  const locate = new AgentRun(lane, { role: "clerk", label: "locate the belt script", model: "haiku", effort: "low", phase: "Preflight", station: null }, t + 600);
+  const locate = new AgentRun(lane, { role: "clerk", label: "find the belt", model: "haiku", effort: "low", phase: "Preflight", station: null }, t + 600);
   locate.tool("Bash", "pwd", 900, { summary: "project folder" });
   locate.tool("Skill", "mach:run where", 3800, { summary: "run_script, python" });
   let at = locate.finish("run.py located");

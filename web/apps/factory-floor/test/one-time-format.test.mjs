@@ -129,13 +129,13 @@ test("every pane of a real history says its moments day first, to the minute, an
   }
 });
 
-/** Every source file of a screen, outside Analytics (whose own tests check its words). */
+/** Every source file of a screen: the Line, the Floor, Analytics, Decisions in force and Help (not the development pages). */
 function screenSources(dir) {
   const out = [];
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) {
-      if (name === "analytics" || name === "dev") continue;
+      if (name === "dev") continue;
       out.push(...screenSources(path));
     } else if (/\.(ts|tsx)$/.test(name)) out.push(path);
   }
@@ -149,6 +149,8 @@ test("no screen formats a time or a duration itself: the shared formatter does",
     const rel = file.slice(src.length + 1);
     // The formatter's own wrapper, and the drawing's internals (layout and motion, not words).
     if (rel === "shell/time.ts") continue;
+    // Analytics' chart axes: tick labels on the observer's whole UTC buckets (style guide 9.5), not moments.
+    if (rel === "analytics/model/scale.ts") continue;
     const text = readFileSync(file, "utf8");
     if (/new Intl\.DateTimeFormat|toLocale(?:Time|Date)String|\.getHours\(\)|\.getMinutes\(\)|\.getUTCHours\(\)/.test(text)) offenders.push(`${rel}: formats a time itself`);
     // A duration made by hand: hours and minutes counted out in a template ("${h} h ${m}").

@@ -37,7 +37,7 @@ test("I-03: incomplete history is said in the words for a gap, with suspect days
   const w = H.historyWords(h);
   assert.equal(w.title, "Incomplete history.");
   assert.match(w.body, /^History is missing here: /);
-  assert.ok(w.body.includes(`not received (4 records) at ${said(nov(3, 9, 29, 13), "second")}`), "the moment, as the person's zone says it");
+  assert.ok(w.body.includes(`not received (4 records) at ${said(nov(3, 9, 29, 13))}`), "the moment, as the person's zone says it");
   assert.match(w.body, /History was repaired or kept apart: a conflicting copy, the first kept \(1 record\)/);
   assert.match(w.body, /Figures for 3 Nov, 6 Nov \(UTC\) may count less than happened/);
   assert.match(w.body, /Nothing is filled in/);
@@ -54,6 +54,6 @@ test("I-03: incomplete history is said in the words for a gap, with suspect days
 
 test("I-31: the simulated history's caption says it is simulated and may run past the moment the Atlas shows", () => {
   assert.match(Q.asOfWords({ area: "simulation", window: "all" }), /^The whole simulated history; these figures may run past the moment the Atlas shows$/);
-  assert.equal(Q.asOfWords({ area: "simulation", window: "7d" }), "A selected window of the simulated history");
+  assert.equal(Q.asOfWords({ area: "simulation", window: "7d" }), "The last 7 days of the simulated history");
   assert.equal(Q.asOfWords({ area: "live", window: "all" }), "The complete recorded history");
 });

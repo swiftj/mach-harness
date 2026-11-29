@@ -9,6 +9,10 @@
 import { groupedKey, type AnalyticsSnapshot, type MetricId } from "../contract";
 import { bottleneckRanking, rankGroups } from "./charts";
 import { durationText, p50Text, p90Text, pct, plural, SMALL_SAMPLE, usd, windowText } from "./format";
+import { stationNameWords } from "../../sim/human";
+
+/** A station by the name the Floor gives it; Analytics calls the approval gate "human". */
+const stationName = (s: string): string => stationNameWords(s === "human" ? "human-approval" : s);
 
 export type AreaId = "pulse" | "flow" | "quality" | "economics" | "reliability" | "compare" | "opportunities";
 
@@ -41,16 +45,16 @@ export function findings(s: AnalyticsSnapshot): Finding[] {
     out.push({
       id: "first-pass-below-target",
       title: "Fewer tickets pass first time than the observe target",
-      condition: "Q2 first-pass rate is below the observe station's target, over at least five merged tickets.",
+      condition: "when the first-pass rate is below the observe station's target, over five merged tickets or more",
       measurements: [
-        { label: "First-pass rate (Q2)", value: pct(q2.value) },
+        { label: "First-pass rate", value: pct(q2.value) },
         { label: "Target", value: "above 85%" },
         { label: "Remediated, via a failed verification", value: `${vf} of ${rem.length}` },
       ],
       sample: plural(q2.denominator_value ?? 0, "merged ticket"),
       window: win,
       why: "Each extra judging round repeats build, verification and review for the same slice.",
-      investigate: "Read the remediation paths and the verification failures by kind; compare with the blockers by rule.",
+      investigate: "Read the remediation paths and the verification failures by what failed; compare them with the blockers by rule.",
       link: { area: "quality", focus: "paths", label: "Open remediation paths" },
       metrics: ["Q2", "Q3", "Q4"],
       rank: 1,
@@ -63,8 +67,8 @@ export function findings(s: AnalyticsSnapshot): Finding[] {
   if (top && top.share >= 0.35 && top.visits >= SMALL_SAMPLE) {
     out.push({
       id: `station-time-${top.station}`,
-      title: `Most measured station time is spent in ${top.station}`,
-      condition: "One station holds at least 35% of all measured visit time (C1's numerator by station), over at least five visits.",
+      title: `Most measured station time is spent in ${stationName(top.station)}`,
+      condition: "when one station holds 35% or more of all measured visit time, over five visits or more",
       measurements: [
         { label: "Share of measured time", value: pct(top.share) },
         { label: "Visits", value: String(top.visits) },
@@ -73,8 +77,8 @@ export function findings(s: AnalyticsSnapshot): Finding[] {
       sample: plural(top.visits, "measured visit"),
       window: win,
       why: "Time here is multiplied by every ticket that passes through, including revise rounds.",
-      investigate: `Open ${top.station} in Factory Flow and read its slowest visits and its revise rounds.`,
-      link: { area: "flow", focus: top.station, label: `Open ${top.station} in Factory Flow` },
+      investigate: `Open ${stationName(top.station)} in Factory Flow and read its slowest visits and its revise rounds.`,
+      link: { area: "flow", focus: top.station, label: `Open ${stationName(top.station)} in Factory Flow` },
       metrics: ["C1"],
       rank: 2,
     });
@@ -88,15 +92,15 @@ export function findings(s: AnalyticsSnapshot): Finding[] {
     out.push({
       id: `verify-kind-${kind.key}`,
       title: `Verification failures cluster in ${kind.key} checks`,
-      condition: "One check kind holds at least 40% of failed checks (Q4), with at least three failures.",
+      condition: "when one sort of check holds 40% or more of the failed checks, with three failures or more",
       measurements: [
         { label: `Failed ${kind.key} checks`, value: String(kind.value) },
         { label: "All failed checks", value: String(q4Total) },
       ],
       sample: plural(q4Total, "failed check"),
       window: win,
-      why: "A recurring kind of failed evidence often points to one gap in how the slice is built or specified.",
-      investigate: "Open the failures of this kind and read the verifier's findings for the tickets they came from.",
+      why: "Failed evidence of one sort, again and again, often points to one gap in how the slice is built or specified.",
+      investigate: "Open the failures of this sort and read the verifier's findings for the tickets they came from.",
       link: { area: "quality", focus: "failures", label: "Open failure categories" },
       metrics: ["Q4"],
       rank: 3,
@@ -109,10 +113,10 @@ export function findings(s: AnalyticsSnapshot): Finding[] {
     out.push({
       id: "human-approval-wait",
       title: "Tickets wait hours for a person's approval",
-      condition: "The 90th percentile of waits for a person's approval (W3) is over 8 hours, over at least five waits.",
+      condition: "when one wait in ten for a person's approval lasts 8 h or more, over five waits or more",
       measurements: [
         { label: "Median wait", value: p50Text(w3) },
-        { label: "90th percentile", value: p90Text(w3) },
+        { label: "One in ten waited at least", value: p90Text(w3) },
         { label: "Rounds awaiting a person", value: String(w3.denominator_value) },
       ],
       sample: plural(w3.denominator_value ?? 0, "approval wait"),
@@ -132,7 +136,7 @@ export function findings(s: AnalyticsSnapshot): Finding[] {
     out.push({
       id: "cost-coverage",
       title: `${plural(missing, "execution")} have no recorded cost`,
-      condition: "Fewer than 95% of claimed executions carry a recorded cost (K1 coverage).",
+      condition: "when fewer than 95% of claimed executions carry a recorded cost",
       measurements: [
         { label: "With a recorded cost", value: `${k1.coverage.covered} of ${k1.coverage.of}` },
         { label: "Recorded total", value: usd(k1.numerator_value) },
@@ -156,7 +160,7 @@ export function findings(s: AnalyticsSnapshot): Finding[] {
       out.push({
         id: "recurring-blocker",
         title: `Reviewers block most often on “${rule.key}”`,
-        condition: "One rule accounts for the most blocker findings (R2), on at least two tickets and three findings.",
+        condition: "when one rule is cited by the most blocker findings, on two tickets or more and three findings or more",
         measurements: [
           { label: "Blockers citing it", value: String(rule.value) },
           { label: "Tickets", value: String(tickets) },
@@ -164,7 +168,7 @@ export function findings(s: AnalyticsSnapshot): Finding[] {
         sample: plural(r2.reduce((n, g) => n + (g.value ?? 0), 0), "blocker finding"),
         window: win,
         why: "The observe station proposes a rule when a pattern like this recurs; this is the same grouping.",
-        investigate: "Read the findings that cite it. Tuning, if any, goes through a factory-tuning ticket and its review.",
+        investigate: "Read the findings that cite it. Any change to the Factory's rules goes through a ticket the observe station files to tune the Factory, and that ticket's review.",
         link: { area: "quality", focus: "blockers", label: "Open blockers by rule" },
         metrics: ["R2"],
         rank: 6,
@@ -177,15 +181,15 @@ export function findings(s: AnalyticsSnapshot): Finding[] {
     out.push({
       id: "outcome-unknown",
       title: `${plural(s2.numerator_value ?? 0, "execution")} ended with an unknown outcome`,
-      condition: "Any execution was closed as outcome-unknown (S2).",
+      condition: "when any execution was closed with its outcome unknown",
       measurements: [
         { label: "Unknown", value: `${s2.numerator_value} of ${s2.denominator_value}` },
-        { label: "Recoveries started (S1)", value: String(t.S1?.numerator_value ?? "–") },
+        { label: "Recoveries started", value: String(t.S1?.numerator_value ?? "–") },
       ],
       sample: plural(s2.denominator_value ?? 0, "claimed execution"),
       window: win,
       why: "The supervisor could not tell how these ended; nothing about them is counted as success or failure.",
-      investigate: "Open each one and check the cell's own records for what happened.",
+      investigate: "Open each one and check the ticket's own records for what happened.",
       link: { area: "reliability", focus: "unknown", label: "Open execution outcomes" },
       metrics: ["S2", "S1"],
       rank: 7,

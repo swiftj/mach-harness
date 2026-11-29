@@ -322,15 +322,15 @@ export function stateWords(a: Pick<AdrRow, "status" | "supersededBy" | "binding"
 export const STOP_WORDS: Readonly<Record<StopCode, { readonly title: string; readonly sentence: string }>> = {
   "adr-decision": {
     title: "The plan cannot follow a decision",
-    sentence: "The contract engineer found this slice cannot be planned under an accepted decision. An engineer decides: an exception for this ticket, or a new decision that supersedes it, and the ticket planned again.",
+    sentence: "The contract engineer found this slice cannot be planned under an accepted decision. A person decides: an exception for this ticket, or a new decision that supersedes it, and the ticket planned again.",
   },
   "adr-acceptance": {
     title: "A proposal waits to be accepted",
-    sentence: "This High-risk ticket's plan proposes a new decision, and its build waits until an engineer accepts it.",
+    sentence: "This High-risk ticket's plan proposes a new decision, and its build waits until a person accepts it.",
   },
   "adr-fix": {
     title: "A decision file cannot be read",
-    sentence: "An ADR file on the main branch cannot be read, so no ticket is planned until an engineer fixes it by pull request.",
+    sentence: "An ADR file on the main branch cannot be read, so no ticket is planned until a person fixes it by pull request.",
   },
 };
 
@@ -354,7 +354,7 @@ export const COMMANDS = {
 
 /** The one sentence on every page about where changes happen. */
 export const WHERE_CHANGED =
-  "Nothing on this page changes a decision. A decision is accepted, changed or superseded by a pull request for its ADR file, and a ticket's exception or a proposal's acceptance is recorded with /mach adr in Claude Code, or in \"Needs you\" on the Line.";
+  "Nothing on this page changes a decision. A decision is accepted, changed or superseded by a pull request for its ADR file, and a ticket's exception or a proposal's acceptance is recorded with /mach adr in Claude Code, or in “Needs you” on the Line.";
 
 /** The command for a stop: what a person runs next. */
 export function stopCommand(s: Pick<Stop, "ticket" | "needs" | "adr" | "adrs">): { readonly command: string; readonly purpose: string } {

@@ -8,7 +8,7 @@
  */
 import type { Insight, InsightMeasurement, InsightsReply } from "../../data/types";
 import type { AreaId } from "../../model/findings";
-import { count, durationText, plural, tokens, usd, windowText } from "../../model/format";
+import { count, durationText, tokens, usd, windowText } from "../../model/format";
 import { capitalFirst, insightPopulation, populationWords, repeatsTitle, sampleWords } from "../../model/insights";
 import { shareText } from "../../model/sample";
 import { AreaFrame, NotRecorded, SectionHead, useAnalytics } from "../kit";
@@ -17,7 +17,7 @@ import { AreaLink } from "./shared";
 
 export function Opportunities(props: OpportunitiesProps) {
   return (
-    <AreaFrame id="opportunities" title="Improvement opportunities" intro="Fixed rules over recorded values. Each says what it checked and what it found; none states a cause, and none suggests weakening verification, security or a person's approval. Changes to the Factory's rules go through a factory-tuning ticket and its review." props={props}>
+    <AreaFrame id="opportunities" title="Improvement opportunities" intro="Fixed rules over the recorded figures: what each checked, what it found, and where to look further." props={props}>
       {() => <OpportunitiesBody insights={props.insights} />}
     </AreaFrame>
   );
@@ -80,15 +80,9 @@ function OpportunitiesBody({ insights }: { insights: AreaData<InsightsReply> | u
           <SectionHead title="Not evaluated" question="Rules that could not be checked on this selection, and why." />
           <ul className="flex flex-col gap-1 text-body-sm">
             {r.not_evaluated.map((n, i) => (
-              <li key={`${n.rule}-${n.subject ?? ""}-${i}`} className="grid grid-cols-[minmax(0,16rem)_minmax(0,1fr)] gap-4">
-                {/* The rule in words (its condition from the reply's catalog); the id stays as quiet mono beside it (I-17). */}
-                <span className="flex min-w-0 flex-col">
-                  <span className="text-ink">{ruleWords(r.insight_rules, n.rule)}</span>
-                  <span className="an-mono text-[11.5px] text-ink-subtle" translate="no">
-                    {n.rule}
-                    {n.subject ? `:${n.subject}` : ""}
-                  </span>
-                </span>
+              <li key={`${n.rule}-${n.subject ?? ""}-${i}`} className="grid grid-cols-[minmax(0,16rem)_minmax(0,1fr)] gap-4" data-rule={n.rule}>
+                {/* The rule in words (its condition from the reply's catalog); its id is never said to a person. */}
+                <span className="min-w-0 text-ink">{ruleWords(r.insight_rules, n.rule)}</span>
                 <span className="text-ink-muted">{n.reason}</span>
               </li>
             ))}
@@ -99,10 +93,20 @@ function OpportunitiesBody({ insights }: { insights: AreaData<InsightsReply> | u
   );
 }
 
-/** A rule named in words: its condition as the reply's catalog states it, capitalised; the id when the catalog does not hold it. */
+/** A rule named in words: its condition as the reply's catalog states it, capitalised; "Another rule" when the catalog does not hold it. */
 export function ruleWords(rules: readonly { readonly id: string; readonly condition: string | null }[], id: string): string {
   const c = rules.find((x) => x.id === id)?.condition?.trim();
-  return c ? `${c.charAt(0).toUpperCase()}${c.slice(1)}` : id;
+  return c ? `${c.charAt(0).toUpperCase()}${c.slice(1)}` : "Another rule";
+}
+
+/**
+ * The line under an opportunity's title, each fact once: the observe station's last N tickets when
+ * that is what was counted, the sample, and what the sample is drawn from.
+ */
+export function insightHeader(f: Pick<Insight, "window" | "sample" | "contributors">): string {
+  const last = insightPopulation(f).lastRuns;
+  const population = f.sample?.population?.trim() || null;
+  return [last ? populationWords(f) : null, sampleWords(f), last ? null : population].filter(Boolean).join("; ");
 }
 
 function InsightCard({ f, label }: { f: Insight; label: string | null }) {
@@ -116,18 +120,17 @@ function InsightCard({ f, label }: { f: Insight; label: string | null }) {
             {capitalFirst(f.title)}
           </h2>
           <p className="an-num mt-0.5 text-body-sm text-ink-muted" data-insight-population="">
-            {[populationWords(f), sampleWords(f)].filter(Boolean).join("; ")}
+            {insightHeader(f)}
           </p>
         </div>
         <span className={`shrink-0 rounded-full border px-2 text-caption ${f.severity === "attention" ? "border-warning-line text-warning-ink" : "border-line text-ink-muted"}`}>{f.severity === "attention" ? "Attention" : "Note"}</span>
       </div>
       <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-body-sm">
-        {f.measurements.filter((m) => !repeatsTitle(m, f.title)).map((m, i) => (
+        {f.measurements.filter((m) => !repeatsTitle(m, `${f.title} ${f.condition ?? ""}`)).map((m, i) => (
           <div key={`${m.metric}-${i}`} className="contents">
             <dt className="text-ink-muted">
               {m.label ?? m.metric}
               {WINDOW_WORDS[m.window]}
-              {m.sample_count !== null ? <span className="an-num text-caption text-ink-subtle"> n {count(m.sample_count)}</span> : null}
             </dt>
             <dd className="an-fig text-right text-ink">{measurementText(m)}</dd>
           </div>
@@ -146,15 +149,7 @@ function InsightCard({ f, label }: { f: Insight; label: string | null }) {
             <dd>{f.threshold}</dd>
           </>
         ) : null}
-        {f.sample ? (
-          <>
-            <dt className="text-ink-muted">Sample</dt>
-            <dd className="an-num">
-              {[f.sample.count !== null && f.sample.unit ? plural(f.sample.count, f.sample.unit.replace(/s$/, ""), f.sample.unit) : null, f.sample.population].filter(Boolean).join("; ") || "–"}
-            </dd>
-          </>
-        ) : null}
-        {f.window.from_ms !== null && f.window.to_ms !== null ? (
+        {f.window.from_ms !== null && f.window.to_ms !== null && !insightPopulation(f).lastRuns ? (
           <>
             <dt className="text-ink-muted">Window</dt>
             <dd className="an-num">{windowText(f.window.from_ms, f.window.to_ms)}</dd>
@@ -175,10 +170,6 @@ function InsightCard({ f, label }: { f: Insight; label: string | null }) {
             </dd>
           </>
         ) : null}
-        <dt className="text-ink-muted">Metrics</dt>
-        <dd className="an-mono text-caption" translate="no">
-          {[...new Set(f.measurements.map((m) => m.metric))].join(", ")}
-        </dd>
       </dl>
       <div className="flex flex-wrap items-center gap-4">
         <AreaLink to={areaOf(f)}>Open the figures</AreaLink>

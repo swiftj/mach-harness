@@ -91,9 +91,9 @@
       "of": 188,
       "share": 0.9893617021276596
      },
-     "denominator": "visits with a measured duration",
+     "denominator": "visits with a measured length",
      "denominator_value": 186,
-     "description": "Station cycle time: sum of measured visit durations / visits with a measured duration",
+     "description": "Station cycle time: the measured length of every visit, added up / visits with a measured length",
      "dimensions": [
       "station",
       "round",
@@ -101,7 +101,7 @@
       "app_type"
      ],
      "family": "C",
-     "formula": "sum of measured visit durations / visits with a measured duration",
+     "formula": "the measured length of every visit, added up / visits with a measured length",
      "group_by": "station",
      "group_dims": [
       "station"
@@ -208,20 +208,20 @@
      ],
      "id": "C1",
      "kind": "duration",
-     "limitations": "cells without a lifecycle log are excluded; bounded, unknown and open visits are counted apart, not averaged",
+     "limitations": "tickets without a station history are left out; visits that were bounded, unknown or still open are counted apart, not averaged; a change is small or full, and widened, as its last grooming recorded it, and a small change that became a full slice counts as full",
      "max_ms": 46522931,
      "min_ms": 78553,
      "name": "Station cycle time",
-     "numerator": "sum of measured visit durations",
+     "numerator": "the measured length of every visit, added up",
      "numerator_value": 2089863503,
      "p50_ms": 7283547,
      "p90_ms": 31003390,
      "percentile_basis": "exact",
-     "population": "visits with a measured duration",
+     "population": "visits with a measured length",
      "sample_count": 186,
-     "source": "cell lifecycle (station.entered to station.exited)",
+     "source": "the tickets' station histories (a station started to the station finished)",
      "sources": [
-      "cell lifecycle (station.entered to station.exited)"
+      "the tickets' station histories (a station started to the station finished)"
      ],
      "status": "available",
      "suspect": false,
@@ -256,14 +256,14 @@
      },
      "denominator": "merged tickets",
      "denominator_value": 19,
-     "description": "First-pass rate (observe): merged tickets with first_pass / merged tickets",
+     "description": "First-pass rate (observe): merged tickets that passed first time / merged tickets",
      "dimensions": [
       "risk",
       "app_type",
       "outcome"
      ],
      "family": "Q",
-     "formula": "merged tickets with first_pass / merged tickets",
+     "formula": "merged tickets that passed first time / merged tickets",
      "group_by": "station",
      "group_dims": [
       "station"
@@ -275,14 +275,14 @@
      "limitations": "",
      "met": false,
      "name": "First-pass rate (observe)",
-     "numerator": "merged tickets with first_pass",
+     "numerator": "merged tickets that passed first time",
      "numerator_value": 16,
      "parity_with": "observe.py scorecard first_pass_rate",
      "population": "merged tickets",
      "sample_count": 19,
-     "source": "run.recorded",
+     "source": "the record MACH keeps of each finished ticket",
      "sources": [
-      "run.recorded"
+      "the record MACH keeps of each finished ticket"
      ],
      "status": "available",
      "suspect": false,
@@ -330,14 +330,14 @@
      },
      "denominator": "executions that used the model",
      "denominator_value": 101,
-     "description": "Recorded cost per model: execution.usage.models[m].cost_usd / executions that used the model",
+     "description": "Recorded cost per model: the cost Claude reported for the model, per execution / executions that used the model",
      "dimensions": [
       "model",
       "risk",
       "app_type"
      ],
      "family": "K",
-     "formula": "execution.usage.models[m].cost_usd / executions that used the model",
+     "formula": "the cost Claude reported for the model, per execution / executions that used the model",
      "group_by": "station",
      "group_dims": [
       "station"
@@ -346,15 +346,15 @@
      "groups_reason": "this metric is not recorded by station",
      "id": "K2",
      "kind": "mean",
-     "limitations": "per execution, never per agent; the coverage counts completed executions with a usage record, the denominator execution-model pairs with a cost",
+     "limitations": "per execution, never per agent; the coverage counts completed executions with usage figures, the base counts each pair of an execution and a model with a cost",
      "name": "Recorded cost per model",
-     "numerator": "execution.usage.models[m].cost_usd",
+     "numerator": "the cost Claude reported for the model, per execution",
      "numerator_value": 186.27430000000004,
      "population": "executions that used the model",
      "sample_count": 101,
-     "source": "execution stream",
+     "source": "Claude Code's reports",
      "sources": [
-      "execution stream"
+      "Claude Code's reports"
      ],
      "status": "available",
      "suspect": false,

@@ -229,7 +229,7 @@ export function toContractFreshness(f: FreshnessReply, flow: FlowReply["coverage
 }
 
 const HISTORY_REASON: Readonly<Record<string, string>> = {
-  "no-events": "no events of this source were applied",
+  "no-events": "nothing from this source was read",
   "no-recorded-time": "its events carry no recorded time",
   "not-tracked": "not tracked",
   "not-read": "the observer did not say when it last read it",
@@ -247,7 +247,7 @@ export function freshnessFor(status: FreshnessReply | null, history: AnalyticsHi
     const source = HISTORY_SOURCE[h.source] as SourceFreshness["source"] | undefined;
     if (!source) return [];
     const lifecycle = source === "cell lifecycle" && flow && flow.tickets !== null && flow.tickets_with_lifecycle !== null;
-    const notes = [h.source === "stream" ? "execution streams and execution records are one source here" : null, ...h.reason.map((r) => HISTORY_REASON[r] ?? r)].filter(
+    const notes = [h.source === "stream" ? "Claude Code's reports and the supervisor's records are one source here" : null, ...h.reason.map((r) => HISTORY_REASON[r] ?? r)].filter(
       (n): n is string => n !== null,
     );
     return [

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -14,7 +16,7 @@ import (
 // ---- constructors ----
 
 func row(id string, num, den float64, share float64) metrics.Row {
-	r := metrics.Row{Def: metrics.Def{ID: id, Name: id}, Status: "available", Numerator: f(num), Denominator: f(den), SampleCount: f(den)}
+	r := metrics.Row{Def: metrics.Def{ID: id, Name: "the figure " + strings.ToLower(id)}, Status: "available", Numerator: f(num), Denominator: f(den), SampleCount: f(den)}
 	if den > 0 {
 		r.Value = f(num / den)
 	}
@@ -299,6 +301,69 @@ func checkFinding(t *testing.T, f Finding) {
 	}
 	if f.Severity != Attention && f.Severity != Note {
 		t.Errorf("%s: severity %q", f.ID, f.Severity)
+	}
+	said := map[string]string{"title": f.Title, "condition": f.Condition, "threshold": f.Threshold, "why": f.Why, "investigation": f.Investigation.Text, "population": f.Sample.Population, "unit": f.Sample.Unit}
+	for i, m := range f.Measurements {
+		said["measurement "+strconv.Itoa(i)] = m.Label
+	}
+	for name, s := range said {
+		if c := codeIn(s); c != "" {
+			t.Errorf("%s %s says %q to a person: %q", f.ID, name, c, s)
+		}
+	}
+}
+
+// codeIn is the first thing in s a product owner should never read: a metric code, a record field,
+// a dotted check id, a comparison sign, a file name, or a word the Factory Floor does not use.
+func codeIn(s string) string {
+	for _, re := range codeShapes {
+		if m := re.FindString(s); m != "" {
+			return m
+		}
+	}
+	return ""
+}
+
+var codeShapes = []*regexp.Regexp{
+	regexp.MustCompile(`\b[A-Z][0-9]+[a-z]?\b`),
+	regexp.MustCompile(`\b[a-z]+_[a-z_]+\b`),
+	regexp.MustCompile(`\b[a-z]+\.[a-z][a-z.-]*\b`),
+	regexp.MustCompile(`>=|<=| < | > `),
+	regexp.MustCompile(`(?i)\b(lifecycle log|gate|kinds?|cells?|engine|script|p90|n \d+)\b|\(s\)|—`),
+}
+
+// Every template, reason and rule condition reads as a person's words, before a single figure is filled in.
+func TestTemplatesSayNoCode(t *testing.T) {
+	texts := map[string]string{"notice": Notice}
+	for id, tp := range Templates {
+		texts[id+".title"], texts[id+".condition"], texts[id+".why"], texts[id+".investigation"] = tp.Title, tp.Condition, tp.Why, tp.Investigation
+	}
+	for _, s := range []string{reasonNoFlow, reasonFewVisits, reasonFewStations, reasonStationFilter, reasonFewSubject, reasonNoWaits, reasonFewDen,
+		reasonNoValue, reasonNoCompare, reasonPrevFew, reasonCoverage, reasonSuspect, reasonFewAnalyzed, reasonLastRuns, reasonNoLimit, reasonHistoryUnknown, reasonBeforeHistory,
+		reasonNoCapWaits, reasonFilter} {
+		texts["reason:"+s] = s
+	}
+	for k, m := range execMeasures {
+		texts["measure:"+k] = m
+	}
+	for k, m := range waitLabels {
+		texts["wait:"+k] = m
+	}
+	for _, d := range Rules {
+		texts["rule:"+d.ID] = d.Condition
+	}
+	for name, s := range texts {
+		// {kind} and {gate} are placeholders, filled with words (codeWords, gateName).
+		bare := regexp.MustCompile(`\{[A-Za-z0-9_]+\}`).ReplaceAllString(s, "x")
+		if c := codeIn(bare); c != "" {
+			t.Errorf("%s says %q to a person: %q", name, c, s)
+		}
+	}
+	if got := gateName("build.red"); got != "the check that tests fail first" {
+		t.Errorf("build.red reads %q", got)
+	}
+	if got := gateName("build.lanes-close"); got != "the Build check “lanes close”" {
+		t.Errorf("an unknown build check reads %q", got)
 	}
 }
 

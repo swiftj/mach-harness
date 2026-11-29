@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import type { MetricRow } from "../../contract";
 import type { AreaId } from "../../model/findings";
-import { coverageText, sampleText, usd } from "../../model/format";
+import { count, coverageText, sampleWords, usd } from "../../model/format";
 import { Definition, headline, rowMissing, stateOf, useAnalytics } from "../kit";
 
 export function Num({ row, children, label }: { row: MetricRow | undefined; children: string; label?: string }) {
@@ -66,9 +66,16 @@ export function MiniFig({ row, label, value, sub }: { row: MetricRow | undefined
           {v}
         </div>
       )}
-      <div className="an-num mt-0.5 text-caption text-ink-subtle">{sub ?? (missing ? null : v === null ? (row.null_reason ?? "").replace(/^(not recorded|not available|no value):\s*/, "") : `n ${sampleText(row)}${row.coverage.share !== null && row.coverage.share < 1 ? `; coverage ${coverageText(row.coverage)}` : ""}`)}</div>
+      <div className="an-num mt-0.5 text-caption text-ink-subtle">{sub ?? (missing ? null : v === null ? (row.null_reason ?? "").replace(/^(not recorded|not available|no value):\s*/, "") : `${sampleSaid(row, v)}${row.coverage.share !== null && row.coverage.share < 1 ? `; coverage ${coverageText(row.coverage)}` : ""}`)}</div>
     </div>
   );
+}
+
+/** The sample under a figure, without repeating a count the figure already says ("0 of 2" over "finished tickets", not "over 2 finished tickets"). */
+function sampleSaid(row: MetricRow, shown: string): string {
+  const words = sampleWords(row);
+  const n = row.denominator_value;
+  return n !== null && new RegExp(`\\bof ${count(n)}$`).test(shown) ? words.replace(/^over [\d,]+ /, "") : words;
 }
 
 export function AreaLink({ to, focus, children }: { to: AreaId; focus?: string; children: ReactNode }) {
@@ -90,13 +97,13 @@ export function NothingYet({ about }: { about: string }) {
       <p className="mt-1 text-body text-ink-muted">{about}</p>
       <dl className="mt-4 grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)] gap-x-4 gap-y-2 text-body-sm">
         <dt className="text-ink">Station visits</dt>
-        <dd className="text-ink-muted">Each cell's lifecycle log: when a ticket entered and left groom, plan, audit, build, verify, review, merge and cleanup, and every gate's verdict.</dd>
+        <dd className="text-ink-muted">Each ticket's station history: when it entered and left Groom, Plan, Audit, Build, Verify, Review, Merge and Clean-up, and what every check decided.</dd>
         <dt className="text-ink">Executions</dt>
-        <dd className="text-ink-muted">The supervisor's intake log: each execution claimed, how it ended, and the cost Claude Code reported for it.</dd>
+        <dd className="text-ink-muted">MACH's work log: each execution the supervisor claimed, how it ended, and the cost Claude Code reported for it.</dd>
         <dt className="text-ink">Agents and models</dt>
-        <dd className="text-ink-muted">The execution stream: agents, their tool-call counts and tokens, and usage per model.</dd>
+        <dd className="text-ink-muted">Claude Code's reports: agents, how many tool calls they made, their tokens, and usage per model.</dd>
         <dt className="text-ink">Finished tickets</dt>
-        <dd className="text-ink-muted">The run record cleanup writes: judging rounds, verification failures, review blockers, escalation and how the ticket landed.</dd>
+        <dd className="text-ink-muted">The record MACH's clean-up keeps of each finished ticket: judging rounds, verification failures, review blockers, escalation and how the ticket landed.</dd>
         <dt className="text-ink">Delivery</dt>
         <dd className="text-ink-muted">Merges into the default branch and product slices whose commit reached the integration branch.</dd>
       </dl>
@@ -105,5 +112,5 @@ export function NothingYet({ about }: { about: string }) {
   );
 }
 
-/** The standing note wherever the catalog's name "Accepted delivery" (T2) appears: what MACH records is integration. */
+/** The standing note wherever integrated slices are counted: what MACH records is integration. */
 export { ACCEPTANCE_NOTE } from "../kit";

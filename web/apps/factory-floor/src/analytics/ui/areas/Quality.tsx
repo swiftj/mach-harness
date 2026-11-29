@@ -85,7 +85,7 @@ function QualityBody({ pick, setPick }: { pick: Pick | null; setPick(p: Pick | n
             <ChartFrame
               chart="quality-rounds"
               title="Judging rounds per merged ticket"
-              summary={rounds.map((r) => `${r.rounds} rounds: ${r.tickets}`).join(", ")}
+              summary={rounds.map((r) => `${r.rounds} ${r.rounds === 1 ? "round" : "rounds"}: ${r.tickets}`).join(", ")}
               table={{ columns: [{ label: "Rounds", num: true }, { label: "Tickets", num: true }, { label: "Of them escalated", num: true }], rows: rounds.map((r) => [count(r.rounds), count(r.tickets), count(r.escalated)]) }}
               foot={`Three judging rounds is the limit; a third failure escalates to a person. ${runRecordFoot(merged.length, t.T1?.numerator_value ?? null, noRounds ? `; ${noRounds} merged ${noRounds === 1 ? "ticket has" : "tickets have"} no recorded rounds and ${noRounds === 1 ? "is" : "are"} not drawn` : "")}`}
             >
@@ -97,19 +97,19 @@ function QualityBody({ pick, setPick }: { pick: Pick | null; setPick(p: Pick | n
 
       <div className="an-grid-2">
         <section className="an-section" id="failures">
-          <SectionHead title="Verification failures by kind" question="Failed checks (Q4), grouped as the observe station groups them." />
+          <SectionHead title="Verification failures by what failed" question="Failed checks, grouped as the observe station groups them." />
           {(q4.length === 0 || t.Q4?.value === null) && unobserved(t.Q4) ? (
             <NotRecorded title="Failed checks not observed" what={unobserved(t.Q4)!} why="Missing is not zero: these figures are not counted as none." state="not-recorded" compact />
           ) : (
-            <CategoryTable groups={q4} chart="quality-failures" caption="Failed checks by kind" noun="failed check" selected={active?.dim === "target_kind" ? active.value : null} onPick={(k) => toggle("target_kind", k)} mono empty="No failed checks in this window." foot="Q4, a count only and partial: the failed checks the verifier recorded by kind, not tickets; a ticket can fail several." />
+            <CategoryTable groups={q4} chart="quality-failures" caption="Failed checks by what failed" noun="failed check" selected={active?.dim === "target_kind" ? active.value : null} onPick={(k) => toggle("target_kind", k)} mono empty="No failed checks in this window." foot="A count only: the failed checks the verifier recorded, grouped by what they check, not tickets; a ticket can fail several." />
           )}
         </section>
         <section className="an-section" id="blockers">
-          <SectionHead title="Review blockers by rule" question="Blocker findings (R2), reconstructed from review rounds." />
+          <SectionHead title="Review blockers by rule" question="Blocker findings, put together from the review rounds." />
           {(r2.length === 0 || t.R2?.value === null) && unobserved(t.R2) ? (
-            <NotRecorded title="Blocker findings not observed" what={unobserved(t.R2)!} why="Missing is not zero: the run records hold blockers this figure could not read, so it does not say none." state="not-recorded" compact />
+            <NotRecorded title="Blocker findings not observed" what={unobserved(t.R2)!} why="Missing is not zero: the finished-ticket records hold blockers this figure could not read, so it does not say none." state="not-recorded" compact />
           ) : (
-            <CategoryTable groups={r2} chart="quality-blockers" caption="Blocker findings by rule" noun="blocker" selected={active?.dim === "rule" ? active.value : null} onPick={(k) => toggle("rule", k)} empty="No blocker findings in this window." foot="R2, reconstructed from the review records: blocker findings that cite a rule code; a blocker with no rule, or a rule in prose, is not a category." />
+            <CategoryTable groups={r2} chart="quality-blockers" caption="Blocker findings by rule" noun="blocker" selected={active?.dim === "rule" ? active.value : null} onPick={(k) => toggle("rule", k)} empty="No blocker findings in this window." foot="Put together from the review records: blocker findings that cite a rule; a blocker that cites no rule, or a rule in prose, is not grouped." />
           )}
         </section>
       </div>
@@ -306,7 +306,7 @@ function QualityCost({ runs: all }: { runs: readonly RunRecord[] }) {
   const nav = useMarkNav(known.length);
   const missing = placed.length - known.length;
   // No rows for K4 from this source: the per-ticket costs are not served, which is not "no cost recorded".
-  if (!s.contributors.K4) return <NotRecorded title="Per-ticket cost not listed" what="This source does not list each ticket's recorded cost (K4), so tickets cannot be placed by cost." why="Recorded totals are in Economics; nothing is drawn here in their place." state="unavailable" compact />;
+  if (!s.contributors.K4) return <NotRecorded title="Per-ticket cost not listed" what="This source does not list each ticket's recorded cost, so tickets cannot be placed by cost." why="Recorded totals are in Economics; nothing is drawn here in their place." state="unavailable" compact />;
   if (known.length < SMALL_SAMPLE) return <TooFew what="merged tickets with a recorded cost" n={known.length} need={SMALL_SAMPLE} periods={1} />;
   const left = 74;
   const right = 14;
@@ -320,7 +320,7 @@ function QualityCost({ runs: all }: { runs: readonly RunRecord[] }) {
     <ChartFrame
       chart="quality-cost"
       title="Recorded cost per merged ticket, by rounds"
-      summary={rows.map((n) => `${n} rounds: ${known.filter((k) => k.r.rounds === n).length} tickets, median ${usd(medianOf(known.filter((k) => k.r.rounds === n).map((k) => k.cost)))}`).join("; ")}
+      summary={rows.map((n) => `${n} ${n === 1 ? "round" : "rounds"}: ${known.filter((k) => k.r.rounds === n).length} tickets, median ${usd(medianOf(known.filter((k) => k.r.rounds === n).map((k) => k.cost)))}`).join("; ")}
       table={{ columns: [{ label: "Ticket" }, { label: "Rounds", num: true }, { label: "Recorded cost", num: true }], rows: known.map((k) => [<button key={k.r.ticket_id} type="button" className="an-link an-mono inline-flex min-h-6 items-center" onClick={() => open(`cell:${k.r.ticket_id}`, "line")}>{k.r.ticket_id}</button>, count(k.r.rounds), usd(k.cost)]) }}
       foot={<>Each dot is one ticket (filled: passed in one round; open: needed more); the tick is the median of a row of at least {SMALL_SAMPLE}. {missing ? `${plural(missing, "merged ticket")} with no recorded cost (hand-driven, or no execution result) are not placed. ` : ""}The table view lists every ticket with a link. This compares groups of tickets as they happened; it does not say that rounds caused the cost.</>}
     >
@@ -345,7 +345,7 @@ function QualityCost({ runs: all }: { runs: readonly RunRecord[] }) {
                   {n} {n === 1 ? "round" : "rounds"}
                 </text>
                 <text x={0} y={cy + 15} style={{ fontSize: 11, fill: "var(--an-subtle)", fontFamily: "var(--mach-font-sans)" }}>
-                  n {these.length}
+                  {these.length === 1 ? "1 ticket" : `${these.length} tickets`}
                 </text>
                 {dots.map((d) => {
                   const k = these.find((z) => z.r.ticket_id === d.id)!;
@@ -379,7 +379,7 @@ function Scorecard({ rows }: { rows: readonly MetricRow[] }) {
             <div className="col-span-3 flex min-w-0 items-center gap-1 text-body-sm text-ink">
               <span>{r.name.replace(" (observe)", "")}</span>
               <Definition row={r} />
-              <span className="an-num ml-1 text-caption text-ink-subtle">n {r.denominator_value ?? 0}</span>
+              <span className="an-num ml-1 text-caption text-ink-subtle">over {r.denominator_value ?? 0}</span>
             </div>
             <div className="an-fig text-[17px] text-ink">{v ?? "–"}</div>
             <Bullet value={r.value} target={target} max={max} name={`${r.name}: ${v ?? "no value"}${r.target ? `, target ${targetText(r.target, r.kind)}` : ", no target"}`} />

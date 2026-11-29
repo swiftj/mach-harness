@@ -585,7 +585,7 @@ export function RangeRows({ rows, onActivate, selected }: { rows: readonly Range
   const height = top + rows.length * rowH + 24;
   return (
     <div ref={ref} className="relative" style={{ height }}>
-      <svg width={width} height={height} role="group" aria-label="Waits by kind, on a log time axis" style={{ display: "block" }}>
+      <svg width={width} height={height} role="group" aria-label="Waits, by what was waited for, on a log time axis" style={{ display: "block" }}>
         {durationTicks(lo, hi, Math.max(3, Math.floor((width - labelW - right) / 80))).map((t) => (
           <g key={t} aria-hidden="true">
             <line x1={x(t)} x2={x(t)} y1={top} y2={height - 20} style={{ stroke: "var(--an-grid)" }} />

@@ -15,7 +15,7 @@ import { Mark, useMarkNav, useTip, useWidth } from "../kit";
 const MONO = { fontFamily: "var(--mach-font-mono)", fontVariantNumeric: "tabular-nums" } as const;
 const SANS = { fontFamily: "var(--mach-font-sans)" } as const;
 
-export const STATION_WORDS: Readonly<Record<FlowNode["station"], string>> = { groom: "Groom", plan: "Plan", audit: "Audit", build: "Build", verify: "Verify", review: "Review", human: "Person's approval", merge: "Merge", cleanup: "Clean-up", blocked: "Escalated", abandoned: "Abandoned" };
+export const STATION_WORDS: Readonly<Record<FlowNode["station"], string>> = { groom: "Groom", plan: "Plan", audit: "Audit", build: "Build", verify: "Verify", review: "Review", human: "Person's approval", merge: "Merge", cleanup: "Clean-up", blocked: "Stopped for a person", abandoned: "Abandoned" };
 
 export interface FlowStationFacts {
   readonly visits: number;

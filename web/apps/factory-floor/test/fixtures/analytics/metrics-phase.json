@@ -43,7 +43,7 @@
      },
      "denominator": "finished agents with a token total",
      "denominator_value": 1747,
-     "description": "Tokens per agent: agent.finished.tokens / finished agents with a token total",
+     "description": "Tokens per agent: the tokens each agent reported when it finished / finished agents with a token total",
      "dimensions": [
       "station",
       "seat",
@@ -53,7 +53,7 @@
       "app_type"
      ],
      "family": "K",
-     "formula": "agent.finished.tokens / finished agents with a token total",
+     "formula": "the tokens each agent reported when it finished / finished agents with a token total",
      "group_by": "phase",
      "group_dims": [
       "phase"
@@ -143,15 +143,15 @@
      ],
      "id": "K7",
      "kind": "mean",
-     "limitations": "one total per agent: no input, output or cache split; station and seat are read from the agent's label",
+     "limitations": "one total per agent, not split into input, output and cached; station and reviewer are read from the agent's label",
      "name": "Tokens per agent",
-     "numerator": "agent.finished.tokens",
+     "numerator": "the tokens each agent reported when it finished",
      "numerator_value": 240290525,
      "population": "finished agents with a token total",
      "sample_count": 1747,
-     "source": "execution stream",
+     "source": "Claude Code's reports",
      "sources": [
-      "execution stream"
+      "Claude Code's reports"
      ],
      "status": "available",
      "suspect": false,

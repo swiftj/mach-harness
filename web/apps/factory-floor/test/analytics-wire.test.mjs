@@ -135,7 +135,7 @@ test("periods: presets end with the newest record's day; intervals are asked as 
 
 test("caption in words: complete history or a selected window; the simulation says it is simulated", () => {
   assert.equal(Q.asOfWords({ area: "live", window: "all" }), "The complete recorded history");
-  assert.equal(Q.asOfWords({ area: "live", window: "7d" }), "A selected window of the recorded history");
+  assert.equal(Q.asOfWords({ area: "live", window: "7d" }), "The last 7 days of the recorded history");
   assert.match(Q.asOfWords({ area: "simulation", window: "all" }), /simulated/);
   assert.match(Q.asOfWords({ area: "simulation", window: "7d" }), /simulated/);
 });
@@ -275,15 +275,15 @@ test("Back returns to Analytics: a workspace or area change is a new history ent
 const I = await import("../src/analytics/model/insights.ts");
 
 test("an opportunity says its population beside its figure, shows each figure once, and its rows use that population", () => {
-  const scorecard = { window: { from_ms: null, to_ms: null, last_runs: null, comparison: null }, sample: { count: 16, unit: "merged tickets", coverage_share: 1, population: "the last 20 finished runs by closed_at (20 held), the observe station's default population" }, contributors: { metric: "R1", group: {}, order: "recent", limit: 100, path: "/api/v1/analytics/contributors?metric=R1&limit=100&order=recent", relation: "related", note: null } };
-  assert.equal(I.populationWords(scorecard), "over the last 20 finished runs, the observe station's window");
+  const scorecard = { window: { from_ms: null, to_ms: null, last_runs: null, comparison: null }, sample: { count: 16, unit: "merged tickets", coverage_share: 1, population: "the last 20 finished tickets, by when each was closed, as the observe station counts them" }, contributors: { metric: "R1", group: {}, order: "recent", limit: 100, path: "/api/v1/analytics/contributors?metric=R1&limit=100&order=recent", relation: "related", note: null } };
+  assert.equal(I.populationWords(scorecard), "over the last 20 finished tickets, as the observe station counts them");
   assert.deepEqual(I.insightPopulation(scorecard), { lastRuns: 20, fromMs: null, toMs: null });
-  assert.equal(I.sampleWords(scorecard), "n 16 merged tickets");
+  assert.equal(I.sampleWords(scorecard), "16 merged tickets");
   // The contributors path wins when it carries the population.
   assert.deepEqual(I.insightPopulation({ ...scorecard, contributors: { ...scorecard.contributors, path: "/api/v1/analytics/contributors?metric=R1&last_runs=30" } }).lastRuns, 30);
   const windowed = { window: { from_ms: Date.UTC(2026, 9, 1), to_ms: Date.UTC(2026, 9, 15), last_runs: null, comparison: { from_ms: Date.UTC(2026, 8, 17), to_ms: Date.UTC(2026, 9, 1) } }, sample: { count: 84, unit: "measured visits", coverage_share: 0.977, population: "visits" }, contributors: null };
-  assert.equal(I.populationWords(windowed), "from 1 Oct to 14 Oct, against 17 Sept to 30 Sept");
-  assert.equal(I.sampleWords(windowed), "n 84 measured visits, coverage 98%");
+  assert.equal(I.populationWords(windowed), "from 1 Oct to 14 Oct, against 17 Sep to 30 Sep");
+  assert.equal(I.sampleWords(windowed), "84 measured visits, coverage 98%");
   assert.equal(I.capitalFirst("build holds 42.8% of the measured station time"), "Build holds 42.8% of the measured station time");
   assert.equal(I.repeatsTitle({ value: 0.5625 }, "First-pass rate 56.2%, below the observe station's target"), true);
   assert.equal(I.repeatsTitle({ value: 1.4375 }, "Average judging rounds 1.438, above the observe station's target"), true);
@@ -377,7 +377,7 @@ const C = await import("../src/analytics/model/charts.ts");
 test("review blockers the run records hold but no review finding names: not observed, in words, never null or none", () => {
   const r2 = { value: null, numerator_value: 0, null_reason: "none of the known members is counted by this metric's source; the coverage says why", coverage: { covered: 0, of: 148, share: 0, excluded: [{ reason: "blockers counted in the run record with no review finding in the lifecycle (no vote file read)", count: 148 }] } };
   const text = U.unobserved(r2);
-  assert.equal(text, "148 blockers are counted in run records, with no review finding in the lifecycle to say which rule (no vote file was read).");
+  assert.equal(text, "148 blockers are counted in the finished-ticket records, with no review finding in the station history to say which rule (no reviewer's vote was read).");
   assert.doesNotMatch(text, /null|none/i);
   // A real zero (counted, nothing excluded) stays a zero.
   assert.equal(U.unobserved({ value: 0, numerator_value: 0, null_reason: null, coverage: { covered: 10, of: 10, share: 1, excluded: [] } }), null);
@@ -394,8 +394,8 @@ test("work at once above its recorded limit is never shown alone", () => {
   assert.deepEqual(C.peakWords([3, 4], [3, 4], 4), { shown: 4, upTo: null, note: null });
 });
 
-test("a per-model figure's sample is model–execution pairs, and durations have one format", () => {
-  assert.equal(F.sampleText({ kind: "mean", unit: "tokens", denominator: "executions that used the model", numerator_value: 1, denominator_value: 1846 }), "1,846 model–execution pairs");
+test("a per-model figure's sample is pairs of an execution and a model, and durations have one format", () => {
+  assert.equal(F.sampleText({ kind: "mean", unit: "tokens", denominator: "executions that used the model", numerator_value: 1, denominator_value: 1846 }), "1,846 pairs of an execution and a model");
   assert.equal(F.durationText(411_000), "6 min 51 s");
   assert.equal(F.durationCompact, undefined);
 });

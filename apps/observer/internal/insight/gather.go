@@ -33,7 +33,7 @@ func GatherMetrics(mst *project.State, p Params) Input {
 	// The comparison window: the same length, just before.
 	switch {
 	case p.LastRuns > 0:
-		in.PrevWhy = "last_runs selects run records, not a time window"
+		in.PrevWhy = "the observe station's last finished tickets are chosen, not a period of days"
 	case p.FromMS == nil || p.ToMS == nil:
 		in.PrevWhy = "choose a dated window (a start and an end) to compare it with the window of the same length just before it"
 	default:
@@ -71,14 +71,18 @@ func GatherMetrics(mst *project.State, p Params) Input {
 		sq.Runs, sq.RunsSelected = project.LastRunsTable(runsOf, n)
 		sq.LastRuns = n
 		in.ScoreLastRuns = n
-		in.ScorePopulation = "the last " + strconv.Itoa(n) + " finished runs by closed_at (" + strconv.Itoa(sq.RunsSelected) + " held)"
+		// "the last 20 finished tickets": the web reads N back from these words (model/insights.ts).
+		in.ScorePopulation = "the last " + strconv.Itoa(n) + " finished tickets, by when each was closed"
+		if sq.RunsSelected < n {
+			in.ScorePopulation += " (" + strconv.Itoa(sq.RunsSelected) + " recorded)"
+		}
 		if p.LastRuns == 0 {
-			in.ScorePopulation += ", the observe station's default population"
+			in.ScorePopulation += ", as the observe station counts them"
 		}
 		in.Score = byID(sq.Runs.Query(sq))
 	default:
 		sq.Windowed, sq.FromDay, sq.ToDay = true, dayStr(p.FromMS, false), dayStr(p.ToMS, true)
-		in.ScorePopulation = "finished runs closed in the selected window (the observe station reads the last 20 instead)"
+		in.ScorePopulation = "the tickets finished in the selected window (the observe station counts the last 20 finished instead)"
 		in.Score = byID(tbl.Query(sq))
 	}
 	return in
@@ -95,7 +99,7 @@ func GatherFlow(ix *project.FlowIndex, in *Input, p Params) {
 	// Flow figures.
 	for _, k := range []string{"model", "outcome", "provenance"} {
 		if p.Filters[k] != "" {
-			in.FlowReason = fill(reasonFilter, map[string]string{"filter": k})
+			in.FlowReason = fill(reasonFilter, map[string]string{"filter": filterName(k)})
 		}
 	}
 	if in.FlowReason == "" {
@@ -118,7 +122,7 @@ func GatherFlow(ix *project.FlowIndex, in *Input, p Params) {
 		}
 		for _, k := range []string{"station", "model", "outcome", "provenance"} {
 			if p.Filters[k] != "" && !(dims[k] && (k == "station" || k == "model")) {
-				return fill(reasonFilter, map[string]string{"filter": k})
+				return fill(reasonFilter, map[string]string{"filter": filterName(k)})
 			}
 		}
 		return ""
@@ -162,10 +166,10 @@ func GatherFlow(ix *project.FlowIndex, in *Input, p Params) {
 				in.BlockerRules.Analyzed = s.Tickets
 			}
 		}
-		in.FailureKinds.Population = "unique tickets that visited verification in the selection"
-		in.BlockerRules.Population = "unique tickets that visited review in the selection"
+		in.FailureKinds.Population = "tickets that visited verification in this selection"
+		in.BlockerRules.Population = "tickets that visited review in this selection"
 		in.GateRefusals.Analyzed = in.Flow.Coverage.TicketsWithLifecycle
-		in.GateRefusals.Population = "tickets with a lifecycle log in the selection (by the day of their first recorded fact)"
+		in.GateRefusals.Population = "tickets with a recorded station history in this selection, by the day of their first record"
 	}
 
 	// Executions by end state.
