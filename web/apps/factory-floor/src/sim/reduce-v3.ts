@@ -1151,7 +1151,14 @@ function stationEntered(input: Scene, e: E<"station.entered">, at: number): Scen
     s = withCell(s, ticket, (c) => ({ ...c, verifications: [...c.verifications.filter((x) => !(x.round === round && x.status === "running")), v] }));
     s = setGate(s, ticket ?? "", "verification", round, "open", "Checks to prove not listed yet.", at, e.pos, metaOf(e));
   }
-  if (d.station === "human-approval") s = setGate(reopenSentBack(s, ticket ?? "", at), ticket ?? "", "human-approval", round, "waiting", "A person must approve before merge.", at, e.pos, metaOf(e));
+  if (d.station === "human-approval") {
+    s = setGate(reopenSentBack(s, ticket ?? "", at), ticket ?? "", "human-approval", round, "waiting", "A person must approve before merge.", at, e.pos, metaOf(e));
+    // One moment for the wait at the approval gate (sim/now.ts approvalWaitSince): when the ticket reached it,
+    // the time the gate pane, the ticket pane, the Line and the record list all say.
+    const id = gateId(ticket ?? "", "human-approval");
+    const g = s.gates[id];
+    if (g && g.state === "waiting" && g.openedAt !== at) s = { ...s, gates: { ...s.gates, [id]: { ...g, openedAt: at } } };
+  }
   return s;
 }
 

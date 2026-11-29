@@ -31,7 +31,7 @@ export function Probing({ label }: { label: string }) {
 }
 
 /** The words of the Factory Floor's stopped page (test/floor-stop.test.mjs). */
-export const FLOOR_STOPPED_WORDS = { title: "The Factory Floor is stopped.", body: "/mach floor in Claude Code opens it again.", note: "The Factory keeps working. You can close this tab." } as const;
+export const FLOOR_STOPPED_WORDS = { title: "The Factory Floor is stopped.", body: "/mach floor in Claude Code opens it again.", note: "Stopping the Factory Floor does not stop a Factory. You can close this tab." } as const;
 
 /** A person stopped the Factory Floor from the Floor: the page says so, plainly, and reads nothing more. */
 export function FloorStopped() {

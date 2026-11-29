@@ -312,7 +312,12 @@ test("I: the session's host_stop capability, the POST with the Floor's write hea
 test("I: the words: a quiet control apart from 'Stop the Factory', a confirmation, and the stopped page", async () => {
   const F = await import("../src/shell/floorStop.ts");
   assert.equal(F.STOP_FLOOR_WORDS.control, "Stop the Factory Floor");
-  assert.equal(F.STOP_FLOOR_WORDS.description, "This closes the Factory Floor. The Factory keeps working.");
+  // True to what the page knows, from the status "Needs you" reads: never "keeps working" when none runs.
+  assert.equal(F.STOP_FLOOR_WORDS.description, "This closes the Factory Floor. It does not stop a Factory.");
+  assert.equal(F.stopFloorDescription(true), "This closes the Factory Floor. The Factory running here keeps working.");
+  assert.equal(F.stopFloorDescription(false), "This closes the Factory Floor. No Factory is running here.");
+  assert.equal(F.stopFloorDescription(null), F.STOP_FLOOR_WORDS.description);
+  assert.doesNotMatch(src("shell/source/Gate.tsx"), /keeps working/);
   const gate = src("shell/source/Gate.tsx");
   assert.match(gate, /title: "The Factory Floor is stopped\.", body: "\/mach floor in Claude Code opens it again\."/, "read in order: 'The Factory Floor is stopped. /mach floor in Claude Code opens it again.'");
   assert.match(src("App.tsx"), /if \(floorIsStopped\) return <FloorStopped \/>;/);
