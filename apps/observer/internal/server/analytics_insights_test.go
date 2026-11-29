@@ -77,7 +77,7 @@ func TestAnalyticsInsightsRoute(t *testing.T) {
 	}
 	for _, n := range lr["not_evaluated"].([]any) {
 		m := n.(map[string]any)
-		if m["rule"] == insight.RuleStationShare && !strings.Contains(m["reason"].(string), "last_runs") {
+		if m["rule"] == insight.RuleStationShare && !strings.Contains(m["reason"].(string), "last finished tickets") {
 			t.Fatalf("station share under last_runs: %v", m)
 		}
 	}

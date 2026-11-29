@@ -59,9 +59,9 @@ test("Compare dot strips (Compare.tsx:133-134): a ticket missing from a cut list
 });
 
 test("run-record figures say their basis and the merged tickets they leave out", () => {
-  assert.equal(C.runRecordFoot(10, 10), "From the run records cleanup writes, one per finished ticket.");
-  assert.equal(C.runRecordFoot(10, 12), "From the run records cleanup writes, one per finished ticket; 2 merged tickets with no run record are not in it.");
-  assert.equal(C.runRecordFoot(10, null, "; x"), "From the run records cleanup writes, one per finished ticket; x.");
+  assert.equal(C.runRecordFoot(10, 10), "From the record MACH's clean-up keeps of each finished ticket.");
+  assert.equal(C.runRecordFoot(10, 12), "From the record MACH's clean-up keeps of each finished ticket; 2 merged tickets with no such record are not in it.");
+  assert.equal(C.runRecordFoot(10, null, "; x"), "From the record MACH's clean-up keeps of each finished ticket; x.");
   assert.match(src("analytics/ui/areas/Pulse.tsx"), /chart="pulse-first-pass" foot=\{runRecordFoot\(/);
   assert.match(src("analytics/ui/areas/Quality.tsx"), /runRecordFoot\(merged\.length, t\.T1\?\.numerator_value \?\? null\)/);
 });
@@ -70,16 +70,16 @@ test("labels the review found missing are on screen", () => {
   const pulse = src("analytics/ui/areas/Pulse.tsx");
   assert.match(pulse, /plural\(executions, "execution"\)\} claimed/, "X1's denominator, said");
   assert.match(pulse, /Base: the executions claimed in this window, each counted once by how it ended\./);
-  assert.match(pulse, /coverage \{coverageText\(st\.row\.coverage\)\}/, "the ladder step's coverage");
+  assert.match(pulse, /\{coverageText\(st\.row\.coverage\)\} counted/, "the ladder step's coverage");
   const flow = src("analytics/ui/areas/Flow.tsx");
-  assert.match(flow, /Measured visits only \(C1, from the cell's lifecycle log\)/);
+  assert.match(flow, /Measured visits only, from each ticket's station history/);
   assert.match(flow, /Measured waits only: a wait still open is not counted\./);
   assert.match(flow, /Station read from the agent's label\{agents\.coverage\.share/);
   const q = src("analytics/ui/areas/Quality.tsx");
-  assert.match(q, /Q4, a count only and partial/);
-  assert.match(q, /R2, reconstructed from the review records/);
+  assert.match(q, /A count only: the failed checks the verifier recorded/);
+  assert.match(q, /Put together from the review records/);
   const eco = src("analytics/ui/areas/Economics.tsx");
-  assert.match(eco, /Per-model usage from the execution stream \(K2, K3\)/);
+  assert.match(eco, /Per-model usage from Claude Code's reports/);
   assert.match(eco, /coverage \$\{coverageText\(t\.K3\.coverage\)\}/);
 });
 
@@ -88,7 +88,7 @@ test("integration is not acceptance: the standing note, and the Economics block 
   assert.match(kit, /ACCEPTANCE_NOTE = "MACH records integration, not business acceptance\."/);
   // The definition popover says it too, wherever T2's catalog name is opened.
   assert.match(kit, /row\.id === "T2" \? <p[^>]*>\{ACCEPTANCE_NOTE\}<\/p>/);
-  assert.match(src("analytics/ui/areas/Pulse.tsx"), /“Accepted delivery” \(T2\); it counts commits on the integration branch\. \{ACCEPTANCE_NOTE\}/);
+  assert.match(src("analytics/ui/areas/Pulse.tsx"), /Slices integrated counts slices whose commit reached the integration branch\. \{ACCEPTANCE_NOTE\}/);
   const eco = src("analytics/ui/areas/Economics.tsx");
   assert.match(eco, /title="Cost beside integrated work"/);
   assert.doesNotMatch(eco, /verified delivery/);

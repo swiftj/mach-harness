@@ -65,15 +65,15 @@ export interface InsightPopulation {
 export function insightPopulation(f: Pick<Insight, "window" | "sample" | "contributors">): InsightPopulation {
   const q = f.contributors?.path ? new URLSearchParams(f.contributors.path.split("?")[1] ?? "") : null;
   const num = (v: string | null | undefined) => (v && /^\d+$/.test(v) ? Number(v) : null);
-  const lastRuns = num(q?.get("last_runs")) ?? f.window.last_runs ?? num(/\bthe last (\d+) finished runs\b/.exec(f.sample?.population ?? "")?.[1]);
+  const lastRuns = num(q?.get("last_runs")) ?? f.window.last_runs ?? num(/\bthe last (\d+) finished (?:runs|tickets)\b/.exec(f.sample?.population ?? "")?.[1]);
   if (lastRuns) return { lastRuns, fromMs: null, toMs: null };
   return { lastRuns: null, fromMs: num(q?.get("from_ms")) ?? f.window.from_ms, toMs: num(q?.get("to_ms")) ?? f.window.to_ms };
 }
 
-/** The population in words, said beside the figure ("over the last 20 finished runs, the observe station's window"). Null: the view's own window. */
+/** The population in words, said beside the figure ("over the last 20 finished tickets, as the observe station counts them"). Null: the view's own window. */
 export function populationWords(f: Pick<Insight, "window" | "sample" | "contributors">): string | null {
   const p = insightPopulation(f);
-  if (p.lastRuns) return `over the last ${p.lastRuns} finished runs, the observe station's window`;
+  if (p.lastRuns) return `over the last ${p.lastRuns} finished tickets, as the observe station counts them`;
   const cmp = f.window.comparison;
   if (p.fromMs !== null && p.toMs !== null) return `from ${dayWords(p.fromMs)} to ${dayWords(p.toMs - 1)}${cmp && cmp.from_ms !== null && cmp.to_ms !== null ? `, against ${dayWords(cmp.from_ms)} to ${dayWords(cmp.to_ms - 1)}` : ""}`;
   return f.sample?.population ? `over ${f.sample.population}` : null;
@@ -87,20 +87,26 @@ export function insightRowsKey(f: Pick<Insight, "contributors">): string | null 
   return g.length ? `${c.metric}|${g.map(([k, v]) => `${k}=${v}`).join("|")}` : c.metric;
 }
 
-/** The sample beside the figure: "n 16 merged tickets, coverage 98%". */
+/** The sample beside the figure: "16 merged tickets, coverage 98%". */
 export function sampleWords(f: Pick<Insight, "sample">): string | null {
   const s = f.sample;
   if (!s || s.count === null) return null;
   const cov = s.coverage_share !== null && s.coverage_share < 1 ? `, coverage ${Math.round(s.coverage_share * 100)}%` : "";
-  return `n ${s.count}${s.unit ? ` ${s.count === 1 ? s.unit.replace(/s$/, "") : s.unit}` : ""}${cov}`;
+  return `${s.count.toLocaleString("en-GB")}${s.unit ? ` ${s.count === 1 ? s.unit.replace(/s$/, "") : s.unit}` : ""}${cov}`;
 }
 
 /** Whether a measurement only repeats the figure the title already states (so each figure is shown once). */
 export function repeatsTitle(m: Pick<InsightMeasurement, "value">, title: string): boolean {
   if (m.value === null) return false;
   const UNIT_MS: Readonly<Record<string, number>> = { d: 86_400_000, h: 3_600_000, min: 60_000, s: 1000 };
-  const shown = [...title.matchAll(/(\d+(?:\.\d+)?)\s?(%|d|h|min|s)?(?![\w])/g)].map((x) => ({ n: Number(x[1]), unit: x[2] ?? "" }));
+  const text = title.replace(/(\d),(?=\d{3}\b)/g, "$1");
+  const shown = [...text.matchAll(/(\d+(?:\.\d+)?)\s?(%|d|h|min|s)?(?![\w])/g)].map((x) => ({ n: Number(x[1]), unit: x[2] ?? "" }));
   const v = m.value;
+  // A duration in two units ("4 d 17 h"), to the smaller unit.
+  for (const x of text.matchAll(/(\d+)\s(d|h|min)\s(\d+)\s(h|min|s)(?![\w])/g)) {
+    const ms = Number(x[1]) * UNIT_MS[x[2]!]! + Number(x[3]) * UNIT_MS[x[4]!]!;
+    if (Math.abs(ms - v) < UNIT_MS[x[4]!]!) return true;
+  }
   return shown.some((x) => {
     if (x.unit === "%") return Math.abs(x.n - v * 100) <= 0.051;
     // A duration said in the title's own unit and rounding (4.7 d for 4 d 17 h).

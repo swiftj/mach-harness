@@ -291,7 +291,7 @@ func (t *Table) row(d Def, q Query) Row {
 	src := t
 	if q.Runs != nil {
 		if !d.Runs {
-			row.Status, row.StatusReason = "unavailable", "last_runs selects the observe station's run records; this metric is not computed from them"
+			row.Status, row.StatusReason = "unavailable", "the observe station's last finished tickets are chosen, and this figure is not counted from them"
 			return none("unknown", row.StatusReason)
 		}
 		src = q.Runs
@@ -300,11 +300,11 @@ func (t *Table) row(d Def, q Query) Row {
 	}
 	for _, k := range sortedKeys(q.Filters) {
 		if k == "provenance" {
-			row.Status, row.StatusReason = "unavailable", "execution provenance is not recorded yet (M6_5_DESIGN.md section 5), so no metric can be filtered by it"
+			row.Status, row.StatusReason = "unavailable", "how each execution was configured is not recorded yet, so no figure can be filtered by it"
 			return none("unknown", row.StatusReason)
 		}
 		if !d.Supports(k) {
-			row.Status, row.StatusReason = "unavailable", "this metric is not recorded by "+k+", so the "+k+" filter cannot be honoured"
+			row.Status, row.StatusReason = "unavailable", "this figure is not recorded by "+dimWords(k)+", so that filter cannot be applied"
 			return none("unknown", row.StatusReason)
 		}
 	}
@@ -312,7 +312,7 @@ func (t *Table) row(d Def, q Query) Row {
 	for _, g := range q.GroupBy {
 		if !d.Supports(g) {
 			groupable = false
-			row.GroupsReason = "this metric is not recorded by " + g
+			row.GroupsReason = "this figure is not recorded by " + dimWords(g)
 		}
 	}
 
@@ -598,7 +598,7 @@ func (t *Table) figure(d Def, a *Agg, distinct map[string]bool, extra map[string
 		case !empty && a.Num == 0 && excluded:
 			// Members are known only from records this count does not read: no count of 0.
 			g.Numerator = ptr(a.Num)
-			g.NullReason = "none of the known members is counted by this metric's source; the coverage says why"
+			g.NullReason = "none of the known members is counted by this figure's source; the coverage says why"
 		case !empty:
 			g.Value, g.Numerator = ptr(a.Num), ptr(a.Num)
 		}
@@ -648,7 +648,7 @@ func (t *Table) figure(d Def, a *Agg, distinct map[string]bool, extra map[string
 		}
 	}
 	if empty {
-		g.NullReason = "no events of this kind have been observed"
+		g.NullReason = "nothing of this sort was recorded"
 	}
 	if d.Kind == "duration" {
 		g.BasisCounts.Measured = a.Count
@@ -810,6 +810,9 @@ func formula(d Def) string {
 	}
 	return d.Numerator + " / " + d.Denominator
 }
+
+// dimWords is a dimension as a sentence says it: "app_type" is "app type".
+func dimWords(dim string) string { return strings.ReplaceAll(dim, "_", " ") }
 
 func joinText(a, b string) string {
 	if a == "" {

@@ -19,6 +19,7 @@ import { useSceneStore, useStore } from "../scene";
 import { ObserverError } from "../live/observer";
 import { SourceStamp } from "../shell/SourceBadge";
 import { useSource } from "../shell/source/context";
+import { stageWords } from "../sim/human";
 import { UncheckedText } from "../text/UncheckedText";
 import type { UncheckedText as Unchecked } from "../text/unchecked";
 import { SAMPLE_DECISIONS, sampleDecision } from "./fixture";
@@ -36,6 +37,7 @@ import {
   stopCommand,
   summary,
   type AdrRow,
+  type BaselineTopic,
   type DecisionPage,
   type DecisionsView,
 } from "./model";
@@ -137,7 +139,7 @@ export function DecisionsWorkspace() {
               Read again
             </button>
           </div>
-          <p className="max-w-reading text-body text-ink-muted">The project's architecture decisions (ADRs), the decisions every ticket must have before it is planned, and what waits on an engineer.</p>
+          <p className="max-w-reading text-body text-ink-muted">The project's architecture decisions (ADRs), the decisions every ticket must have before it is planned, and what waits on a person.</p>
           <p className="max-w-reading rounded-sm border border-line bg-surface-sunken px-3 py-2 text-body-sm text-ink" data-decisions-where="">
             {WHERE_CHANGED}
           </p>
@@ -237,7 +239,7 @@ const TD = "border-b border-line px-2 py-2 align-top";
 
 // ---------------------------------------------------------------- the list
 
-function ListView({ load, onOpen, onRetry }: { load: Load<DecisionsView>; onOpen: (id: string) => void; onRetry: () => void }) {
+export function ListView({ load, onOpen, onRetry }: { load: Load<DecisionsView>; onOpen: (id: string) => void; onRetry: () => void }) {
   return (
     <Loading load={load} onRetry={onRetry} what="the decisions">
       {() => {
@@ -254,7 +256,7 @@ function ListView({ load, onOpen, onRetry }: { load: Load<DecisionsView>; onOpen
               id="decisions-all"
               note={
                 <>
-                  {v.adrs.length === 0 ? "None yet." : `${v.adrs.length} in ${v.dir ?? "the ADR folder"}: ${s.binding} in force, ${s.proposed} proposed, ${s.withProblems} with problems.`}
+                  {v.adrs.length === 0 ? "None yet." : `${v.adrs.length === 1 ? "1 decision" : `${v.adrs.length} decisions`}: ${s.binding} in force, ${s.proposed} proposed, ${s.withProblems} with problems.`}
                 </>
               }
             >
@@ -263,16 +265,16 @@ function ListView({ load, onOpen, onRetry }: { load: Load<DecisionsView>; onOpen
                   title="No architecture decisions yet"
                   description={
                     v.dirFound
-                      ? `${v.dir ?? "The ADR folder"} holds no ADR file. An engineer writes one with ${COMMANDS.new.command}, or drafts the baseline with ${COMMANDS.baseline.command}.`
-                      : `There is no ${v.dir ?? "ADR"} folder. An engineer drafts the baseline with ${COMMANDS.baseline.command}.`
+                      ? `The project's folder of decisions holds none yet. A person writes one with ${COMMANDS.new.command}, or drafts the baseline with ${COMMANDS.baseline.command}.`
+                      : `This project has no folder of decisions yet. A person drafts the baseline with ${COMMANDS.baseline.command}.`
                   }
                 />
               ) : (
-                <AdrTable adrs={v.adrs} onOpen={onOpen} />
+                <AdrTable adrs={v.adrs} topics={v.baseline.topics} onOpen={onOpen} />
               )}
               {v.problems.length ? (
                 <div className="flex flex-col gap-1" data-decisions-problems="">
-                  <p className="text-label text-danger-ink">Problems MACH found in the ADR folder</p>
+                  <p className="text-label text-danger-ink">Problems MACH found in the decision files</p>
                   <ul className="flex list-disc flex-col gap-1 pl-5 text-body-sm text-ink">
                     {v.problems.map((p, i) => (
                       <li key={i}>
@@ -297,7 +299,7 @@ function ListView({ load, onOpen, onRetry }: { load: Load<DecisionsView>; onOpen
   );
 }
 
-function AdrTable({ adrs, onOpen }: { adrs: readonly AdrRow[]; onOpen: (id: string) => void }) {
+function AdrTable({ adrs, topics, onOpen }: { adrs: readonly AdrRow[]; topics: readonly BaselineTopic[]; onOpen: (id: string) => void }) {
   return (
     // A table that can scroll sideways is a focusable region with a name (style guide 7.19).
     // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
@@ -332,7 +334,7 @@ function AdrTable({ adrs, onOpen }: { adrs: readonly AdrRow[]; onOpen: (id: stri
                 <StatusMark a={a} />
                 {a.supersedes.length ? <span className="mt-1 block text-caption text-ink-muted">supersedes {a.supersedes.join(", ")}</span> : null}
               </td>
-              <td className={TD}>{a.topics.length ? <span className="text-caption text-ink">{a.topics.join(", ")}</span> : <span className="text-caption text-ink-subtle">none</span>}</td>
+              <td className={TD}>{a.topics.length ? <span className="text-caption text-ink">{a.topics.map((t) => topicName(t, topics)).join(", ")}</span> : <span className="text-caption text-ink-subtle">none</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -344,14 +346,26 @@ function AdrTable({ adrs, onOpen }: { adrs: readonly AdrRow[]; onOpen: (id: stri
 function Baseline({ v, onOpen }: { v: DecisionsView; onOpen: (id: string) => void }) {
   const b = v.baseline;
   return (
-    <Section title="The required baseline" id="decisions-baseline" note="Set by adr.required_topics in .factory/config.json. Each topic is covered by an accepted decision that names topic:<topic>.">
+    <Section
+      title="The required baseline"
+      id="decisions-baseline"
+      note={
+        <>
+          The topics this project requires an accepted decision on. A decision covers a topic by naming it. A person changes the list in the project's settings{" "}
+          <span className="font-mono" translate="no">
+            (adr.required_topics)
+          </span>
+          .
+        </>
+      }
+    >
       {b.covered ? (
         <p className="text-body-sm text-success-ink" data-baseline-covered="">Every required topic is covered.</p>
       ) : (
         <div className="flex flex-col gap-2 rounded-md border border-warning-line bg-warning-soft px-4 py-3" data-baseline-missing="">
           <p className="text-label text-warning-ink">
             {b.missing.length
-              ? `Missing: ${b.missing.join(", ")}.`
+              ? `Missing: ${b.missing.map((t) => topicName(t, b.topics)).join(", ")}.`
               : b.unusableEntries
                 ? "A required topic in the setting is not a topic word, so no decision can cover it."
                 : "The baseline is not covered."}
@@ -370,7 +384,7 @@ function Baseline({ v, onOpen }: { v: DecisionsView; onOpen: (id: string) => voi
         </ul>
       ) : null}
       {b.topics.length === 0 ? (
-        <p className="text-body-sm text-ink-muted">This project requires no topics: adr.required_topics is an empty list.</p>
+        <p className="text-body-sm text-ink-muted">This project requires no topics: its settings list none.</p>
       ) : (
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         <div role="region" aria-label="Required topics, scrolls sideways when narrow" tabIndex={0} className="overflow-x-auto rounded-md border border-line">
@@ -391,8 +405,8 @@ function Baseline({ v, onOpen }: { v: DecisionsView; onOpen: (id: string) => voi
             <tbody>
               {b.topics.map((t) => (
                 <tr key={t.topic} data-topic={t.topic} data-covered={t.coveredBy.length ? "yes" : "no"}>
-                  <td className={cn(TD, "whitespace-nowrap font-mono text-[13px] text-ink")}>{t.topic}</td>
-                  <td className={cn(TD, "text-ink-muted")}>{t.description}</td>
+                  <td className={cn(TD, "whitespace-nowrap text-ink")}>{topicName(t.topic, b.topics)}</td>
+                  <td className={cn(TD, "text-ink-muted")}>{topicWhat(t)}</td>
                   <td className={cn(TD, "whitespace-nowrap")}>
                     {t.coveredBy.length ? (
                       <AdrLinks ids={t.coveredBy} onOpen={onOpen} />
@@ -455,7 +469,7 @@ function Waiting({ v, onOpen }: { v: DecisionsView; onOpen: (id: string) => void
                 {p.title ? <Contained text={p.title} /> : null}
               </p>
               <p className="text-body-sm text-ink">
-                {p.holdsBuild ? "Its build waits until an engineer accepts it." : "The ticket goes on; the proposal is reviewed with the change and lands as proposed, for an engineer to accept on the main branch."}
+                {p.holdsBuild ? "Its build waits until a person accepts it." : "The ticket goes on; the proposal is reviewed with the change and lands as proposed, for a person to accept on the main branch."}
               </p>
               {p.holdsBuild ? <CommandLine command={COMMANDS.acceptOnTicket(p.ticket, [p.adr]).command} purpose={COMMANDS.acceptOnTicket(p.ticket, [p.adr]).purpose} /> : null}
             </li>
@@ -463,10 +477,10 @@ function Waiting({ v, onOpen }: { v: DecisionsView; onOpen: (id: string) => void
           {v.proposedOnMain.length ? (
             <li className="flex flex-col gap-1.5 rounded-md border border-dashed border-info-line bg-surface px-4 py-3" data-proposed-on-main="">
               <p className="flex flex-wrap items-center gap-2">
-                <span className="text-label text-ink">Proposed in the ADR folder, not yet accepted:</span>
+                <span className="text-label text-ink">Proposed, not yet accepted:</span>
                 <AdrLinks ids={v.proposedOnMain} onOpen={onOpen} />
               </p>
-              <p className="text-body-sm text-ink">A proposed decision binds nothing. An engineer reads it, accepts it, and commits it to the main branch by pull request.</p>
+              <p className="text-body-sm text-ink">A proposed decision binds nothing. A person reads it, accepts it, and commits it to the main branch by pull request.</p>
               <CommandLine command={COMMANDS.accept(v.proposedOnMain.join(" ")).command} purpose="to accept the proposed decisions" />
             </li>
           ) : null}
@@ -478,7 +492,7 @@ function Waiting({ v, onOpen }: { v: DecisionsView; onOpen: (id: string) => void
 
 // ---------------------------------------------------------------- one decision
 
-function DecisionView({
+export function DecisionView({
   id,
   load,
   headingRef,
@@ -515,6 +529,52 @@ function DecisionView({
   );
 }
 
+/** A topic by its name ("Coding standards"): the head of MACH's one line for it, or the topic's words for one the project added. */
+function topicName(topic: string, known: readonly Pick<BaselineTopic, "topic" | "description" | "addedByProject">[]): string {
+  const t = known.find((x) => x.topic === topic);
+  const head = t && !t.addedByProject ? /^([^:]{1,60}):/.exec(t.description)?.[1] : null;
+  if (head) return head;
+  const plain = TOPIC_NAMES[topic] ?? topic.replace(/-/g, " ");
+  return plain.charAt(0).toUpperCase() + plain.slice(1);
+}
+
+/** What a topic decides: MACH's one line without its name; a topic the project added says so. */
+function topicWhat(t: Pick<BaselineTopic, "description" | "addedByProject">): string {
+  if (t.addedByProject) return "A topic this project added to its required list.";
+  const m = /^[^:]{1,60}:\s*(.+)$/.exec(t.description);
+  return m ? `${m[1]!.charAt(0).toUpperCase()}${m[1]!.slice(1)}` : t.description;
+}
+
+/** The topics MACH requires by default, by name (the observer's adr.RequiredTopics), for a decision page that has no baseline beside it. */
+const TOPIC_NAMES: Readonly<Record<string, string>> = {
+  language: "Language and runtime",
+  framework: "Framework and application type",
+  storage: "Data storage",
+  testing: "Testing approach",
+  deployment: "Deployment environment",
+  "coding-standards": "Coding standards",
+};
+
+/** What a decision applies to, in words: a topic by name, an app type, everything; a path stays as written, in mono. */
+function AppliesTo({ items }: { items: readonly string[] }) {
+  return (
+    <span className="inline-flex flex-wrap gap-x-1">
+      {items.map((x, i) => {
+        const sep = i < items.length - 1 ? "," : "";
+        if (x === "all") return <span key={x}>everything{sep}</span>;
+        if (x.startsWith("topic:")) return <span key={x}>the topic “{topicName(x.slice(6), [])}”{sep}</span>;
+        if (x.startsWith("app:")) return <span key={x}>{x.slice(4)} apps{sep}</span>;
+        return (
+          <span key={x}>
+            <span className="font-mono text-[13px]">{x.startsWith("path:") ? x.slice(5) : x}</span>
+            {sep}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 function Facts({ rows }: { rows: ReadonlyArray<readonly [string, ReactNode]> }) {
   return (
     <dl className="grid grid-cols-[minmax(0,140px)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-body-sm">
@@ -544,9 +604,9 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
               ["Status", stateWords(a)],
               ...(a.supersededBy ? ([["Superseded by", <AdrLink key="s" id={a.supersededBy} onOpen={onOpen} />]] as const) : []),
               ...(a.supersedes.length ? ([["Supersedes", <AdrLinks key="u" ids={a.supersedes} onOpen={onOpen} />]] as const) : []),
-              ["Topics", a.topics.length ? a.topics.join(", ") : "none"],
-              ["Applies to", a.appliesTo.length ? <span key="a" className="font-mono text-[13px]">{a.appliesTo.join(", ")}</span> : "nothing that can be shown"],
-              ...(a.appliesToHidden ? ([["Not shown", `${a.appliesToHidden} applies-to item${a.appliesToHidden === 1 ? "" : "s"} that are not a plain code, topic or path`]] as const) : []),
+              ["Topics", a.topics.length ? a.topics.map((t) => topicName(t, [])).join(", ") : "none"],
+              ["Applies to", a.appliesTo.length ? <AppliesTo key="a" items={a.appliesTo} /> : "nothing that can be shown"],
+              ...(a.appliesToHidden ? ([["Not shown", `${a.appliesToHidden === 1 ? "1 more entry that is" : `${a.appliesToHidden} more entries that are`} not a plain app type, topic or path`]] as const) : []),
               ["Binds the Factory", a.binding ? "yes, once committed on the main branch" : "no"],
               ...(a.sameNumber.length ? ([["Same number", <span key="n" className="font-mono text-[13px]">{a.sameNumber.join(", ")}</span>]] as const) : []),
             ]}
@@ -565,14 +625,13 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
           ) : null}
         </>
       ) : (
-        <p className="max-w-reading text-body-sm text-ink">The ADR folder has no file with this ID. A ticket proposes it on its own branch; it reaches the main branch with that ticket's change.</p>
+        <p className="max-w-reading text-body-sm text-ink">No decision file on the main branch has this ID. A ticket proposes it on its own branch; it reaches the main branch with that ticket's change.</p>
       )}
 
       <Section title="Where it is changed" id="decision-changed">
-        <p className="max-w-reading text-body-sm text-ink">{WHERE_CHANGED}</p>
         {a?.status === "proposed" ? <CommandLine command={COMMANDS.accept(p.id).command} purpose={COMMANDS.accept(p.id).purpose} /> : null}
         {a?.status === "accepted" ? (
-          <p className="max-w-reading text-body-sm text-ink-muted">To replace it, an engineer writes a new decision whose status supersedes this one, and changes this file's status to superseded, in one pull request.</p>
+          <p className="max-w-reading text-body-sm text-ink-muted">To replace it, a person writes a new decision whose status supersedes this one, and changes this file's status to superseded, in one pull request.</p>
         ) : null}
         {a?.status === "accepted" ? <CommandLine command={COMMANDS.new.command} purpose={COMMANDS.new.purpose} /> : null}
       </Section>
@@ -597,7 +656,7 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
             {p.plannedUnder.map((t) => (
               <li key={t.ticket} className="flex flex-wrap items-baseline gap-x-2">
                 <span className="font-mono text-[13px] text-ink">{t.ticket}</span>
-                <span className="text-ink-muted">{t.stage ? `at ${t.stage}` : "stage not recorded"}</span>
+                <span className="text-ink-muted">{t.stage ? stageWords(t.stage) : "stage not recorded"}</span>
                 <span className="text-ink-muted">planned {t.plannedAt ? <Moment at={t.plannedAt} inline /> : "at a time not recorded"}</span>
                 <Badge tone={t.sameText === false ? "warning" : "neutral"} outline>
                   {sameTextWords(t.sameText)}
@@ -645,7 +704,7 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
               <li key={c.ticket} className="flex flex-col gap-1 rounded-md border-2 border-warning-line px-4 py-3 text-body-sm">
                 <p>
                   <span className="font-mono text-[13px] text-ink">{c.ticket}</span>
-                  <span className="ml-2 text-ink-muted">stopped for an engineer</span>
+                  <span className="ml-2 text-ink-muted">stopped for a person</span>
                 </p>
                 {c.reason ? (
                   <p className="text-ink">

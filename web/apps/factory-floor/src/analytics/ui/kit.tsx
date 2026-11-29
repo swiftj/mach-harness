@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger, Spinner } from "@mach/ui";
 import { ChartColumn, Info, Rows3, Table2, X } from "lucide-react";
 import type { AnalyticsSnapshot, MetricRow } from "../contract";
 import type { AreaId } from "../model/findings";
-import { BASIS_WORDS, coverageText, durationText, p50Text, p90Text, sampleText, targetText, valueText, windowText } from "../model/format";
+import { AUTHORITY_WORDS, BASIS_WORDS, coverageText, durationText, p50Text, p90Text, sampleText, sampleWords, sourceName, targetText, valueText, windowText } from "../model/format";
 import { densityOf, durationShows, verdictAllowed, type Density } from "../model/sample";
 import { nextMark } from "../model/series";
 import { chartKey } from "./keys";
@@ -18,7 +18,7 @@ import { HISTORY_SUSPECT_WORDS, historyWords } from "../wire/history";
 import { spoken } from "./charts/a11y";
 import type { AreaData, AreaSource, Interval, OnOpen, RowsRequest } from "./types";
 
-/** T2's catalog name is "Accepted delivery". MACH records no product acceptance, and every place that shows the name says so. */
+/** MACH records integration, not product acceptance: said wherever integrated slices are counted. */
 export const ACCEPTANCE_NOTE = "MACH records integration, not business acceptance.";
 
 /** Kept for the prototype's callers. */
@@ -170,8 +170,8 @@ export function Definition({ row, children, label }: { row: MetricRow; children?
           <dd>{row.denominator || "–"}</dd>
           <dt className="text-ink-muted">Source</dt>
           <dd>
-            {row.source}
-            {row.authority ? <span className="text-ink-subtle"> ({row.authority})</span> : null}
+            {sourceName(row.source)}
+            {row.authority ? <span className="text-ink-subtle"> ({AUTHORITY_WORDS[row.authority] ?? row.authority})</span> : null}
           </dd>
           <dt className="text-ink-muted">Known as</dt>
           <dd>{BASIS_WORDS[row.basis]}</dd>
@@ -300,7 +300,7 @@ export function Readout({ row, label, drill, size = "md", note }: { row: MetricR
         <div className={`leading-tight text-ink-muted ${size === "lg" ? "text-title-3" : "text-body"}`}>{missing?.title ?? "No value"}</div>
       )}
       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-caption text-ink-subtle">
-        {h.text !== null && !missing ? <span className="an-num">n {sampleText(row)}</span> : <span>{(row.null_reason ?? missing?.why ?? "").replace(/^not (recorded|available):\s*/, "")}</span>}
+        {h.text !== null && !missing ? <span className="an-num">{sampleWords(row)}</span> : <span>{(row.null_reason ?? missing?.why ?? "").replace(/^not (recorded|available):\s*/, "")}</span>}
         {isDuration && shows.mean && h.lead === "median" ? <span className="an-num">mean {durationText(row.value)}</span> : null}
         {isDuration && shows.p90 && row.p90_ms !== undefined ? <span className="an-num">90th {p90Text(row)}</span> : null}
         {row.coverage.share !== null && row.coverage.share < 1 ? <span className="an-num">coverage {coverageText(row.coverage)}</span> : null}

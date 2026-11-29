@@ -41,9 +41,9 @@ const (
 )
 
 // decisionsBasis is what every decisions reply says it was read from.
-const decisionsBasis = "Read from the ADR folder in the main checkout's working tree, as the files are on disk. MACH binds only what is committed on the main branch; " +
-	"the observer reads no git history, so an edit not yet committed shows here as it is on disk. Tickets are read from the ones on the line " +
-	"on this computer; tickets cleanup has closed are not read."
+const decisionsBasis = "Read from the project's decision files as they are on disk in its main checkout. MACH holds the Factory only to what is committed on the main branch; " +
+	"the observer reads no history of changes, so an edit not yet committed shows here as it is on disk. Tickets are read from the ones on the line " +
+	"on this computer; tickets MACH's clean-up has closed are not read."
 
 // decisionFreeText declares every path in the decisions replies that holds people's text (R1), for
 // display_policy.free_text.catalog_fields. A test fills each source with a marker and fails on prose

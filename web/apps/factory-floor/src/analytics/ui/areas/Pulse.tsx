@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
  * executions ended), each with at most two quiet supporting figures; and the data's own coverage.
  */
 import { groupedKey, type MetricRow } from "../../contract";
-import { clockInline, clockText, count, coverageText, dayText, durationText, pct, plural, usd, valueText, windowText } from "../../model/format";
+import { clockInline, clockText, count, coverageText, dayText, durationText, pct, plural, sourceName, usd, valueText, windowText } from "../../model/format";
 import { beltShares, costSeries, outcomePartition, readinessLine, type OutcomeKey } from "../../model/pulse";
 import { durationShows, MIN_TREND_MEMBERS, MIN_TREND_PERIODS, SMALL_SAMPLE, shareText, verdictAllowed } from "../../model/sample";
 import { grainFor, periodSeries } from "../../model/series";
@@ -43,7 +43,7 @@ function useReadiness(enabled: boolean): string | null {
   return enabled ? line : null;
 }
 
-const PRODUCT_ACCEPTANCE_NOTE = "MACH's intake records do not carry product acceptance; see the release readiness snapshot.";
+const PRODUCT_ACCEPTANCE_NOTE = "MACH's own records do not carry product acceptance; the release readiness snapshot does, when there is one.";
 
 export function Pulse(props: PulseProps) {
   return (
@@ -85,7 +85,7 @@ function PulseBody({ insights }: { insights: AreaData<InsightsReply> | undefined
                     const more = f.measurements.filter((m) => !repeatsTitle(m, f.title)).slice(0, 2);
                     return more.length ? <div className="an-num mt-0.5 text-body-sm text-ink-muted">{more.map((m) => `${m.label ?? m.metric} ${measurementText(m)}`).join("; ")}</div> : null;
                   })()}
-                  {f.threshold ? <div className="mt-0.5 text-caption text-ink-subtle">Rule: {f.threshold}</div> : null}
+                  {f.threshold ? <div className="mt-0.5 text-caption text-ink-subtle">Shown {f.threshold}</div> : null}
                   <div className="mt-1">
                     <AreaLink to={areaOf(f)}>Open the figures</AreaLink>
                   </div>
@@ -136,7 +136,7 @@ function Lead() {
     const r = s.runs[0]!;
     body = (
       <>
-        One ticket has finished in this history: <span className="an-mono text-[0.92em]">{r.ticket_id}</span>, {r.outcome === "merged" ? "merged" : r.outcome}
+        One ticket has a finished-ticket record in this history: <span className="an-mono text-[0.92em]">{r.ticket_id}</span>, {r.outcome === "merged" ? "merged" : r.outcome}
         {r.closed_at ? ` on ${dayText(r.closed_at.ms)}` : ""}
         {r.rounds !== null ? ` after ${plural(r.rounds, "judging round")}` : ""}
         {r.first_pass ? ", first time" : r.escalated ? ", after an escalation" : ""}. One run is not a sample: the figures below are that run's own, shown as counts, with no rate, percentile or trend.
@@ -145,13 +145,13 @@ function Lead() {
   } else if (density === "few") {
     body = (
       <>
-        <span className="an-num font-semibold">{s.runs.length}</span> {s.runs.length === 1 ? "ticket has" : "tickets have"} finished in this history{s.runs[0]?.closed_at ? `, between ${dayText(s.runs[0].closed_at.ms)} and ${dayText(s.window.to_ms - 1)}` : ` up to ${dayText(s.window.to_ms - 1)}`}. That is too few for a rate, a target verdict or a direction: each figure below is a count of what was recorded (“{shareText(1, s.runs.length)}”), and no trend is drawn.
+        <span className="an-num font-semibold">{s.runs.length}</span> {s.runs.length === 1 ? "ticket has a finished-ticket record" : "tickets have a finished-ticket record"} in this history{s.runs[0]?.closed_at ? `, between ${dayText(s.runs[0].closed_at.ms)} and ${dayText(s.window.to_ms - 1)}` : ` up to ${dayText(s.window.to_ms - 1)}`}. That is too few for a rate, a target verdict or a direction: each figure below is a count of what was recorded (“{shareText(1, s.runs.length)}”), and no trend is drawn.
       </>
     );
   } else {
     body = (
       <>
-        In the {days} days to {dayText(s.window.to_ms - 1)} {rowMissing(t.T1) ? <>no merges are recorded (no cell kept a lifecycle log), but</> : <>the Factory merged <Num row={t.T1} label="Tickets merged">{count(merged)}</Num> tickets, and</>} <Num row={t.T2} label="Slices integrated">{count(integrated)}</Num> product slices were integrated. {t.Q2 && t.Q2.value !== null ? <><Num row={t.Q2}>{valueText(t.Q2) ?? "–"}</Num> of the {count(t.Q2.denominator_value)} merged tickets with a run record in these {days} days passed verification and review first time{verdictAllowed(t.Q2.denominator_value) ? ", against the observe station's target of above 85%" : ""}. </> : null}
+        In the {days} days to {dayText(s.window.to_ms - 1)} {rowMissing(t.T1) ? <>no merges are recorded (no ticket kept a station history), but</> : <>the Factory merged <Num row={t.T1} label="Tickets merged">{count(merged)}</Num> tickets, and</>} <Num row={t.T2} label="Slices integrated">{count(integrated)}</Num> product slices were integrated. {t.Q2 && t.Q2.value !== null ? <><Num row={t.Q2}>{valueText(t.Q2) ?? "–"}</Num> of the {count(t.Q2.denominator_value)} merged tickets with a finished-ticket record in these {days} days passed verification and review first time{verdictAllowed(t.Q2.denominator_value) ? ", against the observe station's target of above 85%" : ""}. </> : null}
         {t.K1 && !rowMissing(t.K1) ? (
           <>
             Executions recorded <Num row={t.K1} label="Recorded total">{usd(t.K1.numerator_value)}</Num> of cost{noCost > 0 ? <>; {count(noCost)} of {count(t.K1.coverage.of ?? 0)} carried none, so that total is a lower bound</> : null}.
@@ -194,14 +194,14 @@ function LeadNote() {
         <dd>{asOf.replace(/^As of /, "as of ")}</dd>
         <dt>Recorded</dt>
         <dd className="an-num">
-          {plural(s.runs.length, "finished ticket")}
+          {plural(s.runs.length, "finished-ticket record")}
           {executions !== null ? `, ${plural(executions, "execution")} claimed` : ""}
         </dd>
         {thinnest ? (
           <>
             <dt>Least complete</dt>
             <dd className="an-num">
-              {thinnest.source}, {thinnest.coverage.covered} of {thinnest.coverage.of}
+              {sourceName(thinnest.source)}, {thinnest.coverage.covered} of {thinnest.coverage.of}
             </dd>
           </>
         ) : null}
@@ -228,7 +228,7 @@ function DeliveryTrend() {
   const periodName = (p: { from: number; to: number; days: number }) => (grain === "day" ? dayText(p.from) : `Week to ${dayText(p.to - 1)}${p.days < 7 ? ` (${p.days} days)` : ""}`);
   const tick = (i: number, p: { from: number; to: number }) => (i % every === 0 ? (grain === "day" ? dayText(p.from) : dayText(p.to - 1)) : undefined);
   const unit = grain === "day" ? "day" : "week";
-  const table = { columns: [{ label: grain === "day" ? "Day" : "Week to" }, { label: "Tickets merged (T1)", num: true }, { label: "Slices integrated (T2)", num: true }], rows: t1.map((p, i) => [grain === "day" ? dayText(p.from) : dayText(p.to - 1), count(p.value), count(t2[i]?.value ?? null)]) };
+  const table = { columns: [{ label: grain === "day" ? "Day" : "Week to" }, { label: "Tickets merged", num: true }, { label: "Slices integrated", num: true }], rows: t1.map((p, i) => [grain === "day" ? dayText(p.from) : dayText(p.to - 1), count(p.value), count(t2[i]?.value ?? null)]) };
   const card = (p: (typeof t1)[number], i: number): Card => ({ title: periodName(p), rows: [["tickets merged", count(p.value)], ["slices integrated", count(t2[i]?.value ?? null)]] });
   return (
     <ChartFrame
@@ -238,16 +238,16 @@ function DeliveryTrend() {
       question={<>Two counts on one scale; slices are drawn outlined. {setWindow ? "Drag across the columns to look at those days alone." : null}</>}
       summary={`Over ${t1.length} ${unit}s, ${s.totals.T1?.numerator_value ?? 0} tickets were merged and ${s.totals.T2?.numerator_value ?? 0} slices integrated; the most in one ${unit} was ${top}.`}
       table={table}
-      foot={<>{grain === "week" ? "The window holds too many days to draw one by one, so days are added into weeks ending on the window's last day. " : null}A period with nothing recorded is a zero count: both logs were read throughout. Merges from cells without a lifecycle log are not counted (T1 coverage {coverageText(s.totals.T1!.coverage)}).</>}
+      foot={<>{grain === "week" ? "The window holds too many days to draw one by one, so days are added into weeks ending on the window's last day. " : null}A period with nothing recorded is a zero count: both sources were read throughout. Merges of tickets without a station history are not counted ({coverageText(s.totals.T1!.coverage)} of merges counted).</>}
     >
-      <div className="text-caption text-ink-muted">Tickets merged (T1)</div>
+      <div className="text-caption text-ink-muted">Tickets merged</div>
       {rowMissing(s.totals.T1) ? (
         <NotRecorded compact title={rowMissing(s.totals.T1)!.title} what={rowMissing(s.totals.T1)!.why} why="No columns are drawn for it: a missing count is not zero." />
       ) : (
-        <Columns label="Tickets merged per period" series="Tickets merged (T1), filled columns" focusable={false} onWindow={setWindow} points={t1.map((p, i) => ({ key: p.key, value: p.value, from: p.from, to: p.to, card: card(p, i) }))} height={84} format={(v) => count(v)} minTop={top} />
+        <Columns label="Tickets merged per period" series="Tickets merged, filled columns" focusable={false} onWindow={setWindow} points={t1.map((p, i) => ({ key: p.key, value: p.value, from: p.from, to: p.to, card: card(p, i) }))} height={84} format={(v) => count(v)} minTop={top} />
       )}
-      <div className="mt-2 text-caption text-ink-muted">Slices integrated (T2)</div>
-      <Columns label="Slices integrated per period" series="Slices integrated (T2), outlined columns" onWindow={setWindow} points={t2.map((p, i) => ({ key: p.key, value: p.value, tick: tick(i, p), from: p.from, to: p.to, card: card(t1[i] ?? p, i) }))} height={106} format={(v) => count(v)} tone="var(--an-pass)" ringed minTop={top} />
+      <div className="mt-2 text-caption text-ink-muted">Slices integrated</div>
+      <Columns label="Slices integrated per period" series="Slices integrated, outlined columns" onWindow={setWindow} points={t2.map((p, i) => ({ key: p.key, value: p.value, tick: tick(i, p), from: p.from, to: p.to, card: card(t1[i] ?? p, i) }))} height={106} format={(v) => count(v)} tone="var(--an-pass)" ringed minTop={top} />
     </ChartFrame>
   );
 }
@@ -260,10 +260,10 @@ function Ladder() {
   const { snapshot: s, source } = useAnalytics();
   const readiness = useReadiness(source !== "simulation");
   const t = s.totals;
-  const steps: { label: string; row: MetricRow | undefined; value: number | null; unit: [string, string] }[] = [
-    { label: "Executions completed", row: t.S3, value: t.S3?.numerator_value ?? null, unit: ["execution", "executions"] },
-    { label: "Tickets merged", row: t.T1, value: rowMissing(t.T1) ? null : t.T1?.numerator_value ?? 0, unit: ["ticket", "tickets"] },
-    { label: "Slices integrated", row: t.T2, value: rowMissing(t.T2) ? null : t.T2?.numerator_value ?? 0, unit: ["slice", "slices"] },
+  const steps: { label: string; row: MetricRow | undefined; value: number | null }[] = [
+    { label: "Executions completed", row: t.S3, value: t.S3?.numerator_value ?? null },
+    { label: "Tickets merged", row: t.T1, value: rowMissing(t.T1) ? null : t.T1?.numerator_value ?? 0 },
+    { label: "Slices integrated", row: t.T2, value: rowMissing(t.T2) ? null : t.T2?.numerator_value ?? 0 },
   ];
   return (
     <div className="mt-6">
@@ -279,12 +279,9 @@ function Ladder() {
             {st.value === null ? (
               <span className="text-body-sm text-ink-muted">{rowMissing(st.row)?.title ?? (st.row?.null_reason ? st.row.null_reason.replace(/^(not recorded|not available|no value):\s*/i, "") : "No value")}</span>
             ) : (
-              <div className="flex items-baseline gap-1">
-                <span className="an-fig text-[21px] text-ink">{count(st.value)}</span>
-                <span className="text-caption text-ink-subtle">{st.value === 1 ? st.unit[0] : st.unit[1]}</span>
-              </div>
+              <div className="an-fig text-[21px] text-ink">{count(st.value)}</div>
             )}
-            {st.value !== null && st.row && st.row.coverage.share !== null && st.row.coverage.share < 1 ? <div className="an-num text-caption text-ink-subtle">coverage {coverageText(st.row.coverage)}</div> : null}
+            {st.value !== null && st.row && st.row.coverage.share !== null && st.row.coverage.share < 1 ? <div className="an-num text-caption text-ink-subtle">{coverageText(st.row.coverage)} counted</div> : null}
           </li>
         ))}
         <li className="an-hatch border-l border-line px-3 py-2" data-state="not-recorded">
@@ -293,7 +290,7 @@ function Ladder() {
           <div className="text-caption text-ink-subtle">{readiness ?? PRODUCT_ACCEPTANCE_NOTE}</div>
         </li>
       </ol>
-      <p className="mt-1.5 text-caption text-ink-subtle">The catalog's name for slices integrated is “Accepted delivery” (T2); it counts commits on the integration branch. {ACCEPTANCE_NOTE}</p>
+      <p className="mt-1.5 text-caption text-ink-subtle">Slices integrated counts slices whose commit reached the integration branch. {ACCEPTANCE_NOTE}</p>
     </div>
   );
 }
@@ -357,7 +354,7 @@ function FlowPanel() {
       }
       figures={
         <>
-          <MiniFig row={t.C3} label="Dispatch to merge" sub={t.C3 && !rowMissing(t.C3) && t.C3.value !== null && durationShows(t.C3.denominator_value).mean ? <>mean {durationText(t.C3.value)}; n {count(t.C3.denominator_value)}</> : undefined} />
+          <MiniFig row={t.C3} label="Dispatch to merge" sub={t.C3 && !rowMissing(t.C3) && t.C3.value !== null && durationShows(t.C3.denominator_value).mean ? <>mean {durationText(t.C3.value)}, over {plural(t.C3.denominator_value ?? 0, "merged ticket")}</> : undefined} />
           <MiniFig row={t.C2} label="Visits per ticket" />
         </>
       }
@@ -529,7 +526,7 @@ function Coverage() {
           <tbody>
             {s.freshness.map((f) => (
               <tr key={f.source}>
-                <td>{f.source}</td>
+                <td>{sourceName(f.source)}</td>
                 {events ? <td className="an-num">{f.last_event_ms === null ? <span className="text-ink-subtle">none</span> : clockText(f.last_event_ms)}</td> : null}
                 {reads ? <td className="an-num">{f.last_read_ms == null ? <span className="text-ink-subtle">not read</span> : clockText(f.last_read_ms)}</td> : null}
                 <td className="num">

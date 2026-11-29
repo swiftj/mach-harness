@@ -46,7 +46,7 @@ function useCameFromVisit(): { station: Station; ms: number | null; ticketId: st
 
 export function Flow(props: FlowProps) {
   return (
-    <AreaFrame id="flow" title="Flow and bottlenecks" intro="Where time goes between dispatch and merge, measured from each cell's lifecycle log. Waits are shown apart from work." props={props}>
+    <AreaFrame id="flow" title="Flow and bottlenecks" intro="Where time goes between dispatch and merge, measured from each ticket's station history. Waits are shown apart from work." props={props}>
       {() => <FlowBody station={props.station} setStation={props.onStation} />}
     </AreaFrame>
   );
@@ -60,7 +60,7 @@ function FlowBody({ station, setStation }: { station: Station | null; setStation
   const loads = useMemo(() => bottleneckRanking(c1), [c1]);
   const cameFrom = useCameFromVisit();
   const missing = rowMissing(t.C1);
-  if (density === "empty") return <NothingYet about="No cell has entered a station in this window. Flow is read from each cell's lifecycle log:" />;
+  if (density === "empty") return <NothingYet about="No ticket has entered a station in this window. Flow is read from each ticket's station history:" />;
   const facts: Partial<Record<Station, FlowStationFacts>> = {};
   for (const g of c1?.groups ?? []) {
     const st = g.key as Station;
@@ -77,7 +77,7 @@ function FlowBody({ station, setStation }: { station: Station | null; setStation
       {cameFrom ? <CameFrom visit={cameFrom} group={groupOf(c1, cameFrom.station)} why={missing ? (t.C1?.null_reason ?? missing.why) : null} /> : null}
       <div className="an-readouts">
         <Readout row={t.C3} label="Dispatch to merge" drill={{ key: "C3", title: "Product tickets, dispatch to merge", unit: "ms" }} />
-        <Readout row={t.C4} label="Eligible to integrated" drill={{ key: "C4", title: "Slices, eligible to integrated", unit: "ms" }} />
+        <Readout row={t.C4} label="Ready to integrated" drill={{ key: "C4", title: "Slices, ready to integrated", unit: "ms" }} />
         <Readout row={t.C2} label="Station visits per ticket" />
         <Readout row={t.X2} label="Gate refusals" />
       </div>
@@ -90,7 +90,7 @@ function FlowBody({ station, setStation }: { station: Station | null; setStation
           t.C1?.status === "unavailable" ? (
             <NotRecorded title={missing.title} what={missing.why} why="Station visits are recorded per station, risk and app type." state="unavailable" />
           ) : (
-            <NotRecorded title="Station visits are not recorded for this history" what="No cell in this window kept a lifecycle log, so MACH recorded no station entries, exits or moves between them." why="Stations write the lifecycle log from M6.1 onward. Delivery, waits from the intake log, cost and run records are still shown in the other areas." />
+            <NotRecorded title="Station visits are not recorded for this history" what="No ticket in this window kept a station history, so MACH recorded no station entries, exits or moves between them." why="Stations record a ticket's history from MACH 0.6 onward. Delivery, waits, cost and finished tickets are still shown in the other areas." />
           )
         ) : (
           <ChartFrame
@@ -121,7 +121,7 @@ function FlowBody({ station, setStation }: { station: Station | null; setStation
               question="Each station's visits added together, so one slow visit cannot outrank a station that held dozens. Sort by any column; select a row to read that station."
               summary={loads.map((l) => `${STATION_WORDS[l.station]} ${pct(l.share)}`).join(", ")}
               table={{ columns: [{ label: "Station" }, { label: "Share", num: true }, { label: "Total", num: true }, { label: "Visits", num: true }, { label: "Median", num: true }, { label: "Mean", num: true }], rows: loads.map((l) => [STATION_WORDS[l.station], pct(l.share), durationText(l.totalMs), count(l.visits), durationText(l.p50), durationText(l.visits ? l.totalMs / l.visits : null)]) }}
-              foot="Measured visits only: a visit cut by an interrupted execution or still open has no measured duration and is listed, not counted. The mean is the catalog's C1; the median leads because visit times are skewed."
+              foot="Measured visits only: a visit cut by an interrupted execution or still open has no measured duration and is listed, not counted. The median leads because visit times are skewed; the mean is beside it."
             >
               <RankTable<StationLoad>
                 caption="Total measured time by station"
@@ -148,16 +148,16 @@ function FlowBody({ station, setStation }: { station: Station | null; setStation
         <SectionHead title="Waiting" question="Time a ticket spent not being worked on, by what it waited for." />
         <ChartFrame
           chart="flow-waits"
-          title="Waits by kind"
+          title="Waits, by what was waited for"
           summary={(["W1", "W2", "W2b", "W3"] as const).map((id) => `${t[id]?.name}: ${t[id]?.denominator_value ?? 0} measured, median ${p50Text(t[id])}`).join("; ")}
           table={{ columns: [{ label: "Wait" }, { label: "Measured", num: true }, { label: "Median", num: true }, { label: "Mean", num: true }, { label: "90th", num: true }, { label: "Longest", num: true }, { label: "Total", num: true }], rows: (["W1", "W2", "W2b", "W3"] as const).map((id) => [t[id]?.name ?? id, count(t[id]?.denominator_value ?? 0), p50Text(t[id]), durationText(t[id]?.value), durationShows(t[id]?.denominator_value).p90 ? p90Text(t[id]) : "–", durationText(t[id]?.max_ms), durationText(t[id]?.numerator_value)]) }}
-          foot={<>Not additive: a hold for execution capacity is part of the queue wait (the intake log cannot separate a cell-capacity wait from an engineer's), and the approval wait is counted per round. Capacity holds are reconstructed from the scheduler's decisions, in supervised mode only. <LogNote /></>}
+          foot={<>Not additive: a hold for execution capacity is part of the queue wait (MACH's work log cannot tell a wait for a free place from a wait for a person), and the approval wait is counted per round. Capacity holds are put together from the scheduler's decisions, when the supervisor runs the work only. <LogNote /></>}
         >
           <RangeRows
             rows={(
               [
                 ["W1", "Dependency", "var(--an-bar)"],
-                ["W2", "Queue (eligible, not dispatched)", "var(--an-bar)"],
+                ["W2", "Queue (ready, not dispatched)", "var(--an-bar)"],
                 ["W2b", "Execution capacity", "var(--an-live)"],
                 ["W3", STATION_WORDS.human, "var(--an-human)"],
               ] as const
@@ -165,7 +165,7 @@ function FlowBody({ station, setStation }: { station: Station | null; setStation
               const r = t[id];
               const openC = countOr(r?.basis_counts?.open, s.contributors[id], (c) => c.value === null);
               const open = openC.n;
-              return { key: id, label, n: r?.denominator_value ?? 0, min: r?.min_ms, p50: r?.p50_ms, p90: r?.p90_ms, max: r?.max_ms, total: r?.numerator_value, tone, open, openAtLeast: openC.atLeast, ...(r?.basis === "not-recorded" ? { note: "not recorded" } : id === "W2b" && r?.value !== null ? { note: `${r?.denominator_value ?? 0} reconstructed` } : {}) };
+              return { key: id, label, n: r?.denominator_value ?? 0, min: r?.min_ms, p50: r?.p50_ms, p90: r?.p90_ms, max: r?.max_ms, total: r?.numerator_value, tone, open, openAtLeast: openC.atLeast, ...(r?.basis === "not-recorded" ? { note: "not recorded" } : id === "W2b" && r?.value !== null ? { note: `${r?.denominator_value ?? 0} put together from the scheduler` } : {}) };
             })}
           />
         </ChartFrame>
@@ -181,15 +181,15 @@ function FlowBody({ station, setStation }: { station: Station | null; setStation
           <ChartFrame
             chart="flow-parallel"
             title="Active at once"
-            summary={`${s.concurrency.lines.map((l) => `${l.kind}: at most ${peaks.get(l.kind)!.shown}${peaks.get(l.kind)!.upTo !== null ? ` (up to ${peaks.get(l.kind)!.upTo})` : ""}`).join("; ")}${execNote ? `. ${execNote}` : ""}`}
-            table={{ columns: [{ label: "What ran" }, { label: "At most at once", num: true }, { label: "Recorded limit" }], rows: s.concurrency.lines.map((l) => [l.kind === "execution" ? "Executions running" : l.kind === "visit" ? "Cells in a station" : "Agents working", `${count(peaks.get(l.kind)!.shown)}${peaks.get(l.kind)!.upTo !== null ? ` (up to ${peaks.get(l.kind)!.upTo})` : ""}`, l.kind === "execution" && s.concurrency!.limits.length ? [...new Set(s.concurrency!.limits.map((x) => x.value))].join(" then ") : "not recorded"]) }}
+            summary={`${s.concurrency.lines.map((l) => `${l.kind === "execution" ? "Executions running" : l.kind === "visit" ? "Tickets at a station" : "Agents working"}: at most ${peaks.get(l.kind)!.shown}${peaks.get(l.kind)!.upTo !== null ? ` (up to ${peaks.get(l.kind)!.upTo})` : ""}`).join("; ")}${execNote ? `. ${execNote}` : ""}`}
+            table={{ columns: [{ label: "What ran" }, { label: "At most at once", num: true }, { label: "Recorded limit" }], rows: s.concurrency.lines.map((l) => [l.kind === "execution" ? "Executions running" : l.kind === "visit" ? "Tickets at a station" : "Agents working", `${count(peaks.get(l.kind)!.shown)}${peaks.get(l.kind)!.upTo !== null ? ` (up to ${peaks.get(l.kind)!.upTo})` : ""}`, l.kind === "execution" && s.concurrency!.limits.length ? [...new Set(s.concurrency!.limits.map((x) => x.value))].join(" then ") : "not recorded"]) }}
             foot={`The most active at once in each ${durationText(s.concurrency.bucket_ms)} bucket, counted from recorded spans. The dashed rule is the Factory's recorded limit on executions running at once; it is not inferred from activity, and the number of events is not a workload.${execNote ? ` ${execNote}` : ""}`}
           >
             <StepPanels
               from={s.window.from_ms}
               to={s.window.to_ms}
               bucketMs={s.concurrency.bucket_ms}
-              lines={s.concurrency.lines.map((l) => ({ kind: l.kind, label: l.kind === "execution" ? "Executions running" : l.kind === "visit" ? "Cells in a station" : "Agents working", counts: l.counts, limit: l.kind === "execution" ? s.concurrency!.limits.map((x) => ({ from: x.from_ms, to: x.to_ms, value: x.value })) : [], peak: peaks.get(l.kind)! }))}
+              lines={s.concurrency.lines.map((l) => ({ kind: l.kind, label: l.kind === "execution" ? "Executions running" : l.kind === "visit" ? "Tickets at a station" : "Agents working", counts: l.counts, limit: l.kind === "execution" ? s.concurrency!.limits.map((x) => ({ from: x.from_ms, to: x.to_ms, value: x.value })) : [], peak: peaks.get(l.kind)! }))}
             />
           </ChartFrame>
           );
@@ -263,7 +263,7 @@ function StationDetail({ station }: { station: Station }) {
         ))}
       </dl>
       <p className="-mt-2 text-caption text-ink-subtle" data-figure-limits="">
-        Measured visits only (C1, from the cell's lifecycle log): an open or unknown visit is counted apart, never averaged; revise entries are recorded moves back to this station, visits after the first are read from the visit list.
+        Measured visits only, from each ticket's station history: an open or unknown visit is counted apart, never averaged; revise entries are recorded moves back to this station, visits after the first are read from the visit list.
       </p>
       {station === "groom" ? <GroomBySize /> : null}
       <ChartFrame

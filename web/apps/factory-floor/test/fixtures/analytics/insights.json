@@ -20,7 +20,7 @@
    },
    "insights": [
     {
-     "condition": "9 of 16 merged tickets passed on the first round (Q2 = 56.2%); the observe station's target is above 85.0%. Population: the last 20 finished runs by closed_at (20 held), the observe station's default population.",
+     "condition": "9 of 16 merged tickets passed on the first round (56.2%).",
      "contributors": {
       "group": {},
       "limit": 100,
@@ -34,7 +34,7 @@
      "id": "scorecard.first-pass",
      "investigation": {
       "label": "Possible investigation (a suggestion to look further, not a conclusion)",
-      "text": "Read the verification failures and review rejections of the tickets that needed more than one round, grouped by kind. Any change to the Factory's rules goes through the observe station's factory-tuning ticket and its review."
+      "text": "Read the verification failures and review rejections of the tickets that needed more than one round, grouped by what failed. Any change to the Factory's rules goes through a ticket the observe station files to tune the Factory, and that ticket's review."
      },
      "measurements": [
       {
@@ -57,12 +57,12 @@
      "sample": {
       "count": 16,
       "coverage_share": 1,
-      "population": "the last 20 finished runs by closed_at (20 held), the observe station's default population",
+      "population": "the last 20 finished tickets, by when each was closed, as the observe station counts them",
       "unit": "merged tickets"
      },
      "severity": "attention",
      "subject": null,
-     "threshold": "target above 85% (observe.py)",
+     "threshold": "when 85% or fewer pass first time (the observe station's target is more than 85%)",
      "title": "First-pass rate 56.2%, below the observe station's target",
      "why": "The observe station tracks this target for every finished ticket; a ticket that does not pass first goes through build, verification and review again.",
      "window": {
@@ -73,7 +73,7 @@
      }
     },
     {
-     "condition": "Merged tickets took 23 judging rounds over 16 tickets (Q3 = 1.438); the observe station's target is below 1.3. Population: the last 20 finished runs by closed_at (20 held), the observe station's default population.",
+     "condition": "Merged tickets took 23 judging rounds over 16 tickets (1.438 on average).",
      "contributors": {
       "group": {},
       "limit": 100,
@@ -87,7 +87,7 @@
      "id": "scorecard.rounds",
      "investigation": {
       "label": "Possible investigation (a suggestion to look further, not a conclusion)",
-      "text": "Open the review rounds that were rejected and the verifications that failed, and look for kinds that repeat. Any change to the Factory's rules goes through the observe station's factory-tuning ticket and its review."
+      "text": "Open the review rounds that were rejected and the verifications that failed, and look for failures that repeat. Any change to the Factory's rules goes through a ticket the observe station files to tune the Factory, and that ticket's review."
      },
      "measurements": [
       {
@@ -110,12 +110,12 @@
      "sample": {
       "count": 16,
       "coverage_share": 1,
-      "population": "the last 20 finished runs by closed_at (20 held), the observe station's default population",
+      "population": "the last 20 finished tickets, by when each was closed, as the observe station counts them",
       "unit": "merged tickets"
      },
      "severity": "attention",
      "subject": null,
-     "threshold": "target below 1.3 (observe.py)",
+     "threshold": "when the average is 1.3 rounds or more (the observe station's target is below 1.3)",
      "title": "Average judging rounds 1.438, above the observe station's target",
      "why": "The observe station tracks this target; each round past the first repeats build, verification and review for the same slice.",
      "window": {
@@ -126,7 +126,7 @@
      }
     },
     {
-     "condition": "2 of 20 finished tickets were escalated to a person (R5 = 10.0%); the observe station's target is below 5.0%. Population: the last 20 finished runs by closed_at (20 held), the observe station's default population.",
+     "condition": "2 of 20 finished tickets were escalated to a person (10.0%).",
      "contributors": {
       "group": {},
       "limit": 100,
@@ -162,12 +162,12 @@
      "sample": {
       "count": 20,
       "coverage_share": 1,
-      "population": "the last 20 finished runs by closed_at (20 held), the observe station's default population",
+      "population": "the last 20 finished tickets, by when each was closed, as the observe station counts them",
       "unit": "finished tickets"
      },
      "severity": "attention",
      "subject": null,
-     "threshold": "target below 5% (observe.py)",
+     "threshold": "when 5% or more are escalated (the observe station's target is below 5%)",
      "title": "Escalation rate 10.0%, above the observe station's target",
      "why": "An escalated ticket reached the three-round limit or a question only a person can answer. Escalation is the line working as designed; the rate says how often it was needed.",
      "window": {
@@ -178,7 +178,7 @@
      }
     },
     {
-     "condition": "build holds 42.8% of the measured station time in this selection (29.8 d of 69.7 d), over 86 visits, 84 of them measured. The rule's threshold is share >= 35.0%.",
+     "condition": "Build holds 42.8% of the measured station time in this selection (29.8 d of 69.7 d), over 86 visits, 84 of them measured. A visit the records show was not continuous (its execution ended before it left the station) has no measured length and is in neither figure.",
      "contributors": {
       "group": {
        "station": "build"
@@ -193,7 +193,7 @@
      "id": "flow.station-time-share:build",
      "investigation": {
       "label": "Possible investigation (a suggestion to look further, not a conclusion)",
-      "text": "Open the longest build visits and compare them with the station's median (8.6 h) and 90th percentile (12.3 h); check whether a few tickets or many hold the time. Verification, security review and a person's approval stay as they are whatever this shows."
+      "text": "Open the longest visits to Build and compare them with its middle visit (8.6 h) and with the slowest one in ten (12.3 h or more); check whether a few tickets or many hold the time. Verification, security review and a person's approval stay as they are whatever this shows."
      },
      "measurements": [
       {
@@ -225,7 +225,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "visits at the station (every basis)",
+       "label": "visits at the station, measured or not",
        "metric": "C1",
        "numerator": null,
        "sample_count": null,
@@ -236,7 +236,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "unique tickets at the station",
+       "label": "tickets at the station",
        "metric": "C1",
        "numerator": null,
        "sample_count": null,
@@ -247,7 +247,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "median measured visit",
+       "label": "middle measured visit (median)",
        "metric": "C1",
        "numerator": null,
        "sample_count": 84,
@@ -258,7 +258,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "90th percentile measured visit",
+       "label": "slowest one in ten, from",
        "metric": "C1",
        "numerator": null,
        "sample_count": 84,
@@ -271,13 +271,13 @@
      "sample": {
       "count": 84,
       "coverage_share": 0.9767441860465116,
-      "population": "visits at build in the selection; not-measured visits counted apart",
+      "population": "visits to Build in this selection; visits not measured are counted apart",
       "unit": "measured visits"
      },
      "severity": "note",
      "subject": "build",
-     "threshold": "share >= 35.0%",
-     "title": "build holds 42.8% of the measured station time",
+     "threshold": "when one station holds 35% or more of the measured station time",
+     "title": "Build holds 42.8% of the measured station time",
      "why": "Time at one station is spent again for every visit to it, so a station with a large share of the measured time is where the selection's measured time sits. Visits whose length was not measured are counted apart and are not in the share.",
      "window": {
       "comparison": null,
@@ -287,7 +287,7 @@
      }
     },
     {
-     "condition": "The 90th percentile of measured execution-capacity waits is 4.7 d (median 19.3 h), over 100 measured of 100 recorded waits. The rule's threshold is p90 >= 8.0 h.",
+     "condition": "Of 100 measured waits for execution capacity (100 recorded), one in ten lasted 4.7 d or more; the middle one lasted 19.3 h.",
      "contributors": {
       "group": {
        "kind": "capacity"
@@ -302,7 +302,7 @@
      "id": "flow.wait-p90:capacity",
      "investigation": {
       "label": "Possible investigation (a suggestion to look further, not a conclusion)",
-      "text": "Open the longest execution-capacity waits and read when each began and ended, and what the item waited on. Verification, security review and a person's approval stay as they are whatever this shows."
+      "text": "Open the longest waits for execution capacity and read when each began and ended, and what the item waited on. Verification, security review and a person's approval stay as they are whatever this shows."
      },
      "measurements": [
       {
@@ -312,7 +312,7 @@
         "share": 1
        },
        "denominator": null,
-       "label": "90th percentile of measured waits",
+       "label": "one in ten lasted at least",
        "metric": "W2b",
        "numerator": null,
        "sample_count": 100,
@@ -323,7 +323,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "median of measured waits",
+       "label": "the middle wait (median)",
        "metric": "W2b",
        "numerator": null,
        "sample_count": 100,
@@ -334,7 +334,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "waits recorded (every basis)",
+       "label": "waits recorded, measured or not",
        "metric": "W2b",
        "numerator": null,
        "sample_count": null,
@@ -345,7 +345,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "unique tickets that waited",
+       "label": "tickets that waited",
        "metric": "W2b",
        "numerator": null,
        "sample_count": null,
@@ -358,14 +358,14 @@
      "sample": {
       "count": 100,
       "coverage_share": 1,
-      "population": "waits of this kind in the selection",
+      "population": "waits for execution capacity in this selection",
       "unit": "measured waits"
      },
      "severity": "note",
      "subject": "capacity",
-     "threshold": "p90 >= 8.0 h",
-     "title": "execution-capacity waits have a 90th percentile of 4.7 d",
-     "why": "A long upper tail means some tickets or slices spent much longer waiting than the typical one. A wait is recorded time in which no station was working on the item.",
+     "threshold": "when one wait in ten lasts 8 h or more",
+     "title": "One in ten waits for execution capacity lasted 4.7 d or more",
+     "why": "A long tail means some tickets or slices spent much longer waiting than the typical one. A wait is recorded time in which no station was working on the item.",
      "window": {
       "comparison": null,
       "from_ms": null,
@@ -374,7 +374,7 @@
      }
     },
     {
-     "condition": "The 90th percentile of measured dependency waits is 2.1 d (median 12.5 min), over 10 measured of 11 recorded waits. The rule's threshold is p90 >= 8.0 h.",
+     "condition": "Of 10 measured waits on a dependency (11 recorded), one in ten lasted 2.1 d or more; the middle one lasted 12.5 min.",
      "contributors": {
       "group": {
        "kind": "dependency"
@@ -389,7 +389,7 @@
      "id": "flow.wait-p90:dependency",
      "investigation": {
       "label": "Possible investigation (a suggestion to look further, not a conclusion)",
-      "text": "Open the longest dependency waits and read when each began and ended, and what the item waited on. Verification, security review and a person's approval stay as they are whatever this shows."
+      "text": "Open the longest waits on a dependency and read when each began and ended, and what the item waited on. Verification, security review and a person's approval stay as they are whatever this shows."
      },
      "measurements": [
       {
@@ -399,7 +399,7 @@
         "share": 0.9090909090909091
        },
        "denominator": null,
-       "label": "90th percentile of measured waits",
+       "label": "one in ten lasted at least",
        "metric": "W1",
        "numerator": null,
        "sample_count": 10,
@@ -410,7 +410,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "median of measured waits",
+       "label": "the middle wait (median)",
        "metric": "W1",
        "numerator": null,
        "sample_count": 10,
@@ -421,7 +421,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "waits recorded (every basis)",
+       "label": "waits recorded, measured or not",
        "metric": "W1",
        "numerator": null,
        "sample_count": null,
@@ -432,7 +432,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "unique tickets that waited",
+       "label": "tickets that waited",
        "metric": "W1",
        "numerator": null,
        "sample_count": null,
@@ -445,14 +445,14 @@
      "sample": {
       "count": 10,
       "coverage_share": 0.9090909090909091,
-      "population": "waits of this kind in the selection",
+      "population": "waits on a dependency in this selection",
       "unit": "measured waits"
      },
      "severity": "note",
      "subject": "dependency",
-     "threshold": "p90 >= 8.0 h",
-     "title": "dependency waits have a 90th percentile of 2.1 d",
-     "why": "A long upper tail means some tickets or slices spent much longer waiting than the typical one. A wait is recorded time in which no station was working on the item.",
+     "threshold": "when one wait in ten lasts 8 h or more",
+     "title": "One in ten waits on a dependency lasted 2.1 d or more",
+     "why": "A long tail means some tickets or slices spent much longer waiting than the typical one. A wait is recorded time in which no station was working on the item.",
      "window": {
       "comparison": null,
       "from_ms": null,
@@ -461,7 +461,7 @@
      }
     },
     {
-     "condition": "The 90th percentile of measured human approval waits is 28.5 h (median 26.4 h), over 5 measured of 6 recorded waits. The rule's threshold is p90 >= 8.0 h.",
+     "condition": "Of 5 measured waits for a person's approval (6 recorded), one in ten lasted 28.5 h or more; the middle one lasted 26.4 h.",
      "contributors": {
       "group": {
        "kind": "human-approval"
@@ -476,7 +476,7 @@
      "id": "flow.wait-p90:human-approval",
      "investigation": {
       "label": "Possible investigation (a suggestion to look further, not a conclusion)",
-      "text": "Open the longest human approval waits and read when each began and ended, and what the item waited on. Verification, security review and a person's approval stay as they are whatever this shows."
+      "text": "Open the longest waits for a person's approval and read when each began and ended, and what the item waited on. Verification, security review and a person's approval stay as they are whatever this shows."
      },
      "measurements": [
       {
@@ -486,7 +486,7 @@
         "share": 0.8333333333333334
        },
        "denominator": null,
-       "label": "90th percentile of measured waits",
+       "label": "one in ten lasted at least",
        "metric": "W3",
        "numerator": null,
        "sample_count": 5,
@@ -497,7 +497,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "median of measured waits",
+       "label": "the middle wait (median)",
        "metric": "W3",
        "numerator": null,
        "sample_count": 5,
@@ -508,7 +508,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "waits recorded (every basis)",
+       "label": "waits recorded, measured or not",
        "metric": "W3",
        "numerator": null,
        "sample_count": null,
@@ -519,7 +519,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "unique tickets that waited",
+       "label": "tickets that waited",
        "metric": "W3",
        "numerator": null,
        "sample_count": null,
@@ -532,14 +532,14 @@
      "sample": {
       "count": 5,
       "coverage_share": 0.8333333333333334,
-      "population": "waits of this kind in the selection",
+      "population": "waits for a person's approval in this selection",
       "unit": "measured waits"
      },
      "severity": "note",
      "subject": "human-approval",
-     "threshold": "p90 >= 8.0 h",
-     "title": "human approval waits have a 90th percentile of 28.5 h",
-     "why": "A long upper tail means some tickets or slices spent much longer waiting than the typical one. A wait is recorded time in which no station was working on the item.",
+     "threshold": "when one wait in ten lasts 8 h or more",
+     "title": "One in ten waits for a person's approval lasted 28.5 h or more",
+     "why": "A long tail means some tickets or slices spent much longer waiting than the typical one. A wait is recorded time in which no station was working on the item.",
      "window": {
       "comparison": null,
       "from_ms": null,
@@ -548,7 +548,7 @@
      }
     },
     {
-     "condition": "The 90th percentile of measured parked-for-a-person waits is 34.0 h (median 29.5 h), over 6 measured of 10 recorded waits. The rule's threshold is p90 >= 8.0 h.",
+     "condition": "Of 6 measured waits while parked for a person (10 recorded), one in ten lasted 34.0 h or more; the middle one lasted 29.5 h.",
      "contributors": {
       "group": {
        "kind": "person"
@@ -563,7 +563,7 @@
      "id": "flow.wait-p90:person",
      "investigation": {
       "label": "Possible investigation (a suggestion to look further, not a conclusion)",
-      "text": "Open the longest parked-for-a-person waits and read when each began and ended, and what the item waited on. Verification, security review and a person's approval stay as they are whatever this shows."
+      "text": "Open the longest waits while parked for a person and read when each began and ended, and what the item waited on. Verification, security review and a person's approval stay as they are whatever this shows."
      },
      "measurements": [
       {
@@ -573,7 +573,7 @@
         "share": 0.6
        },
        "denominator": null,
-       "label": "90th percentile of measured waits",
+       "label": "one in ten lasted at least",
        "metric": "S4",
        "numerator": null,
        "sample_count": 6,
@@ -584,7 +584,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "median of measured waits",
+       "label": "the middle wait (median)",
        "metric": "S4",
        "numerator": null,
        "sample_count": 6,
@@ -595,7 +595,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "waits recorded (every basis)",
+       "label": "waits recorded, measured or not",
        "metric": "S4",
        "numerator": null,
        "sample_count": null,
@@ -606,7 +606,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "unique tickets that waited",
+       "label": "tickets that waited",
        "metric": "S4",
        "numerator": null,
        "sample_count": null,
@@ -619,14 +619,14 @@
      "sample": {
       "count": 6,
       "coverage_share": 0.6,
-      "population": "waits of this kind in the selection",
+      "population": "waits while parked for a person in this selection",
       "unit": "measured waits"
      },
      "severity": "note",
      "subject": "person",
-     "threshold": "p90 >= 8.0 h",
-     "title": "parked-for-a-person waits have a 90th percentile of 34.0 h",
-     "why": "A long upper tail means some tickets or slices spent much longer waiting than the typical one. A wait is recorded time in which no station was working on the item.",
+     "threshold": "when one wait in ten lasts 8 h or more",
+     "title": "One in ten waits while parked for a person lasted 34.0 h or more",
+     "why": "A long tail means some tickets or slices spent much longer waiting than the typical one. A wait is recorded time in which no station was working on the item.",
      "window": {
       "comparison": null,
       "from_ms": null,
@@ -635,7 +635,7 @@
      }
     },
     {
-     "condition": "Measured execution-capacity waits total 175.7 d over 100 waits; the measured dispatch-to-merge time (C3) of the same selection totals 208.5 d over 52 merged tickets. That is 84.3%; the rule's threshold is share >= 25.0%.",
+     "condition": "Measured waits for execution capacity total 175.7 d over 100 waits; the measured time from dispatch to merge in the same selection totals 208.5 d over 52 merged tickets. That is 84.3%.",
      "contributors": {
       "group": {
        "kind": "capacity"
@@ -650,7 +650,7 @@
      "id": "flow.wait-share:capacity",
      "investigation": {
       "label": "Possible investigation (a suggestion to look further, not a conclusion)",
-      "text": "Open the execution-capacity waits by length and see which tickets they belong to and which station each ticket entered next. Verification, security review and a person's approval stay as they are whatever this shows."
+      "text": "Open the waits for execution capacity by length and see which tickets they belong to and which station each ticket entered next. Verification, security review and a person's approval stay as they are whatever this shows."
      },
      "measurements": [
       {
@@ -675,7 +675,7 @@
         "share": 1
        },
        "denominator": 52,
-       "label": "total measured dispatch-to-merge time",
+       "label": "total measured time from dispatch to merge",
        "metric": "C3",
        "numerator": 18014951501,
        "sample_count": 52,
@@ -686,7 +686,7 @@
       {
        "coverage": null,
        "denominator": 18014951501,
-       "label": "wait total over dispatch-to-merge total",
+       "label": "wait total over the time from dispatch to merge",
        "metric": "W2b/C3",
        "numerator": 15183503000,
        "sample_count": null,
@@ -699,13 +699,13 @@
      "sample": {
       "count": 100,
       "coverage_share": 1,
-      "population": "waits of this kind, and merged product tickets (C3), in the selection",
+      "population": "waits for execution capacity, and merged product tickets, in this selection",
       "unit": "measured waits"
      },
      "severity": "note",
      "subject": "capacity",
-     "threshold": "share >= 25.0%",
-     "title": "Measured execution-capacity waits add up to 84.3% of the measured dispatch-to-merge time",
+     "threshold": "when these waits add up to 25% or more of the time from dispatch to merge",
+     "title": "Measured waits for execution capacity add up to 84.3% of the measured time from dispatch to merge",
      "why": "Both totals are recorded in the same selection, but they are not the same set of tickets: some waits belong to tickets not merged in it. The ratio places the waits beside the delivery time; it does not measure how much shorter delivery would have been.",
      "window": {
       "comparison": null,
@@ -715,7 +715,7 @@
      }
     },
     {
-     "condition": "Station visits in round 2 or later total 16.0 d of 61.1 d measured station time (26.2%), over 73 of 234 measured visits with a recorded round. The rule's threshold is share >= 25.0%.",
+     "condition": "Station visits in round 2 or later total 16.0 d of 61.1 d measured station time (26.2%), over 73 of 234 measured visits with a recorded round.",
      "contributors": {
       "group": {
        "round": "2"
@@ -731,7 +731,7 @@
      "id": "quality.remediation-share",
      "investigation": {
       "label": "Possible investigation (a suggestion to look further, not a conclusion)",
-      "text": "Open the round-2 visits by length and read the verification failures and review decisions that came before them. Verification, security review and a person's approval stay as they are whatever this shows."
+      "text": "Open the visits in round 2 by length and read the verification failures and review decisions that came before them. Verification, security review and a person's approval stay as they are whatever this shows."
      },
      "measurements": [
       {
@@ -776,12 +776,12 @@
      "sample": {
       "count": 234,
       "coverage_share": 0.9858299595141701,
-      "population": "station visits with a recorded round in the selection",
+      "population": "station visits with a recorded round in this selection",
       "unit": "measured visits"
      },
      "severity": "note",
      "subject": null,
-     "threshold": "share >= 25.0%",
+     "threshold": "when visits after the first round hold 25% or more of the measured station time",
      "title": "Visits after the first judging round hold 26.2% of the measured station time",
      "why": "A round after the first is a revision after a failed verification or a rejected review, so this share is the measured time the selection spent on revisions. Visits with no recorded round are counted apart.",
      "window": {
@@ -792,7 +792,7 @@
      }
     },
     {
-     "condition": "Failed verification checks of kind matrix rule were recorded on 12 tickets (13 checks), 20.3% of the 59 tickets that visited verification. The rule (the observe station's pattern rule) needs at least 2 tickets and 15.0%.",
+     "condition": "Failed matrix rule verification checks were recorded on 12 tickets (13 checks), 20.3% of the 59 tickets that visited verification.",
      "contributors": {
       "group": {
        "target_kind": "matrix rule"
@@ -807,13 +807,13 @@
      "id": "quality.recurring-failure-kind:matrix rule",
      "investigation": {
       "label": "Possible investigation (a suggestion to look further, not a conclusion)",
-      "text": "Read the failed matrix rule checks ticket by ticket and look for what they share. Any change to the Factory's rules goes through the observe station's factory-tuning ticket and its review."
+      "text": "Read the failed matrix rule checks ticket by ticket and look for what they share. Any change to the Factory's rules goes through a ticket the observe station files to tune the Factory, and that ticket's review."
      },
      "measurements": [
       {
        "coverage": null,
        "denominator": 59,
-       "label": "tickets with this category",
+       "label": "tickets it was seen on",
        "metric": "Q4",
        "numerator": 12,
        "sample_count": null,
@@ -824,7 +824,7 @@
       {
        "coverage": null,
        "denominator": 59,
-       "label": "share of tickets analyzed",
+       "label": "share of the tickets looked at",
        "metric": "Q4",
        "numerator": 12,
        "sample_count": 59,
@@ -835,7 +835,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "records with this category",
+       "label": "times recorded",
        "metric": "Q4",
        "numerator": null,
        "sample_count": null,
@@ -848,14 +848,14 @@
      "sample": {
       "count": 59,
       "coverage_share": null,
-      "population": "unique tickets that visited verification in the selection",
-      "unit": "tickets analyzed"
+      "population": "tickets that visited verification in this selection",
+      "unit": "tickets looked at"
      },
      "severity": "note",
      "subject": "matrix rule",
-     "threshold": ">= 2 tickets and >= 15.0% of tickets analyzed",
+     "threshold": "when it is seen on 2 tickets or more, and on 15% or more of the tickets looked at",
      "title": "Failed matrix rule checks recur across 12 tickets",
-     "why": "The observe station treats a problem seen on several tickets as a pattern worth a rule proposal; this is the same test over the recorded check kinds.",
+     "why": "The observe station treats a problem seen on several tickets as a pattern worth a rule proposal; this is the same test over the failed checks, grouped by what they check.",
      "window": {
       "comparison": null,
       "from_ms": null,
@@ -864,7 +864,7 @@
      }
     },
     {
-     "condition": "The build.green gate refused on 38 tickets (118 refusals), 64.4% of the 59 tickets with a lifecycle log. The rule (the observe station's pattern rule) needs at least 2 tickets and 15.0%.",
+     "condition": "The check that tests pass refused work on 38 tickets (118 refusals), 64.4% of the 59 tickets with a recorded station history.",
      "contributors": {
       "group": {
        "gate": "build.green"
@@ -879,13 +879,13 @@
      "id": "quality.recurring-gate-refusal:build.green",
      "investigation": {
       "label": "Possible investigation (a suggestion to look further, not a conclusion)",
-      "text": "Open the refusals of the build.green gate and read their reason codes ticket by ticket. Verification, security review and a person's approval stay as they are whatever this shows."
+      "text": "Open the refusals of the check that tests pass and read, ticket by ticket, why each was refused. Verification, security review and a person's approval stay as they are whatever this shows."
      },
      "measurements": [
       {
        "coverage": null,
        "denominator": 59,
-       "label": "tickets with this category",
+       "label": "tickets it was seen on",
        "metric": "X2",
        "numerator": 38,
        "sample_count": null,
@@ -896,7 +896,7 @@
       {
        "coverage": null,
        "denominator": 59,
-       "label": "share of tickets analyzed",
+       "label": "share of the tickets looked at",
        "metric": "X2",
        "numerator": 38,
        "sample_count": 59,
@@ -907,7 +907,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "records with this category",
+       "label": "times recorded",
        "metric": "X2",
        "numerator": null,
        "sample_count": null,
@@ -920,14 +920,14 @@
      "sample": {
       "count": 59,
       "coverage_share": null,
-      "population": "tickets with a lifecycle log in the selection (by the day of their first recorded fact)",
-      "unit": "tickets analyzed"
+      "population": "tickets with a recorded station history in this selection, by the day of their first record",
+      "unit": "tickets looked at"
      },
      "severity": "note",
      "subject": "build.green",
-     "threshold": ">= 2 tickets and >= 15.0% of tickets analyzed",
-     "title": "Refusals of the build.green gate recur across 38 tickets",
-     "why": "A gate that refuses on several tickets is a recurring condition the line met; the refusal itself is the gate doing its work.",
+     "threshold": "when it is seen on 2 tickets or more, and on 15% or more of the tickets looked at",
+     "title": "The check that tests pass refused work on 38 tickets",
+     "why": "A check that refuses work on several tickets is a condition the line met again and again; each refusal is the check doing its work.",
      "window": {
       "comparison": null,
       "from_ms": null,
@@ -936,7 +936,7 @@
      }
     },
     {
-     "condition": "The build.red gate refused on 32 tickets (43 refusals), 54.2% of the 59 tickets with a lifecycle log. The rule (the observe station's pattern rule) needs at least 2 tickets and 15.0%.",
+     "condition": "The check that tests fail first refused work on 32 tickets (43 refusals), 54.2% of the 59 tickets with a recorded station history.",
      "contributors": {
       "group": {
        "gate": "build.red"
@@ -951,13 +951,13 @@
      "id": "quality.recurring-gate-refusal:build.red",
      "investigation": {
       "label": "Possible investigation (a suggestion to look further, not a conclusion)",
-      "text": "Open the refusals of the build.red gate and read their reason codes ticket by ticket. Verification, security review and a person's approval stay as they are whatever this shows."
+      "text": "Open the refusals of the check that tests fail first and read, ticket by ticket, why each was refused. Verification, security review and a person's approval stay as they are whatever this shows."
      },
      "measurements": [
       {
        "coverage": null,
        "denominator": 59,
-       "label": "tickets with this category",
+       "label": "tickets it was seen on",
        "metric": "X2",
        "numerator": 32,
        "sample_count": null,
@@ -968,7 +968,7 @@
       {
        "coverage": null,
        "denominator": 59,
-       "label": "share of tickets analyzed",
+       "label": "share of the tickets looked at",
        "metric": "X2",
        "numerator": 32,
        "sample_count": 59,
@@ -979,7 +979,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "records with this category",
+       "label": "times recorded",
        "metric": "X2",
        "numerator": null,
        "sample_count": null,
@@ -992,14 +992,14 @@
      "sample": {
       "count": 59,
       "coverage_share": null,
-      "population": "tickets with a lifecycle log in the selection (by the day of their first recorded fact)",
-      "unit": "tickets analyzed"
+      "population": "tickets with a recorded station history in this selection, by the day of their first record",
+      "unit": "tickets looked at"
      },
      "severity": "note",
      "subject": "build.red",
-     "threshold": ">= 2 tickets and >= 15.0% of tickets analyzed",
-     "title": "Refusals of the build.red gate recur across 32 tickets",
-     "why": "A gate that refuses on several tickets is a recurring condition the line met; the refusal itself is the gate doing its work.",
+     "threshold": "when it is seen on 2 tickets or more, and on 15% or more of the tickets looked at",
+     "title": "The check that tests fail first refused work on 32 tickets",
+     "why": "A check that refuses work on several tickets is a condition the line met again and again; each refusal is the check doing its work.",
      "window": {
       "comparison": null,
       "from_ms": null,
@@ -1008,7 +1008,7 @@
      }
     },
     {
-     "condition": "The scheduler recorded work held for a free place (recorded limit max_parallel = 4) in 17 day buckets of this selection: 100 waits of 59 tickets or slices. The rule's threshold is >= 3 day buckets and >= 3 waits.",
+     "condition": "The scheduler recorded work held for a free place (the Factory's recorded limit is 4 executions at once) on 17 days of this selection: 100 waits of 59 tickets or slices.",
      "contributors": {
       "group": {
        "kind": "capacity"
@@ -1024,13 +1024,13 @@
      "id": "reliability.capacity-held",
      "investigation": {
       "label": "Possible investigation (a suggestion to look further, not a conclusion)",
-      "text": "Open the waits and the concurrency over the same days, and see which executions held the places. Verification, security review and a person's approval stay as they are whatever this shows."
+      "text": "Open the waits and the work in parallel over the same days, and see which executions held the places. Verification, security review and a person's approval stay as they are whatever this shows."
      },
      "measurements": [
       {
        "coverage": null,
        "denominator": null,
-       "label": "day buckets in which a recorded capacity wait began",
+       "label": "days on which a wait for a free place began",
        "metric": "W2b",
        "numerator": null,
        "sample_count": null,
@@ -1041,7 +1041,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "capacity waits recorded (tickets and slices)",
+       "label": "waits for a free place (tickets and slices)",
        "metric": "W2b",
        "numerator": null,
        "sample_count": null,
@@ -1052,7 +1052,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "distinct tickets or slices held",
+       "label": "tickets or slices held",
        "metric": "W2b",
        "numerator": null,
        "sample_count": null,
@@ -1063,7 +1063,7 @@
       {
        "coverage": null,
        "denominator": null,
-       "label": "recorded limit (latest)",
+       "label": "places: the latest recorded limit",
        "metric": "max_parallel",
        "numerator": null,
        "sample_count": null,
@@ -1076,12 +1076,12 @@
      "sample": {
       "count": 100,
       "coverage_share": null,
-      "population": "waits for a free place the scheduler recorded in the selection",
-      "unit": "capacity waits"
+      "population": "waits for a free place the scheduler recorded in this selection",
+      "unit": "waits for a free place"
      },
      "severity": "note",
      "subject": null,
-     "threshold": ">= 3 day buckets and >= 3 waits",
+     "threshold": "when it is recorded on 3 days or more, with 3 waits or more",
      "title": "Work was recorded waiting for a free place on 17 days",
      "why": "Each of these waits is the scheduler's own record that every place was in use while the item was ready. It is not read from how busy the Factory looked.",
      "window": {
@@ -1095,32 +1095,32 @@
    "investigation_label": "Possible investigation (a suggestion to look further, not a conclusion)",
    "not_evaluated": [
     {
-     "reason": "needs a comparison window: ask a bounded window (from_ms and to_ms) to compare it with the window of the same length just before it",
+     "reason": "needs a comparison window: choose a dated window (a start and an end) to compare it with the window of the same length just before it",
      "rule": "trend.review-rejections",
      "subject": null
     },
     {
-     "reason": "needs a comparison window: ask a bounded window (from_ms and to_ms) to compare it with the window of the same length just before it",
+     "reason": "needs a comparison window: choose a dated window (a start and an end) to compare it with the window of the same length just before it",
      "rule": "trend.verification-failures",
      "subject": null
     },
     {
-     "reason": "not computable from the observer's figures: blocker findings by rule (R2) carry no ticket, and run records keep only a count of blockers",
+     "reason": "not computable from the observer's figures: blocker findings by rule carry no ticket, and the finished-ticket records keep only a count of blockers",
      "rule": "quality.recurring-blocker-rule",
      "subject": null
     },
     {
-     "reason": "needs a comparison window: ask a bounded window (from_ms and to_ms) to compare it with the window of the same length just before it",
+     "reason": "needs a comparison window: choose a dated window (a start and an end) to compare it with the window of the same length just before it",
      "rule": "reliability.execution-later-window",
      "subject": null
     },
     {
-     "reason": "needs a comparison window: ask a bounded window (from_ms and to_ms) to compare it with the window of the same length just before it",
+     "reason": "needs a comparison window: choose a dated window (a start and an end) to compare it with the window of the same length just before it",
      "rule": "economics.cost-later-window",
      "subject": null
     }
    ],
-   "notice": "Improvement Opportunities are deterministic rules over recorded figures. They are advisory and read-only: they describe what was recorded and where to look, they do not establish why it happened, and none of them is a reason to change verification, security review or a person's approval.",
+   "notice": "Improvement opportunities are fixed rules over recorded figures. They are advisory and read-only: they describe what was recorded and where to look, they do not establish why it happened, and none of them is a reason to change verification, security review or a person's approval.",
    "projection": {
     "definitions": 2,
     "format": 4
@@ -1137,7 +1137,7 @@
      "threshold": "share >= 35%"
     },
     {
-     "condition": "a wait kind's 90th percentile of measured waits is long",
+     "condition": "one sort of wait has a long 90th percentile of measured waits",
      "id": "flow.wait-p90",
      "metrics": [
       "W1",
@@ -1151,7 +1151,7 @@
      "threshold": "p90 >= 8 h"
     },
     {
-     "condition": "a wait kind inside dispatch-to-merge (execution capacity, human approval, parked for a person) totals a large share of measured dispatch-to-merge time",
+     "condition": "one sort of wait between dispatch and merge (execution capacity, a person's approval, parked for a person) totals a large share of the measured time from dispatch to merge",
      "id": "flow.wait-share",
      "metrics": [
       "W2b",
@@ -1214,7 +1214,7 @@
      "threshold": "later - earlier >= 10 points"
     },
     {
-     "condition": "failed verification rate (refusals of the verify.verdict gate) is higher in the later of two consecutive equal windows",
+     "condition": "failed verification rate (refusals by the verification verdict) is higher in the later of two consecutive equal windows",
      "id": "trend.verification-failures",
      "metrics": [
       "X2 (gate verify.verdict)"
@@ -1224,7 +1224,7 @@
      "threshold": "later - earlier >= 10 points"
     },
     {
-     "condition": "failed verification checks of one kind recur across tickets (observe.py pattern rule)",
+     "condition": "failed verification checks of one sort recur across tickets (the observe station's pattern rule)",
      "id": "quality.recurring-failure-kind",
      "metrics": [
       "Q4 (contributors)",
@@ -1235,7 +1235,7 @@
      "threshold": ">= 2 tickets and >= 15% of tickets that visited verification"
     },
     {
-     "condition": "refusals of one gate recur across tickets (observe.py pattern rule)",
+     "condition": "refusals by one check recur across tickets (the observe station's pattern rule)",
      "id": "quality.recurring-gate-refusal",
      "metrics": [
       "X2 (contributors)",
@@ -1246,7 +1246,7 @@
      "threshold": ">= 2 tickets and >= 15% of tickets with a lifecycle log"
     },
     {
-     "condition": "review blockers citing one rule recur across tickets (observe.py pattern rule)",
+     "condition": "review blockers citing one rule recur across tickets (the observe station's pattern rule; blockers that cite no rule, or a rule in prose, are not grouped)",
      "id": "quality.recurring-blocker-rule",
      "metrics": [
       "R2"
@@ -1256,7 +1256,7 @@
      "threshold": ">= 2 tickets and >= 15%"
     },
     {
-     "condition": "the scheduler recorded work held for a free place (its recorded max_parallel in use) on several days",
+     "condition": "the scheduler recorded work held for a free place (its recorded limit on executions at once in use) on several days",
      "id": "reliability.capacity-held",
      "metrics": [
       "W2b",
@@ -1305,7 +1305,7 @@
      "threshold": "later cost >= 1.25 x earlier cost and T2 later <= T2 earlier"
     },
     {
-     "condition": "completed executions without a recorded cost (data quality)",
+     "condition": "executions without a recorded cost, or without usage figures from Claude Code (a note on the records)",
      "id": "data.usage-missing",
      "metrics": [
       "K1 coverage"
@@ -1315,7 +1315,7 @@
      "threshold": "missing >= 10%"
     },
     {
-     "condition": "tickets without a lifecycle log (data quality)",
+     "condition": "tickets without a recorded station history (a note on the records)",
      "id": "data.lifecycle-coverage",
      "metrics": [
       "flow coverage"

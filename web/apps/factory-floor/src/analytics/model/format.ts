@@ -102,7 +102,7 @@ export function sampleText(r: Pick<MetricRow, "kind" | "unit" | "denominator" | 
   const n = r.denominator_value;
   if (n === null) return "no sample";
   // A per-model figure's denominator counts each model an execution used: pairs, not executions.
-  if (/\bused the model\b/.test(r.denominator)) return `${count(n)} model–execution ${n === 1 ? "pair" : "pairs"}`;
+  if (/\bused the model\b/.test(r.denominator)) return `${count(n)} ${n === 1 ? "pair" : "pairs"} of an execution and a model`;
   const noun = r.denominator.replace(/^(tickets|visits|executions|rounds|slices|agents|epics)\b/, "$1");
   return `${count(n)} ${shortNoun(noun, n)}`;
 }
@@ -117,7 +117,7 @@ function shortNoun(denominator: string, n: number): string {
   return words;
 }
 
-/** "29 of 33 cells (88%)" or the reason coverage is not tracked. */
+/** "29 of 33 (88%)" or the reason coverage is not tracked. */
 export function coverageText(c: MetricRow["coverage"]): string {
   if (c.share === null || c.of === null || c.covered === null) return c.reason === "no value" ? "no value" : "not tracked";
   return `${count(c.covered)} of ${count(c.of)} (${pct(c.share)})`;
@@ -131,6 +131,46 @@ export const BASIS_WORDS: Readonly<Record<Basis, string>> = {
   bounded: "bounded",
   unknown: "unknown",
   "not-recorded": "not recorded",
+};
+
+/** The sample beside a figure, as a sentence says it: "over 274 merged tickets", or a count's own words ("38 events"). */
+export function sampleWords(r: Pick<MetricRow, "kind" | "unit" | "denominator" | "numerator_value" | "denominator_value">): string {
+  const t = sampleText(r);
+  return r.kind === "count" || t === "no sample" ? t : `over ${t}`;
+}
+
+/** The sources the observer reads, by the names a person knows them by (the data keeps its own keys). */
+export const SOURCE_NAMES: Readonly<Record<string, string>> = {
+  "intake log": "MACH's work log",
+  "cell lifecycle": "Station histories",
+  "execution stream": "Claude Code's reports",
+  "run records": "Finished-ticket records",
+  "execution records": "The supervisor's records",
+};
+
+/** A model as people name it: "opus" is "Opus", "claude-sonnet-5-5" is "Sonnet 5.5". */
+export function modelName(m: string): string {
+  const x = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(m);
+  const words = x ? `${x[1]} ${x[2]}.${x[3]}` : m.replace(/[-_]/g, " ");
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : m;
+}
+
+/** The station an agent's label names, in words; an agent with none (a clerk) is "No station". */
+export function agentStationName(key: string): string {
+  if (key === "unknown" || key === "") return "No station";
+  const known: Readonly<Record<string, string>> = { groom: "Groom", plan: "Plan", audit: "Audit", build: "Build", verify: "Verify", review: "Review", "human-approval": "Person's approval", human: "Person's approval", merge: "Merge", cleanup: "Clean-up", intake: "Intake", observe: "Observe" };
+  return known[key] ?? key.charAt(0).toUpperCase() + key.slice(1).replace(/[-_]/g, " ");
+}
+
+/** A source in words; one this table does not know reads as itself. */
+export const sourceName = (source: string): string => SOURCE_NAMES[source] ?? source;
+
+/** How a figure's source knows it, in words (never the catalog's word "authoritative"). */
+export const AUTHORITY_WORDS: Readonly<Record<string, string>> = {
+  authoritative: "recorded by MACH as it happened",
+  observed: "as Claude Code reported it",
+  reconstructed: "put together afterwards by the observer",
+  simulated: "invented by the simulation",
 };
 
 /** "28 d", "14 d" and dates: "16 Oct – 13 Nov". */
