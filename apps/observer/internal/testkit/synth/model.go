@@ -55,6 +55,10 @@ type Options struct {
 	// Verifying adds a ticket mid-verification at the end of the history and one whose verification
 	// has just sent it back to build (verifying.go). Off by default; not with Analytics.
 	Verifying bool
+	// Approvals adds a ticket a person approved, with the name and note MACH records, and one a person
+	// sent back with their reason and that now waits for them again (approvals.go). Off by default;
+	// not with Analytics.
+	Approvals bool
 }
 
 // DefaultEnd is the fixed end of a default history, so the default output is repeatable.

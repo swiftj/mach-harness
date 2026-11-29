@@ -164,6 +164,9 @@ func (g *gen) write() error {
 	if err := g.writeStopped(); err != nil {
 		return err
 	}
+	if err := g.writeApprovals(); err != nil {
+		return err
+	}
 	if err := g.writeVerifying(); err != nil {
 		return err
 	}
