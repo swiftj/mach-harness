@@ -107,8 +107,8 @@ export interface AsOfFacts {
   readonly window: AnalyticsWindow;
 }
 
-/** A moment to the second, with its date, in the person's locale and time zone, for a sentence: "today 14:20:05", "4 Nov 14:20:05". */
-export const momentWords = (t: number): string => wallMoment(t, "second").inline;
+/** A moment to the minute, with its date first, in the person's locale and time zone, for a sentence: "today 14:20", "4 Nov 14:20". */
+export const momentWords = (t: number): string => wallMoment(t).inline;
 
 /** The caption: which history the figures describe, in words. The complete recorded history, or a selected window. */
 export function asOfWords(f: AsOfFacts): string {

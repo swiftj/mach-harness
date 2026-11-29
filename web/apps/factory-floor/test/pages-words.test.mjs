@@ -12,7 +12,8 @@ import { sim } from "./_load.mjs";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { TooltipProvider, momentWords } = await import("@mach/ui");
+const { TooltipProvider } = await import("@mach/ui");
+const { wallMoment } = await import("../src/shell/time.ts");
 const { createSceneStore } = await import("../src/scene/store.ts");
 const { manualClock } = await import("../src/scene/clock.ts");
 const { SceneStoreProvider } = await import("../src/scene/react.ts");
@@ -60,6 +61,8 @@ export function faultsIn(text) {
     [/\b(?:kinds?|cells?|scripts?|engine|light path)\b/gi, "a word the Floor does not use"],
     [/\(s\)/g, "an '(s)' plural"],
     [/—/g, "an em dash"],
+    [/(?<!\d )\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}\b(?!:)/g, "a date with its month first"],
+    [/\b(?:Today|Yesterday|today|yesterday|\d{1,2} [A-Z][a-z]{2}) \d{1,2}:\d{2}:\d{2}/g, "seconds outside a list of records"],
     [/\bobserve\.py\b|\bcleanup writes\b|\blifecycle log\b|\bhuman_approval\b|\bevent contract\b/g, "a record or file name"],
   ];
   for (const [re, what] of checks) for (const m of text.matchAll(re)) found.push(`${what}: "${m[0]}"`);
@@ -205,9 +208,9 @@ test("Help describes the Floor as it is, and its times come from the app's one f
     d.setHours(h, m, 0, 0);
     return d.getTime();
   };
-  assert.equal(t.today, momentWords(at(0, 14, 53), { now }).text);
-  assert.equal(t.yesterday, momentWords(at(1, 20, 2), { now }).text);
-  const older = momentWords(at(3, 20, 2), { now });
+  assert.equal(t.today, wallMoment(at(0, 14, 53), "minute", now).text);
+  assert.equal(t.yesterday, wallMoment(at(1, 20, 2), "minute", now).text);
+  const older = wallMoment(at(3, 20, 2), "minute", now);
   assert.equal(t.older, `${older.text} · ${older.age}`, "an older moment says how old it is, as the screens do");
 });
 

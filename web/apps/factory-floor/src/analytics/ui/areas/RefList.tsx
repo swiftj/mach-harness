@@ -11,7 +11,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { ChevronLeft, ChevronRight, MapPin, X } from "lucide-react";
 import type { Contributor, ContributorPage } from "../../contract";
 import { refLabel } from "../../model/charts";
-import { BASIS_WORDS, clockText, count, durationText, tokens, usd } from "../../model/format";
+import { BASIS_WORDS, clockRecord, count, durationText, tokens, usd } from "../../model/format";
 import { pageOf, sortRows, type SortDir } from "../../model/series";
 import { trapTab } from "../kit";
 import type { AreaData, OnOpen, RowsRequest } from "../types";
@@ -72,7 +72,7 @@ export function RefList({ items, unit, showWhen = false, onOpen }: { items: read
                 {l.primary}
               </span>
             )}
-            <span className="min-w-0 flex-1 text-caption text-ink-subtle">{[l.secondary, showWhen && c.at_ms !== null ? clockText(c.at_ms) : null, c.risk ? `${c.risk} risk` : null, openable ? null : "not in the simulated run"].filter(Boolean).join(", ")}</span>
+            <span className="min-w-0 flex-1 text-caption text-ink-subtle">{[l.secondary, showWhen && c.at_ms !== null ? clockRecord(c.at_ms) : null, c.risk ? `${c.risk} risk` : null, openable ? null : "not in the simulated run"].filter(Boolean).join(", ")}</span>
             <span className={`an-num shrink-0 text-[12.5px] ${c.value === null ? "text-ink-subtle" : "font-semibold text-ink"}`}>{unit === "count" && c.value !== null ? "" : contributedText(c, unit)}</span>
             {openable ? (
               <button type="button" className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-ink-subtle hover:bg-surface-sunken hover:text-ink" onClick={() => onOpen(c.ref, "floor")} aria-label={`Show ${l.primary} in the Atlas`} title="Show in the Atlas">

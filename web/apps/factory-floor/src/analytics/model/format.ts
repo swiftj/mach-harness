@@ -182,13 +182,17 @@ export function dayText(t: number): string {
 export function windowText(from: number, to: number): string {
   return `${dayText(from)} – ${dayText(to - 1)}`;
 }
-/** A moment in the Floor's words (I-09), with its date, in the person's locale and time zone: "Today 09:29:43", "4 Nov 09:29:43". */
+/** A moment in the Floor's one format (shell/time.ts `wallMoment`), the day first, to the minute: "Today 09:29", "4 Nov 09:29". */
 export function clockText(t: number): string {
-  return wallMoment(t, "second").text;
+  return wallMoment(t).text;
 }
-/** As `clockText`, worded for inside a sentence: "As of today 09:29:43". */
+/** As `clockText`, worded for inside a sentence: "As of today 09:29". */
 export function clockInline(t: number): string {
-  return wallMoment(t, "second").inline;
+  return wallMoment(t).inline;
+}
+/** A moment in a list of records, where their order matters: to the second ("4 Nov 09:29:43"). */
+export function clockRecord(t: number): string {
+  return wallMoment(t, "second").text;
 }
 
 /** The catalog's target in words: "> 0.85" → "above 85%", "< 1.3" → "below 1.3". */

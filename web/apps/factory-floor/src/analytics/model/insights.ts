@@ -7,6 +7,7 @@
 import type { AnalyticsSnapshot } from "../contract";
 import type { Insight, InsightMeasurement, InsightsReply } from "../data/types";
 import { findings } from "./findings";
+import { dayText } from "./format";
 
 export function simulatedInsights(s: AnalyticsSnapshot): InsightsReply {
   const items: Insight[] = findings(s).map((f) => ({
@@ -48,7 +49,8 @@ export function simulatedInsights(s: AnalyticsSnapshot): InsightsReply {
 /** The first letter upper-case (the observer's titles may start with a station code: "build holds …"). */
 export const capitalFirst = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 
-const dayWords = (t: number) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+/** A whole UTC day, as Analytics counts its days (style guide 9.5): "12 Nov". */
+const dayWords = (t: number) => dayText(t);
 
 /** The population an opportunity was measured over, in the observer's terms: the last N runs, or a window. */
 export interface InsightPopulation {

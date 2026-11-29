@@ -657,7 +657,7 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
               <li key={t.ticket} className="flex flex-wrap items-baseline gap-x-2">
                 <span className="font-mono text-[13px] text-ink">{t.ticket}</span>
                 <span className="text-ink-muted">{t.stage ? stageWords(t.stage) : "stage not recorded"}</span>
-                <span className="text-ink-muted">planned {t.plannedAt ? <Moment at={t.plannedAt} inline /> : "at a time not recorded"}</span>
+                <span className="text-ink-muted">planned {t.plannedAt ? <Moment at={t.plannedAt} inline dayFirst /> : "at a time not recorded"}</span>
                 <Badge tone={t.sameText === false ? "warning" : "neutral"} outline>
                   {sameTextWords(t.sameText)}
                 </Badge>
@@ -681,7 +681,7 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
                     {e.at ? (
                       <>
                         {" "}
-                        <Moment at={e.at} inline />
+                        <Moment at={e.at} inline dayFirst />
                       </>
                     ) : null}
                     ; recorded by {e.recordedBy}

@@ -3,7 +3,8 @@
  * legend of the Line's ticket states and the inspector's badges.
  */
 import { type RefObject } from "react";
-import { Dialog, DialogContent, Kbd, momentWords } from "@mach/ui";
+import { Dialog, DialogContent, Kbd } from "@mach/ui";
+import { wallMoment } from "./time";
 import { activeCanvas, KEYMAP, type KeyBinding } from "./keyboard";
 import { StateGlyph } from "./glyphs";
 import { AuthorityBadge, TelemetryBadge } from "./inspector/parts";
@@ -19,7 +20,7 @@ const GROUP_NOTES: Partial<Record<KeyBinding["group"], string>> = {
 
 /**
  * The examples of times, written by the same formatter every moment in the app goes through
- * (`momentWords`), so Help never shows a format the screens do not: a moment today at 14:53, one
+ * (`wallMoment`, shell/time.ts), so Help never shows a format the screens do not: a moment today at 14:53, one
  * yesterday at 20:02, and one three days back at 20:02 with its age.
  */
 export function timeExamples(now: number = Date.now()): { readonly today: string; readonly yesterday: string; readonly older: string } {
@@ -29,8 +30,8 @@ export function timeExamples(now: number = Date.now()): { readonly today: string
     d.setHours(h, m, 0, 0);
     return d.getTime();
   };
-  const older = momentWords(at(3, 20, 2), { now });
-  return { today: momentWords(at(0, 14, 53), { now }).text, yesterday: momentWords(at(1, 20, 2), { now }).text, older: older.age ? `${older.text} · ${older.age}` : older.text };
+  const older = wallMoment(at(3, 20, 2), "minute", now);
+  return { today: wallMoment(at(0, 14, 53), "minute", now).text, yesterday: wallMoment(at(1, 20, 2), "minute", now).text, older: older.age ? `${older.text} · ${older.age}` : older.text };
 }
 
 function Keys({ keys }: { keys: string[] }) {

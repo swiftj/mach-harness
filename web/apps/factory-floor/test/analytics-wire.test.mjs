@@ -282,7 +282,7 @@ test("an opportunity says its population beside its figure, shows each figure on
   // The contributors path wins when it carries the population.
   assert.deepEqual(I.insightPopulation({ ...scorecard, contributors: { ...scorecard.contributors, path: "/api/v1/analytics/contributors?metric=R1&last_runs=30" } }).lastRuns, 30);
   const windowed = { window: { from_ms: Date.UTC(2026, 9, 1), to_ms: Date.UTC(2026, 9, 15), last_runs: null, comparison: { from_ms: Date.UTC(2026, 8, 17), to_ms: Date.UTC(2026, 9, 1) } }, sample: { count: 84, unit: "measured visits", coverage_share: 0.977, population: "visits" }, contributors: null };
-  assert.equal(I.populationWords(windowed), "from 1 Oct to 14 Oct, against 17 Sept to 30 Sept");
+  assert.equal(I.populationWords(windowed), "from 1 Oct to 14 Oct, against 17 Sep to 30 Sep");
   assert.equal(I.sampleWords(windowed), "84 measured visits, coverage 98%");
   assert.equal(I.capitalFirst("build holds 42.8% of the measured station time"), "Build holds 42.8% of the measured station time");
   assert.equal(I.repeatsTitle({ value: 0.5625 }, "First-pass rate 56.2%, below the observe station's target"), true);
