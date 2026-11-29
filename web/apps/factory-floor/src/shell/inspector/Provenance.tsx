@@ -24,6 +24,16 @@ export const RULE_WORDS: Readonly<Record<string, string>> = {
   "execution-ended": "bounded by its execution's end: it never recorded an exit",
 };
 
+/**
+ * The fields each pane's own facts show as "Not recorded" (anatomies.tsx), so "Not recorded" below
+ * them does not say them twice. The header's start ("openedAt", "since") is said by "Times".
+ */
+const SAID_IN_PANE: Readonly<Record<string, readonly string[]>> = {
+  cell: ["risk", "appType", "openedAt"],
+  slice: ["risk", "since"],
+  execution: ["attempt", "next", "claimedAt"],
+};
+
 /** A field name in words, from the one table (sim/human.ts). */
 export const fieldWord = (field: string): string => fieldWords(field);
 
@@ -96,6 +106,9 @@ export function Provenance({ entity, value, shown = { start: false, end: false }
     );
   }
 
+  // The fields the pane's own facts already call not recorded are not listed again here.
+  const said = SAID_IN_PANE[refKind(entity)] ?? [];
+  const unknown = meta ? meta.unknown.filter((f) => !said.includes(f)) : [];
   const times = meta ? recordTimesWords({ start: shown.start && meta.start === "unknown" ? "measured" : meta.start, end: shown.end && meta.end === "unknown" ? "measured" : meta.end }) : null;
   const fields = meta ? Object.entries(meta.fields).filter(([, a]) => a !== (meta.authority as string)) : [];
   const inferred = meta ? Object.entries(meta.inferred) : [];
@@ -110,10 +123,10 @@ export function Provenance({ entity, value, shown = { start: false, end: false }
           fields.length ? ["Known otherwise", <span key="f">{fields.map(([f, a]) => `${fieldWord(f)}: ${(AUTHORITY_WORDS[a as keyof typeof AUTHORITY_WORDS]?.label ?? a).toLowerCase()}`).join("; ")}</span>] : null,
         ]}
       />
-      {meta?.unknown.length ? (
+      {unknown.length ? (
         <div className="mt-3">
           <p className="text-caption font-semibold text-ink">Not recorded</p>
-          <p className="mt-0.5 text-body-sm text-ink-muted">{meta.unknown.map(fieldWord).join(", ")}. These apply but no record says them; nothing here stands in for them.</p>
+          <p className="mt-0.5 text-body-sm text-ink-muted">{unknown.map(fieldWord).join(", ")}. No record says these, and nothing on this pane guesses them.</p>
         </div>
       ) : null}
       {inferred.length ? (

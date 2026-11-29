@@ -238,7 +238,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "agent.started":
       return `${who}: agent ${quoted(e.data.label)} started.`;
     case "agent.progressed":
-      return typeof e.data.tool_calls === "number" ? `${who}: an agent has made ${count(e.data.tool_calls, "tool call")} so far.` : `${who}: an agent is at work.`;
+      return typeof e.data.tool_calls === "number" ? `${who}: an agent has made ${count(e.data.tool_calls, "tool call")} so far.` : `${who}: an agent is at work; how many tool calls it made is not recorded.`;
     case "agent.finished":
       return `${who}: an agent ${e.data.status === "done" ? "finished" : e.data.status === "error" ? "stopped with an error" : "ended; how is not recorded"}.`;
     case "tool.called":

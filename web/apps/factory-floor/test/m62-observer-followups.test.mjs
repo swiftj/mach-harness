@@ -198,8 +198,10 @@ test("plan facts: the plan's exit (schema revision 2) sets app type, risk and th
   assert.equal(cell.appType, "library");
   assert.equal(cell.risk, "High");
   assert.ok(!cell.meta.unknown.includes("appType"));
-  assert.equal(words.planWords(cell.plan), "app type library, High risk, 2 contracts, 7 tasks (recorded at the plan's exit)");
-  assert.equal(words.planWords({ ...cell.plan, contracts: null, authority: "reconstructed" }), "app type library, High risk, contracts not recorded, 7 tasks (from the observer's summary of the plan's exit)");
+  // The app type in words; who stands behind the plan is said under "How this is known", not here.
+  assert.equal(words.planWords(cell.plan), "Library, High risk, 2 contracts, 7 tasks");
+  assert.equal(words.planWords({ ...cell.plan, contracts: null, authority: "reconstructed" }), "Library, High risk, contracts not recorded, 7 tasks");
+  assert.equal(words.planWords({ ...cell.plan, appType: "cli" }), "Command-line tool, High risk, 2 contracts, 7 tasks");
 });
 
 test("gaps by class: unknown-type is received-not-interpreted (complete), evicted and not-received lose history; described by class", () => {
