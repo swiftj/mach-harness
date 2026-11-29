@@ -148,7 +148,11 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     if (typeof pos === "number" && pos > (status.total ?? 0)) status = { ...status, total: pos };
   };
 
-  const apply = (events: readonly EngineEvent[]): void => {
+  /**
+   * `streamed`: the events came on the live stream. Only those count as "arrived out of time order":
+   * while the history loads, the page itself reads older records after newer ones.
+   */
+  const apply = (events: readonly EngineEvent[], streamed = false): void => {
     if (refused !== status.refused) publish({ refused });
     if (!events.length) return;
     // The observer's own `late` flag, on events not already held (a re-delivery is not late twice).
@@ -170,7 +174,7 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
       received: status.received + result.added,
       duplicates: status.duplicates + result.duplicates,
       late: status.late + flagged,
-      reordered: status.reordered + result.late,
+      reordered: status.reordered + (streamed ? result.late : 0),
       held: heldEvents(),
       confirmedAt: head === null ? status.confirmedAt : Math.max(status.confirmedAt ?? 0, head),
     });
@@ -194,7 +198,7 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     frame = null;
     const batch = queue;
     queue = [];
-    apply(parseAll(batch));
+    apply(parseAll(batch), true);
   };
 
   const heard = (): void => {
@@ -213,17 +217,28 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
 
   const backfill = async (after: string): Promise<string> => {
     let cursor = after;
+    let read = 0;
+    const from = parseCursor(after)?.pos ?? 0;
     for (;;) {
       const page = await client.events(cursor, pageLimit);
       seeTotal(page.head);
       apply(parseAll(page.events));
+      read += page.events.length;
+      // How far the history has loaded, while it is still loading (the words in place of "Connecting").
+      if (status.state === "connecting" && page.more) {
+        const head = parseCursor(page.head)?.pos ?? null;
+        publish({ loading: { read, of: head !== null ? Math.max(read, head - from) : null } });
+      }
       if (page.watermark !== null) {
         store.setLiveEdge(page.watermark);
         publish({ watermark: page.watermark });
       }
       cursor = page.next ?? cursor;
       publish({ cursor, generation: page.generation || status.generation });
-      if (!page.more) return cursor;
+      if (!page.more) {
+        if (status.loading) publish({ loading: null });
+        return cursor;
+      }
     }
   };
 
@@ -389,10 +404,14 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     const from = Math.max(floor, head - liveWindow);
     let cursor = `${generation}.${from}`;
     const events: EngineEvent[] = [];
+    let read = 0;
     for (;;) {
       const page = await client.events(cursor, pageLimit);
       seeTotal(page.head);
       events.push(...parseAll(page.events));
+      read += page.events.length;
+      // How far the history has loaded: said in words while the window is read (it is applied at once, at the end).
+      publish({ loading: { read, of: Math.max(read, head - from) } });
       cursor = page.next ?? cursor;
       if (!page.more) break;
     }
@@ -407,7 +426,7 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
       seeds.push(clientEvent("client.snapshot_applied", markers, t0 - 1, { cursor: summaries?.cursor ?? "", generation, state: seed } as AnyV3Event["data"]));
     }
     apply([...seeds, ...events]);
-    publish({ cursor });
+    publish({ cursor, loading: null });
     return cursor;
   };
 

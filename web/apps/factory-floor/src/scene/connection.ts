@@ -69,6 +69,11 @@ export interface ConnectionStatus {
   readonly resets: number;
   /** Received lines that were not version 3 events (refused, never applied). */
   readonly refused: number;
+  /**
+   * While the history is loading (the first read, or a read again after a gap): records read so far
+   * and how many it will read, for the words a person sees instead of a bare "Connecting". Null otherwise.
+   */
+  readonly loading?: { readonly read: number; readonly of: number | null } | null;
 }
 
 export const INITIAL_CONNECTION: ConnectionStatus = {
@@ -92,6 +97,7 @@ export const INITIAL_CONNECTION: ConnectionStatus = {
   gaps: 0,
   resets: 0,
   refused: 0,
+  loading: null,
 };
 
 /**

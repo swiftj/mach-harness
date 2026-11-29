@@ -55,8 +55,15 @@ export function unavailableSourceWords(sources: readonly { readonly key: string;
 export function connectionLook(c: ConnectionStatus, unavailable: string | null = null): ConnectionLook {
   const since = isMoment(c.staleSince) ? wallMoment(c.staleSince).inline : null;
   switch (c.state) {
-    case "connecting":
+    case "connecting": {
+      // Loading a long history takes a while: how far it has got, in words, never a bare "Connecting".
+      const l = c.loading;
+      if (l && l.read > 0) {
+        const of = l.of !== null && l.of >= l.read ? ` of ${l.of.toLocaleString("en-GB")}` : "";
+        return { state: "connecting", label: `Loading the history: ${l.read.toLocaleString("en-GB")}${of} records`, sentence: `Loading the history: ${l.read.toLocaleString("en-GB")}${of} records read. The page shows it once the newest records are in.` };
+      }
       return { state: "connecting", label: "Connecting", sentence: "Connecting to the observer." };
+    }
     case "live":
       if (unavailable)
         return {

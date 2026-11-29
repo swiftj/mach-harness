@@ -218,6 +218,8 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
           ? `A person started work on ${who} again, which gave it a fresh set of rounds: it is carried on from the build step, at round 1.`
           : `A person carried ${who} on with a fix, which gave it one more round: it is carried on from the build step, at round 1.`;
       }
+      // The build station's refusal of another round: the ticket stopped where its last round was judged, not at Build (sim/now.ts stopStationOf).
+      if (e.data.outcome === "escalated" && e.data.station === "build") return `${who}: the build station refused another round: it has used every round it is allowed.`;
       if (e.data.outcome === "escalated") return `${who}: the ${stationNameWords(e.data.station).toLowerCase()} station stopped it for a person.`;
       if (e.data.station === "human-approval" && (e.data.outcome === "approved" || e.data.outcome === "sent-back")) {
         // The person by the name MACH recorded (sim/people.ts), as every other sentence and row names them.

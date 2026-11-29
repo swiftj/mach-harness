@@ -145,7 +145,8 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
     }
     case "dependency": {
       const [from, to] = id.split("->");
-      return { ...base, name: `${from} waits for ${to}` };
+      // Said the same whether it holds or is satisfied: "waits for" over "Satisfied" read as a contradiction.
+      return { ...base, name: `${from} depends on ${to}` };
     }
     case "agent": {
       const a = findAgent(scene, id);

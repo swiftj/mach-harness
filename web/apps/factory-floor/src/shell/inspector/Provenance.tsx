@@ -17,7 +17,7 @@ import { AUTHORITY_WORDS, AuthorityBadge, Facts, Section, TelemetryBadge, useEnt
 import { recordTimesWords, runtimeStateWords } from "./words";
 
 export const RULE_WORDS: Readonly<Record<string, string>> = {
-  label: "read from its label",
+  label: "the observer read it from its label",
   "time-window": "placed by its time window",
   execution: "taken from its execution",
   "unclosed-visit": "bounded by the next entry: it never recorded an exit",
@@ -44,7 +44,7 @@ const SAID_IN_PANE: Readonly<Record<string, readonly string[]>> = {
 export const fieldWord = (field: string): string => {
   // An id the observer read from a label ("ids.station"): what it says, never the record's field path.
   const id = /^ids\.([a-z_]+)$/.exec(field)?.[1];
-  if (id) return `Which ${plainWords(id.replace(/_id$/, "")).toLowerCase()} it belongs to`;
+  if (id) return `Its ${plainWords(id.replace(/_id$/, "")).toLowerCase()}`;
   return fieldWords(field);
 };
 

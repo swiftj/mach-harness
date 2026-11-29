@@ -150,7 +150,9 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
       const last = visits[visits.length - 1];
       const status = last ? visitStatusOf(last, ticketId) : null;
       const state: FactoryState = !last || !status ? "idle" : status.state === "working" ? "active" : status.state === "waiting-person" ? "human" : status.state === "ended-unrecorded" || status.state === "quiet" ? "idle" : outcomeState(last.outcome);
-      return { glyph: <StationGlyph kind={station as StationKind} size={28} state={state} />, state, word: last ? visitStateWords(last) : "Not visited", ...stationTiming(last) };
+      // The build station's refusal of another round is a refusal, not where the ticket stopped (the drawing says the same).
+      if (last && last.station === "build" && last.outcomeWord === "escalated") return { glyph: <StationGlyph kind={station as StationKind} size={28} state="idle" />, state: "idle", word: "Refused another round", ...stationTiming(last) };
+      return { glyph: <StationGlyph kind={station as StationKind} size={28} state={state} />, state, word: last ? visitStateWords(last, ticketId) : "Not visited", ...stationTiming(last) };
     }
     case "agent": {
       const a = value as AgentState;
@@ -201,7 +203,7 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
       const status = visitStatusOf(v, v.ticketId);
       const state: FactoryState = status.state === "working" ? "active" : status.state === "waiting-person" ? "human" : status.state === "ended-unrecorded" || status.state === "quiet" ? "idle" : outcomeState(v.outcome);
       // A visit that recorded no exit ended by a bound, not at a moment: "Ended by", never "Finished".
-      return { glyph: <StationGlyph kind={v.station as StationKind} size={28} state={state} />, state, word: visitStateWords(v), phase: v.leftAt === null ? "running" : "finished", since: v.leftAt ?? v.enteredAt, ...(status.state === "ended-unrecorded" ? { sinceWord: "Ended by" } : {}) };
+      return { glyph: <StationGlyph kind={v.station as StationKind} size={28} state={state} />, state, word: visitStateWords(v, v.ticketId), phase: v.leftAt === null ? "running" : "finished", since: v.leftAt ?? v.enteredAt, ...(status.state === "ended-unrecorded" ? { sinceWord: "Ended by" } : {}) };
     }
     case "seat": {
       const v = value as SeatEntity;

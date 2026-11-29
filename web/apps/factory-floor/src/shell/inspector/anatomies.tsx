@@ -294,7 +294,8 @@ export function SliceAnatomy({ slice }: { slice: SliceState }) {
             </p>
           </div>
         ) : null}
-        {slice.reasons.length ? (
+        {/* The scheduler's words, unless they only say what the dependency rows below say ("SLICE-006 is not integrated yet" beside "Waits for SLICE-006"): each fact once. */}
+        {slice.reasons.length && !slice.reasons.every((r) => waitsFor.some((d) => d.state !== "satisfied" && r.includes(d.to))) ? (
           <div className="mt-3 rounded-sm border border-dashed border-factory-wait bg-factory-wait-soft px-3 py-2">
             <p className="text-caption font-semibold text-ink">Why it waits, in the scheduler's words</p>
             <ul className="mt-1 list-disc pl-4 text-body-sm text-ink-muted">
@@ -404,7 +405,9 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
   // rounds), each a link to its gate: Checks lists the other checks, so no round is named three times.
   const checks = gateList.filter((g) => (!g.gate.round || roundShown(cell, g.gate.round) !== null) && !ROUND_GATES.has(g.gate.gate));
   // The stages since then, ending with what is happening now, in the words every view says (sim/now.ts).
-  const stages = useScene((s) => ticketStages(s, cell));
+  // A stopped ticket's stop is said once, by the stopped panel above (where and when): not again as the last stage.
+  const allStages = useScene((s) => ticketStages(s, cell));
+  const stages = stopped ? allStages.filter((h) => !(h.now && h.look === "blocked")) : allStages;
   return (
     <>
       {stopped ? <CellStopped cell={cell} /> : null}
@@ -587,7 +590,7 @@ export function StationAnatomy({ id, cell }: { id: string; cell: CellState }) {
                     {v.visitId ? <EntityLink to={ref.visit(v.visitId)}>{round}</EntityLink> : round}
                     <span className="text-ink-muted">
                       {" "}
-                      {status.state === "ended" ? `${visitStateWords(v).toLowerCase()}, ` : status.state === "ended-unrecorded" || status.state === "quiet" ? "" : `${status.word.toLowerCase()}, `}
+                      {status.state === "ended" ? `${v.station === "build" && v.outcomeWord === "escalated" ? "refused another round" : visitStateWords(v, cell.ticketId).toLowerCase()}, ` : status.state === "ended-unrecorded" || status.state === "quiet" ? "" : `${status.word.toLowerCase()}, `}
                       <Elapsed startedAt={v.enteredAt} finishedAt={status.state === "quiet" ? quiet : v.leftAt} mode={status.state === "waiting-person" ? "wait" : status.state === "quiet" ? "quiet" : status.state === "ended-unrecorded" ? "ended-unrecorded" : v.interrupted ? "interrupted" : "work"} />
                     </span>
                   </p>
@@ -665,7 +668,8 @@ function CountOnlyAgent({ agent }: { agent: AgentState }) {
             note ? ["Read as", note] : null,
             // An agent's id does not name its ticket: the ticket and the execution are linked here.
             cell ? ["Ticket", <IdLink key="tk" to={ref.cell(cell.ticketId)} id={cell.ticketId} />] : null,
-            agent.executionId ? ["Execution", <IdLink key="x" to={ref.execution(agent.executionId)} id={agent.executionId} />] : null,
+            // Its Factory run, a link in words: an execution's id is never words a person reads.
+            agent.executionId ? ["Factory run", <EntityLink key="x" to={ref.execution(agent.executionId)}>Open its Factory run</EntityLink>] : null,
           ]}
         />
         <p className="mt-3 text-body-sm text-ink-muted">A workflow agent's tool calls are not seen one by one: the count and what it was last doing come from the workflow's progress reports.</p>
@@ -718,7 +722,8 @@ function PerCallAgent({ agent }: { agent: AgentState }) {
             note ? ["Read as", note] : null,
             // An agent's id does not name its ticket: the ticket, the execution and the agent that started it are linked here.
             cell ? ["Ticket", <IdLink key="tk" to={ref.cell(cell.ticketId)} id={cell.ticketId} />] : null,
-            agent.executionId ? ["Execution", <IdLink key="x" to={ref.execution(agent.executionId)} id={agent.executionId} />] : null,
+            // Its Factory run, a link in words: an execution's id is never words a person reads.
+            agent.executionId ? ["Factory run", <EntityLink key="x" to={ref.execution(agent.executionId)}>Open its Factory run</EntityLink>] : null,
             parent ? ["Started by", <EntityLink key="pa" to={ref.agent(parent.id)}>{agentWord(parent)}</EntityLink>] : null,
           ]}
         />
