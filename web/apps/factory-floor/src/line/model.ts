@@ -715,7 +715,9 @@ export function rowOfSlice(scene: Scene, slice: SliceState): LineRow {
     column: PLAN,
     beforeMerge: false,
     passed: [],
-    detail: held.kind === "dependency" ? "waits on another" : held.kind === "supervisor" ? "held" : "not started",
+    // The one word a held ticket says (sim/now.ts), so the same wait reads the same with or without its cell.
+    word: held.kind === "dependency" ? "Waiting on another slice" : held.kind === "supervisor" ? "Held by the supervisor" : "Not started",
+    detail: held.kind === "dependency" ? (blocking.length ? `on ${blocking.join(", ")}` : null) : null,
     since: hold?.since ?? slice.since,
     sentBack: null,
     held,
