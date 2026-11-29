@@ -371,11 +371,17 @@ export interface GateDecision {
  */
 export function gateDecisionOf(gate: Pick<GateState, "state" | "reasonCode" | "detail" | "recorded" | "gate">, evaluation: Pick<GateEvaluation, "verdict" | "reasonCode" | "subject" | "at"> | null): GateDecision {
   const evaluations = gate.recorded?.evaluations ?? [];
-  const latest = evaluations.length ? evaluations[evaluations.length - 1]! : evaluation;
+  const last = evaluations.length ? evaluations[evaluations.length - 1]! : evaluation;
+  // A gate that passed after an earlier refusal (a task refused, then the build went on to green): the
+  // refusal is history, never the reason or the subject of a pass.
+  const latest = last && gate.state === "passed" && last.verdict !== "passed" ? null : last;
   const fromRecord = latest !== null;
   const stopped = gate.state === "failed" || gate.state === "overridden";
   // The latest evaluation's own code: a gate state keeps an earlier code when a later record has none.
-  const found = gateReasonOf(latest ? latest.reasonCode : stopped ? gate.reasonCode : null);
+  const coded = gateReasonOf(latest ? latest.reasonCode : stopped ? gate.reasonCode : null);
+  // A pass says a reason only when MACH's table knows it ("main moved on since approval"): a code a
+  // pass carries that the table does not know ("suite-green") only repeats the pass.
+  const found = coded && (stopped || coded.known) ? coded : null;
   const reason = found ?? (fromRecord && stopped ? "none" : null);
   const detail = gate.recorded || (fromRecord && (stopped || found)) ? null : gate.detail.trim() || null;
   return { reason, subject: latest?.subject ?? null, detail, evaluations: evaluations.length > 1 ? evaluations : [] };

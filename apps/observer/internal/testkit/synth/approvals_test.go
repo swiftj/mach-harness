@@ -22,7 +22,7 @@ func TestApprovalTicketsAreInTheTestData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"approved_ticket", "sent_back_ticket"} {
+	for _, f := range []string{"approved_ticket", "sent_back_ticket", "approved_after_send_back_ticket", "just_sent_back_ticket"} {
 		if sum.Features[f] == nil {
 			t.Errorf("feature %s missing", f)
 		}
@@ -61,7 +61,7 @@ func TestApprovalTicketsAreInTheTestData(t *testing.T) {
 		}
 		for _, e := range batch {
 			pos = e.Event.Pos
-			if strings.Contains(string(e.Raw), synth.SynthApprover) {
+			if strings.Contains(string(e.Raw), synth.SynthApprover) || strings.Contains(string(e.Raw), synth.SynthApprover2) {
 				t.Fatalf("an event names the person: %s", e.Raw)
 			}
 			var v struct {
@@ -78,7 +78,7 @@ func TestApprovalTicketsAreInTheTestData(t *testing.T) {
 			}
 		}
 	}
-	if strings.Join(decisions["SYN-APPROVE1"], ",") != "APPROVED" || strings.Join(decisions["SYN-SENDBACK1"], ",") != "SENT_BACK" {
+	if strings.Join(decisions["SYN-APPROVE1"], ",") != "APPROVED" || strings.Join(decisions["SYN-SENDBACK1"], ",") != "SENT_BACK" || strings.Join(decisions["SYN-APPROVE2"], ",") != "SENT_BACK,APPROVED" || strings.Join(decisions["SYN-SENDBACK2"], ",") != "SENT_BACK" {
 		t.Fatalf("the person's answers: %v", decisions)
 	}
 	a := artifact.ReadApprovals(dir, "SYN-APPROVE1", true)
@@ -88,5 +88,10 @@ func TestApprovalTicketsAreInTheTestData(t *testing.T) {
 	b := artifact.ReadApprovals(dir, "SYN-SENDBACK1", true)
 	if len(b) != 1 || b[0].Decision != "sent-back" || b[0].By == nil || *b[0].By != synth.SynthApprover || b[0].Round != 1 {
 		t.Fatalf("the send-back as recorded: %+v", b)
+	}
+	// Sent back by one person in round 1, approved by another in round 2 with no note.
+	c := artifact.ReadApprovals(dir, "SYN-APPROVE2", true)
+	if len(c) != 2 || c[0].Decision != "sent-back" || c[0].Round != 1 || c[1].Decision != "approved" || c[1].Round != 2 || c[1].By == nil || *c[1].By != synth.SynthApprover2 || c[1].Note != nil {
+		t.Fatalf("the late approval as recorded: %+v", c)
 	}
 }

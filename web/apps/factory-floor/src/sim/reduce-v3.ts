@@ -671,7 +671,7 @@ function apply(input: Scene, e: AnyV3Event, definitions: ProductDefinitions): Sc
       const greens = cell?.tasks.filter((x) => x.status === "green").length ?? 0;
       // A recorded override stays visible: later tasks never turn it back into a plain pass (D6).
       if (s.gates[gateId(ticket ?? "", "red-before-green")]?.state === "overridden") return s;
-      return setGate(s, ticket ?? "", "red-before-green", null, "passed", `${reds} test task(s) seen failing first; ${greens} implementation task(s) green.`, at, seq, metaOf(e));
+      return setGate(s, ticket ?? "", "red-before-green", null, "passed", `${reds} test ${reds === 1 ? "task" : "tasks"} seen failing first, then ${greens} implementation ${greens === 1 ? "task" : "tasks"} seen passing.`, at, seq, metaOf(e));
     }
     case "verify.targets_listed": {
       s = ensureCell(s, e, definitions);
@@ -1313,6 +1313,9 @@ function gateEvaluated(input: Scene, e: E<"gate.evaluated">, at: number): Scene 
     case "build.green":
     case "red-before-green":
       if (word === "overridden") return setGate(s, ticket, "red-before-green", null, "overridden", overrideDetail(d), at, e.pos, meta, d.reason_code);
+      // A refusal of a task the build has already completed (its completion recorded first) is history:
+      // it never stands over the step that followed it.
+      if (!passed && d.subject && s.cells[ticket]?.tasks.some((k) => k.id === d.subject && k.status !== "active" && k.doneAt !== null)) return s;
       return passed ? s : setGate(s, ticket, "red-before-green", null, "failed", `Refused${d.subject ? ` for ${d.subject}` : ""}${d.reason_code ? `: ${reasonWords(d.reason_code)}` : ""}.`, at, e.pos, meta, d.reason_code);
     case "merge.land":
       if (word === "overridden") return setGate(s, ticket, "merge-revalidation", null, "overridden", overrideDetail(d), at, e.pos, meta, d.reason_code);

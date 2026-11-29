@@ -78,6 +78,8 @@ interface Look extends Timing {
   state: FactoryState;
   mark?: FactoryMarkShape;
   word: string;
+  /** An open gate: how long it has been open is said after its "since" time ("Waiting since 08:23, for 28 min"). */
+  openFor?: boolean;
 }
 
 /** The kinds named by free text (I-05): an agent by its label, a slice or cell by its title. */
@@ -147,7 +149,10 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
       const g = value as GateState;
       const state = gateState(g.state);
       // The verdict alone: the Decision section below says the reason, once.
-      return { glyph: <GateGlyphSmall kind={gateOf(g.gate)} size={28} state={state} />, state, word: gatePositionWords({ ...g, reasonCode: null }), phase: g.decidedAt === null ? "running" : "finished", since: g.decidedAt ?? g.openedAt };
+      // An open gate is waiting (a person's approval) or open, never "in progress": since when, and for how long, said once here.
+      const open = g.decidedAt === null;
+      // A verification's failure says how it failed ("Failed, with evidence"); any other verdict stands alone.
+      return { glyph: <GateGlyphSmall kind={gateOf(g.gate)} size={28} state={state} />, state, word: gatePositionWords(g.gate === "verification" ? g : { ...g, reasonCode: null }), phase: open ? "running" : "finished", since: g.decidedAt ?? g.openedAt, ...(open ? { sinceWord: g.gate === "human-approval" ? "Waiting since" : "Open since", openFor: true } : {}) };
     }
     case "dependency": {
       const d = value as DependencyState;
@@ -155,7 +160,7 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
     }
     case "finding": {
       const f = value as FindingState;
-      return { glyph: <ArtifactGlyph kind="findings" size={28} failed={f.severity === "blocker"} />, state: f.severity === "blocker" ? "failed" : "idle", word: f.severity === "blocker" ? (f.outvoted ? "Blocker, outvoted" : "Blocker") : "Note", phase: "finished", since: f.at };
+      return { glyph: <ArtifactGlyph kind="findings" size={28} failed={f.severity === "blocker"} />, state: f.severity === "blocker" ? "failed" : "idle", word: f.severity === "blocker" ? (f.outvoted ? "Blocker, outvoted" : "Blocker") : "Note", phase: "finished", since: f.at, sinceWord: "Recorded" };
     }
     case "execution": {
       const x = value as ExecutionState;
@@ -178,7 +183,10 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
     case "seat": {
       const v = value as SeatEntity;
       const state: FactoryState = v.vote === "APPROVE" ? "succeeded" : v.vote === "REJECT" ? "failed" : "waiting";
-      return { glyph: <GateGlyphSmall kind={gateOf("review")} size={28} state={state} />, state, word: v.vote === "APPROVE" ? "Voted to approve" : v.vote === "REJECT" ? "Voted to reject" : "No vote yet", phase: v.vote ? "finished" : "running", since: v.votedAt };
+      // A seat with no vote once its review is decided did not vote: never "No vote yet, in progress" after the decision.
+      const closed = !v.vote && v.reviewDecidedAt != null;
+      if (closed) return { glyph: <GateGlyphSmall kind={gateOf("review")} size={28} state="idle" />, state: "idle", word: "No vote recorded", phase: "finished", since: v.reviewDecidedAt ?? null, sinceWord: "Review decided" };
+      return { glyph: <GateGlyphSmall kind={gateOf("review")} size={28} state={state} />, state, word: v.vote === "APPROVE" ? "Voted to approve" : v.vote === "REJECT" ? "Voted to reject" : "No vote yet", phase: v.vote ? "finished" : "running", since: v.votedAt, ...(v.vote ? { sinceWord: "Voted" } : {}) };
     }
     case "workflow": {
       const v = value as WorkflowEntity;
@@ -390,7 +398,13 @@ function TimeStatus({ look, records = false, named = 0 }: { look: Look | null; r
       {/* No time recorded: nothing under the state ("In progress." under "Blocking" says nothing). */}
       {look.since !== null ? (
         <p className="mt-0.5 text-caption text-ink-subtle">
-          {getTimeBase() === "wall" ? timingWords(look).replace(/ at$/, "") : timingWords(look)} <When t={look.since} inline />.
+          {getTimeBase() === "wall" ? timingWords(look).replace(/ at$/, "") : timingWords(look)} <When t={look.since} inline />
+          {look.openFor && look.phase === "running" ? (
+            <>
+              , <Elapsed startedAt={look.since} finishedAt={null} mode="for" />
+            </>
+          ) : null}
+          .
         </p>
       ) : null}
     </div>
@@ -464,6 +478,7 @@ function Selected({ entity }: { entity: AnyRef }) {
   const { all, happened } = useEntityEvents(entity);
   const unknown = all.length === 0 && !value;
   const heading = headingOf(entity, name);
+  const noWhy = kindOf(entity) === "finding" || kindOf(entity) === "seat";
   const cell = kindOf(entity) === "cell" && value && (value as CellState).runRecord?.outcome !== "abandoned" ? (value as CellState) : null;
   // The times the header shows: "How this is known" never calls one of them not recorded.
   // Something still open has no end to record: "end not recorded, or still open" says nothing a status
@@ -497,8 +512,10 @@ function Selected({ entity }: { entity: AnyRef }) {
       </header>
       {unknown ? <p className="px-4 py-3 text-body-sm text-ink-muted">No record of that entity has been received. If it appears, this shows it.</p> : null}
       {value ? (
-        <div className="pt-3">
-          <Why entity={entity} />
+        // A finding's and a seat's record only repeats their heading, status and quote: no reason line,
+        // and then no second rule under the header's.
+        <div className={noWhy ? "[&>section:first-child]:border-t-0" : "pt-3"}>
+          {noWhy ? null : <Why entity={entity} />}
           <Anatomy entity={entity} value={value} />
         </div>
       ) : happened ? (

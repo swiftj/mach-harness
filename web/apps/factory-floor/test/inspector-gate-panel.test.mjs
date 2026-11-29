@@ -227,6 +227,10 @@ test("the gate's Decision repeats nothing the header shows (name, position, deci
   // 0.30.0: how long it was open, from when: one fact, never a "Reached" time beside the header's.
   assert.doesNotMatch(gate, /\["Reached"/);
   assert.match(gate, /gate\.gate === "human-approval" \? "Waited" : "Open for"/);
-  assert.match(gate, /\["Reason", decision\.reason === "none" \? NO_REASON_WORDS : <ReasonWords/);
-  assert.match(src("shell/inspector/Inspector.tsx"), /word: gatePositionWords\(\{ \.\.\.g, reasonCode: null \}\)/, "the header shows the verdict; the reason is said once, below");
+  assert.match(gate, /: "Reason", decision\.reason === "none" \? NO_REASON_WORDS : <ReasonWords/);
+  // The round is the heading's ("A person's approval, round 2"); an open gate's wait is the header's ("Waiting since 08:23, for 28 min").
+  assert.doesNotMatch(gate, /\["Round"|\["Waiting"/);
+  // The header shows the verdict (a verification's with how it failed); the reason is said once.
+  assert.match(src("shell/inspector/Inspector.tsx"), /word: gatePositionWords\(g\.gate === "verification" \? g : \{ \.\.\.g, reasonCode: null \}\)/);
+  assert.match(gate, /!\(gate\.gate === "verification" && gate\.state === "failed"\)/);
 });

@@ -521,12 +521,14 @@ export function eventTitle(event: { readonly type: string; readonly data?: unkno
     case "station.entered":
       // The build station's refusal of another round: the ticket stops for a person.
       if (d.stage === "blocked") return "Stopped for a person";
+      if (station === "human-approval") return "Reached the approval gate";
       return station ? `${stationNameWords(station)} station started` : EVENT_WORDS["station.entered"]!;
     case "station.exited":
     case "station.left": {
       // A person carrying the ticket on closes the stopped visit: that is what happened.
       const carried = d.carried_on as { outcome?: unknown; by?: unknown } | null | undefined;
       if (carried) return carried.outcome === "rounds-reset" || carried.by === "person-start" ? "Started again by a person" : "Carried on by a person";
+      if (station === "human-approval") return "Left the approval gate";
       return station ? `${stationNameWords(station)} station finished` : EVENT_WORDS["station.exited"]!;
     }
     case "gate.evaluated":
