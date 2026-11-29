@@ -107,7 +107,7 @@ export function HelpSheet({ open, onOpenChange, opener }: { open: boolean; onOpe
                   <SourceGlyph source="live" />
                 </span>
                 <span>
-                  <strong className="text-ink">Live Factory</strong>: real execution, read by the observer from this project's Factory files as it happens. The connection badge beside it says whether it is live, reconnecting or stale; when stale, everything is shown as last seen and time stops at the last confirmed moment.
+                  <strong className="text-ink">Live Factory</strong>: real execution, read by the observer from this project's Factory files as it happens. The connection badge beside it says whether it is live, reconnecting or stale; when stale, everything is shown as last seen and time stops at the last confirmed moment. When nothing has been recorded for over ten minutes and no Factory is running here, what was open is shown as it was at the last record, and its length is measured to that record: nothing is said to be at work.
                 </span>
               </li>
               <li className="flex items-start gap-2">
@@ -132,10 +132,10 @@ export function HelpSheet({ open, onOpenChange, opener }: { open: boolean; onOpe
             </h3>
             <ul className="grid gap-x-6 gap-y-1.5 text-body-sm text-ink-muted sm:grid-cols-2">
               <li className="flex items-center gap-2">
-                <StatePill state="working" /> a worker is at it now
+                <StatePill state="working" /> a station is at work on it now, and says what it is doing
               </li>
               <li className="flex items-center gap-2">
-                <StatePill state="held" /> not at work, nothing needed from you (dashed)
+                <StatePill state="held" /> nothing is at work on it and nothing is needed from you; its own word says why, such as “Sent back to Build” or “Building at the last record” (dashed)
               </li>
               <li className="flex items-center gap-2">
                 <StatePill state="person" /> a person must decide (a diamond)
@@ -148,7 +148,7 @@ export function HelpSheet({ open, onOpenChange, opener }: { open: boolean; onOpe
               </li>
               <li>A dashed arc on a row: work sent back to an earlier station, with how many times.</li>
               <li className="flex items-center gap-2">
-                <StateGlyph state="active" size={12} /> In the inspector: working; <StateGlyph state="succeeded" size={12} /> passed; <StateGlyph state="failed" size={12} /> failed
+                <StateGlyph state="active" size={12} /> In the inspector: at work; <StateGlyph state="succeeded" size={12} /> passed; <StateGlyph state="failed" size={12} /> failed
               </li>
               <li className="flex items-center gap-2">
                 <AuthorityBadge authority="authoritative" /> MACH recorded it as it decided it
@@ -162,7 +162,7 @@ export function HelpSheet({ open, onOpenChange, opener }: { open: boolean; onOpe
               <li className="flex items-center gap-2">
                 <AuthorityBadge authority="simulated" /> Invented by the simulation
               </li>
-              <li>Times are shown as recorded. A time that is not what it looks like says so: an arrival time, one bounded between other records, or one the observer placed. A value no record says reads “Not recorded”.</li>
+              <li>Times are shown as recorded. A time that is not what it looks like says so: an arrival time, one bounded between other records, or one the observer placed. In a pane, a value no record gives is left out of its facts, and “How this is known” at the foot of the pane names it once; in Analytics, a figure no record gives reads “not recorded”, never 0.</li>
               <li>A workflow agent's tool calls are a count and its last tool's name: each call is not observable, so none is drawn.</li>
               <li className="flex items-center gap-2">
                 <TelemetryBadge telemetry="exists" /> Simulation: MACH records this today

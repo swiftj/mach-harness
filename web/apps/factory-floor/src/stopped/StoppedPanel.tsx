@@ -15,6 +15,7 @@ import { useId, type ReactNode } from "react";
 import { type CellState } from "../sim";
 import { FreeText } from "../shell/inspector/FreeText";
 import { UncheckedText } from "../text/UncheckedText";
+import { unchecked } from "../text/unchecked";
 import { When } from "../shell/When";
 import { carriedOnTitle, carriedOnWords } from "../sim";
 import { DecidePanel } from "../needs/Decide";
@@ -65,7 +66,20 @@ function Failed({ view }: { view: StoppedView }) {
                   <span className="block text-caption text-ink-muted">The {f.seat} reviewer, round {f.round}: a blocking finding</span>
                 </>
               ) : (
-                <span className="text-ink-muted">Not proven in round {f.round}.{view.findingsFile ? " The verifier's words are in the findings below." : ""}</span>
+                <>
+                  {/* A failed check: its own words where recorded, and that it failed, once (never "not proven": it failed). */}
+                  {f.title && unchecked(f.title, "verification check title") ? (
+                    <span className="block text-ink">
+                      <UncheckedText text={unchecked(f.title, "verification check title")!} />
+                    </span>
+                  ) : null}
+                  {f.note && unchecked(f.note, "verification check note") ? (
+                    <span className="mt-0.5 block border-l-2 border-line-strong pl-2 text-ink-muted">
+                      <UncheckedText text={unchecked(f.note, "verification check note")!} />
+                    </span>
+                  ) : null}
+                  <span className="block text-caption text-ink-muted">Failed in round {f.round}{!f.title && !f.note && view.findingsFile && i === 0 ? "; the verifier's words are in the findings below" : ""}.</span>
+                </>
               )}
             </span>
           </li>

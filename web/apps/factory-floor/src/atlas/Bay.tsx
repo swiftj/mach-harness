@@ -577,7 +577,7 @@ function bayHits(bay: BaySlot, cell: CellState, agents: PlacedAgent[], gate: Gat
       const green = cell.tasks.filter((k) => k.status === "green" || k.status === "done").length;
       const red = cell.tasks.filter((k) => k.status === "red").length;
       const over = overridesOf(cell);
-      items.push({ entity: `gate:${T}/red-before-green`, label: `Red before green, ${T}: ${cell.tasks.length} tasks, ${red} seen failing first, ${green} passing${over.length ? `; allowed past: ${over.map((o) => `${gateWords(o.gate).toLowerCase()}${o.reasonCode ? `, because ${reasonWords(o.reasonCode)}` : ""}`).join("; ")}` : ""}`, box: { x: x + 60, y: y + 80, w: 38, d: Math.ceil(cell.tasks.length / 5) * 6.4 + 2, z: FLOOR_Z, h: 1 } });
+      items.push({ entity: `gate:${T}/red-before-green`, label: `${gateWords("red-before-green")}, ${T}: ${cell.tasks.length} tasks, ${red} seen failing first, ${green} passing${over.length ? `; allowed past: ${over.map((o) => `${gateWords(o.gate).toLowerCase()}${o.reasonCode ? `, because ${reasonWords(o.reasonCode)}` : ""}`).join("; ")}` : ""}`, box: { x: x + 60, y: y + 80, w: 38, d: Math.ceil(cell.tasks.length / 5) * 6.4 + 2, z: FLOOR_Z, h: 1 } });
     }
   }
   // The verdict gate and its results rack are one entity: the gate carries the checks in its name.
@@ -585,7 +585,7 @@ function bayHits(bay: BaySlot, cell: CellState, agents: PlacedAgent[], gate: Gat
   const lastVer = cell.verifications[cell.verifications.length - 1];
   const ver = lastVer && roundShown(cell, lastVer.round) !== null ? lastVer : undefined;
   // A count only where checks are recorded; a verification begun with no verdict says so, never "not reached yet, 0 of 0".
-  const checks = ver && ver.checks.length ? `, ${ver.checks.filter((c) => c.result === "pass").length} of ${ver.checks.length} checks passed` : "";
+  const checks = ver && ver.checks.length ? `, ${ver.checks.filter((c) => c.result === "pass").length} of ${ver.checks.length} ${ver.checks.length === 1 ? "check" : "checks"} passed` : "";
   const verdict = !gate && ver?.status === "running" ? "no verdict yet" : gateWord(gate);
   items.push({ entity: `gate:${gate ? gate.id : `${T}/verification#1`}`, label: `Verification verdict gate, ${T}: ${verdict}${gate?.round ? `, round ${roundAt(cell, gate.round, gate.openedAt)}` : ""}${checks}`, box: boxAt(bay.gate, 8, 46, 36) });
   return items;

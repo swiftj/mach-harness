@@ -8,14 +8,14 @@
  * verification's checks, the last rejected review's blocking findings, the findings file it wrote. A
  * figure no record carries is left out, never guessed.
  */
-import { roundGroups, roundNow, stationNameWords, stopStationOf, type CellState, type RoundGroup, type VerificationState, type ReviewRoundState } from "../sim";
+import { roundGroups, roundNow, roundShown, stationNameWords, stopStationOf, type CellState, type RoundGroup, type VerificationState, type ReviewRoundState } from "../sim";
 import type { NeedTicket, StoppedFacts } from "../needs/model";
 import type { UncheckedText } from "../text/unchecked";
 
 /** One failed item: from MACH's list (its words, free text) or from the records (the IDs and the reviewers' titles). */
 export type FailedItem =
   | { readonly from: "mach"; readonly id: string; readonly text: UncheckedText | null; readonly note: UncheckedText | null }
-  | { readonly from: "verifier"; readonly id: string; readonly round: number }
+  | { readonly from: "verifier"; readonly id: string; readonly round: number; readonly title?: string | null; readonly note?: string | null }
   | { readonly from: "reviewer"; readonly id: string; readonly round: number; readonly seat: string; readonly title: string };
 
 export interface StoppedView {
@@ -50,7 +50,9 @@ function failedFromRecords(cell: CellState): FailedItem[] {
   if (!last) return [];
   if (last.station === "verify") {
     const v = [...cell.verifications].reverse().find((x) => x.status === "FAIL_WITH_EVIDENCE" && x.round === last.round);
-    return (v?.checks ?? []).filter((c) => c.result === "fail").map((c) => ({ from: "verifier" as const, id: c.targetId, round: last.round }));
+    // The check's own words (its title, what was found), and the round as a person reads it (sim/rounds.ts).
+    const round = roundShown(cell, last.round) ?? last.round;
+    return (v?.checks ?? []).filter((c) => c.result === "fail").map((c) => ({ from: "verifier" as const, id: c.targetId, round, title: c.title && c.title !== c.targetId ? c.title : null, note: c.note }));
   }
   const r = [...cell.reviews].reverse().find((x) => x.round === last.round && (x.outcome === "REJECTED" || x.outcome === "ESCALATE"));
   return (r?.findings ?? []).filter((f) => f.severity === "blocker" && !f.outvoted).map((f) => ({ from: "reviewer" as const, id: f.rule ?? f.id, round: last.round, seat: f.seat, title: f.title }));

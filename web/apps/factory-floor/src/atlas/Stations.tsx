@@ -504,7 +504,7 @@ export function IntegrationWorks() {
       <Hit entity={gate ? `gate:${gate.id}` : "gate:merge-revalidation"} label={`${revalText}: merge revalidation gate${gate ? `, ${gate.ticketId}` : ""}: ${revalWord}`}>
         <GateGlyph kind="revalidation" position={v.position} from={v.from} progress={v.progress} overridden={v.overridden} at={I.gate} axis="x" lod={lod} dimmed={gate ? isDimmed(highlight, ref.cell(gate.ticketId)) : false} showLabel={false} floorLabel={revalText} planned={!gate} />
       </Hit>
-      <Hit entity={ref.station("merge")} label={`Merge machine: ${merging.length ? `merging ${merging.map((c) => c.ticketId).join(", ")}` : state}`}>
+      <Hit entity={ref.station("merge")} label={`Merge: ${merging.length ? `merging ${merging.map((c) => c.ticketId).join(", ")}` : state}`}>
         <StationMachine nameplate showLabel={false} kind="merge" state={state} at={I.merge} lod={lod} planned={state === "idle"} />
       </Hit>
       {/* The merge commits on the main line are artifacts: at far zoom only their count, in the yard's caption (spec b.7). */}

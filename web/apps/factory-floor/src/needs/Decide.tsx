@@ -245,6 +245,8 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
         <div className={cn("flex flex-col gap-1 border-l-2 border-line-strong pl-3", summaryShown && "mt-2")}>
           {quoted.map((l, i) => (
             <p key={i} className={cn("text-body-sm", l.part === "detail" ? "text-ink-muted" : "text-ink")}>
+              {/* The ticket's title is named as such: an unlabelled quote reads as an instruction. */}
+              {l.part === "title" ? <span className="text-ink-muted">The ticket: </span> : null}
               <UncheckedText text={l.text as Unchecked} />
             </p>
           ))}
@@ -352,9 +354,10 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
                   loading={sending && !confirming}
                   onClick={submit}
                   data-decide-send=""
-                  aria-label={chosen.key === CARRY_ON ? `${chosen.label}: ${ticket.ticketId}` : undefined}
+                  aria-label={chosen.key === CARRY_ON ? `${chosen.label}: ${ticket.ticketId}` : chosen.key === "abandon" ? `Abandon ${ticket.ticketId}, after you confirm` : undefined}
                 >
-                  {chosen.key === CARRY_ON ? chosen.label : `${chosen.label}: ${ticket.ticketId}`}
+                  {/* Abandoning: the button says what it does to which ticket, never the same words as the choice that opened it. */}
+                  {chosen.key === CARRY_ON ? chosen.label : chosen.key === "abandon" ? `Abandon ${ticket.ticketId}…` : `${chosen.label}: ${ticket.ticketId}`}
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => setChosen(null)} disabled={sending}>
                   Cancel

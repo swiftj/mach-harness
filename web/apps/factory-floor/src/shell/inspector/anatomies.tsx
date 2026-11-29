@@ -61,7 +61,7 @@ import {
   INTEGRITY_WORDS,
 } from "../../sim";
 import { useScene } from "../../scene";
-import { AgentGlyph, ArtifactGlyph, DependencyGlyph, GateGlyphSmall, StateGlyph, StationGlyph, ToolGlyph } from "../glyphs";
+import { AgentGlyph, ArtifactGlyph, DependencyGlyph, ExecutionGlyph, GateGlyphSmall, StateGlyph, StationGlyph, ToolGlyph } from "../glyphs";
 import {
   ACTOR_WORDS,
   artifactOf,
@@ -103,6 +103,7 @@ import { verificationWords } from "../../stopped/model";
 import { useNeeds } from "../../needs/context";
 import { historyEndedAt, useSceneStore } from "../../scene";
 import { isStale, type FactoryStatus } from "../../scene/connection";
+import { dollars } from "../../text/money";
 
 /**
  * How a live agent's activity was read (observer M6.2 runtime states): a phrase when its stream's
@@ -257,7 +258,8 @@ function EpicWords({ epicId, epicTitle }: { epicId: string | null; epicTitle: st
   return (
     <span>
       {epicTitle ? <FreeText field="epicTitle" text={epicTitle} /> : null}
-      {epicId ? <span className="ml-1 font-mono text-[12px] text-ink-muted">{epicId}</span> : null}
+      {epicTitle && epicId ? " · " : null}
+      {epicId ? <span className="font-mono text-[12px] text-ink-muted">{epicId}</span> : null}
     </span>
   );
 }
@@ -272,6 +274,7 @@ export function SliceAnatomy({ slice }: { slice: SliceState }) {
   const blocks = Object.values(deps).filter((d) => d.to === slice.id).map((d) => dependencyNow(d, done.has(d.to)));
   // M6.6 D2: held by the line supervisor, in its recorded words only (no wait kind is claimed).
   const hold = holdOf(useScene((s) => s.supervisor.holds), slice);
+  const reasonsSaid = slice.reasons.every((r) => waitsFor.some((d) => d.state !== "satisfied" && r.includes(d.to)));
   return (
     <>
       <Section title="Details">
@@ -295,7 +298,7 @@ export function SliceAnatomy({ slice }: { slice: SliceState }) {
           </div>
         ) : null}
         {/* The scheduler's words, unless they only say what the dependency rows below say ("SLICE-006 is not integrated yet" beside "Waits for SLICE-006"): each fact once. */}
-        {slice.reasons.length && !slice.reasons.every((r) => waitsFor.some((d) => d.state !== "satisfied" && r.includes(d.to))) ? (
+        {slice.reasons.length && !reasonsSaid ? (
           <div className="mt-3 rounded-sm border border-dashed border-factory-wait bg-factory-wait-soft px-3 py-2">
             <p className="text-caption font-semibold text-ink">Why it waits, in the scheduler's words</p>
             <ul className="mt-1 list-disc pl-4 text-body-sm text-ink-muted">
@@ -478,6 +481,7 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
         <p className="mb-2 text-body-sm text-ink-muted">What the verifier captured for each check, and everything recorded for this ticket.</p>
         <OpenEvidence ticket={cell.ticketId}>Open the Evidence Tracker</OpenEvidence>
       </Section>
+      <TicketRuns ticketId={cell.ticketId} />
       {active.length ? (
         <Section title={quiet !== null ? "Agents open at the last record" : "At work now"}>
           <RefList>
@@ -530,6 +534,26 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
         </Section>
       ) : null}
     </>
+  );
+}
+
+/** The Factory runs recorded for a ticket, newest first, each opening its own pane (where its workflow and agents are). */
+function TicketRuns({ ticketId }: { ticketId: string }) {
+  const executions = useScene((s) => s.executions);
+  const historyEnd = useSceneStore(historyEndedAt);
+  const runs = useMemo(() => Object.values(executions).filter((x) => x.ticketId === ticketId).sort((a, b) => (b.startedAt ?? b.claimedAt ?? 0) - (a.startedAt ?? a.claimedAt ?? 0)), [executions, ticketId]);
+  if (!runs.length) return null;
+  return (
+    <Section title="Factory runs" aside={<span className="text-caption text-ink-subtle tabular">{runs.length}</span>}>
+      <RefList>
+        {runs.slice(0, 6).map((x) => (
+          <RefLink key={x.id} to={ref.execution(x.id)} glyph={<ExecutionGlyph size={18} state={executionStatusOf(x, historyEnd).running ? "active" : x.state === "failed" ? "failed" : x.state === "completed" ? "succeeded" : "idle"} />} detail={<When t={x.startedAt ?? x.claimedAt} />}>
+            {executionStatusOf(x, historyEnd).word}
+          </RefLink>
+        ))}
+      </RefList>
+      {runs.length > 6 ? <p className="mt-1 text-caption text-ink-subtle">The latest 6 of {runs.length}.</p> : null}
+    </Section>
   );
 }
 
@@ -942,7 +966,10 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
   // The header names the gate, shows its position and when it was decided (or reached, while open):
   // none of them is repeated here. A gate decided after it was reached says how long it was open,
   // from when: one fact, never a second time beside the header's.
-  const openFor = gate.decidedAt !== null && gate.openedAt < gate.decidedAt ? gate.decidedAt - gate.openedAt : null;
+  // A person's wait is the approval visit's own span, as the Line's "Where the time went" and the full record measure it: one length for one wait.
+  const approvalVisit = gate.gate === "human-approval" && cell && gate.decidedAt !== null ? ([...cell.visits].reverse().find((v) => v.station === "human-approval" && v.leftAt !== null && !v.interrupted && Math.abs((v.leftAt ?? 0) - (gate.decidedAt ?? 0)) < 60_000) ?? null) : null;
+  const waitFrom = approvalVisit ? approvalVisit.enteredAt : gate.openedAt;
+  const openFor = approvalVisit ? (approvalVisit.durationMs ?? approvalVisit.leftAt! - approvalVisit.enteredAt) : gate.decidedAt !== null && gate.openedAt < gate.decidedAt ? gate.decidedAt - gate.openedAt : null;
   const facts: Fact[] = [
             // A failed verification's reason is its heading's verdict ("Failed, with evidence"): said once, there.
             decision.reason && !(gate.gate === "verification" && gate.state === "failed")
@@ -954,7 +981,7 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
               ? [
                   gate.gate === "human-approval" ? "Waited" : "Decided after",
                   <span key="o">
-                    {durationWords(openFor)}, from <When t={gate.openedAt} inline />
+                    {durationWords(openFor)}, from <When t={waitFrom} inline />
                   </span>,
                 ]
               : null,
@@ -1172,7 +1199,7 @@ export function recordedCost(x: ExecutionState): number | null {
   return null;
 }
 
-const usd = (n: number) => `$${n.toFixed(2)}`;
+const usd = (n: number) => dollars(n);
 
 export function ExecutionAnatomy({ execution }: { execution: ExecutionState }) {
   const agents = useScene((s) => s.cells);
@@ -1224,7 +1251,8 @@ export function ExecutionAnatomy({ execution }: { execution: ExecutionState }) {
               ? [
                   "Workflow",
                   <span key="w">
-                    {execution.workflow ? workflowNameWords(execution.workflow) : null}
+                    {/* Its workflow opens its own pane, where one is recorded. */}
+                    {execution.workflow ? execution.workflowId ? <EntityLink to={ref.workflow(execution.workflowId)}>{workflowNameWords(execution.workflow)}</EntityLink> : workflowNameWords(execution.workflow) : null}
                     {workflowEnd ? (execution.workflow ? `, ${workflowEnd}` : workflowEnd.charAt(0).toUpperCase() + workflowEnd.slice(1)) : ""}
                   </span>,
                 ]

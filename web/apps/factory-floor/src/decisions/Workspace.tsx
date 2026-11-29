@@ -14,7 +14,7 @@
  */
 import { ArrowLeft, FileText, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Badge, CommandLine, EmptyState, ErrorState, LoadingState, Moment, StatusPill, cn } from "@mach/ui";
+import { Badge, CommandLine, CopyPath, EmptyState, ErrorState, LoadingState, Moment, StatusPill, cn } from "@mach/ui";
 import { useSceneStore, useStore } from "../scene";
 import { ObserverError } from "../live/observer";
 import { SourceStamp } from "../shell/SourceBadge";
@@ -322,7 +322,7 @@ function AdrTable({ adrs, topics, onOpen }: { adrs: readonly AdrRow[]; topics: r
               <td className={cn(TD, "whitespace-nowrap")}>{a.id ? <AdrLink id={a.id} onOpen={onOpen} /> : <span className="text-caption text-ink-subtle">no number</span>}</td>
               <td className={TD}>
                 <span className="text-ink">{a.title ? <Contained text={a.title} /> : <span className="italic text-ink-subtle">{a.unread ? "cannot be read" : "no title"}</span>}</span>
-                <span className="mt-0.5 block break-all font-mono text-caption text-ink-subtle">{a.file ?? (a.fileText ? <Contained text={a.fileText} /> : null)}</span>
+                {/* Where the file is: behind "Copy path" on its own page, never printed as words here. */}
                 {a.problems.length ? <span className="mt-0.5 block text-caption text-danger-ink">{a.problems.length === 1 ? "1 problem" : `${a.problems.length} problems`}</span> : null}
               </td>
               <td className={cn(TD, "whitespace-nowrap")}>
@@ -603,7 +603,8 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
           </p>
           <Facts
             rows={[
-              ["File", a.file ? <span key="f" className="break-all font-mono text-[13px]">{a.file}</span> : a.fileText ? <Contained key="f" text={a.fileText} /> : "not a plain path"],
+              // The file by what it is; its path only behind "Copy path", to open it in an editor.
+              ["File", a.file ? <span key="f" className="inline-flex flex-wrap items-center gap-2">The decision's file on the main branch <CopyPath path={a.file} what="the decision's file" /></span> : a.fileText ? <Contained key="f" text={a.fileText} /> : "not a plain path"],
               // The status is the mark above, said once; the decision that replaced this one is a link here.
               ...(a.supersededBy ? ([["Replaced by", <AdrLink key="s" id={a.supersededBy} onOpen={onOpen} />]] as const) : []),
               ...(a.supersedes.length ? ([["Replaces", <AdrLinks key="u" ids={a.supersedes} onOpen={onOpen} />]] as const) : []),
@@ -738,7 +739,7 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
                   <span className="font-mono text-[13px] text-ink">{x.ticket}</span>
                   {x.title ? <Contained text={x.title} /> : null}
                 </p>
-                {x.file ? <p className="break-all font-mono text-caption text-ink-subtle">{x.file}, on the ticket's branch</p> : null}
+                {x.file ? <p className="flex flex-wrap items-center gap-2 text-caption text-ink-subtle">Its file is on the ticket's branch <CopyPath path={x.file} what="the decision's file" /></p> : null}
                 <p className="text-ink">{x.accepted ? "Accepted on the ticket's branch." : x.holdsBuild ? "Not accepted yet: the ticket's build waits for it." : "Not accepted yet: it is reviewed with the change."}</p>
                 {!x.accepted && x.holdsBuild ? <CommandLine command={COMMANDS.acceptOnTicket(x.ticket, [p.id]).command} purpose={COMMANDS.acceptOnTicket(x.ticket, [p.id]).purpose} /> : null}
               </li>

@@ -16,6 +16,7 @@ import { mayBeUnderReported, recordedCost } from "./anatomies";
 import { Facts, RefLink, RefList, Section } from "./parts";
 import { FreeText, KindWords } from "./FreeText";
 import { sliceTitle } from "./words";
+import { dollars } from "../../text/money";
 
 /**
  * A recorded reason's first clause, for a row in a list ("Waiting for its design mocks"): what it
@@ -48,6 +49,7 @@ export function RunNow() {
       .join("|"),
   );
   const slices = useScene((s) => s.slices);
+  const project = useScene((s) => s.project);
   const attention = useScene((s) => s.supervisor.attention);
   // M6.6 D2: the supervisor's holds, by slice or ticket: a held slice says so, with its recorded words.
   const holds = useScene((s) => s.supervisor.holds);
@@ -100,6 +102,16 @@ export function RunNow() {
       {connection ? (
         <Section title="Connection">
           <ConnectionFacts connection={connection} />
+        </Section>
+      ) : null}
+      {project.id ? (
+        <Section title="Project">
+          <RefList>
+            {/* The project's own pane: its name, its integration branch and the Factory's state on it. */}
+            <RefLink to={ref.project(project.id)} detail={project.integrationBranch || undefined}>
+              {project.name || project.id}
+            </RefLink>
+          </RefList>
         </Section>
       ) : null}
       <Section title="Tickets">
@@ -169,7 +181,7 @@ function RunCounts() {
             ["Review rounds", `${counters.reviewRounds}; ${plural(counters.blockers, "blocking finding")}, ${plural(counters.notes, "note")}`],
             ["People", `${counters.humanApprovals} approval${counters.humanApprovals === 1 ? "" : "s"}`],
             ["Landed", `${counters.merged} merged, ${counters.integrated} integrated`],
-            ["Cost", `$${counters.costUsd.toFixed(2)} (simulated)`],
+            ["Cost", `${dollars(counters.costUsd)} (simulated)`],
             ["Events", counters.events],
           ]}
         />
@@ -236,7 +248,7 @@ function ReceivedCounts() {
             ? [
                 "Cost",
                 <span key="c">
-                  ${cost.toFixed(2)} recorded, over {costed} of {executionCount} execution{executionCount === 1 ? "" : "s"}
+                  {dollars(cost)} recorded, over {costed} of {executionCount} execution{executionCount === 1 ? "" : "s"}
                   {under ? <span className="block text-caption text-warning-ink">May be under-reported: the record says so for at least one execution.</span> : null}
                 </span>,
               ]

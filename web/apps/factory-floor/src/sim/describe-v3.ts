@@ -13,6 +13,7 @@ import { gapClassOf } from "./reduce-v3";
 import { eventTypeWords, GAP_REASON_WORDS, gateWords, humanizeCodes, outcomeWords, plainWords, reasonWords, stageIsWords, stationNameWords, TARGET_CLASS_WORDS, verdictWords } from "./human";
 import { approverName, personWords, PersonWords } from "./people";
 import { recordedFileSentence } from "../text/files";
+import { dollars } from "../text/money";
 
 const SIGNIFICANCE: Readonly<Record<string, Significance>> = {
   "factory.activated": "chapter",
@@ -199,7 +200,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
       return `The run's process for ${who} ${how}.`;
     }
     case "execution.usage":
-      return typeof e.data.total_cost_usd === "number" ? `The run for ${who} cost $${e.data.total_cost_usd.toFixed(2)} recorded${e.data.cost_complete === false ? ", perhaps not all of it" : ""}.` : `The run for ${who} ended; its cost is not recorded.`;
+      return typeof e.data.total_cost_usd === "number" ? `The run for ${who} cost ${dollars(e.data.total_cost_usd)} recorded${e.data.cost_complete === false ? ", perhaps not all of it" : ""}.` : `The run for ${who} ended; its cost is not recorded.`;
     case "recovery.started":
       return `The supervisor picked up ${who} again: ${RECOVERY_WORDS[e.data.kind] ?? (plainWords(String(e.data.kind ?? "")).toLowerCase() || "how is not recorded")}.`;
     case "station.observed":
@@ -241,7 +242,9 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     }
     case "build.task_completed": {
       const step = e.data.step === "red" ? "its new test was seen failing first" : e.data.step === "green" ? "its test passes" : e.data.step === "done" ? "it is done" : plainWords(String(e.data.step ?? "")).toLowerCase() || "a step was recorded";
-      return `${who}: task ${e.data.task_id}${e.data.lane ? ` (lane ${e.data.lane})` : ""}, ${step}.`;
+      // The task by what it is, never by its plan id ("R2-T4"): an id is not words a person reads.
+      const what = ({ test: "a test task", impl: "an implementation task", contract: "a contract task", refactor: "a refactoring task", docs: "a documentation task" } as Record<string, string>)[e.data.kind] ?? "a build task";
+      return `${who}: ${what}${e.data.lane ? ` (lane ${e.data.lane})` : ""}, ${step}.`;
     }
     case "verify.check_recorded":
       return `${who}: ${e.data.target_id} ${e.data.result === "pass" ? "proven" : "failed"}.`;
