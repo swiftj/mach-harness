@@ -13,7 +13,7 @@ import { useSceneStore, useStore } from "../scene";
 import { machAnswersVersion, setMachAnswers } from "../sim";
 import { useSource } from "../shell/source/context";
 import { ObserverError, type DecisionBody } from "../live/observer";
-import { RETRY_MS, loadName, readDecided, readNeeds, saveName, type Decided, type NeedsList, type NeedTicket } from "./model";
+import { RETRY_MS, loadName, machListOf, readDecided, readNeeds, saveName, type Decided, type NeedsList, type NeedTicket } from "./model";
 
 /** A decision made here that waits while another decision on the project is recorded: the page asks again by itself. */
 export interface Waiting {
@@ -110,7 +110,7 @@ export function NeedsProvider({ children }: { children: ReactNode }) {
   const store = useStore();
   const notified = useRef(machAnswersVersion());
   useEffect(() => {
-    setMachAnswers(enabled ? (list?.tickets ?? null) : null);
+    setMachAnswers(enabled ? machListOf(list) : null);
     if (machAnswersVersion() !== notified.current) {
       notified.current = machAnswersVersion();
       store.logChanged();
@@ -125,7 +125,7 @@ export function NeedsProvider({ children }: { children: ReactNode }) {
         if (signal?.aborted) return;
         const next = readNeeds(data);
         // Before the list is set, so every view that renders with it reads it (sim/now.ts).
-        setMachAnswers(next.tickets);
+        setMachAnswers(machListOf(next));
         setList(next);
         setError(null);
         // An outcome stays until a record that came after it has been read with the list.

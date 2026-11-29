@@ -23,6 +23,7 @@ type fakeActor struct {
 	calls     []string
 	decisions []act.Decision
 	needs     string
+	needsFail act.Reply // when its Kind is set, the list's answer
 	status    string
 	decided   act.Reply
 	stopped   act.Reply
@@ -42,6 +43,9 @@ func (f *fakeActor) count() int {
 
 func (f *fakeActor) Needs(context.Context) act.Reply {
 	f.note("needs")
+	if f.needsFail.Kind != "" {
+		return f.needsFail
+	}
 	if f.needs == "" {
 		return act.Reply{Data: json.RawMessage(`{"tickets": [], "order": [], "nothing_waiting": true}`)}
 	}
@@ -289,6 +293,25 @@ func TestNeedsReadCachedAndScrubbed(t *testing.T) {
 	h.get(t, "/api/v1/needs")
 	if actor.count() != 4 {
 		t.Fatalf("a new record did not read the list again: %v", actor.calls)
+	}
+}
+
+// MACH could not list what waits (it stopped with an error, as run.py does on a project whose cells
+// have no checkout): an empty list marked not read, with a plain reason, never an error.
+func TestNeedsNotReadIsAnEmptyListWithItsReason(t *testing.T) {
+	actor := &fakeActor{needsFail: act.Reply{Kind: act.KindFailed, Message: "MACH stopped unexpectedly (exit code 1)."}}
+	h := start(t, config{act: actor, events: feedtest.Scenario()})
+	resp, env, body := h.do(t, "GET", "/api/v1/needs", nil)
+	if resp.StatusCode != 200 || env.Error != nil {
+		t.Fatalf("%d %s", resp.StatusCode, body)
+	}
+	if !strings.Contains(string(body), `"read":false`) || !strings.Contains(string(body), `"tickets":[]`) || !strings.Contains(string(body), "MACH could not list what waits for a person here") {
+		t.Fatalf("%s", body)
+	}
+	// A refusal is still MACH's own answer.
+	actor.needsFail = act.Reply{Kind: act.KindRefused, Message: "Not here."}
+	if resp, _, _ := h.do(t, "GET", "/api/v1/needs", nil); resp.StatusCode != 409 {
+		t.Fatalf("a refusal: %d", resp.StatusCode)
 	}
 }
 

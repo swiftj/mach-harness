@@ -141,8 +141,12 @@ func (g *gen) write() error {
 			return err
 		}
 	}
-	cfg, _ := json.MarshalIndent(map[string]any{"synthetic": true, "factory": map[string]any{"max_parallel": w.maxPar()},
-		"tickets": map[string]any{"provider": "local"}}, "", "  ")
+	config := map[string]any{"synthetic": true, "factory": map[string]any{"max_parallel": w.maxPar()},
+		"tickets": map[string]any{"provider": "local"}}
+	if w.m15On() {
+		config["adr"] = map[string]any{"required_topics": m15Topics} // the topics a decision must cover (adr.py)
+	}
+	cfg, _ := json.MarshalIndent(config, "", "  ")
 	if err := g.put(g.path(".factory", "config.json"), append(cfg, '\n')); err != nil {
 		return err
 	}

@@ -53,6 +53,7 @@ What is new in each release, newest first, followed by supported platforms, what
 | A long history says the same | A ticket from before the loaded records now shows the checks that failed, its verification verdict, the wait for a policy's owner or a conflict with main, and when it started, as a loaded one does. "Bounded between other records" reads "No exact time recorded: it falls between the records before and after it". |
 | A person's approval, said as it is | "What just happened" says "A person approved SYN-APPROVE1: it is ready to merge.", never "moves on to merge"; MACH's own reason for a ticket a person merges says the project's settings leave merging it to a person. |
 | One name for the integration branch | The drawing names the integration branch as the project pane does, and never assumes "main" when no record names it. A run that was claimed and started in the same minute says it once. |
+| When MACH cannot list what waits | If MACH cannot list what waits for a person, the Floor shows what the records say instead of an error, and says `/mach decide` in Claude Code lists it. |
 | The stream ends cleanly | Stopping the Factory Floor ends the page's live stream between batches, even while it is still loading, so the browser never receives half a reply. |
 | Drawing labels that do not overprint | Station headings wrap instead of being cut ("typical 14 min 24 s"). While a ticket is picked on the Floor, no other ticket's status or "Round 2" is lettered over its callout, and only the first of a queue at a station is named. |
 
