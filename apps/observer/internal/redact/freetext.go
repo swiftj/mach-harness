@@ -152,6 +152,7 @@ type ProjectionField struct {
 var ProjectionFields = []ProjectionField{
 	{Route: "/api/v1/cells/{ticket}", Path: "findings[].title", From: []string{"review.finding data.title"}},
 	{Route: "/api/v1/cells/{ticket}", Path: "human_gates[].reason", From: []string{"human.required data.reason"}},
+	{Route: "/api/v1/cells", Path: "items[].seed.human_gates[].reason", From: []string{"human.required data.reason"}},
 	{Route: "/api/v1/cells/{ticket}", Path: "waiting.reasons[]", From: []string{"human.required data.reason", "scheduling.decided data.held[].why", "dependency.blocked data.reasons[]", "execution.completed data.waiting_for"}},
 	{Route: "/api/v1/slices", Path: "items[].title", From: []string{"slice.materialized data.title"}},
 	{Route: "/api/v1/slices/{slice}", Path: "title", From: []string{"slice.materialized data.title"}},

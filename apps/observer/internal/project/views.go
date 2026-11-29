@@ -634,10 +634,35 @@ func Cells(s *State, stage string, archived *bool) []map[string]any {
 	for _, t := range sortedKeys(s.Cells) {
 		c := s.Cells[t]
 		if (stage == "" || c.Stage == stage) && (archived == nil || c.Archived == *archived) {
-			out = append(out, CellSummary(c))
+			v := CellSummary(c)
+			v["seed"] = CellSeed(s, c)
+			out = append(out, v)
 		}
 	}
 	return out
+}
+
+// CellSeed is what a page that holds only the newest records needs to say where an older ticket is
+// and how it got there, the same way it says it for a ticket whose records it holds: this run's
+// station visits, review rounds and a person's answers at the approval gate, the request for a
+// person still open and the approval gate's last state, the merge and the clean-up. Only what the
+// projection already holds; the Factory Floor reads it in web/apps/factory-floor/src/live/observer.ts.
+func CellSeed(s *State, c *Cell) map[string]any {
+	seed := map[string]any{
+		"visits":    orEmpty(runList(c.Visits, c.RunFrom.Visits)),
+		"reviews":   orEmpty(runList(c.Reviews, c.RunFrom.Reviews)),
+		"approvals": orEmpty(runList(c.Approvals, c.RunFrom.Approvals)),
+		"merge":     c.Merge,
+		"cleanup":   c.Cleanup,
+	}
+	gates := []*HumanGate{}
+	for _, k := range sortedKeys(s.Gates) {
+		if g := s.Gates[k]; g.TicketID == c.TicketID {
+			gates = append(gates, g)
+		}
+	}
+	seed["human_gates"] = gates
+	return seed
 }
 
 // VisitView is a visit with its measured duration and what happened inside it.

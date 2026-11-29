@@ -808,7 +808,9 @@ const msOf = (value: unknown): number | null => {
  * open `human_gates` request for a person, `merge`, `cleanup`), so a ticket seeded from it reads the same
  * as one whose records the page holds (sim/now.ts). Read tolerantly: anything unreadable is left out.
  */
-function summaryFacts(c: Record<string, unknown>): Pick<NonNullable<ObserverSnapshotState["cells"]>[number], "visits" | "reviews" | "approvals" | "required" | "approval_gate" | "merge" | "cleanup"> {
+function summaryFacts(cell: Record<string, unknown>): Pick<NonNullable<ObserverSnapshotState["cells"]>[number], "visits" | "reviews" | "approvals" | "required" | "approval_gate" | "merge" | "cleanup"> {
+  // The cell list carries it under `seed` (the observer's project.CellSeed); the snapshot, at the top level.
+  const c = cell.seed && typeof cell.seed === "object" ? obj(cell.seed) : cell;
   const visits = list(c.visits)
     .map((x) => obj(x))
     .filter((v) => typeof v.visit_id === "string" && typeof v.station === "string")
