@@ -157,7 +157,7 @@ class BeltTest(Base):
         self.set_cell(stage="blocked")
         self.assertEqual(self.next()["needs"], "person-to-take-over")
         self.set_cell(stage="mystery")
-        self.assertIn("unknown stage", self.next()["reason"])
+        self.assertIn("a stage MACH does not know", self.next()["reason"])
 
     def test_approved_waits_for_the_merge_then_cleans_up(self):
         self.verified()
@@ -193,7 +193,7 @@ class ReviewRelayTest(Base):
         self.built()
         code, _, err = self.run_cmd("review-start", "LOCAL-001")
         self.assertEqual(code, 1)
-        self.assertIn("Only a verified cell can be reviewed", err)
+        self.assertIn("Only a verified ticket can be reviewed", err)
 
     def test_general_seat_gets_all_three_checklists(self):
         self.verified()
@@ -308,6 +308,7 @@ class DigestTest(Base):
         self.ready()
         self.cell_cmd("open", "LOCAL-009")
         (self.project / ".factory/worktrees/LOCAL-009/cell.json").write_text(json.dumps({"ticket_id": "LOCAL-009", "stage": "blocked"}))
+        (self.project / ".factory/worktrees/LOCAL-009/build.json").write_text(json.dumps({"loop": 2, "tasks": [{"id": "T01", "status": "done"}]}))
         board = json.loads(self.run_cmd("status")[1])
         self.assertEqual(next(iter(board)), "digest")
         self.assertEqual(board["digest"]["where"], "2 tickets: 1 ready to run, 1 waiting on a person")
@@ -893,7 +894,7 @@ workflow(ARGS, agent, parallel, null, phase, log, null).then(result => process.s
             return self.lane(name, holder=holder, **changes)
         none_left = {"status": "NONE_LEFT", "then": "lanes-join", "reason": "Every lane is done or handed back.", "lanes": []}
         rules = {"holder": holder, "lanes_start": [self.opened(lane("L1"), lane("L2")), self.opened(lane("L1")), self.opened(lane("L1")), none_left],
-                 "hand_back": [{"status": "HANDED_BACK", "then": "lanes-start", "reason": "Lane L1 was handed back to the cell: its tasks T01, T02 are built one at a time after the join."}],
+                 "hand_back": [{"status": "HANDED_BACK", "then": "lanes-start", "reason": "Lane L1 was handed back to the ticket's builder: its tasks T01, T02 are built one at a time after the join."}],
                  "join": {"status": "JOINED", "then": "next", "reason": "2 task commit(s) landed."}}
         got = self.run_belt({"tickets": ["A"]}, {"A": "lanes"}, rules)
         (a,) = got["result"]["tickets"]
@@ -904,7 +905,7 @@ workflow(ARGS, agent, parallel, null, phase, log, null).then(result => process.s
                          [f"lanes-start A --holder {holder}"] * 3
                          + [f'lanes-hand-back A --lane L1 --reason "its builder stopped twice without finishing another task" --holder {holder}',
                             f"lanes-start A --holder {holder}", f"lanes-join A --holder {holder}"])
-        self.assertIn("A: Lane L1 was handed back to the cell: its tasks T01, T02 are built one at a time after the join.", got["logs"])
+        self.assertIn("A: Lane L1 was handed back to the ticket's builder: its tasks T01, T02 are built one at a time after the join.", got["logs"])
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_a_hand_back_that_is_refused_stops_with_its_words(self):
@@ -934,7 +935,7 @@ workflow(ARGS, agent, parallel, null, phase, log, null).then(result => process.s
         sequential = {"status": "SEQUENTIAL", "then": "next", "reason": "Only 1 builder(s) may run for this ticket now.", "lanes": []}
         got = self.run_belt({"tickets": ["A"]}, {"A": "lanes"}, {"lanes_start": [sequential]})
         (a,) = got["result"]["tickets"]
-        self.assertEqual((a["outcome"], a["stations"]), ("stopped", ["build-lanes", "build"]), "the build goes on in the cell")
+        self.assertEqual((a["outcome"], a["stations"]), ("stopped", ["build-lanes", "build"]), "the build continues on its branch")
 
         refused = {"status": "REFUSED", "then": "person", "reason": "Nothing was landed.", "needs": "lanes-blocked", "next": "Put it right, then run the ticket again."}
         rules = {"lanes_start": [{"status": "NONE_LEFT", "then": "lanes-join", "reason": "Every lane is done.", "lanes": []}], "join": refused}

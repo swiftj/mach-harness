@@ -258,7 +258,7 @@ class CheckPlanTest(Project):
         self.assertEqual([item["id"] for item in planned["planned_under"]], ["ADR-0000", "ADR-0001"], "the test project's baseline, then its own")
         self.assertEqual(planned["planned_under"][1]["digest"], adr.digest(PYTHON_ADR))
         self.assertEqual(planned["main_commit"], git(self.project, "rev-parse", "HEAD").stdout.strip())
-        self.assertEqual((self.cellroot / "adrs" / "ADR-0001.md").read_text(), PYTHON_ADR, "the text in force is kept in the cell")
+        self.assertEqual((self.cellroot / "adrs" / "ADR-0001.md").read_text(), PYTHON_ADR, "the text in force is kept in the ticket's folder")
 
     def test_refusals(self):
         self.main_adr("0002-old-orm.md", adr_text("Use the old ORM", status="superseded by ADR-0001"))

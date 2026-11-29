@@ -327,7 +327,7 @@ def carry_on(cellroot: Path, config: Any, *, by: str, via: str = "terminal", gui
     cellroot = Path(cellroot)
     cell = load(cellroot / "cell.json")
     if not isinstance(cell, dict):
-        raise RoundsError(f"No cell for {cellroot.name}.", code="no-cell")
+        raise RoundsError(f"MACH has no work for {cellroot.name} on this machine.", code="no-cell")
     ticket, stage = cellroot.name, cell.get("stage")
     decision = load(cellroot / "review" / "decision.json", {}) or {}
     expired = stage in ("approved", "awaiting-human") and lapsed_exception(decision)

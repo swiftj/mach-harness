@@ -144,9 +144,9 @@ class Base(BuildBase):
 
 class StartGateTest(Base):
     def test_only_a_verified_cell_can_be_reviewed(self):
-        self.assertIn("No cell for LOCAL-001", self.r_refused("start", TICKET))
+        self.assertIn("MACH has no work on this machine for LOCAL-001", self.r_refused("start", TICKET))
         self.built()
-        self.assertIn("The cell's stage is 'built'. Only a verified cell can be reviewed", self.r_refused("start", TICKET))
+        self.assertIn("The ticket's stage is 'built'. Only a verified ticket can be reviewed", self.r_refused("start", TICKET))
         self.assertFalse((self.cellroot / "review").exists())
         self.assertIn("Review has not started", self.r_refused("tally", TICKET))
         self.assertIn("Review has not started", self.r_refused("submit", TICKET, "--reviewer", "product", "--findings", self.findings_file()))
@@ -280,8 +280,8 @@ class SubmitTest(Base):
         self.assertIn("a blocker must name the 'file'", self.bad(self.blocker(file=None, line=None)))
 
     def test_files_and_lines_must_exist(self):
-        self.assertIn("file 'app/nothing.py' does not exist in the cell", self.bad(self.blocker(file="app/nothing.py")))
-        self.assertIn("file 'app/nothing.py' does not exist in the cell", self.bad(self.note(file="app/nothing.py")), "a note's file is checked too")
+        self.assertIn("file 'app/nothing.py' does not exist in the ticket's checkout", self.bad(self.blocker(file="app/nothing.py")))
+        self.assertIn("file 'app/nothing.py' does not exist in the ticket's checkout", self.bad(self.note(file="app/nothing.py")), "a note's file is checked too")
         self.assertIn("line 99 is not a line of app/invite.py (it has 6)", self.bad(self.blocker(line=99)))
         self.assertIn("line 0 is not a line of app/invite.py", self.bad(self.blocker(line=0)))
         self.assertIn("is not a line of app/invite.py", self.bad(self.blocker(line="2")))
@@ -298,7 +298,7 @@ class SubmitTest(Base):
     def test_a_finding_cannot_cite_a_file_outside_the_cell(self):
         outside = Path(self.tmp.name) / "outside.txt"
         outside.write_text("not part of the cell\n")
-        self.assertIn("does not exist in the cell", self.bad(self.blocker(file=str(outside), line=1)))
+        self.assertIn("does not exist in the ticket's checkout", self.bad(self.blocker(file=str(outside), line=1)))
 
     def test_seat_must_be_on_the_panel_and_votes_once(self):
         code, out, err = self.submit("general")
@@ -389,7 +389,7 @@ class TallyTest(Base):
         revising = self.ok("revise", TICKET, "--findings", done["findings"])
         self.assertEqual((revising["status"], revising["loop"]), ("REVISING", 1))
         self.assertIn("Email is never validated", (self.cellroot / "review-findings-1.md").read_text())
-        self.assertIn("Only a verified cell can be reviewed", self.r_refused("start", TICKET))
+        self.assertIn("Only a verified ticket can be reviewed", self.r_refused("start", TICKET))
 
     def test_high_risk_waits_for_a_person_after_three_approvals(self):
         self.begin("High")

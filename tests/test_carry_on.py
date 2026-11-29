@@ -446,7 +446,7 @@ class ReviewFindingsTest(FileCells):
         out = io.StringIO()
         with redirect_stdout(out), redirect_stderr(io.StringIO()):
             run.main(["--project", str(self.project), "explain", TICKET, "--json"])
-        self.assertIn("no cell: it was abandoned and its work deleted", json.loads(out.getvalue())["digest"]["where"])
+        self.assertIn(": abandoned, and its work deleted", json.loads(out.getvalue())["digest"]["where"])
 
     def test_a_last_round_send_back_tells_the_builder_it_was_sent_back(self):
         """Second check, finding 5."""

@@ -509,7 +509,7 @@ def take(cell_dir: Path, step: str, holder: str, limit: int, take_over: bool = F
         raise ClaimError("The holder must be the hex token a claim command printed.")
     stage = stage_of(cell_dir)
     if stage is None:
-        raise ClaimError("This ticket has no cell yet, so there is nothing to claim.")
+        raise ClaimError("MACH has not started this ticket yet, so there is nothing to claim.")
     moment = at or now()
     existing = read(cell_dir)
     live = existing if fresh(existing, stage, limit, moment) else None

@@ -160,7 +160,7 @@ class Text:
 
     def __init__(self, rules: Any) -> None:
         if rules is None or not hasattr(rules, "bound_text"):
-            raise RecordError("The ticket station's shared rules (issue_rules.py) could not be loaded, so text from the cell cannot be redacted; "
+            raise RecordError("The ticket station's shared rules (issue_rules.py) could not be loaded, so text from the ticket's folder cannot be redacted; "
                               "no change record was written and nothing was merged.")
         self.rules = rules
 
@@ -708,7 +708,7 @@ def lanes_lines(t: Text, report: Dict[str, Any], deviations: List[Dict[str, Any]
         return []
     if lanes.get("state") != "joined":
         return [f"Lanes were planned for this build but did not run: {t.one(lanes.get('why'), REASON_LIMIT)} "
-                "It was built one task at a time in the cell.", ""]
+                "It was built one task at a time on the ticket's branch.", ""]
     plan = lanes.get("plan") if isinstance(lanes.get("plan"), dict) else {}
     planned = [item for item in plan.get("lanes") or [] if isinstance(item, dict)] or [item for item in lanes.get("lanes") or [] if isinstance(item, dict)]
     join = lanes.get("join") if isinstance(lanes.get("join"), dict) else {}
@@ -716,7 +716,7 @@ def lanes_lines(t: Text, report: Dict[str, Any], deviations: List[Dict[str, Any]
     lines = [f"Built in {len(planned)} lanes at the same time, each in its own worktree from commit {sha(lanes.get('fork'))}, then joined "
              f"onto the ticket's branch, one commit per task in the plan's order, ending at commit {sha(join.get('tip'))}.", ""]
     if plan.get("before"):
-        lines.append(f"- Before the lanes, in the cell: {task_list(t, plan.get('before'))}.")
+        lines.append(f"- Before the lanes, on the ticket's branch: {task_list(t, plan.get('before'))}.")
     handed = handed_back(report, lanes, deviations)
     for item in planned[:MAX_ITEMS]:
         name = item.get("lane")
@@ -725,12 +725,12 @@ def lanes_lines(t: Text, report: Dict[str, Any], deviations: List[Dict[str, Any]
             because = [b for b in aside[name].get("because") or [] if isinstance(b, dict)]
             words = "; ".join(set_aside_words(t, b) for b in because[:MAX_ITEMS]) or "why was not recorded"
             line += (f" It was set aside at the join ({words}), so its commits were not landed; its tasks were then built again "
-                     "one at a time in the cell, after the join.")
+                     "one at a time on the ticket's branch, after the join.")
         elif name in handed:
             line += " " + handed_back_words(t, report, handed[name])
         lines.append(line)
     if plan.get("after"):
-        lines.append(f"- After the lanes, in the cell: {task_list(t, plan.get('after'))}.")
+        lines.append(f"- After the lanes, on the ticket's branch: {task_list(t, plan.get('after'))}.")
     suite = join.get("suite") if isinstance(join.get("suite"), dict) else {}
     passed = suite.get("passed")
     lines.append("- The whole test suite on the joined result: " + ("passed." if passed is True else "failed." if passed is False else "not recorded."))
@@ -801,15 +801,15 @@ def handed_back_words(t: Text, report: Dict[str, Any], entry: Dict[str, Any]) ->
     status = {task.get("id"): task.get("status") for task in report.get("tasks") or [] if isinstance(task, dict)}
     finished = [item for item in entry.get("finished") or [] if isinstance(item, str)]
     rest = [item for item in (entry.get("built_in_cell") or entry.get("unfinished") or []) if isinstance(item, str)]
-    words = f"It was handed back to the cell before it finished, because \"{t.one(entry.get('reason'), REASON_LIMIT)}\""
+    words = f"It was handed back to the ticket's builder before it finished, because \"{t.one(entry.get('reason'), REASON_LIMIT)}\""
     parts = [f"{task_list(t, finished)} landed from the lane at the join" if finished else "none of its tasks had finished, so nothing landed from it"]
     built = [item for item in rest if status.get(item) == "done"]
     waiting = [item for item in rest if status.get(item) != "done"]
     if built:
-        parts.append(f"{task_list(t, built)} {'was' if len(built) == 1 else 'were'} then built in the cell, one at a time, after the join")
+        parts.append(f"{task_list(t, built)} {'was' if len(built) == 1 else 'were'} then built on the ticket's branch, one at a time, after the join")
     if waiting:
         states = sorted({t.one(status.get(item), 20, "not recorded") for item in waiting})
-        parts.append(f"{task_list(t, waiting)} {'is' if len(waiting) == 1 else 'are'} to be built in the cell after the join; "
+        parts.append(f"{task_list(t, waiting)} {'is' if len(waiting) == 1 else 'are'} to be built on the ticket's branch after the join; "
                      f"{'it is' if len(waiting) == 1 else 'they are'} {' or '.join(states)}")
     return words + ": " + ", and ".join(parts) + "."
 
@@ -983,10 +983,10 @@ def mask(text: str, path: str, scan: Any) -> str:
     left = [kind for line in masked.split("\n") for kind, _ in scan.secrets_in_line(path, line)[0]]
     if left:
         raise RecordError(f"The change record would still carry something shaped like a secret ({', '.join(sorted(set(left)))}) after masking, "
-                          "so it was not written and nothing was merged. Look at the cell's files for the value.")
+                          "so it was not written and nothing was merged. Look at the ticket's files for the value.")
     if FACTS_MARK in text and read_facts(masked) is None:
         raise RecordError("Masking a likely secret left the change record's facts for MACH unreadable, so it was not written and nothing was merged. "
-                          "Look at the cell's files for the value.")
+                          "Look at the ticket's files for the value.")
     return masked
 
 

@@ -56,7 +56,7 @@ HEADLINES = {
     "escalated_no_build": "The ticket failed a round with no rounds left and stopped for a person; MACH cannot carry it on with a fix until its build record is back",
     "waiting_for_person": "Nothing failed; the ticket is waiting for a person",
     "nothing_failed": "Nothing failed",
-    "not_started": "No cell yet: the ticket has not been groomed",
+    "not_started": "The ticket has not been groomed yet",
     "finished": "The ticket is finished",
     "abandoned": "The ticket was abandoned, and its work deleted from this machine",
     "archived": "The ticket is finished and archived",
@@ -233,7 +233,7 @@ def verification_causes(cellroot: Path, summary: Dict[str, Any], index: Dict[str
     if suite and suite.get("passed") is False:
         code = suite.get("exit_code")
         found.append(cause("verification", "test-suite", index, file=f"evidence/{clean(suite.get('log'), 200)}" if suite.get("log") else None,
-                           detail=f"The test suite fails when rerun in the cell (exit code {code if isinstance(code, int) else 'unknown'}).",
+                           detail=f"The test suite fails when rerun on the ticket's branch (exit code {code if isinstance(code, int) else 'unknown'}).",
                            source_file="evidence/summary.json"))
     if summary.get("contract_valid") is False:
         found.append(cause("verification", "contracts", index, detail="A contract file is missing or malformed.", source_file="evidence/summary.json"))
@@ -455,7 +455,7 @@ def no_cell(root: Path, ticket_id: str, next_info: Dict[str, Any]) -> Tuple[Dict
     if known:
         return {"headline_code": "not_started"}, 0
     return {"headline_code": "unknown_ticket",
-            "detail": f"No cell, archive, run record, local ticket or inbox record exists for {ticket_id} in this project."}, 1
+            "detail": f"No work, archive, run record, local ticket or inbox record exists for {ticket_id} in this project."}, 1
 
 
 def started_before(cell: Dict[str, Any]) -> Optional[str]:
@@ -702,7 +702,7 @@ def lanes_facts(cellroot: Path) -> Optional[Dict[str, Any]]:
             aside.append({"lane": name, "tasks": held, "done": done if tasks else None,
                           "text": f"Lane {name} was set aside at the join: " + ("; ".join(_set_aside_words(b) for b in because[:10]) or "why was not recorded")
                                   + ". Its commits were not landed" + (f"; they are kept under {clean(item.get('kept_as'), 120)}" if item.get("kept_as") else "")
-                                  + f"; its tasks ({', '.join(held) or 'not recorded'}) are built again in the cell, one at a time"
+                                  + f"; its tasks ({', '.join(held) or 'not recorded'}) are built again on the ticket's branch, one at a time"
                                   + (f": {done} of {len(held)} done." if tasks and held else "."),
                           "detail": clean(item.get("detail"))})
         elif kind == INTERACTION:

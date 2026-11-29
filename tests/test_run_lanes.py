@@ -128,7 +128,7 @@ class RoutingTest(Base):
         self.assertIn("1 of 2 lanes are built; L2 still to build, each from where it stopped", found["reason"])
         self.assertEqual([(view["status"], view["done"]) for view in found["lanes"]], [("done", 2), ("open", 1)])
         self.build_lane("L2", L2[1:])
-        self.assertEqual(self.next_step("--holder", HOLDER)["reason"], "Every lane is built; the lanes are joined next, then the build goes on in the cell.")
+        self.assertEqual(self.next_step("--holder", HOLDER)["reason"], "Every lane is built; the lanes are joined next, then the build continues on the ticket's branch.")
         self.assertEqual(self.lanes_join("--holder", HOLDER)["status"], "JOINED")
         after = self.next_step("--holder", HOLDER)
         self.assertEqual((after["action"], after["agent_type"]), ("build", "mach:builder"))
@@ -316,8 +316,8 @@ class StationRefusalTest(Base):
         (self.cellroot / "build.json").write_text(json.dumps(state))
         answer = self.lanes_start()
         self.assertEqual((answer["status"], answer.get("needs"), answer["then"]), ("SEQUENTIAL", None, "next"))
-        self.assertIn("The cell's suite is red where the lanes would open", answer["reason"])
-        self.assertEqual(self.next_step("--holder", HOLDER)["action"], "build", "the cell's builder carries on")
+        self.assertIn("The ticket's test suite is red where the lanes would open", answer["reason"])
+        self.assertEqual(self.next_step("--holder", HOLDER)["action"], "build", "the ticket's builder carries on")
 
     def test_a_folder_in_a_lanes_place_is_for_a_person_and_then_it_carries_on(self):
         self.ready_lanes()
@@ -372,7 +372,7 @@ class JoinTest(Base):
         joined = self.lanes_join()
         self.assertEqual((joined["status"], joined["then"], joined["fix_task"]), ("INTERACTION", "next", "J-T01"))
         self.assertIn("the lanes do not pass together", joined["reason"])
-        self.assertIn("a fix task, J-T01, was added for the cell's builder", joined["reason"])
+        self.assertIn("a fix task, J-T01, was added for the ticket's builder", joined["reason"])
         self.assertTrue(joined["failing"])
         self.assertEqual(self.next_step("--holder", HOLDER)["action"], "build")
         self.assertEqual(self.ok("next", TICKET)["task"], "J-T01")
@@ -387,7 +387,7 @@ class JoinTest(Base):
         self.ok("green", TICKET, "T04", "--allow-extra", "a helper")
         joined = self.lanes_join()
         self.assertEqual(joined["set_aside"], [{"lane": "L2", "tasks": ["T03", "T04"], "kept_as": "refs/mach/lanes-set-aside/LOCAL-001/L2/1"}])
-        self.assertIn("lane L2 was set aside: it changed a file another lane changed, so its tasks (T03, T04) are built again in the cell", joined["reason"])
+        self.assertIn("lane L2 was set aside: it changed a file another lane changed, so its tasks (T03, T04) are built again on the ticket's branch", joined["reason"])
         self.assertEqual(self.next_step("--holder", HOLDER)["action"], "build")
         self.assertEqual(self.ok("next", TICKET)["task"], "T03")
 
@@ -408,10 +408,10 @@ class JoinTest(Base):
         joined = self.lanes_join()
         self.assertEqual((joined["status"], joined["needs"], joined["then"], joined["landed"]), ("JOINED", None, "next", 2))
         self.assertIn("lane L2 was set aside: its recorded commits were not one chain from the fork point, so its tasks (T03, T04) are built "
-                      "again in the cell, one at a time; nothing is lost: its commits are kept under refs/mach/lanes-set-aside/LOCAL-001/L2/1",
+                      "again on the ticket's branch, one at a time; nothing is lost: its commits are kept under refs/mach/lanes-set-aside/LOCAL-001/L2/1",
                       joined["reason"])
         self.assertEqual(joined["set_aside"], [{"lane": "L2", "tasks": ["T03", "T04"], "kept_as": "refs/mach/lanes-set-aside/LOCAL-001/L2/1"}])
-        self.assertEqual(self.next_step("--holder", HOLDER)["action"], "build", "the ticket goes on in the cell")
+        self.assertEqual(self.next_step("--holder", HOLDER)["action"], "build", "the ticket goes on in the ticket's folder")
 
     def test_stray_files_in_a_lane_are_not_for_a_person(self):
         self.built()
@@ -433,10 +433,10 @@ class HandBackTest(Base):
         handed = self.run_json("lanes-hand-back", TICKET, "--lane", "L2", "--reason", "it needs a file of another lane", "--holder", HOLDER)
         self.assertEqual((handed["status"], handed["lane"], handed["finished"], handed["handed_back"], handed["then"]),
                          ("HANDED_BACK", "L2", [], ["T03", "T04"], "lanes-start"))
-        self.assertEqual(handed["reason"], "Lane L2 was handed back to the cell: its tasks T03, T04 are built one at a time after the join.")
+        self.assertEqual(handed["reason"], "Lane L2 was handed back to the ticket's builder: its tasks T03, T04 are built one at a time after the join.")
         found = self.next_step("--holder", HOLDER)
         self.assertIn("Every lane is built or handed back; the lanes are joined next", found["reason"])
-        self.assertIn("Handed back to the cell, to be built one task at a time after the join: L2.", found["reason"])
+        self.assertIn("Handed back to the ticket's builder, to be built one task at a time after the join: L2.", found["reason"])
         self.assertEqual([view["status"] for view in found["lanes"]], ["done", "handed-back"])
         self.assertEqual(self.lanes_start()["then"], "lanes-join")
         again = self.run_json("lanes-hand-back", TICKET, "--lane", "L2", "--reason", "again")
@@ -803,7 +803,7 @@ class BeltLanesTest(Base):
         self.assertIn(f'lanes-hand-back {TICKET} --lane L2 --reason "its builder stopped twice without finishing another task" --holder {HOLDER}', got["asked"])
         state = self.state()
         self.assertEqual([lane["status"] for lane in state["lanes"]["lanes"]], ["joined", "handed-back"])
-        self.assertEqual(json.loads((self.cellroot / "cell.json").read_text())["stage"], "built", "the cell's builder built L2's tasks after the join")
+        self.assertEqual(json.loads((self.cellroot / "cell.json").read_text())["stage"], "built", "the ticket's builder built L2's tasks after the join")
         self.assertIn("lane-handed-back", [d["type"] for d in state["deviations"]])
 
     def test_batches_and_a_builder_that_died_stay_inside_one_step(self):

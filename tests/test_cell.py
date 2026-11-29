@@ -631,7 +631,7 @@ class ReplanTest(Base):
             state = json.loads((self.cell / "cell.json").read_text())
             state["stage"] = "verified"
             (self.cell / "cell.json").write_text(json.dumps(state))
-        refused("Only a planned or building cell can be re-planned", wrong_stage)
+        refused("Only a planned or building ticket can be planned again", wrong_stage)
 
     # The branch's spec commits and what a re-plan does with every commit and file it finds.
 

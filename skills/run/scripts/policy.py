@@ -458,7 +458,7 @@ def preflight(root: Path, config: Dict[str, Any], request: Dict[str, Any], *, gi
     checks.append(check("repository", not integration.get("problems"), "; ".join(integration.get("problems") or []) or f"The integration branch is '{integration.get('branch')}'."))
     head_branch = git(root, "branch", "--show-current").stdout.strip()
     on_branch = bool(integration.get("branch")) and head_branch == integration.get("branch")
-    checks.append(check("checkout", on_branch, f"The main checkout is on '{head_branch or 'no branch'}'" + ("." if on_branch else f"; cells are opened from '{integration.get('branch')}', so switch to it."),
+    checks.append(check("checkout", on_branch, f"The main checkout is on '{head_branch or 'no branch'}'" + ("." if on_branch else f"; tickets are started from '{integration.get('branch')}', so switch to it."),
                         required=supervised))
     problem = untrusted(root)
     checks.append(check("local_policy_file", problem is None, problem or "No policy file, or one written on this machine by this user."))
@@ -501,9 +501,9 @@ def preflight(root: Path, config: Dict[str, Any], request: Dict[str, Any], *, gi
     wanted = (request.get("limits") or {}).get("max_parallel")  # only a number a person asked for here; otherwise the project's ceiling governs
     cpus = os.cpu_count() or 1
     fits = wanted is None or wanted <= max(1, cpus)
-    checks.append(check("resources", free >= 1024 and fits, f"{free} MB free; {cpus} processors" + (f"; {wanted} cell(s) at once requested." if wanted is not None else ".")
+    checks.append(check("resources", free >= 1024 and fits, f"{free} MB free; {cpus} processors" + (f"; {wanted} ticket(s) at once requested." if wanted is not None else ".")
                         + ("" if free >= 1024 else " At least 1024 MB free is needed: free some disk space, then try again.")
-                        + ("" if fits else " That is more cells than processors: ask for fewer with --max-parallel.")))
+                        + ("" if fits else " That is more tickets than processors: ask for fewer with --max-parallel.")))
     # Said, never a refusal: a supervisor already running here is woken instead of a second one started.
     checks.append(check("ownership", True, "No supervisor is running here yet." if lease_holder is None else f"A supervisor is already running here ({lease_holder}); it is woken.",
                         required=False))

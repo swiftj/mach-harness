@@ -173,7 +173,7 @@ class WholeBeltTest(Base):
         # The audit is repository-wide; it is recorded in the cell that waits on it. Without commands it scores Bronze here.
         self.run_main(audit, "run", "--no-run", "--json")
         self.audit_report("Gold")
-        self.assertIn("Only a built cell can be verified", self.v_refused("start", TICKET))  # a gate refused at verify's door
+        self.assertIn("Only a built ticket can be verified", self.v_refused("start", TICKET))  # a gate refused at verify's door
         self.ok("start", TICKET)
         with mock.patch.dict(os.environ, {lifecycle.ENV: EXECUTION}):  # supervisor-run work carries its execution ID
             self.build_through("T05")

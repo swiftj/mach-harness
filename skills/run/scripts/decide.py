@@ -363,7 +363,7 @@ def abandon_does(stake: Optional[Dict[str, Any]], extra: str = "") -> str:
     if isinstance(stake, dict) and isinstance(stake.get("unmerged_commits"), int) and isinstance(stake.get("uncommitted_files"), int):
         commits, files = stake["unmerged_commits"], stake["uncommitted_files"]
         counted = (f", with its {commits} unmerged commit{'s' if commits != 1 else ''} and {files} uncommitted file{'s' if files != 1 else ''}")
-    return ("The cleanup station deletes the ticket's work from this machine for good (its cell, worktrees, local branch and the refs MACH kept "
+    return ("The cleanup station deletes the ticket's work from this machine for good (its folder, worktrees, local branch and the refs MACH kept "
             f"for it{counted}), keeps no archive, and closes the ticket as abandoned{extra}.")
 
 
@@ -462,7 +462,7 @@ def replan_allowed(cellroot: Path, stage: Optional[str]) -> bool:
 
 def replan(ticket: str) -> Dict[str, Any]:
     return option("replan", "Plan it again",
-                  "The intent station returns the cell to spec-ready, keeping the old plan, branch tip and any uncommitted files, and the contract engineer writes a new plan.",
+                  "The intent station returns the ticket to spec-ready, keeping the old plan, branch tip and any uncommitted files, and the contract engineer writes a new plan.",
                   f'replan {ticket} "<why>"', needs_reason=True)
 
 
@@ -651,9 +651,9 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
                                      "of main, or closes it out when everything in it is already on main.", "Carry this copy on"))
         options.append(abandon(ticket))
     elif state == "already-on-main":
-        options.append(run_again(ticket, "Cleanup closes this copy out as merged, as the commit that landed first, and removes its cell.", "Close it out"))
+        options.append(run_again(ticket, "Cleanup closes this copy out as merged, as the commit that landed first, and removes its folder.", "Close it out"))
     elif state == "merge-stopped":
-        options.append(run_again(ticket, "The merge station tries again under the same checks; a conflict must be resolved in the cell first."))
+        options.append(run_again(ticket, "The merge station tries again under the same checks."))
         options.append(abandon(ticket))
     elif state == "answers":
         questions = open_questions(cellroot / "spec.md") if not cell.get("product") else []
@@ -678,7 +678,7 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
             facts["note"] = ("This slice came from Product Studio: its product manager records the owner's acceptance there, or changes the spec, "
                              "in a new revision of the slice.")
             options.append(option("wait", "Wait for the product manager",
-                                  "Nothing changes here; the next intake gives the cell the slice's new revision.", None))
+                                  "Nothing changes here; the next intake gives the ticket the slice's new revision.", None))
         else:
             options.append(option("accept", "Record the owner's acceptance",
                                   "The intent station records the policy owner's acceptance of the concern in their words, under the name given, "
@@ -693,9 +693,9 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         facts["question"] = explain.clean(question.get("text"))
         options.append(option("wait", "Wait for the product manager",
                               "Nothing changes here. The product manager answers in Product Studio and marks the slice ready again; the next intake "
-                              "gives the cell the new revision and the plan is written again.", None))
+                              "gives the ticket the new revision and the plan is written again.", None))
         options.append(abandon(ticket))
-        rule = "Only the product manager's new revision of the slice answers the question; the spec is never patched in the cell."
+        rule = "Only the product manager's new revision of the slice answers the question; the spec is never patched in the ticket's folder."
     elif state == "build-gate":
         gate = explain.refused_gate(explain.read_lines(cellroot / "lifecycle.jsonl"), "build") or {}
         facts["gate"] = {"gate": explain.clean(gate.get("gate"), 60), "reason_code": explain.clean(gate.get("reason_code"), 60),
