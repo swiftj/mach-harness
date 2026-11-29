@@ -24,7 +24,10 @@ import (
 // The carry-on record's shape is the one the build station writes (skills/intent/scripts/rounds.py): a
 // station.exited with the outcome "carried-on-by-person", who gave it, the round a person reads and its
 // limit (max_rounds), the round's own number and the rounds that no longer count. Every other record
-// is one a station writes, in its own shape. Off by default, so every recorded history stays as it was.
+// is one a station writes, in its own shape. Each cell also holds build.py's build.json with its tasks
+// and the spec's scenarios with their titles, and SYN-STOP1 verification's summary.json for the round it
+// stopped in, so run.py decide offers "Carry on with a fix" and says each failed item in the spec's words.
+// Off by default, so every recorded history stays as it was.
 
 const (
 	stopTicket     = "SYN-STOP1"
@@ -112,6 +115,33 @@ func stoppedFindings(ticket string, round int) []byte {
 	return []byte(fmt.Sprintf("# Verification findings: %s, round %d\n\nResult: FAIL_WITH_EVIDENCE\n\n%s\n", ticket, round, failed))
 }
 
+// stoppedSpec is the slice's spec.json (the intent station's shape, abridged): the five scenarios with
+// their titles.
+func stoppedSpec(slice string) []byte {
+	titles := []string{"An invoice can be opened", "Invoices are sorted by due date", "Overdue invoices are listed",
+		"A paid invoice is not overdue", "The total is shown in the customer's currency"}
+	var scenarios []any
+	for i, title := range titles {
+		scenarios = append(scenarios, map[string]any{"id": fmt.Sprintf("AC-%02d", i+1), "title": title})
+	}
+	body, _ := json.Marshal(map[string]any{"slice_id": slice, "scenarios": scenarios})
+	return append(body, '\n')
+}
+
+// stoppedSummary is verification's evidence/summary.json for round 3 (verify.py's shape, abridged):
+// AC-03 and AC-05 failed, with what the verifier observed.
+func stoppedSummary(loop int) []byte {
+	checks := map[string]any{}
+	for _, id := range []string{"AC-01", "AC-02", "AC-04"} {
+		checks[id] = map[string]any{"kind": "scenario", "result": "pass", "evidence": []any{}}
+	}
+	checks["AC-03"] = map[string]any{"kind": "scenario", "result": "fail", "evidence": []any{}, "note": "An invoice due today is listed as overdue."}
+	checks["AC-05"] = map[string]any{"kind": "scenario", "result": "fail", "evidence": []any{},
+		"note": "The total is shown in dollars for a customer billed in euros."}
+	body, _ := json.MarshalIndent(map[string]any{"status": "FAIL_WITH_EVIDENCE", "review_loop": loop, "checks": checks}, "", "  ")
+	return append(body, '\n')
+}
+
 // writeStopped writes the three stopped and carried-on cells (live folders).
 func (g *gen) writeStopped() error {
 	w := g.w
@@ -160,9 +190,24 @@ func (g *gen) writeStopped() error {
 		if err := g.put(filepath.Join(dir, "cell.json"), append(cellJSON, '\n')); err != nil {
 			return err
 		}
-		build, _ := json.MarshalIndent(map[string]any{"loop": c.loop, "tasks": []any{}}, "", "  ")
+		// build.py's record of the build (the plan's two tasks, done), which a person's carry-on continues, and
+		// the spec's targets with their own words, which MACH says beside each failed item.
+		build, _ := json.MarshalIndent(map[string]any{"loop": c.loop, "tasks": []any{
+			map[string]any{"id": "T1", "status": "done"}, map[string]any{"id": "T2", "status": "done"}}}, "", "  ")
 		if err := g.put(filepath.Join(dir, "build.json"), append(build, '\n')); err != nil {
 			return err
+		}
+		if err := g.put(filepath.Join(dir, "spec.json"), stoppedSpec(c.slice)); err != nil {
+			return err
+		}
+		if c.ticket == stopTicket {
+			// Verification's own result for the round it stopped in (verify.py's summary.json and findings.md).
+			if err := g.put(filepath.Join(dir, "evidence", "summary.json"), stoppedSummary(c.loop)); err != nil {
+				return err
+			}
+			if err := g.put(filepath.Join(dir, "evidence", "findings.md"), stoppedFindings(c.ticket, 3)); err != nil {
+				return err
+			}
 		}
 		for round := 1; round <= 3; round++ {
 			if err := g.put(filepath.Join(dir, fmt.Sprintf(stopFindingsAt, round)), stoppedFindings(c.ticket, round)); err != nil {

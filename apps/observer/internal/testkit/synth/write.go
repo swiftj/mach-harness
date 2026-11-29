@@ -384,6 +384,27 @@ func (g *gen) writeCell(c *cell) error {
 		}
 	}
 	if !archived && c.an == nil {
+		// A live cell that was built has build.py's record of that build: its loop (the revisions so far) and
+		// its tasks, as the build station keeps them. Without it MACH cannot carry a stopped ticket on with a
+		// fix (rounds.py), which no real stopped cell lacks. A record already written (a deviation) keeps its
+		// other keys and gains the tasks.
+		var tasks []any
+		seen := map[string]bool{}
+		for _, r := range recs {
+			if task, _ := r.data["task"].(string); r.typ == "build.task_completed" && task != "" && !seen[task] {
+				seen[task] = true
+				tasks = append(tasks, map[string]any{"id": task, "status": "done"})
+			}
+		}
+		if len(tasks) > 0 {
+			state := map[string]any{"deviations": []any{}}
+			if body, ok := files["build.json"]; ok {
+				_ = json.Unmarshal(body, &state)
+			}
+			state["loop"], state["tasks"] = max(c.round-1, 0), tasks
+			body, _ := json.MarshalIndent(state, "", "  ")
+			files["build.json"] = append(body, '\n')
+		}
 		// A live cell's judged rounds: findings.md and decision.json in the round's folder, and the top
 		// review/decision.json (the last round's), as review.py's tally writes them; run.py decide offers a
 		// person approval only once the round's findings are there.
