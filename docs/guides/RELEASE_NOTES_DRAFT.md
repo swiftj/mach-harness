@@ -20,6 +20,15 @@ What is new in each release, newest first, followed by supported platforms, what
 | One statement per fact | A visit whose end was not recorded says "How it ended is not known" once, with why. A run first seen in a later record says it is shown from that record. The project pane says "On this machine: the Factory is not enabled" when that is this machine's setting, so it never reads against a history of the Factory at work. A review seat in a review that was voided and repeated follows the repeat, as the gate does. The approval station's pane is headed "Station", with its visits listed once. |
 | Why approving is not offered | When a round's review findings are missing, MACH says why approving is not offered and that sending the change back gets a new review with new findings. |
 | Analytics in the product's words | The wait for a person's approval is called that ("Wait for a person's approval", "waits for a person's approval") in metrics and findings. |
+| Every screen says the same of a ticket | The Line, the drawing, the ticket's pane and its Stages list, the ticket lists and "Needs you" now agree on where a ticket is, what is happening to it, since when and in which round. A ticket the verify station is at work on reads "Verifying" everywhere, and its Stages list ends with it. A ticket a person sent back reads "Sent back to Build" everywhere. A stopped ticket names one station, the one whose round it failed. |
+| The same on a long history | A ticket from before the loaded records reads exactly as one whose records are loaded: the same card titles, the same sentences and the same counts in "Needs you". |
+| Approved, not merged | An approved ticket that a person merges reads "Approved, waiting for a person to merge it" on every screen, as MACH's own list says; the drawing no longer shows it as done. |
+| What MACH offers, in the card's title | A "Needs you" card says what you can do: "Approve or send back", "Send back" when approving is not offered, "Merge". |
+| One name for the approval step | The step is "Person's approval" on the Line, the drawing and in every pane; "Waiting for you" only where you are the one to act. "Clean-up" is spelt one way everywhere. |
+| Names where a decision is listed | "Where the time went" on the Line names who answered at the approval gate ("Person's approval, Sam Rivera"), and a ticket waiting for approval again says who sent it back in the round before. |
+| One time for the approval wait | The approval gate, the ticket's pane, its Stages list and the Line all give the same moment the ticket reached the gate. |
+| Counts that say what they count | The Floor says how many tickets are in the line and at work, the places chip how many of the Factory's places are in use, and the inspector how many agents are at work, approvals by a person and tickets merged and finished, all from one count. |
+| Stopping the Floor says what is true | Stopping the Factory Floor no longer says "The Factory keeps working" when none is running; it says whether one is. |
 
 ## What changed in 0.29.0
 
