@@ -20,7 +20,7 @@
 import { CircleHelp, Monitor, Moon, PanelRight, PanelRightClose, Sun, TvMinimalPlay } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn, useTheme, type ThemePreference } from "@mach/ui";
-import { refKind } from "../sim";
+import { KIND_WORDS, kindOf } from "./vocab";
 import { heldStore, SceneStoreProvider, showDecisions, showInAnalytics, showOnFloor, showOnLine, useSceneStore, useStore, type SceneStore } from "../scene";
 import { AnalyticsWorkspace } from "../analytics/Workspace";
 import { DecisionsWorkspace } from "../decisions/Workspace";
@@ -302,7 +302,7 @@ export function Shell() {
   const rows = theater && onFloor ? `0px minmax(0,1fr)` : `minmax(${TOP}px,auto) minmax(0,1fr)`;
   const cols = `minmax(0,1fr) ${!theater && wide && inspectorOpen ? inspectorW : 0}px`;
   const stageLabel = STAGE_LABEL[workspace];
-  const selectionWord = selection ? refKind(selection) : null;
+  const selectionWord = selection ? KIND_WORDS[kindOf(selection)].toLowerCase() : null;
 
   return (
     <NeedsProvider>
