@@ -8,6 +8,7 @@ import { Crosshair, X } from "lucide-react";
 import { type ReactNode } from "react";
 import type { FactoryMarkShape, FactoryState, StationKind } from "@mach/ui";
 import {
+  ACTOR_KINDS,
   eventTitle,
   executionStatusOf,
   finalScene,
@@ -163,7 +164,8 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
       const v = value as VisitEntity;
       const status = visitStatusOf(v);
       const state: FactoryState = status.state === "working" ? "active" : status.state === "waiting-person" ? "human" : status.state === "ended-unrecorded" ? "idle" : outcomeState(v.outcome);
-      return { glyph: <StationGlyph kind={v.station as StationKind} size={28} state={state} />, state, word: visitStateWords(v), phase: v.leftAt === null ? "running" : "finished", since: v.leftAt ?? v.enteredAt };
+      // A visit that recorded no exit ended by a bound, not at a moment: "Ended by", never "Finished".
+      return { glyph: <StationGlyph kind={v.station as StationKind} size={28} state={state} />, state, word: visitStateWords(v), phase: v.leftAt === null ? "running" : "finished", since: v.leftAt ?? v.enteredAt, ...(status.state === "ended-unrecorded" ? { sinceWord: "Ended by" } : {}) };
     }
     case "seat": {
       const v = value as SeatEntity;
@@ -368,8 +370,11 @@ function TimeStatus({ look, records }: { look: Look | null; records: number }) {
  */
 function Why({ entity }: { entity: AnyRef }) {
   const { all, happened } = useEntityEvents(entity);
+  // The supervisor or the scheduler: its own latest act, never another's record that names it.
+  const own = kindOf(entity) === "actor" ? (ACTOR_KINDS as Readonly<Record<string, readonly string[]>>)[refId(entity)] : undefined;
+  const past = own ? all.slice(0, happened).filter((e) => own.includes(e.event.type)) : null;
   // Among records at the same moment, the deciding one explains it: authoritative > observed > reconstructed (D24).
-  const latest = whyOf(all, happened);
+  const latest = past ? whyOf(past, past.length) : whyOf(all, happened);
   if (!latest) return null;
   const caveat = latest.event.schema_version === 3 ? timeCaveatWords(latest.precision) : null;
   return (

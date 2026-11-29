@@ -25,8 +25,8 @@ export const RULE_WORDS: Readonly<Record<string, string>> = {
   "process-ended": "taken from when its run's process ended",
   station: "taken from its station",
   "awaiting-human": "taken from its station: it waits for a person",
-  "no-agent-type": "no agent type was recorded, so it is read as the run's main agent",
-  "unrecognised-agent-type": "its agent type is not one MACH names, so it is read as the run's main agent",
+  "no-agent-type": "no agent type was recorded, so it is shown as a general worker",
+  "unrecognised-agent-type": "its agent type is not one MACH names, so it is shown as a general worker",
   "closed-by-cleanup": "placed at the clean-up: it never recorded an exit",
 };
 

@@ -45,7 +45,8 @@ export function quotesFreeText(policy: DisplayPolicy, entry: LogEntry, words?: s
 export function withoutTicket(words: string, ticket: string | undefined): string {
   if (!ticket || !words.startsWith(`${ticket}: `)) return words;
   const rest = words.slice(ticket.length + 2);
-  return rest ? rest[0]!.toUpperCase() + rest.slice(1) : words;
+  // A word starts it with a capital; a file name or a label ("spec.json written") stays as it was written.
+  return !rest ? words : /^[a-z]+\s/.test(rest) ? rest[0]!.toUpperCase() + rest.slice(1) : rest;
 }
 
 /**

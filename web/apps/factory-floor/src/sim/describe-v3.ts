@@ -84,6 +84,14 @@ const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocal
 /** A label quoted at the end of a sentence: no second full stop after one it already has. */
 const ending = (text: string): string => (/[.?!]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
 
+/** Whether a reason only repeats the check's own name ("it overlaps work already landed" for "Overlap with work already landed"). */
+function repeats(reason: string, gate: string): boolean {
+  const words = (s: string) => s.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3);
+  const said = words(gate);
+  const own = words(reason);
+  return own.length > 0 && own.every((w) => said.some((g) => g.startsWith(w.slice(0, 5)) || w.startsWith(g.slice(0, 5))));
+}
+
 /** How a run's process ended, as a sentence's verb. */
 const PROCESS_ENDED: Readonly<Record<string, string>> = { exited: "exited", "timed-out": "was stopped: it ran out of time", interrupted: "was interrupted", "could-not-start": "could not start" };
 
@@ -165,7 +173,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "tool.returned":
       return e.data.status === "ok" ? "The tool call returned." : e.data.status === "error" ? "The tool call failed." : "The tool call ended; how is not recorded.";
     case "artifact.recorded":
-      return `${who}: ${e.data.path_rel} was recorded${e.data.integrity === "mismatch" ? ", and it differs from the hash MACH recorded" : e.data.integrity === "missing" ? ", but it is missing from disk" : ""}.`;
+      return `${who}: recorded ${e.data.path_rel}${e.data.integrity === "mismatch" ? ", which differs from the hash MACH recorded" : e.data.integrity === "missing" ? ", which is missing from disk" : ""}.`;
     case "capacity.wait_changed":
       return e.data.state === "released" ? `${who} has a place to run.` : `${who} waits for a place to run${typeof e.data.limit === "number" ? `: ${count(e.data.limit, "run")} at once are allowed` : ""}.`;
     case "verify.targets_listed":
@@ -193,7 +201,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "factory.resumed":
       return `${roleWords(e.data.by_role)} resumed the Factory.`;
     case "work.claimed":
-      return `The supervisor claimed ${who} (attempt ${e.data.attempt}).`;
+      return `The supervisor picked up ${who} (attempt ${e.data.attempt}).`;
     case "execution.started":
       return `A run started for ${who}.`;
     case "execution.completed":
@@ -225,7 +233,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
       if (e.data.gate === "round-limit" && e.data.verdict === "refused") return `${who}: the build station refused another round: it has used every round it is allowed.`;
       if (e.data.gate === "verify.verdict") return `${who}: the verification ${e.data.verdict === "passed" ? "passed" : e.data.verdict === "overridden" ? "was allowed past by a person" : `failed${e.data.reason_code === "INCOMPLETE_EVIDENCE" ? ": the evidence is incomplete" : ""}`}.`;
       // A code that only repeats the verdict (the intent station's `refused`) is not a reason: never "refused (refused)".
-      return `${who}: ${gateWords(e.data.gate).toLowerCase()} ${verdictWords(e.data.verdict)}${e.data.reason_code && !/^(refused?|pass(ed)?|overridden|override)$/i.test(e.data.reason_code) ? `, because ${reasonWords(e.data.reason_code)}` : ""}.`;
+      return `${who}: ${gateWords(e.data.gate).toLowerCase()} ${verdictWords(e.data.verdict)}${e.data.reason_code && !/^(refused?|pass(ed)?|overridden|override)$/i.test(e.data.reason_code) && !repeats(reasonWords(e.data.reason_code), gateWords(e.data.gate)) ? `, because ${reasonWords(e.data.reason_code)}` : ""}.`;
     case "build.task_completed":
       return `${who}: task ${e.data.task_id} ${e.data.step === "red" ? "has a new test, seen failing first" : e.data.step === "green" ? "passes its tests" : e.data.step === "done" ? "is committed" : plainWords(String(e.data.step ?? "")).toLowerCase() || "moved on"}${e.data.lane ? `, in lane ${e.data.lane}` : ""}.`;
     case "verify.check_recorded":

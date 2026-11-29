@@ -84,7 +84,8 @@ function RecordedList({ entries, happened, ticket }: { entries: readonly LogEntr
             <p className="flex items-baseline gap-2 text-body-sm">
               <span className="min-w-0 truncate font-semibold text-ink">{eventTitle(entry.event as { type: string; data?: unknown })}</span>
               <span className="ml-auto shrink-0 text-caption text-ink-subtle">
-                <When t={entry.t} precision="second" inline />
+                {/* A moment on its own, not inside a sentence: "Today 14:53:26". */}
+                <When t={entry.t} precision="second" />
               </span>
             </p>
             <p className="truncate text-caption text-ink-muted">

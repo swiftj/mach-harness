@@ -35,7 +35,7 @@ export function describe(event: AnySimEvent): string {
     case "dependency.blocked":
       return `${event.slice_id} waits. ${event.data.reasons.join(" ")}`;
     case "work.scheduled":
-      return `${event.slice_id} dispatched: ticket ${event.ticket_id} opened, ${stageWords(event.data.stage)} (${event.data.risk} risk).`;
+      return `${event.slice_id} was scheduled: ticket ${event.ticket_id} opened, ${stageWords(event.data.stage)} (${event.data.risk} risk).`;
     case "revision.superseded":
       return `${event.slice_id} revision superseded: ${event.data.effect}.`;
     case "human.required":
@@ -45,7 +45,7 @@ export function describe(event: AnySimEvent): string {
     case "scheduling.decided": {
       const d = event.data;
       if (!d.dispatched.length && !d.started.length && !d.held.length) return "The supervisor has nothing new to start.";
-      return `The supervisor dispatched ${d.dispatched.join(", ") || "nothing"} and started ${d.started.join(", ") || "nothing"}` + (d.held.length ? `; held ${d.held.length}.` : ".");
+      return `The supervisor scheduled ${d.dispatched.join(", ") || "nothing"} and started ${d.started.join(", ") || "nothing"}` + (d.held.length ? `; held ${d.held.length} back.` : ".");
     }
     case "work.claimed":
       return `The supervisor picked up ${who} (attempt ${event.data.attempt}), to ${words(event.data.next)} next.`;
@@ -72,7 +72,8 @@ export function describe(event: AnySimEvent): string {
     case "cell.stage_changed":
       return `${who} is now ${stageWords(event.data.to)}.`;
     case "agent.started":
-      return `${event.data.label} started (${words(event.data.role)}${event.data.seat ? `, ${event.data.seat} seat` : ""}).`;
+      // Its label as written; its role is the pane's heading, never a code here ("clerk").
+      return `Started: ${event.data.label}${event.data.seat ? `, the ${event.data.seat} seat` : ""}.`;
     case "agent.finished":
       return `An agent finished: ${event.data.summary}`;
     case "tool.started":

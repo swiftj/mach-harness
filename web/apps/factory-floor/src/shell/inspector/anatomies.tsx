@@ -5,7 +5,7 @@
  * the scene, so it re-renders when that entity changes, not on every tick.
  */
 import { useMemo, type ReactNode } from "react";
-import type { StationKind } from "@mach/ui";
+import { cn, type StationKind } from "@mach/ui";
 import {
   ACTOR_KINDS,
   activityOf,
@@ -53,6 +53,7 @@ import {
   stationNameWords,
   INTEGRITY_WORDS,
   targetWords,
+  TARGET_CLASS_WORDS,
 } from "../../sim";
 import { useScene } from "../../scene";
 import { AgentGlyph, ArtifactGlyph, DependencyGlyph, GateGlyphSmall, StateGlyph, StateWord, StationGlyph, ToolGlyph } from "../glyphs";
@@ -142,7 +143,9 @@ function AgentLink({ agent }: { agent: AgentState }) {
   // A workflow agent is named by its label alone, as its own pane is.
   const byLabel = agent.observation === "count-only" && Boolean(agent.label);
   const word = byLabel ? "" : agentWord(agent);
-  const more = byLabel ? labelBeyondRole(agent.label, agent.ticketId, "") : labelBeyondRole(agent.label ?? "", agent.ticketId, word);
+  const label = byLabel ? labelBeyondRole(agent.label, agent.ticketId, "") : labelBeyondRole(agent.label ?? "", agent.ticketId, word);
+  // Standing alone, it starts a line: its first letter upper case.
+  const more = !word && label ? label[0]!.toUpperCase() + label.slice(1) : label;
   return (
     <RefLink to={ref.agent(agent.id)} glyph={<AgentGlyph tier={tierOf(agent.model)} agentRole={roleOf(agent.role)} size={20} state={runState(agent.status)} />} detail={agent.status === "running" ? "working" : <When t={agent.startedAt} age={false} />}>
       {word}
@@ -675,9 +678,9 @@ function PerCallAgent({ agent }: { agent: AgentState }) {
             <RefList>
               {agent.toolCalls.slice(-8).reverse().map((c) => (
                 <RefLink key={c.id} to={ref.tool(c.id)} glyph={<ToolGlyph family={toolFamily(c.tool, c.target)} size={16} state={runState(c.status)} />} detail={c.status === "running" ? "running" : <When t={c.startedAt} age={false} />}>
-                  <span className="font-mono text-[12px]">
-                    {c.tool} <span className="text-ink-muted">{targetWords(c.target)}</span>
-                  </span>
+                  {/* A path or a step as kept, in mono; a class ("a command") in words. */}
+                  <span className="font-mono text-[12px]">{c.tool}</span>{" "}
+                  <span className={cn("text-ink-muted", TARGET_CLASS_WORDS[c.target] ? "text-body-sm" : "font-mono text-[12px]")}>{targetWords(c.target)}</span>
                 </RefLink>
               ))}
             </RefList>
@@ -719,15 +722,19 @@ export function ToolAnatomy({ call }: { call: ToolCallState }) {
   return (
     <>
       <Section title="Facts">
-        <figure className="mb-3 rounded-sm border-l-2 border-line-strong bg-surface-sunken px-3 py-2">
-          <figcaption className="text-caption text-ink-subtle">The call, as the observer kept it (a short target only)</figcaption>
-          <p className="mt-0.5 break-all font-mono text-[12px] text-ink">
-            {call.tool} {targetWords(call.target)}
-          </p>
-        </figure>
+        {/* The call as it was kept, only when the observer kept a path or a step: a class ("other") is no quotation. */}
+        {call.target && !TARGET_CLASS_WORDS[call.target] ? (
+          <figure className="mb-3 rounded-sm border-l-2 border-line-strong bg-surface-sunken px-3 py-2">
+            <figcaption className="text-caption text-ink-subtle">The call, as the observer kept it (a short target only)</figcaption>
+            <p className="mt-0.5 break-all font-mono text-[12px] text-ink">
+              {call.tool} {call.target}
+            </p>
+          </figure>
+        ) : null}
         <Facts
           facts={[
             // The heading names the tool ("Bash call"), so it is not a fact again.
+            call.target && TARGET_CLASS_WORDS[call.target] && call.target !== "other" && call.target !== "untyped" ? ["Aimed at", targetWords(call.target)] : null,
             ["What it does", said(toolFamily(call.tool, call.target))],
             call.status === "running" ? null : ["Started", at(call.startedAt)],
             ["Time", <Elapsed key="e" startedAt={call.startedAt} finishedAt={call.finishedAt} />],
@@ -814,7 +821,7 @@ export function ArtifactAnatomy({ artifact }: { artifact: ArtifactState }) {
             artifact.round ? ["Round", cell ? roundAt(cell, artifact.round, artifact.writtenAt) : artifact.round] : null,
             // A writer no record names is listed once, under "How this is known".
             writer ? ["Written by", <span key="w">{ROLE_WORDS[writer.role]} (<FreeText field="agentLabel" text={writer.label} />)</span>] : artifact.writer.script ? ["Written by", `MACH${artifact.station ? `, at the ${stationNameWords(artifact.station).toLowerCase()} station` : ""}`] : isKnown(artifact.meta, "writer") ? ["Written by", <NotRecorded key="w" />] : null,
-            artifact.record ? ["Checked", `${INTEGRITY_WORDS[artifact.record.integrity] ?? said(artifact.record.integrity)}${artifact.record.bytes !== null ? `, ${artifact.record.bytes.toLocaleString("en-GB")} bytes` : ""}`] : null,
+            artifact.record ? ["Checked", `${plainWords(INTEGRITY_WORDS[artifact.record.integrity] ?? said(artifact.record.integrity)).replace(/^./, (c) => c.toUpperCase())}${artifact.record.bytes !== null ? `, ${artifact.record.bytes.toLocaleString("en-GB")} bytes` : ""}`] : null,
             laneCommit !== undefined
               ? [
                   "Lane",
@@ -1226,7 +1233,9 @@ export function ActorAnatomy({ actor }: { actor: ActorState }) {
   }, [past, actor.id]);
   const decisionKinds = actor.id === "supervisor" ? ["scheduling.decided"] : ["work.scheduled", "dependency.resolved", "dependency.blocked"];
   const decision = [...past].reverse().find((e) => decisionKinds.includes(e.event.type)) ?? null;
-  const latest = whyOf(all, happened);
+  // The reason line's record: its own latest act (Inspector's Why), so a decision that is it is not said twice.
+  const ownActs = useMemo(() => past.filter((e) => (ACTOR_KINDS[actor.id] as readonly string[]).includes(e.event.type)), [past, actor.id]);
+  const latest = whyOf(ownActs, ownActs.length);
   const held = decision?.event.type === "scheduling.decided" ? ((decision.event as { data?: { held?: Array<{ slice_id?: string | null; ticket_id?: string | null; why: string }> } }).data?.held ?? []) : [];
   const words = ACTOR_WORDS[actor.id];
   return (
@@ -1309,7 +1318,8 @@ export function VisitAnatomy({ visit }: { visit: VisitEntity }) {
             // The step only when it says more than the station ("Revise" at the build station; not "Groom" at groom).
             !isKnown(visit.meta, "action") ? ["Step", <NotRecorded key="a" />] : plainWords(String(visit.action)).toLowerCase() === stationNameWords(visit.station).toLowerCase() ? null : ["Step", plainWords(String(visit.action))],
             visit.leftAt === null ? null : ["Entered", at(visit.enteredAt)],
-            status.state === "ended" ? null : ["Left", visitLeftWords(visit, status, (t) => timecodeInline(t, true))],
+            // An ended visit's end is the header's ("Finished", or "Ended by" when it recorded no exit).
+            status.state === "ended" || status.state === "ended-unrecorded" ? null : ["Left", visitLeftWords(visit, status, (t) => timecodeInline(t, true))],
             visit.interrupted ? ["Not continuous", interruptionWords(visit, (t) => timecodeInline(t, true))] : null,
             [
               "Duration",

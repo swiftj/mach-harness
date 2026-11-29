@@ -326,7 +326,7 @@ export const OUTCOME_WORDS: Readonly<Record<string, string>> = {
 /** A station's outcome in words; one this table does not know reads as words. */
 export function outcomeWords(outcome: string | null | undefined): string {
   if (!outcome) return "no outcome recorded";
-  return OUTCOME_WORDS[outcome] ?? plainWords(outcome).toLowerCase();
+  return OUTCOME_WORDS[outcome] ?? OUTCOME_WORDS[outcome.toLowerCase()] ?? plainWords(outcome).toLowerCase();
 }
 
 /** English words that are written with a hyphen, never codes: left as they are in a sentence. */
