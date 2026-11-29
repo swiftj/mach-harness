@@ -369,6 +369,8 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
       const cursor = await backfill(start);
       publish({ cursor });
       learnLoadedApprovers();
+      // Whether anything may be at work, at once from the status already read: never a moment of "at work" on a quiet history.
+      checkStill();
       openLive();
     } catch (error) {
       if (error instanceof ObserverError && error.kind === "cursor_expired") return recover("expired");
