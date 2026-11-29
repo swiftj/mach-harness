@@ -24,6 +24,7 @@ import { containedWords } from "../text/fields";
 import { PLATE_Z, FLOOR_Z, boxAt, type PlantLayout } from "./layout";
 import { locateScreen } from "./locate";
 import { placeUpright, type Box, type Slot, type Stage, type Upright } from "./place";
+import { lastToolWords } from "../text/files";
 
 /** Text and callouts keep a readable size: scaled by 1/zoom, within limits. */
 function Scaled({ x, y, k, children }: { x: number; y: number; k: number; children: ReactNode }) {
@@ -114,12 +115,15 @@ export const Overlay = memo(function Overlay({ zoom, lod, focused, theater, view
   // What labels should leave clear when they can: machines, gates, agents and findings flags.
   const prefer = ticketOfRef(scene, selection);
   const fixed = lod === "far" ? [] : obstacles(L, scene, t, mode, prefer);
-  const agents = lod === "near" ? agentOffers(L, scene, t, labelK, mode) : { offers: [], home: [] };
+  // With a ticket picked, only its agents are labelled: the others' labels would stand over its floor and its callout.
+  const agents = lod === "near" ? agentOffers(L, scene, t, labelK, mode, prefer) : { offers: [], home: [] };
   // Callouts also leave each agent's own label spot (under its disc) to the agent, when they can.
   const callouts = calloutOffers(L, scene, t, reduced, LEVEL_K[lod], lod, [...fixed, ...agents.home], prefer);
   const selText = sel && selection ? shortName(scene, selection) : "";
   const selOffer = sel && selection ? selectionOffer(sel, selText, k, zoom, fixed) : null;
-  const offers: Offer[] = [...callouts, ...(selOffer ? [selOffer] : []), ...agents.offers];
+  // The hovered thing's label is placed with the others, after them: it never prints over a callout or the selection's label.
+  const hovOffer = hov && hovered ? selectionOffer(hov, shortName(scene, hovered), k, zoom, fixed, "hover") : null;
+  const offers: Offer[] = [...escalationBoxes(L, scene), ...callouts, ...(selOffer ? [selOffer] : []), ...agents.offers, ...(hovOffer ? [hovOffer] : [])];
   const slots = placeUpright(offers, stage);
   const drawn = new Map(offers.map((o, i) => [o.key, o.draw(slots[i]!)]));
   const pick = (list: Offer[]) => list.map((o) => drawn.get(o.key));
@@ -132,11 +136,7 @@ export const Overlay = memo(function Overlay({ zoom, lod, focused, theater, view
       {hov && hovered ? (
         <g aria-hidden="true">
           <rect x={hov.x} y={hov.y} width={hov.width} height={hov.height} rx={3} style={{ fill: "none", stroke: "var(--mach-ink-muted)", strokeWidth: 0.9 / zoom, strokeDasharray: `${3 / zoom} ${2 / zoom}` }} />
-          <Scaled x={hov.x} y={hov.y - 4 / zoom} k={k}>
-            <text className="atlas-halo" style={{ fill: "var(--mach-ink)", fontSize: 11, fontWeight: 600 }}>
-              {shortName(scene, hovered)}
-            </text>
-          </Scaled>
+          {hovOffer ? drawn.get(hovOffer.key) : null}
         </g>
       ) : null}
       {sel && selOffer ? (
@@ -150,6 +150,23 @@ export const Overlay = memo(function Overlay({ zoom, lod, focused, theater, view
   );
 });
 
+/**
+ * The flag a ticket stopped for a person raises over its bay (Air.tsx, "SYN-6 stopped for a person") is drawn
+ * in the plant, not here: its box is held first, so no label placed here prints over it. Draws nothing.
+ */
+function escalationBoxes(L: PlantLayout, scene: Scene): Offer[] {
+  return Object.values(scene.cells)
+    .filter((c) => c.stage === "blocked")
+    .flatMap((c): Offer[] => {
+      const bay = L.bayByTicket.get(c.ticketId);
+      if (!bay) return [];
+      const top = project({ x: bay.origin.x + 10, y: bay.origin.y + 10, z: FLOOR_Z + 34 + 70 });
+      const w = `${c.ticketId} stopped for a person`.length * 10.5 * EM;
+      const box: Box = { x0: top.x - 14, y0: top.y - 29, x1: top.x + 20 + w, y1: top.y - 3 };
+      return [{ key: `esc-${c.ticketId}`, anchor: { x: top.x, y: top.y - 16 }, slots: [{ box }], soft: [], draw: () => null }];
+    });
+}
+
 /** Width of upright sans text, per character at its size (Source Sans 3 semibold runs about 0.45 em; this keeps a margin). */
 const EM = 0.59;
 
@@ -158,7 +175,7 @@ const EM = 0.59;
  * right-aligned below, beside on the right, beside on the left. It sits on an opaque ground-coloured
  * chip, so floor lettering under it never reads through (findings D7).
  */
-function selectionOffer(sel: { x: number; y: number; width: number; height: number }, text: string, k: number, zoom: number, fixed: Box[]): Offer {
+function selectionOffer(sel: { x: number; y: number; width: number; height: number }, text: string, k: number, zoom: number, fixed: Box[], key: "selection" | "hover" = "selection"): Offer {
   const w = text.length * 10.5 * EM;
   const cx = sel.x + sel.width / 2;
   const cy = sel.y + sel.height / 2;
@@ -176,7 +193,7 @@ function selectionOffer(sel: { x: number; y: number; width: number; height: numb
   ];
   const boxOf = ([x, y]: [number, number]): Box => ({ x0: x - 3 * k, y0: y - 11 * k, x1: x + (w + 3) * k, y1: y + 4 * k });
   return {
-    key: "selection",
+    key,
     anchor: { x: cx, y: cy },
     slots: positions.map((p) => ({ box: boxOf(p) })),
     // Obstacles that are the selected thing itself (its own machine or gate box) do not count.
@@ -184,9 +201,9 @@ function selectionOffer(sel: { x: number; y: number; width: number; height: numb
     draw: (i) => {
       const [x, y] = positions[i]!;
       return (
-        <Scaled key="selection" x={x} y={y} k={k}>
+        <Scaled key={key} x={x} y={y} k={k}>
           <rect className="atlas-chip atlas-chip-solid" x={-3} y={-11} width={w + 6} height={15} rx={2} />
-          <text data-label="selection" className="atlas-halo" style={{ fill: fc("select"), fontSize: 10.5, fontWeight: 600 }}>
+          <text data-label={key} className="atlas-halo" style={{ fill: key === "hover" ? "var(--mach-ink)" : fc("select"), fontSize: 10.5, fontWeight: 600 }}>
             {text}
           </text>
         </Scaled>
@@ -211,9 +228,10 @@ function selectionOffer(sel: { x: number; y: number; width: number; height: numb
 const ROW = 27;
 const ELAPSED_RESERVE = " · 59 min".length;
 
-function agentOffers(L: PlantLayout, scene: Scene, t: number, k: number, mode: ViewMode): { offers: Offer[]; home: Box[] } {
+function agentOffers(L: PlantLayout, scene: Scene, t: number, k: number, mode: ViewMode, only: string | null = null): { offers: Offer[]; home: Box[] } {
   const groups = new Map<string, { base: { x: number; y: number }; head: number; a: ReturnType<typeof placeAgents>[number] }[]>();
   for (const cell of Object.values(scene.cells)) {
+    if (only && cell.ticketId !== only) continue;
     for (const a of placeAgents(L, cell, t, true, mode)) {
       if (a.leave > 0.5) continue;
       const key = a.at.z === FLOOR_Z ? `${cell.ticketId}:${Math.round(a.at.x / 40)}:${Math.round(a.at.y)}` : `${a.agent.id}`;
@@ -243,7 +261,7 @@ function agentOffers(L: PlantLayout, scene: Scene, t: number, k: number, mode: V
       const when = active ? (a.elapsedKnown ? ` · ${a.elapsedInferred ? "about " : ""}${duration(a.elapsed)}` : "") : a.state === "stale" ? " · as last seen" : "";
       const tier = `${tierLabel}${phase}${when}`;
       const n = a.agent.toolCallCount;
-      const tools = `${n === null ? "tool calls not reported" : `${n} tool call${n === 1 ? "" : "s"}`}${a.agent.lastTool ? ` · last ${a.agent.lastTool}` : ""}`;
+      const tools = `${n === null ? "tool calls not reported" : `${n} tool call${n === 1 ? "" : "s"}`}${lastToolWords(a.agent.lastTool) ? ` · last ${lastToolWords(a.agent.lastTool)!.toLowerCase()}` : ""}`;
       const w = Math.max(name.length * 10 * EM, (tier.length + (active ? 3 : 0)) * 9 * EM, tools.length * 9 * EM);
       return { base, a, name, tier, tools, w };
     });
@@ -296,7 +314,8 @@ function agentOffers(L: PlantLayout, scene: Scene, t: number, k: number, mode: V
                 <g key={a.agent.id}>
                   {far ? <line x1={base.x} y1={base.y + 3 * k} x2={p.x} y2={ly - 9 * k} style={{ stroke: fc("plate-edge"), strokeWidth: 0.75 * k }} /> : null}
                   <Scaled x={p.x} y={ly} k={k}>
-                    <rect className="atlas-chip" x={chipX - 3} y={-10.5} width={w + 6} height={25 + extra} rx={2} />
+                    {/* Opaque, so the floor lettering under a label never reads through it. */}
+                    <rect className="atlas-chip atlas-chip-solid" x={chipX - 3} y={-10.5} width={w + 6} height={25 + extra} rx={2} />
                     <text textAnchor={p.align} className="atlas-halo" style={{ fill: "var(--mach-ink)", fontSize: 10, fontWeight: 600 }}>
                       {name}
                     </text>

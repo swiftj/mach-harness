@@ -16,16 +16,16 @@
  * Every decision is recorded by MACH (run.py decide do, through the observer); this page records nothing.
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Badge, Banner, Button, Checkbox, CommandLine, ConfirmDialog, Field, Input, Textarea, cn } from "@mach/ui";
+import { Badge, Banner, Button, Checkbox, CommandLine, ConfirmDialog, CopyPath, Field, Input, Textarea, cn } from "@mach/ui";
+import { pathName, pathNameInline } from "../text/files";
 import { UncheckedText } from "../text/UncheckedText";
+import { isUnchecked, uncheckedView, type UncheckedText as Unchecked } from "../text/unchecked";
+import { notSaid } from "../text/same";
 import { useNeeds, type Outcome, type Waiting } from "./context";
 import { ABANDON, CARRY_ON, TAKES_WORDS, WAITING_WORDS, answersPayload, carryOnNext, confirmWords, decisionBody, missingInput, waitedWords, type AnswerDraft, type NeedOption, type NeedTicket, type TakesName } from "./model";
 import { useSceneStore } from "../scene";
 
 /** MACH's warnings for a ticket, above its options: read before deciding, never a reason an option is unavailable. */
-/** A sentence compared for sameness: case, spaces and the final full stop do not count. */
-const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, " ").replace(/[.\s]+$/, "").trim();
-
 export function Warnings({ warnings, className }: { warnings: readonly string[]; className?: string }) {
   if (warnings.length === 0) return null;
   return (
@@ -151,7 +151,7 @@ function Answers({ ticket, drafts, onChange }: { ticket: NeedTicket; drafts: Rec
 }
 
 /** The decision part of a ticket's panel: everything a person needs to decide here. */
-export function DecidePanel({ ticket, compact = false, preselect = false }: { ticket: NeedTicket; compact?: boolean; preselect?: boolean }) {
+export function DecidePanel({ ticket, compact = false, preselect = false, said = [] }: { ticket: NeedTicket; compact?: boolean; preselect?: boolean; /** What the panel around it already says (its title, "Why it is here"): not said again here. */ said?: readonly (string | null | undefined)[] }) {
   const needs = useNeeds();
   // `preselect`: the recommended option is open from the start (a stopped ticket's "Carry on with a fix"), when it can be done here.
   const [chosen, setChosen] = useState<NeedOption | null>(() => (preselect ? (ticket.options.find((o) => o.recommended && o.canDo) ?? null) : null));
@@ -167,12 +167,21 @@ export function DecidePanel({ ticket, compact = false, preselect = false }: { ti
   const sendRef = useRef<HTMLButtonElement>(null);
   const outcome = needs.outcomes[ticket.ticketId];
   const waiting = needs.waiting[ticket.ticketId] ?? null;
-  // A quote that only repeats the summary above it is not shown again (each sentence once on the panel).
-  const same = (u: { toString(): string } | null) => u !== null && norm(String(u)) === norm(ticket.summary);
-  const title = same(ticket.title) ? null : ticket.title;
-  const quotedReason = same(ticket.reason) ? null : ticket.reason;
-  const details = ticket.details.filter((d) => !same(d));
-  const hasData = title || quotedReason || details.length > 0;
+  // Each sentence once on the panel: MACH's summary, the ticket's title, its reason and the words behind it are
+  // shown only where they say something the panel (and the lines before them) has not said already.
+  const lines = notSaid<{ readonly part: "summary" | "title" | "reason" | "detail"; readonly text: string | Unchecked }>(
+    [
+      { part: "summary", text: ticket.summary },
+      ...(ticket.title ? [{ part: "title" as const, text: ticket.title }] : []),
+      ...(ticket.reason ? [{ part: "reason" as const, text: ticket.reason }] : []),
+      ...ticket.details.map((d) => ({ part: "detail" as const, text: d })),
+    ],
+    said,
+    (l) => (isUnchecked(l.text) ? uncheckedView(l.text).full : String(l.text)),
+  );
+  const summaryShown = lines.some((l) => l.part === "summary");
+  const quoted = lines.filter((l) => l.part !== "summary");
+  const hasData = quoted.length > 0;
 
   const choose = (o: NeedOption) => {
     setChosen(o);
@@ -227,37 +236,29 @@ export function DecidePanel({ ticket, compact = false, preselect = false }: { ti
       <h4 id={headingId} className="mb-1.5 text-label text-ink-muted">
         {compact ? "The decision" : "What it needs from you"}
       </h4>
-      {compact ? null : (
+      {compact || !summaryShown ? null : (
         <p className="text-body-sm text-ink" data-decide-summary="">
           {ticket.summary}
         </p>
       )}
       {hasData && !compact ? (
-        <div className="mt-2 flex flex-col gap-1 border-l-2 border-line-strong pl-3">
-          {title ? (
-            <p className="text-body-sm text-ink">
-              <UncheckedText text={title} />
-            </p>
-          ) : null}
-          {quotedReason ? (
-            <p className="text-body-sm text-ink">
-              <UncheckedText text={quotedReason} />
-            </p>
-          ) : null}
-          {details.map((t, i) => (
-            <p key={i} className="text-body-sm text-ink-muted">
-              <UncheckedText text={t} />
+        <div className={cn("flex flex-col gap-1 border-l-2 border-line-strong pl-3", summaryShown && "mt-2")}>
+          {quoted.map((l, i) => (
+            <p key={i} className={cn("text-body-sm", l.part === "detail" ? "text-ink-muted" : "text-ink")}>
+              <UncheckedText text={l.text as Unchecked} />
             </p>
           ))}
         </div>
       ) : null}
       {ticket.showFirst.length > 0 && !compact ? (
         <div className="mt-3">
-          <p className="text-body-sm text-ink">Read these first. Open them in your editor:</p>
-          <ul className="mt-1 flex flex-col gap-0.5" data-decide-read-first="">
+          <p className="text-body-sm text-ink">Read first:</p>
+          {/* Each file named by what it is; its path only behind "Copy path", to open it in an editor. */}
+          <ul className="mt-1 flex flex-col gap-1" data-decide-read-first="">
             {ticket.showFirst.map((p) => (
-              <li key={p} className="break-all font-mono text-[13px] text-ink" translate="no">
-                {p}
+              <li key={p} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-ink">
+                <span>{pathName(p)}</span>
+                <CopyPath path={p} what={pathNameInline(p)} />
               </li>
             ))}
           </ul>

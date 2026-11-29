@@ -130,7 +130,6 @@ export const NO_SELECTION: EvidenceSelection = { check: null, file: null };
 
 /** The setting that switches screenshots and recordings on, as the observer names it. */
 export const MEDIA_SETTING = "floor.evidence_media";
-export const MEDIA_SETTING_FILE = ".factory/config.json";
 
 export const KIND_WORDS: Readonly<Record<string, string>> = { scenario: "Scenario", "matrix rule": "Matrix rule", holdout: "Holdout", "design mock": "Design mock" };
 
@@ -193,7 +192,7 @@ export function reasonWords(reason: EvidenceReason, cls: FileClass = "none"): st
     case "not-kept":
       return NOT_KEPT_FILE_WORDS;
     case "not-catalogued":
-      return "The observer's catalog has no entry for this file: no record it reads names it, or it is not there. It is not requested.";
+      return "MACH has no record of this file: none of the records the Factory Floor reads names it, or it is not there. It is not opened.";
     case "unavailable":
       return "The observer was busy and did not serve the file, even when asked again. Try again in a moment.";
     case "not-found":

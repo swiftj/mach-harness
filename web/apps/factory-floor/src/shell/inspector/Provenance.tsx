@@ -31,17 +31,22 @@ export const RULE_WORDS: Readonly<Record<string, string>> = {
 };
 
 /**
- * The fields each pane's own facts show as "Not recorded" (anatomies.tsx), so "Not recorded" below
- * them does not say them twice. The header's start ("openedAt", "since") is said by "Times".
+ * The fields a pane says itself, so the sentence below does not say them twice. A fact no record gives
+ * is left out of a pane's facts (never a bare "Not recorded" row) and said once, here. The header's
+ * start ("openedAt", "since") is said by "Times".
  */
 const SAID_IN_PANE: Readonly<Record<string, readonly string[]>> = {
-  cell: ["risk", "appType", "openedAt"],
-  slice: ["risk", "since"],
-  execution: ["attempt", "next", "claimedAt"],
+  cell: ["openedAt"],
+  slice: ["since"],
 };
 
 /** A field name in words, from the one table (sim/human.ts). */
-export const fieldWord = (field: string): string => fieldWords(field);
+export const fieldWord = (field: string): string => {
+  // An id the observer read from a label ("ids.station"): what it says, never the record's field path.
+  const id = /^ids\.([a-z_]+)$/.exec(field)?.[1];
+  if (id) return `Which ${plainWords(id.replace(/_id$/, "")).toLowerCase()} it belongs to`;
+  return fieldWords(field);
+};
 
 /** The entity's meta, if it has one (a station visit: its latest visit's). */
 function metaOf(entity: AnyRef, value: unknown): EntityMeta | null {

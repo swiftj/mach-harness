@@ -9,7 +9,8 @@
  * recommended option open: "Carry on with a fix", with an optional box for what the builder should do
  * differently. Elsewhere (the Simulation, or no run.py) the command to run in Claude Code.
  */
-import { CommandLine } from "@mach/ui";
+import { CommandLine, CopyPath } from "@mach/ui";
+import { pathName, pathNameInline } from "../text/files";
 import { useId, type ReactNode } from "react";
 import { type CellState } from "../sim";
 import { FreeText } from "../shell/inspector/FreeText";
@@ -64,7 +65,7 @@ function Failed({ view }: { view: StoppedView }) {
                   <span className="block text-caption text-ink-muted">The {f.seat} reviewer, round {f.round}: a blocking finding</span>
                 </>
               ) : (
-                <span className="text-ink-muted">Not proven in round {f.round}.{view.findingsFile ? " The verifier's words are in the findings file." : ""}</span>
+                <span className="text-ink-muted">Not proven in round {f.round}.{view.findingsFile ? " The verifier's words are in the findings below." : ""}</span>
               )}
             </span>
           </li>
@@ -109,11 +110,12 @@ function Rounds({ view }: { view: StoppedView }) {
   );
 }
 
-export function StoppedPanel({ ticketId, cell, sentence, at, need, live }: { ticketId: string; cell: CellState | null; sentence: string; at: number | null; need: NeedTicket | null; live: boolean }) {
+export function StoppedPanel({ ticketId, cell, sentence, at, need, live, stationSaid = false }: { ticketId: string; cell: CellState | null; sentence: string; at: number | null; need: NeedTicket | null; live: boolean; /** The pane around it already says where it stopped ("Stopped at Review"). */ stationSaid?: boolean }) {
   const view = stoppedView({ ticketId, cell, sentence, at, need });
   // The same ticket's panel may be drawn on the Line and in the Floor's inspector at once: ids of its own.
   const uid = useId();
-  const showFirst = (need?.showFirst ?? []).filter((p) => p !== view.findingsFile);
+  // A file MACH asks to read first that is the findings file is listed once (the records may give it from the ticket's folder, MACH from the project's).
+  const showFirst = (need?.showFirst ?? []).filter((p) => p !== view.findingsFile && !(view.findingsFile && pathName(p) === pathName(view.findingsFile)));
   return (
     <div data-stopped-panel={ticketId}>
       <section aria-labelledby={`${uid}-stopped`}>
@@ -132,7 +134,7 @@ export function StoppedPanel({ ticketId, cell, sentence, at, need, live }: { tic
             "When it stopped is not recorded"
           )}
           {/* Where, said once here; the rounds are listed below, so the round is not repeated. */}
-          {view.station ? ` · at ${view.station}` : ""}
+          {view.station && !stationSaid ? ` · at ${view.station}` : ""}
         </p>
       </section>
       <Part title="What failed" id={`${uid}-failed`}>
@@ -141,27 +143,19 @@ export function StoppedPanel({ ticketId, cell, sentence, at, need, live }: { tic
       <Part title="Rounds so far" id={`${uid}-rounds`}>
         <Rounds view={view} />
       </Part>
-      <Part title="Findings file" id={`${uid}-findings`}>
-        {view.findingsFile ? (
-          <>
-            <p className="break-all font-mono text-[13px] text-ink" translate="no" data-stopped-findings-file="">
-              {view.findingsFile}
-            </p>
-            <p className="mt-0.5 text-caption text-ink-muted">Open it in your editor: it holds every failed item in full.</p>
-          </>
-        ) : (
-          <p className="text-body-sm text-ink-muted">No findings file is recorded.</p>
-        )}
-        {showFirst.length ? (
-          <ul className="mt-1.5 flex flex-col gap-0.5">
-            {showFirst.map((p) => (
-              <li key={p} className="break-all font-mono text-[13px] text-ink" translate="no">
-                {p}
+      {/* The findings, named by what they are; the path only behind "Copy path", to open it in an editor. */}
+      {view.findingsFile || showFirst.length ? (
+        <Part title="Findings" id={`${uid}-findings`}>
+          <ul className="flex flex-col gap-1.5">
+            {[...(view.findingsFile ? [view.findingsFile] : []), ...showFirst].map((p, i) => (
+              <li key={p} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-ink" data-stopped-findings-file={i === 0 && view.findingsFile ? "" : undefined}>
+                <span>{pathName(p)}{i === 0 && view.findingsFile ? <span className="text-ink-muted">: every failed item in full</span> : null}</span>
+                <CopyPath path={p} what={pathNameInline(p)} />
               </li>
             ))}
           </ul>
-        ) : null}
-      </Part>
+        </Part>
+      ) : null}
       <div className="mt-5">
         {need ? (
           <DecidePanel key={need.ticketId} ticket={need} compact preselect />

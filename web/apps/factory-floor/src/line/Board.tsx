@@ -78,7 +78,7 @@ function StationHeading({ column, stat, selected, onPick }: { column: number; st
     >
       <span className="text-label text-factory-ink">{station.name}</span>
       {/* Never cut: a heading's only value wraps to a second line instead. */}
-      <span className="w-full text-caption text-ink-muted break-words">{models ?? station.worker}</span>
+      <span className="w-full text-caption text-ink-muted break-words max-[699px]:hidden">{models ?? station.worker}</span>
       {/* A typical time no record gives is left out, not said to be missing. */}
       {stat?.typicalMs != null ? <span className="w-full text-caption text-ink-muted break-words">typical <span className="whitespace-nowrap">{duration(stat.typicalMs)}</span></span> : null}
     </button>
@@ -193,15 +193,16 @@ export function Board({ rows, stats, now, landedHidden, selectedTicket, selected
   );
   return (
     <div className="min-h-0 overflow-auto bg-factory-ground" data-line-board="">
-      <div className="relative grid min-w-[1010px] grid-cols-[220px_repeat(7,minmax(108px,1fr))] gap-x-1.5 px-3 pb-3 pt-2">
+      {/* On a phone the tickets' column is narrow and stays in view while the stations scroll sideways. */}
+      <div className="relative grid min-w-[1010px] grid-cols-[220px_repeat(7,minmax(108px,1fr))] gap-x-1.5 px-3 pb-3 pt-2 max-[699px]:min-w-[740px] max-[699px]:grid-cols-[112px_repeat(7,minmax(88px,1fr))] max-[699px]:px-2">
         {/* The stations' plates, behind the headings and the rows: the same grid, laid underneath. */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid grid-cols-[220px_repeat(7,minmax(108px,1fr))] gap-x-1.5 px-3 pb-3 pt-2">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid grid-cols-[220px_repeat(7,minmax(108px,1fr))] gap-x-1.5 px-3 pb-3 pt-2 max-[699px]:grid-cols-[112px_repeat(7,minmax(88px,1fr))] max-[699px]:px-2">
           <span />
           {LINE_STATIONS.map((s) => (
             <span key={s.key} className="rounded-md border border-factory-plate-shade bg-factory-plate-top" />
           ))}
         </div>
-        <div className="relative flex flex-col justify-end pb-2 pr-2">
+        <div className="relative flex flex-col justify-end pb-2 pr-2 max-[699px]:sticky max-[699px]:left-0 max-[699px]:z-10 max-[699px]:bg-factory-ground">
           <span className="text-label text-factory-ink">Tickets</span>
         </div>
         {LINE_STATIONS.map((s, i) => (
@@ -231,7 +232,7 @@ export function Board({ rows, stats, now, landedHidden, selectedTicket, selected
                 data-line-row={row.ticketId}
                 data-line-state={row.state}
               >
-                <div className={cn("relative flex min-w-0 flex-col justify-center border-l-4 py-1.5 pl-2 pr-2", selected ? "border-accent bg-surface" : "border-transparent group-hover:bg-surface/60")}>
+                <div className={cn("relative flex min-w-0 flex-col justify-center border-l-4 py-1.5 pl-2 pr-2 max-[699px]:sticky max-[699px]:left-0 max-[699px]:z-10", selected ? "border-accent bg-surface" : "border-transparent bg-factory-ground group-hover:bg-surface/60 min-[700px]:bg-transparent")}>
                   <button
                     type="button"
                     data-row-button=""
@@ -243,18 +244,17 @@ export function Board({ rows, stats, now, landedHidden, selectedTicket, selected
                       e.stopPropagation();
                       onTicket(row);
                     }}
-                    className="self-start rounded-xs font-mono text-[13px] font-semibold text-factory-ink outline-offset-2"
+                    className="self-start rounded-xs font-mono text-[13px] font-semibold text-factory-ink outline-offset-2 [overflow-wrap:anywhere] max-[699px]:text-[12px]"
                   >
                     {row.ticketId}
                   </button>
+                  {/* No title recorded: nothing is said beside the ticket (its ID stands for it). */}
                   {row.title ? (
                     <span className="mt-0.5 line-clamp-2 text-body-sm leading-snug text-factory-ink">
                       <FreeText field="sliceTitle" text={row.title} expandable={false} />
                     </span>
-                  ) : (
-                    <span className="mt-0.5 text-caption text-ink-muted">title not recorded</span>
-                  )}
-                  <EpicLine row={row} className="mt-0.5 line-clamp-1 text-caption text-ink-muted" />
+                  ) : null}
+                  <EpicLine row={row} className="mt-0.5 line-clamp-1 text-caption text-ink-muted max-[699px]:hidden" />
                 </div>
                 <div className={cn("col-span-7 min-w-0", selected ? "bg-surface/60" : "group-hover:bg-surface/40")}>
                   <Lane row={row} now={now} onStopped={onStopped} />

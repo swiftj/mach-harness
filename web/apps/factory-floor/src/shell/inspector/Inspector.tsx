@@ -363,19 +363,19 @@ function CellStatus({ cell }: { cell: CellState }) {
       <p className="mt-0.5 text-caption text-ink-subtle empty:hidden">
         {started ? (
           <>
-            Started <When t={cell.openedAt} inline age={false} />.
+            Started <When t={cell.openedAt} inline />.
           </>
         ) : null}
         {carry ? (
           <>
             {" "}
-            Carried on <When t={carry.at} inline age={false} />.
+            Carried on <When t={carry.at} inline />.
           </>
         ) : null}
         {cell.merged ? (
           <>
             {" "}
-            Merged <When t={cell.merged.at} inline age={false} />.
+            Merged <When t={cell.merged.at} inline />.
           </>
         ) : null}
       </p>
@@ -420,7 +420,7 @@ function TimeStatus({ look, records = false, named = 0 }: { look: Look | null; r
  * The reason line: the latest record behind what is shown, as a sentence, and under it, small, what
  * happened and when ("Verify station started today 09:46:06"). Never a raw event type.
  */
-function Why({ entity }: { entity: AnyRef }) {
+function Why({ entity, headerAt = null }: { entity: AnyRef; /** The moment the header already shows ("Finished at …"): not said again under the sentence. */ headerAt?: number | null }) {
   const { all, happened } = useEntityEvents(entity);
   // The supervisor or the scheduler: its own latest act, never another's record that names it.
   const own = kindOf(entity) === "actor" ? (ACTOR_KINDS as Readonly<Record<string, readonly string[]>>)[refId(entity)] : undefined;
@@ -433,15 +433,23 @@ function Why({ entity }: { entity: AnyRef }) {
   // history's order only when it says none (else one pane shows two times for one record).
   const timed = latest.event as Partial<Parameters<typeof occurredMs>[0]>;
   const shownAt = latest.event.schema_version === 3 && timed.time ? (occurredMs(timed as Parameters<typeof occurredMs>[0]) ?? latest.t) : latest.t;
+  // The record's own title and time only when the header does not already say that moment (each fact once).
+  const headerSaysIt = headerAt !== null && Math.abs(headerAt - shownAt) < 60_000;
   return (
     <div className="mx-4 mb-3 rounded-sm bg-surface-sunken px-3 py-2" data-inspector-why="">
       <p className="text-body-sm text-ink">
         <EventWords entry={latest} />
       </p>
-      <p className="mt-0.5 text-caption text-ink-subtle">
-        {eventTitle(latest.event as { type: string; data?: unknown })} <When t={shownAt} inline age={false} />
-        {caveat ? `. ${caveat}` : ""}
-      </p>
+      {headerSaysIt && !caveat ? null : (
+        <p className="mt-0.5 text-caption text-ink-subtle">
+          {headerSaysIt ? caveat : (
+            <>
+              {eventTitle(latest.event as { type: string; data?: unknown })} <When t={shownAt} inline />
+              {caveat ? `. ${caveat}` : ""}
+            </>
+          )}
+        </p>
+      )}
     </div>
   );
 }
@@ -485,7 +493,9 @@ function Selected({ entity }: { entity: AnyRef }) {
   const unknown = all.length === 0 && !value;
   const heading = headingOf(entity, name);
   // A ticket's status line, its stages and its rounds already say what its latest record says: no reason line.
-  const noWhy = kindOf(entity) === "finding" || kindOf(entity) === "seat" || kindOf(entity) === "cell";
+  // A station's latest record only says again what its header says ("Passed, finished at …"): no reason line either.
+  // A file's record only says it was written, which its header says ("Written …").
+  const noWhy = kindOf(entity) === "finding" || kindOf(entity) === "seat" || kindOf(entity) === "cell" || kindOf(entity) === "station" || kindOf(entity) === "artifact";
   const cell = kindOf(entity) === "cell" && value && (value as CellState).runRecord?.outcome !== "abandoned" ? (value as CellState) : null;
   // The times the header shows: "How this is known" never calls one of them not recorded.
   // Something still open has no end to record: "end not recorded, or still open" says nothing a status
@@ -497,7 +507,7 @@ function Selected({ entity }: { entity: AnyRef }) {
         <div className="flex items-start gap-3">
           <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-line bg-factory-ground">{look?.glyph ?? <span className="size-4 rounded-full border border-dashed border-line-strong" />}</span>
           <div className="min-w-0 flex-1">
-            <h2 tabIndex={-1} data-inspector-heading="" title={refId(entity)} className="font-sans text-title-3 font-bold leading-snug text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--mach-focus)]">
+            <h2 tabIndex={-1} data-inspector-heading="" className="font-sans text-title-3 font-bold leading-snug text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--mach-focus)]">
               {/* An agent is named by its label (agent.started data.label): prose, contained. */}
               {kindOf(entity) !== "cell" && proseName(kindOf(entity)) && !heading.endsWith(refId(entity)) ? <FreeText field={proseName(kindOf(entity))!} text={heading} /> : heading}
             </h2>
@@ -522,7 +532,7 @@ function Selected({ entity }: { entity: AnyRef }) {
         // A finding's and a seat's record only repeats their heading, status and quote: no reason line,
         // and then no second rule under the header's.
         <div className={noWhy ? "[&>section:first-child]:border-t-0" : "pt-3"}>
-          {noWhy ? null : <Why entity={entity} />}
+          {noWhy ? null : <Why entity={entity} headerAt={look?.since ?? null} />}
           <Anatomy entity={entity} value={value} />
         </div>
       ) : happened ? (

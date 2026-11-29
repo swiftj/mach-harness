@@ -29,7 +29,6 @@ import {
   CLASS_WORDS,
   INTEGRITY_WORDS,
   MEDIA_SETTING,
-  MEDIA_SETTING_FILE,
   SIM_CONTENT_NOTE,
   SIM_RECORDING_WORDS,
   STATE_WORDS,
@@ -283,7 +282,7 @@ function Notices({ model, source }: { model: EvidenceModel | null; source: strin
           This project keeps them off, so they are listed with their facts and not opened here. Text files still open. To see them, switch them on in the project's Factory settings.
           {/* The setting's name, once and quietly: a person needs it to change it. */}
           <span className="mt-1 block text-caption text-ink-subtle" data-evidence-setting="">
-            The setting: <span className="font-mono">{MEDIA_SETTING}</span> in <span className="font-mono">{MEDIA_SETTING_FILE}</span>
+            The setting: <span className="font-mono">{MEDIA_SETTING}</span>
           </span>
         </Banner>
       ) : null}
@@ -724,7 +723,7 @@ function FileFacts({ file, model }: { file: EvidenceFile; model: EvidenceModel }
     ["Integrity", INTEGRITY_WORDS[file.integrity].fact],
   ];
   if (from) facts.push(["Read from", from]);
-  facts.push(["Round", file.round === null ? "Not recorded" : String(file.round)]);
+  if (file.round !== null) facts.push(["Round", String(file.round)]);
   if (file.commit) facts.push(["Commit", <span key="c" className="font-mono text-[12px]">{file.commit.slice(0, 7)}</span>]);
   if (file.mediaType) facts.push(["Type", <span key="t" className="font-mono text-[12px]">{file.mediaType}</span>]);
   const size = sizeWords(file.bytes);

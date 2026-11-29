@@ -31,7 +31,7 @@ export { connectionLook, noticesFor, type ConnectionLook, type Notice } from "./
 import type { SourceChoice } from "./source/boot";
 import { duration as durationWords, isMoment, timecodeInline } from "./vocab";
 import { When } from "./When";
-import { LOST_RANGES_ACTION, lostRangeLines, lostRangeSentence } from "./gaps";
+import { LOST_RANGES_ACTION, lostRangeGroups, lostRangeLines, lostRangeWhere } from "./gaps";
 import { StopFloorButton, StopFloorDialog } from "./StopFloor";
 
 // ---------------------------------------------------------------- the two sources
@@ -241,7 +241,7 @@ export function ConnectionFacts({ connection }: { connection: ConnectionStatus }
       : heartbeat !== null
         ? ([["Supervisor heartbeat", `${ageWords(heartbeat)} ago${fresh === false ? ", not fresh" : fresh ? ", fresh" : ""}`]] as Array<[string, ReactNode]>)
         : []),
-    ["Received", receivedWords(connection)],
+    ["Records", receivedWords(connection)],
   ];
   if (runtimes) rows.push(["Claude Code streams", runtimes]);
   if (runtime) rows.push(["Selected execution", runtime]);
@@ -314,6 +314,7 @@ export function CompletenessBadge() {
   const gaps = useSceneStore((s) => (s.source === "simulation" ? null : s.log.sceneAt(s.now).completeness.gaps));
   const observerRanges = useSceneStore((s) => s.factoryStatus?.history?.lostRanges ?? null);
   const ranges = useMemo(() => lostRangeLines(gaps ?? [], observerRanges ?? []), [gaps, observerRanges]);
+  const groups = useMemo(() => lostRangeGroups(ranges), [ranges]);
   if (!key) return null;
   const [state, sinceText, ...rest] = key.split("|");
   const why = rest.join("|");
@@ -344,13 +345,22 @@ export function CompletenessBadge() {
         {ranges.length ? (
           <>
             <p className="mt-3 text-label text-ink-muted">What was lost</p>
-            <ul className="mt-1 flex max-h-64 flex-col gap-1.5 overflow-y-auto text-body-sm text-ink" data-lost-ranges={ranges.length}>
-              {ranges.map((r) => (
-                <li key={r.id} className="border-l-2 border-line-strong pl-2">
-                  {lostRangeSentence(r)}
-                </li>
+            {/* Each reason said once, in words, above the ranges it explains. */}
+            <div className="mt-1 flex max-h-64 flex-col gap-2 overflow-y-auto text-body-sm text-ink" data-lost-ranges={ranges.length}>
+              {groups.map((g) => (
+                <div key={g.reason}>
+                  <p className="text-ink">{g.reason}.</p>
+                  <ul className="mt-0.5 flex flex-col gap-1">
+                    {g.lines.map((r) => (
+                      <li key={r.id} className="border-l-2 border-line-strong pl-2 text-ink-muted">
+                        {lostRangeWhere(r)}
+                        {r.noticed ? `; noticed ${r.noticed}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
-            </ul>
+            </div>
           </>
         ) : state === "partial" ? (
           <p className="mt-3 text-body-sm text-ink-muted">The ranges themselves are not listed: this page and the observer hold only how many were lost.</p>

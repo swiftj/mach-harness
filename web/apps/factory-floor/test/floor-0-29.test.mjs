@@ -102,8 +102,9 @@ test("D: while a station is at work, the cell's word is what it does now; a fini
 test("D: the status line says how long this visit has run, and the start and the carry-on separately, never 'In progress since' beside a finished stage", () => {
   const pane = src("shell/inspector/Inspector.tsx");
   assert.match(pane, /<Elapsed startedAt=\{now\.since\} finishedAt=\{null\} mode="for" \/>/, "Verifying for 8 min 53 s: this visit's own time");
-  assert.match(pane, /Started <When t=\{cell\.openedAt\} inline age=\{false\} \/>\./);
-  assert.match(pane, /Carried on <When t=\{carry\.at\} inline age=\{false\} \/>\./);
+  // Every moment in a pane says how old it is beside it, the start too (STYLE_GUIDE 8.12).
+  assert.match(pane, /Started <When t=\{cell\.openedAt\} inline \/>\./);
+  assert.match(pane, /Carried on <When t=\{carry\.at\} inline \/>\./);
   assert.match(pane, /\{cell \? <CellStatus cell=\{cell\} \/> : <TimeStatus look=\{look\} records=\{all\.length > 0\} named=\{[^}]+\} \/>\}/, "a cell says its status its own way");
   assert.match(src("shell/inspector/parts.tsx"), /mode === "for" \? `for \$\{durationWords\(timing\.elapsed\)\}`/);
 });

@@ -227,7 +227,10 @@ export function AtlasView({ meter }: AtlasViewProps = {}) {
       const R = layout.regions;
       const r = screenBounds([R.intake, R.floor, R.review, R.human, R.integration, R.archive, layout.dock].map((b) => ({ ...b, z: 0, h: b === R.intake || b === R.floor || b === R.review ? 60 : PLATE_Z })));
       const { width: vw, height: vh } = camera.viewport;
-      const zoom = Math.min(1.4, (vw - 64) / r.width, (vh - 48) / r.height);
+      // A phone gives the plant its width: the margins shrink with the view, so the whole plant is framed as large as it fits.
+      const mx = vw < 640 ? 16 : 64;
+      const my = vw < 640 ? 24 : 48;
+      const zoom = Math.min(1.4, (vw - mx) / r.width, (vh - my) / r.height);
       const spare = vh - r.height * zoom;
       camera.animateTo({ zoom, x: vw / 2 - (r.x + r.width / 2) * zoom, y: spare * 0.4 - r.y * zoom }, ms);
       camera.setFitted(true);

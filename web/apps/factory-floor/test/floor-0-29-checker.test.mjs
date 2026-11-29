@@ -136,11 +136,16 @@ test("6: a landed ticket stands at Clean up, says so, and its words agree", () =
 
 // ---------------------------------------------------------------- 7. "Needs you" is capped
 
-test("7: 'Needs you' shows at most two rows of whole cards (one on a phone); more tickets scroll inside, a row at a time", () => {
+test("7: 'Needs you' shows at most two rows of whole cards, one line with its count on a phone; more tickets scroll inside, a row at a time", () => {
   const ws = src("line/Workspace.tsx");
-  assert.match(ws, /max-h-\[92px\][^"]*snap-y[^"]*overflow-y-auto[^"]*min-\[700px\]:max-h-\[180px\]/);
-  assert.match(ws, /flex h-\[76px\] min-w-0 flex-\[1_1_300px\] snap-start/);
-  assert.match(ws, /line-clamp-2/);
+  const band = ws.slice(ws.indexOf("function NeedsYou("), ws.indexOf("export function LineWorkspace"));
+  assert.match(band, /snap-y[^"]*overflow-y-auto[^"]*min-\[700px\]:max-h-\[124px\]/);
+  assert.match(band, /min-h-\[44px\] min-w-0 flex-\[1_1_260px\] snap-start/);
+  // On a phone: one tappable line with the count, the cards behind it.
+  assert.match(band, /data-needs-toggle=""/);
+  assert.match(band, /aria-expanded=\{open\}/);
+  // What you must do is never cut: no truncation or line clamp on a card.
+  assert.doesNotMatch(band, /truncate|line-clamp/);
 });
 
 // ---------------------------------------------------------------- 8. tickets the window does not open

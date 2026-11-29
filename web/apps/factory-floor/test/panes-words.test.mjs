@@ -181,7 +181,9 @@ test("a person's approval still waiting: since when and for how long once, in th
   // The header: the verdict, then since when and (drawn live, empty here) for how long.
   assert.match(gate, /Waiting for a person Waiting since [^.]+ , \./);
   assert.doesNotMatch(gate, /In progress since|End not recorded|Decision|\. \./);
-  assert.match(gate, /131 is waiting for a person to approve it\. Reached the approval gate/);
+  // The record behind it says its own sentence; its moment is the header's "Waiting since", said once there.
+  assert.match(gate, /131 is waiting for a person to approve it\./);
+  assert.doesNotMatch(gate, /Reached the approval gate/);
   assert.match(gate, /The approver No answer yet\. Nothing moves until a person approves this change or sends it back\./);
   assert.deepEqual(rawIn(gate), []);
 });
@@ -210,6 +212,69 @@ test("the guard bites: what the owner saw is caught", () => {
   assert.ok(rawIn("SYN-1: the person's approval station started.").length);
   assert.ok(rawIn("Another round, round 3 Gate · Ticket 6").length);
   assert.deepEqual(rawIn("Approved by Sam Rivera. Round 5. Waited 20 h 13 min, from yesterday 11:16. A person's approval."), []);
+});
+
+// ---------------------------------------------------------------- MACH's own paths are not reader text
+
+/**
+ * A path into MACH's folders or one of its file names, in what a person reads or hears. A file of the
+ * project named by its own path (specs/slices/…md, product/intents/…md, src/…) is the project's, and may be said.
+ */
+export function pathsIn(text) {
+  const found = [];
+  for (const re of [/\.factory\//g, /\/round-\d/g]) for (const m of text.matchAll(re)) found.push(`"${m[0]}"`);
+  for (const m of text.matchAll(/(?<![\w/.-])[\w./-]+\.(json|jsonl|md)\b/g)) if (!/^(specs|product|src)\//.test(m[0])) found.push(`"${m[0]}"`);
+  return found;
+}
+
+/** The accessible labels in a rendered pane (aria-label only: a title is not a name). */
+const labelsOf = (html) => [...html.matchAll(/aria-label="([^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, "&").replace(/&#x27;|&#39;/g, "'"));
+
+function renderHtml(store) {
+  return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(SceneStoreProvider, { store }, createElement(Inspector))));
+}
+
+test("no pane says a path into MACH's folders or a MACH file name, in its words or its accessible labels; a file is named by what it is", () => {
+  const stores = [];
+  const sims = createSceneStore({ fixture: sim.SCENARIO, clock: manualClock() });
+  const hook = {};
+  installMachSimHook(sims, hook);
+  hook.__machSim.seek(sim.SCENARIO.duration);
+  stores.push([sims, sim.finalScene(sim.SCENARIO)]);
+  const lived = liveStore(beltRun({ approve: true, decision: "APPROVED" }).events);
+  stores.push([lived, lived.getState().log.sceneAt(lived.getState().now)]);
+  const offenders = [];
+  for (const [store, scene] of stores) {
+    for (const entity of entitiesOf(scene)) {
+      store.select(entity);
+      const html = renderHtml(store);
+      for (const f of pathsIn(wordsOf(html))) offenders.push(`${entity}: ${f}`);
+      for (const label of labelsOf(html)) for (const f of pathsIn(label)) offenders.push(`${entity} (label): ${f}`);
+    }
+  }
+  assert.deepEqual([...new Set(offenders)], [], [...new Set(offenders)].slice(0, 30).join("\n"));
+});
+
+test("a path is named for a person, and a tool call says what it did", async () => {
+  const F = await import("../src/text/files.ts");
+  assert.equal(F.pathName(".factory/worktrees/SYN-SENDBACK1/review/round-2/findings.md"), "Review findings, round 2");
+  assert.equal(F.pathName(".factory/worktrees/SYN-STOP1/verification-findings-3.md"), "Verification findings, round 3");
+  assert.equal(F.pathName(".factory/worktrees/SYN-12/cell.json"), "The ticket's own record");
+  assert.equal(F.pathName(".factory/config.json"), "The project's Factory settings");
+  assert.equal(F.pathName("docs/changes/SYN-001.md"), "Change record");
+  assert.equal(F.toolCallWords("Read", ".factory/worktrees/SYN-012/cell.json"), "Read the ticket's own record");
+  assert.equal(F.toolCallWords("Bash", "run.py next 132 --headless"), "Run MACH's next step for 132");
+  assert.equal(F.toolCallWords("Bash", "verify.py record 131 AC-01 --result pass"), "Run the verify station's record step for 131");
+  assert.equal(F.toolCallWords("Skill", "mach:intent 131 --headless"), "Use MACH's intent skill for 131");
+  assert.equal(F.toolCallWords("Workflow", "workflow"), "Run a workflow");
+  assert.equal(F.toolCallWords("Read", "review/round-1/packet.json"), "Read the review packet, round 1");
+  assert.equal(F.lastToolWords("StructuredOutput"), "Reporting its result");
+  assert.equal(F.agentTypeWords("mach-builder"), "Builder");
+  for (const s of [F.pathName(".factory/worktrees/X/review/round-2/decision.json"), F.toolCallWords("Read", ".factory/intake.jsonl"), F.toolTargetWords("references/reviewer-brief.md")]) assert.deepEqual(pathsIn(s), [], s);
+  // The guard bites.
+  assert.ok(pathsIn("Read .factory/worktrees/SYN-012/cell.json").length >= 2);
+  assert.ok(pathsIn("Change record docs/changes/SYN-001.md").length);
+  assert.ok(pathsIn("review/round-1/decision.json").length >= 2);
 });
 
 export { render, entitiesOf };

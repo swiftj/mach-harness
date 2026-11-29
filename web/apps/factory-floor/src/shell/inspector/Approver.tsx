@@ -115,7 +115,7 @@ export function ApproverPart({ gate, review, attention }: { gate: GateState; rev
               <li key={`${a.round}-${a.at}`} className="text-body-sm">
                 <p className="text-ink">
                   {a.sentBack ? "Sent back by " : "Approved by "}
-                  {personWords(a.by)}, round {roundOf(a.round, a.at)}, <When t={a.at} inline age={false} />
+                  {personWords(a.by)}, round {roundOf(a.round, a.at)}, <When t={a.at} inline />
                 </p>
                 <Note answer={a} />
               </li>

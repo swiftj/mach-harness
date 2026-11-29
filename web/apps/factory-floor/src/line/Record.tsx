@@ -4,7 +4,7 @@
  * and what to look at, from which the Evidence Tracker is reached. Read only.
  */
 import { Fragment, type ReactNode } from "react";
-import { CommandLine, Dialog, DialogContent } from "@mach/ui";
+import { CommandLine, CopyPath, Dialog, DialogContent } from "@mach/ui";
 import { approverName, STATION_NAMES, carriedOnTitle, carriedOnWords, HYPHENATED_WORDS, PersonWords, plainWords, type CarriedOnState, type CellState, type StationVisit } from "../sim";
 import { usePeopleVersion } from "../live/people";
 import { useScene, useStore } from "../scene";
@@ -185,7 +185,7 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
               ) : null}
               {row.changeRecord ? (
                 <>
-                  Change record: <span className="break-all font-mono text-[13px] text-ink">{row.changeRecord}</span>.
+                  Change record written. <CopyPath path={row.changeRecord} what="the change record" />
                 </>
               ) : null}
             </p>

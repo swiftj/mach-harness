@@ -355,7 +355,7 @@ test("D17: counts equal the observer's totals ('of N' when only part is held); o
   assert.equal(c.held, 60);
   assert.equal(c.late, 1, "the observer's own flag");
   assert.equal(c.reordered, 0);
-  assert.equal(words.receivedWords(c), "60 events received, all 60 held, 1 marked late by the observer");
+  assert.equal(words.receivedWords(c), "This page holds all 60 records the observer has; 1 was marked late by the observer.");
   // A longer history than the live window: the newest window, said "of N".
   const big = fakeObserver({ snapshot: true });
   const g = factory();
@@ -367,7 +367,7 @@ test("D17: counts equal the observer's totals ('of N' when only part is held); o
   c = b.source.status();
   assert.equal(c.total, 2600);
   assert.equal(c.held, 1000);
-  assert.match(words.receivedWords(c), /1,000 held of 2,600/);
+  assert.match(words.receivedWords(c), /holds the newest 1,000 of the 2,600 records/);
   // Before the window: "not loaded" (no summary has anything the window does not touch here); the
   // observer's whole projected state is never fetched.
   assert.equal(b.log.head().completeness.state, "partial", "history before the window is said not loaded");

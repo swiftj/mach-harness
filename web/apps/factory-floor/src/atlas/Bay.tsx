@@ -47,7 +47,7 @@ import { machineStateOf, ticketMark, type MachineState, animating, anim, callsOf
 import { FLOOR_Z, PLATE_Z, boxAt, type BaySlot, type PlantLayout } from "./layout";
 import { Card } from "./reduced";
 import { duration, wallMoment } from "../shell/time";
-import { fileName } from "../text/files";
+import { fileName, lastToolWords, toolTargetWords } from "../text/files";
 
 const CELL_W = 216;
 const CELL_D = 148;
@@ -555,7 +555,10 @@ function bayHits(bay: BaySlot, cell: CellState, agents: PlacedAgent[], gate: Gat
   const items: HitItem[] = [{ entity: ref.cell(T), label: `Ticket ${T}: ${(activity ?? "").toLowerCase()}, ${roundWords(cell).toLowerCase()}${notices ? `; ${notices}` : ""}`, box: { x, y, w: CELL_W, d: CELL_D, z: FLOOR_Z, h: 0 } }];
   const machine = (pad: "intent" | "build" | "verify", station: "plan" | "build" | "verify", name: string, h: number) => {
     const s = st[pad];
-    items.push({ entity: ref.station(station, T), label: `${name} station, ${T}: ${markLook(s.state).label.toLowerCase()}${s.word ? ` (${humanizeCodes(s.word)})` : ""}${s.round ? `, round ${s.round}` : ""}`, box: boxAt(bay.pads[pad], 40, 40, h) });
+    // A station not reached yet says only that: what another station recorded is that station's label, not this one's.
+    const notReached = s.word && /^not reached yet\b/.test(s.word);
+    const state = notReached ? "not reached yet" : `${markLook(s.state).label.toLowerCase()}${s.word ? ` (${humanizeCodes(s.word)})` : ""}`;
+    items.push({ entity: ref.station(station, T), label: `${name} station, ${T}: ${state}${s.round ? `, round ${s.round}` : ""}`, box: boxAt(bay.pads[pad], 40, 40, h) });
   };
   machine("intent", "plan", "Plan", 12);
   machine("build", "build", "Build", 22);
@@ -766,7 +769,7 @@ function Ticker({ bay, cell, t, reduced, lod, mode }: { bay: BaySlot; cell: Cell
             const newest = i === shown.length - 1;
             const p = newest ? q(anim("toolTick", t - c.startedAt, reduced)) : 1;
             const state: FactoryState = c.status === "running" ? "active" : c.status === "error" ? "failed" : "succeeded";
-            return <ToolTick key={c.id} family={toolFamily(c)} state={state} progress={p} detail={c.target} at={{ x: slotX(i), y: tickerY, z: FLOOR_Z }} />;
+            return <ToolTick key={c.id} family={toolFamily(c)} state={state} progress={p} detail={toolTargetWords(c.target, c.toolName || c.tool)} at={{ x: slotX(i), y: tickerY, z: FLOOR_Z }} />;
           })
         : null}
     </g>
@@ -815,12 +818,15 @@ function CountedTicker({ bay, cell, lod, mode, below }: { bay: BaySlot; cell: Ce
   const c = countedToolsOf(cell);
   const tickerY = y + CELL_D - 30;
   const calls = c.calls === null ? "no count yet" : `${c.calls} tool call${c.calls === 1 ? "" : "s"}`;
-  const last = c.lastTool ? ` · last ${c.lastTool}` : "";
+  // What the agents were last doing, in words ("editing a file"); a tool MACH does not name is left out.
+  const doing = lastToolWords(c.lastTool)?.toLowerCase() ?? null;
+  const last = doing ? ` · last ${doing}` : "";
   const live = c.running > 0 && !mode.stale;
   const text = lod === "far" ? (c.calls === null ? "count not reported" : `${c.calls} calls`) : `${calls} counted${last}${mode.stale && c.running > 0 ? " · as last seen" : ""}`;
   return (
-    <g role="img" aria-label={`${cell.ticketId}: ${calls} counted for ${c.agents} workflow agent${c.agents === 1 ? "" : "s"}${last ? `, the last tool reported ${c.lastTool}` : ""}${c.running ? `, ${c.running} running` : ""}. Individual calls are not observable.`}>
-      <FloorLettering at={{ x: x + 16, y: tickerY + (below ? 11 : 2), z: FLOOR_Z }} text={text} size={lod === "far" ? 10 : 6.5} font="mono" tone={live ? "live" : "muted"} weight={500} decorative />
+    <g role="img" aria-label={`${cell.ticketId}: ${calls} counted for ${c.agents} workflow agent${c.agents === 1 ? "" : "s"}${doing ? `, last ${doing}` : ""}${c.running ? `, ${c.running} running` : ""}. Individual calls are not observable.`}>
+      {/* Below the ticks, and clear of the ticket's own lettering at the front edge (never printed over it). */}
+      <FloorLettering at={{ x: x + 16, y: tickerY + (below ? 8 : 2), z: FLOOR_Z }} text={text} size={lod === "far" ? 10 : 6.5} font="mono" tone={live ? "live" : "muted"} weight={500} decorative />
     </g>
   );
 }
@@ -830,7 +836,7 @@ export function agentLabel(a: PlacedAgent): string {
   // The simulation keeps its M6.0 names.
   if (a.agent.meta.authority === "simulated") return `${agentName(a)}${a.agent.role === "reviewer" ? " reviewer" : ""}, ${modelTiers[uiTier(a.agent.model)].label}, ${a.agent.ticketId}: ${agentWord(a)}`;
   const tier = a.tierKnown ? modelTiers[uiTier(a.agent.model)].label : "model not recorded";
-  const tools = a.agent.observation === "count-only" ? `, ${a.agent.toolCallCount === null ? "tool calls not reported yet" : `${a.agent.toolCallCount} tool calls`}${a.agent.lastTool ? `, last ${a.agent.lastTool}` : ""}` : "";
+  const tools = a.agent.observation === "count-only" ? `, ${a.agent.toolCallCount === null ? "tool calls not reported yet" : `${a.agent.toolCallCount} tool calls`}${lastToolWords(a.agent.lastTool) ? `, last ${lastToolWords(a.agent.lastTool)!.toLowerCase()}` : ""}` : "";
   const elapsed = a.state === "active" || a.state === "stale" ? (a.elapsedKnown ? `, for ${a.elapsedInferred ? "about " : ""}${duration(a.elapsed)}` : "") : "";
   return `${agentName(a)}${a.agent.role === "reviewer" ? " reviewer" : ""}, ${tier}, ${a.agent.ticketId}: ${agentWord(a)}${elapsed}${tools}${a.open ? " (reconstructed)" : ""}`;
 }

@@ -5,7 +5,7 @@
  */
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
-import { CommandLine } from "@mach/ui";
+import { CommandLine, CopyPath } from "@mach/ui";
 import type { EntityRef, Moment } from "../sim";
 import { useSceneStore } from "../scene";
 import { FreeText, KindWords } from "../shell/inspector/FreeText";
@@ -53,15 +53,32 @@ function Facts({ rows }: { rows: ReadonlyArray<readonly [string, ReactNode]> }) 
 
 const BASIS_WORDS: Readonly<Record<StationTime["basis"], string>> = { measured: "", "so-far": " so far", "at-most": " at most" };
 
+/** Who answered at the approval gate, by the name MACH recorded; null when none is ("a person" adds nothing to "Person's approval"). */
+function whoOf(t: StationTime): string | null {
+  const m = /^Person's approval, (.+)$/.exec(t.who ?? "");
+  const name = m?.[1]?.trim() ?? null;
+  return name && name.toLowerCase() !== "a person" ? name : null;
+}
+
 /** Where the time went: one bar per station visit, rework marked in words as well as colour. */
 function TimeBars({ times }: { times: readonly StationTime[] }) {
   if (!times.length) return <p className="text-body-sm text-ink-muted">No station visit is recorded yet.</p>;
   const max = Math.max(1, ...times.map((t) => t.ms ?? 0));
   return (
-    <ul className="grid grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-body-sm" data-time-bars="">
+    <ul className="grid grid-cols-[minmax(76px,max-content)_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-body-sm" data-time-bars="">
       {times.map((t, i) => (
         <li key={i} className="contents">
-          <span className="truncate text-ink">{t.person ? (t.who ?? "Person's approval") : LINE_STATIONS[t.column]!.name}</span>
+          {/* The station's name whole (never cut); a person's wait names who answered, on a second line, when a name is recorded. */}
+          <span className="text-ink">
+            {t.person ? (
+              <>
+                Person's approval
+                {whoOf(t) ? <span className="block text-caption text-ink-muted">{whoOf(t)}</span> : null}
+              </>
+            ) : (
+              LINE_STATIONS[t.column]!.name
+            )}
+          </span>
           <span className="h-2 min-w-0">
             <span
               className={t.basis === "so-far" ? "block h-full rounded-xs bg-factory-live" : t.rework ? "block h-full rounded-xs bg-factory-fail" : "block h-full rounded-xs bg-factory-route"}
@@ -88,10 +105,10 @@ export function TicketPanel({
   onFloor,
   decide,
   stopped,
-  whySaidBelow = false,
+  why,
 }: {
-  /** The decision part below opens with the same sentence as "Why it is here": said once, there. */
-  whySaidBelow?: boolean;
+  /** "Why it is here" when MACH's own list gives the reason (src/needs); else the row's own reading. Said once, here. */
+  why?: ReactNode;
   row: LineRow;
   now: number;
   lanes?: LanesPanel | null;
@@ -108,9 +125,10 @@ export function TicketPanel({
   return (
     <div data-line-panel="ticket" data-ticket={row.ticketId}>
       <Back onBack={onBack} />
-      <p className="mt-4 font-mono text-[13px] text-ink-muted">{row.ticketId}</p>
-      <h3 tabIndex={-1} data-inspector-heading="" className="font-sans text-title-3 font-bold leading-snug text-ink outline-none">
-        {row.title ? <FreeText field="sliceTitle" text={row.title} /> : "Title not recorded"}
+      {/* The title a person wrote, under the ticket's ID; with none recorded the ID is the heading. */}
+      {row.title ? <p className="mt-4 font-mono text-[13px] text-ink-muted">{row.ticketId}</p> : null}
+      <h3 tabIndex={-1} data-inspector-heading="" className={`${row.title ? "" : "mt-4 "}font-sans text-title-3 font-bold leading-snug text-ink outline-none`}>
+        {row.title ? <FreeText field="sliceTitle" text={row.title} /> : `Ticket ${row.ticketId}`}
       </h3>
       <p className="mt-2 flex flex-wrap items-center gap-2">
         <StatePill state={row.state} label={row.state === "working" ? row.activity : undefined} />
@@ -123,7 +141,7 @@ export function TicketPanel({
       ) : (
       <>
       <Part title="Why it is here">
-        {whySaidBelow && decide ? null : <p className="text-body-sm text-ink">{row.why}</p>}
+        <p className="text-body-sm text-ink" data-line-why="">{why ?? row.why}</p>
         {row.held?.kind === "supervisor" ? (
           <p className="mt-1 text-body-sm text-ink">
             <FreeText field="heldWhy" text={row.held.freeText} />
@@ -134,7 +152,13 @@ export function TicketPanel({
             <FreeText field="personNeeded" text={row.personWords} />
           </p>
         ) : null}
-        {row.since !== null && row.state !== "working" ? <p className="mt-1 text-caption text-ink-muted">Since <When t={row.since} inline age={false} />, {duration(Math.max(0, now - row.since))} ago.</p> : null}
+        {/* When it came to be here, with its age beside it, as every moment in a pane says it. */}
+        {row.since !== null && row.state !== "working" ? (
+          <p className="mt-1 text-caption text-ink-muted">
+            Since <When t={row.since} inline />
+            {getTimeBase() === "wall" ? null : `, ${duration(Math.max(0, now - row.since))} ago`}.
+          </p>
+        ) : null}
       </Part>
       {decide ? (
         <div className="mt-5">{decide}</div>
@@ -189,7 +213,18 @@ export function TicketPanel({
             // The round in force, counted from the last carry-on; a stopped ticket's rounds are listed above.
             ...(row.state === "stopped" ? [] : ([["Round", String(row.round ?? 1)]] as const)),
             ...(row.rechecks ? ([["Rechecked", `the merge-time check sent it back ${timesWords(row.rechecks)}; no judging round used`]] as const) : []),
-            ...(row.changeRecord ? ([["Change record", <span key="c" className="break-all font-mono text-[13px]">{row.changeRecord}</span>]] as const) : []),
+            // Written, said in words; its path only behind "Copy path", for a person who wants to open it.
+            ...(row.changeRecord
+              ? ([
+                  [
+                    "Change record",
+                    <span key="c" className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                      Written
+                      <CopyPath path={row.changeRecord} what="the change record" />
+                    </span>,
+                  ],
+                ] as const)
+              : []),
             ...(row.cost ? ([["Cost", costWords(row.cost)]] as const) : []),
           ]}
         />
@@ -243,7 +278,7 @@ export function StationPanel({ column, stat, onBack }: { column: number; stat: S
         <p className="text-body-sm text-ink-muted">Its model is one of the project's Factory settings, chosen by tier.</p>
         {/* The setting's name, once and quietly: a person needs it to change it. */}
         <p className="mt-1 text-caption text-ink-subtle">
-          The setting: <code className="font-mono">{station.tiers}</code> in <code className="font-mono">.factory/config.json</code>
+          The setting: <code className="font-mono">{station.tiers}</code>, in the project's Factory settings.
         </p>
       </Part>
     </div>

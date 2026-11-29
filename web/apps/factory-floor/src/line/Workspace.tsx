@@ -7,7 +7,7 @@
  * panel of a ticket in it is where the person decides; MACH records the decision. Elsewhere (the
  * Simulation, or no run.py) the panel offers a `/mach` command to copy and run in Claude Code.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import { cn } from "@mach/ui";
 import { refId, refKind, type EntityRef } from "../sim";
 import { showOnFloor, useScene, useSceneStore, useStore } from "../scene";
@@ -31,6 +31,8 @@ import { NOT_RUNNING, NOT_RUNNING_STOPPED, WAITING_WORDS, type NeedTicket } from
 import { Back } from "./Panels";
 import { StoppedPanel } from "../stopped/StoppedPanel";
 import { usePeopleVersion } from "../live/people";
+import { UncheckedText } from "../text/UncheckedText";
+import { uncheckedView } from "../text/unchecked";
 
 /** After a stopped ticket is opened: focus "What stopped it" once its panel is drawn. */
 export function focusStopped(ticket: string): void {
@@ -72,11 +74,6 @@ function FirstSentenceOnPhone({ text }: { text: string }) {
   );
 }
 
-/** Whether two sentences say the same: case, spaces and the final full stop do not count. */
-function sameSentence(a: string | null | undefined, b: string | null | undefined): boolean {
-  const n = (s: string) => s.toLowerCase().replace(/\s+/g, " ").replace(/[.\s]+$/, "").trim();
-  return Boolean(a && b) && n(a!) === n(b!);
-}
 
 /** One item in the strip: a Line row, MACH's list entry for it, or both. */
 interface NeedItem {
@@ -105,13 +102,37 @@ function NeedsYou({
   waiting: Readonly<Record<string, Waiting>>;
   notRunning: boolean;
 }) {
+  // On a phone the band is one line with its count, opened on a tap: the Line keeps the page.
+  const [open, setOpen] = useState(false);
+  const listId = useId();
   return (
-    // At most two rows of cards (one on a phone), each card the same height: more tickets scroll inside,
-    // a row at a time (snap), so a card is never cut mid-sentence and the Line keeps most of the page.
-    // Only cards scroll: the line on how the work carries on stands under them, never half in view.
+    // Each card says what you must do, whole (never cut): the reason is in the ticket's panel. At most two
+    // rows show; more tickets scroll inside, a row at a time (snap). The line on how the work carries on
+    // stands under them, never half in view.
     <>
-    <section aria-labelledby="needs-you" className="flex max-h-[92px] shrink-0 snap-y snap-proximity scroll-py-2 flex-wrap items-stretch gap-2 overflow-y-auto overscroll-contain border-b border-line bg-canvas px-4 py-2 min-[700px]:max-h-[180px] min-[700px]:scroll-py-2.5 min-[700px]:py-2.5" data-needs-you={items.length}>
-      {/* On a phone the heading is named for assistive tech only: the top bar's "Needs you" count says it, and the band keeps one whole card in view. */}
+    {items.length > 0 ? (
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen((o) => !o)}
+        className="flex shrink-0 items-center gap-2 border-b border-line bg-canvas px-4 py-2 text-left text-body-sm font-semibold text-ink min-[700px]:hidden"
+        data-needs-toggle=""
+      >
+        <span className="text-warning-ink">Needs you</span>
+        <span className="tabular">{items.length === 1 ? "1 ticket" : `${items.length} tickets`}</span>
+        <span className="ml-auto text-caption font-normal text-ink-muted">{open ? "Hide" : "Show"}</span>
+      </button>
+    ) : null}
+    <section
+      id={listId}
+      aria-labelledby="needs-you"
+      className={cn(
+        "max-h-[148px] shrink-0 snap-y snap-proximity scroll-py-2 flex-wrap items-stretch gap-2 overflow-y-auto overscroll-contain border-b border-line bg-canvas px-4 py-2 min-[700px]:flex min-[700px]:max-h-[124px] min-[700px]:py-2.5",
+        items.length > 0 && !open ? "hidden" : "flex",
+      )}
+      data-needs-you={items.length}
+    >
       <h2 id="needs-you" tabIndex={-1} className="self-center text-label text-ink outline-none max-[699px]:sr-only min-[700px]:min-w-[88px]">
         Needs you{items.length > 2 ? <span className="ml-1 font-normal text-ink-muted tabular">({items.length})</span> : null}
       </h2>
@@ -133,28 +154,29 @@ function NeedsYou({
             <button
               key={item.ticketId}
               type="button"
-              onClick={() => onPick(item)}
+              onClick={() => (onPick(item), setOpen(false))}
               data-need={item.ticketId}
-              className={cn("flex h-[76px] min-w-0 flex-[1_1_300px] snap-start items-center gap-3 overflow-hidden rounded-md border px-3 py-2 text-left", STATE_TONE[state], state === "stopped" && "rounded-xs")}
+              className={cn("flex min-h-[44px] min-w-0 flex-[1_1_260px] snap-start items-center gap-2.5 rounded-md border px-3 py-1.5 text-left", STATE_TONE[state], state === "stopped" && "rounded-xs")}
             >
               <StateShape state={state} size={14} />
               <span className="min-w-0 flex-1">
-                {/* The verb and the ticket, with how long it has waited at the end of the same line: the sentence below gets the card's whole width. */}
-                <span className="flex items-baseline gap-2">
-                  {/* The verb gives way before the ticket's ID: the ID is never cut. */}
-                  <span className="flex min-w-0 flex-1 items-baseline gap-1 text-body-sm font-semibold text-ink">
-                    <span className="min-w-0 truncate">{needVerbOf(row, item.need)}</span>
-                    <span className="shrink-0 font-mono text-[13px]">{item.ticketId}</span>
+                {/* What you must do, and the ticket, whole: it wraps rather than being cut. How long it has waited sits beside it. */}
+                <span className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="text-body-sm font-semibold text-ink">
+                    {needVerbOf(row, item.need)} <span className="whitespace-nowrap font-mono text-[13px]">{item.ticketId}</span>
                   </span>
-                  <span className="shrink-0 whitespace-nowrap text-caption text-ink-muted">{row && row.since !== null ? `waiting ${duration(Math.max(0, now - row.since))}` : STATE_WORDS[state]}</span>
+                  <span className="ml-auto whitespace-nowrap text-caption text-ink-muted">{row && row.since !== null ? `waiting ${duration(Math.max(0, now - row.since))}` : STATE_WORDS[state]}</span>
                 </span>
-                <span className={cn("block text-body-sm text-ink-muted", warning ? "line-clamp-1" : "line-clamp-2")} data-need-said={said ? "" : undefined} title={said ?? item.need?.summary ?? row?.why ?? undefined}>
-                  {said ?? item.need?.summary ?? row?.why}
-                </span>
+                {/* What a decision made here answered, until the records catch up: the only sentence a card adds. */}
+                {said ? (
+                  <span className="block text-caption text-ink-muted" data-need-said="">
+                    {said}
+                  </span>
+                ) : null}
                 {warning ? (
-                  <span className="mt-0.5 flex items-start gap-1.5 text-body-sm text-warning-ink" data-need-warning="">
-                    <TriangleAlert aria-hidden="true" className="mt-[3px] size-3.5 shrink-0" />
-                    <span className="line-clamp-1">{warning}</span>
+                  <span className="mt-0.5 flex items-start gap-1.5 text-caption text-warning-ink" data-need-warning="">
+                    <TriangleAlert aria-hidden="true" className="mt-[2px] size-3.5 shrink-0" />
+                    <span>{warning}</span>
                   </span>
                 ) : null}
               </span>
@@ -259,8 +281,12 @@ export function LineWorkspace() {
   const panelTicket = pickedTicket ?? row?.ticketId ?? selectedTicket;
   const need = needs.find(panelTicket);
   const outcome = !need && panelTicket ? (needs.outcomes[panelTicket] ?? null) : null;
+  // "Why it is here": MACH's own reason where its list gives one (said once; the decision part below does not
+  // repeat it, nor the ticket's title); else the row's own reading of the records.
+  const whyText = need ? (need.reason ? uncheckedView(need.reason).full : need.summary) : (row?.why ?? null);
+  const whyNode = need ? need.reason ? <UncheckedText text={need.reason} /> : need.summary : undefined;
   const decidePart = need ? (
-    <DecidePanel key={need.ticketId} ticket={need} />
+    <DecidePanel key={need.ticketId} ticket={need} said={[whyText, row?.title ?? null]} />
   ) : outcome && panelTicket ? (
     <section aria-label={`What was decided on ${panelTicket}`}>
       <h4 className="mb-1.5 text-label text-ink-muted">What it needs from you</h4>
@@ -295,7 +321,7 @@ export function LineWorkspace() {
   return (
     <div className="flex h-full min-h-0 flex-col" data-line-workspace="" data-line-rows={rows.length}>
       <NeedsYou items={items} now={now} onPick={pickItem} outcomes={needs.outcomes} waiting={needs.waiting} notRunning={needs.enabled && running?.running === false} />
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_360px] max-[899px]:grid-cols-1 max-[899px]:grid-rows-[minmax(0,1fr)_minmax(0,45%)]">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_360px] max-[899px]:grid-cols-1 max-[899px]:grid-rows-[minmax(0,1fr)_minmax(0,45%)] max-[699px]:grid-rows-[minmax(0,1fr)_minmax(0,36%)]">
         <div className="flex min-h-0 min-w-0 flex-col" data-line-home="" tabIndex={-1}>
           <Board
             rows={boardRows}
@@ -328,7 +354,7 @@ export function LineWorkspace() {
               onRecord={() => setRecord(row.ticketId)}
               onFloor={() => showOnFloor(store, { ref: `cell:${row.ticketId}` as EntityRef })}
               decide={decidePart}
-              whySaidBelow={Boolean(need && row && sameSentence(need.summary, row.why))}
+              why={whyNode}
               stopped={stoppedPart}
             />
           ) : stoppedPart ? (
@@ -356,7 +382,8 @@ export function LineWorkspace() {
           )}
         </aside>
       </div>
-      <p className="border-t border-line bg-canvas px-4 py-2 text-caption text-ink-subtle" data-line-footer="">
+      {/* On a phone the board keeps the page: how decisions are made is said in Help. */}
+      <p className="border-t border-line bg-canvas px-4 py-2 text-caption text-ink-subtle max-[699px]:hidden" data-line-footer="">
         {needs.enabled
           ? "A decision made here is recorded by MACH, as in Claude Code. Anything else: copy the command a ticket shows and run it in Claude Code."
           : "To change anything, copy the command a ticket shows and run it in Claude Code."}

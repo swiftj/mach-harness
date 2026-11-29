@@ -226,7 +226,7 @@ function HoldingPad({ bay, slice, cell, wait, hold, t, reduced, lod, dense, dimm
         <FloorLettering at={{ x: p.x - 17, y: p.y + 16, z: PLATE_Z + 2 }} text={word} size={6.2} font="mono" tone={waiting ? "wait" : "subtle"} weight={600} decorative />
       ) : null}
       <g aria-hidden="true" style={{ pointerEvents: "none" }}>
-        {slice && !gone && lod !== "far" ? <Card reduced={reduced} kind="spec" progress={cardP} file={`${slice.ticketId}.md`} at={{ x: p.x - 2, y: p.y + 2, z: PLATE_Z + 2 }} lod={lod} showLabel={false} /> : null}
+        {slice && !gone && lod !== "far" ? <Card reduced={reduced} kind="spec" progress={cardP} file={`The spec of ${slice.ticketId}`} at={{ x: p.x - 2, y: p.y + 2, z: PLATE_Z + 2 }} lod={lod} showLabel={false} /> : null}
         {slice && !(gone && lod === "far") ? (
           <g transform={`translate(${round(pin.x)} ${round(pin.y)})`}>
             <StateMark state={mark} r={lod === "far" ? 6 : 4.4} />

@@ -2,7 +2,7 @@
  * Reading the selected entity from the scene now, with selectors that return the
  * scene's own (stable) objects, so the inspector re-renders only when that entity changes.
  */
-import { fileName } from "../../text/files";
+import { fileName, toolCallWords } from "../../text/files";
 import {
   findAgent,
   findArtifact,
@@ -154,7 +154,7 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
     }
     case "tool": {
       const c = findToolCall(scene, id);
-      return { ...base, name: c ? `${c.toolName || c.tool} call` : id };
+      return { ...base, name: c ? toolCallWords(c.toolName || c.tool, c.target) : id };
     }
     case "artifact": {
       const a = findArtifact(scene, id);

@@ -158,14 +158,20 @@ export function elapsedWords(status: VisitStatus["state"] | "work" | "wait" | "i
  * held are reordered, not late.
  */
 export function receivedWords(c: Pick<ConnectionStatus, "received" | "duplicates" | "late" | "held" | "total" | "reordered">): string {
-  const parts = [`${plural(c.received, "event")} received`];
-  if (c.total !== null && c.held !== null && c.held < c.total) parts.push(`${c.held.toLocaleString("en-GB")} held of ${c.total.toLocaleString("en-GB")}`);
-  else if (c.total !== null) parts.push(`all ${c.total.toLocaleString("en-GB")} held`);
-  if (c.duplicates) parts.push(`${c.duplicates.toLocaleString("en-GB")} repeated`);
-  if (c.late) parts.push(`${c.late.toLocaleString("en-GB")} marked late by the observer`);
+  // One plain sentence: how much of the history this page holds, then anything unusual about what arrived.
+  const n = (x: number) => x.toLocaleString("en-GB");
+  const head =
+    c.total !== null && c.held !== null && c.held < c.total
+      ? `This page holds the newest ${n(c.held)} of the ${n(c.total)} records the observer has`
+      : c.total !== null
+        ? `This page holds all ${n(c.total)} records the observer has`
+        : `This page has received ${plural(c.received, "record")}`;
+  const more: string[] = [];
+  if (c.duplicates) more.push(`${n(c.duplicates)} came twice`);
+  if (c.late) more.push(`${n(c.late)} ${c.late === 1 ? "was" : "were"} marked late by the observer`);
   // Arrivals older than what was already on the page: put in their place in time, not lost or late.
-  if (c.reordered) parts.push(`${c.reordered.toLocaleString("en-GB")} arrived out of time order and were put in their place`);
-  return parts.join(", ");
+  if (c.reordered) more.push(`${n(c.reordered)} arrived out of time order and ${c.reordered === 1 ? "was" : "were"} put in ${c.reordered === 1 ? "its" : "their"} place`);
+  return `${head}${more.length ? `; ${more.join(", ")}` : ""}.`;
 }
 
 /** The observer's delivery lag (read to commit to sent), in words. */
