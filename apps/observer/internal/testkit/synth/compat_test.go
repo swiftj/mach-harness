@@ -37,7 +37,9 @@ func treeDigest(t *testing.T, root string) string {
 // overridden_by_reason; every verification records each of the spec's five targets, so a passing
 // round never has fewer checks than it lists; and the default history adds a gate passed by a
 // recorded override (SYN-003's scope gate, with build.json's deviation) and a main-loop tool call
-// that came back as an error (SYN-003's first execution).
+// that came back as an error (SYN-003's first execution). Re-recorded again for 0.30.0: a live cell's
+// judged rounds hold findings.md and decision.json, and the top review/decision.json, as review.py's
+// tally writes them, so run.py decide offers a person approval of the round waiting for one.
 var compatGolden = []struct {
 	name   string
 	opts   synth.Options
@@ -45,12 +47,12 @@ var compatGolden = []struct {
 	sum    string
 }{
 	{"twelve cells, seed 7", synth.Options{Cells: 12, Events: 5000, Seed: 7, Hours: 30, AgentsPerExecution: 24},
-		"555ad98fa8da0e09c362d5c8ebdd817404814e6d5613012fb79c774dc284cbd9", "fa58a627c19c8cf969a936d3dabd49e1d4ebe1d77ec7cf8ebdbd08d9fda8eced"},
+		"58b2dd4103b7e6ddc575e11a0167a99c66ef3d51d96b901caa505ed0bbad7264", "81730876e386d433a1ebd7ef2be553e66b1665bac1637e15c83aec437ba44f7e"},
 	{"twenty cells, seed 3", synth.Options{Cells: 20, Events: 9000, Seed: 3, Hours: 12, AgentsPerExecution: 12},
-		"b4a3cd56c9ab2c0b0a1be75fb9239d4d815dc015ca6a4c1fa22513e460dade7f", "517ba21712be7526dcfc580d73572c034938490d1993bef7d2df0e6d107f2588"},
+		"27ee75efa91fe5428c96e70ba40c071a96177f884bf9c6aaceffa30a537f31f9", "88187c952537318f1c087922857c244277a8accd3b55080d574502abccfebe92"},
 	// The default history (mach-synth with no options but --out): the Timeline's 220,000 events.
 	{"the default history", synth.Options{Seed: 1},
-		"5e9b62e4fb0b482331078ec946112e9981aa8ccab30a3aa77ac1e30e807bf018", "29bba6a55d8505928c3a75933d0e50511fe469041e11f7216ae630731c11241f"},
+		"46b41ab4727f8e1bc7de8af820bc297abc694ceadb04b323db7fa220bc2f0cc0", "979668723df3f44c1f2bb778b54ddc7721f98d3c666119382deeb05d30ea8677"},
 	// The analytics mode's default profile, recorded before --profile realistic was added: tiny,
 	// medium and a third shape, as mach-synth --analytics writes them. Re-recorded for M11: a run
 	// record's product block names its epic and source and no epic, as cleanup.py writes it.

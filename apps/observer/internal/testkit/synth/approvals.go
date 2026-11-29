@@ -21,7 +21,13 @@ import (
 //     again in round 2, then waiting for a person overnight (about 22 hours) and approved by another
 //     person with no note: a gate reached again in a later round, decided the day after it was reached;
 //   - SYN-SENDBACK2: approved by the panel and just sent back by a person with their reason when the
-//     history ends, before the build station starts again.
+//     history ends, before the build station starts again;
+//   - SYN-APPROVE3: approved by a person whose name MACH did not record (the decision file's
+//     human_approval has no "by"), so the Factory Floor's "a person" can be seen.
+//
+// Every judged round's folder holds findings.md, and review/decision.json is the last round's
+// decision, as review.py's tally writes them: a person is offered approval only after reading the
+// panel's findings (run.py decide), so the round waiting for a person offers it.
 //
 // The name is invented ("Sam Rivera"); the lifecycle events carry the role only, as MACH writes
 // them. Off by default; not with Analytics.
@@ -31,6 +37,7 @@ const (
 	sendBackTicket = "SYN-SENDBACK1"
 	lateTicket     = "SYN-APPROVE2"
 	justBackTicket = "SYN-SENDBACK2"
+	nameless       = "SYN-APPROVE3"
 	// SynthApprover is the invented name of the person who decides at the approval gate.
 	SynthApprover = "Sam Rivera"
 	// SynthApprover2 is the invented name of a second person, who approves SYN-APPROVE2.
@@ -78,6 +85,31 @@ func decisionFile(round int, outcome string, approval, sendBack map[string]any) 
 	}
 	b, _ := json.MarshalIndent(d, "", "  ")
 	return append(b, '\n')
+}
+
+// findingsFile is a round's findings.md as review.py's tally writes it: the panel's findings for a person to read.
+func findingsFile(round int, outcome string) []byte {
+	return []byte("# Review findings, round " + itoa(round) + " (synthetic)\n\nOutcome: " + outcome + ". 3 of 3 seats approved; no blocking finding.\n")
+}
+
+func itoa(n int) string {
+	b, _ := json.Marshal(n)
+	return string(b)
+}
+
+// withFindings adds each judged round's findings.md and the top review/decision.json (the last round's), as the tally writes them.
+func withFindings(files map[string][]byte, outcomes map[int]string) map[string][]byte {
+	last := 0
+	for round, outcome := range outcomes {
+		files["review/round-"+itoa(round)+"/findings.md"] = findingsFile(round, outcome)
+		if round > last {
+			last = round
+		}
+	}
+	if d, ok := files["review/round-"+itoa(last)+"/decision.json"]; ok {
+		files["review/decision.json"] = d
+	}
+	return files
 }
 
 // voteFile is a seat's votes/<seat>.json as review.py writes it.
@@ -131,20 +163,29 @@ func (g *gen) writeApprovals() error {
 		m15Rec{0.9951, "station.exited", "human-approval", 1, 1, map[string]any{"outcome": "sent-back", "stage": "built"}},
 	)
 	justBackAt := isoS(w.ms(w.endT * 0.995))
+	noName := append(builtOnce(0.9), judged(0.911, 1, 1)...)
+	noName = append(noName,
+		m15Rec{0.921, "human.approval_recorded", "human-approval", 1, 1, map[string]any{"round": 1, "decision": "APPROVED", "note_given": false}},
+		m15Rec{0.9211, "station.exited", "human-approval", 1, 1, map[string]any{"outcome": "approved", "stage": "approved"}},
+	)
+	noNameAt := isoS(w.ms(w.endT * 0.921))
 	cells := []struct {
 		ticket, stage, slice string
 		loop                 int
 		recs                 []m15Rec
 		decisions            map[string][]byte
 	}{
-		{approvedTicket, "approved", "SLICE-080", 0, approved, map[string][]byte{
+		{approvedTicket, "approved", "SLICE-080", 0, approved, withFindings(map[string][]byte{
 			"review/round-1/decision.json": decisionFile(1, "APPROVED", map[string]any{"by": SynthApprover, "note": "Checked the totals with finance.", "recorded_at": approvedAt, "recorded_by": "factory floor"}, nil),
-		}},
-		{sendBackTicket, "awaiting-human", "SLICE-081", 1, back, map[string][]byte{
+		}, map[int]string{1: "AWAITING_HUMAN"})},
+		{sendBackTicket, "awaiting-human", "SLICE-081", 1, back, withFindings(map[string][]byte{
 			"review/round-1/decision.json": decisionFile(1, "REJECTED", nil, map[string]any{"by": SynthApprover, "reason": "The totals must round half up, as finance asked.", "recorded_at": sentAt, "recorded_by": "terminal"}),
 			"review/round-2/decision.json": decisionFile(2, "AWAITING_HUMAN", nil, nil),
-		}},
-		{lateTicket, "approved", "SLICE-082", 1, late, map[string][]byte{
+		}, map[int]string{1: "AWAITING_HUMAN", 2: "AWAITING_HUMAN"})},
+		{nameless, "approved", "SLICE-084", 0, noName, withFindings(map[string][]byte{
+			"review/round-1/decision.json": decisionFile(1, "APPROVED", map[string]any{"note": nil, "recorded_at": noNameAt, "recorded_by": "terminal"}, nil),
+		}, map[int]string{1: "AWAITING_HUMAN"})},
+		{lateTicket, "approved", "SLICE-082", 1, late, withFindings(map[string][]byte{
 			"review/round-1/decision.json": decisionFile(1, "REJECTED", nil, map[string]any{"by": SynthApprover, "reason": "Refunds over the daily limit need a second check.", "recorded_at": lateSentAt, "recorded_by": "terminal"}),
 			"review/round-2/decision.json": decisionFile(2, "APPROVED", map[string]any{"by": SynthApprover2, "note": nil, "recorded_at": lateApprovedAt, "recorded_by": "factory floor"}, nil),
 			// Round 1's votes, as review.py keeps them: a blocker the panel outvoted and a note, so the
@@ -154,10 +195,10 @@ func (g *gen) writeApprovals() error {
 				"title": "The daily refund limit is read from the request, so a caller can raise it."}}),
 			"review/round-1/votes/product.json": voteFile("APPROVE", []map[string]any{{"severity": "note", "rule": nil, "file": "src/refunds/RefundForm.tsx",
 				"title": "The currency symbol sits after the amount for euro refunds."}}),
-		}},
-		{justBackTicket, "built", "SLICE-083", 1, justBack, map[string][]byte{
+		}, map[int]string{1: "AWAITING_HUMAN", 2: "AWAITING_HUMAN"})},
+		{justBackTicket, "built", "SLICE-083", 1, justBack, withFindings(map[string][]byte{
 			"review/round-1/decision.json": decisionFile(1, "REJECTED", nil, map[string]any{"by": SynthApprover2, "reason": "The refund email must name the original order.", "recorded_at": justBackAt, "recorded_by": "factory floor"}),
-		}},
+		}, map[int]string{1: "AWAITING_HUMAN"})},
 	}
 	for _, c := range cells {
 		var log bytes.Buffer
@@ -191,5 +232,6 @@ func (g *gen) writeApprovals() error {
 	w.feature["sent_back_ticket"] = sendBackTicket
 	w.feature["approved_after_send_back_ticket"] = lateTicket
 	w.feature["just_sent_back_ticket"] = justBackTicket
+	w.feature["approved_with_no_name_ticket"] = nameless
 	return nil
 }

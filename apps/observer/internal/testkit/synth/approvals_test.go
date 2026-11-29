@@ -2,6 +2,7 @@ package synth_test
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -93,5 +94,19 @@ func TestApprovalTicketsAreInTheTestData(t *testing.T) {
 	c := artifact.ReadApprovals(dir, "SYN-APPROVE2", true)
 	if len(c) != 2 || c[0].Decision != "sent-back" || c[0].Round != 1 || c[1].Decision != "approved" || c[1].Round != 2 || c[1].By == nil || *c[1].By != synth.SynthApprover2 || c[1].Note != nil {
 		t.Fatalf("the late approval as recorded: %+v", c)
+	}
+	// Approved by a person whose name was not recorded: the Floor says "a person".
+	if sum.Features["approved_with_no_name_ticket"] != "SYN-APPROVE3" {
+		t.Fatalf("feature approved_with_no_name_ticket: %v", sum.Features["approved_with_no_name_ticket"])
+	}
+	d := artifact.ReadApprovals(dir, "SYN-APPROVE3", true)
+	if len(d) != 1 || d[0].Decision != "approved" || d[0].By != nil {
+		t.Fatalf("the nameless approval as recorded: %+v", d)
+	}
+	// The round waiting for a person holds the panel's findings and the top decision, as the tally writes them.
+	for _, rel := range []string{"review/round-2/findings.md", "review/decision.json"} {
+		if _, err := os.Stat(filepath.Join(dir, ".factory", "worktrees", "SYN-SENDBACK1", filepath.FromSlash(rel))); err != nil {
+			t.Fatalf("SYN-SENDBACK1 %s: %v", rel, err)
+		}
 	}
 }

@@ -379,6 +379,29 @@ func (g *gen) writeCell(c *cell) error {
 			files[name] = body
 		}
 	}
+	if !archived && c.an == nil {
+		// A live cell's judged rounds: findings.md and decision.json in the round's folder, and the top
+		// review/decision.json (the last round's), as review.py's tally writes them; run.py decide offers a
+		// person approval only once the round's findings are there.
+		last := 0
+		for _, r := range recs {
+			if r.typ != "review.decided" || r.round < 1 {
+				continue
+			}
+			outcome, _ := r.data["decision"].(string)
+			folder := "review/round-" + itoa(r.round) + "/"
+			if _, ok := files[folder+"decision.json"]; !ok {
+				files[folder+"decision.json"] = decisionFile(r.round, outcome, nil, nil)
+			}
+			files[folder+"findings.md"] = findingsFile(r.round, outcome)
+			if r.round > last {
+				last = r.round
+			}
+		}
+		if last > 0 {
+			files["review/decision.json"] = files["review/round-"+itoa(last)+"/decision.json"]
+		}
+	}
 	if !archived {
 		dir := g.path(".factory", "worktrees", c.ticket)
 		for name, body := range files {
