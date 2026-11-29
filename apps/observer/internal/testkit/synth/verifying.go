@@ -27,7 +27,7 @@ const (
 func (w *world) verifyingOn() bool { return w.o.Verifying && w.an == nil }
 
 // builtOnce is a ticket groomed, planned and built in round 1, from `from` (a fraction of the history).
-func builtOnce(from float64) []m15Rec {
+func builtOnce(from float64, risk string) []m15Rec {
 	step := 0.0015
 	at := func(i int) float64 { return from + float64(i)*step }
 	return []m15Rec{
@@ -36,7 +36,7 @@ func builtOnce(from float64) []m15Rec {
 		{at(2), "station.exited", "groom", 1, 0, map[string]any{"outcome": "spec-ready", "stage": "spec-ready"}},
 		{at(3), "station.entered", "plan", 1, 0, map[string]any{"stage": "spec-ready"}},
 		{at(4), "gate.evaluated", "plan", 1, 0, map[string]any{"gate": "plan.check", "outcome": "pass", "reason_code": nil, "overridden_by_reason": false}},
-		{at(5), "station.exited", "plan", 1, 0, map[string]any{"outcome": "planned", "stage": "planned", "app_type": "web", "risk": "Medium", "contracts": 1, "tasks": 2}},
+		{at(5), "station.exited", "plan", 1, 0, map[string]any{"outcome": "planned", "stage": "planned", "app_type": "web", "risk": risk, "contracts": 1, "tasks": 2}},
 		{at(6), "station.entered", "build", 1, 1, map[string]any{"stage": "building"}},
 		{at(7), "station.exited", "build", 1, 1, map[string]any{"outcome": "built", "stage": "built"}},
 	}
@@ -52,11 +52,11 @@ func (g *gen) writeVerifying() error {
 	if !w.verifyingOn() {
 		return nil
 	}
-	verifying := append(builtOnce(0.975), m15Rec{0.9935, "station.entered", "verify", 1, 1, map[string]any{"stage": "built"}})
+	verifying := append(builtOnce(0.975, "Medium"), m15Rec{0.9935, "station.entered", "verify", 1, 1, map[string]any{"stage": "built"}})
 	for i, item := range []string{"AC-01", "AC-02", "AC-03", "AC-04"} {
 		verifying = append(verifying, verifyCheck(0.994+float64(i)*0.0008, 1, 1, item, "pass"))
 	}
-	back := append(builtOnce(0.97), m15Rec{0.986, "station.entered", "verify", 1, 1, map[string]any{"stage": "built"}})
+	back := append(builtOnce(0.97, "Medium"), m15Rec{0.986, "station.entered", "verify", 1, 1, map[string]any{"stage": "built"}})
 	back = append(back,
 		verifyCheck(0.987, 1, 1, "AC-01", "pass"),
 		verifyCheck(0.9875, 1, 1, "AC-02", "fail"),

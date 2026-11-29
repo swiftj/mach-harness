@@ -200,7 +200,7 @@ export function timeCaveatWords(precision: LogEntry["precision"] | "measured" | 
     case "arrival":
       return "Arrival time (when the observer read it)";
     case "bounded":
-      return "Bounded between other records";
+      return "No exact time recorded: it falls between the records before and after it";
     case "inferred":
       return "Placed by the observer, not measured";
     default:

@@ -34,8 +34,9 @@ test("stopped after its third round: Round 3, stopped, no next round, never agai
   const row = L.rowOfCell(scene, cell, now(scene));
   assert.equal(row.state, "stopped");
   assert.equal(row.roundsUsed, 3);
-  assert.deepEqual(row.sentBack, { from: 3, to: 2, times: 3 });
-  assert.equal(L.sentBackTimesWords(row.sentBack.times), "sent back 3 times");
+  // Sent back after rounds 1 and 2; round 3's failure stopped it (the build station refused another round: no build).
+  assert.deepEqual(row.sentBack, { from: 3, to: 2, times: 2 });
+  assert.equal(L.sentBackTimesWords(row.sentBack.times), "sent back twice");
   assert.equal(L.drawsSentBack(row), false, "a stopped ticket draws no detached arc");
   assert.match(row.why, /It used its judging rounds without passing/);
   assert.doesNotMatch(row.why, /\d+ of \d+/);
@@ -123,13 +124,14 @@ test("a person's carry-on: the rounds count from 1 again, before and after the r
   assert.equal(row.activity, "Building", "the marker says what is happening now");
   assert.equal(row.needs, "Nothing. It moves on by itself.", "never \"its last\": a person can always carry it on");
   assert.doesNotMatch(row.needs, /\d+ of \d+/);
-  assert.equal(row.sentBack.times, 3, "the carry-on takes up the same send-back");
+  // Counted as the round is (the owner, N8): from the carry-on; its first build takes the stopped work up, no new send-back.
+  assert.equal(row.sentBack, null, "nothing sent back since the carry-on");
   assert.equal(sim.nextRoundAfter(cell, 4), null);
   assert.equal(sim.carriedOnTitle(cell.carriedOn[0]), "Carried on, with one more round");
   assert.match(sim.carriedOnWords(cell.carriedOn[0]), /one more round\. Its rounds count from 1 again\./);
 });
 
-test("a person starting the Factory gives a fresh set: round 4 reads 1, round 5 reads 2; only those rounds are listed; sent back counts across both sets", () => {
+test("a person starting the Factory gives a fresh set: round 4 reads 1, round 5 reads 2; only those rounds are listed; sent back counts from the fresh set, as the round does", () => {
   const scene = sceneOf(stoppedRun({ carry: [{ by: "person-start", max: 3, then: "fail-build" }] }));
   const cell = scene.cells["6"];
   assert.equal(cell.round, 5, "the round's own number, as recorded");
@@ -140,8 +142,8 @@ test("a person starting the Factory gives a fresh set: round 4 reads 1, round 5 
   assert.equal(row.state, "working");
   assert.equal(row.roundsUsed, 1, "rounds used since the fresh set");
   assert.equal(row.why, "Verification failed in round 1. The builder is fixing what it found.");
-  assert.equal(row.sentBack.times, 4, "every time it was sent back to build, across both sets");
-  assert.equal(L.sentBackTimesWords(row.sentBack.times), "sent back 4 times");
+  assert.equal(row.sentBack.times, 1, "sent back since the fresh set, as the round counts");
+  assert.equal(L.sentBackTimesWords(row.sentBack.times), "sent back once");
   assert.equal(L.drawsSentBack(row), true, "at work again at Build: both ends are drawn");
   const groups = sim.roundGroups(cell);
   assert.deepEqual(groups.map((g) => (g.kind === "round" ? `round ${g.reads}` : `carry ${g.carry.by}`)), ["carry person-start", "round 1"], "only the rounds since the person started it, numbered from 1");

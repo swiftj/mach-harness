@@ -623,7 +623,7 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
             return step(ticket_id, stage, "cleanup", "Approved and merged.", model=project.model("utility"),
                         prompt=f"Use the MACH cleanup skill: {skill('cleanup')} {ticket_id}")
         branch = cell.get("branch")
-        return step(ticket_id, stage, "stop", f"Approved. The branch {branch} is ready to merge; MACH does not merge." if branch else "Approved. Its branch is ready to merge; MACH does not merge.", needs="merge")
+        return step(ticket_id, stage, "stop", f"Approved. The branch {branch} is ready to merge; the project's settings leave merging it to a person." if branch else "Approved. Its branch is ready to merge; the project's settings leave merging it to a person.", needs="merge")
     if stage == "blocked":
         return step(ticket_id, stage, "stop", stopped_reason(root, cell, project.config) + early_note(cell), needs="person-to-take-over",
                     command=f"{skill('run')} decide do {ticket_id} carry-on")

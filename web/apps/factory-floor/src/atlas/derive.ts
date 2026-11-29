@@ -364,7 +364,8 @@ export function ticketMark(now: TicketNow, stale = false): { state: MarkState; l
     case "closed":
       return { state: "idle", label: now.word };
     case "held":
-      return { state: "waiting", label: now.word };
+      // Work open when the Factory went still is drawn as last seen.
+      return { state: now.held === "still" ? "stale" : "waiting", label: now.word };
   }
 }
 
@@ -385,6 +386,8 @@ export interface MachineState {
 export function machineStateOf(cell: CellState, now: TicketNow, kinds: readonly StationId[], named: StationId, activity: ActivityState | null = null): MachineState {
   const here = now.station !== null && kinds.includes(now.station);
   if (now.state === "stopped" && here) return { state: "blocked", word: "stopped for a person", round: now.round > 1 ? now.round : undefined };
+  // Nothing is at work while the Factory is still: the station is drawn as last seen, never breathing.
+  if (now.held === "still" && here && now.open) return { state: "stale", word: now.word.toLowerCase(), round: now.round > 1 ? now.round : undefined };
   if (now.state === "working" && here && now.open) {
     return { state: activity && activity !== "executing" ? activityMark(activity) : "active", round: now.round > 1 ? now.round : undefined, word: now.station === named ? undefined : stationActivityWords(now.station).toLowerCase() };
   }

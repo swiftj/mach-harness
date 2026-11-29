@@ -1211,9 +1211,14 @@ export function ExecutionAnatomy({ execution }: { execution: ExecutionState }) {
               : null,
             execution.phase ? ["Belt phase", <FreeText key="ph" field="agentPhase" text={execution.phase} />] : null,
             execution.phases.length ? ["Declared phases", <DeclaredPhases key="dp" phases={execution.phases} />] : null,
-            ["Claimed", isKnown(execution.meta, "claimedAt") ? at(execution.claimedAt) : <NotRecorded key="c" />],
-            // A run that is over and never recorded its start: not "not yet".
-            ["Started", execution.startedAt === null && !status.running ? <NotRecorded key="s" /> : at(execution.startedAt)],
+            // Claimed and started within a minute read as one moment: said once.
+            ...(isKnown(execution.meta, "claimedAt") && execution.startedAt !== null && !apart(execution.claimedAt, execution.startedAt)
+              ? [["Claimed and started", at(execution.startedAt)] as [string, ReactNode]]
+              : [
+                  ["Claimed", isKnown(execution.meta, "claimedAt") ? at(execution.claimedAt) : <NotRecorded key="c" />] as [string, ReactNode],
+                  // A run that is over and never recorded its start: not "not yet".
+                  ["Started", execution.startedAt === null && !status.running ? <NotRecorded key="s" /> : at(execution.startedAt)] as [string, ReactNode],
+                ]),
             // The execution ended when its process ended (measured, from the process record); the
             // supervisor's record of its end, when later, is said on its own line (one rule everywhere).
             // The header shows the end of an execution that ended: not repeated here.

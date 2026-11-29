@@ -41,7 +41,7 @@ import type { CapacityWaitState, GateEvaluation, LiveEntityKind, LiveRef } from 
 import { gateOfRef } from "./gates";
 import { STATION_NAMES } from "./human";
 import { peopleVersion, PersonWords } from "./people";
-import { executionEnded, ticketNow, type TicketNow } from "./now";
+import { executionEnded, factoryStillAt, factoryStillVersion, machAnswersVersion, runsAtWork, ticketNow, type TicketNow } from "./now";
 
 /**
  * Where events come from: a simulation fixture (the M6.0 API, returning the fixture's own events) or
@@ -864,9 +864,8 @@ export function isKnown(meta: EntityMeta, field: string): boolean {
  * than the records the page holds; one it says was interrupted does not.
  */
 export function runningExecutionCount(s: Pick<Scene, "executions">): number {
-  let n = 0;
-  for (const x of Object.values(s.executions)) if (x.state === "running" && !executionEnded(x)) n += 1;
-  return n;
+  // One rule with the Floor's counts (sim/now.ts): none while the Factory is still.
+  return runsAtWork(s);
 }
 
 /** Agents queued in a workflow and not yet started, across executions (live). */
@@ -927,7 +926,8 @@ export function activityOf(scene: Scene, entity: EntityRef, options: ActivityOpt
   let perScene = activityCache.get(scene);
   if (!perScene) activityCache.set(scene, (perScene = new Map()));
   // A person's name arriving (sim/people.ts) changes the words ("Sam Rivera approved it."), not the scene.
-  const key = `${options.stale ? `${entity}\u0000stale` : entity}\u0000${peopleVersion()}`;
+  // MACH's list and the Factory's stillness change the reading of a ticket too (sim/now.ts).
+  const key = `${options.stale ? `${entity}\u0000stale` : entity}\u0000${peopleVersion()}\u0000${machAnswersVersion()}\u0000${factoryStillVersion()}`;
   const hit = perScene.get(key);
   if (hit) return hit;
   const out = activityOfUncached(scene, entity, options);
@@ -1003,6 +1003,8 @@ export function executionStatusOf(x: Pick<ExecutionState, "state" | "processEnde
   if (x.movedOnAt != null) return { word: "Outcome not known", running: false };
   // A history that is no longer live (a replay, a disabled Factory with no lease): open is not running.
   if (historyEndedAt !== null) return { word: "No end recorded", running: false };
+  // No Factory runs here and nothing has been recorded for a while (sim/now.ts): open is not running.
+  if (factoryStillAt() !== null) return { word: "No end recorded", running: false };
   return x.state === "claimed" ? { word: "Claimed, not started", running: true } : { word: "Running", running: true };
 }
 
@@ -1018,6 +1020,7 @@ function executionActivity(x: ExecutionState): Activity {
   if (x.capacityWait) return { state: "waiting-resources", reason: "Held: every execution place is in use (recorded).", since: x.capacityWait.since, authority: "reconstructed" };
   if (x.ended || x.processEndedAt !== null) return { state: "unknown", reason: "Its process ended; the supervisor has not recorded the outcome yet.", since: x.processEndedAt, authority, label: "Ended, outcome not recorded yet" };
   if (x.movedOnAt !== null) return { state: "unknown", reason: "A later record (another claim of the same ticket, or the supervisor stopping for a person) shows the supervisor had moved on from it; how it ended is not recorded.", since: x.movedOnAt, authority: "reconstructed", label: "Outcome not known" };
+  if (factoryStillAt() !== null && authority !== "simulated") return { state: "unknown", reason: "No end recorded: no Factory runs here and nothing has been recorded since.", since: x.startedAt ?? x.claimedAt, authority, label: "No end recorded" };
   return { state: "executing", reason: x.state === "claimed" ? "Claimed by the supervisor." : "Running.", since: x.startedAt ?? x.claimedAt, authority };
 }
 
@@ -1065,6 +1068,7 @@ function cellActivity(scene: Scene, cell: CellState): Activity {
         const how = now.carried?.outcome === "rounds-reset" || now.carried?.by === "person-start" ? "A person started work on it again, which gave it a fresh set of rounds" : "A person carried it on with a fix, which gave it one more round";
         return { state: "waiting-resources", reason: `${how}. It waits for the line to take it up: a Factory running here does; if none is running, /mach pull in Claude Code carries it on.`, since: now.since, authority, label };
       }
+      if (now.held === "still") return { state: "unknown", reason: `${now.word}: no Factory runs here and nothing has been recorded since. A Factory, or /mach pull in Claude Code, takes it up again.`, since: now.since, authority, label };
       if (now.held === "recheck") return { state: "unknown", reason: "The merge-time check sent it back to be verified and reviewed again; no judging round is used.", since: now.since, authority, label };
       // Between stations: what its last execution recorded, when there is one (live).
       if (x && authority !== "simulated" && executionEnded(x)) return { ...betweenExecutions(cell, x), label };

@@ -655,6 +655,8 @@ func CellSeed(s *State, c *Cell) map[string]any {
 		"merge":      c.Merge,
 		"cleanup":    c.Cleanup,
 		"carried_on": orEmpty(c.CarriedOn),
+		"checks":     seedChecks(runList(c.Checks, c.RunFrom.Checks)),
+		"gates":      seedGates(runList(c.Gates, c.RunFrom.Gates)),
 	}
 	gates := []*HumanGate{}
 	for _, k := range sortedKeys(s.Gates) {
@@ -664,6 +666,26 @@ func CellSeed(s *State, c *Cell) map[string]any {
 	}
 	seed["human_gates"] = gates
 	return seed
+}
+
+// seedChecks is this run's verification checks as a seed carries them: the item, its kind and result,
+// the visit and round, and when; the evidence files stay with the cell's own detail.
+func seedChecks(list []*Check) []map[string]any {
+	out := make([]map[string]any, 0, len(list))
+	for _, k := range list {
+		out = append(out, map[string]any{"target_id": k.TargetID, "target_kind": orNil(k.TargetKind), "result": k.Result, "visit_id": orNil(k.VisitID), "round": k.Round, "at": k.At})
+	}
+	return out
+}
+
+// seedGates is this run's lifecycle gate evaluations as a seed carries them: the gate, its verdict and
+// reason code, the visit and round, and when (a refused start says where a ticket waits).
+func seedGates(list []*Gate) []map[string]any {
+	out := make([]map[string]any, 0, len(list))
+	for _, g := range list {
+		out = append(out, map[string]any{"gate": g.Gate, "verdict": g.Verdict, "reason_code": orNil(g.ReasonCode), "visit_id": orNil(g.VisitID), "round": g.Round, "at": g.At})
+	}
+	return out
 }
 
 // VisitView is a visit with its measured duration and what happened inside it.

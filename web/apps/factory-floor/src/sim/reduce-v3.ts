@@ -14,7 +14,7 @@
  * - Spans use measured times (`occurred_at`); `t` (order_ms) only places the event.
  * - `seq` fields hold the event's `pos`, stable under late insertion; links use event ids.
  */
-import type { FactoryLimits, StationOutcome } from "./events";
+import type { FactoryLimits, StationOutcome, TargetKind } from "./events";
 import type {
   AgentState,
   CarriedOnState,
@@ -23,6 +23,7 @@ import type {
   DependencyState,
   ExecutionState,
   FindingState,
+  GateEvaluation,
   ProductDefinitions,
   QueuedAgentState,
   ReviewRoundState,
@@ -31,6 +32,7 @@ import type {
   StationVisit,
   TaskState,
   ToolCallState,
+  VerificationCheck,
   VerificationState,
 } from "./model";
 import { gateId } from "./model";
@@ -1394,6 +1396,7 @@ function reviewDecided(input: Scene, e: E<"review.decided">, at: number): Scene 
       decidedEventId: e.id,
       decidedLate: e.late === true,
       approvals: d.approvals,
+      blockersDecided: typeof d.blockers === "number" ? d.blockers : null,
       overruledBlockersFrom: overruled,
       findings: r.findings.map((f) => (passed && f.severity === "blocker" ? { ...f, outvoted: true } : f)),
     })),
@@ -1549,6 +1552,11 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
     // A ticket the window holds no station entry of: what the summary says it went through, so it reads
     // as one whose records are loaded (sim/now.ts). Only what the summary carries; nothing is made up.
     if (c.current) next = seededHistory(next, c, at, meta);
+    // Its start is its first station entry the summary gives, a recorded time: never "start not recorded" beside it.
+    const first = next.visits.find((v) => v.meta.start !== "unknown");
+    if (!prior && first && next.meta.start === "unknown") {
+      next = { ...next, openedAt: Math.min(first.enteredAt, next.stageHistory[0]?.at ?? first.enteredAt), meta: { ...next.meta, start: "measured", unknown: next.meta.unknown.filter((k) => k !== "openedAt") } };
+    }
     // The station at work on it now, as the observer's summary says (`current_visit`), when its entry is
     // older than what the page holds (live/source.ts untouched marks such a cell `current`): open since
     // the moment the summary gives (`current_visit_entered`), else since a moment not known, and then no
@@ -1572,6 +1580,15 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
       next = { ...next, verifications: [...next.verifications, { round: open.round, status: "running", startedAt: open.enteredAt, decidedAt: null, checks: [], requiredEvidence: [], listed: null }] };
     }
     s = { ...s, cells: put(s.cells, c.ticket_id, next) };
+    // Each seeded verification's verdict gate, as its visit's exit recorded it, where the window holds none of its own.
+    if (c.current) {
+      for (const v of next.verifications) {
+        if (v.status === "running" || v.decidedAt === null || s.gates[gateId(c.ticket_id, "verification", v.round)]) continue;
+        const passed = v.checks.filter((k) => k.result === "pass").length;
+        const detail = v.checks.length ? `${passed} of ${v.checks.length} checks proven.` : "Read from the observer's summary of the ticket.";
+        s = setGate(s, c.ticket_id, "verification", v.round, v.status === "PASS" ? "passed" : v.status === "NEEDS_PERSON" ? "waiting" : "failed", detail, v.decidedAt, 0, meta(), v.status === "PASS" ? null : v.status);
+      }
+    }
     const opened = next.visits.at(-1);
     const gateNow = s.gates[gateId(c.ticket_id, "human-approval")];
     if (next.station === "human-approval" && (!gateNow || gateNow.state !== "waiting")) s = setGate(s, c.ticket_id, "human-approval", opened?.round ?? next.round ?? null, "waiting", "A person must approve before merge.", opened?.leftAt === null && opened.meta.start !== "unknown" ? opened.enteredAt : (c.approval_gate?.opened_ms ?? at), 0, meta());
@@ -1603,6 +1620,20 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
 }
 
 type SnapshotCell = NonNullable<Extract<E<"client.snapshot_applied">["data"]["state"]["cells"], readonly unknown[]>>[number];
+
+const TARGET_KINDS: ReadonlySet<string> = new Set(["scenario", "matrix rule", "holdout", "design mock"]);
+
+/** A seeded verification's checks, as the observer's summary recorded them in its visit (the last record of each item). */
+function seededChecks(c: SnapshotCell, v: StationVisit): VerificationCheck[] {
+  const out = new Map<string, VerificationCheck>();
+  for (const k of c.checks ?? []) {
+    if (k.visit_id !== null ? k.visit_id !== v.visitId : k.round !== v.round) continue;
+    if (k.result !== "pass" && k.result !== "fail") continue;
+    const kind = (k.target_kind && TARGET_KINDS.has(k.target_kind) ? k.target_kind : "scenario") as TargetKind;
+    out.set(k.target_id, { targetId: k.target_id, targetKind: kind, title: k.target_id, result: k.result, evidence: [], note: null, at: k.at_ms });
+  }
+  return [...out.values()];
+}
 
 /**
  * A seeded ticket's history as the observer's summary gives it (`visits`, `reviews`, `approvals`, `merge`,
@@ -1648,7 +1679,7 @@ function seededHistory(input: CellState, c: SnapshotCell, at: number, meta: (unk
     if (!cell.verifications.length) {
       const verifications: VerificationState[] = seeded
         .filter((v) => v.station === "verify" && v.leftAt !== null && (verdicts as readonly string[]).includes(v.outcomeWord ?? ""))
-        .map((v) => ({ round: v.round, status: v.outcomeWord as (typeof verdicts)[number], startedAt: v.enteredAt, decidedAt: v.leftAt, checks: [], requiredEvidence: [], listed: null }));
+        .map((v) => ({ round: v.round, status: v.outcomeWord as (typeof verdicts)[number], startedAt: v.enteredAt, decidedAt: v.leftAt, checks: seededChecks(c, v), requiredEvidence: [], listed: null }));
       cell = { ...cell, verifications };
     }
     const open = seeded.at(-1)!.leftAt === null ? seeded.at(-1)! : null;
@@ -1671,6 +1702,7 @@ function seededHistory(input: CellState, c: SnapshotCell, at: number, meta: (unk
         outcome,
         decidedAt: outcome ? (r.decided_ms ?? null) : null,
         approvals: r.approvals,
+        blockersDecided: r.blockers ?? null,
         overruledBlockersFrom: [],
         humanApproval: null,
         humanSentBack: null,
@@ -1690,6 +1722,17 @@ function seededHistory(input: CellState, c: SnapshotCell, at: number, meta: (unk
         : { ...r, outcome: "APPROVED", humanApproval: { by: "a person", note: null, at: a.at_ms, eventId: "", late: false } };
     }
     cell = { ...cell, reviews };
+  }
+  // Its lifecycle gates (a refused start says where it waits: sim/stops.ts), as the summary recorded them.
+  if (!cell.gateLog.length && (c.gates ?? []).length) {
+    const verdictOf = (v: string): GateEvaluation["verdict"] | null => (v === "refused" || v === "refuse" ? "refused" : v === "passed" || v === "pass" ? "passed" : v === "overridden" ? "overridden" : null);
+    const gateLog: GateEvaluation[] = [];
+    for (const g of c.gates ?? []) {
+      const verdict = verdictOf(g.verdict);
+      if (!verdict || g.at_ms === null) continue;
+      gateLog.push({ gate: g.gate, verdict, reasonCode: g.reason_code, subject: null, round: g.round, at: g.at_ms, eventId: "", late: false, gateId: null, ref: `gate:${cell.ticketId}/${g.gate}${g.round !== null ? `#${g.round}` : ""}` });
+    }
+    cell = { ...cell, gateLog };
   }
   // Each time a person carried it on or started the Factory: the round a person reads counts from the last.
   if (!(cell.carriedOn ?? []).length && (c.carried_on ?? []).length) {

@@ -808,7 +808,7 @@ const msOf = (value: unknown): number | null => {
  * open `human_gates` request for a person, `merge`, `cleanup`), so a ticket seeded from it reads the same
  * as one whose records the page holds (sim/now.ts). Read tolerantly: anything unreadable is left out.
  */
-function summaryFacts(cell: Record<string, unknown>): Pick<NonNullable<ObserverSnapshotState["cells"]>[number], "visits" | "reviews" | "approvals" | "required" | "approval_gate" | "merge" | "cleanup" | "carried_on"> {
+function summaryFacts(cell: Record<string, unknown>): Pick<NonNullable<ObserverSnapshotState["cells"]>[number], "visits" | "reviews" | "checks" | "gates" | "approvals" | "required" | "approval_gate" | "merge" | "cleanup" | "carried_on"> {
   // The cell list carries it under `seed` (the observer's project.CellSeed); the snapshot, at the top level.
   const c = cell.seed && typeof cell.seed === "object" ? obj(cell.seed) : cell;
   const visits = list(c.visits)
@@ -848,8 +848,17 @@ function summaryFacts(cell: Record<string, unknown>): Pick<NonNullable<ObserverS
         outcome: str(r.outcome) || null,
         approvals: num(r.approvals),
         decided_ms: msOf(r.decided),
+        blockers: num(r.blockers),
       };
     });
+  const checks = list(c.checks)
+    .map((x) => obj(x))
+    .filter((k) => typeof k.target_id === "string" && typeof k.result === "string")
+    .map((k) => ({ visit_id: str(k.visit_id) || null, round: num(k.round), target_id: k.target_id as string, target_kind: str(k.target_kind) || null, result: k.result as string, at_ms: msOf(k.at) }));
+  const lifecycleGates = list(c.gates)
+    .map((x) => obj(x))
+    .filter((g) => typeof g.gate === "string" && typeof g.verdict === "string")
+    .map((g) => ({ gate: g.gate as string, verdict: g.verdict as string, reason_code: str(g.reason_code) || null, round: num(g.round), at_ms: msOf(g.at) }));
   const approvals = list(c.approvals)
     .map((x) => obj(x))
     .filter((a) => typeof a.round === "number" && typeof a.decision === "string")
@@ -862,6 +871,8 @@ function summaryFacts(cell: Record<string, unknown>): Pick<NonNullable<ObserverS
   return {
     visits,
     reviews,
+    checks,
+    gates: lifecycleGates,
     approvals,
     required: open && msOf(open.opened) !== null ? { reason: open.reason as string, at_ms: msOf(open.opened)! } : null,
     approval_gate: approval ? { round: num(approval.round), opened_ms: msOf(approval.opened), closed_ms: approval.closed ? msOf(approval.closed) : null, closed_by: str(approval.closed_by) || null } : null,

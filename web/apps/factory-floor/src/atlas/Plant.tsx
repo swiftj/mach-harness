@@ -7,6 +7,8 @@ import { memo } from "react";
 import { GroundGrid, Prism, RegionPlate, RoutePath, factoryTokens, fc, offsetPolyline, planeStroke, planeTransform, project, round, roundedPath, type Lod, type RegionKind, type Vec3 } from "@mach/ui";
 import { FloorLettering } from "@mach/ui";
 import type { PlantLayout, Rect } from "./layout";
+import { useScene } from "../scene";
+import { integrationBranchOf } from "../sim";
 import { PLATE_Z } from "./layout";
 
 function regionBox(r: Rect) {
@@ -142,6 +144,8 @@ const Infrastructure = memo(function Infrastructure({ layout: L, lod, dimRoutes 
   // chevrons every 48 units on each came to some 680,000 paths on 1,261 bays (D17). The arrowed
   // tracks keep theirs, so the direction of travel still reads.
   const dense = L.bays.length > DENSE_TRACKS;
+  // The branch's name only where it is recorded (the project pane says the same), never assumed.
+  const branch = useScene(integrationBranchOf);
   return (
     <g>
       <g style={{ opacity: dimRoutes ? 0.4 : 1 }}>
@@ -153,7 +157,7 @@ const Infrastructure = memo(function Infrastructure({ layout: L, lod, dimRoutes 
       </g>
       {/* Ruler on the main line: one tick every 24 pu, a numbered tick every 96. */}
       {lod !== "far" ? <Ruler y={I.trunkY + 12} x0={I.trunkTo} x1={I.trunkFrom} /> : null}
-      <FloorLettering at={{ x: I.trunkTo + 230, y: I.trunkY - 12, z: PLATE_Z }} text="main · integration branch" size={lod === "far" ? 14 : 10} font="mono" tone="pass" weight={600} decorative />
+      <FloorLettering at={{ x: I.trunkTo + 230, y: I.trunkY - 12, z: PLATE_Z }} text={branch ? `${branch} · integration branch` : "integration branch"} size={lod === "far" ? 14 : 10} font="mono" tone="pass" weight={600} decorative />
     </g>
   );
 });

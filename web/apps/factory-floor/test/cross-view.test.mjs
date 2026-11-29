@@ -6,7 +6,9 @@
 // station, the same state word and the same round everywhere, and the same answer in both modes.
 //
 // The fixture: mach-synth --events 14000 --approvals --verifying --stopped --m15, read from
-// mach-observer's /api/v1/events, /cells, /slices and /needs for the tickets it names (test/fixtures).
+// mach-observer's /api/v1/events, /cells, /slices and /needs for the tickets it names (test/fixtures),
+// MACH's list from the observer's stand-in run.py (apps/observer/internal/testkit/standin), which lists
+// what run.py's decide lists for these tickets.
 import "./_render.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -19,6 +21,7 @@ const N = await import("../src/needs/model.ts");
 const S = await import("../src/stopped/model.ts");
 const V = await import("../src/shell/vocab.ts");
 const D = await import("../src/atlas/derive.ts");
+const B = await import("../src/line/Board.tsx");
 const F = JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/synth-tickets.json.gz", import.meta.url))).toString("utf8"));
 
 const events = F.events.map((e) => sim.parseV3(e)).filter(Boolean);
@@ -52,11 +55,12 @@ function screens(scene, ticket) {
   const stages = sim.ticketStages(scene, cell);
   return {
     now,
-    line: { station: L.LINE_STATIONS[row.column].name, beforeMerge: row.beforeMerge, state: row.state, round: row.round, why: row.why },
+    line: { station: L.LINE_STATIONS[row.column].name, beforeMerge: row.beforeMerge, state: row.state, round: row.round, why: row.why, chip: B.markerLabel(row) },
     drawing: { label: D.ticketMark(now).label, activity: sim.activityOf(scene, `cell:${ticket}`).label ?? null },
     pane: { status: V.cellStatusLook(scene, cell).label, lastStage: stages.at(-1)?.word ?? null, list: V.ticketLook(now).label },
     card: need ? `${L.needVerbOf(row, need)} ${ticket}` : null,
     inNeeds: row.state === "person" || row.state === "stopped",
+    waiting: sim.waitingForPerson(scene).tickets.includes(ticket),
     stopped: now.state === "stopped" ? S.stoppedView({ ticketId: ticket, cell, sentence: row.why, at: row.since, need }) : null,
   };
 }
@@ -67,6 +71,9 @@ const TRUTH = {
   "SYN-BACK1": { state: "working", station: "Build", word: "Building" },
   "SYN-STOP1": { state: "stopped", station: "Verify", word: "Stopped at Verify" },
   "SYN-STOP2": { state: "working", station: "Build", word: "Building" },
+  "SYN-STOP3": { state: "working", station: "Build", word: "Building" },
+  "SYN-M15A": { state: "person", station: "Build", word: "Waits for a person: conflict with main" },
+  "SYN-M15B": { state: "person", station: "Groom", word: "Waits for the policy's owner", card: "Ask the policy's owner about SYN-M15B" },
   "SYN-006": { state: "stopped", station: "Review", word: "Stopped at Review" },
   "SYN-011": { state: "person", station: "Person's approval", word: "Waiting for a person's approval", card: "Approve or send back SYN-011" },
   "SYN-SENDBACK1": { state: "person", station: "Person's approval", word: "Waiting for a person's approval", card: "Approve or send back SYN-SENDBACK1" },
@@ -99,8 +106,12 @@ for (const [mode, sceneOf] of [["with its records", windowed], ["seeded from the
         assert.equal(s.pane.status, s.now.word, `${at}: the pane's status`);
         assert.equal(s.pane.list, s.now.word, `${at}: the cell list`);
         if (s.pane.lastStage !== null) assert.equal(s.pane.lastStage, s.now.word, `${at}: the pane's Stages list ends with what is happening now`);
-        // "Needs you" lists it when, and only when, a person must act; its title says what MACH offers.
-        assert.equal(s.inNeeds, Boolean(needs.tickets.find((t) => t.ticketId === ticket)), `${at}: in Needs you`);
+        // The Line's chip says the one word for a ticket at work or held ("Sent back to Build", never a bare "Held").
+        if (s.now.state === "working" || s.now.state === "held") assert.equal(s.line.chip, s.now.word, `${at}: the Line's chip`);
+        // "Needs you" lists it when, and only when, a person must act (one definition: sim/now.ts
+        // waitingForPerson); everything MACH's list names is in it; its title says what MACH offers.
+        assert.equal(s.waiting, s.inNeeds, `${at}: in Needs you`);
+        if (needs.tickets.find((t) => t.ticketId === ticket)) assert.ok(s.waiting, `${at}: MACH lists it, so Needs you does`);
         if (want.card) assert.equal(s.card, want.card, `${at}: the card's title`);
         // A stopped ticket names one station, and its round, as every other screen does.
         if (s.stopped) {
@@ -130,7 +141,7 @@ test("a ticket reads the same whether its records are loaded or it was seeded fr
     // The counts the Floor and the Line show, for these tickets.
     const ca = sim.floorCounts(a);
     const cb = sim.floorCounts(b);
-    for (const key of ["needPerson", "approvalsByPerson", "sentBackByPerson", "merged", "ticketsWorking"]) assert.equal(cb[key], ca[key], key);
+    for (const key of ["needPerson", "needPersonSlices", "approvalsByPerson", "sentBackByPerson", "merged", "ticketsWorking", "reviewRounds", "blockingFindings", "inLine", "finished"]) assert.equal(cb[key], ca[key], key);
   } finally {
     sim.setMachAnswers(null);
   }
@@ -168,5 +179,123 @@ test("a person's answer is named where it is listed; with no name recorded, 'a p
     assert.deepEqual(nameless.times.filter((t) => t.person).map((t) => t.who), ["Person's approval, a person"]);
   } finally {
     sim.clearApprovers();
+  }
+});
+
+/** Both pages, MACH's list read. */
+function both(run) {
+  sim.setMachAnswers(needs.tickets);
+  try {
+    return run(windowed(), seeded());
+  } finally {
+    sim.setMachAnswers(null);
+  }
+}
+
+test("a seeded ticket says what a loaded one says: where the time went, what failed, the verdict gate, its sends back, its start", () =>
+  both((a, b) => {
+    for (const ticket of F.tickets) {
+      const ca = a.cells[ticket];
+      const cb = b.cells[ticket];
+      const ra = L.rowOfCell(a, ca, NOW);
+      const rb = L.rowOfCell(b, cb, NOW);
+      // Where the time went: the same visits (a refusal of another round is no build, either way).
+      assert.deepEqual(rb.times.map((t) => `${t.column}${t.rework ? "+" : ""}`), ra.times.map((t) => `${t.column}${t.rework ? "+" : ""}`), `${ticket}: where the time went`);
+      assert.deepEqual(rb.sentBack, ra.sentBack, `${ticket}: back to Build`);
+      // A stopped ticket's time ends where it stopped, as its Stages do (the refusal of another round is no build).
+      const nowA = sim.ticketNow(a, ca);
+      if (nowA.state === "stopped") assert.equal(L.LINE_STATIONS[ra.times.at(-1).column].name, nowA.stationName, `${ticket}: where the time went ends where it stopped`);
+      // What failed, from the records alone (MACH's list aside): the same items.
+      if (sim.ticketNow(a, ca).state === "stopped") {
+        const fa = S.stoppedView({ ticketId: ticket, cell: ca, sentence: "", at: null, need: null }).failed.map((f) => f.id);
+        const fb = S.stoppedView({ ticketId: ticket, cell: cb, sentence: "", at: null, need: null }).failed.map((f) => f.id);
+        if (sim.ticketNow(a, ca).stationName === "Verify") assert.ok(fa.length > 0, `${ticket}: what failed, loaded`);
+        assert.deepEqual(fb, fa, `${ticket}: what failed, seeded`);
+      }
+      // The verdict gate of each decided verification, and its checks.
+      for (const v of ca.verifications.filter((x) => x.decidedAt !== null)) {
+        const ga = a.gates[sim.gateId(ticket, "verification", v.round)];
+        const gb = b.gates[sim.gateId(ticket, "verification", v.round)];
+        assert.equal(gb?.state, ga?.state, `${ticket} round ${v.round}: the verdict gate`);
+        const vb = cb.verifications.find((x) => x.round === v.round && x.decidedAt !== null);
+        assert.equal(vb?.checks.filter((k) => k.result === "pass").length, new Set(v.checks.filter((k) => k.result === "pass").map((k) => k.targetId)).size, `${ticket} round ${v.round}: checks passed`);
+      }
+      // A start is shown where the summary gives one: never "start not recorded" beside it.
+      if (cb.visits.length) assert.notEqual(cb.meta.start, "unknown", `${ticket}: its start, seeded`);
+    }
+  }));
+
+test("one risk per ticket: the Line, the plan, the review panel and the full record say the same", () =>
+  both((a, b) => {
+    for (const scene of [a, b]) {
+      for (const ticket of F.tickets) {
+        const cell = scene.cells[ticket];
+        const row = L.rowOfCell(scene, cell, NOW);
+        const said = new Set([row.risk, cell.plan?.risk ?? null, ...cell.reviews.map((r) => r.risk)].filter(Boolean));
+        assert.ok(said.size <= 1, `${ticket}: one risk, not ${[...said].join(" and ")}`);
+      }
+    }
+  }));
+
+test("back to Build counts as the round does: from the last time a person started or carried the work on", () =>
+  both((a, b) => {
+    for (const scene of [a, b]) {
+      for (const ticket of F.tickets) {
+        const row = L.rowOfCell(scene, scene.cells[ticket], NOW);
+        // Each send-back starts the next round: never more send-backs than rounds after the first.
+        assert.ok((row.sentBack?.times ?? 0) <= Math.max(0, (row.round ?? 1) - 1), `${ticket}: back to Build ${row.sentBack?.times} times in round ${row.round}`);
+      }
+    }
+  }));
+
+test("one count of what waits for a person, for the band, the Line's list and the Floor", () =>
+  both((a, b) => {
+    for (const scene of [a, b]) {
+      const w = sim.waitingForPerson(scene);
+      const lineNeeds = L.lineModel(scene, NOW).needs.map((r) => r.ticketId);
+      assert.deepEqual([...lineNeeds].sort(), [...w.tickets, ...w.slices].sort(), "the Line's list is the one count");
+      assert.equal(sim.floorCounts(scene).needPerson, w.tickets.length, "the Floor's count");
+      for (const t of needs.tickets) assert.ok(w.tickets.includes(t.ticketId), `${t.ticketId}: MACH lists it`);
+    }
+  }));
+
+test("when no Factory runs and nothing is recorded, nothing is at work; with a Factory running, the present tense stays", () =>
+  both((a) => {
+    const working = F.tickets.filter((t) => sim.ticketNow(a, a.cells[t]).state === "working");
+    assert.ok(working.length >= 3, "the history leaves tickets at work");
+    // The rule: no Factory, and a last record older than ten minutes.
+    assert.equal(sim.factoryStillFrom({ running: false, lastRecordAt: lastAt, wallNow: lastAt + 11 * 60_000 }), lastAt);
+    assert.equal(sim.factoryStillFrom({ running: false, lastRecordAt: lastAt, wallNow: lastAt + 60_000 }), null, "recorded a minute ago: still at work");
+    assert.equal(sim.factoryStillFrom({ running: true, lastRecordAt: lastAt, wallNow: lastAt + 17 * 86_400_000 }), null, "a Factory runs: present tense");
+    assert.equal(sim.factoryStillFrom({ running: null, lastRecordAt: lastAt, wallNow: lastAt + 17 * 86_400_000 }), null, "not known: as recorded");
+    sim.setFactoryStill(lastAt);
+    try {
+      const scene = windowed();
+      for (const t of working) {
+        const now = sim.ticketNow(scene, scene.cells[t]);
+        assert.equal(now.state, "held", `${t}: nothing is at work`);
+        assert.match(now.word, /^Was [a-z ]+ when the Factory stopped$/, `${t}: what is true`);
+        const row = L.rowOfCell(scene, scene.cells[t], NOW);
+        assert.equal(B.markerLabel(row), now.word, `${t}: the Line's chip`);
+        assert.equal(D.ticketMark(now).state, "stale", `${t}: drawn as last seen, never breathing`);
+        assert.notEqual(sim.activityOf(scene, `cell:${t}`).state, "executing", `${t}: its activity`);
+      }
+      const c = sim.floorCounts(scene);
+      assert.deepEqual([c.ticketsWorking, c.runsWorking, c.agentsWorking], [0, 0, 0], "the Floor's counts");
+      assert.equal(sim.runningExecutionCount(scene), 0, "places in use");
+    } finally {
+      sim.setFactoryStill(null);
+    }
+    const scene = windowed();
+    for (const t of working) assert.equal(sim.ticketNow(scene, scene.cells[t]).state, "working", `${t}: a Factory running, or recording: at work`);
+  }));
+
+test("a person's approval reads as what it is: approved and ready to merge, never 'moves on to merge'", () => {
+  const approved = events.filter((e) => e.type === "station.exited" && e.data.station === "human-approval" && e.data.outcome === "approved");
+  assert.ok(approved.length > 0);
+  for (const e of approved) {
+    const words = sim.describeV3(e);
+    assert.doesNotMatch(words, /moves on to merge/);
+    assert.match(words, /^A person approved .+: it is ready to merge\.$/);
   }
 });

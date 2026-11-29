@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { FactoryScene, StateMark, factoryTokens, lodForZoom, screenBounds, type Lod, type RegionKind } from "@mach/ui";
 import { isStale, timeScaleOf, useScene, useSceneActions, useSceneStore, useStore } from "../scene";
-import { bayPlaces, baysAt, baysKey, floorCounts, ticketNow, epicsInArrivalOrder, isFinishedAt, outcomeWords, refKind, type EntityRef, type Scene } from "../sim";
+import { bayPlaces, baysAt, baysKey, factoryStillAt, floorCounts, integrationBranchOf, ticketNow, epicsInArrivalOrder, isFinishedAt, outcomeWords, refKind, type EntityRef, type Scene } from "../sim";
 import { AtlasContext, useHighlight, type AtlasContextValue } from "./context";
 import { createCamera, frame, visibleRect, zoomAt, type Camera, type ScreenRect } from "./camera";
 import { PLATE_Z, plantLayout, type PlantLayout } from "./layout";
@@ -64,7 +64,7 @@ function captionsOf(scene: Scene, stale: boolean, t: number): { captions: Partia
       floor: `${counts.inLine} ticket${counts.inLine === 1 ? "" : "s"} in the line · ${stale ? "as last seen" : `${counts.ticketsWorking} at work`}`,
       review: reviewing ? `${reviewing.ticketId} under review` : lastDecided ? `Last: ${lastDecided.c.ticketId} ${outcomeWords(lastDecided.r.outcome)}` : "No panel sitting yet",
       human: human ? `${human.ticketId} waiting for a person's approval` : "Clear",
-      integration: `main · ${merged} merged`,
+      integration: `${integrationBranchOf(scene) ?? "Integration branch"} · ${merged} merged`,
       archive: `${finishedCount} finished`,
     },
     active: {
@@ -109,7 +109,8 @@ export function AtlasView({ meter }: AtlasViewProps = {}) {
   setMotionSource(source, scale);
   const log = useSceneStore((s) => s.log);
   const logVersion = useSceneStore((s) => s.logVersion);
-  const stale = useSceneStore((s) => isStale(s.connection));
+  // Drawn as last seen on a stale connection, and while no Factory runs and nothing is recorded (sim/now.ts factoryStillAt).
+  const stale = useSceneStore((s) => isStale(s.connection) || (s.source !== "simulation" && factoryStillAt() !== null));
   // What the stale stamp says: the connection's state and the last confirmed moment (factory time).
   const staleSince = useSceneStore((s) => (isStale(s.connection) ? `${s.connection!.state}|${s.connection!.staleSince ?? s.now}` : null));
   const provenanceLabel = log.provenance.label;

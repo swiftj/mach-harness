@@ -281,7 +281,7 @@ export function FreeBay({ slot, maxParallel }: { slot: { x: number; y: number; i
       {lod !== "far" ? (
         <g style={{ opacity: dimmedTextOpacity + 0.1 }}>
           <FloorLettering at={{ x: x + 14, y: y + 26, z: PLATE_Z }} text={`Bay ${slot.index + 1} · free`} size={9} font="sans" tone="subtle" weight={600} decorative />
-          {maxParallel !== null ? <FloorLettering at={{ x: x + 14, y: y + 40, z: PLATE_Z }} text={`At most ${maxParallel} tickets at once`} size={8} font="sans" tone="subtle" weight={500} decorative /> : null}
+          {maxParallel !== null ? <FloorLettering at={{ x: x + 14, y: y + 40, z: PLATE_Z }} text={`At most ${maxParallel} Factory runs at once`} size={8} font="sans" tone="subtle" weight={500} decorative /> : null}
           <PlanDimension from={{ x, y: y + CELL_D, z: PLATE_Z }} to={{ x: x + CELL_W, y: y + CELL_D, z: PLATE_Z }} offset={14} label="one workspace per ticket" />
         </g>
       ) : null}
@@ -577,8 +577,10 @@ function bayHits(bay: BaySlot, cell: CellState, agents: PlacedAgent[], gate: Gat
   }
   // The verdict gate and its results rack are one entity: the gate carries the checks in its name.
   const ver = cell.verifications[cell.verifications.length - 1];
-  const checks = ver ? `, ${ver.checks.filter((c) => c.result === "pass").length} of ${ver.checks.length} checks passed` : "";
-  items.push({ entity: `gate:${gate ? gate.id : `${T}/verification#1`}`, label: `Verification verdict gate, ${T}: ${gateWord(gate)}${gate?.round ? `, round ${roundAt(cell, gate.round, gate.openedAt)}` : ""}${checks}`, box: boxAt(bay.gate, 8, 46, 36) });
+  // A count only where checks are recorded; a verification begun with no verdict says so, never "not reached yet, 0 of 0".
+  const checks = ver && ver.checks.length ? `, ${ver.checks.filter((c) => c.result === "pass").length} of ${ver.checks.length} checks passed` : "";
+  const verdict = !gate && ver?.status === "running" ? "no verdict yet" : gateWord(gate);
+  items.push({ entity: `gate:${gate ? gate.id : `${T}/verification#1`}`, label: `Verification verdict gate, ${T}: ${verdict}${gate?.round ? `, round ${roundAt(cell, gate.round, gate.openedAt)}` : ""}${checks}`, box: boxAt(bay.gate, 8, 46, 36) });
   return items;
 }
 

@@ -70,6 +70,28 @@ var (
 	m15Capture     = append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0x51}, 48)...)
 )
 
+// m15ADR is one accepted architecture decision in adr.py's grammar (synthetic).
+const m15ADR = `---
+status: accepted
+date: 2026-11-01
+decision-makers: Synthetic Architect
+applies-to:
+  - topic:storage
+  - path:src/**
+---
+
+# Keep money amounts as whole minor units
+
+## Context and Problem Statement
+
+Refunds and invoices are shown in the customer's currency. Amounts held as floating-point numbers round
+differently from what finance expects.
+
+## Decision Outcome
+
+Every amount is stored and passed as a whole number of minor units (cents), with its currency code beside it.
+`
+
 type m15Rec struct {
 	f       float64 // fraction of the history
 	typ     string
@@ -184,6 +206,11 @@ func (g *gen) writeM15() error {
 			"review/round-1/decision.json":   []byte(`{"round":1,"outcome":"VOID","head":"a15c0de","outcome_before_void":"APPROVED","void":{"reason":"Work that landed on the main branch after approval touches the same ground as this ticket.","approved_commit":"a15c0de","branch_commit":"a15c0e0","by":"merge station"}}` + "\n"),
 			"review/round-1.1/decision.json": []byte(`{"round":1,"outcome":"APPROVED","head":"a15c0e0"}` + "\n"),
 		}, map[string]any{"change_record": map[string]any{"path": "docs/changes/" + m15Recheck + ".md", "sha256": digest("change record " + m15Recheck), "commit": "a15c0e0"}}},
+	}
+	// An architecture decision in force, as adr.py reads one (docs/adr), so the Factory Floor's
+	// Decisions page has a decision to open.
+	if err := g.put(g.path("docs", "adr", "0001-amounts-in-minor-units.md"), []byte(m15ADR)); err != nil {
+		return err
 	}
 	for _, c := range cells {
 		var log bytes.Buffer
