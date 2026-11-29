@@ -26,8 +26,8 @@ test("reflow: the top bar wraps instead of clipping, and its grid row grows with
   const shell = src("shell/Shell.tsx");
   assert.match(shell, /className="flex min-h-12 min-w-0 flex-wrap items-center/);
   assert.match(shell, /minmax\(\$\{TOP\}px,auto\) minmax\(0,1fr\)/);
-  // The run's title never forces a wrap (basis 0); below 640 px it takes its own row.
-  assert.match(shell, /min-w-0 flex-1 basis-0 overflow-hidden max-\[639px\]:order-last max-\[639px\]:basis-full/);
+  // The run's title never forces a wrap (basis 0) but keeps room for the project's name; below 640 px it shares the first row with the brand and the buttons.
+  assert.match(shell, /min-w-fit flex-1 basis-0 overflow-hidden max-\[639px\]:order-2 max-\[639px\]:min-w-0/);
   assert.match(shell, /<nav aria-label="Workspaces" className="flex shrink-0 flex-wrap/);
 });
 
@@ -38,8 +38,8 @@ test("reflow: below 640 px the inspector is a full-width sheet under the measure
   assert.match(shell, /<header ref=\{headerRef\}/);
 });
 
-test("1280 px: the Factory-state chip's words fold to its glyph below 1440 px, so the Workspaces switch fits", () => {
-  assert.match(src("shell/SourceBadge.tsx"), /<span className="max-\[1439px\]:sr-only">\{n\.chip\}<\/span>/);
+test("1440 px: the Factory-state chip's words fold to its glyph below 1600 px, so the top bar keeps one row and the project's name", () => {
+  assert.match(src("shell/SourceBadge.tsx"), /<span className="max-\[1599px\]:sr-only">\{n\.chip\}<\/span>/);
 });
 
 // ---------------------------------------------------------------- 2 focus ring

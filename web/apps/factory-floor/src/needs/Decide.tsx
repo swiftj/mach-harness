@@ -23,6 +23,9 @@ import { CARRY_ON, TAKES_WORDS, WAITING_WORDS, answersPayload, carryOnNext, conf
 import { useSceneStore } from "../scene";
 
 /** MACH's warnings for a ticket, above its options: read before deciding, never a reason an option is unavailable. */
+/** A sentence compared for sameness: case, spaces and the final full stop do not count. */
+const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, " ").replace(/[.\s]+$/, "").trim();
+
 export function Warnings({ warnings, className }: { warnings: readonly string[]; className?: string }) {
   if (warnings.length === 0) return null;
   return (
@@ -164,7 +167,12 @@ export function DecidePanel({ ticket, compact = false, preselect = false }: { ti
   const sendRef = useRef<HTMLButtonElement>(null);
   const outcome = needs.outcomes[ticket.ticketId];
   const waiting = needs.waiting[ticket.ticketId] ?? null;
-  const hasData = ticket.title || ticket.reason || ticket.details.length > 0;
+  // A quote that only repeats the summary above it is not shown again (each sentence once on the panel).
+  const same = (u: { toString(): string } | null) => u !== null && norm(String(u)) === norm(ticket.summary);
+  const title = same(ticket.title) ? null : ticket.title;
+  const quotedReason = same(ticket.reason) ? null : ticket.reason;
+  const details = ticket.details.filter((d) => !same(d));
+  const hasData = title || quotedReason || details.length > 0;
 
   const choose = (o: NeedOption) => {
     setChosen(o);
@@ -225,17 +233,17 @@ export function DecidePanel({ ticket, compact = false, preselect = false }: { ti
       )}
       {hasData && !compact ? (
         <div className="mt-2 flex flex-col gap-1 border-l-2 border-line-strong pl-3">
-          {ticket.title ? (
+          {title ? (
             <p className="text-body-sm text-ink">
-              <UncheckedText text={ticket.title} />
+              <UncheckedText text={title} />
             </p>
           ) : null}
-          {ticket.reason ? (
+          {quotedReason ? (
             <p className="text-body-sm text-ink">
-              <UncheckedText text={ticket.reason} />
+              <UncheckedText text={quotedReason} />
             </p>
           ) : null}
-          {ticket.details.map((t, i) => (
+          {details.map((t, i) => (
             <p key={i} className="text-body-sm text-ink-muted">
               <UncheckedText text={t} />
             </p>

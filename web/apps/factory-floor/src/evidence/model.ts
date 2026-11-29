@@ -173,7 +173,7 @@ export const STATE_WORDS: Readonly<Record<FileState, string>> = {
 export function reasonWords(reason: EvidenceReason, cls: FileClass = "none"): string {
   switch (reason) {
     case "media-disabled":
-      return `${cls === "video" ? "Recordings" : cls === "image" ? "Screenshots" : "Screenshots and recordings"} are off in this project's settings (${MEDIA_SETTING} in ${MEDIA_SETTING_FILE}), so this file is not requested.`;
+      return `${cls === "video" ? "Recordings" : cls === "image" ? "Screenshots" : "Screenshots and recordings"} are switched off for this project, so this file is listed and not opened.`;
     case "type":
       return "The observer does not serve this type of file, so it is listed with its facts only.";
     case "too-large":

@@ -7,6 +7,7 @@
  */
 import type { LogEntry } from "../../sim";
 import { describeEntry } from "../../sim";
+import { recordedFileSentence } from "../../text/files";
 import { containField, FREE_TEXT, kindHasFreeText, valuesAt, freeTextFieldsOf, type FreeTextKind } from "../../text/fields";
 import { unchecked, type DisplayPolicy } from "../../text/unchecked";
 import { UncheckedText } from "../../text/UncheckedText";
@@ -57,7 +58,8 @@ export function withoutTicket(words: string, ticket: string | undefined): string
 export function EventWords({ entry, ticket }: { entry: LogEntry; ticket?: string }) {
   const policy = useDisplayPolicy();
   usePeopleVersion();
-  const words = withoutTicket(describeEntry(entry), ticket);
+  // A file MACH recorded is named by what it is, never by its path in the ticket's folder.
+  const words = withoutTicket(recordedFileSentence(entry.event as Parameters<typeof recordedFileSentence>[0]) ?? describeEntry(entry), ticket);
   if (!quotesFreeText(policy, entry, words)) return <>{words}</>;
   const kind = entry.event.type;
   const max = Math.max(...freeTextFieldsOf(policy).filter((f) => f.kind === kind).map((f) => f.max)) + SENTENCE_ROOM;

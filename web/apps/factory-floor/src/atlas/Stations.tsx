@@ -31,6 +31,8 @@ import {
 import { chamberGate } from "./consensus";
 import { FloorLettering } from "@mach/ui";
 import { usePeopleVersion } from "../live/people";
+import { schedulerLook } from "../shell/vocab";
+import { fileName } from "../text/files";
 import { PANELS, STATION_NAMES, outcomeWords, approverName, personWords, finishedAt, finishedCells, finishedOutcomeWords, capacityWaitOf, capacityWaits, epicsInArrivalOrder, eventsInWindow, sliceHoldOf, type CapacityWaitState, type SliceHold, ref, type Risk, type CellState, type EntityRef, type GateState, type LogEntry, type Scene, type SceneLog, type SliceState } from "../sim";
 import { useScene, useSceneStore } from "../scene";
 import { Hit, isDimmed, useAtlas, useHighlight, useNowKeyed } from "./context";
@@ -203,7 +205,7 @@ function HoldingPad({ bay, slice, cell, wait, hold, t, reduced, lod, dense, dimm
   const word = !slice ? "" : wait ? `WAITS · EXECUTION PLACE${wait.limit !== null ? ` · MAX ${wait.limit}` : ""}` : held ? "HELD · SUPERVISOR" : waiting ? `WAITS · ${slice.dependsOn.map((d) => d.replace("SLICE-", "")).join(", ")}` : gone ? `→ ${cell?.ticketId ?? slice.ticketId}` : "ELIGIBLE";
   const mat = slice ? slice.history[0] : undefined;
   const cardP = mat ? q(anim("artifactMaterialise", t - mat.at - 900 * RATE, reduced)) : 0;
-  const label = slice ? `Slice ${slice.id}: ${state}${wait ? `, waits for a place to run${wait.limit !== null ? ` (at most ${wait.limit} at once)` : ""}` : ""}${held ? ", held by the line supervisor; its recorded reason is shown in the inspector" : ""}${slice.reasons.length ? `. ${slice.reasons.length} reason${slice.reasons.length === 1 ? "" : "s"} recorded, shown in the inspector` : ""}` : `Holding pad ${bay.index + 1}: empty`;
+  const label = slice ? `Slice ${slice.id}: ${state ? schedulerLook(state).label.toLowerCase() : "state not recorded"}${wait ? `, waits for a place to run${wait.limit !== null ? ` (at most ${wait.limit} at once)` : ""}` : ""}${held ? ", held by the line supervisor; its recorded reason is shown in the inspector" : ""}${slice.reasons.length ? `. ${slice.reasons.length} reason${slice.reasons.length === 1 ? "" : "s"} recorded, shown in the inspector` : ""}` : `Holding pad ${bay.index + 1}: empty`;
   const pin = project({ x: p.x + 16, y: p.y - 16, z: PLATE_Z + 2 });
   // A pad whose slice has left for the floor is only its outline at far zoom, and at mid zoom on a
   // dense plant (more than six bays; the element budgets): its slice is drawn in its bay.
@@ -310,7 +312,7 @@ export function ChamberWorks() {
       {/* The packet table at the entry: the review packet stands on it while the panel sits. */}
       <Prism box={{ x: R.packetTable.x - 12, y: R.packetTable.y - 8, w: 24, d: 16, z: PLATE_Z, h: 6 }} hatch="shade" />
       {packet && lod !== "far" ? (
-        <Hit entity={ref.artifact(packet.id)} label={`Review packet ${packet.label}`} alias={onShelf(L, visibleBays, lod, occ!.cell, packet.id)}>
+        <Hit entity={ref.artifact(packet.id)} label={fileName(packet).name} alias={onShelf(L, visibleBays, lod, occ!.cell, packet.id)}>
           <Card reduced={reduced} kind="review-packet" progress={q(anim("artifactMaterialise", t - packet.writtenAt, reduced))} at={{ ...R.packetTable, z: PLATE_Z + 6 }} lod={lod} showLabel={false} />
         </Hit>
       ) : null}

@@ -6,10 +6,10 @@ import "./_load.mjs";
 
 const TM = await import("../src/shell/time.ts");
 
-/** A real-history moment as a sentence says it (to the second). */
-export const said = (ms, precision = "second") => TM.wallMoment(ms, precision).inline;
+/** A real-history moment as a sentence says it (to the minute, as every screen but a list of records). */
+export const said = (ms, precision = "minute") => TM.wallMoment(ms, precision).inline;
 /** The same, standalone ("Today 10:15:00"). */
-export const saidAlone = (ms, precision = "second") => TM.wallMoment(ms, precision).text;
+export const saidAlone = (ms, precision = "minute") => TM.wallMoment(ms, precision).text;
 /** The full moment with its zone, as a title or an accessible name says it. */
 export const exactly = (ms) => TM.wallMoment(ms, "second").exact;
 
@@ -18,6 +18,7 @@ const utc = (ms) => `${new Date(ms).toISOString().slice(11, 19)} UTC`;
 /** `text` with each of these moments, as said, written back as "HH:MM:SS UTC". */
 export function asUtc(text, ...ms) {
   let out = text;
-  for (const t of ms) out = out.split(said(t)).join(utc(t)).split(saidAlone(t)).join(utc(t));
+  // To the second first (a list of records), then to the minute (every other screen).
+  for (const t of ms) for (const p of ["second", "minute"]) out = out.split(said(t, p)).join(utc(t)).split(saidAlone(t, p)).join(utc(t));
   return out;
 }

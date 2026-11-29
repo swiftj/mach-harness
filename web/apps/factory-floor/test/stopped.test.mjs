@@ -170,7 +170,8 @@ test("the screens read rounds through one helper: no 'of 3' literal, no next rou
   const board = src("line/Board.tsx");
   assert.match(board, /data-stopped-open=\{row\.ticketId\}/);
   assert.match(board, /drawsSentBack\(row\)/);
-  assert.match(board, /sentBackTimesWords\(row\.sentBack\.times\)/);
+  // 0.30.0: "back to Build", counted: a failed check, a review and a person all send work back; the panel says which.
+  assert.match(board, /`back to Build \$\{timesWords\(row\.sentBack\.times\)\}`/);
   // The Supervisor's words are true for a ticket stopped for a person.
   assert.doesNotMatch(src("shell/inspector/Inspector.tsx"), /"Not acted yet"/);
   assert.doesNotMatch(src("shell/inspector/anatomies.tsx"), /a script that runs/);

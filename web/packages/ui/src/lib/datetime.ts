@@ -8,7 +8,12 @@
  * accessible name, and the machine-readable moment in a <time datetime>. A moment from before
  * yesterday also says how old it is ("3 d ago"), so an old record is never mistaken for a new one.
  *
- * Durations and playback clocks (m:ss) are not moments and are not formatted here.
+ * The date is said day first ("24 Nov") when `dayFirst` is set (the Factory Floor, everywhere), and
+ * in the locale's order otherwise (Product Studio). The clock always follows the person's locale, its
+ * 12- or 24-hour cycle included, so one screen never mixes "07:29 AM" with "19:29".
+ *
+ * Durations have one formatter too (`durationWords`): two units at most, each with its unit ("48 s",
+ * "4 min 12 s", "5 h 54 min", "1 d 15 h"). Playback clocks (m:ss) are not moments.
  */
 
 /** How finely a moment is shown: to the minute (most screens), the second (an event record), or the tenth. */
@@ -21,6 +26,8 @@ export interface MomentOptions {
   /** Tests fix these; screens leave them to the person's browser. */
   readonly locale?: string;
   readonly timeZone?: string;
+  /** The date day first, "24 Nov", whatever the locale's order (the Factory Floor). */
+  readonly dayFirst?: boolean;
 }
 
 export interface MomentWords {
@@ -95,7 +102,7 @@ export function momentWords(t: number | string | Date, options: MomentOptions = 
   const back = daysBetween(here, today);
   const day = back === 0 ? "today" : back === 1 ? "yesterday" : "earlier";
   const sameYear = here.y === today.y;
-  const dateWords = new Intl.DateTimeFormat(locale, { timeZone, day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) }).format(date);
+  const dateWords = dayOf(ms, { timeZone, locale, dayFirst: options.dayFirst, year: !sameYear });
   const dated = sameYear ? `${dateWords} ${clock}` : `${dateWords}, ${clock}`;
   const text = day === "today" ? `Today ${clock}` : day === "yesterday" ? `Yesterday ${clock}` : dated;
   const inline = day === "today" ? `today ${clock}` : day === "yesterday" ? `yesterday ${clock}` : dated;
@@ -104,6 +111,44 @@ export function momentWords(t: number | string | Date, options: MomentOptions = 
   const exact = new Intl.DateTimeFormat(locale, exactOpts).format(date);
   const age = back >= 2 && now > ms ? ageWords(now - ms) : null;
   return { text, inline, clock, exact, iso: date.toISOString(), age, day };
+}
+
+/** A day alone: "24 Nov" (day first) or the locale's order; "24 Nov 2025" with `year`. */
+function dayOf(ms: number, o: { timeZone?: string | undefined; locale?: string | undefined; dayFirst?: boolean | undefined; year?: boolean }): string {
+  const date = new Date(ms);
+  if (!o.dayFirst) return new Intl.DateTimeFormat(o.locale, { timeZone: o.timeZone, day: "numeric", month: "short", ...(o.year ? { year: "numeric" } : {}) }).format(date);
+  // Day first, with the month's short English name: the apps' words are English whatever the locale.
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: o.timeZone, day: "numeric", month: "short", year: "numeric" }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("day")} ${get("month").replace(/\.$/, "")}${o.year ? ` ${get("year")}` : ""}`;
+}
+
+/**
+ * A day without its time, in the person's zone: "24 Nov", and "24 Nov 2025" in another year than
+ * `now`'s. For a date that stands alone (a period's ends, a week's last day).
+ */
+export function dayWords(t: number | string | Date, options: Omit<MomentOptions, "precision"> = {}): string {
+  const ms = toMs(t);
+  if (!Number.isFinite(ms)) return String(t);
+  const now = options.now ?? Date.now();
+  const sameYear = dayParts(ms, options.timeZone).y === dayParts(now, options.timeZone).y;
+  return dayOf(ms, { timeZone: options.timeZone, locale: options.locale, dayFirst: options.dayFirst, year: !sameYear });
+}
+
+/**
+ * A duration in words, the one duration format of both apps: two units at most, the smaller left out
+ * when it is zero, each with its unit: "48 s", "4 min 12 s", "1 h 3 min", "1 h", "1 d 15 h", "2 d".
+ * Never a bare number after a unit ("5 h 54").
+ */
+export function durationWords(ms: number): string {
+  const s = Math.round(Math.max(0, ms) / 1000);
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return s % 60 ? `${m} min ${s % 60} s` : `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+  const d = Math.floor(h / 24);
+  return h % 24 ? `${d} d ${h % 24} h` : `${d} d`;
 }
 
 /**

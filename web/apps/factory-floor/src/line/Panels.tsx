@@ -69,8 +69,8 @@ function TimeBars({ times }: { times: readonly StationTime[] }) {
             />
           </span>
           <span className="whitespace-nowrap text-right text-caption text-ink-muted tabular">
-            {t.ms === null ? "not recorded" : `${duration(t.ms)}${BASIS_WORDS[t.basis]}`}
-            {t.rework ? ", again" : ""}
+            {/* A visit with no recorded length shows its bar empty and no words beside it. */}
+            {t.ms === null ? null : `${duration(t.ms)}${BASIS_WORDS[t.basis]}${t.rework ? ", again" : ""}`}
           </span>
         </li>
       ))}
@@ -88,7 +88,10 @@ export function TicketPanel({
   onFloor,
   decide,
   stopped,
+  whySaidBelow = false,
 }: {
+  /** The decision part below opens with the same sentence as "Why it is here": said once, there. */
+  whySaidBelow?: boolean;
   row: LineRow;
   now: number;
   lanes?: LanesPanel | null;
@@ -120,7 +123,7 @@ export function TicketPanel({
       ) : (
       <>
       <Part title="Why it is here">
-        <p className="text-body-sm text-ink">{row.why}</p>
+        {whySaidBelow && decide ? null : <p className="text-body-sm text-ink">{row.why}</p>}
         {row.held?.kind === "supervisor" ? (
           <p className="mt-1 text-body-sm text-ink">
             <FreeText field="heldWhy" text={row.held.freeText} />
@@ -165,23 +168,29 @@ export function TicketPanel({
       <Part title="Facts">
         <Facts
           rows={[
-            ["Issue", issueWords(row.issue) ?? "not recorded"],
-            ["Epic", row.epicTitle || row.epicId ? (
-              <span key="e">
-                {/* The name a person wrote, then its ID; the panel says once, under the facts, that names are not checked. */}
-                <EpicName row={row} />
-                {row.epicTitle && row.epicId ? <span className="font-mono text-caption text-ink-muted">{` · ${row.epicId}`}</span> : null}
-              </span>
-            ) : "not recorded"],
+            // A fact no record gives (no issue tracker linked, no epic, no risk, no cost) is left out, not said to be missing.
+            ...(issueWords(row.issue) ? ([["Issue", issueWords(row.issue)]] as const) : []),
+            ...(row.epicTitle?.trim() || row.epicId
+              ? ([
+                  [
+                    "Epic",
+                    <span key="e">
+                      {/* The name a person wrote, then its ID; the panel says once, under the facts, that names are not checked. */}
+                      <EpicName row={row} />
+                      {row.epicTitle && row.epicId ? <span className="font-mono text-caption text-ink-muted">{` · ${row.epicId}`}</span> : null}
+                    </span>,
+                  ],
+                ] as const)
+              : []),
             ...(row.smallChange ? ([["Small change", row.smallChange.widened ? smallChangeWords(row.smallChange) : "yes"]] as const) : []),
             // A Jira key and a change record only where there is one: a ticket at work has no change record yet, and a project without Jira has no key.
             ...(row.jira ? ([["Jira", <span key="j" className="font-mono text-[13px]">{row.jira}</span>]] as const) : []),
-            ["Risk", row.risk ?? "not recorded"],
+            ...(row.risk ? ([["Risk", row.risk]] as const) : []),
             // The round in force, counted from the last carry-on; a stopped ticket's rounds are listed above.
             ...(row.state === "stopped" ? [] : ([["Round", String(row.round ?? 1)]] as const)),
             ...(row.rechecks ? ([["Rechecked", `the merge-time check sent it back ${timesWords(row.rechecks)}; no judging round used`]] as const) : []),
-            ...(row.changeRecord ? ([["Change record", <span key="c" className="break-all font-mono text-[13px]">{row.changeRecord}</span>]] as const) : row.state === "landed" || row.state === "closed" ? ([["Change record", "not recorded"]] as const) : []),
-            ["Cost", costWords(row.cost)],
+            ...(row.changeRecord ? ([["Change record", <span key="c" className="break-all font-mono text-[13px]">{row.changeRecord}</span>]] as const) : []),
+            ...(row.cost ? ([["Cost", costWords(row.cost)]] as const) : []),
           ]}
         />
       </Part>
@@ -215,22 +224,26 @@ export function StationPanel({ column, stat, onBack }: { column: number; stat: S
         <Facts
           rows={[
             ["Worker", station.worker],
-            ["Models seen", models ?? "not recorded yet"],
+            ...(models ? ([["Models seen", models]] as const) : []),
             ["At work now", `${stat?.atWork ?? 0} ticket${stat?.atWork === 1 ? "" : "s"}`],
           ]}
         />
       </Part>
-      <Part title="In the history held">
-        <Facts
-          rows={[
-            ["Typical time", stat?.typicalMs != null ? `${duration(stat.typicalMs)}, the middle of ${stat.sample} finished visit${stat.sample === 1 ? "" : "s"}` : "not recorded yet"],
-            ...(stat?.sentBack ? ([["Sent back", back ?? "nothing decided here yet"]] as const) : []),
-          ]}
-        />
-      </Part>
+      {stat?.typicalMs != null || stat?.sentBack ? (
+        <Part title="In the history held">
+          <Facts
+            rows={[
+              ...(stat?.typicalMs != null ? ([["Typical time", `${duration(stat.typicalMs)}, the middle of ${stat.sample} finished visit${stat.sample === 1 ? "" : "s"}`]] as const) : []),
+              ...(stat?.sentBack ? ([["Sent back", back ?? "nothing decided here yet"]] as const) : []),
+            ]}
+          />
+        </Part>
+      ) : null}
       <Part title="To change the model for this station">
-        <p className="text-body-sm text-ink-muted">
-          The model tiers are set in the project's <code className="font-mono text-[13px] text-ink">.factory/config.json</code>, under <code className="font-mono text-[13px] text-ink">{station.tiers}</code>.
+        <p className="text-body-sm text-ink-muted">Its model is one of the project's Factory settings, chosen by tier.</p>
+        {/* The setting's name, once and quietly: a person needs it to change it. */}
+        <p className="mt-1 text-caption text-ink-subtle">
+          The setting: <code className="font-mono">{station.tiers}</code> in <code className="font-mono">.factory/config.json</code>
         </p>
       </Part>
     </div>
@@ -244,7 +257,7 @@ export function StationPanel({ column, stat, onBack }: { column: number; stat: S
  * The Simulation gives its time code.
  */
 function FeedTime({ t }: { t: number }) {
-  if (getTimeBase() !== "wall") return <time className="pt-px font-mono text-[12px] text-ink-subtle tabular">{timecode(t, false)}</time>;
+  if (getTimeBase() !== "wall") return <time className="pt-px font-mono text-[12px] text-ink-subtle tabular">{timecode(t)}</time>;
   const w = wallMoment(t);
   const day = w.day === "today" ? "Today" : w.day === "yesterday" ? "Yesterday" : w.text.slice(0, w.text.length - w.clock.length).replace(/,?\s*$/, "");
   return (
@@ -259,6 +272,7 @@ function FeedTime({ t }: { t: number }) {
 export function Feed({ moments, onTicket }: { moments: readonly Moment[]; onTicket: (ref: EntityRef) => void }) {
   const log = useSceneStore((s) => s.log);
   const source = useSceneStore((s) => s.source);
+  const held = useSceneStore((s) => s.source !== "simulation" && s.log.size() > 0);
   usePeopleVersion();
   return (
     <div data-line-panel="feed">
@@ -268,7 +282,7 @@ export function Feed({ moments, onTicket }: { moments: readonly Moment[]; onTick
       <p className="mt-0.5 text-body-sm text-ink-muted">Newest first. Pick a ticket or a station to look closer.</p>
       {moments.length === 0 ? (
         <p className="mt-4 text-body-sm text-ink-muted" data-feed-empty="">
-          Nothing has happened yet. Each step the Factory records appears here as it happens.
+          {held ? "No significant moment is in the history this page holds. Each step the Factory records from now on appears here." : "Nothing has happened yet. Each step the Factory records appears here as it happens."}
         </p>
       ) : (
         <ul className="mt-3 divide-y divide-line border-y border-line" data-feed="">

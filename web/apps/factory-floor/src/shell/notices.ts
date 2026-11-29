@@ -53,7 +53,7 @@ export function unavailableSourceWords(sources: readonly { readonly key: string;
 
 /** The words for a connection. Times are factory time (the stream's), never the browser's clock. `unavailable`: unavailableSourceWords. */
 export function connectionLook(c: ConnectionStatus, unavailable: string | null = null): ConnectionLook {
-  const since = isMoment(c.staleSince) ? wallMoment(c.staleSince, "second").inline : null;
+  const since = isMoment(c.staleSince) ? wallMoment(c.staleSince).inline : null;
   switch (c.state) {
     case "connecting":
       return { state: "connecting", label: "Connecting", sentence: "Connecting to the observer." };
