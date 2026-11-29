@@ -79,7 +79,7 @@ export function waitingForCleanup(cell: Pick<CellState, "merged" | "archived" | 
 export function finishedOutcomeWords(cell: Pick<CellState, "merged" | "runRecord">): string {
   if (cell.merged || cell.runRecord?.outcome === "merged") return "merged";
   if (cell.runRecord?.outcome === "abandoned") return "abandoned";
-  return "closed by cleanup, how it ended not recorded";
+  return "closed by clean-up, how it ended not recorded";
 }
 
 /** The cells that have finished by t, the latest finish first (the Floor's Finished shelf and list). */

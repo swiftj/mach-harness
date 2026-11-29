@@ -349,7 +349,7 @@ export function confirmWords(ticket: string, option: NeedOption): { readonly tit
     case "approve":
       return { title: `Approve ${ticket}?`, description: `Your approval of ${ticket} is recorded, and the Factory carries it on: it merges or waits, as the project's merge settings say. An approval cannot be undone.`, verb: "Approve", tone: "primary" };
     case "merge":
-      return { title: `Merge ${ticket}?`, description: `MACH merges ${ticket} into the main branch, and cleanup follows. A merge cannot be undone from here.`, verb: "Merge", tone: "primary" };
+      return { title: `Merge ${ticket}?`, description: `MACH merges ${ticket} into the main branch, and clean-up follows. A merge cannot be undone from here.`, verb: "Merge", tone: "primary" };
     case "abandon":
       // MACH's own sentence of what abandoning does (it says the work is deleted for good).
       return { title: `Abandon ${ticket}?`, description: option.does ? `${option.does} This cannot be undone.` : `MACH takes ${ticket} off the line and removes its cell, with your reason. This cannot be undone.`, verb: "Abandon", tone: "danger" };

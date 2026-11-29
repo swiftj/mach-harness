@@ -42,7 +42,8 @@ test("a reason that only repeats the summary is not shown", () => {
 test("the verb follows what MACH offers", () => {
   const before = { state: "person", beforeMerge: true, stop: null };
   assert.equal(L.needVerbOf(before, { options: [option("approve"), option("send-back")] }), "Approve or send back");
-  assert.equal(L.needVerbOf(before, { options: [option("send-back"), option("abandon")] }), "Decide on");
+  // Approving not offered: the title says what is ("Send back SYN-011"), never a promise of a decision MACH does not offer.
+  assert.equal(L.needVerbOf(before, { options: [option("send-back"), option("abandon")] }), "Send back");
   assert.equal(L.needVerbOf({ state: "held", beforeMerge: false, stop: null }, { state: "merge", options: [option("merge"), option("abandon")] }), "Merge");
   assert.equal(L.needVerbOf(null, null), "Decide on");
 });

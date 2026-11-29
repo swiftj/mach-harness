@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { FactoryScene, StateMark, factoryTokens, lodForZoom, screenBounds, type Lod, type RegionKind } from "@mach/ui";
 import { isStale, timeScaleOf, useScene, useSceneActions, useSceneStore, useStore } from "../scene";
-import { bayPlaces, baysAt, baysKey, cellAtWorkWords, epicsInArrivalOrder, isFinishedAt, outcomeWords, refKind, type EntityRef, type Scene } from "../sim";
+import { bayPlaces, baysAt, baysKey, floorCounts, ticketNow, epicsInArrivalOrder, isFinishedAt, outcomeWords, refKind, type EntityRef, type Scene } from "../sim";
 import { AtlasContext, useHighlight, type AtlasContextValue } from "./context";
 import { createCamera, frame, visibleRect, zoomAt, type Camera, type ScreenRect } from "./camera";
 import { PLATE_Z, plantLayout, type PlantLayout } from "./layout";
@@ -45,30 +45,30 @@ function captionsOf(scene: Scene, stale: boolean, t: number): { captions: Partia
   // The working floor holds the tickets in the line; a finished one is on the Finished shelf.
   const all = Object.values(scene.cells);
   const cells = all.filter((c) => !isFinishedAt(c, t));
-  const finishedCount = all.length - cells.length;
-  // On a stale connection nothing is said to be working: the floor is "as last seen".
-  // At work: a station is at work on it, the rule every status word follows ("Building"), never a stopped cell.
-  const working = stale ? [] : cells.filter((c) => c.station && ["plan", "groom", "build", "verify", "audit"].includes(c.station) && cellAtWorkWords(c) !== null);
+  // Every count from one pass (sim/now.ts floorCounts), so the Floor, the Line and the inspector agree.
+  const counts = floorCounts(scene);
+  const finishedCount = counts.finished;
+  // On a stale connection nothing is said to be at work: the floor is "as last seen".
   const waiting = Object.values(scene.slices).filter((s) => s.scheduler === "waiting-on-dependency").length;
   const epics = epicsInArrivalOrder(scene);
   const sliceCount = Object.keys(scene.slices).length;
-  const merged = all.filter((c) => c.merged).length;
+  const merged = counts.merged;
   const reviewing = cells.find((c) => c.station === "review");
   const lastDecided = cells
     .flatMap((c) => c.reviews.filter((r) => r.decidedAt !== null).map((r) => ({ c, r })))
     .sort((a, b) => (b.r.decidedAt ?? 0) - (a.r.decidedAt ?? 0))[0];
-  const human = cells.find((c) => c.stage === "awaiting-human");
+  const human = cells.find((c) => ticketNow(scene, c).ask === "approve");
   return {
     captions: {
       intake: sliceCount ? `${epics.length > 1 ? `${epics.length} epics, latest ${epics.at(-1)}` : (epics[0] ?? "no epic recorded")} · ${sliceCount} slice${sliceCount === 1 ? "" : "s"} · ${waiting} waiting` : "Waiting for a slice marked ready",
-      floor: `${cells.length} ticket${cells.length === 1 ? "" : "s"} in the line · ${stale ? "as last seen" : `${working.length} working`}`,
+      floor: `${counts.inLine} ticket${counts.inLine === 1 ? "" : "s"} in the line · ${stale ? "as last seen" : `${counts.ticketsWorking} at work`}`,
       review: reviewing ? `${reviewing.ticketId} under review` : lastDecided ? `Last: ${lastDecided.c.ticketId} ${outcomeWords(lastDecided.r.outcome)}` : "No panel sitting yet",
-      human: human ? `${human.ticketId} held` : "Clear",
+      human: human ? `${human.ticketId} waiting for a person's approval` : "Clear",
       integration: `main · ${merged} merged`,
       archive: `${finishedCount} finished`,
     },
     active: {
-      floor: working.length > 0,
+      floor: !stale && counts.ticketsWorking > 0,
       review: Boolean(reviewing),
       human: Boolean(human),
       integration: cells.some((c) => c.station === "merge"),

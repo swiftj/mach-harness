@@ -9,7 +9,8 @@
  * Simulation nothing can be decided: the controls are absent.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useSceneStore } from "../scene";
+import { useSceneStore, useStore } from "../scene";
+import { machAnswersVersion, setMachAnswers } from "../sim";
 import { useSource } from "../shell/source/context";
 import { ObserverError, type DecisionBody } from "../live/observer";
 import { RETRY_MS, loadName, readDecided, readNeeds, saveName, type Decided, type NeedsList, type NeedTicket } from "./model";
@@ -105,6 +106,16 @@ export function NeedsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     sizeRef.current = logSize;
   }, [logSize]);
+  // MACH's list, for the one reading of where each ticket is (sim/now.ts): every view re-reads it when it changes.
+  const store = useStore();
+  const notified = useRef(machAnswersVersion());
+  useEffect(() => {
+    setMachAnswers(enabled ? (list?.tickets ?? null) : null);
+    if (machAnswersVersion() !== notified.current) {
+      notified.current = machAnswersVersion();
+      store.logChanged();
+    }
+  }, [enabled, list, store]);
 
   const read = useCallback(
     async (signal?: AbortSignal) => {
@@ -112,7 +123,10 @@ export function NeedsProvider({ children }: { children: ReactNode }) {
       try {
         const data = await client.needs(signal);
         if (signal?.aborted) return;
-        setList(readNeeds(data));
+        const next = readNeeds(data);
+        // Before the list is set, so every view that renders with it reads it (sim/now.ts).
+        setMachAnswers(next.tickets);
+        setList(next);
         setError(null);
         // An outcome stays until a record that came after it has been read with the list.
         const now = sizeRef.current;

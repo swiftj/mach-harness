@@ -8,7 +8,7 @@
  * verification's checks, the last rejected review's blocking findings, the findings file it wrote. A
  * figure no record carries is left out, never guessed.
  */
-import { roundGroups, roundShown, type CellState, type RoundGroup, type VerificationState, type ReviewRoundState } from "../sim";
+import { roundGroups, roundNow, stationNameWords, stopStationOf, type CellState, type RoundGroup, type VerificationState, type ReviewRoundState } from "../sim";
 import type { NeedTicket, StoppedFacts } from "../needs/model";
 import type { UncheckedText } from "../text/unchecked";
 
@@ -35,8 +35,6 @@ export interface StoppedView {
   readonly rounds: readonly RoundGroup<VerificationState, ReviewRoundState>[];
 }
 
-// One word for a station everywhere, as the Line's columns say it: "Verify", never "Verification" beside it.
-const STATION_WORDS: Readonly<Record<string, string>> = { verify: "Verify", review: "Review", build: "Build", "human-approval": "a person's approval", person: "a person's approval", merge: "Merge" };
 
 /** The last judging round that failed, and the station that judged it, from the records. */
 function lastFailure(cell: CellState): { station: "verify" | "review"; round: number } | null {
@@ -70,16 +68,16 @@ function findingsFromRecords(cell: CellState): string | null {
 export function stoppedView(input: { readonly ticketId: string; readonly cell: CellState | null; readonly sentence: string; readonly at: number | null; readonly need: NeedTicket | null }): StoppedView {
   const { cell, need } = input;
   const facts: StoppedFacts | null = need?.stopped ?? null;
-  const last = cell ? lastFailure(cell) : null;
-  const station = facts?.station ?? last?.station ?? null;
-  const usedFromRecords = cell ? Math.max(0, ...cell.verifications.map((v) => roundShown(cell, v.round) ?? 0), ...cell.reviews.map((r) => roundShown(cell, r.round) ?? 0)) : null;
+  // One station for every view: where the records say it stopped (sim/now.ts stopStationOf), as the Line, the
+  // drawing and the pane say it; MACH's own word only when the page holds no record of the ticket.
+  const station = cell ? stopStationOf(cell) : (facts?.station ?? null);
   return {
     ticketId: input.ticketId,
     sentence: need?.summary ?? input.sentence,
     at: input.at,
-    station: station ? (STATION_WORDS[station] ?? station) : null,
-    // The records count from the last carry-on, as every other view does; MACH's own count when there are none.
-    round: usedFromRecords ? usedFromRecords : (facts?.round.used ?? null),
+    station: station ? stationNameWords(station === "person" ? "human-approval" : station) : null,
+    // The round in force, as every other view says it (sim/rounds.ts); MACH's own count when the page holds no record.
+    round: cell ? roundNow(cell) : (facts?.round.used ?? null),
     // MACH's items lead; when it names none, the failed checks and blocking findings the records hold.
     failed: facts && facts.failed.length ? facts.failed.map((f) => ({ from: "mach" as const, ...f })) : cell ? failedFromRecords(cell) : [],
     findingsFile: facts?.findingsFile ?? (cell ? findingsFromRecords(cell) : null),

@@ -157,9 +157,9 @@ export function LineWorkspace() {
   const feedNow = useSceneStore((s) => lastAtOrBefore(indexFor(s).moments, s.now)?.t ?? Number.NEGATIVE_INFINITY);
   // A person's name arriving (src/live/people.ts) changes what a row says.
   const people = usePeopleVersion();
-  const model = useMemo(() => lineModel(scene, now), [scene, now, people]); // eslint-disable-line react-hooks/exhaustive-deps
-  // M23: MACH's own "Needs you" list, where it can be read; a row it lists as waiting for a person reads so (rowWithNeed).
+  // M23: MACH's own "Needs you" list, where it can be read: the rows read it through ticketNow (sim/now.ts).
   const needs = useNeeds();
+  const model = useMemo(() => lineModel(scene, now), [scene, now, people, needs.list]); // eslint-disable-line react-hooks/exhaustive-deps
   const needOf = useMemo(() => new Map((needs.list?.tickets ?? []).map((t) => [t.ticketId, t] as const)), [needs.list]);
   const rows = useMemo(() => (needOf.size ? model.rows.map((r) => rowWithNeed(r, needOf.get(r.ticketId))) : model.rows), [model.rows, needOf]);
   const stats = useMemo(() => stationStats(scene, rows), [scene, rows]);

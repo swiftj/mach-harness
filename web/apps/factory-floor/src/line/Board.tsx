@@ -31,7 +31,7 @@ const boundary = (column: number) => ((column + 1) / COLS) * 100;
 /** The words on a marker: what the station at work is doing ("Verifying"), else the state. */
 export function markerLabel(row: LineRow): string {
   if (row.state === "working") return row.activity ?? row.detail ?? STATE_WORDS.working;
-  if (row.state === "person") return row.beforeMerge ? "Your approval" : STATE_WORDS.person;
+  if (row.state === "person") return STATE_WORDS.person;
   return STATE_WORDS[row.state];
 }
 
@@ -54,7 +54,7 @@ export function underWords(row: LineRow, now: number): string | null {
       if (row.sentBack && row.sentBack.times > 0) return sentBackTimesWords(row.sentBack.times);
       return row.roundsUsed > 0 ? `${row.roundsUsed} round${row.roundsUsed === 1 ? "" : "s"} used` : null;
     case "landed":
-      if (!row.finished) return "merged, waiting for cleanup";
+      if (!row.finished) return "merged, waiting for clean-up";
       return since ? `finished ${since} ago` : "finished";
     case "closed":
       return since ? `finished ${since} ago` : "finished";

@@ -23,6 +23,7 @@ import {
   STATION_NAMES,
   approverName,
   PersonWords,
+  personWords,
   carryOns,
   roundLimit,
   roundNow,
@@ -126,6 +127,8 @@ export interface StationTime {
   readonly round: number;
   /** A wait for a person's approval (counted in the Review column), never a review station's work. */
   readonly person?: boolean;
+  /** A wait at the approval gate: the station's name and, once a person answered, who did, by the name MACH recorded ("Person's approval, Sam Rivera"). */
+  readonly who?: string;
 }
 
 export interface LineRow {
@@ -225,9 +228,17 @@ export function stationTimes(cell: CellState, now: number): StationTime[] {
     const rework = seen.has(key);
     seen.add(key);
     const basis: StationTime["basis"] = v.leftAt === null ? "so-far" : v.unclosed ? "at-most" : "measured";
-    out.push({ column, ms: visitMs(v, now), basis, rework, round: v.round, ...(person ? { person } : {}) });
+    out.push({ column, ms: visitMs(v, now), basis, rework, round: v.round, ...(person ? { person, who: approvalWaitWho(cell, v) } : {}) });
   }
   return out;
+}
+
+/** A wait at the approval gate in words: the station's name, and who answered it when someone did ("Person's approval, Sam Rivera"). */
+export function approvalWaitWho(cell: CellState, v: StationVisit): string {
+  const r = [...cell.reviews].reverse().find((x) => x.round === v.round && (x.humanApproval || x.humanSentBack));
+  const answer = v.leftAt === null ? null : r?.humanApproval ? { d: "approved" as const, by: r.humanApproval.by } : r?.humanSentBack ? { d: "sent-back" as const, by: r.humanSentBack.by } : null;
+  if (!answer) return STATION_NAMES["human-approval"];
+  return `${STATION_NAMES["human-approval"]}, ${personWords(approverName(cell.ticketId, v.round, answer.d, answer.by))}`;
 }
 
 /**
@@ -411,10 +422,11 @@ export function rowWithNeed(row: LineRow, _need?: { readonly state?: string } | 
 /** The verb a person performs on an item in "Needs you", from MACH's own options when its list is read. */
 export function needVerbOf(row: Pick<LineRow, "state" | "beforeMerge" | "stop"> | null, need: { readonly state?: string; readonly options?: readonly { readonly key: string }[] } | null | undefined): string {
   const keys = new Set((need?.options ?? []).map((o) => o.key));
-  // MACH's list says what is on offer: never "Approve" when approving is not offered now.
+  // MACH's list says what is on offer, and the title says it: never "Approve" when approving is not offered now.
   if (need && keys.size > 0) {
-    if (keys.has("merge") && !keys.has("approve")) return "Merge";
-    if (row?.beforeMerge && !keys.has("approve")) return "Decide on";
+    if (keys.has("approve")) return "Approve or send back";
+    if (keys.has("merge")) return "Merge";
+    if (keys.has("send-back")) return "Send back";
   }
   return row ? needVerb(row) : "Decide on";
 }
@@ -539,11 +551,13 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
     if (t.ask === "approve") {
       const r = cell.reviews.at(-1);
       const votes = r && r.approvals !== null ? `${r.approvals} of ${r.seats.length} reviewers approved` : "The review panel approved it";
+      // A person's earlier answer, named: "Sam Rivera sent it back in round 1."
+      const earlier = t.decision?.decision === "sent-back" ? `${PersonWords(t.decision.name)} sent it back in round ${roundName(cell, t.decision.round)}. ` : "";
       return {
         ...base,
         beforeMerge: true,
         passed: passedColumns(cell, REVIEW + 1),
-        why: `${votes}${r ? ` in round ${roundName(cell, r.round)}` : ""}. Its risk needs a person's approval before it merges.`,
+        why: `${earlier}${votes}${r ? ` in round ${roundName(cell, r.round)}` : ""}. Its risk needs a person's approval before it merges.`,
         needs: "Approve it, or send it back with your reason.",
         command: command("decide", cell.ticketId),
       };

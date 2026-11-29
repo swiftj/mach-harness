@@ -184,7 +184,8 @@ export function PlacesChip() {
   const known = useScene((s) => s.factory.enabled || Object.keys(s.executions).length > 0);
   if (!known) return null;
   const n = Math.max(0, running);
-  const words = limit !== null ? `${n} of ${limit} place${limit === 1 ? "" : "s"} working` : `${n} working`;
+  // What it counts, said: Factory runs (each takes a place), never tickets or agents (sim/now.ts floorCounts).
+  const words = limit !== null ? `${n} of ${limit} place${limit === 1 ? "" : "s"} in use` : `${n} Factory run${n === 1 ? "" : "s"} at work`;
   return (
     <span
       className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-xs px-1 text-caption text-ink-muted"

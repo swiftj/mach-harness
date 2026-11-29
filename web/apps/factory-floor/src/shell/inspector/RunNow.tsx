@@ -4,13 +4,13 @@
  * working now, who is waiting and why, and the counts so far, from received facts only.
  */
 import { useMemo } from "react";
-import { holdOf, isKnown, parkedWords, ref, runningExecutionCount, stationActivityWords, streamObservationOf, type CellStage } from "../../sim";
+import { floorCounts, holdOf, isKnown, parkedWords, ref, runningExecutionCount, streamObservationOf, ticketNow, type CellStage } from "../../sim";
 import { useScene, useSceneStore } from "../../scene";
 import { ActorGlyph, CellGlyph, SliceGlyph } from "../glyphs";
 import { indexFor, lastAtOrBefore, momentText, quotingKindOf } from "../history";
 import { usePeopleVersion } from "../../live/people";
 import { ConnectionFacts } from "../SourceBadge";
-import { ACTOR_WORDS, schedulerLook, stageLook, timecodeInline } from "../vocab";
+import { ACTOR_WORDS, schedulerLook, ticketLook, timecodeInline } from "../vocab";
 import { When } from "../When";
 import { mayBeUnderReported, recordedCost } from "./anatomies";
 import { Facts, NotRecorded, RefLink, RefList, Section } from "./parts";
@@ -160,6 +160,8 @@ function RunCounts() {
  */
 function ReceivedCounts() {
   const counters = useScene((s) => s.counters);
+  // The tickets' counts from one pass over the tickets the page holds (sim/now.ts floorCounts), as the Floor and the Line say them.
+  const counts = useScene(floorCounts);
   const running = useScene(runningExecutionCount);
   const executions = useScene((s) => s.executions);
   const cells = useScene((s) => s.cells);
@@ -199,11 +201,12 @@ function ReceivedCounts() {
         facts={[
           ["Events", `${events.toLocaleString("en-GB")} received so far`],
           ["Executions", `${running} running, ${executionCount} seen`],
-          ["Agents", `${counters.agentsActive} working, ${counters.agentsStarted} started${unobserved ? `; not observed in ${unobserved} of ${executionCount} execution${executionCount === 1 ? "" : "s"}` : ""}`],
+          ["Tickets", `${counts.inLine} in the line, ${counts.ticketsWorking} at work, ${counts.needPerson} waiting for a person`],
+          ["Agents", `${counts.agentsWorking} at work, ${counters.agentsStarted} started${unobserved ? `; not observed in ${unobserved} of ${executionCount} execution${executionCount === 1 ? "" : "s"}` : ""}`],
           ["Tool calls", countOnly ? `${perCall.toLocaleString("en-GB")} observed one by one; ${counted.toLocaleString("en-GB")} reported as counts by ${countOnly} workflow agent${countOnly === 1 ? "" : "s"}` : `${perCall.toLocaleString("en-GB")} observed`],
           ["Review rounds", `${counters.reviewRounds}, ${counters.blockers} blockers, ${counters.notes} notes`],
-          ["People", `${counters.humanApprovals} approval${counters.humanApprovals === 1 ? "" : "s"} by a person${counters.humanSendBacks ? `; ${counters.humanSendBacks} sent back to the build station` : ""}`],
-          ["Landed", `${counters.merged} merged, ${counters.integrated} integrated`],
+          ["People", `${counts.approvalsByPerson} approval${counts.approvalsByPerson === 1 ? "" : "s"} by a person${counts.sentBackByPerson ? `; ${counts.sentBackByPerson} sent back to the build station` : ""}`],
+          ["Landed", `${counts.merged} merged, ${counts.finished} finished`],
           [
             "Cost",
             costed ? (
@@ -221,9 +224,11 @@ function ReceivedCounts() {
   );
 }
 
-function CellRow({ ticketId, stage, working, station }: { ticketId: string; stage: CellStage; working: number; station: string | null }) {
-  const look = stageLook(stage);
-  const label = station ? stationActivityWords(station) : look.label;
+function CellRow({ ticketId, working }: { ticketId: string; stage: CellStage; working: number; station: string | null }) {
+  // Where the ticket is and what is happening to it: the one reading every view says (sim/now.ts).
+  const now = useScene((s) => (s.cells[ticketId] ? ticketNow(s, s.cells[ticketId]!) : null));
+  const look = now ? ticketLook(now) : { label: "", state: "idle" as const };
+  const label = look.label;
   const title = useScene((s) => {
     const cell = s.cells[ticketId];
     if (!cell) return "";

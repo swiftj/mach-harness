@@ -61,7 +61,7 @@ function TimeBars({ times }: { times: readonly StationTime[] }) {
     <ul className="grid grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-body-sm" data-time-bars="">
       {times.map((t, i) => (
         <li key={i} className="contents">
-          <span className="truncate text-ink">{t.person ? "A person" : LINE_STATIONS[t.column]!.name}</span>
+          <span className="truncate text-ink">{t.person ? (t.who ?? "Person's approval") : LINE_STATIONS[t.column]!.name}</span>
           <span className="h-2 min-w-0">
             <span
               className={t.basis === "so-far" ? "block h-full rounded-xs bg-factory-live" : t.rework ? "block h-full rounded-xs bg-factory-fail" : "block h-full rounded-xs bg-factory-route"}
