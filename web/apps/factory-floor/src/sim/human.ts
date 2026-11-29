@@ -267,10 +267,10 @@ export const REASON_WORDS: Readonly<Record<string, string>> = {
   "open-questions-on-spec": "answers to the spec's open questions",
   "design-mocks": "its design mocks",
   "not-progressing": "it was not making progress",
-  // The build station's test gates: the state of the suite when a task step was refused.
-  "suite-failing": "the test suite is failing",
-  "suite-green": "the test suite already passes",
-  "suite-red": "the test suite is failing",
+  // The build's test gates, as a record may name them.
+  "suite-failing": "the tests were failing",
+  "suite-green": "the tests already passed",
+  "suite-red": "the tests do not pass",
 };
 
 /** A cell's recorded stage in words, for sentences ("stopped for a person", not "blocked"). */
@@ -337,12 +337,19 @@ export const OUTCOME_WORDS: Readonly<Record<string, string>> = {
   failed: "failed",
   stopped: "stopped",
   archived: "archived",
+  // Station exits as they are written ("spec-ready" is groom's), and the audit's tiers.
+  "spec-ready": "spec ready",
+  "landed-overlap": "stopped: what landed on main touches the same ground",
+  "sent-back": "sent back to the build station",
+  gold: "gold tier",
+  silver: "silver tier",
+  bronze: "bronze tier",
 };
 
 /** A station's outcome in words; one this table does not know reads as words. */
 export function outcomeWords(outcome: string | null | undefined): string {
   if (!outcome) return "no outcome recorded";
-  return OUTCOME_WORDS[outcome] ?? plainWords(outcome).toLowerCase();
+  return OUTCOME_WORDS[outcome] ?? OUTCOME_WORDS[outcome.toLowerCase()] ?? plainWords(outcome).toLowerCase();
 }
 
 /** An app type as the plan records it (`web`, `cli`), in words. */
@@ -452,7 +459,40 @@ export const FIELD_WORDS: Readonly<Record<string, string>> = {
   status: "Status",
   head: "Commit",
   commit: "Commit",
+  // What the observer infers or cannot say about an agent, a visit or a tool call.
+  "ids.ticket_id": "Ticket",
+  "ids.slice_id": "Slice",
+  finishedAt: "End time",
+  enteredAt: "Start time",
+  role: "Role",
+  label: "Label",
+  agentType: "Agent type",
 };
+
+/**
+ * What a tool call was aimed at, when the observer records only its class (`tool.called`
+ * target_class): "a file in the project", never the class name.
+ */
+export const TARGET_CLASS_WORDS: Readonly<Record<string, string>> = {
+  workflow: "a workflow",
+  agent: "an agent",
+  skill: "a skill",
+  search: "a search",
+  "repo-file": "a file in the project",
+  "cell-file": "a file in the ticket's workspace",
+  "outside-project": "a file outside the project",
+  "station-script": "a MACH station step",
+  git: "a git command",
+  "test-run": "a test run",
+  other: "a command",
+  untyped: "something not recorded",
+};
+
+/** A tool call's target in words: a path or a step as recorded, a class in the table's words. */
+export function targetWords(target: string | null | undefined): string {
+  if (!target) return "something not recorded";
+  return TARGET_CLASS_WORDS[target] ?? target;
+}
 
 /** A field name in words; one this table does not know reads as words ("Started at" for startedAt), never the raw key. */
 export function fieldWords(name: string): string {
@@ -502,10 +542,18 @@ export function eventTitle(event: { readonly type: string; readonly data?: unkno
   const station = typeof d.station === "string" ? d.station : (event.ids?.station ?? null);
   switch (event.type) {
     case "station.entered":
+      // The build station's refusal of another round: the ticket stops for a person.
+      if (d.stage === "blocked") return "Stopped for a person";
+      // A person's approval is a wait, not a station at work.
+      if (station === "human-approval") return "Waiting for a person's approval";
       return station ? `${stationNameWords(station)} station started` : EVENT_WORDS["station.entered"]!;
     case "station.exited":
-    case "station.left":
+    case "station.left": {
+      // A person carrying the ticket on closes the stopped visit: that is what happened.
+      const carried = d.carried_on as { outcome?: unknown; by?: unknown } | null | undefined;
+      if (carried) return carried.outcome === "rounds-reset" || carried.by === "person-start" ? "Started again by a person" : "Carried on by a person";
       return station ? `${stationNameWords(station)} station finished` : EVENT_WORDS["station.exited"]!;
+    }
     case "gate.evaluated":
     case "gate.checked": {
       const gate = typeof d.gate === "string" ? d.gate : null;

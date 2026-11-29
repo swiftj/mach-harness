@@ -144,7 +144,8 @@ export function elapsedWords(status: VisitStatus["state"] | "work" | "wait" | "i
   if (!started) return "not started";
   // An open slice, cell or round (X2): open, never at work.
   if (status === "open") return finished ? `open ${duration}, then closed` : `open ${duration}`;
-  if (status === "ended-unrecorded") return `ended without an exit record, within ${duration}`;
+  // The status line says it recorded no exit: the length is only bounded.
+  if (status === "ended-unrecorded") return `at most ${duration}`;
   // Entry to exit of a visit that stopped and was taken up again: a span, never time spent working.
   if (status === "interrupted") return finished ? `open for ${duration}, not continuous` : `open for ${duration}`;
   if (finished) return `took ${duration}`;
@@ -186,7 +187,7 @@ export function interruptionWords(visit: Pick<StationVisit, "interrupted">, cloc
  */
 export function visitLeftWords(visit: Pick<StationVisit, "leftAt">, status: Pick<VisitStatus, "state">, clock: (t: number) => string): string {
   if (visit.leftAt === null) return status.state === "waiting-person" ? "not yet: waiting for a person" : "still open";
-  if (status.state === "ended-unrecorded") return `no exit record; ended by ${clock(visit.leftAt)} at the latest`;
+  if (status.state === "ended-unrecorded") return `by ${clock(visit.leftAt)} at the latest`;
   return clock(visit.leftAt);
 }
 
@@ -221,7 +222,7 @@ export function reviewerWords(seat: string, model: string | null): string {
  * cell, never "Not visited" when a cell has been there. `cells` is the scene's cells now.
  */
 export function stationAcrossWords(
-  cells: Readonly<Record<string, { readonly station: string | null; readonly visits: readonly Pick<StationVisit, "station" | "enteredAt" | "leftAt">[] }>>,
+  cells: Readonly<Record<string, { readonly station: string | null; readonly stage?: string; readonly merged?: unknown; readonly visits: readonly Pick<StationVisit, "station" | "enteredAt" | "leftAt">[] }>>,
   station: string,
 ): { word: string; visits: number; cells: number; working: number; last: Pick<StationVisit, "enteredAt" | "leftAt"> | undefined } {
   let visits = 0;
@@ -233,8 +234,9 @@ export function stationAcrossWords(
     if (here.length) visited += 1;
     visits += here.length;
     for (const v of here) if (!last || v.enteredAt >= last.enteredAt) last = v;
-    if (cell.station === station) working += 1;
+    // A ticket stopped for a person, or merged, is not at work wherever its last visit was.
+    if (cell.station === station && cell.stage !== "blocked" && !cell.merged) working += 1;
   }
-  const word = working ? `At work in ${plural(working, "cell")} now` : visits ? `Visited ${plural(visits, "time")} across ${plural(visited, "cell")}` : "Not visited";
+  const word = working && station === "human-approval" ? `Waiting for a person on ${plural(working, "ticket")}` : working ? `At work on ${plural(working, "ticket")} now` : visits ? `Visited ${plural(visits, "time")} across ${plural(visited, "ticket")}` : "Not visited";
   return { word, visits, cells: visited, working, last };
 }

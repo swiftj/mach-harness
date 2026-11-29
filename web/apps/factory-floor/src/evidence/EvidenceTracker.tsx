@@ -203,8 +203,8 @@ function TrackerPanel({ open }: { open: EvidenceOpen }) {
   const file = model && current ? selectedFile(model, current) : null;
   const check = model && current ? findCheck(model, current.check) : null;
   const description = sim
-    ? "The simulation's checks, with sample content the Factory Floor draws and writes itself. Nothing here is a capture. Read only."
-    : "What the verifier captured for each check, beside the check it proves, read through the observer. Read only.";
+    ? "The simulation's checks, with sample content the Factory Floor draws and writes itself. Nothing here is a capture."
+    : "What the verifier captured for each check, beside the check it proves, read through the observer.";
 
   return (
     <DialogContent
@@ -275,7 +275,7 @@ function Notices({ model, source }: { model: EvidenceModel | null; source: strin
       {model?.notKept ? <NotKeptNote words={notKeptWords(model.notKept)} /> : null}
       {model && (model.readFrom === "archive" || model.readFrom === "both") ? (
         <p className="text-body-sm text-ink-muted" data-evidence-archive="">
-          {model.readFrom === "archive" ? ARCHIVE_WORDS : "Some files are read from the ticket's archive, the others from its cell folder; each file says which."}
+          {model.readFrom === "archive" ? ARCHIVE_WORDS : "Some files are read from the ticket's archive, the others from its workspace; each file says which."}
         </p>
       ) : null}
       {model && !model.mediaEnabled ? (
@@ -424,18 +424,22 @@ function ViewerColumn({ model, check, file, client }: { model: EvidenceModel; ch
   if (!check || !file) {
     return (
       <section aria-label="Viewer" className="flex min-h-0 flex-col rounded-sm border border-line p-3">
-        <p className="text-body-sm text-ink-muted">Choose a file to see it.</p>
+        {/* The files column already says when a check names no file: nothing to choose then. */}
+        <p className="text-body-sm text-ink-muted">{check && check.files.length === 0 ? "Nothing to show for this check." : "Choose a file to see it."}</p>
       </section>
     );
   }
   if (check.mock) return <MockCompare model={model} check={check} file={file} client={client} />;
   const index = check.files.indexOf(file);
   const banner = fileBanner(file);
+  // A file that is not there, which the viewer explains in the observer's own words, is not also
+  // announced above it ("Integrity" below still says it); a file not kept after cleanup keeps its own words.
+  const shownBanner = banner === INTEGRITY_WORDS.missing.banner && contentRequest(model, { check: check.key, file: file.key }).kind === "none" ? null : banner;
   return (
     <section aria-label={`Viewer, check ${check.id}, file ${index + 1} of ${check.files.length}`} className="flex min-h-0 flex-col gap-2 rounded-sm border border-line p-3" data-evidence-viewer="">
-      {banner ? (
+      {shownBanner ? (
         <p role="note" className={cn("rounded-sm border px-3 py-2 text-body-sm", file.integrity === "mismatch" ? "border-factory-fail bg-factory-fail-soft text-ink" : "border-line-strong bg-surface-sunken text-ink")} data-evidence-integrity={file.integrity}>
-          {banner}
+          {shownBanner}
         </p>
       ) : null}
       <div className="flex min-h-[200px] min-w-0 flex-1 flex-col">
@@ -709,17 +713,20 @@ function SimulatedImage({ checkId, result, round, role = null, label }: { checkI
 }
 
 function FileFacts({ file, model }: { file: EvidenceFile; model: EvidenceModel }) {
+  // Where it was read from only when the observer says.
+  const from = file.origin === "archive" ? "The ticket's archive" : file.origin === "cell" ? "The ticket's workspace (live)" : file.origin === "simulation" ? "The simulation's own sample" : null;
   const facts: Array<[string, ReactNode]> = [
     ["Proves", <span key="p" className="font-mono text-[12px]">{file.proves.join(", ")}</span>],
     ["Integrity", INTEGRITY_WORDS[file.integrity].fact],
-    ["Read from", file.origin === "archive" ? "The ticket's archive" : file.origin === "cell" ? "The cell folder (live)" : file.origin === "simulation" ? "The simulation's own sample" : "Not said"],
-    ["Round", file.round === null ? "Not recorded" : String(file.round)],
   ];
+  if (from) facts.push(["Read from", from]);
+  facts.push(["Round", file.round === null ? "Not recorded" : String(file.round)]);
   if (file.commit) facts.push(["Commit", <span key="c" className="font-mono text-[12px]">{file.commit.slice(0, 7)}</span>]);
   if (file.mediaType) facts.push(["Type", <span key="t" className="font-mono text-[12px]">{file.mediaType}</span>]);
   const size = sizeWords(file.bytes);
   if (size) facts.push(["Size", size]);
-  if (model.source !== "simulation" && file.state !== "ready") facts.push(["State", STATE_WORDS[file.state]]);
+  // Its state, unless "Integrity" has just said it ("Not there to check" for a missing file).
+  if (model.source !== "simulation" && file.state !== "ready" && !(file.state === "missing" && file.integrity === "missing")) facts.push(["State", STATE_WORDS[file.state]]);
   return (
     <dl className="grid grid-cols-[minmax(84px,auto)_1fr] gap-x-4 gap-y-1 border-t border-line pt-2 text-body-sm" data-evidence-facts="">
       {facts.map(([k, v]) => (

@@ -221,7 +221,7 @@ export const INTEGRITY_WORDS: Readonly<Record<Integrity, { readonly fact: string
 /** The note for the simulation's sample content (design 4.5). */
 export const SIM_CONTENT_NOTE = "The simulation's own sample, drawn or written by the Factory Floor itself. It is not a capture of anything.";
 export const SIM_RECORDING_WORDS = "There is no recording in a simulation. In a real Factory this is the verifier's recording of the flow.";
-export const ARCHIVE_WORDS = "Read from the ticket's archive: the cell was cleaned up after it finished.";
+export const ARCHIVE_WORDS = "Read from the ticket's archive: its workspace was cleaned up after it finished.";
 
 // ---------------------------------------------------------------- classes and states
 

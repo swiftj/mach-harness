@@ -39,14 +39,25 @@ export function quotesFreeText(policy: DisplayPolicy, entry: LogEntry, words?: s
 }
 
 /**
+ * A sentence in a list that is all one ticket's (the Evidence Tracker's records): without "6: " in
+ * front of every row, its first letter upper case. Any other sentence as it is.
+ */
+export function withoutTicket(words: string, ticket: string | undefined): string {
+  if (!ticket || !words.startsWith(`${ticket}: `)) return words;
+  const rest = words.slice(ticket.length + 2);
+  // A word starts it with a capital; a file name or a label ("spec.json written") stays as it was written.
+  return !rest ? words : /^[a-z]+\s/.test(rest) ? rest[0]!.toUpperCase() + rest.slice(1) : rest;
+}
+
+/**
  * An event in words. A sentence that quotes prose (a finding's title, a reason, a wait) is contained
  * as a whole, at its fields' limit plus room for the sentence; any other is MACH's own words. A
  * person's answer at the approval gate names them once their name arrives (src/live/people.ts).
  */
-export function EventWords({ entry }: { entry: LogEntry }) {
+export function EventWords({ entry, ticket }: { entry: LogEntry; ticket?: string }) {
   const policy = useDisplayPolicy();
   usePeopleVersion();
-  const words = describeEntry(entry);
+  const words = withoutTicket(describeEntry(entry), ticket);
   if (!quotesFreeText(policy, entry, words)) return <>{words}</>;
   const kind = entry.event.type;
   const max = Math.max(...freeTextFieldsOf(policy).filter((f) => f.kind === kind).map((f) => f.max)) + SENTENCE_ROOM;

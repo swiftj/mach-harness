@@ -97,7 +97,7 @@ function ReliabilityBody({ pick, setPick }: { pick: Pick | null; setPick(p: Pick
         <section className="an-section">
           <SectionHead title="Where a person stepped in" />
           <div className="grid grid-cols-2 gap-x-6 gap-y-5">
-            <Readout row={t.W3} label="Waited for approval" drill={{ key: "W3", title: "Human approval waits", unit: "ms" }} />
+            <Readout row={t.W3} label="Waited for approval" drill={{ key: "W3", title: "Waits for a person's approval", unit: "ms" }} />
             <Readout row={t.R5} label="Escalated" drill={{ key: "R5", title: "Escalated tickets", unit: "count" }} />
             <Readout row={t.S4} label="Parked by the supervisor" size="sm" />
             <div data-readout="human_approval" data-value={humanRuns}>

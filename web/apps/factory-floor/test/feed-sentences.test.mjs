@@ -117,5 +117,5 @@ test("sentences a person reads in the feed", () => {
   assert.equal(say("execution.process_ended", { ended: "interrupted" }), "The run's process for SYN-1 was interrupted.");
   assert.equal(say("history.gap", DATA["history.gap"], {}), "2 records of history lost: some records never arrived.");
   assert.equal(say("work.scheduled", DATA["work.scheduled"]), "SYN-1 opened for SLICE-001.");
-  assert.equal(say("gate.evaluated", DATA["gate.evaluated"]), "SYN-1: the check “Test seen failing first” refused: the test suite already passes.");
+  assert.equal(say("gate.evaluated", DATA["gate.evaluated"]), "SYN-1: the check “Test seen failing first” refused: the tests already passed.");
 });

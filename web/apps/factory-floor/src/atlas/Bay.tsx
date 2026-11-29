@@ -874,7 +874,7 @@ export function agentLabel(a: PlacedAgent): string {
 
 export function agentName(placed: PlacedAgent): string {
   const a = placed.agent;
-  const role = a.role === "reviewer" && a.seat && a.seat !== "general" ? reviewerSeats[a.seat].label : a.role === "clerk" ? "Clerk" : a.role === "intent" ? "Plan worker" : a.role === "merge" ? "Merge worker" : a.role === "cleanup" ? "Cleanup worker" : agentRoles[uiRole(a)].label;
+  const role = a.role === "reviewer" && a.seat && a.seat !== "general" ? reviewerSeats[a.seat].label : a.role === "clerk" ? "Clerk" : a.role === "intent" ? "Plan worker" : a.role === "merge" ? "Merge worker" : a.role === "cleanup" ? "Clean-up worker" : agentRoles[uiRole(a)].label;
   return role;
 }
 

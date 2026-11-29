@@ -73,7 +73,8 @@ test("2: no reason code, stage or gate id reaches a sentence, on every fixture's
   assert.equal(crafted[1], "A person is needed for SYN-1: waiting for a conflict with main to be settled.");
   const fixtures = [...beltRun().events, ...stoppedRun({ carry: [{ by: "person-decision", max: 4, then: "build" }], reset: true }), ...JSON.parse(readFileSync(new URL("./fixtures/reissued-ticket-6.events.json", import.meta.url), "utf8"))];
   const leaks = [];
-  for (const text of [...crafted, ...fixtures.filter((e) => !/^(agent\.|tool\.|artifact\.recorded$)/.test(e.type)).map((e) => sim.describeV3(e))]) for (const c of codesIn(text)) leaks.push(`${c} in "${text}"`);
+  // An agent's or a tool's label, and a recorded file's name ("intent.md"), are quoted as written: not codes.
+  for (const text of [...crafted, ...fixtures.filter((e) => !/^(agent|tool|artifact)\./.test(e.type)).map((e) => sim.describeV3(e))]) for (const c of codesIn(text)) leaks.push(`${c} in "${text}"`);
   assert.deepEqual(leaks, []);
   // The guard bites: a code left in a sentence is found.
   assert.deepEqual(codesIn("waiting for policy-owner at build.start"), ["policy-owner", "build.start"]);
@@ -130,7 +131,7 @@ test("6: a landed ticket stands at Clean up, says so, and its words agree", () =
   const cell = Object.values(scene.cells)[0];
   const row = L.rowOfCell(scene, { ...cell, merged: cell.merged ?? { commit: "abc1234", at: now(scene) - 1000, revalidated: true }, stage: "merged" }, now(scene));
   assert.equal(row.state, "landed");
-  assert.equal(L.LINE_STATIONS[row.column].name, "Clean up");
+  assert.equal(L.LINE_STATIONS[row.column].name, "Clean-up");
 });
 
 // ---------------------------------------------------------------- 7. "Needs you" is capped

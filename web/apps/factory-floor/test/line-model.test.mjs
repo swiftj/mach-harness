@@ -18,7 +18,7 @@ const stationOf = (r) => L.LINE_STATIONS[r.column].name;
 test("seven stations, left to right, each with its model setting under `models` in .factory/config.json", () => {
   assert.deepEqual(
     L.LINE_STATIONS.map((s) => s.name),
-    ["Groom", "Plan", "Build", "Verify", "Review", "Merge", "Clean up"],
+    ["Groom", "Plan", "Build", "Verify", "Review", "Merge", "Clean-up"],
   );
   for (const s of L.LINE_STATIONS) assert.match(s.tiers, /^models\.(planning|contracts|build|utility)/, `${s.name}: a real tier key`);
   assert.equal(L.columnOf("audit"), 1, "the readiness check is counted with Plan");
@@ -83,7 +83,7 @@ test("landed: merged tickets sink below the rest, at Clean up once archived, wit
   const firstLanded = states.indexOf("landed");
   assert.ok(firstLanded > 0 && states.slice(firstLanded).every((s) => s === "landed"), "landed rows come last");
   const r = row(model, "133");
-  assert.equal(stationOf(r), "Clean up");
+  assert.equal(stationOf(r), "Clean-up");
   assert.deepEqual(r.passed, [1, 2, 3, 4, 5]);
   assert.equal(r.roundsUsed, 1);
   assert.ok(r.cost && r.cost.usd > 0);

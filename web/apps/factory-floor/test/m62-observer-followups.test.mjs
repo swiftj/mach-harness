@@ -214,7 +214,7 @@ test("gaps by class: unknown-type is received-not-interpreted (complete), evicte
   gap(2, T0 + 10, { source_key: "intake", from_seq: null, to_seq: null, reason: "evicted", count: 1200, class: "evicted", history_lost: true });
   const b = logOf(finalize(f.out));
   assert.equal(b.head().completeness.state, "partial");
-  assert.match(sim.describeEntry(b.entries().filter((e) => e.event.type === "history.gap")[1]), /^1200 records of history lost: older records were let go from memory\.$/);
+  assert.match(sim.describeEntry(b.entries().filter((e) => e.event.type === "history.gap")[1]), /^1,200 records of history lost: older records were let go from memory\.$/);
   // An older observer (no class): the reason's class, as the observer maps it.
   assert.equal(sim.gapClassOf("no-timestamps"), "unknown-type");
   assert.equal(sim.gapClassOf("missing-seq"), "not-received");

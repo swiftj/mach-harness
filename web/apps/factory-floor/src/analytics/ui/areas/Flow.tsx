@@ -109,8 +109,8 @@ function FlowBody({ station, setStation }: { station: Station | null; setStation
       {missing ? null : (
         <div className="an-grid-2">
           <section className="an-section">
-            <Announce on={station}>{`${focus === "human" ? "Human approval" : `${STATION_WORDS[focus]} station`} selected; its figures follow the flow.`}</Announce>
-            <SectionHead title={focus === "human" ? "Human approval" : `${STATION_WORDS[focus]} station`} question={station ? "Selected in the flow." : "The station holding the most measured time; select another in the flow or the ranking."} />
+            <Announce on={station}>{`${focus === "human" ? STATION_WORDS.human : `${STATION_WORDS[focus]} station`} selected; its figures follow the flow.`}</Announce>
+            <SectionHead title={focus === "human" ? STATION_WORDS.human : `${STATION_WORDS[focus]} station`} question={station ? "Selected in the flow." : "The station holding the most measured time; select another in the flow or the ranking."} />
             {focus === "human" ? <HumanDetail /> : <StationDetail station={focus} />}
           </section>
           <section className="an-section">
@@ -159,7 +159,7 @@ function FlowBody({ station, setStation }: { station: Station | null; setStation
                 ["W1", "Dependency", "var(--an-bar)"],
                 ["W2", "Queue (eligible, not dispatched)", "var(--an-bar)"],
                 ["W2b", "Execution capacity", "var(--an-live)"],
-                ["W3", "Human approval", "var(--an-human)"],
+                ["W3", STATION_WORDS.human, "var(--an-human)"],
               ] as const
             ).map(([id, label, tone]) => {
               const r = t[id];
@@ -355,7 +355,7 @@ function HumanDetail() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-body-sm text-ink-muted">A wait for a person's approval after review, not a station visit. It is required by the risk tier; nothing here suggests skipping it.</p>
-      <Readout row={w3} label="Approval wait" drill={{ key: "W3", title: "Human approval waits", unit: "ms" }} />
+      <Readout row={w3} label="Approval wait" drill={{ key: "W3", title: "Waits for a person's approval", unit: "ms" }} />
       <ChartFrame chart="flow-approval-durations" title="Approval waits" summary={`${w3?.denominator_value ?? 0} measured approval waits.`} table={{ columns: [{ label: "From" }, { label: "To" }, { label: "Waits", num: true }], rows: bins.map((b) => [durationText(b.fromMs), durationText(b.toMs), count(b.count)]) }} foot={<LogNote />}>
         <DurationHistogram buckets={w3?.distribution?.histogram} p50={shows.median ? w3?.p50_ms : undefined} p90={shows.p90 ? w3?.p90_ms : undefined} name="waits" tone="var(--an-human)" />
       </ChartFrame>

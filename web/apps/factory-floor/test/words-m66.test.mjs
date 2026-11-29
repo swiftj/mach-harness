@@ -148,8 +148,11 @@ test("I-22: the Factory-level station never says 'Not visited' when a cell has b
     A: { station: null, visits: [v("verify", 10, 20), v("review", 30, 40), v("verify", 50, 60)] },
     B: { station: "verify", visits: [v("verify", 70, null)] },
   };
-  assert.equal(words.stationAcrossWords(cells, "verify").word, "At work in 1 cell now");
-  assert.equal(words.stationAcrossWords({ A: cells.A }, "verify").word, "Visited 2 times across 1 cell");
+  assert.equal(words.stationAcrossWords(cells, "verify").word, "At work on 1 ticket now");
+  assert.equal(words.stationAcrossWords({ A: cells.A }, "verify").word, "Visited 2 times across 1 ticket");
+  // A ticket stopped for a person is not at work there; a person's approval is a wait, not work.
+  assert.equal(words.stationAcrossWords({ B: { ...cells.B, stage: "blocked" } }, "verify").word, "Visited 1 time across 1 ticket");
+  assert.equal(words.stationAcrossWords({ B: { station: "human-approval", visits: [v("human-approval", 70, null)] } }, "human-approval").word, "Waiting for a person on 1 ticket");
   assert.equal(words.stationAcrossWords(cells, "merge").word, "Not visited");
   const across = words.stationAcrossWords({ A: cells.A }, "verify");
   assert.deepEqual(timing.stationAcrossTiming(across.working, across.last), { phase: "finished", since: 60, sinceWord: "Latest visit ended at" });

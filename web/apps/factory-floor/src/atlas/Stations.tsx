@@ -31,7 +31,7 @@ import {
 import { chamberGate } from "./consensus";
 import { FloorLettering } from "@mach/ui";
 import { usePeopleVersion } from "../live/people";
-import { PANELS, outcomeWords, approverName, personWords, finishedAt, finishedCells, finishedOutcomeWords, capacityWaitOf, capacityWaits, epicsInArrivalOrder, eventsInWindow, sliceHoldOf, type CapacityWaitState, type SliceHold, ref, type Risk, type CellState, type EntityRef, type GateState, type LogEntry, type Scene, type SceneLog, type SliceState } from "../sim";
+import { PANELS, STATION_NAMES, outcomeWords, approverName, personWords, finishedAt, finishedCells, finishedOutcomeWords, capacityWaitOf, capacityWaits, epicsInArrivalOrder, eventsInWindow, sliceHoldOf, type CapacityWaitState, type SliceHold, ref, type Risk, type CellState, type EntityRef, type GateState, type LogEntry, type Scene, type SceneLog, type SliceState } from "../sim";
 import { useScene, useSceneStore } from "../scene";
 import { Hit, isDimmed, useAtlas, useHighlight, useNowKeyed } from "./context";
 import { AFTERGLOW, RATE, agentsElapsedKey, animating, anim, chamberOccupant, gateView, gateWord, latestGate, panelsSitting, placeAgents, q, ticketOfRef, type PlacedAgent } from "./derive";
@@ -447,8 +447,8 @@ export function GatehouseWorks() {
           ))}
         </>
       ) : null}
-      <Hit entity={gate ? `gate:${gate.id}` : "gate:human-approval"} label={`Human approval gate${gate ? `, ${gate.ticketId}` : ""}: ${gateWord(gate)}`}>
-        <GateGlyph kind="human" position={v.position} from={v.from} progress={v.progress} overridden={v.overridden} at={H.gate} axis="x" lod={lod} showLabel={false} floorLabel="Human approval" planned={!gate} />
+      <Hit entity={gate ? `gate:${gate.id}` : "gate:human-approval"} label={`${STATION_NAMES["human-approval"]} gate${gate ? `, ${gate.ticketId}` : ""}: ${gateWord(gate)}`}>
+        <GateGlyph kind="human" position={v.position} from={v.from} progress={v.progress} overridden={v.overridden} at={H.gate} axis="x" lod={lod} showLabel={false} floorLabel={STATION_NAMES["human-approval"]} planned={!gate} />
       </Hit>
     </g>
   );
@@ -546,7 +546,7 @@ export function ArchiveWorks() {
   const older = finished.length - shown.length;
   return (
     <g>
-      <Hit entity={ref.station("cleanup")} label={`Cleanup: ${cleaning ? "closing a ticket" : `${finished.length} ticket${finished.length === 1 ? "" : "s"} finished`}`}>
+      <Hit entity={ref.station("cleanup")} label={`${STATION_NAMES.cleanup}: ${cleaning ? "closing a ticket" : `${finished.length} ticket${finished.length === 1 ? "" : "s"} finished`}`}>
         <StationMachine nameplate showLabel={false} kind="cleanup" state={cleaning ? "active" : finished.length ? "succeeded" : "idle"} at={A.cleanup} lod={lod} planned={!cleaning && finished.length === 0} />
       </Hit>
       <Hit entity={ref.station("observe")} label={`Observe: next pass after 5 finished tickets, ${Math.min(finished.length, 5)} of 5`}>

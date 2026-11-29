@@ -165,7 +165,7 @@ test("D4: a visit open when its execution ended is ended at the execution's end,
   assert.equal(v2.unclosed.reason, "execution-ended");
   assert.equal(scene.cells[TICKET].station, null, "the cell is at no station");
   assert.notEqual(activityOf(scene, `cell:${TICKET}`).state, "executing");
-  assert.equal(words.elapsedWords("ended-unrecorded", true, true, "5 min 40 s"), "ended without an exit record, within 5 min 40 s");
+  assert.equal(words.elapsedWords("ended-unrecorded", true, true, "5 min 40 s"), "at most 5 min 40 s");
   // The later entry naming it does not move the earlier bound.
   assert.equal(entityAt(log.head(), `visit:${TICKET}/verify#2`).value.leftAt, T0 + 400_000);
   // Its evidence includes the record that closed it (the process's end).

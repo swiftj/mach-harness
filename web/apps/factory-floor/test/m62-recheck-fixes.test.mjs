@@ -131,7 +131,7 @@ test("D10: the Atlas's consensus gate says what the inspector says about the sam
   assert.equal(shown.ref, `gate:${TICKET}/review#2`, "selecting it opens the inspector on the same gate");
   assert.match(shown.label, /LOCAL-001 round 2, passed/);
   assert.ok(shown.label.toLowerCase().includes(sim.gateStateWords(gate).toLowerCase()), "the inspector's words");
-  assert.match(shown.label, /a person must approve next at the human approval gate/);
+  assert.match(shown.label, /a person must approve next at the person's approval gate/);
   assert.doesNotMatch(shown.label, /\bopen\b/i);
   // While the panel sits, the same gate and words.
   const sitting = consensus.chamberGate(scene, { cell: scene.cells[TICKET], roundIndex: 1 }, null);
@@ -154,7 +154,7 @@ test("R4: a visit that ended without an exit record says when, as text, never '[
   const clock = (t) => new Date(t).toISOString().slice(11, 19);
   const left = words.visitLeftWords(visit, status, clock);
   assert.equal(typeof left, "string");
-  assert.equal(left, "no exit record; ended by 22:47:00 at the latest");
+  assert.equal(left, "by 22:47:00 at the latest");
   assert.doesNotMatch(String(left), /object/);
   assert.equal(words.visitLeftWords({ leftAt: null }, { state: "waiting-person" }, clock), "not yet: waiting for a person");
   assert.equal(words.visitLeftWords({ leftAt: null }, { state: "working" }, clock), "still open");

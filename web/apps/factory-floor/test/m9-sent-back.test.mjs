@@ -73,7 +73,8 @@ test("the inspector and the Line: a send-back is worded as one, never as an appr
   // The observer's spelling of the same outcome, and the station's.
   assert.deepEqual(outcomes.outcomeWordsOf("sent-back"), { words: "sent back to the build station by a person", own: "sent-back" });
   assert.equal(outcomes.outcomeWordsOf("SENT_BACK").words, "sent back to the build station by a person");
-  assert.equal(outcomes.outcomeWordsOf("human.approval_recorded").words, "closed by a human.approval_recorded record");
+  // 0.30.0: the record that closed a wait is named in words, never by its record name.
+  assert.equal(outcomes.outcomeWordsOf("human.approval_recorded").words, 'closed when "Decided at the approval gate" was recorded');
   assert.doesNotMatch(outcomes.gatePositionWords(scene.gates["131/human-approval"]), /approv/i);
 });
 test("the observer's snapshot: a human gate closed by a send-back is refused, one closed by an approval passed", () => {

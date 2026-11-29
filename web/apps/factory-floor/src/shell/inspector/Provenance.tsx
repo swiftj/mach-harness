@@ -22,6 +22,12 @@ export const RULE_WORDS: Readonly<Record<string, string>> = {
   execution: "taken from its execution",
   "unclosed-visit": "bounded by the next entry: it never recorded an exit",
   "execution-ended": "bounded by its execution's end: it never recorded an exit",
+  "process-ended": "taken from when its run's process ended",
+  station: "taken from its station",
+  "awaiting-human": "taken from its station: it waits for a person",
+  "no-agent-type": "no agent type was recorded, so it is shown as a general worker",
+  "unrecognised-agent-type": "its agent type is not one MACH names, so it is shown as a general worker",
+  "closed-by-cleanup": "placed at the clean-up: it never recorded an exit",
 };
 
 /**
@@ -108,11 +114,14 @@ export function Provenance({ entity, value, shown = { start: false, end: false }
 
   // The fields the pane's own facts already call not recorded are not listed again here.
   const said = SAID_IN_PANE[refKind(entity)] ?? [];
-  const unknown = meta ? meta.unknown.filter((f) => !said.includes(f)) : [];
+  // A start the pane shows (placed by the observer, and said so under "Times") is not also "not recorded".
+  const unknown = meta ? meta.unknown.filter((f) => !said.includes(f) && !((f === "startedAt" || f === "started_at") && meta.start !== "unknown")) : [];
   const times = meta ? recordTimesWords({ start: shown.start && meta.start === "unknown" ? "measured" : meta.start, end: shown.end && meta.end === "unknown" ? "measured" : meta.end }) : null;
   const fields = meta ? Object.entries(meta.fields).filter(([, a]) => a !== (meta.authority as string)) : [];
   const inferred = meta ? Object.entries(meta.inferred) : [];
   const authority = meta?.authority ?? latest?.authority ?? null;
+  // Nothing stands behind it (a station across every ticket): no section that only says "Not recorded".
+  if (!meta && !authority && !runtime) return null;
   return (
     <Section title="How this is known" id={`rec-${entity}`}>
       <Facts

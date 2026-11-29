@@ -8,6 +8,7 @@ import { Crosshair, X } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import type { FactoryMarkShape, FactoryState, StationKind } from "@mach/ui";
 import {
+  ACTOR_KINDS,
   eventTitle,
   executionStatusOf,
   finalScene,
@@ -91,7 +92,7 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
     case "actor": {
       const a = value as ActorState;
       // No act in the history held: said as a fact of the records, never as if it had refused or failed to act.
-      return { glyph: <ActorGlyph actor={a.id} size={28} />, state: "idle", word: a.acts ? `${a.acts} acts so far` : "No act recorded here yet", phase: "running", since: a.lastActedAt };
+      return { glyph: <ActorGlyph actor={a.id} size={28} />, state: "idle", word: a.acts ? `${a.acts} acts so far` : "No act recorded here yet", phase: "running", since: a.lastActedAt, sinceWord: "Last acted" };
     }
     case "slice": {
       const s = value as SliceState;
@@ -116,7 +117,8 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
       if (!ticketId) {
         // The station on its own: its visits across every cell (I-22), never "Not visited" when a cell has been there.
         const across = stationAcrossWords(value as Readonly<Record<string, CellState>>, station);
-        return { glyph: <StationGlyph kind={station as StationKind} size={28} state={across.working ? "active" : "idle"} />, state: across.working ? "active" : "idle", word: across.word, ...stationAcrossTiming(across.working, across.last) };
+        const waiting = across.working > 0 && station === "human-approval";
+        return { glyph: <StationGlyph kind={station as StationKind} size={28} state={waiting ? "human" : across.working ? "active" : "idle"} />, state: waiting ? "human" : across.working ? "active" : "idle", word: across.word, ...stationAcrossTiming(across.working, across.last) };
       }
       const cell = (value as CellState).visits ? (value as CellState) : null;
       const visits = cell ? cell.visits.filter((v) => v.station === station) : [];
@@ -139,7 +141,7 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
     }
     case "artifact": {
       const a = value as ArtifactState;
-      return { glyph: <ArtifactGlyph kind={artifactOf(a.kind)} size={28} failed={/findings/.test(a.kind)} />, state: "succeeded", word: `Written, version ${a.version}`, phase: "finished", since: a.writtenAt };
+      return { glyph: <ArtifactGlyph kind={artifactOf(a.kind)} size={28} failed={/findings/.test(a.kind)} />, state: "succeeded", word: `Version ${a.version}`, phase: "finished", since: a.writtenAt, sinceWord: "Written" };
     }
     case "gate": {
       const g = value as GateState;
@@ -170,7 +172,8 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
       const v = value as VisitEntity;
       const status = visitStatusOf(v);
       const state: FactoryState = status.state === "working" ? "active" : status.state === "waiting-person" ? "human" : status.state === "ended-unrecorded" ? "idle" : outcomeState(v.outcome);
-      return { glyph: <StationGlyph kind={v.station as StationKind} size={28} state={state} />, state, word: visitStateWords(v), phase: v.leftAt === null ? "running" : "finished", since: v.leftAt ?? v.enteredAt };
+      // A visit that recorded no exit ended by a bound, not at a moment: "Ended by", never "Finished".
+      return { glyph: <StationGlyph kind={v.station as StationKind} size={28} state={state} />, state, word: visitStateWords(v), phase: v.leftAt === null ? "running" : "finished", since: v.leftAt ?? v.enteredAt, ...(status.state === "ended-unrecorded" ? { sinceWord: "Ended by" } : {}) };
     }
     case "seat": {
       const v = value as SeatEntity;
@@ -239,11 +242,25 @@ function Anatomy({ entity, value }: { entity: AnyRef; value: unknown }) {
 function GlobalStation({ id }: { id: string }) {
   const kind = id as StationKind;
   const cells = useScene((s) => s.cells);
-  const here = Object.values(cells).filter((c) => c.station === kind);
+  // The tickets the status line counts: here now, neither stopped for a person nor merged.
+  const here = Object.values(cells).filter((c) => c.station === kind && c.stage !== "blocked" && !c.merged);
   return (
-    <div className="border-t border-line px-5 py-4 text-body-sm text-ink-muted">
+    <div className="border-t border-line px-4 py-3 text-body-sm text-ink-muted">
       <p>
-        {here.length ? `At work now for ${here.map((c) => c.ticketId).join(", ")}.` : "No ticket is here now."}
+        {here.length ? (
+          <>
+            {kind === "human-approval" ? "Waiting for a person: " : "Here now: "}
+            {here.map((c, i) => (
+              <span key={c.ticketId}>
+                {i ? ", " : null}
+                <EntityLink to={`cell:${c.ticketId}`}>{c.ticketId}</EntityLink>
+              </span>
+            ))}
+            .
+          </>
+        ) : (
+          "No ticket is here now."
+        )}
       </p>
       {analyticsStationOf(kind) ? (
         <p className="mt-2">
@@ -354,7 +371,11 @@ function CellStatus({ cell }: { cell: CellState }) {
 }
 
 /** Where anything other than a cell stands now: not seen yet, in progress, or finished. */
-function TimeStatus({ look, records = false }: { look: Look | null; records?: boolean }) {
+function TimeStatus({ look, records = false, named = 0 }: { look: Look | null; records?: boolean; named?: number }) {
+  if (!look && named) {
+    // Named in records without a state of its own (an engineer or a person, by role): how often, not "nothing".
+    return <p className="mt-2 text-body-sm text-ink-muted">{named === 1 ? "Named in 1 record." : `Named in ${named.toLocaleString("en-GB")} records.`}</p>;
+  }
   if (!look) {
     return (
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-sm border border-dashed border-line-strong px-3 py-2 text-body-sm">
@@ -382,8 +403,11 @@ function TimeStatus({ look, records = false }: { look: Look | null; records?: bo
  */
 function Why({ entity }: { entity: AnyRef }) {
   const { all, happened } = useEntityEvents(entity);
+  // The supervisor or the scheduler: its own latest act, never another's record that names it.
+  const own = kindOf(entity) === "actor" ? (ACTOR_KINDS as Readonly<Record<string, readonly string[]>>)[refId(entity)] : undefined;
+  const past = own ? all.slice(0, happened).filter((e) => own.includes(e.event.type)) : null;
   // Among records at the same moment, the deciding one explains it: authoritative > observed > reconstructed (D24).
-  const latest = whyOf(all, happened);
+  const latest = past ? whyOf(past, past.length) : whyOf(all, happened);
   if (!latest) return null;
   const caveat = latest.event.schema_version === 3 ? timeCaveatWords(latest.precision) : null;
   // The moment the record says it happened, as the header and the facts read it; its place in the
@@ -437,7 +461,7 @@ function Selected({ entity }: { entity: AnyRef }) {
       : own_look && wfRunOver && (value as WorkflowEntity).status === "running"
         ? { ...own_look, state: "idle" as const, mark: "ring-query" as const, word: "No end recorded; its run is over", phase: "finished" as const, since: null }
         : own_look;
-  const { all } = useEntityEvents(entity);
+  const { all, happened } = useEntityEvents(entity);
   const unknown = all.length === 0 && !value;
   const heading = headingOf(entity, name);
   const cell = kindOf(entity) === "cell" && value && (value as CellState).runRecord?.outcome !== "abandoned" ? (value as CellState) : null;
@@ -468,13 +492,19 @@ function Selected({ entity }: { entity: AnyRef }) {
             </IconButton>
           </div>
         </div>
-        {cell ? <CellStatus cell={cell} /> : <TimeStatus look={look} records={all.length > 0} />}
+        {/* An engineer or a person has no state of its own: how often records name it. */}
+        {cell ? <CellStatus cell={cell} /> : <TimeStatus look={look} records={all.length > 0} named={kindOf(entity) === "actor" && !value ? happened : 0} />}
       </header>
       {unknown ? <p className="px-4 py-3 text-body-sm text-ink-muted">No record of that entity has been received. If it appears, this shows it.</p> : null}
       {value ? (
         <div className="pt-3">
           <Why entity={entity} />
           <Anatomy entity={entity} value={value} />
+        </div>
+      ) : happened ? (
+        // Named in records but with no state of its own: the latest record says what it last did.
+        <div className="pt-3">
+          <Why entity={entity} />
         </div>
       ) : null}
       {value || all.length ? <Provenance entity={entity} value={value} shown={shownTimes} /> : null}

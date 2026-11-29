@@ -10,7 +10,7 @@ import type { AnyV3Event, UnknownV3Event } from "./v3";
 import { isKnownV3Kind, isSentBack, isV3 } from "./v3";
 import { gapClassWord } from "./provenance";
 import { gapClassOf } from "./reduce-v3";
-import { eventTypeWords, GAP_REASON_WORDS, gateWords, humanizeCodes, outcomeWords, plainWords, reasonWords, stageIsWords, stationNameWords, verdictWords } from "./human";
+import { eventTypeWords, GAP_REASON_WORDS, gateWords, humanizeCodes, outcomeWords, plainWords, reasonWords, stageIsWords, stationNameWords, TARGET_CLASS_WORDS, verdictWords } from "./human";
 import { approverName, personWords } from "./people";
 
 const SIGNIFICANCE: Readonly<Record<string, Significance>> = {
@@ -76,7 +76,7 @@ function roleWords(role: string | null | undefined): string {
 }
 
 /** Kinds whose sentence quotes a label someone wrote (an agent's, a tool's): quoted as written. */
-const QUOTES_LABELS = /^(agent\.|tool\.|review\.finding$|artifact\.recorded$)/;
+const QUOTES_LABELS = /^(agent\.|tool\.|artifact\.|review\.finding$)/;
 
 /**
  * One version 3 event's sentence. Every code a record carries inside it (a reason, a stage, a
@@ -96,7 +96,7 @@ export function approvalSentence(who: string, sentBack: boolean, name: string | 
 }
 
 /** "1 record", "3 records": a count with its noun, never "record(s)". */
-const count = (n: number, noun: string, plural = `${noun}s`): string => `${n} ${n === 1 ? noun : plural}`;
+const count = (n: number, noun: string, plural = `${noun}s`): string => `${n.toLocaleString("en-GB")} ${n === 1 ? noun : plural}`;
 /** A sentence's own words closed with one full stop. */
 const closed = (text: string): string => `${text.trim().replace(/[.\s]+$/, "")}.`;
 /** A label someone wrote (an agent's, a tool's), quoted as written, without its own closing stop ("what next?" stays). */
@@ -112,7 +112,32 @@ const RECOVERY_WORDS: Readonly<Record<string, string>> = {
 /** What a recorded file is (`artifact.recorded` nature). */
 const NATURE_WORDS: Readonly<Record<string, string>> = { evidence: "an evidence file", record: "a record file", code: "a code file", prose: "a document" };
 
+/** Whether a reason only repeats the check's own name ("it overlaps work already landed" for "Overlap with work already landed"). */
+function repeats(reason: string, gate: string): boolean {
+  const words = (s: string) => s.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3);
+  const said = words(gate);
+  const own = words(reason);
+  return own.length > 0 && own.every((w) => said.some((g) => g.startsWith(w.slice(0, 5)) || w.startsWith(g.slice(0, 5))));
+}
+
+/** A review's exception (M12: which findings a person excepted) or its secret scan (counts only), in words. */
+function reviewRecordSentence(event: UnknownV3Event): string {
+  const who = event.ids.ticket_id ?? "A ticket";
+  const d = event.data as Record<string, unknown>;
+  const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  if (event.type === "review.exception_recorded") {
+    const findings = Array.isArray(d.findings) ? d.findings.length : 0;
+    return `${who}: a person recorded an exception for ${count(findings, "review finding")}${d.expires_given === true ? ", with an end date" : ""}.`;
+  }
+  if (d.enabled === false) return `${who}: the secret scan is off for this project.`;
+  const found = n(d.secret_candidates) || n(d.flagged);
+  const deps = n(d.dependencies_added);
+  return `${who}: the secret scan ${found ? `flagged ${count(found, "possible secret")}, ${n(d.real).toLocaleString("en-GB")} of them real` : "found no possible secret"}${deps ? `; ${count(deps, "dependency", "dependencies")} added, ${n(d.concerns).toLocaleString("en-GB")} with a concern` : ""}.`;
+}
+
 function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
+  // Two kinds the observer serves (codes and counts only) that the reducer does not read: said in words all the same.
+  if (event.type === "review.exception_recorded" || event.type === "review.scan_recorded") return reviewRecordSentence(event as UnknownV3Event);
   if (!isKnownV3Kind(event.type)) return `A record this version of the Floor does not understand yet (${eventTypeWords(event.type).toLowerCase()}).`;
   const e = event as AnyV3Event;
   const who = e.ids.ticket_id ?? e.ids.slice_id ?? "the Factory";
@@ -196,7 +221,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
       if (e.data.gate === "round-limit" && e.data.verdict === "refused") return `${who}: the build station refused another round: it has used every round it is allowed.`;
       if (e.data.gate === "verify.verdict") return `${who}: the verification ${e.data.verdict === "passed" ? "passed" : e.data.verdict === "overridden" ? "was allowed past by a person" : `failed${e.data.reason_code === "INCOMPLETE_EVIDENCE" ? ": the evidence is incomplete" : ""}`}.`;
       // A code that only repeats the verdict (the intent station's `refused`) is not a reason: never "refused (refused)".
-      const because = e.data.reason_code && !/^(refused?|pass(ed)?|overridden|override)$/i.test(e.data.reason_code) ? `: ${reasonWords(e.data.reason_code)}` : "";
+      const because = e.data.reason_code && !/^(refused?|pass(ed)?|overridden|override)$/i.test(e.data.reason_code) && !repeats(reasonWords(e.data.reason_code), gateWords(e.data.gate)) ? `: ${reasonWords(e.data.reason_code)}` : "";
       return `${who}: the check “${gateWords(e.data.gate)}” ${verdictWords(e.data.verdict)}${because}.`;
     }
     case "build.task_completed": {
@@ -218,15 +243,15 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "human.approval_recorded":
       return approvalSentence(who, isSentBack(e.data.decision), e.ids.ticket_id ? approverName(e.ids.ticket_id, e.ids.round, isSentBack(e.data.decision) ? "sent-back" : "approved") : null);
     case "merge.completed":
-      return `${who} merged.`;
+      return `${who} merged${e.data.merge_commit ? ` as ${e.data.merge_commit.slice(0, 7)}` : ""}.`;
     case "cleanup.completed":
       return e.data.outcome === "abandoned" ? `${who} was cleaned up after it was abandoned.` : e.data.outcome === "merged" ? `${who} was cleaned up after it merged.` : `${who} was cleaned up.`;
     case "artifact.recorded":
-      return `${who}: MACH recorded ${NATURE_WORDS[e.data.nature] ?? "a file"}, ${e.data.path_rel}.`;
+      return `${who}: MACH recorded ${NATURE_WORDS[e.data.nature] ?? "a file"}, ${e.data.path_rel}${e.data.integrity === "mismatch" ? ", which differs from the hash MACH recorded" : e.data.integrity === "missing" ? ", which is missing from disk" : ""}.`;
     case "capacity.wait_changed":
       return e.data.state === "waiting" ? `${who} waits for a free place to run${typeof e.data.limit === "number" ? ` (at most ${e.data.limit} at once)` : ""}.` : `${who} has a place to run.`;
     case "session.initialized":
-      return `A Claude Code session started for ${who}'s run.`;
+      return `A Claude Code session started for ${who}'s run${e.data.claude_code_version ? ` (Claude Code ${e.data.claude_code_version})` : ""}.`;
     case "workflow.started":
       return `A workflow started for ${e.data.tickets.length ? e.data.tickets.join(", ") : who}.`;
     case "workflow.phases_declared":
@@ -242,7 +267,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "agent.finished":
       return `${who}: an agent ${e.data.status === "done" ? "finished" : e.data.status === "error" ? "stopped with an error" : "ended; how is not recorded"}.`;
     case "tool.called":
-      return `${who}: an agent used ${e.data.tool}${e.data.path_rel ? ` on ${e.data.path_rel}` : ""}.`;
+      return `${who}: an agent used ${e.data.tool} ${e.data.path_rel ? `on ${e.data.path_rel}` : `for ${TARGET_CLASS_WORDS[e.data.target_class] ?? "a command"}`}.`;
     case "tool.returned":
       return `${who}: a tool ${e.data.status === "ok" ? "returned" : e.data.status === "error" ? "failed" : "ended; how is not recorded"}.`;
     case "tool.refused":

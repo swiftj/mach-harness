@@ -20,6 +20,7 @@
  */
 import {
   MODELS,
+  STATION_NAMES,
   approverName,
   PersonWords,
   carryOns,
@@ -76,7 +77,7 @@ export const LINE_STATIONS: readonly LineStation[] = [
   { key: "verify", name: "Verify", visits: ["verify"], worker: "Verifier", does: "Runs the slice the way its user would and captures proof for every scenario and rule.", tiers: "models.build" },
   { key: "review", name: "Review", visits: ["review", "human-approval"], worker: "Review panel", does: "Reviewers with fresh eyes each submit findings; any blocker is a vote to reject. A person's approval, when one is needed, is counted here.", tiers: "models.contracts for High risk, models.build otherwise" },
   { key: "merge", name: "Merge", visits: ["merge"], worker: "Merge station", does: "Lands exactly the commit review approved, or refuses.", tiers: "models.utility" },
-  { key: "cleanup", name: "Clean up", visits: ["cleanup"], worker: "Clean-up station", does: "Archives the ticket's record and removes its workspace.", tiers: "models.utility" },
+  { key: "cleanup", name: STATION_NAMES.cleanup, visits: ["cleanup"], worker: "Clean-up station", does: "Archives the ticket's record and removes its workspace.", tiers: "models.utility" },
 ];
 
 const COLUMN_OF: Readonly<Partial<Record<StationId, number>>> = Object.fromEntries(LINE_STATIONS.flatMap((s, i) => s.visits.map((v) => [v, i])));
