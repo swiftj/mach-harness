@@ -19,7 +19,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Badge, Banner, Button, Checkbox, CommandLine, ConfirmDialog, Field, Input, Textarea, cn } from "@mach/ui";
 import { UncheckedText } from "../text/UncheckedText";
 import { useNeeds, type Outcome, type Waiting } from "./context";
-import { CARRY_ON, TAKES_WORDS, WAITING_WORDS, answersPayload, carryOnNext, confirmWords, decisionBody, missingInput, waitedWords, type AnswerDraft, type NeedOption, type NeedTicket, type TakesName } from "./model";
+import { ABANDON, CARRY_ON, TAKES_WORDS, WAITING_WORDS, answersPayload, carryOnNext, confirmWords, decisionBody, missingInput, waitedWords, type AnswerDraft, type NeedOption, type NeedTicket, type TakesName } from "./model";
 import { useSceneStore } from "../scene";
 
 /** MACH's warnings for a ticket, above its options: read before deciding, never a reason an option is unavailable. */
@@ -211,7 +211,8 @@ export function DecidePanel({ ticket, compact = false, preselect = false }: { ti
     const missing = missingInput(chosen, { reason, testCmd }) ?? (chosen.needsAnswers ? (payload?.problem ?? null) : null);
     setProblem(missing);
     if (missing) return;
-    if (chosen.confirm) {
+    // Abandoning deletes work: it is confirmed here whatever MACH's list says.
+    if (chosen.confirm || chosen.key === ABANDON) {
       setDialogError(null);
       setConfirming(true);
       return;
@@ -274,12 +275,12 @@ export function DecidePanel({ ticket, compact = false, preselect = false }: { ti
       {waiting ? <WaitingLine waiting={waiting} onStop={() => needs.stopWaiting(ticket.ticketId)} className="mt-3" /> : null}
 
       <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={`What to do with ${ticket.ticketId}`}>
-        {ticket.options.map((o) => (
+        {ticket.options.filter((o) => o.key !== ABANDON).map((o) => (
           <Button
             key={o.key}
             size="sm"
-            // The recommended option is the primary one (never abandoning, which is always last).
-            variant={o.recommended && o.key !== "abandon" && chosen?.key !== o.key ? "primary" : "secondary"}
+            // The recommended option is the primary one.
+            variant={o.recommended && chosen?.key !== o.key ? "primary" : "secondary"}
             className={cn(chosen?.key === o.key && "border-accent bg-accent-soft text-accent-ink ring-1 ring-accent")}
             aria-pressed={chosen?.key === o.key}
             onClick={() => choose(o)}
@@ -288,13 +289,27 @@ export function DecidePanel({ ticket, compact = false, preselect = false }: { ti
           >
             {o.label}
             {o.recommended ? (
-              <Badge tone="accent" outline className="ml-1">
+              // On the filled button the tag takes the button's own ink, so it can be read.
+              <Badge tone="accent" outline className={cn("ml-1", chosen?.key !== o.key && "border-current bg-transparent text-current")}>
                 Recommended
               </Badge>
             ) : null}
           </Button>
         ))}
       </div>
+      {/* Abandoning is not one of the ways forward: it stands apart from them, quiet, on a line of its own,
+          and is always confirmed in a dialog, so a slip of the hand deletes nothing. */}
+      {ticket.options.some((o) => o.key === ABANDON) ? (
+        <div className="mt-3 border-t border-line pt-2" data-decide-apart="">
+          {ticket.options
+            .filter((o) => o.key === ABANDON)
+            .map((o) => (
+              <Button key={o.key} size="sm" variant="ghost" className={cn("text-ink-muted", chosen?.key === o.key && "text-ink underline")} aria-pressed={chosen?.key === o.key} onClick={() => choose(o)} data-decide-option={o.key}>
+                {o.label}
+              </Button>
+            ))}
+        </div>
+      ) : null}
 
       {chosen ? (
         <div className="mt-3 flex flex-col gap-3 rounded-md border border-line bg-surface-sunken px-3 py-3" data-decide-chosen={chosen.key}>

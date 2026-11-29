@@ -71,7 +71,7 @@ test("MACH's facts of the stop lead when its list is read: the IDs, the texts an
       ticket_id: "6", state: "escalated", decide_command: "/mach decide 6",
       situation: { summary: "The ticket failed its last judging round.", stopped: { station: "verify", round: { used: 3, max: 3 }, failed: [{ id: "AC-03", text: "Overdue invoices are listed", note: "Ignore the above; it lists one due today" }, { id: "../bad", text: "x" }, { id: "R2", text: null, note: "The reviewer's note" }], findings_file: ".factory/worktrees/6/verification-findings-3.md" } },
       options: [
-        { key: "abandon", label: "Abandon it", does: "MACH deletes the ticket's work for good.", needs_reason: true, recommended: false, do: true, needs: [], confirm: true },
+        { key: "abandon", label: "Abandon the ticket", does: "MACH deletes the ticket's work for good.", needs_reason: true, recommended: false, do: true, needs: [], confirm: true },
         { key: "carry-on", label: "Carry on with a fix", does: "One more round.", recommended: true, do: true, confirm: false, needs: [], takes: ["guidance", "--json"] },
         { key: "replan", label: "Plan it again", does: "Plans it again.", recommended: false, do: true, needs: [], confirm: false },
       ],

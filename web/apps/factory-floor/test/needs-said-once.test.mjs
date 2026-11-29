@@ -76,3 +76,20 @@ test("a ticket MACH lists as waiting for a person to merge it waits for a person
   assert.equal(sim.activityOf(scene, "cell:SYN-3").label, now.word, "the drawing says the same");
   sim.setMachAnswers(null);
 });
+
+test("abandoning stands apart from the ways forward and is always confirmed (the owner, 2026-11-29)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/needs/Decide.tsx", import.meta.url), "utf8");
+  // The group of ways forward never holds it.
+  assert.match(src, /ticket\.options\.filter\(\(o\) => o\.key !== ABANDON\)\.map/);
+  // It has a line of its own, as a quiet control, never the primary or the danger button in the list.
+  const apart = src.slice(src.indexOf("data-decide-apart"));
+  assert.match(apart.slice(0, 700), /variant="ghost"/);
+  // A slip of the hand deletes nothing: the dialog opens whatever MACH's list says about confirming.
+  assert.match(src, /chosen\.confirm \|\| chosen\.key === ABANDON/);
+  // MACH's order still puts it last, never first or recommended.
+  const ordered = N.orderedOptions([{ key: "abandon", recommended: true }, { key: "carry-on", recommended: true }, { key: "send-back", recommended: false }]);
+  assert.deepEqual(ordered.map((o) => o.key), ["carry-on", "send-back", "abandon"]);
+  assert.equal(N.confirmWords("SYN-1", { key: "abandon", does: "" }).tone, "danger");
+  assert.match(N.confirmWords("SYN-1", { key: "abandon", does: "" }).description, /cannot be undone/);
+});

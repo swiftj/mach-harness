@@ -134,10 +134,13 @@ export function readStopped(value: unknown): StoppedFacts | null {
   return { station: str(s.station) && /^[a-z-]{1,30}$/.test(s.station as string) ? (s.station as string) : null, round: { used: roundNum(round.used), max: roundNum(round.max) }, failed, findingsFile: relPath(s.findings_file) };
 }
 
+/** MACH's key for abandoning a ticket: shown apart from the ways forward, and always confirmed. */
+export const ABANDON = "abandon";
+
 /** Options in the order a person reads them: the recommended one first, then MACH's order. */
 export function orderedOptions<T extends { readonly recommended: boolean; readonly key?: string }>(options: readonly T[]): T[] {
   // Abandoning is always reachable and always last: it deletes the work.
-  const last = (o: T) => o.key === "abandon";
+  const last = (o: T) => o.key === ABANDON;
   return [...options.filter((o) => o.recommended && !last(o)), ...options.filter((o) => !o.recommended && !last(o)), ...options.filter(last)];
 }
 
@@ -353,7 +356,7 @@ export function confirmWords(ticket: string, option: NeedOption): { readonly tit
       return { title: `Merge ${ticket}?`, description: `MACH merges ${ticket} into the main branch, and clean-up follows. A merge cannot be undone from here.`, verb: "Merge", tone: "primary" };
     case "abandon":
       // MACH's own sentence of what abandoning does (it says the work is deleted for good).
-      return { title: `Abandon ${ticket}?`, description: option.does ? `${option.does} This cannot be undone.` : `MACH takes ${ticket} off the line and removes its cell, with your reason. This cannot be undone.`, verb: "Abandon", tone: "danger" };
+      return { title: `Abandon ${ticket}?`, description: option.does ? `${option.does} This cannot be undone.` : `MACH takes ${ticket} off the line and deletes its work, with your reason. This cannot be undone.`, verb: "Abandon", tone: "danger" };
     case "take-over":
       // MACH's own sentence says what happens to the other worker, in the words of the take-over it carries out:
       // "the other worker stops at its next step", and "the Factory's run on it is ended" when it was a Factory run.

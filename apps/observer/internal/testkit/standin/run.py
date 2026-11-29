@@ -77,9 +77,7 @@ def decide_list(root: Path) -> dict:
                  "route": "build.py revise", "needs_reason": False, "recommended": True, "do": True, "needs": [], "confirm": False, "takes_over": False, "takes": ["guidance"]},
                 {"key": "replan", "label": "Plan it again", "does": "The contract engineer writes the plan again from the spec, in a conversation.",
                  "route": "/mach-intent", "needs_reason": False, "recommended": False, "do": False, "needs": [], "confirm": False, "takes_over": False, "takes": []},
-                {"key": "fix", "label": "Fix it by hand", "does": "You fix the code in the cell yourself, then MACH verifies it again.",
-                 "route": None, "needs_reason": False, "recommended": False, "do": False, "needs": [], "confirm": False, "takes_over": False, "takes": []},
-                {"key": "abandon", "label": "Abandon it", "does": "MACH takes the ticket off the line and deletes its cell and its work for good.",
+                {"key": "abandon", "label": "Abandon the ticket", "does": "MACH takes the ticket off the line and deletes its work for good.",
                  "route": "cleanup.py abandon", "needs_reason": True, "recommended": False, "do": True, "needs": [], "confirm": True, "takes_over": False, "takes": []},
             ],
         })
