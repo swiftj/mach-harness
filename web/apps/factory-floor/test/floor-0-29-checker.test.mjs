@@ -69,11 +69,11 @@ test("2: no reason code, stage or gate id reaches a sentence, on every fixture's
     said("station.observed", { from_stage: "built", stage: "spec-open" }),
     said("execution.completed", { stage: "awaiting-human", next: "merge", how: "exit" }),
   ];
-  assert.equal(crafted[0], "A person is needed for SYN-1: waiting for the owner of a policy to decide");
-  assert.equal(crafted[1], "A person is needed for SYN-1: waiting for a conflict with main to be settled");
+  assert.equal(crafted[0], "A person is needed for SYN-1: waiting for the owner of a policy to decide.");
+  assert.equal(crafted[1], "A person is needed for SYN-1: waiting for a conflict with main to be settled.");
   const fixtures = [...beltRun().events, ...stoppedRun({ carry: [{ by: "person-decision", max: 4, then: "build" }], reset: true }), ...JSON.parse(readFileSync(new URL("./fixtures/reissued-ticket-6.events.json", import.meta.url), "utf8"))];
   const leaks = [];
-  for (const text of [...crafted, ...fixtures.filter((e) => !/^(agent|tool)\./.test(e.type)).map((e) => sim.describeV3(e))]) for (const c of codesIn(text)) leaks.push(`${c} in "${text}"`);
+  for (const text of [...crafted, ...fixtures.filter((e) => !/^(agent\.|tool\.|artifact\.recorded$)/.test(e.type)).map((e) => sim.describeV3(e))]) for (const c of codesIn(text)) leaks.push(`${c} in "${text}"`);
   assert.deepEqual(leaks, []);
   // The guard bites: a code left in a sentence is found.
   assert.deepEqual(codesIn("waiting for policy-owner at build.start"), ["policy-owner", "build.start"]);

@@ -5,7 +5,7 @@
  * the labels and notes the simulation's people and agents wrote are quoted as written.
  */
 import type { AnySimEvent } from "./events";
-import { gateWords, outcomeWords, plainWords, stageWords, stationNameWords } from "./human";
+import { gateWords, humanizeCodes, outcomeWords, plainWords, stageIsWords, stationNameWords } from "./human";
 
 const voteWords = (vote: string): string => (vote === "APPROVE" ? "to approve" : vote === "REJECT" ? "to reject" : plainWords(vote).toLowerCase());
 const station = (s: string): string => `the ${stationNameWords(s).toLowerCase()} station`;
@@ -15,7 +15,7 @@ export function describe(event: AnySimEvent): string {
   const who = event.ticket_id ?? event.slice_id ?? "the Factory";
   switch (event.type) {
     case "factory.activated":
-      return `${event.data.by} enabled the Factory (${words(event.data.autonomy)}, up to ${event.data.limits.max_parallel} cells at once).`;
+      return `${event.data.by} enabled the Factory (${words(event.data.autonomy)}, up to ${event.data.limits.max_parallel} tickets at once).`;
     case "factory.disabled":
       return `${event.data.by} disabled the Factory.`;
     case "factory.paused":
@@ -35,11 +35,11 @@ export function describe(event: AnySimEvent): string {
     case "dependency.blocked":
       return `${event.slice_id} waits. ${event.data.reasons.join(" ")}`;
     case "work.scheduled":
-      return `${event.slice_id} dispatched: ticket ${event.ticket_id} opened, ${stageWords(event.data.stage)} (${event.data.risk} risk).`;
+      return `Ticket ${event.ticket_id} opened for ${event.slice_id}: it ${stageIsWords(event.data.stage)} (${event.data.risk} risk).`;
     case "revision.superseded":
       return `${event.slice_id} revision superseded: ${event.data.effect}.`;
     case "human.required":
-      return `A person is needed for ${who}: ${event.data.reason}.`;
+      return `A person is needed for ${who}: ${humanizeCodes(event.data.reason).replace(/[.\s]+$/, "")}.`;
     case "revision.discovered":
       return `The supervisor read product commit ${event.data.commit.slice(0, 7)}.`;
     case "scheduling.decided": {
@@ -52,7 +52,7 @@ export function describe(event: AnySimEvent): string {
     case "execution.started":
       return `A run started for ${who}.`;
     case "station.observed":
-      return `The supervisor looked in on ${who}: it was ${stageWords(event.data.stage)}` + (event.data.from_stage ? `, after ${stageWords(event.data.from_stage)}.` : ".");
+      return `The supervisor looked in on ${who}: it ${stageIsWords(event.data.stage, "was")}` + (event.data.from_stage ? `, after it ${stageIsWords(event.data.from_stage, "was")}.` : ".");
     case "recovery.started":
       return `Recovering a run of ${who}: ${words(event.data.kind)}.`;
     case "execution.completed":
@@ -62,7 +62,7 @@ export function describe(event: AnySimEvent): string {
     case "workflow.started":
       return `A workflow started for ${event.data.args.join(", ") || who}.`;
     case "workflow.phase":
-      return `${who}: the workflow is ${words(event.data.phase)}.`;
+      return `${who}: the workflow is at ${words(event.data.phase)}.`;
     case "workflow.finished":
       return `The workflow for ${who} returned.`;
     case "station.entered":
@@ -70,9 +70,9 @@ export function describe(event: AnySimEvent): string {
     case "station.left":
       return `${who}: ${station(event.data.station)} finished (${outcomeWords(event.data.outcome)}).`;
     case "cell.stage_changed":
-      return `${who} is now ${stageWords(event.data.to)}.`;
+      return `${who} ${stageIsWords(event.data.to)} now.`;
     case "agent.started":
-      return `${event.data.label} started (${words(event.data.role)}${event.data.seat ? `, ${event.data.seat} seat` : ""}).`;
+      return `Agent “${event.data.label}” started (${words(event.data.role)}${event.data.seat ? `, ${event.data.seat} seat` : ""}).`;
     case "agent.finished":
       return `An agent finished: ${event.data.summary}`;
     case "tool.started":

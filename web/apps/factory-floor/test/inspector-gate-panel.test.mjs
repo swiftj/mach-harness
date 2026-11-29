@@ -117,10 +117,10 @@ test("no reason recorded: the verdict once, and 'No reason was recorded', never 
 
 test("the event's own sentence never repeats the verdict as its reason, and names no gate or code raw", () => {
   const said = (verdict, reason_code) => sim.describeV3({ type: "gate.evaluated", ids: { ticket_id: "LOCAL-001" }, data: { gate: "plan.replan", verdict, reason_code, subject: null, status: null, audit_tier: null, counts: {} } });
-  assert.equal(said("refused", "refused"), "LOCAL-001: planning again refused.");
-  assert.equal(said("passed", "PASS"), "LOCAL-001: planning again passed.");
-  assert.equal(said("refused", "plan-invalid"), "LOCAL-001: planning again refused, because the plan is not valid.");
-  assert.equal(said("refused", null), "LOCAL-001: planning again refused.");
+  assert.equal(said("refused", "refused"), "LOCAL-001: the check “Planning again” refused.");
+  assert.equal(said("passed", "PASS"), "LOCAL-001: the check “Planning again” passed.");
+  assert.equal(said("refused", "plan-invalid"), "LOCAL-001: the check “Planning again” refused: the plan is not valid.");
+  assert.equal(said("refused", null), "LOCAL-001: the check “Planning again” refused.");
 });
 
 test("a gate's Decision: the reason of the evaluation that set it, its subject, and the gate's sentence only where it adds something", () => {
