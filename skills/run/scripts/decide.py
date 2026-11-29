@@ -89,7 +89,7 @@ SUMMARY = {
     "landed-elsewhere": "Another copy of this slice landed on main first; a person's merge lands only what this copy still changes.",
     "already-on-main": "Everything in this copy is already on main, as another copy of its slice landed first; it waits to be closed out.",
     "answers": "The spec has open questions that only the product owner can answer.",
-    "policy-owner": "The spec flags a policy statement this slice cannot meet; it waits for the policy's owner, or for the spec to change so it is met.",
+    "policy-owner": "The spec has a policy concern waiting for the policy's owner: a statement of a policy pack this slice cannot meet as written.",
     "product-answer": "The contract engineer found a defect in the slice's spec; the question waits for the product manager on the slice's issue.",
     "build-gate": "The build stopped at a gate.",
     "escalated": "The ticket failed a round with no rounds left and stopped for a person. A person can carry it on with a fix: one more round for the builder, on the same branch.",
@@ -677,8 +677,8 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         if cell.get("product"):
             facts["note"] = ("This slice came from Product Studio: its product manager records the owner's acceptance there, or changes the spec, "
                              "in a new revision of the slice.")
-            options.append(option("wait", "Wait for the product manager",
-                                  "Nothing changes here; the next intake gives the ticket the slice's new revision.", None))
+            options.append(option("wait", "Wait for the slice's new revision",
+                                  "Nothing changes here; the next intake gives the ticket the slice's new revision from Product Studio.", None))
         else:
             options.append(option("accept", "Record the owner's acceptance",
                                   "The intent station records the policy owner's acceptance of the concern in their words, under the name given, "

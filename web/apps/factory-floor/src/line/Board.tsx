@@ -13,6 +13,7 @@ import { useCallback, type KeyboardEvent } from "react";
 import { cn } from "@mach/ui";
 import { FreeText } from "../shell/inspector/FreeText";
 import { duration } from "../shell/time";
+import { ageWords } from "@mach/ui/datetime";
 import { LINE_STATIONS, STATE_WORDS, drawsSentBack, timesWords, type LineRow, type StationStat } from "./model";
 import { Marker, PassedNode } from "./Marks";
 import { modelWords } from "./words";
@@ -67,9 +68,9 @@ export function underWords(row: LineRow, now: number): string | null {
       return row.roundsUsed > 0 ? `${row.roundsUsed} round${row.roundsUsed === 1 ? "" : "s"} used` : null;
     case "landed":
       if (!row.finished) return "merged, waiting for clean-up";
-      return since ? `finished ${since} ago` : "finished";
+      return row.since !== null ? `finished ${ageWords(now - row.since)}` : "finished";
     case "closed":
-      return since ? `finished ${since} ago` : "finished";
+      return row.since !== null ? `finished ${ageWords(now - row.since)}` : "finished";
   }
 }
 

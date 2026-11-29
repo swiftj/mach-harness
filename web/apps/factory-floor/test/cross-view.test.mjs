@@ -292,7 +292,7 @@ test("nothing recorded for a while: only what the records and the status say, ne
       // The chip says what it was doing, whole (never cut); the line under it says when: "last record 17 d ago".
       assert.equal(B.markerLabel(row), now.wasDoing, "the Line's chip");
       assert.match(B.underWords(row, scene.now ?? Date.now()) ?? "", /^last record |^at the last record$/);
-      assert.match(row.why, /at the last record, .+ ago\. No Factory is running now\.$/);
+      assert.match(row.why, /at the last record, .+ ago\. No Factory supervisor is running now\.$/);
       assert.equal(D.ticketMark(now).state, "stale", "drawn as last seen, never breathing");
       assert.equal(sim.runningExecutionCount(scene), 0, "no run is at work");
       // 2. A person runs a ticket in Claude Code (/mach <ticket>), with no supervisor: its claim says someone may be at work.

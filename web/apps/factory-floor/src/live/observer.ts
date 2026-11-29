@@ -458,6 +458,10 @@ export interface ObserverClient {
   session(): Promise<ObserverSession>;
   /** Events after a cursor, in delivery order. */
   events(after: string, limit?: number): Promise<EventsPage>;
+  /** `/series`: how many events fall in each time bucket, over the whole history (optional: an older observer has none). */
+  series?(): Promise<{ readonly bucketMs: number; readonly buckets: readonly { readonly fromMs: number; readonly count: number }[] }>;
+  /** `/history?from_ms=`: events at or after a time, in history order (by time), one page (optional like series). */
+  history?(fromMs: number, fromOrder: string | null, limit?: number): Promise<{ readonly events: readonly unknown[]; readonly next: string | null; readonly more: boolean; readonly head: string | null }>;
   factoryStatus(): Promise<FactoryStatus>;
   health(): Promise<ObserverHealth>;
   /** One cell's detail (`/cells/{ticket}`): its plan facts and stage. */
@@ -1066,6 +1070,16 @@ export function createObserverClient(options: { readonly fetch: FetchLike; reado
         more: d.more === true,
         watermark: timeOf(d.watermark_ms ?? d.watermark),
       };
+    },
+    async series() {
+      const d = await get("/series");
+      const buckets = Array.isArray(d.buckets) ? d.buckets.map((b) => obj(b)).map((b) => ({ fromMs: num(b.from_ms) ?? 0, count: num(b.count) ?? 0 })) : [];
+      return { bucketMs: num(d.bucket_ms) ?? 0, buckets };
+    },
+    async history(fromMs, fromOrder, limit = 5000) {
+      const q = fromOrder !== null ? `from_order=${encodeURIComponent(fromOrder)}` : `from_ms=${Math.max(0, Math.floor(fromMs))}`;
+      const d = await get(`/history?${q}&limit=${limit}`);
+      return { events: Array.isArray(d.events) ? d.events : [], next: str(d.next_from_order), more: d.more === true, head: str(d.head) };
     },
     async factoryStatus() {
       return readFactoryStatus(await get("/factory/status"));

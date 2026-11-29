@@ -12,6 +12,7 @@ import { FreeText, KindWords } from "../shell/inspector/FreeText";
 import { momentText, quotingKindOf } from "../shell/history";
 import { usePeopleVersion } from "../live/people";
 import { duration, getTimeBase, timecode, wallMoment } from "../shell/time";
+import { ageWords } from "@mach/ui/datetime";
 import { When } from "../shell/When";
 import { LINE_STATIONS, sentBackWords, smallChangeWords, timesWords, type LineRow, type StationStat, type StationTime } from "./model";
 import { StatePill } from "./Marks";
@@ -157,7 +158,7 @@ export function TicketPanel({
         {row.since !== null && row.state !== "working" ? (
           <p className="mt-1 text-caption text-ink-muted">
             Since <When t={row.since} inline />
-            {getTimeBase() === "wall" ? null : `, ${duration(Math.max(0, now - row.since))} ago`}.
+            {getTimeBase() === "wall" ? null : `, ${ageWords(now - row.since)}`}.
           </p>
         ) : null}
       </Part>

@@ -14,7 +14,7 @@ import { wallMoment } from "./time";
 export interface LostRangeLine {
   /** Event id of the gap record, for a stable key. */
   readonly id: string;
-  /** Which source, in words: "ticket 6's lifecycle log", "the intake log". */
+  /** Which source, in words: "ticket 6's lifecycle log", "MACH's list of incoming work". */
   readonly source: string;
   /** Between which records: "records 4 to 6", "record 7", or null when the record numbers are not known. */
   readonly records: string | null;
@@ -34,7 +34,7 @@ export function sourceWords(key: string): string {
     case "c":
       return rest.length >= 2 ? `ticket ${rest.slice(0, -1).join(":")}'s lifecycle log` : "a ticket's lifecycle log";
     case "i":
-      return "the intake log";
+      return "MACH's list of incoming work";
     case "r":
       return "the run records";
     case "s":
@@ -109,7 +109,7 @@ export function lostRangeSentence(l: LostRangeLine): string {
   return `${lostRangeWhere(l)}: ${l.reason}${l.noticed ? `; noticed at ${l.noticed}` : ""}.`;
 }
 
-/** Where a lost range was: "The intake log, records 143 to 144". */
+/** Where a lost range was: "MACH's list of incoming work, records 143 to 144". */
 export function lostRangeWhere(l: LostRangeLine): string {
   return `${l.source[0]!.toUpperCase()}${l.source.slice(1)}${l.records ? `, ${l.records}` : ""}`;
 }

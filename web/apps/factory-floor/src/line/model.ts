@@ -50,7 +50,7 @@ import {
   type StationId,
   type StationVisit,
 } from "../sim";
-import { durationWords } from "@mach/ui/datetime";
+import { ageWords, durationWords } from "@mach/ui/datetime";
 
 // ---------------------------------------------------------------- the stations
 
@@ -631,8 +631,8 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
   const carried = t.carried;
   if (t.held === "last-record") {
     // Only what the records and the status say: what the station was doing at the last record, and that no Factory runs now.
-    const ago = t.since !== null ? `${durationWords(Math.max(0, now - t.since))} ago` : null;
-    const words = `${t.word}${ago ? `, ${ago}` : ""}. No Factory is running now.`;
+    const ago = t.since !== null ? ageWords(now - t.since) : null;
+    const words = `${t.word}${ago ? `, ${ago}` : ""}. No Factory supervisor is running now.`;
     return {
       ...base,
       detail: ago,
@@ -876,8 +876,11 @@ export function stationStats(scene: Scene, rows: readonly LineRow[]): StationSta
  * holds only what has arrived and the clock never trails it, but the same rule holds). Nothing is
  * invented or moved: recorded moments are only filtered and ordered by their own time.
  */
-export function feedOf(moments: readonly Moment[], now: number, limit = 12): readonly Moment[] {
-  const past = moments.filter((m) => m.t <= now);
+export function feedOf(moments: readonly Moment[], now: number, limit = 12, newest: Moment | null = null): readonly Moment[] {
+  const significant = moments.filter((m) => m.t <= now);
+  // The newest record the page holds leads the feed, whatever its significance: the feed, the
+  // inspector's "Latest" and the top bar's "last record" then name one moment.
+  const past = newest && !significant.some((m) => m.id === newest.id) ? [...significant, newest] : significant;
   // Ascending by t by contract; ordering by t (stable) keeps the feed right if a list ever is not.
   return past
     .map((m, i) => ({ m, i }))

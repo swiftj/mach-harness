@@ -19,7 +19,7 @@ export interface ConnectionLook {
 
 /** A source's kind in words (M6.6): never its path. */
 function sourceKindWords(key: string): string {
-  if (key === "ledger") return "the intake log";
+  if (key === "ledger") return "MACH's list of incoming work";
   if (key === "runs") return "the run records";
   if (key.startsWith("cell/")) return "a cell's lifecycle log";
   if (key.startsWith("stream/")) return "an execution stream";

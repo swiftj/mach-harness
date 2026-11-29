@@ -36,6 +36,11 @@ export interface ConnectionStatus {
   readonly state: ConnectionState;
   /** Factory time of the last thing the stream confirmed (an event's order_ms or a heartbeat's time). */
   readonly confirmedAt: number | null;
+  /**
+   * When the observer last answered this page, by its own clock (the session's time on connecting,
+   * each heartbeat's after): "Connection confirmed". Never a record's time: that is "Last record".
+   */
+  readonly heardAt?: number | null;
   /** When the state became stale or disconnected: the last confirmed moment. Null otherwise. */
   readonly staleSince: number | null;
   /** Consecutive reconnection attempts. */
@@ -79,6 +84,7 @@ export interface ConnectionStatus {
 export const INITIAL_CONNECTION: ConnectionStatus = {
   state: "connecting",
   confirmedAt: null,
+  heardAt: null,
   staleSince: null,
   attempts: 0,
   cursor: null,

@@ -141,7 +141,9 @@ export const Overlay = memo(function Overlay({ zoom, lod, focused, theater, view
   const selOffer = sel && selection ? selectionOffer(sel, selText, k, zoom, fixed) : null;
   // The hovered thing's label is placed with the others, after them: it never prints over a callout or the selection's label.
   const hovOffer = hov && hovered ? selectionOffer(hov, shortName(scene, hovered), k, zoom, fixed, "hover") : null;
-  const offers: Offer[] = [...escalationBoxes(L, scene), ...callouts, ...(selOffer ? [selOffer] : []), ...agents.offers, ...(hovOffer ? [hovOffer] : [])];
+  // The picked ticket's own pad lettering (its ticket and slice, its notices, its tool-call line) is held first: its
+  // call-out and its agents' labels take another place, never one over that lettering.
+  const offers: Offer[] = [...escalationBoxes(L, scene), ...(lod === "far" ? [] : padLetteringBox(L, prefer)), ...callouts, ...(selOffer ? [selOffer] : []), ...agents.offers, ...(hovOffer ? [hovOffer] : [])];
   const slots = placeUpright(offers, stage);
   // A label that found no clear place is not drawn over another: callouts and the selection's label always
   // stand; an agent's or the hovered thing's label that would overprint one placed before it is left out.
@@ -193,6 +195,18 @@ function escalationBoxes(L: PlantLayout, scene: Scene): Offer[] {
       const box: Box = { x0: top.x - 14, y0: top.y - 29, x1: top.x + 20 + w, y1: top.y - 3 };
       return [{ key: `esc-${c.ticketId}`, anchor: { x: top.x, y: top.y - 16 }, slots: [{ box }], soft: [], draw: () => null }];
     });
+}
+
+/**
+ * The front band of a picked ticket's pad, where its own lettering is (the ticket and slice at the
+ * front edge, its notices and its tool-call line above them): one held box, placed before every label.
+ */
+function padLetteringBox(L: PlantLayout, ticket: string | null): Offer[] {
+  const bay = ticket ? L.bayByTicket.get(ticket) : undefined;
+  if (!bay) return [];
+  const r = screenBounds([{ x: bay.origin.x + 10, y: bay.origin.y + 96, w: 206, d: 50, z: FLOOR_Z, h: 0 }]);
+  const box: Box = { x0: r.x, y0: r.y, x1: r.x + r.width, y1: r.y + r.height };
+  return [{ key: `pad-${bay.ticketId}`, anchor: { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }, slots: [{ box }], soft: [], draw: () => null }];
 }
 
 /** Width of upright sans text, per character at its size (Source Sans 3 semibold runs about 0.45 em; this keeps a margin). */

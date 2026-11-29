@@ -82,7 +82,7 @@ WAITING = {
                        [{"key": "approve", "label": "Approve the change", "does": "Records your approval; the Factory carries the ticket on to merge.", "needs_reason": False, "recommended": True, "do": True},
                         {"key": "send-back", "label": "Send it back", "does": "Sends the change back to the build station with your reason.", "needs_reason": True, "recommended": False, "do": True}]),
     "approved": ("merge", "Approved; the project's settings leave merging this ticket to a person.",
-                 [{"key": "merge", "label": "Merge it now", "does": "MACH merges the approved commit into the main branch, and clean-up follows.", "needs_reason": False, "recommended": True, "do": True}]),
+                 [{"key": "merge", "label": "Merge it now", "does": "MACH merges the approved commit into the main branch, and clean-up follows.", "needs_reason": False, "recommended": False, "do": True}]),
 }
 
 
@@ -90,8 +90,8 @@ def waiting_item(ticket: str, info: dict):
     stage = info.get("stage")
     if stage == "spec-open":
         if info.get("policy_concerns_open"):
-            state, summary, options = "policy-owner", "The spec flags a policy statement this slice cannot meet; it waits for the policy's owner, or for the spec to change so it is met.", [
-                {"key": "wait", "label": "Wait for the product manager", "does": "Nothing changes until the policy's owner accepts the concern.", "needs_reason": False, "recommended": True, "do": False}]
+            state, summary, options = "policy-owner", "The spec has a policy concern waiting for the policy's owner: a statement of a policy pack this slice cannot meet as written.", [
+                {"key": "wait", "label": "Wait for the slice's new revision", "does": "Nothing changes here; the next intake gives the ticket the slice's new revision from Product Studio.", "needs_reason": False, "recommended": False, "do": False}]
         else:
             state, summary, options = "answers", "The spec has open questions only the product owner can answer.", [
                 {"key": "answer", "label": "Answer the questions", "does": "Your answers go to the next grooming.", "needs_reason": False, "recommended": True, "do": False}]

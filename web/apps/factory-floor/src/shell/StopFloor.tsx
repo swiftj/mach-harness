@@ -8,6 +8,7 @@ import { useState } from "react";
 import { ConfirmDialog } from "@mach/ui";
 import { useSource } from "./source/context";
 import { STOP_FLOOR_WORDS, stopFloor, stopFloorDescription } from "./floorStop";
+import { ticketsUnderWay } from "./freshness";
 import { useSceneStore } from "../scene";
 
 /** The control in the source menu; nothing where the observer cannot be stopped from here. */
@@ -29,6 +30,7 @@ export function StopFloorDialog({ open, onOpenChange }: { open: boolean; onOpenC
   const [error, setError] = useState<string | null>(null);
   // Whether a Factory runs here, from the same status "Needs you" reads.
   const running = useSceneStore((s) => s.factoryStatus?.running?.running ?? null);
+  const worked = useSceneStore(ticketsUnderWay);
   if (!can?.stopFloor) return null;
   return (
     <ConfirmDialog
@@ -38,7 +40,7 @@ export function StopFloorDialog({ open, onOpenChange }: { open: boolean; onOpenC
         onOpenChange(next);
       }}
       title={STOP_FLOOR_WORDS.title}
-      description={stopFloorDescription(running)}
+      description={stopFloorDescription(running, worked)}
       confirmLabel={STOP_FLOOR_WORDS.verb}
       cancelLabel={STOP_FLOOR_WORDS.cancel}
       onConfirm={async () => {

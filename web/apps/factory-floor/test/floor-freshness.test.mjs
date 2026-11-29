@@ -123,7 +123,7 @@ test("lost ranges: which source, between which records, the reason in words (nev
   assert.deepEqual(
     lines.map((l) => asUtc(G.lostRangeSentence(l), NOW - 19 * MIN, NOW - 2 * MIN)),
     [
-      "The intake log, record 12: cut off: the file became shorter than what had been read; noticed at 13:41:00 UTC.",
+      "MACH's list of incoming work, record 12: cut off: the file became shorter than what had been read; noticed at 13:41:00 UTC.",
       "This page's connection to the observer: older than the history this page loaded.",
       "Ticket 6's lifecycle log, records 4 to 6: never received: the records' numbers jump past them; noticed at 13:58:00 UTC.",
     ],

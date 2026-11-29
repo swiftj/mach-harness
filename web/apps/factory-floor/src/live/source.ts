@@ -141,6 +141,11 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
   };
 
   const confirmed = (): number => Math.max(status.confirmedAt ?? 0, log.headTime() ?? 0);
+  /** The observer answered (a heartbeat): when, by its clock when it says it, else by this browser's ("Connection confirmed"). */
+  const heardNow = (at: number | null): { heardAt?: number } => {
+    const t = at ?? options.wallClock?.() ?? null;
+    return t === null ? {} : { heardAt: Math.max(status.heardAt ?? 0, t) };
+  };
 
   /** The observer's total: its head position, the highest seen (cursors, pages, positions). */
   const seeTotal = (cursorOrPos: string | number | null | undefined): void => {
@@ -300,7 +305,7 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
       const watermark = timeOf(d.watermark_ms ?? d.watermark) ?? (at === null ? null : at - settleMs);
       if (watermark !== null) store.setLiveEdge(watermark);
       seeTotal(typeof d.head === "string" ? d.head : null);
-      publish({ watermark, sourceLagMs: at !== null && watermark !== null ? Math.max(0, at - watermark) : status.sourceLagMs, confirmedAt: Math.max(confirmed(), watermark ?? 0) });
+      publish({ watermark, sourceLagMs: at !== null && watermark !== null ? Math.max(0, at - watermark) : status.sourceLagMs, confirmedAt: Math.max(confirmed(), watermark ?? 0), ...heardNow(at) });
     });
     es.addEventListener("gap", (m) => {
       const d = (safeJson(m.data) ?? {}) as Record<string, unknown>;
@@ -358,6 +363,9 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     try {
       const session = await client.session();
       if (session.nowMs !== null) store.observeClock(session.nowMs);
+      // The observer answered: by its clock when it says it, else by this browser's.
+      const answeredAt = session.nowMs ?? options.wallClock?.() ?? null;
+      if (answeredAt !== null) publish({ heardAt: answeredAt });
       const held = parseCursor(status.cursor);
       if (held && held.generation !== session.generation) {
         publish({ generation: held.generation });
@@ -385,6 +393,41 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
         return;
       }
       reconnectLater(error instanceof Error ? error.message : "The observer could not be reached.");
+    }
+  };
+
+  /**
+   * The newest `want` records by time (`/series` says how many fall in each time bucket; `/history`
+   * reads from the bucket where they begin, in time order), or null when the observer has neither
+   * route or either refuses: the window is then read by position, as before.
+   */
+  const newestByTime = async (want: number): Promise<EngineEvent[] | null> => {
+    if (!client.series || !client.history) return null;
+    try {
+      const s = await client.series();
+      let sum = 0;
+      let fromMs: number | null = null;
+      for (let i = s.buckets.length - 1; i >= 0; i--) {
+        const b = s.buckets[i] as { fromMs: number; count: number };
+        sum += b.count;
+        fromMs = b.fromMs;
+        if (sum >= want) break;
+      }
+      if (fromMs === null) return null;
+      const out: EngineEvent[] = [];
+      let next: string | null = null;
+      for (let pages = 0; pages < 1000; pages++) {
+        const page = await client.history(fromMs, next);
+        seeTotal(page.head);
+        out.push(...parseAll(page.events));
+        publish({ loading: { read: out.length, of: Math.max(out.length, sum) } });
+        if (!page.more || !page.next || page.next === next) break;
+        next = page.next;
+      }
+      return out;
+    } catch (error) {
+      if (error instanceof ObserverError) return null;
+      throw error;
     }
   };
 
@@ -420,15 +463,25 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     let cursor = `${generation}.${from}`;
     const events: EngineEvent[] = [];
     let read = 0;
-    for (;;) {
-      const page = await client.events(cursor, pageLimit);
-      seeTotal(page.head);
-      events.push(...parseAll(page.events));
-      read += page.events.length;
-      // How far the history has loaded: said in words while the window is read (it is applied at once, at the end).
-      publish({ loading: { read, of: Math.max(read, head - from) } });
-      cursor = page.next ?? cursor;
-      if (!page.more) break;
+    // The newest `liveWindow` records by time, not by arrival: an observer that has just started reads
+    // each source whole in turn, so its newest positions are whichever source it read last, and the
+    // page's newest records would depend on that order (one load "Reconstructed", the next "Partial").
+    // Read by time (`/series` then `/history`); the live stream then goes on from the head read above.
+    const byTime = await newestByTime(head - from);
+    if (byTime) {
+      events.push(...byTime);
+      cursor = `${generation}.${head}`;
+    } else {
+      for (;;) {
+        const page = await client.events(cursor, pageLimit);
+        seeTotal(page.head);
+        events.push(...parseAll(page.events));
+        read += page.events.length;
+        // How far the history has loaded: said in words while the window is read (it is applied at once, at the end).
+        publish({ loading: { read, of: Math.max(read, head - from) } });
+        cursor = page.next ?? cursor;
+        if (!page.more) break;
+      }
     }
     if (!events.length) return cursor;
     let t0 = Infinity;

@@ -409,6 +409,22 @@ export const NOT_RUNNING = "No Factory is running here. /mach pull in Claude Cod
 export const NOT_RUNNING_STOPPED =
   "No Factory is running here. /mach pull in Claude Code starts it: it takes up each decision made here, and gives a ticket stopped for its rounds a fresh set of rounds, from the build step.";
 
+/** "1 ticket is", "2 tickets are": tickets worked on in Claude Code with no supervisor. */
+const workedWords = (n: number): string => (n === 1 ? "1 ticket is being worked in a Claude Code session" : `${n} tickets are being worked in Claude Code sessions`);
+
+/**
+ * The "Needs you" footer when no Factory supervisor runs here (MACH's `factory status`). `worked`: the
+ * tickets a driver's fresh claim or an open run shows under way (the observer's status and records), so
+ * the footer never says nothing runs beside a ticket at work in a Claude Code session.
+ */
+export function notRunningWords(stopped: boolean, worked: number): string {
+  if (worked <= 0) return stopped ? NOT_RUNNING_STOPPED : NOT_RUNNING;
+  const head = `No Factory supervisor is running here; ${workedWords(worked)}.`;
+  return stopped
+    ? `${head} /mach pull starts the Factory: it takes up each decision made here, and gives a ticket stopped for its rounds a fresh set of rounds, from the build step.`
+    : `${head} /mach pull starts the Factory, which carries on the rest.`;
+}
+
 /** The stop's confirmation. */
 export const STOP_WORDS = { title: "Stop the Factory?", description: "Stops the Factory's running work on this computer. /mach pull starts it again.", verb: "Stop the Factory" } as const;
 

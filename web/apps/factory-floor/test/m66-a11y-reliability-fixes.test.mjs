@@ -77,12 +77,12 @@ test("an unavailable source is said by kind, never by path, and clears when it r
   assert.equal(notices.unavailableSourceWords([{ key: "ledger", state: "idle" }, { key: "cell/LOCAL-003", state: "live" }]), null);
   // A finished stream or a cleaned-up cell ends legitimately; the intake log never does.
   assert.equal(notices.unavailableSourceWords([{ key: "stream/x1", state: "ended" }, { key: "cell/LOCAL-001", state: "ended" }]), null);
-  assert.equal(notices.unavailableSourceWords([{ key: "ledger", state: "ended" }]), "the intake log");
-  assert.equal(notices.unavailableSourceWords([{ key: "ledger", state: "gone" }, { key: "cell/LOCAL-003", state: "unreadable" }, { key: "cell/LOCAL-004", state: "unreadable" }]), "the intake log, a cell's lifecycle log");
+  assert.equal(notices.unavailableSourceWords([{ key: "ledger", state: "ended" }]), "MACH's list of incoming work");
+  assert.equal(notices.unavailableSourceWords([{ key: "ledger", state: "gone" }, { key: "cell/LOCAL-003", state: "unreadable" }, { key: "cell/LOCAL-004", state: "unreadable" }]), "MACH's list of incoming work, a cell's lifecycle log");
   const words = notices.unavailableSourceWords([{ key: "ledger", state: "gone" }]);
   const look = notices.connectionLook(live, words);
   assert.equal(look.state, "live");
-  assert.equal(look.label, "Live · a source is unavailable: the intake log");
+  assert.equal(look.label, "Live · a source is unavailable: MACH's list of incoming work");
   assert.doesNotMatch(look.sentence, /\.factory|events\.jsonl|\//);
   assert.notEqual(notices.lookKey(look), notices.lookKey(notices.connectionLook(live, null)));
   assert.equal(notices.connectionLook(live, null).label, "Live");
@@ -102,7 +102,7 @@ test("the connection badge and its facts read the polled sources (no new request
 
 test("a cell archived by cleanup is finished, not unavailable; a missing intake log and an unreadable live cell log still are", () => {
   assert.equal(notices.unavailableSourceWords([{ key: "cell/LOCAL-001", state: "archived" }]), null);
-  assert.equal(notices.unavailableSourceWords([{ key: "cell/LOCAL-001", state: "archived" }, { key: "ledger", state: "gone" }]), "the intake log");
+  assert.equal(notices.unavailableSourceWords([{ key: "cell/LOCAL-001", state: "archived" }, { key: "ledger", state: "gone" }]), "MACH's list of incoming work");
   assert.equal(notices.unavailableSourceWords([{ key: "cell/LOCAL-002", state: "unreadable" }]), "a cell's lifecycle log");
 });
 

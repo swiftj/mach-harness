@@ -33,7 +33,27 @@ function Part({ title, children, id }: { title: string; children: ReactNode; id?
   );
 }
 
+/** The findings file as a row: what it is ("Review findings, round 3: every failed item in full") and "Copy path". */
+function FindingsFileRow({ path, lead }: { path: string; lead: boolean }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-ink" data-stopped-findings-file={lead ? "" : undefined}>
+      <span>
+        {pathName(path)}
+        {lead ? <span className="text-ink-muted">: every failed item in full</span> : null}
+      </span>
+      <CopyPath path={path} what={pathNameInline(path)} />
+    </li>
+  );
+}
+
 function Failed({ view }: { view: StoppedView }) {
+  // No item listed, but a findings file recorded: the failed items are in it, said once, here.
+  if (view.failed.length === 0 && view.findingsFile)
+    return (
+      <ul className="flex flex-col gap-1.5">
+        <FindingsFileRow path={view.findingsFile} lead />
+      </ul>
+    );
   if (view.failed.length === 0) return <p className="text-body-sm text-ink-muted">No failed item is recorded for the round it stopped in.</p>;
   return (
     <>
@@ -158,14 +178,12 @@ export function StoppedPanel({ ticketId, cell, sentence, at, need, live, station
         <Rounds view={view} />
       </Part>
       {/* The findings, named by what they are; the path only behind "Copy path", to open it in an editor. */}
-      {view.findingsFile || showFirst.length ? (
+      {/* The findings file is listed here unless "What failed" already gives it (no item listed). */}
+      {(view.findingsFile && view.failed.length > 0) || showFirst.length ? (
         <Part title="Findings" id={`${uid}-findings`}>
           <ul className="flex flex-col gap-1.5">
-            {[...(view.findingsFile ? [view.findingsFile] : []), ...showFirst].map((p, i) => (
-              <li key={p} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-ink" data-stopped-findings-file={i === 0 && view.findingsFile ? "" : undefined}>
-                <span>{pathName(p)}{i === 0 && view.findingsFile ? <span className="text-ink-muted">: every failed item in full</span> : null}</span>
-                <CopyPath path={p} what={pathNameInline(p)} />
-              </li>
+            {[...(view.findingsFile && view.failed.length > 0 ? [view.findingsFile] : []), ...showFirst].map((p, i) => (
+              <FindingsFileRow key={p} path={p} lead={i === 0 && Boolean(view.findingsFile) && view.failed.length > 0} />
             ))}
           </ul>
         </Part>

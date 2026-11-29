@@ -1399,6 +1399,7 @@ When the interface can describe an action but does not perform it (the act belon
 - Something that is ongoing says "so far"; a length whose end was never recorded says "at most"; an interrupted span says "not continuous".
 - Nothing predicts an end: no "about 4 minutes left" for automated work. (The Product Studio mockup's "about 4 are left" refers to questions the interviewer has planned; it is not built in the current code.)
 - An age that follows the clock (the Factory Floor's record age) is in one unit, the largest that fits: "12 s ago", "3 min ago", "2 h ago", "just now" under a second.
+- **One rule for ages (Factory Floor, 0.30.0).** Every "… ago" on the Floor is one unit, the largest that fits, from the shared formatter (`@mach/ui/datetime` `ageWords`): "17 d ago", never "17 d 14 h ago", wherever the same moment is said (the record age, a row's line under its marker, "finished 3 d ago", a held ticket's sentence, a pane's age beside a moment). Two units belong to durations ("for 5 h 54 min"), never to ages.
 
 ### 8.13 The working floor and the Finished shelf (Factory Floor)
 

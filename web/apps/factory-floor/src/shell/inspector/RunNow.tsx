@@ -4,7 +4,7 @@
  * working now, who is waiting and why, and the counts so far, from received facts only.
  */
 import { useMemo } from "react";
-import { agentsAtWork, floorCounts, holdOf, isKnown, parkedWords, ref, streamObservationOf, ticketNow, type CellStage } from "../../sim";
+import { agentsAtWork, floorCounts, newestMoment, holdOf, isKnown, parkedWords, ref, streamObservationOf, ticketNow, type CellStage } from "../../sim";
 import { useScene, useSceneStore } from "../../scene";
 import { ActorGlyph, CellGlyph, SliceGlyph } from "../glyphs";
 import { indexFor, lastAtOrBefore, momentText, quotingKindOf } from "../history";
@@ -58,6 +58,9 @@ export function RunNow() {
   const n = chapter ? index.landmarks.indexOf(chapter) + 1 : 0;
   // Real history says one latest moment: a landmark ("SYN-6 merged") or a significant moment, whichever came last.
   const latestIsLandmark = Boolean(chapter && (!moment || moment.id === chapter.id || chapter.t >= moment.t));
+  // The newest record the page holds (real history), and the latest significant moment when that is another.
+  const newest = useSceneStore((s) => (s.source === "simulation" ? null : newestMoment(s.log)));
+  const significant: { readonly id: string; readonly t: number } | null = latestIsLandmark && chapter ? chapter : moment;
   return (
     <div>
       <div className="px-5 pb-4 pt-5">
@@ -72,22 +75,27 @@ export function RunNow() {
             </h2>
             {chapter.summary ? <p className="mt-1.5 text-body-sm text-ink-muted">{chapter.summary}</p> : null}
           </>
-        ) : latestIsLandmark && chapter ? (
-          // Real history: one latest moment, the landmark or the significant moment, whichever is later.
+        ) : newest ? (
+          // Real history: the newest record the page holds, by the order the top bar's "last record" reads.
           <>
-            <p className="mt-3 text-caption text-ink-subtle tabular">Latest, <When t={chapter.t} inline /></p>
+            <p className="mt-3 text-caption text-ink-subtle tabular">Latest, <When t={newest.t} inline /></p>
             <h2 className="mt-0.5 font-sans text-title-3 font-bold text-ink">
-              <KindWords kind={chapter.eventType} text={momentText(log, { id: chapter.id, text: chapter.title })} />
+              <KindWords kind={quotingKindOf(log, newest)} text={momentText(log, newest)} />
             </h2>
           </>
         ) : null}
-        {!index.storyboard && moment && !latestIsLandmark ? (
-          <>
-            <p className="mt-3 text-caption text-ink-subtle tabular">Latest, <When t={moment.t} inline /></p>
-            <h2 className="mt-0.5 font-sans text-title-3 font-bold text-ink">
-              <KindWords kind={quotingKindOf(log, moment)} text={momentText(log, moment)} />
-            </h2>
-          </>
+        {!index.storyboard && newest && significant && significant.id !== newest.id ? (
+          // The latest significant moment (a landmark or a major moment, whichever is later), when the newest record is a smaller one.
+          <div className="mt-4 border-l-2 border-factory-select pl-3">
+            <p className="font-mono text-[11px] text-ink-subtle tabular">Latest significant moment, <When t={significant.t} inline /></p>
+            <p className="mt-0.5 text-body-sm text-ink">
+              {latestIsLandmark && chapter ? (
+                <KindWords kind={chapter.eventType} text={momentText(log, { id: chapter.id, text: chapter.title })} />
+              ) : moment ? (
+                <KindWords kind={quotingKindOf(log, moment)} text={momentText(log, moment)} />
+              ) : null}
+            </p>
+          </div>
         ) : null}
         {index.storyboard && moment && moment.id !== chapter?.id ? (
           <div className="mt-4 border-l-2 border-factory-select pl-3">
@@ -97,7 +105,7 @@ export function RunNow() {
             </p>
           </div>
         ) : null}
-        {!chapter && !moment && source !== "simulation" ? <p className="mt-3 text-body-sm text-ink-muted">No significant moment has been received yet.</p> : null}
+        {!chapter && !moment && !newest && source !== "simulation" ? <p className="mt-3 text-body-sm text-ink-muted">No significant moment has been received yet.</p> : null}
       </div>
       {connection ? (
         <Section title="Connection">

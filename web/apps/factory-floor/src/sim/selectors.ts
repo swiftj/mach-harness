@@ -716,6 +716,24 @@ function significanceOfEntry(entry: LogEntry): Significance {
   return !isV3(event) ? EVENT_CATALOG[(event as AnySimEvent).type].significance : significanceOfEvent(event);
 }
 
+/**
+ * The newest record a log holds, as a moment, by the log's own order (the order the header's "last
+ * record" reads: `log.headTime()`), whatever its significance; the page's own markers (`client.*`)
+ * are not records. Null when the log holds none. One object per entry, so a selector can compare by identity.
+ */
+const newestHeld = new WeakMap<LogEntry, Moment>();
+export function newestMoment(log: SceneLog): Moment | null {
+  const entries = log.entries();
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i] as LogEntry;
+    if (String(entry.event.type).startsWith("client.")) continue;
+    let m = newestHeld.get(entry);
+    if (!m) newestHeld.set(entry, (m = momentOfEntry(entry)));
+    return m;
+  }
+  return null;
+}
+
 /** The first `n` items of a fold's list, one array per (list, n) while it is in use, so a selector can compare by identity. */
 const prefixCache = new WeakMap<readonly Moment[], Map<number, readonly Moment[]>>();
 function prefix(items: readonly Moment[], n: number): readonly Moment[] {
@@ -1072,7 +1090,7 @@ function cellActivity(scene: Scene, cell: CellState): Activity {
         const how = now.carried?.outcome === "rounds-reset" || now.carried?.by === "person-start" ? "A person started work on it again, which gave it a fresh set of rounds" : "A person carried it on with a fix, which gave it one more round";
         return { state: "waiting-resources", reason: `${how}. It waits for the line to take it up: a Factory running here does; if none is running, /mach pull in Claude Code carries it on.`, since: now.since, authority, label };
       }
-      if (now.held === "last-record") return { state: "unknown", reason: `${now.word}. No Factory is running now, and nothing has been recorded since. A Factory, or /mach pull in Claude Code, takes it up again.`, since: now.since, authority, label };
+      if (now.held === "last-record") return { state: "unknown", reason: `${now.word}. No Factory supervisor is running now, and nothing has been recorded since. A Factory, or /mach pull in Claude Code, takes it up again.`, since: now.since, authority, label };
       if (now.held === "recheck") return { state: "unknown", reason: "The merge-time check sent it back to be verified and reviewed again; no judging round is used.", since: now.since, authority, label };
       // Between stations: what its last execution recorded, when there is one (live).
       if (x && authority !== "simulated" && executionEnded(x)) return { ...betweenExecutions(cell, x), label };

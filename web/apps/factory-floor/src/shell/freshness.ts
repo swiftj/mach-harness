@@ -15,6 +15,7 @@
 import type { CellState, Scene } from "../sim";
 import { finishedAt, ticketNow } from "../sim";
 import { wallMoment } from "./time";
+import { ageWords as sharedAgeWords } from "@mach/ui/datetime";
 
 /** Past this age of the newest record, while a ticket is at work, the freshness turns to the warning tone. */
 export const STALE_RECORD_MS = 10 * 60_000;
@@ -31,10 +32,9 @@ export function ageWords(ms: number): string | null {
   return `${Math.floor(h / 24)} d`;
 }
 
-/** "12 s ago", "3 min ago", or "just now". */
+/** "12 s ago", "3 min ago", "17 d ago", or "just now": the shared rule for ages (@mach/ui/datetime). */
 export function agoWords(ms: number): string {
-  const age = ageWords(ms);
-  return age === null ? "just now" : `${age} ago`;
+  return sharedAgeWords(ms);
 }
 
 
@@ -90,7 +90,7 @@ export function freshnessOf(newest: number | null, now: number, working: number,
   // No Factory runs here and nothing has been recorded for a while (sim/now.ts quietAt): the age of
   // the last record, and nothing said to be at work.
   if (still && last) {
-    return { text: last, tone: "neutral", at: newest, full: `${last[0]!.toUpperCase()}${last.slice(1)}, ${exact}. No Factory is running now.`, still: true };
+    return { text: last, tone: "neutral", at: newest, full: `${last[0]!.toUpperCase()}${last.slice(1)}, ${exact}. No Factory supervisor is running now.`, still: true };
   }
   if (working === 0) {
     return { text: "no ticket at work", tone: "neutral", at: newest, full: `No ticket at work. ${last ? `The ${last}, ${exact}.` : "No record received yet."}` };
@@ -113,4 +113,15 @@ export function freshnessAnnouncement(before: Freshness["tone"] | null, now: Fre
   if (now.still) return null;
   if (now.tone === "warning") return `Nothing recorded for over ${STALE_RECORD_MS / 60_000} minutes while a ticket is at work.`;
   return now.text === "no ticket at work" ? "No ticket at work." : "Records are arriving again.";
+}
+
+/**
+ * How many tickets MACH's records or the observer's status show under way (a ticket at work by its
+ * records, as every count says it, or one a driver holds a fresh claim on): with no Factory supervisor,
+ * these are being worked in a Claude Code session. The store's state in, a number out (a stable selector).
+ */
+export function ticketsUnderWay(s: { readonly log: { sceneAt(t: number): Scene }; readonly now: number; readonly factoryStatus: { readonly claims?: readonly { readonly ticketId: string }[] | null } | null }): number {
+  const under = new Set(ticketsAtWork(s.log.sceneAt(s.now)));
+  for (const c of s.factoryStatus?.claims ?? []) under.add(c.ticketId);
+  return under.size;
 }

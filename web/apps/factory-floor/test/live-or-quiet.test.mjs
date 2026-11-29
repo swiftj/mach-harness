@@ -24,7 +24,7 @@ const fresh = await import("../src/shell/freshness.ts");
 
 const words = (html) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 const BANNED = /\b(working|now|so far|to now|in progress|at work)\b|Checking/i;
-const ALLOWED = [/No Factory is running now/g, /0 at work now/g];
+const ALLOWED = [/No Factory is running now/g, /No Factory supervisor is running now/g, /0 at work now/g];
 const banned = (text) => {
   let t = text;
   for (const a of ALLOWED) t = t.replace(a, "");

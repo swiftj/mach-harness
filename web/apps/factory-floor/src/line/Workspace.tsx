@@ -9,11 +9,11 @@
  */
 import { useCallback, useId, useMemo, useState } from "react";
 import { cn } from "@mach/ui";
-import { refId, refKind, type EntityRef } from "../sim";
+import { approverName, newestMoment, PersonWords, refId, refKind, type CellState, type EntityRef } from "../sim";
 import { showOnFloor, useScene, useSceneStore, useStore } from "../scene";
 import { indexFor, lastAtOrBefore } from "../shell/history";
 import { ticketOfRef } from "../atlas/derive";
-import { duration } from "../shell/time";
+import { duration, timecodeInline } from "../shell/time";
 import { useStageNotice } from "../shell/SourceBadge";
 import { Board } from "./Board";
 import { feedOf, LINE_STATIONS, lineModel, needVerbOf, rowOfCell, rowWithNeed, stationStats, STATE_WORDS, type LineRow } from "./model";
@@ -27,7 +27,8 @@ import "./line.css";
 import { TriangleAlert } from "lucide-react";
 import { useNeeds, type Outcome, type Waiting } from "../needs/context";
 import { DecidePanel, OutcomeLine } from "../needs/Decide";
-import { NOT_RUNNING, NOT_RUNNING_STOPPED, WAITING_WORDS, type NeedTicket } from "../needs/model";
+import { notRunningWords, WAITING_WORDS, type NeedTicket } from "../needs/model";
+import { ticketsUnderWay } from "../shell/freshness";
 import { Back } from "./Panels";
 import { StoppedPanel } from "../stopped/StoppedPanel";
 import { usePeopleVersion } from "../live/people";
@@ -94,6 +95,7 @@ function NeedsYou({
   outcomes,
   waiting,
   notRunning,
+  worked = 0,
 }: {
   items: readonly NeedItem[];
   now: number;
@@ -101,6 +103,8 @@ function NeedsYou({
   outcomes: Readonly<Record<string, Outcome>>;
   waiting: Readonly<Record<string, Waiting>>;
   notRunning: boolean;
+  /** Tickets under way with no supervisor (shell/freshness.ts ticketsUnderWay): said, so the footer never contradicts a run at work. */
+  worked?: number;
 }) {
   // On a phone the band is one line with its count, opened on a tap: the Line keeps the page.
   const [open, setOpen] = useState(false);
@@ -187,11 +191,19 @@ function NeedsYou({
     </section>
     {notRunning && items.length > 0 ? (
       <p className="shrink-0 border-b border-line bg-canvas px-4 py-1.5 text-caption text-ink-muted" data-needs-not-running="">
-        <FirstSentenceOnPhone text={items.some((i) => i.row?.state === "stopped" || i.need?.state === "escalated") ? NOT_RUNNING_STOPPED : NOT_RUNNING} />
+        <FirstSentenceOnPhone text={notRunningWords(items.some((i) => i.row?.state === "stopped" || i.need?.state === "escalated"), worked)} />
       </p>
     ) : null}
     </>
   );
+}
+
+/** "Approved by Dana Reyes, 12 Nov 12:40 AM.": the person's approval the ticket's records hold, latest first; null when none is recorded. */
+function approvedByWords(cell: CellState | null): string | null {
+  const review = cell ? [...cell.reviews].reverse().find((r) => r.humanApproval) : undefined;
+  if (!cell || !review?.humanApproval) return null;
+  const name = approverName(cell.ticketId, review.round, "approved", review.humanApproval.by);
+  return name ? `Approved by ${PersonWords(name)}, ${timecodeInline(review.humanApproval.at)}.` : null;
 }
 
 export function LineWorkspace() {
@@ -213,7 +225,9 @@ export function LineWorkspace() {
   const needOf = useMemo(() => new Map((needs.list?.tickets ?? []).map((t) => [t.ticketId, t] as const)), [needs.list]);
   const rows = useMemo(() => (needOf.size ? model.rows.map((r) => rowWithNeed(r, needOf.get(r.ticketId))) : model.rows), [model.rows, needOf]);
   const stats = useMemo(() => stationStats(scene, rows), [scene, rows]);
-  const feed = useMemo(() => feedOf(moments, feedNow), [moments, feedNow]);
+  // The newest record the page holds (real history): it leads the feed, as it is the top bar's "last record".
+  const newest = useSceneStore((s) => (s.source === "simulation" ? null : newestMoment(s.log)));
+  const feed = useMemo(() => feedOf(moments, feedNow, 12, newest), [moments, feedNow, newest]);
   const notice = useStageNotice();
   // While the page connects and reads the history: said as such, never "Connected and waiting" (scene/connection.ts loading).
   const connecting = useSceneStore((s) => s.source !== "simulation" && s.connection?.state === "connecting");
@@ -258,6 +272,7 @@ export function LineWorkspace() {
   const pickRow = useCallback((r: LineRow) => store.select(r.sliceId && !scene.cells[r.ticketId] ? (`slice:${r.sliceId}` as EntityRef) : (`cell:${r.ticketId}` as EntityRef), { focus: false }), [store, scene]);
   // "Needs you": MACH's own list where it can be read; else the Line's own reading of the records.
   const running = useSceneStore((s) => s.factoryStatus?.running ?? null);
+  const worked = useSceneStore(ticketsUnderWay);
   const items = useMemo<NeedItem[]>(() => {
     if (!needs.list) return model.needs.map((r) => ({ ticketId: r.ticketId, row: r, need: null }));
     // MACH's list as it is now: a ticket that has left it (decided, here or elsewhere) leaves the strip. What a
@@ -289,7 +304,14 @@ export function LineWorkspace() {
   // "Why it is here": MACH's own reason where its list gives one (said once; the decision part below does not
   // repeat it, nor the ticket's title); else the row's own reading of the records.
   const whyText = need ? (need.reason ? uncheckedView(need.reason).full : need.summary) : (row?.why ?? null);
-  const whyNode = need ? need.reason ? <UncheckedText text={need.reason} /> : need.summary : undefined;
+  // Approved and waiting to merge: who approved it, as MACH recorded it (the name learned from the observer), said beside MACH's reason.
+  const approvedBy = need?.state === "merge" && panelTicket ? approvedByWords(scene.cells[panelTicket] ?? null) : null;
+  const whyNode = need ? (
+    <>
+      {need.reason ? <UncheckedText text={need.reason} /> : need.summary}
+      {approvedBy ? <span className="block text-ink-muted" data-why-approver="">{approvedBy}</span> : null}
+    </>
+  ) : undefined;
   const decidePart = need ? (
     <DecidePanel key={need.ticketId} ticket={need} said={[whyText, row?.title ?? null]} />
   ) : outcome && panelTicket ? (
@@ -327,7 +349,7 @@ export function LineWorkspace() {
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-line-workspace="" data-line-rows={rows.length}>
-      <NeedsYou items={items} now={now} onPick={pickItem} outcomes={needs.outcomes} waiting={needs.waiting} notRunning={needs.enabled && running?.running === false} />
+      <NeedsYou items={items} now={now} onPick={pickItem} outcomes={needs.outcomes} waiting={needs.waiting} notRunning={needs.enabled && running?.running === false} worked={worked} />
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_360px] max-[899px]:grid-cols-1 max-[899px]:grid-rows-[minmax(0,1fr)_minmax(0,45%)] max-[699px]:grid-rows-[minmax(0,1fr)_minmax(0,36%)]">
         <div className="flex min-h-0 min-w-0 flex-col" data-line-home="" tabIndex={-1}>
           <Board
