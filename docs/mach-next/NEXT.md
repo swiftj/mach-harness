@@ -142,7 +142,7 @@ These were agreed over the project and apply to any session.
 
 **How to build.**
 - Agents for design and code: Opus, medium effort. Checking work (captures, browser suites): a cheaper model, time-boxed.
-- Agents working in parallel run only the test classes for their own area. The whole suite (`make test`) is run once, by the lead, on the merged branch; never two full runs at the same time.
+- Agents working in parallel run only the test classes for their own area. The whole suite (`make test`) is run once, by the lead, on the merged branch; never two full runs at the same time. Once means once: on one Python (Homebrew's on the owner's Mac), not again on a second Python, and not again on `main` after a merge that left the tree as tested.
 - An agent's worktree may start from `main`; its brief says to run `git merge --ff-only <the feature branch>` first.
 - Interface work loads the `frontend-design` skill and follows `docs/mach-next/STYLE_GUIDE.md`. Ask before running automated screenshots or recordings: the owner may prefer to look themselves.
 - MACH has no users but the owner's own teams yet: rename completely, keep no aliases, and do not argue from risk to existing installs.
