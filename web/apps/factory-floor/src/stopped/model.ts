@@ -94,8 +94,13 @@ export function stoppedView(input: { readonly ticketId: string; readonly cell: C
 export function verificationWords(v: Pick<VerificationState, "status" | "checks">): string {
   if (v.status === "running") return "Verifying now";
   if (v.status === "stopped") return "Verification stopped before a verdict";
-  const passed = v.checks.filter((c) => c.result === "pass").length;
-  const of = v.checks.length ? `: ${passed} of ${v.checks.length} ${v.checks.length === 1 ? "check" : "checks"} proven` : "";
+  // Each check once, by the latest record of it: a check recorded again (failed, then proven) counts once, so a
+  // passed verification never reads "4 of 5 checks proven".
+  const last = new Map<string, string>();
+  for (const c of v.checks) last.set(c.targetId, c.result);
+  const total = last.size;
+  const passed = [...last.values()].filter((r) => r === "pass").length;
+  const of = total ? `: ${passed} of ${total} ${total === 1 ? "check" : "checks"} proven` : "";
   return v.status === "PASS" ? `Verification passed${of}` : `Verification failed${of}`;
 }
 

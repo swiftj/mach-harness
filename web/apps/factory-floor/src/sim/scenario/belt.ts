@@ -354,7 +354,7 @@ export function verify(lane: Lane, t: number, c: CellContent, suite: Suite): { e
   verifier.tool("Bash", `verify.py start ${lane.ticket}`, 54 * S, { summary: `${c.targets.length} targets; suite green; contracts match` }, (end, call) => {
     lane.ev(end - 800, "test.result", { context: "verify", command: TEST_CMD, passed: suite.passing, failed: 0, skipped: 0, seconds: 45, exit_code: 0, task_id: null }, call.started);
     verifier.scriptArtifact(end - 700, { kind: "evidence", path: "evidence/test-suite.log", label: "test-suite.log", summary: `${suite.passing} passed` }, call, "verify.py start");
-    verifier.scriptArtifact(end - 600, { kind: "evidence", path: "evidence/contract-check.log", label: "contract-check.log", summary: `${c.contracts.length} contract(s) unchanged since build` }, call, "verify.py start");
+    verifier.scriptArtifact(end - 600, { kind: "evidence", path: "evidence/contract-check.log", label: "contract-check.log", summary: `${c.contracts.length} ${c.contracts.length === 1 ? "contract" : "contracts"} unchanged since build` }, call, "verify.py start");
     verifier.scriptArtifact(end - 500, { kind: "verification-results", path: "evidence/results.json", label: "results.json", summary: "started; no records yet" }, call, "verify.py start");
     lane.ev(end - 300, "verification.started", {
       round,

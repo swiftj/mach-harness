@@ -35,7 +35,7 @@ test("stopped after its third round: Round 3, stopped, no next round, never agai
   assert.equal(row.state, "stopped");
   assert.equal(row.roundsUsed, 3);
   assert.deepEqual(row.sentBack, { from: 3, to: 2, times: 3 });
-  assert.equal(L.sentBackTimesWords(row.sentBack.times), "Sent back 3 times");
+  assert.equal(L.sentBackTimesWords(row.sentBack.times), "sent back 3 times");
   assert.equal(L.drawsSentBack(row), false, "a stopped ticket draws no detached arc");
   assert.match(row.why, /It used its judging rounds without passing/);
   assert.doesNotMatch(row.why, /\d+ of \d+/);
@@ -141,7 +141,7 @@ test("a person starting the Factory gives a fresh set: round 4 reads 1, round 5 
   assert.equal(row.roundsUsed, 1, "rounds used since the fresh set");
   assert.equal(row.why, "Verification failed in round 1. The builder is fixing what it found.");
   assert.equal(row.sentBack.times, 4, "every time it was sent back to build, across both sets");
-  assert.equal(L.sentBackTimesWords(row.sentBack.times), "Sent back 4 times");
+  assert.equal(L.sentBackTimesWords(row.sentBack.times), "sent back 4 times");
   assert.equal(L.drawsSentBack(row), true, "at work again at Build: both ends are drawn");
   const groups = sim.roundGroups(cell);
   assert.deepEqual(groups.map((g) => (g.kind === "round" ? `round ${g.reads}` : `carry ${g.carry.by}`)), ["carry person-start", "round 1"], "only the rounds since the person started it, numbered from 1");

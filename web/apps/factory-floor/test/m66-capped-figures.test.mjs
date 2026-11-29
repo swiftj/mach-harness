@@ -69,7 +69,7 @@ test("run-record figures say their basis and the merged tickets they leave out",
 test("labels the review found missing are on screen", () => {
   const pulse = src("analytics/ui/areas/Pulse.tsx");
   assert.match(pulse, /plural\(executions, "execution"\)\} claimed/, "X1's denominator, said");
-  assert.match(pulse, /Base: the executions claimed in this window \(X1's denominator\)/);
+  assert.match(pulse, /Base: the executions claimed in this window, each counted once by how it ended\./);
   assert.match(pulse, /coverage \{coverageText\(st\.row\.coverage\)\}/, "the ladder step's coverage");
   const flow = src("analytics/ui/areas/Flow.tsx");
   assert.match(flow, /Measured visits only \(C1, from the cell's lifecycle log\)/);

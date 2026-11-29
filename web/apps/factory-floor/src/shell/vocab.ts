@@ -14,7 +14,7 @@ import {
   type StationKind,
   type ToolFamily,
 } from "@mach/ui";
-import { ENTITY_KINDS, GATE_WORDS as HUMAN_GATE_WORDS, gateNameWords, MODELS, cellAtWorkWords, type ActorId, type AgentRole, type AnyRef, type EntityRef, type ArtifactKind, type CellStage, type EntityKind, type GateKind, type GateState, type ModelId, type SchedulerState, type StationOutcome, type Telemetry, type ToolName } from "../sim";
+import { ENTITY_KINDS, STATION_NAMES, GATE_WORDS as HUMAN_GATE_WORDS, gateNameWords, MODELS, cellAtWorkWords, type ActorId, type AgentRole, type AnyRef, type EntityRef, type ArtifactKind, type CellStage, type EntityKind, type GateKind, type GateState, type ModelId, type SchedulerState, type StationOutcome, type Telemetry, type ToolName } from "../sim";
 
 // ---------------------------------------------------------------- time
 
@@ -55,7 +55,7 @@ export const ROLE_WORDS: Record<AgentRole, string> = {
   verifier: "Verifier",
   reviewer: "Reviewer",
   merge: "Merge worker",
-  cleanup: "Cleanup worker",
+  cleanup: "Clean-up worker",
   audit: "Audit worker",
   observe: "Observer",
 };
@@ -215,19 +215,8 @@ export function stateWord(state: FactoryState): string {
   return factoryStates[state].label;
 }
 
-export const STATION_WORDS: Record<StationKind, string> = {
-  intake: "Intake",
-  groom: "Groom",
-  plan: "Plan",
-  audit: "Audit",
-  build: "Build",
-  verify: "Verify",
-  review: "Review",
-  "human-approval": "Human approval",
-  merge: "Merge",
-  cleanup: "Cleanup",
-  observe: "Observe",
-};
+/** A station's name: the one table's (src/sim/human.ts STATION_NAMES), so every view says "Person's approval" and "Clean-up" alike. */
+export const STATION_WORDS: Record<StationKind, string> = STATION_NAMES;
 
 /**
  * Every kind the shell can show: the store's entity kinds plus the actors (actor:supervisor,

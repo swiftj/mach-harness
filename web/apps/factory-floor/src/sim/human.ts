@@ -295,6 +295,29 @@ export function stageWords(stage: string | null | undefined): string {
   return STAGE_WORDS[stage] ?? plainWords(stage).toLowerCase();
 }
 
+/**
+ * A stage as the end of a sentence about the ticket: "is building", "has its spec ready" (never "is
+ * with its spec ready"); `was` for the past ("was building", "had its spec ready").
+ */
+export function stageIsWords(stage: string | null | undefined, tense: "is" | "was" = "is"): string {
+  const words = stageWords(stage);
+  return words.startsWith("with ") ? `${tense === "is" ? "has" : "had"} ${words.slice(5)}` : `${tense} ${words}`;
+}
+
+/** Why the observer's history has a gap (`history.gap` reason), in words. */
+export const GAP_REASON_WORDS: Readonly<Record<string, string>> = {
+  "missing-seq": "some records never arrived",
+  truncated: "a file was cut short",
+  rewritten: "a file was rewritten",
+  "unparsable-line": "a line could not be read",
+  "unknown-type": "a record of a kind the observer does not know",
+  "unexpected-shape": "a record had an unexpected shape",
+  "state-mismatch": "a record disagreed with what came before",
+  conflict: "a record was read again with different content",
+  unreadable: "a file could not be read",
+  evicted: "older records were let go from memory",
+};
+
 /** How a station's visit ended, as the stations record it, in words. */
 export const OUTCOME_WORDS: Readonly<Record<string, string>> = {
   PASS: "passed",

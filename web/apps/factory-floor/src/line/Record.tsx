@@ -5,7 +5,7 @@
  */
 import { Fragment, type ReactNode } from "react";
 import { CommandLine, Dialog, DialogContent } from "@mach/ui";
-import { approverName, carriedOnTitle, carriedOnWords, PersonWords, type CarriedOnState, type CellState, type StationVisit } from "../sim";
+import { approverName, carriedOnTitle, carriedOnWords, HYPHENATED_WORDS, PersonWords, plainWords, type CarriedOnState, type CellState, type StationVisit } from "../sim";
 import { usePeopleVersion } from "../live/people";
 import { useScene, useStore } from "../scene";
 import { FreeText } from "../shell/inspector/FreeText";
@@ -35,6 +35,18 @@ function personOfVisit(cell: CellState, v: StationVisit): string {
   const review = cell.reviews.find((r) => r.round === v.round);
   const sentBack = Boolean(review?.humanSentBack) && !review?.humanApproval;
   return PersonWords(approverName(cell.ticketId, v.round, sentBack ? "sent-back" : "approved", (sentBack ? review?.humanSentBack : review?.humanApproval)?.by));
+}
+
+/**
+ * What a visit decided, in words: the Worker column already names the person who answered at the approval
+ * step, so the result never says "by a person" beside their name; a stage code reads as words ("Spec ready").
+ */
+function resultWords(v: StationVisit): string {
+  const o = v.outcomeWord ?? v.outcome ?? "";
+  if (v.leftAt !== null && v.station === "human-approval" && /^sent[-_ ]?back$/i.test(o)) return "Sent back to the build station";
+  if (v.leftAt !== null && (o === "ESCALATE" || o === "escalated")) return "Stopped for a person";
+  const w = visitStateWords(v);
+  return /^[A-Za-z]+(-[a-z]+)+$/.test(w) && !HYPHENATED_WORDS.has(w.toLowerCase()) ? plainWords(w.toLowerCase()) : w;
 }
 
 function visitTime(v: StationVisit, now: number): string {
@@ -159,8 +171,19 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
             </p>
             <p className="mt-1 text-body-sm text-ink-muted" data-record-ids="">
               {row.smallChange ? <span data-small-change="">{row.smallChange.widened ? "Began as a small change, now a full slice. " : "A small change. "}</span> : null}
-              Jira: {row.jira ? <span className="font-mono text-[13px] text-ink">{row.jira}</span> : "not recorded"}. Change record:{" "}
-              {row.changeRecord ? <span className="break-all font-mono text-[13px] text-ink">{row.changeRecord}</span> : "not recorded"}.
+              {/* A Jira key and a change record only where there is one (a ticket at work has no change record yet). */}
+              {row.jira ? (
+                <>
+                  Jira: <span className="font-mono text-[13px] text-ink">{row.jira}</span>.{" "}
+                </>
+              ) : null}
+              {row.changeRecord ? (
+                <>
+                  Change record: <span className="break-all font-mono text-[13px] text-ink">{row.changeRecord}</span>.
+                </>
+              ) : row.state === "landed" || row.state === "closed" ? (
+                "Change record: not recorded."
+              ) : null}
             </p>
             {visits.length === 0 && cell?.runRecord?.outcome !== "abandoned" ? (
               <p className="mt-4 text-body-sm text-ink-muted">No station visit is recorded for this ticket yet.</p>
@@ -180,7 +203,8 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
                   <tbody>
                     {visits.map((v, i) => {
                       const column = columnOf(v.station) as number;
-                      const again = visits.slice(0, i).some((x) => columnOf(x.station) === column);
+                      // "again" only for a station visited before: a person's approval after the review is its first visit, not the review's again.
+                      const again = visits.slice(0, i).some((x) => x.station === v.station);
                       // A person's change to the rounds, between the visits it came between.
                       const carried = (cell?.carriedOn ?? []).filter((c) => c.at <= v.enteredAt && (i === 0 || c.at > visits[i - 1]!.enteredAt));
                       return (
@@ -199,7 +223,7 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
                             <When t={v.enteredAt} precision="second" age={false} />
                           </Cell>
                           <Cell className="whitespace-nowrap tabular">{visitTime(v, now)}</Cell>
-                          <Cell>{visitStateWords(v)}</Cell>
+                          <Cell>{resultWords(v)}</Cell>
                           <Cell>{cell ? <LookAt cell={cell} v={v} onEvidence={evidence} /> : null}</Cell>
                         </tr>
                         </Fragment>

@@ -117,13 +117,13 @@ func TestPersonFieldsKeepRolePhrases(t *testing.T) {
 	if out, _, _ := ScrubRecord(run, KindRunRecord, root, RecordOptions{}); !strings.Contains(out, `"by":"supervisor"`) || !strings.Contains(out, `"recorded_by":"The Supervisor"`) {
 		t.Errorf("a role was replaced: %s", out)
 	}
-	for _, v := range []string{agent, "the line", "The supervisor", "a person", "product manager", "the engineer", "an agent", "Reviewer"} {
+	for _, v := range []string{agent, "the line", "The supervisor", "a person", "product manager", "the engineer", "an agent", "Reviewer", "merge station", "the review station"} {
 		if !RolePhrase(v) {
 			t.Errorf("%q is a role phrase", v)
 		}
 	}
 	for _, v := range []string{"Ada Lovelace", "someone else", "the engineer Jane Doe", "an agent, on Jane's instruction", "agent@example.org",
-		"Grace <grace@example.org>", "Jane", ""} {
+		"Grace <grace@example.org>", "Jane", "Station Smith", "Jane station", ""} {
 		if RolePhrase(v) {
 			t.Errorf("%q is not a role phrase", v)
 		}

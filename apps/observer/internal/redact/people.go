@@ -89,6 +89,11 @@ func RolePhrase(v string) bool {
 	}
 	first := strings.ToLower(words[0])
 	rest := words[1:]
+	// A station by name ("merge station", which merge.py writes as the `by` of a voided approval): a
+	// role, never a person, or "the merge station" would read "the a person" everywhere.
+	if len(rest) == 1 && strings.EqualFold(rest[0], "station") && notAName[first] {
+		return true
+	}
 	if first == "product" && len(rest) > 0 && strings.HasPrefix(strings.ToLower(rest[0]), "manager") {
 		rest = rest[1:]
 	} else {

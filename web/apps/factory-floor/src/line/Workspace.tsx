@@ -16,7 +16,7 @@ import { ticketOfRef } from "../atlas/derive";
 import { duration } from "../shell/time";
 import { useStageNotice } from "../shell/SourceBadge";
 import { Board } from "./Board";
-import { feedOf, LINE_STATIONS, lineModel, needVerb, rowOfCell, stationStats, STATE_WORDS, type LineRow } from "./model";
+import { feedOf, LINE_STATIONS, lineModel, needVerbOf, rowOfCell, rowWithNeed, stationStats, STATE_WORDS, type LineRow } from "./model";
 import { StateShape, STATE_TONE } from "./Marks";
 import { Feed, StationPanel, TicketPanel } from "./Panels";
 import { TicketRecord } from "./Record";
@@ -118,7 +118,7 @@ function NeedsYou({
               <StateShape state={state} size={14} />
               <span className="min-w-0 flex-1">
                 <span className="block text-body-sm font-semibold text-ink">
-                  {row ? needVerb(row) : "Decide on"} <span className="font-mono text-[13px]">{item.ticketId}</span>
+                  {needVerbOf(row, item.need)} <span className="font-mono text-[13px]">{item.ticketId}</span>
                 </span>
                 <span className="block line-clamp-2 text-body-sm text-ink-muted" data-need-said={said ? "" : undefined}>
                   {said ?? item.need?.summary ?? row?.why}
@@ -158,7 +158,11 @@ export function LineWorkspace() {
   // A person's name arriving (src/live/people.ts) changes what a row says.
   const people = usePeopleVersion();
   const model = useMemo(() => lineModel(scene, now), [scene, now, people]); // eslint-disable-line react-hooks/exhaustive-deps
-  const stats = useMemo(() => stationStats(scene, model.rows), [scene, model.rows]);
+  // M23: MACH's own "Needs you" list, where it can be read; a row it lists as waiting for a person reads so (rowWithNeed).
+  const needs = useNeeds();
+  const needOf = useMemo(() => new Map((needs.list?.tickets ?? []).map((t) => [t.ticketId, t] as const)), [needs.list]);
+  const rows = useMemo(() => (needOf.size ? model.rows.map((r) => rowWithNeed(r, needOf.get(r.ticketId))) : model.rows), [model.rows, needOf]);
+  const stats = useMemo(() => stationStats(scene, rows), [scene, rows]);
   const feed = useMemo(() => feedOf(moments, feedNow), [moments, feedNow]);
   const notice = useStageNotice();
   const [record, setRecord] = useState<string | null>(null);
@@ -167,11 +171,11 @@ export function LineWorkspace() {
     () =>
       panelOf(
         selection,
-        model.rows,
+        rows,
         (ref) => ticketOfRef(scene, ref),
-        (ticket) => (scene.cells[ticket] ? rowOfCell(scene, scene.cells[ticket], now) : null),
+        (ticket) => (scene.cells[ticket] ? rowWithNeed(rowOfCell(scene, scene.cells[ticket], now), needOf.get(ticket)) : null),
       ),
-    [selection, model.rows, scene, now],
+    [selection, rows, scene, now, needOf],
   );
   // M22: the lanes of each ticket at Build, and of the ticket in the side panel, read from the observer
   // and read again as their events arrive. The Simulation has no observer and shows no lanes.
@@ -181,33 +185,32 @@ export function LineWorkspace() {
   const wanted = useMemo(() => {
     const m = new Map<string, string>();
     if (!live) return m;
-    for (const r of model.rows) if (r.column === buildColumn && scene.cells[r.ticketId]) m.set(r.ticketId, lanesKey(scene.cells[r.ticketId]));
+    for (const r of rows) if (r.column === buildColumn && scene.cells[r.ticketId]) m.set(r.ticketId, lanesKey(scene.cells[r.ticketId]));
     if (row && scene.cells[row.ticketId]) m.set(row.ticketId, lanesKey(scene.cells[row.ticketId]));
     return m;
-  }, [live, model.rows, row, scene, buildColumn]);
+  }, [live, rows, row, scene, buildColumn]);
   const replies = useCellLanes(live ? client : null, wanted);
   const lineLanes = useMemo(() => {
     const m = new Map<string, LaneLine>();
-    for (const r of model.rows) {
+    for (const r of rows) {
       const line = r.column === buildColumn ? laneLine(replies.get(r.ticketId)?.lanes ?? null, scene.cells[r.ticketId] ?? null) : null;
       if (line) m.set(r.ticketId, line);
     }
     return m;
-  }, [model.rows, replies, scene, buildColumn]);
-  const boardRows = useMemo(() => model.rows.map((r) => withLaneMarker(r, lineLanes.get(r.ticketId) ?? null)), [model.rows, lineLanes]);
+  }, [rows, replies, scene, buildColumn]);
+  const boardRows = useMemo(() => rows.map((r) => withLaneMarker(r, lineLanes.get(r.ticketId) ?? null)), [rows, lineLanes]);
   const panelLanes = useMemo(() => (row ? lanesPanel(replies.get(row.ticketId)?.lanes ?? null, scene.cells[row.ticketId] ?? null) : null), [row, replies, scene]);
   const panelCommands = useMemo(() => (row ? commandsPanel(replies.get(row.ticketId)?.commands) : null), [row, replies]);
 
   const pickRow = useCallback((r: LineRow) => store.select(r.sliceId && !scene.cells[r.ticketId] ? (`slice:${r.sliceId}` as EntityRef) : (`cell:${r.ticketId}` as EntityRef), { focus: false }), [store, scene]);
-  // M23: MACH's own "Needs you" list, where it can be read; else the Line's own reading of the records.
-  const needs = useNeeds();
+  // "Needs you": MACH's own list where it can be read; else the Line's own reading of the records.
   const running = useSceneStore((s) => s.factoryStatus?.running ?? null);
   const items = useMemo<NeedItem[]>(() => {
     if (!needs.list) return model.needs.map((r) => ({ ticketId: r.ticketId, row: r, need: null }));
     // MACH's list as it is now: a ticket that has left it (decided, here or elsewhere) leaves the strip. What a
     // decision made here answered stays in the ticket's side panel.
-    return needs.list.tickets.map((t) => ({ ticketId: t.ticketId, row: model.rows.find((r) => r.ticketId === t.ticketId) ?? null, need: t }));
-  }, [needs.list, model.needs, model.rows]);
+    return needs.list.tickets.map((t) => ({ ticketId: t.ticketId, row: rows.find((r) => r.ticketId === t.ticketId) ?? null, need: t }));
+  }, [needs.list, model.needs, rows]);
   // A ticket MACH lists that no record on this page shows yet is opened here, not through the store's selection.
   const [picked, setPicked] = useState<{ readonly ticket: string; readonly selection: EntityRef | null } | null>(null);
   const pickItem = useCallback(
@@ -252,7 +255,7 @@ export function LineWorkspace() {
     ) : undefined;
   const pickStation = useCallback((c: number) => store.select(`station:${LINE_STATIONS[c]!.key}` as EntityRef, { focus: false }), [store]);
   const back = useCallback(() => store.select(null), [store]);
-  const recordRow = record ? (model.rows.find((r) => r.ticketId === record) ?? null) : null;
+  const recordRow = record ? (rows.find((r) => r.ticketId === record) ?? null) : null;
 
   const empty =
     source === "simulation"
@@ -262,7 +265,7 @@ export function LineWorkspace() {
         : { title: "No tickets on the line yet", body: "Connected and waiting: each ticket appears here as the Factory records it." };
 
   return (
-    <div className="flex h-full min-h-0 flex-col" data-line-workspace="" data-line-rows={model.rows.length}>
+    <div className="flex h-full min-h-0 flex-col" data-line-workspace="" data-line-rows={rows.length}>
       <NeedsYou items={items} now={now} onPick={pickItem} outcomes={needs.outcomes} waiting={needs.waiting} notRunning={needs.enabled && running?.running === false} />
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_360px] max-[899px]:grid-cols-1 max-[899px]:grid-rows-[minmax(0,1fr)_minmax(0,45%)]">
         <div className="flex min-h-0 min-w-0 flex-col" data-line-home="" tabIndex={-1}>

@@ -72,6 +72,8 @@ export interface NeedTicket {
   readonly reason: UncheckedText | null;
   /** Further words behind it: the review's reasons for a person, the verifier's and reviewers' findings, the supervisor's hold. */
   readonly details: readonly UncheckedText[];
+  /** MACH's own note on what it offers (`situation.note`), such as why approval is not offered now; null when it gives none. */
+  readonly note?: string | null;
   /** Files to read first, relative to the project. */
   readonly showFirst: readonly string[];
   /** Recommended first, then in MACH's order. */
@@ -180,15 +182,31 @@ function sentences(value: unknown, max = 5): string[] {
     .map((s) => s.slice(0, 1000));
 }
 
+/** The words, compared as a person reads them (case, spacing and a closing full stop aside). */
+const sameWords = (v: unknown): string => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").replace(/[.\s]+$/, "").toLowerCase() : "");
+
+/**
+ * The words behind a stop, each said once: a cause that repeats the reason (MACH often gives one cause
+ * whose detail is the reason itself), or another cause, is left out, so no sentence reads twice.
+ */
 function details(situation: Record<string, unknown>): UncheckedText[] {
-  const out: (UncheckedText | null)[] = [];
-  for (const r of arr(situation.approval_reasons)) out.push(unchecked(r, FIELD.detail, 200));
+  const raw: unknown[] = [];
+  for (const r of arr(situation.approval_reasons)) raw.push(r);
   for (const c of arr(situation.causes).slice(0, 5)) {
     const cause = obj(c);
-    out.push(unchecked(cause.detail ?? cause.rule, FIELD.detail, 300));
+    raw.push(cause.detail ?? cause.rule);
   }
-  out.push(unchecked(obj(situation.parked).reason, FIELD.detail, 300));
-  return out.filter((x): x is UncheckedText => x !== null);
+  raw.push(obj(situation.parked).reason);
+  const said = new Set([sameWords(situation.reason), sameWords(situation.summary), sameWords(situation.title)].filter(Boolean));
+  const out: UncheckedText[] = [];
+  raw.forEach((v, i) => {
+    const key = sameWords(v);
+    if (!key || said.has(key)) return;
+    said.add(key);
+    const t = unchecked(v, FIELD.detail, i < arr(situation.approval_reasons).length ? 200 : 300);
+    if (t) out.push(t);
+  });
+  return out;
 }
 
 /** `/api/v1/needs` `data`, read tolerantly: a ticket without an ID or a usable option list is left out. */
@@ -206,8 +224,10 @@ export function readNeeds(data: unknown): NeedsList {
       summary: str(situation.summary) ?? "This ticket waits for a person.",
       stage: str(situation.stage),
       title: unchecked(situation.title, FIELD.title, 120),
-      reason: unchecked(situation.reason, FIELD.reason, 300),
+      // The reason, unless it only repeats MACH's summary above it.
+      reason: sameWords(situation.reason) && sameWords(situation.reason) === sameWords(situation.summary) ? null : unchecked(situation.reason, FIELD.reason, 300),
       details: details(situation),
+      note: str(situation.note)?.slice(0, 600) ?? null,
       showFirst: arr(item.show_first).filter((p): p is string => typeof p === "string" && !p.startsWith("/") && !p.includes("..")),
       options: orderedOptions(arr(item.options).map(readOption).filter((o): o is NeedOption => o !== null)),
       decideCommand: str(item.decide_command) ?? `/mach decide ${ticketId}`,

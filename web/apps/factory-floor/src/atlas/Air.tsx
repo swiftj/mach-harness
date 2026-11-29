@@ -36,7 +36,7 @@ export function Dependencies() {
         const p = d.state === "satisfied" && d.satisfiedAt !== null ? q(anim("dependencyUnlock", t - d.satisfiedAt, reduced)) : 0;
         const lift = 40 + Math.min(40, Math.hypot(from.x - to.x, from.y - to.y) * 0.08);
         return (
-          <Hit key={d.id} entity={dref} label={`Dependency: ${d.from} waits for ${d.to}, ${d.state}`}>
+          <Hit key={d.id} entity={dref} label={`Dependency: ${d.from} ${d.state === "satisfied" ? `could start once ${d.to} merged` : `waits for ${d.to} to merge`}`}>
             <DependencyLink from={from} to={to} state={d.state} progress={p} lift={lift} highlighted={highlight.has(dref)} dimmed={isDimmed(highlight, dref)} />
           </Hit>
         );

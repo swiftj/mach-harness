@@ -131,7 +131,7 @@ test("D10: the Atlas's consensus gate says what the inspector says about the sam
   assert.equal(shown.ref, `gate:${TICKET}/review#2`, "selecting it opens the inspector on the same gate");
   assert.match(shown.label, /LOCAL-001 round 2, passed/);
   assert.ok(shown.label.toLowerCase().includes(sim.gateStateWords(gate).toLowerCase()), "the inspector's words");
-  assert.match(shown.label, /a person must approve next at the human approval gate/);
+  assert.match(shown.label, /a person must approve next at the person's approval gate/);
   assert.doesNotMatch(shown.label, /\bopen\b/i);
   // While the panel sits, the same gate and words.
   const sitting = consensus.chamberGate(scene, { cell: scene.cells[TICKET], roundIndex: 1 }, null);

@@ -69,7 +69,7 @@ export function connectionLook(c: ConnectionStatus, unavailable: string | null =
     case "stale":
       return { state: "stale", label: since ? `Stale since ${since}` : "Stale", sentence: `Nothing heard from the observer${since ? ` since ${since}` : ""}. What is shown is as last seen.` };
     case "reconnecting":
-      return { state: "reconnecting", label: "Reconnecting", sentence: "The stream dropped. Reconnecting from the last cursor." };
+      return { state: "reconnecting", label: "Reconnecting", sentence: "The connection dropped. Reconnecting, from the last record received." };
     case "disconnected":
       // The source says disconnected after several failed attempts and keeps retrying (attempts > 0).
       if (c.attempts > 0) return { state: "disconnected", label: "Disconnected, retrying", sentence: `The observer cannot be reached${since ? ` since ${since}` : ""}. Retrying; what is shown is as last seen.` };
@@ -99,7 +99,7 @@ export function noticesFor({ source, connection, empty, settled, notice, observe
   factory: { factoryPresent?: boolean | null; enabled?: boolean | null; paused?: boolean | null } | null | undefined;
 }): { stage: Notice | null; chip: Notice | null } {
   if (source === "simulation") {
-    if (notice) return { stage: { key: "sim", tone: "info", title: notice, body: observer === "no-session" ? "An observer answered but this browser has no session with it. The link comes from the skill that started the observer; each link works once." : "Nothing here is real execution. Real history appears when the page is opened from the observer's link." }, chip: null };
+    if (notice) return { stage: { key: "sim", tone: "info", title: notice, body: observer === "no-session" ? "An observer answered but this browser has no session with it. /mach floor in Claude Code prints a link; each link works once." : "Nothing here is real execution. Real history appears when the page is opened from the observer's link." }, chip: null };
     return { stage: null, chip: null };
   }
   const chip: Notice | null =
@@ -110,7 +110,7 @@ export function noticesFor({ source, connection, empty, settled, notice, observe
         : null;
   const stage = ((): Notice | null => {
     if (connection && connection.state === "no-session") {
-      return { key: "session", tone: "danger", title: "No observer session", body: "The observer no longer knows this browser: the session expired, or the observer was restarted. The link comes from the skill that started the observer; open the new link it printed." };
+      return { key: "session", tone: "danger", title: "No observer session", body: "The observer no longer knows this browser: the session expired, or the observer was restarted. /mach floor in Claude Code prints a new link; open it." };
     }
     if (connection && isStale(connection)) {
       const look = connectionLook(connection);

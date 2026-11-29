@@ -29,7 +29,7 @@ function roundOf(scene: Scene, gate: GateState): ReviewRoundState | undefined {
 
 function outcomeWords(round: ReviewRoundState | undefined): string | null {
   if (!round?.outcome) return null;
-  return round.outcome === "AWAITING_HUMAN" ? "the panel approved; a person must approve next at the human approval gate" : `the panel ${round.outcome === "APPROVED" ? "approved" : round.outcome === "REJECTED" ? "rejected it" : round.outcome === "ESCALATE" ? "stopped it for a person" : "decided"}`;
+  return round.outcome === "AWAITING_HUMAN" ? "the panel approved; a person must approve next at the person's approval gate" : `the panel ${round.outcome === "APPROVED" ? "approved" : round.outcome === "REJECTED" ? "rejected it" : round.outcome === "ESCALATE" ? "stopped it for a person" : "decided"}`;
 }
 
 /**

@@ -64,7 +64,7 @@ function Failed({ view }: { view: StoppedView }) {
                   <span className="block text-caption text-ink-muted">The {f.seat} reviewer, round {f.round}: a blocking finding</span>
                 </>
               ) : (
-                <span className="text-ink-muted">Not proven in round {f.round}. The verifier&apos;s words are in the findings file.</span>
+                <span className="text-ink-muted">Not proven in round {f.round}.{view.findingsFile ? " The verifier's words are in the findings file." : ""}</span>
               )}
             </span>
           </li>

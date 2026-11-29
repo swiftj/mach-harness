@@ -109,7 +109,7 @@ export function findings(s: AnalyticsSnapshot): Finding[] {
     out.push({
       id: "human-approval-wait",
       title: "Tickets wait hours for a person's approval",
-      condition: "The 90th percentile of human approval waits (W3) is over 8 hours, over at least five waits.",
+      condition: "The 90th percentile of waits for a person's approval (W3) is over 8 hours, over at least five waits.",
       measurements: [
         { label: "Median wait", value: p50Text(w3) },
         { label: "90th percentile", value: p90Text(w3) },

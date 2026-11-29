@@ -70,7 +70,7 @@ func TestDecisionsList(t *testing.T) {
 	}
 	decisionsProject(t, h.root)
 	d := h.get(t, "/api/v1/decisions")
-	if !strings.Contains(d["basis"].(string), "working tree") || !strings.Contains(d["basis"].(string), "archived tickets are not read") {
+	if !strings.Contains(d["basis"].(string), "working tree") || !strings.Contains(d["basis"].(string), "tickets cleanup has closed are not read") {
 		t.Fatalf("basis %v", d["basis"])
 	}
 	byID := map[string]map[string]any{}

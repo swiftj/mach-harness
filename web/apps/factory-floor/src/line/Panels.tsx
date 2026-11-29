@@ -174,12 +174,13 @@ export function TicketPanel({
               </span>
             ) : "not recorded"],
             ...(row.smallChange ? ([["Small change", row.smallChange.widened ? smallChangeWords(row.smallChange) : "yes"]] as const) : []),
-            ["Jira", row.jira ? <span key="j" className="font-mono text-[13px]">{row.jira}</span> : "not recorded"],
+            // A Jira key and a change record only where there is one: a ticket at work has no change record yet, and a project without Jira has no key.
+            ...(row.jira ? ([["Jira", <span key="j" className="font-mono text-[13px]">{row.jira}</span>]] as const) : []),
             ["Risk", row.risk ?? "not recorded"],
             // The round in force, counted from the last carry-on; a stopped ticket's rounds are listed above.
             ...(row.state === "stopped" ? [] : ([["Round", String(row.round ?? 1)]] as const)),
             ...(row.rechecks ? ([["Rechecked", `the merge-time check sent it back ${timesWords(row.rechecks)}; no judging round used`]] as const) : []),
-            ["Change record", row.changeRecord ? <span key="c" className="break-all font-mono text-[13px]">{row.changeRecord}</span> : "not recorded"],
+            ...(row.changeRecord ? ([["Change record", <span key="c" className="break-all font-mono text-[13px]">{row.changeRecord}</span>]] as const) : row.state === "landed" || row.state === "closed" ? ([["Change record", "not recorded"]] as const) : []),
             ["Cost", costWords(row.cost)],
           ]}
         />

@@ -69,8 +69,8 @@ test("2: no reason code, stage or gate id reaches a sentence, on every fixture's
     said("station.observed", { from_stage: "built", stage: "spec-open" }),
     said("execution.completed", { stage: "awaiting-human", next: "merge", how: "exit" }),
   ];
-  assert.equal(crafted[0], "A person is needed for SYN-1: waiting for the owner of a policy to decide");
-  assert.equal(crafted[1], "A person is needed for SYN-1: waiting for a conflict with main to be settled");
+  assert.equal(crafted[0], "A person is needed for SYN-1: waiting for the owner of a policy to decide.");
+  assert.equal(crafted[1], "A person is needed for SYN-1: waiting for a conflict with main to be settled.");
   const fixtures = [...beltRun().events, ...stoppedRun({ carry: [{ by: "person-decision", max: 4, then: "build" }], reset: true }), ...JSON.parse(readFileSync(new URL("./fixtures/reissued-ticket-6.events.json", import.meta.url), "utf8"))];
   const leaks = [];
   // An agent's or a tool's label, and a recorded file's name ("intent.md"), are quoted as written: not codes.
@@ -131,7 +131,7 @@ test("6: a landed ticket stands at Clean up, says so, and its words agree", () =
   const cell = Object.values(scene.cells)[0];
   const row = L.rowOfCell(scene, { ...cell, merged: cell.merged ?? { commit: "abc1234", at: now(scene) - 1000, revalidated: true }, stage: "merged" }, now(scene));
   assert.equal(row.state, "landed");
-  assert.equal(L.LINE_STATIONS[row.column].name, "Clean up");
+  assert.equal(L.LINE_STATIONS[row.column].name, "Clean-up");
 });
 
 // ---------------------------------------------------------------- 7. "Needs you" is capped

@@ -31,7 +31,7 @@ import {
 import { chamberGate } from "./consensus";
 import { FloorLettering } from "@mach/ui";
 import { usePeopleVersion } from "../live/people";
-import { PANELS, approverName, personWords, finishedAt, finishedCells, finishedOutcomeWords, capacityWaitOf, capacityWaits, epicsInArrivalOrder, eventsInWindow, sliceHoldOf, type CapacityWaitState, type SliceHold, ref, type Risk, type CellState, type EntityRef, type GateState, type LogEntry, type Scene, type SceneLog, type SliceState } from "../sim";
+import { PANELS, STATION_NAMES, outcomeWords, approverName, personWords, finishedAt, finishedCells, finishedOutcomeWords, capacityWaitOf, capacityWaits, epicsInArrivalOrder, eventsInWindow, sliceHoldOf, type CapacityWaitState, type SliceHold, ref, type Risk, type CellState, type EntityRef, type GateState, type LogEntry, type Scene, type SceneLog, type SliceState } from "../sim";
 import { useScene, useSceneStore } from "../scene";
 import { Hit, isDimmed, useAtlas, useHighlight, useNowKeyed } from "./context";
 import { AFTERGLOW, RATE, agentsElapsedKey, animating, anim, chamberOccupant, gateView, gateWord, latestGate, panelsSitting, placeAgents, q, ticketOfRef, type PlacedAgent } from "./derive";
@@ -125,7 +125,7 @@ export function IntakeWorks() {
       ) : null}
       {/* Supervisor console at the back of intake, its conduit running to the floor. It lights while
           the supervisor's last act is recent (actor:supervisor in the record). */}
-      <Hit entity={"actor:supervisor" as EntityRef} label={`Line supervisor: ${supervisorBusy ? "acting" : "idle"}${lastDecision ? `, last decision dispatched ${lastDecision.dispatched.length}, started ${lastDecision.started.length}, held ${lastDecision.held.length}` : ""}${unplacedWaits.length ? `; waiting for an execution place with no bay yet: ${unplacedWaits.map((w) => `${w.ticketId}${w.limit !== null ? ` (at most ${w.limit} at once)` : ""}`).join(", ")}` : ""}`}>
+      <Hit entity={"actor:supervisor" as EntityRef} label={`Line supervisor: ${supervisorBusy ? "acting" : "idle"}${lastDecision ? `, last decision dispatched ${lastDecision.dispatched.length}, started ${lastDecision.started.length}, held ${lastDecision.held.length}` : ""}${unplacedWaits.length ? `; waiting for a place to run, with no bay yet: ${unplacedWaits.map((w) => `${w.ticketId}${w.limit !== null ? ` (at most ${w.limit} at once)` : ""}`).join(", ")}` : ""}`}>
         <Prism box={{ x: I.supervisor.x - 16, y: I.supervisor.y - 12, w: 32, d: 24, z: PLATE_Z, h: 12 }} top={supervisorBusy ? "live-soft" : "machine-top"} edge={supervisorBusy ? "live" : "plate-edge"} hatch="shade">
           <circle cx={I.supervisor.x} cy={I.supervisor.y} r={6} style={{ fill: "none", stroke: fc("ink"), strokeWidth: planeStroke }} />
           <circle cx={I.supervisor.x} cy={I.supervisor.y} r={3.4} style={{ fill: "none", stroke: fc("ink"), strokeWidth: planeStroke }} />
@@ -203,7 +203,7 @@ function HoldingPad({ bay, slice, cell, wait, hold, t, reduced, lod, dense, dimm
   const word = !slice ? "" : wait ? `WAITS · EXECUTION PLACE${wait.limit !== null ? ` · MAX ${wait.limit}` : ""}` : held ? "HELD · SUPERVISOR" : waiting ? `WAITS · ${slice.dependsOn.map((d) => d.replace("SLICE-", "")).join(", ")}` : gone ? `→ ${cell?.ticketId ?? slice.ticketId}` : "ELIGIBLE";
   const mat = slice ? slice.history[0] : undefined;
   const cardP = mat ? q(anim("artifactMaterialise", t - mat.at - 900 * RATE, reduced)) : 0;
-  const label = slice ? `Slice ${slice.id}: ${state}${wait ? `, waits for an execution place${wait.limit !== null ? ` (at most ${wait.limit} at once)` : ""}` : ""}${held ? ", held by the line supervisor; its recorded reason is shown in the inspector" : ""}${slice.reasons.length ? `. ${slice.reasons.length} reason${slice.reasons.length === 1 ? "" : "s"} recorded, shown in the inspector` : ""}` : `Holding pad ${bay.index + 1}: empty`;
+  const label = slice ? `Slice ${slice.id}: ${state}${wait ? `, waits for a place to run${wait.limit !== null ? ` (at most ${wait.limit} at once)` : ""}` : ""}${held ? ", held by the line supervisor; its recorded reason is shown in the inspector" : ""}${slice.reasons.length ? `. ${slice.reasons.length} reason${slice.reasons.length === 1 ? "" : "s"} recorded, shown in the inspector` : ""}` : `Holding pad ${bay.index + 1}: empty`;
   const pin = project({ x: p.x + 16, y: p.y - 16, z: PLATE_Z + 2 });
   // A pad whose slice has left for the floor is only its outline at far zoom, and at mid zoom on a
   // dense plant (more than six bays; the element budgets): its slice is drawn in its bay.
@@ -280,7 +280,7 @@ export function ChamberWorks() {
   const packet = occ ? occ.cell.artifacts.find((a) => a.kind === "review-packet" && a.round === round_?.round) : undefined;
   const gateRef: EntityRef = named.ref;
   const anyReview = Object.values(scene.cells).some((c) => c.reviews.length > 0);
-  const consensusText = round_?.outcome ? `Consensus · ${round_.outcome === "AWAITING_HUMAN" ? "needs a person" : round_.outcome.toLowerCase()}` : "Consensus";
+  const consensusText = round_?.outcome ? `Consensus · ${round_.outcome === "AWAITING_HUMAN" ? "needs a person" : outcomeWords(round_.outcome)}` : "Consensus";
   return (
     <g style={{ opacity: dim ? 0.28 : 1 }}>
       {/* Seats inlaid in the chamber floor, each lettered. */}
@@ -366,7 +366,7 @@ function PanelPlaques({ L, sitting, shown }: { L: PlantLayout; sitting: readonly
         const on = shown?.cell.ticketId === p.cell.ticketId;
         const at: Vec3 = { x: R.x + 18 + i * 46, y: R.y + 60, z: PLATE_Z };
         return (
-          <Hit key={p.cell.ticketId} entity={ref.cell(p.cell.ticketId)} label={`Review panel for ${p.cell.ticketId}, round ${r?.round ?? "?"}${r?.outcome ? `, ${r.outcome}` : ", sitting"}${on ? ", shown on the seats" : ", select to show it on the seats"}`}>
+          <Hit key={p.cell.ticketId} entity={ref.cell(p.cell.ticketId)} label={`Review panel for ${p.cell.ticketId}, round ${r?.round ?? "?"}${r?.outcome ? `, ${outcomeWords(r.outcome)}` : ", sitting"}${on ? ", shown on the seats" : ", select to show it on the seats"}`}>
             {/* A flat plaque (one polygon: the element budget); the shown panel's is solid in the live ink, the others dashed. */}
             <polygon points={toPoints(prismFaces({ x: at.x, y: at.y, w: 42, d: 11, z: PLATE_Z, h: 0 }).top)} style={{ fill: on ? fc("live-soft") : fc("floor"), stroke: on ? fc("live") : fc("plate-edge"), strokeWidth: 0.8, strokeDasharray: on ? undefined : "3 2" }} />
             <FloorLettering at={{ x: at.x + 3, y: at.y + 8, z: PLATE_Z + 2 }} text={`${p.cell.ticketId.replace(/^LOCAL-/, "")} · R${r?.round ?? "?"}`} size={6.2} font="mono" tone={on ? "live" : "muted"} weight={600} decorative />
@@ -447,8 +447,8 @@ export function GatehouseWorks() {
           ))}
         </>
       ) : null}
-      <Hit entity={gate ? `gate:${gate.id}` : "gate:human-approval"} label={`Human approval gate${gate ? `, ${gate.ticketId}` : ""}: ${gateWord(gate)}`}>
-        <GateGlyph kind="human" position={v.position} from={v.from} progress={v.progress} overridden={v.overridden} at={H.gate} axis="x" lod={lod} showLabel={false} floorLabel="Human approval" planned={!gate} />
+      <Hit entity={gate ? `gate:${gate.id}` : "gate:human-approval"} label={`${STATION_NAMES["human-approval"]} gate${gate ? `, ${gate.ticketId}` : ""}: ${gateWord(gate)}`}>
+        <GateGlyph kind="human" position={v.position} from={v.from} progress={v.progress} overridden={v.overridden} at={H.gate} axis="x" lod={lod} showLabel={false} floorLabel={STATION_NAMES["human-approval"]} planned={!gate} />
       </Hit>
     </g>
   );
@@ -546,7 +546,7 @@ export function ArchiveWorks() {
   const older = finished.length - shown.length;
   return (
     <g>
-      <Hit entity={ref.station("cleanup")} label={`Cleanup: ${cleaning ? "closing a ticket" : `${finished.length} ticket${finished.length === 1 ? "" : "s"} finished`}`}>
+      <Hit entity={ref.station("cleanup")} label={`${STATION_NAMES.cleanup}: ${cleaning ? "closing a ticket" : `${finished.length} ticket${finished.length === 1 ? "" : "s"} finished`}`}>
         <StationMachine nameplate showLabel={false} kind="cleanup" state={cleaning ? "active" : finished.length ? "succeeded" : "idle"} at={A.cleanup} lod={lod} planned={!cleaning && finished.length === 0} />
       </Hit>
       <Hit entity={ref.station("observe")} label={`Observe: next pass after 5 finished tickets, ${Math.min(finished.length, 5)} of 5`}>
@@ -642,7 +642,7 @@ function RuleBoard({ L, lod, risk }: { L: PlantLayout; lod: Lod; risk: Risk | nu
   return (
     <g aria-hidden="true">
       <Prism box={{ x, y, w: 74, d: 30, z: PLATE_Z, h: 3 }} top="machine-top" hatch="shade" rim={false} />
-      <FloorLettering at={{ x: x + 4, y: y + 8, z: PLATE_Z + 3 }} text="Panel rules · review.py" size={6} font="sans" tone="subtle" weight={600} decorative />
+      <FloorLettering at={{ x: x + 4, y: y + 8, z: PLATE_Z + 3 }} text="Panel rules" size={6} font="sans" tone="subtle" weight={600} decorative />
       {rows.map(([r, text], i) => (
         <FloorLettering key={r} at={{ x: x + 4, y: y + 15 + i * 6.5, z: PLATE_Z + 3 }} text={text} size={5.6} font="sans" tone={risk === r ? "live" : "muted"} weight={risk === r ? 700 : 500} decorative />
       ))}

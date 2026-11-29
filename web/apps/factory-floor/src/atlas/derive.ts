@@ -225,7 +225,7 @@ export function activityWord(state: ActivityState): string {
     case "waiting-dependency":
       return "Waits on a dependency";
     case "waiting-resources":
-      return "Waits for an execution place";
+      return "Waits for a place to run";
     case "waiting-person":
       return "Waits for a person";
     case "completed":
