@@ -1,4 +1,4 @@
-# MACH release notes: 0.29.0
+# MACH release notes: 0.30.0
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
@@ -81,6 +81,12 @@ What is new in each release, newest first, followed by supported platforms, what
 | One rule for how long ago | Every "ago" is one unit, the largest that fits: "17 d ago", never "17 d 14 h ago". |
 | The lost-history list names its sources in words | "MACH's list of incoming work, records 143 to 144", not "the intake log". |
 | A picked ticket's lettering stays readable | A picked ticket's call-out and its agents' labels take a place clear of its own pad lettering (its name, its notices, its tool calls). |
+
+### Merging
+
+| Change | What it is |
+| --- | --- |
+| An approved ticket merges | In an installed project the merge station could not find MACH's run skill and answered "The run skill's intake.py could not be found next to this skill… Reinstall MACH." for every ticket opened from a slice, after all its other checks had passed. It now finds it. An approval given before the update still holds: `/mach <ticket>` carries on to the merge. |
 
 ### Stops
 
