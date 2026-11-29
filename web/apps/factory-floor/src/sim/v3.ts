@@ -285,7 +285,7 @@ export interface V3DataMap {
  */
 export interface ObserverSnapshotState {
   readonly factory?: { readonly enabled?: boolean; readonly paused?: boolean; readonly autonomy?: "observe" | "supervised" | null } | null;
-  readonly slices?: ReadonlyArray<{ readonly slice_id: string; readonly ticket_id?: string | null; readonly state?: string | null; readonly dependencies?: readonly string[]; readonly revision?: number | null; readonly title?: string | null; readonly epic_id?: string | null; readonly epic_title?: string | null; readonly issue?: number | null }>;
+  readonly slices?: ReadonlyArray<{ readonly slice_id: string; readonly ticket_id?: string | null; readonly state?: string | null; readonly dependencies?: readonly string[]; readonly revision?: number | null; readonly title?: string | null; readonly epic_id?: string | null; readonly epic_title?: string | null; readonly issue?: number | null; readonly commit?: string | null; /** The page's own mark (live/source.ts untouched): seed this slice only when the scene does not hold it. */ readonly if_absent?: boolean }>;
   readonly cells?: ReadonlyArray<{
     readonly ticket_id: string;
     readonly slice_id?: string | null;

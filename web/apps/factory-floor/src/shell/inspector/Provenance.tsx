@@ -30,6 +30,16 @@ export const RULE_WORDS: Readonly<Record<string, string>> = {
   "closed-by-cleanup": "placed at the clean-up: it never recorded an exit",
 };
 
+/**
+ * The fields each pane's own facts show as "Not recorded" (anatomies.tsx), so "Not recorded" below
+ * them does not say them twice. The header's start ("openedAt", "since") is said by "Times".
+ */
+const SAID_IN_PANE: Readonly<Record<string, readonly string[]>> = {
+  cell: ["risk", "appType", "openedAt"],
+  slice: ["risk", "since"],
+  execution: ["attempt", "next", "claimedAt"],
+};
+
 /** A field name in words, from the one table (sim/human.ts). */
 export const fieldWord = (field: string): string => fieldWords(field);
 
@@ -102,14 +112,16 @@ export function Provenance({ entity, value, shown = { start: false, end: false }
     );
   }
 
+  // The fields the pane's own facts already call not recorded are not listed again here.
+  const said = SAID_IN_PANE[refKind(entity)] ?? [];
+  // A start the pane shows (placed by the observer, and said so under "Times") is not also "not recorded".
+  const unknown = meta ? meta.unknown.filter((f) => !said.includes(f) && !((f === "startedAt" || f === "started_at") && meta.start !== "unknown")) : [];
   const times = meta ? recordTimesWords({ start: shown.start && meta.start === "unknown" ? "measured" : meta.start, end: shown.end && meta.end === "unknown" ? "measured" : meta.end }) : null;
   const fields = meta ? Object.entries(meta.fields).filter(([, a]) => a !== (meta.authority as string)) : [];
   const inferred = meta ? Object.entries(meta.inferred) : [];
   const authority = meta?.authority ?? latest?.authority ?? null;
   // Nothing stands behind it (a station across every ticket): no section that only says "Not recorded".
   if (!meta && !authority && !runtime) return null;
-  // A start the pane shows (placed by the observer, and said so under "Times") is not also "not recorded".
-  const unknown = meta ? meta.unknown.filter((f) => !((f === "startedAt" || f === "started_at") && meta.start !== "unknown")) : [];
   return (
     <Section title="How this is known" id={`rec-${entity}`}>
       <Facts
@@ -123,7 +135,7 @@ export function Provenance({ entity, value, shown = { start: false, end: false }
       {unknown.length ? (
         <div className="mt-3">
           <p className="text-caption font-semibold text-ink">Not recorded</p>
-          <p className="mt-0.5 text-body-sm text-ink-muted">{unknown.map(fieldWord).join(", ")}. These apply but no record says them; nothing here stands in for them.</p>
+          <p className="mt-0.5 text-body-sm text-ink-muted">{unknown.map(fieldWord).join(", ")}. No record says these, and nothing on this pane guesses them.</p>
         </div>
       ) : null}
       {inferred.length ? (

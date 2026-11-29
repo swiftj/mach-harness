@@ -132,7 +132,8 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
       return { ...base, name: c && isKnown(c.meta, "title") ? c.title : `Ticket ${id}` };
     }
     case "execution":
-      return { ...base, name: `Execution of ${scene.executions[id]?.ticketId ?? "a ticket"}` };
+      // A run, as its records say ("The run for SYN-001 ended"); its kind word is in the name.
+      return { ...base, kindWord: "Run", name: `Run of ${scene.executions[id]?.ticketId ?? "a ticket"}` };
     case "gate": {
       const g = gateOfRef(scene, id);
       const owner = g ? scene.cells[g.ticketId] : undefined;
@@ -177,7 +178,10 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
     }
     case "workflow": {
       const v = stableEntityAt(scene, entity);
-      return { ...base, name: v?.kind === "workflow" ? `Workflow of ${v.value.ticketId || "an execution"}` : id };
+      // Not in the scene (its start is older than the history held): named by its run's ticket when
+      // that run is known (a workflow's id begins with its run's), never by the opaque id alone.
+      const ticket = v?.kind === "workflow" ? v.value.ticketId : (scene.executions[id.split("/")[0] ?? ""]?.ticketId ?? null);
+      return { ...base, name: v?.kind === "workflow" || ticket ? `Workflow of ${ticket || "a run"}` : id };
     }
     case "project":
       return { ...base, name: scene.project.name || `Project ${id}` };

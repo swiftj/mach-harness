@@ -103,7 +103,7 @@ test("D: the status line says how long this visit has run, and the start and the
   assert.match(pane, /<Elapsed startedAt=\{cell\.stationSince\} finishedAt=\{null\} mode="for" \/>/, "Verifying for 8 min 53 s: this visit's own time");
   assert.match(pane, /Started <When t=\{cell\.openedAt\} inline age=\{false\} \/>\./);
   assert.match(pane, /Carried on <When t=\{carry\.at\} inline age=\{false\} \/>\./);
-  assert.match(pane, /\{cell \? <CellStatus cell=\{cell\} \/> : <TimeStatus look=\{look\} records=\{[^}]+\} \/>\}/, "a cell says its status its own way");
+  assert.match(pane, /\{cell \? <CellStatus cell=\{cell\} \/> : <TimeStatus look=\{look\} records=\{all\.length > 0\} named=\{[^}]+\} \/>\}/, "a cell says its status its own way");
   assert.match(src("shell/inspector/parts.tsx"), /mode === "for" \? `for \$\{durationWords\(timing\.elapsed\)\}`/);
 });
 
