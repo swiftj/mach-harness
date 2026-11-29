@@ -686,7 +686,7 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
  */
 function ownWords(reason: string | null | undefined): string | null {
   if (!reason) return null;
-  return /^waiting for/i.test(reason.trim()) ? null : reason;
+  return /^waiting for\b/i.test(reason.trim()) ? null : reason;
 }
 
 const CLEAN_UP = STATION_NAMES.cleanup.toLowerCase();
