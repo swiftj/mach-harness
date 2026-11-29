@@ -100,7 +100,16 @@ func (s *Server) needs(w http.ResponseWriter, r *http.Request) {
 	}
 	data, reply := s.readNeeds(r.Context())
 	if data == nil {
-		replyError(w, reply)
+		if reply.Kind == act.KindRefused || reply.Kind == act.KindConflict || reply.Kind == act.KindInvalid || r.Context().Err() != nil {
+			replyError(w, reply)
+			return
+		}
+		// MACH could not list what waits (it ended with an error, timed out, or answered something
+		// else): an empty list, marked not read, with a plain reason. The page then reads the records
+		// alone, as it does where it cannot reach MACH, instead of showing an error.
+		writeJSON(w, http.StatusOK, ok(map[string]any{"tickets": []any{}, "order": []any{}, "read": false,
+			"reason":  "MACH could not list what waits for a person here, so the Factory Floor shows what the records say. /mach decide in Claude Code lists it.",
+			"read_at": s.opts.Now().UTC().Format(time.RFC3339Nano)}))
 		return
 	}
 	writeJSON(w, http.StatusOK, ok(data))

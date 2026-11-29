@@ -9,12 +9,13 @@
  * recommended option open: "Carry on with a fix", with an optional box for what the builder should do
  * differently. Elsewhere (the Simulation, or no run.py) the command to run in Claude Code.
  */
-import { CommandLine } from "@mach/ui";
+import { CommandLine, CopyPath } from "@mach/ui";
+import { pathName, pathNameInline } from "../text/files";
 import { useId, type ReactNode } from "react";
 import { type CellState } from "../sim";
 import { FreeText } from "../shell/inspector/FreeText";
-import { UncheckedNote, UncheckedText } from "../text/UncheckedText";
-import { useDisplayPolicy } from "../shell/displayPolicy";
+import { UncheckedText } from "../text/UncheckedText";
+import { unchecked } from "../text/unchecked";
 import { When } from "../shell/When";
 import { carriedOnTitle, carriedOnWords } from "../sim";
 import { DecidePanel } from "../needs/Decide";
@@ -32,10 +33,28 @@ function Part({ title, children, id }: { title: string; children: ReactNode; id?
   );
 }
 
+/** The findings file as a row: what it is ("Review findings, round 3: every failed item in full") and "Copy path". */
+function FindingsFileRow({ path, lead }: { path: string; lead: boolean }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-ink" data-stopped-findings-file={lead ? "" : undefined}>
+      <span>
+        {pathName(path)}
+        {lead ? <span className="text-ink-muted">: every failed item in full</span> : null}
+      </span>
+      <CopyPath path={path} what={pathNameInline(path)} />
+    </li>
+  );
+}
+
 function Failed({ view }: { view: StoppedView }) {
-  const policy = useDisplayPolicy();
-  if (view.failed.length === 0) return <p className="text-body-sm text-ink-muted">No failed item is recorded for its last round.</p>;
-  const quoted = view.failed.some((f) => f.from !== "verifier");
+  // No item listed, but a findings file recorded: the failed items are in it, said once, here.
+  if (view.failed.length === 0 && view.findingsFile)
+    return (
+      <ul className="flex flex-col gap-1.5">
+        <FindingsFileRow path={view.findingsFile} lead />
+      </ul>
+    );
+  if (view.failed.length === 0) return <p className="text-body-sm text-ink-muted">No failed item is recorded for the round it stopped in.</p>;
   return (
     <>
       <ul className="flex flex-col divide-y divide-line rounded-sm border border-line" data-stopped-failed={view.failed.length}>
@@ -49,12 +68,12 @@ function Failed({ view }: { view: StoppedView }) {
                 <>
                   {f.text ? (
                     <span className="block text-ink">
-                      <UncheckedText text={f.text} labelled />
+                      <UncheckedText text={f.text} />
                     </span>
                   ) : null}
                   {f.note ? (
                     <span className="mt-0.5 block border-l-2 border-line-strong pl-2 text-ink-muted">
-                      <UncheckedText text={f.note} labelled />
+                      <UncheckedText text={f.note} />
                     </span>
                   ) : null}
                   {!f.text && !f.note ? <span className="text-ink-muted">No words recorded.</span> : null}
@@ -62,22 +81,30 @@ function Failed({ view }: { view: StoppedView }) {
               ) : f.from === "reviewer" ? (
                 <>
                   <span className="block text-ink">
-                    <FreeText field="findingTitle" text={f.title} labelled />
+                    <FreeText field="findingTitle" text={f.title} />
                   </span>
                   <span className="block text-caption text-ink-muted">The {f.seat} reviewer, round {f.round}: a blocking finding</span>
                 </>
               ) : (
-                <span className="text-ink-muted">Not proven in round {f.round}. The verifier&apos;s words are in the findings file.</span>
+                <>
+                  {/* A failed check: its own words where recorded, and that it failed, once (never "not proven": it failed). */}
+                  {f.title && unchecked(f.title, "verification check title") ? (
+                    <span className="block text-ink">
+                      <UncheckedText text={unchecked(f.title, "verification check title")!} />
+                    </span>
+                  ) : null}
+                  {f.note && unchecked(f.note, "verification check note") ? (
+                    <span className="mt-0.5 block border-l-2 border-line-strong pl-2 text-ink-muted">
+                      <UncheckedText text={unchecked(f.note, "verification check note")!} />
+                    </span>
+                  ) : null}
+                  <span className="block text-caption text-ink-muted">Failed in round {f.round}{!f.title && !f.note && view.findingsFile && i === 0 ? "; the verifier's words are in the findings below" : ""}.</span>
+                </>
               )}
             </span>
           </li>
         ))}
       </ul>
-      {quoted ? (
-        <p className="mt-1 text-caption text-ink-subtle">
-          Recorded words: <UncheckedNote note={policy.declared ? policy.note : null} />
-        </p>
-      ) : null}
     </>
   );
 }
@@ -117,11 +144,12 @@ function Rounds({ view }: { view: StoppedView }) {
   );
 }
 
-export function StoppedPanel({ ticketId, cell, sentence, at, need, live }: { ticketId: string; cell: CellState | null; sentence: string; at: number | null; need: NeedTicket | null; live: boolean }) {
+export function StoppedPanel({ ticketId, cell, sentence, at, need, live, stationSaid = false }: { ticketId: string; cell: CellState | null; sentence: string; at: number | null; need: NeedTicket | null; live: boolean; /** The pane around it already says where it stopped ("Stopped at Review"). */ stationSaid?: boolean }) {
   const view = stoppedView({ ticketId, cell, sentence, at, need });
   // The same ticket's panel may be drawn on the Line and in the Floor's inspector at once: ids of its own.
   const uid = useId();
-  const showFirst = (need?.showFirst ?? []).filter((p) => p !== view.findingsFile);
+  // A file MACH asks to read first that is the findings file is listed once (the records may give it from the ticket's folder, MACH from the project's).
+  const showFirst = (need?.showFirst ?? []).filter((p) => p !== view.findingsFile && !(view.findingsFile && pathName(p) === pathName(view.findingsFile)));
   return (
     <div data-stopped-panel={ticketId}>
       <section aria-labelledby={`${uid}-stopped`}>
@@ -140,36 +168,26 @@ export function StoppedPanel({ ticketId, cell, sentence, at, need, live }: { tic
             "When it stopped is not recorded"
           )}
           {/* Where, said once here; the rounds are listed below, so the round is not repeated. */}
-          {view.station ? ` · at ${view.station}` : ""}
+          {view.station && !stationSaid ? ` · at ${view.station}` : ""}
         </p>
       </section>
       <Part title="What failed" id={`${uid}-failed`}>
         <Failed view={view} />
       </Part>
-      <Part title="Rounds so far" id={`${uid}-rounds`}>
+      <Part title="Rounds" id={`${uid}-rounds`}>
         <Rounds view={view} />
       </Part>
-      <Part title="Findings file" id={`${uid}-findings`}>
-        {view.findingsFile ? (
-          <>
-            <p className="break-all font-mono text-[13px] text-ink" translate="no" data-stopped-findings-file="">
-              {view.findingsFile}
-            </p>
-            <p className="mt-0.5 text-caption text-ink-muted">Open it in your editor: it holds every failed item in full.</p>
-          </>
-        ) : (
-          <p className="text-body-sm text-ink-muted">No findings file is recorded.</p>
-        )}
-        {showFirst.length ? (
-          <ul className="mt-1.5 flex flex-col gap-0.5">
-            {showFirst.map((p) => (
-              <li key={p} className="break-all font-mono text-[13px] text-ink" translate="no">
-                {p}
-              </li>
+      {/* The findings, named by what they are; the path only behind "Copy path", to open it in an editor. */}
+      {/* The findings file is listed here unless "What failed" already gives it (no item listed). */}
+      {(view.findingsFile && view.failed.length > 0) || showFirst.length ? (
+        <Part title="Findings" id={`${uid}-findings`}>
+          <ul className="flex flex-col gap-1.5">
+            {[...(view.findingsFile && view.failed.length > 0 ? [view.findingsFile] : []), ...showFirst].map((p, i) => (
+              <FindingsFileRow key={p} path={p} lead={i === 0 && Boolean(view.findingsFile) && view.failed.length > 0} />
             ))}
           </ul>
-        ) : null}
-      </Part>
+        </Part>
+      ) : null}
       <div className="mt-5">
         {need ? (
           <DecidePanel key={need.ticketId} ticket={need} compact preselect />

@@ -64,6 +64,6 @@ test("the floor pad, the Waiting list and the slice inspector show the hold, its
   assert.match(pad, /HELD · SUPERVISOR/);
   assert.match(pad, /hold=\{sliceHoldOf\(scene, scene\.slices\[b\.sliceId\]\)\}/);
   for (const p of ["shell/inspector/RunNow.tsx", "shell/inspector/anatomies.tsx"]) {
-    assert.match(src(p), /<FreeText field="heldWhy" text=\{hold\.why\} labelled \/>/, p);
+    assert.match(src(p), /<FreeText field="heldWhy" text=\{hold\.why\} \/>/, p);
   }
 });

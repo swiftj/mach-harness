@@ -40,14 +40,14 @@ import {
   type Vec3,
 } from "@mach/ui";
 import { AgentHead, FloorLettering, PlanDimension, StationSymbol, TaskBoard as TaskBoardMark, cellAnatomy, cellStages, factoryTokens, lampPool, markLook, useFactoryIds, type MarkState, type StationKind, type TaskCell } from "@mach/ui";
-import { inThisRun, nextRoundAfter, roundAt, roundNow, roundShown, roundWords, stationActivityWords, stationNameWords, gateWords, reasonWords, BELT_PHASES, WAITING_FOR_CLEANUP, waitingForCleanup, activityLabel, activityOf, capacityWaitOf, type CapacityWaitState, type GateRefusal, type ActivityState, agentTimingAt, isKnown, ref, visitTimingAt, type CellState, type EntityRef, type ExecutionState, type GateState, type SceneLog, type StationId } from "../sim";
+import { humanizeCodes, inThisRun, nextRoundAfter, roundAt, roundNow, roundShown, roundWords, gateWords, reasonWords, BELT_PHASES, ticketNow, quietAt, type TicketNow, activityOf, capacityWaitOf, type CapacityWaitState, type GateRefusal, type ActivityState, agentTimingAt, isKnown, ref, visitTimingAt, type CellState, type EntityRef, type ExecutionState, type GateState, type SceneLog } from "../sim";
 import { useScene, useSceneStore } from "../scene";
 import { Hit, isDimmed, useAtlas, useHighlight, useNowKeyed } from "./context";
-import { activityMark, activityWord, visitMark, visitWord, animating, anim, callsOf, countedToolsOf, fmtElapsed, idOf, secondOf, lampLevel, gateView, gateWord, latestGate, placeAgents, q, toolFamily, uiArtifact, uiRole, uiTier, type PadName, type PlacedAgent, type ViewMode } from "./derive";
+import { machineStateOf, ticketMark, type MachineState, animating, anim, callsOf, countedToolsOf, idOf, secondOf, lampLevel, gateView, gateWord, latestGate, placeAgents, q, toolFamily, uiArtifact, uiRole, uiTier, type PadName, type PlacedAgent, type ViewMode } from "./derive";
 import { FLOOR_Z, PLATE_Z, boxAt, type BaySlot, type PlantLayout } from "./layout";
 import { Card } from "./reduced";
-import { wallMoment } from "../shell/time";
-import { cellStatusWords } from "../shell/vocab";
+import { duration, wallMoment } from "../shell/time";
+import { fileName, lastToolWords, toolTargetWords } from "../text/files";
 
 const CELL_W = 216;
 const CELL_D = 148;
@@ -66,37 +66,11 @@ function uiStage(stage: CellState["stage"]): UiStage {
  * A cell with no recorded visits at all (its lifecycle log was not received) whose stage is past the
  * station is drawn "unknown": reconstructed from the stage, never a recorded pass.
  */
-function machineState(cell: CellState, kinds: readonly StationId[], named: StationId, activity: ActivityState | null = null): MachineState {
-  // Stopped for a person: the station that stopped it is drawn stopped, never working (it stays still).
-  if (cell.stage === "blocked" && cell.station && kinds.includes(cell.station)) return { state: "blocked", word: "stopped for a person" };
-  // One station works on a cell at a time: only the machine of the station the cell is at now.
-  if (cell.station && kinds.includes(cell.station)) {
-    const n = roundNow(cell);
-    return { state: activity && activity !== "executing" ? activityMark(activity) : "active", round: n > 1 ? n : undefined, word: cell.station === named ? undefined : stationActivityWords(cell.station).toLowerCase() };
-  }
-  const found = [...cell.visits].reverse().find((v) => v.station === named);
-  // A judging station's visit from before a person carried the work on is not this run's: not reached yet.
-  const last = found && (named === "verify" || named === "review") && roundShown(cell, found.round) === null ? undefined : found;
-  if (found && !last) return { state: "idle", word: "not reached yet in this run" };
-  if (!last) {
-    if (cell.visits.length === 0 && stagePast(cell.stage, named)) return { state: "unknown", word: "reconstructed from the cell's stage, no visit recorded" };
-    const other = [...cell.visits].reverse().find((v) => kinds.includes(v.station));
-    return { state: "idle", word: other ? `not reached yet; ${stationNameWords(other.station).toLowerCase()} ${other.leftAt === null && cell.station === other.station ? "working" : `ended: ${visitWord(other)}`}` : "not reached yet" };
-  }
-  // A past visit keeps the round it had when it ran, whatever a later carry-on changed.
-  const n = roundAt(cell, last.round, last.enteredAt);
-  const round = n > 1 ? n : undefined;
-  // A visit left open while the cell is at another station is not working there: it was superseded.
-  const state: MarkState = last.leftAt === null && cell.station !== last.station ? "interrupted" : visitMark(last);
-  return { state, round, word: state === "succeeded" || state === "failed" || state === "active" ? undefined : state === "interrupted" && last.leftAt === null ? "ended when the work moved on" : visitWord(last) };
-}
-
-interface MachineState {
-  state: MarkState;
-  /** The judging round as a person read it then (sim/rounds.ts), shown when above 1. */
-  round?: number;
-  /** Words for its accessible name when the state alone would mislead. */
-  word?: string;
+/** The bay's three machines, read with `ticketNow` (atlas/derive.ts machineStateOf). */
+function machinesOf(cell: CellState, now: TicketNow | null, activity: ActivityState | null): Record<"intent" | "build" | "verify", MachineState> {
+  const idle: MachineState = { state: "idle", word: "not reached yet" };
+  if (!now) return { intent: idle, build: idle, verify: idle };
+  return { intent: machineStateOf(cell, now, ["groom", "plan"], "plan", activity), build: machineStateOf(cell, now, ["build", "audit"], "build", activity), verify: machineStateOf(cell, now, ["verify"], "verify", activity) };
 }
 
 /** The verdict gate of this run only: one decided before a person carried the work on is not reached yet (null). */
@@ -105,12 +79,6 @@ function thisRunGate(gate: GateState | null, cell: CellState | undefined): GateS
   return roundShown(cell, gate.round) === null ? null : gate;
 }
 
-const STAGE_ORDER: readonly CellState["stage"][] = ["interview", "spec-open", "spec-ready", "planned", "building", "built", "verified", "awaiting-human", "approved", "pr-open", "merged"];
-const STAGE_AFTER: Partial<Record<StationId, CellState["stage"]>> = { plan: "planned", build: "built", verify: "verified" };
-function stagePast(stage: CellState["stage"], station: StationId): boolean {
-  const after = STAGE_AFTER[station];
-  return after !== undefined && STAGE_ORDER.indexOf(stage) >= STAGE_ORDER.indexOf(after);
-}
 
 export interface BayProps {
   bay: BaySlot;
@@ -154,10 +122,9 @@ function SummaryBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; vis
   });
   const reduced = useSceneStore((s) => s.reducedMotion);
   const activity = useScene((s) => (mode.live ? activityOf(s, ref.cell(ticket), { stale: mode.stale }).state : null));
-  // Its words: the activity's own label when the state alone says too little (R6: idle, outcome not recorded yet).
-  // Merged and not yet closed by cleanup: unfinished business, said plainly; the double ring is for finished work.
-  const awaitingCleanup = waitingForCleanup(cell);
-  const activityText = useScene((s) => (awaitingCleanup ? WAITING_FOR_CLEANUP : mode.live ? activityLabel(activityOf(s, ref.cell(ticket), { stale: mode.stale }), activityWord) : null));
+  // Where the ticket is and what is happening to it: the one reading every view says (sim/now.ts).
+  const now = useScene((s) => (s.cells[ticket] ? ticketNow(s, s.cells[ticket]!) : null));
+  const said = now ? ticketMark(now, mode.live && mode.stale) : null;
   const vgate = useScene((s) => thisRunGate(latestGate(s, "verification", ticket), s.cells[ticket]));
   const { x, y } = bay.origin;
   const a = cellAnatomy(bay.origin, PLATE_Z);
@@ -165,16 +132,15 @@ function SummaryBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; vis
   const lamp = q(lampLevel(cell, t, reduced));
   const completion = cell.merged ? q(anim("cellComplete", t - cell.merged.at, reduced)) : 0;
   const stage = cellStages[uiStage(cell.stage)];
-  const atWork = Boolean(cell.station) && cell.stage !== "blocked" && (!activity || activity === "executing");
-  const mastState: MarkState = awaitingCleanup ? "succeeded" : atWork ? (cell.station === "human-approval" ? "human" : "active") : activity && !(activity === "completed" && cell.merged) ? activityMark(activity) : stage.state;
-  const mastMark = awaitingCleanup || atWork || (activity && !(activity === "completed" && cell.merged)) ? undefined : stage.mark;
+  const mastState: MarkState = said?.state ?? stage.state;
+  const mastMark = now?.state === "landed" && now.finished ? stage.mark : undefined;
   const floor = prismFaces({ x, y, w: CELL_W, d: CELL_D, z: PLATE_Z, h: 4 });
   const wallZ = FLOOR_Z + factoryTokens.elevation.cellRim;
   const walls = [project({ x, y: y + CELL_D, z: wallZ }), project({ x, y, z: wallZ }), project({ x: x + CELL_W, y, z: wallZ })];
   const mast = project(a.mast);
   const mastTop = project({ ...a.mast, z: a.mast.z + 20 });
   const pool = lampPool(bay.origin, PLATE_Z);
-  const st = { intent: machineState(cell, ["groom", "plan"], "plan", activity), build: machineState(cell, ["build", "audit"], "build", activity), verify: machineState(cell, ["verify"], "verify", activity) };
+  const st = machinesOf(cell, now, activity);
   const agents = placeAgents(L, cell, t, reduced, mode).filter((p) => p.at.z === FLOOR_Z);
   const finished = Boolean(cell.merged);
   const machines: Array<[PadName, StationKind, number]> = [
@@ -190,7 +156,7 @@ function SummaryBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; vis
   // cell's group (both are aria-hidden, as their wrapper was).
   return (
     <>
-      <g role="group" aria-label={`Ticket ${ticket}: ${cell.station && cell.stage !== "blocked" ? cellStatusWords(cell) : (activityText ?? cellStatusWords(cell))}`} style={{ opacity: dim ? dimmedOpacity : 1 }}>
+      <g role="group" aria-label={`Ticket ${ticket}: ${said?.label ?? ""}`} style={{ opacity: dim ? dimmedOpacity : 1 }}>
         <polygon aria-hidden="true" points={toPoints(floor.top)} style={{ fill: fc("floor"), stroke: fc("plate-edge"), strokeWidth: 0.8 }} />
         <g transform={planeTransform(FLOOR_Z)} aria-hidden="true">
           {lamp > 0 ? <ellipse cx={pool.cx} cy={pool.cy} rx={pool.rx} ry={pool.ry} style={{ fill: `url(#${ids.lamp})`, opacity: lamp }} /> : null}
@@ -229,9 +195,9 @@ function SummaryBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; vis
         ))}
       </g>
       {visible ? (
-        <BayHits items={bayHits(bay, cell, agents, vgate, "far", st, activityText ?? undefined).filter((it) => !it.entity.startsWith("gate:"))} />
+        <BayHits items={bayHits(bay, cell, agents, vgate, "far", st, said?.label).filter((it) => !it.entity.startsWith("gate:"))} />
       ) : (
-        <BayHits items={bayHits(bay, cell, [], vgate, "far", st, activityText ?? undefined).slice(0, 1)} />
+        <BayHits items={bayHits(bay, cell, [], vgate, "far", st, said?.label).slice(0, 1)} />
       )}
     </>
   );
@@ -315,8 +281,8 @@ export function FreeBay({ slot, maxParallel }: { slot: { x: number; y: number; i
       {lod !== "far" ? (
         <g style={{ opacity: dimmedTextOpacity + 0.1 }}>
           <FloorLettering at={{ x: x + 14, y: y + 26, z: PLATE_Z }} text={`Bay ${slot.index + 1} · free`} size={9} font="sans" tone="subtle" weight={600} decorative />
-          {maxParallel !== null ? <FloorLettering at={{ x: x + 14, y: y + 40, z: PLATE_Z }} text={`At most ${maxParallel} cells at once (max_parallel)`} size={8} font="sans" tone="subtle" weight={500} decorative /> : null}
-          <PlanDimension from={{ x, y: y + CELL_D, z: PLATE_Z }} to={{ x: x + CELL_W, y: y + CELL_D, z: PLATE_Z }} offset={14} label="216 pu · one worktree per ticket" />
+          {maxParallel !== null ? <FloorLettering at={{ x: x + 14, y: y + 40, z: PLATE_Z }} text={`At most ${maxParallel} Factory runs at once`} size={8} font="sans" tone="subtle" weight={500} decorative /> : null}
+          <PlanDimension from={{ x, y: y + CELL_D, z: PLATE_Z }} to={{ x: x + CELL_W, y: y + CELL_D, z: PLATE_Z }} offset={14} label="one workspace per ticket" />
         </g>
       ) : null}
     </g>
@@ -356,9 +322,8 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   const vgate = useScene((s) => thisRunGate(latestGate(s, "verification", ticket), s.cells[ticket]));
   // Live and replay: what is known about the cell's activity (the nine states; stale on a stale connection).
   const activity = useScene((s) => (mode.live ? activityOf(s, ref.cell(ticket), { stale: mode.stale }).state : null));
-  // Its words: the activity's own label when the state alone says too little (R6: idle, outcome not recorded yet).
-  const awaitingCleanup = waitingForCleanup(cell);
-  const activityText = useScene((s) => (awaitingCleanup ? WAITING_FOR_CLEANUP : mode.live ? activityLabel(activityOf(s, ref.cell(ticket), { stale: mode.stale }), activityWord) : null));
+  // Where the ticket is and what is happening to it: the one reading every view says (sim/now.ts).
+  const now = useScene((s) => (s.cells[ticket] ? ticketNow(s, s.cells[ticket]!) : null));
   const queued = useScene((s) => (mode.live && cell.executionId ? Object.values(s.executions[cell.executionId]?.queued ?? {}).length : 0));
   const log = useSceneStore((s) => s.log);
   // Recorded facts no gate state or stage stands for: a wait for an execution place, and gate
@@ -370,6 +335,7 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   const { x, y } = bay.origin;
   const cellRef = ref.cell(cell.ticketId);
   const dimCell = isDimmed(highlight, cellRef);
+  const picked = useSceneStore((s) => s.selection === cellRef);
   const lamp = q(lampLevel(cell, t, reduced));
   // Work in flight is "working, for this long" (spec principle 7): elapsed, never a fill.
   const visit = cell.station ? cell.visits[cell.visits.length - 1] : undefined;
@@ -381,16 +347,13 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   const inBay = agents.filter((a) => a.at.z === FLOOR_Z).sort((a, b) => depthOf(a.at) - depthOf(b.at));
   // The mast shows what is known about the cell's activity (live, replay); a merged cell cleanup has not closed yet says so (once closed, it leaves for the Finished shelf).
   // While a station is at work on the cell, the mast says what it is doing ("Verifying"), never the last stage finished.
-  const atWork = cell.station && cell.stage !== "blocked" && (!activity || activity === "executing") ? { state: (cell.station === "human-approval" ? "human" : "active") as MarkState, label: stationActivityWords(cell.station) } : undefined;
-  const mast = awaitingCleanup ? { state: "succeeded" as MarkState, label: WAITING_FOR_CLEANUP } : atWork ?? (activity && !(activity === "completed" && cell.merged) ? { state: activityMark(activity), label: activityText ?? activityWord(activity) } : undefined);
+  const mast = now ? ticketMark(now, mode.live && mode.stale) : undefined;
 
   if (!visible) {
-    return <CellPlate origin={bay.origin} ticket={cell.ticketId} stage={uiStage(cell.stage)} activity={mast} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} />;
+    return <CellPlate origin={bay.origin} ticket={cell.ticketId} stage={uiStage(cell.stage)} activity={mast} mastLabel={!dimCell && !picked} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} />;
   }
 
-  const intent = machineState(cell, ["groom", "plan"], "plan", activity);
-  const build = machineState(cell, ["build", "audit"], "build", activity);
-  const verify = machineState(cell, ["verify"], "verify", activity);
+  const { intent, build, verify } = machinesOf(cell, now, activity);
 
   // At far zoom a finished bay, once settled, is its plate alone: the calm done floor, its ticket and
   // the mast's double ring say all there is to say from that distance (spec b.3, "finished work is
@@ -398,7 +361,7 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   if (lod === "far" && finished && completion >= 1) {
     return (
       <g>
-        <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} rail />
+        <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} mastLabel={!dimCell && !picked} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} rail />
         <BayHits items={bayHits(bay, cell, inBay, vgate, lod, { intent, build, verify }, mast?.label, noticesWords(wait, refusals))} />
       </g>
     );
@@ -450,7 +413,7 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
 
   return (
     <g>
-      <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} lampIntensity={lamp} completion={completion} elapsed={stationElapsed} elapsedInferred={elapsedInferred} lod={lod} dimmed={dimCell} rail>
+      <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} mastLabel={!dimCell && !picked} lampIntensity={lamp} completion={completion} elapsed={stationElapsed} elapsedInferred={elapsedInferred} lod={lod} dimmed={dimCell} rail>
         {kids.map((k) => k.node)}
         {cell.historyBegan && lod !== "far" ? (
           // History begins part-way (history.began): said on the floor, beside the ticket.
@@ -466,9 +429,9 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   );
 }
 
-/** A recorded moment with its date, to the second, in the person's locale and time zone ("today 22:02:36"). */
+/** A recorded moment with its date, to the minute, in the person's locale and time zone ("today 22:02:36"). */
 function clockS(t: number): string {
-  return wallMoment(t, "second").inline;
+  return wallMoment(t).inline;
 }
 
 /** A refused gate in words (sim/human.ts): the round limit says what it refused. */
@@ -494,7 +457,7 @@ function refusalGroups(refusals: readonly GateRefusal[]): { key: string; gate: s
 /** The notices in words, for the cell's accessible name. */
 function noticesWords(wait: CapacityWaitState | null, refusals: readonly GateRefusal[]): string {
   const out: string[] = [];
-  if (wait) out.push(`waits for an execution place since ${clockS(wait.since)}${wait.limit !== null ? `, at most ${wait.limit} at once` : ""}`);
+  if (wait) out.push(`waits for a place to run since ${clockS(wait.since)}${wait.limit !== null ? `, at most ${wait.limit} at once` : ""}`);
   for (const g of refusalGroups(refusals)) out.push(`refused: ${refusedGateWords(g.gate)}${g.reason && g.reason !== g.gate ? `, because ${reasonWords(g.reason)}` : ""}${g.count > 1 ? `, ${g.count} times` : ""}, last at ${clockS(g.last)}`);
   return out.join("; ");
 }
@@ -554,6 +517,8 @@ function clock(t: number): string {
 
 /** An agent's state in words, for its accessible name. */
 export function agentWord(placed: PlacedAgent): string {
+  // Drawn as last seen because its ticket's records are quiet (sim/now.ts quietAt), the connection live: said as such, never as a lost connection.
+  if (placed.state === "stale" && quietAt(placed.agent.ticketId) !== null) return "open at the last record";
   switch (placed.state) {
     case "active":
       return "working";
@@ -566,7 +531,7 @@ export function agentWord(placed: PlacedAgent): string {
     case "interrupted":
       return "interrupted";
     case "stale":
-      return "working when last seen; the connection is not live";
+      return "as last seen; the connection is not live";
     case "unknown":
       return "ended, how is not recorded";
     default:
@@ -589,10 +554,13 @@ interface HitItem {
 function bayHits(bay: BaySlot, cell: CellState, agents: PlacedAgent[], gate: GateState | null, lod: Lod, st: Record<"intent" | "build" | "verify", MachineState>, activity?: string, notices = ""): HitItem[] {
   const { x, y } = bay.origin;
   const T = cell.ticketId;
-  const items: HitItem[] = [{ entity: ref.cell(T), label: `Ticket ${T}: ${cellStatusWords(cell).toLowerCase()}${activity && !cell.station ? `, ${activity.toLowerCase()}` : ""}, ${roundWords(cell).toLowerCase()}${notices ? `; ${notices}` : ""}`, box: { x, y, w: CELL_W, d: CELL_D, z: FLOOR_Z, h: 0 } }];
+  const items: HitItem[] = [{ entity: ref.cell(T), label: `Ticket ${T}: ${(activity ?? "").toLowerCase()}, ${roundWords(cell).toLowerCase()}${notices ? `; ${notices}` : ""}`, box: { x, y, w: CELL_W, d: CELL_D, z: FLOOR_Z, h: 0 } }];
   const machine = (pad: "intent" | "build" | "verify", station: "plan" | "build" | "verify", name: string, h: number) => {
     const s = st[pad];
-    items.push({ entity: ref.station(station, T), label: `${name} station, ${T}: ${s.state}${s.word ? ` (${s.word})` : ""}${s.round ? `, round ${s.round}` : ""}`, box: boxAt(bay.pads[pad], 40, 40, h) });
+    // A station not reached yet says only that: what another station recorded is that station's label, not this one's.
+    const notReached = s.word && /^not reached yet\b/.test(s.word);
+    const state = notReached ? "not reached yet" : `${markLook(s.state).label.toLowerCase()}${s.word ? ` (${humanizeCodes(s.word)})` : ""}`;
+    items.push({ entity: ref.station(station, T), label: `${name} station, ${T}: ${state}${s.round ? `, round ${s.round}` : ""}`, box: boxAt(bay.pads[pad], 40, 40, h) });
   };
   machine("intent", "plan", "Plan", 12);
   machine("build", "build", "Build", 22);
@@ -602,20 +570,24 @@ function bayHits(bay: BaySlot, cell: CellState, agents: PlacedAgent[], gate: Gat
   }
   if (lod !== "far") {
     for (const { artifact: a, at } of shelfSlots(bay, cell)) {
-      const by = a.meta.authority === "reconstructed" ? "found by the observer (reconstructed)" : `written ${a.writer.agentId ? "by an agent" : "by a script"}`;
-      items.push({ entity: ref.artifact(a.id), label: `Artifact ${a.label} (${a.path}), ${by}`, box: { x: at.x - 7, y: at.y - 1.5, w: 14, d: 3, z: FLOOR_Z, h: 18 } });
+      const by = a.meta.authority === "reconstructed" ? "found by the observer (reconstructed)" : `written ${a.writer.agentId ? "by an agent" : "by MACH"}`;
+      items.push({ entity: ref.artifact(a.id), label: `${fileName(a).name}, ${by}`, box: { x: at.x - 7, y: at.y - 1.5, w: 14, d: 3, z: FLOOR_Z, h: 18 } });
     }
     if (cell.tasks.length) {
       const green = cell.tasks.filter((k) => k.status === "green" || k.status === "done").length;
       const red = cell.tasks.filter((k) => k.status === "red").length;
       const over = overridesOf(cell);
-      items.push({ entity: `gate:${T}/red-before-green`, label: `Red before green, ${T}: ${cell.tasks.length} tasks, ${red} seen failing first, ${green} passing${over.length ? `; allowed past: ${over.map((o) => `${gateWords(o.gate).toLowerCase()}${o.reasonCode ? `, because ${reasonWords(o.reasonCode)}` : ""}`).join("; ")}` : ""}`, box: { x: x + 60, y: y + 80, w: 38, d: Math.ceil(cell.tasks.length / 5) * 6.4 + 2, z: FLOOR_Z, h: 1 } });
+      items.push({ entity: `gate:${T}/red-before-green`, label: `${gateWords("red-before-green")}, ${T}: ${cell.tasks.length} tasks, ${red} seen failing first, ${green} passing${over.length ? `; allowed past: ${over.map((o) => `${gateWords(o.gate).toLowerCase()}${o.reasonCode ? `, because ${reasonWords(o.reasonCode)}` : ""}`).join("; ")}` : ""}`, box: { x: x + 60, y: y + 80, w: 38, d: Math.ceil(cell.tasks.length / 5) * 6.4 + 2, z: FLOOR_Z, h: 1 } });
     }
   }
   // The verdict gate and its results rack are one entity: the gate carries the checks in its name.
-  const ver = cell.verifications[cell.verifications.length - 1];
-  const checks = ver ? `, ${ver.checks.filter((c) => c.result === "pass").length} of ${ver.checks.length} checks passed` : "";
-  items.push({ entity: `gate:${gate ? gate.id : `${T}/verification#1`}`, label: `Verification verdict gate, ${T}: ${gateWord(gate)}${gate?.round ? `, round ${roundAt(cell, gate.round, gate.openedAt)}` : ""}${checks}`, box: boxAt(bay.gate, 8, 46, 36) });
+  // This run's verification only: one from before a person carried the work on is not this gate's (it reads "not reached yet", with no count).
+  const lastVer = cell.verifications[cell.verifications.length - 1];
+  const ver = lastVer && roundShown(cell, lastVer.round) !== null ? lastVer : undefined;
+  // A count only where checks are recorded; a verification begun with no verdict says so, never "not reached yet, 0 of 0".
+  const checks = ver && ver.checks.length ? `, ${ver.checks.filter((c) => c.result === "pass").length} of ${ver.checks.length} ${ver.checks.length === 1 ? "check" : "checks"} passed` : "";
+  const verdict = !gate && ver?.status === "running" ? "no verdict yet" : gateWord(gate);
+  items.push({ entity: `gate:${gate ? gate.id : `${T}/verification#1`}`, label: `Verification verdict gate, ${T}: ${verdict}${gate?.round ? `, round ${roundAt(cell, gate.round, gate.openedAt)}` : ""}${checks}`, box: boxAt(bay.gate, 8, 46, 36) });
   return items;
 }
 
@@ -677,7 +649,7 @@ function Console({ bay, cell, exec, t, reduced, lod, queued, stale }: { bay: Bay
         })}
       </g>
       {lod === "near" ? (
-        <FloorLettering at={{ x: x + 162, y: y + 14, z: FLOOR_Z }} text={running ? `mach:belt · ${cell.workflowPhase ?? "Preflight"}` : stale && exec?.workflowRunning ? `mach:belt · ${cell.workflowPhase ?? "Preflight"} · as last seen` : cell.stage === "blocked" ? "waits for a person" : exec ? "mach:belt · idle" : "no execution yet"} size={6.5} font="mono" tone={running ? "live" : "subtle"} weight={500} decorative />
+        <FloorLettering at={{ x: x + 162, y: y + 14, z: FLOOR_Z }} text={running ? `Workflow · ${cell.workflowPhase ?? "Preflight"}` : stale && exec?.workflowRunning ? `Workflow · ${cell.workflowPhase ?? "Preflight"} · ${quietAt(cell.ticketId) !== null ? "at the last record" : "as last seen"}` : cell.stage === "blocked" ? "waits for a person" : exec ? "Workflow · idle" : "no run yet"} size={6.5} font="mono" tone={running ? "live" : "subtle"} weight={500} decorative />
       ) : null}
       {queued > 0 ? (
         // Workflow agents queued and not started (agent.queued): a count at the console, no figures.
@@ -714,7 +686,7 @@ function Shelf({ bay, cell, t, reduced, lod, highlight }: { bay: BaySlot; cell: 
         const aref = ref.artifact(a.id);
         const failed = a.kind === "verification-findings" || (a.kind === "review-findings" && cell.reviews.some((r) => r.outcome === "REJECTED" && r.round === a.round));
         // An artifact known from the observer's reconstruction (it found the file) stands open: dashed, unfilled.
-        return <Card key={a.id} reduced={reduced} kind={uiArtifact(a.kind)} state={failed ? "failed" : "succeeded"} open={a.meta.authority === "reconstructed"} progress={p} file={a.label} at={at} lod={lod} showLabel={false} dimmed={highlight.size > 0 && !highlight.has(aref) && !highlight.has(ref.cell(cell.ticketId))} />;
+        return <Card key={a.id} reduced={reduced} kind={uiArtifact(a.kind)} state={failed ? "failed" : "succeeded"} open={a.meta.authority === "reconstructed"} progress={p} file={fileName(a).name} at={at} lod={lod} showLabel={false} dimmed={highlight.size > 0 && !highlight.has(aref) && !highlight.has(ref.cell(cell.ticketId))} />;
       })}
     </g>
   );
@@ -803,7 +775,7 @@ function Ticker({ bay, cell, t, reduced, lod, mode }: { bay: BaySlot; cell: Cell
             const newest = i === shown.length - 1;
             const p = newest ? q(anim("toolTick", t - c.startedAt, reduced)) : 1;
             const state: FactoryState = c.status === "running" ? "active" : c.status === "error" ? "failed" : "succeeded";
-            return <ToolTick key={c.id} family={toolFamily(c)} state={state} progress={p} detail={c.target} at={{ x: slotX(i), y: tickerY, z: FLOOR_Z }} />;
+            return <ToolTick key={c.id} family={toolFamily(c)} state={state} progress={p} detail={toolTargetWords(c.target, c.toolName || c.tool)} at={{ x: slotX(i), y: tickerY, z: FLOOR_Z }} />;
           })
         : null}
     </g>
@@ -837,11 +809,7 @@ function Branch({ bay, cell, t, reduced, lod }: { bay: BaySlot; cell: CellState;
         // Reduced motion: the ring appears at its size and fades in; it does not grow.
         return p < 1 ? <circle key={c.id} cx={x0 + 4 + i * step} cy={by} r={reduced ? 1.9 : 1.9 * Math.max(0.2, p)} style={{ fill: fc("plate-top"), stroke: fc("ink"), strokeWidth: 0.9 * planeStroke, opacity: reduced ? p : 1 }} /> : null;
       })}
-      {lod === "near" ? (
-        <text x={x0 - 3} y={by + 1.8} textAnchor="end" style={{ fill: "var(--mach-ink-subtle)", fontSize: 5.5, fontFamily: "var(--mach-font-mono)" }} className="notranslate">
-          {cell.branch}
-        </text>
-      ) : null}
+      {/* The branch's name is not lettered here: it printed over the slice's lettering beside the ticket. The ticket's pane names it. */}
     </g>
   );
 }
@@ -852,29 +820,44 @@ function CountedTicker({ bay, cell, lod, mode, below }: { bay: BaySlot; cell: Ce
   const c = countedToolsOf(cell);
   const tickerY = y + CELL_D - 30;
   const calls = c.calls === null ? "no count yet" : `${c.calls} tool call${c.calls === 1 ? "" : "s"}`;
-  const last = c.lastTool ? ` · last ${c.lastTool}` : "";
+  // What the agents were last doing, in words ("editing a file"); a tool MACH does not name is left out.
+  const doing = lastToolWords(c.lastTool)?.toLowerCase() ?? null;
+  const last = doing ? ` · last ${doing}` : "";
   const live = c.running > 0 && !mode.stale;
-  const text = lod === "far" ? (c.calls === null ? "count not reported" : `${c.calls} calls`) : `${calls} counted${last}${mode.stale && c.running > 0 ? " · as last seen" : ""}`;
+  const text = lod === "far" ? (c.calls === null ? "count not reported" : `${c.calls} calls`) : `${calls} counted${last}${mode.stale && c.running > 0 ? (quietAt(cell.ticketId) !== null ? " · at the last record" : " · as last seen") : ""}`;
   return (
-    <g role="img" aria-label={`${cell.ticketId}: ${calls} counted for ${c.agents} workflow agent${c.agents === 1 ? "" : "s"}${last ? `, the last tool reported ${c.lastTool}` : ""}${c.running ? `, ${c.running} running` : ""}. Individual calls are not observable.`}>
-      <FloorLettering at={{ x: x + 16, y: tickerY + (below ? 11 : 2), z: FLOOR_Z }} text={text} size={lod === "far" ? 10 : 6.5} font="mono" tone={live ? "live" : "muted"} weight={500} decorative />
+    <g role="img" aria-label={`${cell.ticketId}: ${calls} counted for ${c.agents} workflow agent${c.agents === 1 ? "" : "s"}${doing ? `, last ${doing}` : ""}${c.running ? `, ${c.running} running` : ""}. Individual calls are not observable.`}>
+      {/* Below the ticks, and clear of the ticket's own lettering at the front edge (never printed over it). */}
+      <FloorLettering at={{ x: x + 16, y: tickerY + (below ? 6 : 2), z: FLOOR_Z }} text={text} size={lod === "far" ? 10 : 6} font="mono" tone={live ? "live" : "muted"} weight={500} decorative />
     </g>
   );
 }
 
-/** The agent's accessible name: role, model (or "model not recorded"), ticket, state, and what is known of its tools. */
+/** The agent's accessible name: role, model (when recorded), ticket, state, and what is known of its tools. */
 export function agentLabel(a: PlacedAgent): string {
   // The simulation keeps its M6.0 names.
   if (a.agent.meta.authority === "simulated") return `${agentName(a)}${a.agent.role === "reviewer" ? " reviewer" : ""}, ${modelTiers[uiTier(a.agent.model)].label}, ${a.agent.ticketId}: ${agentWord(a)}`;
-  const tier = a.tierKnown ? modelTiers[uiTier(a.agent.model)].label : "model not recorded";
-  const tools = a.agent.observation === "count-only" ? `, ${a.agent.toolCallCount === null ? "tool calls not reported yet" : `${a.agent.toolCallCount} tool calls`}${a.agent.lastTool ? `, last ${a.agent.lastTool}` : ""}` : "";
-  const elapsed = a.state === "active" || a.state === "stale" ? (a.elapsedKnown ? `, for ${a.elapsedInferred ? "about " : ""}${fmtElapsed(a.elapsed)}` : ", start not recorded") : "";
-  return `${agentName(a)}${a.agent.role === "reviewer" ? " reviewer" : ""}, ${tier}, ${a.agent.ticketId}: ${agentWord(a)}${elapsed}${tools}${a.open ? " (reconstructed)" : ""}`;
+  // A model no record gives is left out of the name, not said to be unknown.
+  const tier = a.tierKnown ? `, ${modelTiers[uiTier(a.agent.model)].label}` : "";
+  const tools = a.agent.observation === "count-only" ? `, ${a.agent.toolCallCount === null ? "tool calls not reported yet" : `${a.agent.toolCallCount} tool calls`}${lastToolWords(a.agent.lastTool) ? `, last ${lastToolWords(a.agent.lastTool)!.toLowerCase()}` : ""}` : "";
+  // Its ticket's records quiet: how long it was open is measured to the last record, never to the clock.
+  const quiet = a.state === "stale" ? quietAt(a.agent.ticketId) : null;
+  const elapsed =
+    quiet !== null
+      ? a.elapsedKnown
+        ? `, ${a.elapsedInferred ? "about " : ""}${duration(Math.max(0, quiet - a.agent.startedAt))} to the last record`
+        : ""
+      : a.state === "active" || a.state === "stale"
+        ? a.elapsedKnown
+          ? `, for ${a.elapsedInferred ? "about " : ""}${duration(a.elapsed)}`
+          : ""
+        : "";
+  return `${agentName(a)}${a.agent.role === "reviewer" ? " reviewer" : ""}${tier}, ${a.agent.ticketId}: ${agentWord(a)}${elapsed}${tools}${a.open ? " (reconstructed)" : ""}`;
 }
 
 export function agentName(placed: PlacedAgent): string {
   const a = placed.agent;
-  const role = a.role === "reviewer" && a.seat && a.seat !== "general" ? reviewerSeats[a.seat].label : a.role === "clerk" ? "Clerk" : a.role === "intent" ? "Plan worker" : a.role === "merge" ? "Merge worker" : a.role === "cleanup" ? "Cleanup worker" : agentRoles[uiRole(a)].label;
+  const role = a.role === "reviewer" && a.seat && a.seat !== "general" ? reviewerSeats[a.seat].label : a.role === "clerk" ? "Clerk" : a.role === "intent" ? "Plan worker" : a.role === "merge" ? "Merge worker" : a.role === "cleanup" ? "Clean-up worker" : agentRoles[uiRole(a)].label;
   return role;
 }
 
@@ -883,7 +866,7 @@ export function AgentFigure({ placed, lod, dimmed, proxied }: { placed: PlacedAg
   const seat = a.seat && a.seat !== "general" ? a.seat : undefined;
   // Reduced motion (spec e: agentArrive / agentLeave "fade"): the figure stands at full height and
   // only its opacity follows arrival and departure; the post never grows or sinks.
-  const marker = <AgentMarker agentRole={uiRole(a)} tier={uiTier(a.model)} tierKnown={placed.tierKnown} open={placed.open} seat={seat} state={placed.state} elapsed={placed.state === "active" && placed.elapsedKnown ? placed.elapsed : undefined} arrive={placed.reduced ? 1 : placed.arrive} leave={placed.reduced ? 0 : placed.leave} at={placed.at} lod={lod} dimmed={dimmed} showLabel={false} />;
+  const marker = <AgentMarker agentRole={uiRole(a)} tier={uiTier(a.model)} tierKnown={placed.tierKnown} open={placed.open} seat={seat} state={placed.state} elapsed={placed.state === "active" && placed.elapsedKnown ? placed.elapsed : undefined} arrive={placed.reduced ? 1 : placed.arrive} leave={placed.reduced ? 0 : placed.leave} at={placed.at} lod={lod} dimmed={dimmed} showLabel={false} ariaLabel={agentLabel(placed)} />;
   const figure = placed.reduced ? <g style={{ opacity: q(Math.max(0, Math.min(1, placed.arrive * (1 - placed.leave)))) }}>{marker}</g> : marker;
   if (proxied) return figure;
   return (
@@ -903,6 +886,8 @@ function VerificationGate({ bay, gate: g, t, reduced, lod, dimmed }: { bay: BayS
 
 /** The return to build after a failed verification: the dashed arc over the line, pips at its crest. */
 function VerifyLoop({ bay, cell, t, reduced, lod, dimmed }: { bay: BaySlot; cell: CellState; t: number; reduced: boolean; lod: Lod; dimmed: boolean }) {
+  // Not drawn while another ticket is picked: its "Round 2" would print over that ticket's callout.
+  if (dimmed) return null;
   const failed = [...cell.verifications].reverse().find((v) => v.status === "FAIL_WITH_EVIDENCE" && v.decidedAt !== null);
   if (!failed || failed.decidedAt === null) return null;
   // A later verification has run since: that return to build is over. A failure from before a person
@@ -920,6 +905,7 @@ function VerifyLoop({ bay, cell, t, reduced, lod, dimmed }: { bay: BaySlot; cell
   return (
     <g>
       {/* One reading on every screen: the round in force and its limit, as the Facts and the Line say it. */}
+
       <RetryLoop from={from} to={to} round={roundNow(cell)} progress={p} lod={lod} dimmed={dimmed} />
       {p > 0.2 && p < 1 ? (
         findings ? (

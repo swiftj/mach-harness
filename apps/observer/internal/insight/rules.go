@@ -144,19 +144,19 @@ func stationShare(e *eval) {
 			e.ne(id, s.Station, fill(reasonFewSubject, map[string]string{"min": itoa(StationMinOwnVisits), "what": "visits at the station", "n": itoa(m.Count)}))
 			continue
 		}
-		vars := map[string]string{"station": s.Station, "share": pct(share), "station_time": dur(float64(m.TotalMS)), "total_time": dur(float64(total)),
+		vars := map[string]string{"station": s.Station, "Station": stationName(s.Station), "share": pct(share), "station_time": dur(float64(m.TotalMS)), "total_time": dur(float64(total)),
 			"visits": itoa(s.Visits), "measured": itoa(m.Count), "median": dur(float64(m.MedianMS)), "p90": dur(float64(m.P90MS))}
 		cov := ratioCov(float64(m.Count), float64(s.Visits))
 		ms := []Measurement{
 			{Metric: "C1", Label: "measured visit time at the station", Value: f(float64(m.TotalMS)), Unit: "ms", SampleCount: f(float64(m.Count)), Coverage: cov, Window: "selection"},
 			{Metric: "C1", Label: "share of measured station time", Value: f(share), Unit: "ratio", Numerator: f(float64(m.TotalMS)), Denominator: f(float64(total)), SampleCount: f(float64(measured)), Window: "selection"},
-			{Metric: "C1", Label: "visits at the station (every basis)", Value: f(float64(s.Visits)), Unit: "visits", Window: "selection"},
-			{Metric: "C1", Label: "unique tickets at the station", Value: f(float64(s.Tickets)), Unit: "tickets", Window: "selection"},
-			{Metric: "C1", Label: "median measured visit", Value: f(float64(m.MedianMS)), Unit: "ms", SampleCount: f(float64(m.Count)), Window: "selection"},
-			{Metric: "C1", Label: "90th percentile measured visit", Value: f(float64(m.P90MS)), Unit: "ms", SampleCount: f(float64(m.Count)), Window: "selection"},
+			{Metric: "C1", Label: "visits at the station, measured or not", Value: f(float64(s.Visits)), Unit: "visits", Window: "selection"},
+			{Metric: "C1", Label: "tickets at the station", Value: f(float64(s.Tickets)), Unit: "tickets", Window: "selection"},
+			{Metric: "C1", Label: "middle measured visit (median)", Value: f(float64(m.MedianMS)), Unit: "ms", SampleCount: f(float64(m.Count)), Window: "selection"},
+			{Metric: "C1", Label: "slowest one in ten, from", Value: f(float64(m.P90MS)), Unit: "ms", SampleCount: f(float64(m.Count)), Window: "selection"},
 		}
-		e.add(id, s.Station, Note, "share >= "+pct(StationShareMin), vars, ms, Sample{Count: float64(m.Count), Unit: "measured visits", CoverageShare: cov.Share,
-			Population: "visits at " + s.Station + " in the selection; not-measured visits counted apart"},
+		e.add(id, s.Station, Note, "when one station holds "+pctWord(StationShareMin)+" or more of the measured station time", vars, ms, Sample{Count: float64(m.Count), Unit: "measured visits", CoverageShare: cov.Share,
+			Population: "visits to " + stationName(s.Station) + " in this selection; visits not measured are counted apart"},
 			e.link("C1", map[string]string{"station": s.Station}, "impact", "exact", "", e.in.Window), false)
 	}
 }
@@ -179,22 +179,27 @@ func waitP90(e *eval) {
 			n = m.Count
 		}
 		if n < WaitMinMeasured {
-			e.ne(id, w.Kind, fill(reasonFewSubject, map[string]string{"min": itoa(WaitMinMeasured), "what": "waits of this kind", "n": itoa(n)}))
+			e.ne(id, w.Kind, fill(reasonFewSubject, map[string]string{"min": itoa(WaitMinMeasured), "what": "waits of this sort", "n": itoa(n)}))
 			continue
 		}
 		if m.P90MS < WaitP90MinMS {
 			continue
 		}
-		vars := map[string]string{"wait": waitLabels[w.Kind], "p90": dur(float64(m.P90MS)), "median": dur(float64(m.MedianMS)), "measured": itoa(m.Count), "waits": itoa(w.Count)}
+		vars := map[string]string{"wait": waitLabels[w.Kind], "Wait": upperFirst(waitLabels[w.Kind]), "p90": dur(float64(m.P90MS)), "median": dur(float64(m.MedianMS)), "measured": itoa(m.Count), "waits": itoa(w.Count)}
+		// How many were recorded is said only when it differs from how many were measured ("538 measured waits (538 recorded)" says one fact twice).
+		vars["also_recorded"] = ""
+		if w.Count != m.Count {
+			vars["also_recorded"] = " (" + group(itoa(w.Count)) + " recorded)"
+		}
 		cov := ratioCov(float64(m.Count), float64(w.Count))
 		ms := []Measurement{
-			{Metric: waitMetric(w.Kind), Label: "90th percentile of measured waits", Value: f(float64(m.P90MS)), Unit: "ms", SampleCount: f(float64(m.Count)), Coverage: cov, Window: "selection"},
-			{Metric: waitMetric(w.Kind), Label: "median of measured waits", Value: f(float64(m.MedianMS)), Unit: "ms", SampleCount: f(float64(m.Count)), Window: "selection"},
-			{Metric: waitMetric(w.Kind), Label: "waits recorded (every basis)", Value: f(float64(w.Count)), Unit: "waits", Window: "selection"},
-			{Metric: waitMetric(w.Kind), Label: "unique tickets that waited", Value: f(float64(w.Tickets)), Unit: "tickets", Window: "selection"},
+			{Metric: waitMetric(w.Kind), Label: "one in ten lasted at least", Value: f(float64(m.P90MS)), Unit: "ms", SampleCount: f(float64(m.Count)), Coverage: cov, Window: "selection"},
+			{Metric: waitMetric(w.Kind), Label: "the middle wait (median)", Value: f(float64(m.MedianMS)), Unit: "ms", SampleCount: f(float64(m.Count)), Window: "selection"},
+			{Metric: waitMetric(w.Kind), Label: "waits recorded, measured or not", Value: f(float64(w.Count)), Unit: "waits", Window: "selection"},
+			{Metric: waitMetric(w.Kind), Label: "tickets that waited", Value: f(float64(w.Tickets)), Unit: "tickets", Window: "selection"},
 		}
-		e.add(id, w.Kind, Note, "p90 >= "+dur(WaitP90MinMS), vars, ms, Sample{Count: float64(m.Count), Unit: "measured waits", CoverageShare: cov.Share, Population: "waits of this kind in the selection"},
-			e.link("waits", map[string]string{"kind": w.Kind}, "impact", "exact", "", e.in.Window), false)
+		e.add(id, w.Kind, Note, "when one wait in ten lasts "+dur(WaitP90MinMS)+" or more", vars, ms, Sample{Count: float64(m.Count), Unit: "measured waits", CoverageShare: cov.Share, Population: waitLabels[w.Kind] + " in this selection"},
+			e.waitLink(w.Kind, "impact", "", e.in.Window), false)
 	}
 }
 
@@ -218,7 +223,7 @@ func waitShare(e *eval) {
 		n3 = float64(c3.BasisCounts.Measured)
 	}
 	if n3 < C3MinMeasured || c3.Numerator == nil || *c3.Numerator <= 0 {
-		e.ne(id, "", fill(reasonFewSubject, map[string]string{"min": itoa(C3MinMeasured), "what": "dispatch-to-merge times (C3)", "n": num(n3)}))
+		e.ne(id, "", fill(reasonFewSubject, map[string]string{"min": itoa(C3MinMeasured), "what": "times from dispatch to merge", "n": num(n3)}))
 		return
 	}
 	found := false
@@ -233,7 +238,7 @@ func waitShare(e *eval) {
 			n = m.Count
 		}
 		if n < WaitMinMeasured {
-			e.ne(id, w.Kind, fill(reasonFewSubject, map[string]string{"min": itoa(WaitMinMeasured), "what": "waits of this kind", "n": itoa(n)}))
+			e.ne(id, w.Kind, fill(reasonFewSubject, map[string]string{"min": itoa(WaitMinMeasured), "what": "waits of this sort", "n": itoa(n)}))
 			continue
 		}
 		share := float64(m.TotalMS) / *c3.Numerator
@@ -244,12 +249,12 @@ func waitShare(e *eval) {
 			"c3_count": num(n3), "share": pct(share)}
 		ms := []Measurement{
 			{Metric: waitMetric(w.Kind), Label: "total measured wait time", Value: f(float64(m.TotalMS)), Unit: "ms", SampleCount: f(float64(m.Count)), Coverage: ratioCov(float64(m.Count), float64(w.Count)), Window: "selection"},
-			rowMeasure("C3", "total measured dispatch-to-merge time", c3, "selection", c3.Numerator, "ms"),
-			{Metric: waitMetric(w.Kind) + "/C3", Label: "wait total over dispatch-to-merge total", Value: f(share), Unit: "ratio", Numerator: f(float64(m.TotalMS)), Denominator: c3.Numerator, Window: "selection"},
+			rowMeasure("C3", "total measured time from dispatch to merge", c3, "selection", c3.Numerator, "ms"),
+			{Metric: waitMetric(w.Kind) + "/C3", Label: "wait total over the time from dispatch to merge", Value: f(share), Unit: "ratio", Numerator: f(float64(m.TotalMS)), Denominator: c3.Numerator, Window: "selection"},
 		}
-		e.add(id, w.Kind, Note, "share >= "+pct(WaitShareMin), vars, ms, Sample{Count: float64(m.Count), Unit: "measured waits", CoverageShare: ratioCov(float64(m.Count), float64(w.Count)).Share,
-			Population: "waits of this kind, and merged product tickets (C3), in the selection"},
-			e.link("waits", map[string]string{"kind": w.Kind}, "impact", "exact", "", e.in.Window), false)
+		e.add(id, w.Kind, Note, "when these waits add up to "+pctWord(WaitShareMin)+" or more of the time from dispatch to merge", vars, ms, Sample{Count: float64(m.Count), Unit: "measured waits", CoverageShare: ratioCov(float64(m.Count), float64(w.Count)).Share,
+			Population: waitLabels[w.Kind] + ", and merged product tickets, in this selection"},
+			e.waitLink(w.Kind, "impact", "", e.in.Window), false)
 	}
 	if !found {
 		e.ne(id, "", reasonNoWaits)
@@ -292,7 +297,7 @@ func remediationShare(e *eval) {
 		{Metric: "C1", Label: "measured visit time with a recorded round", Value: f(total), Unit: "ms", SampleCount: f(nAll), Coverage: cov, Window: "selection"},
 		{Metric: "C1", Label: "share in round 2 or later", Value: f(share), Unit: "ratio", Numerator: f(later), Denominator: f(total), Window: "selection"},
 	}
-	e.add(id, "", Note, "share >= "+pct(RemediationShareMin), vars, ms, Sample{Count: nAll, Unit: "measured visits", CoverageShare: cov.Share, Population: "station visits with a recorded round in the selection"},
+	e.add(id, "", Note, "when visits after the first round hold "+pctWord(RemediationShareMin)+" or more of the measured station time", vars, ms, Sample{Count: nAll, Unit: "measured visits", CoverageShare: cov.Share, Population: "station visits with a recorded round in this selection"},
 		e.link("C1", map[string]string{"round": "2"}, "impact", "related", "lists round-2 visits; later rounds are listed with group=round:3 and so on", e.in.Window), false)
 }
 
@@ -319,7 +324,7 @@ func scorecard(e *eval, id, metric string) {
 	if metric != "Q3" {
 		vars["value"], vars["target"] = pct(v), pct(row.TargetCheck.Value)
 	}
-	threshold := map[string]string{"Q2": "target above 85% (observe.py)", "Q3": "target below 1.3 (observe.py)", "R5": "target below 5% (observe.py)"}[metric]
+	threshold := map[string]string{"Q2": "when 85% or fewer pass first time (the observe station's target is more than 85%)", "Q3": "when the average is 1.3 rounds or more (the observe station's target is below 1.3)", "R5": "when 5% or more are escalated (the observe station's target is below 5%)"}[metric]
 	cov := covOf(row.Coverage)
 	link := map[string]Contributors{
 		"Q2": e.scoreLink("Q2", map[string]string{"first_pass": "false"}),
@@ -384,7 +389,7 @@ func trend(e *eval, id, key, what string) {
 	if metric == "X2" {
 		figure = "verification_failures"
 	}
-	e.add(id, "", Attention, "later - earlier >= "+points(TrendMinRise), vars,
+	e.add(id, "", Attention, "when the later window's rate is "+points(TrendMinRise)+" or more above the earlier window's", vars,
 		[]Measurement{rowMeasure(key, cur.Name, cur, "later", cur.Value, "ratio"), rowMeasure(key, prev.Name, prev, "earlier", prev.Value, "ratio")},
 		Sample{Count: lden + eden, Unit: what, CoverageShare: lc, Population: what + " in the later and earlier windows"},
 		e.link(figure, nil, "recent", relation, "the later window's records; choose the earlier window's dates to list its records", e.in.Window), true)
@@ -408,18 +413,18 @@ func recurring(e *eval, id string, r Recurring, figure, dim string, vars func(g 
 		v["tickets"], v["count"], v["share"], v["analyzed"], v["min_tickets"], v["min_share"] = itoa(g.Tickets), itoa(g.Count), pct(share), itoa(r.Analyzed),
 			itoa(PatternMinTickets), pct(PatternMinShare)
 		ms := []Measurement{
-			{Metric: figure, Label: "tickets with this category", Value: f(float64(g.Tickets)), Unit: "tickets", Numerator: f(float64(g.Tickets)), Denominator: f(float64(r.Analyzed)), Window: "selection"},
-			{Metric: figure, Label: "share of tickets analyzed", Value: f(share), Unit: "ratio", Numerator: f(float64(g.Tickets)), Denominator: f(float64(r.Analyzed)), SampleCount: f(float64(r.Analyzed)), Window: "selection"},
-			{Metric: figure, Label: "records with this category", Value: f(float64(g.Count)), Unit: "records", Window: "selection"},
+			{Metric: figure, Label: "tickets it was seen on", Value: f(float64(g.Tickets)), Unit: "tickets", Numerator: f(float64(g.Tickets)), Denominator: f(float64(r.Analyzed)), Window: "selection"},
+			{Metric: figure, Label: "share of the tickets looked at", Value: f(share), Unit: "ratio", Numerator: f(float64(g.Tickets)), Denominator: f(float64(r.Analyzed)), SampleCount: f(float64(r.Analyzed)), Window: "selection"},
+			{Metric: figure, Label: "times recorded", Value: f(float64(g.Count)), Unit: "records", Window: "selection"},
 		}
-		e.add(id, g.Key, Note, ">= "+itoa(PatternMinTickets)+" tickets and >= "+pct(PatternMinShare)+" of tickets analyzed", v, ms,
-			Sample{Count: float64(r.Analyzed), Unit: "tickets analyzed", Population: r.Population},
+		e.add(id, g.Key, Note, "when it is seen on "+itoa(PatternMinTickets)+" tickets or more, and on "+pctWord(PatternMinShare)+" or more of the tickets looked at", v, ms,
+			Sample{Count: float64(r.Analyzed), Unit: "tickets looked at", Population: r.Population},
 			e.link(figure, map[string]string{dim: g.Key}, "recent", "exact", "", e.in.Window), false)
 	}
 }
 
 func recurringFailure(e *eval) {
-	recurring(e, RuleRecurringFailure, e.in.FailureKinds, "Q4", "target_kind", func(g RecurringGroup) map[string]string { return map[string]string{"kind": g.Key} })
+	recurring(e, RuleRecurringFailure, e.in.FailureKinds, "Q4", "target_kind", func(g RecurringGroup) map[string]string { return map[string]string{"kind": codeWords(g.Key)} })
 }
 
 func recurringBlocker(e *eval) {
@@ -427,7 +432,9 @@ func recurringBlocker(e *eval) {
 }
 
 func recurringGate(e *eval) {
-	recurring(e, RuleRecurringGate, e.in.GateRefusals, "X2", "gate", func(g RecurringGroup) map[string]string { return map[string]string{"gate": g.Key} })
+	recurring(e, RuleRecurringGate, e.in.GateRefusals, "X2", "gate", func(g RecurringGroup) map[string]string {
+		return map[string]string{"gate": gateName(g.Key), "Gate": upperFirst(gateName(g.Key))}
+	})
 }
 
 func capacityHeld(e *eval) {
@@ -449,14 +456,14 @@ func capacityHeld(e *eval) {
 	}
 	vars := map[string]string{"days": itoa(c.Days), "limit": num(*c.Limit), "waits": itoa(c.Waits), "items": itoa(c.Items)}
 	ms := []Measurement{
-		{Metric: "W2b", Label: "day buckets in which a recorded capacity wait began", Value: f(float64(c.Days)), Unit: "days", Window: "selection"},
-		{Metric: "W2b", Label: "capacity waits recorded (tickets and slices)", Value: f(float64(c.Waits)), Unit: "waits", Window: "selection"},
-		{Metric: "W2b", Label: "distinct tickets or slices held", Value: f(float64(c.Items)), Unit: "items", Window: "selection"},
-		{Metric: "max_parallel", Label: "recorded limit (latest)", Value: c.Limit, Unit: "places", Window: "selection"},
+		{Metric: "W2b", Label: "days on which a wait for a free place began", Value: f(float64(c.Days)), Unit: "days", Window: "selection"},
+		{Metric: "W2b", Label: "waits for a free place (tickets and slices)", Value: f(float64(c.Waits)), Unit: "waits", Window: "selection"},
+		{Metric: "W2b", Label: "tickets or slices held", Value: f(float64(c.Items)), Unit: "items", Window: "selection"},
+		{Metric: "max_parallel", Label: "places: the latest recorded limit", Value: c.Limit, Unit: "places", Window: "selection"},
 	}
-	e.add(id, "", Note, ">= "+itoa(CapacityMinDays)+" day buckets and >= "+itoa(CapacityMinWaits)+" waits", vars, ms,
-		Sample{Count: float64(c.Waits), Unit: "capacity waits", Population: "waits for a free place the scheduler recorded in the selection"},
-		e.link("waits", map[string]string{"kind": c.Kind}, "recent", "exact", "lists the wait kind with more waits; the other is listed with group=kind:capacity or kind:capacity-slice", e.in.Window), false)
+	e.add(id, "", Note, "when it is recorded on "+itoa(CapacityMinDays)+" days or more, with "+itoa(CapacityMinWaits)+" waits or more", vars, ms,
+		Sample{Count: float64(c.Waits), Unit: "waits for a free place", Population: "waits for a free place the scheduler recorded in this selection"},
+		e.waitLink(c.Kind, "recent", "lists the wait kind with more waits; the other is listed with group=kind:capacity or kind:capacity-slice", e.in.Window), false)
 }
 
 var execOrder = []string{"S1", "S2", "X1", "interrupted"}
@@ -510,7 +517,7 @@ func execShare(e *eval) {
 		if k == "interrupted" {
 			link = e.link("executions", nil, "recent", "related", "lists every execution with its state; interrupted, timed-out and could-not-start are the ones counted", e.in.Window)
 		}
-		e.add(id, k, sev, ">= "+pct(execShareMin[k]), vars, []Measurement{m}, Sample{Count: d, Unit: execPop[k], CoverageShare: cs, Population: execPop[k] + " in the selection"}, link, false)
+		e.add(id, k, sev, "when "+pctWord(execShareMin[k])+" or more of "+execPop[k]+" are of this sort", vars, []Measurement{m}, Sample{Count: d, Unit: execPop[k], CoverageShare: cs, Population: execPop[k] + " in this selection"}, link, false)
 	}
 }
 
@@ -551,7 +558,7 @@ func execLater(e *eval) {
 		if k == "interrupted" {
 			rel = "related"
 		}
-		e.add(id, k, Note, "later - earlier >= "+points(ExecLaterMinRise), vars, ms, Sample{Count: ld + ed, Unit: execPop[k], Population: execPop[k] + " in the later and earlier windows"},
+		e.add(id, k, Note, "when the later window's share is "+points(ExecLaterMinRise)+" or more above the earlier window's", vars, ms, Sample{Count: ld + ed, Unit: execPop[k], Population: execPop[k] + " in the later and earlier windows"},
 			e.link(execLink[k][0], nil, "recent", rel, note, e.in.Window), true)
 	}
 }
@@ -604,7 +611,7 @@ func costLater(e *eval) {
 		rowMeasure("T2", "integrated slices recorded", lt, "later", f(lt2), "slices"),
 		rowMeasure("T2", "integrated slices recorded", et, "earlier", f(et2), "slices"),
 	}
-	e.add(id, "", Note, "later cost >= "+pct(CostRatioMin)+" of earlier, and integrated slices later <= earlier", vars, ms,
+	e.add(id, "", Note, "when the later window's recorded cost is "+pctWord(CostRatioMin)+" or more of the earlier window's, and no more slices were integrated", vars, ms,
 		Sample{Count: ld + ed, Unit: "executions with a recorded cost", CoverageShare: lc, Population: costPopulation + " in the later and earlier windows"},
 		e.link("K1", nil, "impact", "exact", "the later window's records; choose the earlier window's dates to list its records", e.in.Window), true)
 }
@@ -620,12 +627,12 @@ func usageMissing(e *eval) {
 		e.ne(id, "cost", fill(reasonFewDen, map[string]string{"min": itoa(UsageMinEligible), "what": costPopulation, "n": num(el)}))
 	} else if without := el - counted; without/el >= UsageMissingMin {
 		missing := without / el
-		vars := map[string]string{"missing": pct(missing), "without": num(without), "eligible": num(el), "record": "a cost recorded by the supervisor", "population": costPopulation}
+		vars := map[string]string{"missing": pct(missing), "without": num(without), "eligible": num(el), "record": "recorded cost", "population": costPopulation, "population_short": "executions expected to record a cost"}
 		ms := []Measurement{
 			rowMeasure("K1", "executions with a recorded cost", row, "selection", row.Coverage.Counted, "executions"),
 			{Metric: "K1", Label: "share without a recorded cost", Value: f(missing), Unit: "ratio", Numerator: f(without), Denominator: f(el), Window: "selection"},
 		}
-		e.add(id, "cost", Note, "missing >= "+pct(UsageMissingMin), vars, ms, Sample{Count: el, Unit: "executions", CoverageShare: costCoverage(row), Population: costPopulation + " in the selection"},
+		e.add(id, "cost", Note, "when "+pctWord(UsageMissingMin)+" or more have none", vars, ms, Sample{Count: el, Unit: "executions", CoverageShare: costCoverage(row), Population: costPopulation + " in this selection"},
 			e.link("K1-missing", nil, "recent", "exact", "", e.in.Window), false)
 	}
 	// Subject stream: executions with no execution.usage record from the stream (the population of
@@ -641,10 +648,10 @@ func usageMissing(e *eval) {
 		if missing < StreamUsageMissingMin {
 			return
 		}
-		vars := map[string]string{"missing": pct(missing), "without": itoa(u.Missing), "eligible": itoa(u.Executions), "record": "a usage record from the stream", "population": "executions"}
-		ms := []Measurement{{Metric: "usage-missing", Label: "executions without a usage record", Value: f(missing), Unit: "ratio", Numerator: f(float64(u.Missing)),
+		vars := map[string]string{"missing": pct(missing), "without": itoa(u.Missing), "eligible": itoa(u.Executions), "record": "usage figures from Claude Code", "population": "executions", "population_short": "executions"}
+		ms := []Measurement{{Metric: "usage-missing", Label: "executions without usage figures", Value: f(missing), Unit: "ratio", Numerator: f(float64(u.Missing)),
 			Denominator: f(float64(u.Executions)), SampleCount: f(float64(u.Executions)), Window: "selection"}}
-		e.add(id, "stream", Note, "missing >= "+pct(StreamUsageMissingMin), vars, ms, Sample{Count: float64(u.Executions), Unit: "executions", Population: "executions started in the selection"},
+		e.add(id, "stream", Note, "when "+pctWord(StreamUsageMissingMin)+" or more have none", vars, ms, Sample{Count: float64(u.Executions), Unit: "executions", Population: "executions started in this selection"},
 			e.link("usage-missing", nil, "recent", "exact", "", e.in.Window), false)
 	}
 }
@@ -666,9 +673,9 @@ func lifecycleCoverage(e *eval) {
 		return
 	}
 	vars := map[string]string{"share": pct(share), "with": itoa(c.TicketsWithLifecycle), "tickets": itoa(c.Tickets)}
-	ms := []Measurement{{Metric: "flow.coverage", Label: "tickets with a lifecycle log", Value: f(share), Unit: "ratio", Numerator: f(float64(c.TicketsWithLifecycle)),
+	ms := []Measurement{{Metric: "flow.coverage", Label: "tickets with a recorded station history", Value: f(share), Unit: "ratio", Numerator: f(float64(c.TicketsWithLifecycle)),
 		Denominator: f(float64(c.Tickets)), SampleCount: f(float64(c.Tickets)), Window: "selection"}}
-	e.add(id, "", Note, "share with a log < "+pct(LifecycleCoverageMax), vars, ms, Sample{Count: float64(c.Tickets), Unit: "tickets", CoverageShare: f(share), Population: "tickets selected by the day of their first recorded fact"},
+	e.add(id, "", Note, "when fewer than "+pctWord(LifecycleCoverageMax)+" of tickets have one", vars, ms, Sample{Count: float64(c.Tickets), Unit: "tickets", CoverageShare: f(share), Population: "tickets in this selection, by the day of their first record"},
 		e.link("lifecycle-missing", nil, "recent", "exact", "", e.in.Window), false)
 }
 
@@ -795,6 +802,16 @@ func unitOf(r metrics.Row) string {
 	return "ratio"
 }
 
+// waitLink links a wait finding to its waits: by the wait's own figure (W1, W2, W2b, W3, S4), the
+// key the Factory Floor's rows drawer and its address read; by "waits" and the kind only for a kind
+// no figure names alone (a slice's capacity wait).
+func (e *eval) waitLink(kind, order, note string, w Span) Contributors {
+	if m := waitMetric(kind); m != "waits" {
+		return e.link(m, nil, order, "exact", note, w)
+	}
+	return e.link("waits", map[string]string{"kind": kind}, order, "exact", note, w)
+}
+
 func waitMetric(kind string) string {
 	switch kind {
 	case project.WaitDependency:
@@ -811,13 +828,41 @@ func waitMetric(kind string) string {
 	return "waits"
 }
 
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
 func fill(t string, vars map[string]string) string {
 	keys := sortedKeys(vars)
 	pairs := make([]string, 0, 2*len(keys))
 	for _, k := range keys {
-		pairs = append(pairs, "{"+k+"}", vars[k])
+		pairs = append(pairs, "{"+k+"}", group(vars[k]))
 	}
 	return strings.NewReplacer(pairs...).Replace(t)
+}
+
+// group writes a whole number of four digits or more with its thousands marked, as the Factory Floor
+// prints every count ("1,247 measured visits", never "1247"); any other value is left as it is.
+func group(v string) string {
+	if len(v) < 4 {
+		return v
+	}
+	for _, r := range v {
+		if r < '0' || r > '9' {
+			return v
+		}
+	}
+	var b strings.Builder
+	for i, r := range v {
+		if i > 0 && (len(v)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func f(v float64) *float64 { return &v }
@@ -856,7 +901,10 @@ func dayText(ms *int64) string {
 	return strconv.Itoa(t.Day()) + " " + t.Format("Jan, 15:04:05") + " UTC"
 }
 
-func usd(v float64) string { return "USD " + strconv.FormatFloat(v, 'f', 2, 64) }
+func usd(v float64) string { return "$" + strconv.FormatFloat(v, 'f', 2, 64) }
+
+// pctWord is a threshold's share as a sentence says it: "35%", "12.5%".
+func pctWord(v float64) string { return strconv.FormatFloat(math.Round(v*1000)/10, 'f', -1, 64) + "%" }
 
 // dur is a duration in the Factory Floor's words (M6.6, I-09; web shell/time.ts duration): "340 ms",
 // "48 s", "4 min 12 s", "1 h 3 min", "1 h", "1 d 15 h", "2 d". Two units at most, the smaller left out

@@ -595,11 +595,16 @@ func CellSummary(c *Cell) map[string]any {
 	if len(c.EarlierRuns) > 0 && c.RunStarted != nil {
 		created = c.RunStarted // the run at work's first record
 	}
+	// When the visit at work now began: a page that holds only the newest records shows it from here.
+	var currentEntered *Stamp
+	if v := c.visit(c.CurrentVisit); v != nil && c.CurrentVisit != "" {
+		currentEntered = v.Entered
+	}
 	return map[string]any{"ticket_id": c.TicketID, "cell_instance": c.CellInstance, "slice_id": c.SliceID, "epic_id": orNil(c.EpicID), "issue": issueOrNil(c.Issue), "stage": c.Stage,
 		"stage_source": c.StageSource, "risk": orNil(c.Risk), "app_type": orNil(c.AppType),
 		"plan": map[string]any{"app_type": orNil(c.AppType), "risk": orNil(c.Risk), "contracts": c.Contracts, "tasks": c.TasksPlanned,
 			"recorded_by": orNil(c.AppTypeSource)}, "created_at": TV(created), "updated_at": TV(c.Updated),
-		"current_visit": c.CurrentVisit, "round": c.Round, "round_max": c.RoundMax, "round_base": c.RoundBase, "visits": len(visits), "last_outcome": last, "lifecycle": c.Lifecycle,
+		"current_visit": c.CurrentVisit, "current_visit_entered": TV(currentEntered), "round": c.Round, "round_max": c.RoundMax, "round_base": c.RoundBase, "visits": len(visits), "last_outcome": last, "lifecycle": c.Lifecycle,
 		"archived": c.Archived, "merged": c.Merge != nil, "executions": nonNilS(c.Executions),
 		"abandoned": c.Abandoned != nil, "reissued_as": orNil(c.ReissuedAs), "earlier_runs": EarlierRuns(c),
 		"run_records_unattributed": c.RunRecordsUnattributed}
@@ -629,8 +634,56 @@ func Cells(s *State, stage string, archived *bool) []map[string]any {
 	for _, t := range sortedKeys(s.Cells) {
 		c := s.Cells[t]
 		if (stage == "" || c.Stage == stage) && (archived == nil || c.Archived == *archived) {
-			out = append(out, CellSummary(c))
+			v := CellSummary(c)
+			v["seed"] = CellSeed(s, c)
+			out = append(out, v)
 		}
+	}
+	return out
+}
+
+// CellSeed is what a page that holds only the newest records needs to say where an older ticket is
+// and how it got there, the same way it says it for a ticket whose records it holds: this run's
+// station visits, review rounds and a person's answers at the approval gate, the request for a
+// person still open and the approval gate's last state, the merge and the clean-up. Only what the
+// projection already holds; the Factory Floor reads it in web/apps/factory-floor/src/live/observer.ts.
+func CellSeed(s *State, c *Cell) map[string]any {
+	seed := map[string]any{
+		"visits":     orEmpty(runList(c.Visits, c.RunFrom.Visits)),
+		"reviews":    orEmpty(runList(c.Reviews, c.RunFrom.Reviews)),
+		"approvals":  orEmpty(runList(c.Approvals, c.RunFrom.Approvals)),
+		"merge":      c.Merge,
+		"cleanup":    c.Cleanup,
+		"carried_on": orEmpty(c.CarriedOn),
+		"checks":     seedChecks(runList(c.Checks, c.RunFrom.Checks)),
+		"gates":      seedGates(runList(c.Gates, c.RunFrom.Gates)),
+	}
+	gates := []*HumanGate{}
+	for _, k := range sortedKeys(s.Gates) {
+		if g := s.Gates[k]; g.TicketID == c.TicketID {
+			gates = append(gates, g)
+		}
+	}
+	seed["human_gates"] = gates
+	return seed
+}
+
+// seedChecks is this run's verification checks as a seed carries them: the item, its kind and result,
+// the visit and round, and when; the evidence files stay with the cell's own detail.
+func seedChecks(list []*Check) []map[string]any {
+	out := make([]map[string]any, 0, len(list))
+	for _, k := range list {
+		out = append(out, map[string]any{"target_id": k.TargetID, "target_kind": orNil(k.TargetKind), "result": k.Result, "visit_id": orNil(k.VisitID), "round": k.Round, "at": k.At})
+	}
+	return out
+}
+
+// seedGates is this run's lifecycle gate evaluations as a seed carries them: the gate, its verdict and
+// reason code, the visit and round, and when (a refused start says where a ticket waits).
+func seedGates(list []*Gate) []map[string]any {
+	out := make([]map[string]any, 0, len(list))
+	for _, g := range list {
+		out = append(out, map[string]any{"gate": g.Gate, "verdict": g.Verdict, "reason_code": orNil(g.ReasonCode), "visit_id": orNil(g.VisitID), "round": g.Round, "at": g.At})
 	}
 	return out
 }

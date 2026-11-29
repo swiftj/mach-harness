@@ -2,3 +2,4 @@
 export * from "./observer";
 export * from "./source";
 export { clientEvent } from "./markers";
+export * from "./people";

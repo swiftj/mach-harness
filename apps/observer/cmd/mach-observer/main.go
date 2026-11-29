@@ -30,6 +30,8 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -199,6 +201,26 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		srvOpts.Act = runner
 	}
 	srv := server.New(srvOpts).HTTPServer()
+	// The connections writing a reply now, so stopping lets a reply finish rather than cut it.
+	var active atomic.Int64
+	states := sync.Map{}
+	prior := srv.ConnState
+	srv.ConnState = func(c net.Conn, s http.ConnState) {
+		was, _ := states.Load(c)
+		if s == http.StateActive && was != http.StateActive {
+			active.Add(1)
+		} else if s != http.StateActive && was == http.StateActive {
+			active.Add(-1)
+		}
+		if s == http.StateClosed || s == http.StateHijacked {
+			states.Delete(c)
+		} else {
+			states.Store(c, s)
+		}
+		if prior != nil {
+			prior(c, s)
+		}
+	}
 
 	fmt.Fprintf(stdout, "MACH Factory Floor observer for %s\n", filepath.Base(root))
 	if runner != nil {
@@ -241,9 +263,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	defer cancel()
 	if err := srv.Shutdown(shutdown); err != nil {
 		// Every stream has already ended (done is closed). What can remain is a connection a
-		// browser opened and never sent a request on, which Shutdown waits up to 5 s for. There
-		// is nothing to finish, so close it.
+		// browser opened and never sent a request on, which Shutdown waits up to 5 s for: there
+		// is nothing to finish on it. A reply still being written (a long read, MACH's list) is
+		// let finish first, for a few seconds more, so the page never receives half of one.
 		if errors.Is(err, context.DeadlineExceeded) {
+			for wait := time.Now().Add(8 * time.Second); active.Load() > 0 && time.Now().Before(wait); {
+				time.Sleep(50 * time.Millisecond)
+			}
 			return srv.Close()
 		}
 		return err

@@ -2,15 +2,17 @@
  * Reading the selected entity from the scene now, with selectors that return the
  * scene's own (stable) objects, so the inspector re-renders only when that entity changes.
  */
-import type { StationKind } from "@mach/ui";
+import { fileName, toolCallWords } from "../../text/files";
 import {
   findAgent,
   findArtifact,
   findToolCall,
   gateOfRef,
   isKnown,
+  plainWords,
   refId,
   roundAt,
+  stationNameWords,
   stableEntityAt,
   type ActorId,
   type AnyRef,
@@ -19,7 +21,7 @@ import {
   type StationId,
   type VisitEntity,
 } from "../../sim";
-import { ACTOR_WORDS, gateName, kindOf, KIND_WORDS, ROLE_WORDS, STATION_WORDS, type ShellKind } from "../vocab";
+import { ACTOR_WORDS, gateName, kindOf, KIND_WORDS, ROLE_WORDS, type ShellKind } from "../vocab";
 
 export function findFinding(scene: Scene, id: string): FindingState | null {
   const ticket = id.split("/")[0] ?? "";
@@ -120,7 +122,8 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
   const base = { kind, kindWord: KIND_WORDS[kind], id };
   switch (kind) {
     case "actor":
-      return { ...base, name: ACTOR_WORDS[id as ActorId]?.role ?? id };
+      // An engineer or a person is named in the records by role only.
+      return { ...base, name: ACTOR_WORDS[id as ActorId]?.role ?? (id === "engineer" ? "An engineer" : id === "person" ? "A person" : plainWords(id)) };
     case "slice": {
       const sl = scene.slices[id];
       return { ...base, name: sl && sl.title && isKnown(sl.meta, "title") ? sl.title : `Slice ${id}` };
@@ -130,15 +133,20 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
       return { ...base, name: c && isKnown(c.meta, "title") ? c.title : `Ticket ${id}` };
     }
     case "execution":
-      return { ...base, name: `Execution of ${scene.executions[id]?.ticketId ?? "a ticket"}` };
+      // A run, as its records say ("The run for SYN-001 ended"); its kind word is in the name.
+      return { ...base, kindWord: "Run", name: `Run of ${scene.executions[id]?.ticketId ?? "a ticket"}` };
     case "gate": {
       const g = gateOfRef(scene, id);
       const owner = g ? scene.cells[g.ticketId] : undefined;
-      return { ...base, name: g ? `${gateName(g)}${g.round ? `, round ${owner ? roundAt(owner, g.round, g.openedAt) : g.round}` : ""}` : id };
+      const n = g?.round ? (owner ? roundAt(owner, g.round, g.openedAt) : g.round) : null;
+      // The round-limit check is about the round asked for: "Starting round 3", never "Another round, round 3".
+      if (g && n !== null && gateName(g) === "Another round") return { ...base, name: `Starting round ${n}` };
+      return { ...base, name: g ? `${gateName(g)}${n !== null ? `, round ${n}` : ""}` : "A check" };
     }
     case "dependency": {
       const [from, to] = id.split("->");
-      return { ...base, name: `${from} waits for ${to}` };
+      // Said the same whether it holds or is satisfied: "waits for" over "Satisfied" read as a contradiction.
+      return { ...base, name: `${from} depends on ${to}` };
     }
     case "agent": {
       const a = findAgent(scene, id);
@@ -147,31 +155,39 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
     }
     case "tool": {
       const c = findToolCall(scene, id);
-      return { ...base, name: c ? `${c.toolName || c.tool} call` : id };
+      return { ...base, name: c ? toolCallWords(c.toolName || c.tool, c.target) : id };
     }
     case "artifact": {
       const a = findArtifact(scene, id);
-      return { ...base, name: a?.label ?? id };
+      return { ...base, name: a ? fileName(a).name : id };
     }
     case "finding": {
       const f = findFinding(scene, id);
       return { ...base, name: f ? `${f.severity === "blocker" ? "Blocker" : "Note"} from the ${f.seat} seat` : id };
     }
     case "station": {
-      const { ticketId, station } = parseStation(id);
-      return { ...base, kindWord: ticketId ? "Station visit" : "Station", name: `${STATION_WORDS[station as StationKind] ?? station}${ticketId ? ` in ${ticketId}` : ""}` };
+      const { station } = parseStation(id);
+      // The ticket is the header's link back, so the name does not repeat it.
+      // "Station" in the eyebrow: the pane lists the visits under its own "Visits" heading, said once.
+      return { ...base, kindWord: "Station", name: stationNameWords(station) };
     }
     case "visit": {
       const v = stableEntityAt(scene, entity);
-      return { ...base, name: v?.kind === "visit" ? `${STATION_WORDS[v.value.station as StationKind] ?? v.value.station}, round ${v.value.round}, in ${v.value.ticketId}` : id };
+      const cell = v?.kind === "visit" ? scene.cells[v.value.ticketId] : undefined;
+      return { ...base, name: v?.kind === "visit" ? `${stationNameWords(v.value.station)}, round ${cell ? roundAt(cell, v.value.round, v.value.enteredAt) : v.value.round}` : "A station visit" };
     }
     case "seat": {
       const v = stableEntityAt(scene, entity);
-      return { ...base, name: v?.kind === "seat" ? `The ${v.value.seat} seat, round ${v.value.round}, ${v.value.ticketId}` : id };
+      const cell = v?.kind === "seat" ? scene.cells[v.value.ticketId] : undefined;
+      const started = v?.kind === "seat" ? cell?.reviews.find((r) => r.round === v.value.round)?.startedAt : undefined;
+      return { ...base, name: v?.kind === "seat" ? `The ${v.value.seat} seat, round ${cell ? roundAt(cell, v.value.round, started) : v.value.round}` : "A review seat" };
     }
     case "workflow": {
       const v = stableEntityAt(scene, entity);
-      return { ...base, name: v?.kind === "workflow" ? `Workflow of ${v.value.ticketId || "an execution"}` : id };
+      // Not in the scene (its start is older than the history held): named by its run's ticket when
+      // that run is known (a workflow's id begins with its run's), never by the opaque id alone.
+      const ticket = v?.kind === "workflow" ? v.value.ticketId : (scene.executions[id.split("/")[0] ?? ""]?.ticketId ?? null);
+      return { ...base, name: v?.kind === "workflow" || ticket ? `Workflow of ${ticket || "a run"}` : id };
     }
     case "project":
       return { ...base, name: scene.project.name || `Project ${id}` };

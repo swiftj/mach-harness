@@ -640,13 +640,13 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
         result["station"] = run_station(station, key, [ticket, f"--by={name}", f"--reason={reason}", f"--via={via}"])
         if (result["station"]["answer"] or {}).get("outcome") == "ESCALATE":
             result["ticket"] = update_ticket(station, ticket, ["--state=blocked", "--label=blocked-requires-sme"])
-            done = (f"{ticket} is sent back with {name}'s reason. It was its last round, so it stops for a person: {run_skill} decide do {ticket} "
+            done = (f"{ticket} is sent back with {name}'s reason. It had no rounds left, so it stops for a person: {run_skill} decide do {ticket} "
                     "carry-on gives the builder one more round, with that reason as the finding.")
         elif isinstance((result["station"]["answer"] or {}).get("carried_on"), dict):
             # The last round: a person's send-back never stops the ticket. Their reason is the guidance for one more round.
             more = result["station"]["answer"]["carried_on"]
-            done, what = (f"{ticket} is sent back with {name}'s reason. It was its last round, so the builder gets one more, round {more.get('round')} "
-                          f"of {more.get('max_rounds')}, with that reason as the finding.", "the builder revises it")
+            done, what = (f"{ticket} is sent back with {name}'s reason. It had no rounds left, so the builder gets one more, round {more.get('round')}, "
+                          "with that reason as the finding.", "the builder revises it")
         else:
             done, what = f"{ticket} is sent back with {name}'s reason, which uses one of its rounds.", "the builder revises it"
     elif key == "merge":
@@ -659,7 +659,7 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
         if answer.get("status") == "ALREADY_ON_MAIN":
             # A second copy of a slice that landed first, with nothing of its own left: closed out as merged, never abandoned.
             done, what = (f"Everything in {ticket} is already on the main branch: another copy of its slice landed first, so MACH closes "
-                          "this copy out as merged.", "cleanup removes its cell")
+                          "this copy out as merged.", "cleanup removes its folder")
         elif answer.get("status") == "RENUMBERED":
             done, what = (f"{ticket} is not merged yet. {sentence(answer.get('reason'))}",
                           "it is verified and reviewed again on the renamed spec, then merged")
@@ -689,7 +689,7 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
         result["station"] = run_station(station, key, [ticket, f"--by={name}", f"--via={via}"] + ([f"--guidance={words}"] if words else []))
         answer = result["station"]["answer"] or {}
         result["ticket"] = update_ticket(station, ticket, ["--state=in_progress", "--remove-label=blocked-requires-sme"])
-        done = (f"{name} carried {ticket} on: round {answer.get('round')} of {answer.get('max_rounds')}, on the same branch, with the last findings"
+        done = (f"{name} carried {ticket} on: round {answer.get('round')}, on the same branch, with the last findings"
                 + (" and their guidance." if words else "."))
         what = "the builder revises it, then verification and review run again"
     elif key == "set-test-command":
@@ -732,7 +732,7 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
             result["ticket"] = update_ticket(station, ticket, ["--state=closed", "--label=abandoned", f"--comment={reason}"])
         restore = answer.get("restore")
         done = (f"{ticket} is abandoned: its work is deleted from this machine." if not restore else
-                f"{ticket} is abandoned and its cell is removed. Its archive is kept, as asked: {sentence(restore)}")
+                f"{ticket} is abandoned and its folder is removed. Its archive is kept, as asked: {sentence(restore)}")
 
     if key != "take-over" and choice.get("takes_over"):
         # The Factory is handed the ticket at the stage another worker holds: the step is taken from it, as the person asked

@@ -590,12 +590,12 @@ const SOURCE_OF: readonly (readonly [RegExp, FreshnessSource])[] = [
   [/^runs$/, "run records"],
 ];
 const NOT_FOLLOWED: Readonly<Record<FreshnessSource, string>> = {
-  "intake log": "the observer follows no intake log in this project",
-  "cell lifecycle": "the observer follows no open cell's lifecycle log (finished cells are read from the archive)",
-  "execution stream": "the observer follows no execution stream in this project",
-  "run records": "the observer follows no run records file in this project",
+  "intake log": "the observer follows no work log in this project",
+  "cell lifecycle": "the observer follows no open ticket's station history (finished tickets are read from the archive)",
+  "execution stream": "the observer follows no report from Claude Code in this project",
+  "run records": "the observer follows no record of finished tickets in this project",
   // The supervisor's execution records are events of the intake log; there is no file of their own.
-  "execution records": "execution records are events of the intake log; the observer reports no separate read time for them",
+  "execution records": "the supervisor's records are part of MACH's work log, so they have no read time of their own",
 };
 
 /** When each kind of source was last read, from `/factory/status` (`readAt` and each source's `lastReadAgeMs`, as the client reads them). */

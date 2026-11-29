@@ -248,7 +248,7 @@ class StationTest(Base):
         result = self.do("send-back", reason="Still wrong after three rounds.")
         self.assertEqual(self.station.calls[-1], ("ticket", ["update", TICKET, "--state=blocked", "--label=blocked-requires-sme"]))
         self.assertEqual((result["supervisor"], self.carried), ("none", []))
-        self.assertIn("It was its last round, so it stops for a person: /mach decide do LOCAL-001 carry-on gives the builder one more round", result["now"])
+        self.assertIn("It had no rounds left, so it stops for a person: /mach decide do LOCAL-001 carry-on gives the builder one more round", result["now"])
         self.assertEqual(result["ticket"], {"updated": True})
 
     def test_send_back_in_the_last_round_carries_the_ticket_on_with_the_reason(self):
@@ -257,13 +257,13 @@ class StationTest(Base):
         self.station.answers[("review", "send-back")] = (0, json.dumps({"outcome": "REJECTED", "carried_on": {"round": 4, "max_rounds": 4}}), "")
         result = self.do("send-back", reason="Still wrong after three rounds.")
         self.assertEqual((result["supervisor"], self.carried), ("woken", [True]))
-        self.assertIn("It was its last round, so the builder gets one more, round 4 of 4, with that reason as the finding.", result["now"])
+        self.assertIn("It had no rounds left, so the builder gets one more, round 4, with that reason as the finding.", result["now"])
 
     def test_a_station_refusal_is_said_in_its_own_words_and_nothing_else_happens(self):
         self.awaiting()
         self.park()
-        self.station.answers[("review", "approve-human")] = (1, "", "refused: The cell's code changed after the panel voted. Review it again.\n")
-        self.refused("approve", "The review station refused, and nothing was recorded: The cell's code changed after the panel voted. Review it again.")
+        self.station.answers[("review", "approve-human")] = (1, "", "refused: The ticket's code changed after the panel voted. Review it again.\n")
+        self.refused("approve", "The review station refused, and nothing was recorded: The ticket's code changed after the panel voted. Review it again.")
         self.assertIn(TICKET, json.loads((self.project / ".factory/intake/ledger.json").read_text())["supervisor"]["parked"])
 
     def test_merge_by_a_person_and_an_open_pull_request(self):
@@ -323,7 +323,7 @@ class CarryOnTest(Base):
             ("build", ["carry-on", TICKET, "--by=Dana Smith", "--via=terminal", "--guidance=Only R2 is left: wire the retry to the queue."]),
             ("ticket", ["update", TICKET, "--state=in_progress", "--remove-label=blocked-requires-sme"])])
         self.assertEqual((result["done"], result["unparked"], self.carried), (True, True, [True]))
-        self.assertTrue(result["now"].startswith("Dana Smith carried LOCAL-001 on: round 4 of 4, on the same branch, with the last findings and their guidance."),
+        self.assertTrue(result["now"].startswith("Dana Smith carried LOCAL-001 on: round 4, on the same branch, with the last findings and their guidance."),
                         result["now"])
 
     def test_carry_on_without_guidance_and_guidance_only_where_it_is_taken(self):
@@ -361,8 +361,8 @@ class AbandonTest(Base):
                          "an abandoned ticket is let go without a resume event")
 
     def test_cleanups_refusal_is_said_and_nothing_is_removed(self):
-        self.station.answers[("cleanup", "plan")] = (0, json.dumps({"allowed": False, "refusals": ["Uncommitted changes in the cell"]}), "")
-        self.refused("abandon", "will not abandon LOCAL-001 now", "Uncommitted changes in the cell.", reason="No longer needed.")
+        self.station.answers[("cleanup", "plan")] = (0, json.dumps({"allowed": False, "refusals": ["Uncommitted changes in the ticket's checkout"]}), "")
+        self.refused("abandon", "will not abandon LOCAL-001 now", "Uncommitted changes in the ticket's checkout.", reason="No longer needed.")
         self.assertEqual([call[1][0] for call in self.station.calls], ["plan"])
 
     def test_a_slice_from_product_studio_stays_open_on_its_issue(self):
@@ -809,7 +809,7 @@ class MergeAnswersTest(Base):
         result = self.do("merge")
         self.assertEqual(self.station.calls, [("merge", ["run", TICKET, "--by-person"])])
         self.assertTrue(result["now"].startswith("Everything in LOCAL-001 is already on the main branch: another copy of its slice landed first, so MACH "
-                                                 "closes this copy out as merged. The Factory carries it on in the background: cleanup removes its cell."), result["now"])
+                                                 "closes this copy out as merged. The Factory carries it on in the background: cleanup removes its folder."), result["now"])
         self.assertNotIn("abandon", result["now"].lower())
 
     def test_recheck_is_not_a_pull_request(self):

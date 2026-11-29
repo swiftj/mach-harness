@@ -70,6 +70,69 @@ var (
 	m15Capture     = append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0x51}, 48)...)
 )
 
+// m15ADRs are architecture decisions in adr.py's grammar (synthetic): storage decided twice (the first
+// superseded), the language once; "testing", a required topic (m15Topics), has none, so the Decisions
+// page shows a topic still to decide.
+var m15ADRs = map[string]string{
+	"0001-keep-data-in-sqlite.md": `---
+status: superseded by ADR-0003
+date: 2026-10-20
+decision-makers: Synthetic Architect
+applies-to:
+  - topic:storage
+---
+
+# Keep data in SQLite
+
+## Context and Problem Statement
+
+One service keeps its data; SQLite in its folder is enough.
+`,
+	"0002-typescript-on-node.md": `---
+status: accepted
+date: 2026-10-21
+decision-makers: Synthetic Architect
+applies-to:
+  - topic:language
+  - path:src/**
+---
+
+# Write the service in TypeScript on Node.js 22
+
+## Context and Problem Statement
+
+The web app and the service share types.
+
+## Decision Outcome
+
+TypeScript, compiled for Node.js 22, for every part of the service.
+`,
+	"0003-amounts-in-minor-units.md": `---
+status: accepted
+date: 2026-11-01
+decision-makers: Synthetic Architect
+applies-to:
+  - topic:storage
+  - path:src/**
+---
+
+# Keep money amounts as whole minor units
+
+## Context and Problem Statement
+
+Refunds and invoices are shown in the customer's currency. Amounts held as floating-point numbers round
+differently from what finance expects.
+
+## Decision Outcome
+
+Every amount is stored and passed as a whole number of minor units (cents), with its currency code beside it.
+This supersedes ADR-0001.
+`,
+}
+
+// m15Topics is the project's adr.required_topics setting.
+var m15Topics = []any{"language", "storage", "testing"}
+
 type m15Rec struct {
 	f       float64 // fraction of the history
 	typ     string
@@ -117,6 +180,10 @@ func (g *gen) writeM15() error {
 	mockFile := "mocks/" + mockHex + ".png"
 	start := map[string]any{"risk": "Medium", "max_rounds": 3, "tuning": false, "approvals_needed": 2, "human_approval_required": false,
 		"seats": []any{"architecture", "security", "product"}, "models": map[string]any{"architecture": "sonnet", "security": "sonnet", "product": "sonnet"}, "delta": false}
+	// Each seat's vote, as review.py records it before the decision: the decision's three approvals are these.
+	vote := func(seat string) map[string]any {
+		return map[string]any{"round": 1, "seat": seat, "vote": "APPROVE", "blockers": 0, "notes": 0, "rules": []any{}}
+	}
 	decided := map[string]any{"decision": "APPROVED", "approvals": 3, "needed": 2, "votes": map[string]any{"architecture": "APPROVE", "security": "APPROVE", "product": "APPROVE"}, "blockers": 0}
 	recheck := append(append([]m15Rec{}, groomed...),
 		in(0.912, "build", 1, 1, "planned"),
@@ -130,6 +197,9 @@ func (g *gen) writeM15() error {
 		out(0.924, "verify", 1, 1, "PASS", "verified"),
 		in(0.925, "review", 1, 1, "verified"),
 		m15Rec{0.9251, "review.round_started", "review", 1, 1, start},
+		m15Rec{0.9252, "review.verdict_submitted", "review", 1, 1, vote("architecture")},
+		m15Rec{0.9253, "review.verdict_submitted", "review", 1, 1, vote("security")},
+		m15Rec{0.9254, "review.verdict_submitted", "review", 1, 1, vote("product")},
 		m15Rec{0.926, "review.decided", "review", 1, 1, decided},
 		out(0.927, "review", 1, 1, "APPROVED", "approved"),
 		in(0.928, "merge", 1, 1, "approved"),
@@ -143,6 +213,9 @@ func (g *gen) writeM15() error {
 		out(0.934, "verify", 2, 1, "PASS", "verified"),
 		in(0.935, "review", 2, 1, "verified"),
 		m15Rec{0.9351, "review.round_started", "review", 2, 1, start},
+		m15Rec{0.9352, "review.verdict_submitted", "review", 2, 1, vote("architecture")},
+		m15Rec{0.9353, "review.verdict_submitted", "review", 2, 1, vote("security")},
+		m15Rec{0.9354, "review.verdict_submitted", "review", 2, 1, vote("product")},
 		m15Rec{0.936, "review.decided", "review", 2, 1, decided},
 		out(0.937, "review", 2, 1, "APPROVED", "approved"),
 		in(0.938, "merge", 2, 1, "approved"),
@@ -175,6 +248,13 @@ func (g *gen) writeM15() error {
 			"review/round-1.1/decision.json": []byte(`{"round":1,"outcome":"APPROVED","head":"a15c0e0"}` + "\n"),
 		}, map[string]any{"change_record": map[string]any{"path": "docs/changes/" + m15Recheck + ".md", "sha256": digest("change record " + m15Recheck), "commit": "a15c0e0"}}},
 	}
+	// Architecture decisions as adr.py reads them (docs/adr): one superseded, two in force, so the
+	// Factory Floor's Decisions page has decisions to open; the required topics are in config.json.
+	for name, body := range m15ADRs {
+		if err := g.put(g.path("docs", "adr", name), []byte(body)); err != nil {
+			return err
+		}
+	}
 	for _, c := range cells {
 		var log bytes.Buffer
 		for i, r := range c.recs {
@@ -187,7 +267,7 @@ func (g *gen) writeM15() error {
 			product["jira"] = c.jira
 		}
 		info := map[string]any{"ticket_id": c.ticket, "stage": c.stage, "created_at": isoS(w.ms(w.endT * c.recs[0].f)), "round": 1, "mode": "headless",
-			"risk_tier": "Medium", "app_type": "web", "slice_id": c.slice, "product": product, "synthetic": true}
+			"risk_tier": "Medium", "app_type": "web", "slice_id": c.slice, "branch": "feature/" + c.ticket, "product": product, "synthetic": true}
 		for k, v := range c.extra {
 			info[k] = v
 		}

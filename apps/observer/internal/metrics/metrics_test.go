@@ -26,7 +26,7 @@ func TestDurationsAndNulls(t *testing.T) {
 	if r := tb.Rows([]string{"Q1"}, "")[0]; r.Value != nil || r.NullReason != "the denominator is empty" {
 		t.Fatalf("%+v", r)
 	}
-	if r := tb.Rows([]string{"Q2"}, "")[0]; r.Value != nil || r.NullReason != "no events of this kind have been observed" {
+	if r := tb.Rows([]string{"Q2"}, "")[0]; r.Value != nil || r.NullReason != "nothing of this sort was recorded" {
 		t.Fatalf("%+v", r)
 	}
 	if r := tb.Rows([]string{"G4"}, "")[0]; r.Value != nil || r.Basis != "not-recorded" || r.Status != "not-recorded" {

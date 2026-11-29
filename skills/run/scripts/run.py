@@ -454,7 +454,7 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
         if finished:
             return step(ticket_id, None, "stop", finished, needs="nothing")
         known = (project.root / ".factory" / "tickets" / f"{ticket_id}.md").is_file() or (project.root / ".factory" / "inbox" / f"{ticket_id}.json").is_file()
-        note = "The ticket has not been groomed yet." if known else "No cell exists for this ticket; grooming will look the ticket up in the tracker."
+        note = "The ticket has not been groomed yet." if known else "MACH has not started this ticket yet; grooming will look the ticket up in the tracker."
         return step(ticket_id, None, "groom", note, model=project.model("planning"), prompt=groom_prompt, interactive=not headless)
     stage = cell.get("stage")
     work = root / "repo" if cell.get("isolation") == "worktree" else project.root
@@ -529,7 +529,7 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
             findings = conflict.get("findings")
             return step(ticket_id, stage, "revise", "A person brought the branch up to date with main; the revision starts from their commit.",
                         agent_type=agent_type("builder"), findings=findings,
-                        prompt=f"Revise MACH ticket {ticket_id}. A person resolved the conflict with main in the cell. Findings: {findings}")
+                        prompt=f"Revise MACH ticket {ticket_id}. A person resolved the conflict with main on the ticket's branch. Findings: {findings}")
     if stage == "planned" and cell.get("risk") == "High":
         waiting = adrs().pending_acceptance(cell)
         if waiting:
@@ -556,7 +556,7 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
         missing = test_command_note(root, ticket_id, started=True)
         return step(ticket_id, stage, "build", note + (" " + missing[0] if missing else ""), agent_type=agent_type("builder"),
                     prompt=f"Continue building MACH ticket {ticket_id}. Building has already started: continue from the next task."
-                    + (f" This is revision {loop}; the findings to address are in the cell's review-findings-{loop}.md." if loop else "")
+                    + (f" This is revision {loop}; the findings to address are in the ticket's folder, review-findings-{loop}.md." if loop else "")
                     + (" " + missing[1] if missing else ""))
 
     if stage == "built":
@@ -571,8 +571,8 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
             guidance = root / carried["guidance"] if isinstance(carried.get("guidance"), str) and carried["guidance"] else None
             guided = guidance is not None and guidance.is_file()
             who = rounds_rule().who(carried)
-            return step(ticket_id, stage, "revise", f"{who}; the builder revises it in round {carried.get('round')} "
-                        f"of {carried.get('max_rounds')}, with the last findings" + (" and the person's guidance." if guided else "."),
+            return step(ticket_id, stage, "revise", f"{who}; the builder revises it in round {carried.get('round')}, "
+                        "with the last findings" + (" and the person's guidance." if guided else "."),
                         agent_type=agent_type("builder"), findings=findings, guidance=str(guidance) if guided else None,
                         prompt=f"Revise MACH ticket {ticket_id}. {who}. Findings: {findings or 'none recorded'}."
                         + (f" The person's guidance, in their words: {guidance}. Read it first. {rounds_rule().GUIDANCE_FENCE}" if guided else "")
@@ -622,34 +622,40 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
         if project.merged(cell.get("branch")):
             return step(ticket_id, stage, "cleanup", "Approved and merged.", model=project.model("utility"),
                         prompt=f"Use the MACH cleanup skill: {skill('cleanup')} {ticket_id}")
-        return step(ticket_id, stage, "stop", f"Approved. The branch {cell.get('branch')} is ready to merge; MACH does not merge.", needs="merge")
+        branch = cell.get("branch")
+        return step(ticket_id, stage, "stop", f"Approved. The branch {branch} is ready to merge; the project's settings leave merging it to a person." if branch else "Approved. Its branch is ready to merge; the project's settings leave merging it to a person.", needs="merge")
     if stage == "blocked":
         return step(ticket_id, stage, "stop", stopped_reason(root, cell, project.config) + early_note(cell), needs="person-to-take-over",
-                    command=f"{skill('run')} decide do {ticket_id} carry-on")
-    return step(ticket_id, stage, "stop", f"The cell is in an unknown stage ('{stage}'). A person can carry it on with a fix: {skill('run')} decide {ticket_id}.",
+                    command=f"{skill('run')} decide {ticket_id}" if rounds_rule().cannot_carry_on(root) else f"{skill('run')} decide do {ticket_id} carry-on")
+    blocked = rounds_rule().cannot_carry_on(root)
+    return step(ticket_id, stage, "stop", f"The ticket is in a stage MACH does not know ('{stage}'). "
+                + (blocked if blocked else f"A person can carry it on with a fix: {skill('run')} decide {ticket_id}."),
                 needs="person-to-take-over")
 
 
 def stopped_reason(root: Path, cell: Dict[str, Any], config: Dict[str, Any]) -> str:
     """Why a ticket stopped at its last round, and that a person carries it on with a fix, in one or two sentences."""
-    state = load_json(root / "build.json", {}) or {}
-    loop = state.get("loop") if isinstance(state, dict) and isinstance(state.get("loop"), int) else 0
     limit = rounds_rule().limit(config, root)
     decision = load_json(root / "review" / "decision.json", {}) or {}
     summary = load_json(root / "evidence" / "summary.json", {}) or {}
+    blocked = rounds_rule().cannot_carry_on(root)  # said, never a promise of an option MACH does not then offer
     if isinstance(summary, dict) and summary.get("status") == rounds_rule().NOT_PROVEN:
         # Nothing failed: verification could not prove some checks at all. Said as it is, never as a failure.
         ids = rounds_rule().unproven_ids(summary)
-        return (f"MACH could not prove {', '.join(ids) or 'some checks'}: the check could not be driven and no test names it. Nothing showed it "
-                "failing. A person can carry it on with a fix: the builder gets a round on the same branch with exactly what is unproven and "
+        head = f"MACH could not prove {', '.join(ids) or 'some checks'}: the check could not be driven and no test names it. Nothing showed it failing. "
+        if blocked:
+            return head + blocked
+        return (head + "A person can carry it on with a fix: the builder gets a round on the same branch with exactly what is unproven and "
                 f"what the person says to do, and that round is not counted against the ticket ({skill('run')} decide {root.name}).")
     what = "it failed"
     if isinstance(decision, dict) and decision.get("outcome") == "ESCALATE":
         what = "a person sent it back" if decision.get("rejected_by") == "a person" else "the review panel rejected it"
     elif isinstance(summary, dict) and summary.get("status") == "FAIL_WITH_EVIDENCE":
         what = "verification failed it"
-    counted = min(rounds_rule().used(root, loop), limit)
-    return (f"The ticket stopped after {what} in round {counted} of {limit}, its last. A person can carry it on with a fix: the builder "
+    counted = limit  # it stopped at its last round (with no build record, the loop alone would say an earlier one)
+    if blocked:
+        return f"The ticket stopped after {what} in round {counted}, with no rounds left. {blocked}"
+    return (f"The ticket stopped after {what} in round {counted}, with no rounds left. A person can carry it on with a fix: the builder "
             f"gets one more round on the same branch, with the findings and what the person says to do ({skill('run')} decide {root.name}).")
 
 
@@ -713,12 +719,12 @@ def lanes_step(project: Project, ticket_id: str, root: Path, state: Dict[str, An
         if pending is None or not any(pending.get("id") in (entry.get("tasks") or []) for entry in entries):
             return None
         reason = (f"The tasks before the lanes are done. The next tasks are built in {len(views)} lanes at the same time, each by its own "
-                  f"builder ({plan}); then the lanes are joined and the build goes on in the cell.")
+                  f"builder ({plan}); then the lanes are joined and the build continues on the ticket's branch.")
     elif record.get("state") == "open":
         left = [view["lane"] for view in views if view["status"] not in ("done", "joined", "set-aside", "handed-back")]
         back = [view["lane"] for view in views if view["status"] == "handed-back"]
-        later = (f" Handed back to the cell, to be built one task at a time after the join: {', '.join(back)}." if back else "")
-        reason = ("Every lane is built" + (" or handed back" if back else "") + "; the lanes are joined next, then the build goes on in the cell." + later
+        later = (f" Handed back to the ticket's builder, to be built one task at a time after the join: {', '.join(back)}." if back else "")
+        reason = ("Every lane is built" + (" or handed back" if back else "") + "; the lanes are joined next, then the build continues on the ticket's branch." + later
                   if not left else
                   f"{len(views) - len(left)} of {len(views)} lanes are built; {', '.join(left)} still to build, each from where it stopped. "
                   "Then the lanes are joined." + later)
@@ -849,7 +855,7 @@ def resolve_ticket(given: str, known: Iterable[str], native_numbers: bool = Fals
     if native_numbers:
         matches.add(str(number))
     if not matches:
-        raise RunError(f"No known ticket has the number {given}: no open cell, local ticket or inbox record matches it. Use the ticket's full ID.")
+        raise RunError(f"No known ticket has the number {given}: no open ticket, local ticket or inbox record matches it. Use the ticket's full ID.")
     if len(matches) > 1:
         raise RunError(f"{given} could be more than one ticket: {', '.join(sorted(matches))}. Use the full ID; nothing was done.")
     found_id = matches.pop()
@@ -894,7 +900,7 @@ NEEDS_TEXT = {
     "policy-owner": "A policy's owner accepts the flagged concern, or the spec changes so the policy is met.",
     "human-approval": "Approve the change, or not, after reading the review findings.",
     "merge": "Merge the approved branch; the project's settings keep merging for a person.",
-    "person-to-take-over": "It failed its last round. Carry it on with a fix: the builder gets one more round, with the findings and your words.",
+    "person-to-take-over": "It failed a round and has no rounds left. Carry it on with a fix: the builder gets one more round, with the findings and your words.",
     "repository-hardening": "Harden the repository first: its readiness tier is Bronze.",
     "person": "Dispatch this ticket on its own.",
     "worker-in-cell": "Another worker is on this ticket's step, so the Factory left it alone. Name the ticket (/mach <ticket>) and MACH takes it over at once.",
@@ -907,7 +913,7 @@ NEEDS_TEXT = {
     "adr-fix": "Fix an architecture decision record the factory cannot read, by pull request.",
     "adr-baseline": "Write down the project's basic technical decisions as accepted ADRs (adr baseline drafts them); no ticket is planned until then.",
     "security-exception-expired": "A person's exception to a security blocker has expired: record a new one, or let the builder fix the finding.",
-    "main-conflict": "Bringing the ticket's branch up to date with the main branch conflicts: merge it in the cell and resolve it, then the build carries on.",
+    "main-conflict": "Bringing the ticket's branch up to date with the main branch conflicts; once the conflict is resolved on the ticket's branch, the build carries on.",
 }
 
 
@@ -979,15 +985,24 @@ def recorded_cost(project: Project, ticket_ids: Sequence[str]) -> Dict[str, Any]
     return {"cost_usd": round(total, 6), "text": text}
 
 
+def needs_words(project: Project, ticket_id: str, needs: str, unknown: Optional[str] = None) -> str:
+    """What a person must decide, in NEEDS_TEXT's words; for a stopped ticket MACH cannot carry on with a fix, the sentence that
+    says what is missing instead, so no digest promises an option decide does not then offer."""
+    text = NEEDS_TEXT.get(needs, unknown or f"A person is needed ({needs}).")
+    if needs == "person-to-take-over":
+        text = rounds_rule().cannot_carry_on(project.cell_dir(ticket_id)) or text
+    return text.replace("<ticket>", ticket_id)
+
+
 def digest(project: Project, info: Dict[str, Any]) -> Dict[str, Any]:
     """Three lines for the top of a ticket's status: where it is, what a person must decide, time and cost."""
     ticket_id, stage, action = info.get("ticket_id"), info.get("stage"), info.get("action")
-    place = f"stage {stage}" if stage else ("no cell: it was abandoned and its work deleted" if str(info.get("reason") or "").startswith("This ticket was abandoned")
-                                            else "no cell: finished" if info.get("needs") == "nothing" else "no cell yet")
+    place = f"stage {stage}" if stage else ("abandoned, and its work deleted" if str(info.get("reason") or "").startswith("This ticket was abandoned")
+                                            else "finished" if info.get("needs") == "nothing" else "not started yet")
     where = f"{ticket_id}: {place}; " + (f"stopped: {info.get('reason')}" if info.get("stop") else f"next: {action}. {info.get('reason')}")
     needs = info.get("needs") if info.get("stop") else None
     if needs and needs != "nothing":
-        decide = NEEDS_TEXT.get(needs, f"A person is needed ({needs}).").replace("<ticket>", str(ticket_id))
+        decide = needs_words(project, str(ticket_id), needs)
     elif info.get("interactive"):
         decide = "Answer the grooming interview, one question at a time."
     else:
@@ -1055,7 +1070,7 @@ def status_digest(project: Project, rows: List[Dict[str, Any]]) -> Dict[str, Any
     where = f"{len(rows)} ticket{'s' if len(rows) != 1 else ''}: {len(ready)} ready to run, {len(waiting)} waiting on a person"
     if worked:
         where += f", {len(worked)} with a worker on it now"
-    decide = "; ".join(f"{row['ticket_id']}: {NEEDS_TEXT.get(row['needs'], row['needs']).replace('<ticket>', str(row['ticket_id']))}" for row in waiting) or "Nothing"
+    decide = "; ".join(f"{row['ticket_id']}: {needs_words(project, str(row['ticket_id']), row['needs'], row['needs'])}" for row in waiting) or "Nothing"
     cost = recorded_cost(project, [row["ticket_id"] for row in rows])
     shown = {"where": where, "needs_person": decide, "time_and_cost": f"time per ticket: see its next step; cost {cost['text']}",
              "elapsed_seconds": None, "cost_usd": cost["cost_usd"]}
@@ -1457,7 +1472,7 @@ def claim_step(project: Project, found: Dict[str, Any], holder: Optional[str], t
         try:
             C.displace(root, displaced, found["action"], head=C.head_of(root / "repo"), taker=holder)
         except OSError as exc:
-            raise RunError(f"The take-over could not be recorded in the cell ({exc}), so the step was not handed out.")
+            raise RunError(f"The take-over could not be recorded for the ticket ({exc}), so the step was not handed out.")
         warnings += stop_displaced_executions(project, ticket_id, displaced)
         aside = set_aside_for_takeover(project, ticket_id, found["action"])
         if aside:
@@ -1493,8 +1508,8 @@ def set_aside_for_takeover(project: Project, ticket_id: str, action: str) -> Opt
     try:
         kept = claims().set_aside(work, ref, f"Uncommitted files of the worker a person took {ticket_id} over from [{ticket_id}]")
     except OSError as exc:
-        return (f"The worker that was taken over left uncommitted files in the cell, and MACH could not keep them aside ({str(exc)[:160]}): "
-                "they are still in the cell's checkout. The build station says what to do with them at its next step.")
+        return (f"The worker that was taken over left uncommitted files on the ticket's checkout, and MACH could not keep them aside ({str(exc)[:160]}): "
+                "they are still in the ticket's checkout. The build station says what to do with them at its next step.")
     if not kept:
         return None
     return (f"The worker that was taken over left {len(kept['paths'])} uncommitted file(s); they are kept under {ref} "
@@ -1717,7 +1732,7 @@ def cmd_doctor(root: Path, args: argparse.Namespace) -> int:
     except ModuleNotFoundError as exc:
         if exc.name != "doctor":
             raise
-        raise RunError(f"The doctor is not installed next to this script ({Path(__file__).resolve().parent / 'doctor.py'}).")
+        raise RunError(f"The doctor is not installed next to run.py ({Path(__file__).resolve().parent / 'doctor.py'}).")
     extra, notes = [], []
     config = load_json(root / ".factory" / "config.json", {}) if (root / ".factory").is_dir() else None
     found = unreported_faults(root, config) if isinstance(config, dict) else None
@@ -1912,7 +1927,7 @@ LANE_REFUSALS = {
 LANE_THEN = {
     "lanes-start": "Run lanes-start again: it hands back every lane that is not done, each from where it stopped.",
     "lanes-join": "Run lanes-join: every lane is built.",
-    "next": "Check the routing sheet (next): the build goes on in the cell.",
+    "next": "Check the routing sheet (next): the build continues on the ticket's branch.",
     "wait": "Nothing is lost: everything is on disk. Run this ticket again later and the lanes carry on where they stopped.",
     "person": "Once a person has put right what the reason names, run this ticket again: the lanes carry on where they stopped.",
 }
@@ -1983,7 +1998,7 @@ def lanes_ready(project: Project, ticket_id: str) -> Optional[Dict[str, Any]]:
         return None
     stage = cell.get("stage") if isinstance(cell, dict) else None
     return {"ticket_id": ticket_id, "status": "REFUSED", "code": "wrong-stage", "needs": None, "then": "next", "next": LANE_THEN["next"], "lanes": [],
-            "reason": f"{ticket_id} is not being built ({'stage ' + str(stage) if stage else 'no cell'}), so it has no lanes to start or join."}
+            "reason": f"{ticket_id} is not being built ({'stage ' + str(stage) if stage else 'not started'}), so it has no lanes to start or join."}
 
 
 def cmd_lanes_start(project: Project, args: argparse.Namespace) -> int:
@@ -2050,7 +2065,7 @@ def lanes_opened(project: Project, ticket_id: str, said: Dict[str, Any], room: D
         nxt = ("Start every lane listed at once, each a fresh sub-agent of its agent_type on its model with exactly its prompt, and wait for all. "
                "Then run lanes-start again: more lanes may follow, or a lane that stopped part way is handed back. When it answers NONE_LEFT, run lanes-join.")
     elif status == "SEQUENTIAL":
-        lanes, then, nxt = [], "next", "The plan is built one task at a time in the cell, as without lanes: " + LANE_THEN["next"]
+        lanes, then, nxt = [], "next", "The plan is built one task at a time on the ticket's branch, as without lanes: " + LANE_THEN["next"]
     elif status == "NONE_LEFT":
         lanes = []
         then = "lanes-join" if "join" in str(said.get("next") or "") else "next"
@@ -2110,7 +2125,7 @@ def cmd_lanes_hand_back(project: Project, args: argparse.Namespace) -> int:
             said = said or {}
             answer = {"ticket_id": args.ticket_id, "status": "HANDED_BACK", "lane": said.get("lane"), "finished": said.get("finished") or [],
                       "handed_back": said.get("handed_back") or [], "needs": None, "then": "lanes-start",
-                      "reason": (f"Lane {said.get('lane')} was handed back to the cell: its tasks {', '.join(said.get('handed_back') or [])} are built "
+                      "reason": (f"Lane {said.get('lane')} was handed back to the ticket's builder: its tasks {', '.join(said.get('handed_back') or [])} are built "
                                  "one at a time after the join" + (f", and its finished tasks {', '.join(said.get('finished'))} land at the join."
                                                                    if said.get("finished") else ".")),
                       "next": LANE_THEN["lanes-start"], "station_next": said.get("next")}
@@ -2146,7 +2161,7 @@ def lanes_joined(ticket_id: str, said: Dict[str, Any]) -> Dict[str, Any]:
         because = [b for b in item.get("because") or [] if isinstance(b, dict)]
         why = "; ".join(dict.fromkeys(ASIDE_WHY.get(str(b.get("why")), "it could not land as it was") for b in because)) or "it could not land as it was"
         words.append(f"lane {item.get('lane')} was set aside: {why}, so its tasks "
-                     f"({', '.join(str(t) for t in item.get('tasks') or [])}) are built again in the cell, one at a time"
+                     f"({', '.join(str(t) for t in item.get('tasks') or [])}) are built again on the ticket's branch, one at a time"
                      + (f"; nothing is lost: its commits are kept under {item.get('kept_as')}, and {item.get('bring_back')} brings one back"
                         if item.get("kept_as") else ""))
     moved = said.get("moved_branch") if isinstance(said.get("moved_branch"), dict) else None
@@ -2156,7 +2171,7 @@ def lanes_joined(ticket_id: str, said: Dict[str, Any]) -> Dict[str, Any]:
     if interaction:
         failing = [str(name) for name in interaction.get("failing") or []][:5]
         words.append(f"the lanes do not pass together ({', '.join(failing) or 'the whole suite fails'}), so a fix task, "
-                     f"{interaction.get('task') or 'J-T01'}, was added for the cell's builder")
+                     f"{interaction.get('task') or 'J-T01'}, was added for the ticket's builder")
     else:
         words.append("the whole suite passed on the joined result")
     saved = [item for item in said.get("files_set_aside") or [] if isinstance(item, dict)]
@@ -3165,7 +3180,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_next)
     p = sub.add_parser("where", help="print where this script and the project are, for the workflow")
     p.set_defaults(func=cmd_where)
-    p = sub.add_parser("status", help="the next step for every open ticket and cell")
+    p = sub.add_parser("status", help="the next step for every open ticket")
     p.add_argument("--headless", action="store_true")
     p.set_defaults(func=cmd_status)
     p = sub.add_parser("explain", help="why a ticket failed, was sent back or is waiting; reads only")
@@ -3231,7 +3246,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("ticket_id")
     p.add_argument("--holder", metavar="H", help="the driver's holder token: its claim on the step is renewed, and another worker's refuses")
     p.set_defaults(func=cmd_lanes_join)
-    p = sub.add_parser("lanes-hand-back", help="hand a lane that cannot finish back to the cell (build.py hand-back); nothing is lost")
+    p = sub.add_parser("lanes-hand-back", help="hand a lane that cannot finish back to the ticket's builder (build.py hand-back); nothing is lost")
     p.add_argument("ticket_id")
     p.add_argument("--lane", required=True, metavar="L")
     p.add_argument("--reason", required=True, metavar="WHY", help="why the lane cannot finish; recorded for the reviewers")
@@ -3251,7 +3266,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = product.add_parser("reconcile", help="intake and a recorded plan in one locked step; never dispatches")
     p.add_argument("--fetch", action="store_true", help="fetch from the shared repository first (never changes the checkout)")
     p.set_defaults(func=cmd_product)
-    p = product.add_parser("dispatch", help="open the cells for ready slices; starts no agent")
+    p = product.add_parser("dispatch", help="open tickets for ready slices; starts no agent")
     p.add_argument("slice_ids", nargs="*", help="slice IDs, or their issue numbers")
     p.add_argument("--ready", action="store_true", help="every slice the plan marks dispatchable")
     p.add_argument("--limit", type=int, help="dispatch at most this many")
@@ -3356,7 +3371,7 @@ def build_parser() -> argparse.ArgumentParser:
                        ("enable", "the same as factory start")):
         p = fac.add_parser(name, help=text)
         p.add_argument("--autonomy", choices=("observe", "supervised"), help="supervised (default) runs work; observe only takes in and plans")
-        p.add_argument("--max-parallel", type=int, help="at most this many cells at once here (default: the project's own ceiling)")
+        p.add_argument("--max-parallel", type=int, help="at most this many tickets at once here (default: the project's own ceiling)")
         p.add_argument("--max-minutes", type=int, help="stop one execution after this many minutes")
         p.add_argument("--max-runs-per-day", type=int, help="at most this many executions in 24 hours (default: no limit)")
         p.add_argument("--budget-per-run", type=float, help="spending limit for one execution, in US dollars (default: no limit)")

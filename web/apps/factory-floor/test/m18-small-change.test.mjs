@@ -43,7 +43,7 @@ test("the Line says a small change beside the ticket, and that it became a full 
   assert.equal(L.smallChangeWords(small.smallChange), "a small change");
   const widened = groomed([{ kind: "small", widened: false, widened_rule: null }, { kind: "small", widened: true, widened_rule: "high-risk-file" }]);
   assert.deepEqual(widened.smallChange, { widened: true, rule: "high-risk-file" });
-  assert.equal(L.smallChangeWords(widened.smallChange), "began as a small change, now a full slice");
+  assert.equal(L.smallChangeWords(widened.smallChange), "began as a small change and became a full slice");
 });
 
 test("a ticket that is not small shows nothing new", () => {

@@ -5,7 +5,7 @@
  * withhold). The data layer hands every such value to the UI only as `UncheckedText`: an opaque
  * object, not a string. It cannot be passed where a string is expected (a query parameter, a hash, a
  * `title`), it prints as a placeholder if interpolated or serialised by mistake, and its words are
- * read only through `uncheckedView`, which truncates and labels them. The one component that renders
+ * read only through `uncheckedView`, which truncates them. The one component that renders
  * it is `UncheckedText.tsx` in this folder, shared by Analytics, the Line and the inspector
  * (M6.6): every field the session's `display_policy.free_text` names goes through it.
  *
@@ -13,7 +13,7 @@
  * (`analytics/data/prose.ts`). The inspectors read event fields (`fields.ts`).
  */
 
-/** The words shown beside contained prose, once per panel (C3), when the observer does not give its own. */
+/** The observer's own words for such prose when it gives none (`display_policy.free_text.note`). Kept as data; never shown. */
 export const UNCHECKED_NOTE = "free text, not checked for names";
 /** Characters kept when no field limit is known (C2). */
 export const DEFAULT_UNCHECKED_MAX = 120;
@@ -50,7 +50,7 @@ export function isUnchecked(value: unknown): value is UncheckedText {
   return !!value && typeof value === "object" && TEXT in value;
 }
 
-/** What the rendering component needs: the shown (truncated) words, the full words for an explicit expansion, the label. */
+/** What the rendering component needs: the shown (truncated) words and the full words for an explicit expansion. */
 export interface UncheckedView {
   readonly shown: string;
   readonly full: string;

@@ -4,15 +4,16 @@
  * and what to look at, from which the Evidence Tracker is reached. Read only.
  */
 import { Fragment, type ReactNode } from "react";
-import { CommandLine, Dialog, DialogContent } from "@mach/ui";
-import { carriedOnTitle, carriedOnWords, type CarriedOnState, type CellState, type StationVisit } from "../sim";
+import { CommandLine, CopyPath, Dialog, DialogContent } from "@mach/ui";
+import { approverName, STATION_NAMES, carriedOnTitle, carriedOnWords, HYPHENATED_WORDS, PersonWords, plainWords, quietAt, type CarriedOnState, type CellState, type StationVisit } from "../sim";
+import { usePeopleVersion } from "../live/people";
 import { useScene, useStore } from "../scene";
 import { FreeText } from "../shell/inspector/FreeText";
 import { visitStateWords } from "../shell/inspector/outcomes";
 import { planWords } from "../shell/inspector/words";
 import { duration } from "../shell/time";
 import { When } from "../shell/When";
-import { columnOf, LINE_STATIONS, reviewOfVisit, visitRoundWords, type LineRow } from "./model";
+import { columnOf, LINE_STATIONS, refusedRound, reviewOfVisit, visitRoundWords, type LineRow } from "./model";
 import { StatePill } from "./Marks";
 import { costWords, modelWords } from "./words";
 import { EpicLine } from "./Epic";
@@ -29,9 +30,31 @@ function visitModels(cell: CellState, v: StationVisit): string | null {
   return modelWords(names);
 }
 
-function visitTime(v: StationVisit, now: number): string {
+/** Who answered at the approval gate in a visit, by the name MACH recorded; "A person" when none is. */
+function personOfVisit(cell: CellState, v: StationVisit): string {
+  const review = cell.reviews.find((r) => r.round === v.round);
+  const sentBack = Boolean(review?.humanSentBack) && !review?.humanApproval;
+  return PersonWords(approverName(cell.ticketId, v.round, sentBack ? "sent-back" : "approved", (sentBack ? review?.humanSentBack : review?.humanApproval)?.by));
+}
+
+/**
+ * What a visit decided, in words: the Worker column already names the person who answered at the approval
+ * step, so the result never says "by a person" beside their name; a stage code reads as words ("Spec ready").
+ */
+function resultWords(v: StationVisit, ticketId: string): string {
+  const o = v.outcomeWord ?? v.outcome ?? "";
+  if (v.leftAt !== null && v.station === "human-approval" && /^sent[-_ ]?back$/i.test(o)) return "Sent back to the build station";
+  if (v.leftAt !== null && v.station === "human-approval" && o === "approved") return "Approved";
+  if (v.leftAt !== null && (o === "ESCALATE" || o === "escalated")) return "Stopped for a person";
+  const w = visitStateWords(v, ticketId);
+  return /^[A-Za-z]+(-[a-z]+)+$/.test(w) && !HYPHENATED_WORDS.has(w.toLowerCase()) ? plainWords(w.toLowerCase()) : w;
+}
+
+function visitTime(v: StationVisit, now: number, ticketId: string): string {
   if (v.interrupted) return "not continuous";
-  if (v.leftAt === null) return `${duration(now - v.enteredAt)} so far`;
+  // Open: measured to now while its records are live, to the last record once they are quiet (sim/now.ts quietAt).
+  const quiet = quietAt(ticketId);
+  if (v.leftAt === null) return quiet !== null ? `${duration(Math.max(0, quiet - v.enteredAt))} to the last record` : `${duration(now - v.enteredAt)} so far`;
   const ms = v.durationMs ?? v.leftAt - v.enteredAt;
   return v.unclosed ? `at most ${duration(ms)}` : duration(ms);
 }
@@ -55,9 +78,14 @@ function LookAt({ cell, v, onEvidence }: { cell: CellState; v: StationVisit; onE
       if (!round) return <span className="text-ink-muted">no round recorded</span>;
       const blockers = round.findings.filter((f) => f.severity === "blocker");
       const rules = [...new Set(blockers.map((f) => f.rule).filter((r): r is string => Boolean(r)))];
+      // A review that rejected or stopped the ticket has findings: none here means none reached this page, never "0 findings".
+      if (round.findings.length === 0) {
+        const decidedAgainst = round.outcome !== null && round.outcome !== "APPROVED" && round.outcome !== "AWAITING_HUMAN";
+        return <span className="text-ink-muted">{decidedAgainst ? "its findings are not in the history held" : "no findings"}</span>;
+      }
       return (
         <span className="text-ink">
-          {round.findings.length} finding{round.findings.length === 1 ? "" : "s"}, {blockers.length} blocking
+          {round.findings.length} finding{round.findings.length === 1 ? "" : "s"}, {blockers.length ? `${blockers.length} blocking` : "none blocking"}
           {rules.length ? (
             <>
               {" "}
@@ -78,7 +106,7 @@ function LookAt({ cell, v, onEvidence }: { cell: CellState; v: StationVisit; onE
       );
     }
     case "plan":
-      return cell.plan ? <span className="text-ink">{planWords(cell.plan)}</span> : <span className="text-ink-muted">plan facts not recorded</span>;
+      return cell.plan ? <span className="text-ink">{planWords(cell.plan)}</span> : null;
     case "merge":
       if (v.outcomeWord === "landed-overlap") return <span className="text-ink">sent back to be verified and reviewed again: work that landed on main touches the same ground (no judging round used)</span>;
       return cell.merged ? (
@@ -118,7 +146,10 @@ function CarriedRow({ c }: { c: CarriedOnState }) {
 export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: number; onClose: () => void }) {
   const store = useStore();
   const cell = useScene((s) => (row ? (s.cells[row.ticketId] ?? null) : null));
-  const visits = cell ? cell.visits.filter((v) => columnOf(v.station) !== null) : [];
+  // A person's answer names them once their name arrives (src/live/people.ts).
+  usePeopleVersion();
+  // The build station's refusal of another round is no visit of work: the ticket stopped where it was judged (as "Where the time went" leaves it out).
+  const visits = cell ? cell.visits.filter((v) => columnOf(v.station) !== null && !refusedRound(v)) : [];
   const evidence = () => {
     if (!row) return;
     onClose();
@@ -142,15 +173,26 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
             ) : null}
             <EpicLine row={row} className="mt-1 block text-body-sm text-ink-muted" />
             <p className="mt-2 flex flex-wrap items-center gap-2 text-body-sm text-ink-muted">
-              <StatePill state={row.state} label={row.state === "working" ? row.activity : undefined} />
+              {/* The row's own word ("Building at the last record", "Sent back to Build"): the header and the row say one state. */}
+        <StatePill state={row.state} label={row.state === "working" ? row.activity : row.state === "held" && row.word ? row.word : undefined} />
               <span>
-                {row.risk ? `${row.risk} risk` : "Risk not recorded"}. Round {row.round ?? 1}. Cost: {costWords(row.cost)}.
+                {/* A risk or a cost no record gives is left out. */}
+                {row.risk ? `${row.risk} risk. ` : ""}Round {row.round ?? 1}.{row.cost ? ` Cost: ${costWords(row.cost)}.` : ""}
               </span>
             </p>
             <p className="mt-1 text-body-sm text-ink-muted" data-record-ids="">
-              {row.smallChange ? <span data-small-change="">{row.smallChange.widened ? "Began as a small change, now a full slice. " : "A small change. "}</span> : null}
-              Jira: {row.jira ? <span className="font-mono text-[13px] text-ink">{row.jira}</span> : "not recorded"}. Change record:{" "}
-              {row.changeRecord ? <span className="break-all font-mono text-[13px] text-ink">{row.changeRecord}</span> : "not recorded"}.
+              {row.smallChange ? <span data-small-change="">{row.smallChange.widened ? "Began as a small change and became a full slice. " : "A small change. "}</span> : null}
+              {/* A Jira key and a change record only where there is one (a ticket at work has no change record yet). */}
+              {row.jira ? (
+                <>
+                  Jira: <span className="font-mono text-[13px] text-ink">{row.jira}</span>.{" "}
+                </>
+              ) : null}
+              {row.changeRecord ? (
+                <>
+                  Change record written. <CopyPath path={row.changeRecord} what="the change record" />
+                </>
+              ) : null}
             </p>
             {visits.length === 0 && cell?.runRecord?.outcome !== "abandoned" ? (
               <p className="mt-4 text-body-sm text-ink-muted">No station visit is recorded for this ticket yet.</p>
@@ -170,7 +212,8 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
                   <tbody>
                     {visits.map((v, i) => {
                       const column = columnOf(v.station) as number;
-                      const again = visits.slice(0, i).some((x) => columnOf(x.station) === column);
+                      // "again" only for a station visited before: a person's approval after the review is its first visit, not the review's again.
+                      const again = visits.slice(0, i).some((x) => x.station === v.station);
                       // A person's change to the rounds, between the visits it came between.
                       const carried = (cell?.carriedOn ?? []).filter((c) => c.at <= v.enteredAt && (i === 0 || c.at > visits[i - 1]!.enteredAt));
                       return (
@@ -180,16 +223,17 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
                         ))}
                         <tr key={`${v.station}-${v.enteredAt}-${i}`}>
                           <Cell>
-                            <span className="font-semibold text-ink">{v.station === "human-approval" ? "A person's approval" : v.station === "audit" ? "Readiness check" : LINE_STATIONS[column]!.name}</span>
+                            <span className="font-semibold text-ink">{v.station === "human-approval" ? STATION_NAMES["human-approval"] : v.station === "audit" ? "Readiness check" : LINE_STATIONS[column]!.name}</span>
                             {again ? <span className="ml-1.5 rounded-xs border border-factory-fail px-1 text-caption font-semibold text-factory-fail">again</span> : null}
                             <span className="block text-caption text-ink-subtle">{visitRoundWords(cell, v)}</span>
                           </Cell>
-                          <Cell>{cell ? (visitModels(cell, v) ?? <span className="text-ink-muted">not recorded</span>) : null}</Cell>
+                          {/* The models seen at the visit; with none recorded, the station's own worker (never "not recorded" on row after row). */}
+                          <Cell>{cell && v.station === "human-approval" && v.leftAt !== null ? personOfVisit(cell, v) : cell ? (visitModels(cell, v) ?? <span className="text-ink-muted">{v.station === "human-approval" ? "A person" : LINE_STATIONS[column]!.worker}</span>) : null}</Cell>
                           <Cell className="whitespace-nowrap">
                             <When t={v.enteredAt} precision="second" age={false} />
                           </Cell>
-                          <Cell className="whitespace-nowrap tabular">{visitTime(v, now)}</Cell>
-                          <Cell>{visitStateWords(v)}</Cell>
+                          <Cell className="whitespace-nowrap tabular">{visitTime(v, now, cell?.ticketId ?? row.ticketId)}</Cell>
+                          <Cell>{resultWords(v, cell?.ticketId ?? row.ticketId)}</Cell>
                           <Cell>{cell ? <LookAt cell={cell} v={v} onEvidence={evidence} /> : null}</Cell>
                         </tr>
                         </Fragment>

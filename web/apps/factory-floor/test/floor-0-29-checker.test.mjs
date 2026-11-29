@@ -40,7 +40,7 @@ test("1: a ticket carried on after three failed rounds says this run's words: ro
   const bay = src("atlas/Bay.tsx");
   assert.match(bay, /g\.verdict === "refused" && g\.gateId === null && inThisRun\(cell, g\.at\)/, "the scene's strip and the cell's name drop refusals from before");
   assert.match(bay, /g\.verdict === "overridden" && inThisRun\(cell, g\.at\)/);
-  assert.match(bay, /\(named === "verify" \|\| named === "review"\) && roundShown\(cell, found\.round\) === null/, "a judging station of the run before reads not reached yet");
+  assert.match(src("atlas/derive.ts"), /\(named === "verify" \|\| named === "review"\) && roundShown\(cell, found\.round\) === null/, "a judging station of the run before reads not reached yet");
   assert.match(bay, /roundShown\(cell, failed\.round\) === null\) return null/, "no return-to-build loop for a failure from before");
   assert.match(src("atlas/Overlay.tsx"), /roundShown\(cell, v\.round\) === null\) continue;/, "no failure callout from before");
   for (const f of ["line/model.ts", "atlas/Overlay.tsx", "stopped/model.ts"]) assert.doesNotMatch(src(f), /its last|the last round it had|, the last`/, f);
@@ -69,11 +69,12 @@ test("2: no reason code, stage or gate id reaches a sentence, on every fixture's
     said("station.observed", { from_stage: "built", stage: "spec-open" }),
     said("execution.completed", { stage: "awaiting-human", next: "merge", how: "exit" }),
   ];
-  assert.equal(crafted[0], "A person is needed for SYN-1: waiting for the owner of a policy to decide");
-  assert.equal(crafted[1], "A person is needed for SYN-1: waiting for a conflict with main to be settled");
+  assert.equal(crafted[0], "A person is needed for SYN-1: waiting for the owner of a policy to decide.");
+  assert.equal(crafted[1], "A person is needed for SYN-1: waiting for a conflict with main to be settled.");
   const fixtures = [...beltRun().events, ...stoppedRun({ carry: [{ by: "person-decision", max: 4, then: "build" }], reset: true }), ...JSON.parse(readFileSync(new URL("./fixtures/reissued-ticket-6.events.json", import.meta.url), "utf8"))];
   const leaks = [];
-  for (const text of [...crafted, ...fixtures.filter((e) => !/^(agent|tool)\./.test(e.type)).map((e) => sim.describeV3(e))]) for (const c of codesIn(text)) leaks.push(`${c} in "${text}"`);
+  // An agent's or a tool's label, and a recorded file's name ("intent.md"), are quoted as written: not codes.
+  for (const text of [...crafted, ...fixtures.filter((e) => !/^(agent|tool|artifact)\./.test(e.type)).map((e) => sim.describeV3(e))]) for (const c of codesIn(text)) leaks.push(`${c} in "${text}"`);
   assert.deepEqual(leaks, []);
   // The guard bites: a code left in a sentence is found.
   assert.deepEqual(codesIn("waiting for policy-owner at build.start"), ["policy-owner", "build.start"]);
@@ -91,7 +92,8 @@ test("3: 'What just happened' names the ticket once, as the link, where the sent
   assert.deepEqual(W.feedParts("SLICE-008 is integrated.", "SYN-008"), { before: "", after: " SLICE-008 is integrated." });
   assert.deepEqual(W.feedParts("SYN-0012 merged.", "SYN-001"), { before: "", after: " SYN-0012 merged." }, "never a part of a longer ID");
   const feed = src("line/Panels.tsx");
-  assert.match(feed, /const parts = m\.ticketId \? feedParts\(m\.text, m\.ticketId\) : null;/);
+  // 0.30.0: a person's answer is described again as it reads now, so it names them (momentText).
+  assert.match(feed, /const text = source === "simulation" \? m\.text : momentText\(log, m\);\s*const parts = m\.ticketId \? feedParts\(text, m\.ticketId\) : null;/);
   assert.doesNotMatch(feed, /<KindWords kind=\{[^}]*\} text=\{m\.text\} \/>\s*<\/span>\s*<\/li>/);
 });
 
@@ -116,9 +118,10 @@ test("4: a stopped ticket: one word for the station, its stop time once, its rou
 
 test("5: the epic fact: the name, then its ID, apart; one plain sentence about names under the facts", () => {
   const line = src("line/Panels.tsx");
-  assert.match(line, /<EpicName row=\{row\} labelled \/>/);
+  assert.match(line, /<EpicName row=\{row\} \/>/);
   assert.match(line, /\{` · \$\{row\.epicId\}`\}/);
-  assert.match(line, /People wrote the title and the epic's name; MACH does not check them for names\./);
+  // 0.30.0: no sentence about names under the facts: it told a person nothing.
+  assert.doesNotMatch(line, /check them for names|data-free-text-note/);
 });
 
 // ---------------------------------------------------------------- 6. a landed ticket
@@ -128,15 +131,21 @@ test("6: a landed ticket stands at Clean up, says so, and its words agree", () =
   const cell = Object.values(scene.cells)[0];
   const row = L.rowOfCell(scene, { ...cell, merged: cell.merged ?? { commit: "abc1234", at: now(scene) - 1000, revalidated: true }, stage: "merged" }, now(scene));
   assert.equal(row.state, "landed");
-  assert.equal(L.LINE_STATIONS[row.column].name, "Clean up");
+  assert.equal(L.LINE_STATIONS[row.column].name, "Clean-up");
 });
 
 // ---------------------------------------------------------------- 7. "Needs you" is capped
 
-test("7: 'Needs you' never takes more than about a quarter of the page; more tickets scroll inside", () => {
+test("7: 'Needs you' shows at most two rows of whole cards, one line with its count on a phone; more tickets scroll inside", () => {
   const ws = src("line/Workspace.tsx");
-  assert.match(ws, /max-h-\[min\(25vh,220px\)\][^"]*overflow-y-auto/);
-  assert.match(ws, /line-clamp-2/);
+  const band = ws.slice(ws.indexOf("function NeedsYou("), ws.indexOf("export function LineWorkspace"));
+  assert.match(band, /overflow-y-auto[^"]*min-\[700px\]:max-h-\[160px\]/);
+  assert.match(band, /min-h-\[44px\] min-w-0 flex-\[1_1_260px\]/);
+  // On a phone: one tappable line with the count, the cards behind it.
+  assert.match(band, /data-needs-toggle=""/);
+  assert.match(band, /aria-expanded=\{open\}/);
+  // What you must do is never cut: no truncation or line clamp on a card.
+  assert.doesNotMatch(band, /truncate|line-clamp/);
 });
 
 // ---------------------------------------------------------------- 8. tickets the window does not open
@@ -155,6 +164,32 @@ test("8: a ticket whose window holds only records that do not open a cell is see
   assert.equal(sceneOf(finalize([snap(seed.cells), ...window])).cells["SYN-006"]?.stage, "blocked");
   // Not said while the page is still catching up on the history.
   assert.match(src("shell/OnDiskNotice.tsx"), /\.filter\(\(l\) => caughtUp \|\| l\.kind === "no-records"\)/);
+});
+
+test("8b: a ticket at work since before the window is at its station now, in the stage the summary says, with no made-up start", () => {
+  const state = { slices: [], cells: [{ ticket_id: "SYN-VERIFY1", slice_id: "SLICE-098", stage: "built", round: 1, current_visit: "SYN-VERIFY1/verify#1" }, { ticket_id: "SYN-007", slice_id: "SLICE-007", stage: "building", current_visit: "SYN-007/build#1" }, { ticket_id: "SYN-008", slice_id: "SLICE-008", stage: "building", round: 2, current_visit: "SYN-008/build#2", current_visit_entered_ms: Date.UTC(2026, 10, 24, 8, 0, 0) }], executions: [] };
+  const T0 = Date.UTC(2026, 10, 24, 9, 0, 0);
+  const window = [
+    // SYN-VERIFY1's entry to verify is older than the window: only a check of it is in it.
+    ev("verify.check_recorded", { stream: "cell-lifecycle", key: "c:SYN-VERIFY1:9", seq: 9, t: T0, ids: { ticket_id: "SYN-VERIFY1", station: "verify", round: 1 }, data: { target_id: "AC-01", target_kind: "acceptance", result: "pass", evidence: [] } }),
+    ev("station.entered", { stream: "cell-lifecycle", key: "c:SYN-007:1", seq: 1, t: T0, ids: { ticket_id: "SYN-007", station: "build", round: 1 }, data: { station: "build", stage: "building", action: "build", resumed: false, unclosed_visit: null, head: null, counts: {} } }),
+  ];
+  const seed = live.untouched(state, window);
+  assert.deepEqual(seed.cells.map((c) => [c.ticket_id, c.current === true, c.if_absent === true]), [["SYN-VERIFY1", true, false], ["SYN-008", true, false]], "SYN-007's entry is in the window: the records say where it is");
+  const snap = ev("client.snapshot_applied", { stream: "observer", key: "o:snap", seq: 1, t: T0 - 1, data: { state: seed } });
+  const scene = sceneOf(finalize([snap, ...window]));
+  const cell = scene.cells["SYN-VERIFY1"];
+  assert.equal(cell.station, "verify");
+  assert.equal(cell.stage, "built");
+  assert.equal(cell.stationSince, null, "when it entered is not known");
+  assert.equal(cell.verifications.at(-1).checks.length, 1, "the window's check lands on the running verification");
+  const row = L.rowOfCell(scene, cell, T0 + 1000);
+  assert.equal(row.state, "working");
+  assert.equal(row.since, null);
+  // The summary says when SYN-008's visit began: that moment, never the window's start.
+  assert.equal(scene.cells["SYN-008"].station, "build");
+  assert.equal(scene.cells["SYN-008"].stationSince, Date.UTC(2026, 10, 24, 8, 0, 0));
+  assert.equal(L.rowOfCell(scene, scene.cells["SYN-008"], T0 + 1000).since, Date.UTC(2026, 10, 24, 8, 0, 0));
 });
 
 // ---------------------------------------------------------------- the Evidence Tracker's rounds

@@ -3,7 +3,7 @@
  * D8, D13, D14, D17), as plain functions over the scene's own state, so they are tested
  * (test/m62-acceptance.test.mjs) rather than left inside JSX. No React here.
  */
-import { GAP_CLASS_WORDS, MODELS, type Completeness, type EntityMeta, type PlanFacts, type StationVisit, type StreamObservationState, type VisitStatus } from "../../sim";
+import { appTypeWords, GAP_CLASS_WORDS, MODELS, quietAt, type Completeness, type EntityMeta, type PlanFacts, type StationVisit, type StreamObservationState, type VisitStatus } from "../../sim";
 import type { ConnectionStatus, RuntimeSummary } from "../../scene/connection";
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
@@ -15,7 +15,8 @@ const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLoca
  */
 export function agentsWords(observation: StreamObservationState | null, started: number, working?: number): string {
   if (observation && observation.state === "not-observed") return `Not observed: ${observation.reason ?? "no stream was read for it."}`;
-  const count = working === undefined ? String(started) : `${working} working, ${started} so far`;
+  // At work only while its ticket's records are live (the caller counts through sim/now.ts agentsAtWork).
+  const count = working === undefined ? String(started) : working ? `${working} at work now, ${started} started` : `${started} started`;
   const note = observation ? activityNote(observation) : null;
   return note ? `${count}: ${note}` : count;
 }
@@ -41,7 +42,7 @@ export function runtimeStateWords(observation: StreamObservationState): string {
   const named = observation.version ? `Claude Code ${observation.version}` : "Claude Code, version not recorded";
   switch (observation.runtime) {
     case "proven":
-      return `${named}: proven (the observer's fixtures come from this version)`;
+      return `${named}: proven, a version MACH is tested with`;
     case "compatible-unproven":
       return `${named}: compatible, unproven (every record matched the known shapes)`;
     case "incompatible":
@@ -84,14 +85,15 @@ export function runtimeWords(observation: StreamObservationState): string | null
  * "not recorded" when the plan's exit did not say it, and where they came from.
  */
 export function planWords(plan: PlanFacts): string {
+  // Who stands behind the plan's facts is said once, under "How this is known"; not here.
   const parts = [
-    plan.appType ? `app type ${plan.appType}` : "app type not recorded",
+    appTypeWords(plan.appType),
     plan.risk ? `${plan.risk} risk` : "risk not recorded",
     plan.contracts !== null ? plural(plan.contracts, "contract") : "contracts not recorded",
     plan.tasks !== null ? plural(plan.tasks, "task") : "tasks not recorded",
   ];
-  const from = plan.authority === "reconstructed" ? "from the observer's summary of the plan's exit" : "recorded at the plan's exit";
-  return `${parts.join(", ")} (${from})`;
+  const words = parts.join(", ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /**
@@ -127,7 +129,8 @@ export function recordTimesWords(meta: Pick<EntityMeta, "start" | "end">): strin
   const parts: string[] = [];
   if (meta.start === "unknown") parts.push("start not recorded");
   else if (meta.start === "inferred") parts.push("start placed by the observer, not measured");
-  if (meta.end === "unknown") parts.push("end not recorded, or still open");
+  // Asked only of something that is over (the inspector passes a still-open end as shown).
+  if (meta.end === "unknown") parts.push("end not recorded");
   else if (meta.end === "inferred") parts.push("end placed by the observer, not measured");
   if (!parts.length) return null;
   const text = parts.join("; ");
@@ -142,7 +145,10 @@ export function elapsedWords(status: VisitStatus["state"] | "work" | "wait" | "i
   if (!started) return "not started";
   // An open slice, cell or round (X2): open, never at work.
   if (status === "open") return finished ? `open ${duration}, then closed` : `open ${duration}`;
-  if (status === "ended-unrecorded") return `ended without an exit record, within ${duration}`;
+  // The status line says it recorded no exit: the length is only bounded.
+  if (status === "ended-unrecorded") return `at most ${duration}`;
+  // Open at the last record, its ticket's records quiet: measured to that record, never to the clock.
+  if (status === "quiet") return `open ${duration} to the last record`;
   // Entry to exit of a visit that stopped and was taken up again: a span, never time spent working.
   if (status === "interrupted") return finished ? `open for ${duration}, not continuous` : `open for ${duration}`;
   if (finished) return `took ${duration}`;
@@ -155,13 +161,20 @@ export function elapsedWords(status: VisitStatus["state"] | "work" | "wait" | "i
  * held are reordered, not late.
  */
 export function receivedWords(c: Pick<ConnectionStatus, "received" | "duplicates" | "late" | "held" | "total" | "reordered">): string {
-  const parts = [`${plural(c.received, "event")} received`];
-  if (c.total !== null && c.held !== null && c.held < c.total) parts.push(`${c.held.toLocaleString("en-GB")} held of ${c.total.toLocaleString("en-GB")}`);
-  else if (c.total !== null) parts.push(`all ${c.total.toLocaleString("en-GB")} held`);
-  if (c.duplicates) parts.push(`${c.duplicates.toLocaleString("en-GB")} repeated`);
-  if (c.late) parts.push(`${c.late.toLocaleString("en-GB")} marked late by the observer`);
-  if (c.reordered) parts.push(`${c.reordered.toLocaleString("en-GB")} placed before events already shown`);
-  return parts.join(", ");
+  // One plain sentence: how much of the history this page holds, then anything unusual about what arrived.
+  const n = (x: number) => x.toLocaleString("en-GB");
+  const head =
+    c.total !== null && c.held !== null && c.held < c.total
+      ? `This page holds the newest ${n(c.held)} of the ${n(c.total)} records the observer has`
+      : c.total !== null
+        ? `This page holds all ${n(c.total)} records the observer has`
+        : `This page has received ${plural(c.received, "record")}`;
+  const more: string[] = [];
+  if (c.duplicates) more.push(`${n(c.duplicates)} came twice`);
+  if (c.late) more.push(`${n(c.late)} ${c.late === 1 ? "was" : "were"} marked late by the observer`);
+  // Arrivals older than what was already on the page: put in their place in time, not lost or late.
+  if (c.reordered) more.push(`${n(c.reordered)} arrived out of time order and ${c.reordered === 1 ? "was" : "were"} put in ${c.reordered === 1 ? "its" : "their"} place`);
+  return `${head}${more.length ? `; ${more.join(", ")}` : ""}.`;
 }
 
 /** The observer's delivery lag (read to commit to sent), in words. */
@@ -183,8 +196,8 @@ export function interruptionWords(visit: Pick<StationVisit, "interrupted">, cloc
  * never print as "[object Object]"). An ended visit with an exit record is its own time.
  */
 export function visitLeftWords(visit: Pick<StationVisit, "leftAt">, status: Pick<VisitStatus, "state">, clock: (t: number) => string): string {
-  if (visit.leftAt === null) return status.state === "waiting-person" ? "not yet: waiting for a person" : "still open";
-  if (status.state === "ended-unrecorded") return `no exit record; ended by ${clock(visit.leftAt)} at the latest`;
+  if (visit.leftAt === null) return status.state === "waiting-person" ? "not yet: waiting for a person" : status.state === "quiet" ? "no exit recorded: open at the last record" : "still open";
+  if (status.state === "ended-unrecorded") return `by ${clock(visit.leftAt)} at the latest`;
   return clock(visit.leftAt);
 }
 
@@ -205,7 +218,8 @@ export function sliceTitle(s: { readonly id: string; readonly title: string }): 
 /** A seat's model by its name ("Claude Opus 5.5"); a model the vocabulary does not know, as recorded; null when none is. */
 export function seatModelName(model: string | null | undefined): string | null {
   if (!model) return null;
-  return (MODELS as Readonly<Record<string, { name: string }>>)[model]?.name ?? model;
+  for (const [key, m] of Object.entries(MODELS as Readonly<Record<string, { name: string; modelId?: string }>>)) if (model === key || model === m.modelId) return m.name;
+  return model;
 }
 
 /** The reviewer of a review seat, by the seat and model its record carries: never by its agent's opaque id. */
@@ -218,7 +232,7 @@ export function reviewerWords(seat: string, model: string | null): string {
  * cell, never "Not visited" when a cell has been there. `cells` is the scene's cells now.
  */
 export function stationAcrossWords(
-  cells: Readonly<Record<string, { readonly station: string | null; readonly visits: readonly Pick<StationVisit, "station" | "enteredAt" | "leftAt">[] }>>,
+  cells: Readonly<Record<string, { readonly ticketId?: string; readonly station: string | null; readonly stage?: string; readonly merged?: unknown; readonly visits: readonly Pick<StationVisit, "station" | "enteredAt" | "leftAt">[] }>>,
   station: string,
 ): { word: string; visits: number; cells: number; working: number; last: Pick<StationVisit, "enteredAt" | "leftAt"> | undefined } {
   let visits = 0;
@@ -230,8 +244,10 @@ export function stationAcrossWords(
     if (here.length) visited += 1;
     visits += here.length;
     for (const v of here) if (!last || v.enteredAt >= last.enteredAt) last = v;
-    if (cell.station === station) working += 1;
+    // A ticket stopped for a person, or merged, is not at work wherever its last visit was; nor is one
+    // whose records are quiet (sim/now.ts quietAt), except at a person's approval, where it still waits.
+    if (cell.station === station && cell.stage !== "blocked" && !cell.merged && (station === "human-approval" || quietAt(cell.ticketId) === null)) working += 1;
   }
-  const word = working ? `At work in ${plural(working, "cell")} now` : visits ? `Visited ${plural(visits, "time")} across ${plural(visited, "cell")}` : "Not visited";
+  const word = working && station === "human-approval" ? `Waiting for a person on ${plural(working, "ticket")}` : working ? `At work on ${plural(working, "ticket")} now` : visits ? `Visited ${plural(visits, "time")} across ${plural(visited, "ticket")}` : "Not visited";
   return { word, visits, cells: visited, working, last };
 }

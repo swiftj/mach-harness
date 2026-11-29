@@ -14,7 +14,7 @@ import {
   type StationKind,
   type ToolFamily,
 } from "@mach/ui";
-import { ENTITY_KINDS, gateNameWords, MODELS, cellAtWorkWords, type ActorId, type AgentRole, type AnyRef, type EntityRef, type ArtifactKind, type CellStage, type EntityKind, type GateKind, type GateState, type ModelId, type SchedulerState, type StationOutcome, type Telemetry, type ToolName } from "../sim";
+import { ENTITY_KINDS, STATION_NAMES, GATE_WORDS as HUMAN_GATE_WORDS, gateNameWords, MODELS, ticketNow, type TicketNow, type CellState, type Scene, type ActorId, type AgentRole, type AnyRef, type EntityRef, type ArtifactKind, type CellStage, type EntityKind, type GateKind, type GateState, type ModelId, type SchedulerState, type StationOutcome, type Telemetry, type ToolName } from "../sim";
 
 // ---------------------------------------------------------------- time
 
@@ -55,7 +55,7 @@ export const ROLE_WORDS: Record<AgentRole, string> = {
   verifier: "Verifier",
   reviewer: "Reviewer",
   merge: "Merge worker",
-  cleanup: "Cleanup worker",
+  cleanup: "Clean-up worker",
   audit: "Audit worker",
   observe: "Observer",
 };
@@ -80,14 +80,15 @@ export function gateOf(gate: GateKind | "recorded"): GrammarGate {
   }
 }
 
+/** A gate's name, as the one table of words says it (sim/human.ts). */
 export const GATE_WORDS: Record<GateKind, string> = {
-  audit: "Audit gate",
-  "plan-check": "Plan check",
-  "red-before-green": "Red before green",
-  verification: "Verification verdict",
-  review: "Review consensus",
-  "human-approval": "Human approval",
-  "merge-revalidation": "Merge revalidation",
+  audit: HUMAN_GATE_WORDS.audit!,
+  "plan-check": HUMAN_GATE_WORDS["plan-check"]!,
+  "red-before-green": HUMAN_GATE_WORDS["red-before-green"]!,
+  verification: HUMAN_GATE_WORDS.verification!,
+  review: HUMAN_GATE_WORDS.review!,
+  "human-approval": HUMAN_GATE_WORDS["human-approval"]!,
+  "merge-revalidation": HUMAN_GATE_WORDS["merge-revalidation"]!,
 };
 
 export function artifactOf(kind: ArtifactKind): GrammarArtifact {
@@ -174,25 +175,32 @@ export function runState(status: "running" | "done" | "ok" | "error"): FactorySt
   return status === "running" ? "active" : status === "error" ? "failed" : "succeeded";
 }
 
+/** A recorded stage as the Stages list and its glyph say it, in the words `ticketStages` (sim/now.ts) uses. */
 export function stageLook(stage: CellStage): { label: string; state: FactoryState; mark?: FactoryMarkShape } {
-  if (stage === "spec-open") return { label: "Spec has open questions", state: "human" };
+  if (stage === "spec-open") return { label: "Waiting for answers to its spec", state: "human" };
+  if (stage === "awaiting-human") return { label: "Waiting for a person's approval", state: "human" };
   return cellStages[stage];
 }
 
+const TICKET_STATE_LOOK: Readonly<Record<TicketNow["state"], FactoryState>> = { working: "active", person: "human", stopped: "blocked", held: "waiting", landed: "succeeded", closed: "idle" };
+
 /**
- * A cell's status in one word, for every place that names it (the pane's chip, the scene, the Line):
- * while a station is at work on it, what that station is doing ("Verifying"); a finished stage
- * ("Built") only when nothing is at work. Stopped for a person and merged say so whatever is open.
+ * A ticket's status, for every place that names it (the pane's header, the drawing's labels, the cell
+ * lists, the Line): `ticketNow`'s word (sim/now.ts), the one reading of where a ticket is and what is
+ * happening to it, and the glyph state that goes with it.
  */
-export function cellStatusLook(cell: { readonly stage: CellStage; readonly station: string | null; readonly merged?: unknown }): { label: string; state: FactoryState; mark?: FactoryMarkShape } {
-  const atWork = cellAtWorkWords(cell);
-  if (atWork) return { label: atWork, state: cell.station === "human-approval" ? "human" : "active" };
-  return stageLook(cell.stage);
+export function ticketLook(now: TicketNow): { label: string; state: FactoryState; mark?: FactoryMarkShape } {
+  return { label: now.word, state: TICKET_STATE_LOOK[now.state], ...(now.state === "landed" ? { mark: "double-ring" as const } : {}) };
+}
+
+/** A ticket's status for a scene and a cell: `ticketLook(ticketNow(scene, cell))`. */
+export function cellStatusLook(scene: Scene, cell: CellState): { label: string; state: FactoryState; mark?: FactoryMarkShape } {
+  return ticketLook(ticketNow(scene, cell));
 }
 
 /** `cellStatusLook`'s word alone. */
-export function cellStatusWords(cell: { readonly stage: CellStage; readonly station: string | null; readonly merged?: unknown }): string {
-  return cellStatusLook(cell).label;
+export function cellStatusWords(scene: Scene, cell: CellState): string {
+  return ticketNow(scene, cell).word;
 }
 
 export function schedulerLook(state: SchedulerState): { label: string; state: FactoryState; mark?: FactoryMarkShape } {
@@ -214,19 +222,8 @@ export function stateWord(state: FactoryState): string {
   return factoryStates[state].label;
 }
 
-export const STATION_WORDS: Record<StationKind, string> = {
-  intake: "Intake",
-  groom: "Groom",
-  plan: "Plan",
-  audit: "Audit",
-  build: "Build",
-  verify: "Verify",
-  review: "Review",
-  "human-approval": "Human approval",
-  merge: "Merge",
-  cleanup: "Cleanup",
-  observe: "Observe",
-};
+/** A station's name: the one table's (src/sim/human.ts STATION_NAMES), so every view says "Person's approval" and "Clean-up" alike. */
+export const STATION_WORDS: Record<StationKind, string> = STATION_NAMES;
 
 /**
  * Every kind the shell can show: the store's entity kinds plus the actors (actor:supervisor,
@@ -247,29 +244,29 @@ export function selectable(entity: AnyRef | null): EntityRef | null {
 export const ACTOR_WORDS: Record<ActorId, { role: string; does: string }> = {
   supervisor: {
     role: "Line supervisor",
-    does: "Runs while a Factory runs here (/mach pull starts it). Ticks once a minute: reads each cell's stage, claims and starts executions, records how they ended, and decides what to start next. A ticket stopped for a person waits until a person carries it on with a fix, or starts the Factory (which gives a ticket stopped for its rounds a fresh set of rounds); the supervisor then takes it up again at the build step.",
+    does: "Runs while a Factory runs here (/mach pull starts it). Once a minute it reads where each ticket stands, picks up work and starts runs, records how they ended, and decides what to start next.",
   },
   scheduler: {
     role: "Scheduler",
-    does: "Intake's dependency-aware plan: decides which slices are ready and which wait and why, opens a cell for each dispatched slice, and records integration.",
+    does: "Part of intake: decides which slices are ready to start and which wait, and why; opens a ticket for each slice it schedules, and records when a slice is integrated.",
   },
 };
 
 export const KIND_WORDS: Record<ShellKind, string> = {
   actor: "Actor",
   slice: "Slice",
-  cell: "Cell",
+  cell: "Ticket",
   station: "Station visit",
   execution: "Execution",
   agent: "Agent",
   tool: "Tool call",
-  artifact: "Artifact",
+  artifact: "File",
   gate: "Gate",
   dependency: "Dependency",
   finding: "Review finding",
   project: "Project",
   workflow: "Workflow",
-  visit: "Visit",
+  visit: "Station visit",
   seat: "Review seat",
 };
 

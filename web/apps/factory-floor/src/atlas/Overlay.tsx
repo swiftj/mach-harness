@@ -13,16 +13,19 @@
  */
 import { memo, type ReactNode } from "react";
 import { Callout, SelectionBrackets, fc, modelTiers, project, regions, round, screenBounds, type Lod, type PlanBox, type RegionKind } from "@mach/ui";
-import { gateWords, isKnown, nextRoundAfter, refId, refKind, roundNow, roundShown,sliceHoldOf, stationNameWords, type EntityRef, type Scene } from "../sim";
+import { usePeopleVersion } from "../live/people";
+import { approverName, gateWords, quietAt, isKnown, nextRoundAfter, personWords, refId, refKind, roundAt, roundNow, roundShown, sliceHoldOf, stationNameWords, type EntityRef, type Scene } from "../sim";
 import { cellStatusWords } from "../shell/vocab";
+import { duration } from "../shell/time";
 import { useScene, useSceneStore } from "../scene";
 import { useAtlas, useNowKeyed } from "./context";
-import { AFTERGLOW, agentsElapsedKey, animating, anim, fmtElapsed, fmtElapsedKnown, chamberOccupant, latestGate, ticketOfRef, placeAgents, q, uiTier, type ViewMode } from "./derive";
+import { AFTERGLOW, agentsElapsedKey, animating, anim, chamberOccupant, latestGate, ticketOfRef, placeAgents, q, uiTier, type ViewMode } from "./derive";
 import { agentName } from "./Bay";
 import { containedWords } from "../text/fields";
 import { PLATE_Z, FLOOR_Z, boxAt, type PlantLayout } from "./layout";
 import { locateScreen } from "./locate";
 import { placeUpright, type Box, type Slot, type Stage, type Upright } from "./place";
+import { fileName, lastToolWords, toolCallWords } from "../text/files";
 
 /** Text and callouts keep a readable size: scaled by 1/zoom, within limits. */
 function Scaled({ x, y, k, children }: { x: number; y: number; k: number; children: ReactNode }) {
@@ -34,7 +37,7 @@ function shortName(scene: Scene, entity: EntityRef): string {
   switch (refKind(entity)) {
     case "cell": {
       const cell = scene.cells[id];
-      return cell ? `${id} · ${cellStatusWords(cell).toLowerCase()}` : id;
+      return cell ? `${id} · ${cellStatusWords(scene, cell).toLowerCase()}` : id;
     }
     case "slice":
       return `${id} · ${sliceHoldOf(scene, scene.slices[id]) ? "held by the supervisor" : (scene.slices[id]?.scheduler ?? "").replace(/-/g, " ")}`;
@@ -48,12 +51,27 @@ function shortName(scene: Scene, entity: EntityRef): string {
       const [ticket, station] = id.split("/");
       return station ? `${ticket} · ${stationNameWords(station)}` : stationNameWords(id);
     }
-    case "artifact":
-      return id.split(":").slice(1).join(":");
+    case "artifact": {
+      // A file by what it is ("Review decision, round 3"), never its path or its id.
+      for (const c of Object.values(scene.cells)) {
+        const a = c.artifacts.find((x) => x.id === id);
+        if (a) return `${c.ticketId} · ${fileName({ ...a, round: a.round !== null ? roundAt(c, a.round, a.writtenAt) : a.round }).name}`;
+      }
+      return "A file";
+    }
+    case "tool": {
+      // A tool call by what it did ("Read the ticket's own record"), never its id or its target as kept.
+      for (const c of Object.values(scene.cells)) for (const a of Object.values(c.agents)) {
+        const call = a.toolCalls.find((x) => x.id === id);
+        if (call) return `${c.ticketId} · ${toolCallWords(call.toolName || call.tool, call.target)}`;
+      }
+      return "A tool call";
+    }
     case "agent": {
       for (const c of Object.values(scene.cells)) {
         const a = c.agents[id];
-        if (a) return `${containedWords("agentLabel", a.label, 40)} · ${isKnown(a.meta, "model") ? modelTiers[uiTier(a.model)].label : "model not recorded"}`;
+        // A model no record gives is left out, not said to be unknown beside the agent.
+        if (a) return `${containedWords("agentLabel", a.label, 40)}${isKnown(a.meta, "model") ? ` · ${modelTiers[uiTier(a.model)].label}` : ""}`;
       }
       return id;
     }
@@ -100,6 +118,8 @@ export const Overlay = memo(function Overlay({ zoom, lod, focused, theater, view
     return `${occ ? occ.cell.ticketId + occ.roundIndex : "-"}|${deps}|${elapsedKey}`;
   });
   const reduced = useSceneStore((s) => s.reducedMotion);
+  // A person's name arriving (MACH's record of who answered) changes the call-outs' words.
+  usePeopleVersion();
   const selection = useSceneStore((s) => s.selection);
   const hovered = useSceneStore((s) => s.hovered);
   const scene = useScene();
@@ -113,14 +133,29 @@ export const Overlay = memo(function Overlay({ zoom, lod, focused, theater, view
   // What labels should leave clear when they can: machines, gates, agents and findings flags.
   const prefer = ticketOfRef(scene, selection);
   const fixed = lod === "far" ? [] : obstacles(L, scene, t, mode, prefer);
-  const agents = lod === "near" ? agentOffers(L, scene, t, labelK, mode) : { offers: [], home: [] };
+  // With a ticket picked, only its agents are labelled: the others' labels would stand over its floor and its callout.
+  const agents = lod === "near" ? agentOffers(L, scene, t, labelK, mode, prefer) : { offers: [], home: [] };
   // Callouts also leave each agent's own label spot (under its disc) to the agent, when they can.
   const callouts = calloutOffers(L, scene, t, reduced, LEVEL_K[lod], lod, [...fixed, ...agents.home], prefer);
   const selText = sel && selection ? shortName(scene, selection) : "";
   const selOffer = sel && selection ? selectionOffer(sel, selText, k, zoom, fixed) : null;
-  const offers: Offer[] = [...callouts, ...(selOffer ? [selOffer] : []), ...agents.offers];
+  // The hovered thing's label is placed with the others, after them: it never prints over a callout or the selection's label.
+  const hovOffer = hov && hovered ? selectionOffer(hov, shortName(scene, hovered), k, zoom, fixed, "hover") : null;
+  // The picked ticket's own pad lettering (its ticket and slice, its notices, its tool-call line) is held first: its
+  // call-out and its agents' labels take another place, never one over that lettering.
+  const offers: Offer[] = [...escalationBoxes(L, scene), ...(lod === "far" ? [] : padLetteringBox(L, prefer)), ...callouts, ...(selOffer ? [selOffer] : []), ...agents.offers, ...(hovOffer ? [hovOffer] : [])];
   const slots = placeUpright(offers, stage);
-  const drawn = new Map(offers.map((o, i) => [o.key, o.draw(slots[i]!)]));
+  // A label that found no clear place is not drawn over another: callouts and the selection's label always
+  // stand; an agent's or the hovered thing's label that would overprint one placed before it is left out.
+  const held: Box[] = [];
+  const clear = offers.map((o, i) => {
+    const box = o.slots[slots[i]!]!.box;
+    const overprints = held.some((b) => b.x0 < box.x1 && box.x0 < b.x1 && b.y0 < box.y1 && box.y0 < b.y1);
+    const always = !(o.key.startsWith("agents-") || o.key === "hover");
+    if (always || !overprints) held.push(box);
+    return always || !overprints;
+  });
+  const drawn = new Map(offers.map((o, i) => [o.key, clear[i] ? o.draw(slots[i]!) : null]));
   const pick = (list: Offer[]) => list.map((o) => drawn.get(o.key));
 
   return (
@@ -131,11 +166,7 @@ export const Overlay = memo(function Overlay({ zoom, lod, focused, theater, view
       {hov && hovered ? (
         <g aria-hidden="true">
           <rect x={hov.x} y={hov.y} width={hov.width} height={hov.height} rx={3} style={{ fill: "none", stroke: "var(--mach-ink-muted)", strokeWidth: 0.9 / zoom, strokeDasharray: `${3 / zoom} ${2 / zoom}` }} />
-          <Scaled x={hov.x} y={hov.y - 4 / zoom} k={k}>
-            <text className="atlas-halo" style={{ fill: "var(--mach-ink)", fontSize: 11, fontWeight: 600 }}>
-              {shortName(scene, hovered)}
-            </text>
-          </Scaled>
+          {hovOffer ? drawn.get(hovOffer.key) : null}
         </g>
       ) : null}
       {sel && selOffer ? (
@@ -149,6 +180,35 @@ export const Overlay = memo(function Overlay({ zoom, lod, focused, theater, view
   );
 });
 
+/**
+ * The flag a ticket stopped for a person raises over its bay (Air.tsx, "SYN-6 stopped for a person") is drawn
+ * in the plant, not here: its box is held first, so no label placed here prints over it. Draws nothing.
+ */
+function escalationBoxes(L: PlantLayout, scene: Scene): Offer[] {
+  return Object.values(scene.cells)
+    .filter((c) => c.stage === "blocked")
+    .flatMap((c): Offer[] => {
+      const bay = L.bayByTicket.get(c.ticketId);
+      if (!bay) return [];
+      const top = project({ x: bay.origin.x + 10, y: bay.origin.y + 10, z: FLOOR_Z + 34 + 70 });
+      const w = `${c.ticketId} stopped for a person`.length * 10.5 * EM;
+      const box: Box = { x0: top.x - 14, y0: top.y - 29, x1: top.x + 20 + w, y1: top.y - 3 };
+      return [{ key: `esc-${c.ticketId}`, anchor: { x: top.x, y: top.y - 16 }, slots: [{ box }], soft: [], draw: () => null }];
+    });
+}
+
+/**
+ * The front band of a picked ticket's pad, where its own lettering is (the ticket and slice at the
+ * front edge, its notices and its tool-call line above them): one held box, placed before every label.
+ */
+function padLetteringBox(L: PlantLayout, ticket: string | null): Offer[] {
+  const bay = ticket ? L.bayByTicket.get(ticket) : undefined;
+  if (!bay) return [];
+  const r = screenBounds([{ x: bay.origin.x + 10, y: bay.origin.y + 96, w: 206, d: 50, z: FLOOR_Z, h: 0 }]);
+  const box: Box = { x0: r.x, y0: r.y, x1: r.x + r.width, y1: r.y + r.height };
+  return [{ key: `pad-${bay.ticketId}`, anchor: { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }, slots: [{ box }], soft: [], draw: () => null }];
+}
+
 /** Width of upright sans text, per character at its size (Source Sans 3 semibold runs about 0.45 em; this keeps a margin). */
 const EM = 0.59;
 
@@ -157,7 +217,7 @@ const EM = 0.59;
  * right-aligned below, beside on the right, beside on the left. It sits on an opaque ground-coloured
  * chip, so floor lettering under it never reads through (findings D7).
  */
-function selectionOffer(sel: { x: number; y: number; width: number; height: number }, text: string, k: number, zoom: number, fixed: Box[]): Offer {
+function selectionOffer(sel: { x: number; y: number; width: number; height: number }, text: string, k: number, zoom: number, fixed: Box[], key: "selection" | "hover" = "selection"): Offer {
   const w = text.length * 10.5 * EM;
   const cx = sel.x + sel.width / 2;
   const cy = sel.y + sel.height / 2;
@@ -175,7 +235,7 @@ function selectionOffer(sel: { x: number; y: number; width: number; height: numb
   ];
   const boxOf = ([x, y]: [number, number]): Box => ({ x0: x - 3 * k, y0: y - 11 * k, x1: x + (w + 3) * k, y1: y + 4 * k });
   return {
-    key: "selection",
+    key,
     anchor: { x: cx, y: cy },
     slots: positions.map((p) => ({ box: boxOf(p) })),
     // Obstacles that are the selected thing itself (its own machine or gate box) do not count.
@@ -183,9 +243,9 @@ function selectionOffer(sel: { x: number; y: number; width: number; height: numb
     draw: (i) => {
       const [x, y] = positions[i]!;
       return (
-        <Scaled key="selection" x={x} y={y} k={k}>
+        <Scaled key={key} x={x} y={y} k={k}>
           <rect className="atlas-chip atlas-chip-solid" x={-3} y={-11} width={w + 6} height={15} rx={2} />
-          <text data-label="selection" className="atlas-halo" style={{ fill: fc("select"), fontSize: 10.5, fontWeight: 600 }}>
+          <text data-label={key} className="atlas-halo" style={{ fill: key === "hover" ? "var(--mach-ink)" : fc("select"), fontSize: 10.5, fontWeight: 600 }}>
             {text}
           </text>
         </Scaled>
@@ -210,9 +270,10 @@ function selectionOffer(sel: { x: number; y: number; width: number; height: numb
 const ROW = 27;
 const ELAPSED_RESERVE = " · 59 min".length;
 
-function agentOffers(L: PlantLayout, scene: Scene, t: number, k: number, mode: ViewMode): { offers: Offer[]; home: Box[] } {
+function agentOffers(L: PlantLayout, scene: Scene, t: number, k: number, mode: ViewMode, only: string | null = null): { offers: Offer[]; home: Box[] } {
   const groups = new Map<string, { base: { x: number; y: number }; head: number; a: ReturnType<typeof placeAgents>[number] }[]>();
   for (const cell of Object.values(scene.cells)) {
+    if (only && cell.ticketId !== only) continue;
     for (const a of placeAgents(L, cell, t, true, mode)) {
       if (a.leave > 0.5) continue;
       const key = a.at.z === FLOOR_Z ? `${cell.ticketId}:${Math.round(a.at.x / 40)}:${Math.round(a.at.y)}` : `${a.agent.id}`;
@@ -229,20 +290,20 @@ function agentOffers(L: PlantLayout, scene: Scene, t: number, k: number, mode: V
     const more = list.length - shown.length;
     const rows = shown.map(({ base, a }) => {
       const name = mode.live ? (a.agent.label ? containedWords("agentLabel", a.agent.label, 30) : agentName(a)) : agentName(a);
-      const tierLabel = a.tierKnown ? modelTiers[uiTier(a.agent.model)].label : "model not recorded";
+      const tierLabel = a.tierKnown ? modelTiers[uiTier(a.agent.model)].label : "";
       const active = a.state === "active";
       if (!mode.live) {
-        const tier = `${tierLabel}${active ? ` · ${fmtElapsed(a.elapsed)}` : ""}`;
+        const tier = `${tierLabel}${active ? ` · ${duration(a.elapsed)}` : ""}`;
         const w = Math.max(name.length * 10 * EM, (tierLabel.length + (active ? ELAPSED_RESERVE : 0)) * 9 * EM);
         return { base, a, name, tier, tools: null as string | null, w };
       }
       // Live and replay: the label, the model, the phase and how long it has run (measured, placed
       // "≈", or not recorded); then what is known of its tools: a count and the last tool's name.
       const phase = isKnown(a.agent.meta, "phase") && a.agent.phase ? ` · ${containedWords("agentPhase", a.agent.phase, 24)}` : "";
-      const when = active ? ` · ${fmtElapsedKnown(a.elapsed, a.elapsedKnown, a.elapsedInferred)}` : a.state === "stale" ? " · as last seen" : "";
-      const tier = `${tierLabel}${phase}${when}`;
+      const when = active ? (a.elapsedKnown ? ` · ${a.elapsedInferred ? "about " : ""}${duration(a.elapsed)}` : "") : a.state === "stale" ? (quietAt(a.agent.ticketId) !== null ? " · at the last record" : " · as last seen") : "";
+      const tier = `${tierLabel}${phase}${when}`.replace(/^ · /, "");
       const n = a.agent.toolCallCount;
-      const tools = `${n === null ? "tool calls not reported" : `${n} tool call${n === 1 ? "" : "s"}`}${a.agent.lastTool ? ` · last ${a.agent.lastTool}` : ""}`;
+      const tools = `${n === null ? "tool calls not reported" : `${n} tool call${n === 1 ? "" : "s"}`}${lastToolWords(a.agent.lastTool) ? ` · last ${lastToolWords(a.agent.lastTool)!.toLowerCase()}` : ""}`;
       const w = Math.max(name.length * 10 * EM, (tier.length + (active ? 3 : 0)) * 9 * EM, tools.length * 9 * EM);
       return { base, a, name, tier, tools, w };
     });
@@ -295,7 +356,8 @@ function agentOffers(L: PlantLayout, scene: Scene, t: number, k: number, mode: V
                 <g key={a.agent.id}>
                   {far ? <line x1={base.x} y1={base.y + 3 * k} x2={p.x} y2={ly - 9 * k} style={{ stroke: fc("plate-edge"), strokeWidth: 0.75 * k }} /> : null}
                   <Scaled x={p.x} y={ly} k={k}>
-                    <rect className="atlas-chip" x={chipX - 3} y={-10.5} width={w + 6} height={25 + extra} rx={2} />
+                    {/* Opaque, so the floor lettering under a label never reads through it. */}
+                    <rect className="atlas-chip atlas-chip-solid" x={chipX - 3} y={-10.5} width={w + 6} height={25 + extra} rx={2} />
                     <text textAnchor={p.align} className="atlas-halo" style={{ fill: "var(--mach-ink)", fontSize: 10, fontWeight: 600 }}>
                       {name}
                     </text>
@@ -443,7 +505,7 @@ function calloutOffers(L: PlantLayout, scene: Scene, t: number, reduced: boolean
       const b = r.findings.find((f) => f.severity === "blocker");
       put(`rej-${occ.cell.ticketId}`, { ...L.review.gate, z: PLATE_Z + 40 }, `Rejected · ${b?.seat ?? ""} blocker ${b?.rule ?? ""}`, b ? containedWords("findingTitle", b.title, 58) : undefined, "fail", op, 1);
     } else {
-      put(`dec-${occ.cell.ticketId}`, { ...L.review.gate, z: PLATE_Z + 40 }, `${r.outcome === "AWAITING_HUMAN" ? "Passed panel · needs a person" : "Approved"} · ${r.approvals} of ${r.seats.length}`, `${occ.cell.ticketId}, round ${r.round}${r.delta ? ", delta review" : ""}`, r.outcome === "AWAITING_HUMAN" ? "human" : "ink", op);
+      put(`dec-${occ.cell.ticketId}`, { ...L.review.gate, z: PLATE_Z + 40 }, `${r.outcome === "AWAITING_HUMAN" ? "Passed panel · needs a person" : "Approved"} · ${r.approvals} of ${r.seats.length}`, `${occ.cell.ticketId}, round ${roundAt(occ.cell, r.round, r.startedAt)}${r.delta ? ", a review of what changed" : ""}`, r.outcome === "AWAITING_HUMAN" ? "human" : "ink", op);
     }
     for (const f of r.findings.filter((x) => x.outvoted)) {
       if (f.seat === "general") continue;
@@ -457,12 +519,14 @@ function calloutOffers(L: PlantLayout, scene: Scene, t: number, reduced: boolean
     const at = { ...L.human.gate, z: PLATE_Z + 50 };
     if (hg.state === "waiting") {
       const reasons = cell?.reviews[cell.reviews.length - 1]?.humanApprovalReasons ?? [];
-      put("hw", at, `${hg.ticketId} waits for a person`, reasons.length ? `Because ${reasons.join("; ")}` : "Human approval required", "human", 1, 2);
+      put("hw", at, `${hg.ticketId} waits for a person`, reasons.length ? `Because ${reasons.join("; ")}` : "A person must approve", "human", 1, 2);
     } else if (hg.state === "passed" && hg.decidedAt !== null && !(cell?.archived)) {
-      const by = cell?.reviews.find((x) => x.humanApproval)?.humanApproval?.by ?? "a person";
+      const r = cell ? [...cell.reviews].reverse().find((x) => x.humanApproval) : undefined;
+      const by = personWords(cell && r ? approverName(cell.ticketId, r.round, "approved", r.humanApproval!.by) : null);
       put("ha", at, `Approved by ${by}`, `${hg.ticketId} released to merge`, "human", q(anim("humanRelease", t - hg.decidedAt, reduced)));
     } else if (hg.state === "failed" && hg.decidedAt !== null && !(cell?.archived)) {
-      const by = [...(cell?.reviews ?? [])].reverse().find((x) => x.humanSentBack)?.humanSentBack?.by ?? "a person";
+      const r = cell ? [...cell.reviews].reverse().find((x) => x.humanSentBack) : undefined;
+      const by = personWords(cell && r ? approverName(cell.ticketId, r.round, "sent-back", r.humanSentBack!.by) : null);
       put("hs", at, `Sent back by ${by}`, `${hg.ticketId} back to the build station, not approved`, "fail", q(anim("humanRelease", t - hg.decidedAt, reduced)));
     }
   }
@@ -475,7 +539,7 @@ function calloutOffers(L: PlantLayout, scene: Scene, t: number, reduced: boolean
       const anchor = scene.cells[bay.ticketId] ? { x: bay.origin.x + 30, y: bay.origin.y + 74, z: FLOOR_Z + 30 } : { ...bay.pad, z: PLATE_Z + 20 };
       const still = Object.values(scene.dependencies).filter((o) => o.from === d.from && o.state === "blocking").map((o) => o.to);
       const text = still.length ? `${d.to} done · ${d.from} still waits` : `${d.from} unblocked`;
-      const detail = still.length ? `${d.to} integrated; ${d.from} waits for ${still.join(", ")}` : `${d.to} integrated; ${d.from} is eligible`;
+      const detail = still.length ? `${d.to} merged; ${d.from} waits for ${still.join(", ")}` : `${d.to} merged; ${d.from} can start`;
       put(`dep-${d.id}`, anchor, text, detail, "ink", q(anim("dependencyUnlock", t - d.satisfiedAt, reduced)));
     }
   }

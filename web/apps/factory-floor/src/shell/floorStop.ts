@@ -10,11 +10,23 @@ import type { ObserverClient } from "../live";
 export const STOP_FLOOR_WORDS = {
   control: "Stop the Factory Floor",
   title: "Stop the Factory Floor?",
-  description: "This closes the Factory Floor. The Factory keeps working.",
+  description: "This closes the Factory Floor. It does not stop a Factory.",
   verb: "Stop the Factory Floor",
   cancel: "Keep it open",
   refused: "The Factory Floor was not stopped",
 } as const;
+
+/**
+ * The confirmation's sentence, true to what the page knows (the Factory's status, as "Needs you" reads
+ * it): a Factory running here keeps working; with none running, it says so; not known, only what stopping does.
+ */
+export function stopFloorDescription(running: boolean | null | undefined, worked = 0): string {
+  if (running === true) return "This closes the Factory Floor. The Factory running here keeps working.";
+  // A ticket under way in a Claude Code session with no supervisor: it is said, so "no Factory" never reads as nothing at work.
+  if (running === false && worked > 0) return `This closes the Factory Floor. No Factory supervisor is running here; ${worked === 1 ? "the ticket being worked in a Claude Code session keeps" : `the ${worked} tickets being worked in Claude Code sessions keep`} working.`;
+  if (running === false) return "This closes the Factory Floor. No Factory is running here.";
+  return STOP_FLOOR_WORDS.description;
+}
 
 /** Ask the observer to stop: `POST /api/v1/host/stop`. A refusal comes back in the observer's own words. */
 export async function stopFloor(client: Pick<ObserverClient, "stopHost"> | null | undefined): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {

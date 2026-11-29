@@ -880,9 +880,9 @@ def ids_in(text: Any) -> List[str]:
 
 REQUIRED_TOPICS = {  # the default topics, each with the one line every script and the skill show for it
     "language": "Language and runtime: the programming languages the code is written in, and the runtime versions it runs on.",
-    "framework": "Framework and application type: the frameworks the code is built on, and what kind of application it is.",
+    "framework": "Framework and application type: the frameworks the code is built on, and what the application is: a website, a service, a library or a command-line tool.",
     "storage": "Data storage: where and how the application keeps its data, or that it keeps none.",
-    "testing": "Testing approach: the test runner, the kinds of tests, and where they live.",
+    "testing": "Testing approach: the test runner, which tests are written (unit, integration, end to end), and where they live.",
     "deployment": "Deployment environment: where the application runs, and how a change gets there.",
     "coding-standards": "Coding standards: the linter, formatter, type checking and conventions the code follows.",
 }

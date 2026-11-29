@@ -9,6 +9,7 @@ this change, loaded from the repository's history.
 import importlib.util
 import io
 import json
+import re
 import shlex
 import subprocess
 import sys
@@ -140,7 +141,7 @@ class ChangeRecordTest(Built):
         lanes = report["lanes"]
         self.assertIn(f"Built in 2 lanes at the same time, each in its own worktree from commit `{lanes['fork']}`, then joined onto the ticket's "
                       f"branch, one commit per task in the plan's order, ending at commit `{lanes['join']['tip']}`.", text)
-        for line in ("- Lane L1 held T01, T02.", "- Lane L2 held T03, T04.", "- After the lanes, in the cell: T05.",
+        for line in ("- Lane L1 held T01, T02.", "- Lane L2 held T03, T04.", "- After the lanes, on the ticket's branch: T05.",
                      "- The whole test suite on the joined result: passed."):
             self.assertIn(line + "\n", text)
         timing = report["timing"]
@@ -156,7 +157,7 @@ class ChangeRecordTest(Built):
         self.finished_with_a_lane_set_aside()
         text = render(change_record, self.cellroot)
         self.assertIn("- Lane L2 held T03, T04. It was set aside at the join (it and lane L1 both changed app/util.py), so its commits were not "
-                      "landed; its tasks were then built again one at a time in the cell, after the join.", text)
+                      "landed; its tasks were then built again one at a time on the ticket's branch, after the join.", text)
         self.assertIn("Overrides the builder recorded, and what the build station recorded itself, each with its reason:", text)
         self.assertIn("- T02 (lane L1), files-outside-plan: app/util.py: a helper both lanes need", text)
         self.assertIn("- no task, lane-set-aside, recorded by the build station: Lane L2 was set aside:", text)
@@ -194,8 +195,8 @@ class ChangeRecordTest(Built):
     def test_a_lane_handed_back_is_named_with_its_reason_and_where_each_task_was_built(self):
         self.finished_after_a_hand_back()
         text = render(change_record, self.cellroot)
-        self.assertIn("- Lane L2 held T03, T04. It was handed back to the cell before it finished, because \"T04 needs app/invite.py, which L1 owns\": "
-                      "T03 landed from the lane at the join, and T04 was then built in the cell, one at a time, after the join.", text)
+        self.assertIn("- Lane L2 held T03, T04. It was handed back to the ticket's builder before it finished, because \"T04 needs app/invite.py, which L1 owns\": "
+                      "T03 landed from the lane at the join, and T04 was then built on the ticket's branch, one at a time, after the join.", text)
         self.assertIn("- Lane L1 held T01, T02.\n", text)
         self.assertIn("- The whole suite failed on the joined result: ", text)
         self.assertIn(". It held the work of lane L1 and what lane L2 finished before it was handed back (T03). ", text)
@@ -213,8 +214,8 @@ class ChangeRecordTest(Built):
                 lane.pop("handed_back", None)  # only the deviations say it now
         self.edit_report(change)
         text = render(change_record, self.cellroot)
-        self.assertIn("It was handed back to the cell before it finished, because \"T04 needs app/invite.py, which L1 owns\": T03 landed from the "
-                      "lane at the join, and T04 is to be built in the cell after the join; it is pending.", text)
+        self.assertIn("It was handed back to the ticket's builder before it finished, because \"T04 needs app/invite.py, which L1 owns\": T03 landed from the "
+                      "lane at the join, and T04 is to be built on the ticket's branch after the join; it is pending.", text)
 
     def test_a_command_set_during_the_build_is_named_with_old_new_reason_and_when(self):
         self.ready_lanes()
@@ -251,10 +252,10 @@ class ChangeRecordTest(Built):
         self.finished_in_two_lanes()
         self.edit_report(lambda report: report["deviations"].extend([
             {"task": None, "type": "test-command-changed", "by": "build station", "detail": "From `make test` to `make check`: the suite moved. @octocat #3"},
-            {"task": "T04", "type": "tasks-handed-back", "lane": "L2", "detail": "T04 went back to the cell."}]))
+            {"task": "T04", "type": "tasks-handed-back", "lane": "L2", "detail": "T04 went back to the ticket's builder."}]))
         text = render(change_record, self.cellroot)
         self.assertIn("- no task, test-command-changed, recorded by the build station: From 'make test' to 'make check': the suite moved. @​octocat #​3", text)
-        self.assertIn("- T04 (lane L2), tasks-handed-back: T04 went back to the cell.", text)
+        self.assertIn("- T04 (lane L2), tasks-handed-back: T04 went back to the ticket's builder.", text)
 
     def test_times_not_recorded_are_said_so(self):
         self.finished_in_two_lanes()
@@ -272,7 +273,7 @@ class ChangeRecordTest(Built):
         self.ok("finish", TICKET)
         text = render(change_record, self.cellroot)
         self.assertIn("Lanes were planned for this build but did not run: Only 1 builder(s) may run for this ticket now", text)
-        self.assertIn("It was built one task at a time in the cell.", text)
+        self.assertIn("It was built one task at a time on the ticket's branch.", text)
 
     def test_the_facts_for_release_qualification_are_unchanged(self):
         old = before("change_record")
@@ -363,7 +364,7 @@ class ExplainTest(Built):
         facts = self.explain()["lanes"]
         self.assertIn("; 1 lane set aside;", facts["summary"])
         self.assertEqual(facts["set_aside"][0]["text"], "Lane L2 was set aside at the join: it and lane L1 both changed app/util.py. Its commits were not "
-                                                        "landed; they are kept under refs/mach/lanes-set-aside/LOCAL-001/L2/1; its tasks (T03, T04) are built again in the cell, one at a time: 2 of 2 done.")
+                                                        "landed; they are kept under refs/mach/lanes-set-aside/LOCAL-001/L2/1; its tasks (T03, T04) are built again on the ticket's branch, one at a time: 2 of 2 done.")
         self.assertIn("- [lanes] Lane L2 was set aside at the join", explain.human({**self.explain(), "digest": {}}))
 
     def test_lanes_that_fail_together_and_the_fix_task(self):
@@ -381,12 +382,12 @@ class ExplainTest(Built):
         self.finished_in_two_lanes()
         state = self.state()
         state["deviations"] += [{"task": None, "type": "test-command-changed", "by": "build station", "detail": "From make test to make check.\x1b[31m"},
-                                {"task": "T04", "type": "tasks-handed-back", "lane": "L2", "detail": "T04 went back to the cell."},
+                                {"task": "T04", "type": "tasks-handed-back", "lane": "L2", "detail": "T04 went back to the ticket's builder."},
                                 {"task": "T02", "type": "files-outside-plan", "lane": "L1", "detail": "an override like any other"}]
         (self.cellroot / "build.json").write_text(json.dumps(state))
         texts = [item["text"] for item in self.explain()["lanes"]["recorded"]]
         self.assertEqual(texts, ["The build station recorded test-command-changed: From make test to make check.[31m",
-                                 "Lane L2 recorded tasks-handed-back for T04: T04 went back to the cell."])
+                                 "Lane L2 recorded tasks-handed-back for T04: T04 went back to the ticket's builder."])
 
     def test_nothing_is_said_for_a_build_without_lanes(self):
         old = before("explain")
@@ -403,7 +404,8 @@ class ExplainTest(Built):
         old_report, _ = old.explain(self.project, TICKET, {"action": "build"}, {})
         self.assertNotIn("lanes", new_report)
         self.assertEqual(new_report, old_report)
-        self.assertEqual(explain.human(new_report), old.human(old_report))
+        # Since 0.30.0 a round is a plain number: "1 used", where the explanation from before lanes said "1 of 3 used".
+        self.assertEqual(explain.human(new_report), re.sub(r"(\d+) of \d+ used", r"\1 used", old.human(old_report)))
         self.assertIsNone(explain.lanes_line(self.cellroot))
 
 

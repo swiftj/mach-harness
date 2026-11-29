@@ -174,9 +174,99 @@ class CarryOnTest(FileCells):
         step = self.next()
         self.assertEqual((step["action"], step["needs"]), ("stop", "person-to-take-over"))
         self.assertIn("A person can carry it on with a fix", step["reason"])
-        self.assertIn("round 3 of 3", step["reason"])
+        self.assertIn("round 3, with no rounds left", step["reason"])
+        self.assertNotIn(" of 3", step["reason"])
         for text in (step["reason"], run.NEEDS_TEXT["person-to-take-over"]):
             self.assertNotIn("abandon", text.lower())
+
+
+class EveryStopIsCarriedOnTest(FileCells):
+    """B8 (0.30.0): every way a ticket stops for a person, with its build, offers "Carry on with a fix" first and recommended, and
+    never only "Look at it again" and "Abandon the ticket". Where MACH cannot carry it on, it says why and promises nothing."""
+
+    def merge_send_back(self):
+        self.write("cell.json", {"ticket_id": TICKET, "stage": "blocked", "risk": "High", "isolation": "none"})
+        self.write("build.json", {"loop": 2, "tasks": [{"id": "T01", "status": "done"}]})
+        self.write("review/merge-findings.md", "# Sent back by the merge station\n\nThe suite fails on main.\n")
+        self.write("review/decision.json", {"outcome": "ESCALATE", "round": 3, "rejected_by": "merge",
+                                            "findings": str(self.cellroot / "review/merge-findings.md")})
+
+    def not_proven(self):
+        self.write("cell.json", {"ticket_id": TICKET, "stage": "blocked", "risk": "Medium", "isolation": "none"})
+        self.write("build.json", {"loop": 0, "tasks": [{"id": "T01", "status": "done"}]})
+        self.write("evidence/summary.json", {"status": "NEEDS_PERSON", "review_loop": 0, "unproven": ["R1"], "checks": {},
+                                             "unproven_checks": {"R1": {"reason": "its driver failed"}}})
+
+    def unknown_stage(self):
+        self.write("cell.json", {"ticket_id": TICKET, "stage": "sideways", "risk": "Medium", "isolation": "none"})
+        self.write("build.json", {"loop": 1, "tasks": [{"id": "T01", "status": "done"}]})
+
+    def fresh(self):
+        shutil.rmtree(self.tmp.name)
+        Path(self.tmp.name).mkdir()
+        (self.project / ".factory").mkdir()
+
+    def test_every_stop_with_a_build_offers_carry_on_first_and_recommended(self):
+        ways = {"verify": lambda: self.stopped("verify"), "review": lambda: self.stopped("review"), "person": lambda: self.stopped("person"),
+                "merge": self.merge_send_back, "not proven": self.not_proven, "unknown stage": self.unknown_stage}
+        for how, make in ways.items():
+            with self.subTest(how):
+                make()
+                item = self.decided()
+                keys = [option["key"] for option in item["options"]]
+                self.assertNotEqual(keys, ["run", "abandon"], f"{how}: only look again and abandon")
+                self.assertEqual((keys[0], item["options"][0]["recommended"]), ("carry-on", True), (how, keys))
+                self.assertEqual(keys[-1], "abandon")
+                self.assertFalse(item["options"][-1]["recommended"])
+                self.fresh()
+
+    def test_without_a_build_record_it_says_what_is_missing_and_promises_nothing(self):
+        for record in (None, {"loop": 2, "tasks": []}, "not json"):
+            with self.subTest(record=record):
+                self.stopped("review")
+                if record is None:
+                    (self.cellroot / "build.json").unlink()
+                else:
+                    self.write("build.json", record)
+                item = self.decided()
+                keys = [option["key"] for option in item["options"]]
+                self.assertNotIn("carry-on", keys)
+                self.assertNotEqual(keys[0], "abandon")
+                said = item["situation"]["summary"]
+                self.assertIn("MACH cannot carry this ticket on with a fix because its build record (build.json in the ticket's folder)", said)
+                self.assertIn("then look at the ticket again and Carry on with a fix is offered", said)
+                step = self.next()
+                report = self.report()
+                for text in (said, step["reason"], report["headline"], *[cause["detail"] or "" for cause in report["causes"]]):
+                    self.assertNotIn("can carry it on with a fix", text)
+                    self.assertNotIn("abandon", text.lower())
+                self.assertNotIn("carry-on", step.get("command") or "")
+                out, err = io.StringIO(), io.StringIO()
+                with redirect_stdout(out), redirect_stderr(err):
+                    code = build.main(["--project", str(self.project), "carry-on", TICKET, "--by", "Dana Smith"])
+                self.assertEqual(code, 1)
+                self.assertIn("MACH cannot carry this ticket on with a fix because its build record", err.getvalue())
+                self.fresh()
+
+    def test_each_failed_item_is_said_once_in_the_criterions_own_words(self):
+        self.stopped("verify")
+        self.write("spec.json", {"scenarios": [{"id": "AC-03", "title": "A failed send is retried"}]})
+        self.write("evidence/summary.json", {"status": "FAIL_WITH_EVIDENCE", "review_loop": 2, "unproven": ["AC-03"],
+                                             "checks": {"AC-03": {"result": "fail", "note": "The retry is not wired."}}})
+        failed = self.decided()["situation"]["stopped"]["failed"]
+        self.assertEqual([item["id"] for item in failed], ["AC-03"])
+        self.assertEqual(failed[0]["text"], "A failed send is retried")
+        self.assertIn("The retry is not wired.", failed[0]["note"])
+
+    def test_with_no_result_file_the_failed_checks_come_from_the_records_with_their_words(self):
+        self.write("cell.json", {"ticket_id": TICKET, "stage": "blocked", "risk": "High", "isolation": "none"})
+        self.write("build.json", {"loop": 2, "tasks": [{"id": "T01", "status": "done"}]})
+        self.write("spec.json", {"scenarios": [{"id": "AC-03", "title": "Overdue invoices are listed"}]})
+        lines = [{"type": "verify.check_recorded", "station": "verify", "round": number, "data": {"item": item, "result": "fail"}}
+                 for number, item in ((2, "AC-01"), (3, "AC-03"), (3, "AC-05"), (3, "AC-03"))]
+        self.write("lifecycle.jsonl", "".join(json.dumps(line) + "\n" for line in lines))
+        failed = self.decided()["situation"]["stopped"]["failed"]
+        self.assertEqual([(item["id"], item["text"]) for item in failed], [("AC-03", "Overdue invoices are listed"), ("AC-05", None)])
 
 
 class FreshRoundsTest(FileCells):
@@ -356,7 +446,7 @@ class ReviewFindingsTest(FileCells):
         out = io.StringIO()
         with redirect_stdout(out), redirect_stderr(io.StringIO()):
             run.main(["--project", str(self.project), "explain", TICKET, "--json"])
-        self.assertIn("no cell: it was abandoned and its work deleted", json.loads(out.getvalue())["digest"]["where"])
+        self.assertIn(": abandoned, and its work deleted", json.loads(out.getvalue())["digest"]["where"])
 
     def test_a_last_round_send_back_tells_the_builder_it_was_sent_back(self):
         """Second check, finding 5."""
@@ -400,7 +490,7 @@ class ReviewLiveRoundsTest(ReviewBase):
         self.cast(rejecting=("architecture", "product"))
         code, done = self.tally()
         self.assertEqual(done["outcome"], "REJECTED", "round 1 of 3 now: not the last")
-        self.assertIn("round 1 of 3", (self.cellroot / "review/round-3/findings.md").read_text())
+        self.assertIn("round 1\n", (self.cellroot / "review/round-3/findings.md").read_text())
         step = run.next_step(run.Project(self.project), TICKET, False)
         self.assertEqual(step["action"], "revise")
         report = explain.explain(self.project, TICKET, step, {})[0]

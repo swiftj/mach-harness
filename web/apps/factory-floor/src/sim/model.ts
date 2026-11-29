@@ -491,6 +491,8 @@ export interface ReviewRoundState {
    * voided its approval; it uses no judging round. 0 or absent for the round itself.
    */
   readonly repeat?: number;
+  /** The blocking findings the decision counted (review.decided `blockers`, or the observer's summary of it); absent when none says. */
+  readonly blockersDecided?: number | null;
 }
 
 export interface ToolCallState {

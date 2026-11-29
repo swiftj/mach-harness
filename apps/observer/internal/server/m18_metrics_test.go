@@ -25,7 +25,7 @@ func TestTimeAtGroomBySmallChangeAndFullSlice(t *testing.T) {
 	}
 	small := map[string]any{"kind": "small", "widened": false, "widened_rule": nil}
 	var events []map[string]any
-	events = append(events, visit("T-1", "groom#1", 0, 10_000, nil)...)    // a full slice: its exit names no kind
+	events = append(events, visit("T-1", "groom#1", 0, 10_000, nil)...)      // a full slice: its exit names no kind
 	events = append(events, visit("T-2", "groom#1", 1_000, 5_000, small)...) // a small change
 	// A small change whose plan found a file in a high-risk area: its first groom visit was on the
 	// short interview, its second ended widened. Both count as a full slice.

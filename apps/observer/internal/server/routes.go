@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mach/observer/internal/factory"
 	"net/http"
 	"sort"
 	"strconv"
@@ -95,10 +96,11 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		link = map[string]any{"file": s.opts.LinkFile, "note": "a fresh one-time link for another browser is kept here, readable only by you"}
 	}
 	writeJSON(w, http.StatusOK, ok(map[string]any{
-		"project":        map[string]any{"folder": projectFolder(s.opts.Root)},
-		"versions":       map[string]any{"observer": Version, "api": APIVersion, "event": map[string]any{"schema": feed.SchemaVersion, "revision": feed.SchemaRevision, "kinds": Kinds}},
-		"generation":     s.opts.Log.Epoch(),
-		"display_policy": map[string]any{"people": "role", "free_text": freeTextPolicy()},
+		"project":    map[string]any{"folder": projectFolder(s.opts.Root)},
+		"versions":   map[string]any{"observer": Version, "api": APIVersion, "event": map[string]any{"schema": feed.SchemaVersion, "revision": feed.SchemaRevision, "kinds": Kinds}},
+		"generation": s.opts.Log.Epoch(),
+		// people: role everywhere but the paths named lists (the approver's name, the owner's decision of 2026-11-29).
+		"display_policy": map[string]any{"people": "role", "named": namedPeople, "free_text": freeTextPolicy()},
 		// The token a write must carry in X-MACH-CSRF; derived from this browser's own session.
 		"csrf_token": s.opts.Guard.CSRF(r),
 		// decisions: a person's decision on a ticket in "Needs you" is recorded through MACH's run.py
@@ -226,7 +228,10 @@ func (s *Server) factoryStatus(w http.ResponseWriter, r *http.Request) {
 		"recorded_mode": recorded,
 		// running: whether a Factory supervisor runs here and how it was started, as MACH's own
 		// `factory status` says (act.ParseStatus); null when run.py was not found or has not answered.
-		"running":   s.running(r.Context()),
+		"running": s.running(r.Context()),
+		// claims: the cells a driver was handed a step of and may be at work on (a Claude Code
+		// conversation running /mach <ticket>, a belt run), fresh by claim.py's rule.
+		"claims":    factory.FreshClaims(s.opts.Root, now),
 		"read_at":   ms(fs.ReadAt),
 		"freshness": fresh,
 	}))
@@ -416,12 +421,19 @@ func (s *Server) cell(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lanes, commands := s.cellLanes(t)
+	approvers, names := s.cellApprovers(t)
+	if len(names) > 0 {
+		w = servingNames(w, names)
+	}
 	s.view(w, func(st *project.State) (int, Envelope) {
 		c := st.Cells[t]
 		if c == nil {
 			return http.StatusNotFound, fail(KindNotFound, "No such cell has been seen.")
 		}
 		v := project.CellDetail(st, c)
+		if approvers != nil { // only for a ticket a person approved or sent back: who, and their note
+			v["approvers"] = approvers
+		}
 		if lanes != nil { // M22: only for a build in lanes; any other cell's reply is as before
 			v["lanes"] = lanesOf(lanes, c)
 		}

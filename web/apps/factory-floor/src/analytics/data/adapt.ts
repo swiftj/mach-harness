@@ -97,7 +97,7 @@ export function toContractRow(r: MetricRow): ContractRow | null {
     sources: r.sources,
     ...(r.target_check && r.target_check.direction !== "unknown" ? { target_check: { value: r.target_check.value, direction: r.target_check.direction, met: r.target_check.met } } : {}),
     group_dims: r.group_dims,
-    ...(dropped ? { groups_reason: `${dropped} group${dropped === 1 ? "" : "s"} named in free text not checked for names are listed apart` } : r.groups_reason ? { groups_reason: r.groups_reason } : {}),
+    ...(dropped ? { groups_reason: `${dropped} group${dropped === 1 ? "" : "s"} named in people's own words ${dropped === 1 ? "is" : "are"} listed apart` } : r.groups_reason ? { groups_reason: r.groups_reason } : {}),
     ...(r.buckets ? { buckets: r.buckets.map((b) => ({ ...figure(b), period: b.period, from_ms: b.from_ms, to_ms: b.to_ms, suspect: b.suspect })) } : {}),
     suspect: r.suspect,
   };
@@ -229,7 +229,7 @@ export function toContractFreshness(f: FreshnessReply, flow: FlowReply["coverage
 }
 
 const HISTORY_REASON: Readonly<Record<string, string>> = {
-  "no-events": "no events of this source were applied",
+  "no-events": "nothing from this source was read",
   "no-recorded-time": "its events carry no recorded time",
   "not-tracked": "not tracked",
   "not-read": "the observer did not say when it last read it",
@@ -247,7 +247,7 @@ export function freshnessFor(status: FreshnessReply | null, history: AnalyticsHi
     const source = HISTORY_SOURCE[h.source] as SourceFreshness["source"] | undefined;
     if (!source) return [];
     const lifecycle = source === "cell lifecycle" && flow && flow.tickets !== null && flow.tickets_with_lifecycle !== null;
-    const notes = [h.source === "stream" ? "execution streams and execution records are one source here" : null, ...h.reason.map((r) => HISTORY_REASON[r] ?? r)].filter(
+    const notes = [h.source === "stream" ? "Claude Code's reports and the supervisor's records are one source here" : null, ...h.reason.map((r) => HISTORY_REASON[r] ?? r)].filter(
       (n): n is string => n !== null,
     );
     return [

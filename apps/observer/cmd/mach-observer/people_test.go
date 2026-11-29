@@ -17,7 +17,8 @@ import (
 )
 
 // The people a project's files name, and where each is planted. None may reach the browser by
-// any route, nor the observer's index on disk (D2 of the M6.2 acceptance).
+// any route, nor the observer's index on disk (D2 of the M6.2 acceptance), with one exception: the
+// approver MACH recorded, at /api/v1/cells/{ticket} approvers[].by (the owner's decision of 2026-11-29).
 var planted = map[string]string{
 	"Ada Lovelace":          "decision.json human_approval.by, and named in findings.md, results.json and a vote",
 	"Grace Hopper":          "decision.json human_approval.recorded_by",
@@ -164,6 +165,35 @@ func TestPeopleNeverReachTheBrowser(t *testing.T) {
 		}
 		return nil
 	})
+	// The one exception (the owner's decision of 2026-11-29): the approver's name, at
+	// /api/v1/cells/{ticket} approvers[].by and nowhere else. It is taken out of that one place
+	// before the scan, so the name anywhere else in the same reply is still a leak.
+	named := 0
+	for i, b := range bodies {
+		var reply struct {
+			Data map[string]any `json:"data"`
+		}
+		if json.Unmarshal(b, &reply) != nil || reply.Data == nil {
+			continue
+		}
+		list, ok := reply.Data["approvers"].([]any)
+		if !ok {
+			continue
+		}
+		for _, a := range list {
+			if m, ok := a.(map[string]any); ok {
+				if m["by"] != "Ada Lovelace" {
+					t.Errorf("approvers[].by is %v, not the approver MACH recorded", m["by"])
+				}
+				m["by"] = nil
+				named++
+			}
+		}
+		bodies[i], _ = json.Marshal(reply)
+	}
+	if named == 0 {
+		t.Error("the approver was not named at /api/v1/cells/T-1 approvers[].by")
+	}
 	leaks := 0
 	for name, where := range planted {
 		needle := []byte(strings.ToLower(name))

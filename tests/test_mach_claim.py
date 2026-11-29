@@ -423,7 +423,7 @@ class CellClaimTest(Base):
     def test_refuses_no_cell_a_bad_step_or_a_bad_holder(self):
         code, _, err = self.cell_claim("T-1", "plan")
         self.assertNotEqual(code, 0)
-        self.assertIn("No cell", err)
+        self.assertIn("MACH has no work on this machine for", err)
         self.cell()
         for argv in (("T-1", "deploy"), ("T-1", "plan", "--holder", "XYZ")):
             code, _, _ = self.cell_claim(*argv)

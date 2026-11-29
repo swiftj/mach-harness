@@ -68,7 +68,7 @@ export function isFinishedAt(cell: Pick<CellState, "archived" | "runRecord"> | u
 }
 
 /** What a merged ticket cleanup has not closed yet is called: unfinished business, still on the working floor. */
-export const WAITING_FOR_CLEANUP = "Merged, waiting for cleanup";
+export const WAITING_FOR_CLEANUP = "Merged, waiting for clean-up";
 
 /** Merged, and not finished yet: cleanup has not closed it. */
 export function waitingForCleanup(cell: Pick<CellState, "merged" | "archived" | "runRecord">): boolean {
@@ -79,7 +79,7 @@ export function waitingForCleanup(cell: Pick<CellState, "merged" | "archived" | 
 export function finishedOutcomeWords(cell: Pick<CellState, "merged" | "runRecord">): string {
   if (cell.merged || cell.runRecord?.outcome === "merged") return "merged";
   if (cell.runRecord?.outcome === "abandoned") return "abandoned";
-  return "closed by cleanup, how it ended not recorded";
+  return "closed by clean-up, how it ended not recorded";
 }
 
 /** The cells that have finished by t, the latest finish first (the Floor's Finished shelf and list). */

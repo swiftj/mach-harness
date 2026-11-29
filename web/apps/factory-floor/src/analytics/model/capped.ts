@@ -43,5 +43,5 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
  */
 export function runRecordFoot(withRecord: number, mergedTotal: number | null, also = ""): string {
   const missing = mergedTotal !== null ? Math.max(0, mergedTotal - withRecord) : 0;
-  return `From the run records cleanup writes, one per finished ticket${missing ? `; ${plural(missing, "merged ticket")} with no run record ${missing === 1 ? "is" : "are"} not in it` : ""}${also}.`;
+  return `From the record MACH's clean-up keeps of each finished ticket${missing ? `; ${plural(missing, "merged ticket")} with no such record ${missing === 1 ? "is" : "are"} not in it` : ""}${also}.`;
 }

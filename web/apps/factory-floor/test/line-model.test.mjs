@@ -18,7 +18,7 @@ const stationOf = (r) => L.LINE_STATIONS[r.column].name;
 test("seven stations, left to right, each with its model setting under `models` in .factory/config.json", () => {
   assert.deepEqual(
     L.LINE_STATIONS.map((s) => s.name),
-    ["Groom", "Plan", "Build", "Verify", "Review", "Merge", "Clean up"],
+    ["Groom", "Plan", "Build", "Verify", "Review", "Merge", "Clean-up"],
   );
   for (const s of L.LINE_STATIONS) assert.match(s.tiers, /^models\.(planning|contracts|build|utility)/, `${s.name}: a real tier key`);
   assert.equal(L.columnOf("audit"), 1, "the readiness check is counted with Plan");
@@ -83,7 +83,7 @@ test("landed: merged tickets sink below the rest, at Clean up once archived, wit
   const firstLanded = states.indexOf("landed");
   assert.ok(firstLanded > 0 && states.slice(firstLanded).every((s) => s === "landed"), "landed rows come last");
   const r = row(model, "133");
-  assert.equal(stationOf(r), "Clean up");
+  assert.equal(stationOf(r), "Clean-up");
   assert.deepEqual(r.passed, [1, 2, 3, 4, 5]);
   assert.equal(r.roundsUsed, 1);
   assert.ok(r.cost && r.cost.usd > 0);
@@ -103,8 +103,10 @@ test("stopped: a blocked cell is stopped at its last station, says why, and need
 });
 
 test("held: a recorded wait for a free place says so, with its limit; otherwise the next station, never an invented reason", () => {
-  const { scene, t } = at(1_200_000);
-  const cell = { ...scene.cells["131"], visits: scene.cells["131"].visits.map((v) => (v.leftAt === null ? { ...v, leftAt: t, outcome: "done" } : v)), stage: "built" };
+  const { scene: at12, t } = at(1_200_000);
+  const cell = { ...at12.cells["131"], visits: at12.cells["131"].visits.map((v) => (v.leftAt === null ? { ...v, leftAt: t, outcome: "done" } : v)), stage: "built" };
+  // No Factory run at work on it either: a run at work between two stations is work (sim/now.ts).
+  const scene = { ...at12, executions: Object.fromEntries(Object.entries(at12.executions).filter(([, x]) => x.ticketId !== "131")) };
   const next = L.rowOfCell(scene, cell, t);
   assert.equal(next.state, "held");
   assert.equal(next.held.kind, "next");

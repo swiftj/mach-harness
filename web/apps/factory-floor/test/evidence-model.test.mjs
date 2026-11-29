@@ -264,8 +264,8 @@ test("each file's state and why: ready, withheld (credential name, too large, ty
   assert.match(M.reasonWords("type"), /does not serve this type/);
   assert.match(M.reasonWords("changed"), /changed after the observer catalogued it/);
   assert.match(M.reasonWords("link"), /link, or not a plain file/);
-  assert.match(M.reasonWords("media-disabled", "image"), /^Screenshots are off in this project's settings \(floor\.evidence_media in \.factory\/config\.json\), so this file is not requested\.$/);
-  assert.match(M.reasonWords("media-disabled", "video"), /^Recordings are off/);
+  assert.match(M.reasonWords("media-disabled", "image"), /^Screenshots are switched off for this project, so this file is listed and not opened\.$/);
+  assert.match(M.reasonWords("media-disabled", "video"), /^Recordings are switched off/);
   // The catalog's own phrases (catalog.go `access`) map to codes.
   assert.equal(M.accessReasonCode("the archive holds more than one file of this name; which one is meant is unknown, so neither is served"), "duplicate");
   assert.equal(M.accessReasonCode("the file is not there to read"), "missing");

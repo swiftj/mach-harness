@@ -9,7 +9,6 @@ import { memo } from "react";
 import { AgentHead, StateMark, fc, project, round, type Lod, type MarkState } from "@mach/ui";
 import { epicsInArrivalOrder, type SceneLog } from "../sim";
 import { useSceneStore } from "../scene";
-import { wallMoment } from "../shell/time";
 
 const ZONES_X = "ABCDEFGHJK";
 
@@ -57,7 +56,8 @@ export const Sheet = memo(function Sheet({ width, height, lod, titled }: { width
           {k + 1}
         </text>
       ))}
-      {quiet || !titled ? null : (
+      {/* Below 640 px the key and the title block would sit on the plant itself: the top bar names the project and the help sheet the marks. */}
+      {quiet || !titled || width < 640 ? null : (
         <>
           <TitleBlock x={i + 34} y={height - i - 30} title={heading} lines={[line1, line2]} />
           <Key x={width - i - 34} y={i + 34} live={live} />
@@ -84,7 +84,7 @@ function TitleBlock({ x, y, title, lines }: { x: number; y: number; title: strin
 }
 
 const KEY: Array<[MarkState, string]> = [
-  ["active", "Working"],
+  ["active", "Active"],
   ["succeeded", "Passed"],
   ["failed", "Failed"],
   ["waiting", "Waiting"],
@@ -93,13 +93,9 @@ const KEY: Array<[MarkState, string]> = [
 /** Live and replay: the conditions the simulation never has, in a second column. */
 const LIVE_KEY: Array<[MarkState, string]> = [
   ["interrupted", "Interrupted"],
-  ["stale", "As last seen"],
+  ["stale", "As last recorded"],
   ["unknown", "Not known"],
 ];
-
-function hhmm(t: number): string {
-  return wallMoment(t).inline;
-}
 
 /**
  * Three lines, joined by newlines (so the store selector returns a string and the sheet re-renders
@@ -120,7 +116,7 @@ function titleOf(log: SceneLog, t: number, connection: string | null): string {
   const heading = epics.at(-1) ?? project;
   const epicLine = Object.keys(head.slices).length === 0 ? "no slice received yet" : epics.length === 0 ? "no epic recorded" : epics.length === 1 ? epics[0] : `${epics.length} epics, latest ${epics.at(-1)}`;
   const c = log.sceneAt(t).completeness;
-  const complete = c.state === "complete" ? "" : c.state === "reconstructed" ? ` · reconstructed from the observer's state${c.since !== null ? ` at ${hhmm(c.since)}` : ""}` : ` · partial history${c.since !== null ? ` since ${hhmm(c.since)}` : ""}`;
+  const complete = c.state === "complete" ? "" : c.state === "reconstructed" ? " · reconstructed from the observer's state" : " · partial history";
   // Records received but not interpreted (unknown kinds) lose no history: said as such, never "partial".
   const notRead = Object.values(c.notInterpreted).reduce((n, k) => n + k, 0);
   const uninterpreted = notRead ? ` · ${notRead} record${notRead === 1 ? "" : "s"} received, not interpreted` : "";
@@ -147,7 +143,7 @@ function Key({ x, y, live }: { x: number; y: number; live: boolean }) {
           FLOW
         </text>
         <text x={round(c.x) - 4} y={round(c.y) + 10} textAnchor="end" style={{ fill: "var(--mach-ink-subtle)", fontSize: 8.5, letterSpacing: "0.06em" }}>
-          CELLS
+          TICKETS
         </text>
       </g>
       {KEY.map(([state, label], k) => (

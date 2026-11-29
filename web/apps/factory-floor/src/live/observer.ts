@@ -13,6 +13,7 @@
 import type { FactoryStatus, RuntimeState, RuntimeSummary } from "../scene/connection";
 import type { LostRange, ObserverHistory } from "../sim/provenance";
 import type { ObserverSnapshotState } from "../sim/v3";
+import { readApprovers, type Approver } from "../sim/people";
 
 export type { FactoryStatus, RuntimeState, RuntimeSummary };
 
@@ -132,6 +133,11 @@ export interface ObserverCell {
   readonly appType: string | null;
   readonly round: number | null;
   readonly plan: ObserverPlanFacts | null;
+  /**
+   * Who answered at the approval gate, by the name MACH recorded (`approvers`, the owner's decision of
+   * 2026-11-29); null when the reply has none (no person decided, or an observer from before it).
+   */
+  readonly approvers: readonly Approver[] | null;
   /** The projection's cursor the reply describes. */
   readonly cursor: string | null;
 }
@@ -424,14 +430,6 @@ export function readMockFacts(value: unknown): MockFacts | null {
   };
 }
 
-/** The label every listing or opening of a free-text evidence document carries (R1). */
-export const FREE_TEXT_LABEL = "Free text, not checked for names";
-
-/** The label for a catalog entry, or null when it holds no free text. */
-export function freeTextLabel(entry: Pick<ArtifactEntry, "freeText"> | null | undefined): string | null {
-  return entry?.freeText ? FREE_TEXT_LABEL : null;
-}
-
 /** What an artifact content reply's headers say (`X-MACH-Free-Text`, `X-MACH-Redacted`). */
 export interface ContentLabels {
   readonly freeText: boolean;
@@ -460,6 +458,10 @@ export interface ObserverClient {
   session(): Promise<ObserverSession>;
   /** Events after a cursor, in delivery order. */
   events(after: string, limit?: number): Promise<EventsPage>;
+  /** `/series`: how many events fall in each time bucket, over the whole history (optional: an older observer has none). */
+  series?(): Promise<{ readonly bucketMs: number; readonly buckets: readonly { readonly fromMs: number; readonly count: number }[] }>;
+  /** `/history?from_ms=`: events at or after a time, in history order (by time), one page (optional like series). */
+  history?(fromMs: number, fromOrder: string | null, limit?: number): Promise<{ readonly events: readonly unknown[]; readonly next: string | null; readonly more: boolean; readonly head: string | null }>;
   factoryStatus(): Promise<FactoryStatus>;
   health(): Promise<ObserverHealth>;
   /** One cell's detail (`/cells/{ticket}`): its plan facts and stage. */
@@ -620,6 +622,12 @@ export function readFactoryStatus(data: unknown): FactoryStatus {
     delivery: ingest.delivery && typeof ingest.delivery === "object" ? { lastHoldMs: num(obj(ingest.delivery).last_hold_ms), p95HoldMs: num(obj(ingest.delivery).hold_ms_p95) } : null,
     readAt: timeOf(d.read_at),
     running: readRunning(d.running),
+    claims: Array.isArray(d.claims)
+      ? d.claims
+          .map((x) => obj(x))
+          .filter((c) => typeof c.ticket_id === "string")
+          .map((c) => ({ ticketId: c.ticket_id as string, step: str(c.step), since: timeOf(c.since), renewedAt: timeOf(c.renewed_at) }))
+      : null,
     // `/factory/status` carries neither; `/health` does (merged by the live source).
     runtime: null,
     history: null,
@@ -773,7 +781,7 @@ export function readSnapshotState(data: unknown): ObserverSnapshotState {
   const gates = list(d.gates).map((x) => obj(x));
   return {
     slices: slices.map((x) => ({ slice_id: x.slice_id as string, ticket_id: str(x.ticket_id), state: str(x.state), dependencies: strings(x.dependencies ?? x.depends_on), revision: num(x.revision),
-      title: str(x.title) || null, epic_id: str(x.epic_id) || null, epic_title: str(x.epic_title) || null, issue: num(x.issue) })),
+      title: str(x.title) || null, epic_id: str(x.epic_id) || null, epic_title: str(x.epic_title) || null, issue: num(x.issue), commit: str(x.commit) || null })),
     cells: cells.map((c) => {
       const plan = planOf(c.plan);
       return {
@@ -782,11 +790,13 @@ export function readSnapshotState(data: unknown): ObserverSnapshotState {
         stage: str(c.stage),
         risk: str(c.risk) || null,
         current_visit: str(c.current_visit),
+        current_visit_entered_ms: timeView(c.current_visit_entered)?.atMs ?? null,
         rounds: num(c.round ?? c.rounds),
         round_max: num(c.round_max),
         round_base: num(c.round_base),
         app_type: str(c.app_type) || null,
         plan: plan ? { app_type: plan.appType, risk: plan.risk, contracts: plan.contracts, tasks: plan.tasks, recorded_by: plan.recordedBy } : null,
+        ...summaryFacts(c),
       };
     }),
     executions: executions.map((x) => ({ execution_id: x.execution_id as string, ticket_id: str(x.ticket_id), state: str(x.state), attempt: num(x.attempt) })),
@@ -794,6 +804,94 @@ export function readSnapshotState(data: unknown): ObserverSnapshotState {
       .filter((g) => typeof g.ticket_id === "string" && (g.gate === undefined ? g.kind === "approval" : true))
       .map((g) => ({ ticket_id: g.ticket_id as string, gate: typeof g.gate === "string" ? g.gate : "human-approval", round: num(g.round), state: typeof g.state === "string" ? g.state : humanGateState(g) })),
     history: readObserverHistory(d.history),
+  };
+}
+
+/** A moment of the summary (`{at_ms}` or `{at}`), in ms; null when none. */
+const msOf = (value: unknown): number | null => {
+  const o = obj(value);
+  return num(o.at_ms) ?? timeOf(o.at) ?? null;
+};
+
+/**
+ * What the observer's summary of a ticket says beyond its stage (`visits`, `reviews`, `approvals`, an
+ * open `human_gates` request for a person, `merge`, `cleanup`), so a ticket seeded from it reads the same
+ * as one whose records the page holds (sim/now.ts). Read tolerantly: anything unreadable is left out.
+ */
+function summaryFacts(cell: Record<string, unknown>): Pick<NonNullable<ObserverSnapshotState["cells"]>[number], "visits" | "reviews" | "checks" | "gates" | "approvals" | "required" | "approval_gate" | "merge" | "cleanup" | "carried_on"> {
+  // The cell list carries it under `seed` (the observer's project.CellSeed); the snapshot, at the top level.
+  const c = cell.seed && typeof cell.seed === "object" ? obj(cell.seed) : cell;
+  const visits = list(c.visits)
+    .map((x) => obj(x))
+    .filter((v) => typeof v.visit_id === "string" && typeof v.station === "string")
+    .map((v) => ({
+      visit_id: v.visit_id as string,
+      station: v.station as string,
+      round: num(v.round),
+      entered_ms: msOf(v.entered) ?? msOf(v.entered_at),
+      exited_ms: v.exited === null && v.exited_at == null ? null : (msOf(v.exited) ?? msOf(v.exited_at)),
+      outcome: str(v.outcome) || null,
+      stage_in: str(v.stage_in) || null,
+      stage_out: str(v.stage_out) || null,
+      duration_ms: num(v.recorded_duration_ms),
+    }));
+  const reviews = list(c.reviews)
+    .map((x) => obj(x))
+    .filter((r) => typeof r.round === "number")
+    .map((r) => {
+      const votes = obj(r.votes);
+      const verdicts = list(r.verdicts).map((x) => obj(x));
+      return {
+        round: r.round as number,
+        risk: str(r.risk) || null,
+        approvals_needed: num(r.approvals_needed),
+        human_approval_required: r.human_approval_required === true,
+        delta: r.delta === true,
+        seats: list(r.panel)
+          .map((x) => obj(x))
+          .filter((p) => typeof p.seat === "string")
+          .map((p) => {
+            const v = verdicts.find((x) => x.seat === p.seat);
+            return { seat: p.seat as string, model: str(p.model) || null, vote: str(v?.vote ?? votes[p.seat as string]) || null, at_ms: v ? msOf(v.at) : null };
+          }),
+        started_ms: msOf(r.started),
+        outcome: str(r.outcome) || null,
+        approvals: num(r.approvals),
+        decided_ms: msOf(r.decided),
+        blockers: num(r.blockers),
+      };
+    });
+  const checks = list(c.checks)
+    .map((x) => obj(x))
+    .filter((k) => typeof k.target_id === "string" && typeof k.result === "string")
+    .map((k) => ({ visit_id: str(k.visit_id) || null, round: num(k.round), target_id: k.target_id as string, target_kind: str(k.target_kind) || null, result: k.result as string, at_ms: msOf(k.at) }));
+  const lifecycleGates = list(c.gates)
+    .map((x) => obj(x))
+    .filter((g) => typeof g.gate === "string" && typeof g.verdict === "string")
+    .map((g) => ({ gate: g.gate as string, verdict: g.verdict as string, reason_code: str(g.reason_code) || null, round: num(g.round), at_ms: msOf(g.at) }));
+  const approvals = list(c.approvals)
+    .map((x) => obj(x))
+    .filter((a) => typeof a.round === "number" && typeof a.decision === "string")
+    .map((a) => ({ round: a.round as number, decision: a.decision as string, at_ms: msOf(a.at) }));
+  const gates = list(c.human_gates).map((x) => obj(x));
+  const open = gates.filter((g) => g.kind === "required" && !g.closed && typeof g.reason === "string").at(-1);
+  const approval = gates.filter((g) => g.kind === "approval").at(-1);
+  const merge = obj(c.merge);
+  const cleanup = obj(c.cleanup);
+  return {
+    visits,
+    reviews,
+    checks,
+    gates: lifecycleGates,
+    approvals,
+    required: open && msOf(open.opened) !== null ? { reason: open.reason as string, at_ms: msOf(open.opened)! } : null,
+    approval_gate: approval ? { round: num(approval.round), opened_ms: msOf(approval.opened), closed_ms: approval.closed ? msOf(approval.closed) : null, closed_by: str(approval.closed_by) || null } : null,
+    merge: c.merge && msOf(merge.at) !== null ? { commit: str(merge.merge_commit) || str(merge.landed_commit) || "", at_ms: msOf(merge.at)!, revalidated: merge.revalidated === true } : null,
+    cleanup: c.cleanup && msOf(cleanup.at) !== null ? { outcome: str(cleanup.outcome) || null, archive: str(cleanup.archive) || null, at_ms: msOf(cleanup.at)! } : null,
+    carried_on: list(c.carried_on ?? cell.carried_on)
+      .map((x) => obj(x))
+      .filter((x) => typeof x.outcome === "string" && msOf(x.at) !== null)
+      .map((x) => ({ outcome: x.outcome as string, round: num(x.round), max: num(x.max), number: num(x.number), base: num(x.base), by: str(x.by) || null, stopped_at: str(x.stopped_at) || null, at_ms: msOf(x.at)! })),
   };
 }
 
@@ -973,6 +1071,16 @@ export function createObserverClient(options: { readonly fetch: FetchLike; reado
         watermark: timeOf(d.watermark_ms ?? d.watermark),
       };
     },
+    async series() {
+      const d = await get("/series");
+      const buckets = Array.isArray(d.buckets) ? d.buckets.map((b) => obj(b)).map((b) => ({ fromMs: num(b.from_ms) ?? 0, count: num(b.count) ?? 0 })) : [];
+      return { bucketMs: num(d.bucket_ms) ?? 0, buckets };
+    },
+    async history(fromMs, fromOrder, limit = 5000) {
+      const q = fromOrder !== null ? `from_order=${encodeURIComponent(fromOrder)}` : `from_ms=${Math.max(0, Math.floor(fromMs))}`;
+      const d = await get(`/history?${q}&limit=${limit}`);
+      return { events: Array.isArray(d.events) ? d.events : [], next: str(d.next_from_order), more: d.more === true, head: str(d.head) };
+    },
     async factoryStatus() {
       return readFactoryStatus(await get("/factory/status"));
     },
@@ -992,7 +1100,7 @@ export function createObserverClient(options: { readonly fetch: FetchLike; reado
     },
     async cell(ticket) {
       const d = await get(`/cells/${encodeURIComponent(ticket)}`);
-      return { ticketId: str(d.ticket_id) ?? ticket, sliceId: str(d.slice_id) || null, stage: str(d.stage) || null, risk: str(d.risk) || null, appType: str(d.app_type) || null, round: num(d.round), plan: planOf(d.plan), cursor: str(d.cursor) };
+      return { ticketId: str(d.ticket_id) ?? ticket, sliceId: str(d.slice_id) || null, stage: str(d.stage) || null, risk: str(d.risk) || null, appType: str(d.app_type) || null, round: num(d.round), plan: planOf(d.plan), approvers: readApprovers(d.approvers), cursor: str(d.cursor) };
     },
     async artifacts(query = {}) {
       const q = new URLSearchParams();

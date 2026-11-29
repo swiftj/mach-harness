@@ -19,9 +19,9 @@ import { Banner, Button, Dialog, DialogContent, Kbd, cn } from "@mach/ui";
 import { useSceneStore, useStore, type EvidenceOpen } from "../scene";
 import { useSource } from "../shell/source/context";
 import { StateGlyph } from "../shell/glyphs";
-import { FREE_TEXT_LABEL, ObserverError, type ArtifactTextResult, type CellEvidence, type ObserverClient } from "../live/observer";
+import { ObserverError, type ArtifactTextResult, type CellEvidence, type ObserverClient } from "../live/observer";
 import { unchecked } from "../text/unchecked";
-import { UncheckedNote, UncheckedText } from "../text/UncheckedText";
+import { UncheckedText } from "../text/UncheckedText";
 import { restartBase, type CellState } from "../sim";
 import { RecordedForTicket } from "./Recorded";
 import {
@@ -29,7 +29,6 @@ import {
   CLASS_WORDS,
   INTEGRITY_WORDS,
   MEDIA_SETTING,
-  MEDIA_SETTING_FILE,
   SIM_CONTENT_NOTE,
   SIM_RECORDING_WORDS,
   STATE_WORDS,
@@ -126,7 +125,7 @@ function useLiveModel(client: ObserverClient | null, ticket: string, enabled: bo
       const words =
         error instanceof ObserverError
           ? error.kind === "not_found"
-            ? `The observer has no record of cell ${ticket}.`
+            ? `The observer has no record of ticket ${ticket}.`
             : error.kind === "unavailable"
               ? "The observer was busy and did not answer, even when asked again. Close the Evidence Tracker and open it again in a moment."
               : error.kind === "unauthorized"
@@ -203,8 +202,8 @@ function TrackerPanel({ open }: { open: EvidenceOpen }) {
   const file = model && current ? selectedFile(model, current) : null;
   const check = model && current ? findCheck(model, current.check) : null;
   const description = sim
-    ? "The simulation's checks, with sample content the Factory Floor draws and writes itself. Nothing here is a capture. Read only."
-    : "What the verifier captured for each check, beside the check it proves, read through the observer. Read only.";
+    ? "The simulation's checks, with sample content the Factory Floor draws and writes itself. Nothing here is a capture."
+    : "What the verifier captured for each check, beside the check it proves, read through the observer.";
 
   return (
     <DialogContent
@@ -275,12 +274,16 @@ function Notices({ model, source }: { model: EvidenceModel | null; source: strin
       {model?.notKept ? <NotKeptNote words={notKeptWords(model.notKept)} /> : null}
       {model && (model.readFrom === "archive" || model.readFrom === "both") ? (
         <p className="text-body-sm text-ink-muted" data-evidence-archive="">
-          {model.readFrom === "archive" ? ARCHIVE_WORDS : "Some files are read from the ticket's archive, the others from its cell folder; each file says which."}
+          {model.readFrom === "archive" ? ARCHIVE_WORDS : "Some files are read from the ticket's archive, the others from its workspace; each file says which."}
         </p>
       ) : null}
       {model && !model.mediaEnabled ? (
-        <Banner tone="info" title="Screenshots and recordings are off" className="py-2">
-          This project's settings leave {MEDIA_SETTING} off (in <span className="font-mono text-[12px]">{MEDIA_SETTING_FILE}</span>), so images and video are listed with their facts and are not requested. Text still opens.
+        <Banner tone="info" title="Screenshots and recordings are switched off" className="py-2">
+          This project keeps them off, so they are listed with their facts and not opened here. Text files still open. To see them, switch them on in the project's Factory settings.
+          {/* The setting's name, once and quietly: a person needs it to change it. */}
+          <span className="mt-1 block text-caption text-ink-subtle" data-evidence-setting="">
+            The setting: <span className="font-mono">{MEDIA_SETTING}</span>
+          </span>
         </Banner>
       ) : null}
     </>
@@ -366,8 +369,7 @@ function CheckButton({ check, selected, onChoose }: { check: EvidenceCheck; sele
 
 // ---------------------------------------------------------------- files
 
-function FilesColumn({ model, check, current, onChoose }: { model: EvidenceModel; check: EvidenceCheck | null; current: EvidenceSelection; onChoose: (s: EvidenceSelection) => void }) {
-  const sim = model.source === "simulation";
+function FilesColumn({ check, current, onChoose }: { model: EvidenceModel; check: EvidenceCheck | null; current: EvidenceSelection; onChoose: (s: EvidenceSelection) => void }) {
   return (
     <section aria-labelledby="evidence-files" className="flex min-h-0 flex-col rounded-sm border border-line" data-evidence-files="">
       <div className="border-b border-line px-3 py-2">
@@ -388,13 +390,6 @@ function FilesColumn({ model, check, current, onChoose }: { model: EvidenceModel
           </ul>
         )}
       </div>
-      <p className="border-t border-line px-3 py-1.5 text-caption text-ink-subtle">
-        {sim ? "File names are the simulation's own." : (
-          <>
-            File names: <UncheckedNote />
-          </>
-        )}
-      </p>
     </section>
   );
 }
@@ -415,7 +410,7 @@ function FileButton({ file, index, count, checkId, selected, onChoose }: { file:
       )}
     >
       <span className="w-full min-w-0 truncate font-mono text-[12px] text-ink">
-        <UncheckedText text={unchecked(file.name, "artifact path_rel", NAME_MAX)} max={NAME_MAX} labelled expandable={false} />
+        <UncheckedText text={unchecked(file.name, "artifact path_rel", NAME_MAX)} max={NAME_MAX} expandable={false} />
       </span>
       <span className="flex flex-wrap gap-x-2 text-caption text-ink-subtle">
         <span>{CLASS_WORDS[file.cls]}</span>
@@ -432,18 +427,22 @@ function ViewerColumn({ model, check, file, client }: { model: EvidenceModel; ch
   if (!check || !file) {
     return (
       <section aria-label="Viewer" className="flex min-h-0 flex-col rounded-sm border border-line p-3">
-        <p className="text-body-sm text-ink-muted">Choose a file to see it.</p>
+        {/* The files column already says when a check names no file: nothing to choose then. */}
+        <p className="text-body-sm text-ink-muted">{check && check.files.length === 0 ? "Nothing to show for this check." : "Choose a file to see it."}</p>
       </section>
     );
   }
   if (check.mock) return <MockCompare model={model} check={check} file={file} client={client} />;
   const index = check.files.indexOf(file);
   const banner = fileBanner(file);
+  // A file that is not there, which the viewer explains in the observer's own words, is not also
+  // announced above it ("Integrity" below still says it); a file not kept after cleanup keeps its own words.
+  const shownBanner = banner === INTEGRITY_WORDS.missing.banner && contentRequest(model, { check: check.key, file: file.key }).kind === "none" ? null : banner;
   return (
     <section aria-label={`Viewer, check ${check.id}, file ${index + 1} of ${check.files.length}`} className="flex min-h-0 flex-col gap-2 rounded-sm border border-line p-3" data-evidence-viewer="">
-      {banner ? (
+      {shownBanner ? (
         <p role="note" className={cn("rounded-sm border px-3 py-2 text-body-sm", file.integrity === "mismatch" ? "border-factory-fail bg-factory-fail-soft text-ink" : "border-line-strong bg-surface-sunken text-ink")} data-evidence-integrity={file.integrity}>
-          {banner}
+          {shownBanner}
         </p>
       ) : null}
       <div className="flex min-h-[200px] min-w-0 flex-1 flex-col">
@@ -502,7 +501,6 @@ function MockCompare({ model, check, file, client }: { model: EvidenceModel; che
             <UncheckedText text={unchecked(mock.note, "mock note", 280)} max={280} />
           </p>
         ) : null}
-        {mock.freeText ? <UncheckedNote className="text-caption text-ink-subtle opacity-70" /> : null}
       </div>
       <div className="grid min-h-0 gap-3 sm:grid-cols-2" data-mock-sides="">
         {sides.map(([f, words], i) => (
@@ -541,9 +539,9 @@ function Viewer({ model, check, file, index, client }: { model: EvidenceModel; c
     case "simulated":
       if (request.content.kind === "image") return <SimulatedImage checkId={request.content.checkId} result={request.content.result} round={request.content.round} role={request.content.role ?? null} label={`Simulated ${request.content.role ? ROLE_WORDS[request.content.role].toLowerCase() : "screenshot"}, check ${check.id}`} />;
       if (request.content.kind === "video") return <Withheld words={SIM_RECORDING_WORDS} />;
-      return <TextBody text={request.content.text} label={`Simulated text, check ${check.id}, file ${index + 1}`} truncated={false} freeText={false} redacted={null} simulated />;
+      return <TextBody text={request.content.text} label={`Simulated text, check ${check.id}, file ${index + 1}`} truncated={false} redacted={null} simulated />;
     case "text":
-      return client ? <LiveText client={client} artifactId={request.artifactId} label={`Text, check ${check.id}, file ${index + 1}`} catalogFreeText={file.freeText} /> : <Withheld words={reasonWords("network")} />;
+      return client ? <LiveText client={client} artifactId={request.artifactId} label={`Text, check ${check.id}, file ${index + 1}`} /> : <Withheld words={reasonWords("network")} />;
     case "image":
     case "video": {
       const url = client?.artifactContentUrl?.(request.artifactId) ?? null;
@@ -586,7 +584,7 @@ function useText(client: ObserverClient, artifactId: string): ArtifactTextResult
   return result && result.id === artifactId ? result.r : null;
 }
 
-function LiveText({ client, artifactId, label, catalogFreeText }: { client: ObserverClient; artifactId: string; label: string; catalogFreeText: boolean }) {
+function LiveText({ client, artifactId, label }: { client: ObserverClient; artifactId: string; label: string }) {
   const r = useText(client, artifactId);
   if (!r) {
     return (
@@ -596,11 +594,11 @@ function LiveText({ client, artifactId, label, catalogFreeText }: { client: Obse
     );
   }
   if (!r.ok) return <Withheld words={reasonWords(r.reason)} />;
-  return <TextBody text={r.text} label={label} truncated={r.labels.truncated} freeText={catalogFreeText || r.labels.freeText} redacted={r.labels.redacted} evidenceMatch={r.labels.evidenceMatch} />;
+  return <TextBody text={r.text} label={label} truncated={r.labels.truncated} redacted={r.labels.redacted} evidenceMatch={r.labels.evidenceMatch} />;
 }
 
 /** Plain text in a text node, monospaced, with its line count; never markup, never links. */
-function TextBody({ text, label, truncated, freeText, redacted, evidenceMatch = "match", simulated = false }: { text: string; label: string; truncated: boolean; freeText: boolean; redacted: number | null; evidenceMatch?: string | null; simulated?: boolean }) {
+function TextBody({ text, label, truncated, redacted, evidenceMatch = "match", simulated = false }: { text: string; label: string; truncated: boolean; redacted: number | null; evidenceMatch?: string | null; simulated?: boolean }) {
   const lines = lineCount(text);
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1.5" data-evidence-text="">
@@ -609,11 +607,6 @@ function TextBody({ text, label, truncated, freeText, redacted, evidenceMatch = 
           {lines} {lines === 1 ? "line" : "lines"}
         </span>
         {simulated ? <span>The simulation's sample text</span> : null}
-        {freeText ? (
-          <span className="font-semibold text-warning-ink" data-free-text="">
-            {FREE_TEXT_LABEL}
-          </span>
-        ) : null}
         {redacted ? <span>{redacted} {redacted === 1 ? "value" : "values"} replaced by the observer</span> : null}
       </p>
       {truncated ? (
@@ -723,18 +716,20 @@ function SimulatedImage({ checkId, result, round, role = null, label }: { checkI
 }
 
 function FileFacts({ file, model }: { file: EvidenceFile; model: EvidenceModel }) {
+  // Where it was read from only when the observer says.
+  const from = file.origin === "archive" ? "The ticket's archive" : file.origin === "cell" ? "The ticket's workspace (live)" : file.origin === "simulation" ? "The simulation's own sample" : null;
   const facts: Array<[string, ReactNode]> = [
     ["Proves", <span key="p" className="font-mono text-[12px]">{file.proves.join(", ")}</span>],
     ["Integrity", INTEGRITY_WORDS[file.integrity].fact],
-    ["Read from", file.origin === "archive" ? "The ticket's archive" : file.origin === "cell" ? "The cell folder (live)" : file.origin === "simulation" ? "The simulation's own sample" : "Not said"],
-    ["Round", file.round === null ? "Not recorded" : String(file.round)],
   ];
+  if (from) facts.push(["Read from", from]);
+  if (file.round !== null) facts.push(["Round", String(file.round)]);
   if (file.commit) facts.push(["Commit", <span key="c" className="font-mono text-[12px]">{file.commit.slice(0, 7)}</span>]);
   if (file.mediaType) facts.push(["Type", <span key="t" className="font-mono text-[12px]">{file.mediaType}</span>]);
   const size = sizeWords(file.bytes);
   if (size) facts.push(["Size", size]);
-  if (file.freeText) facts.push(["Content", <span key="f" className="font-semibold text-warning-ink" data-free-text="">{FREE_TEXT_LABEL}</span>]);
-  if (model.source !== "simulation" && file.state !== "ready") facts.push(["State", STATE_WORDS[file.state]]);
+  // Its state, unless "Integrity" has just said it ("Not there to check" for a missing file).
+  if (model.source !== "simulation" && file.state !== "ready" && !(file.state === "missing" && file.integrity === "missing")) facts.push(["State", STATE_WORDS[file.state]]);
   return (
     <dl className="grid grid-cols-[minmax(84px,auto)_1fr] gap-x-4 gap-y-1 border-t border-line pt-2 text-body-sm" data-evidence-facts="">
       {facts.map(([k, v]) => (

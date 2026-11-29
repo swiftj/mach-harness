@@ -5,12 +5,14 @@
  */
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
-import { CommandLine } from "@mach/ui";
+import { CommandLine, CopyPath } from "@mach/ui";
 import type { EntityRef, Moment } from "../sim";
 import { useSceneStore } from "../scene";
-import { FreeText, FreeTextLabel, KindWords } from "../shell/inspector/FreeText";
-import { quotingKindOf } from "../shell/history";
+import { FreeText, KindWords } from "../shell/inspector/FreeText";
+import { momentText, quotingKindOf } from "../shell/history";
+import { usePeopleVersion } from "../live/people";
 import { duration, getTimeBase, timecode, wallMoment } from "../shell/time";
+import { ageWords } from "@mach/ui/datetime";
 import { When } from "../shell/When";
 import { LINE_STATIONS, sentBackWords, smallChangeWords, timesWords, type LineRow, type StationStat, type StationTime } from "./model";
 import { StatePill } from "./Marks";
@@ -50,17 +52,34 @@ function Facts({ rows }: { rows: ReadonlyArray<readonly [string, ReactNode]> }) 
   );
 }
 
-const BASIS_WORDS: Readonly<Record<StationTime["basis"], string>> = { measured: "", "so-far": " so far", "at-most": " at most" };
+const BASIS_WORDS: Readonly<Record<StationTime["basis"], string>> = { measured: "", "so-far": " so far", "last-record": " to the last record", "at-most": " at most" };
+
+/** Who answered at the approval gate, by the name MACH recorded; null when none is ("a person" adds nothing to "Person's approval"). */
+function whoOf(t: StationTime): string | null {
+  const m = /^Person's approval, (.+)$/.exec(t.who ?? "");
+  const name = m?.[1]?.trim() ?? null;
+  return name && name.toLowerCase() !== "a person" ? name : null;
+}
 
 /** Where the time went: one bar per station visit, rework marked in words as well as colour. */
 function TimeBars({ times }: { times: readonly StationTime[] }) {
   if (!times.length) return <p className="text-body-sm text-ink-muted">No station visit is recorded yet.</p>;
   const max = Math.max(1, ...times.map((t) => t.ms ?? 0));
   return (
-    <ul className="grid grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-body-sm" data-time-bars="">
+    <ul className="grid grid-cols-[minmax(76px,max-content)_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-body-sm" data-time-bars="">
       {times.map((t, i) => (
         <li key={i} className="contents">
-          <span className="truncate text-ink">{LINE_STATIONS[t.column]!.name}</span>
+          {/* The station's name whole (never cut); a person's wait names who answered, on a second line, when a name is recorded. */}
+          <span className="text-ink">
+            {t.person ? (
+              <>
+                Person's approval
+                {whoOf(t) ? <span className="block text-caption text-ink-muted">{whoOf(t)}</span> : null}
+              </>
+            ) : (
+              LINE_STATIONS[t.column]!.name
+            )}
+          </span>
           <span className="h-2 min-w-0">
             <span
               className={t.basis === "so-far" ? "block h-full rounded-xs bg-factory-live" : t.rework ? "block h-full rounded-xs bg-factory-fail" : "block h-full rounded-xs bg-factory-route"}
@@ -68,8 +87,8 @@ function TimeBars({ times }: { times: readonly StationTime[] }) {
             />
           </span>
           <span className="whitespace-nowrap text-right text-caption text-ink-muted tabular">
-            {t.ms === null ? "not recorded" : `${duration(t.ms)}${BASIS_WORDS[t.basis]}`}
-            {t.rework ? ", again" : ""}
+            {/* A visit with no recorded length shows its bar empty and no words beside it. */}
+            {t.ms === null ? null : `${duration(t.ms)}${BASIS_WORDS[t.basis]}${t.rework ? ", again" : ""}`}
           </span>
         </li>
       ))}
@@ -87,7 +106,10 @@ export function TicketPanel({
   onFloor,
   decide,
   stopped,
+  why,
 }: {
+  /** "Why it is here" when MACH's own list gives the reason (src/needs); else the row's own reading. Said once, here. */
+  why?: ReactNode;
   row: LineRow;
   now: number;
   lanes?: LanesPanel | null;
@@ -104,12 +126,14 @@ export function TicketPanel({
   return (
     <div data-line-panel="ticket" data-ticket={row.ticketId}>
       <Back onBack={onBack} />
-      <p className="mt-4 font-mono text-[13px] text-ink-muted">{row.ticketId}</p>
-      <h3 tabIndex={-1} data-inspector-heading="" className="font-sans text-title-3 font-bold leading-snug text-ink outline-none">
-        {row.title ? <FreeText field="sliceTitle" text={row.title} labelled /> : "Title not recorded"}
+      {/* The title a person wrote, under the ticket's ID; with none recorded the ID is the heading. */}
+      {row.title ? <p className="mt-4 font-mono text-[13px] text-ink-muted">{row.ticketId}</p> : null}
+      <h3 tabIndex={-1} data-inspector-heading="" className={`${row.title ? "" : "mt-4 "}font-sans text-title-3 font-bold leading-snug text-ink outline-none`}>
+        {row.title ? <FreeText field="sliceTitle" text={row.title} /> : `Ticket ${row.ticketId}`}
       </h3>
       <p className="mt-2 flex flex-wrap items-center gap-2">
-        <StatePill state={row.state} label={row.state === "working" ? row.activity : undefined} />
+        {/* The row's own word ("Building at the last record", "Sent back to Build"): the header and the row say one state. */}
+        <StatePill state={row.state} label={row.state === "working" ? row.activity : row.state === "held" && row.word ? row.word : undefined} />
         {/* "Building" already says where it is; another state says the station. */}
         {/* A stopped ticket's panel says where it stopped, once. */}
         {(row.state === "working" && row.activity && !row.beforeMerge) || stopped ? null : <span className="text-body-sm text-ink-muted">{row.beforeMerge ? `at ${station}, before Merge` : `at ${station}`}</span>}
@@ -119,7 +143,7 @@ export function TicketPanel({
       ) : (
       <>
       <Part title="Why it is here">
-        <p className="text-body-sm text-ink">{row.why}</p>
+        <p className="text-body-sm text-ink" data-line-why="">{why ?? row.why}</p>
         {row.held?.kind === "supervisor" ? (
           <p className="mt-1 text-body-sm text-ink">
             <FreeText field="heldWhy" text={row.held.freeText} />
@@ -130,7 +154,13 @@ export function TicketPanel({
             <FreeText field="personNeeded" text={row.personWords} />
           </p>
         ) : null}
-        {row.since !== null && row.state !== "working" ? <p className="mt-1 text-caption text-ink-muted">Since <When t={row.since} inline age={false} />, {duration(Math.max(0, now - row.since))} ago.</p> : null}
+        {/* When it came to be here, with its age beside it, as every moment in a pane says it. */}
+        {row.since !== null && row.state !== "working" ? (
+          <p className="mt-1 text-caption text-ink-muted">
+            Since <When t={row.since} inline />
+            {getTimeBase() === "wall" ? null : `, ${ageWords(now - row.since)}`}.
+          </p>
+        ) : null}
       </Part>
       {decide ? (
         <div className="mt-5">{decide}</div>
@@ -164,25 +194,42 @@ export function TicketPanel({
       <Part title="Facts">
         <Facts
           rows={[
-            ["Issue", issueWords(row.issue) ?? "not recorded"],
-            ["Epic", row.epicTitle || row.epicId ? (
-              <span key="e">
-                {/* The name a person wrote, then its ID; the panel says once, under the facts, that names are not checked. */}
-                <EpicName row={row} labelled />
-                {row.epicTitle && row.epicId ? <span className="font-mono text-caption text-ink-muted">{` · ${row.epicId}`}</span> : null}
-              </span>
-            ) : "not recorded"],
+            // A fact no record gives (no issue tracker linked, no epic, no risk, no cost) is left out, not said to be missing.
+            ...(issueWords(row.issue) ? ([["Issue", issueWords(row.issue)]] as const) : []),
+            ...(row.epicTitle?.trim() || row.epicId
+              ? ([
+                  [
+                    "Epic",
+                    <span key="e">
+                      {/* The name a person wrote, then its ID; the panel says once, under the facts, that names are not checked. */}
+                      <EpicName row={row} />
+                      {row.epicTitle && row.epicId ? <span className="font-mono text-caption text-ink-muted">{` · ${row.epicId}`}</span> : null}
+                    </span>,
+                  ],
+                ] as const)
+              : []),
             ...(row.smallChange ? ([["Small change", row.smallChange.widened ? smallChangeWords(row.smallChange) : "yes"]] as const) : []),
-            ["Jira", row.jira ? <span key="j" className="font-mono text-[13px]">{row.jira}</span> : "not recorded"],
-            ["Risk", row.risk ?? "not recorded"],
+            // A Jira key and a change record only where there is one: a ticket at work has no change record yet, and a project without Jira has no key.
+            ...(row.jira ? ([["Jira", <span key="j" className="font-mono text-[13px]">{row.jira}</span>]] as const) : []),
+            ...(row.risk ? ([["Risk", row.risk]] as const) : []),
             // The round in force, counted from the last carry-on; a stopped ticket's rounds are listed above.
             ...(row.state === "stopped" ? [] : ([["Round", String(row.round ?? 1)]] as const)),
             ...(row.rechecks ? ([["Rechecked", `the merge-time check sent it back ${timesWords(row.rechecks)}; no judging round used`]] as const) : []),
-            ["Change record", row.changeRecord ? <span key="c" className="break-all font-mono text-[13px]">{row.changeRecord}</span> : "not recorded"],
-            ["Cost", costWords(row.cost)],
+            // Written, said in words; its path only behind "Copy path", for a person who wants to open it.
+            ...(row.changeRecord
+              ? ([
+                  [
+                    "Change record",
+                    <span key="c" className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                      Written
+                      <CopyPath path={row.changeRecord} what="the change record" />
+                    </span>,
+                  ],
+                ] as const)
+              : []),
+            ...(row.cost ? ([["Cost", costWords(row.cost)]] as const) : []),
           ]}
         />
-        {row.title || row.epicTitle ? <p className="mt-2 text-caption text-ink-subtle" data-free-text-note="">People wrote the title and the epic's name; MACH does not check them for names.</p> : null}
       </Part>
       <p className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2">
         <button type="button" onClick={onRecord} data-open-record="" className="rounded-sm border border-line-control bg-surface px-3 py-1.5 text-body-sm font-semibold text-ink hover:bg-surface-sunken">
@@ -214,22 +261,26 @@ export function StationPanel({ column, stat, onBack }: { column: number; stat: S
         <Facts
           rows={[
             ["Worker", station.worker],
-            ["Models seen", models ?? "not recorded yet"],
+            ...(models ? ([["Models seen", models]] as const) : []),
             ["At work now", `${stat?.atWork ?? 0} ticket${stat?.atWork === 1 ? "" : "s"}`],
           ]}
         />
       </Part>
-      <Part title="In the history held">
-        <Facts
-          rows={[
-            ["Typical time", stat?.typicalMs != null ? `${duration(stat.typicalMs)}, the middle of ${stat.sample} finished visit${stat.sample === 1 ? "" : "s"}` : "not recorded yet"],
-            ...(stat?.sentBack ? ([["Sent back", back ?? "nothing decided here yet"]] as const) : []),
-          ]}
-        />
-      </Part>
+      {stat?.typicalMs != null || stat?.sentBack ? (
+        <Part title="In the history held">
+          <Facts
+            rows={[
+              ...(stat?.typicalMs != null ? ([["Typical time", `${duration(stat.typicalMs)}, the middle of ${stat.sample} finished visit${stat.sample === 1 ? "" : "s"}`]] as const) : []),
+              ...(stat?.sentBack ? ([["Sent back", back ?? "nothing decided here yet"]] as const) : []),
+            ]}
+          />
+        </Part>
+      ) : null}
       <Part title="To change the model for this station">
-        <p className="text-body-sm text-ink-muted">
-          The model tiers are set in the project's <code className="font-mono text-[13px] text-ink">.factory/config.json</code>, under <code className="font-mono text-[13px] text-ink">{station.tiers}</code>.
+        <p className="text-body-sm text-ink-muted">Its model is one of the project's Factory settings, chosen by tier.</p>
+        {/* The setting's name, once and quietly: a person needs it to change it. */}
+        <p className="mt-1 text-caption text-ink-subtle">
+          The setting: <code className="font-mono">{station.tiers}</code>, in the project's Factory settings.
         </p>
       </Part>
     </div>
@@ -243,7 +294,7 @@ export function StationPanel({ column, stat, onBack }: { column: number; stat: S
  * The Simulation gives its time code.
  */
 function FeedTime({ t }: { t: number }) {
-  if (getTimeBase() !== "wall") return <time className="pt-px font-mono text-[12px] text-ink-subtle tabular">{timecode(t, false)}</time>;
+  if (getTimeBase() !== "wall") return <time className="pt-px font-mono text-[12px] text-ink-subtle tabular">{timecode(t)}</time>;
   const w = wallMoment(t);
   const day = w.day === "today" ? "Today" : w.day === "yesterday" ? "Yesterday" : w.text.slice(0, w.text.length - w.clock.length).replace(/,?\s*$/, "");
   return (
@@ -258,6 +309,9 @@ function FeedTime({ t }: { t: number }) {
 export function Feed({ moments, onTicket }: { moments: readonly Moment[]; onTicket: (ref: EntityRef) => void }) {
   const log = useSceneStore((s) => s.log);
   const source = useSceneStore((s) => s.source);
+  const held = useSceneStore((s) => s.source !== "simulation" && s.log.size() > 0);
+  const connecting = useSceneStore((s) => s.source !== "simulation" && s.connection?.state === "connecting");
+  usePeopleVersion();
   return (
     <div data-line-panel="feed">
       <h3 tabIndex={-1} data-inspector-heading="" className="font-sans text-title-3 font-bold leading-snug text-ink outline-none">
@@ -266,14 +320,15 @@ export function Feed({ moments, onTicket }: { moments: readonly Moment[]; onTick
       <p className="mt-0.5 text-body-sm text-ink-muted">Newest first. Pick a ticket or a station to look closer.</p>
       {moments.length === 0 ? (
         <p className="mt-4 text-body-sm text-ink-muted" data-feed-empty="">
-          Nothing has happened yet. Each step the Factory records appears here as it happens.
+          {connecting ? "The history is loading; what happened appears here once it is read." : held ? "No significant moment is in the history this page holds. Each step the Factory records from now on appears here." : "Nothing has happened yet. Each step the Factory records appears here as it happens."}
         </p>
       ) : (
         <ul className="mt-3 divide-y divide-line border-y border-line" data-feed="">
           {moments.map((m) => {
             const kind = source === "simulation" ? null : quotingKindOf(log, m);
             // The ticket is named once: the link stands where the sentence names it.
-            const parts = m.ticketId ? feedParts(m.text, m.ticketId) : null;
+            const text = source === "simulation" ? m.text : momentText(log, m);
+            const parts = m.ticketId ? feedParts(text, m.ticketId) : null;
             return (
               <li key={m.id} className="grid grid-cols-[minmax(76px,max-content)_minmax(0,1fr)] gap-2 py-2 text-body-sm">
                 <FeedTime t={m.t} />
@@ -284,14 +339,13 @@ export function Feed({ moments, onTicket }: { moments: readonly Moment[]; onTick
                       {m.ticketId}
                     </button>
                   ) : null}
-                  <KindWords kind={kind} text={parts ? parts.after : m.text} />
+                  <KindWords kind={kind} text={parts ? parts.after : text} />
                 </span>
               </li>
             );
           })}
         </ul>
       )}
-      <FreeTextLabel what="Reasons and titles quoted from the record" className="mt-3 block text-caption text-ink-subtle" />
     </div>
   );
 }

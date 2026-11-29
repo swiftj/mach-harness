@@ -269,7 +269,7 @@ func (s *State) epicOf(c *Cell) string {
 }
 
 // exNoUsage: a completed execution with no execution.usage from the stream.
-const exNoUsage = "completed with no usage record from the stream"
+const exNoUsage = "completed with no usage reported by Claude Code"
 
 // exK1NoResult: a claimed execution with no execution.completed and no execution.failed (still
 // running, or of unknown outcome) has no recorded cost. exK1Failed: K1 reads execution.completed
@@ -281,7 +281,7 @@ const (
 )
 
 // exR2NoFinding: blockers a run record counts with no review finding read for them.
-const exR2NoFinding = "blockers counted in the run record with no review finding in the lifecycle (no vote file read)"
+const exR2NoFinding = "blockers counted in a finished-ticket record with no review finding to say which rule"
 
 // syncR2 discloses in R2's coverage the blockers a ticket's run record counts beyond the blocker
 // findings read for it: R2 counts findings only, so those are excluded with a reason, never added.
@@ -307,7 +307,7 @@ func (s *State) syncR2(c *Cell, dd string) {
 }
 
 // exT1NoMerge: a ticket merged by its run record whose lifecycle log has no merge.
-const exT1NoMerge = "no merge in the lifecycle log"
+const exT1NoMerge = "merged by its finished-ticket record, with no merge in its station history"
 
 // streamOf names the source stream of a partition key, for refused records.
 func streamOf(key string) string {
@@ -988,7 +988,7 @@ func (s *State) parkedFor(ticket, execution string, st *Stamp) string {
 	return last.NotProgressing
 }
 
-const exReleased = "a claim released without starting (not an execution)"
+const exReleased = "released before it started, so no run took place"
 
 // releaseUnstarted marks, for each ticket a scheduling decision holds, the execution claimed for it
 // since the previous decision that never started: the supervisor claims durably before it decides

@@ -1,43 +1,31 @@
 /**
  * Prose the observer has not checked for names, in the inspector and the Line (M6.6, I-05;
- * M6_5_SECURITY.md 6 B, rules C1 to C3). Every field the session's `display_policy.free_text` names
+ * M6_5_SECURITY.md 6 B, rules C1 and C2). Every field the session's `display_policy.free_text` names
  * (`text/fields.ts`) is printed only through these components, which hand it to the one shared
- * `UncheckedText`: plain text, cut to the field's limit, labelled "free text, not checked for names".
+ * `UncheckedText`: plain text, cut to the field's limit, never a label, a button, a link or markup.
  * `test/free-text-inspectors.test.mjs` fails if an anatomy prints such a field any other way.
  */
 import type { LogEntry } from "../../sim";
 import { describeEntry } from "../../sim";
+import { recordedFileSentence } from "../../text/files";
 import { containField, FREE_TEXT, kindHasFreeText, valuesAt, freeTextFieldsOf, type FreeTextKind } from "../../text/fields";
 import { unchecked, type DisplayPolicy } from "../../text/unchecked";
-import { UncheckedNote, UncheckedText } from "../../text/UncheckedText";
+import { UncheckedText } from "../../text/UncheckedText";
 import { useDisplayPolicy } from "../displayPolicy";
+import { usePeopleVersion } from "../../live/people";
 
 export { FREE_TEXT, type FreeTextKind } from "../../text/fields";
 
-/** The note the policy gives, or null for the shared default. */
-const noteOf = (policy: DisplayPolicy) => (policy.declared ? policy.note : null);
-
 /**
- * One prose value. `labelled`: the panel already shows `FreeTextLabel` once. `expandable={false}`
- * inside a link or button (no nested control); the full words are on the entity's own inspector.
+ * One prose value. `expandable={false}` inside a link or button (no nested control); the full words
+ * are on the entity's own inspector.
  */
-export function FreeText({ field, text, labelled = false, expandable = true, className }: { field: FreeTextKind; text: string | null | undefined; labelled?: boolean; expandable?: boolean; className?: string }) {
+export function FreeText({ field, text, expandable = true, className }: { field: FreeTextKind; text: string | null | undefined; expandable?: boolean; className?: string }) {
   const policy = useDisplayPolicy();
   const f = FREE_TEXT[field];
   const contained = containField(policy, f.kind, f.path, text);
   if (!contained) return null;
-  return <UncheckedText text={contained} labelled={labelled} expandable={expandable} note={noteOf(policy)} {...(className ? { className } : {})} />;
-}
-
-/** The label once for a panel that lists several prose values (C3): "Agent labels: free text, not checked for names". */
-export function FreeTextLabel({ what, className }: { what?: string; className?: string }) {
-  const policy = useDisplayPolicy();
-  return (
-    <span className={className ?? "mt-1 block text-caption text-ink-subtle"}>
-      {what ? `${what}: ` : null}
-      <UncheckedNote note={noteOf(policy)} />
-    </span>
-  );
+  return <UncheckedText text={contained} expandable={expandable} {...(className ? { className } : {})} />;
 }
 
 /** Characters an event's sentence keeps when it quotes prose: its longest field and room for the sentence around it. */
@@ -52,16 +40,30 @@ export function quotesFreeText(policy: DisplayPolicy, entry: LogEntry, words?: s
 }
 
 /**
- * An event in words. A sentence that quotes prose (a finding's title, a reason, a wait) is contained
- * as a whole, at its fields' limit plus room for the sentence; any other is MACH's own words.
+ * A sentence in a list that is all one ticket's (the Evidence Tracker's records): without "6: " in
+ * front of every row, its first letter upper case. Any other sentence as it is.
  */
-export function EventWords({ entry, labelled = false }: { entry: LogEntry; labelled?: boolean }) {
+export function withoutTicket(words: string, ticket: string | undefined): string {
+  if (!ticket || !words.startsWith(`${ticket}: `)) return words;
+  const rest = words.slice(ticket.length + 2);
+  // A word starts it with a capital; a file name or a label ("spec.json written") stays as it was written.
+  return !rest ? words : /^[a-z]+\s/.test(rest) ? rest[0]!.toUpperCase() + rest.slice(1) : rest;
+}
+
+/**
+ * An event in words. A sentence that quotes prose (a finding's title, a reason, a wait) is contained
+ * as a whole, at its fields' limit plus room for the sentence; any other is MACH's own words. A
+ * person's answer at the approval gate names them once their name arrives (src/live/people.ts).
+ */
+export function EventWords({ entry, ticket }: { entry: LogEntry; ticket?: string }) {
   const policy = useDisplayPolicy();
-  const words = describeEntry(entry);
+  usePeopleVersion();
+  // A file MACH recorded is named by what it is, never by its path in the ticket's folder.
+  const words = withoutTicket(recordedFileSentence(entry.event as Parameters<typeof recordedFileSentence>[0]) ?? describeEntry(entry), ticket);
   if (!quotesFreeText(policy, entry, words)) return <>{words}</>;
   const kind = entry.event.type;
   const max = Math.max(...freeTextFieldsOf(policy).filter((f) => f.kind === kind).map((f) => f.max)) + SENTENCE_ROOM;
-  return <UncheckedText text={unchecked(words, `${kind} (described)`, max)} labelled={labelled} note={noteOf(policy)} />;
+  return <UncheckedText text={unchecked(words, `${kind} (described)`, max)} />;
 }
 
 /**
@@ -73,5 +75,5 @@ export function KindWords({ kind, text }: { kind: string | null; text: string })
   const policy = useDisplayPolicy();
   if (!kind || !kindHasFreeText(policy, kind)) return <>{text}</>;
   const max = Math.max(...freeTextFieldsOf(policy).filter((f) => f.kind === kind).map((f) => f.max)) + SENTENCE_ROOM;
-  return <UncheckedText text={unchecked(text, `${kind} (described)`, max)} note={noteOf(policy)} />;
+  return <UncheckedText text={unchecked(text, `${kind} (described)`, max)} />;
 }

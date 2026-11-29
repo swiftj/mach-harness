@@ -164,7 +164,7 @@ test("a decision on a held ticket, a take-over, and one another person's decisio
   assert.equal(N.readDecided({ done: true, already_decided: true }).alreadyDecided, false, "a recorded decision is never shown as someone else's");
   assert.equal(N.WAITING_WORDS, "Recording after another decision finishes");
   assert.equal(N.waitedWords(12_400), "for 12 s");
-  assert.equal(N.waitedWords(185_000), "for 3 min");
+  assert.equal(N.waitedWords(185_000), "for 3 min 5 s");
 });
 
 test("waiting for another decision: asked again by the page, said as waiting, never as an error", () => {
@@ -261,4 +261,13 @@ test("the words: MACH acts, plain sentences, no em dash, no internal terms", () 
     N.STOP_WORDS.description,
   ].join("\n");
   for (const bad of [/\bengine\b/i, /(?<![.\w])kind\b/i, /\ba script\b/i, /\bthe script\b/i, /—/]) assert.ok(!bad.test(words), `${bad} appears`);
+});
+
+test("MACH could not list what waits: an empty list not read, so the page reads the records alone", () => {
+  const list = N.readNeeds({ tickets: [], order: [], read: false, reason: "MACH could not list what waits for a person here.", read_at: "2026-11-29T12:00:00Z" });
+  assert.equal(list.read, false);
+  assert.equal(list.reason, "MACH could not list what waits for a person here.");
+  assert.equal(N.machListOf(list), null, "not read: no answer from MACH, rather than an answer that nothing waits");
+  const read = N.readNeeds({ tickets: [], order: [], read_at: "2026-11-29T12:00:00Z" });
+  assert.deepEqual(N.machListOf(read), [], "read and empty: nothing waits");
 });

@@ -45,7 +45,7 @@ export const EVENT_WORDS: Readonly<Record<string, string>> = {
   "review.finding": "Review finding",
   "review.exception_recorded": "Exception recorded",
   "review.scan_recorded": "Secret scan recorded",
-  "human.approval_recorded": "A person decided",
+  "human.approval_recorded": "Decided at the approval gate",
   "merge.completed": "Merged",
   "cleanup.completed": "Cleaned up",
   // Executions and runs
@@ -59,7 +59,7 @@ export const EVENT_WORDS: Readonly<Record<string, string>> = {
   "workflow.finished": "Workflow finished",
   "agent.queued": "Agent queued",
   "agent.started": "Agent started",
-  "agent.progressed": "Agent at work",
+  "agent.progressed": "Agent progress",
   "agent.finished": "Agent finished",
   "tool.called": "Tool used",
   "tool.returned": "Tool returned",
@@ -164,7 +164,7 @@ export const GATE_WORDS: Readonly<Record<string, string>> = {
   "red-before-green": "Tests fail before they pass",
   verification: "Verification",
   review: "Review",
-  "human-approval": "A person's approval",
+  "human-approval": "Person's approval",
   "merge-revalidation": "Checks again before merge",
   // Lifecycle checks (gate.evaluated `gate`)
   "audit.readiness": "Readiness check",
@@ -267,6 +267,10 @@ export const REASON_WORDS: Readonly<Record<string, string>> = {
   "open-questions-on-spec": "answers to the spec's open questions",
   "design-mocks": "its design mocks",
   "not-progressing": "it was not making progress",
+  // The build's test gates, as a record may name them.
+  "suite-failing": "the tests were failing",
+  "suite-green": "the tests already passed",
+  "suite-red": "the tests do not pass",
 };
 
 /** A cell's recorded stage in words, for sentences ("stopped for a person", not "blocked"). */
@@ -291,6 +295,29 @@ export function stageWords(stage: string | null | undefined): string {
   return STAGE_WORDS[stage] ?? plainWords(stage).toLowerCase();
 }
 
+/**
+ * A stage as the end of a sentence about the ticket: "is building", "has its spec ready" (never "is
+ * with its spec ready"); `was` for the past ("was building", "had its spec ready").
+ */
+export function stageIsWords(stage: string | null | undefined, tense: "is" | "was" = "is"): string {
+  const words = stageWords(stage);
+  return words.startsWith("with ") ? `${tense === "is" ? "has" : "had"} ${words.slice(5)}` : `${tense} ${words}`;
+}
+
+/** Why the observer's history has a gap (`history.gap` reason), in words. */
+export const GAP_REASON_WORDS: Readonly<Record<string, string>> = {
+  "missing-seq": "some records never arrived",
+  truncated: "a file was cut short",
+  rewritten: "a file was rewritten",
+  "unparsable-line": "a line could not be read",
+  "unknown-type": "a record of a kind the observer does not know",
+  "unexpected-shape": "a record had an unexpected shape",
+  "state-mismatch": "a record disagreed with what came before",
+  conflict: "a record was read again with different content",
+  unreadable: "a file could not be read",
+  evicted: "older records were let go from memory",
+};
+
 /** How a station's visit ended, as the stations record it, in words. */
 export const OUTCOME_WORDS: Readonly<Record<string, string>> = {
   PASS: "passed",
@@ -310,13 +337,47 @@ export const OUTCOME_WORDS: Readonly<Record<string, string>> = {
   failed: "failed",
   stopped: "stopped",
   archived: "archived",
+  // Station exits as they are written ("spec-ready" is groom's), and the audit's tiers.
+  "spec-ready": "spec ready",
+  "landed-overlap": "stopped: what landed on main touches the same ground",
+  "sent-back": "sent back to the build station",
+  gold: "gold tier",
+  silver: "silver tier",
+  bronze: "bronze tier",
 };
 
 /** A station's outcome in words; one this table does not know reads as words. */
 export function outcomeWords(outcome: string | null | undefined): string {
   if (!outcome) return "no outcome recorded";
-  return OUTCOME_WORDS[outcome] ?? plainWords(outcome).toLowerCase();
+  return OUTCOME_WORDS[outcome] ?? OUTCOME_WORDS[outcome.toLowerCase()] ?? plainWords(outcome).toLowerCase();
 }
+
+/** An app type as the plan records it (`web`, `cli`), in words. */
+export const APP_TYPE_WORDS: Readonly<Record<string, string>> = {
+  web: "web app",
+  cli: "command-line tool",
+  api: "API",
+  rest: "REST API",
+  grpc: "gRPC service",
+  desktop: "desktop app",
+  mobile: "mobile app",
+  library: "library",
+};
+
+/** An app type in words; one this table does not know reads as words. */
+export function appTypeWords(appType: string | null | undefined): string {
+  if (!appType) return "app type not recorded";
+  return APP_TYPE_WORDS[appType] ?? plainWords(appType).toLowerCase();
+}
+
+/** Why the supervisor recovered a run (`recovery.started` kind), in words. */
+export const RECOVERY_WORDS: Readonly<Record<string, string>> = {
+  "ended-while-unwatched": "It ended while no supervisor was watching",
+  "still-running": "A supervisor found it still running after a restart",
+  "claim-never-started": "It was claimed but never started",
+  "outcome-unknown": "The supervisor could not learn how it ended",
+  "took-over-from-dead-supervisor": "A new supervisor took it over from one that had stopped",
+};
 
 /** English words that are written with a hyphen, never codes: left as they are in a sentence. */
 export const HYPHENATED_WORDS: ReadonlySet<string> = new Set(["sign-off", "clean-up", "follow-up", "read-only", "one-time", "re-run", "re-check", "built-in", "up-to-date", "set-up", "e-mail", "co-author", "first-pass", "write-once", "append-only", "so-far"]);
@@ -336,6 +397,123 @@ export function humanizeCodes(text: string): string {
 export function reasonWords(code: string | null | undefined): string {
   if (!code) return "";
   return REASON_WORDS[code] ?? OUTCOME_WORDS[code] ?? plainWords(code).toLowerCase();
+}
+
+/** How a recorded file compares with the hash its record gives (`artifact.recorded` integrity), in words. */
+export const INTEGRITY_WORDS: Readonly<Record<string, string>> = {
+  match: "matches the hash MACH recorded",
+  mismatch: "differs from the hash MACH recorded",
+  missing: "missing from disk",
+  unchecked: "not compared with a recorded hash",
+};
+
+/**
+ * A record's field names in words, for every place that lists what a record holds or lacks (the
+ * pane's "How this is known"): never a data key such as `by_role` or `note_given`.
+ */
+export const FIELD_WORDS: Readonly<Record<string, string>> = {
+  title: "Title",
+  risk: "Risk",
+  appType: "App type",
+  app_type: "App type",
+  effort: "Effort",
+  tier: "Tier",
+  model: "Model",
+  phase: "Phase",
+  startedAt: "Start time",
+  started_at: "Start time",
+  costUsd: "Cost",
+  cost_usd: "Cost",
+  stage: "Stage",
+  next: "Next step",
+  attempt: "Attempt",
+  claimedAt: "Claim time",
+  text: "Task text",
+  files: "Files",
+  ids: "Requirement IDs",
+  writer: "Writer",
+  summary: "Summary",
+  kind: "What it is",
+  epicTitle: "Epic",
+  approvedAt: "Approval time",
+  discoveredAt: "Arrival time",
+  outcome: "How it ended",
+  ticket_id: "Ticket",
+  slice_id: "Slice",
+  station: "Station",
+  seat: "Seat",
+  leftAt: "End time",
+  by_role: "By role",
+  by: "By",
+  note_given: "Note",
+  note: "Note",
+  decision: "Decision",
+  reason: "Reason",
+  reason_code: "Reason",
+  verdict: "Verdict",
+  vote: "Vote",
+  round: "Round",
+  action: "Step",
+  gate: "Check",
+  subject: "For",
+  status: "Status",
+  head: "Commit",
+  commit: "Commit",
+  // What the observer infers or cannot say about an agent, a visit or a tool call.
+  "ids.ticket_id": "Ticket",
+  "ids.slice_id": "Slice",
+  finishedAt: "End time",
+  enteredAt: "Start time",
+  role: "Role",
+  label: "Label",
+  agentType: "Agent type",
+};
+
+/**
+ * What a tool call was aimed at, when the observer records only its class (`tool.called`
+ * target_class): "a file in the project", never the class name.
+ */
+export const TARGET_CLASS_WORDS: Readonly<Record<string, string>> = {
+  workflow: "a workflow",
+  agent: "an agent",
+  skill: "a skill",
+  search: "a search",
+  "repo-file": "a file in the project",
+  "cell-file": "a file in the ticket's workspace",
+  "outside-project": "a file outside the project",
+  "station-script": "a MACH station step",
+  git: "a git command",
+  "test-run": "a test run",
+  other: "a command",
+  untyped: "something not recorded",
+};
+
+/** A tool call's target in words: a path or a step as recorded, a class in the table's words. */
+export function targetWords(target: string | null | undefined): string {
+  if (!target) return "something not recorded";
+  return TARGET_CLASS_WORDS[target] ?? target;
+}
+
+/** A field name in words; one this table does not know reads as words ("Started at" for startedAt), never the raw key. */
+export function fieldWords(name: string): string {
+  return FIELD_WORDS[name] ?? (plainWords(name.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()) || "A field");
+}
+
+/**
+ * A field's value in words: a person's role ("person" reads "A person"), a yes or no ("note_given:
+ * false" reads "No note"), a decision or outcome code in the table's words, anything else as words.
+ */
+export function fieldValueWords(name: string, value: unknown): string {
+  if (value === null || value === undefined || value === "") return "Not recorded";
+  if (name === "note_given") return value === true ? "A note was given" : "No note";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "number") return value.toLocaleString("en-GB");
+  if (typeof value !== "string") return "Recorded";
+  if (name === "by_role") return value === "person" ? "A person" : value === "engineer" ? "An engineer" : value === "supervisor" ? "The supervisor" : plainWords(value);
+  if (name === "decision") return value.toUpperCase() === "SENT_BACK" ? "Sent back to the build station" : value.toUpperCase() === "APPROVED" ? "Approved" : plainWords(value);
+  const words = OUTCOME_WORDS[value] ?? REASON_WORDS[value];
+  if (words) return words[0]!.toUpperCase() + words.slice(1);
+  return /^[a-z0-9]+([._-][a-z0-9]+)+$/.test(value) || /^[A-Z][A-Z_]+$/.test(value) ? plainWords(value.toLowerCase()) : value;
 }
 
 /** A verdict in words. */
@@ -364,10 +542,18 @@ export function eventTitle(event: { readonly type: string; readonly data?: unkno
   const station = typeof d.station === "string" ? d.station : (event.ids?.station ?? null);
   switch (event.type) {
     case "station.entered":
+      // The build station's refusal of another round: the ticket stops for a person.
+      if (d.stage === "blocked") return "Stopped for a person";
+      if (station === "human-approval") return "Reached the approval gate";
       return station ? `${stationNameWords(station)} station started` : EVENT_WORDS["station.entered"]!;
     case "station.exited":
-    case "station.left":
+    case "station.left": {
+      // A person carrying the ticket on closes the stopped visit: that is what happened.
+      const carried = d.carried_on as { outcome?: unknown; by?: unknown } | null | undefined;
+      if (carried) return carried.outcome === "rounds-reset" || carried.by === "person-start" ? "A person started it again" : "A person carried it on";
+      if (station === "human-approval") return "Left the approval gate";
       return station ? `${stationNameWords(station)} station finished` : EVENT_WORDS["station.exited"]!;
+    }
     case "gate.evaluated":
     case "gate.checked": {
       const gate = typeof d.gate === "string" ? d.gate : null;

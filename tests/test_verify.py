@@ -94,7 +94,7 @@ class Base(BuildBase):
 class StartTest(Base):
     def test_only_an_unchanged_built_cell_can_be_verified(self):
         self.ready()
-        self.assertIn("Only a built cell can be verified", self.v_refused("start", "LOCAL-001"))
+        self.assertIn("Only a built ticket can be verified", self.v_refused("start", "LOCAL-001"))
         self.ok("start", "LOCAL-001")
         self.build_through("T05")
         self.ok("finish", "LOCAL-001")
@@ -333,7 +333,7 @@ class FinishTest(Base):
         self.assertEqual(self.cell_json()["stage"], "built")
         revising = self.ok("revise", "LOCAL-001", "--findings", str(self.evidence / "findings.md"))
         self.assertEqual((revising["status"], revising["loop"]), ("REVISING", 1))
-        self.assertIn("Only a built cell can be verified", self.v_refused("start", "LOCAL-001"))
+        self.assertIn("Only a built ticket can be verified", self.v_refused("start", "LOCAL-001"))
 
     def test_tampered_evidence_and_edited_code_are_caught(self):
         self.prove_all()
@@ -341,7 +341,7 @@ class FinishTest(Base):
         self.put(self.work, {"app/invite.py": "def invite(email):\n    return 'patched'\n"})
         out = self.v_refused("finish", "LOCAL-001")
         self.assertIn("changed or disappeared after it was recorded", out)
-        self.assertIn("A verifier never edits the cell's code", out)
+        self.assertIn("A verifier never edits the ticket's code", out)
 
     def test_required_evidence_depends_on_app_type(self):
         cell = self.cell_json()

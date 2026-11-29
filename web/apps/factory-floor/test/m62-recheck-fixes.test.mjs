@@ -131,7 +131,7 @@ test("D10: the Atlas's consensus gate says what the inspector says about the sam
   assert.equal(shown.ref, `gate:${TICKET}/review#2`, "selecting it opens the inspector on the same gate");
   assert.match(shown.label, /LOCAL-001 round 2, passed/);
   assert.ok(shown.label.toLowerCase().includes(sim.gateStateWords(gate).toLowerCase()), "the inspector's words");
-  assert.match(shown.label, /a person must approve next at the human approval gate/);
+  assert.match(shown.label, /a person must approve next at the person's approval gate/);
   assert.doesNotMatch(shown.label, /\bopen\b/i);
   // While the panel sits, the same gate and words.
   const sitting = consensus.chamberGate(scene, { cell: scene.cells[TICKET], roundIndex: 1 }, null);
@@ -154,7 +154,7 @@ test("R4: a visit that ended without an exit record says when, as text, never '[
   const clock = (t) => new Date(t).toISOString().slice(11, 19);
   const left = words.visitLeftWords(visit, status, clock);
   assert.equal(typeof left, "string");
-  assert.equal(left, "no exit record; ended by 22:47:00 at the latest");
+  assert.equal(left, "by 22:47:00 at the latest");
   assert.doesNotMatch(String(left), /object/);
   assert.equal(words.visitLeftWords({ leftAt: null }, { state: "waiting-person" }, clock), "not yet: waiting for a person");
   assert.equal(words.visitLeftWords({ leftAt: null }, { state: "working" }, clock), "still open");
@@ -312,11 +312,9 @@ test("R7: following the live edge with nothing moving asks for no frames: it wak
   assert.equal(clock.pending, 0, "nothing left asked for");
 });
 
-// ---------------------------------------------------------------- observer 7353ffb: free text is labelled; unknown risk is null
+// ---------------------------------------------------------------- observer 7353ffb: free text is read; unknown risk is null
 
-const freeText = await import("../src/shell/inspector/free-text.ts").catch(() => ({}));
-
-test("R1 label: a catalog entry served as free text carries 'Free text, not checked for names' wherever it is listed or opened", async () => {
+test("R1: a catalog entry served as free text is read as such; 0.30.0: the Floor shows no 'not checked for names' label for it", async () => {
   const items = [
     { id: "a1", ref: `artifact:${TICKET}:review/round-1/findings.md`, ticket_id: TICKET, path_rel: "review/round-1/findings.md", kind: "findings", free_text: true, free_text_note: "free text, not checked for names" },
     { id: "a2", ref: `artifact:${TICKET}:evidence/results.json@9f2c0a1b3d4e`, ticket_id: TICKET, path_rel: "evidence/results.json", kind: "verification-results", free_text: true, free_text_note: "free text, not checked for names" },
@@ -330,15 +328,8 @@ test("R1 label: a catalog entry served as free text carries 'Free text, not chec
   const client = live.createObserverClient({ fetch });
   const { items: entries } = await client.artifacts({ ticket: TICKET });
   assert.deepEqual(entries.map((e) => [e.freeText, e.freeTextNote]), [[true, "free text, not checked for names"], [true, "free text, not checked for names"], [false, null], [false, null]]);
-  assert.equal(live.FREE_TEXT_LABEL, "Free text, not checked for names");
-  assert.equal(live.freeTextLabel(entries[0]), "Free text, not checked for names");
-  assert.equal(live.freeTextLabel(entries[2]), null);
-  // Scene artifacts find their entries by ref (any version) or by ticket and path.
-  const art = (id, path) => ({ id: `${TICKET}:${id}`, ticketId: TICKET, path });
-  assert.equal(freeText.freeTextLabelOf(entries, art("review/round-1/findings.md", "review/round-1/findings.md")), "Free text, not checked for names");
-  assert.equal(freeText.freeTextLabelOf(entries, art("evidence/results.json", "evidence/results.json")), "Free text, not checked for names", "a versioned ref");
-  assert.equal(freeText.freeTextLabelOf(entries, art("spec.md", "spec.md")), null);
-  assert.equal(freeText.freeTextLabelOf(entries, art("plan.md", "plan.md")), null);
+  assert.equal(live.FREE_TEXT_LABEL, undefined, "no label to show");
+  assert.equal(live.freeTextLabel, undefined);
   // Opening the content: the header says the same.
   const content = await client.artifactContent("a1");
   assert.deepEqual(content.labels, { freeText: true, redacted: 2 });

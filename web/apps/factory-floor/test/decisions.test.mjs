@@ -83,7 +83,9 @@ test("the list: codes checked, people's words contained, nothing guessed", () =>
   assert.equal(view(v.stopped[0].reason), "Needs a document store.");
   assert.deepEqual(v.proposedOnMain, ["ADR-0005"]);
   assert.deepEqual(v.cellsUnreadable, ["T-11"]);
-  assert.deepEqual(M.summary(v), { accepted: 2, binding: 1, proposed: 0, withProblems: 2 });
+  assert.deepEqual(M.summary(v), { accepted: 2, binding: 1, proposed: 0, retired: 1, withProblems: 2 });
+  // Each decision counted once, and every one counted: a superseded decision is not left out of the sum.
+  assert.equal(M.summaryWords(v), "4 decisions: 1 in force, 1 no longer in force, 2 with problems.");
   assert.deepEqual(M.ordered(v.adrs).map((a) => a.id), ["ADR-0002", "ADR-0003", "ADR-0006", null]);
 });
 
@@ -288,6 +290,7 @@ test("guard: people's words reach the screen only through UncheckedText, and nev
       assert.ok(!printed, `printed raw: ${line.trim()}`);
     }
   }
-  assert.match(ui, /<UncheckedText text=\{p\.text\} labelled expandable=\{false\} \/>/);
-  assert.match(ui, /<UncheckedNote \/>/);
+  assert.match(ui, /<UncheckedText text=\{p\.text\} expandable=\{false\} \/>/);
+  // 0.30.0: no visible label on people's words ("free text, not checked for names" told a person nothing).
+  assert.doesNotMatch(ui, /UncheckedNote|not checked for names/);
 });

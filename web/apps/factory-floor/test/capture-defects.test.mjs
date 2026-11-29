@@ -49,9 +49,9 @@ test("a visit that ran through is not marked interrupted", () => {
 
 test("the Factory's lifecycle events are sentences, by role only", () => {
   const say = (type, data) => describeV3(ev(type, { stream: "intake-log", key: "i:k", seq: 1, t: T0, precision: "s", ids: {}, entities: [], data }));
-  assert.equal(say("factory.disabled", { by_role: "engineer", stopped: false }), "An engineer disabled the Factory on this machine.");
-  assert.equal(say("factory.disabled", { by_role: "engineer", stopped: true }), "An engineer disabled the Factory on this machine, stopping what was running.");
-  assert.equal(say("factory.activated", { by_role: "engineer", autonomy: "supervised", limits: {}, allow_merge: false, persistent: false, backlog: null, excluded_slices: [] }), "An engineer enabled the Factory on this machine (supervised).");
+  assert.equal(say("factory.disabled", { by_role: "engineer", stopped: false }), "An engineer turned off the Factory on this machine.");
+  assert.equal(say("factory.disabled", { by_role: "engineer", stopped: true }), "An engineer turned off the Factory on this machine, stopping what was running.");
+  assert.equal(say("factory.activated", { by_role: "engineer", autonomy: "supervised", limits: {}, allow_merge: false, persistent: false, backlog: null, excluded_slices: [] }), "An engineer turned on the Factory on this machine.");
   assert.equal(say("factory.paused", { by_role: "supervisor", reason: "the day's budget is spent" }), "The supervisor paused the Factory: the day's budget is spent.");
   assert.equal(say("factory.resumed", { by_role: "person", retrying: [] }), "A person resumed the Factory.");
 });

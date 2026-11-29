@@ -2,13 +2,13 @@
  * The top bar's two M23 controls, on every workspace: "Needs you: N", which opens the list on the Line,
  * and, when a Factory runs here, how it was started with a Stop control confirmed in a dialog.
  *
- * The count is MACH's own list when the observer can read it, else the Line's own reading of the records
- * (the Simulation, or no run.py). The Stop control is there only where the observer can stop the Factory.
+ * The count is everything that waits for a person (sim/now.ts waitingForPerson): MACH's own list where the
+ * observer can read it, and what the records say. The Stop control is there only where the observer can stop the Factory.
  */
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Button, ConfirmDialog, cn } from "@mach/ui";
 import { showOnLine, useScene, useSceneStore, useStore } from "../scene";
-import { lineModel } from "../line/model";
+import { waitingForPerson } from "../sim";
 import { useNeeds } from "./context";
 import { startedWords, STOP_WORDS } from "./model";
 
@@ -25,11 +25,14 @@ export function openNeeds(store: ReturnType<typeof useStore>): void {
 
 export function NeedsCount() {
   const store = useStore();
-  const needs = useNeeds();
-  const scene = useScene();
-  const minute = useSceneStore((s) => Math.floor(s.now / 60_000) * 60_000);
-  const fallback = useMemo(() => (needs.list ? null : lineModel(scene, minute).needs.length), [needs.list, scene, minute]);
-  const n = needs.list ? needs.list.tickets.length : (fallback ?? 0);
+  // MACH's list, read: the count follows it.
+  useNeeds();
+  // One count, one definition, with the Line and the Floor (sim/now.ts waitingForPerson): the tickets that wait
+  // for a person (MACH's list, and what the records say), and the slices intake holds for a person.
+  const n = useScene((s) => {
+    const w = waitingForPerson(s);
+    return w.tickets.length + w.slices.length;
+  });
   return (
     <button
       type="button"

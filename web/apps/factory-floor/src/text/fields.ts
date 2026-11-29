@@ -172,7 +172,7 @@ const KIND_WORDS: Readonly<Record<string, string>> = {
  */
 export function codesOnlyWords(kind: string, who: string | null = null): string | null {
   if (!kindHasFreeText(session, kind)) return null;
-  return `${KIND_WORDS[kind] ?? `A ${kind} record`}${who ? ` (${who})` : ""}. Its words are free text, shown in the inspector.`;
+  return `${KIND_WORDS[kind] ?? "A record"}${who ? ` (${who})` : ""}. Its words are shown in the inspector.`;
 }
 
 /** Whether an event holds a value at one of the policy's prose paths for its kind (it quotes free text). */

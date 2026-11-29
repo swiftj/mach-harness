@@ -113,26 +113,45 @@ export function transitionKind(t: Pick<Transition, "from" | "to">): TransitionKi
 export function refLabel(c: Pick<Contributor, "ref" | "ticket" | "execution">): { readonly primary: string; readonly secondary: string | null } {
   const [kind, ...rest] = c.ref.split(":");
   const id = rest.join(":");
+  const ticketOf = () => c.ticket ?? (id.includes("/") ? id.split("/")[0]! : id);
   if (kind === "visit") {
     const m = /^(.+)\/(\w+)#(\d+)$/.exec(id);
-    if (m) return { primary: m[1]!, secondary: `${m[2]}, visit ${m[3]}` };
+    if (m) return { primary: m[1]!, secondary: `${stationWords(m[2]!)}, visit ${m[3]}` };
   }
   if (kind === "gate") {
-    const m = /^(.+)\/(\w+)(?:#(\d+))?$/.exec(id);
-    if (m) return { primary: m[1]!, secondary: m[3] ? `${m[2]} round ${m[3]}` : `${m[2]} gate` };
+    // A station's check ("SYN-1/build"), a judging round ("SYN-1/verify#1", "SYN-1/round#2"), or a person's
+    // decision ("SYN-1/approval:SYN-1#2", "SYN-1/required:…"): each in words, never the key.
+    const m = /^([^/]+)\/(\w+)(?:#(\d+))?$/.exec(id);
+    if (m) {
+      const [, t, what, round] = m;
+      if (what === "round") return { primary: t!, secondary: `round ${round}` };
+      return { primary: t!, secondary: round ? `${stationWords(what!)}, round ${round}` : `a check at ${stationWords(what!)}` };
+    }
+    const p = /^([^/]+)\/(approval|required):.*?(?:#(\d+))?$/.exec(id);
+    if (p) return { primary: p[1]!, secondary: p[2] === "approval" ? `a person's approval${p[3] ? `, round ${p[3]}` : ""}` : "stopped for a person" };
   }
   if (kind === "finding") {
     const m = /^(.+)\/r(\d+)\/(\w+)/.exec(id);
-    if (m) return { primary: m[1]!, secondary: `round ${m[2]}, ${m[3]} seat` };
+    if (m) return { primary: m[1]!, secondary: `round ${m[2]}, ${m[3] === "unknown" ? "a reviewer" : `the ${m[3]!.replace(/[-_]/g, " ")} reviewer`}` };
   }
-  if (kind === "execution" || kind === "agent") return { primary: c.ticket ?? id, secondary: kind === "agent" ? "agent" : `execution ${c.execution ?? id}` };
-  // Any other kind (a wait, a human hold, a task): the ticket in words, the kind beside it; never the raw id as text.
+  // An execution is named by its ticket; its own id is not words (the drawer adds it, set apart, only where two rows would read alike).
+  if (kind === "execution") return { primary: c.ticket ?? id, secondary: "an execution" };
+  if (kind === "agent") return { primary: c.ticket ?? id, secondary: "an agent" };
+  // The ticket itself: its name is the row; nothing to add.
+  if (kind === "cell") return { primary: ticketOf(), secondary: null };
+  // Any other kind (a wait, a person's hold, a task): the ticket, and what it is in words; never the raw id as text.
   const ticket = c.ticket ?? (id.includes("/") ? id.split("/")[0]! : null);
   if (ticket) return { primary: ticket, secondary: KIND_WORDS[kind ?? ""] ?? (kind ? kind.replace(/[-_]/g, " ") : null) };
   return { primary: id, secondary: null };
 }
 
-const KIND_WORDS: Readonly<Record<string, string>> = { human: "waiting for a person", wait: "wait", task: "build task", cell: "ticket", slice: "slice", review: "review", verification: "verification" };
+/** A station key in the Floor's words: "build" is "Build", "cleanup" is "Clean-up". */
+function stationWords(key: string): string {
+  return STATION_NAMES[key] ?? key.replace(/[-_]/g, " ");
+}
+const STATION_NAMES: Readonly<Record<string, string>> = { groom: "Groom", plan: "Plan", audit: "Audit", build: "Build", verify: "Verify", review: "Review", merge: "Merge", cleanup: "Clean-up", human: "a person's approval", unknown: "a station not recorded" };
+
+const KIND_WORDS: Readonly<Record<string, string>> = { human: "waiting for a person", wait: "a wait", task: "a build task", slice: "its slice", review: "review", verification: "verification" };
 
 
 
@@ -493,8 +512,9 @@ export function compareWords(a: CohortSummary, b: CohortSummary): string {
   const ra = a.firstPass / a.merged;
   const rb = b.firstPass / b.merged;
   const diff = Math.round(Math.abs(ra - rb) * 100);
-  if (diff < 10) return `First-pass rates are within ${Math.max(diff, 1)} ${Math.max(diff, 1) === 1 ? "point" : "points"} of each other; with these sample sizes that is no recorded difference.`;
-  return `${ra > rb ? a.label : b.label} passed first time more often in this window (${diff} points). This is an observed difference between groups of tickets, not a cause: the work in each group differed.`;
+  if (diff < 10) return `First-pass rates are within ${Math.max(diff, 1)} ${Math.max(diff, 1) === 1 ? "percentage point" : "percentage points"} of each other; with these sample sizes that is no recorded difference.`;
+  const [hi, lo] = ra > rb ? [a, b] : [b, a];
+  return `${hi.label} passed first time more often in this window: ${Math.round((hi.firstPass / hi.merged) * 100)}% against ${Math.round((lo.firstPass / lo.merged) * 100)}%. This is an observed difference between groups of tickets, not a cause: the work in each group differed.`;
 }
 
 /**

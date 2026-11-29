@@ -328,7 +328,7 @@ class Cell:
         self.root = project / ".factory" / "worktrees" / ticket_id
         self.info = load_json(self.root / "cell.json")
         if not isinstance(self.info, dict):
-            raise BuildError(f"No cell for {ticket_id}. Groom the ticket with the intent skill first.", code="no-cell")
+            raise BuildError(f"MACH has no work on this machine for {ticket_id}. Groom the ticket with the intent skill first.", code="no-cell")
         config = load_json(project / ".factory" / "config.json", {})
         self.config = config if isinstance(config, dict) else {}
         self.state_path = self.root / "build.json"
@@ -486,7 +486,7 @@ def mark_audit_due(cell: Cell, code: str) -> None:
     """The tests failed in the cell before any change: record that the audit is due again, so a main branch that broke
     since it ran is measured before the next build. Not for a hardening ticket, which may start from a failing suite."""
     if audit_state is not None and cell.section("build").get("require_audit") is not False:
-        audit_state.mark_due(cell.project, code, cell.ticket_id, "A build's tests failed in its cell before any change.")
+        audit_state.mark_due(cell.project, code, cell.ticket_id, "A build's tests failed on its branch before any change.")
 
 
 def find_command(cell: Cell, kind: str, given: Optional[str]) -> Optional[str]:
@@ -511,7 +511,7 @@ def run_command(cell: Cell, command: str, timeout: int) -> Dict[str, Any]:
     # and a leading VAR=value of the command's own.
     env, argv = command_env_module().environment(cell.project, cell.work, argv)
     if not argv or (shutil.which(argv[0]) is None and not (cell.work / argv[0]).is_file()):
-        raise BuildError(f"'{argv[0] if argv else command}' is not installed or not on PATH, so '{command}' cannot run in the cell.", code="command-missing")
+        raise BuildError(f"'{argv[0] if argv else command}' is not installed or not on PATH, so '{command}' cannot run in the ticket's checkout.", code="command-missing")
     started = time.monotonic()
     try:
         done = subprocess.run(argv, cwd=str(cell.work), capture_output=True, text=True, errors="replace", timeout=timeout, stdin=subprocess.DEVNULL, env=env)
@@ -748,7 +748,7 @@ def check_scope(cell: Cell, task: Dict[str, Any], files: Sequence[str], args: ar
                              "Lanes are built at the same time from the same starting point, so a lane never changes another lane's file, and "
                              "no override allows it (neither --allow-extra nor --amend-test). Undo those changes. If this lane cannot be built "
                              "without them, the plan's claim that its lanes are independent is wrong for it. Hand the lane's remaining tasks back "
-                             f"to the cell, where they are built one at a time after the join and may change any file their plan gives them: "
+                             f"to the ticket's builder, who builds them one at a time after the join and may change any file their plan gives them: "
                              f"build.py hand-back {cell.ticket_id} --lane {cell.lane} --reason \"<which file, and why>\". This lane's committed "
                              "work is kept and lands at the join. Report it too, naming the file, so the plan is put right.",
                              code="lane-scope")
@@ -820,7 +820,7 @@ def check_secrets(cell: Cell, task: Dict[str, Any], files: Sequence[str], args: 
 def take(cell: Cell, task_id: str, step: str) -> Dict[str, Any]:
     cell.require_started()
     if cell.info.get("stage") == "built":
-        raise BuildError("This cell is already built. Start a revision round with 'revise' if review sent it back.", code="wrong-stage")
+        raise BuildError("This ticket is already built. Start a revision round with 'revise' if review sent it back.", code="wrong-stage")
     task = cell.task(task_id)
     if task["status"] == "done":
         raise BuildError(f"{task_id} is already done.", code="task-already-done")
@@ -966,11 +966,11 @@ def ensure_isolated(cell: Cell) -> None:
     if cell.info.get("isolation") == "worktree":
         return
     if git(cell.project, "rev-parse", "--verify", "-q", "HEAD").returncode != 0:
-        raise BuildError("The repository has no commits, so the cell cannot be isolated. Commit the project, including specs/slices/ and any contracts, then start the build.", code="no-history")
+        raise BuildError("The repository has no commits, so the ticket cannot have a checkout of its own. Commit the project, including specs/slices/ and any contracts, then start the build.", code="no-history")
     spec = cell.info.get("spec_path")
     tracked = bool(spec) and git(cell.project, "ls-files", "--error-unmatch", "--", str(spec)).returncode == 0
     if not tracked or git(cell.project, "status", "--porcelain", "--", str(spec)).stdout.strip():
-        raise BuildError(f"This cell was groomed before the repository had history. Commit {spec} and its contracts on the main branch, then start the build.", code="spec-uncommitted")
+        raise BuildError(f"This ticket was groomed before the repository had history. Commit {spec} and its contracts on the main branch, then start the build.", code="spec-uncommitted")
     if git(cell.project, "check-ignore", "-q", ".factory/worktrees/probe").returncode != 0:
         common = git(cell.project, "rev-parse", "--git-common-dir").stdout.strip()
         exclude = (cell.project / common).resolve() / "info" / "exclude"
@@ -1036,7 +1036,7 @@ def bring_up_to_date(cell: Cell, when: str, loop: int, findings: Optional[str] =
     dirty = changed_files(cell)
     if dirty:
         then = "start the build again" if when == "start" else "start the revision again (build.py revise)"
-        raise BuildError(f"The cell has uncommitted changes ({', '.join(dirty[:5])}), so it cannot be brought up to date with {main}. Nothing was "
+        raise BuildError(f"The ticket's checkout has uncommitted changes ({', '.join(dirty[:5])}), so it cannot be brought up to date with {main}. Nothing was "
                          f"changed. A person commits them on {branch} in {cell.work}, or " + set_aside_hint(cell.work, cell.ticket_id, f"before {when}")
                          + f"; then {then}.", code="uncommitted-changes")
     behind = int(git(cell.work, "rev-list", "--count", f"HEAD..{main_head}").stdout.strip() or 0)
@@ -1058,7 +1058,7 @@ def bring_up_to_date(cell: Cell, when: str, loop: int, findings: Optional[str] =
             "the ticket needs regrooming.", code="main-conflict")
     if not spec_unchanged(cell):
         git(cell.work, "merge", "--abort")
-        raise BuildError(f"Bringing the cell up to date with {main} would change its slice spec, so nothing was changed. "
+        raise BuildError(f"Bringing the ticket's branch up to date with {main} would change its slice spec, so nothing was changed. "
                          "Regroom the ticket with the intent skill before building.", code="spec-changed")
     purpose = "before building" if when == "start" else f"before revision {loop}"
     done = git(cell.work, "commit", "-q", "--no-edit", "-m", f"Merge {main} into {branch} {purpose} [{cell.ticket_id}]")
@@ -1090,7 +1090,7 @@ def no_test_command_at_start(cell: Cell) -> str:
              f"only the audit's own check ({named}), which the build cannot run" if isinstance(named, str) and named.startswith("builtin:") else
              "no test command in .factory/audit-report.json")
     return (f"No test command is known for {cell.ticket_id}, so building cannot start: every step after the start runs the tests. Nothing was "
-            "recorded and the cell stays planned. The start looked at --test-cmd (not given), build.commands.test and audit.commands.test in "
+            "recorded and the ticket stays planned. The start looked at --test-cmd (not given), build.commands.test and audit.commands.test in "
             f".factory/config.json (neither set), and found {audit}. Either pass one to the start: build.py start {cell.ticket_id} --test-cmd "
             "\"<command>\", or set build.commands.test in .factory/config.json and start again. Use the command the plan or the project documents, "
             "or choose one. For a hardening ticket that installs the test tool itself, name the command it will use once installed: it need "
@@ -1103,7 +1103,7 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
         raise BuildError(f"Building already started for {cell.ticket_id} (stage: {stage}). Use 'next' to continue, or 'revise' after a rejected review. "
                          "To give the build its test command, or change it, while it carries on: " + set_commands_hint(cell.ticket_id), code="already-started")
     if stage != "planned":
-        raise BuildError(f"The cell's stage is '{stage}', not 'planned'. The intent skill must finish the spec, contracts and plan first.", code="wrong-stage")
+        raise BuildError(f"The ticket's stage is '{stage}', not 'planned'. The intent skill must finish the spec, contracts and plan first.", code="wrong-stage")
     gate = audit_gate(cell)
     # The start never accepts a build it cannot carry on: every later step runs the tests. With no command known, nothing is
     # recorded and the cell stays planned.
@@ -1115,14 +1115,14 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
         raise BuildError("The slice spec changed after it was finalized. Regroom the ticket with the intent skill before building.", code="spec-changed")
     plan_path = cell.root / "plan.md"
     if not plan_path.is_file() or not (cell.root / "spec.json").is_file():
-        raise BuildError("plan.md or spec.json is missing from the cell.", code="plan-missing")
+        raise BuildError("plan.md or spec.json is missing from the ticket's folder.", code="plan-missing")
     tasks, _ = parse_plan(plan_path.read_text(encoding="utf-8"))
     if not tasks:
         raise BuildError("plan.md has no tasks.", code="plan-empty")
     dirty = changed_files(cell)
     if dirty:
-        raise BuildError(f"The cell has uncommitted changes ({', '.join(dirty[:5])}), and building starts from a clean checkout. Nothing was recorded. "
-                         f"A person commits them on {cell.info.get('branch') or 'the cell branch'} in {cell.work}, or "
+        raise BuildError(f"The ticket's checkout has uncommitted changes ({', '.join(dirty[:5])}), and building starts from a clean checkout. Nothing was recorded. "
+                         f"A person commits them on {cell.info.get('branch') or 'its branch'} in {cell.work}, or "
                          + set_aside_hint(cell.work, cell.ticket_id, "before the build") + "; then start again.", code="uncommitted-changes")
     waiting = adr_module().pending_acceptance(cell.info) if cell.info.get("risk") == "High" else []
     if waiting:
@@ -1160,7 +1160,7 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
             baseline = {"skipped": f"Hardening ticket: the test command could not run at the start ({exc})."}
     elif args.no_baseline:
         if not hardening and gate["tier"] is not None:
-            raise BuildError("--no-baseline is only for a project that has no test suite yet; this repository passed its audit, so its tests must pass in the cell.", code="no-baseline-not-allowed")
+            raise BuildError("--no-baseline is only for a project that has no test suite yet; this repository passed its audit, so its tests must pass on the ticket's branch.", code="no-baseline-not-allowed")
         baseline = {"skipped": args.no_baseline}
         cell.deviation(None, "no-baseline", args.no_baseline)
     elif not hardening:
@@ -1172,7 +1172,7 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
             last = merges[-1]
             audited = (load_json(cell.project / ".factory" / "audit-report.json", {}) or {}).get("head") if gate.get("tier") else None
             raise BuildError(
-                f"The tests fail in the cell now that {last.get('main')} ({str(last.get('main_commit'))[:10]}) is merged into the branch, so building cannot start. "
+                f"The tests fail on the ticket's branch now that {last.get('main')} ({str(last.get('main_commit'))[:10]}) is merged into the branch, so building cannot start. "
                 "Nothing has been built for this ticket yet, so its own work is not the cause. "
                 + ("The audit found the main checkout's tests passing at this commit, so the failure comes from what the branch held from grooming "
                    f"(its spec and contracts) together with the newer code on {last.get('main')}. "
@@ -1188,9 +1188,9 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
                 code="baseline-red-after-main")
         if not baseline["passed"]:
             behind = cell.info.get("isolation") == "worktree" and not is_ancestor(cell, git(cell.project, "rev-parse", "HEAD").stdout.strip())
-            where = ("The cell's branch was not brought up to date with the main checkout (build.update_from_main is off), so this is the branch's own state."
-                     if behind else "The cell is up to date with the main checkout, so the main checkout's tests fail too: run the audit, and harden the repository first.")
-            raise BuildError("The tests already fail in the cell before any change, so building cannot start. Nothing was recorded for this build; "
+            where = ("The ticket's branch was not brought up to date with the main checkout (build.update_from_main is off), so this is the branch's own state."
+                     if behind else "The ticket's branch is up to date with the main checkout, so the main checkout's tests fail too: run the audit, and harden the repository first.")
+            raise BuildError("The tests already fail on the ticket's branch before any change, so building cannot start. Nothing was recorded for this build; "
                              "the readiness audit is marked due, so it runs again before the next build. " + where
                              + f" If the test command itself is wrong ({cell.state.get('test_cmd')}), start again with --test-cmd \"<command>\".\n"
                              + baseline["output_tail"][-800:], code="baseline-red")
@@ -1644,7 +1644,7 @@ def reusable_suite_run(cell: Cell) -> Optional[Dict[str, Any]]:
 def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
     cell.require_started()
     if cell.info.get("stage") == "built":
-        raise BuildError("This cell is already built.", code="wrong-stage")
+        raise BuildError("This ticket is already built.", code="wrong-stage")
     record = lane_record(cell)
     if record is not None and record.get("state") == "open":
         raise BuildError(lanes_open_refusal(cell, record), code="lanes-open")
@@ -1654,7 +1654,7 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         problems.append(f"Tasks not done: {', '.join(pending)}.")
     dirty = changed_files(cell)
     if dirty:
-        problems.append(f"Uncommitted changes in the cell: {', '.join(dirty[:8])}. Every change belongs to a task, and every task is committed. If "
+        problems.append(f"Uncommitted changes in the ticket's checkout: {', '.join(dirty[:8])}. Every change belongs to a task, and every task is committed. If "
                         "a task needs them, its step was not run: run it. If the plan left them out, report a plan defect (in a revision round, "
                         "build.py add-task gives them a task). Otherwise a person " + set_aside_hint(cell.work, cell.ticket_id, "after the tasks") + ".")
     tests = reusable_suite_run(cell) if not dirty and not pending else None
@@ -1741,7 +1741,7 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         "status": "BUILT", "report": str(cell.root / "build-report.json"), "diff": stat, "tasks": len(report["tasks"]),
         "tests_seen_failing_first": report["tests_seen_failing_first"], "deviations": len(report["deviations"]),
         "styling_findings": len(styling), "lint": lint["status"], "human_review_required": report["human_review_required"],
-        "next": "Hand the cell to the verify station. The builder does not verify or review its own work.",
+        "next": "Hand the ticket to the verify station. The builder does not verify or review its own work.",
     }, indent=2))
     return 0
 
@@ -1782,7 +1782,7 @@ def adrs_report(cell: Cell) -> Dict[str, Any]:
 def cmd_revise(cell: Cell, args: argparse.Namespace) -> int:
     cell.require_started()
     if cell.info.get("stage") != "built":
-        raise BuildError("A revision round starts from a built cell that review or verification sent back.", code="wrong-stage")
+        raise BuildError("A revision round starts from a built ticket that review or verification sent back.", code="wrong-stage")
     rule = rounds_rule()
     limit = rule.limit(cell.config, cell.root)
     loop = cell.state.get("loop", 0) + 1
@@ -1796,7 +1796,7 @@ def cmd_revise(cell: Cell, args: argparse.Namespace) -> int:
         telemetry(cell.root, "station.exited", "build", lambda: {"outcome": "escalated", "stage": "blocked"})
         print(json.dumps({
             "status": "ESCALATE", "loops_used": counted,
-            "action": (f"This ticket failed round {counted} of {limit}, so it stops here for a person. A person carries it on with a fix: "
+            "action": (f"This ticket failed round {counted} and has no rounds left, so it stops here for a person. A person carries it on with a fix: "
                        f"run.py decide do {cell.ticket_id} carry-on, with what the builder should do differently, or the same from the Factory Floor. "
                        "The builder then gets one more round on this branch, with the findings and the person's words, and nothing already "
                        "built is redone. Do not build again until then. Label the ticket 'blocked-requires-sme', set its state to blocked, "
@@ -1865,7 +1865,7 @@ def cmd_carry_on(cell: Cell, args: argparse.Namespace) -> int:
     except rule.RoundsError as exc:
         raise BuildError(str(exc), code=exc.code)
     findings = done.get("findings")
-    print(json.dumps({**done, "next": (f"The builder revises it in round {done['round']} of {done['max_rounds']}: build.py revise {cell.ticket_id}"
+    print(json.dumps({**done, "next": (f"The builder revises it in round {done['round']}: build.py revise {cell.ticket_id}"
                                        + (f" --findings {findings}" if findings else "")
                                        + ". Take the label 'blocked-requires-sme' off the ticket and set its state to in_progress, with the ticket skill.")},
                      indent=2, ensure_ascii=False))
@@ -2021,7 +2021,7 @@ def cmd_set_commands(cell: Cell, args: argparse.Namespace) -> int:
                f"are frozen as always, and --amend-test \"<why>\" records a test that is truly wrong). If nothing needs to change once the command can "
                f"run, complete it with build.py green {cell.ticket_id} {fix_task} --already-done \"<why>\". Then build.py finish {cell.ticket_id}.")
     elif outcome == "stands":
-        nxt = f"The build's finish stands. Hand the cell to the verify station, which runs the new command: verify.py start {cell.ticket_id}."
+        nxt = f"The build's finish stands. Hand the ticket to the verify station, which runs the new command: verify.py start {cell.ticket_id}."
     else:
         nxt = (f"Carry on where the build is: each lane's builder from build.py next {cell.ticket_id} --lane <L>; the next step in every lane runs "
                "the tests with the new command." if lanes_open else
@@ -2046,7 +2046,7 @@ def cmd_set_commands(cell: Cell, args: argparse.Namespace) -> int:
 
 BUILT_STANDS = ("The build's finish stands: the whole suite passed with the new command on exactly the code that was built. Its report now "
                 "names the new command and the change, so verification runs the new command and review sees why it changed.")
-BUILT_REOPENED = ("The build's finish no longer stands: the new command does not pass on the code that was built, so the cell is back to building "
+BUILT_REOPENED = ("The build's finish no longer stands: the new command does not pass on the code that was built, so the ticket is back to building "
                   "with the suite red (or not known, if the command cannot run yet), and its build report is marked reopened so nothing trusts "
                   "it. Nothing is lost: every task and commit stays as it was. The builder carries on from build.py next, makes the whole suite "
                   "pass with the new command, and finishes again. No review round is used.")
@@ -2143,7 +2143,7 @@ def sibling(name: str) -> Any:
     if name not in _SIBLINGS:
         script = Path(__file__).resolve().parent / f"{name}.py"
         if not script.is_file():
-            raise BuildError(f"{script.name} is not installed beside this script, so lanes cannot be {'joined' if name == 'landing' else 'planned'}.",
+            raise BuildError(f"{script.name} is not installed beside build.py, so lanes cannot be {'joined' if name == 'landing' else 'planned'}.",
                              code=f"{name}-missing")
         previous = sys.dont_write_bytecode
         sys.dont_write_bytecode = True
@@ -2325,8 +2325,8 @@ def lane_of(cell: Cell, task_id: str) -> Optional[str]:
 
 def lanes_open_refusal(cell: Cell, record: Dict[str, Any]) -> str:
     names = ", ".join(entry["lane"] for entry in record["lanes"])
-    return (f"The lanes of {cell.ticket_id} are open ({names}), so nothing is built in the cell's own checkout until they are joined. "
-            f"A lane's builder runs: build.py next {cell.ticket_id} --lane <L>. A lane that cannot finish is handed back to the cell: build.py "
+    return (f"The lanes of {cell.ticket_id} are open ({names}), so nothing is built in the ticket's own checkout until they are joined. "
+            f"A lane's builder runs: build.py next {cell.ticket_id} --lane <L>. A lane that cannot finish is handed back to the ticket's builder: build.py "
             f"hand-back {cell.ticket_id} --lane <L> --reason \"<why>\". When every lane is done or handed back, the line runs: build.py join {cell.ticket_id}.")
 
 
@@ -2426,8 +2426,8 @@ def open_lane(cell: Cell, name: str, holder: Optional[str] = None, step: str = "
         raise BuildError(f"Lane {name} of {cell.ticket_id} has been joined; nothing more is built in it. Run: build.py next {cell.ticket_id}", code="lane-joined")
     if entry.get("status") == "handed-back":
         why = (entry.get("handed_back") or {}).get("reason") or "it could not finish"
-        raise BuildError(f"Lane {name} of {cell.ticket_id} was handed back to the cell ({why}), so nothing more is built in it. Stop and report. "
-                         "Its finished tasks land at the join, and its other tasks are built in the cell, one at a time, after it.", code="lane-handed-back")
+        raise BuildError(f"Lane {name} of {cell.ticket_id} was handed back to the ticket's builder ({why}), so nothing more is built in it. Stop and report. "
+                         "Its finished tasks land at the join, and its other tasks are built on the ticket's branch, one at a time, after it.", code="lane-handed-back")
     if record.get("state") != "open" or entry.get("status") == "planned":
         raise BuildError(f"Lane {name} of {cell.ticket_id} is not open yet; the line opens it (build.py lanes-open).", code="lane-not-open")
     lane = Lane(cell, name)
@@ -2773,7 +2773,7 @@ def cmd_lanes_open(cell: Cell, args: argparse.Namespace) -> int:
             raise BuildError("Lanes open only in a ticket's first build, never in a revision round.", code="wrong-stage")
         before = [t["id"] for t in cell.state["tasks"] if t["id"] in (record["plan"].get("before") or []) and t["status"] != "done"]
         if before:
-            raise BuildError(f"The tasks before the lanes are not done yet ({', '.join(before)}). The cell's builder does them first: "
+            raise BuildError(f"The tasks before the lanes are not done yet ({', '.join(before)}). The ticket's builder does them first: "
                              f"build.py next {cell.ticket_id}", code="lanes-not-ready")
         if args.grant is not None and args.grant < 0:
             raise BuildError("--grant must be a whole number, 0 or more.", code="bad-grant")
@@ -2784,15 +2784,15 @@ def cmd_lanes_open(cell: Cell, args: argparse.Namespace) -> int:
             if suite != "green":
                 # Not a stop for a person: a builder can make a suite pass. Lanes need a passing fork point, so the plan is built one task
                 # at a time in the cell instead, where the next step's gates see the suite as it is. Recorded for the reviewers.
-                why = (f"The cell's suite is {suite} where the lanes would open, so no lane could start from a passing suite. The plan is "
-                       f"built one task at a time in the cell instead, as without lanes, and the cell's builder makes the suite pass on the way: "
+                why = (f"The ticket's test suite is {suite} where the lanes would open, so no lane could start from a passing suite. The plan is "
+                       f"built one task at a time on the ticket's branch instead, as without lanes, and the ticket's builder makes the suite pass on the way: "
                        f"build.py next {cell.ticket_id} names the step."
                        + (f" If the suite is not known because the test command is missing or wrong: {set_commands_hint(cell.ticket_id)}."
                           if suite != "red" else ""))
                 return go_sequential(cell, record, why, 0, {"suite": suite, "cause": "suite-not-green"})
             dirty = changed_files(cell)
             if dirty:
-                raise BuildError(f"The cell has uncommitted changes ({', '.join(dirty[:5])}), so the lanes cannot start from its last commit. Nothing "
+                raise BuildError(f"The ticket's checkout has uncommitted changes ({', '.join(dirty[:5])}), so the lanes cannot start from its last commit. Nothing "
                                  "was opened. Every change belongs to a task: if a task before the lanes needs them, run its step "
                                  f"(build.py next {cell.ticket_id}); otherwise a person " + set_aside_hint(cell.work, cell.ticket_id, "before the lanes")
                                  + ".", code="uncommitted-changes")
@@ -2846,8 +2846,8 @@ def cmd_lanes_open(cell: Cell, args: argparse.Namespace) -> int:
             if own_place:
                 room = 1
             if first and min(room, len(candidates)) < 2:
-                why = (f"Only {max(room, 0)} builder(s) may run for this ticket now ({limited_by}), so its plan is built one task at a time in the "
-                       "cell, as without lanes.")
+                why = (f"Only {max(room, 0)} builder(s) may run for this ticket now ({limited_by}), so its plan is built one task at a time on the "
+                       "ticket's branch, as without lanes.")
                 return go_sequential(cell, record, why, max(room, 0), {"free_places": free, "others": others, "cause": "no-free-places"})
             if room < 1:
                 save_shared(cell)
@@ -2971,26 +2971,26 @@ def cmd_hand_back(cell: Cell, args: argparse.Namespace) -> int:
                          "reviewers.", code="no-reason")
     name = args.lane
     if lane_record(cell) is None:
-        raise BuildError(f"{cell.ticket_id} is not built in lanes; there is no lane to hand back. Its tasks are built in the cell: "
+        raise BuildError(f"{cell.ticket_id} is not built in lanes; there is no lane to hand back. Its tasks are built on the ticket's branch: "
                          f"build.py next {cell.ticket_id}", code="no-lanes")
     with lanes_lock(cell):
         record = lane_record(cell)
         if record is None:
-            raise BuildError(f"{cell.ticket_id} is not built in lanes; there is no lane to hand back. Its tasks are built in the cell: "
+            raise BuildError(f"{cell.ticket_id} is not built in lanes; there is no lane to hand back. Its tasks are built on the ticket's branch: "
                              f"build.py next {cell.ticket_id}", code="no-lanes")
         entry = lane_record_of(record, name)
         if not entry:
             raise BuildError(f"{cell.ticket_id} has no lane {name}. Its lanes: {', '.join(e['lane'] for e in record['lanes'])}.", code="unknown-lane")
         state = record.get("state")
         if state == "joined":
-            raise BuildError(f"The lanes of {cell.ticket_id} are already joined, so every task left is built in the cell: build.py next {cell.ticket_id}",
+            raise BuildError(f"The lanes of {cell.ticket_id} are already joined, so every task left is built on the ticket's branch: build.py next {cell.ticket_id}",
                              code="already-joined")
         if state == "sequential":
-            raise BuildError(f"The plan of {cell.ticket_id} is built one task at a time in the cell already; there is no lane to hand back. "
+            raise BuildError(f"The plan of {cell.ticket_id} is built one task at a time on the ticket's branch already; there is no lane to hand back. "
                              f"build.py next {cell.ticket_id}", code="no-lanes")
         if state != "open":
             raise BuildError(f"The lanes of {cell.ticket_id} are not open yet, so nothing has been built in lane {name}. To build the whole plan one "
-                             f"task at a time in the cell instead, the line opens the lanes with a grant of one: build.py lanes-open {cell.ticket_id} "
+                             f"task at a time on the ticket's branch instead, the line opens the lanes with a grant of one: build.py lanes-open {cell.ticket_id} "
                              "--holder <holder> --grant 1.", code="lanes-not-open")
         if entry.get("status") in ("handed-back", "joined", "set-aside"):
             raise BuildError(f"Lane {name} of {cell.ticket_id} was already handed back ({(entry.get('handed_back') or {}).get('reason')}). When every "
@@ -3007,7 +3007,7 @@ def cmd_hand_back(cell: Cell, args: argparse.Namespace) -> int:
         entry["status"] = "handed-back"
         entry["handed_back"] = {"at": at, "reason": reason, "holder": args.holder, "finished_then": finished, "unfinished_then": unfinished,
                                 "suite_then": lane.state.get("suite")}  # the lane's own suite when it was handed back, as its last step left it
-        cell.deviation(None, "lane-handed-back", f"Lane {name} handed its remaining tasks ({', '.join(unfinished)}) back to the cell, to be built one "
+        cell.deviation(None, "lane-handed-back", f"Lane {name} handed its remaining tasks ({', '.join(unfinished)}) back to the ticket's builder, to be built one "
                        f"at a time after the join: {reason}" + (f". Its finished tasks ({', '.join(finished)}) land at the join." if finished else "."))
         cell.state["deviations"][-1].update({"lane": name, "tasks": unfinished, "finished": finished, "reason": reason, "holder": args.holder})
         save_shared(cell)
@@ -3017,7 +3017,7 @@ def cmd_hand_back(cell: Cell, args: argparse.Namespace) -> int:
     print(json.dumps({
         "status": "HANDED_BACK", "lane": name, "finished": finished, "handed_back": unfinished,
         "recorded": "A deviation for the reviewers, with the reason.",
-        "next": (f"Every lane is done or handed back: build.py join {cell.ticket_id}. The handed-back tasks are then built in the cell: build.py next "
+        "next": (f"Every lane is done or handed back: build.py join {cell.ticket_id}. The handed-back tasks are then built on the ticket's branch: build.py next "
                  f"{cell.ticket_id}" if ready else
                  f"A lane builder stops here and reports. The other lanes carry on; when every lane is done or handed back: build.py join {cell.ticket_id}."),
     }, indent=2))
@@ -3037,9 +3037,9 @@ def cmd_join(cell: Cell, args: argparse.Namespace) -> int:
         if record is None or record.get("state") != "open":
             state = (record or {}).get("state", "none")
             if state == "joined":
-                raise BuildError(f"The lanes of {cell.ticket_id} are already joined. The build goes on in the cell: build.py next {cell.ticket_id}",
+                raise BuildError(f"The lanes of {cell.ticket_id} are already joined. The build continues on the ticket's branch: build.py next {cell.ticket_id}",
                                  code="already-joined")
-            raise BuildError(f"There are no open lanes to join for {cell.ticket_id} (lanes: {state}). The build goes on in the cell: "
+            raise BuildError(f"There are no open lanes to join for {cell.ticket_id} (lanes: {state}). The build continues on the ticket's branch: "
                              f"build.py next {cell.ticket_id}", code="lanes-not-open")
         views = {entry["lane"]: Lane(cell, entry["lane"]) for entry in record["lanes"]}
         handed_back = {entry["lane"] for entry in record["lanes"] if entry.get("status") == "handed-back"}
@@ -3047,12 +3047,12 @@ def cmd_join(cell: Cell, args: argparse.Namespace) -> int:
         if unfinished:
             raise BuildError(f"Not every lane is done ({', '.join(unfinished)} still open), so the lanes cannot be joined yet. The line starts "
                              f"a builder for each again: build.py lanes-open {cell.ticket_id} --holder <holder>. A lane that cannot finish is handed "
-                             f"back to the cell instead: build.py hand-back {cell.ticket_id} --lane <L> --reason \"<why>\".", code="lanes-not-done")
+                             f"back to the ticket's builder instead: build.py hand-back {cell.ticket_id} --lane <L> --reason \"<why>\".", code="lanes-not-done")
         edited = [name for name in git(cell.work, "diff", "--name-only", "HEAD").stdout.splitlines() if name.strip() and not is_byproduct(name)]
         if edited:
-            raise BuildError(f"The cell's own checkout has uncommitted changes to tracked files ({', '.join(edited[:5])}), so the ticket's branch "
+            raise BuildError(f"The ticket's own checkout has uncommitted changes to tracked files ({', '.join(edited[:5])}), so the ticket's branch "
                              "cannot be moved to the landed work. Nothing was landed, and every lane's work is kept. A person either commits them "
-                             f"on {cell.info.get('branch') or 'the cell branch'} in {cell.work} (the join then lands the lanes on top of that commit, "
+                             f"on {cell.info.get('branch') or 'its branch'} in {cell.work} (the join then lands the lanes on top of that commit, "
                              "and sets aside any lane that changed the same file) or " + set_aside_hint(cell.work, cell.ticket_id, "before the join")
                              + f"; then run build.py join {cell.ticket_id} again.", code="cell-dirty")
         # The join starts here: every lane is done or handed back. The moment is recorded first, then said (design 13.2), so a reader can tell
@@ -3113,7 +3113,7 @@ def set_aside_lane_files(cell: Cell, landing: Any, name: str, lane: "Lane", stra
                    f"Lane {name} had uncommitted files that no task held ({', '.join(saved['paths'][:10])}"
                    + (f" and {len(saved['paths']) - 10} more" if len(saved["paths"]) > 10 else "") + "). The station saved them under "
                    f"{saved['ref']} (commit {saved['commit'][:10]}) and the join went on without them: they are not part of what landed. "
-                   f"To bring one back in the cell's checkout: {item['bring_back']}.")
+                   f"To bring one back in the ticket's checkout: {item['bring_back']}.")
     cell.state["deviations"][-1].update({**item, "by": "build station"})
     return item
 
@@ -3191,7 +3191,7 @@ def join_record(cell: Cell, record: Dict[str, Any], views: Dict[str, "Lane"], re
         else:
             kept = "It had no commits to keep."
         cell.deviation(None, "lane-set-aside", f"Lane {name} was set aside: {words}. Its tasks ({', '.join(item.get('tasks') or [])}) are built "
-                       f"again in the cell, one at a time, on top of what landed, where every gate sees it. {kept}")
+                       f"again on the ticket's branch, one at a time, on top of what landed, where every gate sees it. {kept}")
         cell.state["deviations"][-1].update({"lane": name, "because": because, "kept_as": item.get("kept_as"), "tip": item.get("tip"),
                                              "lane_commits": commits, "by": "build station"})
     moved = result.get("moved_branch") if isinstance(result.get("moved_branch"), dict) else None
@@ -3204,14 +3204,14 @@ def join_record(cell: Cell, record: Dict[str, Any], views: Dict[str, "Lane"], re
                        + (", ".join(list(moved.get("files") or [])[:10]) or "no file") + ". They are kept as they are, and the lanes landed on top "
                        "of them, on " + str(moved.get("to"))[:10] + "; the whole suite ran on the result."
                        + (f" Lane(s) {', '.join(hit)} changed a file those commits changed, so they were set aside and their tasks are built "
-                          "again in the cell, on top of those commits." if hit else " No lane changed a file those commits changed."))
+                          "again on the ticket's branch, on top of those commits." if hit else " No lane changed a file those commits changed."))
         cell.state["deviations"][-1].update({"commits": shas, "files": list(moved.get("files") or []), "from": moved.get("from"),
                                              "to": moved.get("to"), "lanes_set_aside": hit, "by": "build station"})
     for name, ids in handed.items():
         entry = lane_record_of(record, name)
         entry.setdefault("handed_back", {})["built_in_cell"] = ids
         cell.deviation(None, "lane-handed-back-joined", f"Lane {name} was handed back: its finished tasks landed at the join, and "
-                       f"{', '.join(ids)} are built in the cell, one at a time, after it.")
+                       f"{', '.join(ids)} are built on the ticket's branch, one at a time, after it.")
         cell.state["deviations"][-1].update({"lane": name, "tasks": ids, "by": "build station"})
     cell.state["test_files"] = sorted(test_files)
     suite = dict(result.get("suite") or {})
@@ -3232,7 +3232,7 @@ def join_record(cell: Cell, record: Dict[str, Any], views: Dict[str, "Lane"], re
                    else "The lanes' finished work landed, but the whole suite fails on the joined result")
         cell.deviation(JOIN_TASK, "lanes-interaction", opening
                        + (f": {', '.join(failing[:10])}" if failing else "") + f". Lanes involved: {', '.join(involved) or 'not named by the output'}. "
-                       + (f"Tasks handed back to the cell ({', '.join(waiting)}) come before {JOIN_TASK} and may be what is missing; if {JOIN_TASK} has "
+                       + (f"Tasks handed back to the ticket's builder ({', '.join(waiting)}) come before {JOIN_TASK} and may be what is missing; if {JOIN_TASK} has "
                           f"nothing left to change when it is reached, complete it with build.py green {cell.ticket_id} {JOIN_TASK} --already-done "
                           "\"<which task made the suite pass>\". " if waiting else "")
                        + f"{JOIN_TASK} makes them pass together; every test is committed and frozen.")
@@ -3277,7 +3277,7 @@ def join_record(cell: Cell, record: Dict[str, Any], views: Dict[str, "Lane"], re
                         if not passed else None),
         "left": result.get("left") or [],
         "files_set_aside": stray_saved or [],
-        "next": (f"The ticket's build goes on in the cell: build.py next {cell.ticket_id}" if following else f"build.py finish {cell.ticket_id}"),
+        "next": (f"The ticket's build continues on its branch: build.py next {cell.ticket_id}" if following else f"build.py finish {cell.ticket_id}"),
     }, indent=2))
     return 0
 
@@ -3382,7 +3382,7 @@ def report_lanes(cell: Cell, report: Dict[str, Any]) -> None:
     record = lane_record(cell) or {}
     if record.get("state") != "joined":
         report["lanes"] = {"state": record.get("state"), "setting": record.get("setting"), "why": record.get("why"),
-                           "note": "Lanes were planned but did not run: the plan was built one task at a time in the cell."}
+                           "note": "Lanes were planned but did not run: the plan was built one task at a time on the ticket's branch."}
         return
     by_id = {t["id"]: t for t in cell.state["tasks"]}
     for item in report["tasks"]:
@@ -3448,14 +3448,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("revise", help="start a revision round after a rejected review")
     p.add_argument("ticket_id")
-    p.add_argument("--findings", help="file holding the reviewers' findings; copied into the cell")
+    p.add_argument("--findings", help="file holding the reviewers' findings; copied into the ticket's folder")
     p.set_defaults(func=cmd_revise)
 
     p = sub.add_parser("carry-on", help="a person carries a stopped ticket on: one more round on the same branch, with the findings and their guidance")
     p.add_argument("ticket_id")
     p.add_argument("--by", required=True, help="the person who carries it on")
     p.add_argument("--via", choices=sorted(SET_BY_VIA), default="terminal", help="where the person decided: in conversation (default) or in the Factory Floor")
-    p.add_argument("--guidance", help="what the builder should do differently, in the person's words (optional; kept in the cell as their words)")
+    p.add_argument("--guidance", help="what the builder should do differently, in the person's words (optional; kept in the ticket's folder as their words)")
     p.set_defaults(func=cmd_carry_on)
 
     for name, func, text in (("next", cmd_next, "show the next task and the spec text it must satisfy"), ("finish", cmd_finish, "final gate; writes build-report.json"),
@@ -3468,7 +3468,7 @@ def build_parser() -> argparse.ArgumentParser:
             p.add_argument("--holder", metavar="H", help="in a lane: the holder the lane was handed to (the lane prompt names it); refused once another holder has taken the lane over")
         if name == "finish":
             p.add_argument("--entry-points", metavar="FILE", type=Path,
-                           help="a short note for the verifier: routes, commands, screens, how to sign in, test accounts (synthetic only); kept in the cell")
+                           help="a short note for the verifier: routes, commands, screens, how to sign in, test accounts (synthetic only); kept in the ticket's folder")
         p.set_defaults(func=func)
 
     p = sub.add_parser("set-commands", help="give a build in progress its test or lint command, or change it; recorded for review, nothing undone")
@@ -3480,7 +3480,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--via", choices=sorted(SET_BY_VIA), default="terminal", help="with --by: where the person decided, in conversation (default) or in the Factory Floor")
     p.set_defaults(func=cmd_set_commands)
 
-    p = sub.add_parser("hand-back", help="a lane that cannot finish hands its remaining tasks back to the cell, built one at a time after the join")
+    p = sub.add_parser("hand-back", help="a lane that cannot finish hands its remaining tasks back to the ticket's builder, built one at a time after the join")
     p.add_argument("ticket_id")
     p.add_argument("--lane", required=True, metavar="L")
     p.add_argument("--reason", required=True, metavar="WHY", help="why the lane cannot finish; recorded for review")

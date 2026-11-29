@@ -81,7 +81,7 @@ class CellTest(ReviewBase):
         self.assertEqual(code, 0)
         self.assertIn("Verification failed", text)
         self.assertIn("[verification] R4", text)
-        self.assertIn("Rounds: 1 of 3 used, 2 left.", text)
+        self.assertIn("Rounds: 1 used, 2 left.", text)
         self.assertIn("Next: revise", text)
         self.assertTrue(text.startswith("Where: LOCAL-001: stage built"), "the digest comes first")
 
@@ -167,7 +167,7 @@ class RecordsTest(unittest.TestCase):
 
     def test_a_blocked_cell_says_it_was_escalated_and_has_no_rounds_left(self):
         self.write("cell.json", {"ticket_id": TICKET, "stage": "blocked"})
-        self.write("build.json", {"loop": 2})
+        self.write("build.json", {"loop": 2, "tasks": [{"id": "T01", "status": "done"}]})
         self.write("review/round-3/findings.md", "x")
         self.write("review/round-3/votes/general.json", {"reviewer": "general", "vote": "REJECT", "findings": [
             {"severity": "blocker", "title": "Seat not reserved", "detail": "The seat count never changes.", "file": "app/invite.py", "line": 4, "rule": "FR-01"}]})

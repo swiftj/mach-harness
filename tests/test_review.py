@@ -144,9 +144,9 @@ class Base(BuildBase):
 
 class StartGateTest(Base):
     def test_only_a_verified_cell_can_be_reviewed(self):
-        self.assertIn("No cell for LOCAL-001", self.r_refused("start", TICKET))
+        self.assertIn("MACH has no work on this machine for LOCAL-001", self.r_refused("start", TICKET))
         self.built()
-        self.assertIn("The cell's stage is 'built'. Only a verified cell can be reviewed", self.r_refused("start", TICKET))
+        self.assertIn("The ticket's stage is 'built'. Only a verified ticket can be reviewed", self.r_refused("start", TICKET))
         self.assertFalse((self.cellroot / "review").exists())
         self.assertIn("Review has not started", self.r_refused("tally", TICKET))
         self.assertIn("Review has not started", self.r_refused("submit", TICKET, "--reviewer", "product", "--findings", self.findings_file()))
@@ -280,8 +280,8 @@ class SubmitTest(Base):
         self.assertIn("a blocker must name the 'file'", self.bad(self.blocker(file=None, line=None)))
 
     def test_files_and_lines_must_exist(self):
-        self.assertIn("file 'app/nothing.py' does not exist in the cell", self.bad(self.blocker(file="app/nothing.py")))
-        self.assertIn("file 'app/nothing.py' does not exist in the cell", self.bad(self.note(file="app/nothing.py")), "a note's file is checked too")
+        self.assertIn("file 'app/nothing.py' does not exist in the ticket's checkout", self.bad(self.blocker(file="app/nothing.py")))
+        self.assertIn("file 'app/nothing.py' does not exist in the ticket's checkout", self.bad(self.note(file="app/nothing.py")), "a note's file is checked too")
         self.assertIn("line 99 is not a line of app/invite.py (it has 6)", self.bad(self.blocker(line=99)))
         self.assertIn("line 0 is not a line of app/invite.py", self.bad(self.blocker(line=0)))
         self.assertIn("is not a line of app/invite.py", self.bad(self.blocker(line="2")))
@@ -298,7 +298,7 @@ class SubmitTest(Base):
     def test_a_finding_cannot_cite_a_file_outside_the_cell(self):
         outside = Path(self.tmp.name) / "outside.txt"
         outside.write_text("not part of the cell\n")
-        self.assertIn("does not exist in the cell", self.bad(self.blocker(file=str(outside), line=1)))
+        self.assertIn("does not exist in the ticket's checkout", self.bad(self.blocker(file=str(outside), line=1)))
 
     def test_seat_must_be_on_the_panel_and_votes_once(self):
         code, out, err = self.submit("general")
@@ -367,7 +367,7 @@ class TallyTest(Base):
         self.assertEqual((cell["stage"], cell["review"]), ("approved", "APPROVED"))
         findings = (self.round / "findings.md").read_text()
         self.assertEqual(done["findings"], str(self.round / "findings.md"))
-        self.assertIn("# Review findings for LOCAL-001, round 1 of 3", findings)
+        self.assertIn("# Review findings for LOCAL-001, round 1\n", findings)
         self.assertIn("Outcome: APPROVED. architecture: APPROVE, security: APPROVE, product: REJECT.", findings)
         self.assertIn("## Blockers: each must be fixed", findings)
         self.assertIn(f"1. **Email is never validated** (product; `app/invite.py:2`). Breaks: FR-01. {DETAIL}", findings)
@@ -389,7 +389,7 @@ class TallyTest(Base):
         revising = self.ok("revise", TICKET, "--findings", done["findings"])
         self.assertEqual((revising["status"], revising["loop"]), ("REVISING", 1))
         self.assertIn("Email is never validated", (self.cellroot / "review-findings-1.md").read_text())
-        self.assertIn("Only a verified cell can be reviewed", self.r_refused("start", TICKET))
+        self.assertIn("Only a verified ticket can be reviewed", self.r_refused("start", TICKET))
 
     def test_high_risk_waits_for_a_person_after_three_approvals(self):
         self.begin("High")
@@ -431,7 +431,7 @@ class TallyTest(Base):
         self.assertIn("A person carries it on with a fix", done["next"])
         cell = self.cell_json()
         self.assertEqual((cell["stage"], cell["review"]), ("blocked", "ESCALATE"))
-        self.assertIn("round 3 of 3", (folder / "findings.md").read_text())
+        self.assertIn("round 3\n", (folder / "findings.md").read_text())
         self.assertEqual(self.decision()["outcome"], "ESCALATE")
 
     def test_a_security_blocker_cannot_be_outvoted(self):
@@ -804,7 +804,7 @@ class LaterRoundTest(Base):
         self.assertNotIn("def invite", Path(delta["diff"]).read_text(), "the delta holds only what changed since round one")
         self.assertEqual(len(packet["paths"]["earlier_findings"]), 1)
         refusal = self.bad(self.blocker(file="tests/test_invite.py", line=1))
-        self.assertIn("did not change since the last round and had no blocker then", refusal)
+        self.assertIn("did not change since the previous round and had no blocker then", refusal)
         self.assertEqual(self.vote("architecture", self.blocker(file="README.md", line=1))["vote"], "REJECT", "a blocker in what changed is allowed")
         self.assertEqual(self.vote("security", self.blocker())["vote"], "REJECT", "an earlier blocker that is still not fixed may be raised again")
         self.assertEqual(self.vote("product", self.note(file="tests/test_invite.py", line=1), self.blocker(file="evidence/consumer-run.log", line=1, rule="AC-01"))["vote"], "REJECT",
@@ -814,7 +814,7 @@ class LaterRoundTest(Base):
         self.second_round()
         security = self.blocker(file="tests/test_invite.py", line=1, rule="REVIEW.md: no secrets", **{"class": "security", "impact": "high"})
         self.assertIn("a high or critical security defect is the exception", self.bad(self.blocker(file="tests/test_invite.py", line=1)))
-        self.assertIn("did not change since the last round", self.bad(dict(security, impact="medium")), "only high or critical impact is exempt")
+        self.assertIn("did not change since the previous round", self.bad(dict(security, impact="medium")), "only high or critical impact is exempt")
         self.assertEqual(self.vote("architecture", security)["vote"], "REJECT")
         stored = json.loads((self.round / "votes/architecture.json").read_text())["findings"][0]
         self.assertEqual((stored["file"], stored["impact"], stored["new_in_delta"]), ("tests/test_invite.py", "high", True))

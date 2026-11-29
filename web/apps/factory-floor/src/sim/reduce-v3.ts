@@ -14,30 +14,35 @@
  * - Spans use measured times (`occurred_at`); `t` (order_ms) only places the event.
  * - `seq` fields hold the event's `pos`, stable under late insertion; links use event ids.
  */
-import type { FactoryLimits, StationOutcome } from "./events";
+import type { FactoryLimits, StationOutcome, TargetKind } from "./events";
 import type {
   AgentState,
+  CarriedOnState,
   ArtifactState,
   CellState,
   DependencyState,
   ExecutionState,
   FindingState,
+  GateEvaluation,
   ProductDefinitions,
   QueuedAgentState,
   ReviewRoundState,
   Scene,
   SliceState,
+  StationVisit,
   TaskState,
   ToolCallState,
+  VerificationCheck,
   VerificationState,
 } from "./model";
 import { gateId } from "./model";
-import { humanizeCodes } from "./human";
+import { humanizeCodes, outcomeWords, reasonWords } from "./human";
 import type { Authority, EntityMeta, HistoryGapState } from "./provenance";
 import type { AnyV3Event, CarriedOnData, FactoryEventV3, UnknownV3Event, V3DataMap } from "./v3";
 import { isEntityRefString, isKnownV3Kind, isSentBack, occurredMs, timeQualityOf } from "./v3";
 import type { AgentRole, AppType, ArtifactKind, BeltPhase, CellStage, ModelId, Risk, StationId, StepAction, ToolName } from "./vocabulary";
-import { ARTIFACT_KINDS, BELT_PHASES, CELL_STAGES, RISKS, TOOLS } from "./vocabulary";
+import { ARTIFACT_KINDS, BELT_PHASES, CELL_STAGES, REVIEW_SEATS as REVIEW_SEAT_NAMES, RISKS, STATIONS, TOOLS } from "./vocabulary";
+import type { ReviewSeat as ReviewSeatName } from "./vocabulary";
 import { bump, EMPTY_EXECUTION_EXTRAS, newCell, put, replaceLast, schedule, setGate, withAgent, withCell, withExecution, withSlice } from "./reducer";
 
 type E<K extends keyof V3DataMap> = FactoryEventV3<K>;
@@ -133,7 +138,8 @@ function actionOf(recorded: StepAction | null, station: StationId): { action: St
   if (recorded) return { action: recorded, unknown: false, rule: null };
   const own = DEFAULT_ACTION[station];
   if (own) return { action: own, unknown: false, rule: "station" };
-  if (station === "human-approval") return { action: "stop", unknown: false, rule: "awaiting-human" };
+  // The approval station's step is waiting for a person by what the station is: nothing is inferred.
+  if (station === "human-approval") return { action: "stop", unknown: false, rule: null };
   return { action: "stop", unknown: true, rule: null };
 }
 
@@ -671,7 +677,7 @@ function apply(input: Scene, e: AnyV3Event, definitions: ProductDefinitions): Sc
       const greens = cell?.tasks.filter((x) => x.status === "green").length ?? 0;
       // A recorded override stays visible: later tasks never turn it back into a plain pass (D6).
       if (s.gates[gateId(ticket ?? "", "red-before-green")]?.state === "overridden") return s;
-      return setGate(s, ticket ?? "", "red-before-green", null, "passed", `${reds} test task(s) seen failing first; ${greens} implementation task(s) green.`, at, seq, metaOf(e));
+      return setGate(s, ticket ?? "", "red-before-green", null, "passed", `${reds} test ${reds === 1 ? "task" : "tasks"} seen failing first, then ${greens} implementation ${greens === 1 ? "task" : "tasks"} seen passing.`, at, seq, metaOf(e));
     }
     case "verify.targets_listed": {
       s = ensureCell(s, e, definitions);
@@ -1148,7 +1154,14 @@ function stationEntered(input: Scene, e: E<"station.entered">, at: number): Scen
     s = withCell(s, ticket, (c) => ({ ...c, verifications: [...c.verifications.filter((x) => !(x.round === round && x.status === "running")), v] }));
     s = setGate(s, ticket ?? "", "verification", round, "open", "Checks to prove not listed yet.", at, e.pos, metaOf(e));
   }
-  if (d.station === "human-approval") s = setGate(reopenSentBack(s, ticket ?? "", at), ticket ?? "", "human-approval", round, "waiting", "A person must approve before merge.", at, e.pos, metaOf(e));
+  if (d.station === "human-approval") {
+    s = setGate(reopenSentBack(s, ticket ?? "", at), ticket ?? "", "human-approval", round, "waiting", "A person must approve before merge.", at, e.pos, metaOf(e));
+    // One moment for the wait at the approval gate (sim/now.ts approvalWaitSince): when the ticket reached it,
+    // the time the gate pane, the ticket pane, the Line and the record list all say.
+    const id = gateId(ticket ?? "", "human-approval");
+    const g = s.gates[id];
+    if (g && g.state === "waiting" && g.openedAt !== at) s = { ...s, gates: { ...s.gates, [id]: { ...g, openedAt: at } } };
+  }
   return s;
 }
 
@@ -1295,7 +1308,7 @@ function gateEvaluated(input: Scene, e: E<"gate.evaluated">, at: number): Scene 
     case "audit.readiness":
       return setGate(s, ticket, "audit", null, word, word === "overridden" ? overrideDetail(d) : d.audit_tier ? `Readiness ${d.audit_tier}.` : passed ? "Readiness gate passed." : "Readiness gate refused.", at, e.pos, meta, d.reason_code);
     case "plan.check":
-      return setGate(s, ticket, "plan-check", null, word, word === "overridden" ? overrideDetail(d) : passed ? "The plan covers every requirement." : `Refused: ${d.reason_code ?? "no reason code"}.`, at, e.pos, meta, d.reason_code);
+      return setGate(s, ticket, "plan-check", null, word, word === "overridden" ? overrideDetail(d) : passed ? "The plan covers every requirement." : d.reason_code ? `Refused: ${reasonWords(d.reason_code)}.` : "Refused.", at, e.pos, meta, d.reason_code);
     case "verify.verdict": {
       const r = round ?? s.cells[ticket]?.round ?? 1;
       const status = d.status ?? (passed ? "PASS" : "FAIL_WITH_EVIDENCE");
@@ -1303,7 +1316,8 @@ function gateEvaluated(input: Scene, e: E<"gate.evaluated">, at: number): Scene 
       const counts = d.counts;
       const passedCount = typeof counts.checks_passed === "number" ? counts.checks_passed : null;
       const failedCount = typeof counts.checks_failed === "number" ? counts.checks_failed : null;
-      const detail = passedCount !== null && failedCount !== null ? `${status}: ${passedCount} passed, ${failedCount} failed` : status;
+      const said = outcomeWords(status);
+      const detail = `${said[0]!.toUpperCase()}${said.slice(1)}${passedCount !== null && failedCount !== null ? `: ${passedCount} passed, ${failedCount} failed` : ""}.`;
       s = setGate(s, ticket, "verification", r, word === "overridden" ? "overridden" : status === "PASS" ? "passed" : status === "NEEDS_PERSON" ? "waiting" : "failed", word === "overridden" ? overrideDetail(d) : detail, at, e.pos, meta, d.reason_code);
       // NEEDS_PERSON is a stop for a person, not a failed verification: it is not counted as one.
       return status === "PASS" || status === "NEEDS_PERSON" || word === "overridden" ? s : { ...s, counters: bump(s.counters, { verificationFailures: 1 }) };
@@ -1312,10 +1326,13 @@ function gateEvaluated(input: Scene, e: E<"gate.evaluated">, at: number): Scene 
     case "build.green":
     case "red-before-green":
       if (word === "overridden") return setGate(s, ticket, "red-before-green", null, "overridden", overrideDetail(d), at, e.pos, meta, d.reason_code);
-      return passed ? s : setGate(s, ticket, "red-before-green", null, "failed", `Refused ${d.gate.startsWith("build.") ? `${d.gate.slice(6)} step` : "the red-before-green check"}${d.subject ? ` for ${d.subject}` : ""}: ${d.reason_code ?? "no reason code"}.`, at, e.pos, meta, d.reason_code);
+      // A refusal of a task the build has already completed (its completion recorded first) is history:
+      // it never stands over the step that followed it.
+      if (!passed && d.subject && s.cells[ticket]?.tasks.some((k) => k.id === d.subject && k.status !== "active" && k.doneAt !== null)) return s;
+      return passed ? s : setGate(s, ticket, "red-before-green", null, "failed", `Refused${d.subject ? ` for ${d.subject}` : ""}${d.reason_code ? `: ${reasonWords(d.reason_code)}` : ""}.`, at, e.pos, meta, d.reason_code);
     case "merge.land":
       if (word === "overridden") return setGate(s, ticket, "merge-revalidation", null, "overridden", overrideDetail(d), at, e.pos, meta, d.reason_code);
-      return passed ? s : setGate(s, ticket, "merge-revalidation", null, "failed", `Refused: ${d.reason_code ?? "no reason code"}.`, at, e.pos, meta, d.reason_code);
+      return passed ? s : setGate(s, ticket, "merge-revalidation", null, "failed", d.reason_code ? `Refused: ${reasonWords(d.reason_code)}.` : "Refused.", at, e.pos, meta, d.reason_code);
     default:
       return s;
   }
@@ -1357,7 +1374,7 @@ function reviewStarted(input: Scene, e: E<"review.round_started">, at: number): 
   const restarted = !repeat && cell.reviews.some((r) => r.round === round && (r.repeat ?? 0) === 0);
   s = withCell(s, ticket, (c) => ({ ...c, reviews: restarted ? c.reviews.map((r) => (r.round === round && (r.repeat ?? 0) === 0 ? state : r)) : [...c.reviews, state], risk: d.risk, meta: { ...c.meta, unknown: without(c.meta.unknown, "risk") } }));
   s = withSliceRisk(s, cell.sliceId || e.ids.slice_id, d.risk, e);
-  s = setGate(s, ticket ?? "", "review", round, "open", `${d.panel.length} seat(s), ${d.approvals_needed} approval(s) needed`, at, e.pos, metaOf(e));
+  s = setGate(s, ticket ?? "", "review", round, "open", `${d.panel.length} ${d.panel.length === 1 ? "seat" : "seats"}, ${d.approvals_needed} ${d.approvals_needed === 1 ? "approval" : "approvals"} needed.`, at, e.pos, metaOf(e));
   // A repeat uses no judging round: it is not counted as another review round.
   return restarted || repeat ? s : { ...s, counters: bump(s.counters, { reviewRounds: 1 }) };
 }
@@ -1379,11 +1396,12 @@ function reviewDecided(input: Scene, e: E<"review.decided">, at: number): Scene 
       decidedEventId: e.id,
       decidedLate: e.late === true,
       approvals: d.approvals,
+      blockersDecided: typeof d.blockers === "number" ? d.blockers : null,
       overruledBlockersFrom: overruled,
       findings: r.findings.map((f) => (passed && f.severity === "blocker" ? { ...f, outvoted: true } : f)),
     })),
   }));
-  s = setGate(s, ticket ?? "", "review", round, passed ? "passed" : "failed", `${d.outcome}: ${d.approvals} approved, ${d.approvals_needed} needed`, at, e.pos, metaOf(e));
+  s = setGate(s, ticket ?? "", "review", round, passed ? "passed" : "failed", `${outcomeWords(d.outcome)[0]!.toUpperCase()}${outcomeWords(d.outcome).slice(1)}: ${d.approvals} approved, ${d.approvals_needed} needed.`, at, e.pos, metaOf(e));
   if (d.outcome === "AWAITING_HUMAN") s = setGate(reopenSentBack(s, ticket ?? "", at), ticket ?? "", "human-approval", round, "waiting", "The panel approved; a person must approve before merge.", at, e.pos, metaOf(e));
   return s;
 }
@@ -1487,6 +1505,8 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
   for (const x of st.slices ?? []) {
     const scheduler = x.state ? SCHEDULER_WORDS[x.state] : undefined;
     const prior = s.slices[x.slice_id];
+    // A slice the window names without materializing it: seeded only when the scene has none.
+    if (x.if_absent && prior) continue;
     const slice: SliceState = prior
       ? { ...prior, scheduler: scheduler ?? prior.scheduler, meta: { ...prior.meta, authority: "reconstructed", eventId: e.id } }
       : {
@@ -1503,11 +1523,21 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
           scheduler: scheduler ?? "materialized",
           reasons: [],
           since: at,
-          integratedCommit: null,
+          integratedCommit: scheduler === "integrated" && typeof x.commit === "string" && x.commit ? x.commit : null,
           history: [],
           meta: meta([...(typeof x.title === "string" && x.title.trim() ? [] : ["title"]), "summary", "risk", "since", ...(scheduler ? [] : ["scheduler"])]),
         };
     s = { ...s, slices: put(s.slices, slice.id, slice) };
+  }
+  // A seeded slice's dependencies, as its materialization would have made them (that record is older
+  // than the window): satisfied when the slice it waits for is integrated, else holding. No moment is made up.
+  for (const x of st.slices ?? []) {
+    for (const to of x.dependencies ?? []) {
+      const key = `${x.slice_id}->${to}`;
+      if (s.dependencies[key]) continue;
+      const done = s.slices[to]?.scheduler === "integrated";
+      s = { ...s, dependencies: put(s.dependencies, key, { id: key, from: x.slice_id, to, state: done ? "satisfied" : "blocking", satisfiedAt: null, satisfiedSeq: null, meta: meta() }) };
+    }
   }
   for (const c of st.cells ?? []) {
     const stage = stageOf(c.stage);
@@ -1519,7 +1549,57 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
     // The plan's facts as the observer projected them (`plan`, else the cell's own app type and risk).
     const plan = c.plan ?? null;
     next = withPlanFacts(next, { appType: plan?.app_type ?? c.app_type ?? null, risk: riskOf(plan?.risk ?? c.risk), contracts: countOf(plan?.contracts), tasks: countOf(plan?.tasks) }, plan?.recorded_by ?? null, "reconstructed");
+    // A ticket the window holds no station entry of: what the summary says it went through, so it reads
+    // as one whose records are loaded (sim/now.ts). Only what the summary carries; nothing is made up.
+    if (c.current) next = seededHistory(next, c, at, meta);
+    // Its start is its first station entry the summary gives, a recorded time: never "start not recorded" beside it.
+    const first = next.visits.find((v) => v.meta.start !== "unknown");
+    if (!prior && first && next.meta.start === "unknown") {
+      next = { ...next, openedAt: Math.min(first.enteredAt, next.stageHistory[0]?.at ?? first.enteredAt), meta: { ...next.meta, start: "measured", unknown: next.meta.unknown.filter((k) => k !== "openedAt") } };
+    }
+    // The station at work on it now, as the observer's summary says (`current_visit`), when its entry is
+    // older than what the page holds (live/source.ts untouched marks such a cell `current`): open since
+    // the moment the summary gives (`current_visit_entered`), else since a moment not known, and then no
+    // view says how long it has been at work.
+    const open = c.current && typeof c.current_visit === "string" ? /^(?:.*\/)?([a-z-]+)#(\d+)$/.exec(c.current_visit) : null;
+    const station = open && (STATIONS as readonly string[]).includes(open[1]!) ? (open[1] as StationId) : null;
+    if (station && !next.visits.some((v) => v.leftAt === null)) {
+      const round = next.round ?? Number(open![2]);
+      const action = actionOf(null, station).action;
+      const visitId = c.current_visit!.includes("/") ? c.current_visit! : `${c.ticket_id}/${c.current_visit}`;
+      // Its entry may be older than the window by position yet not by time (streams are read one by one): the time stands either way.
+      const since = typeof c.current_visit_entered_ms === "number" ? c.current_visit_entered_ms : null;
+      const visit: StationVisit = { station, action, round, enteredAt: since ?? at, enteredSeq: 0, leftAt: null, outcome: null, visitId, outcomeWord: null, durationMs: null, executionId: null, unclosed: null, meta: { ...meta(), start: since === null ? "unknown" : "measured" } };
+      next = { ...next, station, action, stationSince: since, visits: [...next.visits, visit] };
+      if (station === "verify" && !next.verifications.some((v) => v.round === round && v.status === "running")) {
+        next = { ...next, verifications: [...next.verifications, { round, status: "running", startedAt: since ?? at, decidedAt: null, checks: [], requiredEvidence: [], listed: null }] };
+      }
+    }
+    if (next.station === "verify" && !next.verifications.some((v) => v.status === "running")) {
+      const open = next.visits.at(-1)!;
+      next = { ...next, verifications: [...next.verifications, { round: open.round, status: "running", startedAt: open.enteredAt, decidedAt: null, checks: [], requiredEvidence: [], listed: null }] };
+    }
     s = { ...s, cells: put(s.cells, c.ticket_id, next) };
+    // Each seeded verification's verdict gate, as its visit's exit recorded it, where the window holds none of its own.
+    if (c.current) {
+      for (const v of next.verifications) {
+        if (v.status === "running" || v.decidedAt === null || s.gates[gateId(c.ticket_id, "verification", v.round)]) continue;
+        const passed = v.checks.filter((k) => k.result === "pass").length;
+        const detail = v.checks.length ? `${passed} of ${v.checks.length} checks proven.` : "Read from the observer's summary of the ticket.";
+        s = setGate(s, c.ticket_id, "verification", v.round, v.status === "PASS" ? "passed" : v.status === "NEEDS_PERSON" ? "waiting" : "failed", detail, v.decidedAt, 0, meta(), v.status === "PASS" ? null : v.status);
+      }
+    }
+    const opened = next.visits.at(-1);
+    const gateNow = s.gates[gateId(c.ticket_id, "human-approval")];
+    if (next.station === "human-approval" && (!gateNow || gateNow.state !== "waiting")) s = setGate(s, c.ticket_id, "human-approval", opened?.round ?? next.round ?? null, "waiting", "A person must approve before merge.", opened?.leftAt === null && opened.meta.start !== "unknown" ? opened.enteredAt : (c.approval_gate?.opened_ms ?? at), 0, meta());
+    else if (c.current && !gateNow && c.approval_gate && c.approval_gate.closed_ms !== null) {
+      const sent = c.approval_gate.closed_by === "sent-back" || c.approval_gate.closed_by === "rejected";
+      s = setGate(s, c.ticket_id, "human-approval", c.approval_gate.round, sent ? "failed" : "passed", sent ? "Sent back to the build station by a person." : "Approved by a person.", c.approval_gate.closed_ms, 0, meta());
+    }
+    // An open request for a person the window does not hold (human.required, older than the window).
+    if (c.current && c.required && !s.supervisor.attention[c.ticket_id]) {
+      s = { ...s, supervisor: { ...s.supervisor, attention: put(s.supervisor.attention, c.ticket_id, { reason: humanizeCodes(c.required.reason), at: c.required.at_ms, seq: 0, code: null, needs: null }) } };
+    }
   }
   for (const x of st.executions ?? []) {
     const prior = s.executions[x.execution_id];
@@ -1534,9 +1614,144 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
     const kind = g.gate as Parameters<typeof gateId>[1];
     const state = g.state === "passed" || g.state === "failed" || g.state === "waiting" || g.state === "open" || g.state === "skipped" ? g.state : null;
     if (!state) continue;
-    s = setGate(s, g.ticket_id, kind, g.round ?? null, state, "From the observer's snapshot.", at, 0, meta());
+    s = setGate(s, g.ticket_id, kind, g.round ?? null, state, "Read from the observer's summary of the ticket.", at, 0, meta());
   }
   return { ...s, completeness: { ...s.completeness, state: "reconstructed", since: at, observer: st.history ?? s.completeness.observer } };
+}
+
+type SnapshotCell = NonNullable<Extract<E<"client.snapshot_applied">["data"]["state"]["cells"], readonly unknown[]>>[number];
+
+const TARGET_KINDS: ReadonlySet<string> = new Set(["scenario", "matrix rule", "holdout", "design mock"]);
+
+/** A seeded verification's checks, as the observer's summary recorded them in its visit (the last record of each item). */
+function seededChecks(c: SnapshotCell, v: StationVisit): VerificationCheck[] {
+  const out = new Map<string, VerificationCheck>();
+  for (const k of c.checks ?? []) {
+    if (k.visit_id !== null ? k.visit_id !== v.visitId : k.round !== v.round) continue;
+    if (k.result !== "pass" && k.result !== "fail") continue;
+    const kind = (k.target_kind && TARGET_KINDS.has(k.target_kind) ? k.target_kind : "scenario") as TargetKind;
+    out.set(k.target_id, { targetId: k.target_id, targetKind: kind, title: k.target_id, result: k.result, evidence: [], note: null, at: k.at_ms });
+  }
+  return [...out.values()];
+}
+
+/**
+ * A seeded ticket's history as the observer's summary gives it (`visits`, `reviews`, `approvals`, `merge`,
+ * `cleanup`): only where the scene holds none of its own, and each part `reconstructed`. Its stage history
+ * follows its visits' stages in and out. The visit open now is the one with no exit.
+ */
+function seededHistory(input: CellState, c: SnapshotCell, at: number, meta: (unknown?: string[]) => EntityMeta): CellState {
+  let cell = input;
+  const visits = (c.visits ?? []).filter((v) => (STATIONS as readonly string[]).includes(v.station) && v.entered_ms !== null);
+  if (!cell.visits.length && visits.length) {
+    const seeded: StationVisit[] = visits.map((v, i) => {
+      const station = v.station as StationId;
+      const open = v.exited_ms === null && i === visits.length - 1;
+      const left = open ? null : (v.exited_ms ?? v.entered_ms!);
+      return {
+        station,
+        action: actionOf(null, station).action,
+        round: v.round ?? 1,
+        enteredAt: v.entered_ms!,
+        enteredSeq: 0,
+        leftAt: left,
+        outcome: open || !v.outcome ? null : outcomeOf(v.outcome),
+        visitId: v.visit_id,
+        outcomeWord: v.outcome,
+        durationMs: v.duration_ms,
+        executionId: null,
+        unclosed: null,
+        meta: { ...meta(), start: "measured", end: open ? "unknown" : "measured" },
+      };
+    });
+    const history: CellState["stageHistory"][number][] = [];
+    let stage: CellStage | null = null;
+    for (const v of visits) {
+      for (const [word, when] of [[v.stage_in, v.entered_ms], [v.stage_out, v.exited_ms]] as const) {
+        const s = stageOf(word);
+        if (!s || s === stage || when === null) continue;
+        stage = s;
+        history.push({ stage: s, at: when, seq: 0, by: v.station });
+      }
+    }
+    // Each verification's verdict, as its visit's exit recorded it (the checks themselves are the window's).
+    const verdicts = ["PASS", "FAIL_WITH_EVIDENCE", "INCOMPLETE_EVIDENCE", "NEEDS_PERSON"] as const;
+    if (!cell.verifications.length) {
+      const verifications: VerificationState[] = seeded
+        .filter((v) => v.station === "verify" && v.leftAt !== null && (verdicts as readonly string[]).includes(v.outcomeWord ?? ""))
+        .map((v) => ({ round: v.round, status: v.outcomeWord as (typeof verdicts)[number], startedAt: v.enteredAt, decidedAt: v.leftAt, checks: seededChecks(c, v), requiredEvidence: [], listed: null }));
+      cell = { ...cell, verifications };
+    }
+    const open = seeded.at(-1)!.leftAt === null ? seeded.at(-1)! : null;
+    cell = { ...cell, visits: seeded, stageHistory: cell.stageHistory.length ? cell.stageHistory : history, station: open?.station ?? null, action: open?.action ?? null, stationSince: open?.enteredAt ?? null };
+  }
+  if (!cell.reviews.length && (c.reviews ?? []).length) {
+    const reviews: ReviewRoundState[] = (c.reviews ?? []).map((r) => {
+      const outcome = r.outcome === "APPROVED" || r.outcome === "AWAITING_HUMAN" || r.outcome === "REJECTED" || r.outcome === "ESCALATE" ? r.outcome : null;
+      return {
+        round: r.round,
+        risk: riskOf(r.risk) ?? cell.risk,
+        approvalsNeeded: r.approvals_needed ?? r.seats.length,
+        humanApprovalRequired: r.human_approval_required,
+        humanApprovalReasons: [],
+        delta: null,
+        isDelta: r.delta,
+        seats: r.seats.filter((x) => (REVIEW_SEAT_NAMES as readonly string[]).includes(x.seat)).map((x) => ({ seat: x.seat as ReviewSeatName, model: modelIdOf(x.model) ?? "sonnet", agentId: null, vote: x.vote === "APPROVE" || x.vote === "REJECT" ? x.vote : null, votedAt: x.at_ms, votedEventId: null, votedLate: false })),
+        findings: [],
+        startedAt: r.started_ms ?? at,
+        outcome,
+        decidedAt: outcome ? (r.decided_ms ?? null) : null,
+        approvals: r.approvals,
+        blockersDecided: r.blockers ?? null,
+        overruledBlockersFrom: [],
+        humanApproval: null,
+        humanSentBack: null,
+        eventId: "",
+        late: false,
+        decidedEventId: null,
+        decidedLate: false,
+      };
+    });
+    // A person's answers at the approval gate, on the round each answered.
+    for (const a of c.approvals ?? []) {
+      const i = reviews.map((r) => r.round).lastIndexOf(a.round);
+      if (i < 0 || a.at_ms === null) continue;
+      const r = reviews[i]!;
+      reviews[i] = isSentBack(a.decision)
+        ? { ...r, humanSentBack: { by: "a person", noteGiven: false, at: a.at_ms, eventId: "", late: false } }
+        : { ...r, outcome: "APPROVED", humanApproval: { by: "a person", note: null, at: a.at_ms, eventId: "", late: false } };
+    }
+    cell = { ...cell, reviews };
+  }
+  // Its lifecycle gates (a refused start says where it waits: sim/stops.ts), as the summary recorded them.
+  if (!cell.gateLog.length && (c.gates ?? []).length) {
+    const verdictOf = (v: string): GateEvaluation["verdict"] | null => (v === "refused" || v === "refuse" ? "refused" : v === "passed" || v === "pass" ? "passed" : v === "overridden" ? "overridden" : null);
+    const gateLog: GateEvaluation[] = [];
+    for (const g of c.gates ?? []) {
+      const verdict = verdictOf(g.verdict);
+      if (!verdict || g.at_ms === null) continue;
+      gateLog.push({ gate: g.gate, verdict, reasonCode: g.reason_code, subject: null, round: g.round, at: g.at_ms, eventId: "", late: false, gateId: null, ref: `gate:${cell.ticketId}/${g.gate}${g.round !== null ? `#${g.round}` : ""}` });
+    }
+    cell = { ...cell, gateLog };
+  }
+  // Each time a person carried it on or started the Factory: the round a person reads counts from the last.
+  if (!(cell.carriedOn ?? []).length && (c.carried_on ?? []).length) {
+    const carriedOn: CarriedOnState[] = (c.carried_on ?? []).map((x) => ({
+      at: x.at_ms,
+      outcome: x.outcome === "rounds-reset" ? "rounds-reset" : "carried-on-by-person",
+      round: x.round,
+      max: x.max,
+      number: x.number,
+      base: x.base,
+      by: x.by === "person-start" || x.by === "person-decision" ? x.by : null,
+      stoppedAt: x.stopped_at === "verify" || x.stopped_at === "review" || x.stopped_at === "person" || x.stopped_at === "merge" ? x.stopped_at : null,
+      eventId: "",
+    }));
+    cell = { ...cell, carriedOn };
+  }
+  if (!cell.merged && c.merge) cell = { ...cell, merged: { commit: c.merge.commit, at: c.merge.at_ms, revalidated: c.merge.revalidated } };
+  if (!cell.archived && c.cleanup) cell = { ...cell, archived: { archive: c.cleanup.archive ?? "", at: c.cleanup.at_ms } };
+  return cell;
 }
 
 function without_<T>(m: Readonly<Record<string, T>>, key: string): Record<string, T> {

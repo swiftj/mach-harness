@@ -36,6 +36,11 @@ export interface ConnectionStatus {
   readonly state: ConnectionState;
   /** Factory time of the last thing the stream confirmed (an event's order_ms or a heartbeat's time). */
   readonly confirmedAt: number | null;
+  /**
+   * When the observer last answered this page, by its own clock (the session's time on connecting,
+   * each heartbeat's after): "Connection confirmed". Never a record's time: that is "Last record".
+   */
+  readonly heardAt?: number | null;
   /** When the state became stale or disconnected: the last confirmed moment. Null otherwise. */
   readonly staleSince: number | null;
   /** Consecutive reconnection attempts. */
@@ -69,11 +74,17 @@ export interface ConnectionStatus {
   readonly resets: number;
   /** Received lines that were not version 3 events (refused, never applied). */
   readonly refused: number;
+  /**
+   * While the history is loading (the first read, or a read again after a gap): records read so far
+   * and how many it will read, for the words a person sees instead of a bare "Connecting". Null otherwise.
+   */
+  readonly loading?: { readonly read: number; readonly of: number | null } | null;
 }
 
 export const INITIAL_CONNECTION: ConnectionStatus = {
   state: "connecting",
   confirmedAt: null,
+  heardAt: null,
   staleSince: null,
   attempts: 0,
   cursor: null,
@@ -92,6 +103,7 @@ export const INITIAL_CONNECTION: ConnectionStatus = {
   gaps: 0,
   resets: 0,
   refused: 0,
+  loading: null,
 };
 
 /**
@@ -177,6 +189,11 @@ export interface FactoryStatus {
    * started (`session`: with a Claude Code session; `background`), since when, how many executions run.
    * Null or absent: not said (no run.py beside the observer, or an older observer).
    */
+  /**
+   * The tickets a driver holds a fresh claim on (`claims`, observer: claim.json fresh by claim.py's rule): a
+   * Claude Code conversation running `/mach <ticket>`, a belt run. Absent: not reported (an older observer).
+   */
+  readonly claims?: readonly { readonly ticketId: string; readonly step: string | null; readonly since: number | null; readonly renewedAt: number | null }[] | null;
   readonly running?: {
     readonly running: boolean | null;
     readonly lifetime: "session" | "background" | null;

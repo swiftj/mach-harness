@@ -14,12 +14,13 @@
  */
 import { ArrowLeft, FileText, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Badge, CommandLine, EmptyState, ErrorState, LoadingState, Moment, StatusPill, cn } from "@mach/ui";
+import { Badge, CommandLine, CopyPath, EmptyState, ErrorState, LoadingState, Moment, StatusPill, cn } from "@mach/ui";
 import { useSceneStore, useStore } from "../scene";
 import { ObserverError } from "../live/observer";
 import { SourceStamp } from "../shell/SourceBadge";
 import { useSource } from "../shell/source/context";
-import { UncheckedNote, UncheckedText } from "../text/UncheckedText";
+import { stageWords } from "../sim/human";
+import { UncheckedText } from "../text/UncheckedText";
 import type { UncheckedText as Unchecked } from "../text/unchecked";
 import { SAMPLE_DECISIONS, sampleDecision } from "./fixture";
 import {
@@ -34,8 +35,9 @@ import {
   sameTextWords,
   stateWords,
   stopCommand,
-  summary,
+  summaryWords,
   type AdrRow,
+  type BaselineTopic,
   type DecisionPage,
   type DecisionsView,
 } from "./model";
@@ -137,7 +139,7 @@ export function DecisionsWorkspace() {
               Read again
             </button>
           </div>
-          <p className="max-w-reading text-body text-ink-muted">The project's architecture decisions (ADRs), the decisions every ticket must have before it is planned, and what waits on an engineer.</p>
+          <p className="max-w-reading text-body text-ink-muted">The project's architecture decisions (ADRs), the decisions every ticket must have before it is planned, and what waits on a person.</p>
           <p className="max-w-reading rounded-sm border border-line bg-surface-sunken px-3 py-2 text-body-sm text-ink" data-decisions-where="">
             {WHERE_CHANGED}
           </p>
@@ -200,7 +202,7 @@ function AdrLinks({ ids, onOpen }: { ids: readonly string[]; onOpen: (id: string
 }
 
 function Contained({ text, max }: { text: Unchecked | null; max?: number }) {
-  return <UncheckedText text={text} labelled {...(max !== undefined ? { max } : {})} />;
+  return <UncheckedText text={text} {...(max !== undefined ? { max } : {})} />;
 }
 
 function StatusMark({ a }: { a: Pick<AdrRow, "status" | "supersededBy" | "binding" | "problems" | "unread"> }) {
@@ -237,13 +239,12 @@ const TD = "border-b border-line px-2 py-2 align-top";
 
 // ---------------------------------------------------------------- the list
 
-function ListView({ load, onOpen, onRetry }: { load: Load<DecisionsView>; onOpen: (id: string) => void; onRetry: () => void }) {
+export function ListView({ load, onOpen, onRetry }: { load: Load<DecisionsView>; onOpen: (id: string) => void; onRetry: () => void }) {
   return (
     <Loading load={load} onRetry={onRetry} what="the decisions">
       {() => {
         if (load.state !== "ready") return null;
         const v = load.data;
-        const s = summary(v);
         return (
           <>
             <Basis text={v.basis} />
@@ -252,28 +253,23 @@ function ListView({ load, onOpen, onRetry }: { load: Load<DecisionsView>; onOpen
             <Section
               title="Every decision"
               id="decisions-all"
-              note={
-                <>
-                  {v.adrs.length === 0 ? "None yet. " : `${v.adrs.length} in ${v.dir ?? "the ADR folder"}: ${s.binding} in force, ${s.proposed} proposed, ${s.withProblems} with problems. `}
-                  Titles and problems: <UncheckedNote />.
-                </>
-              }
+              note={summaryWords(v)}
             >
               {v.adrs.length === 0 ? (
                 <EmptyState
                   title="No architecture decisions yet"
                   description={
                     v.dirFound
-                      ? `${v.dir ?? "The ADR folder"} holds no ADR file. An engineer writes one with ${COMMANDS.new.command}, or drafts the baseline with ${COMMANDS.baseline.command}.`
-                      : `There is no ${v.dir ?? "ADR"} folder. An engineer drafts the baseline with ${COMMANDS.baseline.command}.`
+                      ? `The project's folder of decisions holds none yet. A person writes one with ${COMMANDS.new.command}, or drafts the baseline with ${COMMANDS.baseline.command}.`
+                      : `This project has no folder of decisions yet. A person drafts the baseline with ${COMMANDS.baseline.command}.`
                   }
                 />
               ) : (
-                <AdrTable adrs={v.adrs} onOpen={onOpen} />
+                <AdrTable adrs={v.adrs} topics={v.baseline.topics} onOpen={onOpen} />
               )}
               {v.problems.length ? (
                 <div className="flex flex-col gap-1" data-decisions-problems="">
-                  <p className="text-label text-danger-ink">Problems MACH found in the ADR folder</p>
+                  <p className="text-label text-danger-ink">Problems MACH found in the decision files</p>
                   <ul className="flex list-disc flex-col gap-1 pl-5 text-body-sm text-ink">
                     {v.problems.map((p, i) => (
                       <li key={i}>
@@ -298,7 +294,7 @@ function ListView({ load, onOpen, onRetry }: { load: Load<DecisionsView>; onOpen
   );
 }
 
-function AdrTable({ adrs, onOpen }: { adrs: readonly AdrRow[]; onOpen: (id: string) => void }) {
+function AdrTable({ adrs, topics, onOpen }: { adrs: readonly AdrRow[]; topics: readonly BaselineTopic[]; onOpen: (id: string) => void }) {
   return (
     // A table that can scroll sideways is a focusable region with a name (style guide 7.19).
     // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
@@ -326,14 +322,14 @@ function AdrTable({ adrs, onOpen }: { adrs: readonly AdrRow[]; onOpen: (id: stri
               <td className={cn(TD, "whitespace-nowrap")}>{a.id ? <AdrLink id={a.id} onOpen={onOpen} /> : <span className="text-caption text-ink-subtle">no number</span>}</td>
               <td className={TD}>
                 <span className="text-ink">{a.title ? <Contained text={a.title} /> : <span className="italic text-ink-subtle">{a.unread ? "cannot be read" : "no title"}</span>}</span>
-                <span className="mt-0.5 block break-all font-mono text-caption text-ink-subtle">{a.file ?? (a.fileText ? <Contained text={a.fileText} /> : null)}</span>
+                {/* Where the file is: behind "Copy path" on its own page, never printed as words here. */}
                 {a.problems.length ? <span className="mt-0.5 block text-caption text-danger-ink">{a.problems.length === 1 ? "1 problem" : `${a.problems.length} problems`}</span> : null}
               </td>
               <td className={cn(TD, "whitespace-nowrap")}>
                 <StatusMark a={a} />
                 {a.supersedes.length ? <span className="mt-1 block text-caption text-ink-muted">supersedes {a.supersedes.join(", ")}</span> : null}
               </td>
-              <td className={TD}>{a.topics.length ? <span className="text-caption text-ink">{a.topics.join(", ")}</span> : <span className="text-caption text-ink-subtle">none</span>}</td>
+              <td className={TD}>{a.topics.length ? <span className="text-caption text-ink">{a.topics.map((t) => topicName(t, topics)).join(", ")}</span> : <span className="text-caption text-ink-subtle">none</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -345,14 +341,29 @@ function AdrTable({ adrs, onOpen }: { adrs: readonly AdrRow[]; onOpen: (id: stri
 function Baseline({ v, onOpen }: { v: DecisionsView; onOpen: (id: string) => void }) {
   const b = v.baseline;
   return (
-    <Section title="The required baseline" id="decisions-baseline" note="Set by adr.required_topics in .factory/config.json. Each topic is covered by an accepted decision that names topic:<topic>.">
+    <Section
+      title="The required baseline"
+      id="decisions-baseline"
+      note={
+        <>
+          The topics this project requires an accepted decision on. A decision covers a topic by naming it. A person changes the list in the project's settings.{" "}
+          {/* The setting's name is a reference for whoever edits the settings: after the sentence, set apart, never inside it. */}
+          <span className="whitespace-nowrap text-ink-subtle" data-setting-ref="">
+            Setting:{" "}
+            <code className="font-mono text-[12px]" translate="no">
+              adr.required_topics
+            </code>
+          </span>
+        </>
+      }
+    >
       {b.covered ? (
         <p className="text-body-sm text-success-ink" data-baseline-covered="">Every required topic is covered.</p>
       ) : (
         <div className="flex flex-col gap-2 rounded-md border border-warning-line bg-warning-soft px-4 py-3" data-baseline-missing="">
           <p className="text-label text-warning-ink">
             {b.missing.length
-              ? `Missing: ${b.missing.join(", ")}.`
+              ? `Missing: ${b.missing.map((t) => topicName(t, b.topics)).join(", ")}.`
               : b.unusableEntries
                 ? "A required topic in the setting is not a topic word, so no decision can cover it."
                 : "The baseline is not covered."}
@@ -371,7 +382,7 @@ function Baseline({ v, onOpen }: { v: DecisionsView; onOpen: (id: string) => voi
         </ul>
       ) : null}
       {b.topics.length === 0 ? (
-        <p className="text-body-sm text-ink-muted">This project requires no topics: adr.required_topics is an empty list.</p>
+        <p className="text-body-sm text-ink-muted">This project requires no topics: its settings list none.</p>
       ) : (
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         <div role="region" aria-label="Required topics, scrolls sideways when narrow" tabIndex={0} className="overflow-x-auto rounded-md border border-line">
@@ -392,8 +403,8 @@ function Baseline({ v, onOpen }: { v: DecisionsView; onOpen: (id: string) => voi
             <tbody>
               {b.topics.map((t) => (
                 <tr key={t.topic} data-topic={t.topic} data-covered={t.coveredBy.length ? "yes" : "no"}>
-                  <td className={cn(TD, "whitespace-nowrap font-mono text-[13px] text-ink")}>{t.topic}</td>
-                  <td className={cn(TD, "text-ink-muted")}>{t.description}</td>
+                  <td className={cn(TD, "whitespace-nowrap text-ink")}>{topicName(t.topic, b.topics)}</td>
+                  <td className={cn(TD, "text-ink-muted")}>{topicWhat(t)}</td>
                   <td className={cn(TD, "whitespace-nowrap")}>
                     {t.coveredBy.length ? (
                       <AdrLinks ids={t.coveredBy} onOpen={onOpen} />
@@ -418,7 +429,7 @@ function Waiting({ v, onOpen }: { v: DecisionsView; onOpen: (id: string) => void
   const held = new Set(v.stopped.filter((s) => s.needs === "adr-acceptance").map((s) => s.ticket));
   const proposals = v.proposals.filter((p) => !held.has(p.ticket));
   return (
-    <Section title="Waiting on a person" id="decisions-waiting" note={<>Tickets stopped on a decision, and proposals that need accepting. Recorded words: <UncheckedNote />.</>}>
+    <Section title="Waiting on a person" id="decisions-waiting" note={<>Tickets stopped on a decision, and proposals that need accepting.</>}>
       {nothing ? (
         <p className="text-body-sm text-ink-muted">Nothing waits on a person about a decision. A ticket that stops on one appears here.</p>
       ) : (
@@ -456,7 +467,7 @@ function Waiting({ v, onOpen }: { v: DecisionsView; onOpen: (id: string) => void
                 {p.title ? <Contained text={p.title} /> : null}
               </p>
               <p className="text-body-sm text-ink">
-                {p.holdsBuild ? "Its build waits until an engineer accepts it." : "The ticket goes on; the proposal is reviewed with the change and lands as proposed, for an engineer to accept on the main branch."}
+                {p.holdsBuild ? "Its build waits until a person accepts it." : "The ticket goes on; the proposal is reviewed with the change and lands as proposed, for a person to accept on the main branch."}
               </p>
               {p.holdsBuild ? <CommandLine command={COMMANDS.acceptOnTicket(p.ticket, [p.adr]).command} purpose={COMMANDS.acceptOnTicket(p.ticket, [p.adr]).purpose} /> : null}
             </li>
@@ -464,10 +475,10 @@ function Waiting({ v, onOpen }: { v: DecisionsView; onOpen: (id: string) => void
           {v.proposedOnMain.length ? (
             <li className="flex flex-col gap-1.5 rounded-md border border-dashed border-info-line bg-surface px-4 py-3" data-proposed-on-main="">
               <p className="flex flex-wrap items-center gap-2">
-                <span className="text-label text-ink">Proposed in the ADR folder, not yet accepted:</span>
+                <span className="text-label text-ink">Proposed, not yet accepted:</span>
                 <AdrLinks ids={v.proposedOnMain} onOpen={onOpen} />
               </p>
-              <p className="text-body-sm text-ink">A proposed decision binds nothing. An engineer reads it, accepts it, and commits it to the main branch by pull request.</p>
+              <p className="text-body-sm text-ink">A proposed decision binds nothing. A person reads it, accepts it, and commits it to the main branch by pull request.</p>
               <CommandLine command={COMMANDS.accept(v.proposedOnMain.join(" ")).command} purpose="to accept the proposed decisions" />
             </li>
           ) : null}
@@ -479,7 +490,7 @@ function Waiting({ v, onOpen }: { v: DecisionsView; onOpen: (id: string) => void
 
 // ---------------------------------------------------------------- one decision
 
-function DecisionView({
+export function DecisionView({
   id,
   load,
   headingRef,
@@ -501,7 +512,7 @@ function DecisionView({
           <ArrowLeft aria-hidden="true" />
           Back to every decision
         </button>
-        <span className="ml-2 text-caption text-ink-subtle">(Escape)</span>
+        <span className="ml-2 text-caption text-ink-subtle">or press Escape</span>
       </p>
       <div>
         <p className="font-mono text-[13px] text-ink-muted">{id}</p>
@@ -514,6 +525,57 @@ function DecisionView({
       </Loading>
     </article>
   );
+}
+
+/** A topic by its name ("Coding standards"): the head of MACH's one line for it, or the topic's words for one the project added. */
+function topicName(topic: string, known: readonly Pick<BaselineTopic, "topic" | "description" | "addedByProject">[]): string {
+  const t = known.find((x) => x.topic === topic);
+  const head = t && !t.addedByProject ? /^([^:]{1,60}):/.exec(t.description)?.[1] : null;
+  if (head) return head;
+  const plain = TOPIC_NAMES[topic] ?? topic.replace(/-/g, " ");
+  return plain.charAt(0).toUpperCase() + plain.slice(1);
+}
+
+/** What a topic decides: MACH's one line without its name; a topic the project added says so. */
+function topicWhat(t: Pick<BaselineTopic, "description" | "addedByProject">): string {
+  if (t.addedByProject) return "A topic this project added to its required list.";
+  const m = /^[^:]{1,60}:\s*(.+)$/.exec(t.description);
+  return m ? `${m[1]!.charAt(0).toUpperCase()}${m[1]!.slice(1)}` : t.description;
+}
+
+/** The topics MACH requires by default, by name (the observer's adr.RequiredTopics), for a decision page that has no baseline beside it. */
+const TOPIC_NAMES: Readonly<Record<string, string>> = {
+  language: "Language and runtime",
+  framework: "Framework and application type",
+  storage: "Data storage",
+  testing: "Testing approach",
+  deployment: "Deployment environment",
+  "coding-standards": "Coding standards",
+};
+
+/** What a decision applies to, in words: a topic by name, an app type, everything; a path stays as written, in mono. */
+function AppliesTo({ items }: { items: readonly string[] }) {
+  return (
+    <span className="inline-flex flex-wrap gap-x-1">
+      {items.map((x, i) => {
+        const sep = i < items.length - 1 ? "," : "";
+        if (x === "all") return <span key={x}>everything{sep}</span>;
+        if (x.startsWith("topic:")) return <span key={x}>the topic “{topicName(x.slice(6), [])}”{sep}</span>;
+        if (x.startsWith("app:")) return <span key={x}>{x.slice(4)} apps{sep}</span>;
+        return (
+          <span key={x}>
+            <span className="font-mono text-[13px]">{x.startsWith("path:") ? x.slice(5) : x}</span>
+            {sep}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+/** What a decision applies to beyond its topics, which are listed on their own. */
+function beyondTopics(items: readonly string[]): readonly string[] {
+  return items.filter((x) => !x.startsWith("topic:"));
 }
 
 function Facts({ rows }: { rows: ReadonlyArray<readonly [string, ReactNode]> }) {
@@ -538,17 +600,22 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
         <>
           <p className="flex flex-wrap items-center gap-2">
             <StatusMark a={a} />
-            <span className="text-caption text-ink-muted">Titles, text and reasons on this page: <UncheckedNote /></span>
           </p>
           <Facts
             rows={[
-              ["File", a.file ? <span key="f" className="break-all font-mono text-[13px]">{a.file}</span> : a.fileText ? <Contained key="f" text={a.fileText} /> : "not a plain path"],
-              ["Status", stateWords(a)],
-              ...(a.supersededBy ? ([["Superseded by", <AdrLink key="s" id={a.supersededBy} onOpen={onOpen} />]] as const) : []),
-              ...(a.supersedes.length ? ([["Supersedes", <AdrLinks key="u" ids={a.supersedes} onOpen={onOpen} />]] as const) : []),
-              ["Topics", a.topics.length ? a.topics.join(", ") : "none"],
-              ["Applies to", a.appliesTo.length ? <span key="a" className="font-mono text-[13px]">{a.appliesTo.join(", ")}</span> : "nothing that can be shown"],
-              ...(a.appliesToHidden ? ([["Not shown", `${a.appliesToHidden} applies-to item${a.appliesToHidden === 1 ? "" : "s"} that are not a plain code, topic or path`]] as const) : []),
+              // The file by what it is; its path only behind "Copy path", to open it in an editor.
+              ["File", a.file ? <span key="f" className="inline-flex flex-wrap items-center gap-2">The decision's file on the main branch <CopyPath path={a.file} what="the decision's file" /></span> : a.fileText ? <Contained key="f" text={a.fileText} /> : "not a plain path"],
+              // The status is the mark above, said once; the decision that replaced this one is a link here.
+              ...(a.supersededBy ? ([["Replaced by", <AdrLink key="s" id={a.supersededBy} onOpen={onOpen} />]] as const) : []),
+              ...(a.supersedes.length ? ([["Replaces", <AdrLinks key="u" ids={a.supersedes} onOpen={onOpen} />]] as const) : []),
+              ["Topics", a.topics.length ? a.topics.map((t) => topicName(t, [])).join(", ") : "none"],
+              // The topics are listed above: "Applies to" names only what else it applies to (app types, paths, everything).
+              ...(beyondTopics(a.appliesTo).length
+                ? ([["Applies to", <AppliesTo key="a" items={beyondTopics(a.appliesTo)} />]] as const)
+                : a.appliesTo.length === 0 && !a.appliesToHidden
+                  ? ([["Applies to", "nothing that can be shown"]] as const)
+                  : []),
+              ...(a.appliesToHidden ? ([["Not shown", `${a.appliesToHidden === 1 ? "1 more entry that is" : `${a.appliesToHidden} more entries that are`} not a plain app type, topic or path`]] as const) : []),
               ["Binds the Factory", a.binding ? "yes, once committed on the main branch" : "no"],
               ...(a.sameNumber.length ? ([["Same number", <span key="n" className="font-mono text-[13px]">{a.sameNumber.join(", ")}</span>]] as const) : []),
             ]}
@@ -567,24 +634,26 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
           ) : null}
         </>
       ) : (
-        <p className="max-w-reading text-body-sm text-ink">The ADR folder has no file with this ID. A ticket proposes it on its own branch; it reaches the main branch with that ticket's change.</p>
+        <p className="max-w-reading text-body-sm text-ink">No decision file on the main branch has this ID. A ticket proposes it on its own branch; it reaches the main branch with that ticket's change.</p>
       )}
 
-      <Section title="Where it is changed" id="decision-changed">
-        <p className="max-w-reading text-body-sm text-ink">{WHERE_CHANGED}</p>
-        {a?.status === "proposed" ? <CommandLine command={COMMANDS.accept(p.id).command} purpose={COMMANDS.accept(p.id).purpose} /> : null}
-        {a?.status === "accepted" ? (
-          <p className="max-w-reading text-body-sm text-ink-muted">To replace it, an engineer writes a new decision whose status supersedes this one, and changes this file's status to superseded, in one pull request.</p>
-        ) : null}
-        {a?.status === "accepted" ? <CommandLine command={COMMANDS.new.command} purpose={COMMANDS.new.purpose} /> : null}
-      </Section>
+      {/* Only a proposed or accepted decision has a next step; a superseded or rejected one has none, so no empty section. */}
+      {a?.status === "proposed" || a?.status === "accepted" ? (
+        <Section title="Where it is changed" id="decision-changed">
+          {a.status === "proposed" ? <CommandLine command={COMMANDS.accept(p.id).command} purpose={COMMANDS.accept(p.id).purpose} /> : null}
+          {a.status === "accepted" ? (
+            <p className="max-w-reading text-body-sm text-ink-muted">To replace it, a person writes a new decision whose status supersedes this one, and changes this file's status to superseded, in one pull request.</p>
+          ) : null}
+          {a.status === "accepted" ? <CommandLine command={COMMANDS.new.command} purpose={COMMANDS.new.purpose} /> : null}
+        </Section>
+      ) : null}
 
       {p.text ? (
         <Section title="The decision as written" id="decision-text" note={`Plain text, as the file holds it${p.textCut ? `, cut at ${p.textLimit} characters: read the rest in its file` : ""}.`}>
           {/* A region that scrolls: focusable, named by the ID only (never by its words). */}
           {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
           <pre role="region" className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-surface-sunken p-4 font-mono text-[13px] leading-relaxed text-ink" data-decision-text="" tabIndex={0} aria-label={`The text of ${p.id}`}>
-            <UncheckedText text={p.text} labelled expandable={false} />
+            <UncheckedText text={p.text} expandable={false} />
           </pre>
         </Section>
       ) : a?.unread ? (
@@ -599,8 +668,8 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
             {p.plannedUnder.map((t) => (
               <li key={t.ticket} className="flex flex-wrap items-baseline gap-x-2">
                 <span className="font-mono text-[13px] text-ink">{t.ticket}</span>
-                <span className="text-ink-muted">{t.stage ? `at ${t.stage}` : "stage not recorded"}</span>
-                <span className="text-ink-muted">planned {t.plannedAt ? <Moment at={t.plannedAt} inline /> : "at a time not recorded"}</span>
+                <span className="text-ink-muted">{t.stage ? stageWords(t.stage) : "stage not recorded"}</span>
+                <span className="text-ink-muted">planned {t.plannedAt ? <Moment at={t.plannedAt} inline dayFirst /> : "at a time not recorded"}</span>
                 <Badge tone={t.sameText === false ? "warning" : "neutral"} outline>
                   {sameTextWords(t.sameText)}
                 </Badge>
@@ -624,7 +693,7 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
                     {e.at ? (
                       <>
                         {" "}
-                        <Moment at={e.at} inline />
+                        <Moment at={e.at} inline dayFirst />
                       </>
                     ) : null}
                     ; recorded by {e.recordedBy}
@@ -647,7 +716,7 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
               <li key={c.ticket} className="flex flex-col gap-1 rounded-md border-2 border-warning-line px-4 py-3 text-body-sm">
                 <p>
                   <span className="font-mono text-[13px] text-ink">{c.ticket}</span>
-                  <span className="ml-2 text-ink-muted">stopped for an engineer</span>
+                  <span className="ml-2 text-ink-muted">stopped for a person</span>
                 </p>
                 {c.reason ? (
                   <p className="text-ink">
@@ -670,7 +739,7 @@ function DecisionBody({ p, onOpen }: { p: DecisionPage; onOpen: (id: string) => 
                   <span className="font-mono text-[13px] text-ink">{x.ticket}</span>
                   {x.title ? <Contained text={x.title} /> : null}
                 </p>
-                {x.file ? <p className="break-all font-mono text-caption text-ink-subtle">{x.file}, on the ticket's branch</p> : null}
+                {x.file ? <p className="flex flex-wrap items-center gap-2 text-caption text-ink-subtle">Its file is on the ticket's branch <CopyPath path={x.file} what="the decision's file" /></p> : null}
                 <p className="text-ink">{x.accepted ? "Accepted on the ticket's branch." : x.holdsBuild ? "Not accepted yet: the ticket's build waits for it." : "Not accepted yet: it is reviewed with the change."}</p>
                 {!x.accepted && x.holdsBuild ? <CommandLine command={COMMANDS.acceptOnTicket(x.ticket, [p.id]).command} purpose={COMMANDS.acceptOnTicket(x.ticket, [p.id]).purpose} /> : null}
               </li>

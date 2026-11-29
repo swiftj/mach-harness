@@ -67,10 +67,10 @@ test("no panel has a Related section; what it held is linked where it is named",
   const part = (from, to) => anat.slice(anat.indexOf(from), anat.indexOf(to));
   // Links no other place gives, moved beside what names them.
   assert.match(part("export function SliceAnatomy", "export function CellAnatomy"), /ref\.dependency\(d\.from, d\.to\)/, "a slice's dependencies");
-  assert.match(part("export function SliceAnatomy", "export function CellAnatomy"), /\["Ticket", slice\.ticketId \? cell \? <IdLink/, "a slice's cell");
-  assert.match(part("export function GateAnatomy", "function ReasonWords"), /\["Merged", <EntityLink key="m" to=\{ref\.station\("merge", gate\.ticketId\)\}>/, "a merged gate's merge");
+  assert.match(part("export function SliceAnatomy", "export function CellAnatomy"), /slice\.ticketId \? \["Ticket", cell \? <IdLink/, "a slice's cell");
+  assert.match(part("export function GateAnatomy", "function ReasonWords"), /\["Then", <EntityLink key="m" to=\{ref\.station\("merge", gate\.ticketId\)\}>/, "a merged gate's merge");
   assert.match(part("export function FindingAnatomy", "export function DependencyAnatomy"), /ref\.gate\(`\$\{ticketId\}\/review#\$\{finding\.round\}`\)[\s\S]*ref\.agent\(seat\.agentId\)/, "a finding's round and reviewer");
-  assert.match(part("export function DependencyAnatomy", "// ---------------------------------------------------------------- execution"),/ref\.slice\(from\.id\)[\s\S]*ref\.slice\(to\.id\)/, "a dependency's slices");
+  assert.match(part("export function DependencyAnatomy", "// ---------------------------------------------------------------- execution"),/<IdLink to=\{ref\.slice\(id\)\}[\s\S]*slice\(dependency\.from, from\)[\s\S]*slice\(dependency\.to, to\)/, "a dependency's slices, linked in its sentence");
   assert.match(part("export function ExecutionAnatomy", "function allAgentsOf"), /\["Ticket", ticketCell \? <IdLink/, "an execution's ticket (its id does not name it)");
   assert.match(part("export function VisitAnatomy", "function ReviewerWords"), /ref\.station\(visit\.station, visit\.ticketId\)/, "a visit's station");
   assert.match(part("export function SeatAnatomy", "export function WorkflowAnatomy"), /ref\.gate\(`\$\{seat\.ticketId\}\/review#\$\{seat\.round\}`\)/, "a seat's review");
@@ -89,7 +89,9 @@ test("a recorded reason code reads in plain words", () => {
   assert.equal(O.gatePositionWords({ state: "failed", reasonCode: "plan-invalid" }), "Refused: the plan did not pass its check");
   assert.equal(O.gatePositionWords({ state: "overridden", reasonCode: "test-passed-first-run" }), "Overridden: a new test passed before any code was written");
   assert.equal(O.gatePositionWords({ state: "failed", reasonCode: "FAIL_WITH_EVIDENCE" }), "Refused: failed, with evidence");
-  assert.equal(O.gatePositionWords({ state: "failed", reasonCode: "sent-back", gate: "human-approval" }), "Sent back by a person");
+  // 0.30.0: the person is named once, in the gate's "The approver"; the verdict says what happened.
+  assert.equal(O.gatePositionWords({ state: "failed", reasonCode: "sent-back", gate: "human-approval" }), "Sent back to the build station");
+  assert.equal(O.gatePositionWords({ state: "passed", reasonCode: null, gate: "human-approval" }), "Approved");
 });
 
 test("a code the table does not know is read as words, never dropped, guessed at or shown raw", () => {
@@ -115,10 +117,10 @@ test("no reason recorded: the verdict once, and 'No reason was recorded', never 
 
 test("the event's own sentence never repeats the verdict as its reason, and names no gate or code raw", () => {
   const said = (verdict, reason_code) => sim.describeV3({ type: "gate.evaluated", ids: { ticket_id: "LOCAL-001" }, data: { gate: "plan.replan", verdict, reason_code, subject: null, status: null, audit_tier: null, counts: {} } });
-  assert.equal(said("refused", "refused"), "LOCAL-001: planning again refused.");
-  assert.equal(said("passed", "PASS"), "LOCAL-001: planning again passed.");
-  assert.equal(said("refused", "plan-invalid"), "LOCAL-001: planning again refused, because the plan is not valid.");
-  assert.equal(said("refused", null), "LOCAL-001: planning again refused.");
+  assert.equal(said("refused", "refused"), "LOCAL-001: the check “Planning again” refused.");
+  assert.equal(said("passed", "PASS"), "LOCAL-001: the check “Planning again” passed.");
+  assert.equal(said("refused", "plan-invalid"), "LOCAL-001: the check “Planning again” refused: the plan is not valid.");
+  assert.equal(said("refused", null), "LOCAL-001: the check “Planning again” refused.");
 });
 
 test("a gate's Decision: the reason of the evaluation that set it, its subject, and the gate's sentence only where it adds something", () => {
@@ -213,15 +215,22 @@ test("the Record section no longer says 'Measured' beside a start and an end: a 
   assert.equal(words.recordTimesWords({ start: "measured", end: "measured" }), null, "recorded times need no note");
   assert.equal(words.recordTimesWords({ start: "simulated", end: "simulated" }), null);
   assert.equal(words.recordTimesWords({ start: "unknown", end: "measured" }), "Start not recorded");
-  assert.equal(words.recordTimesWords({ start: "measured", end: "unknown" }), "End not recorded, or still open");
-  assert.equal(words.recordTimesWords({ start: "inferred", end: "unknown" }), "Start placed by the observer, not measured; end not recorded, or still open");
+  // Something still open is passed as shown by the inspector: the line is about things that are over.
+  assert.equal(words.recordTimesWords({ start: "measured", end: "unknown" }), "End not recorded");
+  assert.equal(words.recordTimesWords({ start: "inferred", end: "unknown" }), "Start placed by the observer, not measured; end not recorded");
 });
 
 test("the gate's Decision repeats nothing the header shows (name, position, decided time)", () => {
   const anat = src("shell/inspector/anatomies.tsx");
   const gate = anat.slice(anat.indexOf("export function GateAnatomy"), anat.indexOf("function ReasonWords"));
   assert.doesNotMatch(gate, /\["Gate", gateName\(gate\)\]|\["Position"|\["Decided"/);
-  assert.match(gate, /reachedEarlier \? \["Reached", at\(gate\.openedAt\)\] : null/);
-  assert.match(gate, /\["Reason", decision\.reason === "none" \? NO_REASON_WORDS : <ReasonWords/);
-  assert.match(src("shell/inspector/Inspector.tsx"), /word: gatePositionWords\(\{ \.\.\.g, reasonCode: null \}\)/, "the header shows the verdict; the reason is said once, below");
+  // 0.30.0: how long it was open, from when: one fact, never a "Reached" time beside the header's.
+  assert.doesNotMatch(gate, /\["Reached"/);
+  assert.match(gate, /gate\.gate === "human-approval" \? "Waited" : "Decided after"/);
+  assert.match(gate, /: "Reason", decision\.reason === "none" \? NO_REASON_WORDS : <ReasonWords/);
+  // The round is the heading's ("A person's approval, round 2"); an open gate's wait is the header's ("Waiting since 08:23, for 28 min").
+  assert.doesNotMatch(gate, /\["Round"|\["Waiting"/);
+  // The header shows the verdict (a verification's with how it failed); the reason is said once.
+  assert.match(src("shell/inspector/Inspector.tsx"), /word: gatePositionWords\(g\.gate === "verification" \? g : \{ \.\.\.g, reasonCode: null \}\)/);
+  assert.match(gate, /!\(gate\.gate === "verification" && gate\.state === "failed"\)/);
 });

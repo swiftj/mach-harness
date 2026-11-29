@@ -170,7 +170,7 @@ class BuildStartTest(ProjectBase):
         self.audit_report("Gold", timestamp=ago(minutes=5))
         self.config(build={"commands": {"test": FAILING}})
         refusal = self.refused("start", "LOCAL-001")
-        self.assertIn("already fail in the cell", refusal)
+        self.assertIn("already fail on the ticket's branch", refusal)
         self.assertIn("the readiness audit is marked due", refusal)
         step = self.next()
         self.assertEqual((step["action"], step["audit_due"]), ("audit", "baseline-failed"))
@@ -184,7 +184,7 @@ class BuildStartTest(ProjectBase):
     def test_switched_off_records_nothing(self):
         self.groom()
         self.config(build={"require_audit": False, "commands": {"test": FAILING}})
-        self.assertIn("already fail in the cell", self.refused("start", "LOCAL-001"))
+        self.assertIn("already fail on the ticket's branch", self.refused("start", "LOCAL-001"))
         self.assertFalse((self.project / ".factory" / "audit-due.json").exists())
 
 

@@ -141,8 +141,12 @@ func (g *gen) write() error {
 			return err
 		}
 	}
-	cfg, _ := json.MarshalIndent(map[string]any{"synthetic": true, "factory": map[string]any{"max_parallel": w.maxPar()},
-		"tickets": map[string]any{"provider": "local"}}, "", "  ")
+	config := map[string]any{"synthetic": true, "factory": map[string]any{"max_parallel": w.maxPar()},
+		"tickets": map[string]any{"provider": "local"}}
+	if w.m15On() {
+		config["adr"] = map[string]any{"required_topics": m15Topics} // the topics a decision must cover (adr.py)
+	}
+	cfg, _ := json.MarshalIndent(config, "", "  ")
 	if err := g.put(g.path(".factory", "config.json"), append(cfg, '\n')); err != nil {
 		return err
 	}
@@ -162,6 +166,9 @@ func (g *gen) write() error {
 		return err
 	}
 	if err := g.writeStopped(); err != nil {
+		return err
+	}
+	if err := g.writeApprovals(); err != nil {
 		return err
 	}
 	if err := g.writeVerifying(); err != nil {
@@ -374,6 +381,50 @@ func (g *gen) writeCell(c *cell) error {
 	for name, body := range c.files {
 		if name[0] != '#' {
 			files[name] = body
+		}
+	}
+	if !archived && c.an == nil {
+		// A live cell that was built has build.py's record of that build: its loop (the revisions so far) and
+		// its tasks, as the build station keeps them. Without it MACH cannot carry a stopped ticket on with a
+		// fix (rounds.py), which no real stopped cell lacks. A record already written (a deviation) keeps its
+		// other keys and gains the tasks.
+		var tasks []any
+		seen := map[string]bool{}
+		for _, r := range recs {
+			if task, _ := r.data["task"].(string); r.typ == "build.task_completed" && task != "" && !seen[task] {
+				seen[task] = true
+				tasks = append(tasks, map[string]any{"id": task, "status": "done"})
+			}
+		}
+		if len(tasks) > 0 {
+			state := map[string]any{"deviations": []any{}}
+			if body, ok := files["build.json"]; ok {
+				_ = json.Unmarshal(body, &state)
+			}
+			state["loop"], state["tasks"] = max(c.round-1, 0), tasks
+			body, _ := json.MarshalIndent(state, "", "  ")
+			files["build.json"] = append(body, '\n')
+		}
+		// A live cell's judged rounds: findings.md and decision.json in the round's folder, and the top
+		// review/decision.json (the last round's), as review.py's tally writes them; run.py decide offers a
+		// person approval only once the round's findings are there.
+		last := 0
+		for _, r := range recs {
+			if r.typ != "review.decided" || r.round < 1 {
+				continue
+			}
+			outcome, _ := r.data["decision"].(string)
+			folder := "review/round-" + itoa(r.round) + "/"
+			if _, ok := files[folder+"decision.json"]; !ok {
+				files[folder+"decision.json"] = decisionFile(r.round, outcome, nil, nil)
+			}
+			files[folder+"findings.md"] = findingsFile(r.round, outcome)
+			if r.round > last {
+				last = r.round
+			}
+		}
+		if last > 0 {
+			files["review/decision.json"] = files["review/round-"+itoa(last)+"/decision.json"]
 		}
 	}
 	if !archived {

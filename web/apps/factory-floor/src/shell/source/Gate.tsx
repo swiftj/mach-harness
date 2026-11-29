@@ -31,7 +31,7 @@ export function Probing({ label }: { label: string }) {
 }
 
 /** The words of the Factory Floor's stopped page (test/floor-stop.test.mjs). */
-export const FLOOR_STOPPED_WORDS = { title: "The Factory Floor is stopped.", body: "/mach floor in Claude Code opens it again.", note: "The Factory keeps working. You can close this tab." } as const;
+export const FLOOR_STOPPED_WORDS = { title: "The Factory Floor is stopped.", body: "/mach floor in Claude Code opens it again.", note: "Stopping the Factory Floor does not stop a Factory. You can close this tab." } as const;
 
 /** A person stopped the Factory Floor from the Floor: the page says so, plainly, and reads nothing more. */
 export function FloorStopped() {
@@ -52,7 +52,7 @@ export function NoSession({ message, onSimulation, onRetry }: { message: string;
     <Page>
       <h1 className="font-sans text-title-2 font-bold text-ink">This browser has no observer session</h1>
       <p className="mt-3 text-body text-ink">
-        The observer is running, but it does not know this browser: the session is missing, it expired, or the observer was restarted. The link comes from the skill that started the observer. Open the link it printed; each link works once, and the next one is kept in
+        The observer is running, but it does not know this browser: the session is missing, it expired, or the observer was restarted. Open the link /mach floor printed in Claude Code; each link works once, and the next one is kept in
         <span className="font-mono text-[13px]"> .factory/local/observer/link</span> for a second browser.
       </p>
       <p className="mt-2 text-body-sm text-ink-muted">The observer said: {message}</p>

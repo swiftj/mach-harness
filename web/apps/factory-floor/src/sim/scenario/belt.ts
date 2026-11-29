@@ -149,12 +149,12 @@ export function clerk(lane: Lane, t: number, label: string, command: string, pha
 export function startWorkflow(lane: Lane, t: number, sessionId: string, cause: Handle): number {
   lane.ev(t, "workflow.started", { workflow: "mach:belt", args: [lane.ticket], until: null, phases: ["Preflight", "Groom", "Build", "Verify", "Review", "Wrap up", "Learn"], session_id: sessionId }, cause);
   lane.ev(t + 200, "workflow.phase", { workflow: "mach:belt", phase: "Preflight" });
-  const locate = new AgentRun(lane, { role: "clerk", label: "locate the belt script", model: "haiku", effort: "low", phase: "Preflight", station: null }, t + 600);
+  const locate = new AgentRun(lane, { role: "clerk", label: "find the belt", model: "haiku", effort: "low", phase: "Preflight", station: null }, t + 600);
   locate.tool("Bash", "pwd", 900, { summary: "project folder" });
   locate.tool("Skill", "mach:run where", 3800, { summary: "run_script, python" });
   let at = locate.finish("run.py located");
-  at = clerk(lane, at + 400, "check the project", "where", "Preflight", "is_mach_project: true", 2600).end;
-  at = clerk(lane, at + 400, "read the status", "status --headless", "Preflight", "audit_state: ok (Gold, 94); observe_due: false", 5200).end;
+  at = clerk(lane, at + 400, "check the project", "where", "Preflight", "This is a MACH project.", 2600).end;
+  at = clerk(lane, at + 400, "read the status", "status --headless", "Preflight", "Readiness Gold (94); nothing is due for observing.", 5200).end;
   return at + 600;
 }
 
@@ -220,7 +220,7 @@ export function plan(lane: Lane, t: number, c: CellContent): number {
     lane.ev(end - 400, "gate.checked", {
       gate: "plan-check",
       passed: true,
-      detail: `Every requirement and scenario is assigned to a task, tests come before implementation, and ${c.contracts.length} contract(s) exist.` + (changesExisting ? " An existing contract changes, so the ticket is High risk." : ""),
+      detail: `Every requirement and scenario is assigned to a task, tests come before implementation, and ${c.contracts.length} ${c.contracts.length === 1 ? "contract exists" : "contracts exist"}.` + (changesExisting ? " An existing contract changes, so the ticket is High risk." : ""),
       tier: null,
       score: null,
     }, call.started);
@@ -330,7 +330,7 @@ export function revise(lane: Lane, t: number, c: CellContent, suite: Suite, beca
   const builder = new AgentRun(lane, { role: "builder", label: `${lane.ticket}: revise`, model: "sonnet", effort: "high", phase: "Build", station: "build" }, t);
   builder.tool("Skill", `mach:build ${lane.ticket}`, 2200, { summary: "build skill loaded" });
   const loop = lane.round; // the failed round number becomes the loop
-  builder.tool("Bash", `build.py revise ${lane.ticket} --findings ${findingsPath}`, 3100, { summary: `REVISING: round ${loop + 1} of ${MAX_ROUNDS}` }, (end, call) => {
+  builder.tool("Bash", `build.py revise ${lane.ticket} --findings ${findingsPath}`, 3100, { summary: `Revising, round ${loop + 1}` }, (end, call) => {
     lane.round = loop + 1;
     lane.ev(end - 500, "build.revised", { loop, round: loop + 1, rounds_left: MAX_ROUNDS - loop - 1, findings: `review-findings-${loop}.md`, because }, call.started);
     builder.scriptArtifact(end - 400, { kind: "findings-copy", path: `review-findings-${loop}.md`, label: `review-findings-${loop}.md`, summary: `Copied from ${findingsPath}` }, call, "build.py revise");
@@ -354,7 +354,7 @@ export function verify(lane: Lane, t: number, c: CellContent, suite: Suite): { e
   verifier.tool("Bash", `verify.py start ${lane.ticket}`, 54 * S, { summary: `${c.targets.length} targets; suite green; contracts match` }, (end, call) => {
     lane.ev(end - 800, "test.result", { context: "verify", command: TEST_CMD, passed: suite.passing, failed: 0, skipped: 0, seconds: 45, exit_code: 0, task_id: null }, call.started);
     verifier.scriptArtifact(end - 700, { kind: "evidence", path: "evidence/test-suite.log", label: "test-suite.log", summary: `${suite.passing} passed` }, call, "verify.py start");
-    verifier.scriptArtifact(end - 600, { kind: "evidence", path: "evidence/contract-check.log", label: "contract-check.log", summary: `${c.contracts.length} contract(s) unchanged since build` }, call, "verify.py start");
+    verifier.scriptArtifact(end - 600, { kind: "evidence", path: "evidence/contract-check.log", label: "contract-check.log", summary: `${c.contracts.length} ${c.contracts.length === 1 ? "contract" : "contracts"} unchanged since build` }, call, "verify.py start");
     verifier.scriptArtifact(end - 500, { kind: "verification-results", path: "evidence/results.json", label: "results.json", summary: "started; no records yet" }, call, "verify.py start");
     lane.ev(end - 300, "verification.started", {
       round,
@@ -413,13 +413,13 @@ export function verify(lane: Lane, t: number, c: CellContent, suite: Suite): { e
     }
   });
   const passed = failures === 0;
-  verifier.tool("Bash", `verify.py finish ${lane.ticket}`, 4200, { summary: passed ? "PASS" : "FAIL_WITH_EVIDENCE" }, (end, call) => {
+  verifier.tool("Bash", `verify.py finish ${lane.ticket}`, 4200, { summary: passed ? "Passed" : "Failed, with evidence" }, (end, call) => {
     if (!passed) verifier.scriptArtifact(end - 600, { kind: "verification-findings", path: "evidence/findings.md", label: "findings.md", summary: c.targets.filter((x) => x.fail?.round === round).map((x) => `${x.id}: ${x.fail?.note}`).join(" ") }, call, "verify.py finish");
-    verifier.scriptArtifact(end - 500, { kind: "verification-summary", path: "evidence/summary.json", label: "summary.json", summary: passed ? `PASS: ${c.targets.length} of ${c.targets.length} checks` : `FAIL_WITH_EVIDENCE: ${c.targets.length - failures} of ${c.targets.length} checks passed` }, call, "verify.py finish");
+    verifier.scriptArtifact(end - 500, { kind: "verification-summary", path: "evidence/summary.json", label: "summary.json", summary: passed ? `Passed: ${c.targets.length} of ${c.targets.length} checks` : `Failed, with evidence: ${c.targets.length - failures} of ${c.targets.length} checks passed` }, call, "verify.py finish");
     lane.ev(end - 300, "verification.verdict", { round, status: passed ? "PASS" : "FAIL_WITH_EVIDENCE", checks_passed: c.targets.length - failures, checks_failed: failures, head, findings: passed ? null : "evidence/findings.md" }, call.started);
     if (passed) lane.setStage(end - 200, "verified", "verify.py finish", call.started);
   });
-  const end = verifier.finish(passed ? `PASS: ${c.targets.length} of ${c.targets.length} checks proven.` : `FAIL_WITH_EVIDENCE: ${failures} check(s) failed.`);
+  const end = verifier.finish(passed ? `Passed: ${c.targets.length} of ${c.targets.length} checks proven.` : `Failed, with evidence: ${failures} ${failures === 1 ? "check" : "checks"} failed.`);
   return { end, passed };
 }
 
@@ -443,7 +443,7 @@ export function review(lane: Lane, t: number, c: CellContent, risk: Risk, previo
     ? { since_commit: previousHead, files_changed: (c.revise?.tasks ?? []).flatMap((x) => x.files).filter((f, i, all) => all.indexOf(f) === i), earlier_blocker_files: blockerFilesBefore }
     : null;
 
-  const seated = clerk(lane, t, `${lane.ticket}: seat the panel`, `review-start ${lane.ticket}`, "Review", `round ${round} of ${MAX_ROUNDS}; ${seats.length} seats on ${model}`, 5600, (end, call, agent) => {
+  const seated = clerk(lane, t, `${lane.ticket}: seat the panel`, `review-start ${lane.ticket}`, "Review", `round ${round}; ${seats.length} seats on ${model}`, 5600, (end, call, agent) => {
     lane.ev(end - 500, "review.started", {
       round,
       max_rounds: MAX_ROUNDS,
@@ -489,7 +489,7 @@ export function review(lane: Lane, t: number, c: CellContent, risk: Risk, previo
       lane.ev(end - 300, "review.vote", { round, seat, vote, blockers: mine.filter((f) => f.severity === "blocker").length, notes: mine.filter((f) => f.severity === "note").length, model, head }, call.started);
       reviewer.scriptArtifact(end - 200, { kind: "vote", path: `review/round-${round}/votes/${seat}.json`, label: `votes/${seat}.json`, summary: vote }, call, "review.py submit");
     });
-    latest = Math.max(latest, reviewer.finish(`${vote}: ${mine.filter((f) => f.severity === "blocker").length} blocker(s), ${mine.filter((f) => f.severity === "note").length} note(s).`));
+    latest = Math.max(latest, reviewer.finish(`${vote === "APPROVE" ? "Approve" : "Reject"}: ${mine.filter((f) => f.severity === "blocker").length} blocker(s), ${mine.filter((f) => f.severity === "note").length} note(s).`));
   });
 
   const approvals = Object.values(votes).filter((v) => v === "APPROVE").length;
@@ -497,7 +497,7 @@ export function review(lane: Lane, t: number, c: CellContent, risk: Risk, previo
   const passed = approvals >= rules.approvals && !securityVeto;
   const outcome: ReviewResult["outcome"] = passed ? (rules.human_approval ? "AWAITING_HUMAN" : "APPROVED") : round >= MAX_ROUNDS ? "ESCALATE" : "REJECTED";
   const overruled = passed ? seats.filter((seat) => votes[seat] === "REJECT") : [];
-  const tally = clerk(lane, latest + 800, `${lane.ticket}: tally`, `review-tally ${lane.ticket}`, "Review", `${outcome}: ${approvals} of ${seats.length} approve`, 3900, (end, call, agent) => {
+  const tally = clerk(lane, latest + 800, `${lane.ticket}: tally`, `review-tally ${lane.ticket}`, "Review", `${outcome === "APPROVED" ? "Approved" : outcome === "AWAITING_HUMAN" ? "Approved, and a person must approve too" : outcome === "ESCALATE" ? "Stopped for a person" : "Rejected"}: ${approvals} of ${seats.length} approve`, 3900, (end, call, agent) => {
     agent.scriptArtifact(end - 600, { kind: "review-findings", path: `review/round-${round}/findings.md`, label: `round-${round}/findings.md`, summary: `${outcome}. ${blockers} blocker(s)` + (overruled.length ? `, outvoted from ${overruled.join(", ")}` : "") }, call, "review.py tally");
     agent.scriptArtifact(end - 500, { kind: "decision", path: `review/round-${round}/decision.json`, label: `round-${round}/decision.json`, summary: outcome }, call, "review.py tally");
     lane.ev(end - 400, "review.decided", {
@@ -523,7 +523,7 @@ export function review(lane: Lane, t: number, c: CellContent, risk: Risk, previo
 export function approveByPerson(lane: Lane, t: number, note: string): number {
   const head = sha40(`${lane.ticket}-head-${lane.round}`);
   lane.rec.emit(t, "human.approval_recorded", { round: lane.round, by: PEOPLE.approver, note, head }, lane.env({ source: "engineer", execution_id: null }));
-  lane.writeArtifact(t + 300, { kind: "decision", path: `review/round-${lane.round}/decision.json`, label: `round-${lane.round}/decision.json`, summary: `APPROVED by ${PEOPLE.approver}` }, { agent_id: null, call_id: null, script: "review.py approve-human" }, null);
+  lane.writeArtifact(t + 300, { kind: "decision", path: `review/round-${lane.round}/decision.json`, label: `round-${lane.round}/decision.json`, summary: `Approved by ${PEOPLE.approver}` }, { agent_id: null, call_id: null, script: "review.py approve-human" }, null);
   lane.setStage(t + 500, "approved", "review.py approve-human");
   if (lane.station === "human-approval") return leave(lane, t + 700, "stop", "approved", `Approved by ${PEOPLE.approver}.`);
   return t + 700;
@@ -577,7 +577,7 @@ export function cleanup(lane: Lane, t: number, rounds: number): number {
 /** The belt's last steps: the final "what next?" said stop, then Learn, then the workflow returns. */
 export function endWorkflow(lane: Lane, t: number, outcome: { stage: CellStage | ""; waiting_for: string }): number {
   lane.ev(t, "workflow.phase", { workflow: "mach:belt", phase: "Learn" });
-  const asked = clerk(lane, t + 400, "is an observe pass due?", "status --headless", "Learn", "observe_due: false", 4800);
+  const asked = clerk(lane, t + 400, "is an observe pass due?", "status --headless", "Learn", "No observe pass is due.", 4800);
   lane.ev(asked.end + 300, "workflow.finished", { workflow: "mach:belt", tickets: [{ ticket: lane.ticket, outcome: "stopped", stage: outcome.stage, waiting_for: outcome.waiting_for }], learning: "no observe pass was due" }, asked.finished);
   return asked.end + 300;
 }

@@ -4,11 +4,11 @@
  * artifacts, each for one named event), work parked at a station outside its bay, escalation
  * risers, and the supervisor's conduits lit for each running execution.
  */
-import { ArtifactCard, DependencyLink, Escalation, Packet, RetryLoop, RoutePath, fc, pointAlong, project, round, type Vec3 } from "@mach/ui";
-import { nextRoundAfter, ref, roundNow, roundShown, type CellState } from "../sim";
+import { ArtifactCard, DependencyLink, Escalation, Packet, RetryLoop, RoutePath, fc, pointAlong, project, round, type FactoryState, type Vec3 } from "@mach/ui";
+import { nextRoundAfter, ref, roundNow, roundShown, ticketNow, type CellState } from "../sim";
 import { useScene, useSceneStore } from "../scene";
 import { Hit, isDimmed, useAtlas, useHighlight, useNowKeyed } from "./context";
-import { animating, anim, legsInFlight, onFloor, q, workStation } from "./derive";
+import { animating, anim, legsInFlight, parkedPlaceOf, q } from "./derive";
 import { FLOOR_Z, PLATE_Z, type PlantLayout } from "./layout";
 import { conduitPath } from "./Plant";
 
@@ -36,7 +36,7 @@ export function Dependencies() {
         const p = d.state === "satisfied" && d.satisfiedAt !== null ? q(anim("dependencyUnlock", t - d.satisfiedAt, reduced)) : 0;
         const lift = 40 + Math.min(40, Math.hypot(from.x - to.x, from.y - to.y) * 0.08);
         return (
-          <Hit key={d.id} entity={dref} label={`Dependency: ${d.from} waits for ${d.to}, ${d.state}`}>
+          <Hit key={d.id} entity={dref} label={`Dependency: ${d.from} ${d.state === "satisfied" ? `could start once ${d.to} merged` : `waits for ${d.to} to merge`}`}>
             <DependencyLink from={from} to={to} state={d.state} progress={p} lift={lift} highlighted={highlight.has(dref)} dimmed={isDimmed(highlight, dref)} />
           </Hit>
         );
@@ -55,12 +55,13 @@ export function Transit() {
   });
   const reduced = useSceneStore((s) => s.reducedMotion);
   const cells = useScene((s) => s.cells);
+  const scene = useScene();
   const highlight = useHighlight();
   const legs = legsInFlight(log, L, t, reduced);
   const moving = new Set(legs.filter((l) => l.leg.kind === "travel" || l.leg.kind === "return" || l.leg.kind === "integrate").map((l) => l.leg.ticketId));
 
   // Work parked at a station outside its bay: a carriage standing still, no motion.
-  const parked: { ticket: string; at: Vec3; state: "active" | "human"; angle: number }[] = [];
+  const parked: { ticket: string; at: Vec3; state: FactoryState; angle: number; word: string; front: boolean }[] = [];
   // Live: several cells can wait at one station; they queue back along the track that brought them
   // (one carriage length apart), oldest arrival in front, rather than stacking on one spot.
   const queue = new Map<string, number>();
@@ -72,11 +73,15 @@ export function Transit() {
   const waiting = mode.live ? Object.values(cells).sort((a, b) => (a.stationSince ?? 0) - (b.stationSince ?? 0)) : Object.values(cells);
   for (const cell of waiting) {
     if (moving.has(cell.ticketId) || cell.archived) continue;
-    const st = workStation(cell);
-    if (onFloor(st) || st === "cleanup") continue;
-    if (st === "review") parked.push({ ticket: cell.ticketId, at: place("review", { ...L.review.entry, x: L.review.entry.x + 18 }, -16, 0), state: "active", angle: 0 });
-    else if (st === "human-approval") parked.push({ ticket: cell.ticketId, at: place("human", L.human.parked, 0, -16), state: "human", angle: 0 });
-    else if (st === "merge" && !cell.merged) parked.push({ ticket: cell.ticketId, at: place("merge", L.integration.entry, 0, -16), state: "active", angle: 0 });
+    // Where the ticket is and what is happening to it: the one reading every view says (sim/now.ts).
+    const now = ticketNow(scene, cell);
+    const where = parkedPlaceOf(now);
+    if (!where) continue;
+    const word = now.word.toLowerCase();
+    // Only the carriage in front of a queue is lettered: queued ones stand a carriage apart, and their names would print over each other (each keeps its accessible name).
+    if (where.station === "review") parked.push({ ticket: cell.ticketId, front: !queue.has("review"), at: place("review", { ...L.review.entry, x: L.review.entry.x + 18 }, -16, 0), state: where.state, angle: 0, word });
+    else if (where.station === "human-approval") parked.push({ ticket: cell.ticketId, front: !queue.has("human"), at: place("human", L.human.parked, 0, -16), state: where.state, angle: 0, word });
+    else parked.push({ ticket: cell.ticketId, front: !queue.has("merge"), at: place("merge", L.integration.entry, 0, -16), state: where.state, angle: 0, word });
   }
 
   // The review's return to build: one arc over the plant per rejected round, until the next review starts.
@@ -98,8 +103,9 @@ export function Transit() {
 
   return (
     <g>
-      {returns.map(({ cell, bay, p }) => (
-        <g key={`ret-${cell.ticketId}`} style={{ opacity: isDimmed(highlight, ref.cell(cell.ticketId)) ? 0.28 : 1 }}>
+      {/* Another ticket's return is not drawn while one is picked: its "Round 2" would print over the picked ticket's callout. */}
+      {returns.filter(({ cell }) => !isDimmed(highlight, ref.cell(cell.ticketId))).map(({ cell, bay, p }) => (
+        <g key={`ret-${cell.ticketId}`}>
           <RetryLoop from={L.review.entry} to={{ ...bay.pads.build, z: FLOOR_Z }} round={roundNow(cell)} progress={p} lift={92} lod={lod} />
         </g>
       ))}
@@ -124,8 +130,8 @@ export function Transit() {
       })}
       {parked.map((k) => (
         <g key={`park-${k.ticket}`} style={{ opacity: isDimmed(highlight, ref.cell(k.ticket)) ? 0.28 : 1 }}>
-          <Hit entity={ref.cell(k.ticket)} alias={visibleBays.has(k.ticket) && L.bayByTicket.has(k.ticket)} label={`${k.ticket}'s work, at ${k.state === "human" ? "the approval gate, waiting for a person" : "its station"}`}>
-            <Packet at={k.at} angle={k.angle} state={k.state} ticket={k.ticket} lod={lod} />
+          <Hit entity={ref.cell(k.ticket)} alias={visibleBays.has(k.ticket) && L.bayByTicket.has(k.ticket)} label={`${k.ticket}: ${k.word}`}>
+            <Packet at={k.at} angle={k.angle} state={k.state} ticket={k.ticket} lod={lod} {...(k.front ? {} : { showLabel: false })} />
           </Hit>
         </g>
       ))}

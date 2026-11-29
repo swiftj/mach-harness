@@ -20,7 +20,7 @@
 import { CircleHelp, Monitor, Moon, PanelRight, PanelRightClose, Sun, TvMinimalPlay } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn, useTheme, type ThemePreference } from "@mach/ui";
-import { refKind } from "../sim";
+import { KIND_WORDS, kindOf } from "./vocab";
 import { heldStore, SceneStoreProvider, showDecisions, showInAnalytics, showOnFloor, showOnLine, useSceneStore, useStore, type SceneStore } from "../scene";
 import { AnalyticsWorkspace } from "../analytics/Workspace";
 import { DecisionsWorkspace } from "../decisions/Workspace";
@@ -42,7 +42,6 @@ import { THEATER_BOTTOM, THEATER_TOP, TheaterOverlay } from "./Theater";
 import { FollowState } from "./FollowState";
 import { IconButton } from "./IconButton";
 import "./shell.css";
-import { FreeTextLabel } from "./inspector/FreeText";
 import { NeedsProvider } from "../needs/context";
 import { FactoryRunning, NeedsCount } from "../needs/TopBar";
 
@@ -152,22 +151,30 @@ function TopBar({ inspectorOpen, onInspector, onHelp, sourceOpen, onSource }: { 
   const onFloor = workspace === "floor";
   // Reflows down to 320 CSS px (M6.6, WCAG 1.4.10): whatever does not fit wraps onto a further row
   // instead of being cut off. The run's title has no width of its own (basis 0), so it never forces a
-  // wrap; below 640 px it takes a row of its own.
+  // wrap. Below 640 px the brand, the project and the buttons share the first row.
   return (
-    <div className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-canvas px-3 py-1 min-[1100px]:gap-x-4 min-[1100px]:px-4" data-top-bar="">
-      <Brand />
-      <nav aria-label="Workspaces" className="flex shrink-0 flex-wrap items-center gap-1.5">
+    <div className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-canvas px-3 py-1 min-[1100px]:px-4" data-top-bar="">
+      {/* On a phone: the brand, the project and the buttons on one row, the workspaces on the next, the chips under them. */}
+      <div className="flex shrink-0 max-[639px]:order-1">
+        <Brand />
+      </div>
+      <nav aria-label="Workspaces" className="flex shrink-0 flex-wrap items-center gap-1.5 max-[639px]:order-4 max-[639px]:basis-full">
         <WorkspaceSwitch
           value={workspace}
           onChange={(w) => (w === "line" ? showOnLine(store) : w === "analytics" ? showInAnalytics(store) : w === "decisions" ? showDecisions(store) : showOnFloor(store))}
         />
       </nav>
       <span className="h-5 w-px shrink-0 bg-line max-[639px]:hidden" aria-hidden="true" />
-      <div className="min-w-0 flex-1 basis-0 overflow-hidden max-[639px]:order-last max-[639px]:basis-full">
+      {/* At least room for the project's name: the chips wrap before the name is cut to a letter. */}
+      <div className="min-w-fit flex-1 basis-0 overflow-hidden max-[639px]:order-2 max-[639px]:min-w-0">
         <RunIdentity />
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-        <NeedsCount />
+      {/* At most the bar's width. On a phone the chips wrap, so none is cut at the edge;
+          on the Line the "Needs you" band below says the count, so the chip is left out there. */}
+      <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-1.5 max-[639px]:order-5 max-[639px]:w-full">
+        <span className={workspace === "line" ? "contents max-[639px]:hidden" : "contents"}>
+          <NeedsCount />
+        </span>
         <FactoryRunning />
         <SourceBadge open={sourceOpen} onOpenChange={onSource} />
         <ConnectionBadge />
@@ -176,7 +183,7 @@ function TopBar({ inspectorOpen, onInspector, onHelp, sourceOpen, onSource }: { 
         <FactoryStateChip />
         <PlacesChip />
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1 max-[639px]:order-3">
         {onFloor ? <FollowState /> : null}
         {/* Theater Mode is the Floor's: not offered elsewhere. */}
         <button
@@ -185,11 +192,11 @@ function TopBar({ inspectorOpen, onInspector, onHelp, sourceOpen, onSource }: { 
           onClick={() => store.setTheater(true)}
           aria-keyshortcuts="T"
           aria-label="Theater"
-          className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2 text-body-sm text-ink-muted hover:bg-surface-sunken hover:text-ink min-[1100px]:px-2.5 [&_svg]:size-4"
+          className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2 text-body-sm text-ink-muted hover:bg-surface-sunken hover:text-ink min-[1600px]:px-2.5 [&_svg]:size-4"
           title="Theater Mode (T)"
         >
           <TvMinimalPlay aria-hidden="true" />
-          <span className="hidden min-[1100px]:inline" aria-hidden="true">
+          <span className="hidden min-[1600px]:inline" aria-hidden="true">
             Theater
           </span>
         </button>
@@ -298,7 +305,7 @@ export function Shell() {
   const rows = theater && onFloor ? `0px minmax(0,1fr)` : `minmax(${TOP}px,auto) minmax(0,1fr)`;
   const cols = `minmax(0,1fr) ${!theater && wide && inspectorOpen ? inspectorW : 0}px`;
   const stageLabel = STAGE_LABEL[workspace];
-  const selectionWord = selection ? refKind(selection) : null;
+  const selectionWord = selection ? KIND_WORDS[kindOf(selection)].toLowerCase() : null;
 
   return (
     <NeedsProvider>
@@ -346,12 +353,6 @@ export function Shell() {
             </div>
           </SceneStoreProvider>
           {theater || !onFloor ? null : <StageNotice />}
-          {/* One label for the panel (I-05, C3): the Floor draws agent labels, finding titles and recorded reasons bounded, never labelled one by one. */}
-          {theater || !onFloor || source === "simulation" ? null : (
-            <p className="pointer-events-none absolute left-3 top-2 z-20 whitespace-nowrap rounded-xs bg-surface/90 px-2 py-0.5 text-caption text-ink-muted" data-free-text-panel-note="">
-              <FreeTextLabel what="Titles, labels and reasons" className="inline" />
-            </p>
-          )}
           {theater && onFloor ? <TheaterOverlay /> : null}
         </div>
         {onLine ? (
@@ -373,7 +374,7 @@ export function Shell() {
 
       <aside
         tabIndex={-1}
-        aria-label={selectionWord ? `Inspector: ${selectionWord}` : "Inspector: the run now"}
+        aria-label={selectionWord ? `Inspector: ${selectionWord}` : "Inspector: nothing selected"}
         inert={theater || !inspectorOpen}
         hidden={onLine || inDecisions}
         className={cn(

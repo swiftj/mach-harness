@@ -26,8 +26,8 @@ test("reflow: the top bar wraps instead of clipping, and its grid row grows with
   const shell = src("shell/Shell.tsx");
   assert.match(shell, /className="flex min-h-12 min-w-0 flex-wrap items-center/);
   assert.match(shell, /minmax\(\$\{TOP\}px,auto\) minmax\(0,1fr\)/);
-  // The run's title never forces a wrap (basis 0); below 640 px it takes its own row.
-  assert.match(shell, /min-w-0 flex-1 basis-0 overflow-hidden max-\[639px\]:order-last max-\[639px\]:basis-full/);
+  // The run's title never forces a wrap (basis 0) but keeps room for the project's name; below 640 px it shares the first row with the brand and the buttons.
+  assert.match(shell, /min-w-fit flex-1 basis-0 overflow-hidden max-\[639px\]:order-2 max-\[639px\]:min-w-0/);
   assert.match(shell, /<nav aria-label="Workspaces" className="flex shrink-0 flex-wrap/);
 });
 
@@ -38,8 +38,8 @@ test("reflow: below 640 px the inspector is a full-width sheet under the measure
   assert.match(shell, /<header ref=\{headerRef\}/);
 });
 
-test("1280 px: the Factory-state chip's words fold to its glyph below 1440 px, so the Workspaces switch fits", () => {
-  assert.match(src("shell/SourceBadge.tsx"), /<span className="max-\[1439px\]:sr-only">\{n\.chip\}<\/span>/);
+test("1440 px: the Factory-state chip's words fold to its glyph below 1600 px, so the top bar keeps one row and the project's name", () => {
+  assert.match(src("shell/SourceBadge.tsx"), /<span className="max-\[1599px\]:sr-only">\{n\.chip\}<\/span>/);
 });
 
 // ---------------------------------------------------------------- 2 focus ring
@@ -77,12 +77,12 @@ test("an unavailable source is said by kind, never by path, and clears when it r
   assert.equal(notices.unavailableSourceWords([{ key: "ledger", state: "idle" }, { key: "cell/LOCAL-003", state: "live" }]), null);
   // A finished stream or a cleaned-up cell ends legitimately; the intake log never does.
   assert.equal(notices.unavailableSourceWords([{ key: "stream/x1", state: "ended" }, { key: "cell/LOCAL-001", state: "ended" }]), null);
-  assert.equal(notices.unavailableSourceWords([{ key: "ledger", state: "ended" }]), "the intake log");
-  assert.equal(notices.unavailableSourceWords([{ key: "ledger", state: "gone" }, { key: "cell/LOCAL-003", state: "unreadable" }, { key: "cell/LOCAL-004", state: "unreadable" }]), "the intake log, a cell's lifecycle log");
+  assert.equal(notices.unavailableSourceWords([{ key: "ledger", state: "ended" }]), "MACH's list of incoming work");
+  assert.equal(notices.unavailableSourceWords([{ key: "ledger", state: "gone" }, { key: "cell/LOCAL-003", state: "unreadable" }, { key: "cell/LOCAL-004", state: "unreadable" }]), "MACH's list of incoming work, a cell's lifecycle log");
   const words = notices.unavailableSourceWords([{ key: "ledger", state: "gone" }]);
   const look = notices.connectionLook(live, words);
   assert.equal(look.state, "live");
-  assert.equal(look.label, "Live · a source is unavailable: the intake log");
+  assert.equal(look.label, "Live · a source is unavailable: MACH's list of incoming work");
   assert.doesNotMatch(look.sentence, /\.factory|events\.jsonl|\//);
   assert.notEqual(notices.lookKey(look), notices.lookKey(notices.connectionLook(live, null)));
   assert.equal(notices.connectionLook(live, null).label, "Live");
@@ -102,7 +102,7 @@ test("the connection badge and its facts read the polled sources (no new request
 
 test("a cell archived by cleanup is finished, not unavailable; a missing intake log and an unreadable live cell log still are", () => {
   assert.equal(notices.unavailableSourceWords([{ key: "cell/LOCAL-001", state: "archived" }]), null);
-  assert.equal(notices.unavailableSourceWords([{ key: "cell/LOCAL-001", state: "archived" }, { key: "ledger", state: "gone" }]), "the intake log");
+  assert.equal(notices.unavailableSourceWords([{ key: "cell/LOCAL-001", state: "archived" }, { key: "ledger", state: "gone" }]), "MACH's list of incoming work");
   assert.equal(notices.unavailableSourceWords([{ key: "cell/LOCAL-002", state: "unreadable" }]), "a cell's lifecycle log");
 });
 
@@ -123,7 +123,7 @@ test("unattended runs off reads as a setting, not a fault: MACH works, only the 
   assert.equal(chip.key, "disabled");
   assert.equal(chip.chip, "Unattended runs: off");
   assert.ok(chip.title.startsWith(chip.chip), "the chip's accessible name starts with its visible words");
-  assert.match(chip.body, /^MACH is installed and working/);
+  assert.match(chip.body, /^MACH is installed, and the Factory Floor shows what is recorded/);
   assert.match(chip.body, /Only the Factory Supervisor, which runs work unattended, is off/);
   // M23: the Floor decides and stops, never starts work; /mach pull carries the work on.
   assert.match(chip.body, /\/mach pull in Claude Code/);

@@ -95,20 +95,23 @@ export function RefLink({ to, glyph, children, detail }: { to: AnyRef; glyph?: R
     return (
       <span className="flex w-full min-w-0 items-center gap-2 px-1.5 py-1 text-body-sm">
         {glyph ? <span className="inline-flex shrink-0">{glyph}</span> : null}
-        <span className="min-w-0 flex-1 truncate text-ink">{children}</span>
-        {detail ? <span className="shrink-0 text-caption text-ink-subtle">{detail}</span> : null}
+        {/* The name wraps, never cut: it may be the only statement of its fact ("Review approved, and a person must approve too"). */}
+        <span className="min-w-0 flex-1 text-ink [overflow-wrap:anywhere]">{children}</span>
+        {/* A long detail wraps inside at most 55% of the row: it never pushes the name out of sight. */}
+        {detail ? <span className="max-w-[42%] shrink-0 text-right text-caption text-ink-subtle">{detail}</span> : null}
       </span>
     );
   }
   return (
     <button
       type="button"
+      data-ref={target}
       onClick={() => follow(select, target)}
       className="group flex w-full min-w-0 items-center gap-2 rounded-sm px-1.5 py-1 text-left text-body-sm hover:bg-surface-sunken"
     >
       {glyph ? <span className="inline-flex shrink-0">{glyph}</span> : null}
-      <span className="min-w-0 flex-1 truncate text-ink group-hover:underline group-hover:underline-offset-2">{children}</span>
-      {detail ? <span className="shrink-0 text-caption text-ink-subtle">{detail}</span> : null}
+      <span className="min-w-0 flex-1 text-ink [overflow-wrap:anywhere] group-hover:underline group-hover:underline-offset-2">{children}</span>
+      {detail ? <span className="max-w-[42%] shrink-0 text-right text-caption text-ink-subtle">{detail}</span> : null}
     </button>
   );
 }
@@ -139,7 +142,6 @@ export function TelemetryBadge({ telemetry }: { telemetry: Telemetry }) {
         ) : null}
         {telemetry === "missing" ? <circle cx="4" cy="4" r="3" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.2, strokeDasharray: "1.6 1.4" }} /> : null}
       </svg>
-      <span className="sr-only">Telemetry: </span>
       {words.label}
     </span>
   );
@@ -179,7 +181,6 @@ export function AuthorityBadge({ authority }: { authority: Authority }) {
         {authority === "reconstructed" ? <path d="M1 7L4 1L7 7Z" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.1, strokeLinejoin: "round" }} /> : null}
         {authority === "simulated" ? <circle cx="4" cy="4" r="3" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.2, strokeDasharray: "1.6 1.4" }} /> : null}
       </svg>
-      <span className="sr-only">Authority: </span>
       {words.label}
     </span>
   );
@@ -201,7 +202,7 @@ export function timeCaveatWords(precision: LogEntry["precision"] | "measured" | 
     case "arrival":
       return "Arrival time (when the observer read it)";
     case "bounded":
-      return "Bounded between other records";
+      return "No exact time recorded: it falls between the records before and after it";
     case "inferred":
       return "Placed by the observer, not measured";
     default:
@@ -239,7 +240,7 @@ export function useEntityEvents(entity: AnyRef): { all: readonly LogEntry[]; hap
  * it has finished. Never a fraction or a time left (nobody knows how long work in flight will take).
  * Written straight to the DOM as time moves, so it never re-renders the inspector.
  */
-export function Elapsed({ startedAt, finishedAt, mode = "work" }: { startedAt: number; finishedAt: number | null; mode?: "work" | "wait" | "ended-unrecorded" | "interrupted" | "open" | "for" }) {
+export function Elapsed({ startedAt, finishedAt, mode = "work" }: { startedAt: number; finishedAt: number | null; mode?: "work" | "wait" | "ended-unrecorded" | "interrupted" | "open" | "for" | "quiet" }) {
   const ref = useRef<HTMLSpanElement>(null);
   useNowEffect(
     (s) => {

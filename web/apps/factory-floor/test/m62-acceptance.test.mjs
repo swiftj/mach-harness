@@ -151,7 +151,7 @@ test("D4: a visit superseded by the next entry is ended without an exit record, 
   assert.equal(v1.meta.end, "inferred");
   const status = visitStatusOf(v1);
   assert.equal(status.state, "ended-unrecorded");
-  assert.equal(status.word, "Ended without an exit record");
+  assert.equal(status.word, "How it ended is not known");
   assert.notEqual(status.word, "Working");
 });
 
@@ -165,7 +165,7 @@ test("D4: a visit open when its execution ended is ended at the execution's end,
   assert.equal(v2.unclosed.reason, "execution-ended");
   assert.equal(scene.cells[TICKET].station, null, "the cell is at no station");
   assert.notEqual(activityOf(scene, `cell:${TICKET}`).state, "executing");
-  assert.equal(words.elapsedWords("ended-unrecorded", true, true, "5 min 40 s"), "ended without an exit record, within 5 min 40 s");
+  assert.equal(words.elapsedWords("ended-unrecorded", true, true, "5 min 40 s"), "at most 5 min 40 s");
   // The later entry naming it does not move the earlier bound.
   assert.equal(entityAt(log.head(), `visit:${TICKET}/verify#2`).value.leftAt, T0 + 400_000);
   // Its evidence includes the record that closed it (the process's end).
@@ -249,7 +249,7 @@ test("D7: a compatible but unproven runtime shows the agents, with a quiet 'unpr
   const o = streamObservationOf(head, x);
   assert.equal(o.state, "unproven");
   assert.equal(o.runtime, "compatible-unproven");
-  assert.equal(words.agentsWords(o, 1, 1), "1 working, 1 so far: agent activity from an unproven Claude Code version (2.1.323)");
+  assert.equal(words.agentsWords(o, 1, 1), "1 at work now, 1 started: agent activity from an unproven Claude Code version (2.1.323)");
   assert.match(words.runtimeWords(o), /^Claude Code 2\.1\.323: compatible, unproven/);
   // Proven: the plain count.
   assert.equal(words.agentsWords({ ...o, state: "observed", reason: null }, 1), "1");
@@ -355,7 +355,7 @@ test("D17: counts equal the observer's totals ('of N' when only part is held); o
   assert.equal(c.held, 60);
   assert.equal(c.late, 1, "the observer's own flag");
   assert.equal(c.reordered, 0);
-  assert.equal(words.receivedWords(c), "60 events received, all 60 held, 1 marked late by the observer");
+  assert.equal(words.receivedWords(c), "This page holds all 60 records the observer has; 1 was marked late by the observer.");
   // A longer history than the live window: the newest window, said "of N".
   const big = fakeObserver({ snapshot: true });
   const g = factory();
@@ -367,7 +367,7 @@ test("D17: counts equal the observer's totals ('of N' when only part is held); o
   c = b.source.status();
   assert.equal(c.total, 2600);
   assert.equal(c.held, 1000);
-  assert.match(words.receivedWords(c), /1,000 held of 2,600/);
+  assert.match(words.receivedWords(c), /holds the newest 1,000 of the 2,600 records/);
   // Before the window: "not loaded" (no summary has anything the window does not touch here); the
   // observer's whole projected state is never fetched.
   assert.equal(b.log.head().completeness.state, "partial", "history before the window is said not loaded");

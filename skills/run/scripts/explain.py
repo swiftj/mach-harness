@@ -52,10 +52,11 @@ HEADLINES = {
     "sent_back_by_person": "A person sent the change back after the panel approved it",
     "merge_refused": "The merge station stopped",
     "build_gate_refused": "A build gate refused",
-    "escalated": "The ticket failed its last round and stopped for a person, who can carry it on with a fix",
+    "escalated": "The ticket failed a round with no rounds left and stopped for a person, who can carry it on with a fix",
+    "escalated_no_build": "The ticket failed a round with no rounds left and stopped for a person; MACH cannot carry it on with a fix until its build record is back",
     "waiting_for_person": "Nothing failed; the ticket is waiting for a person",
     "nothing_failed": "Nothing failed",
-    "not_started": "No cell yet: the ticket has not been groomed",
+    "not_started": "The ticket has not been groomed yet",
     "finished": "The ticket is finished",
     "abandoned": "The ticket was abandoned, and its work deleted from this machine",
     "archived": "The ticket is finished and archived",
@@ -200,7 +201,7 @@ def spec_index(spec: Any) -> Dict[str, str]:
                 index[entry["id"]] = clean(entry.get(field)) or ""
     for rule in ((spec.get("decision_matrix") or {}).get("rules") or []) if isinstance(spec.get("decision_matrix"), dict) else []:
         if isinstance(rule, dict) and isinstance(rule.get("id"), str):
-            index[rule["id"]] = clean(f"Expected: {rule.get('expected_outcome')}") or ""
+            index[rule["id"]] = clean(f"Expected: {rule.get('expected_outcome')}") if rule.get("expected_outcome") else ""
     return index
 
 
@@ -232,7 +233,7 @@ def verification_causes(cellroot: Path, summary: Dict[str, Any], index: Dict[str
     if suite and suite.get("passed") is False:
         code = suite.get("exit_code")
         found.append(cause("verification", "test-suite", index, file=f"evidence/{clean(suite.get('log'), 200)}" if suite.get("log") else None,
-                           detail=f"The test suite fails when rerun in the cell (exit code {code if isinstance(code, int) else 'unknown'}).",
+                           detail=f"The test suite fails when rerun on the ticket's branch (exit code {code if isinstance(code, int) else 'unknown'}).",
                            source_file="evidence/summary.json"))
     if summary.get("contract_valid") is False:
         found.append(cause("verification", "contracts", index, detail="A contract file is missing or malformed.", source_file="evidence/summary.json"))
@@ -454,7 +455,7 @@ def no_cell(root: Path, ticket_id: str, next_info: Dict[str, Any]) -> Tuple[Dict
     if known:
         return {"headline_code": "not_started"}, 0
     return {"headline_code": "unknown_ticket",
-            "detail": f"No cell, archive, run record, local ticket or inbox record exists for {ticket_id} in this project."}, 1
+            "detail": f"No work, archive, run record, local ticket or inbox record exists for {ticket_id} in this project."}, 1
 
 
 def started_before(cell: Dict[str, Any]) -> Optional[str]:
@@ -547,17 +548,21 @@ def explain(root: Path, ticket_id: str, next_info: Dict[str, Any], config: Optio
             causes.insert(0, cause("build_gate", clean(gate.get("gate"), 60), index, source_file="lifecycle.jsonl",
                                    detail=f"The {clean(gate.get('gate'), 60)} gate refused ({clean(gate.get('reason_code'), 60) or 'no reason code'}).",
                                    task=clean(gate.get("task"), 20)))
+        # What a person can do is said only as MACH then offers it: with no build to continue, the sentence says what is missing.
+        cannot = rounds_helper().cannot_carry_on(cellroot) if stage == "blocked" and rounds_helper() is not None else None
         if stage == "blocked" and headline == "not_proven":
             ids = [str(item) for item in summary.get("unproven") or [] if isinstance(item, str)]
             causes.insert(0, cause("blocked", "not-proven", index, source_file="evidence/summary.json",
                                    detail=f"MACH could not prove {', '.join(ids) or 'some checks'}: the check could not be driven and no test names it. "
-                                          "Nothing showed it failing, so it stopped for a person. A person can carry it on with a fix: the builder gets a "
-                                          "round on the same branch with what is unproven and their words, not counted against the ticket."))
+                                          "Nothing showed it failing, so it stopped for a person. "
+                                          + (cannot or "A person can carry it on with a fix: the builder gets a round on the same branch with what is "
+                                                       "unproven and their words, not counted against the ticket.")))
         elif stage == "blocked":
-            headline = "escalated"
+            headline = "escalated_no_build" if cannot else "escalated"
             causes.insert(0, cause("blocked", "round-limit", index, source_file="cell.json",
-                                   detail=f"It failed round {used} of {limit}, the last, so it stopped for a person. A person can carry it on with a fix: "
-                                          "the builder gets one more round on the same branch, with these findings and their words."))
+                                   detail=f"It failed round {used} and had no rounds left, so it stopped for a person. "
+                                          + (cannot or "A person can carry it on with a fix: the builder gets one more round on the same branch, "
+                                                       "with these findings and their words.")))
     elif stage in ("approved", "pr-open"):
         gate = refused_gate(records, "merge")
         if gate:
@@ -697,7 +702,7 @@ def lanes_facts(cellroot: Path) -> Optional[Dict[str, Any]]:
             aside.append({"lane": name, "tasks": held, "done": done if tasks else None,
                           "text": f"Lane {name} was set aside at the join: " + ("; ".join(_set_aside_words(b) for b in because[:10]) or "why was not recorded")
                                   + ". Its commits were not landed" + (f"; they are kept under {clean(item.get('kept_as'), 120)}" if item.get("kept_as") else "")
-                                  + f"; its tasks ({', '.join(held) or 'not recorded'}) are built again in the cell, one at a time"
+                                  + f"; its tasks ({', '.join(held) or 'not recorded'}) are built again on the ticket's branch, one at a time"
                                   + (f": {done} of {len(held)} done." if tasks and held else "."),
                           "detail": clean(item.get("detail"))})
         elif kind == INTERACTION:
@@ -850,7 +855,7 @@ def human(report: Dict[str, Any]) -> str:
     if report.get("evidence"):  # a finished ticket whose archive was not kept: said plainly, not as something missing
         lines.append(report["evidence"])
     if report.get("headline_code") not in ("unknown_ticket", "archived", "finished", "abandoned"):
-        lines.append(f"Rounds: {report['rounds_used']} of {report['max_rounds']} used, {report['rounds_left']} left.")
+        lines.append(f"Rounds: {report['rounds_used']} used, {report['rounds_left']} left.")
     nxt = report.get("next") or {}
     if nxt.get("action"):
         lines.append(f"Next: {nxt['action']}" + (f" ({nxt['reason']})" if nxt.get("reason") else ""))

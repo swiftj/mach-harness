@@ -85,6 +85,27 @@ export function fakeObserver({ generation = "6b1f0e9a2c4d8e10", snapshot = false
       const next = page.length ? cur(page.at(-1).pos) : after;
       return ok({ generation: server.generation, events: page, next, head: cur(head()), floor: cur(server.floor), more: page.length > 0 && page.at(-1).pos < head() });
     }
+    // By time (`/series`, `/history`): only when a test asks for it (`server.byTime`); an older observer has neither.
+    if (path === "/series") {
+      if (!server.byTime) return fail(404, "not_found");
+      const bucket = 60_000;
+      const counts = new Map();
+      for (const e of server.events) {
+        const b = Math.floor(e.time.order_ms / bucket) * bucket;
+        counts.set(b, (counts.get(b) ?? 0) + 1);
+      }
+      const buckets = [...counts.entries()].sort((a, b) => a[0] - b[0]).map(([from_ms, count]) => ({ from_ms, count }));
+      return ok({ bucket_ms: bucket, buckets, total: server.events.length, head: cur(head()), floor: cur(server.floor) });
+    }
+    if (path === "/history") {
+      if (!server.byTime) return fail(404, "not_found");
+      const limit = Number(u.searchParams.get("limit") ?? 1000);
+      const from = u.searchParams.get("from_order") ?? String(Number(u.searchParams.get("from_ms") ?? 0)).padStart(15, "0");
+      const sorted = [...server.events].sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0)).filter((e) => e.order >= from);
+      const page = sorted.slice(0, limit);
+      const more = sorted.length > limit;
+      return ok({ generation: server.generation, events: page, next_from_order: more ? sorted[limit].order : null, more, head: cur(head()), floor: cur(server.floor) });
+    }
     if (path === "/snapshot") {
       if (!server.snapshotCapability) return fail(404, "not_found");
       const at = u.searchParams.get("at");

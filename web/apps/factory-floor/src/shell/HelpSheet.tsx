@@ -4,6 +4,7 @@
  */
 import { type RefObject } from "react";
 import { Dialog, DialogContent, Kbd } from "@mach/ui";
+import { wallMoment } from "./time";
 import { activeCanvas, KEYMAP, type KeyBinding } from "./keyboard";
 import { StateGlyph } from "./glyphs";
 import { AuthorityBadge, TelemetryBadge } from "./inspector/parts";
@@ -16,6 +17,22 @@ const GROUP_NOTES: Partial<Record<KeyBinding["group"], string>> = {
   Line: "With a ticket's row focused.",
   Floor: "While the Floor (2) is up; T, F and Shift+F do nothing elsewhere. The arrows, zoom and pan keys work while the Atlas has focus.",
 };
+
+/**
+ * The examples of times, written by the same formatter every moment in the app goes through
+ * (`wallMoment`, shell/time.ts), so Help never shows a format the screens do not: a moment today at 14:53, one
+ * yesterday at 20:02, and one three days back at 20:02 with its age.
+ */
+export function timeExamples(now: number = Date.now()): { readonly today: string; readonly yesterday: string; readonly older: string } {
+  const at = (daysBack: number, h: number, m: number) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() - daysBack);
+    d.setHours(h, m, 0, 0);
+    return d.getTime();
+  };
+  const older = wallMoment(at(3, 20, 2), "minute", now);
+  return { today: wallMoment(at(0, 14, 53), "minute", now).text, yesterday: wallMoment(at(1, 20, 2), "minute", now).text, older: older.age ? `${older.text} · ${older.age}` : older.text };
+}
 
 function Keys({ keys }: { keys: string[] }) {
   return (
@@ -40,6 +57,7 @@ export function HelpSheet({ open, onOpenChange, opener }: { open: boolean; onOpe
   // to an HTML element (@mach/ui focus-return.ts checks `instanceof HTMLElement`). The Atlas's entities
   // are SVG elements, so the shell's record of the opener is used for those. An opener a view re-rendered away goes back to that
   // view's canvas rather than to the design system's fallback (<main>, here the whole stage).
+  const times = timeExamples();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -89,7 +107,7 @@ export function HelpSheet({ open, onOpenChange, opener }: { open: boolean; onOpe
                   <SourceGlyph source="live" />
                 </span>
                 <span>
-                  <strong className="text-ink">Live Factory</strong>: real execution, read by the observer from this project's Factory files as it happens. The connection badge beside it says whether it is live, reconnecting or stale; when stale, everything is shown as last seen and time stops at the last confirmed moment.
+                  <strong className="text-ink">Live Factory</strong>: real execution, read by the observer from this project's Factory files as it happens. The connection badge beside it says whether it is live, reconnecting or stale; when stale, everything is shown as last seen and time stops at the last confirmed moment. When nothing has been recorded for over ten minutes and no Factory is running here, what was open is shown as it was at the last record, and its length is measured to that record: nothing is said to be at work.
                 </span>
               </li>
               <li className="flex items-start gap-2">
@@ -100,8 +118,12 @@ export function HelpSheet({ open, onOpenChange, opener }: { open: boolean; onOpe
                   <strong className="text-ink">Simulation</strong>: a recorded scenario of invented work, running on its own, for demonstration. Never real execution. Shown when no observer answers, and said so.
                 </span>
               </li>
-              <li>The Factory Floor shows the present only. It has no control that starts, pauses, schedules or approves anything: where a person must act, it shows the /mach command to run in Claude Code.</li>
-              <li>Times of real history are in your own time zone, with the date: “Today 14:53”, “Yesterday 20:02”, “24 Nov 20:02”. Hover over a time for the full date, time and zone; an older one also says how old it is. A history that is partial (some of it could not be received) or reconstructed (seeded from a snapshot) says so beside the source badge.</li>
+              <li>
+                The Factory Floor shows the Factory at work and the history it recorded. Where a ticket waits for a person, it records that person's decision (approve, send back, carry on, merge), and it can stop the Factory's running work or close itself; MACH carries each out, as in Claude Code. It never starts, enables or schedules a Factory: /mach pull in Claude Code does that.
+              </li>
+              <li>
+                Times of real history are in your own time zone, with the date: “{times.today}”, “{times.yesterday}”, “{times.older}”. Hover over a time for the full date, time and zone. A history that is partial (some of it could not be received) or reconstructed (seeded from a snapshot) says so beside the source badge.
+              </li>
             </ul>
           </section>
           <section aria-labelledby="legend" className="md:col-span-2">
@@ -110,10 +132,10 @@ export function HelpSheet({ open, onOpenChange, opener }: { open: boolean; onOpe
             </h3>
             <ul className="grid gap-x-6 gap-y-1.5 text-body-sm text-ink-muted sm:grid-cols-2">
               <li className="flex items-center gap-2">
-                <StatePill state="working" /> a worker is at it now
+                <StatePill state="working" /> a station is at work on it now, and says what it is doing
               </li>
               <li className="flex items-center gap-2">
-                <StatePill state="held" /> not at work, nothing needed from you (dashed)
+                <StatePill state="held" /> nothing is at work on it and nothing is needed from you; its own word says why, such as “Sent back to Build” or “Building at the last record” (dashed)
               </li>
               <li className="flex items-center gap-2">
                 <StatePill state="person" /> a person must decide (a diamond)
@@ -126,13 +148,13 @@ export function HelpSheet({ open, onOpenChange, opener }: { open: boolean; onOpe
               </li>
               <li>A dashed arc on a row: work sent back to an earlier station, with how many times.</li>
               <li className="flex items-center gap-2">
-                <StateGlyph state="active" size={12} /> In the inspector: working; <StateGlyph state="succeeded" size={12} /> passed; <StateGlyph state="failed" size={12} /> failed
+                <StateGlyph state="active" size={12} /> In the inspector: at work; <StateGlyph state="succeeded" size={12} /> passed; <StateGlyph state="failed" size={12} /> failed
               </li>
               <li className="flex items-center gap-2">
-                <AuthorityBadge authority="authoritative" /> A MACH script recorded it as it decided it
+                <AuthorityBadge authority="authoritative" /> MACH recorded it as it decided it
               </li>
               <li className="flex items-center gap-2">
-                <AuthorityBadge authority="observed" /> Seen in a runtime record MACH did not decide
+                <AuthorityBadge authority="observed" /> Seen as Claude Code ran the work; MACH did not decide it
               </li>
               <li className="flex items-center gap-2">
                 <AuthorityBadge authority="reconstructed" /> Derived afterwards by the observer
@@ -140,13 +162,13 @@ export function HelpSheet({ open, onOpenChange, opener }: { open: boolean; onOpe
               <li className="flex items-center gap-2">
                 <AuthorityBadge authority="simulated" /> Invented by the simulation
               </li>
-              <li>Times are shown as recorded. A time that is not what it looks like says so: an arrival time, one bounded between other records, or one the observer placed. A value no record says reads "Not recorded".</li>
+              <li>Times are shown as recorded. A time that is not what it looks like says so: an arrival time, one bounded between other records, or one the observer placed. In a pane, a value no record gives is left out of its facts, and “How this is known” at the foot of the pane names it once; in Analytics, a figure no record gives reads “not recorded”, never 0.</li>
               <li>A workflow agent's tool calls are a count and its last tool's name: each call is not observable, so none is drawn.</li>
               <li className="flex items-center gap-2">
-                <TelemetryBadge telemetry="exists" /> Simulation: MACH emits this event today
+                <TelemetryBadge telemetry="exists" /> Simulation: MACH records this today
               </li>
               <li className="flex items-center gap-2">
-                <TelemetryBadge telemetry="derivable" /> Simulation: on disk; an observer could derive it
+                <TelemetryBadge telemetry="derivable" /> Simulation: on disk; the observer could work it out
               </li>
               <li className="flex items-center gap-2">
                 <TelemetryBadge telemetry="missing" /> Simulation: not recorded anywhere today

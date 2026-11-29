@@ -90,7 +90,9 @@ test("the supervisor's recorded stop says main-conflict; an unknown code reads a
   const known = planned(history()).intake("human.required", { reason: "waiting for main-conflict", needs: "main-conflict" }).scene();
   const row = rowOf(known, "T-15");
   assert.equal(row.stop, "main-conflict");
-  assert.equal(row.personWords, "waiting for a conflict with main to be settled", "the code reads as words");
+  // The supervisor's words only name the wait the row's sentence already says: said once, by the row (B9).
+  assert.equal(row.personWords, null, "the wait is said once");
+  assert.match(row.why, /conflicts/);
   const unknown = planned(history()).intake("human.required", { reason: "waiting for a-future-stop", needs: null }).scene();
   const other = rowOf(unknown, "T-15");
   assert.equal(other.state, "person");
@@ -180,7 +182,9 @@ test("a slice waiting for its design mocks has a row and a Needs you entry until
   assert.equal(row.state, "person");
   assert.equal(row.stop, "waiting-mocks");
   assert.equal(row.issue, 90);
-  assert.equal(row.personWords, mocks);
+  // The folder is said once, in a plain sentence; intake's own words, which name it again, are not repeated.
+  assert.equal(row.personWords, null);
+  assert.match(row.needs, /in the folder product\/ready\/SLICE-090\/mocks on the main branch/);
   assert.equal(row.command, "/mach product status");
   assert.equal(L.needVerb(row), "Commit the design mocks for");
   assert.ok(model.needs.includes(row));

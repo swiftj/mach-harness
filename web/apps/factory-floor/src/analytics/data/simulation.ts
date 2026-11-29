@@ -34,10 +34,10 @@ function insightOf(f: Finding, s: AnalyticsSnapshot): Insight {
     subject: null,
     severity: "unknown",
     title: f.title,
-    condition: f.condition,
-    threshold: null,
-    measurements: f.measurements.map((m) => ({
-      metric: /\(([A-Z]\d+b?)\)/.exec(m.label)?.[1] ?? "",
+    condition: null,
+    threshold: f.condition,
+    measurements: f.measurements.map((m, i) => ({
+      metric: f.metrics[Math.min(i, f.metrics.length - 1)] ?? "",
       label: m.label,
       value: null,
       unit: null,

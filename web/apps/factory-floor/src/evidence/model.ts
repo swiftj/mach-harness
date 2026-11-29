@@ -130,7 +130,6 @@ export const NO_SELECTION: EvidenceSelection = { check: null, file: null };
 
 /** The setting that switches screenshots and recordings on, as the observer names it. */
 export const MEDIA_SETTING = "floor.evidence_media";
-export const MEDIA_SETTING_FILE = ".factory/config.json";
 
 export const KIND_WORDS: Readonly<Record<string, string>> = { scenario: "Scenario", "matrix rule": "Matrix rule", holdout: "Holdout", "design mock": "Design mock" };
 
@@ -173,7 +172,7 @@ export const STATE_WORDS: Readonly<Record<FileState, string>> = {
 export function reasonWords(reason: EvidenceReason, cls: FileClass = "none"): string {
   switch (reason) {
     case "media-disabled":
-      return `${cls === "video" ? "Recordings" : cls === "image" ? "Screenshots" : "Screenshots and recordings"} are off in this project's settings (${MEDIA_SETTING} in ${MEDIA_SETTING_FILE}), so this file is not requested.`;
+      return `${cls === "video" ? "Recordings" : cls === "image" ? "Screenshots" : "Screenshots and recordings"} are switched off for this project, so this file is listed and not opened.`;
     case "type":
       return "The observer does not serve this type of file, so it is listed with its facts only.";
     case "too-large":
@@ -193,7 +192,7 @@ export function reasonWords(reason: EvidenceReason, cls: FileClass = "none"): st
     case "not-kept":
       return NOT_KEPT_FILE_WORDS;
     case "not-catalogued":
-      return "The observer's catalog has no entry for this file: no record it reads names it, or it is not there. It is not requested.";
+      return "MACH has no record of this file: none of the records the Factory Floor reads names it, or it is not there. It is not opened.";
     case "unavailable":
       return "The observer was busy and did not serve the file, even when asked again. Try again in a moment.";
     case "not-found":
@@ -221,7 +220,7 @@ export const INTEGRITY_WORDS: Readonly<Record<Integrity, { readonly fact: string
 /** The note for the simulation's sample content (design 4.5). */
 export const SIM_CONTENT_NOTE = "The simulation's own sample, drawn or written by the Factory Floor itself. It is not a capture of anything.";
 export const SIM_RECORDING_WORDS = "There is no recording in a simulation. In a real Factory this is the verifier's recording of the flow.";
-export const ARCHIVE_WORDS = "Read from the ticket's archive: the cell was cleaned up after it finished.";
+export const ARCHIVE_WORDS = "Read from the ticket's archive: its workspace was cleaned up after it finished.";
 
 // ---------------------------------------------------------------- classes and states
 

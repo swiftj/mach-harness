@@ -107,16 +107,17 @@ export interface AsOfFacts {
   readonly window: AnalyticsWindow;
 }
 
-/** A moment to the second, with its date, in the person's locale and time zone, for a sentence: "today 14:20:05", "4 Nov 14:20:05". */
-export const momentWords = (t: number): string => wallMoment(t, "second").inline;
+/** A moment to the minute, with its date first, in the person's locale and time zone, for a sentence: "today 14:20", "4 Nov 14:20". */
+export const momentWords = (t: number): string => wallMoment(t).inline;
 
 /** The caption: which history the figures describe, in words. The complete recorded history, or a selected window. */
 export function asOfWords(f: AsOfFacts): string {
-  if (f.area === "simulation") {
-    // I-31: the fixture is not the simulated run the Atlas shows; said so beside "Simulated".
-    return f.window === "all" ? "The whole simulated history; these figures may run past the moment the Atlas shows" : "A selected window of the simulated history";
-  }
-  return f.window === "all" ? "The complete recorded history" : "A selected window of the recorded history";
+  const history = f.area === "simulation" ? "simulated history" : "recorded history";
+  // I-31: the fixture is not the simulated run the Atlas shows; said so beside "Simulated".
+  if (f.window === "all") return f.area === "simulation" ? "The whole simulated history; these figures may run past the moment the Atlas shows" : "The complete recorded history";
+  // A preset ends at the newest record, so "the last 7 days" are the history's, said in words.
+  const days = typeof f.window === "string" ? /^(\d+)d$/.exec(f.window)?.[1] : undefined;
+  return days ? `The last ${days} days of the ${history}` : `A chosen period of the ${history}`;
 }
 
 // --------------------------------------------------------------------------------------- plan

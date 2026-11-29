@@ -205,7 +205,7 @@ class Monitoring:
                 raise ValueError("symlink")
             cell = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return False, "Grooming left no readable cell, so its risk tier is not known."
+            return False, "Grooming left no readable ticket record, so its risk tier is not known."
         risk = cell.get("risk") if isinstance(cell, dict) else None
         if risk not in RISKS:
             return False, "Grooming recorded no risk tier."

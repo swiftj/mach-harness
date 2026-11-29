@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { FactoryScene, StateMark, factoryTokens, lodForZoom, screenBounds, type Lod, type RegionKind } from "@mach/ui";
 import { isStale, timeScaleOf, useScene, useSceneActions, useSceneStore, useStore } from "../scene";
-import { bayPlaces, baysAt, baysKey, cellAtWorkWords, epicsInArrivalOrder, isFinishedAt, refKind, type EntityRef, type Scene } from "../sim";
+import { bayPlaces, baysAt, baysKey, recordSilence, floorCounts, integrationBranchOf, ticketNow, epicsInArrivalOrder, isFinishedAt, outcomeWords, refKind, type EntityRef, type Scene } from "../sim";
 import { AtlasContext, useHighlight, type AtlasContextValue } from "./context";
 import { createCamera, frame, visibleRect, zoomAt, type Camera, type ScreenRect } from "./camera";
 import { PLATE_Z, plantLayout, type PlantLayout } from "./layout";
@@ -41,34 +41,35 @@ export interface AtlasViewProps {
 const Z = factoryTokens.zoom;
 const SVG_PAD = 120;
 
-function captionsOf(scene: Scene, stale: boolean, t: number): { captions: Partial<Record<RegionKind, string>>; active: Partial<Record<RegionKind, boolean>> } {
+function captionsOf(scene: Scene, stale: boolean, t: number, quiet = false): { captions: Partial<Record<RegionKind, string>>; active: Partial<Record<RegionKind, boolean>> } {
   // The working floor holds the tickets in the line; a finished one is on the Finished shelf.
   const all = Object.values(scene.cells);
   const cells = all.filter((c) => !isFinishedAt(c, t));
-  const finishedCount = all.length - cells.length;
-  // On a stale connection nothing is said to be working: the floor is "as last seen".
-  // At work: a station is at work on it, the rule every status word follows ("Building"), never a stopped cell.
-  const working = stale ? [] : cells.filter((c) => c.station && ["plan", "groom", "build", "verify", "audit"].includes(c.station) && cellAtWorkWords(c) !== null);
+  // Every count from one pass (sim/now.ts floorCounts), so the Floor, the Line and the inspector agree.
+  const counts = floorCounts(scene);
+  const finishedCount = counts.finished;
+  // On a stale connection nothing is said to be at work: the floor is "as last seen".
   const waiting = Object.values(scene.slices).filter((s) => s.scheduler === "waiting-on-dependency").length;
   const epics = epicsInArrivalOrder(scene);
   const sliceCount = Object.keys(scene.slices).length;
-  const merged = all.filter((c) => c.merged).length;
+  const merged = counts.merged;
   const reviewing = cells.find((c) => c.station === "review");
   const lastDecided = cells
     .flatMap((c) => c.reviews.filter((r) => r.decidedAt !== null).map((r) => ({ c, r })))
     .sort((a, b) => (b.r.decidedAt ?? 0) - (a.r.decidedAt ?? 0))[0];
-  const human = cells.find((c) => c.stage === "awaiting-human");
+  const human = cells.find((c) => ticketNow(scene, c).ask === "approve");
   return {
     captions: {
       intake: sliceCount ? `${epics.length > 1 ? `${epics.length} epics, latest ${epics.at(-1)}` : (epics[0] ?? "no epic recorded")} · ${sliceCount} slice${sliceCount === 1 ? "" : "s"} · ${waiting} waiting` : "Waiting for a slice marked ready",
-      floor: `${cells.length} ticket${cells.length === 1 ? "" : "s"} in the line · ${stale ? "as last seen" : `${working.length} working`}`,
-      review: reviewing ? `${reviewing.ticketId} under review` : lastDecided ? `Last: ${lastDecided.c.ticketId} ${lastDecided.r.outcome?.toLowerCase().replace("_", " ")}` : "No panel sitting yet",
-      human: human ? `${human.ticketId} held` : "Clear",
-      integration: `main · ${merged} merged`,
+      // Quiet records (the connection live) are "as at the last record"; a lost connection, "as last seen".
+      floor: `${counts.inLine} ticket${counts.inLine === 1 ? "" : "s"} in the line · ${quiet ? "as at the last record" : stale ? "as last seen" : `${counts.ticketsWorking} at work`}`,
+      review: reviewing ? `${reviewing.ticketId} under review` : lastDecided ? `Last: ${lastDecided.c.ticketId} ${outcomeWords(lastDecided.r.outcome)}` : "No panel sitting yet",
+      human: human ? `${human.ticketId} waiting for a person's approval` : "Clear",
+      integration: `${integrationBranchOf(scene) ?? "Integration branch"} · ${merged} merged`,
       archive: `${finishedCount} finished`,
     },
     active: {
-      floor: working.length > 0,
+      floor: !stale && counts.ticketsWorking > 0,
       review: Boolean(reviewing),
       human: Boolean(human),
       integration: cells.some((c) => c.station === "merge"),
@@ -78,11 +79,11 @@ function captionsOf(scene: Scene, stale: boolean, t: number): { captions: Partia
 }
 
 /** Plates and tracks re-render only when a caption, an active rule, the level of detail or dimming changes. */
-function PlantLayer({ layout, lod, stale }: { layout: PlantLayout; lod: Lod; stale: boolean }) {
+function PlantLayer({ layout, lod, stale, quiet }: { layout: PlantLayout; lod: Lod; stale: boolean; quiet: boolean }) {
   const scene = useScene();
   const highlight = useHighlight();
   // The scene is the one at the moment shown, so every finish it holds has happened by then.
-  const { captions, active } = captionsOf(scene, stale, Infinity);
+  const { captions, active } = captionsOf(scene, stale, Infinity, quiet);
   const key = JSON.stringify([captions, active]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the caption text, not object identity
   const stable = useMemo(() => ({ captions, active }), [key]);
@@ -109,7 +110,10 @@ export function AtlasView({ meter }: AtlasViewProps = {}) {
   setMotionSource(source, scale);
   const log = useSceneStore((s) => s.log);
   const logVersion = useSceneStore((s) => s.logVersion);
-  const stale = useSceneStore((s) => isStale(s.connection));
+  // Drawn as last seen on a stale connection, and while nothing is recorded and no run is known live (sim/now.ts recordSilence).
+  // Two causes, worded apart: a connection that is not live ("as last seen"), and quiet records on a live connection ("as at the last record").
+  const quiet = useSceneStore((s) => !isStale(s.connection) && s.source !== "simulation" && recordSilence() !== null && !recordSilence()!.runLive);
+  const stale = useSceneStore((s) => isStale(s.connection)) || quiet;
   // What the stale stamp says: the connection's state and the last confirmed moment (factory time).
   const staleSince = useSceneStore((s) => (isStale(s.connection) ? `${s.connection!.state}|${s.connection!.staleSince ?? s.now}` : null));
   const provenanceLabel = log.provenance.label;
@@ -227,7 +231,10 @@ export function AtlasView({ meter }: AtlasViewProps = {}) {
       const R = layout.regions;
       const r = screenBounds([R.intake, R.floor, R.review, R.human, R.integration, R.archive, layout.dock].map((b) => ({ ...b, z: 0, h: b === R.intake || b === R.floor || b === R.review ? 60 : PLATE_Z })));
       const { width: vw, height: vh } = camera.viewport;
-      const zoom = Math.min(1.4, (vw - 64) / r.width, (vh - 48) / r.height);
+      // A phone gives the plant its width: the margins shrink with the view, so the whole plant is framed as large as it fits.
+      const mx = vw < 640 ? 16 : 64;
+      const my = vw < 640 ? 24 : 48;
+      const zoom = Math.min(1.4, (vw - mx) / r.width, (vh - my) / r.height);
       const spare = vh - r.height * zoom;
       camera.animateTo({ zoom, x: vw / 2 - (r.x + r.width / 2) * zoom, y: spare * 0.4 - r.y * zoom }, ms);
       camera.setFitted(true);
@@ -520,7 +527,7 @@ export function AtlasView({ meter }: AtlasViewProps = {}) {
         data-source={source}
         data-connection={stale ? "stale" : undefined}
         role="application"
-        aria-label={`Factory Atlas, ${source === "simulation" ? "a simulation" : provenanceLabel}${stale ? ", as last seen: the connection is not live" : ""}: the plant drawn in axonometric. Arrow keys move to the nearest part in that direction; Enter selects; Shift with arrows pans; plus and minus zoom; 0 fits.`}
+        aria-label={`Factory Atlas, ${source === "simulation" ? "a simulation" : provenanceLabel}${quiet ? ", as at the last record: nothing has been recorded for over ten minutes" : stale ? ", as last seen: the connection is not live" : ""}: the plant drawn in axonometric. Arrow keys move to the nearest part in that direction; Enter selects; Shift with arrows pans; plus and minus zoom; 0 fits.`}
         aria-roledescription="plant drawing"
         tabIndex={0}
         onPointerDown={onPointerDown}
@@ -544,7 +551,7 @@ export function AtlasView({ meter }: AtlasViewProps = {}) {
             viewBox={`${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`}
             style={{ left: bounds.x, top: bounds.y }}
           >
-            <PlantLayer layout={layout} lod={lod} stale={stale} />
+            <PlantLayer layout={layout} lod={lod} stale={stale} quiet={quiet} />
             <LiveConduits />
             <IntakeWorks />
             <FreeBays layout={layout} />
@@ -612,7 +619,7 @@ function connectionWords(state: string): string {
  */
 function StaleStamp({ info }: { info: string }) {
   const [state = "", at = "0"] = info.split("|");
-  const time = wallMoment(Number(at), "second").inline;
+  const time = wallMoment(Number(at)).inline;
   return (
     <div className="atlas-stale-stamp" role="status">
       <svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">

@@ -89,7 +89,8 @@ export function valueText(r: ValueLike): string | null {
 
 const UNIT_NOUN: Readonly<Record<string, readonly [string, string]>> = {
   tickets: ["ticket", "tickets"], slices: ["slice", "slices"], visits: ["visit", "visits"], rounds: ["round", "rounds"], checks: ["failed check", "failed checks"],
-  findings: ["finding", "findings"], events: ["event", "events"], refusals: ["refusal", "refusals"], calls: ["call", "calls"], deviations: ["deviation", "deviations"],
+  // "events" is the catalog's unit for a count of times something happened (a ticket parked for a person): "38 times".
+  findings: ["finding", "findings"], events: ["time", "times"], refusals: ["refusal", "refusals"], calls: ["call", "calls"], deviations: ["deviation", "deviations"],
 };
 
 /** What the sample is, from the catalog's denominator words: "54 merged tickets", "432 visits". */
@@ -102,7 +103,7 @@ export function sampleText(r: Pick<MetricRow, "kind" | "unit" | "denominator" | 
   const n = r.denominator_value;
   if (n === null) return "no sample";
   // A per-model figure's denominator counts each model an execution used: pairs, not executions.
-  if (/\bused the model\b/.test(r.denominator)) return `${count(n)} model–execution ${n === 1 ? "pair" : "pairs"}`;
+  if (/\bused the model\b/.test(r.denominator)) return `${count(n)} ${n === 1 ? "pair" : "pairs"} of an execution and a model`;
   const noun = r.denominator.replace(/^(tickets|visits|executions|rounds|slices|agents|epics)\b/, "$1");
   return `${count(n)} ${shortNoun(noun, n)}`;
 }
@@ -117,10 +118,12 @@ function shortNoun(denominator: string, n: number): string {
   return words;
 }
 
-/** "29 of 33 cells (88%)" or the reason coverage is not tracked. */
+/** "29 of 33 (88%)" or the reason coverage is not tracked. */
 export function coverageText(c: MetricRow["coverage"]): string {
   if (c.share === null || c.of === null || c.covered === null) return c.reason === "no value" ? "no value" : "not tracked";
-  return `${count(c.covered)} of ${count(c.of)} (${pct(c.share)})`;
+  // A share short of whole never reads as 100% ("274 of 275 (100%)"), nor one above nothing as 0%.
+  const shown = c.covered < c.of && pct(c.share) === "100%" ? "over 99%" : c.covered > 0 && pct(c.share) === "0%" ? "under 1%" : pct(c.share);
+  return `${count(c.covered)} of ${count(c.of)} (${shown})`;
 }
 
 /** How a value is known, in the Floor's words (I-10): measured, bounded, inferred (placed by rule), open, unknown, not recorded. */
@@ -133,6 +136,46 @@ export const BASIS_WORDS: Readonly<Record<Basis, string>> = {
   "not-recorded": "not recorded",
 };
 
+/** The sample beside a figure, as a sentence says it: "over 274 merged tickets", or a count's own words ("38 events"). */
+export function sampleWords(r: Pick<MetricRow, "kind" | "unit" | "denominator" | "numerator_value" | "denominator_value">): string {
+  const t = sampleText(r);
+  return r.kind === "count" || t === "no sample" ? t : `over ${t}`;
+}
+
+/** The sources the observer reads, by the names a person knows them by (the data keeps its own keys). */
+export const SOURCE_NAMES: Readonly<Record<string, string>> = {
+  "intake log": "MACH's work log",
+  "cell lifecycle": "Station histories",
+  "execution stream": "Claude Code's reports",
+  "run records": "Finished-ticket records",
+  "execution records": "The supervisor's records",
+};
+
+/** A model as people name it: "opus" is "Opus", "claude-sonnet-5-5" is "Sonnet 5.5". */
+export function modelName(m: string): string {
+  const x = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(m);
+  const words = x ? `${x[1]} ${x[2]}.${x[3]}` : m.replace(/[-_]/g, " ");
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : m;
+}
+
+/** The station an agent's label names, in words; an agent with none (a clerk) is "No station". */
+export function agentStationName(key: string): string {
+  if (key === "unknown" || key === "") return "No station";
+  const known: Readonly<Record<string, string>> = { groom: "Groom", plan: "Plan", audit: "Audit", build: "Build", verify: "Verify", review: "Review", "human-approval": "Person's approval", human: "Person's approval", merge: "Merge", cleanup: "Clean-up", intake: "Intake", observe: "Observe" };
+  return known[key] ?? key.charAt(0).toUpperCase() + key.slice(1).replace(/[-_]/g, " ");
+}
+
+/** A source in words; one this table does not know reads as itself. */
+export const sourceName = (source: string): string => SOURCE_NAMES[source] ?? source;
+
+/** How a figure's source knows it, in words (never the catalog's word "authoritative"). */
+export const AUTHORITY_WORDS: Readonly<Record<string, string>> = {
+  authoritative: "recorded by MACH as it happened",
+  observed: "as Claude Code reported it",
+  reconstructed: "put together afterwards by the observer",
+  simulated: "invented by the simulation",
+};
+
 /** "28 d", "14 d" and dates: "16 Oct – 13 Nov". */
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export function dayText(t: number): string {
@@ -142,13 +185,17 @@ export function dayText(t: number): string {
 export function windowText(from: number, to: number): string {
   return `${dayText(from)} – ${dayText(to - 1)}`;
 }
-/** A moment in the Floor's words (I-09), with its date, in the person's locale and time zone: "Today 09:29:43", "4 Nov 09:29:43". */
+/** A moment in the Floor's one format (shell/time.ts `wallMoment`), the day first, to the minute: "Today 09:29", "4 Nov 09:29". */
 export function clockText(t: number): string {
-  return wallMoment(t, "second").text;
+  return wallMoment(t).text;
 }
-/** As `clockText`, worded for inside a sentence: "As of today 09:29:43". */
+/** As `clockText`, worded for inside a sentence: "As of today 09:29". */
 export function clockInline(t: number): string {
-  return wallMoment(t, "second").inline;
+  return wallMoment(t).inline;
+}
+/** A moment in a list of records, where their order matters: to the second ("4 Nov 09:29:43"). */
+export function clockRecord(t: number): string {
+  return wallMoment(t, "second").text;
 }
 
 /** The catalog's target in words: "> 0.85" → "above 85%", "< 1.3" → "below 1.3". */

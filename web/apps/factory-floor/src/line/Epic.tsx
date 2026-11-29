@@ -6,9 +6,9 @@
 import { FreeText } from "../shell/inspector/FreeText";
 import type { LineRow } from "./model";
 
-/** The epic's name when recorded, else its id; null when neither is. `labelled`: the panel shows the free-text label once already. */
-export function EpicName({ row, labelled = false }: { row: Pick<LineRow, "epicId" | "epicTitle">; labelled?: boolean }) {
-  if (row.epicTitle) return <FreeText field="epicTitle" text={row.epicTitle} labelled={labelled} expandable={false} />;
+/** The epic's name when recorded, else its id; null when neither is. */
+export function EpicName({ row }: { row: Pick<LineRow, "epicId" | "epicTitle"> }) {
+  if (row.epicTitle) return <FreeText field="epicTitle" text={row.epicTitle} expandable={false} />;
   return row.epicId ? <span className="font-mono">{row.epicId}</span> : null;
 }
 
@@ -16,7 +16,7 @@ export function EpicName({ row, labelled = false }: { row: Pick<LineRow, "epicId
 export const issueWords = (issue: number | null): string | null => (issue !== null ? `Issue #${issue}` : null);
 
 /** One short line for a row: its issue and its epic, as far as each is recorded; null when neither is. */
-export function EpicLine({ row, labelled = false, className }: { row: Pick<LineRow, "epicId" | "epicTitle" | "issue">; labelled?: boolean; className?: string }) {
+export function EpicLine({ row, className }: { row: Pick<LineRow, "epicId" | "epicTitle" | "issue">; className?: string }) {
   const issue = issueWords(row.issue);
   const epic = row.epicTitle || row.epicId;
   if (!issue && !epic) return null;
@@ -24,7 +24,7 @@ export function EpicLine({ row, labelled = false, className }: { row: Pick<LineR
     <span className={className} data-line-epic="">
       {issue ? <span className="font-mono">{issue}</span> : null}
       {issue && epic ? " · " : null}
-      {epic ? <EpicName row={row} labelled={labelled} /> : null}
+      {epic ? <EpicName row={row} /> : null}
     </span>
   );
 }

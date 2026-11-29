@@ -194,7 +194,7 @@ export function AnalyticsView({ data, insights, configs, source, asOf, sourceLab
       </div>
 
       <div className="an-layout relative min-h-0" data-drill={view.rows ? "open" : "closed"}>
-        <nav aria-label="Analytics areas" className="overflow-y-auto border-r border-line bg-surface-nav py-3">
+        <nav aria-label="Analytics areas" className="an-nav overflow-y-auto border-r border-line bg-surface-nav py-3">
           <ul>
             {AREAS.map((a) => {
               const cur = a.id === view.area;
@@ -203,7 +203,7 @@ export function AnalyticsView({ data, insights, configs, source, asOf, sourceLab
                   <button type="button" aria-current={cur ? "page" : undefined} onClick={() => onArea(a.id)} className={`relative block w-full px-4 py-2 text-left ${cur ? "bg-accent-soft" : "hover:bg-surface-sunken"} ${a.id === "compare" ? "mt-3 border-t border-line pt-3" : ""}`}>
                     {cur ? <span className="absolute inset-y-1 left-0 w-[3px] rounded-r bg-accent" aria-hidden="true" /> : null}
                     <span className={`block text-body-sm ${cur ? "font-semibold text-accent-ink" : "text-ink"}`}>{a.label}</span>
-                    <span className="block text-caption text-ink-subtle">{a.question}</span>
+                    <span className="an-nav-q block text-caption text-ink-subtle">{a.question}</span>
                   </button>
                 </li>
               );
@@ -241,7 +241,7 @@ function FilterSelect({ label, value, options, onChange }: { label: string; valu
         <option value="">All</option>
         {options.map((o) => (
           <option key={o} value={o}>
-            {o}
+            {o === "cli" || o === "api" ? o.toUpperCase() : o[0]!.toUpperCase() + o.slice(1)}
           </option>
         ))}
       </select>

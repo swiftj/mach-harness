@@ -53,9 +53,9 @@ export const SAMPLE_DECISIONS = {
     required: ["language", "framework", "storage", "testing", "deployment", "coding-standards"],
     topics: [
       { topic: "language", description: "Language and runtime: the programming languages the code is written in, and the runtime versions it runs on.", added_by_project: false, covered_by: ["ADR-0001"], files: [] },
-      { topic: "framework", description: "Framework and application type: the frameworks the code is built on, and what kind of application it is.", added_by_project: false, covered_by: [], files: [] },
+      { topic: "framework", description: "Framework and application type: the frameworks the code is built on, and what the application is: a website, a service, a library or a command-line tool.", added_by_project: false, covered_by: [], files: [] },
       { topic: "storage", description: "Data storage: where and how the application keeps its data, or that it keeps none.", added_by_project: false, covered_by: ["ADR-0004"], files: [] },
-      { topic: "testing", description: "Testing approach: the test runner, the kinds of tests, and where they live.", added_by_project: false, covered_by: ["ADR-0003"], files: [] },
+      { topic: "testing", description: "Testing approach: the test runner, which tests are written (unit, integration, end to end), and where they live.", added_by_project: false, covered_by: ["ADR-0003"], files: [] },
       { topic: "deployment", description: "Deployment environment: where the application runs, and how a change gets there.", added_by_project: false, covered_by: [], files: [] },
       { topic: "coding-standards", description: "Coding standards: the linter, formatter, type checking and conventions the code follows.", added_by_project: false, covered_by: ["ADR-0005"], files: [] },
     ],

@@ -184,9 +184,9 @@ class Cell:
         self.root = project / ".factory" / "worktrees" / ticket_id
         self.info = load_json(self.root / "cell.json")
         if not isinstance(self.info, dict):
-            raise MergeError(f"No cell for {ticket_id}.")
+            raise MergeError(f"MACH has no work on this machine for {ticket_id}.")
         if self.info.get("isolation") != "worktree" or not self.info.get("branch"):
-            raise MergeError("This cell has no branch of its own, so there is nothing to merge: its work was done in the project folder.")
+            raise MergeError("This ticket has no branch of its own, so there is nothing to merge: its work was done in the project folder.")
         self.work = self.root / "repo"
         self.branch = str(self.info["branch"])
         self.decision = load_json(self.root / "review" / "decision.json", {}) or {}
@@ -350,7 +350,7 @@ def intake_rules() -> Any:
     if not _INTAKE:
         found = None
         skills = Path(__file__).resolve().parent.parent.parent
-        for name in ("mach-run", "run"):
+        for name in ("mach", "run"):
             path = skills / name / "scripts" / "intake.py"
             if path.is_file():
                 spec = importlib.util.spec_from_file_location("mach_intake_for_merge", path)
@@ -652,7 +652,7 @@ def land_on_top(cell: Cell, main: str, main_head: str, landed: Dict[str, Any], b
                    "on GitHub with a note naming that commit, or run this merge again and MACH tries once more.")
     print(json.dumps({"ticket_id": cell.ticket_id, "status": "ALREADY_ON_MAIN", "branch": cell.branch, "into": main, "landed_first": cell.info["landed_first"],
                       "reason": reason,
-                      "next": f"Clean up with the cleanup skill for {cell.ticket_id}: it closes the cell out as merged, as {str(commit)[:12]}."},
+                      "next": f"Clean up with the cleanup skill for {cell.ticket_id}: it closes the ticket out as merged, as {str(commit)[:12]}."},
                      indent=2, ensure_ascii=False))
     return 0
 
@@ -705,7 +705,7 @@ def survey(cell: Cell, by_person: bool) -> Dict[str, Any]:
     if stage == "merged":
         refusals.append("This ticket is already merged.")
     elif stage not in ("approved", "pr-open"):
-        refusals.append(f"The cell's stage is '{stage}'. Only an approved ticket can be merged.")
+        refusals.append(f"The ticket's stage is '{stage}'. Only an approved ticket can be merged.")
     if cell.decision.get("outcome") != "APPROVED":
         refusals.append("There is no approval on record for this ticket (review/decision.json).")
     elif cell.decision.get("human_approval_required") and not cell.decision.get("human_approval"):
@@ -734,7 +734,7 @@ def survey(cell: Cell, by_person: bool) -> Dict[str, Any]:
     if stray and cell.method == "local":
         refusals.append(f"The main checkout has uncommitted changes ({', '.join(stray[:5])}). Commit or remove them before merging into it.")
     if dirty(cell.work):
-        refusals.append("The cell has uncommitted changes. Everything in an approved cell is committed; look at what changed.")
+        refusals.append("The ticket's checkout has uncommitted changes. Everything in an approved ticket is committed; look at what changed.")
     if cell.records["problem"]:
         refusals.append(cell.records["problem"])
     if cell.jira_problem:
@@ -825,7 +825,7 @@ def write_record(cell: Cell, revalidated: Optional[Dict[str, Any]]) -> Dict[str,
     inside = cell.work.resolve()
     climb = [target, *[folder for folder in target.parents if folder != cell.work and cell.work in folder.parents]]
     if any(part.is_symlink() for part in climb) or inside not in target.resolve().parents:
-        raise MergeError(f"{path} does not lie plainly inside the cell's checkout (a symbolic link is in the way); no change record was written.",
+        raise MergeError(f"{path} does not lie plainly inside the ticket's checkout (a symbolic link is in the way); no change record was written.",
                          code="record-refused")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
@@ -1215,7 +1215,7 @@ def pr_body(cell: Cell) -> str:
         f"{inert(cell.build.get('diff', ''), 400)}. Tests seen failing before their code was written: {inert(cell.build.get('tests_seen_failing_first', 0))}. "
         f"Gate overrides recorded: {len(cell.build.get('deviations') or [])}.",
         "",
-        f"Approved commit: `{inert(cell.decision.get('head'), 64)}`. Evidence ({len(evidence)} files) and the reviewers' findings are kept with the ticket's cell until cleanup, which keeps them in an archive when the project does (cleanup.archive).",
+        f"Approved commit: `{inert(cell.decision.get('head'), 64)}`. Evidence ({len(evidence)} files) and the reviewers' findings are kept with the ticket until cleanup, which keeps them in an archive when the project does (cleanup.archive).",
         "",
         *record_section(cell),
         "Opened by the MACH merge station.",
@@ -1466,7 +1466,7 @@ def findings_review(cell: Cell, rules: Any, number: int, found: List[Tuple[str, 
     if listed:
         intro += ["", "Findings not on a line of this diff:", *[summary_text(item) for item in listed]]
     if hidden:
-        intro += ["", f"{hidden} more finding{'s are' if hidden != 1 else ' is'} not shown here; every finding is kept with the ticket's cell."]
+        intro += ["", f"{hidden} more finding{'s are' if hidden != 1 else ' is'} not shown here; every finding is kept with the ticket."]
     dropped = nits_dropped(cell, number)
     if dropped:
         intro += ["", f"{dropped} more nit{'s' if dropped != 1 else ''} the reviewers listed {'were' if dropped != 1 else 'was'} not kept: the review station keeps a few per reviewer."]
@@ -1494,7 +1494,7 @@ def post_findings(cell: Cell, url: str, head: str) -> Dict[str, Any]:
                 **({"inline": record.get("inline"), "summary": record.get("summary")} if record["how"] != "nothing to post" else {})}
     attempts = int(record.get("attempts") or 0) if record else 0
     if attempts >= MAX_POST_ATTEMPTS:
-        return {"posted": False, "reason": f"Not tried again: posting failed {attempts} times. The findings are kept with the ticket's cell."}
+        return {"posted": False, "reason": f"Not tried again: posting failed {attempts} times. The findings are kept with the ticket."}
 
     def keep(how: str, **fields: Any) -> Dict[str, Any]:
         entry = {"pull_request": url, "round": number, "head": head, "at": now(), "how": how, "attempts": attempts + 1, **fields}
@@ -1758,7 +1758,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("ticket_id")
         p.add_argument("--by-person", action="store_true", help="a person is merging: allowed whatever merge.mode and merge.auto say")
         p.set_defaults(func=func)
-    p = sub.add_parser("status", help="show the cell's merge state")
+    p = sub.add_parser("status", help="show the ticket's merge state")
     p.add_argument("ticket_id")
     p.set_defaults(func=cmd_status)
     return parser

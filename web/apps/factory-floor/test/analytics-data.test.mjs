@@ -102,7 +102,7 @@ test("metrics: every recorded row parses, the envelope is complete, and absent n
   assert.ok(m.rules.length >= 1, "rules as a list even when served as one string");
   const t1 = m.metrics.find((x) => x.id === "T1");
   assert.equal(t1.denominator, null, "a count has no denominator: null, not 0");
-  assert.equal(t1.numerator_words, "merge.completed");
+  assert.equal(t1.numerator_words, "tickets merged");
   assert.equal(t1.status, "available");
   assert.equal(t1.basis_counts.open, null, "open not attributable: null");
   assert.ok(t1.groups.length > 0 && t1.groups.every((g) => g.keys.risk.kind === "code" && !g.prose));
@@ -351,7 +351,7 @@ test("the contract adapter: rows, runs and per-run configs; prose groups left ou
   const k7 = (await data.metrics({ groupBy: ["phase"] })).value.metrics[0];
   const row = D.toContractRow(k7);
   assert.deepEqual(row.groups, []);
-  assert.match(row.groups_reason, /free text/);
+  assert.match(row.groups_reason, /named in people's own words are listed apart/);
   const runs = (await data.runs({})).value.items;
   const configs = D.configsOf(runs);
   assert.deepEqual(configs[runs[0].ticket_id], [null, null], "no provenance recorded: null per execution");
@@ -435,7 +435,7 @@ test("concurrency and freshness from the observer's own routes; the contract ada
   assert.equal(by["execution stream"].files, 2);
   assert.ok(by["intake log"].last_read_ms > 0);
   assert.equal(by["execution records"].files, null);
-  assert.match(by["execution records"].reason, /intake log/);
+  assert.match(by["execution records"].reason, /MACH's work log/);
 
   const flow = (await data.flow({})).value;
   const snap = D.toContractSnapshot({

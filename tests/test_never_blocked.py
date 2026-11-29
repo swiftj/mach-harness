@@ -858,6 +858,13 @@ class EveryDecisionStateTest(unittest.TestCase):
                         self.assertTrue(item["options"][0]["recommended"])
                     if built and state == "exception-expired":
                         self.assertIn("carry-on", keys, "an expired exception that cannot be renewed is still carried on")
+                    if built and state in ("escalated", "stuck", "exception-expired"):
+                        self.assertNotEqual([key for key in keys if key != "abandon"], ["run"], "a stop is never only looked at again or abandoned")
+                    if not built and state in ("escalated", "stuck"):
+                        # MACH cannot carry it on: it says why, and the summary never promises an option it does not offer.
+                        self.assertNotIn("carry-on", keys)
+                        self.assertNotIn("can carry it on", item["situation"]["summary"])
+                        self.assertIn("MACH cannot carry this ticket on with a fix because", item["situation"]["summary"])
 
 
 if __name__ == "__main__":

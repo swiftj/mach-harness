@@ -43,10 +43,11 @@ test("I-09: one duration vocabulary: the shell's, Analytics' and the data layer'
   for (let h = 1; h < 72; h++) assert.doesNotMatch(Fmt.durationText(h * 3_600_000), / 0 (min|h)$/);
 });
 
-test("I-09: a moment reads as the shell says it: the shared moment words, to the second", () => {
+test("I-09: a moment reads as the shell says it: the shared moment words, to the minute (to the second in a list of records)", () => {
   const t = Date.UTC(2026, 10, 4, 9, 29, 43);
-  assert.equal(Fmt.clockText(t), time.wallMoment(t, "second").text);
-  assert.equal(Fmt.clockInline(t), time.wallMoment(t, "second").inline);
+  assert.equal(Fmt.clockText(t), time.wallMoment(t).text);
+  assert.equal(Fmt.clockRecord(t), time.wallMoment(t, "second").text);
+  assert.equal(Fmt.clockInline(t), time.wallMoment(t).inline);
   assert.doesNotMatch(Fmt.clockText(t), /UTC/);
 });
 
@@ -148,8 +149,11 @@ test("I-22: the Factory-level station never says 'Not visited' when a cell has b
     A: { station: null, visits: [v("verify", 10, 20), v("review", 30, 40), v("verify", 50, 60)] },
     B: { station: "verify", visits: [v("verify", 70, null)] },
   };
-  assert.equal(words.stationAcrossWords(cells, "verify").word, "At work in 1 cell now");
-  assert.equal(words.stationAcrossWords({ A: cells.A }, "verify").word, "Visited 2 times across 1 cell");
+  assert.equal(words.stationAcrossWords(cells, "verify").word, "At work on 1 ticket now");
+  assert.equal(words.stationAcrossWords({ A: cells.A }, "verify").word, "Visited 2 times across 1 ticket");
+  // A ticket stopped for a person is not at work there; a person's approval is a wait, not work.
+  assert.equal(words.stationAcrossWords({ B: { ...cells.B, stage: "blocked" } }, "verify").word, "Visited 1 time across 1 ticket");
+  assert.equal(words.stationAcrossWords({ B: { station: "human-approval", visits: [v("human-approval", 70, null)] } }, "human-approval").word, "Waiting for a person on 1 ticket");
   assert.equal(words.stationAcrossWords(cells, "merge").word, "Not visited");
   const across = words.stationAcrossWords({ A: cells.A }, "verify");
   assert.deepEqual(timing.stationAcrossTiming(across.working, across.last), { phase: "finished", since: 60, sinceWord: "Latest visit ended at" });
@@ -161,7 +165,7 @@ test("I-22: the Factory-level station never says 'Not visited' when a cell has b
 
 test("I-45 (updated for M6.4): the artifact section shows recorded facts; a file a check cites opens in the Evidence Tracker, never inline", () => {
   const anat = src("shell/inspector/anatomies.tsx");
-  assert.match(anat, /export const ARTIFACT_CONTENT_NOTE = "These are the artifact's recorded facts\. A file a verification check cites opens in the Evidence Tracker, beside the check it proves; any other file is listed here with its facts only\."/);
+  assert.match(anat, /export const ARTIFACT_CONTENT_NOTE = "A file a verification check cites opens in the Evidence Tracker, beside the check it proves; any other file is listed here with its facts only\."/);
   assert.doesNotMatch(anat, /Evidence Theater, a later milestone/, "the old 'not opened here' wording is gone");
   const artifact = anat.slice(anat.indexOf("export function ArtifactAnatomy"), anat.indexOf("export function GateAnatomy"));
   assert.match(artifact, /\{ARTIFACT_CONTENT_NOTE\}/);
@@ -200,7 +204,8 @@ test("D8: cost exclusions are said in the observer's words; a failed execution's
   const eco = src("analytics/ui/areas/Economics.tsx");
   assert.doesNotMatch(eco, /a run without a result reports none/);
   assert.match(eco, /data-cost-coverage/);
-  assert.match(eco, /per ticket covers \$\{coverageText\(t\.K4\.coverage\)\}/);
+  // Per ticket's coverage is said under its own figure (the Readout shows it whenever it is short), not again in a sentence.
+  assert.match(eco, /<Readout row=\{t\.K4\} label="Per ticket"(?![^>]*coverage=\{false\})/);
   // Never added into the figures.
   assert.doesNotMatch(eco, /failedCost\.usd\s*\+|\+\s*failedCost/);
 });

@@ -156,7 +156,7 @@ export const cellStages: Record<CellStage, CellStageLook> = {
   building: { label: "Building", state: "active", step: 4 },
   built: { label: "Built", state: "idle", step: 5 },
   verified: { label: "Verified", state: "succeeded", step: 6 },
-  "awaiting-human": { label: "Awaiting a person", state: "human", step: 7 },
+  "awaiting-human": { label: "Waiting for a person's approval", state: "human", step: 7 },
   approved: { label: "Approved", state: "succeeded", step: 7 },
   "pr-open": { label: "Pull request open", state: "active", step: 8 },
   merged: { label: "Merged", state: "succeeded", mark: "double-ring", step: 9 },
@@ -189,9 +189,9 @@ export const stations: Record<StationKind, StationLook> = {
   build: { label: "Build", skill: "/mach-build", height: e.stationHigh, region: "floor" },
   verify: { label: "Verify", skill: "/mach-verify", height: 18, region: "floor" },
   review: { label: "Review", skill: "/mach-review", height: e.stationLow, region: "review" },
-  "human-approval": { label: "Human approval", skill: "review.py approve-human", height: 30, region: "human" },
+  "human-approval": { label: "Person's approval", skill: "review.py approve-human", height: 30, region: "human" },
   merge: { label: "Merge", skill: "/mach-merge", height: 16, region: "integration" },
-  cleanup: { label: "Cleanup", skill: "/mach-cleanup", height: 10, region: "archive" },
+  cleanup: { label: "Clean-up", skill: "/mach-cleanup", height: 10, region: "archive" },
   observe: { label: "Observe", skill: "/mach-observe", height: 20, region: "archive" },
 };
 
@@ -206,11 +206,11 @@ export type RegionKind = "intake" | "floor" | "review" | "human" | "integration"
 
 export const regions: Record<RegionKind, { label: string; description: string }> = {
   intake: { label: "Intake and scheduling", description: "Slices marked ready arrive, tickets are filed, the scheduler decides what may start." },
-  floor: { label: "Construction floor", description: "One cell per ticket: grooming, planning, building and verification, each in its own worktree." },
+  floor: { label: "Construction floor", description: "One place per ticket: grooming, planning, building and verification, each in its own worktree." },
   review: { label: "Review chamber", description: "Three fresh reviewers in parallel; their findings decide the vote." },
-  human: { label: "Human approval", description: "Where high-risk work waits for a person." },
+  human: { label: "Person's approval", description: "Where high-risk work waits for a person." },
   integration: { label: "Integration", description: "Approved work is revalidated and merged into the main line." },
-  archive: { label: "Archive and observe", description: "Finished cells are archived; the observer learns from the record." },
+  archive: { label: "Archive and observe", description: "Finished tickets are archived; the observer learns from the record." },
 };
 
 /* ------------------------------------------------------------------------------------------------ */
@@ -232,7 +232,7 @@ export const agentRoles: Record<AgentRole, { label: string }> = {
   intent: { label: "Intent worker" },
   audit: { label: "Audit worker" },
   merge: { label: "Merge worker" },
-  cleanup: { label: "Cleanup worker" },
+  cleanup: { label: "Clean-up worker" },
   observe: { label: "Observer" },
 };
 
@@ -263,7 +263,7 @@ export const gates: Record<GateKind, { label: string; symbol: StationKind | "red
   "red-green": { label: "Red before green", symbol: "red-green" },
   verification: { label: "Verification verdict", symbol: "verify" },
   consensus: { label: "Review consensus", symbol: "review" },
-  human: { label: "Human approval", symbol: "human-approval" },
+  human: { label: "Person's approval", symbol: "human-approval" },
   revalidation: { label: "Merge revalidation", symbol: "merge" },
 };
 

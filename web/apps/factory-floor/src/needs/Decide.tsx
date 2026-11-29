@@ -16,11 +16,13 @@
  * Every decision is recorded by MACH (run.py decide do, through the observer); this page records nothing.
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Badge, Banner, Button, Checkbox, CommandLine, ConfirmDialog, Field, Input, Textarea, cn } from "@mach/ui";
-import { UncheckedText, UncheckedNote } from "../text/UncheckedText";
-import { useDisplayPolicy } from "../shell/displayPolicy";
+import { Badge, Banner, Button, Checkbox, CommandLine, ConfirmDialog, CopyPath, Field, Input, Textarea, cn } from "@mach/ui";
+import { pathName, pathNameInline } from "../text/files";
+import { UncheckedText } from "../text/UncheckedText";
+import { isUnchecked, uncheckedView, type UncheckedText as Unchecked } from "../text/unchecked";
+import { notSaid } from "../text/same";
 import { useNeeds, type Outcome, type Waiting } from "./context";
-import { CARRY_ON, TAKES_WORDS, WAITING_WORDS, answersPayload, carryOnNext, confirmWords, decisionBody, missingInput, waitedWords, type AnswerDraft, type NeedOption, type NeedTicket, type TakesName } from "./model";
+import { ABANDON, CARRY_ON, TAKES_WORDS, WAITING_WORDS, answersPayload, carryOnNext, confirmWords, decisionBody, missingInput, waitedWords, type AnswerDraft, type NeedOption, type NeedTicket, type TakesName } from "./model";
 import { useSceneStore } from "../scene";
 
 /** MACH's warnings for a ticket, above its options: read before deciding, never a reason an option is unavailable. */
@@ -121,12 +123,8 @@ function NameField() {
 }
 
 function Answers({ ticket, drafts, onChange }: { ticket: NeedTicket; drafts: Record<number, AnswerDraft>; onChange: (n: number, d: AnswerDraft) => void }) {
-  const policy = useDisplayPolicy();
   return (
     <div className="mt-3 flex flex-col gap-4" data-decide-answers="">
-      <p className="text-caption text-ink-subtle">
-        Questions: <UncheckedNote note={policy.declared ? policy.note : null} />
-      </p>
       {ticket.questions.map((q) => {
         const d = drafts[q.n] ?? { mode: null, text: "" };
         const open = d.mode === "open";
@@ -134,11 +132,11 @@ function Answers({ ticket, drafts, onChange }: { ticket: NeedTicket; drafts: Rec
           <fieldset key={q.n} className="flex flex-col gap-2 rounded-md border border-line px-3 py-2.5">
             <legend className="px-1 text-label text-ink">Question {q.n}</legend>
             <p className="text-body-sm text-ink">
-              <UncheckedText text={q.text} labelled />
+              <UncheckedText text={q.text} />
             </p>
             {q.followUp ? (
               <p className="text-body-sm text-ink-muted">
-                <UncheckedText text={q.followUp} labelled />
+                <UncheckedText text={q.followUp} />
               </p>
             ) : null}
             <Field label={`Your answer to question ${q.n}`}>
@@ -153,9 +151,8 @@ function Answers({ ticket, drafts, onChange }: { ticket: NeedTicket; drafts: Rec
 }
 
 /** The decision part of a ticket's panel: everything a person needs to decide here. */
-export function DecidePanel({ ticket, compact = false, preselect = false }: { ticket: NeedTicket; compact?: boolean; preselect?: boolean }) {
+export function DecidePanel({ ticket, compact = false, preselect = false, said = [] }: { ticket: NeedTicket; compact?: boolean; preselect?: boolean; /** What the panel around it already says (its title, "Why it is here"): not said again here. */ said?: readonly (string | null | undefined)[] }) {
   const needs = useNeeds();
-  const policy = useDisplayPolicy();
   // `preselect`: the recommended option is open from the start (a stopped ticket's "Carry on with a fix"), when it can be done here.
   const [chosen, setChosen] = useState<NeedOption | null>(() => (preselect ? (ticket.options.find((o) => o.recommended && o.canDo) ?? null) : null));
   const [reason, setReason] = useState("");
@@ -170,7 +167,21 @@ export function DecidePanel({ ticket, compact = false, preselect = false }: { ti
   const sendRef = useRef<HTMLButtonElement>(null);
   const outcome = needs.outcomes[ticket.ticketId];
   const waiting = needs.waiting[ticket.ticketId] ?? null;
-  const hasData = ticket.title || ticket.reason || ticket.details.length > 0;
+  // Each sentence once on the panel: MACH's summary, the ticket's title, its reason and the words behind it are
+  // shown only where they say something the panel (and the lines before them) has not said already.
+  const lines = notSaid<{ readonly part: "summary" | "title" | "reason" | "detail"; readonly text: string | Unchecked }>(
+    [
+      { part: "summary", text: ticket.summary },
+      ...(ticket.title ? [{ part: "title" as const, text: ticket.title }] : []),
+      ...(ticket.reason ? [{ part: "reason" as const, text: ticket.reason }] : []),
+      ...ticket.details.map((d) => ({ part: "detail" as const, text: d })),
+    ],
+    said,
+    (l) => (isUnchecked(l.text) ? uncheckedView(l.text).full : String(l.text)),
+  );
+  const summaryShown = lines.some((l) => l.part === "summary");
+  const quoted = lines.filter((l) => l.part !== "summary");
+  const hasData = quoted.length > 0;
 
   const choose = (o: NeedOption) => {
     setChosen(o);
@@ -209,7 +220,8 @@ export function DecidePanel({ ticket, compact = false, preselect = false }: { ti
     const missing = missingInput(chosen, { reason, testCmd }) ?? (chosen.needsAnswers ? (payload?.problem ?? null) : null);
     setProblem(missing);
     if (missing) return;
-    if (chosen.confirm) {
+    // Abandoning deletes work: it is confirmed here whatever MACH's list says.
+    if (chosen.confirm || chosen.key === ABANDON) {
       setDialogError(null);
       setConfirming(true);
       return;
@@ -224,57 +236,54 @@ export function DecidePanel({ ticket, compact = false, preselect = false }: { ti
       <h4 id={headingId} className="mb-1.5 text-label text-ink-muted">
         {compact ? "The decision" : "What it needs from you"}
       </h4>
-      {compact ? null : (
+      {compact || !summaryShown ? null : (
         <p className="text-body-sm text-ink" data-decide-summary="">
           {ticket.summary}
         </p>
       )}
       {hasData && !compact ? (
-        <div className="mt-2 flex flex-col gap-1 border-l-2 border-line-strong pl-3">
-          {ticket.title ? (
-            <p className="text-body-sm text-ink">
-              <UncheckedText text={ticket.title} labelled />
-            </p>
-          ) : null}
-          {ticket.reason ? (
-            <p className="text-body-sm text-ink">
-              <UncheckedText text={ticket.reason} labelled />
-            </p>
-          ) : null}
-          {ticket.details.map((t, i) => (
-            <p key={i} className="text-body-sm text-ink-muted">
-              <UncheckedText text={t} labelled />
+        <div className={cn("flex flex-col gap-1 border-l-2 border-line-strong pl-3", summaryShown && "mt-2")}>
+          {quoted.map((l, i) => (
+            <p key={i} className={cn("text-body-sm", l.part === "detail" ? "text-ink-muted" : "text-ink")}>
+              {/* The ticket's title is named as such: an unlabelled quote reads as an instruction. */}
+              {l.part === "title" ? <span className="text-ink-muted">The ticket: </span> : null}
+              <UncheckedText text={l.text as Unchecked} />
             </p>
           ))}
-          <p className="text-caption text-ink-subtle">
-            Recorded words: <UncheckedNote note={policy.declared ? policy.note : null} />
-          </p>
         </div>
       ) : null}
       {ticket.showFirst.length > 0 && !compact ? (
         <div className="mt-3">
-          <p className="text-body-sm text-ink">Read these first. Open them in your editor:</p>
-          <ul className="mt-1 flex flex-col gap-0.5" data-decide-read-first="">
+          <p className="text-body-sm text-ink">Read first:</p>
+          {/* Each file named by what it is; its path only behind "Copy path", to open it in an editor. */}
+          <ul className="mt-1 flex flex-col gap-1" data-decide-read-first="">
             {ticket.showFirst.map((p) => (
-              <li key={p} className="break-all font-mono text-[13px] text-ink" translate="no">
-                {p}
+              <li key={p} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-ink">
+                <span>{pathName(p)}</span>
+                <CopyPath path={p} what={pathNameInline(p)} />
               </li>
             ))}
           </ul>
         </div>
       ) : null}
 
+      {ticket.note ? (
+        // MACH's own note on what it offers now ("approval is not offered: ..."), so a missing option is explained.
+        <p className="mt-2 text-body-sm text-ink-muted" data-decide-note="">
+          {ticket.note}
+        </p>
+      ) : null}
       <OutcomeLine outcome={outcome} ticket={ticket.ticketId} />
       <Warnings warnings={ticket.warnings} className="mt-3" />
       {waiting ? <WaitingLine waiting={waiting} onStop={() => needs.stopWaiting(ticket.ticketId)} className="mt-3" /> : null}
 
       <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={`What to do with ${ticket.ticketId}`}>
-        {ticket.options.map((o) => (
+        {ticket.options.filter((o) => o.key !== ABANDON).map((o) => (
           <Button
             key={o.key}
             size="sm"
-            // The recommended option is the primary one (never abandoning, which is always last).
-            variant={o.recommended && o.key !== "abandon" && chosen?.key !== o.key ? "primary" : "secondary"}
+            // The recommended option is the primary one.
+            variant={o.recommended && chosen?.key !== o.key ? "primary" : "secondary"}
             className={cn(chosen?.key === o.key && "border-accent bg-accent-soft text-accent-ink ring-1 ring-accent")}
             aria-pressed={chosen?.key === o.key}
             onClick={() => choose(o)}
@@ -283,13 +292,27 @@ export function DecidePanel({ ticket, compact = false, preselect = false }: { ti
           >
             {o.label}
             {o.recommended ? (
-              <Badge tone="accent" outline className="ml-1">
+              // On the filled button the tag takes the button's own ink, so it can be read.
+              <Badge tone="accent" outline className={cn("ml-1", chosen?.key !== o.key && "border-current bg-transparent text-current")}>
                 Recommended
               </Badge>
             ) : null}
           </Button>
         ))}
       </div>
+      {/* Abandoning is not one of the ways forward: it stands apart from them, quiet, on a line of its own,
+          and is always confirmed in a dialog, so a slip of the hand deletes nothing. */}
+      {ticket.options.some((o) => o.key === ABANDON) ? (
+        <div className="mt-3 border-t border-line pt-2" data-decide-apart="">
+          {ticket.options
+            .filter((o) => o.key === ABANDON)
+            .map((o) => (
+              <Button key={o.key} size="sm" variant="ghost" className={cn("text-ink-muted", chosen?.key === o.key && "text-ink underline")} aria-pressed={chosen?.key === o.key} onClick={() => choose(o)} data-decide-option={o.key}>
+                {o.label}
+              </Button>
+            ))}
+        </div>
+      ) : null}
 
       {chosen ? (
         <div className="mt-3 flex flex-col gap-3 rounded-md border border-line bg-surface-sunken px-3 py-3" data-decide-chosen={chosen.key}>
@@ -331,12 +354,13 @@ export function DecidePanel({ ticket, compact = false, preselect = false }: { ti
                   loading={sending && !confirming}
                   onClick={submit}
                   data-decide-send=""
-                  aria-label={chosen.key === CARRY_ON ? `${chosen.label}: ${ticket.ticketId}` : undefined}
+                  aria-label={chosen.key === CARRY_ON ? `${chosen.label}: ${ticket.ticketId}` : chosen.key === "abandon" ? `Abandon ${ticket.ticketId}, after you confirm` : undefined}
                 >
-                  {chosen.key === CARRY_ON ? chosen.label : `${chosen.label}: ${ticket.ticketId}`}
+                  {/* Abandoning: the button says what it does to which ticket, never the same words as the choice that opened it. */}
+                  {chosen.key === CARRY_ON ? chosen.label : chosen.key === "abandon" ? `Abandon ${ticket.ticketId}…` : `${chosen.label}: ${ticket.ticketId}`}
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => setChosen(null)} disabled={sending}>
-                  Not now
+                  Cancel
                 </Button>
               </div>
             </>
@@ -351,7 +375,7 @@ export function DecidePanel({ ticket, compact = false, preselect = false }: { ti
           title={confirm.title}
           description={confirm.description}
           confirmLabel={confirm.verb}
-          cancelLabel="Not now"
+          cancelLabel="Cancel"
           tone={confirm.tone}
           onConfirm={send}
           error={dialogError ? { title: "Nothing was recorded", message: dialogError } : null}

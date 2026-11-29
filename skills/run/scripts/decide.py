@@ -89,14 +89,14 @@ SUMMARY = {
     "landed-elsewhere": "Another copy of this slice landed on main first; a person's merge lands only what this copy still changes.",
     "already-on-main": "Everything in this copy is already on main, as another copy of its slice landed first; it waits to be closed out.",
     "answers": "The spec has open questions that only the product owner can answer.",
-    "policy-owner": "The spec flags a policy statement this slice cannot meet; it waits for the policy's owner, or for the spec to change so it is met.",
+    "policy-owner": "The spec has a policy concern waiting for the policy's owner: a statement of a policy pack this slice cannot meet as written.",
     "product-answer": "The contract engineer found a defect in the slice's spec; the question waits for the product manager on the slice's issue.",
     "build-gate": "The build stopped at a gate.",
-    "escalated": "The ticket failed its last round and stopped for a person. A person can carry it on with a fix: one more round for the builder, on the same branch.",
-    "stuck": "The cell is in a stage the line does not know, so it stopped for a person, who can carry it on.",
+    "escalated": "The ticket failed a round with no rounds left and stopped for a person. A person can carry it on with a fix: one more round for the builder, on the same branch.",
+    "stuck": "The ticket is in a stage MACH does not know, so it stopped for a person, who can carry it on with a fix.",
     "bronze": "The repository's readiness tier is Bronze, so only hardening tickets may be built.",
     "parked": "The Factory supervisor took this ticket out of automatic execution until a person says to carry on.",
-    "worker-in-cell": "Another worker was handed this ticket's step and may still be at work in the cell; nothing else waits on a person.",
+    "worker-in-cell": "Another worker was handed this ticket's step and may still be at work on the ticket; nothing else waits on a person.",
     "adr-conflict": "The contract engineer found that this slice cannot be planned under an accepted architecture decision (ADR).",
     "adr-acceptance": "This High-risk ticket's plan proposes a new architecture decision (ADR); the build waits until an engineer accepts it.",
     "adr-fix": "An architecture decision record (ADR) on the main branch cannot be read, so no ticket is planned until it is fixed.",
@@ -104,6 +104,12 @@ SUMMARY = {
     "security-veto": "The review panel's security veto rejected this round although enough seats approved; the builder answers it unless a person accepts the finding.",
     "exception-expired": "A person's exception to a security blocker has expired, so the approval does not hold until a person decides again.",
     "main-conflict": "The build station could not bring the ticket's branch up to date with the main branch: the merge conflicts, and it changed nothing.",
+}
+
+# The summary for a stopped ticket MACH cannot carry on with a fix (rounds.cannot_carry_on says why): it never promises that option.
+SUMMARY_NOT_CARRIED = {
+    "escalated": "The ticket failed a round with no rounds left and stopped for a person.",
+    "stuck": "The ticket is in a stage MACH does not know, so it stopped for a person.",
 }
 
 _REVIEW: List[Any] = []
@@ -357,7 +363,7 @@ def abandon_does(stake: Optional[Dict[str, Any]], extra: str = "") -> str:
     if isinstance(stake, dict) and isinstance(stake.get("unmerged_commits"), int) and isinstance(stake.get("uncommitted_files"), int):
         commits, files = stake["unmerged_commits"], stake["uncommitted_files"]
         counted = (f", with its {commits} unmerged commit{'s' if commits != 1 else ''} and {files} uncommitted file{'s' if files != 1 else ''}")
-    return ("The cleanup station deletes the ticket's work from this machine for good (its cell, worktrees, local branch and the refs MACH kept "
+    return ("The cleanup station deletes the ticket's work from this machine for good (its folder, worktrees, local branch and the refs MACH kept "
             f"for it{counted}), keeps no archive, and closes the ticket as abandoned{extra}.")
 
 
@@ -372,21 +378,67 @@ def carry_on_option(ticket: str) -> Dict[str, Any]:
     return item
 
 
+def cannot_carry_on(cellroot: Path) -> Optional[str]:
+    """The one rule (rounds.cannot_carry_on): None when a stopped ticket can be carried on with a fix, otherwise the sentence that
+    says what is missing and what the person can do."""
+    helper = explain.rounds_helper()
+    if helper is not None and hasattr(helper, "cannot_carry_on"):
+        return helper.cannot_carry_on(cellroot)
+    build = load_json(cellroot / "build.json", {}) or {}
+    return None if isinstance(build, dict) and build.get("tasks") else (
+        "MACH cannot carry this ticket on with a fix because its build record is missing, and a fix round continues that build; put the record "
+        "back, then look at the ticket again and Carry on with a fix is offered.")
+
+
+def recorded_failures(cellroot: Path) -> List[Dict[str, Any]]:
+    """When the stations' result files name no failed item, the checks verification recorded as failed in its latest failing round
+    (lifecycle.jsonl), each once, with the criterion's own words from spec.json where the spec has them."""
+    rounds: Dict[int, List[Dict[str, Any]]] = {}
+    for record in explain.read_lines(cellroot / "lifecycle.jsonl"):
+        data = record.get("data") if isinstance(record.get("data"), dict) else {}
+        number = record.get("round")
+        if record.get("type") == "verify.check_recorded" and data.get("result") == "fail" and type(number) is int and isinstance(data.get("item"), str):
+            rounds.setdefault(number, []).append(data)
+    if not rounds:
+        return []
+    index = explain.spec_index(load_json(cellroot / "spec.json", {}))
+    found: List[Dict[str, Any]] = []
+    for data in rounds[max(rounds)]:
+        ident = explain.clean(data["item"], 80)
+        if ident in [item["id"] for item in found]:
+            continue
+        words, note = index.get(data["item"]) or None, explain.clean(data.get("note"))
+        found.append({"id": ident, "text": explain.clean(words) if words else note, "note": note if words else None})
+    return found[:MAX_CAUSES]
+
+
 def stopped_facts(root: Path, cellroot: Path, report: Dict[str, Any]) -> Dict[str, Any]:
     """What must be fixed, for a screen: which station failed last, the rounds, the items that failed with their text, and the
     findings file. Every text is the stations' data, already bounded by explain.clean."""
     failure = report.get("last_failure") if isinstance(report.get("last_failure"), dict) else {}
-    failed = []
+    failed: List[Dict[str, Any]] = []
+    by_id: Dict[str, Dict[str, Any]] = {}
     for item in report.get("causes") or []:
         if not isinstance(item, dict) or item.get("kind") in ("blocked", "build_gate", "waiting_for_person"):
             continue
         req = item.get("requirement") if isinstance(item.get("requirement"), dict) else {}
         ident = item.get("id") or item.get("ref")
-        if req.get("text"):
+        if req.get("text"):  # the criterion's own words lead, and what was found is the note
             text, note = req.get("text"), item.get("detail")
         else:
             text, note = item.get("detail"), item.get("rule")
-        failed.append({"id": explain.clean(ident, 80), "text": explain.clean(text), "note": explain.clean(note)})
+        entry = {"id": explain.clean(ident, 80), "text": explain.clean(text), "note": explain.clean(note)}
+        seen = by_id.get(entry["id"]) if entry["id"] else None
+        if seen is not None:
+            # Each failed item is said once: a second finding on the same criterion adds its words to the first.
+            if entry["note"] and entry["note"] not in (seen["note"] or "") and entry["note"] != seen["text"]:
+                seen["note"] = explain.clean(f"{seen['note']} {entry['note']}" if seen["note"] else entry["note"])
+            continue
+        if entry["id"]:
+            by_id[entry["id"]] = entry
+        failed.append(entry)
+    if not failed:
+        failed = recorded_failures(cellroot) if failure.get("station") in (None, "verify") else []  # never a review stop's
     findings = report.get("findings_file")
     return {"station": failure.get("station"), "round": {"used": report.get("rounds_used"), "max": report.get("max_rounds")},
             "failed": failed[:MAX_CAUSES], "findings_file": relative(root, cellroot / findings) if isinstance(findings, str) and findings else None}
@@ -410,7 +462,7 @@ def replan_allowed(cellroot: Path, stage: Optional[str]) -> bool:
 
 def replan(ticket: str) -> Dict[str, Any]:
     return option("replan", "Plan it again",
-                  "The intent station returns the cell to spec-ready, keeping the old plan, branch tip and any uncommitted files, and the contract engineer writes a new plan.",
+                  "The intent station returns the ticket to spec-ready, keeping the old plan, branch tip and any uncommitted files, and the contract engineer writes a new plan.",
                   f'replan {ticket} "<why>"', needs_reason=True)
 
 
@@ -565,10 +617,14 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
                                   "The review station records the person's approval of this round, and the line carries the ticket on to its next step.",
                                   f"approve {ticket}"))
         else:
-            facts["note"] = "This round's findings file is missing, so approval is not offered: a person sees the findings before approving."
+            # A deliberate rule: a person approves only after reading what the panel found. The panel's findings are written once,
+            # when the round is tallied, so a missing file is not rewritten here; sending it back gets a new round with new findings.
+            facts["note"] = ("Approving is not offered because the review findings for this round are missing from the ticket's folder, and a "
+                             "person reads the findings before approving. Send it back with what you want looked at: the builder revises it, and "
+                             "the review panel reviews it again and writes new findings for you to read.")
         last = type(decision.get("round")) is int and decision["round"] - explain.rounds_base(cellroot) >= explain.max_rounds(config, cellroot)
         options.append(option("send-back", "Send it back",
-                              ("The review station records the person's reason, and as this is the ticket's last round the builder also gets one more "
+                              ("The review station records the person's reason, and as the ticket has no rounds left the builder also gets one more "
                                "round, with the reason as the finding and the guidance."
                                if last else "The review station records the person's reason as the finding to answer, and the builder revises; it uses one of the ticket's rounds."),
                               f'send-back {ticket} "<why>"', needs_reason=True))
@@ -595,9 +651,9 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
                                      "of main, or closes it out when everything in it is already on main.", "Carry this copy on"))
         options.append(abandon(ticket))
     elif state == "already-on-main":
-        options.append(run_again(ticket, "Cleanup closes this copy out as merged, as the commit that landed first, and removes its cell.", "Close it out"))
+        options.append(run_again(ticket, "Cleanup closes this copy out as merged, as the commit that landed first, and removes its folder.", "Close it out"))
     elif state == "merge-stopped":
-        options.append(run_again(ticket, "The merge station tries again under the same checks; a conflict must be resolved in the cell first."))
+        options.append(run_again(ticket, "The merge station tries again under the same checks."))
         options.append(abandon(ticket))
     elif state == "answers":
         questions = open_questions(cellroot / "spec.md") if not cell.get("product") else []
@@ -621,8 +677,8 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         if cell.get("product"):
             facts["note"] = ("This slice came from Product Studio: its product manager records the owner's acceptance there, or changes the spec, "
                              "in a new revision of the slice.")
-            options.append(option("wait", "Wait for the product manager",
-                                  "Nothing changes here; the next intake gives the cell the slice's new revision.", None))
+            options.append(option("wait", "Wait for the slice's new revision",
+                                  "Nothing changes here; the next intake gives the ticket the slice's new revision from Product Studio.", None))
         else:
             options.append(option("accept", "Record the owner's acceptance",
                                   "The intent station records the policy owner's acceptance of the concern in their words, under the name given, "
@@ -637,9 +693,9 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         facts["question"] = explain.clean(question.get("text"))
         options.append(option("wait", "Wait for the product manager",
                               "Nothing changes here. The product manager answers in Product Studio and marks the slice ready again; the next intake "
-                              "gives the cell the new revision and the plan is written again.", None))
+                              "gives the ticket the new revision and the plan is written again.", None))
         options.append(abandon(ticket))
-        rule = "Only the product manager's new revision of the slice answers the question; the spec is never patched in the cell."
+        rule = "Only the product manager's new revision of the slice answers the question; the spec is never patched in the ticket's folder."
     elif state == "build-gate":
         gate = explain.refused_gate(explain.read_lines(cellroot / "lifecycle.jsonl"), "build") or {}
         facts["gate"] = {"gate": explain.clean(gate.get("gate"), 60), "reason_code": explain.clean(gate.get("reason_code"), 60),
@@ -657,19 +713,22 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
                                 "Nothing showed it failing. A person can carry it on with a fix: the builder gets a round on the same branch with "
                                 "exactly what is unproven and their words, not counted against the ticket.")
             facts["unproven"] = ids
-        build = load_json(cellroot / "build.json", {}) or {}
-        if isinstance(build, dict) and build.get("tasks"):
+        cannot = cannot_carry_on(cellroot)
+        if cannot is None:
             item = carry_on_option(ticket)
             if not_proven:
                 item["does"] = ("The builder gets a round on the same branch with exactly what MACH could not prove and what the person says to do "
                                 "(for example, a test that names each check, or a way in the driver can use); nothing already built is redone, the "
                                 "round is not counted against the ticket, and verification and review then run again as normal.")
             options.append(item)
-        elif replan_allowed(cellroot, stage):
-            options.append(replan(ticket))
         else:
-            options.append(run_again(ticket, "The line reads the cell's records again in this conversation and carries it on from where they say it is.",
-                                     "Look at it again"))
+            # Never dropped in silence: the summary no longer promises a carry-on, and the note says what is missing and what to do.
+            facts["summary"] = (SUMMARY_NOT_CARRIED[state] if not not_proven else
+                                "MACH could not prove some checks and stopped for a person; nothing showed them failing.") + " " + cannot
+            if replan_allowed(cellroot, stage):
+                options.append(replan(ticket))
+            options.append(run_again(ticket, "MACH reads the ticket's records again in this conversation and carries it on from where they say it is; "
+                                     "once its build record is back, Carry on with a fix is offered first.", "Look at it again"))
         veto = exception_offer(root, ticket) if state == "escalated" else None
         if veto and veto.get("mode") == "new":
             facts["vetoing"] = list(veto["open"])
@@ -700,8 +759,10 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         facts["expired"] = [explain.clean(ref, 40) for ref in info.get("exceptions") or []][:10]
         if veto and veto.get("mode") == "renew":
             options.append(exception_option(ticket, veto))
-        build = load_json(cellroot / "build.json", {}) or {}
-        if isinstance(build, dict) and build.get("tasks"):
+        cannot = cannot_carry_on(cellroot)
+        if cannot:
+            facts["note"] = cannot  # said, so the fix the summary leads to is never dropped in silence
+        else:
             item = carry_on_option(ticket)
             item.update({"label": "Let the builder fix it",
                          "does": "The builder gets a round on the same branch to fix the security finding, with what the person says to do; nothing "

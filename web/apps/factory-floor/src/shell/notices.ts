@@ -19,7 +19,7 @@ export interface ConnectionLook {
 
 /** A source's kind in words (M6.6): never its path. */
 function sourceKindWords(key: string): string {
-  if (key === "ledger") return "the intake log";
+  if (key === "ledger") return "MACH's list of incoming work";
   if (key === "runs") return "the run records";
   if (key.startsWith("cell/")) return "a cell's lifecycle log";
   if (key.startsWith("stream/")) return "an execution stream";
@@ -53,10 +53,17 @@ export function unavailableSourceWords(sources: readonly { readonly key: string;
 
 /** The words for a connection. Times are factory time (the stream's), never the browser's clock. `unavailable`: unavailableSourceWords. */
 export function connectionLook(c: ConnectionStatus, unavailable: string | null = null): ConnectionLook {
-  const since = isMoment(c.staleSince) ? wallMoment(c.staleSince, "second").inline : null;
+  const since = isMoment(c.staleSince) ? wallMoment(c.staleSince).inline : null;
   switch (c.state) {
-    case "connecting":
+    case "connecting": {
+      // Loading a long history takes a while: how far it has got, in words, never a bare "Connecting".
+      const l = c.loading;
+      if (l && l.read > 0) {
+        const of = l.of !== null && l.of >= l.read ? ` of ${l.of.toLocaleString("en-GB")}` : "";
+        return { state: "connecting", label: `Loading the history: ${l.read.toLocaleString("en-GB")}${of} records`, sentence: `Loading the history: ${l.read.toLocaleString("en-GB")}${of} records read. The page shows it once the newest records are in.` };
+      }
       return { state: "connecting", label: "Connecting", sentence: "Connecting to the observer." };
+    }
     case "live":
       if (unavailable)
         return {
@@ -69,7 +76,7 @@ export function connectionLook(c: ConnectionStatus, unavailable: string | null =
     case "stale":
       return { state: "stale", label: since ? `Stale since ${since}` : "Stale", sentence: `Nothing heard from the observer${since ? ` since ${since}` : ""}. What is shown is as last seen.` };
     case "reconnecting":
-      return { state: "reconnecting", label: "Reconnecting", sentence: "The stream dropped. Reconnecting from the last cursor." };
+      return { state: "reconnecting", label: "Reconnecting", sentence: "The connection dropped. Reconnecting, from the last record received." };
     case "disconnected":
       // The source says disconnected after several failed attempts and keeps retrying (attempts > 0).
       if (c.attempts > 0) return { state: "disconnected", label: "Disconnected, retrying", sentence: `The observer cannot be reached${since ? ` since ${since}` : ""}. Retrying; what is shown is as last seen.` };
@@ -99,18 +106,18 @@ export function noticesFor({ source, connection, empty, settled, notice, observe
   factory: { factoryPresent?: boolean | null; enabled?: boolean | null; paused?: boolean | null } | null | undefined;
 }): { stage: Notice | null; chip: Notice | null } {
   if (source === "simulation") {
-    if (notice) return { stage: { key: "sim", tone: "info", title: notice, body: observer === "no-session" ? "An observer answered but this browser has no session with it. The link comes from the skill that started the observer; each link works once." : "Nothing here is real execution. Real history appears when the page is opened from the observer's link." }, chip: null };
+    if (notice) return { stage: { key: "sim", tone: "info", title: notice, body: observer === "no-session" ? "An observer answered but this browser has no session with it. /mach floor in Claude Code prints a link; each link works once." : "Nothing here is real execution. Real history appears when the page is opened from the observer's link." }, chip: null };
     return { stage: null, chip: null };
   }
   const chip: Notice | null =
     factory?.factoryPresent !== false && factory?.enabled === false && source === "live"
-      ? { key: "disabled", chip: "Unattended runs: off", tone: "info", title: "Unattended runs: off on this machine", body: "MACH is installed and working, and the Factory Floor shows what is recorded. Only the Factory Supervisor, which runs work unattended, is off on this machine. /mach pull in Claude Code hands it the ready work; the Factory Floor never starts work itself." }
+      ? { key: "disabled", chip: "Unattended runs: off", tone: "info", title: "Unattended runs: off on this machine", body: "MACH is installed, and the Factory Floor shows what is recorded. Only the Factory Supervisor, which runs work unattended, is off on this machine. /mach pull in Claude Code hands it the ready work; the Factory Floor never starts work itself." }
       : factory?.factoryPresent !== false && factory?.paused && source === "live"
         ? { key: "paused", chip: "Factory paused", tone: "info", title: "The Factory is paused on this machine", body: "Recorded work stays as it is until an engineer resumes it, outside the Factory Floor." }
         : null;
   const stage = ((): Notice | null => {
     if (connection && connection.state === "no-session") {
-      return { key: "session", tone: "danger", title: "No observer session", body: "The observer no longer knows this browser: the session expired, or the observer was restarted. The link comes from the skill that started the observer; open the new link it printed." };
+      return { key: "session", tone: "danger", title: "No observer session", body: "The observer no longer knows this browser: the session expired, or the observer was restarted. /mach floor in Claude Code prints a new link; open it." };
     }
     if (connection && isStale(connection)) {
       const look = connectionLook(connection);

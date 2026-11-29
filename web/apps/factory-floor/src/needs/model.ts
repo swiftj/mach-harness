@@ -10,6 +10,7 @@
  */
 import type { DecisionBody } from "../live/observer";
 import { unchecked, type UncheckedText } from "../text/unchecked";
+import { durationWords } from "@mach/ui/datetime";
 
 export interface NeedOption {
   readonly key: string;
@@ -72,6 +73,8 @@ export interface NeedTicket {
   readonly reason: UncheckedText | null;
   /** Further words behind it: the review's reasons for a person, the verifier's and reviewers' findings, the supervisor's hold. */
   readonly details: readonly UncheckedText[];
+  /** MACH's own note on what it offers (`situation.note`), such as why approval is not offered now; null when it gives none. */
+  readonly note?: string | null;
   /** Files to read first, relative to the project. */
   readonly showFirst: readonly string[];
   /** Recommended first, then in MACH's order. */
@@ -91,6 +94,18 @@ export interface NeedTicket {
 export interface NeedsList {
   readonly tickets: readonly NeedTicket[];
   readonly readAt: number | null;
+  /**
+   * False when MACH could not list what waits (the observer then answers an empty list with `read: false`
+   * and its reason): the page reads the records alone, as where it cannot reach MACH. Absent: read.
+   */
+  readonly read?: boolean;
+  /** The observer's plain sentence when the list was not read. */
+  readonly reason?: string | null;
+}
+
+/** MACH's list for the one reading of each ticket (sim/now.ts setMachAnswers): null when it was not read. */
+export function machListOf(list: NeedsList | null | undefined): readonly NeedTicket[] | null {
+  return list && list.read !== false ? list.tickets : null;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -131,10 +146,13 @@ export function readStopped(value: unknown): StoppedFacts | null {
   return { station: str(s.station) && /^[a-z-]{1,30}$/.test(s.station as string) ? (s.station as string) : null, round: { used: roundNum(round.used), max: roundNum(round.max) }, failed, findingsFile: relPath(s.findings_file) };
 }
 
+/** MACH's key for abandoning a ticket: shown apart from the ways forward, and always confirmed. */
+export const ABANDON = "abandon";
+
 /** Options in the order a person reads them: the recommended one first, then MACH's order. */
 export function orderedOptions<T extends { readonly recommended: boolean; readonly key?: string }>(options: readonly T[]): T[] {
   // Abandoning is always reachable and always last: it deletes the work.
-  const last = (o: T) => o.key === "abandon";
+  const last = (o: T) => o.key === ABANDON;
   return [...options.filter((o) => o.recommended && !last(o)), ...options.filter((o) => !o.recommended && !last(o)), ...options.filter(last)];
 }
 
@@ -180,15 +198,31 @@ function sentences(value: unknown, max = 5): string[] {
     .map((s) => s.slice(0, 1000));
 }
 
+/** The words, compared as a person reads them (case, spacing and a closing full stop aside). */
+const sameWords = (v: unknown): string => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").replace(/[.\s]+$/, "").toLowerCase() : "");
+
+/**
+ * The words behind a stop, each said once: a cause that repeats the reason (MACH often gives one cause
+ * whose detail is the reason itself), or another cause, is left out, so no sentence reads twice.
+ */
 function details(situation: Record<string, unknown>): UncheckedText[] {
-  const out: (UncheckedText | null)[] = [];
-  for (const r of arr(situation.approval_reasons)) out.push(unchecked(r, FIELD.detail, 200));
+  const raw: unknown[] = [];
+  for (const r of arr(situation.approval_reasons)) raw.push(r);
   for (const c of arr(situation.causes).slice(0, 5)) {
     const cause = obj(c);
-    out.push(unchecked(cause.detail ?? cause.rule, FIELD.detail, 300));
+    raw.push(cause.detail ?? cause.rule);
   }
-  out.push(unchecked(obj(situation.parked).reason, FIELD.detail, 300));
-  return out.filter((x): x is UncheckedText => x !== null);
+  raw.push(obj(situation.parked).reason);
+  const said = new Set([sameWords(situation.reason), sameWords(situation.summary), sameWords(situation.title)].filter(Boolean));
+  const out: UncheckedText[] = [];
+  raw.forEach((v, i) => {
+    const key = sameWords(v);
+    if (!key || said.has(key)) return;
+    said.add(key);
+    const t = unchecked(v, FIELD.detail, i < arr(situation.approval_reasons).length ? 200 : 300);
+    if (t) out.push(t);
+  });
+  return out;
 }
 
 /** `/api/v1/needs` `data`, read tolerantly: a ticket without an ID or a usable option list is left out. */
@@ -206,8 +240,10 @@ export function readNeeds(data: unknown): NeedsList {
       summary: str(situation.summary) ?? "This ticket waits for a person.",
       stage: str(situation.stage),
       title: unchecked(situation.title, FIELD.title, 120),
-      reason: unchecked(situation.reason, FIELD.reason, 300),
+      // The reason, unless it only repeats MACH's summary above it.
+      reason: sameWords(situation.reason) && sameWords(situation.reason) === sameWords(situation.summary) ? null : unchecked(situation.reason, FIELD.reason, 300),
       details: details(situation),
+      note: str(situation.note)?.slice(0, 600) ?? null,
       showFirst: arr(item.show_first).filter((p): p is string => typeof p === "string" && !p.startsWith("/") && !p.includes("..")),
       options: orderedOptions(arr(item.options).map(readOption).filter((o): o is NeedOption => o !== null)),
       decideCommand: str(item.decide_command) ?? `/mach decide ${ticketId}`,
@@ -220,7 +256,8 @@ export function readNeeds(data: unknown): NeedsList {
     });
   }
   const at = str(d.read_at);
-  return { tickets, readAt: at && Number.isFinite(Date.parse(at)) ? Date.parse(at) : null };
+  const read = d.read !== false;
+  return { tickets, readAt: at && Number.isFinite(Date.parse(at)) ? Date.parse(at) : null, ...(read ? {} : { read: false, reason: str(d.reason)?.slice(0, 600) ?? null }) };
 }
 
 /** What the observer answered for one decision (`decide do`, without the person's name). */
@@ -329,10 +366,10 @@ export function confirmWords(ticket: string, option: NeedOption): { readonly tit
     case "approve":
       return { title: `Approve ${ticket}?`, description: `Your approval of ${ticket} is recorded, and the Factory carries it on: it merges or waits, as the project's merge settings say. An approval cannot be undone.`, verb: "Approve", tone: "primary" };
     case "merge":
-      return { title: `Merge ${ticket}?`, description: `MACH merges ${ticket} into the main branch, and cleanup follows. A merge cannot be undone from here.`, verb: "Merge", tone: "primary" };
+      return { title: `Merge ${ticket}?`, description: `MACH merges ${ticket} into the main branch, and clean-up follows. A merge cannot be undone from here.`, verb: "Merge", tone: "primary" };
     case "abandon":
       // MACH's own sentence of what abandoning does (it says the work is deleted for good).
-      return { title: `Abandon ${ticket}?`, description: option.does ? `${option.does} This cannot be undone.` : `MACH takes ${ticket} off the line and removes its cell, with your reason. This cannot be undone.`, verb: "Abandon", tone: "danger" };
+      return { title: `Abandon ${ticket}?`, description: option.does ? `${option.does} This cannot be undone.` : `MACH takes ${ticket} off the line and deletes its work, with your reason. This cannot be undone.`, verb: "Abandon", tone: "danger" };
     case "take-over":
       // MACH's own sentence says what happens to the other worker, in the words of the take-over it carries out:
       // "the other worker stops at its next step", and "the Factory's run on it is ended" when it was a Factory run.
@@ -356,10 +393,9 @@ export const WAITING_WORDS = "Recording after another decision finishes";
 /** How often the page asks again while another decision is being recorded. */
 export const RETRY_MS = 2000;
 
-/** "for 12 s", "for 3 min": how long a decision made here has waited for another one. */
+/** "for 12 s", "for 3 min 5 s": how long a decision made here has waited for another one, in the one duration format. */
 export function waitedWords(ms: number): string {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return s < 60 ? `for ${s} s` : `for ${Math.floor(s / 60)} min`;
+  return `for ${durationWords(Math.max(0, ms))}`;
 }
 
 /** The sentence when something waits and no Factory runs here. */
@@ -372,6 +408,22 @@ export const NOT_RUNNING = "No Factory is running here. /mach pull in Claude Cod
  */
 export const NOT_RUNNING_STOPPED =
   "No Factory is running here. /mach pull in Claude Code starts it: it takes up each decision made here, and gives a ticket stopped for its rounds a fresh set of rounds, from the build step.";
+
+/** "1 ticket is", "2 tickets are": tickets worked on in Claude Code with no supervisor. */
+const workedWords = (n: number): string => (n === 1 ? "1 ticket is being worked in a Claude Code session" : `${n} tickets are being worked in Claude Code sessions`);
+
+/**
+ * The "Needs you" footer when no Factory supervisor runs here (MACH's `factory status`). `worked`: the
+ * tickets a driver's fresh claim or an open run shows under way (the observer's status and records), so
+ * the footer never says nothing runs beside a ticket at work in a Claude Code session.
+ */
+export function notRunningWords(stopped: boolean, worked: number): string {
+  if (worked <= 0) return stopped ? NOT_RUNNING_STOPPED : NOT_RUNNING;
+  const head = `No Factory supervisor is running here; ${workedWords(worked)}.`;
+  return stopped
+    ? `${head} /mach pull starts the Factory: it takes up each decision made here, and gives a ticket stopped for its rounds a fresh set of rounds, from the build step.`
+    : `${head} /mach pull starts the Factory, which carries on the rest.`;
+}
 
 /** The stop's confirmation. */
 export const STOP_WORDS = { title: "Stop the Factory?", description: "Stops the Factory's running work on this computer. /mach pull starts it again.", verb: "Stop the Factory" } as const;

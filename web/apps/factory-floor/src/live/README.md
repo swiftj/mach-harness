@@ -296,9 +296,9 @@ What changed:
   records were refused, so some may be missing"; the inspector's Record block has a "Runtime" row for
   executions, workflows, agents and tool calls; agents say how they were read ("Read as"); the
   connection facts list every stream's runtime (`/health` `ingest.runtime`).
-- **Plan facts.** The cell inspector shows "Plan: app type library, High risk, 2 contracts, 7 tasks
-  (recorded at the plan's exit)", or not recorded; the app type falls back to the plan's word when it
-  is not one the scene knows.
+- **Plan facts.** The cell inspector shows "Plan: Library, High risk, 2 contracts, 7 tasks" (the app
+  type in words; who stands behind the plan is under "How this is known"), or not recorded; the app
+  type falls back to the plan's word when it is not one the scene knows.
 - **A bounded start, never the whole state (D17).** Before: the live source read
   `/snapshot?at=<head - 20,000>` (the observer's whole projected state: every cell's detail, every
   execution's agents and tools; about 35 MB of JSON at 230,853 events), each history window read
@@ -308,7 +308,10 @@ What changed:
   never by events) and its newest `liveWindow` events (`/events?after=`), then the stream. Only what no
   event of the window touches is seeded from the summaries (its state at the summaries' cursor holds
   through the window, so it may stand at the window's start), as a reconstructed
-  `client.snapshot_applied` after a `client.history_missing` ("before the loaded window"). A gap or a
+  `client.snapshot_applied` after a `client.history_missing` ("before the loaded window"). A ticket
+  or a slice the window names without opening it (a slice it never materializes: one another slice
+  depends on, or whose ticket's records reach into the window) is seeded too, `if_absent`, so its pane
+  is never "nothing recorded" and a dependency on an integrated slice never reads as blocking. A gap or a
   reset runs the same bounded start again. Short histories (head within `liveWindow`, floor 0) are
   read whole, as before.
 - **Idle between executions (task 3).** `activityOf` on a live cell is `executing` only while the
@@ -347,7 +350,8 @@ Tests: `test/m62-recheck-fixes.test.mjs` (each fails against the tree before thi
 | R4 | `visitLeftWords` (`shell/inspector/words.ts`): plain text with the time formatted, never an element interpolated into a string. |
 | R6 | `executionStatusOf(x)`: "Ended, outcome not recorded yet" once its process ended (`processEndedAt` or `ended`) and the supervisor has not recorded it. `Activity.label` carries the same for views (`activityLabel`): the execution's "Ended, outcome not recorded yet", the cell's "Idle, outcome not recorded yet" or "Idle between executions"; the Atlas mast and cell labels and the inspector use it. |
 | R7 | The store takes a `wallClock` (the browser passes `Date.now`): while connecting or live, the live edge is now from the first frame, corrected by the observer's clock (`observeClock`, from each heartbeat's `at_ms` and a session `now_ms`/`now` when the observer gives one); frozen when stale or lost, as before. Without a wall clock (tests) the old extrapolation stands. With nothing moving, the live loop asks for no frames: one wait (`Clock.later`) to the next whole second for the clock label, and frames only for `LIVE_MOTION_MS` (2.5 s) after an arrival. Times are guarded with `isMoment` (`shell/time.ts`): nothing reads as 1 January 1970. |
-| R1 label | Catalog entries carry `freeText` and `freeTextNote` (`free_text`, `free_text_note`); `readContentLabels` reads `X-MACH-Free-Text` and `X-MACH-Redacted`; `client.artifactContent(id)` returns both. The inspector reads the catalog once per ticket (`shell/inspector/catalog.ts`) and labels every artifact row and the artifact's facts "Free text, not checked for names" (`FREE_TEXT_LABEL`). |
+| R1 label | Catalog entries carry `freeText` and `freeTextNote` (`free_text`, `free_text_note`); `readContentLabels` reads `X-MACH-Free-Text` and `X-MACH-Redacted`; `client.artifactContent(id)` returns both. The Floor shows no label for it (0.30.0, the owner's decision): such text is shown plain and bounded, never as markup. |
+| Approvers | `client.cell(ticket)` reads `/cells/{ticket}` `approvers` (`readApprovers`, `src/sim/people.ts`): the name MACH recorded for each person who approved or sent back the change, and their note. `src/live/people.ts` asks for it on every `human.approval_recorded` received and while a pane names the person; every view names them through `approverName`, "a person" only when none is recorded. |
 
 **D17, memory on a 230,853-event history** (the H200 copy, built observer, headless Chromium, 1512x982;
 `performance.memory` sampled every 100 ms, and `Runtime.getHeapUsage` after two forced GCs):

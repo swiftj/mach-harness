@@ -132,7 +132,7 @@ class PlanTest(Base):
         self.assertIn("is not merged into main", plan["refusals"][0])
         plan = self.c_ok("plan", "LOCAL-001", "--abandon", "The feature was cancelled by product.")
         self.assertEqual((plan["allowed"], plan["outcome"], plan["would"]["delete_branch"]), (True, "abandoned", f"git branch -D {BRANCH}"))
-        self.assertIn("No cell for LOCAL-404", self.c_refused("plan", "LOCAL-404"))
+        self.assertIn("MACH has no work on this machine for LOCAL-404", self.c_refused("plan", "LOCAL-404"))
 
 
 class GateTest(Base):
@@ -156,7 +156,7 @@ class GateTest(Base):
         self.merge()
         self.set_cell(stage="verified")
         refusal = self.c_refused("run", "LOCAL-001")
-        self.assertIn("review has not approved this ticket (the cell's stage is 'verified')", refusal)
+        self.assertIn("review has not approved this ticket (the ticket's stage is 'verified')", refusal)
         self.assertIn("--abandon is not the fix", refusal)
         self.assert_untouched()
         self.set_cell(stage="merged")
@@ -185,7 +185,7 @@ class GateTest(Base):
         self.put(self.work, {"notes.txt": "x\n"})
         refusal = self.c_refused("run", "LOCAL-001")
         self.assertIn("- The branch", refusal)
-        self.assertIn("- The cell's worktree has uncommitted changes", refusal)
+        self.assertIn("- The ticket's checkout has uncommitted changes", refusal)
 
     def test_failed_archive_deletes_nothing(self):
         self.merged_and_approved()
@@ -266,7 +266,7 @@ class RunTest(Base):
         self.assertEqual((record["tests_seen_failing_first"], record["tests_passing_on_first_run"]), (2, 1))
         self.assertTrue(record["created_at"] and record["closed_at"])
 
-        self.assertIn("No cell for LOCAL-001", self.c_refused("run", "LOCAL-001"))
+        self.assertIn("MACH has no work on this machine for LOCAL-001", self.c_refused("run", "LOCAL-001"))
 
     def test_escalation_is_recorded_and_missing_artifacts_count_as_zero(self):
         self.merged_and_approved()
@@ -483,7 +483,7 @@ class MergedAsTest(Base):
     def test_merged_as_on_a_cell_without_a_branch_is_refused(self):
         self.commit_main()
         self.handmade()
-        self.assertIn("applies only to a cell with its own branch", self.c_refused("run", "LOCAL-009", "--merged-as", "main"))
+        self.assertIn("applies only to a ticket with its own branch", self.c_refused("run", "LOCAL-009", "--merged-as", "main"))
 
 
 class ByproductTest(Base):

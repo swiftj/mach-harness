@@ -343,6 +343,8 @@ export interface AgentMarkerProps extends Common {
   label?: string;
   /** Where the visible label goes in the Atlas: beside the head (default) or centred below the floor disc. */
   labelPosition?: "beside" | "below";
+  /** Its whole accessible name, when the caller words it from what is recorded (the Floor's agents): replaces the generic one. */
+  ariaLabel?: string;
 }
 
 /**
@@ -352,7 +354,7 @@ export interface AgentMarkerProps extends Common {
  * has worked (never a fill toward an unknown end). A reviewer carries its seat
  * letter. Arrival grows the post up from the disc; departure sinks it back.
  */
-export function AgentMarker({ agentRole: role, tier, seat, state, tierKnown = true, open = false, elapsed, arrive = 1, leave = 0, label, labelPosition = "beside", at, variant = "atlas", lod = "mid", dimmed, showLabel }: AgentMarkerProps) {
+export function AgentMarker({ agentRole: role, tier, seat, state, tierKnown = true, open = false, elapsed, arrive = 1, leave = 0, label, labelPosition = "beside", ariaLabel, at, variant = "atlas", lod = "mid", dimmed, showLabel }: AgentMarkerProps) {
   const tierLook = modelTiers[tier];
   const st = markLook(state);
   const roleLabel = role === "reviewer" && seat ? `${reviewerSeats[seat].label} reviewer` : agentRoles[role].label;
@@ -372,7 +374,7 @@ export function AgentMarker({ agentRole: role, tier, seat, state, tierKnown = tr
 
   if (variant === "blueprint") {
     return (
-      <g role="img" aria-label={name} transform={`translate(${round(at.x)} ${round(at.y)})`} style={{ opacity: (dimmed ? dimmedOpacity : 1) * present }}>
+      <g role="img" aria-label={ariaLabel ?? name} transform={`translate(${round(at.x)} ${round(at.y)})`} style={{ opacity: (dimmed ? dimmedOpacity : 1) * present }}>
         {headDrawn}
         {state === "active" ? (
           <g aria-hidden="true">
@@ -632,7 +634,7 @@ export interface ArtifactCardProps extends Common {
   state?: FactoryState;
   /** 0..1 materialisation (artifactMaterialise): the card rises from the floor and its marks draw. */
   progress?: number;
-  /** The file name, if more specific than the kind's (e.g. "SLICE-007-invite.md"). */
+  /** What the file is, in words, if more specific than the kind's name ("Review decision, round 2"). Never a path: the inspector gives the path. */
   file?: string;
   /**
    * M6.2: drawn open (dashed outline, no fill): the artifact is known from the observer's
@@ -651,7 +653,7 @@ export function ArtifactCard({ kind, state = "succeeded", progress = 1, file, op
   const look = artifacts[kind];
   const st = factoryStates[state];
   const p = clamp01(progress);
-  const name = `${look.label} (${file ?? look.file})${state === "failed" ? `: ${st.label}` : ""}${open ? ", reconstructed" : ""}`;
+  const name = `${file ?? look.label}${state === "failed" ? `: ${st.label}` : ""}${open ? ", reconstructed" : ""}`;
   const stroke = state === "failed" ? fc("fail") : state === "active" ? fc("live") : fc("ink");
   const fill = open ? "none" : state === "failed" ? fc("fail-soft") : fc("plate-top");
   const dash = open ? "2 1.4" : undefined;
@@ -665,7 +667,7 @@ export function ArtifactCard({ kind, state = "succeeded", progress = 1, file, op
         {artifactProvenance[kind] ? <ProvenanceBadge from={artifactProvenance[kind]!} color={state === "failed" ? fc("fail") : fc("ink")} /> : null}
         {showLabel ?? lod === "near" ? (
           <text x={w + 5} y={h / 2 + 3.5} style={{ fill: "var(--mach-ink-muted)", fontFamily: "var(--mach-font-mono)", fontSize: 9.5 }} className="notranslate">
-            {file ?? look.file}
+            {file ?? look.label}
           </text>
         ) : null}
       </g>
@@ -689,7 +691,7 @@ export function ArtifactCard({ kind, state = "succeeded", progress = 1, file, op
       </g>
       {labelOn(lod, showLabel) ? (
         <text x={round(foot.x)} y={round(foot.y + 14)} style={{ fill: "var(--mach-ink-muted)", fontFamily: "var(--mach-font-mono)", fontSize: 9 }} className="notranslate">
-          {file ?? look.file}
+          {file ?? look.label}
         </text>
       ) : null}
     </g>

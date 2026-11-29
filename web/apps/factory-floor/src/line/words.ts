@@ -1,5 +1,6 @@
 /** The Line's words that read records: model names and recorded money, in plain words. */
 import { MODELS } from "../sim";
+import { dollars } from "../text/money";
 
 /**
  * A feed sentence split at its ticket, so the ticket is named once, as the link: "SYN-6: the build
@@ -28,5 +29,5 @@ export function modelWords(recorded: readonly string[]): string | null {
 /** Recorded spend in words: "$4.18 recorded", "at least $4.18 recorded" when part of it is not, or "not recorded". */
 export function costWords(cost: { readonly usd: number; readonly partial: boolean } | null): string {
   if (!cost) return "not recorded";
-  return `${cost.partial ? "at least " : ""}$${cost.usd.toFixed(2)} recorded`;
+  return `${cost.partial ? "at least " : ""}${dollars(cost.usd)} recorded`;
 }

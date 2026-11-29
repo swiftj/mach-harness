@@ -61,9 +61,10 @@ test("C: a verification still running when the work goes back to build stops rea
 });
 
 test("C: the Atlas lights only the machine of the station the cell is at; a stopped cell's machine is stopped, never working", () => {
-  const bay = src("atlas/Bay.tsx");
-  assert.match(bay, /const state: MarkState = last\.leftAt === null && cell\.station !== last\.station \? "interrupted" : visitMark\(last\)/);
-  assert.match(bay, /if \(cell\.stage === "blocked" && cell\.station && kinds\.includes\(cell\.station\)\) return \{ state: "blocked"/);
+  // The machines are read with ticketNow (sim/now.ts), in atlas/derive.ts.
+  const derive = src("atlas/derive.ts");
+  assert.match(derive, /const state: MarkState = last\.leftAt === null && now\.open !== last \? "interrupted" : visitMark\(last\)/);
+  assert.match(derive, /if \(now\.state === "stopped" && here\) return \{ state: "blocked"/);
 });
 
 test("C: the observer's snapshot round is read from `round` (what it writes), and from `rounds` too", () => {
@@ -92,18 +93,19 @@ test("D: while a station is at work, the cell's word is what it does now; a fini
   const scene = sceneOf(finalize(out));
   assert.equal(sim.activityOf(scene, sim.ref.cell("6")).reason, "Verifying.");
   // The pane, the scene label and the Line all ask the same rule.
-  assert.match(src("shell/vocab.ts"), /const atWork = cellAtWorkWords\(cell\)/);
-  assert.match(src("shell/inspector/Inspector.tsx"), /const l = cellStatusLook\(c\)/);
-  assert.match(src("atlas/Overlay.tsx"), /cellStatusWords\(cell\)\.toLowerCase\(\)/);
-  assert.match(src("atlas/Bay.tsx"), /label: stationActivityWords\(cell\.station\)/);
+  assert.match(src("shell/vocab.ts"), /return ticketLook\(ticketNow\(scene, cell\)\)/);
+  assert.match(src("shell/inspector/Inspector.tsx"), /const l = now \? ticketLook\(now\)/);
+  assert.match(src("atlas/Overlay.tsx"), /cellStatusWords\(scene, cell\)\.toLowerCase\(\)/);
+  assert.match(src("atlas/Bay.tsx"), /const mast = now \? ticketMark\(now, mode\.live && mode\.stale\) : undefined/);
 });
 
 test("D: the status line says how long this visit has run, and the start and the carry-on separately, never 'In progress since' beside a finished stage", () => {
   const pane = src("shell/inspector/Inspector.tsx");
-  assert.match(pane, /<Elapsed startedAt=\{cell\.stationSince\} finishedAt=\{null\} mode="for" \/>/, "Verifying for 8 min 53 s: this visit's own time");
-  assert.match(pane, /Started <When t=\{cell\.openedAt\} inline age=\{false\} \/>\./);
-  assert.match(pane, /Carried on <When t=\{carry\.at\} inline age=\{false\} \/>\./);
-  assert.match(pane, /\{cell \? <CellStatus cell=\{cell\} \/> : <TimeStatus look=\{look\} \/>\}/, "a cell says its status its own way");
+  assert.match(pane, /<Elapsed startedAt=\{now\.since\} finishedAt=\{null\} mode="for" \/>/, "Verifying for 8 min 53 s: this visit's own time");
+  // Every moment in a pane says how old it is beside it, the start too (STYLE_GUIDE 8.12).
+  assert.match(pane, /Started <When t=\{cell\.openedAt\} inline \/>\./);
+  assert.match(pane, /Carried on <When t=\{carry\.at\} inline \/>\./);
+  assert.match(pane, /\{cell \? <CellStatus cell=\{cell\} \/> : <TimeStatus look=\{look\} records=\{all\.length > 0\} named=\{[^}]+\} \/>\}/, "a cell says its status its own way");
   assert.match(src("shell/inspector/parts.tsx"), /mode === "for" \? `for \$\{durationWords\(timing\.elapsed\)\}`/);
 });
 
@@ -146,7 +148,7 @@ test("B: the Rounds list holds only the rounds since the last carry-on, numbered
   const anat = src("shell/inspector/anatomies.tsx");
   assert.match(anat, /Round \{g\.reads\}/);
   assert.doesNotMatch(anat, /detail=\{`\$\{passed\} of \$\{v\.checks\.length\}`\}/, "no bare '0 of 11' beside a verification");
-  assert.match(anat, /\{verificationWords\(v\)\}/);
+  assert.match(anat, /\{verificationWords\(v, quiet !== null\)\}/);
 });
 
 // ---------------------------------------------------------------- E. no machine names
@@ -311,7 +313,12 @@ test("I: the session's host_stop capability, the POST with the Floor's write hea
 test("I: the words: a quiet control apart from 'Stop the Factory', a confirmation, and the stopped page", async () => {
   const F = await import("../src/shell/floorStop.ts");
   assert.equal(F.STOP_FLOOR_WORDS.control, "Stop the Factory Floor");
-  assert.equal(F.STOP_FLOOR_WORDS.description, "This closes the Factory Floor. The Factory keeps working.");
+  // True to what the page knows, from the status "Needs you" reads: never "keeps working" when none runs.
+  assert.equal(F.STOP_FLOOR_WORDS.description, "This closes the Factory Floor. It does not stop a Factory.");
+  assert.equal(F.stopFloorDescription(true), "This closes the Factory Floor. The Factory running here keeps working.");
+  assert.equal(F.stopFloorDescription(false), "This closes the Factory Floor. No Factory is running here.");
+  assert.equal(F.stopFloorDescription(null), F.STOP_FLOOR_WORDS.description);
+  assert.doesNotMatch(src("shell/source/Gate.tsx"), /keeps working/);
   const gate = src("shell/source/Gate.tsx");
   assert.match(gate, /title: "The Factory Floor is stopped\.", body: "\/mach floor in Claude Code opens it again\."/, "read in order: 'The Factory Floor is stopped. /mach floor in Claude Code opens it again.'");
   assert.match(src("App.tsx"), /if \(floorIsStopped\) return <FloorStopped \/>;/);

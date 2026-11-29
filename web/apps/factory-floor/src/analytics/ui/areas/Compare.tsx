@@ -110,7 +110,7 @@ function CompareBody({ configs, choice, onChoice }: { configs: CompareProps["con
               <ChartFrame
                 chart={`compare-rounds-${i ? "b" : "a"}`}
                 title="Judging rounds, share of the cohort's merged tickets"
-                summary={[1, 2, 3].map((n) => `${n} rounds: ${c.rounds.filter((r) => r === n).length} of ${c.rounds.length}`).join(", ")}
+                summary={[1, 2, 3].map((n) => `${n} ${n === 1 ? "round" : "rounds"}: ${c.rounds.filter((r) => r === n).length} of ${c.rounds.length}`).join(", ")}
                 table={{ columns: [{ label: "Rounds", num: true }, { label: "Tickets", num: true }, { label: "Share", num: true }], rows: [1, 2, 3].map((n) => { const k = c.rounds.filter((r) => r === n).length; return [count(n), count(k), c.rounds.length ? shareText(k, c.rounds.length) : "–"]; }) }}
                 foot="Shares within each cohort, on the same 0–100% scale, so cohorts of different sizes can be read side by side; the counts are in each card."
               >
@@ -134,8 +134,8 @@ function CompareBody({ configs, choice, onChoice }: { configs: CompareProps["con
       <section className="an-section">
         <SectionHead title="Distributions on one axis" question="Every ticket in each cohort as a dot; the tick is the cohort's median." />
         <div className="an-grid-2">
-          <DotCompare chart="compare-c3" title="Dispatch to merge (C3)" cohorts={[ca, cb]} values={new Map((s.contributors.C3?.items ?? []).map((x) => [x.ticket ?? "", x.value]))} kind="ms" cut={pageCut(s.contributors.C3)} />
-          <DotCompare chart="compare-k4" title="Recorded cost per ticket (K4)" cohorts={[ca, cb]} values={new Map((s.contributors.K4?.items ?? []).map((x) => [x.ticket ?? "", x.value]))} kind="usd" cut={pageCut(s.contributors.K4)} />
+          <DotCompare chart="compare-c3" title="Dispatch to merge" cohorts={[ca, cb]} values={new Map((s.contributors.C3?.items ?? []).map((x) => [x.ticket ?? "", x.value]))} kind="ms" cut={pageCut(s.contributors.C3)} />
+          <DotCompare chart="compare-k4" title="Recorded cost per ticket" cohorts={[ca, cb]} values={new Map((s.contributors.K4?.items ?? []).map((x) => [x.ticket ?? "", x.value]))} kind="usd" cut={pageCut(s.contributors.K4)} />
         </div>
       </section>
     </>
@@ -210,7 +210,7 @@ function DotCompare({ chart, title, cohorts, values, kind, cut = false }: { char
               <g key={`${i}-${r.c.label}`}>
                 <foreignObject x={0} y={cy - 16} width={left - 10} height={34}>
                   <div className="truncate text-body-sm text-ink">{r.c.label}</div>
-                  <div className="text-caption text-ink-subtle">n {r.known.length}</div>
+                  <div className="text-caption text-ink-subtle">{r.known.length === 1 ? "1 ticket" : `${r.known.length} tickets`}</div>
                 </foreignObject>
                 {dots.map((d) => {
                   const k = r.known.find((z) => z.id === d.id)!;

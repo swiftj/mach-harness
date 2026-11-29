@@ -6,12 +6,18 @@
  * the tickets in the line at the moment shown, each in its place (sim/places.ts: a place is assigned
  * once and never changes while its ticket is at work; a finished ticket leaves the floor for the
  * Finished shelf in the archive, and its place stays free until the next ticket takes it). A bay's
- * position is a function of its place alone (spatial memory): the first nine fill columns of three,
- * the next ones a fourth row across the three columns. The floor's size is the number of places
- * (the most tickets at work at once over the history), never the number of tickets now, so nothing
- * downstream moves when one leaves. It is always at least three rows deep, so the intake's centre
- * line does not move as the first slices arrive. What grows is the floor's width (a new column) or
- * depth (the fourth row), and with it the regions downstream.
+ * position is a function of its place and the floor's columns alone (spatial memory): the first nine
+ * fill columns of three, the next ones a fourth row across the three columns. The floor's size is the
+ * number of places (the most tickets in the line at once over the history: a workspace each, whether or not
+ * a Factory run is at work on it; `max_parallel` limits runs, not this), never the number of tickets
+ * now, so nothing downstream moves when one leaves. It is always at least three rows deep, so the
+ * intake's centre line does not move as the first slices arrive. What grows is the floor's width (a new
+ * column) or depth (the fourth row), and with it the regions downstream.
+ *
+ * A large floor is laid out near square (`floorColumns`): the plan is drawn at 45 degrees, so its
+ * projected size, and the zoom at which Fit frames the whole plant, follow the floor's width plus its
+ * depth; three columns of 134 rows would need a plant many screens tall. Then the bays fill the rows,
+ * left to right. Its columns change only when the places grow past a step, never as tickets come and go.
  */
 import { cellAnatomy, factoryTokens, type PlanBox, type Vec3 } from "@mach/ui";
 
@@ -105,8 +111,23 @@ export function slotsKey(slots: readonly PlantSlot[], places: number): string {
   return `${places}|${slots.map((s) => `${s.index}:${s.sliceId}=${s.ticketId}`).join("|")}`;
 }
 
-/** A bay's column and row from its index alone (spec b.2, made stable under growth). */
-export function bayCell(index: number): { col: number; row: number } {
+/** The bays a row holds that make the near-square floor of a large plant: a bay with its aisle, against one with its gap. */
+const SQUARE = (factoryTokens.size.cell.y + factoryTokens.size.cellGap) / (factoryTokens.size.cell.x + factoryTokens.size.aisle);
+
+/**
+ * The floor's columns for its places: columns of three while there are at most nine; three columns while
+ * a near-square floor would have no more; then as many as make the floor near square, so the whole
+ * plant fits a screen at the zoom Fit chooses (400 places: 17 columns of 24 rows, not 3 of 134).
+ */
+export function floorColumns(places: number): number {
+  const n = Math.max(1, places);
+  if (n <= 9) return Math.ceil(n / 3);
+  return Math.max(3, Math.ceil(Math.sqrt(n * SQUARE)));
+}
+
+/** A bay's column and row from its index and the floor's columns (spec b.2, made stable under growth). */
+export function bayCell(index: number, cols = 3): { col: number; row: number } {
+  if (cols > 3) return { col: index % cols, row: Math.floor(index / cols) };
   if (index < 9) return { col: Math.floor(index / 3), row: index % 3 };
   const k = index - 9;
   return { col: k % 3, row: 3 + Math.floor(k / 3) };
@@ -125,10 +146,12 @@ export function plantLayout(list: readonly PlantSlot[], places: number = list.le
   const key = slotsKey(list, n);
   const hit = cache.get(key);
   if (hit) return hit;
-  // Columns of three (up to nine bays), then a fourth row across three columns, and so on; at least
-  // three rows, so nothing upstream moves while the first slices arrive.
-  const rows = n <= 9 ? 3 : 3 + Math.ceil((n - 9) / 3);
-  const cols = n <= 9 ? Math.ceil(n / 3) : 3;
+  // Columns of three (up to nine bays), then a fourth row across three columns, and so on, until a
+  // near-square floor needs more columns (floorColumns); at least three rows, so nothing upstream moves
+  // while the first slices arrive.
+  const cols = floorColumns(n);
+  const rows = cols > 3 ? Math.max(3, Math.ceil(n / cols)) : n <= 9 ? 3 : 3 + Math.ceil((n - 9) / 3);
+  const cellOf = (index: number) => bayCell(index, cols);
   const C = SIZE.cell;
   const W = 48 + cols * C.x + (cols - 1) * SIZE.aisle;
   const D = 48 + 40 + rows * C.y + (rows - 1) * SIZE.cellGap; // the extra 40 is the lettering strip
@@ -150,10 +173,12 @@ export function plantLayout(list: readonly PlantSlot[], places: number = list.le
   const riserX = floor.x + W - 12;
   const conduitX = floor.x + 4;
 
-  const padY = (i: number) => mid + (i - (n - 1) / 2) * 56;
+  // The holding pads stay within the intake, however many places there are.
+  const padStep = Math.min(56, Math.max(4, (D - 96) / n));
+  const padY = (i: number) => mid + (i - (n - 1) / 2) * padStep;
   const bays: BaySlot[] = list.map((s) => {
     const index = s.index;
-    const { col, row } = bayCell(index);
+    const { col, row } = cellOf(index);
     const origin = { x: floor.x + 24 + col * (C.x + SIZE.aisle), y: 24 + row * (C.y + SIZE.cellGap) };
     const a = cellAnatomy(origin, PLATE_Z);
     const railY = origin.y + 58;
@@ -194,10 +219,10 @@ export function plantLayout(list: readonly PlantSlot[], places: number = list.le
   tracks.outbound = [P(186, mid), P(floor.x + 12, mid)];
   tracks.collector = [P(186, padY(0)), P(186, padY(n - 1))];
   // The spine and aisles run to every place, in use or free, so a ticket leaving or arriving moves no track.
-  const railOf = (index: number) => 24 + bayCell(index).row * (C.y + SIZE.cellGap) + 58;
+  const railOf = (index: number) => 24 + cellOf(index).row * (C.y + SIZE.cellGap) + 58;
   const placeList = Array.from({ length: n }, (_, i) => i);
   const firstRail = railOf(0);
-  const lastRail = Math.max(...placeList.filter((i) => bayCell(i).col === 0).map(railOf));
+  const lastRail = Math.max(...placeList.filter((i) => cellOf(i).col === 0).map(railOf));
   tracks.spine = [P(spineX, Math.min(firstRail, mid)), P(spineX, Math.max(lastRail, mid))];
   for (const b of bays) {
     if (b.col === 0) tracks[`spur:${b.ticketId}`] = [P(spineX, b.railY), P(b.entrance.x, b.railY)];
@@ -208,9 +233,9 @@ export function plantLayout(list: readonly PlantSlot[], places: number = list.le
     tracks[`exit:${b.ticketId}`] = [P(b.door.x, b.railY), P(b.aisleX, b.railY)];
   }
   const aisleOf = (col: number) => (col < cols - 1 ? floor.x + 24 + col * (C.x + SIZE.aisle) + C.x + SIZE.aisle / 2 : riserX);
-  const aisles =[...new Set(placeList.map((i) => aisleOf(bayCell(i).col)))];
+  const aisles =[...new Set(placeList.map((i) => aisleOf(cellOf(i).col)))];
   for (const x of aisles) {
-    const top = Math.min(...placeList.filter((i) => aisleOf(bayCell(i).col) === x).map(railOf));
+    const top = Math.min(...placeList.filter((i) => aisleOf(cellOf(i).col) === x).map(railOf));
     tracks[`aisle:${x}`] = [P(x, top), P(x, transferY)];
   }
   // No bays yet (a live plant before its first slice): the transfer starts at the riser, never at Math.min() of nothing.
@@ -246,7 +271,7 @@ export function plantLayout(list: readonly PlantSlot[], places: number = list.le
     freeBays: Array.from({ length: rows * cols }, (_, index) => index)
       .filter((index) => !bays.some((b) => b.index === index))
       .map((index) => {
-        const { col, row } = bayCell(index);
+        const { col, row } = cellOf(index);
         return { x: floor.x + 24 + col * (C.x + SIZE.aisle), y: 24 + row * (C.y + SIZE.cellGap), index };
       }),
     bayByTicket: new Map(bays.map((b) => [b.ticketId, b])),
@@ -261,7 +286,7 @@ export function plantLayout(list: readonly PlantSlot[], places: number = list.le
       audit: P(170, mid - 90),
       auditGate,
     },
-    floor: { spineX, transferY, riserX, conduitX, lastRowY: 24 + Math.max(...placeList.map((i) => bayCell(i).row)) * (C.y + SIZE.cellGap), firstPadY: padY(0) },
+    floor: { spineX, transferY, riserX, conduitX, lastRowY: 24 + Math.max(...placeList.map((i) => cellOf(i).row)) * (C.y + SIZE.cellGap), firstPadY: padY(0) },
     review: {
       entry,
       // Spec b.2: the seats in a row on one screen line, S + k·(30, −30) for k = −1, 0, 1, S = entry + (96, 0).

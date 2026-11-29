@@ -47,13 +47,15 @@ import { provenance } from "../sim/provenance";
 import type { AnyV3Event, EngineEvent, ObserverSnapshotState } from "../sim/v3";
 import { isV3, parseV3 } from "../sim/v3";
 import type { Clock } from "../scene/clock";
-import type { ConnectionStatus } from "../scene/connection";
+import type { ConnectionStatus, FactoryStatus } from "../scene/connection";
 import { DISCONNECTED_AFTER, INITIAL_CONNECTION } from "../scene/connection";
 import type { SceneStore } from "../scene/store";
 import { createSceneStore } from "../scene/store";
 import type { ObserverClient } from "./observer";
 import { ObserverError, parseCursor, timeOf } from "./observer";
+import { learnApprovers } from "./people";
 import { clientEvent } from "./markers";
+import { recordSilenceFrom, setRecordSilence } from "../sim/now";
 
 /** The parts of the browser's EventSource the source uses. */
 export interface EventSourceLike {
@@ -95,6 +97,8 @@ export interface LiveSourceOptions {
    * observer's summaries and this many events (D17); what is before them is never loaded.
    */
   readonly liveWindow?: number;
+  /** The wall clock (Unix ms; the browser passes Date.now): how old the last record is, to tell a Factory gone still (sim/now.ts). Without it, never still. */
+  readonly wallClock?: () => number;
 }
 
 export interface LiveSource {
@@ -127,6 +131,8 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
   let recovering = false;
   let markers = 0;
   let refused = 0;
+  /** Answers at the approval gate received, by ticket. */
+  const answers = new Map<string, number>();
   const liveWindow = Math.max(1000, options.liveWindow ?? 20_000);
 
   const publish = (patch: Partial<ConnectionStatus>): void => {
@@ -135,6 +141,11 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
   };
 
   const confirmed = (): number => Math.max(status.confirmedAt ?? 0, log.headTime() ?? 0);
+  /** The observer answered (a heartbeat): when, by its clock when it says it, else by this browser's ("Connection confirmed"). */
+  const heardNow = (at: number | null): { heardAt?: number } => {
+    const t = at ?? options.wallClock?.() ?? null;
+    return t === null ? {} : { heardAt: Math.max(status.heardAt ?? 0, t) };
+  };
 
   /** The observer's total: its head position, the highest seen (cursors, pages, positions). */
   const seeTotal = (cursorOrPos: string | number | null | undefined): void => {
@@ -142,21 +153,33 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     if (typeof pos === "number" && pos > (status.total ?? 0)) status = { ...status, total: pos };
   };
 
-  const apply = (events: readonly EngineEvent[]): void => {
+  /**
+   * `streamed`: the events came on the live stream. Only those count as "arrived out of time order":
+   * while the history loads, the page itself reads older records after newer ones.
+   */
+  const apply = (events: readonly EngineEvent[], streamed = false): void => {
     if (refused !== status.refused) publish({ refused });
     if (!events.length) return;
     // The observer's own `late` flag, on events not already held (a re-delivery is not late twice).
     let flagged = 0;
     for (const e of events) if (isV3(e) && e.late && !log.entry(e.id)) flagged += 1;
     for (const e of events) if (isV3(e) && !e.id.startsWith("k:")) seeTotal(e.pos);
+    // A person's answer at the approval gate: who it was is read from MACH's record of it (src/live/people.ts).
+    const answered: string[] = [];
+    for (const e of events) if (isV3(e) && e.type === "human.approval_recorded" && e.ids.ticket_id && !log.entry(e.id)) answered.push(e.ids.ticket_id);
     const result = log.ingest(events);
     if (result.added) store.logChanged();
+    for (const ticket of answered) {
+      const n = (answers.get(ticket) ?? 0) + 1;
+      answers.set(ticket, n);
+      learnApprovers(client, ticket, n);
+    }
     const head = log.headTime();
     publish({
       received: status.received + result.added,
       duplicates: status.duplicates + result.duplicates,
       late: status.late + flagged,
-      reordered: status.reordered + result.late,
+      reordered: status.reordered + (streamed ? result.late : 0),
       held: heldEvents(),
       confirmedAt: head === null ? status.confirmedAt : Math.max(status.confirmedAt ?? 0, head),
     });
@@ -180,7 +203,7 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     frame = null;
     const batch = queue;
     queue = [];
-    apply(parseAll(batch));
+    apply(parseAll(batch), true);
   };
 
   const heard = (): void => {
@@ -199,17 +222,40 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
 
   const backfill = async (after: string): Promise<string> => {
     let cursor = after;
+    let read = 0;
+    const from = parseCursor(after)?.pos ?? 0;
     for (;;) {
       const page = await client.events(cursor, pageLimit);
       seeTotal(page.head);
       apply(parseAll(page.events));
+      read += page.events.length;
+      // How far the history has loaded, while it is still loading (the words in place of "Connecting").
+      if (status.state === "connecting" && page.more) {
+        const head = parseCursor(page.head)?.pos ?? null;
+        publish({ loading: { read, of: head !== null ? Math.max(read, head - from) : null } });
+      }
       if (page.watermark !== null) {
         store.setLiveEdge(page.watermark);
         publish({ watermark: page.watermark });
       }
       cursor = page.next ?? cursor;
       publish({ cursor, generation: page.generation || status.generation });
-      if (!page.more) return cursor;
+      if (!page.more) {
+        if (status.loading) publish({ loading: null });
+        return cursor;
+      }
+    }
+  };
+
+  /**
+   * Who answered at the approval gate, for every ticket the loaded history shows a person's answer on:
+   * asked of MACH's record once the history is in, so a ticket seeded from the observer's summary (its
+   * answer older than the records the page holds) names the person on the Line and the drawing too.
+   */
+  const learnLoadedApprovers = (): void => {
+    for (const cell of Object.values(log.head().cells)) {
+      const n = cell.reviews.filter((r) => r.humanApproval || r.humanSentBack).length;
+      if (n > 0) learnApprovers(client, cell.ticketId, n);
     }
   };
 
@@ -259,7 +305,7 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
       const watermark = timeOf(d.watermark_ms ?? d.watermark) ?? (at === null ? null : at - settleMs);
       if (watermark !== null) store.setLiveEdge(watermark);
       seeTotal(typeof d.head === "string" ? d.head : null);
-      publish({ watermark, sourceLagMs: at !== null && watermark !== null ? Math.max(0, at - watermark) : status.sourceLagMs, confirmedAt: Math.max(confirmed(), watermark ?? 0) });
+      publish({ watermark, sourceLagMs: at !== null && watermark !== null ? Math.max(0, at - watermark) : status.sourceLagMs, confirmedAt: Math.max(confirmed(), watermark ?? 0), ...heardNow(at) });
     });
     es.addEventListener("gap", (m) => {
       const d = (safeJson(m.data) ?? {}) as Record<string, unknown>;
@@ -317,6 +363,9 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     try {
       const session = await client.session();
       if (session.nowMs !== null) store.observeClock(session.nowMs);
+      // The observer answered: by its clock when it says it, else by this browser's.
+      const answeredAt = session.nowMs ?? options.wallClock?.() ?? null;
+      if (answeredAt !== null) publish({ heardAt: answeredAt });
       const held = parseCursor(status.cursor);
       if (held && held.generation !== session.generation) {
         publish({ generation: held.generation });
@@ -327,6 +376,9 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
       const start = status.cursor ?? (await startWindow(session.generation));
       const cursor = await backfill(start);
       publish({ cursor });
+      learnLoadedApprovers();
+      // Whether anything may be at work, at once from the status already read: never a moment of "at work" on a quiet history.
+      checkStill();
       openLive();
     } catch (error) {
       if (error instanceof ObserverError && error.kind === "cursor_expired") return recover("expired");
@@ -341,6 +393,41 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
         return;
       }
       reconnectLater(error instanceof Error ? error.message : "The observer could not be reached.");
+    }
+  };
+
+  /**
+   * The newest `want` records by time (`/series` says how many fall in each time bucket; `/history`
+   * reads from the bucket where they begin, in time order), or null when the observer has neither
+   * route or either refuses: the window is then read by position, as before.
+   */
+  const newestByTime = async (want: number): Promise<EngineEvent[] | null> => {
+    if (!client.series || !client.history) return null;
+    try {
+      const s = await client.series();
+      let sum = 0;
+      let fromMs: number | null = null;
+      for (let i = s.buckets.length - 1; i >= 0; i--) {
+        const b = s.buckets[i] as { fromMs: number; count: number };
+        sum += b.count;
+        fromMs = b.fromMs;
+        if (sum >= want) break;
+      }
+      if (fromMs === null) return null;
+      const out: EngineEvent[] = [];
+      let next: string | null = null;
+      for (let pages = 0; pages < 1000; pages++) {
+        const page = await client.history(fromMs, next);
+        seeTotal(page.head);
+        out.push(...parseAll(page.events));
+        publish({ loading: { read: out.length, of: Math.max(out.length, sum) } });
+        if (!page.more || !page.next || page.next === next) break;
+        next = page.next;
+      }
+      return out;
+    } catch (error) {
+      if (error instanceof ObserverError) return null;
+      throw error;
     }
   };
 
@@ -375,12 +462,26 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     const from = Math.max(floor, head - liveWindow);
     let cursor = `${generation}.${from}`;
     const events: EngineEvent[] = [];
-    for (;;) {
-      const page = await client.events(cursor, pageLimit);
-      seeTotal(page.head);
-      events.push(...parseAll(page.events));
-      cursor = page.next ?? cursor;
-      if (!page.more) break;
+    let read = 0;
+    // The newest `liveWindow` records by time, not by arrival: an observer that has just started reads
+    // each source whole in turn, so its newest positions are whichever source it read last, and the
+    // page's newest records would depend on that order (one load "Reconstructed", the next "Partial").
+    // Read by time (`/series` then `/history`); the live stream then goes on from the head read above.
+    const byTime = await newestByTime(head - from);
+    if (byTime) {
+      events.push(...byTime);
+      cursor = `${generation}.${head}`;
+    } else {
+      for (;;) {
+        const page = await client.events(cursor, pageLimit);
+        seeTotal(page.head);
+        events.push(...parseAll(page.events));
+        read += page.events.length;
+        // How far the history has loaded: said in words while the window is read (it is applied at once, at the end).
+        publish({ loading: { read, of: Math.max(read, head - from) } });
+        cursor = page.next ?? cursor;
+        if (!page.more) break;
+      }
     }
     if (!events.length) return cursor;
     let t0 = Infinity;
@@ -393,11 +494,24 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
       seeds.push(clientEvent("client.snapshot_applied", markers, t0 - 1, { cursor: summaries?.cursor ?? "", generation, state: seed } as AnyV3Event["data"]));
     }
     apply([...seeds, ...events]);
-    publish({ cursor });
+    publish({ cursor, loading: null });
     return cursor;
   };
 
+  // Nothing recorded for a while, with what the status says of who may be at work (sim/now.ts
+  // recordSilence): every reading of a ticket says only that. Asked with each status read and each
+  // second (a record arriving, or the history loading, changes the answer).
+  let lastStatus: FactoryStatus | null = null;
+  const checkStill = (): void => {
+    const f = lastStatus;
+    const silence = f
+      ? recordSilenceFrom({ running: f.running?.running, recordedState: f.recordedState, leasePresent: f.supervisor.leasePresent, heartbeatFresh: f.supervisor.heartbeatFresh, claims: f.claims ?? null, lastRecordAt: log.headTime(), wallNow: options.wallClock?.() ?? Number.NEGATIVE_INFINITY })
+      : null;
+    if (setRecordSilence(silence)) store.logChanged();
+  };
+
   const checkStale = (): void => {
+    checkStill();
     if (status.state !== "live") return;
     if (clock.now() - lastMessageWall > staleAfterMs) publish({ state: "stale", staleSince: confirmed() || null, reason: "Nothing heard from the observer; what is shown may have changed." });
   };
@@ -416,6 +530,8 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
         // An older observer: no delivery figure.
       }
       store.setFactoryStatus(merged);
+      lastStatus = merged;
+      checkStill();
       publish({ deliveryLagMs: merged.delivery?.lastHoldMs ?? status.deliveryLagMs, supervisor: { heartbeatAgeSeconds: s.supervisor.heartbeatAgeSeconds, live: s.supervisor.heartbeatFresh, present: s.supervisor.leasePresent === true, readAt: s.readAt } });
     } catch {
       // Status is advisory; the stream's own state already says whether the observer answers.
@@ -439,6 +555,7 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
       if (staleTimer !== null) timers.clearInterval(staleTimer);
       if (statusTimer !== null) timers.clearInterval(statusTimer);
       retryTimer = staleTimer = statusTimer = null;
+      setRecordSilence(null);
       publish({ state: "disconnected", attempts: 0, reason: "Closed.", staleSince: confirmed() || null });
     },
     status: () => ({ ...status, received: status.received }),
@@ -483,6 +600,16 @@ export function untouched(state: ObserverSnapshotState, events: readonly EngineE
   // open nothing (a supervisor's human.required, its execution's stream) would otherwise be neither
   // seeded nor opened, and never shown ("none of its records have reached this page yet").
   const opened = new Set<string>();
+  // The slices the window materializes: a slice it names only otherwise (its ticket's records, another
+  // slice's dependency on it) is seeded too, when the scene does not hold it, so it is never shown as
+  // "nothing recorded" and a dependency on it is never read as blocking after it was integrated.
+  const materialized = new Set<string>();
+  // The tickets whose station entries reach into the window: any other ticket the window opens is at
+  // the station its summary names (`current_visit`) since before the window, in the stage the summary says.
+  const entered = new Set<string>();
+  // The executions whose claim or start is in the window: any other one the window names is in the state
+  // the summary gives (a run still running is never shown as merely claimed).
+  const began = new Set<string>();
   for (const e of events) {
     if (!isV3(e)) continue;
     const ids = e.ids;
@@ -491,14 +618,23 @@ export function untouched(state: ObserverSnapshotState, events: readonly EngineE
     if (ids.execution_id) touched.add(`execution:${ids.execution_id}`);
     for (const r of e.entities) touched.add(r);
     if (ids.ticket_id && OPENS_CELL.has(e.type)) opened.add(ids.ticket_id);
+    if (ids.ticket_id && (e.type === "station.entered" || e.type === "station.observed")) entered.add(ids.ticket_id);
+    if (ids.execution_id && (e.type === "work.claimed" || e.type === "execution.started")) began.add(ids.execution_id);
+    if (ids.slice_id && e.type === "slice.materialized") materialized.add(ids.slice_id);
   }
-  const slices = (state.slices ?? []).filter((x) => !touched.has(`slice:${x.slice_id}`) && !(x.ticket_id && touched.has(`cell:${x.ticket_id}`)));
-  const cells = (state.cells ?? []).flatMap((c) => {
-    if (!touched.has(`cell:${c.ticket_id}`) && !(c.slice_id && touched.has(`slice:${c.slice_id}`))) return [c];
-    // Named by the window but never opened by it: seeded only when the scene does not hold it already.
-    return opened.has(c.ticket_id) ? [] : [{ ...c, if_absent: true }];
+  const slices = (state.slices ?? []).flatMap((x) => {
+    if (!touched.has(`slice:${x.slice_id}`) && !(x.ticket_id && touched.has(`cell:${x.ticket_id}`))) return [x];
+    return materialized.has(x.slice_id) ? [] : [{ ...x, if_absent: true }];
   });
-  const executions = (state.executions ?? []).filter((x) => !touched.has(`execution:${x.execution_id}`) && !(x.ticket_id && touched.has(`cell:${x.ticket_id}`)));
+  const cells = (state.cells ?? []).flatMap((c) => {
+    if (!touched.has(`cell:${c.ticket_id}`) && !(c.slice_id && touched.has(`slice:${c.slice_id}`))) return [{ ...c, current: true }];
+    // Named by the window but never opened by it: seeded only when the scene does not hold it already.
+    if (!opened.has(c.ticket_id)) return [{ ...c, if_absent: true, current: true }];
+    // Opened by the window, but none of its station entries is in it: its stage and the station at work
+    // now come from the summary, so it is never shown as held or as not yet visited while it is at work.
+    return entered.has(c.ticket_id) ? [] : [{ ...c, current: true }];
+  });
+  const executions = (state.executions ?? []).filter((x) => !began.has(x.execution_id) || (!touched.has(`execution:${x.execution_id}`) && !(x.ticket_id && touched.has(`cell:${x.ticket_id}`))));
   if (!slices.length && !cells.length && !executions.length) return null;
   return { slices, cells, executions, gates: [], history: state.history ?? null };
 }

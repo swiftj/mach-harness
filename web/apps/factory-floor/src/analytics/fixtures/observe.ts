@@ -380,7 +380,8 @@ export function simulatedSnapshot(filters: AnalyticsFilters, opts: SnapshotOptio
     const tk = tickets.get(x.ticket)!;
     if (x.round === 1 && x.verify) {
       T.rate("Q1", [`risk=${tk.risk}`, `day=${dayKey(x.at)}`], x.verify === "PASS" ? 1 : 0, 1);
-      contrib("Q1", { ref: `gate:${x.ticket}/verify#1`, label: x.ticket, ticket: x.ticket, value: x.verify === "PASS" ? 1 : 0, basis: "measured", at_ms: x.at, note: x.verify === "PASS" ? "passed first time" : "failed with evidence" });
+      // As the observer lists them (internal/project/contributors.go): the round-1 verifications that did not pass, each counted once.
+      if (x.verify !== "PASS") contrib("Q1", { ref: `gate:${x.ticket}/verify#1`, label: x.ticket, ticket: x.ticket, value: 1, basis: "measured", at_ms: x.at, note: "failed with evidence" });
     }
     for (const k of x.failedChecks) {
       T.count("Q4", [`target_kind=${k}`]);

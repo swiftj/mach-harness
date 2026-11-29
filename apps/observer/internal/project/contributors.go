@@ -77,7 +77,7 @@ var ContributorFigures = map[string]ContributorFigure{
 		[]string{"rounds_recorded", "outcome"}},
 	"R2":            {"R2", true, "blocker findings by the rule code they name (never the finding's text)", "blockers", []string{"rule", "seat", "round"}},
 	"K1-missing":    {"K1-missing", false, "completed executions with no cost recorded by the supervisor", "executions", []string{"state", "usage"}},
-	"usage-missing": {"usage-missing", false, "executions with no usage record from the stream", "executions", []string{"state", "recovered"}},
+	"usage-missing": {"usage-missing", false, "runs with no usage reported by Claude Code", "executions", []string{"state", "recovered"}},
 	"lifecycle-missing": {"lifecycle-missing", false, "cells with no lifecycle log (no station visits can be known)", "cells",
 		[]string{"stage", "archived"}},
 }

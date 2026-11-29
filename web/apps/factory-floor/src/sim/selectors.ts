@@ -36,11 +36,12 @@ import type {
   StationVisit,
   ToolCallState,
 } from "./model";
-import { gateId, isActorRef, ref, refId, refKind } from "./model";
+import { isActorRef, ref, refId, refKind } from "./model";
 import type { CapacityWaitState, GateEvaluation, LiveEntityKind, LiveRef } from "./model";
 import { gateOfRef } from "./gates";
-import { cellStopOf } from "./stops";
-import { stationActivityWords } from "./human";
+import { STATION_NAMES } from "./human";
+import { peopleVersion, PersonWords } from "./people";
+import { executionEnded, factoryStillAt, factoryStillVersion, machAnswersVersion, quietAt, runsAtWork, ticketNow, type TicketNow } from "./now";
 
 /**
  * Where events come from: a simulation fixture (the M6.0 API, returning the fixture's own events) or
@@ -261,6 +262,8 @@ export interface SeatEntity {
   readonly eventId: string;
   readonly late: boolean;
   readonly findings: number;
+  /** When its review was decided (null while it is open): a seat with no vote after that did not vote. */
+  readonly reviewDecidedAt?: number | null;
 }
 
 /** A Dynamic Workflow (`workflow:<execution>/<task>`), as its execution records it. Its agents are found by identity. */
@@ -410,7 +413,8 @@ export function entityAt(scene: Scene, entity: AnyRef): EntityState | null {
       return null;
     case "seat":
       for (const cell of Object.values(scene.cells)) {
-        for (const round of cell.reviews) {
+        // Newest first: a round voided and repeated (a merge-time recheck) is the repeat's seat, as its gate shows.
+        for (const round of [...cell.reviews].reverse()) {
           for (const seat of round.seats) {
             if (ref.seat(cell.ticketId, round.round, seat.seat) !== entity) continue;
             return {
@@ -428,6 +432,7 @@ export function entityAt(scene: Scene, entity: AnyRef): EntityState | null {
                 eventId: round.eventId,
                 late: round.late,
                 findings: round.findings.filter((f) => f.seat === seat.seat).length,
+                reviewDecidedAt: round.decidedAt,
               },
             };
           }
@@ -711,6 +716,24 @@ function significanceOfEntry(entry: LogEntry): Significance {
   return !isV3(event) ? EVENT_CATALOG[(event as AnySimEvent).type].significance : significanceOfEvent(event);
 }
 
+/**
+ * The newest record a log holds, as a moment, by the log's own order (the order the header's "last
+ * record" reads: `log.headTime()`), whatever its significance; the page's own markers (`client.*`)
+ * are not records. Null when the log holds none. One object per entry, so a selector can compare by identity.
+ */
+const newestHeld = new WeakMap<LogEntry, Moment>();
+export function newestMoment(log: SceneLog): Moment | null {
+  const entries = log.entries();
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i] as LogEntry;
+    if (String(entry.event.type).startsWith("client.")) continue;
+    let m = newestHeld.get(entry);
+    if (!m) newestHeld.set(entry, (m = momentOfEntry(entry)));
+    return m;
+  }
+  return null;
+}
+
 /** The first `n` items of a fold's list, one array per (list, n) while it is in use, so a selector can compare by identity. */
 const prefixCache = new WeakMap<readonly Moment[], Map<number, readonly Moment[]>>();
 function prefix(items: readonly Moment[], n: number): readonly Moment[] {
@@ -853,6 +876,16 @@ export function isKnown(meta: EntityMeta, field: string): boolean {
   return !meta.unknown.includes(field);
 }
 
+/**
+ * The executions at work now, from the scene's executions themselves: running, its process not ended and
+ * no end recorded. A run the observer's summary says is still running counts though its start is older
+ * than the records the page holds; one it says was interrupted does not.
+ */
+export function runningExecutionCount(s: Pick<Scene, "executions">): number {
+  // One rule with the Floor's counts (sim/now.ts): none while the Factory is still.
+  return runsAtWork(s);
+}
+
 /** Agents queued in a workflow and not yet started, across executions (live). */
 export function queuedAgents(scene: Scene): readonly (ExecutionState["queued"][string] & { readonly executionId: string })[] {
   const out: (ExecutionState["queued"][string] & { readonly executionId: string })[] = [];
@@ -910,7 +943,9 @@ export function activityOf(scene: Scene, entity: EntityRef, options: ActivityOpt
   // A scene never changes; views ask this for every bay on every store change, so it is answered once per scene.
   let perScene = activityCache.get(scene);
   if (!perScene) activityCache.set(scene, (perScene = new Map()));
-  const key = options.stale ? `${entity}\u0000stale` : entity;
+  // A person's name arriving (sim/people.ts) changes the words ("Sam Rivera approved it."), not the scene.
+  // MACH's list and the Factory's stillness change the reading of a ticket too (sim/now.ts).
+  const key = `${options.stale ? `${entity}\u0000stale` : entity}\u0000${peopleVersion()}\u0000${machAnswersVersion()}\u0000${factoryStillVersion()}`;
   const hit = perScene.get(key);
   if (hit) return hit;
   const out = activityOfUncached(scene, entity, options);
@@ -952,6 +987,8 @@ function activityOfUncached(scene: Scene, entity: EntityRef, options: ActivityOp
         case "queued":
           return { state: "waiting-resources", reason: "Queued in its workflow; not started.", since: agent.startedAt, authority };
         case "running":
+          // Its ticket's records quiet (sim/now.ts quietAt): what the last record says, never "running".
+          if (quietAt(agent.ticketId) !== null) return { state: "unknown", reason: "No end is recorded, and nothing has been recorded since.", since: agent.startedAt, authority, label: "Open at the last record" };
           return stale({ state: "executing", reason: "Running.", since: agent.startedAt, authority });
         case "done":
           return { state: "completed", reason: "Finished.", since: agent.finishedAt, authority };
@@ -986,6 +1023,8 @@ export function executionStatusOf(x: Pick<ExecutionState, "state" | "processEnde
   if (x.movedOnAt != null) return { word: "Outcome not known", running: false };
   // A history that is no longer live (a replay, a disabled Factory with no lease): open is not running.
   if (historyEndedAt !== null) return { word: "No end recorded", running: false };
+  // No Factory runs here and nothing has been recorded for a while (sim/now.ts): open is not running.
+  if (factoryStillAt() !== null) return { word: "No end recorded", running: false };
   return x.state === "claimed" ? { word: "Claimed, not started", running: true } : { word: "Running", running: true };
 }
 
@@ -1001,61 +1040,90 @@ function executionActivity(x: ExecutionState): Activity {
   if (x.capacityWait) return { state: "waiting-resources", reason: "Held: every execution place is in use (recorded).", since: x.capacityWait.since, authority: "reconstructed" };
   if (x.ended || x.processEndedAt !== null) return { state: "unknown", reason: "Its process ended; the supervisor has not recorded the outcome yet.", since: x.processEndedAt, authority, label: "Ended, outcome not recorded yet" };
   if (x.movedOnAt !== null) return { state: "unknown", reason: "A later record (another claim of the same ticket, or the supervisor stopping for a person) shows the supervisor had moved on from it; how it ended is not recorded.", since: x.movedOnAt, authority: "reconstructed", label: "Outcome not known" };
+  if (factoryStillAt() !== null && authority !== "simulated") return { state: "unknown", reason: "No end recorded: no Factory runs here and nothing has been recorded since.", since: x.startedAt ?? x.claimedAt, authority, label: "No end recorded" };
   return { state: "executing", reason: x.state === "claimed" ? "Claimed by the supervisor." : "Running.", since: x.startedAt ?? x.claimedAt, authority };
 }
 
+/**
+ * A cell's activity, read from `ticketNow` (sim/now.ts): the one reading of where a ticket is and what is
+ * happening to it, so the drawing, the inspector and the Line say the same. The label is `ticketNow`'s word.
+ */
 function cellActivity(scene: Scene, cell: CellState): Activity {
   const authority = cell.meta.authority;
-  if (cell.merged || cell.runRecord?.outcome === "merged") return { state: "completed", reason: "Merged.", since: cell.merged?.at ?? cell.runRecord?.at ?? null, authority };
-  if (cell.runRecord?.outcome === "abandoned") {
-    const again = reissuedAs(scene, cell);
-    return { state: "failed", reason: again ? `Abandoned; reissued as ${again}.` : "Abandoned.", since: cell.runRecord.at, authority, label: again ? `Abandoned, reissued as ${again}` : "Abandoned" };
-  }
-  // M15: the waits M13 and M14 added, read once for every view (stops.ts), drawn as the Line draws them.
-  const stop = cellStopOf(scene, cell);
-  if (stop?.kind === "policy-owner") return { state: "waiting-person", reason: "The spec is held only by a policy concern; the policy's owner settles it.", since: stop.since, authority, label: "Waits for the policy's owner" };
-  if (stop?.kind === "main-conflict") return { state: "waiting-person", reason: "Bringing its branch up to date with the main branch conflicts; a person resolves it.", since: stop.since, authority, label: "Waits for a person: conflict with main" };
-  if (stop?.kind === "merge-recheck" && !cell.station) return { state: "unknown", reason: "The merge-time check sent it back to be verified and reviewed again; no judging round is used.", since: stop.since, authority, label: "Held: back to verify" };
-  if (cell.stage === "awaiting-human" || cell.stage === "spec-open") return { state: "waiting-person", reason: cell.stage === "spec-open" ? "The spec has open questions." : "A person must approve.", since: cell.stageHistory.at(-1)?.at ?? null, authority };
-  // Stopped for a person: no execution runs, and none will until a person decides. Said as such, never "idle".
-  if (cell.stage === "blocked") return { state: "waiting-person", reason: STOPPED_FOR_PERSON, since: cell.stageHistory.at(-1)?.at ?? null, authority, label: "Waits for a person's decision" };
-  // The human gate's id is the ticket's (one per ticket): looked up, never a scan of every gate per cell.
-  const human = scene.gates[gateId(cell.ticketId, "human-approval")];
-  const waitingGate = human?.state === "waiting" ? human : undefined;
-  if (waitingGate) return { state: "waiting-person", reason: "A person must approve.", since: waitingGate.openedAt, authority: waitingGate.meta.authority };
-  const execution = cell.executionId ? scene.executions[cell.executionId] : undefined;
-  if (execution) {
-    const x = executionActivity(execution);
-    if (x.state === "interrupted" || x.state === "failed" || x.state === "waiting-resources") return x;
-  }
-  if (cell.capacityWait) return { state: "waiting-resources", reason: "Held: every execution place is in use (recorded).", since: cell.capacityWait.since, authority: "reconstructed" };
-  // The simulation keeps M6.0's reading (a cell at a station is at work); its executions never end
-  // without a record.
-  if (authority === "simulated") {
-    if (cell.station) return { state: "executing", reason: `${stationActivityWords(cell.station)}.`, since: cell.stationSince, authority };
-    if (execution && (execution.state === "running" || execution.state === "claimed")) return { state: "executing", reason: "Its execution is running.", since: execution.startedAt ?? execution.claimedAt, authority: execution.meta.authority };
-  } else {
-    // Live: at work only while the execution doing the work is running. A station visit left open by
-    // an execution that has ended (no exit record) is not work going on.
-    if (cell.station) {
-      const open = cell.visits.findLast((v) => v.station === cell.station && v.leftAt === null);
-      const owner = open?.executionId ? scene.executions[open.executionId] : execution;
-      if (!owner || !hasEnded(owner)) return { state: "executing", reason: `${stationActivityWords(cell.station)}.`, since: cell.stationSince, authority };
+  const now = ticketNow(scene, cell);
+  const label = now.word;
+  switch (now.state) {
+    case "landed":
+      return { state: "completed", reason: now.finished ? "Merged, and cleaned up." : `Merged; ${STATION_NAMES.cleanup.toLowerCase()} closes it next.`, since: now.since, authority, label };
+    case "closed": {
+      const again = reissuedAs(scene, cell);
+      return { state: "failed", reason: again ? `Abandoned; reissued as ${again}.` : cell.runRecord?.outcome === "abandoned" ? "Abandoned." : "Closed by clean-up with no merge recorded.", since: now.since, authority, label: again ? `Abandoned, reissued as ${again}` : label };
     }
-    if (execution && !hasEnded(execution)) return { state: "executing", reason: execution.state === "claimed" ? "Claimed by the supervisor; its process has not started." : "Its execution is running.", since: execution.startedAt ?? execution.claimedAt, authority: execution.meta.authority };
+    case "stopped":
+      return { state: "waiting-person", reason: STOPPED_FOR_PERSON, since: now.since, authority, label };
+    case "person": {
+      // The last execution stopped waiting for a person: what it recorded says so.
+      const x = cell.executionId ? scene.executions[cell.executionId] : undefined;
+      if (now.ask === "decide" && !now.attention && x && authority !== "simulated" && executionEnded(x) && x.outcome?.waitingFor) return { ...betweenExecutions(cell, x), label };
+      return { state: "waiting-person", reason: personReason(now), since: now.since, authority, label, ...(now.ask === "merge" ? { awaiting: { step: "merge" as const, label: cell.stage === "pr-open" ? "Pull request open, not merged yet" : "Approved, not merged yet", by: "person" as const, basis: null } } : {}) };
+    }
+    case "working": {
+      // Nothing recorded for a while and no run known live: as last seen.
+      if (now.live === false) return { state: "stale", reason: `${now.word}; nothing recorded since ${now.quietSince !== undefined ? "the last record" : "a while"}.`, since: now.since, authority, label };
+      return { state: "executing", reason: `${now.word}.`, since: now.since, authority, label };
+    }
+    case "held": {
+      const x = cell.executionId ? scene.executions[cell.executionId] : undefined;
+      if (now.held === "capacity") return { state: "waiting-resources", reason: "Held: every execution place is in use (recorded).", since: now.since, authority: "reconstructed", label };
+      if (now.held === "dependency") {
+        const slice = scene.slices[cell.sliceId];
+        return { state: "waiting-dependency", reason: slice?.reasons.join(" ") || `Waiting for ${now.blocking.join(", ")} to be merged first.`, since: now.since, authority: slice?.meta.authority ?? authority, label };
+      }
+      if (now.held === "merge-next") {
+        const pr = cell.stage === "pr-open";
+        const awaiting = { step: "merge" as const, label: pr ? "Pull request open, not merged yet" : "Approved, not merged yet", by: now.merges === "line" ? ("line" as const) : null, basis: null };
+        const approved = now.decision?.decision === "approved" ? `${PersonWords(now.decision.name)} approved it.` : "Review approved it.";
+        const who = now.merges === "line" ? " MACH merges it next." : " Who merges is not recorded.";
+        return { state: "completed", reason: `${awaiting.label}. ${pr ? "The pull request has not landed." : approved}${who}`, since: now.since, authority, awaiting, label };
+      }
+      if (now.held === "carried") {
+        const how = now.carried?.outcome === "rounds-reset" || now.carried?.by === "person-start" ? "A person started work on it again, which gave it a fresh set of rounds" : "A person carried it on with a fix, which gave it one more round";
+        return { state: "waiting-resources", reason: `${how}. It waits for the line to take it up: a Factory running here does; if none is running, /mach pull in Claude Code carries it on.`, since: now.since, authority, label };
+      }
+      if (now.held === "last-record") return { state: "unknown", reason: `${now.word}. No Factory supervisor is running now, and nothing has been recorded since. A Factory, or /mach pull in Claude Code, takes it up again.`, since: now.since, authority, label };
+      if (now.held === "recheck") return { state: "unknown", reason: "The merge-time check sent it back to be verified and reviewed again; no judging round is used.", since: now.since, authority, label };
+      // Between stations: what its last execution recorded, when there is one (live).
+      if (x && authority !== "simulated" && executionEnded(x)) return { ...betweenExecutions(cell, x), label };
+      if (now.held === "sent-back") return { state: "unknown", reason: sentBackReason(now), since: now.since, authority, label };
+      return { state: "unknown", reason: `Its last step finished; the next, at ${now.stationName}, has not started yet.`, since: now.since, authority, label };
+    }
   }
-  const slice = scene.slices[cell.sliceId];
-  if (slice?.scheduler === "waiting-on-dependency") return { state: "waiting-dependency", reason: slice.reasons.join(" ") || "Waiting for what it depends on.", since: slice.since, authority: slice.meta.authority };
-  if (cell.stage === "approved" || cell.stage === "pr-open") return awaitingMerge(scene, cell, authority);
-  // A person carried it on, or started work on it again, and no visit has started since: it waits for the line.
-  const lastEntry = cell.visits.at(-1)?.enteredAt ?? Number.NEGATIVE_INFINITY;
-  const carried = (cell.carriedOn ?? []).filter((c) => c.at >= lastEntry).at(-1);
-  if (carried) {
-    const how = carried.outcome === "rounds-reset" || carried.by === "person-start" ? "A person started work on it again, which gave it a fresh set of rounds" : "A person carried it on with a fix, which gave it one more round";
-    return { state: "waiting-resources", reason: `${how}. It waits for the line to take it up: a Factory running here does; if none is running, /mach pull in Claude Code carries it on.`, since: carried.at, authority, label: "Carried on; waits for the line" };
+}
+
+/** Why a ticket waits for a person, in one sentence from what is recorded. */
+function personReason(now: TicketNow): string {
+  switch (now.ask) {
+    case "approve":
+      return "A person must approve.";
+    case "merge":
+      return now.merges === "person" ? "Approved; a person merges it." : "Approved; it waits for a person.";
+    case "answer":
+      return "The spec has open questions.";
+    case "conflict":
+      return "Bringing its branch up to date with the main branch conflicts; a person resolves it.";
+    case "policy":
+      return "The spec is held only by a policy concern; the policy's owner settles it.";
+    default:
+      return now.attention ? now.attention.reason : "A person is needed before it can go on.";
   }
-  if (execution && authority !== "simulated") return betweenExecutions(cell, execution);
-  return { state: "unknown", reason: "Between stations; nothing recorded says what it waits for.", since: null, authority };
+}
+
+/** Why a ticket sent back to the build station waits there. */
+function sentBackReason(now: TicketNow): string {
+  if (now.sentBackBy === "person" && now.decision?.decision === "sent-back") return `${PersonWords(now.decision.name)} sent it back to the build station in round ${now.decision.round}; the builder takes it up next.`;
+  if (now.sentBackBy === "verify") return "Verification failed; the builder takes it up next.";
+  if (now.sentBackBy === "review") return "Review rejected it; the builder takes it up next.";
+  return "It was sent back to the build station; the builder takes it up next.";
 }
 
 /**
@@ -1074,8 +1142,6 @@ export function executionEndedAt(x: Pick<ExecutionState, "processEndedAt" | "end
   return x.processEndedAt ?? x.endedAt;
 }
 
-/** The execution has ended: the supervisor recorded its end, or its process ended (D4). */
-const hasEnded = (x: ExecutionState): boolean => x.state === "completed" || x.state === "failed" || x.ended !== null || x.processEndedAt !== null || x.movedOnAt !== null;
 
 /**
  * A live cell whose last execution has ended and none is running: idle between executions. Said from
@@ -1097,28 +1163,6 @@ function betweenExecutions(cell: CellState, x: ExecutionState): Activity {
   }
   const next = between.next && between.next !== "stop" ? ` The next step recorded is ${between.next}.` : "";
   return { state: "unknown", reason: `Idle between executions: the last one ended${left}.${next} No execution is running; nothing recorded says when the next starts.`, since: endedAt, authority, between, label: "Idle between executions" };
-}
-
-/**
- * An approved cell not merged yet (or one whose pull request is open): its state is known. Review is
- * done (`completed`); the merge is the next step. Who merges is in the merge policy, which no event
- * carries, so it is said only where an event says it: the last execution stopped waiting for a person
- * at this stage (`execution.completed.waiting_for`), or its merge station ran and was refused.
- */
-function awaitingMerge(scene: Scene, cell: CellState, authority: Authority): Activity {
-  const since = cell.stageHistory.at(-1)?.at ?? null;
-  const pr = cell.stage === "pr-open";
-  const label = pr ? "Pull request open, not merged yet" : "Approved, not merged yet";
-  const x = cell.executionId ? scene.executions[cell.executionId] : undefined;
-  const stopped = x?.outcome && x.outcome.stage === cell.stage ? x.outcome : null;
-  if (stopped?.waitingFor) {
-    return { state: "waiting-person", reason: `${label}. The last execution stopped here, waiting for ${stopped.waitingFor}.`, since, authority: x?.meta.authority ?? authority, awaiting: { step: "merge", label, by: "person", basis: x?.meta.eventId ?? null } };
-  }
-  const refused = [...cell.gateLog].reverse().find((g) => (g.gate === "merge.run" || g.gate === "merge.land") && g.verdict === "refused");
-  if (refused && refused.at >= (since ?? 0)) {
-    return { state: "waiting-person", reason: `${label}. The merge station was refused (${refused.reasonCode ?? "no reason code"}).`, since: refused.at, authority, awaiting: { step: "merge", label, by: "person", basis: refused.eventId } };
-  }
-  return { state: "completed", reason: `${label}. ${pr ? "The pull request has not landed." : "Review approved it."} Who merges is not recorded.`, since, authority, awaiting: { step: "merge", label, by: null, basis: null } };
 }
 
 // ---------------------------------------------------------------- live-only entities
@@ -1440,18 +1484,22 @@ export interface VisitStatus {
    * `ended`: an exit record closed it; `ended-unrecorded`: it never exited, and the scene closed it
    * at a bound (its next entry, or its execution's end).
    */
-  readonly state: "working" | "waiting-person" | "ended" | "ended-unrecorded";
+  readonly state: "working" | "quiet" | "waiting-person" | "ended" | "ended-unrecorded";
   readonly word: string;
   /** Why, when it ended without an exit record. */
   readonly detail: string | null;
 }
 
-export function visitStatusOf(visit: Pick<StationVisit, "station" | "leftAt" | "outcome" | "outcomeWord" | "unclosed">): VisitStatus {
+export function visitStatusOf(visit: Pick<StationVisit, "station" | "leftAt" | "outcome" | "outcomeWord" | "unclosed">, ticketId?: string | null): VisitStatus {
   if (visit.unclosed) {
-    const detail = visit.unclosed.reason === "superseded" ? "The station was entered again before this visit recorded an exit; its outcome is not known." : "Its execution ended before this visit recorded an exit; its outcome is not known.";
-    return { state: "ended-unrecorded", word: "Ended without an exit record", detail };
+    // The status says the one fact (how it ended is not known); the detail says why, without repeating it.
+    const detail = visit.unclosed.reason === "superseded" ? "The station was entered again before this visit said how it went." : "Its run ended before this visit said how it went.";
+    return { state: "ended-unrecorded", word: "How it ended is not known", detail };
   }
-  if (visit.leftAt === null) return visit.station === "human-approval" ? { state: "waiting-person", word: "Waiting for a person", detail: null } : { state: "working", word: "Working", detail: null };
+  if (visit.leftAt === null && visit.station === "human-approval") return { state: "waiting-person", word: "Waiting for a person", detail: null };
+  // Open, and its ticket's records quiet (sim/now.ts quietAt): what the last record says, never "working".
+  if (visit.leftAt === null && quietAt(ticketId) !== null) return { state: "quiet", word: "Open at the last record", detail: "No exit is recorded, and nothing has been recorded since." };
+  if (visit.leftAt === null) return { state: "working", word: "Working", detail: null };
   const word = visit.outcomeWord ?? visit.outcome ?? "ended";
   return { state: "ended", word: word.replace(/^./, (c) => c.toUpperCase()), detail: null };
 }
@@ -1576,7 +1624,7 @@ export function reviewRepeatWords(repeat: number | null | undefined, voidReason:
 
 export function voidedDecisionWords(voided: { readonly reason_code: string; readonly outcome_before?: string } | null | undefined): string | null {
   if (!voided) return null;
-  const was = voided.outcome_before === "APPROVED" ? "Approved" : voided.outcome_before === "AWAITING_HUMAN" ? "Awaiting a person" : "Decided";
+  const was = voided.outcome_before === "APPROVED" ? "Approved" : voided.outcome_before === "AWAITING_HUMAN" ? "Waiting for a person's approval" : "Decided";
   return `${was}, then voided: ${VOID_REASON_WORDS[voided.reason_code] ?? "the reason is not recorded"}. Not the standing decision.`;
 }
 

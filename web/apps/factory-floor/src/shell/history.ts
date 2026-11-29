@@ -19,6 +19,7 @@ import {
   type Fixture,
   type Moment,
   type SceneLog,
+  type LogEntry,
 } from "../sim";
 import { eventQuotesFreeText } from "../text/fields";
 
@@ -124,6 +125,15 @@ export function countAtOrBefore<T extends { t: number }>(list: readonly T[], t: 
     else hi = mid;
   }
   return lo;
+}
+
+/**
+ * A moment's sentence as it reads now: a person's answer at the approval gate is described again, so
+ * it names them once their name arrives (src/live/people.ts); any other moment keeps its sentence.
+ */
+export function momentText(log: { entry(id: string): LogEntry | undefined }, moment: { readonly id: string; readonly text: string }): string {
+  const e = log.entry(moment.id);
+  return e && e.event.type === "human.approval_recorded" && isV3(e.event) ? describeEntry(e) : moment.text;
 }
 
 /**

@@ -108,7 +108,7 @@ test("the health reply's cell part is read; other sources carry none", () => {
 
 // ---------------------------------------------------------------- lost ranges
 
-test("lost ranges: which source, between which records, the reason in words and as recorded, when noticed", () => {
+test("lost ranges: which source, between which records, the reason in words (never its code), when noticed", () => {
   const gaps = [
     { eventId: "o:gap:1", at: NOW - 3 * MIN, reason: "missing-seq", source: "c:6:0adc4f0c", from: "4", to: "6", count: 3, class: "not-received", lost: true, noticedAt: NOW - 2 * MIN },
     { eventId: "o:gap:2", at: NOW - 2 * MIN, reason: "conflict", source: "c:6:0adc4f0c", from: "8", to: "8", count: 1, class: "conflict", lost: false, noticedAt: NOW },
@@ -123,11 +123,17 @@ test("lost ranges: which source, between which records, the reason in words and 
   assert.deepEqual(
     lines.map((l) => asUtc(G.lostRangeSentence(l), NOW - 19 * MIN, NOW - 2 * MIN)),
     [
-      "The intake log, record 12: the file became shorter than what had been read: what was cut off was not received (truncated); noticed at 13:41:00 UTC.",
-      "This page's connection to the observer: before the history this page loaded (before-window).",
-      "Ticket 6's lifecycle log, records 4 to 6: record numbers were skipped: the records between them were never received (missing-seq); noticed at 13:58:00 UTC.",
+      "MACH's list of incoming work, record 12: cut off: the file became shorter than what had been read; noticed at 13:41:00 UTC.",
+      "This page's connection to the observer: older than the history this page loaded.",
+      "Ticket 6's lifecycle log, records 4 to 6: never received: the records' numbers jump past them; noticed at 13:58:00 UTC.",
     ],
   );
+  for (const l of lines) assert.doesNotMatch(G.lostRangeSentence(l), /\((missing-seq|before-window|truncated)\)/, "no reason code");
+  // A reason is said once for all the ranges it explains.
+  const twice = G.lostRangeGroups([...lines, { ...lines[2], id: "o:gap:2b", records: "records 9 to 10" }]);
+  assert.equal(twice.length, 3);
+  assert.equal(twice[2].reason, "Never received: the records' numbers jump past them");
+  assert.equal(twice[2].lines.length, 2);
   assert.match(G.LOST_RANGES_ACTION, /Reloading the page reads its history again/);
 });
 
@@ -140,5 +146,5 @@ test("lost ranges: the observer's list is read from its history facts; a gap rec
   const [g] = log.head().completeness.gaps;
   assert.equal(g.noticedAt, NOW - MIN);
   assert.equal(G.sourceWords("c:LOCAL-7:3f2a9c1e"), "ticket LOCAL-7's lifecycle log");
-  assert.equal(G.sourceWords("r:0badc0de"), "the run records (runs.jsonl)");
+  assert.equal(G.sourceWords("r:0badc0de"), "the run records");
 });

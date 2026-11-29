@@ -279,24 +279,76 @@ export interface V3DataMap {
   "client.snapshot_applied": { cursor: string; generation: string; state: ObserverSnapshotState };
 }
 
+/** One station visit as the observer's summary gives it. */
+export interface SnapshotVisit {
+  readonly visit_id: string;
+  readonly station: string;
+  readonly round: number | null;
+  readonly entered_ms: number | null;
+  readonly exited_ms: number | null;
+  readonly outcome: string | null;
+  readonly stage_in: string | null;
+  readonly stage_out: string | null;
+  readonly duration_ms: number | null;
+}
+
+/** One review round as the observer's summary gives it. */
+export interface SnapshotReview {
+  readonly round: number;
+  readonly risk: string | null;
+  readonly approvals_needed: number | null;
+  readonly human_approval_required: boolean;
+  readonly delta: boolean;
+  readonly seats: ReadonlyArray<{ readonly seat: string; readonly model: string | null; readonly vote: string | null; readonly at_ms: number | null }>;
+  readonly started_ms: number | null;
+  readonly outcome: string | null;
+  readonly approvals: number | null;
+  readonly decided_ms: number | null;
+  /** The blocking findings the decision counted; absent from older observers. */
+  readonly blockers?: number | null;
+}
+
+/** One lifecycle gate evaluation as the observer's summary gives it. */
+export interface SnapshotGate {
+  readonly gate: string;
+  readonly verdict: string;
+  readonly reason_code: string | null;
+  readonly round: number | null;
+  readonly at_ms: number | null;
+}
+
+/** One verification check as the observer's summary gives it: the item, its result, the visit and round it was recorded in. */
+export interface SnapshotCheck {
+  readonly visit_id: string | null;
+  readonly round: number | null;
+  readonly target_id: string;
+  readonly target_kind: string | null;
+  readonly result: string;
+  readonly at_ms: number | null;
+}
+
 /**
  * What the observer's `GET /api/v1/snapshot` returns as `state` (M6_1_OBSERVER_DESIGN.md section 10).
  * Not yet built by the observer; read tolerantly: every part optional, unknown fields ignored.
  */
 export interface ObserverSnapshotState {
   readonly factory?: { readonly enabled?: boolean; readonly paused?: boolean; readonly autonomy?: "observe" | "supervised" | null } | null;
-  readonly slices?: ReadonlyArray<{ readonly slice_id: string; readonly ticket_id?: string | null; readonly state?: string | null; readonly dependencies?: readonly string[]; readonly revision?: number | null; readonly title?: string | null; readonly epic_id?: string | null; readonly epic_title?: string | null; readonly issue?: number | null }>;
+  readonly slices?: ReadonlyArray<{ readonly slice_id: string; readonly ticket_id?: string | null; readonly state?: string | null; readonly dependencies?: readonly string[]; readonly revision?: number | null; readonly title?: string | null; readonly epic_id?: string | null; readonly epic_title?: string | null; readonly issue?: number | null; readonly commit?: string | null; /** The page's own mark (live/source.ts untouched): seed this slice only when the scene does not hold it. */ readonly if_absent?: boolean }>;
   readonly cells?: ReadonlyArray<{
     readonly ticket_id: string;
     readonly slice_id?: string | null;
     readonly stage?: string | null;
     readonly risk?: string | null;
     readonly current_visit?: string | null;
+    /** When the visit at work now began (the observer's `current_visit_entered`), in milliseconds; null when not known. */
+    readonly current_visit_entered_ms?: number | null;
     /** The cell's round: the observer writes `round` (apps/observer/internal/project/views.go); `rounds` is read too. */
     readonly round?: number | null;
     readonly rounds?: number | null;
     /** The page's own mark (live/source.ts untouched): seed this cell only when the scene does not hold it. */
     readonly if_absent?: boolean;
+    /** The page's own mark (live/source.ts untouched): the window holds none of its station entries, so `current_visit` stands for its visit at work. */
+    readonly current?: boolean;
     /** The round limit a person's carry-on set (the observer's `round_max`); null: the configured one. */
     readonly round_max?: number | null;
     /** The rounds that no longer count (a person started the Factory: the observer's `round_base`). */
@@ -304,6 +356,24 @@ export interface ObserverSnapshotState {
     /** Observer M6.2: the cell's app type, and the plan's facts (`plan {app_type, risk, contracts, tasks, recorded_by}`). */
     readonly app_type?: string | null;
     readonly plan?: { readonly app_type: string | null; readonly risk: string | null; readonly contracts: number | null; readonly tasks: number | null; readonly recorded_by: string | null } | null;
+    /**
+     * The observer's summary of what the window does not hold (sim/now.ts reads a seeded ticket the same
+     * way as one whose records are loaded): its station visits, review rounds, a person's answers at the
+     * approval gate, an open request for a person, its merge and its clean-up. Absent from older observers.
+     */
+    readonly visits?: ReadonlyArray<SnapshotVisit>;
+    readonly reviews?: ReadonlyArray<SnapshotReview>;
+    /** This run's verification checks (observer: `seed.checks`); absent from older observers. */
+    readonly checks?: ReadonlyArray<SnapshotCheck>;
+    /** This run's lifecycle gate evaluations (observer: `seed.gates`); absent from older observers. */
+    readonly gates?: ReadonlyArray<SnapshotGate>;
+    readonly approvals?: ReadonlyArray<{ readonly round: number; readonly decision: string; readonly at_ms: number | null }>;
+    readonly required?: { readonly reason: string; readonly at_ms: number } | null;
+    readonly approval_gate?: { readonly round: number | null; readonly opened_ms: number | null; readonly closed_ms: number | null; readonly closed_by: string | null } | null;
+    readonly merge?: { readonly commit: string; readonly at_ms: number; readonly revalidated: boolean } | null;
+    readonly cleanup?: { readonly outcome: string | null; readonly archive: string | null; readonly at_ms: number } | null;
+    /** Each time a person carried it on or started the Factory (the build station's `carried_on`), oldest first. */
+    readonly carried_on?: ReadonlyArray<{ readonly outcome: string; readonly round: number | null; readonly max: number | null; readonly number: number | null; readonly base: number | null; readonly by: string | null; readonly stopped_at: string | null; readonly at_ms: number }>;
   }>;
   readonly executions?: ReadonlyArray<{ readonly execution_id: string; readonly ticket_id?: string | null; readonly state?: string | null; readonly attempt?: number | null }>;
   readonly gates?: ReadonlyArray<{ readonly ticket_id: string; readonly gate: string; readonly round?: number | null; readonly state?: string | null }>;
