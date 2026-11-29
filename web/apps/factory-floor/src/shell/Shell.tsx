@@ -169,9 +169,9 @@ function TopBar({ inspectorOpen, onInspector, onHelp, sourceOpen, onSource }: { 
       <div className="min-w-fit flex-1 basis-0 overflow-hidden max-[639px]:order-2 max-[639px]:min-w-0">
         <RunIdentity />
       </div>
-      {/* At most the bar's width. On a phone the chips keep to one row that scrolls sideways, so the Line keeps the page;
+      {/* At most the bar's width. On a phone the chips wrap, so none is cut at the edge;
           on the Line the "Needs you" band below says the count, so the chip is left out there. */}
-      <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-1.5 max-[639px]:order-5 max-[639px]:flex-nowrap max-[639px]:overflow-x-auto max-[639px]:pb-0.5">
+      <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-1.5 max-[639px]:order-5 max-[639px]:w-full">
         <span className={workspace === "line" ? "contents max-[639px]:hidden" : "contents"}>
           <NeedsCount />
         </span>

@@ -93,7 +93,7 @@ const KEY: Array<[MarkState, string]> = [
 /** Live and replay: the conditions the simulation never has, in a second column. */
 const LIVE_KEY: Array<[MarkState, string]> = [
   ["interrupted", "Interrupted"],
-  ["stale", "As last seen"],
+  ["stale", "As last recorded"],
   ["unknown", "Not known"],
 ];
 

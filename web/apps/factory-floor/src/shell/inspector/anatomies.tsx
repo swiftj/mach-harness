@@ -1321,7 +1321,33 @@ export function ExecutionAnatomy({ execution }: { execution: ExecutionState }) {
           {under ? <p className="mt-2 text-caption text-warning-ink">These may be under-reported: {underReportedWhy(execution)}.</p> : null}
         </Section>
       ) : null}
+      <RunAgents execution={execution} />
     </>
+  );
+}
+
+/**
+ * A run's agents, each opening its own pane (where its tool calls are, a failed one marked): the agents
+ * whose tool calls are seen one by one first, then any with a failed call, then the latest.
+ */
+function RunAgents({ execution }: { execution: ExecutionState }) {
+  const cell = useScene((s) => s.cells[execution.ticketId] ?? null);
+  const agents = useMemo(() => {
+    if (!cell) return [];
+    const all = cell.agentOrder.map((id) => cell.agents[id]).filter((a): a is AgentState => Boolean(a && a.executionId === execution.id));
+    const rank = (a: AgentState) => (a.observation !== "count-only" ? 0 : a.toolCalls.some((c) => c.status === "error") ? 1 : 2);
+    return [...all].sort((a, b) => rank(a) - rank(b) || b.startedAt - a.startedAt);
+  }, [cell, execution.id]);
+  if (!agents.length) return null;
+  return (
+    <Section title="Agents" aside={<span className="text-caption text-ink-subtle tabular">{agents.length}</span>}>
+      <RefList>
+        {agents.slice(0, 8).map((a) => (
+          <AgentLink key={a.id} agent={a} />
+        ))}
+      </RefList>
+      {agents.length > 8 ? <p className="mt-1 text-caption text-ink-subtle">8 of {agents.length}; each opens its own pane.</p> : null}
+    </Section>
   );
 }
 

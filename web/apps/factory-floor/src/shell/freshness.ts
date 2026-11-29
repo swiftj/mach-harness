@@ -76,6 +76,8 @@ export interface Freshness {
   readonly at: number | null;
   /** The accessible name and tooltip: the words and the exact moment. */
   readonly full: string;
+  /** No Factory runs and the records are quiet: nothing is expected, so nothing is "arriving again". */
+  readonly still?: boolean;
 }
 
 /**
@@ -88,7 +90,7 @@ export function freshnessOf(newest: number | null, now: number, working: number,
   // No Factory runs here and nothing has been recorded for a while (sim/now.ts quietAt): the age of
   // the last record, and nothing said to be at work.
   if (still && last) {
-    return { text: last, tone: "neutral", at: newest, full: `${last[0]!.toUpperCase()}${last.slice(1)}, ${exact}. No Factory is running now.` };
+    return { text: last, tone: "neutral", at: newest, full: `${last[0]!.toUpperCase()}${last.slice(1)}, ${exact}. No Factory is running now.`, still: true };
   }
   if (working === 0) {
     return { text: "no ticket at work", tone: "neutral", at: newest, full: `No ticket at work. ${last ? `The ${last}, ${exact}.` : "No record received yet."}` };
@@ -107,6 +109,8 @@ export function freshnessOf(newest: number | null, now: number, working: number,
 /** What the page announces when the freshness tone changes (polite, once per change), or null for no change worth saying. */
 export function freshnessAnnouncement(before: Freshness["tone"] | null, now: Freshness): string | null {
   if (before === null || before === now.tone) return null;
+  // Learning that no Factory runs is not records arriving: nothing is announced.
+  if (now.still) return null;
   if (now.tone === "warning") return `Nothing recorded for over ${STALE_RECORD_MS / 60_000} minutes while a ticket is at work.`;
   return now.text === "no ticket at work" ? "No ticket at work." : "Records are arriving again.";
 }
