@@ -309,6 +309,7 @@ export function Feed({ moments, onTicket }: { moments: readonly Moment[]; onTick
   const log = useSceneStore((s) => s.log);
   const source = useSceneStore((s) => s.source);
   const held = useSceneStore((s) => s.source !== "simulation" && s.log.size() > 0);
+  const connecting = useSceneStore((s) => s.source !== "simulation" && s.connection?.state === "connecting");
   usePeopleVersion();
   return (
     <div data-line-panel="feed">
@@ -318,7 +319,7 @@ export function Feed({ moments, onTicket }: { moments: readonly Moment[]; onTick
       <p className="mt-0.5 text-body-sm text-ink-muted">Newest first. Pick a ticket or a station to look closer.</p>
       {moments.length === 0 ? (
         <p className="mt-4 text-body-sm text-ink-muted" data-feed-empty="">
-          {held ? "No significant moment is in the history this page holds. Each step the Factory records from now on appears here." : "Nothing has happened yet. Each step the Factory records appears here as it happens."}
+          {connecting ? "The history is loading; what happened appears here once it is read." : held ? "No significant moment is in the history this page holds. Each step the Factory records from now on appears here." : "Nothing has happened yet. Each step the Factory records appears here as it happens."}
         </p>
       ) : (
         <ul className="mt-3 divide-y divide-line border-y border-line" data-feed="">

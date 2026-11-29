@@ -13,7 +13,7 @@
  */
 import { memo, type ReactNode } from "react";
 import { Callout, SelectionBrackets, fc, modelTiers, project, regions, round, screenBounds, type Lod, type PlanBox, type RegionKind } from "@mach/ui";
-import { approverName, gateWords, isKnown, nextRoundAfter, personWords, refId, refKind, roundAt, roundNow, roundShown, sliceHoldOf, stationNameWords, type EntityRef, type Scene } from "../sim";
+import { approverName, gateWords, quietAt, isKnown, nextRoundAfter, personWords, refId, refKind, roundAt, roundNow, roundShown, sliceHoldOf, stationNameWords, type EntityRef, type Scene } from "../sim";
 import { cellStatusWords } from "../shell/vocab";
 import { duration } from "../shell/time";
 import { useScene, useSceneStore } from "../scene";
@@ -283,7 +283,7 @@ function agentOffers(L: PlantLayout, scene: Scene, t: number, k: number, mode: V
       // Live and replay: the label, the model, the phase and how long it has run (measured, placed
       // "≈", or not recorded); then what is known of its tools: a count and the last tool's name.
       const phase = isKnown(a.agent.meta, "phase") && a.agent.phase ? ` · ${containedWords("agentPhase", a.agent.phase, 24)}` : "";
-      const when = active ? (a.elapsedKnown ? ` · ${a.elapsedInferred ? "about " : ""}${duration(a.elapsed)}` : "") : a.state === "stale" ? " · as last seen" : "";
+      const when = active ? (a.elapsedKnown ? ` · ${a.elapsedInferred ? "about " : ""}${duration(a.elapsed)}` : "") : a.state === "stale" ? (quietAt(a.agent.ticketId) !== null ? " · at the last record" : " · as last seen") : "";
       const tier = `${tierLabel}${phase}${when}`.replace(/^ · /, "");
       const n = a.agent.toolCallCount;
       const tools = `${n === null ? "tool calls not reported" : `${n} tool call${n === 1 ? "" : "s"}`}${lastToolWords(a.agent.lastTool) ? ` · last ${lastToolWords(a.agent.lastTool)!.toLowerCase()}` : ""}`;

@@ -215,6 +215,9 @@ export function LineWorkspace() {
   const stats = useMemo(() => stationStats(scene, rows), [scene, rows]);
   const feed = useMemo(() => feedOf(moments, feedNow), [moments, feedNow]);
   const notice = useStageNotice();
+  // While the page connects and reads the history: said as such, never "Connected and waiting" (scene/connection.ts loading).
+  const connecting = useSceneStore((s) => s.source !== "simulation" && s.connection?.state === "connecting");
+  const loadingWords = useSceneStore((s) => (s.connection?.loading && s.connection.loading.read > 0 ? `${s.connection.loading.read.toLocaleString("en-GB")}${s.connection.loading.of !== null ? ` of ${s.connection.loading.of.toLocaleString("en-GB")}` : ""} records read.` : null));
   const [record, setRecord] = useState<string | null>(null);
 
   const { row, column } = useMemo(
@@ -318,7 +321,9 @@ export function LineWorkspace() {
       ? { title: "No ticket has started yet", body: "The simulated run is starting: its tickets appear here in a moment." }
       : notice
         ? { title: notice.title, body: notice.body }
-        : { title: "No tickets on the line yet", body: "Connected and waiting: each ticket appears here as the Factory records it." };
+        : connecting
+          ? { title: "Loading the history", body: loadingWords ?? "Connecting to the observer; the tickets appear here once the history is read." }
+          : { title: "No tickets on the line yet", body: "Connected and waiting: each ticket appears here as the Factory records it." };
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-line-workspace="" data-line-rows={rows.length}>

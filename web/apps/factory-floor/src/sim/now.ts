@@ -433,7 +433,7 @@ function derive(scene: Scene, cell: CellState): TicketNow {
   const out = deriveNow(scene, cell);
   if (out.state !== "working" || silence === null || cell.meta.authority === "simulated") return out;
   if (silence.running === false && !silence.claimed.has(cell.ticketId)) {
-    const at = out.word === "Working" ? "At work" : out.word;
+    const at = out.word === "Working" ? "In a Factory run" : out.word;
     // From the last record the page holds, or this ticket's own later one (the observer's summary can be newer than the window).
     return { ...out, state: "held", held: "last-record", wasDoing: out.word, word: `${at} at the last record`, since: Math.max(silence.since, out.since ?? silence.since) };
   }

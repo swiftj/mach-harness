@@ -345,7 +345,8 @@ export function CellPlate({ origin, ticket, slice, stage, z = factoryTokens.elev
           {ticket}
         </text>
         {slice && lod === "near" ? (
-          <text x={x + 80} y={y + d - 9} style={{ fill: "var(--mach-ink-subtle)", fontFamily: "var(--mach-font-mono)", fontSize: 9 }} className="notranslate">
+          // After the ticket's lettering, never over it: a long ticket id ("SYN-APPROVE3") pushes the slice along (11 px mono is about 6.7 px a character).
+          <text x={x + Math.max(80, 14 + String(ticket).length * 6.8 + 10)} y={y + d - 9} style={{ fill: "var(--mach-ink-subtle)", fontFamily: "var(--mach-font-mono)", fontSize: 9 }} className="notranslate">
             {slice}
           </text>
         ) : null}

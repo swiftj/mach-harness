@@ -649,7 +649,7 @@ function Console({ bay, cell, exec, t, reduced, lod, queued, stale }: { bay: Bay
         })}
       </g>
       {lod === "near" ? (
-        <FloorLettering at={{ x: x + 162, y: y + 14, z: FLOOR_Z }} text={running ? `Workflow · ${cell.workflowPhase ?? "Preflight"}` : stale && exec?.workflowRunning ? `Workflow · ${cell.workflowPhase ?? "Preflight"} · as last seen` : cell.stage === "blocked" ? "waits for a person" : exec ? "Workflow · idle" : "no run yet"} size={6.5} font="mono" tone={running ? "live" : "subtle"} weight={500} decorative />
+        <FloorLettering at={{ x: x + 162, y: y + 14, z: FLOOR_Z }} text={running ? `Workflow · ${cell.workflowPhase ?? "Preflight"}` : stale && exec?.workflowRunning ? `Workflow · ${cell.workflowPhase ?? "Preflight"} · ${quietAt(cell.ticketId) !== null ? "at the last record" : "as last seen"}` : cell.stage === "blocked" ? "waits for a person" : exec ? "Workflow · idle" : "no run yet"} size={6.5} font="mono" tone={running ? "live" : "subtle"} weight={500} decorative />
       ) : null}
       {queued > 0 ? (
         // Workflow agents queued and not started (agent.queued): a count at the console, no figures.
