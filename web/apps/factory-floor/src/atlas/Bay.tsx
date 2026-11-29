@@ -824,7 +824,7 @@ function CountedTicker({ bay, cell, lod, mode, below }: { bay: BaySlot; cell: Ce
   const doing = lastToolWords(c.lastTool)?.toLowerCase() ?? null;
   const last = doing ? ` · last ${doing}` : "";
   const live = c.running > 0 && !mode.stale;
-  const text = lod === "far" ? (c.calls === null ? "count not reported" : `${c.calls} calls`) : `${calls} counted${last}${mode.stale && c.running > 0 ? " · as last seen" : ""}`;
+  const text = lod === "far" ? (c.calls === null ? "count not reported" : `${c.calls} calls`) : `${calls} counted${last}${mode.stale && c.running > 0 ? (quietAt(cell.ticketId) !== null ? " · at the last record" : " · as last seen") : ""}`;
   return (
     <g role="img" aria-label={`${cell.ticketId}: ${calls} counted for ${c.agents} workflow agent${c.agents === 1 ? "" : "s"}${doing ? `, last ${doing}` : ""}${c.running ? `, ${c.running} running` : ""}. Individual calls are not observable.`}>
       {/* Below the ticks, and clear of the ticket's own lettering at the front edge (never printed over it). */}
