@@ -61,7 +61,7 @@ export function Transit() {
   const moving = new Set(legs.filter((l) => l.leg.kind === "travel" || l.leg.kind === "return" || l.leg.kind === "integrate").map((l) => l.leg.ticketId));
 
   // Work parked at a station outside its bay: a carriage standing still, no motion.
-  const parked: { ticket: string; at: Vec3; state: FactoryState; angle: number; word: string }[] = [];
+  const parked: { ticket: string; at: Vec3; state: FactoryState; angle: number; word: string; front: boolean }[] = [];
   // Live: several cells can wait at one station; they queue back along the track that brought them
   // (one carriage length apart), oldest arrival in front, rather than stacking on one spot.
   const queue = new Map<string, number>();
@@ -78,9 +78,10 @@ export function Transit() {
     const where = parkedPlaceOf(now);
     if (!where) continue;
     const word = now.word.toLowerCase();
-    if (where.station === "review") parked.push({ ticket: cell.ticketId, at: place("review", { ...L.review.entry, x: L.review.entry.x + 18 }, -16, 0), state: where.state, angle: 0, word });
-    else if (where.station === "human-approval") parked.push({ ticket: cell.ticketId, at: place("human", L.human.parked, 0, -16), state: where.state, angle: 0, word });
-    else parked.push({ ticket: cell.ticketId, at: place("merge", L.integration.entry, 0, -16), state: where.state, angle: 0, word });
+    // Only the carriage in front of a queue is lettered: queued ones stand a carriage apart, and their names would print over each other (each keeps its accessible name).
+    if (where.station === "review") parked.push({ ticket: cell.ticketId, front: !queue.has("review"), at: place("review", { ...L.review.entry, x: L.review.entry.x + 18 }, -16, 0), state: where.state, angle: 0, word });
+    else if (where.station === "human-approval") parked.push({ ticket: cell.ticketId, front: !queue.has("human"), at: place("human", L.human.parked, 0, -16), state: where.state, angle: 0, word });
+    else parked.push({ ticket: cell.ticketId, front: !queue.has("merge"), at: place("merge", L.integration.entry, 0, -16), state: where.state, angle: 0, word });
   }
 
   // The review's return to build: one arc over the plant per rejected round, until the next review starts.
@@ -102,8 +103,9 @@ export function Transit() {
 
   return (
     <g>
-      {returns.map(({ cell, bay, p }) => (
-        <g key={`ret-${cell.ticketId}`} style={{ opacity: isDimmed(highlight, ref.cell(cell.ticketId)) ? 0.28 : 1 }}>
+      {/* Another ticket's return is not drawn while one is picked: its "Round 2" would print over the picked ticket's callout. */}
+      {returns.filter(({ cell }) => !isDimmed(highlight, ref.cell(cell.ticketId))).map(({ cell, bay, p }) => (
+        <g key={`ret-${cell.ticketId}`}>
           <RetryLoop from={L.review.entry} to={{ ...bay.pads.build, z: FLOOR_Z }} round={roundNow(cell)} progress={p} lift={92} lod={lod} />
         </g>
       ))}
@@ -129,7 +131,7 @@ export function Transit() {
       {parked.map((k) => (
         <g key={`park-${k.ticket}`} style={{ opacity: isDimmed(highlight, ref.cell(k.ticket)) ? 0.28 : 1 }}>
           <Hit entity={ref.cell(k.ticket)} alias={visibleBays.has(k.ticket) && L.bayByTicket.has(k.ticket)} label={`${k.ticket}: ${k.word}`}>
-            <Packet at={k.at} angle={k.angle} state={k.state} ticket={k.ticket} lod={lod} />
+            <Packet at={k.at} angle={k.angle} state={k.state} ticket={k.ticket} lod={lod} {...(k.front ? {} : { showLabel: false })} />
           </Hit>
         </g>
       ))}

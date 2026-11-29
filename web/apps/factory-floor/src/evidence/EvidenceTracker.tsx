@@ -279,8 +279,12 @@ function Notices({ model, source }: { model: EvidenceModel | null; source: strin
         </p>
       ) : null}
       {model && !model.mediaEnabled ? (
-        <Banner tone="info" title="Screenshots and recordings are off" className="py-2">
-          This project's settings leave {MEDIA_SETTING} off (in <span className="font-mono text-[12px]">{MEDIA_SETTING_FILE}</span>), so images and video are listed with their facts and are not requested. Text still opens.
+        <Banner tone="info" title="Screenshots and recordings are switched off" className="py-2">
+          This project keeps them off, so they are listed with their facts and not opened here. Text files still open. To see them, switch them on in the project's Factory settings.
+          {/* The setting's name, once and quietly: a person needs it to change it. */}
+          <span className="mt-1 block text-caption text-ink-subtle" data-evidence-setting="">
+            The setting: <span className="font-mono">{MEDIA_SETTING}</span> in <span className="font-mono">{MEDIA_SETTING_FILE}</span>
+          </span>
         </Banner>
       ) : null}
     </>

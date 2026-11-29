@@ -44,10 +44,10 @@ test("a review tally reads approvals of seats, then approvals needed, never 'x o
   for (const r of rounds) {
     const text = reviewTally(r);
     assert.ok(text.endsWith(`, ${r.approvalsNeeded} needed`), text);
-    if (r.approvals !== null) assert.equal(text, `${r.approvals} of ${r.seats.length} approved, ${r.approvalsNeeded} needed`);
+    if (r.approvals !== null) assert.equal(text, `${r.approvals} of ${r.seats.length} reviewers approved, ${r.approvalsNeeded} needed`);
   }
-  assert.equal(reviewTally({ approvals: 3, approvalsNeeded: 2, seats: [{}, {}, {}] }), "3 of 3 approved, 2 needed");
-  assert.equal(reviewTally({ approvals: null, approvalsNeeded: 2, seats: [{}, {}, {}] }), "3 seats, 2 needed");
+  assert.equal(reviewTally({ approvals: 3, approvalsNeeded: 2, seats: [{}, {}, {}] }), "3 of 3 reviewers approved, 2 needed");
+  assert.equal(reviewTally({ approvals: null, approvalsNeeded: 2, seats: [{}, {}, {}] }), "3 reviewers, 2 needed");
 });
 
 test("the decided review gate's detail does not print approvals over approvals needed", () => {

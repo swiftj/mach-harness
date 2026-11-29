@@ -10,6 +10,7 @@ import { momentWords, type MomentOptions } from "../lib/datetime";
 export function Moment({
   at,
   precision,
+  dayFirst,
   now,
   inline = false,
   age = true,
@@ -18,13 +19,15 @@ export function Moment({
 }: {
   at: number | string | Date;
   precision?: MomentOptions["precision"];
+  /** The date day first ("24 Nov") whatever the locale (the Factory Floor). */
+  dayFirst?: boolean;
   now?: number;
   inline?: boolean;
   age?: boolean;
   className?: string;
   ageClassName?: string;
 }) {
-  const w = momentWords(at, { precision, now });
+  const w = momentWords(at, { precision, now, dayFirst });
   const shownAge = age ? w.age : null;
   return (
     <>

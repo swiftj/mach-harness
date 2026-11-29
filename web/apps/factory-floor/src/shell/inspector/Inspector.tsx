@@ -439,7 +439,7 @@ function Why({ entity }: { entity: AnyRef }) {
         <EventWords entry={latest} />
       </p>
       <p className="mt-0.5 text-caption text-ink-subtle">
-        {eventTitle(latest.event as { type: string; data?: unknown })} <When t={shownAt} precision="second" inline age={false} />
+        {eventTitle(latest.event as { type: string; data?: unknown })} <When t={shownAt} inline age={false} />
         {caveat ? `. ${caveat}` : ""}
       </p>
     </div>
@@ -484,7 +484,8 @@ function Selected({ entity }: { entity: AnyRef }) {
   const { all, happened } = useEntityEvents(entity);
   const unknown = all.length === 0 && !value;
   const heading = headingOf(entity, name);
-  const noWhy = kindOf(entity) === "finding" || kindOf(entity) === "seat";
+  // A ticket's status line, its stages and its rounds already say what its latest record says: no reason line.
+  const noWhy = kindOf(entity) === "finding" || kindOf(entity) === "seat" || kindOf(entity) === "cell";
   const cell = kindOf(entity) === "cell" && value && (value as CellState).runRecord?.outcome !== "abandoned" ? (value as CellState) : null;
   // The times the header shows: "How this is known" never calls one of them not recorded.
   // Something still open has no end to record: "end not recorded, or still open" says nothing a status

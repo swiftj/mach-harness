@@ -612,7 +612,7 @@ function connectionWords(state: string): string {
  */
 function StaleStamp({ info }: { info: string }) {
   const [state = "", at = "0"] = info.split("|");
-  const time = wallMoment(Number(at), "second").inline;
+  const time = wallMoment(Number(at)).inline;
   return (
     <div className="atlas-stale-stamp" role="status">
       <svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">

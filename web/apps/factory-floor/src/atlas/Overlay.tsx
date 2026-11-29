@@ -15,9 +15,10 @@ import { memo, type ReactNode } from "react";
 import { Callout, SelectionBrackets, fc, modelTiers, project, regions, round, screenBounds, type Lod, type PlanBox, type RegionKind } from "@mach/ui";
 import { approverName, gateWords, isKnown, nextRoundAfter, personWords, refId, refKind, roundAt, roundNow, roundShown, sliceHoldOf, stationNameWords, type EntityRef, type Scene } from "../sim";
 import { cellStatusWords } from "../shell/vocab";
+import { duration } from "../shell/time";
 import { useScene, useSceneStore } from "../scene";
 import { useAtlas, useNowKeyed } from "./context";
-import { AFTERGLOW, agentsElapsedKey, animating, anim, fmtElapsed, fmtElapsedKnown, chamberOccupant, latestGate, ticketOfRef, placeAgents, q, uiTier, type ViewMode } from "./derive";
+import { AFTERGLOW, agentsElapsedKey, animating, anim, chamberOccupant, latestGate, ticketOfRef, placeAgents, q, uiTier, type ViewMode } from "./derive";
 import { agentName } from "./Bay";
 import { containedWords } from "../text/fields";
 import { PLATE_Z, FLOOR_Z, boxAt, type PlantLayout } from "./layout";
@@ -232,14 +233,14 @@ function agentOffers(L: PlantLayout, scene: Scene, t: number, k: number, mode: V
       const tierLabel = a.tierKnown ? modelTiers[uiTier(a.agent.model)].label : "model not recorded";
       const active = a.state === "active";
       if (!mode.live) {
-        const tier = `${tierLabel}${active ? ` · ${fmtElapsed(a.elapsed)}` : ""}`;
+        const tier = `${tierLabel}${active ? ` · ${duration(a.elapsed)}` : ""}`;
         const w = Math.max(name.length * 10 * EM, (tierLabel.length + (active ? ELAPSED_RESERVE : 0)) * 9 * EM);
         return { base, a, name, tier, tools: null as string | null, w };
       }
       // Live and replay: the label, the model, the phase and how long it has run (measured, placed
       // "≈", or not recorded); then what is known of its tools: a count and the last tool's name.
       const phase = isKnown(a.agent.meta, "phase") && a.agent.phase ? ` · ${containedWords("agentPhase", a.agent.phase, 24)}` : "";
-      const when = active ? ` · ${fmtElapsedKnown(a.elapsed, a.elapsedKnown, a.elapsedInferred)}` : a.state === "stale" ? " · as last seen" : "";
+      const when = active ? (a.elapsedKnown ? ` · ${a.elapsedInferred ? "about " : ""}${duration(a.elapsed)}` : "") : a.state === "stale" ? " · as last seen" : "";
       const tier = `${tierLabel}${phase}${when}`;
       const n = a.agent.toolCallCount;
       const tools = `${n === null ? "tool calls not reported" : `${n} tool call${n === 1 ? "" : "s"}`}${a.agent.lastTool ? ` · last ${a.agent.lastTool}` : ""}`;

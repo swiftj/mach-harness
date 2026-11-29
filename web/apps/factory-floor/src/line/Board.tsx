@@ -13,7 +13,7 @@ import { useCallback, type KeyboardEvent } from "react";
 import { cn } from "@mach/ui";
 import { FreeText } from "../shell/inspector/FreeText";
 import { duration } from "../shell/time";
-import { LINE_STATIONS, STATE_WORDS, drawsSentBack, sentBackTimesWords, timesWords, type LineRow, type StationStat } from "./model";
+import { LINE_STATIONS, STATE_WORDS, drawsSentBack, timesWords, type LineRow, type StationStat } from "./model";
 import { Marker, PassedNode } from "./Marks";
 import { modelWords } from "./words";
 import { EpicLine } from "./Epic";
@@ -51,7 +51,8 @@ export function underWords(row: LineRow, now: number): string | null {
       return since ? `waiting ${since}` : "waiting";
     case "stopped":
       // How often it was sent back, counted across every round a person gave it; the rounds when it never was.
-      if (row.sentBack && row.sentBack.times > 0) return sentBackTimesWords(row.sentBack.times);
+      // "back to Build": a failed check, a rejecting review or a person may have sent it; its panel says which, round by round.
+      if (row.sentBack && row.sentBack.times > 0) return `back to Build ${timesWords(row.sentBack.times)}`;
       return row.roundsUsed > 0 ? `${row.roundsUsed} round${row.roundsUsed === 1 ? "" : "s"} used` : null;
     case "landed":
       if (!row.finished) return "merged, waiting for clean-up";
@@ -76,8 +77,10 @@ function StationHeading({ column, stat, selected, onPick }: { column: number; st
       )}
     >
       <span className="text-label text-factory-ink">{station.name}</span>
-      <span className="w-full truncate text-caption text-ink-muted">{models ?? station.worker}</span>
-      <span className="w-full truncate text-caption text-ink-muted">{stat?.typicalMs != null ? `typical ${duration(stat.typicalMs)}` : "time not recorded yet"}</span>
+      {/* Never cut: a heading's only value wraps to a second line instead. */}
+      <span className="w-full text-caption text-ink-muted break-words">{models ?? station.worker}</span>
+      {/* A typical time no record gives is left out, not said to be missing. */}
+      {stat?.typicalMs != null ? <span className="w-full text-caption text-ink-muted break-words">typical <span className="whitespace-nowrap">{duration(stat.typicalMs)}</span></span> : null}
     </button>
   );
 }
@@ -148,7 +151,7 @@ function SentBack({ from, to, times }: { from: number; to: number; times: number
       <svg className="absolute top-[14px] -translate-x-1/2 text-factory-fail" style={{ left: back ? "0%" : "100%" }} width="10" height="7" viewBox="0 0 10 7">
         <path d="M1 1 L5 6 L9 1" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" }} />
       </svg>
-      <span className="absolute -top-[6px] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-xs bg-factory-plate-top px-1 text-[11.5px] font-semibold text-factory-fail">sent back {timesWords(times)}</span>
+      <span className="absolute -top-[6px] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-xs bg-factory-plate-top px-1 text-[11.5px] font-semibold text-factory-fail">back to Build {timesWords(times)}</span>
     </span>
   );
 }

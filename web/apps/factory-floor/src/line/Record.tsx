@@ -75,9 +75,14 @@ function LookAt({ cell, v, onEvidence }: { cell: CellState; v: StationVisit; onE
       if (!round) return <span className="text-ink-muted">no round recorded</span>;
       const blockers = round.findings.filter((f) => f.severity === "blocker");
       const rules = [...new Set(blockers.map((f) => f.rule).filter((r): r is string => Boolean(r)))];
+      // A review that rejected or stopped the ticket has findings: none here means none reached this page, never "0 findings".
+      if (round.findings.length === 0) {
+        const decidedAgainst = round.outcome !== null && round.outcome !== "APPROVED" && round.outcome !== "AWAITING_HUMAN";
+        return <span className="text-ink-muted">{decidedAgainst ? "its findings are not in the history held" : "no findings"}</span>;
+      }
       return (
         <span className="text-ink">
-          {round.findings.length} finding{round.findings.length === 1 ? "" : "s"}, {blockers.length} blocking
+          {round.findings.length} finding{round.findings.length === 1 ? "" : "s"}, {blockers.length ? `${blockers.length} blocking` : "none blocking"}
           {rules.length ? (
             <>
               {" "}
@@ -98,7 +103,7 @@ function LookAt({ cell, v, onEvidence }: { cell: CellState; v: StationVisit; onE
       );
     }
     case "plan":
-      return cell.plan ? <span className="text-ink">{planWords(cell.plan)}</span> : <span className="text-ink-muted">plan facts not recorded</span>;
+      return cell.plan ? <span className="text-ink">{planWords(cell.plan)}</span> : null;
     case "merge":
       if (v.outcomeWord === "landed-overlap") return <span className="text-ink">sent back to be verified and reviewed again: work that landed on main touches the same ground (no judging round used)</span>;
       return cell.merged ? (
@@ -166,7 +171,8 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
             <p className="mt-2 flex flex-wrap items-center gap-2 text-body-sm text-ink-muted">
               <StatePill state={row.state} label={row.state === "working" ? row.activity : undefined} />
               <span>
-                {row.risk ? `${row.risk} risk` : "Risk not recorded"}. Round {row.round ?? 1}. Cost: {costWords(row.cost)}.
+                {/* A risk or a cost no record gives is left out. */}
+                {row.risk ? `${row.risk} risk. ` : ""}Round {row.round ?? 1}.{row.cost ? ` Cost: ${costWords(row.cost)}.` : ""}
               </span>
             </p>
             <p className="mt-1 text-body-sm text-ink-muted" data-record-ids="">
@@ -181,8 +187,6 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
                 <>
                   Change record: <span className="break-all font-mono text-[13px] text-ink">{row.changeRecord}</span>.
                 </>
-              ) : row.state === "landed" || row.state === "closed" ? (
-                "Change record: not recorded."
               ) : null}
             </p>
             {visits.length === 0 && cell?.runRecord?.outcome !== "abandoned" ? (
@@ -218,7 +222,8 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
                             {again ? <span className="ml-1.5 rounded-xs border border-factory-fail px-1 text-caption font-semibold text-factory-fail">again</span> : null}
                             <span className="block text-caption text-ink-subtle">{visitRoundWords(cell, v)}</span>
                           </Cell>
-                          <Cell>{cell && v.station === "human-approval" && v.leftAt !== null ? personOfVisit(cell, v) : cell ? (visitModels(cell, v) ?? <span className="text-ink-muted">not recorded</span>) : null}</Cell>
+                          {/* The models seen at the visit; with none recorded, the station's own worker (never "not recorded" on row after row). */}
+                          <Cell>{cell && v.station === "human-approval" && v.leftAt !== null ? personOfVisit(cell, v) : cell ? (visitModels(cell, v) ?? <span className="text-ink-muted">{v.station === "human-approval" ? "A person" : LINE_STATIONS[column]!.worker}</span>) : null}</Cell>
                           <Cell className="whitespace-nowrap">
                             <When t={v.enteredAt} precision="second" age={false} />
                           </Cell>

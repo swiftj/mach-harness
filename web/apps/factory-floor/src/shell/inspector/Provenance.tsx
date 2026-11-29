@@ -83,6 +83,13 @@ export interface ShownTimes {
   readonly end: boolean;
 }
 
+/** "No record gives its title or summary, and this pane does not guess them." */
+export function missingSentence(fields: readonly string[]): string {
+  const words = fields.map((f) => f.toLowerCase());
+  const list = words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}` : (words[0] ?? "");
+  return `No record gives its ${list}, and this pane does not guess ${words.length > 1 ? "them" : "it"}.`;
+}
+
 export function Provenance({ entity, value, shown = { start: false, end: false } }: { entity: AnyRef; value: unknown; shown?: ShownTimes }) {
   const source = useSceneStore((s) => s.source);
   const { all, happened } = useEntityEvents(entity);
@@ -136,18 +143,14 @@ export function Provenance({ entity, value, shown = { start: false, end: false }
     <Section title="How this is known" id={`rec-${entity}`}>
       <Facts
         facts={[
-          ["Source", authority ? <AuthorityBadge key="a" authority={authority} /> : "Not recorded"],
+          authority ? ["Source", <AuthorityBadge key="a" authority={authority} />] : null,
           times ? ["Times", times] : null,
           runtime ? ["Runtime", runtime] : null,
           fields.length ? ["Known otherwise", <span key="f">{fields.map(([f, a]) => `${fieldWord(f)}: ${(AUTHORITY_WORDS[a as keyof typeof AUTHORITY_WORDS]?.label ?? a).toLowerCase()}`).join("; ")}</span>] : null,
         ]}
       />
-      {unknown.length ? (
-        <div className="mt-3">
-          <p className="text-caption font-semibold text-ink">Not recorded</p>
-          <p className="mt-0.5 text-body-sm text-ink-muted">{unknown.map(fieldWord).join(", ")}. No record says these, and nothing on this pane guesses them.</p>
-        </div>
-      ) : null}
+      {/* What no record gives, said in one sentence: never a bare "Not recorded" heading. */}
+      {unknown.length ? <p className="mt-3 text-body-sm text-ink-muted">{missingSentence(unknown.map(fieldWord))}</p> : null}
       {inferred.length ? (
         <div className="mt-3">
           <p className="text-caption font-semibold text-ink">Inferred by the observer</p>

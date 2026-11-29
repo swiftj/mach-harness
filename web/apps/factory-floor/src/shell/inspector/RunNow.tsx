@@ -13,9 +13,21 @@ import { ConnectionFacts } from "../SourceBadge";
 import { ACTOR_WORDS, schedulerLook, ticketLook, timecodeInline } from "../vocab";
 import { When } from "../When";
 import { mayBeUnderReported, recordedCost } from "./anatomies";
-import { Facts, NotRecorded, RefLink, RefList, Section } from "./parts";
+import { Facts, RefLink, RefList, Section } from "./parts";
 import { FreeText, KindWords } from "./FreeText";
 import { sliceTitle } from "./words";
+
+/**
+ * A recorded reason's first clause, for a row in a list ("Waiting for its design mocks"): what it
+ * waits for, without the record's detail (a folder, a file), which the slice's own pane gives in full.
+ */
+const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
+
+function firstClause(text: string | null | undefined): string {
+  const t = String(text ?? "").trim();
+  const cut = t.search(/:\s/);
+  return cut > 8 ? t.slice(0, cut) : t;
+}
 
 export function RunNow() {
   const index = useSceneStore(indexFor);
@@ -41,6 +53,8 @@ export function RunNow() {
   const cellList = useMemo(() => (cellKey ? cellKey.split("|").map((k) => k.split(":") as [string, CellStage, string, string]) : []), [cellKey]);
   const waiting = Object.values(slices).filter((s) => s.scheduler === "waiting-on-dependency" || s.scheduler === "eligible");
   const n = chapter ? index.landmarks.indexOf(chapter) + 1 : 0;
+  // Real history says one latest moment: a landmark ("SYN-6 merged") or a significant moment, whichever came last.
+  const latestIsLandmark = Boolean(chapter && (!moment || moment.id === chapter.id || chapter.t >= moment.t));
   return (
     <div>
       <div className="px-5 pb-4 pt-5">
@@ -55,17 +69,26 @@ export function RunNow() {
             </h2>
             {chapter.summary ? <p className="mt-1.5 text-body-sm text-ink-muted">{chapter.summary}</p> : null}
           </>
-        ) : chapter ? (
+        ) : latestIsLandmark && chapter ? (
+          // Real history: one latest moment, the landmark or the significant moment, whichever is later.
           <>
-            <p className="mt-3 text-caption text-ink-subtle tabular">Last landmark, <When t={chapter.t} inline /></p>
+            <p className="mt-3 text-caption text-ink-subtle tabular">Latest, <When t={chapter.t} inline /></p>
             <h2 className="mt-0.5 font-sans text-title-3 font-bold text-ink">
               <KindWords kind={chapter.eventType} text={momentText(log, { id: chapter.id, text: chapter.title })} />
             </h2>
           </>
         ) : null}
-        {moment && moment.id !== chapter?.id ? (
+        {!index.storyboard && moment && !latestIsLandmark ? (
+          <>
+            <p className="mt-3 text-caption text-ink-subtle tabular">Latest, <When t={moment.t} inline /></p>
+            <h2 className="mt-0.5 font-sans text-title-3 font-bold text-ink">
+              <KindWords kind={quotingKindOf(log, moment)} text={momentText(log, moment)} />
+            </h2>
+          </>
+        ) : null}
+        {index.storyboard && moment && moment.id !== chapter?.id ? (
           <div className="mt-4 border-l-2 border-factory-select pl-3">
-            <p className="font-mono text-[11px] text-ink-subtle tabular">Latest significant moment, <When t={moment.t} precision="second" inline /></p>
+            <p className="font-mono text-[11px] text-ink-subtle tabular">Latest significant moment, <When t={moment.t} inline /></p>
             <p className="mt-0.5 text-body-sm text-ink">
               <KindWords kind={source === "simulation" ? null : quotingKindOf(log, moment)} text={momentText(log, moment)} />
             </p>
@@ -78,7 +101,7 @@ export function RunNow() {
           <ConnectionFacts connection={connection} />
         </Section>
       ) : null}
-      <Section title="Cells">
+      <Section title="Tickets">
         {cellList.length ? (
           <RefList>
             {cellList.map(([ticketId, stage, working, station]) => (
@@ -86,7 +109,7 @@ export function RunNow() {
             ))}
           </RefList>
         ) : (
-          <p className="text-body-sm text-ink-muted">No cell is open yet.</p>
+          <p className="text-body-sm text-ink-muted">No ticket is open yet.</p>
         )}
       </Section>
       {waiting.length || Object.keys(attention).length ? (
@@ -94,7 +117,7 @@ export function RunNow() {
           <RefList>
             {Object.entries(attention).map(([id, a]) => (
               <RefLink key={id} to={ref.gate(`${id}/human-approval`)} glyph={<CellGlyph size={18} state="human" />} detail="Waiting for a person">
-                <span className="font-mono text-[12px]">{id}</span> {parkedWords(a.code) ?? <FreeText field="personNeeded" text={a.reason} expandable={false} />}
+                <span className="font-mono text-[12px]">{id}</span> {parkedWords(a.code) ?? <FreeText field="personNeeded" text={firstClause(a.reason)} expandable={false} />}
               </RefLink>
             ))}
             {waiting.map((s) => {
@@ -113,7 +136,7 @@ export function RunNow() {
                     </p>
                   ) : s.reasons[0] ? (
                     <p className="mb-1 ml-8 text-caption text-ink-subtle">
-                      <FreeText field="waitReason" text={s.reasons.join(" ")} />
+                      <FreeText field="waitReason" text={firstClause(s.reasons[0])} />
                     </p>
                   ) : null}
                 </div>
@@ -142,7 +165,7 @@ function RunCounts() {
             ["Artifacts", `${counters.artifacts}, of which ${counters.commits} commits`],
             ["Test runs", counters.testRuns],
             ["Checks", `${counters.checksPassed} passed, ${counters.checksFailed} failed`],
-            ["Review rounds", `${counters.reviewRounds}, ${counters.blockers} blockers, ${counters.notes} notes`],
+            ["Review rounds", `${counters.reviewRounds}; ${plural(counters.blockers, "blocking finding")}, ${plural(counters.notes, "note")}`],
             ["People", `${counters.humanApprovals} approval${counters.humanApprovals === 1 ? "" : "s"}`],
             ["Landed", `${counters.merged} merged, ${counters.integrated} integrated`],
             ["Cost", `$${counters.costUsd.toFixed(2)} (simulated)`],
@@ -204,20 +227,19 @@ function ReceivedCounts() {
           ["Tickets", `${counts.inLine} in the line, ${counts.ticketsWorking} at work, ${counts.needPerson} waiting for a person`],
           ["Agents", `${counts.agentsWorking} at work, ${counters.agentsStarted} started${unobserved ? `; not observed in ${unobserved} of ${executionCount} execution${executionCount === 1 ? "" : "s"}` : ""}`],
           ["Tool calls", countOnly ? `${perCall.toLocaleString("en-GB")} observed one by one; ${counted.toLocaleString("en-GB")} reported as counts by ${countOnly} workflow agent${countOnly === 1 ? "" : "s"}` : `${perCall.toLocaleString("en-GB")} observed`],
-          ["Review rounds", `${counters.reviewRounds}, ${counters.blockers} blockers, ${counters.notes} notes`],
+          ["Review rounds", `${counters.reviewRounds}; ${plural(counters.blockers, "blocking finding")}, ${plural(counters.notes, "note")}`],
           ["People", `${counts.approvalsByPerson} approval${counts.approvalsByPerson === 1 ? "" : "s"} by a person${counts.sentBackByPerson ? `; ${counts.sentBackByPerson} sent back to the build station` : ""}`],
           ["Landed", `${counts.merged} merged, ${counts.finished} finished`],
-          [
-            "Cost",
-            costed ? (
-              <span key="c">
-                ${cost.toFixed(2)} recorded, over {costed} of {executionCount} execution{executionCount === 1 ? "" : "s"}
-                {under ? <span className="block text-caption text-warning-ink">May be under-reported: the record says so for at least one execution.</span> : null}
-              </span>
-            ) : (
-              <NotRecorded key="c" />
-            ),
-          ],
+          // A cost no record gives is left out, not said to be missing.
+          costed
+            ? [
+                "Cost",
+                <span key="c">
+                  ${cost.toFixed(2)} recorded, over {costed} of {executionCount} execution{executionCount === 1 ? "" : "s"}
+                  {under ? <span className="block text-caption text-warning-ink">May be under-reported: the record says so for at least one execution.</span> : null}
+                </span>,
+              ]
+            : null,
         ]}
       />
     </Section>

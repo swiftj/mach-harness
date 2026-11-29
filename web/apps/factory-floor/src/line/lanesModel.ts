@@ -469,7 +469,7 @@ function chipOf(l: LaneRecord, aside: ReadonlySet<string>, doneIds: ReadonlySet<
 /** A join under way, from its recorded start: being joined, or one that never finished; null when none is under way. */
 function joinUnderWay(reply: LanesReply): { readonly words: string; readonly summary: string; readonly tone: "working" | "held" } | null {
   if (reply.state !== "open" || reply.joining === null) return null;
-  const since = reply.joinStartedAt === null ? null : wallMoment(reply.joinStartedAt, "second").inline;
+  const since = reply.joinStartedAt === null ? null : wallMoment(reply.joinStartedAt).inline;
   if (reply.joining === "interrupted") {
     const words = `The join ${since ? `started at ${since} and ` : ""}did not finish; every lane's work is kept, and it can be run again.`;
     return { words, summary: words, tone: "held" };
@@ -753,7 +753,7 @@ function handedBackNote(l: LaneRecord, joined: boolean): string {
   return `handed back: ${finished}${taskList(remaining)} ${isAre(remaining.length)} built in the cell, one at a time, ${joined ? "now that the lanes are joined" : "after the join"}`;
 }
 
-const clock = (t: number | null): string | null => (t === null ? null : wallMoment(t, "second").inline);
+const clock = (t: number | null): string | null => (t === null ? null : wallMoment(t).inline);
 
 /** A handed-back lane in the panel's summary: what it handed back, and where its tasks go. */
 function handedBackSentence(l: LaneRecord, joined: boolean): string {

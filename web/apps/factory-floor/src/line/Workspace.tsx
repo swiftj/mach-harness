@@ -60,6 +60,24 @@ function panelOf(selection: EntityRef | null, rows: readonly LineRow[], ticketOf
   return { row: rows.find((r) => r.ticketId === ticket) ?? (ticket ? unlisted(ticket) : null), column: null };
 }
 
+/** A note whose first sentence alone is shown on a phone (the rest is read out, and shown from 700 px): the Line keeps the page. */
+function FirstSentenceOnPhone({ text }: { text: string }) {
+  const cut = text.indexOf(". ");
+  if (cut < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, cut + 1)}
+      <span className="max-[699px]:sr-only">{text.slice(cut + 1)}</span>
+    </>
+  );
+}
+
+/** Whether two sentences say the same: case, spaces and the final full stop do not count. */
+function sameSentence(a: string | null | undefined, b: string | null | undefined): boolean {
+  const n = (s: string) => s.toLowerCase().replace(/\s+/g, " ").replace(/[.\s]+$/, "").trim();
+  return Boolean(a && b) && n(a!) === n(b!);
+}
+
 /** One item in the strip: a Line row, MACH's list entry for it, or both. */
 interface NeedItem {
   readonly ticketId: string;
@@ -88,9 +106,13 @@ function NeedsYou({
   notRunning: boolean;
 }) {
   return (
-    // At most about a quarter of the page (220px): more tickets scroll inside, so the Line keeps most of it.
-    <section aria-labelledby="needs-you" className="flex max-h-[min(25vh,220px)] shrink-0 flex-wrap items-stretch gap-2 overflow-y-auto overscroll-contain border-b border-line bg-canvas px-4 py-2.5" data-needs-you={items.length}>
-      <h2 id="needs-you" tabIndex={-1} className="self-center text-label text-ink outline-none min-[700px]:min-w-[88px]">
+    // At most two rows of cards (one on a phone), each card the same height: more tickets scroll inside,
+    // a row at a time (snap), so a card is never cut mid-sentence and the Line keeps most of the page.
+    // Only cards scroll: the line on how the work carries on stands under them, never half in view.
+    <>
+    <section aria-labelledby="needs-you" className="flex max-h-[92px] shrink-0 snap-y snap-proximity scroll-py-2 flex-wrap items-stretch gap-2 overflow-y-auto overscroll-contain border-b border-line bg-canvas px-4 py-2 min-[700px]:max-h-[180px] min-[700px]:scroll-py-2.5 min-[700px]:py-2.5" data-needs-you={items.length}>
+      {/* On a phone the heading is named for assistive tech only: the top bar's "Needs you" count says it, and the band keeps one whole card in view. */}
+      <h2 id="needs-you" tabIndex={-1} className="self-center text-label text-ink outline-none max-[699px]:sr-only min-[700px]:min-w-[88px]">
         Needs you{items.length > 2 ? <span className="ml-1 font-normal text-ink-muted tabular">({items.length})</span> : null}
       </h2>
       {items.length === 0 ? (
@@ -113,34 +135,40 @@ function NeedsYou({
               type="button"
               onClick={() => onPick(item)}
               data-need={item.ticketId}
-              className={cn("flex min-w-0 flex-[1_1_300px] items-center gap-3 rounded-md border px-3 py-2 text-left", STATE_TONE[state], state === "stopped" && "rounded-xs")}
+              className={cn("flex h-[76px] min-w-0 flex-[1_1_300px] snap-start items-center gap-3 overflow-hidden rounded-md border px-3 py-2 text-left", STATE_TONE[state], state === "stopped" && "rounded-xs")}
             >
               <StateShape state={state} size={14} />
               <span className="min-w-0 flex-1">
-                <span className="block text-body-sm font-semibold text-ink">
-                  {needVerbOf(row, item.need)} <span className="font-mono text-[13px]">{item.ticketId}</span>
+                {/* The verb and the ticket, with how long it has waited at the end of the same line: the sentence below gets the card's whole width. */}
+                <span className="flex items-baseline gap-2">
+                  {/* The verb gives way before the ticket's ID: the ID is never cut. */}
+                  <span className="flex min-w-0 flex-1 items-baseline gap-1 text-body-sm font-semibold text-ink">
+                    <span className="min-w-0 truncate">{needVerbOf(row, item.need)}</span>
+                    <span className="shrink-0 font-mono text-[13px]">{item.ticketId}</span>
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap text-caption text-ink-muted">{row && row.since !== null ? `waiting ${duration(Math.max(0, now - row.since))}` : STATE_WORDS[state]}</span>
                 </span>
-                <span className="block line-clamp-2 text-body-sm text-ink-muted" data-need-said={said ? "" : undefined}>
+                <span className={cn("block text-body-sm text-ink-muted", warning ? "line-clamp-1" : "line-clamp-2")} data-need-said={said ? "" : undefined} title={said ?? item.need?.summary ?? row?.why ?? undefined}>
                   {said ?? item.need?.summary ?? row?.why}
                 </span>
                 {warning ? (
                   <span className="mt-0.5 flex items-start gap-1.5 text-body-sm text-warning-ink" data-need-warning="">
                     <TriangleAlert aria-hidden="true" className="mt-[3px] size-3.5 shrink-0" />
-                    <span>{warning}</span>
+                    <span className="line-clamp-1">{warning}</span>
                   </span>
                 ) : null}
               </span>
-              <span className="shrink-0 whitespace-nowrap text-caption text-ink-muted">{row && row.since !== null ? `waiting ${duration(Math.max(0, now - row.since))}` : STATE_WORDS[state]}</span>
             </button>
           );
         })
       )}
-      {notRunning && items.length > 0 ? (
-        <p className="basis-full text-body-sm text-ink-muted" data-needs-not-running="">
-          {items.some((i) => i.row?.state === "stopped" || i.need?.state === "escalated") ? NOT_RUNNING_STOPPED : NOT_RUNNING}
-        </p>
-      ) : null}
     </section>
+    {notRunning && items.length > 0 ? (
+      <p className="shrink-0 border-b border-line bg-canvas px-4 py-1.5 text-caption text-ink-muted" data-needs-not-running="">
+        <FirstSentenceOnPhone text={items.some((i) => i.row?.state === "stopped" || i.need?.state === "escalated") ? NOT_RUNNING_STOPPED : NOT_RUNNING} />
+      </p>
+    ) : null}
+    </>
   );
 }
 
@@ -300,6 +328,7 @@ export function LineWorkspace() {
               onRecord={() => setRecord(row.ticketId)}
               onFloor={() => showOnFloor(store, { ref: `cell:${row.ticketId}` as EntityRef })}
               decide={decidePart}
+              whySaidBelow={Boolean(need && row && sameSentence(need.summary, row.why))}
               stopped={stoppedPart}
             />
           ) : stoppedPart ? (

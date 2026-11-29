@@ -151,22 +151,26 @@ function TopBar({ inspectorOpen, onInspector, onHelp, sourceOpen, onSource }: { 
   const onFloor = workspace === "floor";
   // Reflows down to 320 CSS px (M6.6, WCAG 1.4.10): whatever does not fit wraps onto a further row
   // instead of being cut off. The run's title has no width of its own (basis 0), so it never forces a
-  // wrap; below 640 px it takes a row of its own.
+  // wrap. Below 640 px the brand, the project and the buttons share the first row.
   return (
-    <div className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-canvas px-3 py-1 min-[1100px]:gap-x-4 min-[1100px]:px-4" data-top-bar="">
-      <Brand />
-      <nav aria-label="Workspaces" className="flex shrink-0 flex-wrap items-center gap-1.5">
+    <div className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-canvas px-3 py-1 min-[1100px]:px-4" data-top-bar="">
+      {/* On a phone: the brand, the project and the buttons on one row, the workspaces on the next, the chips under them. */}
+      <div className="flex shrink-0 max-[639px]:order-1">
+        <Brand />
+      </div>
+      <nav aria-label="Workspaces" className="flex shrink-0 flex-wrap items-center gap-1.5 max-[639px]:order-4 max-[639px]:basis-full">
         <WorkspaceSwitch
           value={workspace}
           onChange={(w) => (w === "line" ? showOnLine(store) : w === "analytics" ? showInAnalytics(store) : w === "decisions" ? showDecisions(store) : showOnFloor(store))}
         />
       </nav>
       <span className="h-5 w-px shrink-0 bg-line max-[639px]:hidden" aria-hidden="true" />
-      <div className="min-w-0 flex-1 basis-0 overflow-hidden max-[639px]:order-last max-[639px]:basis-full">
+      {/* At least room for the project's name: the chips wrap before the name is cut to a letter. */}
+      <div className="min-w-fit flex-1 basis-0 overflow-hidden max-[639px]:order-2 max-[639px]:min-w-0">
         <RunIdentity />
       </div>
       {/* At most the bar's width, so its chips wrap at 390 px instead of being cut off. */}
-      <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-1.5">
+      <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-1.5 max-[639px]:order-5">
         <NeedsCount />
         <FactoryRunning />
         <SourceBadge open={sourceOpen} onOpenChange={onSource} />
@@ -176,7 +180,7 @@ function TopBar({ inspectorOpen, onInspector, onHelp, sourceOpen, onSource }: { 
         <FactoryStateChip />
         <PlacesChip />
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1 max-[639px]:order-3">
         {onFloor ? <FollowState /> : null}
         {/* Theater Mode is the Floor's: not offered elsewhere. */}
         <button
@@ -185,11 +189,11 @@ function TopBar({ inspectorOpen, onInspector, onHelp, sourceOpen, onSource }: { 
           onClick={() => store.setTheater(true)}
           aria-keyshortcuts="T"
           aria-label="Theater"
-          className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2 text-body-sm text-ink-muted hover:bg-surface-sunken hover:text-ink min-[1100px]:px-2.5 [&_svg]:size-4"
+          className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2 text-body-sm text-ink-muted hover:bg-surface-sunken hover:text-ink min-[1600px]:px-2.5 [&_svg]:size-4"
           title="Theater Mode (T)"
         >
           <TvMinimalPlay aria-hidden="true" />
-          <span className="hidden min-[1100px]:inline" aria-hidden="true">
+          <span className="hidden min-[1600px]:inline" aria-hidden="true">
             Theater
           </span>
         </button>

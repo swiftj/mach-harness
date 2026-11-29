@@ -40,13 +40,14 @@ import {
   type Vec3,
 } from "@mach/ui";
 import { AgentHead, FloorLettering, PlanDimension, StationSymbol, TaskBoard as TaskBoardMark, cellAnatomy, cellStages, factoryTokens, lampPool, markLook, useFactoryIds, type MarkState, type StationKind, type TaskCell } from "@mach/ui";
-import { inThisRun, nextRoundAfter, roundAt, roundNow, roundShown, roundWords, gateWords, reasonWords, BELT_PHASES, ticketNow, type TicketNow, activityOf, capacityWaitOf, type CapacityWaitState, type GateRefusal, type ActivityState, agentTimingAt, isKnown, ref, visitTimingAt, type CellState, type EntityRef, type ExecutionState, type GateState, type SceneLog } from "../sim";
+import { humanizeCodes, inThisRun, nextRoundAfter, roundAt, roundNow, roundShown, roundWords, gateWords, reasonWords, BELT_PHASES, ticketNow, type TicketNow, activityOf, capacityWaitOf, type CapacityWaitState, type GateRefusal, type ActivityState, agentTimingAt, isKnown, ref, visitTimingAt, type CellState, type EntityRef, type ExecutionState, type GateState, type SceneLog } from "../sim";
 import { useScene, useSceneStore } from "../scene";
 import { Hit, isDimmed, useAtlas, useHighlight, useNowKeyed } from "./context";
-import { machineStateOf, ticketMark, type MachineState, animating, anim, callsOf, countedToolsOf, fmtElapsed, idOf, secondOf, lampLevel, gateView, gateWord, latestGate, placeAgents, q, toolFamily, uiArtifact, uiRole, uiTier, type PadName, type PlacedAgent, type ViewMode } from "./derive";
+import { machineStateOf, ticketMark, type MachineState, animating, anim, callsOf, countedToolsOf, idOf, secondOf, lampLevel, gateView, gateWord, latestGate, placeAgents, q, toolFamily, uiArtifact, uiRole, uiTier, type PadName, type PlacedAgent, type ViewMode } from "./derive";
 import { FLOOR_Z, PLATE_Z, boxAt, type BaySlot, type PlantLayout } from "./layout";
 import { Card } from "./reduced";
-import { wallMoment } from "../shell/time";
+import { duration, wallMoment } from "../shell/time";
+import { fileName } from "../text/files";
 
 const CELL_W = 216;
 const CELL_D = 148;
@@ -281,7 +282,7 @@ export function FreeBay({ slot, maxParallel }: { slot: { x: number; y: number; i
         <g style={{ opacity: dimmedTextOpacity + 0.1 }}>
           <FloorLettering at={{ x: x + 14, y: y + 26, z: PLATE_Z }} text={`Bay ${slot.index + 1} · free`} size={9} font="sans" tone="subtle" weight={600} decorative />
           {maxParallel !== null ? <FloorLettering at={{ x: x + 14, y: y + 40, z: PLATE_Z }} text={`At most ${maxParallel} tickets at once`} size={8} font="sans" tone="subtle" weight={500} decorative /> : null}
-          <PlanDimension from={{ x, y: y + CELL_D, z: PLATE_Z }} to={{ x: x + CELL_W, y: y + CELL_D, z: PLATE_Z }} offset={14} label="216 pu · one worktree per ticket" />
+          <PlanDimension from={{ x, y: y + CELL_D, z: PLATE_Z }} to={{ x: x + CELL_W, y: y + CELL_D, z: PLATE_Z }} offset={14} label="one workspace per ticket" />
         </g>
       ) : null}
     </g>
@@ -334,6 +335,7 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   const { x, y } = bay.origin;
   const cellRef = ref.cell(cell.ticketId);
   const dimCell = isDimmed(highlight, cellRef);
+  const picked = useSceneStore((s) => s.selection === cellRef);
   const lamp = q(lampLevel(cell, t, reduced));
   // Work in flight is "working, for this long" (spec principle 7): elapsed, never a fill.
   const visit = cell.station ? cell.visits[cell.visits.length - 1] : undefined;
@@ -348,7 +350,7 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   const mast = now ? ticketMark(now, mode.live && mode.stale) : undefined;
 
   if (!visible) {
-    return <CellPlate origin={bay.origin} ticket={cell.ticketId} stage={uiStage(cell.stage)} activity={mast} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} />;
+    return <CellPlate origin={bay.origin} ticket={cell.ticketId} stage={uiStage(cell.stage)} activity={mast} mastLabel={!dimCell && !picked} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} />;
   }
 
   const { intent, build, verify } = machinesOf(cell, now, activity);
@@ -359,7 +361,7 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   if (lod === "far" && finished && completion >= 1) {
     return (
       <g>
-        <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} rail />
+        <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} mastLabel={!dimCell && !picked} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} rail />
         <BayHits items={bayHits(bay, cell, inBay, vgate, lod, { intent, build, verify }, mast?.label, noticesWords(wait, refusals))} />
       </g>
     );
@@ -411,7 +413,7 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
 
   return (
     <g>
-      <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} lampIntensity={lamp} completion={completion} elapsed={stationElapsed} elapsedInferred={elapsedInferred} lod={lod} dimmed={dimCell} rail>
+      <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} mastLabel={!dimCell && !picked} lampIntensity={lamp} completion={completion} elapsed={stationElapsed} elapsedInferred={elapsedInferred} lod={lod} dimmed={dimCell} rail>
         {kids.map((k) => k.node)}
         {cell.historyBegan && lod !== "far" ? (
           // History begins part-way (history.began): said on the floor, beside the ticket.
@@ -427,9 +429,9 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   );
 }
 
-/** A recorded moment with its date, to the second, in the person's locale and time zone ("today 22:02:36"). */
+/** A recorded moment with its date, to the minute, in the person's locale and time zone ("today 22:02:36"). */
 function clockS(t: number): string {
-  return wallMoment(t, "second").inline;
+  return wallMoment(t).inline;
 }
 
 /** A refused gate in words (sim/human.ts): the round limit says what it refused. */
@@ -553,7 +555,7 @@ function bayHits(bay: BaySlot, cell: CellState, agents: PlacedAgent[], gate: Gat
   const items: HitItem[] = [{ entity: ref.cell(T), label: `Ticket ${T}: ${(activity ?? "").toLowerCase()}, ${roundWords(cell).toLowerCase()}${notices ? `; ${notices}` : ""}`, box: { x, y, w: CELL_W, d: CELL_D, z: FLOOR_Z, h: 0 } }];
   const machine = (pad: "intent" | "build" | "verify", station: "plan" | "build" | "verify", name: string, h: number) => {
     const s = st[pad];
-    items.push({ entity: ref.station(station, T), label: `${name} station, ${T}: ${s.state}${s.word ? ` (${s.word})` : ""}${s.round ? `, round ${s.round}` : ""}`, box: boxAt(bay.pads[pad], 40, 40, h) });
+    items.push({ entity: ref.station(station, T), label: `${name} station, ${T}: ${markLook(s.state).label.toLowerCase()}${s.word ? ` (${humanizeCodes(s.word)})` : ""}${s.round ? `, round ${s.round}` : ""}`, box: boxAt(bay.pads[pad], 40, 40, h) });
   };
   machine("intent", "plan", "Plan", 12);
   machine("build", "build", "Build", 22);
@@ -564,7 +566,7 @@ function bayHits(bay: BaySlot, cell: CellState, agents: PlacedAgent[], gate: Gat
   if (lod !== "far") {
     for (const { artifact: a, at } of shelfSlots(bay, cell)) {
       const by = a.meta.authority === "reconstructed" ? "found by the observer (reconstructed)" : `written ${a.writer.agentId ? "by an agent" : "by MACH"}`;
-      items.push({ entity: ref.artifact(a.id), label: `Artifact ${a.label} (${a.path}), ${by}`, box: { x: at.x - 7, y: at.y - 1.5, w: 14, d: 3, z: FLOOR_Z, h: 18 } });
+      items.push({ entity: ref.artifact(a.id), label: `${fileName(a).name}, ${by}`, box: { x: at.x - 7, y: at.y - 1.5, w: 14, d: 3, z: FLOOR_Z, h: 18 } });
     }
     if (cell.tasks.length) {
       const green = cell.tasks.filter((k) => k.status === "green" || k.status === "done").length;
@@ -675,7 +677,7 @@ function Shelf({ bay, cell, t, reduced, lod, highlight }: { bay: BaySlot; cell: 
         const aref = ref.artifact(a.id);
         const failed = a.kind === "verification-findings" || (a.kind === "review-findings" && cell.reviews.some((r) => r.outcome === "REJECTED" && r.round === a.round));
         // An artifact known from the observer's reconstruction (it found the file) stands open: dashed, unfilled.
-        return <Card key={a.id} reduced={reduced} kind={uiArtifact(a.kind)} state={failed ? "failed" : "succeeded"} open={a.meta.authority === "reconstructed"} progress={p} file={a.label} at={at} lod={lod} showLabel={false} dimmed={highlight.size > 0 && !highlight.has(aref) && !highlight.has(ref.cell(cell.ticketId))} />;
+        return <Card key={a.id} reduced={reduced} kind={uiArtifact(a.kind)} state={failed ? "failed" : "succeeded"} open={a.meta.authority === "reconstructed"} progress={p} file={fileName(a).name} at={at} lod={lod} showLabel={false} dimmed={highlight.size > 0 && !highlight.has(aref) && !highlight.has(ref.cell(cell.ticketId))} />;
       })}
     </g>
   );
@@ -829,7 +831,7 @@ export function agentLabel(a: PlacedAgent): string {
   if (a.agent.meta.authority === "simulated") return `${agentName(a)}${a.agent.role === "reviewer" ? " reviewer" : ""}, ${modelTiers[uiTier(a.agent.model)].label}, ${a.agent.ticketId}: ${agentWord(a)}`;
   const tier = a.tierKnown ? modelTiers[uiTier(a.agent.model)].label : "model not recorded";
   const tools = a.agent.observation === "count-only" ? `, ${a.agent.toolCallCount === null ? "tool calls not reported yet" : `${a.agent.toolCallCount} tool calls`}${a.agent.lastTool ? `, last ${a.agent.lastTool}` : ""}` : "";
-  const elapsed = a.state === "active" || a.state === "stale" ? (a.elapsedKnown ? `, for ${a.elapsedInferred ? "about " : ""}${fmtElapsed(a.elapsed)}` : ", start not recorded") : "";
+  const elapsed = a.state === "active" || a.state === "stale" ? (a.elapsedKnown ? `, for ${a.elapsedInferred ? "about " : ""}${duration(a.elapsed)}` : "") : "";
   return `${agentName(a)}${a.agent.role === "reviewer" ? " reviewer" : ""}, ${tier}, ${a.agent.ticketId}: ${agentWord(a)}${elapsed}${tools}${a.open ? " (reconstructed)" : ""}`;
 }
 
@@ -864,6 +866,8 @@ function VerificationGate({ bay, gate: g, t, reduced, lod, dimmed }: { bay: BayS
 
 /** The return to build after a failed verification: the dashed arc over the line, pips at its crest. */
 function VerifyLoop({ bay, cell, t, reduced, lod, dimmed }: { bay: BaySlot; cell: CellState; t: number; reduced: boolean; lod: Lod; dimmed: boolean }) {
+  // Not drawn while another ticket is picked: its "Round 2" would print over that ticket's callout.
+  if (dimmed) return null;
   const failed = [...cell.verifications].reverse().find((v) => v.status === "FAIL_WITH_EVIDENCE" && v.decidedAt !== null);
   if (!failed || failed.decidedAt === null) return null;
   // A later verification has run since: that return to build is over. A failure from before a person
@@ -881,6 +885,7 @@ function VerifyLoop({ bay, cell, t, reduced, lod, dimmed }: { bay: BaySlot; cell
   return (
     <g>
       {/* One reading on every screen: the round in force and its limit, as the Facts and the Line say it. */}
+
       <RetryLoop from={from} to={to} round={roundNow(cell)} progress={p} lod={lod} dimmed={dimmed} />
       {p > 0.2 && p < 1 ? (
         findings ? (

@@ -136,9 +136,10 @@ test("6: a landed ticket stands at Clean up, says so, and its words agree", () =
 
 // ---------------------------------------------------------------- 7. "Needs you" is capped
 
-test("7: 'Needs you' never takes more than about a quarter of the page; more tickets scroll inside", () => {
+test("7: 'Needs you' shows at most two rows of whole cards (one on a phone); more tickets scroll inside, a row at a time", () => {
   const ws = src("line/Workspace.tsx");
-  assert.match(ws, /max-h-\[min\(25vh,220px\)\][^"]*overflow-y-auto/);
+  assert.match(ws, /max-h-\[92px\][^"]*snap-y[^"]*overflow-y-auto[^"]*min-\[700px\]:max-h-\[180px\]/);
+  assert.match(ws, /flex h-\[76px\] min-w-0 flex-\[1_1_300px\] snap-start/);
   assert.match(ws, /line-clamp-2/);
 });
 
