@@ -188,6 +188,8 @@ class SequentialAsBeforeTest(test_build.Base):
             after[0][name]["tests"].pop("log", None)
             after[0][name].pop("test_file_command", None)
         after[0]["cell files"] = [name for name in after[0]["cell files"] if name != "build-suite.log"]
+        # 0.32.0's start also says the checkout's number (MACH_CELL_INDEX and MACH_PORT_BASE): not lanes either.
+        after[0]["outputs"][0][1].pop("checkout_number", None)
         self.assertEqual(after[1], before[1], "the same commits, with the same trees and messages")
         # 0.30.0 says "ticket" where the station said "cell" to a person; the words changed, not what the station does.
         self.assertEqual(after[0]["outputs"], reworded(before[0]["outputs"]), "every command prints the same")

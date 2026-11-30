@@ -27,6 +27,13 @@ only in the environment of the commands MACH runs.
 project's own ignore rules say. A ticket's cell and each lane's worktree run their commands with this same folder: one
 cache per project.
 
+Every command also receives MACH_CELL_INDEX, a small whole number for the checkout it runs in (a ticket's checkout, a lane's
+worktree, the join's worktree, the project's main folder), and MACH_PORT_BASE, the first of ten ports kept for that number
+(20000 plus ten times it). No two checkouts that exist on this machine at the same time share a number, and a checkout keeps
+its number for as long as it exists, so two tickets whose tests start a server never meet on one port when each builds its
+port from these. The numbers are kept in one small file per person (checkout_number); a checkout whose folder is gone gives
+its number back. Like PYTHONDONTWRITEBYTECODE they are MACH's own values: the setting or the command may still set them.
+
 Standard library only, Python 3.8.
 """
 
@@ -34,6 +41,10 @@ import json
 import os
 import re
 import sys
+import tempfile
+import zlib
+from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
@@ -387,6 +398,87 @@ def setting_notes(given: Mapping[str, str]) -> List[str]:
     return notes
 
 
+# ---------------------------------------------------------------- a number for each checkout
+
+INDEX_VARIABLE = "MACH_CELL_INDEX"
+PORT_VARIABLE = "MACH_PORT_BASE"
+PORT_FIRST = 20000  # MACH_PORT_BASE is PORT_FIRST + PORTS_EACH * MACH_CELL_INDEX
+PORTS_EACH = 10
+NUMBERS_FILE = "checkout-numbers.json"
+LARGEST_NUMBER = 4500  # PORT_FIRST + PORTS_EACH * LARGEST_NUMBER + PORTS_EACH stays below 65536
+_NUMBERS: Dict[str, int] = {}
+
+try:
+    import fcntl  # the numbers file's lock; where there is none, the numbers are kept without it
+except ImportError:  # pragma: no cover - not POSIX
+    fcntl = None  # type: ignore[assignment]
+
+
+def number_places(env: Mapping[str, str]) -> List[Path]:
+    """Where the numbers file may be kept, first choice first: MACH's folder in the person's cache, then one in the system's
+    temporary folder (a sandbox that refuses the first usually allows the second)."""
+    uid = os.getuid() if hasattr(os, "getuid") else 0
+    return [user_cache(env) / "mach", Path(tempfile.gettempdir()) / f"mach-{uid}"]
+
+
+@contextmanager
+def locked(path: Path) -> Any:
+    with open(str(path), "a+") as handle:
+        if fcntl is not None:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if fcntl is not None:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def port_base(number: int) -> int:
+    return PORT_FIRST + PORTS_EACH * number
+
+
+def checkout_number(work: Path, base: Optional[Mapping[str, str]] = None) -> int:
+    """The checkout's number: the one it was given before, or the smallest one no existing checkout holds. Kept, under a lock, in
+    one file per person, where a checkout whose folder no longer exists gives its number back. Asked once per checkout per
+    station run. Where no such file can be written at all, a number is made from the checkout's path: always the same for it,
+    but then two checkouts may share one."""
+    key = os.path.realpath(str(work))
+    if key in _NUMBERS:
+        return _NUMBERS[key]
+    env = dict(os.environ if base is None else base)
+    number = None
+    for folder in number_places(env):
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            path = folder / NUMBERS_FILE
+            with locked(folder / (NUMBERS_FILE + ".lock")):
+                try:
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    data = {}
+                held = data.get("checkouts") if isinstance(data, dict) and isinstance(data.get("checkouts"), dict) else {}
+                held = {name: item for name, item in held.items()
+                        if isinstance(item, dict) and isinstance(item.get("number"), int) and (name == key or os.path.isdir(name))}
+                if key in held:
+                    number = held[key]["number"]
+                else:
+                    taken = {item["number"] for item in held.values()}
+                    number = next(n for n in range(1, len(taken) + 2) if n not in taken)
+                    held[key] = {"number": number, "since": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+                written = path.with_name(f".{NUMBERS_FILE}.{os.getpid()}")
+                written.write_text(json.dumps({"checkouts": held}, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+                os.replace(str(written), str(path))
+            break
+        except OSError:
+            number = None
+            continue
+    if number is None:
+        number = 1 + LARGEST_NUMBER // 2 + zlib.crc32(key.encode("utf-8")) % (LARGEST_NUMBER // 2)
+    number = 1 + (number - 1) % LARGEST_NUMBER
+    _NUMBERS[key] = number
+    return number
+
+
 # ---------------------------------------------------------------- the environment
 
 _MOVED: Dict[str, Dict[str, Dict[str, str]]] = {}
@@ -469,6 +561,9 @@ def environment(project: Path, work: Optional[Path], argv: Sequence[str],
                 "tool": tool.label, "variable": tool.variable, "to": shown(folder, project), "usual": shown(row["usual"], project),
                 "note": tool.note}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    number = checkout_number(Path(work) if work is not None else project, person)
+    env[INDEX_VARIABLE] = str(number)
+    env[PORT_VARIABLE] = str(port_base(number))
     given, _ = read_setting(project)
     for name, value in given.items():
         env[name] = fill(value, project)
@@ -528,3 +623,4 @@ def reset() -> None:
     _WRITABLE.clear()
     _SETTINGS.clear()
     _MOVED.clear()
+    _NUMBERS.clear()
