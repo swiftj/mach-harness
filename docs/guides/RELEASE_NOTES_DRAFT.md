@@ -2,6 +2,12 @@
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
+## What changed in 0.31.2
+
+### The installer on Python 3.9 to 3.13
+
+The 0.31.1 installer stopped at start with `NameError: name 'Any' is not defined` on any Python older than 3.14, so 0.31.1 could not be installed or updated to there. That is fixed. Nothing else changed.
+
 ## What changed in 0.31.1
 
 ### Settings you can see
