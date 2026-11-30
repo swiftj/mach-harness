@@ -710,6 +710,93 @@ def run_suite(cell: Cell) -> Dict[str, Any]:
     return {"command": command, "passed": code == 0, "exit_code": code, "output_tail": tail, **({"hint": hint} if hint else {})}
 
 
+# ---- dependencies after the merge (#17) ----
+#
+# A ticket whose merge changes a dependency manifest or lockfile leaves the main checkout's installed dependencies behind it, so
+# the next audit and every new ticket's baseline would run on stale ones. When a setup command is recorded (the ticket's
+# build.json, else build.commands.setup or audit.commands.setup in .factory/config.json), it runs in the project's checkout
+# once the merge has landed there. It never undoes or fails the merge: a failure is said in one sentence. The file names mirror
+# the build station's (build.py, SETUP_MANIFESTS and SETUP_LOCKFILES).
+
+SETUP_MANIFESTS = ("package.json", "pyproject.toml", "setup.py", "setup.cfg", "Pipfile", "go.mod", "Cargo.toml", "Gemfile", "pom.xml",
+                   "build.gradle", "build.gradle.kts", "composer.json", "mix.exs", "pubspec.yaml", "Package.swift", "pnpm-workspace.yaml")
+SETUP_LOCKFILES = ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "poetry.lock", "Pipfile.lock", "uv.lock", "go.sum", "Cargo.lock",
+                   "Gemfile.lock", "composer.lock", "mix.lock", "pubspec.lock")
+REQUIREMENTS_RE = re.compile(r"^requirements(?:[-_.][\w.-]*)?\.(?:txt|in)$")
+VENDORED_RE = re.compile(r"(?:^|/)(?:node_modules|vendor|\.venv|venv)/")
+DEFAULT_SETUP_TIMEOUT = 1800
+
+
+def dependency_files_changed(project: Path, before: str, after: str) -> List[str]:
+    """The dependency manifests and lockfiles that differ between two commits of the main checkout."""
+    if not before or not after or before == after:
+        return []
+    names = [name for name in git(project, "diff", "--name-only", before, after).stdout.splitlines() if name.strip()]
+    return sorted(name for name in names if (name.rsplit("/", 1)[-1] in SETUP_MANIFESTS or name.rsplit("/", 1)[-1] in SETUP_LOCKFILES
+                                             or REQUIREMENTS_RE.match(name.rsplit("/", 1)[-1])) and not VENDORED_RE.search(name))
+
+
+def recorded_setup(cell: Cell) -> Tuple[Optional[str], int]:
+    """The setup command and how long it may run: the ticket's build recorded it, else the project's config names it."""
+    config = load_json(cell.project / ".factory" / "config.json", {})
+    config = config if isinstance(config, dict) else {}
+    state = load_json(cell.root / "build.json", {})
+    command = state.get("setup_cmd") if isinstance(state, dict) else None
+    timeout = DEFAULT_SETUP_TIMEOUT
+    for section in ("build", "audit"):
+        part = config.get(section) if isinstance(config.get(section), dict) else {}
+        named = (part.get("commands") or {}).get("setup") if isinstance(part.get("commands"), dict) else None
+        if not (isinstance(command, str) and command.strip()) and isinstance(named, str) and named.strip():
+            command = named
+        limit = (part.get("timeouts") or {}).get("setup") if isinstance(part.get("timeouts"), dict) else None
+        if timeout == DEFAULT_SETUP_TIMEOUT and isinstance(limit, (int, float)) and not isinstance(limit, bool) and limit > 0:
+            timeout = int(limit)
+    return (command.strip() if isinstance(command, str) and command.strip() else None), timeout
+
+
+def setup_after_merge(cell: Cell, before: str) -> Optional[Dict[str, Any]]:
+    """Run the recorded setup command in the project's checkout when the merge that just landed there changed its dependency
+    files. None when nothing needs saying. Never raises: the merge stands whatever happens here."""
+    try:
+        after = git(cell.project, "rev-parse", "HEAD").stdout.strip()
+        changed = dependency_files_changed(cell.project, before, after)
+        if not changed:
+            return None
+        command, timeout = recorded_setup(cell)
+        if command is None:
+            return {"files": changed, "ran": False,
+                    "note": f"Dependencies changed ({', '.join(changed[:5])}), and no setup command is recorded, so nothing was installed in the "
+                            "project's checkout. Install them there before the next audit or build; build.commands.setup in .factory/config.json "
+                            "makes the merge do it."}
+        argv = shlex.split(command)
+        if command_env is not None:
+            env, argv = command_env.environment(cell.project, cell.project, argv)
+        else:
+            env = None
+        if not argv or (shutil.which(argv[0]) is None and not (cell.project / argv[0]).is_file()):
+            why = f"'{argv[0] if argv else command}' is not installed or not on PATH"
+            code, tail = None, ""
+        else:
+            try:
+                done = subprocess.run(argv, cwd=str(cell.project), capture_output=True, text=True, errors="replace", timeout=timeout,
+                                      stdin=subprocess.DEVNULL, env=env)
+                code, out = done.returncode, done.stdout + ("\n" + done.stderr if done.stderr else "")
+                why = f"it ended with exit code {code}"
+            except subprocess.TimeoutExpired:
+                code, out = 124, ""
+                why = f"it was still running after {timeout} seconds"
+            tail = out.strip()[-1500:]
+        if code == 0:
+            return {"files": changed, "command": command, "ran": True, "passed": True,
+                    "note": f"Dependencies changed ({', '.join(changed[:5])}), so the setup command ran in the project's checkout and finished."}
+        return {"files": changed, "command": command, "ran": code is not None, "passed": False, "output_tail": tail,
+                "note": f"Dependencies changed; the setup command did not finish: {why}. The merge stands; run {command} in {cell.project} once "
+                        "what stopped it is put right."}
+    except Exception as exc:  # noqa: BLE001  the merge stands whatever happens here
+        return {"ran": False, "passed": False,
+                "note": f"Dependencies may have changed; the setup command did not finish: {type(exc).__name__}: {exc}. The merge stands."}
+
+
 def survey(cell: Cell, by_person: bool) -> Dict[str, Any]:
     """Everything 'run' would do and every reason it may not. Shared by plan and run so they cannot disagree."""
     refusals: List[str] = []
@@ -1724,6 +1811,7 @@ def land(cell: Cell, args: argparse.Namespace, plan: Dict[str, Any]) -> int:
     revalidated: Optional[Dict[str, Any]] = None
     moves: List[str] = []
     landed: Dict[str, Any] = {}
+    main_before = git(cell.project, "rev-parse", "HEAD").stdout.strip()  # what the project's checkout held: its dependencies are set up for it
     while True:
         revalidated = revalidate(cell, main, tested_on) or revalidated
         record = write_record(cell, revalidated) if cell.records["enabled"] else None
@@ -1782,6 +1870,9 @@ def land(cell: Cell, args: argparse.Namespace, plan: Dict[str, Any]) -> int:
             "pull_request": int(re.search(r"/pull/(\d+)", result["pull_request"]).group(1)) if result.get("pull_request") else None})
         telemetry(cell.root, "station.exited", "merge", lambda: {"outcome": "merged", "stage": "merged"})
         result["next"] = f"Merged. Clean up with the cleanup skill for {cell.ticket_id}."
+        dependencies = setup_after_merge(cell, main_before)  # after the merge is recorded: nothing here can undo or fail it
+        if dependencies is not None:
+            result["dependencies"] = dependencies
     else:
         telemetry(cell.root, "station.exited", "merge", lambda: {"outcome": "pr-open", "stage": cell.info.get("stage"),
                                                                  "pull_request": int(re.search(r"/pull/(\d+)", result["pull_request"]).group(1))})
