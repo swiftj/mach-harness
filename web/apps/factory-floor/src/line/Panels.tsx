@@ -142,7 +142,8 @@ export function TicketPanel({
         <div className="mt-5">{stopped}</div>
       ) : (
       <>
-      <Part title="Why it is here">
+      {/* A ticket that waits says what it waits on; one being worked on says why it is at this station. */}
+      <Part title={row.state === "working" || row.state === "landed" || row.state === "closed" ? "Why it is here" : "What it is waiting on"}>
         <p className="text-body-sm text-ink" data-line-why="">{why ?? row.why}</p>
         {row.held?.kind === "supervisor" ? (
           <p className="mt-1 text-body-sm text-ink">
@@ -233,7 +234,7 @@ export function TicketPanel({
       </Part>
       <p className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2">
         <button type="button" onClick={onRecord} data-open-record="" className="rounded-sm border border-line-control bg-surface px-3 py-1.5 text-body-sm font-semibold text-ink hover:bg-surface-sunken">
-          Open the full record
+          Open progress tracker
         </button>
         <span className="text-caption text-ink-muted">or double-click the ticket (Enter on it)</span>
       </p>

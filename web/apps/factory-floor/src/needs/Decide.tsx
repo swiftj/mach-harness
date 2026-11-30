@@ -252,6 +252,23 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
           ))}
         </div>
       ) : null}
+      {ticket.question ? (
+        // A worker's question to a person: shown here in full, with the issue it belongs to, so nobody has to look for it.
+        <div className="mt-3" data-decide-question="">
+          <p className="text-label text-ink-muted">The question</p>
+          <blockquote className="mt-1 whitespace-pre-wrap border-l-2 border-line-strong pl-3 text-body-sm text-ink">
+            <UncheckedText text={ticket.question} />
+          </blockquote>
+        </div>
+      ) : null}
+      {ticket.issue ? (
+        <p className="mt-2 text-body-sm text-ink" data-decide-issue="">
+          <a href={ticket.issue.url} target="_blank" rel="noreferrer noopener" className="font-semibold text-accent-ink underline underline-offset-2">
+            Issue #{ticket.issue.number} on GitHub
+          </a>
+          <span className="text-ink-muted"> ({ticket.issue.repository}, opens in a new tab)</span>
+        </p>
+      ) : null}
       {ticket.showFirst.length > 0 && !compact ? (
         <div className="mt-3">
           <p className="text-body-sm text-ink">Read first:</p>
@@ -325,7 +342,7 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
           ) : (
             <>
               {chosen.needsReason ? (
-                <Field label="Your reason, in your own words">
+                <Field label={chosen.key === "answer" ? "Your answer, in your own words" : "Your reason, in your own words"}>
                   <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={4000} data-decide-reason="" />
                 </Field>
               ) : null}

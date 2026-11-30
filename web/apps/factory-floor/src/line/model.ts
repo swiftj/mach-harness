@@ -604,7 +604,7 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
       ...base,
       personWords: attention?.reason ?? null,
       why: attention ? "The line recorded that a person is needed before it can go on." : "Its last step finished, and MACH waits for a person before the next.",
-      needs: "Decide what happens next.",
+      needs: "A question or a decision waits for you. The ticket's panel shows it, with what you can do.",
       command: command("decide", cell.ticketId),
     };
   }
