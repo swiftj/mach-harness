@@ -514,6 +514,57 @@ def adr_notes(repo: Repo) -> List[str]:
     return notes
 
 
+# Fixed ports in the project's test and server setup: two tickets that run them at the same time collide. Read from the files
+# that usually hold them; a file that already uses MACH's number is never named.
+PORT_CONFIG_RE = re.compile(r"(?:^|/)(?:playwright|vite|vitest|webpack|cypress)\.config\.[cm]?[jt]s$")
+COMPOSE_RE = re.compile(r"(?:^|/)(?:docker-)?compose(?:\.[\w-]+)?\.ya?ml$")
+PORT_RE = re.compile(r"(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})\b|\bport\s*[:=]\s*(\d{2,5})\b|--port[= ](\d{2,5})\b|\bPORT=(\d{2,5})\b"
+                     r"|(?:^|\s)-p\s+(\d{2,5})\b", re.IGNORECASE)
+COMPOSE_PORT_RE = re.compile(r"^\s*-\s*[\"']?(?:[\d.]+:)?(\d{2,5}):\d{2,5}")
+MACH_NUMBER_RE = re.compile(r"MACH_PORT_BASE|MACH_CELL_INDEX")
+
+
+def fixed_ports(repo: Repo) -> List[Dict[str, Any]]:
+    """Each fixed port the project's test or server setup names: the file, where in it, and the port."""
+    found: List[Dict[str, Any]] = []
+    for name in repo.files:
+        base = name.rsplit("/", 1)[-1]
+        if not (PORT_CONFIG_RE.search(name) or COMPOSE_RE.search(name) or base == "package.json"):
+            continue
+        if any(part in SKIP_DIRS for part in name.split("/")[:-1]):
+            continue
+        text = read(repo.project / name, 300_000)
+        if not text or MACH_NUMBER_RE.search(text):
+            continue
+        if base == "package.json":
+            try:
+                scripts = json.loads(text).get("scripts")
+            except (ValueError, AttributeError):
+                scripts = None
+            for script, value in (scripts.items() if isinstance(scripts, dict) else []):
+                match = PORT_RE.search(value) if isinstance(value, str) else None
+                if match:
+                    found.append({"file": name, "where": f"script \"{script}\"", "port": int(next(g for g in match.groups() if g))})
+            continue
+        pattern = COMPOSE_PORT_RE if COMPOSE_RE.search(name) else PORT_RE
+        for number, line in enumerate(text.splitlines(), 1):
+            match = pattern.search(line)
+            if match and not line.strip().startswith(("//", "#", "*")):
+                found.append({"file": name, "where": f"line {number}", "port": int(next(g for g in match.groups() if g))})
+    return found[:20]
+
+
+def port_notes(ports: List[Dict[str, Any]]) -> List[str]:
+    """The note for fixed ports. A note never changes the score or the tier."""
+    if not ports:
+        return []
+    places = "; ".join(f"{item['file']} {item['where']} ({item['port']})" for item in ports[:5]) + (f"; and {len(ports) - 5} more" if len(ports) > 5 else "")
+    return [f"The project's test or server setup names a fixed port: {places}. Tickets are built at the same time, each in its own checkout, "
+            "and two that start this at once collide on the port. MACH gives every command it runs MACH_CELL_INDEX, a number no other "
+            "checkout on this machine has while it exists, and MACH_PORT_BASE (20000 plus ten times that number): build the port from it, "
+            "such as process.env.MACH_PORT_BASE ?? 3000. This note does not change the score."]
+
+
 def report_to_cells(project: Path, report: Dict[str, Any]) -> None:
     """Lifecycle: the audit is repository-wide, so it is recorded in each cell waiting on it (stage 'planned'). Never raises."""
     if lifecycle is None:
@@ -582,6 +633,10 @@ def cmd_run(project: Path, args: argparse.Namespace) -> int:
         "fixed": fixed,
         "notes": adr_notes(repo),
     }
+    ports = fixed_ports(repo)
+    if ports:  # only when one is found, so a report without one is as before
+        report["fixed_ports"] = ports
+        report["notes"] += port_notes(ports)
     if command_env is not None:  # a package cache MACH pointed elsewhere, and a refused network: said once, in the notes
         if command_env.moved(project):
             report["caches"] = command_env.moved(project)

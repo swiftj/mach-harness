@@ -1649,6 +1649,8 @@ def cmd_check_plan(project: Path, args: argparse.Namespace) -> int:
     problems.extend(stranded)
     lane_plan = plan_lanes(project, text, plan_task_lines(text), problems, check_lanes=not stranded)
     problems.extend(claude_config_problems(plan_files(text) + contracts))
+    import dependencies  # the plan's '## Dependencies': each one pinned to an exact version, on a task the plan has (build.py install)
+    problems.extend(dependencies.problems(text))
     decisions = plan_adrs(project, root, cell, header, text, app_type, problems)
 
     if problems:
@@ -2654,20 +2656,90 @@ def cmd_adr_exception(project: Path, args: argparse.Namespace) -> int:
     return 0
 
 
+# Where a ticket's own proposed ADR may be accepted on its branch, and what that does to the stations' records.
+ACCEPT_BEFORE_BUILD = ("planned", "building")  # the build finishes on top of the acceptance: nothing else changes
+ACCEPT_AFTER_BUILD = ("built", "verified")  # verified again on top of it
+ACCEPT_AFTER_REVIEW = ("awaiting-human", "approved", "pr-open")  # the approval no longer holds: verified and reviewed again
+_MERGE: List[Any] = []
+
+
+def merge_module() -> Optional[Any]:
+    """The merge station's merge.py, loaded by path as build.py is, for its one way of sending a reviewed ticket back to be
+    verified and reviewed again (void_approval). None where it is not installed."""
+    if not _MERGE:
+        import importlib.util
+        here = Path(__file__).resolve().parent.parent
+        script = here.parent / ("mach-merge" if here.name.startswith("mach-") else "merge") / "scripts" / "merge.py"
+        if not script.is_file():
+            return None
+        spec = importlib.util.spec_from_file_location("mach_merge_station_for_adr_accept", script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _MERGE.append(module)
+    return _MERGE[0]
+
+
+def accept_stage_refusal(ticket_id: str, stage: Any, proposed: Sequence[str]) -> Optional[CellError]:
+    """Why a ticket at this stage takes no acceptance on its branch, with what can be done instead. None when it does."""
+    if stage in ACCEPT_BEFORE_BUILD + ACCEPT_AFTER_BUILD + ACCEPT_AFTER_REVIEW:
+        return None
+    named = ", ".join(proposed) or "its proposed ADR"
+    if stage == "merged":
+        return CellError(f"{ticket_id} is merged, so {named} is on the main branch as proposed. Accept it there: run.py adr accept "
+                         f"{' '.join(proposed) or 'ADR-NNNN'} --by \"<name>\" sets it to accepted in the main checkout, and it binds once that is "
+                         "committed on the main branch.", code="wrong-stage")
+    if stage == "blocked":
+        return CellError(f"{ticket_id} has stopped for a person's decision. Record that decision first (run.py decide {ticket_id}); "
+                         f"then {named} can be accepted on its branch.", code="wrong-stage")
+    return CellError(f"A ticket's proposed ADR is accepted once its plan is checked; {ticket_id} is '{stage}'. Check the plan first "
+                     f"(cell.py check-plan {ticket_id}), then accept it.", code="wrong-stage")
+
+
+def after_build_records(project: Path, ticket_id: str, stage: str, before: str, after: str, accepted: Sequence[str]) -> Dict[str, Any]:
+    """The acceptance commit landed on a branch whose build had finished: say so in the stations' records, so the ticket
+    is verified (and, once reviewed, reviewed) again on top of it, never left on a commit nobody built. A reviewed ticket
+    goes back the merge station's own way (void_approval: the approval is marked void and the re-review is a repeat round);
+    a built or verified one has its build record moved to the acceptance commit, which changes only the ADR's status."""
+    if stage in ACCEPT_AFTER_REVIEW:
+        merge = merge_module()
+        merge.void_approval(merge.Cell(project, ticket_id), f"A person accepted {', '.join(accepted)} on the branch after the review (commit {after[:12]}).",
+                            adr_acceptance=list(accepted))
+        return {"sent_back": "verify and review", "branch_before": before, "acceptance_commit": after}
+    path = cell_dir(project, ticket_id) / "build-report.json"
+    try:
+        report = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+    except ValueError:
+        report = None
+    moved = isinstance(report, dict) and report.get("head") == before
+    if moved:
+        report["head"] = after
+        path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    fresh = read_cell(project, ticket_id)
+    fresh.update({"stage": "built", "verification": None})
+    write_cell(project, fresh)
+    return {"sent_back": "verify", "branch_before": before, "acceptance_commit": after, "build_record_moved": moved}
+
+
 def cmd_adr_accept(project: Path, args: argparse.Namespace) -> int:
     """A person accepts ADRs this ticket proposes: the status on the ticket's branch copy becomes `accepted`, committed
-    on its branch. Only on their explicit word; refused inside a supervised execution. Accepting an ADR on the main branch
-    is an engineer's own edit and pull request, never this."""
+    on its branch, at any stage from a checked plan until the merge. Only on their explicit word; refused inside a
+    supervised execution. Accepting an ADR on the main branch is an engineer's own edit and pull request, never this.
+
+    Before the build finishes, the build records the acceptance commit with its own work. After it, the acceptance is a
+    commit on top of what was built (after_build_records). A review packet keeps the acceptance as it stood when that
+    review began."""
     if adr.unattended():
         raise CellError(adr.UNATTENDED, code="person-only")
     cell = read_cell(project, args.ticket_id)
     root = cell_dir(project, args.ticket_id)
-    if cell.get("stage") != "planned":
-        raise CellError(f"A ticket's proposed ADR is accepted after its plan is checked and before it is built; {args.ticket_id} is '{cell.get('stage')}'.", code="wrong-stage")
+    stage = cell.get("stage")
+    proposed = {item.get("id"): item for item in adr.planned_record(cell).get("proposed") or [] if isinstance(item, dict)}
+    refusal = accept_stage_refusal(args.ticket_id, stage, [ident for ident in proposed if isinstance(ident, str)])
+    if refusal is not None:
+        raise refusal
     name = " ".join((args.by or "").split())
     if len(name) < 2:
         raise CellError("--by must name the person who accepted it.", code="person-missing")
-    proposed = {item.get("id"): item for item in adr.planned_record(cell).get("proposed") or [] if isinstance(item, dict)}
     view = adr.cell_view(project, load_config(project), root, cell)
     own = adr.by_id(view["own"])
     targets = []
@@ -2681,6 +2753,16 @@ def cmd_adr_accept(project: Path, args: argparse.Namespace) -> int:
             raise CellError(f"{ident} changed after the plan was checked; check the plan again before it is accepted.", code="adr-changed")
         targets.append(record)
     work = workdir(project, cell)
+    later = stage in ACCEPT_AFTER_BUILD + ACCEPT_AFTER_REVIEW
+    if later and (cell.get("isolation") != "worktree" or load_config(project).get("git", {}).get("auto_commit") is False):
+        raise CellError(f"{args.ticket_id} is '{stage}', and after the build an acceptance is recorded only as a commit on the ticket's own branch, which "
+                        "this ticket does not get (it has no branch of its own, or git.auto_commit is false). Once it is merged, accept the ADR on the "
+                        "main branch: run.py adr accept.", code="adr-not-committed")
+    if stage in ACCEPT_AFTER_REVIEW and merge_module() is None:
+        raise CellError(f"{args.ticket_id} is '{stage}', and a reviewed ticket that gets a new commit is sent back by the merge station's rules, but the "
+                        "merge station is not installed beside this one. Nothing was accepted. Once it is merged, accept the ADR on the main branch: "
+                        "run.py adr accept.", code="merge-station-missing")
+    before = git(["rev-parse", "HEAD"], work).stdout.strip() if later else ""
     accepted = []
     for record in targets:
         try:
@@ -2693,7 +2775,8 @@ def cmd_adr_accept(project: Path, args: argparse.Namespace) -> int:
             raise CellError(f"{record['id']} was set to accepted but not committed on the ticket's branch" + (f": {message}" if message else
                             " (git.auto_commit is false); commit it on the branch yourself") + ".", code="adr-not-committed")
         item = {"id": record["id"], "digest": adr.digest(text), "by": name, "note": (args.note or "").strip() or None, "at": now(),
-                "recorded_by": RECORDED_VIA[getattr(args, "via", None) or "terminal"]}
+                "recorded_by": RECORDED_VIA[getattr(args, "via", None) or "terminal"], "stage": stage,
+                "commit": git(["rev-parse", "HEAD"], work).stdout.strip() or None}
         cell.setdefault("adr_acceptances", []).append(item)
         planned_under = cell.setdefault("adrs", {}).setdefault("planned_under", [])
         planned_under.append({"id": record["id"], "digest": item["digest"], "title": adr.bounded(record["title"], 200), "file": record["file"], "origin": "ticket",
@@ -2704,9 +2787,23 @@ def cmd_adr_accept(project: Path, args: argparse.Namespace) -> int:
         write_cell(project, cell)
         telemetry(root, "gate.evaluated", "plan", lambda ident=record["id"]: {"gate": "plan.adr", "outcome": "pass", "reason_code": "adr-accepted",
                                                                               "overridden_by_reason": False, "item": ident})
-    print(json.dumps({"status": "ACCEPTED", "ticket_id": args.ticket_id, "accepted": accepted, "by": name, "waiting": adr.pending_acceptance(cell),
-                      "next": "The accepted ADR lands on the main branch with this ticket's change." + (" The build may start." if not adr.pending_acceptance(cell) else "")},
-                     indent=2))
+    waiting = adr.pending_acceptance(cell)
+    lands = "The accepted ADR lands on the main branch with this ticket's change."
+    answer: Dict[str, Any] = {"status": "ACCEPTED", "ticket_id": args.ticket_id, "accepted": accepted, "by": name, "stage": stage, "waiting": waiting}
+    if later:
+        after = git(["rev-parse", "HEAD"], work).stdout.strip()
+        done = after_build_records(project, args.ticket_id, str(stage), before, after, accepted)
+        answer.update({"stage": read_cell(project, args.ticket_id).get("stage"), "after_build": done})
+        if done["sent_back"] == "verify":
+            answer["next"] = (f"{lands} The acceptance is a commit on top of what was built ({before[:12]}), so the ticket is verified again on top of it "
+                              "before it is reviewed. Nothing else in the build changed.")
+        else:
+            answer["next"] = (f"{lands} The review approved the branch as it was before this commit, so that approval no longer holds: the ticket is "
+                              "verified again and then reviewed again in a repeat round, which uses none of its three rounds. The earlier round's "
+                              "record is kept, marked void.")
+    else:
+        answer["next"] = lands + (" The build may start." if stage == "planned" and not waiting else "")
+    print(json.dumps(answer, indent=2))
     return 0
 
 

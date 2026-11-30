@@ -76,6 +76,7 @@ DATA_FIELDS = ("situation.title", "situation.reason", "situation.causes[].detail
                "situation.adr.title", "situation.adr.reason", "situation.adr_problems[]", "situation.missing_topics[].topic", "situation.proposed[].title", "situation.question",
                "situation.conflict.files[]", "situation.conflict.builder_said", "situation.concerns[].statement", "situation.concerns[].why", "situation.concerns[].owner",
                "situation.stopped.failed[].id", "situation.stopped.failed[].text", "situation.stopped.failed[].note", "guidance",
+               "situation.merge_retry.tests[]",
                "questions[].text", "questions[].follow_up")
 # A stop for an architecture decision, by the routing sheet's `needs`, and the waiting state it is walked as.
 ADR_STATES = {"adr-decision": "adr-conflict", "adr-acceptance": "adr-acceptance", "adr-fix": "adr-fix", "adr-baseline": "adr-baseline"}
@@ -277,9 +278,9 @@ def option(key: str, label: str, does: str, route: Optional[str], needs_reason: 
 # What `run.py decide do` (act.py) carries out by itself, per option key. The rest need an agent or a conversation:
 # `decide do` answers them with the command to run, and changes nothing.
 CARRIED_OUT = ("approve", "send-back", "merge", "abandon", "replan", "retry", "run", "revise", "answers", "wait", "take-over", "carry-on",
-               "resolve-main", "answer", "ask")
+               "resolve-main", "answer", "ask", "retry-merge", "after-release", "send-to-builder")
 # Decisions a person confirms first: they cannot be undone, or they stop another worker.
-CONFIRM_FIRST = ("approve", "merge", "abandon", "take-over")
+CONFIRM_FIRST = ("approve", "merge", "abandon", "take-over", "retry-merge", "after-release")
 # Decisions that hand the ticket to the Factory at the stage it is at. While another worker's claim on that stage is fresh,
 # the Factory would be held by it, so act.py takes the step over as it records the decision: the person asked for it to run.
 TAKES_OVER = ("retry", "run", "revise", "set-test-command", "carry-on", "resolve-main")
@@ -302,7 +303,7 @@ def mark(options: List[Dict[str, Any]], state: str, claimed: bool = False) -> No
             can = route.startswith("build.py set-commands")
         elif key == "run" and state in ("parked", "landed-elsewhere"):  # in this conversation, station by station (only a person's run meets main)
             can = False
-        needs = ["test_cmd"] if key == "set-test-command" else ["answers"] if key == "answers" else []
+        needs = ["test_cmd"] if key == "set-test-command" else ["answers"] if key == "answers" else ["checks"] if key == "after-release" else []
         takes = key == "take-over" or (claimed and can and key in TAKES_OVER)
         item.update({"do": can, "needs": needs, "takes": list(TAKES.get(key, [])), "confirm": key in CONFIRM_FIRST, "takes_over": takes})
 
@@ -379,6 +380,16 @@ def carry_on_option(ticket: str) -> Dict[str, Any]:
                   "built is redone, and verification and review then run again as normal.", f'carry-on {ticket} "<guidance>"')
     item["recommended"] = True
     return item
+
+
+# A check only the live platform can show (log #23): a person marks it, check by check, proven after release. Offered beside the
+# carry-on, never first: a fix that proves it here keeps the evidence; this lets a check through unproven, with their name and reason.
+def after_release_option(ticket: str) -> Dict[str, Any]:
+    return option("after-release", "Proven after release",
+                  "The checks you name, from those MACH could not prove, are recorded as proven after release, under your name and with your "
+                  "reason. Verification counts them as deferred, neither failed nor passed; every reviewer sees each one, and the merge record "
+                  "lists them as owed after release. A failed check is never let through.",
+                  f'decide do {ticket} after-release --check <ID> --reason "<why>"', needs_reason=True)
 
 
 def cannot_carry_on(cellroot: Path) -> Optional[str]:
@@ -562,6 +573,8 @@ def classify(root: Path, ticket: str, info: Dict[str, Any], report: Dict[str, An
             return "exception-expired"
         if needs == "main-conflict":
             return "main-conflict"
+        if needs == "merge-retry":
+            return "merge-stopped"  # tests outside the ticket failed twice at the merge: a person tries it again
         return None  # finished, closed, or out of this execution's scope: nothing for a person to decide here
     if stage == "spec-open":
         # A person's answers already wait for the next grooming: nothing more to decide until it has read them.
@@ -658,7 +671,25 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
     elif state == "already-on-main":
         options.append(run_again(ticket, "Cleanup closes this copy out as merged, as the commit that landed first, and removes its folder.", "Close it out"))
     elif state == "merge-stopped":
-        options.append(run_again(ticket, "The merge station tries again under the same checks."))
+        retry = cell.get("merge_retry") if isinstance(cell.get("merge_retry"), dict) else None
+        if info.get("needs") == "merge-retry" and retry:
+            # The merge's tests failed twice, every failing test outside this ticket's files: no round was used (merge.py).
+            facts["summary"] = ("The merge stopped: with the current main merged in, the tests failed twice, and every failing test is outside "
+                                "the files this ticket changed. It was not sent back, and no round was used.")
+            facts["merge_retry"] = {"tests": [explain.clean(name, 200) for name in retry.get("tests") or [] if isinstance(name, str)][:10],
+                                    "at": explain.clean(retry.get("at"), 40), "stops": retry.get("stops") if type(retry.get("stops")) is int else None}
+            if (cellroot / "review" / "merge-retry.md").is_file():
+                show_first.append(relative(root, cellroot / "review" / "merge-retry.md"))
+            item = option("retry-merge", "Try the merge again",
+                          "The merge station, run for a person, runs the tests again on the branch as the merge left it, and merges if they pass; "
+                          "a failure in this ticket's own files sends it back to the builder as before.", f"decide do {ticket} retry-merge")
+            item["recommended"] = True
+            options.append(item)
+            options.append(option("send-to-builder", "Send it back to the builder",
+                                  "The merge station gives the failure to the builder as findings, as it did before this stop: the builder revises "
+                                  "the ticket, which uses one of its rounds.", f"decide do {ticket} send-to-builder"))
+        else:
+            options.append(run_again(ticket, "The merge station tries again under the same checks."))
         options.append(abandon(ticket))
     elif state == "answers":
         questions = open_questions(cellroot / "spec.md") if not cell.get("product") else []
@@ -742,11 +773,15 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         facts["stopped"] = stopped_facts(root, cellroot, report)
         verified = load_json(cellroot / "evidence" / "summary.json", {}) or {}
         not_proven = state == "escalated" and isinstance(verified, dict) and verified.get("status") == "NEEDS_PERSON"
+        ids: List[str] = []
         if not_proven:  # nothing failed: say what is true, never that verification failed it
-            ids = sorted(str(key) for key in (verified.get("unproven_checks") or {}))
+            checks = verified.get("checks") if isinstance(verified.get("checks"), dict) else {}
+            ids = sorted(str(key) for key in (verified.get("unproven_checks") or {})
+                         if (checks.get(key) or {}).get("result") != "fail" and key not in (verified.get("deferred") or {}))
             facts["summary"] = (f"MACH could not prove {', '.join(ids) or 'some checks'}: the check could not be driven and no test names it. "
                                 "Nothing showed it failing. A person can carry it on with a fix: the builder gets a round on the same branch with "
-                                "exactly what is unproven and their words, not counted against the ticket.")
+                                "exactly what is unproven and their words, not counted against the ticket. For a check only the live platform can "
+                                "show, a person can mark it proven after release instead.")
             facts["unproven"] = ids
         cannot = cannot_carry_on(cellroot)
         if cannot is None:
@@ -756,6 +791,8 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
                                 "(for example, a test that names each check, or a way in the driver can use); nothing already built is redone, the "
                                 "round is not counted against the ticket, and verification and review then run again as normal.")
             options.append(item)
+            if not_proven and ids:
+                options.append(after_release_option(ticket))
         else:
             # Never dropped in silence: the summary no longer promises a carry-on, and the note says what is missing and what to do.
             facts["summary"] = (SUMMARY_NOT_CARRIED[state] if not not_proven else
@@ -764,6 +801,8 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
                 options.append(replan(ticket))
             options.append(run_again(ticket, "MACH reads the ticket's records again in this conversation and carries it on from where they say it is; "
                                      "once its build record is back, Carry on with a fix is offered first.", "Look at it again"))
+            if not_proven and facts.get("unproven"):
+                options.append(after_release_option(ticket))
         veto = exception_offer(root, ticket) if state == "escalated" else None
         if veto and veto.get("mode") == "new":
             facts["vetoing"] = list(veto["open"])

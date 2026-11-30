@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """MACH pull: the one command that takes in what is ready and hands the batch to the Factory.
 
-Reached as `run.py pull [--limit n] [--sequential] [--here] [--dry-run] [--json]`. It composes steps that
+Reached as `run.py pull [--limit n] [--sequential] [--here] [--first SLICE]... [--dry-run] [--json]`. It composes steps that
 already exist, in this order, under the intake lock (one writer at a time):
 
     1. reconcile  take in every slice marked ready, with intake's acceptance checks, and record the plan
@@ -9,6 +9,8 @@ already exist, in this order, under the intake lock (one writer at a time):
     2. choose     the next batch with schedule.decide (schedule.py), over the tickets already in the line that
                   can move (in ticket order), then the slices the plan marks dispatchable (in the plan's order:
                   dependencies merged first, the product manager's order within an epic, oldest ready first).
+                  `--first` puts named slices ahead of the other ready ones, in the order named, for this pull only:
+                  a dependency still holds one back, and the report says so.
     3. hand over  unless a reason in design M23 2.2 applies (--here, the project forbids a supervisor, a person
                   turned the Factory off here, a check fails): the authorization is written here the first time,
                   the chosen slices are dispatched with the supervisor as their owner (intake.py's guarded dispatch,
@@ -65,14 +67,15 @@ def pull(args: Any, root: Path, *, config: Dict[str, Any], line: Any, schedule: 
         ceiling = schedule.ceilings(factory_section, args.limit, args.sequential)
     except schedule.ScheduleError as exc:
         raise PullError(str(exc))
+    first = list(getattr(args, "first", None) or [])  # a person put these slices first for this pull; never stored
     if args.dry_run:
-        taken, plan = simulated_intake(line)
-        report = choose(args, root, config, line, schedule, claims, next_step, sibling, workflow, run_one, ceiling, taken, plan, dispatch=None, hand=None, gone=gone)
+        taken, plan = simulated_intake(line, first)
+        report = choose(args, root, config, line, schedule, claims, next_step, sibling, workflow, run_one, ceiling, taken, plan, dispatch=None, hand=None, gone=gone, first=first)
     else:
         with line.lock("pull"):
-            reconciled = line.reconcile()
+            reconciled = line.reconcile(first=first) if first else line.reconcile()
             report = choose(args, root, config, line, schedule, claims, next_step, sibling, workflow, run_one, ceiling,
-                            reconciled["intake"], reconciled["plan"], dispatch=line.dispatch, hand=hand, gone=gone)
+                            reconciled["intake"], reconciled["plan"], dispatch=line.dispatch, hand=hand, gone=gone, first=first)
         if report["factory"]["handed_over"]:  # outside the lock: the supervisor takes it itself
             started = dict(hand.carry_on())
             words = started.pop("in_words", None)
@@ -96,7 +99,7 @@ def pull(args: Any, root: Path, *, config: Dict[str, Any], line: Any, schedule: 
     return report
 
 
-def simulated_intake(line: Any):
+def simulated_intake(line: Any, first: Sequence[str] = ()):
     """What intake would take in, and the plan as if it had: read only. A new slice's entry lives in memory only."""
     ledger = line.ledger()
     found = line.discover(ledger, dry_run=True)
@@ -119,7 +122,7 @@ def simulated_intake(line: Any):
             "order": full.get("order"), "ready_at": full.get("ready_at") or "", "digest": full.get("digest"), "earlier_runs": 0, "history": [],
             # A folder's slice has no ticket until intake files one; its slice ID stands in for it here, and is never shown as a ticket.
             "ticket_id": ticket or row["slice_id"], "pending_ticket": False, "new_ticket": ticket is None}
-    plan = line.plan(ledger=ledger)
+    plan = line.plan(ledger=ledger, first=first) if first else line.plan(ledger=ledger)
     for item in plan["slices"]:
         if ledger["slices"][item["slice_id"]].get("new_ticket"):
             item["ticket_id"] = None
@@ -130,7 +133,7 @@ def simulated_intake(line: Any):
 def choose(args: Any, root: Path, config: Dict[str, Any], line: Any, schedule: Any, claims: Any, next_step: Callable[[str], Dict[str, Any]],
            sibling: Optional[Callable[[str], Path]], workflow: str, run_one: str, ceiling: Dict[str, Any], taken: Dict[str, Any],
            plan: Dict[str, Any], dispatch: Optional[Callable[..., Dict[str, Any]]], hand: Any = None,
-           gone: Optional[Callable[[str], Sequence[str]]] = None) -> Dict[str, Any]:
+           gone: Optional[Callable[[str], Sequence[str]]] = None, first: Sequence[str] = ()) -> Dict[str, Any]:
     rows = {row["slice_id"]: row for row in plan["slices"]}
     slice_of = {str(row["ticket_id"]): key for key, row in rows.items() if row.get("ticket_id")}
     ticket_of = {key: str(row.get("ticket_id") or row.get("stand_in")) for key, row in rows.items() if row.get("ticket_id") or row.get("stand_in")}
@@ -221,6 +224,8 @@ def choose(args: Any, root: Path, config: Dict[str, Any], line: Any, schedule: A
     dispatched: Dict[str, Any] = {"dispatched": [], "refused": [], "problem": None}
     # Handed over, the supervisor is the owner and brings its authorization; otherwise the engineer's explicit pull dispatches.
     owner = {"by": hand.owner, "authorize": hand.authorize} if handing else {}
+    if first:  # the dispatch plans again: the slices put first keep their places there too
+        owner["first"] = list(first)
     if to_dispatch and dispatch is None:
         start_now += [{"ticket_id": public_ticket(rows, key, None), "slice_id": key, "how": "would be dispatched", "until": "build", "by": "here"}
                       for key in to_dispatch]
@@ -239,7 +244,7 @@ def choose(args: Any, root: Path, config: Dict[str, Any], line: Any, schedule: A
             if not lost or dispatch is None:
                 break
             dispatched.setdefault("replaced", []).extend(item["slice_id"] for item in lost)
-            again = line.plan()
+            again = line.plan(first=first) if first else line.plan()
             more = [key for key in again["dispatchable"] if key not in tried][:len(lost)]
             if not more:
                 break
@@ -289,6 +294,7 @@ def choose(args: Any, root: Path, config: Dict[str, Any], line: Any, schedule: A
         "taken_in": {key: taken.get(key) or [] for key in INTAKE_KEYS},
         "not_accepted": taken.get("not_accepted") or [],
         "start_now": start_now, "waits": waits, "for_a_person": for_a_person, "dispatch": dispatched, "factory": factory,
+        "put_first": list(plan.get("put_first") or []),
         "run": run, "workflow": workflow, "workflow_args": workflow_args,
         "run_one": f"{run_one} {run[0]}" if len(run) == 1 else None,
         "nothing_to_run": not run and not start_now,
@@ -354,6 +360,8 @@ def in_words(report: Dict[str, Any]) -> List[str]:
     lines: List[str] = lead(report)
     ceiling = report["ceiling"]
     lines.append(f"At most {ceiling['in_force']} ticket(s) at once, {ceiling['high']} of them High-risk." + (f" {ceiling['note']}" if ceiling.get("note") else ""))
+    for item in report.get("put_first") or []:
+        lines.append(f"Put first: {item['words']}")
     taken = report["taken_in"]
     if taken["created"]:
         verb = "Would take in" if would else "Taken in"

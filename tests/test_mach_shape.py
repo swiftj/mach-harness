@@ -346,13 +346,24 @@ class PublishTest(ShapeBase):
         self.assertTrue(self.ok(self.a, "status")["saved"]["everything_saved"])
 
     def test_github_unreachable_saves_nothing(self):
+        """Once the workspace saves to GitHub, a passing failure waits for GitHub rather than split the product across places."""
         self.decided()
+        self.ok(self.a, "idea", "publish", "IDEA-001")
+        self.write_brief(text=SHIPPED_BRIEF.replace("under 15", "under 10"))
         self.gh_fails("repo view", NETWORK_DOWN, once=False)
         self.assertIn("Nothing was saved", self.refused(self.a, "idea", "publish", "IDEA-001"))
-        self.assertEqual(self.idea_issues(), [])
-        self.assertFalse((self.a / ".factory/studio/ideas.json").exists() and self.shape_ledger()["ideas"].get("IDEA-001", {}).get("saved"))
+        self.assertEqual(len(self.idea_issues()), 1)
         self.assertFalse(self.path("product/ready/IDEAS").exists())  # a passing failure never falls back to the folder
         self.assertIn("could not be reached", self.refused(self.a, "verdict", "record", "IDEA-001", "--decision", "no", "--reason", "x"))
+
+    def test_github_unreachable_before_anything_is_saved_there_uses_the_folder(self):
+        """NEXT 2.0: a GitHub tool that cannot be used here is treated as no GitHub tool, and says what GitHub said."""
+        self.decided()
+        self.gh_fails("repo view", NETWORK_DOWN, once=False)
+        saved = self.ok(self.a, "idea", "publish", "IDEA-001")
+        self.assertEqual(saved["saved_to"], "folder")
+        self.assertIn("could not be reached", saved["why_folder"])
+        self.assertEqual(self.idea_issues(), [])
 
     def test_without_github_the_idea_goes_to_the_folder(self):
         self.set_gh(signed_in=False)

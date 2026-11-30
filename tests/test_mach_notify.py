@@ -378,7 +378,7 @@ class MessageTest(Base):
     def test_the_exact_text_for_each_kind_of_wait_in_both_install_forms(self):
         self.set_address("--label", "Shop team")
         waits = [needs for needs in run.NEEDS_TEXT if needs not in notify.QUIET_NEEDS]
-        self.assertEqual(sorted(waits), ["adr-acceptance", "adr-baseline", "adr-decision", "adr-fix", "answers", "dispatch", "human-approval", "landed-elsewhere", "main-conflict", "merge", "person", "person-to-take-over",
+        self.assertEqual(sorted(waits), ["adr-acceptance", "adr-baseline", "adr-decision", "adr-fix", "answers", "dispatch", "human-approval", "landed-elsewhere", "main-conflict", "merge", "merge-retry", "person", "person-to-take-over",
                                          "policy-owner", "product-answer", "repository-hardening", "security-exception-expired"])
         for install, command in ((True, "/mach decide"), (False, "/mach:run decide")):
             with mock.patch.object(run, "PROJECT_INSTALL", install):
@@ -388,9 +388,9 @@ class MessageTest(Base):
                 self.receiver.requests.clear()
                 self.assertTrue(sender.wait(ticket, f"stage-{install}", needs)["sent"])
                 self.assertEqual(self.receiver.texts(), [f"MACH · Shop team: {ticket} is waiting for a person.\n{run.NEEDS_TEXT[needs]}\nIn Claude Code: {command}, or on the Factory Floor."])
-        self.assertEqual(self.receiver.texts(), ["MACH · Shop team: LOCAL-015 is waiting for a person.\n"
-                                                 "The builder could not resolve the conflict with the main branch without changing what the spec asks: "
-                                                 "plan it again, or let the builder try again.\nIn Claude Code: /mach:run decide, or on the Factory Floor."])
+        self.assertEqual(self.receiver.texts(), ["MACH · Shop team: LOCAL-016 is waiting for a person.\n"
+                                                 "Tests outside this ticket's files failed twice at the merge, and no round was used. Try the merge again."
+                                                 "\nIn Claude Code: /mach:run decide, or on the Factory Floor."])
 
     def test_the_exact_text_for_each_parked_reason_code(self):
         self.set_address()

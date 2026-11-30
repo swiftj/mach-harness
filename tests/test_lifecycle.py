@@ -325,6 +325,7 @@ class FailureTest(Base):
             normal = re.sub(r"[0-9a-f]{7,40}", "<sha>", out.replace(str(self.project), "<project>"))
             normal = re.sub(r"\d{4}-\d{2}-\d{2}T[\d:.+Z-]+", "<time>", normal)
             normal = re.sub(r'"seconds": [\d.]+', '"seconds": 0', normal)
+            normal = re.sub(r'"(MACH_CELL_INDEX|MACH_PORT_BASE|checkout_number)": \d+', r'"\1": 0', normal)  # each checkout has its own number
             steps.append((code, normal, [line for line in err.splitlines() if not line.startswith("mach lifecycle:")]))
 
         keep(*self.run_build("start", TICKET))

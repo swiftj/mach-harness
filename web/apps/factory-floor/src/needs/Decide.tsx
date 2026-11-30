@@ -159,6 +159,7 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
   const [testCmd, setTestCmd] = useState("");
   const [takes, setTakes] = useState<Partial<Record<TakesName, string>>>({});
   const [drafts, setDrafts] = useState<Record<number, AnswerDraft>>({});
+  const [checks, setChecks] = useState<readonly string[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -194,13 +195,14 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
     if (!chosen) return false;
     setSending(true);
     try {
-      const result = await needs.decide(ticket.ticketId, chosen.key, decisionBody(chosen, { name: needs.name, reason, testCmd, answers: payload?.answers ?? null, takes }));
+      const result = await needs.decide(ticket.ticketId, chosen.key, decisionBody(chosen, { name: needs.name, reason, testCmd, answers: payload?.answers ?? null, takes, checks }));
       if (result.ok) {
         setChosen(null);
         setReason("");
         setTestCmd("");
         setTakes({});
         setDrafts({});
+        setChecks([]);
         return true;
       }
       if ("stopped" in result && result.stopped) {
@@ -217,7 +219,7 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
 
   const submit = () => {
     if (!chosen) return;
-    const missing = missingInput(chosen, { reason, testCmd }) ?? (chosen.needsAnswers ? (payload?.problem ?? null) : null);
+    const missing = missingInput(chosen, { reason, testCmd, checks }) ?? (chosen.needsAnswers ? (payload?.problem ?? null) : null);
     setProblem(missing);
     if (missing) return;
     // Abandoning deletes work: it is confirmed here whatever MACH's list says.
@@ -350,6 +352,19 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
                 <Field label="The command that runs the tests">
                   <Input value={testCmd} onChange={(e) => setTestCmd(e.target.value)} maxLength={1000} className="font-mono" spellCheck={false} />
                 </Field>
+              ) : null}
+              {chosen.needsChecks ? (
+                <fieldset className="flex flex-col gap-1.5" data-decide-checks>
+                  <legend className="text-label text-ink-muted">The checks that are proven after release</legend>
+                  {(ticket.unproven ?? []).map((id) => (
+                    <Checkbox
+                      key={id}
+                      label={id}
+                      checked={checks.includes(id)}
+                      onCheckedChange={(v) => setChecks((prev) => (v === true ? [...prev.filter((c) => c !== id), id] : prev.filter((c) => c !== id)))}
+                    />
+                  ))}
+                </fieldset>
               ) : null}
               {chosen.needsAnswers ? <Answers ticket={ticket} drafts={drafts} onChange={(n, d) => setDrafts((prev) => ({ ...prev, [n]: d }))} /> : null}
               {chosen.takes.map((name) => (

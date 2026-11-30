@@ -576,6 +576,9 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
     proof = packet_proof(cell)
     if proof is not None:  # how each check was proven (0.29.0): by driving the app, by the builder's tests, or both
         cell.packet["proof"] = proof
+    owed = packet_after_release(cell)
+    if owed is not None:  # only when verification deferred a check (log #23), so other packets are as before
+        cell.packet["owed_after_release"] = owed
     carry_scan_answers(cell, found, earlier if delta else None)
     found["answering_seat"] = "security" if any(seat["role"] == "security" for seat in rules["panel"]) else rules["panel"][0]["role"]
     cell.packet["security_scan"] = found
@@ -588,11 +591,30 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
         "approvals_needed": rules["approvals"], "human_approval_required": cell.packet["human_approval_required"], "delta": delta is not None})
     print(json.dumps({"status": "STARTED", "packet": str(cell.folder / "packet.json"), **{k: cell.packet[k] for k in (
         "round", "max_rounds", "risk", "tuning", "approvals_needed", "human_approval_required", "human_approval_reasons", "panel", "diff_stat")},
+        **({"owed_after_release": cell.packet["owed_after_release"]["said"]} if cell.packet.get("owed_after_release") else {}),
         "security_scan": {"enabled": found["enabled"], "flagged": found["flagged"], "secrets": len(found["secrets"]), "dependencies": len(found["dependencies"]),
                           "to_answer": sum(1 for item in found["secrets"] + found["dependencies"] if item.get("needs_answer")),
                           "answering_seat": found["answering_seat"], "panel_change": found["panel_change"]},
-        "next": "Start one fresh reviewer per panel seat, in parallel, each on its seat's model. Then run tally."}, indent=2))
+        "prompts": seat_prompts(cell.ticket_id, cell.packet["panel"], cell.folder / "packet.json"),
+        "next": "Start one fresh reviewer per panel seat, in parallel, each on its seat's model, with exactly its prompt from `prompts`. Then run tally."}, indent=2))
     return 0
+
+
+def seat_prompts(ticket_id: str, panel: List[Dict[str, Any]], packet: Path) -> Dict[str, str]:
+    """Each seat's whole prompt, with the absolute path of everything it names, so no chair composes one by hand and leaves a
+    path out. The run station passes these on unchanged."""
+    home = Path(__file__).resolve().parent.parent
+    prompts = {}
+    for seat in panel:
+        roles = ["architecture", "security", "product"] if seat["role"] == "general" else [seat["role"]]
+        prompts[seat["role"]] = "\n".join([
+            f"You are the {seat['role']} reviewer for MACH ticket {ticket_id}.",
+            f"Brief (read first, follow exactly): {home / 'references' / 'reviewer-brief.md'}",
+            "Your checklist: " + ", ".join(str(home / "references" / f"{role}.md") for role in roles),
+            f"Review packet: {packet}",
+            f"Review script: {home / 'scripts' / 'review.py'}",
+        ])
+    return prompts
 
 
 def packet_neighbours(cell: Cell, panel: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -670,6 +692,31 @@ def packet_proof(cell: Cell) -> Optional[Dict[str, Any]]:
             **({"tags_added_by_build": tags, "tags_note": "The builder's own commits added these [proof: ...] tags after the plan was approved. Which "
                 "checks are driven is a person's choice: treat each as a finding, and a check it took off driving as unproven."} if tags else {}),
             "for_seat": "product", "note": PROOF_NOTES[used]}
+
+
+AFTER_RELEASE_NOTE = ("These checks could not be proven before merge, and nothing showed them failing: they are proven after release. Each "
+                      "says who let it through and why: a person, in their own words, or the project's setting verify.merge_with_unproven. "
+                      "Every seat reads them. Judge the change knowing these behaviours are not proven here; a seat that cannot accept one "
+                      "says so as a finding.")
+
+
+def packet_after_release(cell: Cell) -> Optional[Dict[str, Any]]:
+    """The checks verification deferred as owed after release (verify.py), for every seat: each check, who let it through and why."""
+    deferred = cell.summary.get("deferred") if isinstance(cell.summary.get("deferred"), dict) else {}
+    checks = []
+    said = []
+    for key, entry in sorted(deferred.items())[:60]:
+        if not isinstance(entry, dict):
+            continue
+        route = "person" if entry.get("route") == "person" else "setting"
+        item = {"check": str(key)[:60], "route": route, "reason": str(entry.get("reason") or "")[:4000],
+                **({"by": str(entry.get("by"))[:120], "at": str(entry.get("at") or "")[:40]} if route == "person" else {"setting": "verify.merge_with_unproven"})}
+        checks.append(item)
+        said.append(f"{item['check']} is proven after release: {item['by']} decided it, because: {item['reason']}" if route == "person" else
+                    f"{item['check']} is proven after release: the project's setting verify.merge_with_unproven let it through unproven.")
+    if not checks:
+        return None
+    return {"checks": checks, "said": said, "for_seat": "every", "note": AFTER_RELEASE_NOTE}
 
 
 def eval_comparison(project: Path, ticket_id: str, head: str) -> Dict[str, Any]:

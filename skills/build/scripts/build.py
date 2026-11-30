@@ -35,6 +35,14 @@ handed to verification.
     build.py format <ticket> <task>    run the recorded format command (--format-cmd) on the open task's changed files; the
                                        result stays uncommitted for the task's step. Green runs the lint command after the
                                        suite passes; with only lint or formatting failing at the finish, it opens a fix task
+    build.py install <ticket> <task>   install exactly the packages the plan's '## Dependencies' declares for the open task, each at
+                                       its pinned version, with the manager the checkout's lockfile shows; the manifest and lockfile
+                                       stay uncommitted for the task's step, which commits them without a reason (recorded)
+
+Suspected flaky tests: when a whole-suite run that must pass (green, done, the finish, the start's baseline, the join) fails
+only in tests outside the files this ticket has changed, it is run once more. A pass then carries on, and the failed-then-
+passed tests are recorded as suspected flaky in build.json and the build report (`suspected_flaky`). A failure of the
+ticket's own tests is never run again.
 
 Lanes (M22): a plan whose author divided its tasks into parts (`### Before the lanes`, `### Lanes`, `### After the lanes`)
 or marked a task `after Tnn` is built in lanes when build.max_lanes is above 1 (default 3): chains of tasks that share no
@@ -267,6 +275,13 @@ def command_env_module() -> Any:
         raise BuildError("The intent station's command_env.py is not installed beside this skill, so the project's commands cannot be run.",
                          code="command-env-missing")
     return command_env
+
+
+# The dependencies a plan declares (its '## Dependencies' section), read as check-plan reads them: shared with the intent station.
+try:
+    import dependencies  # noqa: E402
+except Exception:  # noqa: BLE001
+    dependencies = None
 
 SECRET_REMEDY = ("Never commit a credential. Read it at run time from the environment or a secret store; in a test, build a fake one at run time "
                  "(for example by joining two strings) so that no file holds it. If what was found is not a secret at all, rerun with "
@@ -523,7 +538,9 @@ def find_command(cell: Cell, kind: str, given: Optional[str]) -> Optional[str]:
     return command if isinstance(command, str) and not command.startswith("builtin:") else None
 
 
-def run_command(cell: Cell, command: str, timeout: int) -> Dict[str, Any]:
+def run_command(cell: Cell, command: str, timeout: int, folder: Optional[Path] = None) -> Dict[str, Any]:
+    """Run one of the project's commands in the checkout (or in `folder`, a folder of it), with the stations' one environment."""
+    where = folder if folder is not None else cell.work
     try:
         argv = shlex.split(command)
     except ValueError as exc:
@@ -532,11 +549,11 @@ def run_command(cell: Cell, command: str, timeout: int) -> Dict[str, Any]:
     # cache that cannot be written pointed into the project's .factory/cache/ (one for the cell and every lane), commands.env,
     # and a leading VAR=value of the command's own.
     env, argv = command_env_module().environment(cell.project, cell.work, argv)
-    if not argv or (shutil.which(argv[0]) is None and not (cell.work / argv[0]).is_file()):
+    if not argv or (shutil.which(argv[0]) is None and not (where / argv[0]).is_file()):
         raise BuildError(f"'{argv[0] if argv else command}' is not installed or not on PATH, so '{command}' cannot run in the ticket's checkout.", code="command-missing")
     started = time.monotonic()
     try:
-        done = subprocess.run(argv, cwd=str(cell.work), capture_output=True, text=True, errors="replace", timeout=timeout, stdin=subprocess.DEVNULL, env=env)
+        done = subprocess.run(argv, cwd=str(where), capture_output=True, text=True, errors="replace", timeout=timeout, stdin=subprocess.DEVNULL, env=env)
         code, out = done.returncode, done.stdout + ("\n" + done.stderr if done.stderr else "")
     except subprocess.TimeoutExpired:
         code, out = 124, f"Still running after {timeout} seconds; stopped."
@@ -614,6 +631,162 @@ def run_tests(cell: Cell) -> Dict[str, Any]:
     ensure_setup(cell)
     timeout = cell.section("audit").get("timeouts", {}).get("test", 300) if isinstance(cell.section("audit").get("timeouts"), dict) else 300
     return run_command(cell, command, timeout)
+
+
+# ---------------------------------------------------------------- suspected flaky tests
+#
+# A whole-suite run that must pass and fails only in tests outside the files this ticket has changed is run once more. A pass
+# then carries on, and the tests that failed and then passed are recorded as suspected flaky: in build.json's suspected_flaky
+# (in a lane, in lane.json and on the task, which the join copies) and in the build report's suspected_flaky, for the
+# reviewers and the merge station. A failure that names a test of the ticket's own, or that cannot be read test by test, is
+# never run again. The failing tests are read from the runners' own summary lines (FAILING_LINES); a run whose output names
+# none of them is treated as a real failure, as before.
+
+FAILING_LINES = (
+    # pytest's short summary: FAILED tests/test_x.py::T::test_y - ...
+    ("file", re.compile(r"^(?:FAILED|ERROR) ([^\s:]+\.py)(::\S+)?", re.MULTILINE)),
+    # unittest: FAIL: test_y (tests.test_x.T) or (tests.test_x.T.test_y) on 3.11 and later
+    ("module", re.compile(r"^(?:FAIL|ERROR): (\w+) \(([\w.]+)\)", re.MULTILINE)),
+    # Jest and Vitest: FAIL  src/a.test.ts (> suite > test)
+    ("file", re.compile(r"^\s*FAIL\s+([^\s>]+\.[cm]?[jt]sx?)\b(.*)$", re.MULTILINE)),
+    # Playwright: 1) [chromium] › tests/a.spec.ts:10:5 › name
+    ("file", re.compile(r"^\s*\d+\) \[[^\]]+\] › ([^\s:]+\.[cm]?[jt]sx?):\d+(?::\d+)? › (.+)$", re.MULTILINE)),
+    # go test: FAIL<TAB>example.com/mod/pkg<TAB>0.01s
+    ("package", re.compile(r"^FAIL\s+(\S+)\s+[\d.]+s\s*$", re.MULTILINE)),
+)
+
+
+def module_file(cell: Cell, dotted: str) -> Optional[str]:
+    """The test file a unittest module path names (tests.test_x.T.test_y, or test_x.T when discovery starts in tests/), or None."""
+    parts = dotted.split(".")
+    if parts[:2] == ["unittest", "loader"]:
+        return None
+    listed = [name for name in git(cell.work, "ls-files", "-z", "--cached", "--others", "--exclude-standard").stdout.split("\0") if name.endswith(".py")]
+    for size in range(len(parts), 0, -1):
+        tail = "/".join(parts[:size]) + ".py"
+        found = [name for name in listed if name == tail or name.endswith("/" + tail)]
+        if len(found) == 1:
+            return found[0]
+        if found:
+            return None
+    return None
+
+
+def go_folder(cell: Cell, package: str) -> Optional[str]:
+    """The folder of the checkout a Go package's import path names, from go.mod's module line."""
+    try:
+        text = (cell.work / "go.mod").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    module = re.search(r"^module\s+(\S+)", text, re.MULTILINE)
+    if not module or not (package == module.group(1) or package.startswith(module.group(1) + "/")):
+        return None
+    return package[len(module.group(1)):].lstrip("/") or "."
+
+
+def failing_tests(cell: Cell, output: str) -> Optional[List[Dict[str, Any]]]:
+    """The tests a failed run names, each with its file (or, for Go, its package's folder), or None when they cannot all be read."""
+    found: List[Dict[str, Any]] = []
+    for how, pattern in FAILING_LINES:
+        for match in pattern.finditer(output or ""):
+            if how == "file":
+                rest = (match.group(2) or "").strip() if match.lastindex and match.lastindex >= 2 else ""
+                found.append({"name": match.group(1) + (rest if rest.startswith("::") else (" > " + rest.lstrip("> ").strip() if rest else "")),
+                              "file": match.group(1)})
+            elif how == "module":
+                test, dotted = match.group(1), match.group(2)
+                where = module_file(cell, dotted if not dotted.endswith("." + test) else dotted[:-len(test) - 1])
+                if where is None and dotted.startswith("unittest.loader"):
+                    where = module_file(cell, test)  # a module that could not be loaded: its name is the test's
+                found.append({"name": f"{dotted}.{test}" if not dotted.endswith("." + test) else dotted, "file": where})
+            else:
+                found.append({"name": match.group(1), "folder": go_folder(cell, match.group(1))})
+    unique = list({json.dumps(item, sort_keys=True): item for item in found}.values())
+    if not unique or any(item.get("file") is None and item.get("folder") is None for item in unique):
+        return None
+    return unique
+
+
+def own_files(cell: Cell) -> set:
+    """Every file this ticket has changed so far, committed or not, and every test file it committed."""
+    try:
+        names = set(ticket_files(cell))
+    except Exception:  # noqa: BLE001 - before any change (the start's baseline) there is nothing of the ticket's
+        names = set()
+    names |= set(changed_files(cell)) | set(recorded(cell, "test_files") or [])
+    return {name for name in names if name}
+
+
+def outside_ticket(cell: Cell, failing: Sequence[Dict[str, Any]]) -> bool:
+    """True when no failing test is in a file (or, for Go, a package folder) this ticket has changed."""
+    mine = own_files(cell)
+    for item in failing:
+        if item.get("file") and item["file"] in mine:
+            return False
+        if item.get("folder") is not None:
+            folder = "" if item["folder"] == "." else item["folder"].rstrip("/") + "/"
+            if any(name.startswith(folder) and "/" not in name[len(folder):] for name in mine):
+                return False
+    return True
+
+
+def run_suite_to_pass(cell: Cell, step: str, task: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """The whole suite, for a step that needs it to pass. A failure only in tests outside the ticket's changes is run once more;
+    a pass then is recorded as suspected flaky (record_flaky) and returned, with `suspected_flaky` on it."""
+    first = run_tests(cell)
+    if first["passed"] or first["exit_code"] == 124 or environment_fault(first):
+        return first
+    failing = failing_tests(cell, first.get("output") or "")
+    if failing is None or not outside_ticket(cell, failing):
+        return first
+    second = run_tests(cell)
+    if not second["passed"]:
+        second["ran_twice"] = ("The whole suite failed in tests outside this ticket's changes and was run once more; it failed again, so it "
+                               "is a real failure.")
+        return second
+    entry = {"step": step, "task": task.get("id") if task else None, "loop": cell.state.get("loop", 0), "at": now(),
+             "command": first["command"], "ran_on": git(cell.work, "rev-parse", "HEAD").stdout.strip() or None,
+             "tests": [{key: item[key] for key in ("name", "file", "folder") if item.get(key) is not None} for item in failing],
+             "first_run": {"passed": False, "exit_code": first["exit_code"], "seconds": first["seconds"], "output_tail": first["output_tail"][-1500:]},
+             "second_run": {"passed": True, "exit_code": second["exit_code"], "seconds": second["seconds"]},
+             **({"lane": cell.lane} if cell.lane else {})}
+    record_flaky(cell, entry, task)
+    second["suspected_flaky"] = entry
+    return second
+
+
+def record_flaky(cell: Cell, entry: Dict[str, Any], task: Optional[Dict[str, Any]]) -> None:
+    """Keep a suspected flaky run in the build state; in a lane also on the task, which the join copies into build.json."""
+    cell.state.setdefault("suspected_flaky", []).append(entry)
+    if task is not None and cell.lane:
+        task.setdefault("suspected_flaky", []).append(entry)
+    telemetry(cell.root, "gate.evaluated", "build", lambda: {"gate": f"build.{entry['step']}", "outcome": "pass",
+                                                             "reason_code": "suspected-flaky", "overridden_by_reason": False,
+                                                             "task": entry.get("task"), "tests": len(entry["tests"]),
+                                                             **({"lane": cell.lane} if cell.lane else {})})
+
+
+def flaky_words(result: Dict[str, Any]) -> str:
+    """One sentence for a step's answer when its suite passed only on the second run; empty otherwise."""
+    entry = result.get("suspected_flaky")
+    if not entry:
+        return ""
+    names = [item["name"] for item in entry["tests"]]
+    shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+    return (f" The whole suite first failed in tests outside this ticket's changes ({shown}) and passed when run once more: recorded as "
+            "suspected flaky for the reviewers.")
+
+
+def flaky_report(cell: Cell) -> List[Dict[str, Any]]:
+    """Every suspected flaky run of this build: the cell's own (build.json), and those a lane recorded on its tasks."""
+    found = [entry for entry in cell.state.get("suspected_flaky") or [] if isinstance(entry, dict)]
+    seen = {json.dumps(entry, sort_keys=True) for entry in found}
+    for task in cell.state.get("tasks") or []:
+        for entry in task.get("suspected_flaky") or []:
+            if isinstance(entry, dict) and json.dumps(entry, sort_keys=True) not in seen:
+                found.append(entry)
+                seen.add(json.dumps(entry, sort_keys=True))
+    return found
 
 
 # ---------------------------------------------------------------- the setup command
@@ -781,7 +954,7 @@ def not_set_up_words(cell: Cell, evidence: str, tail: str) -> str:
 def baseline_run(cell: Cell) -> Dict[str, Any]:
     """The start's baseline run, with a checkout that is not set up named as such (code checkout-not-set-up), not as failing tests."""
     try:
-        result = run_tests(cell)
+        result = run_suite_to_pass(cell, "start")
     except BuildError as exc:
         if exc.code != "command-missing":
             raise
@@ -1017,7 +1190,8 @@ def check_scope(cell: Cell, task: Dict[str, Any], files: Sequence[str], args: ar
             )
         cell.deviation(task["id"], "test-amended", f"{', '.join(frozen)}: {args.amend_test}")
     allowed = set(task.get("files") or [])
-    extra = [name for name in files if allowed and name not in allowed and name not in frozen]
+    installed = installed_files(task)  # what build.py install changed for this task needs no reason
+    extra = [name for name in files if allowed and name not in allowed and name not in installed and name not in frozen]
     if extra:
         if not args.allow_extra:
             raise BuildError(
@@ -1893,6 +2067,9 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
     answer.update({key: value for key, value in checks.items() if value})
     if command_env is not None and command_env.notices(cell.project):  # said once, and only when a cache was pointed elsewhere
         answer["caches"] = command_env.notices(cell.project)
+    if command_env is not None:  # the number every project command in this checkout gets, to build a port from
+        number = command_env.checkout_number(cell.work)
+        answer["checkout_number"] = {command_env.INDEX_VARIABLE: number, command_env.PORT_VARIABLE: command_env.port_base(number)}
     print(json.dumps(answer, indent=2))
     return 0
 
@@ -2094,14 +2271,14 @@ def green_already_done(cell: Cell, task: Dict[str, Any], files: Sequence[str], r
     if untested:
         raise BuildError(f"--already-done is accepted only when committed tests already name every ID {task['id']} carries; none names "
                          f"{', '.join(untested)}. The work is not proven done: do the task's work.", code="already-done-not-covered")
-    result = run_tests(cell)
+    result = run_suite_to_pass(cell, "green", task)
     if not result["passed"]:
         raise BuildError(f"{task['id']}: the suite does not pass, so the task is not already done.\n{result['output_tail']}", code="suite-red")
     cell.state["suite"] = "green"
     cell.deviation(task["id"], "impl-already-done", reason)
     task.update({"status": "done", "commit": None, "files_changed": [], "at": now(), "loop": cell.state.get("loop", 0),
                  "test_run": {key: result[key] for key in ("exit_code", "seconds")},
-                 "note": "No change: an earlier task already implemented it; suite green. " + reason})
+                 "note": "No change: an earlier task already implemented it; suite green. " + reason + flaky_words(result)})
     if cell.lane:
         task["lane"] = cell.lane
     cell.tick(task["id"])
@@ -2124,13 +2301,14 @@ def cmd_green(cell: Cell, args: argparse.Namespace) -> int:
     if args.already_done:
         return green_already_done(cell, task, files, args.already_done)
     check_scope(cell, task, files, args)
-    result = run_tests(cell)
+    result = run_suite_to_pass(cell, "green", task)
     result["scope"] = "whole suite"
     if not result["passed"]:
-        raise BuildError(f"{task['id']}: the suite does not pass yet, so nothing was committed.\n{result['output_tail']}", code="suite-red")
+        raise BuildError(f"{task['id']}: the suite does not pass yet, so nothing was committed." + (" " + result["ran_twice"] if result.get("ran_twice") else "")
+                         + f"\n{result['output_tail']}", code="suite-red")
     checked = checks_at_green(cell, task)  # the lint command (and, for a fix task, the format check); refuses before any commit
     cell.state["suite"] = "green"
-    complete(cell, task, files, result, "Suite green." + checked)
+    complete(cell, task, files, result, "Suite green." + flaky_words(result) + checked)
     return 0
 
 
@@ -2145,10 +2323,11 @@ def cmd_done(cell: Cell, args: argparse.Namespace) -> int:
     result = None
     note = "Committed while tests are still red for the next implementation task."
     if cell.state["suite"] == "green":
-        result = run_tests(cell)
+        result = run_suite_to_pass(cell, "done", task)
         if not result["passed"]:
-            raise BuildError(f"{task['id']}: the suite was green and this change broke it, so nothing was committed.\n{result['output_tail']}", code="suite-broken")
-        note = "Suite still green."
+            raise BuildError(f"{task['id']}: the suite was green and this change broke it, so nothing was committed." + (" " + result["ran_twice"] if result.get("ran_twice") else "")
+                             + f"\n{result['output_tail']}", code="suite-broken")
+        note = "Suite still green." + flaky_words(result)
     elif cell.state["suite"] == "unknown":
         note = "Committed before the suite exists."
     complete(cell, task, files, result, note)
@@ -2398,10 +2577,10 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
                         "build.py add-task gives them a task). Otherwise a person " + set_aside_hint(cell.work, cell.ticket_id, "after the tasks") + ".")
     tests = reusable_suite_run(cell) if not dirty and not pending else None
     if tests is None:
-        tests = run_tests(cell)
+        tests = run_suite_to_pass(cell, "finish")
         tests["scope"] = "whole suite"
     if not tests["passed"]:
-        problems.append("The test suite does not pass:\n" + tests["output_tail"])
+        problems.append("The test suite does not pass:" + (" " + tests["ran_twice"] if tests.get("ran_twice") else "") + "\n" + tests["output_tail"])
     style: List[str] = []  # lint and format check problems: with every other check passing, the finish opens a fix task for them
     lint: Dict[str, Any] = {"command": cell.state.get("lint_cmd"), "status": "none configured"}
     if cell.state.get("lint_cmd"):
@@ -2480,6 +2659,12 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         report["entry_points"] = points
     if cell.state.get("command_changes"):  # only when the commands changed while building, so a build without a change reports as before
         report["command_changes"] = cell.state["command_changes"]
+    installs = installs_report(cell)
+    if installs:  # only when build.py install ran, so a build without one reports as before
+        report["installs"] = installs
+    flaky = flaky_report(cell)
+    if flaky:  # only when a run failed and then passed, so a build without one reports as before
+        report["suspected_flaky"] = flaky
     if lane_record(cell) is not None:
         report_lanes(cell, report)
     (cell.root / "build-report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -2494,6 +2679,8 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         "tests_seen_failing_first": report["tests_seen_failing_first"], "deviations": len(report["deviations"]),
         "styling_findings": len(styling), "lint": lint["status"], "human_review_required": report["human_review_required"],
         **({"format": formatting["status"]} if formatting.get("command") else {}),
+        **({"installed": [f"{p['name']}@{p['version']}" for item in installs for p in item["packages"]]} if installs else {}),
+        **({"suspected_flaky": sorted({t["name"] for entry in flaky for t in entry["tests"]})} if flaky else {}),
         "next": "Hand the ticket to the verify station. The builder does not verify or review its own work.",
     }, indent=2))
     return 0
@@ -2831,6 +3018,169 @@ def cmd_remove(cell: Cell, args: argparse.Namespace) -> int:
                                    "checks as any change: a file outside the task's files needs a reason, and a committed test needs --amend-test."},
                      indent=2, ensure_ascii=False))
     return 0
+
+
+# ---------------------------------------------------------------- dependencies the plan adds
+#
+# The plan's '## Dependencies' section (the intent station's dependencies.py, which check-plan holds the plan to) gives each
+# package it adds to a task, pinned to one exact version. `install` adds exactly those for the open task with the package
+# manager the checkout's lockfile shows, and nothing else: the person who owns MACH decided that a declared, pinned package is
+# installed without a person, its install scripts included. The manifest and lockfile changes stay uncommitted for the task's
+# own step, which commits them without a reason (they are recorded on the task), and the run counts as the checkout's setup for
+# the dependency files it leaves, so the setup command does not install them again.
+
+def installed_files(task: Dict[str, Any]) -> set:
+    """The files `install` changed for this task, from its record."""
+    return {name for item in task.get("installs") or [] if isinstance(item, dict) for name in item.get("changed") or []}
+
+
+def dependencies_module() -> Any:
+    if dependencies is None:
+        raise BuildError("The intent station's dependencies.py is not installed beside this skill, so the plan's dependencies cannot be read. "
+                         "Install MACH again.", code="dependencies-helper-missing")
+    return dependencies
+
+
+def file_digests(work: Path) -> Dict[str, Optional[str]]:
+    """Each dependency file of the checkout, with a digest of what it holds now."""
+    found: Dict[str, Optional[str]] = {}
+    for name in dependency_files(work):
+        try:
+            found[name] = hashlib.sha256((work / name).read_bytes()).hexdigest()
+        except OSError:
+            found[name] = None
+    return found
+
+
+def choose_manager(cell: Cell, folder: str, named: Optional[str]) -> str:
+    """The package manager for one folder of the checkout: the one the plan or --manager names, else the only one the folder's
+    lockfile (or manifest) shows. Refuses, saying what can be done, when there is none or more than one."""
+    D = dependencies_module()
+    place = cell.work / folder
+    if named:
+        return named
+    found = D.detect(place)
+    where = "the top of the ticket's checkout" if folder in (".", "") else f"{folder} in the ticket's checkout"
+    if not found:
+        raise BuildError(f"No package manager MACH can run is in use at {where}: it has no lockfile or manifest of {', '.join(D.ORDER)}. Nothing "
+                         "was installed. If the manifest is in a folder below, the plan says so with `in <folder>`, and if the project uses "
+                         "another manager, add the package by hand in this task's files and the step commits it with them (a file the task "
+                         "was not given needs --allow-extra \"<why>\").", code="no-package-manager")
+    if len(found) > 1:
+        raise BuildError(f"{where[0].upper() + where[1:]} holds the manifests of more than one package manager ({', '.join(found)}), so MACH cannot tell which one this "
+                         f"package belongs to. Nothing was installed. Run this again naming one: build.py install {cell.ticket_id} <task> --manager "
+                         f"{found[0]}.", code="package-manager-unclear")
+    return found[0]
+
+
+def cmd_install(cell: Cell, args: argparse.Namespace) -> int:
+    """Install, in the open task, exactly the packages the plan declares for it, each at its pinned version."""
+    cell = route(cell, args.task, getattr(args, "holder", None), "install")
+    cell.require_started()
+    if cell.info.get("stage") != "building":
+        raise BuildError(f"{cell.ticket_id} is not building (stage: {cell.info.get('stage')}), so it has no open task to install a package for. A "
+                         f"revision round opens tasks again: build.py revise {cell.ticket_id} --findings <file>.", code="wrong-stage")
+    task = cell.task(args.task)
+    first = cell.next_task()
+    if task["status"] == "done" or (first and first["id"] != task["id"]):
+        open_task = f"The open task is {first['id']}: build.py install {cell.ticket_id} {first['id']}." if first else f"Every task is done: build.py finish {cell.ticket_id}."
+        raise BuildError(f"{task['id']} is not the open task, so nothing is installed for it. {open_task}", code="plan-order")
+    D = dependencies_module()
+    plan = cell.root / "plan.md"
+    declared = D.declared(plan.read_text(encoding="utf-8"), task["id"]) if plan.is_file() else []
+    if args.package:
+        names = {item["name"] for item in declared}
+        unknown = [name for name in args.package if split_name(name) not in names]
+        if unknown:
+            raise BuildError(f"The plan does not declare {', '.join(unknown)} for {task['id']}, so nothing was installed. MACH installs only what "
+                             "the plan declares, pinned to an exact version" + (f"; for {task['id']} that is {', '.join(spec_words(item) for item in declared)}"
+                                                                                  if declared else "") + ". "
+                             + not_declared_next(cell, task), code="not-declared")
+        declared = [item for item in declared if item["name"] in {split_name(name) for name in args.package}]
+    if not declared:
+        raise BuildError(f"The plan declares no package for {task['id']}, so nothing was installed. MACH installs only what the plan's "
+                         "'## Dependencies' section gives a task, pinned to an exact version. " + not_declared_next(cell, task), code="not-declared")
+    groups: Dict[Tuple[str, str, bool], List[Dict[str, Any]]] = {}
+    for item in declared:
+        manager = choose_manager(cell, item["folder"], item.get("manager") or args.manager)
+        groups.setdefault((item["folder"], manager, bool(item["dev"])), []).append(item)
+    for (folder, manager, dev), items in groups.items():
+        if dev and D.MANAGERS[manager]["dev"] is None:
+            raise BuildError(f"{manager} has no development dependencies, so {', '.join(spec_words(item) for item in items)} cannot be added as one. "
+                             f"Nothing was installed. It is added as an ordinary dependency when the plan's line leaves out (dev); until then this "
+                             f"task can add it by hand in its own files.", code="no-dev-dependencies")
+    done: List[Dict[str, Any]] = []
+    for (folder, manager, dev), items in groups.items():
+        before = file_digests(cell.work)
+        words = D.command(manager, items, dev)
+        command = " ".join(shlex.quote(word) for word in words)
+        ran = run_command(cell, command, setup_timeout(cell), cell.work / folder)
+        after = file_digests(cell.work)
+        changed = sorted(name for name in set(before) | set(after) if before.get(name) != after.get(name))
+        record = {"packages": [{"name": item["name"], "version": item["version"], "dev": bool(item["dev"])} for item in items],
+                  "manager": manager, "folder": folder, "command": command, "exit_code": ran["exit_code"], "seconds": ran["seconds"],
+                  "changed": changed, "at": now(), "loop": cell.state.get("loop", 0), **({"lane": cell.lane} if cell.lane else {})}
+        if not ran["passed"]:
+            keep_installs(cell, task, done)
+            raise BuildError(f"{manager} could not install {', '.join(spec_words(item) for item in items)} in the ticket's checkout"
+                             + (f" ({folder})" if folder not in (".", "") else "") + f": it ended with exit code {ran['exit_code']}. "
+                             + ("What it changed is left as it is, uncommitted. " if changed else "It changed no file. ")
+                             + "If it failed for a passing reason (a network error, say), run this again. If the version does not exist, the "
+                             "plan's pin is wrong: report it as a plan defect, naming the package and the version.\n" + ran["output_tail"],
+                             code="install-failed")
+        done.append(record)
+    keep_installs(cell, task, done)
+    note = [f"{item['manager']} records nothing in the project's files: add {', '.join(spec_words(p) for p in item['packages'])} to the "
+            "requirements file in this task's files, so the step commits it." for item in done if D.MANAGERS[item["manager"]].get("records") is False]
+    print(json.dumps({"status": "INSTALLED", "task": task["id"],
+                      "installed": [spec_words(p) + (" (dev)" if p["dev"] else "") for item in done for p in item["packages"]],
+                      "commands": [item["command"] for item in done], "changed": sorted({name for item in done for name in item["changed"]}),
+                      "committed": f"Nothing. build.py {STEP_FOR[task['kind']]} {cell.ticket_id} {task['id']} commits the manifest and lockfile "
+                                   "with the task, without a reason, and the reviewers see what was installed.",
+                      **({"note": " ".join(note)} if note else {})}, indent=2, ensure_ascii=False))
+    return 0
+
+
+def split_name(given: str) -> str:
+    """A package as the builder names it on the command line: its name, with any version written after it left off."""
+    return dependencies_module().split_spec(given)[0] if ("@" in given[1:] or "==" in given) else given
+
+
+def spec_words(item: Dict[str, Any]) -> str:
+    return f"{item['name']}@{item['version']}"
+
+
+def not_declared_next(cell: Cell, task: Dict[str, Any]) -> str:
+    """What can be done when the plan does not declare a package the task needs."""
+    if cell.state.get("loop", 0):
+        return ("In a revision round, add the package by hand in this task's files and the step commits it with them (a manifest the task "
+                "was not given needs --allow-extra \"<why>\"), so the reviewers see it.")
+    return ("If this task needs another package, report it as a plan defect, naming the package and its exact version; or add it by hand "
+            "in this task's files, which the step commits with them (a manifest the task was not given needs --allow-extra \"<why>\").")
+
+
+def keep_installs(cell: Cell, task: Dict[str, Any], done: List[Dict[str, Any]]) -> None:
+    """Record what was installed on the task, and count it as the checkout's setup for the dependency files it leaves."""
+    if not done:
+        return
+    task.setdefault("installs", []).extend(done)
+    command = setup_command(cell)
+    if command is not None:
+        runs = cell.state.get("setup_runs") if isinstance(cell.state.get("setup_runs"), dict) else {}
+        runs[str(cell.work)] = {"command": command, "fingerprint": dependency_fingerprint(cell.work), "files": dependency_files(cell.work),
+                                "checkout": checkout_identity(cell.work), "at": now(), "seconds": sum(item["seconds"] for item in done),
+                                "by": f"build.py install for {task['id']}"}
+        cell.state["setup_runs"] = runs
+    cell.save()
+    telemetry(cell.root, "gate.evaluated", "build", lambda: {"gate": "build.install", "outcome": "pass", "reason_code": None,
+                                                             "overridden_by_reason": False, "task": task["id"],
+                                                             "packages": sum(len(item["packages"]) for item in done),
+                                                             **({"lane": cell.lane} if cell.lane else {})})
+
+
+def installs_report(cell: Cell) -> List[Dict[str, Any]]:
+    """Every install of this build, for the reviewers: the task, the packages at their versions, the command and the files it changed."""
+    return [{"task": task.get("id"), **item} for task in cell.state.get("tasks") or [] for item in task.get("installs") or [] if isinstance(item, dict)]
 
 
 ENTRY_POINTS = "entry-points.md"  # in the cell folder: the verifier's way in, without reading the code
@@ -4263,7 +4613,7 @@ def cmd_join(cell: Cell, args: argparse.Namespace) -> int:
             # The join's worktree is set up before its suite (run_tests). A setup that fails, or a command that cannot run, stops
             # the join as landing stops it: nothing landed, the join's worktree removed, every lane kept.
             try:
-                return run_tests(cell if Path(folder) == Path(cell.work) else Checkout(cell, Path(folder)))
+                return run_suite_to_pass(cell if Path(folder) == Path(cell.work) else Checkout(cell, Path(folder)), "join")
             except BuildError as exc:
                 raise landing.LandingError(str(exc), code=exc.code)
 
@@ -4710,6 +5060,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("file", nargs="+")
     p.add_argument("--holder", metavar="H", help="in a lane: the holder the lane was handed to")
     p.set_defaults(func=cmd_remove)
+
+    p = sub.add_parser("install", help="install, in the open task, exactly the packages the plan declares for it, each at its pinned version; "
+                       "the manifest and lockfile stay uncommitted for the task's step")
+    p.add_argument("ticket_id")
+    p.add_argument("task")
+    p.add_argument("package", nargs="*", help="only these of the task's declared packages (default: all of them)")
+    p.add_argument("--manager", choices=("pnpm", "yarn", "bun", "npm", "uv", "poetry", "pip", "go", "cargo"),
+                   help="the package manager, when the folder holds the manifests of more than one and the plan's line names none")
+    p.add_argument("--holder", metavar="H", help="in a lane: the holder the lane was handed to")
+    p.set_defaults(func=cmd_install)
 
     p = sub.add_parser("hand-back", help="a lane that cannot finish hands its remaining tasks back to the ticket's builder, built one at a time after the join")
     p.add_argument("ticket_id")

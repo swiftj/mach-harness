@@ -490,6 +490,11 @@ def verification_section(t: Text, root: Path) -> List[str]:
         unproven = [item for item in summary.get("unproven") or [] if isinstance(item, str)]
         if unproven:
             lines.append(f"- Not proven: {', '.join(t.one(item, 40) for item in sorted(unproven, key=natural)[:MAX_ITEMS])}.")
+        deferred = summary.get("deferred") if isinstance(summary.get("deferred"), dict) else {}
+        for key in sorted(deferred, key=natural)[:MAX_ITEMS]:  # log #23: proven after release, by a person's decision or the setting
+            entry = deferred[key] if isinstance(deferred[key], dict) else {}
+            lines.append(f"- Owed after release: {t.one(key, 40)}, " + (f"marked by {t.one(entry.get('by'), 80)}: {t.one(entry.get('reason'), NOTE_LIMIT)}"
+                         if entry.get("route") == "person" else "let through by the setting verify.merge_with_unproven") + ".")
         failures = [item for item in summary.get("failures") or [] if isinstance(item, str)]
         if failures:
             lines += ["", "Failures recorded by the verifier:", ""] + [f"- {t.one(item, NOTE_LIMIT)}" for item in failures[:MAX_ITEMS]]

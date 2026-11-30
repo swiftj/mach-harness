@@ -8,6 +8,7 @@ Read this file in Phase 4 of the interview, together with `assets/slice-template
 - The file has exactly one H1, `# SLICE-NNN: Title`, using the same ID as the file name [title].
 - No other spec in the same folder uses the same slice ID [duplicate-slice-id]. `cell.py validate` also passes every other open cell and the main checkout as `--registry` folders, so two tickets groomed at the same time cannot take the same ID.
 - The validator also reads the Out of scope pointers in the other `SLICE-*.md` files next to the spec, so it knows which IDs are already reserved. If another spec reserved this slice's ID for a feature that shares no significant word with this spec's title, it warns, so you can confirm this spec is that feature [reserved-id].
+- Where the slice's dependencies are known (Product Studio checks a draft against its slice record), a spec that names another slice (`SLICE-NNN`) it does not depend on is a warning, once per slice named: if it relies on what that slice does, add the dependency, so it is not built before that slice is merged. Code, the title, Out of scope pointers and the effects on shipped behaviour are not read for this [undeclared-slice-dependency].
 
 ## Sections
 

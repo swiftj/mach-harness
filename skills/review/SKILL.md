@@ -29,23 +29,15 @@ You chair the factory's review panel. You do not review the change yourself: you
 
 Run `REVIEW start <ticket>`. It refuses unless the cell is verified, with passing evidence for exactly the code being reviewed. It also refuses a change that edits or removes an existing architecture decision record (ADR), and a `factory-tuning` ticket whose change touches the ADR folder at all: a tuning ticket changes only the factory's rule files, and only people accept, change or supersede an ADR. On success it writes the review packet and the diff, and prints the round, the risk tier, the approvals needed, whether a person must approve, and the `panel`: one seat per reviewer, each with a `role` and a `model`. The packet's `adrs` lists the ADRs the change is held to (the ones its plan was made under, with the copy of each text kept in the cell), any exception a person recorded, the ticket's own proposed ADRs (reviewed with the change), and any ADR changed on the main branch since planning, which does not bind this ticket.
 
+When verification let a check through unproven, the packet's `owed_after_release` lists each one, with who let it through and why (a person, or the setting `verify.merge_with_unproven`), and `start` prints it: every seat reads it, so tell each reviewer the packet has it.
+
 The packet's `security_scan` lists what the shared scan found in the change: secret candidates on its added lines (with any the builder recorded as not a secret) and the dependencies its manifests add or change. When it is `flagged` (a secret candidate, or an added or changed runtime dependency), `start` has already strengthened the panel: the security seat runs on the contracts tier's model, and a Low-risk panel becomes three seats with Medium's threshold; `panel_change` says so. You do not change seats or models yourself. The answering seat (`answering_seat`) must answer every item in its findings file; the script refuses its vote until it has. If `enabled` is false, the project switched the scan off; say so in your report.
 
 If it refuses, report the reason and stop.
 
 ### 2. Seat the panel
 
-Start one reviewer sub-agent per seat, all in the same message so they run in parallel. Use the reviewer agent (`mach:reviewer` with the plugin, `mach-reviewer` in a project install) and set each sub-agent's model to its seat's `model`. If the agent is not available, use a general sub-agent on that model. Give each one exactly this, with the paths filled in, and nothing more:
-
-```
-You are the <role> reviewer for MACH ticket <ticket>.
-Brief (read first, follow exactly): <absolute path of ${CLAUDE_SKILL_DIR}/references/reviewer-brief.md>
-Your checklist: <absolute path of ${CLAUDE_SKILL_DIR}/references/<role>.md>
-Review packet: <the packet path that start printed>
-Review script: <absolute path of ${CLAUDE_SKILL_DIR}/scripts/review.py>
-```
-
-For the `general` seat, the checklist line lists all three checklist files.
+Start one reviewer sub-agent per seat, all in the same message so they run in parallel. Use the reviewer agent (`mach:reviewer` with the plugin, `mach-reviewer` in a project install) and set each sub-agent's model to its seat's `model`. If the agent is not available, use a general sub-agent on that model. Give each one exactly its prompt from `prompts` in what `start` printed, keyed by seat, and nothing else: it already names the brief, the checklist, the packet and the review script by their absolute paths.
 
 ### 3. Tally
 

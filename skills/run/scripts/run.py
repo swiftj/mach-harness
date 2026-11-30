@@ -11,7 +11,7 @@ and not by whoever is driving it.
     run.py status [--headless]            the next step for every open ticket and cell, and who is working on one now
     run.py explain <ticket> [--json]     why a ticket failed, was sent back or is waiting; reads only (explain.py)
     run.py decide [<ticket>...] [--json] each ticket waiting on a person, with the options it really has; reads only (decide.py)
-    run.py decide do <ticket> <option> [--by N] [--reason R] [--adr A...] [--test-cmd C] [--answers-file F] [--guidance G] [--via terminal|floor] [--json]
+    run.py decide do <ticket> <option> [--by N] [--reason R] [--adr A...] [--test-cmd C] [--answers-file F] [--guidance G] [--check ID...] [--via terminal|floor] [--json]
                                          records a person's decision on one option decide offers now, through its station (act.py)
     run.py current [--epic E] [--all] [--json] [--at COMMIT]
                                          how each epic works today, compiled from the shipped slice specs; reads only (current.py)
@@ -39,7 +39,7 @@ and not by whoever is driving it.
     run.py product dispatch <slice>...   open the cells for chosen ready slices (or --ready); starts nothing
     run.py product events [--since N]    the intake ledger's transitions, for a supervisor or a dashboard
     run.py product reconcile [--fetch]   intake and a recorded plan in one locked step; never dispatches
-    run.py pull [--limit n] [--sequential] [--here] [--dry-run] [--json]
+    run.py pull [--limit n] [--sequential] [--here] [--first SLICE]... [--dry-run] [--json]
                                          take in every slice marked ready, choose the next batch with the schedule and hand it
                                          to the Factory, which carries on in the background (or, with a reason, run it here);
                                          prints what the Factory took, what waits and why, and "Needs you" (pull.py)
@@ -392,9 +392,18 @@ class Project:
         return value if isinstance(value, dict) else {}
 
     def model(self, tier: str) -> str:
-        defaults = {"planning": "fable", "contracts": "opus", "build": "sonnet", "utility": "haiku"}
-        value = self.section("models").get(tier)
-        return value if isinstance(value, str) and value else defaults[tier]
+        """The model a tier's sub-agent starts on: the project's setting (models.py holds the tiers and defaults), unless this
+        machine found that model cannot be used for now; then the next one that can, carrying what was asked and why."""
+        asked = models_module().configured(self.config, tier)
+        used, change = models_module().effective(self.root, asked)
+        return Chosen(used, tier, change)
+
+    def seat_model(self, model: Any) -> Any:
+        """A model another station chose (a review seat), with the same substitution as model()."""
+        if not isinstance(model, str) or not model:
+            return model
+        used, change = models_module().effective(self.root, model)
+        return Chosen(used, None, change)
 
     def cell_dir(self, ticket_id: str) -> Path:
         return self.root / ".factory" / "worktrees" / ticket_id
@@ -454,10 +463,47 @@ class Project:
         return any(git(self.root, "merge-base", "--is-ancestor", branch, ref).returncode == 0 for ref in (default, f"origin/{default}"))
 
 
+_MODELS: List[Any] = []
+
+
+def models_module() -> Any:
+    """models.py, beside this script: the tiers, their defaults, the order to step down in, and this machine's record."""
+    if not _MODELS:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mach_models", Path(__file__).resolve().parent / "models.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _MODELS.append(module)
+    return _MODELS[0]
+
+
+class Chosen(str):
+    """A model name that remembers the tier it is for and, when this machine substituted it, what was asked and why."""
+
+    def __new__(cls, used: str, tier: Optional[str], change: Optional[Dict[str, Any]]) -> "Chosen":
+        made = str.__new__(cls, used)
+        made.tier, made.change = tier, change
+        return made
+
+
+def model_fields(model: Any) -> Dict[str, Any]:
+    """`model_asked` and `model_why` for a substituted model, so the person and the Factory's records see the change."""
+    change = getattr(model, "change", None)
+    if not change:
+        return {}
+    fields = {"model_asked": change["asked"], "model_why": change["why"]}
+    if getattr(model, "tier", None):
+        fields["model_tier"] = model.tier
+    return fields
+
+
 def step(ticket_id: str, stage: Optional[str], action: str, reason: str, **extra: Any) -> Dict[str, Any]:
     result: Dict[str, Any] = {"ticket_id": ticket_id, "stage": stage, "action": action, "stop": action == "stop", "reason": reason,
                               "needs": None, "agent_type": None, "model": None, "prompt": None, "interactive": False}
     result.update(extra)
+    if isinstance(result.get("model"), Chosen):
+        result.update(model_fields(result["model"]))
+        result["model"] = str(result["model"])
     return result
 
 
@@ -691,6 +737,11 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
         merging = project.section("merge")
         tiers = merging.get("auto") if isinstance(merging.get("auto"), dict) else {}
         revalidated = (cell.get("revalidated") or {}).get("head")
+        retry = cell.get("merge_retry") if isinstance(cell.get("merge_retry"), dict) else {}
+        if retry and retry.get("head") == head and retry.get("approved") == decided.get("head") and not project.merged(cell.get("branch")):
+            # The merge stopped after tests outside this ticket's files failed twice (merge.py): no round was used, and a person decides.
+            return step(ticket_id, stage, "stop", "The merge stopped: with the current main merged in, tests outside this ticket's files failed twice. "
+                        "No round was used. A person can try the merge again.", needs="merge-retry")
         if decided.get("head") not in (head, None) and revalidated != head and not record_commit(work, cell, decided, head) \
                 and not project.merged(cell.get("branch")):
             return step(ticket_id, stage, "merge", "The branch changed after it was approved; the merge station will void the approval and return it to verification.",
@@ -1007,6 +1058,7 @@ NEEDS_TEXT = {
     "adr-baseline": "Write down the project's basic technical decisions as accepted ADRs (adr baseline drafts them); no ticket is planned until then.",
     "security-exception-expired": "A person's exception to a security blocker has expired: record a new one, or let the builder fix the finding.",
     "main-conflict": "The builder could not resolve the conflict with the main branch without changing what the spec asks: plan it again, or let the builder try again.",
+    "merge-retry": "Tests outside this ticket's files failed twice at the merge, and no round was used. Try the merge again.",
 }
 
 
@@ -1182,6 +1234,9 @@ def status_digest(project: Project, rows: List[Dict[str, Any]]) -> Dict[str, Any
     offer = fault_offer(project)
     if offer:
         shown["faults"] = offer
+    moved = models_module().summary(project.root, project.config)
+    if moved:
+        shown["models"] = moved  # a tier on another model on this machine, and why: said every time, never silent
     return shown
 
 
@@ -1687,7 +1742,7 @@ def cmd_decide(project: Project, args: argparse.Namespace) -> int:
     import decide
     doing = args.ticket_ids[:1] == ["do"]
     given_for_do = [flag for flag, value in (("--by", args.by), ("--reason", args.reason), ("--adr", args.adr), ("--test-cmd", args.test_cmd),
-                                             ("--answers-file", args.answers_file), ("--guidance", args.guidance), ("--via", args.via), ("--to-factory", args.to_factory or None)) if value is not None]
+                                             ("--answers-file", args.answers_file), ("--guidance", args.guidance), ("--check", args.check), ("--via", args.via), ("--to-factory", args.to_factory or None)) if value is not None]
     if doing and len(args.ticket_ids) != 3:
         args.decide_parser.error("decide do takes a ticket and one option key: decide do <ticket> <option> [--by NAME] [--reason WHY] ...")
     if not doing and given_for_do:
@@ -1819,7 +1874,7 @@ def cmd_decide_do(project: Project, args: argparse.Namespace, decide: Any, ticke
     try:
         # The take-over seam (decide_take_over): the same take-over `next` makes for a person who names the ticket.
         result = act.main(ticket_id, key, project.root, report=report, by=by, reason=args.reason, adrs=args.adr, test_cmd=args.test_cmd,
-                          answers_file=answers, via=via, guidance=args.guidance, station=act.station_runner(project.root, sibling),
+                          answers_file=answers, via=via, guidance=args.guidance, checks=args.check, station=act.station_runner(project.root, sibling),
                           line=lambda: factory(project)[1], carry_on=act.supervisor_carry_on(lambda: factory_context(project), tickets=[ticket_id], start=via != "floor"),
                           take_over=decide_take_over(project), to_factory=bool(args.to_factory), run_skill=skill("run"), on_wait=waiting)
     except act.ActError as exc:
@@ -1847,7 +1902,39 @@ def cmd_doctor(root: Path, args: argparse.Namespace) -> int:
                               f"Unreported on this machine: {listed}." if found else "No unreported internal error is recorded on this machine.")]
         notes = [faults().offer(len(found), f"{skill('run')} report")] if found else []
     handed = {"extra_checks": extra, "notes": notes} if extra or notes else {}
-    return doctor.main([*(["--fix"] if args.fix else []), *(["--json"] if args.json else [])], project=root, **handed)
+    return doctor.main([*(["--fix"] if args.fix else []), *(["--json"] if args.json else []), *(["--models"] if getattr(args, "models", False) else []),
+                        *(["--no-models"] if getattr(args, "no_models", False) else [])], project=root, **handed)
+
+
+MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,79}$")
+
+
+def cmd_model_used(project: Project, args: argparse.Namespace) -> int:
+    """A sub-agent could not start on the model its step named and ran on another: remember the refused one for a while, so
+    later steps start on the one that works, and record the change where status shows it. Only what happened is recorded."""
+    M = models_module()
+    for value in (args.asked, args.used):
+        if not MODEL_NAME_RE.match(value):
+            raise RunError(f"'{value[:40]}' is not a model name. Give the names exactly as the step and the sub-agent used them.")
+    if args.asked == args.used:
+        raise RunError("--asked and --used are the same model, so there is no change to record.")
+    if args.ticket and not TICKET_ID_RE.match(args.ticket):
+        raise RunError(f"'{args.ticket}' is not a usable ticket ID.")
+    found = M.classify(args.why)
+    code, why = found if found else ("refused", "a sub-agent could not start on it")
+    scope = os.environ.get(EXECUTION_ENV)
+    where = (f"execution {scope}" if scope and EXECUTION_ID_RE.match(scope) else "a conversation") + (f", ticket {args.ticket}" if args.ticket else "")
+    data = M.load(project.root)
+    entry = M.remember(project.root, args.asked, code, why, where, data=data)
+    change = M.record_change(project.root, args.tier, args.asked, args.used, why, where, data=data)
+    M.save(project.root, data)
+    said = f"{args.used} ran instead of {args.asked}, because {why}."
+    if entry:
+        said += f" Until {entry['until']} MACH starts that work on the next model that can be used here, without asking {args.asked} first."
+    else:
+        said += f" {args.asked} is not one of MACH's tiers' models, so later steps still ask for it first."
+    print(json.dumps({"recorded": change, "remembered_until": (entry or {}).get("until"), "said": said}, indent=2, ensure_ascii=False))
+    return 0
 
 
 def cmd_report(project: Project, args: argparse.Namespace) -> int:
@@ -1989,9 +2076,10 @@ def cmd_review_start(project: Project, args: argparse.Namespace) -> int:
     seats = []
     for seat in started["panel"]:
         roles = ["architecture", "security", "product"] if seat["role"] == "general" else [seat["role"]]
+        chosen = project.seat_model(seat["model"])
         seats.append({
-            "role": seat["role"], "model": seat["model"], "agent_type": agent_type("reviewer"),
-            "prompt": "\n".join([
+            "role": seat["role"], "model": str(chosen) if isinstance(chosen, str) else chosen, **model_fields(chosen), "agent_type": agent_type("reviewer"),
+            "prompt": (started.get("prompts") or {}).get(seat["role"]) or "\n".join([  # the review station's own words; built here only for an older one
                 f"You are the {seat['role']} reviewer for MACH ticket {args.ticket_id}.",
                 f"Brief (read first, follow exactly): {review / 'references' / 'reviewer-brief.md'}",
                 "Your checklist: " + ", ".join(str(review / "references" / f"{role}.md") for role in roles),
@@ -2150,6 +2238,10 @@ def cmd_lanes_start(project: Project, args: argparse.Namespace) -> int:
         else:
             answer = lanes_opened(project, args.ticket_id, said or {}, room)
     answer.update(extra)
+    for lane in answer.get("lanes") or []:
+        if isinstance(lane, dict) and isinstance(lane.get("model"), str) and lane["model"]:
+            chosen = project.seat_model(lane["model"])  # the same substitution as every other step's model
+            lane.update({"model": str(chosen), **model_fields(chosen)})
     if warnings:
         answer = {"warnings": warnings, **answer}
     print(json.dumps(answer, indent=2, ensure_ascii=False))
@@ -2329,7 +2421,7 @@ def cmd_product(project: Project, args: argparse.Namespace) -> int:
                 raise RunError("Importing a ready folder is an engineer's act, in conversation; a supervised execution does not import.")
             result = line.import_folder(Path(args.folder).expanduser())
         elif args.action == "plan":
-            result = line.plan()
+            result = line.plan(first=args.first or [])
         elif args.action == "reconcile":
             if args.fetch:
                 fetch(project)
@@ -2346,7 +2438,8 @@ def cmd_product(project: Project, args: argparse.Namespace) -> int:
             # a warning; what is missing first (the slice not taken in yet, its ticket not filed, its work abandoned) is done first.
             person = bool(args.take_over) and bool(args.slice_ids) and not args.ready and not supervised
             before = prepare_named_dispatch(line, args.slice_ids) if person else {}
-            result = line.dispatch(args.slice_ids, all_ready=args.ready, limit=args.limit, take_over=bool(args.take_over), person=person)
+            result = line.dispatch(args.slice_ids, all_ready=args.ready, limit=args.limit, take_over=bool(args.take_over), person=person,
+                                   first=args.first or [])
             if before:
                 result["prepared"] = before
                 if before.get("warnings"):
@@ -3266,6 +3359,10 @@ def cmd_factory(project: Project, args: argparse.Namespace) -> int:
     if replaced:
         result["apps_replaced"] = replaced
         result["in_words"] = " ".join(part for part in (result.get("in_words"), *replaced) if isinstance(part, str) and part)
+    if args.action == "status" and isinstance(result, dict):
+        moved = models_module().summary(project.root, project.config)
+        if moved:
+            result["models"] = moved  # the same sentence as status: a tier on another model on this machine, and why
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 1 if args.action in ("enable", "start") and not result.get("ready", True) and not result.get("enabled") else 0
 
@@ -3307,6 +3404,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--test-cmd", metavar="CMD", help="decide do set-test-command: the command that runs the tests")
     p.add_argument("--answers-file", metavar="FILE", help='decide do answers: a JSON file, [{"n": 1, "answer": "..."}, {"n": 2, "leave_open": true}]')
     p.add_argument("--guidance", metavar="TEXT", help="decide do carry-on: what the builder should do differently, in the person's words (optional)")
+    p.add_argument("--check", metavar="ID", action="extend", nargs="+", help="decide do after-release: the checks that could not be proven, such as AC-03")
     p.add_argument("--holder", metavar="H", help="this conversation's holder token: its own claim on a ticket is not another worker's")
     p.add_argument("--via", choices=("terminal", "floor"), help="decide do: where the person decided (default: terminal)")
     p.add_argument("--to-factory", action="store_true",
@@ -3324,7 +3422,16 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("doctor", help="check the machine and the project; --fix only creates missing MACH folders")
     p.add_argument("--fix", action="store_true", help="create missing MACH folders; never edits settings or enables anything")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--models", action="store_true", help="ask each model one short question now, to see which this account can use")
+    p.add_argument("--no-models", action="store_true", help="do not ask any model, even when it has not been checked yet")
     p.set_defaults(func=None)
+    p = sub.add_parser("model-used", help="record that a sub-agent ran on another model than the one named, because that one could not be used")
+    p.add_argument("--asked", required=True, metavar="MODEL", help="the model the step named")
+    p.add_argument("--used", required=True, metavar="MODEL", help="the model the sub-agent ran on")
+    p.add_argument("--why", required=True, metavar="WORDS", help="what the refusal said (only its reason is kept, never the words)")
+    p.add_argument("--tier", choices=("planning", "contracts", "build", "utility"), help="the tier, when the step was for one")
+    p.add_argument("--ticket", metavar="T", help="the ticket the sub-agent worked on")
+    p.set_defaults(func=cmd_model_used)
     p = sub.add_parser("schedule", help="which of several tickets may start now, and why the others wait; reads only")
     p.add_argument("ticket_ids", nargs="+", metavar="ticket")
     p.add_argument("--running", nargs="+", action="extend", metavar="ticket", help="tickets already running")
@@ -3367,13 +3474,16 @@ def build_parser() -> argparse.ArgumentParser:
     p = product.add_parser("import", help="take in a ready folder handed over outside Git; only on an engineer's explicit command")
     p.add_argument("folder", help="a product/ready/SLICE-NNN folder: slice.json, spec.md and why.md")
     p.set_defaults(func=cmd_product)
-    product.add_parser("plan", help="the dependency-aware execution plan; reads only").set_defaults(func=cmd_product)
+    p = product.add_parser("plan", help="the dependency-aware execution plan; reads only")
+    p.add_argument("--first", action="append", metavar="SLICE", help="put this slice (its ID or issue number) ahead of the other ready slices, for this command only; repeat for several, in order. A dependency still holds it back")
+    p.set_defaults(func=cmd_product)
     p = product.add_parser("reconcile", help="intake and a recorded plan in one locked step; never dispatches")
     p.add_argument("--fetch", action="store_true", help="fetch from the shared repository first (never changes the checkout)")
     p.set_defaults(func=cmd_product)
     p = product.add_parser("dispatch", help="open tickets for ready slices; starts no agent")
     p.add_argument("slice_ids", nargs="*", help="slice IDs, or their issue numbers")
     p.add_argument("--ready", action="store_true", help="every slice the plan marks dispatchable")
+    p.add_argument("--first", action="append", metavar="SLICE", help="put this slice (its ID or issue number) ahead of the other ready slices, for this command only; repeat for several, in order. A dependency still holds it back")
     p.add_argument("--limit", type=int, help="dispatch at most this many")
     p.add_argument("--by-person", action="store_true",
                    help="an engineer named these slices: each is dispatched whatever holds it (another Factory's claim is taken over, the issue says "
@@ -3388,6 +3498,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--limit", type=int, help="run at most this many at once (never above the settings ceiling)")
     p.add_argument("--sequential", action="store_true", help="one ticket at a time")
     p.add_argument("--here", action="store_true", help="run this batch in the conversation instead of handing it to the Factory")
+    p.add_argument("--first", action="append", metavar="SLICE", help="put this slice (its ID or issue number) ahead of the other ready slices, for this command only; repeat for several, in order. A dependency still holds it back")
     p.add_argument("--dry-run", action="store_true", help="change nothing; print the same schedule")
     p.add_argument("--json", action="store_true", help="the report as JSON, for the run skill")
     p.set_defaults(func=cmd_pull)

@@ -90,6 +90,8 @@ export interface DecisionBody {
   readonly answers?: readonly ({ readonly n: number; readonly answer: string } | { readonly n: number; readonly leave_open: true })[];
   /** For an option that takes it (`takes: ["guidance"]`, carry-on): what the builder should do differently, in the person's words. */
   readonly guidance?: string;
+  /** For "Proven after release" (`needs: ["checks"]`): the unproven checks the person marks, by ID. */
+  readonly checks?: readonly string[];
 }
 
 export interface EventsPage {
