@@ -216,14 +216,109 @@ class RevalidationTest(Base):
         self.assertTrue(step["findings"].endswith("merge-findings.md"))
         self.assertEqual(self.ok("revise", "LOCAL-001", "--findings", step["findings"])["status"], "REVISING")
 
-    def test_main_moved_with_a_conflict_needs_a_person(self):
-        self.approved(mode="auto")
+    def test_main_moved_with_a_conflict_is_resolved_by_the_builder_then_verified_and_reviewed_again(self):
+        approved = self.approved(mode="auto")
+        # No rounds left: resolving the conflict uses none, so it still works.
+        self.put(self.project, {".factory/config.json": json.dumps({"merge": {"mode": "auto"}, "review": {"max_loops": 1}})})
+        state = json.loads((self.cellroot / "build.json").read_text())
+        state["loop"] = 3
+        (self.cellroot / "build.json").write_text(json.dumps(state))
         self.put(self.project, {"README.md": "# Sample\n\nmain rewrote this\n"})
         self.commit_main()
+        main_head = git(self.project, "rev-parse", "HEAD").stdout.strip()
         refusal = self.m_refused("run", "LOCAL-001")
         self.assertIn("conflicts in README.md", refusal)
-        self.assertEqual(self.cell_json()["stage"], "approved")
-        self.assertEqual(git(self.work, "status", "--porcelain").stdout, "")
+        self.assertIn("The builder resolves the conflict next (build.py resolve-main)", refusal)
+        self.assertNotIn("A person", refusal)
+        cell = self.cell_json()
+        self.assertEqual((cell["stage"], cell["review"], cell["main_conflict"]["during"], cell["main_conflict"]["files"]),
+                         ("built", "VOID", "revalidate", ["README.md"]))
+        self.assertEqual(json.loads((self.cellroot / "review/decision.json").read_text())["outcome"], "VOID", "the approval no longer holds")
+        self.assertEqual((git(self.work, "rev-parse", "HEAD").stdout.strip(), git(self.work, "status", "--porcelain").stdout), (approved, ""))
+        self.assertEqual(self.next()["action"], "resolve-main")
+        self.ok("resolve-main", "LOCAL-001")
+        self.put(self.work, {"README.md": "# Sample\n\nAdmins can invite teammates.\n\nmain rewrote this\n"})
+        done = self.ok("resolve-main", "LOCAL-001", "--done")
+        self.assertEqual(done["status"], "RESOLVED")
+        self.assertIn("verified and reviewed again", done["next"])
+        head = git(self.work, "rev-parse", "HEAD").stdout.strip()
+        self.assertEqual(git(self.work, "log", "-1", "--format=%s").stdout.strip(), "Merge main into feature/LOCAL-001 before landing [LOCAL-001]")
+        self.assertEqual(git(self.work, "log", "-1", "--format=%P").stdout.split(), [approved, main_head])
+        self.assertEqual(json.loads((self.cellroot / "build.json").read_text())["loop"], 3, "no round is used")
+        report = json.loads((self.cellroot / "build-report.json").read_text())
+        self.assertEqual(report["head"], head, "verification runs on the resolved merge")
+        self.assertEqual(report["main_merges"]["merges"][-1]["by"], "builder")
+        self.assertNotIn("main_conflict", self.cell_json())
+        self.assertEqual(self.next()["action"], "verify", "verified and reviewed again: no gate is skipped")
+        self.assertEqual(self.v_ok("start", "LOCAL-001")["status"], "STARTED")
+
+    def test_a_person_who_resolved_it_themself_is_carried_on_to_verify(self):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        sys.path.insert(0, str(ROOT / "skills" / "run" / "scripts"))
+        import act
+        import decide
+        import run
+        from test_build import build
+        approved = self.approved(mode="auto")
+        self.put(self.project, {"README.md": "# Sample\n\nmain rewrote this\n"})
+        self.commit_main()
+        main_head = git(self.project, "rev-parse", "HEAD").stdout.strip()
+        self.m_refused("run", "LOCAL-001")
+        self.ok("resolve-main", "LOCAL-001")
+        self.ok("resolve-main", "LOCAL-001", "--cannot", "The spec's README line and main's rewrite say opposite things.")
+
+        def station(name, argv):
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = build.main(["--project", str(self.project), *argv])
+            return code, out.getvalue(), err.getvalue()
+
+        def decide_run():
+            walk = lambda ticket: decide.main([ticket], self.project, config={}, next_step=lambda t: run.next_step(run.Project(self.project), t, False))
+            return act.main("LOCAL-001", "run", self.project, report=walk, by="Dana Lee", via="terminal", station=station, line=lambda: None,
+                            carry_on=lambda: {"supervisor": "none", "why_not": "No Factory supervisor runs here."})
+
+        # Not resolved yet: said in one sentence, nothing recorded, the builder still on offer.
+        early = decide_run()
+        self.assertFalse(early["done"])
+        self.assertIn(f"does not hold main ({main_head[:12]}) yet", early["now"])
+        self.assertIn("Let the builder resolve it is still on offer", early["now"])
+        self.assertIn("main_conflict", self.cell_json())
+        # The person merges main in themself and resolves it; carrying the option out records it as theirs.
+        git(self.work, "merge", "-q", main_head)
+        self.put(self.work, {"README.md": "# Sample\n\nAdmins can invite teammates.\n\nmain rewrote this\n"})
+        git(self.work, "commit", "-qam", "resolve")
+        head = git(self.work, "rev-parse", "HEAD").stdout.strip()
+        done = decide_run()
+        self.assertTrue(done["done"], done)
+        self.assertIn("Dana Lee's resolution of LOCAL-001's conflict with the main branch is recorded", done["now"])
+        cell = self.cell_json()
+        self.assertNotIn("main_conflict", cell)
+        self.assertEqual((cell["main_resolution"]["by"], cell["main_resolution"]["name"], cell["main_resolution"]["merge_commit"]), ("person", "Dana Lee", head))
+        report = json.loads((self.cellroot / "build-report.json").read_text())
+        self.assertEqual(report["head"], head)
+        self.assertNotEqual(head, approved)
+        self.assertEqual(self.next()["action"], "verify")
+        self.assertEqual(self.v_ok("start", "LOCAL-001")["status"], "STARTED", "verify does not refuse for code-changed")
+
+    def test_a_renumbering_conflict_goes_the_same_way(self):
+        approved = self.approved(mode="auto")
+        self.put(self.project, {"README.md": "# Sample\n\nmain rewrote this\n"})
+        self.commit_main()
+        main_head = git(self.project, "rev-parse", "HEAD").stdout.strip()
+        # As merge.renumber_theirs records it: the approval voided, the conflict recorded with what it was merging.
+        cell = merge.Cell(self.project, "LOCAL-001")
+        merge.void_approval(cell, "SLICE-001 is held on main by another spec, and bringing main in to renumber it conflicts.")
+        cell.info["main_conflict"] = {"during": "renumber", "main": "main", "main_commit": main_head, "merge_with": main_head, "branch_commit": approved,
+                                      "behind": None, "files": ["README.md"], "folder": str(self.work), "findings": None, "at": "2026-11-29T10:00:00+00:00"}
+        cell.save_info()
+        self.assertEqual(self.next()["action"], "resolve-main")
+        self.ok("resolve-main", "LOCAL-001")
+        self.put(self.work, {"README.md": "# Sample\n\nAdmins can invite teammates.\n\nmain rewrote this\n"})
+        self.assertEqual(self.ok("resolve-main", "LOCAL-001", "--done")["status"], "RESOLVED")
+        self.assertEqual(git(self.work, "log", "-1", "--format=%s").stdout.strip(), "Merge main into feature/LOCAL-001 to renumber a spec main holds [LOCAL-001]")
+        self.assertEqual(self.next()["action"], "verify")
 
 
 class PullRequestBase(Base):

@@ -1,6 +1,33 @@
-# MACH release notes: 0.30.0
+# MACH release notes: 0.31.0
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.31.0
+
+### A conflict with main
+
+| Change | What it is |
+| --- | --- |
+| The builder resolves it | When a ticket's branch cannot be brought up to date with the main branch because the merge conflicts, MACH no longer stops for a person. The builder merges the main branch in, resolves the conflict keeping both sides' changes, and runs the tests. The build or revision then carries on; a conflict found at merge time sends the ticket to be verified and reviewed again against main as it now is. |
+| New builder step | `build.py resolve-main <ticket>` starts the merge and shows each conflicted file with what main and the ticket each changed. `--done` refuses while a conflict marker is left, the slice spec changes, or the tests fail, and names the failing tests; then it commits the merge. A file neither side changed may be changed when fitting the two together needs it; it is named in the answer and in the build report, so the verifier and the reviewers see it. `--abort` puts the branch back exactly as it was. |
+| No round used | Resolving a conflict with main uses none of the ticket's rounds, and works when it has none left. |
+| An unattended Factory does it too | A supervised Factory runs the builder's resolution like any other builder step, without waiting for a person. |
+| When the builder cannot | If the conflict cannot be resolved without changing what the spec asks, the builder says why and the ticket stops for a person, who can let the builder try again or plan the ticket again. "Let the builder try again" is the first and recommended option, on the Factory Floor and in `/mach decide`, and takes the person's words as guidance for the builder, given with its own earlier reason. |
+| "I resolved it: carry on" | A person who resolved the conflict themself says so: MACH checks their merge (main in it, nothing left unresolved, the spec unchanged), records it as theirs, and the ticket is verified and reviewed again. If it is not resolved yet, MACH says why in one sentence and the builder's option stays on offer. |
+| One way for all four conflicts | A conflict found when the build starts, when a revision starts, when the merge station renumbers a spec, or when another copy of the slice landed first is resolved the same way. A conflict found while merging an approved ticket now voids the approval and goes the same way too. |
+
+### Working under a strict sandbox
+
+| Change | What it is |
+| --- | --- |
+| A ticket's checkout as a clone | Under a Claude Code sandbox that protects the project's Git folders, Git cannot make a worktree (`git worktree add` cannot write `.git/worktrees/`, and `.git/config` cannot be written). MACH then keeps the ticket's work in a plain local clone of the project at the same place, `.factory/worktrees/<ticket>/repo`, and the ticket goes on. Committing, building in lanes, bringing main in, merging and cleaning up work as before. |
+| Chosen for you, said once | MACH tries a worktree first. When Git refuses it for that reason, MACH undoes what it made, makes a clone, says so once on this machine with Git's own words, and remembers it in `.factory/local/workspace.json`, so later tickets go straight to a clone. |
+| `workspace.isolation` | A new setting in `.factory/config.json`: `auto` (the default) as above, `worktree` (always a worktree; when Git refuses it, the ticket stops as before, and the message now names this setting), or `clone` (always a clone). |
+| The same rules | A clone leaves out `.claude/` and `.mcp.json` as a worktree does, gets no hooks or credentials of its own, and uses the same branch name and the same gates. Its `origin` names the project's own `origin`, so `origin/main` reads as in the project. |
+| `/mach doctor` says which | Its Ticket workspaces row makes and removes a throwaway checkout and says which one this machine gets: a worktree, a clone (with Git's words for the refusal, once, and that nothing needs doing), or neither (with Git's words for each and what the sandbox must allow). Under `auto` it records what it found, so the first ticket goes straight to a clone, and clears that record when a worktree works again. |
+| The installer asks | A first install in a terminal asks how each ticket's work is kept apart: "Automatic (recommended)", "Always Git worktrees" or "Always a clone for each ticket". `--isolation` or `MACH_ISOLATION` chooses without a question; without a terminal it is Automatic. A value already in `.factory/config.json` is never changed. |
+| Pushes from the project | A ticket kept in a clone is pushed to the shared repository from the project, after its branch is brought there, so the project's own Git settings for the remote (credential helpers, address rewrites, proxies, an SSH command) apply as before. A remote address with a password in it is never copied into a clone. |
+| The project stays current | Each station step brings the ticket's branch, its lane branches and the refs MACH keeps for it into the project, and brings main and those refs into the clone, so the main checkout, `git log` there and the Factory Floor see the ticket's commits as soon as a step ends. Removing a clone deletes its folder; nothing of it is left in the project's `.git`. |
 
 ## What changed in 0.30.0
 

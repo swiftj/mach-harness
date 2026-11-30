@@ -2,7 +2,7 @@
 
 `build.py start` and `build.py revise` bring the ticket's branch up to date with the main checkout's committed HEAD,
 and never at any other step. A clean merge is one merge commit made by the station and recorded; a conflict changes
-nothing and stops for a person (the routing sheet's `main-conflict`). The merge is not a task: the gates and the build
+nothing and is the builder's to resolve next (the routing sheet's `resolve-main`; tests/test_resolve_main.py). The merge is not a task: the gates and the build
 report judge only what the builder changes."""
 
 import json
@@ -87,7 +87,7 @@ class StartTest(MainBase):
         self.assertNotIn("app/later.py", report["files_changed"])
         self.assertEqual(sorted(report["files_changed"]), ["README.md", "app/invite.py", "tests/test_invite.py", "tests/test_scenarios.py"])
 
-    def test_a_conflict_changes_nothing_and_stops_for_a_person(self):
+    def test_a_conflict_changes_nothing_and_is_the_builders_to_resolve(self):
         self.groom()
         self.put(self.work, {"README.md": "# Sample\n\ncell side\n"})
         git(self.work, "commit", "-qam", "cell edit")
@@ -96,7 +96,8 @@ class StartTest(MainBase):
         before = self.head()
         refusal = self.refused("start", TICKET)
         self.assertIn("main has moved on since this ticket's branch was last brought up to date, and bringing the branch up to date conflicts in README.md", refusal)
-        self.assertIn(f"A person must merge main into feature/{TICKET} in {self.work} and resolve it", refusal)
+        self.assertIn(f"The builder resolves it next: build.py resolve-main {TICKET}", refusal)
+        self.assertNotIn("A person", refusal)
         self.assertIn("Nothing was changed", refusal)
         self.assertEqual((self.head(), git(self.work, "status", "--porcelain").stdout), (before, ""))
         self.assertNotEqual(git(self.work, "rev-parse", "-q", "--verify", "MERGE_HEAD").returncode, 0, "no merge is left half done")
@@ -105,15 +106,14 @@ class StartTest(MainBase):
         self.assertEqual({k: cell["main_conflict"][k] for k in ("during", "main", "main_commit", "branch_commit", "files", "folder")},
                          {"during": "start", "main": "main", "main_commit": main_head, "branch_commit": before, "files": ["README.md"], "folder": str(self.work)})
         self.assertNotIn("tasks", self.state() if (self.cellroot / "build.json").is_file() else {})
-        # The routing sheet stops for a person, and the walkthrough offers what can be done.
-        stop = self.next_step()
-        self.assertEqual((stop["action"], stop["needs"], stop["files"], stop["folder"]), ("stop", "main-conflict", ["README.md"], str(self.work)))
-        self.assertIn("conflicts in README.md", stop["reason"])
+        # The routing sheet names the builder's own step: nothing waits on a person.
+        step = self.next_step()
+        self.assertEqual((step["action"], step["stop"], step["files"]), ("resolve-main", False, ["README.md"]))
+        self.assertIn("conflicts in README.md", step["reason"])
+        self.assertIn(f"build.py resolve-main {TICKET}", step["prompt"])
         walked = decide.main([TICKET], self.project, config={}, next_step=lambda ticket: self.next_step())
-        [item] = walked["tickets"]
-        self.assertEqual((item["state"], item["situation"]["conflict"]["files"]), ("main-conflict", ["README.md"]))
-        self.assertEqual([option["key"] for option in item["options"]], ["run", "replan", "abandon"])
-        # A person merges main in the cell and resolves it; the line carries on and the build starts from their commit.
+        self.assertEqual(walked["tickets"], [])
+        # A person may still resolve it themself; the line carries on and the build starts from their commit.
         git(self.work, "merge", "-q", main_head)
         self.put(self.work, {"README.md": "# Sample\n\nboth sides\n"})
         git(self.work, "commit", "-qam", "resolve")
@@ -121,7 +121,7 @@ class StartTest(MainBase):
         started = self.ok("start", TICKET)
         self.assertIn("A person brought the branch up to date", started["synced_with_main"])
         [merge] = self.state()["main_merges"]
-        self.assertEqual((merge["by"], merge["branch_commit"], merge["merge_commit"]), ("a person", before, self.head()))
+        self.assertEqual((merge["by"], merge["branch_commit"], merge["merge_commit"]), ("person", before, self.head()))
         self.assertNotIn("main_conflict", self.cell())
 
     def test_the_stop_lifts_when_main_moves_on(self):
@@ -131,7 +131,7 @@ class StartTest(MainBase):
         self.main_commit({"README.md": "# Sample\n\nmain side\n"})
         self.audit_report()
         self.refused("start", TICKET)
-        self.assertEqual(self.next_step()["needs"], "main-conflict")
+        self.assertEqual(self.next_step()["action"], "resolve-main")
         self.main_commit({"app/other.py": "X = 1\n"})
         self.audit_report()
         self.assertEqual(self.next_step()["action"], "build", "a newer main is tried again by the builder")
@@ -284,15 +284,15 @@ class ReviseTest(MainBase):
         findings = self.findings()
         refusal = self.refused("revise", TICKET, "--findings", findings)
         self.assertIn("bringing the branch up to date conflicts in README.md", refusal)
-        self.assertIn("then start the revision again", refusal)
+        self.assertIn("then the revision starts", refusal)
         self.assertEqual((self.head(), git(self.work, "status", "--porcelain").stdout), (built_head, ""))
         self.assertEqual((self.cell()["stage"], self.state()["loop"]), ("built", 0))
         self.assertFalse((self.cellroot / "review-findings-1.md").exists())
         self.assertEqual(self.cell()["main_conflict"]["during"], "revise")
-        # Review rejected this build: the routing sheet stops for the conflict instead of handing it to a builder.
+        # Review rejected this build: the routing sheet names the builder's resolution of the conflict before the revision.
         (self.cellroot / "review").mkdir(exist_ok=True)
         (self.cellroot / "review" / "decision.json").write_text(json.dumps({"outcome": "REJECTED", "head": built_head, "findings": findings}))
-        self.assertEqual(self.next_step()["needs"], "main-conflict")
+        self.assertEqual(self.next_step()["action"], "resolve-main")
         # A person resolves it in the cell: the line revises from their commit, and the revision records it.
         git(self.work, "merge", "-q", main_head)
         self.put(self.work, {"README.md": "# Sample\n\nboth sides\n"})
@@ -302,7 +302,7 @@ class ReviseTest(MainBase):
         revising = self.ok("revise", TICKET, "--findings", findings)
         self.assertEqual(revising["loop"], 1)
         merge = self.state()["main_merges"][-1]
-        self.assertEqual((merge["by"], merge["branch_commit"], merge["merge_commit"]), ("a person", built_head, self.head()))
+        self.assertEqual((merge["by"], merge["branch_commit"], merge["merge_commit"]), ("person", built_head, self.head()))
         self.assertNotIn("main_conflict", self.cell())
 
     def test_the_escalating_round_does_not_merge(self):

@@ -273,6 +273,7 @@ class NoFallbackTest(test_cell.Base, Sandbox):
         stops before anything is made and says the one command to run. When it is already on, nothing needs writing."""
         real = workspace.git
         self.assertFalse(workspace.setting_on(self.project))
+        put(self.project, {".factory/config.json": json.dumps({"workspace": {"isolation": "worktree"}})})  # auto would make a clone
 
         def sandboxed(args, cwd):
             if list(args[:2]) == ["config", workspace.SETTING]:
@@ -283,8 +284,9 @@ class NoFallbackTest(test_cell.Base, Sandbox):
             code, out, err = test_cell.run("open", "LOCAL-001", project=self.project)
         self.assertEqual((code, out), (2, ""))
         self.assertIn("could not be turned on from here: Git said: error: could not lock config file .git/config: Operation not permitted.", err)
-        self.assertIn("in a terminal outside Claude Code: git config extensions.worktreeConfig true", err)
+        self.assertIn("terminal outside Claude Code: git config extensions.worktreeConfig true", err)
         self.assertIn("Nothing was made.", err)
+        self.assertTrue(err.strip().endswith(workspace.CLONE_HINT), "the setting that makes MACH use a clone is named last")
         self.assertEqual(self.leftovers(), {"folder": False, "branch": False, "worktree": False})
         # As the installer leaves it: already on, so opening a ticket writes nothing to the repository's settings.
         git(self.project, "config", workspace.SETTING, "true")
@@ -353,7 +355,7 @@ class DoctorTest(test_cell.Base):
         branches = git(self.project, "branch").stdout
         [found] = doctor.check_workspace(self.project)
         self.assertEqual(found["status"], "ok", found)
-        self.assertIn("makes a ticket's workspace without the .claude folder and .mcp.json", found["detail"])
+        self.assertIn("makes each ticket's workspace as a Git worktree, without the .claude folder and .mcp.json", found["detail"])
         self.assertEqual(list((self.project / ".factory/worktrees").iterdir()), [])
         self.assertEqual(len(git(self.project, "worktree", "list").stdout.splitlines()), 1)
         self.assertEqual(git(self.project, "branch").stdout, branches)

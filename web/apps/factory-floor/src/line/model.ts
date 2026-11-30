@@ -416,7 +416,7 @@ export function needVerb(row: Pick<LineRow, "state" | "beforeMerge" | "stop">): 
   if (row.beforeMerge) return "Approve or send back";
   switch (row.stop) {
     case "main-conflict":
-      return "Resolve the conflict with main on";
+      return "Decide on the conflict with main for";
     case "policy-owner":
       return "Ask the policy's owner about";
     case "waiting-mocks":
@@ -444,7 +444,7 @@ export function needVerbOf(row: Pick<LineRow, "state" | "beforeMerge" | "stop"> 
     if (keys.has("send-back")) return "Send back";
     // MACH's own state, so a ticket seeded from the observer's summary reads as one whose records are loaded.
     if (need.state === "policy-owner") return "Ask the policy's owner about";
-    if (need.state === "main-conflict") return "Resolve the conflict with main on";
+    if (need.state === "main-conflict") return "Decide on the conflict with main for";
   }
   return row ? needVerb(row) : "Decide on";
 }
@@ -534,8 +534,8 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
       stop: t.stop.kind,
       personWords: t.stop.basis === "supervisor" ? ownWords(attention?.reason) : null,
       detail: "conflict with main",
-      why: "Bringing its branch up to date with the main branch conflicts. The build station changed nothing and waits for a person to resolve it.",
-      needs: "Merge the main branch into the ticket's branch and resolve the conflict; the build then carries on. Or plan it again, or abandon it.",
+      why: "Bringing its branch up to date with the main branch conflicts, and the builder could not resolve it without changing what the spec asks. Nothing was changed.",
+      needs: "Let the builder try again, or plan it again. /mach decide in Claude Code lists what can be done.",
       command: command("decide", cell.ticketId),
       alsoCommand: command("explain", cell.ticketId),
     };

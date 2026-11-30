@@ -104,6 +104,7 @@ func TestFixedVectors(t *testing.T) {
 		r.Decide(ctx, Decision{Ticket: "T-3", Option: "set-test-command", Body: Body{TestCmd: str("make test"), Reason: str("the old one is gone")}}, nil),
 		r.Decide(ctx, Decision{Ticket: "6", Option: "carry-on", Body: Body{Guidance: str("--json; rm -rf / `x` $(y)\nKeep the date in UTC.")}}, nil),
 		r.Decide(ctx, Decision{Ticket: "6", Option: "carry-on"}, nil),
+		r.Decide(ctx, Decision{Ticket: "7", Option: "resolve-main"}, nil),
 	} {
 		if !reply.OK() || string(reply.Data) != `{"ok": 1}` {
 			t.Fatalf("%+v", reply)
@@ -120,6 +121,8 @@ func TestFixedVectors(t *testing.T) {
 		// The guidance is one argument, as written: never a shell string, never read as another option.
 		{"decide", "do", "6", "carry-on", "--guidance=--json; rm -rf / `x` $(y)\nKeep the date in UTC.", "--via=floor", "--json"},
 		{"decide", "do", "6", "carry-on", "--via=floor", "--json"},
+		// 0.31.0: the builder resolves a conflict with main, carried out by decide do like carry-on.
+		{"decide", "do", "7", "resolve-main", "--via=floor", "--json"},
 	}
 	calls := f.calls(t)
 	if len(calls) != len(want) {

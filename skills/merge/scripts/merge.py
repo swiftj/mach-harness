@@ -91,6 +91,12 @@ try:
 except Exception:  # noqa: BLE001
     _claim = None
 
+# A ticket's checkout, a worktree or a clone (workspace.py, with the intent station). Without it every checkout is taken for a worktree.
+try:
+    import workspace  # noqa: E402
+except Exception:  # noqa: BLE001
+    workspace = None
+
 
 def split_holder(parser: Any, argv: Optional[Sequence[str]]) -> Tuple[List[str], Optional[str]]:
     items = list(sys.argv[1:] if argv is None else argv)
@@ -108,6 +114,8 @@ def taken_over(project: Optional[Path], ticket_id: Any, holder: Optional[str], c
 def guarded(project: Optional[Path], ticket_id: Any, holder: Optional[str], run: Any) -> Any:
     """After a take-over, every station call first says, once, which commits were made outside MACH's stations since (claim.watch;
     nothing is reset, and the reviewers see them), then records the commit it ends on as a station's (claim.record)."""
+    if workspace is not None:  # a ticket whose checkout is a clone: the project and the clone take each other's refs before and after
+        run = (lambda step: lambda: workspace.around(project, ticket_id, step, MergeError))(run)
     if _claim is None or project is None or not isinstance(ticket_id, str):
         return run()
     cell_dir = Path(project) / ".factory" / "worktrees" / ticket_id
@@ -281,6 +289,21 @@ def git_remote(cwd: Path, *args: str) -> subprocess.CompletedProcess:
                               env=env, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(["git", *args], 124, "", f"no answer within {REMOTE_TIMEOUT} seconds")
+
+
+def clone_sync(cell: "Cell", way: str) -> None:
+    """For a ticket whose checkout is a clone (workspace.py): "in", the clone takes the project's main, origin/<main> as just
+    fetched and MACH's refs; "out", the project takes the ticket's branch as the clone has it. Nothing for a worktree. A refusal
+    is said plainly and nothing is merged."""
+    if workspace is None or cell.info.get("isolation") != "worktree":
+        return
+    try:
+        if way == "in":
+            workspace.sync_in(cell.project, cell.work)
+        else:
+            workspace.sync_out(cell.project, cell.work, cell.branch)
+    except workspace.WorkspaceError as exc:
+        raise MergeError(f"{exc} Nothing was merged.", code="checkout-sync-failed") from None
 
 
 def fetch_shared(project: Path, main: str) -> str:
@@ -564,12 +587,12 @@ def renumber_theirs(cell: Cell, main: str, slice_id: str, theirs: str, new_id: s
             git(cell.work, "merge", "--abort")
             void_approval(cell, f"{slice_id} is held on {main} by another spec, and bringing {main} in to renumber it conflicts.")
             cell.info["main_conflict"] = {"during": "renumber", "main": main, "main_commit": git(cell.project, "rev-parse", "HEAD").stdout.strip(),
-                                          "branch_commit": before, "behind": None, "files": conflicts[:50], "folder": str(cell.work), "findings": None,
-                                          "at": now()}
+                                          "merge_with": main_head, "branch_commit": before, "behind": None, "files": conflicts[:50],
+                                          "folder": str(cell.work), "findings": None, "at": now()}
             cell.save_info()
             raise MergeError(f"{slice_id} is held on {main} by {theirs}, another slice, and bringing {main} into this branch to renumber that spec "
-                             f"conflicts in {', '.join(conflicts[:10]) or 'some files'}. Nothing was merged. A person merges {main} into {cell.branch} "
-                             f"in {cell.work} and resolves it; the merge then renumbers {theirs}.", code="main-conflict")
+                             f"conflicts in {', '.join(conflicts[:10]) or 'some files'}. Nothing was merged. " + BUILDER_RESOLVES
+                             + f" Then the merge renumbers {theirs}.", code="main-conflict")
     target = theirs.rsplit("/", 1)[0] + "/" + new_id + theirs.rsplit("/", 1)[-1][len(slice_id):]
     try:
         text = (cell.work / theirs).read_text(encoding="utf-8-sig")
@@ -626,12 +649,12 @@ def land_on_top(cell: Cell, main: str, main_head: str, landed: Dict[str, Any], b
             conflicts = [name for name in git(cell.work, "diff", "--name-only", "--diff-filter=U").stdout.splitlines() if name.strip()]
             git(cell.work, "merge", "--abort")
             void_approval(cell, f"Another copy of {slice_id} landed first, and bringing {main} into this copy conflicts.")
-            cell.info["main_conflict"] = {"during": "meeting", "main": main, "main_commit": local_main, "branch_commit": before, "behind": None,
-                                          "files": conflicts[:50], "folder": str(cell.work), "findings": None, "at": now()}
+            cell.info["main_conflict"] = {"during": "meeting", "main": main, "main_commit": local_main, "merge_with": main_head, "branch_commit": before,
+                                          "behind": None, "files": conflicts[:50], "folder": str(cell.work), "findings": None, "at": now()}
             cell.save_info()
             raise MergeError(f"Another copy of {slice_id} landed on {main} first (as {str(commit)[:12]}), and bringing {main} into this copy conflicts in "
-                             f"{', '.join(conflicts[:10]) or 'some files'}. Nothing was merged. A person merges {main} into {cell.branch} in {cell.work} "
-                             "and resolves it; then this copy is verified and reviewed against main and lands what it still changes.", code="main-conflict")
+                             f"{', '.join(conflicts[:10]) or 'some files'}. Nothing was merged. " + BUILDER_RESOLVES
+                             + " Then this copy lands what it still changes.", code="main-conflict")
         cell.info["landed_first"]["rechecked"] = commit
         void_approval(cell, f"Another copy of {slice_id} landed first: this copy now holds {main} and is verified and reviewed against it once.")
         raise MergeError(f"Another copy of {slice_id} landed on {main} first (as {str(commit)[:12]}), and this copy still changes something. {main} is "
@@ -869,6 +892,11 @@ def expired_exceptions(decision: Dict[str, Any]) -> List[Dict[str, Any]]:
     return lapsed
 
 
+# What happens to a conflict with main the merge station finds: said the same way by each of its three sources.
+BUILDER_RESOLVES = ("The approval no longer holds. The builder resolves the conflict next (build.py resolve-main), keeping both sides' changes "
+                    "and running the tests, which uses no round; then the ticket is verified and reviewed again against main as it now is.")
+
+
 def void_approval(cell: Cell, reason: str = "The branch changed after it was approved.", **extra: Any) -> None:
     """Something was added after review, or something that landed on main touches the same ground (M13): send the
     ticket back to be verified and reviewed again. No judging round is used: a re-verification that passes goes to a
@@ -1089,11 +1117,16 @@ def revalidate(cell: Cell, main: str, main_head: str) -> Optional[Dict[str, Any]
     before = cell.head()
     merged = git(cell.work, "merge", "--no-edit", "-m", f"Merge {main} into {cell.branch} before landing [{cell.ticket_id}]", main_head)
     if merged.returncode != 0:
-        conflicts = git(cell.work, "diff", "--name-only", "--diff-filter=U").stdout.split()
+        conflicts = [name for name in git(cell.work, "diff", "--name-only", "--diff-filter=U").stdout.splitlines() if name.strip()]
         git(cell.work, "merge", "--abort")
-        raise MergeError(f"{main} has moved on since this ticket was approved, and bringing the branch up to date conflicts in {', '.join(conflicts) or 'some files'}. "
-                         f"A person must merge {main} into {cell.branch} in {cell.work} and resolve it; the ticket then needs verifying and reviewing again.",
-                         code="revalidation-conflict")
+        # The approval was for the branch without today's main: it is voided, and the conflict is recorded for the builder to resolve.
+        void_approval(cell, f"{main} moved on since approval, and bringing it into this branch conflicts.")
+        cell.info["main_conflict"] = {"during": "revalidate", "main": main, "main_commit": git(cell.project, "rev-parse", "HEAD").stdout.strip(),
+                                      "merge_with": main_head, "branch_commit": before, "behind": None, "files": conflicts[:50],
+                                      "folder": str(cell.work), "findings": None, "at": now()}
+        cell.save_info()
+        raise MergeError(f"{main} has moved on since this ticket was approved, and bringing the branch up to date conflicts in "
+                         f"{', '.join(conflicts[:10]) or 'some files'}. Nothing was merged. " + BUILDER_RESOLVES, code="revalidation-conflict")
     suite = run_suite(cell)
     if not suite["passed"]:
         path = send_back(cell, f"The test suite fails once {main} is merged in.",
@@ -1535,6 +1568,17 @@ def post_findings(cell: Cell, url: str, head: str) -> Dict[str, Any]:
     return {"posted": False, "reason": reason + f" Attempt {entry['attempts']} of {MAX_POST_ATTEMPTS}; the merge went ahead."}
 
 
+def push_branch(cell: Cell) -> subprocess.CompletedProcess:
+    """Push the ticket's branch to origin. From a worktree, as always (-u). From a clone (workspace.py), the project takes the
+    branch first and pushes it itself, so the project's own transport settings (credential helpers, url.<base>.insteadOf,
+    proxies, an SSH command) apply exactly as for a worktree; no upstream is written, as the project's .git/config may be
+    protected."""
+    if workspace is not None and cell.info.get("isolation") == "worktree" and workspace.is_clone(cell.work):
+        clone_sync(cell, "out")
+        return git_remote(cell.project, "push", "origin", f"refs/heads/{cell.branch}:refs/heads/{cell.branch}")
+    return git(cell.work, "push", "-u", "origin", cell.branch)
+
+
 def land_by_pr(cell: Cell, main: str, merge_now: bool, tested_on: str) -> Dict[str, Any]:
     """Push, open (once) and merge the pull request. tested_on is the origin/<main> commit the branch was re-validated
     against. Immediately before merging, origin's <main> is read again; if it moved, nothing is merged and the result
@@ -1542,7 +1586,7 @@ def land_by_pr(cell: Cell, main: str, merge_now: bool, tested_on: str) -> Dict[s
     (--match-head-commit); it has no such guard for the base, so after merging the merge commit's first parent is
     compared with tested_on and any difference is reported."""
     head = cell.head()
-    pushed = git(cell.work, "push", "-u", "origin", cell.branch)
+    pushed = push_branch(cell)
     if pushed.returncode != 0:
         raise MergeError("The branch could not be pushed: " + (pushed.stderr.strip().splitlines() or ["git push failed"])[-1])
     url = cell.info.get("pull_request")
@@ -1650,6 +1694,7 @@ def cmd_run(cell: Cell, args: argparse.Namespace) -> int:
     if has_origin(cell.project):
         # M20 A2: see the shared main as it is now, then survey again against it. Unreachable: nothing is merged.
         fetch_shared(cell.project, plan["into"])
+        clone_sync(cell, "in")
     landed = refuse_duplicates(cell, plan["into"], args.by_person)  # M20: before anything is merged, pushed or opened
     if has_origin(cell.project):
         plan = survey(cell, args.by_person)
@@ -1695,6 +1740,7 @@ def land(cell: Cell, args: argparse.Namespace, plan: Dict[str, Any]) -> int:
             raise MergeError(f"origin/{main} moved {len(moves)} times while this ticket was being merged, each time after it had been tested. "
                              f"Nothing was merged; the pull request stays open ({landed.get('pull_request')}). Run the merge again later.", code="main-moving")
         tested_on = fetch_shared(cell.project, main)
+        clone_sync(cell, "in")
         if refuse_duplicates(cell, main, args.by_person):  # what moved the shared main may be this slice, from another Factory
             closed = land_on_top(cell, main, tested_on, landed_copy(cell, main) or {}, args.by_person)
             if closed is not None:
@@ -1713,6 +1759,7 @@ def land(cell: Cell, args: argparse.Namespace, plan: Dict[str, Any]) -> int:
     if cell.method == "local":
         title = cell.info.get("title") or cell.info.get("slice_id") or "change"
         message = (f"{cell.jira} " if cell.jira else "") + f"Merge {cell.ticket_id}: {title}"  # a checked Jira key first (M13)
+        clone_sync(cell, "out")  # what re-validation committed in a clone is on the project's branch before it is merged
         merged = git(cell.project, "merge", "--no-ff", "-m", message, cell.branch)
         if merged.returncode != 0:
             git(cell.project, "merge", "--abort")

@@ -63,8 +63,15 @@ function history(ticket = "T-15") {
 const planned = (h) => h.enter("groom", "interview").exit("spec-ready", "spec-ready").enter("plan", "spec-ready").exit("planned", "planned");
 const rowOf = (scene, id) => L.lineModel(scene, T0 + 3_600_000).rows.find((r) => r.ticketId === id);
 
-test("a conflict with main recorded by the build station is its own wait: a person resolves it", () => {
+test("a conflict with main the build station refused on is the builder's to resolve, not a person's wait", () => {
   const scene = planned(history()).gate("build.start", "refused", "main-conflict").scene();
+  const row = rowOf(scene, "T-15");
+  assert.equal(row.stop ?? null, null);
+  assert.notEqual(row.state, "person");
+});
+
+test("a conflict with main the builder could not resolve is its own wait: a person decides", () => {
+  const scene = planned(history()).gate("build.start", "refused", "main-conflict").gate("build.resolve-main", "refused", "needs-the-spec-changed").scene();
   const row = rowOf(scene, "T-15");
   assert.equal(row.state, "person");
   assert.equal(row.stop, "main-conflict");
@@ -72,7 +79,7 @@ test("a conflict with main recorded by the build station is its own wait: a pers
   assert.match(row.why, /main branch conflicts/);
   assert.equal(row.command, "/mach decide T-15");
   assert.equal(row.alsoCommand, "/mach explain T-15");
-  assert.equal(L.needVerb(row), "Resolve the conflict with main on");
+  assert.equal(L.needVerb(row), "Decide on the conflict with main for");
   const model = L.lineModel(scene, T0 + 3_600_000);
   assert.ok(model.needs.some((r) => r.ticketId === "T-15"), "in the Needs you strip");
   const a = activityOf(scene, "cell:T-15");
@@ -80,7 +87,7 @@ test("a conflict with main recorded by the build station is its own wait: a pers
 });
 
 test("a conflict resolved (the build entered again) is no longer a wait", () => {
-  const scene = planned(history()).gate("build.start", "refused", "main-conflict").enter("build", "planned").scene();
+  const scene = planned(history()).gate("build.resolve-main", "refused", "needs-the-spec-changed").enter("build", "planned").scene();
   const row = rowOf(scene, "T-15");
   assert.equal(row.state, "working");
   assert.equal(row.stop ?? null, null);

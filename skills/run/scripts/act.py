@@ -15,6 +15,7 @@ option that list offers, through the station that owns it, with that station's o
     retry, run, revise nothing is recorded              answers        .factory/local/answers/<ticket>.json, its hash in the ledger (3.2)
     wait               nothing changes                  take-over      the step is taken from the other worker (the `take_over` seam)
     carry-on           build.py carry-on (--guidance: the person's words, optional): one more round for a stopped ticket
+    resolve-main       build.py resolve-main --again: the builder resolves a conflict with main again (no round is used)
 
 An option that needs an agent or a conversation (`do: false` in the list) is answered with the command to run, and
 nothing changes. After a decision that moves the ticket, its parked entry and attempt count are removed from the intake
@@ -80,6 +81,7 @@ STATIONS = {
     "replan": ("intent", "cell.py", "replan"),
     "set-test-command": ("build", "build.py", "set-commands"),
     "carry-on": ("build", "build.py", "carry-on"),
+    "resolve-main": ("build", "build.py", "resolve-main"),
 }
 GUIDANCE_LIMIT = 4000
 NOTHING_RECORDED = ("retry", "run", "revise")
@@ -391,13 +393,13 @@ DECIDED_WORDS = {
     "approve": "Approved", "send-back": "Sent back", "merge": "Merged", "abandon": "Abandoned", "replan": "Sent back to be planned again",
     "accept": "Its ADR was accepted", "exception": "An exception to its ADR was recorded", "set-test-command": "Its test command was set",
     "retry": "Released to run again", "run": "Released to run again", "revise": "Released to be revised", "answers": "Its open questions were answered",
-    "take-over": "Taken over", "carry-on": "Carried on with a fix",
+    "take-over": "Taken over", "carry-on": "Carried on with a fix", "resolve-main": "Given to the builder to resolve the conflict with main",
 }
 WAITING_FOR = {
     "approval": "a person's approval", "merge": "the merge", "pull-request": "its pull request to land",
     "merge-stopped": "a person to decide on the stopped merge", "answers": "answers to its open questions",
     "build-gate": "a person to decide on the stopped build", "parked": "a person to say it may run again",
-    "worker-in-cell": "the other worker, or for someone to take it over", "main-conflict": "the conflict with the main branch to be resolved",
+    "worker-in-cell": "the other worker, or for someone to take it over", "main-conflict": "a person to decide on the conflict with the main branch",
     "escalated": "a person to carry it on with a fix", "stuck": "a person to carry it on", "landed-elsewhere": "a person's merge of this copy",
     "already-on-main": "this copy to be closed out", "security-veto": "a person to decide on the security finding",
 }
@@ -692,6 +694,22 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
         done = (f"{name} carried {ticket} on: round {answer.get('round')}, on the same branch, with the last findings"
                 + (" and their guidance." if words else "."))
         what = "the builder revises it, then verification and review run again"
+    elif key == "resolve-main":
+        words = (guidance or "").strip()
+        result["station"] = run_station(station, key, [ticket, "--again", f"--by={name}", f"--via={via}"] + ([f"--guidance={words}"] if words else []))
+        done = (f"{name} let the builder resolve {ticket}'s conflict with the main branch" + (", with their guidance" if words else "")
+                + "; it uses no round.")
+        what = "the builder resolves the conflict and runs the tests, then the ticket is verified and reviewed again"
+    elif key == "run" and item.get("state") == "main-conflict":
+        # "I resolved it: carry on": the person's own merge is checked and recorded as theirs (build.py resolve-main --person-resolved).
+        result["station"] = run_station(station, "resolve-main", [ticket, "--person-resolved", f"--by={name}", f"--via={via}"])
+        answer = result["station"]["answer"] or {}
+        if answer.get("status") != "RESOLVED":
+            result.update({"done": False, "unparked": False, "supervisor": "none", "pid": None, "why_not": None,
+                           "now": f"{sentence(answer.get('reason'))} Nothing was recorded; Let the builder resolve it is still on offer."})
+            return result, None
+        done = f"{name}'s resolution of {ticket}'s conflict with the main branch is recorded."
+        what = "it is verified and reviewed again on their commit"
     elif key == "set-test-command":
         result["station"] = run_station(station, key, [ticket, f"--test-cmd={test_cmd}", f"--reason={reason}", f"--by={name}", f"--via={via}"])
         done, what = f"The test command for {ticket} is set.", "the build carries on from where it is"

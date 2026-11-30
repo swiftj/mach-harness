@@ -74,7 +74,7 @@ DATA_FIELDS = ("situation.title", "situation.reason", "situation.causes[].detail
                "situation.causes[].file", "situation.causes[].requirement.text", "situation.causes[].reasons[]",
                "situation.parked.reason", "situation.approval_reasons[]", "situation.pull_request",
                "situation.adr.title", "situation.adr.reason", "situation.adr_problems[]", "situation.missing_topics[].topic", "situation.proposed[].title", "situation.question",
-               "situation.conflict.files[]", "situation.concerns[].statement", "situation.concerns[].why", "situation.concerns[].owner",
+               "situation.conflict.files[]", "situation.conflict.builder_said", "situation.concerns[].statement", "situation.concerns[].why", "situation.concerns[].owner",
                "situation.stopped.failed[].id", "situation.stopped.failed[].text", "situation.stopped.failed[].note", "guidance",
                "questions[].text", "questions[].follow_up")
 # A stop for an architecture decision, by the routing sheet's `needs`, and the waiting state it is walked as.
@@ -103,7 +103,9 @@ SUMMARY = {
     "adr-baseline": "The project's basic technical decisions are not all written down as accepted ADRs on the main branch, so no ticket is planned yet.",
     "security-veto": "The review panel's security veto rejected this round although enough seats approved; the builder answers it unless a person accepts the finding.",
     "exception-expired": "A person's exception to a security blocker has expired, so the approval does not hold until a person decides again.",
-    "main-conflict": "The build station could not bring the ticket's branch up to date with the main branch: the merge conflicts, and it changed nothing.",
+    "main-conflict": ("Bringing the ticket's branch up to date with the main branch conflicts, and the builder could not resolve it without changing "
+                      "what the spec asks; its reason is below. Nothing was changed; the builder can try again with a person's guidance, or the "
+                      "ticket can be planned again."),
 }
 
 # The summary for a stopped ticket MACH cannot carry on with a fix (rounds.cannot_carry_on says why): it never promises that option.
@@ -274,14 +276,15 @@ def option(key: str, label: str, does: str, route: Optional[str], needs_reason: 
 
 # What `run.py decide do` (act.py) carries out by itself, per option key. The rest need an agent or a conversation:
 # `decide do` answers them with the command to run, and changes nothing.
-CARRIED_OUT = ("approve", "send-back", "merge", "abandon", "replan", "retry", "run", "revise", "answers", "wait", "take-over", "carry-on")
+CARRIED_OUT = ("approve", "send-back", "merge", "abandon", "replan", "retry", "run", "revise", "answers", "wait", "take-over", "carry-on",
+               "resolve-main")
 # Decisions a person confirms first: they cannot be undone, or they stop another worker.
 CONFIRM_FIRST = ("approve", "merge", "abandon", "take-over")
 # Decisions that hand the ticket to the Factory at the stage it is at. While another worker's claim on that stage is fresh,
 # the Factory would be held by it, so act.py takes the step over as it records the decision: the person asked for it to run.
-TAKES_OVER = ("retry", "run", "revise", "set-test-command", "carry-on")
+TAKES_OVER = ("retry", "run", "revise", "set-test-command", "carry-on", "resolve-main")
 # Optional free text an option takes besides its required `needs`: "guidance", what the builder should do differently.
-TAKES = {"carry-on": ["guidance"]}
+TAKES = {"carry-on": ["guidance"], "resolve-main": ["guidance"]}
 
 
 def mark(options: List[Dict[str, Any]], state: str, claimed: bool = False) -> None:
@@ -748,9 +751,21 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         conflict = cell.get("main_conflict") if isinstance(cell.get("main_conflict"), dict) else {}
         facts["conflict"] = {"files": [explain.clean(name, 200) for name in conflict.get("files") or [] if isinstance(name, str)][:10],
                              "folder": explain.clean(conflict.get("folder"), 300), "during": explain.clean(conflict.get("during"), 20)}
-        options.append(run_again(ticket, "After a person merges the main branch into the ticket's branch in that folder, resolves the conflict and commits it, "
-
-                                 "the line carries the ticket on from where it stopped, under the same gates.", "Resolve it, then carry on"))
+        stopped = conflict.get("builder_stopped") if isinstance(conflict.get("builder_stopped"), dict) else None
+        if stopped:  # the builder's reason, said once, as its words (data)
+            facts["conflict"]["builder_said"] = explain.clean(stopped.get("reason"), 600)
+        # The Factory's own way first, and recommended: the builder resolves it. A person who already resolved it themself may say so
+        # (never suggested, as MACH never asks a person to fix a branch by hand). Then planning again, then abandon.
+        item = option("resolve-main", "Let the builder try again" if stopped else "Let the builder resolve it",
+                      ("The builder tries again with its earlier reason and what the person says to do: it merges the main branch into the ticket's "
+                       "branch, resolves the conflict keeping both changes, and runs the tests. The ticket is then verified and reviewed again."
+                       if stopped else
+                       "The builder merges the main branch into the ticket's branch, resolves the conflict keeping both changes, and runs the tests. "
+                       "The ticket is then verified and reviewed again."), f'resolve-main {ticket} "<guidance>"' if stopped else f"resolve-main {ticket}")
+        item["recommended"] = True
+        options.append(item)
+        options.append(run_again(ticket, "MACH checks the person's merge on the ticket's branch (main in it, nothing left unresolved, the spec "
+                                 "unchanged), records it as theirs, and the ticket is verified and reviewed again.", "I resolved it: carry on"))
         if replan_allowed(cellroot, stage):
             options.append(replan(ticket))
         options.append(abandon(ticket))

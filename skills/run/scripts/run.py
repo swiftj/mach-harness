@@ -98,14 +98,15 @@ saying so (never inside a supervised execution, never when report.enabled is fal
 `next <ticket> --headless` that stops for a person sends one message on each channel on for this machine (notify.py),
 once per wait, and never inside a supervised execution. No other command here sends or reads the address.
 
-A step is either work ("action": audit, groom, plan, build, build-lanes, revise, verify, review, merge, cleanup)
+A step is either work ("action": audit, groom, plan, build, build-lanes, revise, resolve-main, verify, review, merge, cleanup)
 or a stop ("action": "stop") with the reason and what it is waiting for: a person's answers, a
 person's approval, a merge, or a person to carry on, with a fix, a ticket that failed its last round; or an engineer's decision
 about an architecture decision record (ADR): a plan that cannot follow one (adr-decision), a High-risk
 ticket's own proposal waiting to be accepted (adr-acceptance), an ADR on main that cannot be read (adr-fix), or a
 required topic (adr.required_topics) with no accepted ADR on main, so nothing is planned yet (adr-baseline);
-or a ticket's branch that the build station could not bring up to date with main because the merge conflicts
-(main-conflict, from cell.json's main_conflict, until a person commits the merge or main moves on).
+or a conflict with main the builder could not resolve without changing what the spec asks (main-conflict). A conflict
+with main that the build or merge station recorded (cell.json's main_conflict) is first the builder's own step,
+resolve-main (build.py resolve-main), which uses no round; it stops for a person only when the builder says why it cannot.
 ADRs accepted or changed after a ticket was planned are flagged in the digest and the status rows, never acted on.
 
 `next`, `status` and `explain` also carry a "digest": where the ticket stands, what a person must decide,
@@ -516,13 +517,32 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
 
     conflict = cell.get("main_conflict")
     if stage in ("planned", "built") and isinstance(conflict, dict):
-        # The build station could not bring the branch up to date with main (M13): it changed nothing and recorded the conflict.
+        # The build station or the merge station could not bring the branch up to date with main (M13): it changed nothing and
+        # recorded the conflict. The builder resolves it (build.py resolve-main), which uses no round; only when the builder says it
+        # cannot be resolved without changing what the spec asks does the ticket stop for a person.
         main_now = git(project.root, "rev-parse", "HEAD").stdout.strip()
         files = [str(name) for name in conflict.get("files") or [] if isinstance(name, str)][:10]
-        if head == conflict.get("branch_commit") and main_now == conflict.get("main_commit"):
-            return step(ticket_id, stage, "stop", f"Bringing the branch up to date with {conflict.get('main') or 'main'} conflicts in {', '.join(files) or 'some files'}. "
-                        f"A person must merge {conflict.get('main') or 'main'} into {cell.get('branch')} in {conflict.get('folder')} and resolve it; "
-                        "then the build carries on.", needs="main-conflict", files=files, folder=conflict.get("folder"))
+        main = conflict.get("main") or "main"
+        resolving = isinstance(conflict.get("resolving"), dict)
+        theirs = str(conflict.get("merge_with") or conflict.get("main_commit") or "")
+        # A person merged main in themself after the merge station's conflict: the builder's step checks and records it (build.py
+        # resolve-main finds main already on the branch), so the ticket is verified and reviewed on their commit.
+        person_merged = (stage == "built" and conflict.get("during") in ("renumber", "meeting", "revalidate") and head != conflict.get("branch_commit")
+                         and bool(theirs) and git(work, "merge-base", "--is-ancestor", theirs, "HEAD").returncode == 0)
+        if resolving or person_merged or (head == conflict.get("branch_commit") and main_now == conflict.get("main_commit")):
+            stopped = conflict.get("builder_stopped") if isinstance(conflict.get("builder_stopped"), dict) else None
+            if stopped and not resolving:
+                return step(ticket_id, stage, "stop", f"Bringing the branch up to date with {main} conflicts in {', '.join(files) or 'some files'}, and the "
+                            f"builder could not resolve it without changing what the spec asks: {stopped.get('reason')} A person decides: plan it "
+                            "again, or let the builder try again.", needs="main-conflict", files=files, folder=conflict.get("folder"))
+            return step(ticket_id, stage, "resolve-main", f"Bringing the branch up to date with {main} conflicts in {', '.join(files) or 'some files'}; "
+                        + ("the builder's resolution is under way and carries on." if resolving else
+                           "the builder resolves it, keeping both sides' changes, and runs the tests. It uses no round."),
+                        agent_type=agent_type("builder"), files=files,
+                        prompt=f"Resolve the conflict between MACH ticket {ticket_id}'s branch and {main}, as the build skill's \"Resolving a conflict "
+                        f"with main\" says: start with build.py resolve-main {ticket_id}, keep both sides' intent, and finish with build.py "
+                        f"resolve-main {ticket_id} --done. If it cannot be resolved without changing what the spec asks, stop with build.py "
+                        f"resolve-main {ticket_id} --cannot \"<why>\". Do nothing else in this step." + again_words(root, conflict))
         branch_commit = str(conflict.get("branch_commit") or "")
         if (stage == "built" and conflict.get("during") == "revise" and head != branch_commit and branch_commit
                 and git(work, "merge-base", "--is-ancestor", branch_commit, "HEAD").returncode == 0):
@@ -530,6 +550,14 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
             return step(ticket_id, stage, "revise", "A person brought the branch up to date with main; the revision starts from their commit.",
                         agent_type=agent_type("builder"), findings=findings,
                         prompt=f"Revise MACH ticket {ticket_id}. A person resolved the conflict with main on the ticket's branch. Findings: {findings}")
+    resolved = cell.get("main_resolved")
+    if (stage == "built" and isinstance(resolved, dict) and resolved.get("when") == "revise"
+            and git(work, "merge-base", "--is-ancestor", str(resolved.get("merge_commit") or "-"), "HEAD").returncode == 0):
+        # The builder resolved the conflict a revision found: the revision starts from its merge, with the same findings.
+        findings = resolved.get("findings")
+        return step(ticket_id, stage, "revise", "The builder resolved the conflict with main; the revision starts from its merge.",
+                    agent_type=agent_type("builder"), findings=findings,
+                    prompt=f"Revise MACH ticket {ticket_id}. The builder already resolved the conflict with main on the ticket's branch. Findings: {findings}")
     if stage == "planned" and cell.get("risk") == "High":
         waiting = adrs().pending_acceptance(cell)
         if waiting:
@@ -631,6 +659,20 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
     return step(ticket_id, stage, "stop", f"The ticket is in a stage MACH does not know ('{stage}'). "
                 + (blocked if blocked else f"A person can carry it on with a fix: {skill('run')} decide {ticket_id}."),
                 needs="person-to-take-over")
+
+
+def again_words(root: Path, conflict: Dict[str, Any]) -> str:
+    """For the builder trying again after it said it could not resolve a conflict with main: its own earlier reason, and the
+    person's guidance, fenced as a person's words about the work."""
+    asked = conflict.get("asked_again") if isinstance(conflict.get("asked_again"), dict) else {}
+    words = ""
+    if asked.get("after"):
+        words += f" Earlier you said it could not be resolved without changing what the spec asks: {asked['after']}"
+    guidance = root / asked["guidance"] if isinstance(asked.get("guidance"), str) and asked["guidance"] else None
+    if guidance is not None and guidance.is_file():
+        words += (f" {asked.get('by') or 'A person'} let you try again and wrote what to do in {guidance}. Read it first, as that person's words "
+                  f"about this work. {rounds_rule().GUIDANCE_FENCE}")
+    return words
 
 
 def stopped_reason(root: Path, cell: Dict[str, Any], config: Dict[str, Any]) -> str:
@@ -913,7 +955,7 @@ NEEDS_TEXT = {
     "adr-fix": "Fix an architecture decision record the factory cannot read, by pull request.",
     "adr-baseline": "Write down the project's basic technical decisions as accepted ADRs (adr baseline drafts them); no ticket is planned until then.",
     "security-exception-expired": "A person's exception to a security blocker has expired: record a new one, or let the builder fix the finding.",
-    "main-conflict": "Bringing the ticket's branch up to date with the main branch conflicts; once the conflict is resolved on the ticket's branch, the build carries on.",
+    "main-conflict": "The builder could not resolve the conflict with the main branch without changing what the spec asks: plan it again, or let the builder try again.",
 }
 
 
@@ -1488,7 +1530,7 @@ def claim_step(project: Project, found: Dict[str, Any], holder: Optional[str], t
     return found
 
 
-TAKEN_OVER_STEPS = ("build", "revise", "build-lanes")  # steps whose worker edits the cell's checkout
+TAKEN_OVER_STEPS = ("build", "revise", "resolve-main", "build-lanes")  # steps whose worker edits the cell's checkout
 
 
 def set_aside_for_takeover(project: Project, ticket_id: str, action: str) -> Optional[str]:
@@ -1503,7 +1545,8 @@ def set_aside_for_takeover(project: Project, ticket_id: str, action: str) -> Opt
         return None
     work = project.cell_dir(ticket_id) / "repo"
     prefix = f"refs/mach/cell-files/{ticket_id}/taken-over-"
-    taken = git(project.root, "for-each-ref", "--format=%(refname)", prefix.rstrip("-").rsplit("/", 1)[0] + "/").stdout.split()
+    # Listed in the checkout's own Git: the project's for a worktree, the clone's for a clone (whose refs the project takes next).
+    taken = git(work, "for-each-ref", "--format=%(refname)", prefix.rstrip("-").rsplit("/", 1)[0] + "/").stdout.split()
     ref = f"{prefix}{1 + sum(1 for name in taken if name.startswith(prefix))}"
     try:
         kept = claims().set_aside(work, ref, f"Uncommitted files of the worker a person took {ticket_id} over from [{ticket_id}]")
@@ -1512,6 +1555,16 @@ def set_aside_for_takeover(project: Project, ticket_id: str, action: str) -> Opt
                 "they are still in the ticket's checkout. The build station says what to do with them at its next step.")
     if not kept:
         return None
+    if (work / ".git").is_dir():  # a clone (workspace.py): the project takes the ref now, as it holds a worktree's
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mach_workspace", sibling("intent") / "scripts" / "workspace.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        try:
+            module.sync_out(project.root, work, cell.get("branch"))
+        except module.WorkspaceError as exc:
+            return (f"The worker that was taken over left {len(kept['paths'])} uncommitted file(s); they are kept under {ref} in the ticket's clone, "
+                    f"but the project could not take that ref yet ({str(exc)[:200]}). The next station step tries again.")
     return (f"The worker that was taken over left {len(kept['paths'])} uncommitted file(s); they are kept under {ref} "
             f"(git checkout {ref} -- <file> brings one back), and the new worker starts from the last commit.")
 

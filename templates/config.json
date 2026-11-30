@@ -38,6 +38,9 @@
   "build": {
     "update_from_main": true
   },
+  "workspace": {
+    "isolation": "auto"
+  },
   "merge": {
     "mode": "auto",
     "method": "local",

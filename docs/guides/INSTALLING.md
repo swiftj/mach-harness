@@ -29,9 +29,21 @@ The Factory Floor is a live view of the Factory in your browser: slices and cell
 
 Ask the run skill to "open the Factory Floor" (or "watch the factory"). It starts the observer for the session, which prints a one-time link to `127.0.0.1`; the link for a second browser is kept in `.factory/local/observer/link`. There is no new command. The observer reads the Factory's files. A person can decide there what waits for them and stop a running Factory; it never starts, enables, pauses or dispatches anything, holds no MACH lock, and stopping it never affects the line. With no Factory state on the machine, it shows a clearly labelled Simulation instead of Live Factory.
 
+## How each ticket's work is kept apart
+
+Each ticket is built in a checkout of its own under `.factory/worktrees/`. The first install writes `workspace.isolation` in `.factory/config.json`:
+
+| Value | What it does |
+| --- | --- |
+| `auto` (the default) | A Git worktree, or a clone for each ticket where a sandbox stops Git making worktrees. MACH finds out for itself, says so once, and remembers it on this machine. |
+| `worktree` | Always a Git worktree. Under a sandbox that protects the repository's Git folders, a ticket then cannot be opened, and `/mach doctor` says so. |
+| `clone` | Always a clone for each ticket. |
+
+When the installer runs in a terminal and the configuration does not say yet, it asks: "How should MACH keep each ticket's work apart?", with those three choices (Return takes the first). Otherwise it takes `auto` without a question. `--isolation auto|worktree|clone`, or `MACH_ISOLATION=auto|worktree|clone`, chooses without a question. An update never changes a value already in the file; when the file has none, a choice other than `auto` is added and nothing else is touched.
+
 ## Claude Code in a sandbox
 
-When Claude Code runs in its sandbox, commands cannot write in your home folder, where package managers keep their caches. MACH needs nothing from you for this: for the commands its stations run, it points the cache of each package manager the project uses (npm, Yarn, pip, uv, Poetry, Gradle, Maven, Go, Bundler, Composer, NuGet, and Playwright's and Cypress's downloads) at `.factory/cache/` in the project when the usual one cannot be written. Your own settings are not changed, and the folder is never committed. For any other tool, give its variable in `commands.env` in `.factory/config.json`, for example `"CARGO_HOME": "{cache}/cargo"`; `/mach doctor` shows what MACH does for each tool. The sandbox's network rules are yours to set, in Claude Code's own settings: MACH does not change them.
+When Claude Code runs in its sandbox, commands cannot write in your home folder, where package managers keep their caches. MACH needs nothing from you for this: for the commands its stations run, it points the cache of each package manager the project uses (npm, Yarn, pip, uv, Poetry, Gradle, Maven, Go, Bundler, Composer, NuGet, and Playwright's and Cypress's downloads) at `.factory/cache/` in the project when the usual one cannot be written. Your own settings are not changed, and the folder is never committed. For any other tool, give its variable in `commands.env` in `.factory/config.json`, for example `"CARGO_HOME": "{cache}/cargo"`; `/mach doctor` shows what MACH does for each tool. The sandbox's network rules are yours to set, in Claude Code's own settings: MACH does not change them. When the sandbox protects the repository's Git folders, MACH keeps each ticket's work in its own clone (see above); the sandbox must still let Git write under `.factory/worktrees` and fetch into the project's `.git`, which `/mach doctor` checks.
 
 ## What the installer verifies
 

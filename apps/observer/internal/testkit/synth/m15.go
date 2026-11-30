@@ -167,7 +167,9 @@ func (g *gen) writeM15() error {
 		{0.911, "station.exited", "plan", 1, 0, map[string]any{"outcome": "planned", "stage": "planned", "app_type": "web", "risk": "Medium", "contracts": 1, "tasks": 2}},
 	}
 	conflict := append(append([]m15Rec{}, groomed...),
-		gate(0.935, "build", 1, 1, "build.start", "refuse", "main-conflict", nil))
+		gate(0.935, "build", 1, 1, "build.start", "refuse", "main-conflict", nil),
+		// 0.31.0: the builder resolves a conflict with main itself; this one it could not without changing what the spec asks.
+		gate(0.937, "build", 1, 1, "build.resolve-main", "refuse", "needs-the-spec-changed", nil))
 	policy := []m15Rec{
 		in(0.930, "groom", 1, 0, "interview"),
 		gate(0.940, "groom", 1, 0, "groom.finalize", "refuse", "open-questions", map[string]any{"open_questions": 0}),

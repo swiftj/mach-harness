@@ -97,6 +97,12 @@ try:
 except Exception:  # noqa: BLE001
     _claim = None
 
+# A ticket's checkout, a worktree or a clone (workspace.py, with the intent station). Without it every checkout is taken for a worktree.
+try:
+    import workspace  # noqa: E402
+except Exception:  # noqa: BLE001
+    workspace = None
+
 
 def split_holder(parser: Any, argv: Optional[Sequence[str]]) -> Tuple[List[str], Optional[str]]:
     items = list(sys.argv[1:] if argv is None else argv)
@@ -114,6 +120,8 @@ def taken_over(project: Optional[Path], ticket_id: Any, holder: Optional[str], c
 def guarded(project: Optional[Path], ticket_id: Any, holder: Optional[str], run: Any) -> Any:
     """After a take-over, every station call first says, once, which commits were made outside MACH's stations since (claim.watch;
     nothing is reset, and the reviewers see them), then records the commit it ends on as a station's (claim.record)."""
+    if workspace is not None:  # a ticket whose checkout is a clone: the project and the clone take each other's refs before and after
+        run = (lambda step: lambda: workspace.around(project, ticket_id, step, CleanupError))(run)
     if _claim is None or project is None or not isinstance(ticket_id, str):
         return run()
     cell_dir = Path(project) / ".factory" / "worktrees" / ticket_id
@@ -1421,6 +1429,12 @@ def cmd_run(project: Path, args: argparse.Namespace) -> int:
     if not keep and not plan.get("deletes_for_good"):
         try:
             kept_refs_made = keep_work_in_git(cell, plan, lanes)
+            if kept_refs_made and workspace is not None and cell.isolated and workspace.is_clone(cell.repo):
+                # A clone's checkouts kept their files under refs in the clone's own Git: the project takes them before the clone goes.
+                try:
+                    workspace.sync_out(project, cell.repo, cell.branch)
+                except workspace.WorkspaceError as exc:
+                    raise CleanupError(f"{exc} Nothing was removed.", code="checkout-sync-failed") from None
         except CleanupError:
             if target is not None and target.is_file():
                 target.unlink()  # nothing was removed, so nothing is lost; the next run writes it again
@@ -1450,7 +1464,12 @@ def cmd_run(project: Path, args: argparse.Namespace) -> int:
     root = locked_cell_path(project, cell.ticket_id)  # asked again, immediately before deleting
     removed: List[str] = []
     if cell.isolated:
-        if cell.repo.exists():
+        if workspace is not None and workspace.is_clone(cell.repo):  # a clone: deleting its folder removes it; nothing of it is in the project's .git
+            problem = workspace.remove_checkout(project, cell.repo)
+            if problem:
+                raise CleanupError(f"MACH could not remove the ticket's clone: {problem}. {kept}", code="cell-worktree-not-removed")
+            removed.append(relative(project, cell.repo))
+        elif cell.repo.exists():
             done = git(project, "worktree", "remove", "--force", str(cell.repo))
             if done.returncode != 0 or cell.repo.exists():
                 raise CleanupError(f"git could not remove the worktree {cell.repo}: {done.stderr.strip() or done.stdout.strip()} {kept}", code="cell-worktree-not-removed")

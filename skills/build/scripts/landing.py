@@ -456,6 +456,10 @@ def remove(project: Path, folders: List[Path], branches: List[str], *, landed_on
     git = git or run_git
     left: List[str] = []
     area = (project / ".factory" / "worktrees").resolve()
+    for folder in (project.resolve(), *project.resolve().parents):  # `project` may be a ticket's clone, inside that same folder
+        if folder.name == "worktrees" and folder.parent.name == ".factory":
+            area = folder
+            break
     guard = _commit(git, project, landed_on) if landed_on else None
     for folder in folders:
         folder = Path(folder)
