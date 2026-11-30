@@ -75,6 +75,14 @@ REFUSED_WORDS = ("operation not permitted", "permission denied", "could not crea
 REAL_WORDS = ("already checked out", "already exists", "already used by worktree", "invalid reference", "not a valid", "is not a commit")
 
 
+# Claude Code's sandbox refuses one write, wherever it is: a file named config inside a folder named .git. A worktree needs none
+# once extensions.worktreeConfig is on (the installer turns it on, outside the sandbox); a clone always needs its own .git/config.
+WORKTREE_HINT = (f'A sandbox that protects Git\'s settings file refuses every new clone its own .git/config. Set {ISOLATION} to "auto" or '
+                 '"worktree" in .factory/config.json: a Git worktree needs no such write.')
+NEITHER_HINT = (f"Run this once in the project, in a terminal outside Claude Code: {TURN_ON} (running MACH's installer again does the same). "
+                "A worktree then needs no write the sandbox refuses.")
+
+
 class WorkspaceError(Exception):
     """A workspace that could not be made. The message says what Git said and what to do; nothing was left behind.
     `step` is the step that failed ("version", "exists", "setting", "add", "sparse", "reset", "clone", "sync") and
@@ -316,9 +324,25 @@ def create_checkout(project: Path, repo: Path, branch: Optional[str], start: Opt
     "notice": the sentence for a person when `auto` fell back to a clone just now, else None}. Raises WorkspaceError with
     nothing left behind, as create does."""
     choice = isolation_setting(project)
-    if choice == "clone" or (choice == "auto" and remembered(project)):
-        create_clone(project, repo, branch, start)
+    if choice == "clone":
+        try:
+            create_clone(project, repo, branch, start)
+        except WorkspaceError as exc:
+            raise WorkspaceError(f"{exc} {WORKTREE_HINT}", step=exc.step, said=exc.said) from None
         return {"checkout": "clone", "notice": None}
+    if choice == "auto" and remembered(project):
+        try:
+            create_clone(project, repo, branch, start)
+            return {"checkout": "clone", "notice": None}
+        except WorkspaceError as clone_failed:
+            # What this machine remembered no longer holds (a sandbox that refuses a new repository's .git/config refuses every
+            # clone): a worktree is tried, and when it works the memory is cleared.
+            try:
+                create(project, repo, branch, start)
+            except WorkspaceError as exc:
+                raise WorkspaceError(f"{clone_failed} A worktree could not be made either: {exc}", step=exc.step, said=exc.said) from None
+            forget(project)
+            return {"checkout": "worktree", "notice": None}
     try:
         create(project, repo, branch, start)
         return {"checkout": "worktree", "notice": None}
@@ -328,7 +352,11 @@ def create_checkout(project: Path, repo: Path, branch: Optional[str], start: Opt
         if choice == "worktree":
             raise WorkspaceError(f"{exc} {CLONE_HINT}", step=exc.step, said=exc.said) from None
         said = exc.said or "it gave no reason"
-    create_clone(project, repo, branch, start)
+    try:
+        create_clone(project, repo, branch, start)
+    except WorkspaceError as exc:
+        raise WorkspaceError(f"Git could not make a worktree here ({said}), and a clone could not be made either: {exc} {NEITHER_HINT}",
+                             step=exc.step, said=exc.said) from None
     remember(project, said)
     return {"checkout": "clone", "notice": notice(said)}
 
