@@ -1855,7 +1855,7 @@ def cmd_report(project: Project, args: argparse.Namespace) -> int:
 
     try:
         result = selfreport.run(str(project.root), project.config, faults(), args.target, print_only=args.print_only, confirm=args.confirm,
-                                new=args.new, command_name=f"{skill('run')} report", doctor=findings)
+                                new=args.new, command_name=f"{skill('run')} report", doctor=findings, drafted=args.drafted)
     except selfreport.ReportError as exc:
         raise RunError(str(exc))
     print(result if isinstance(result, str) else json.dumps(result, indent=2, ensure_ascii=False))
@@ -3304,7 +3304,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_decide, decide_parser=p)
 
     p = sub.add_parser("report", help="MACH's own internal error as an issue text for MACH's repository: shown first, filed only with --confirm")
-    p.add_argument("target", nargs="*", metavar="fault-or-words", help="a fault's id (from status or doctor), and/or the person's own words")
+    p.add_argument("target", nargs="*", metavar="fault-or-words", help="a fault's id (from status or doctor), and/or a description of what went wrong")
+    p.add_argument("--drafted", action="store_true", help="the description was written by the agent and read by the person; the text says so")
     p.add_argument("--print", action="store_true", dest="print_only", help="only print the text, to file by hand")
     p.add_argument("--new", action="store_true", help="a new issue even when an open one has the same fingerprint")
     p.add_argument("--confirm", metavar="CODE", help="file exactly the text the preview showed; only on the person's yes")

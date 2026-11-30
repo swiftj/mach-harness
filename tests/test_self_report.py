@@ -241,6 +241,17 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(self.report()["repository"], "someone-else/fork")
         self.assertIn("github.com/someone-else/fork", self.calls()[-1]["argv"])
 
+    def test_a_description_the_agent_wrote_says_so_and_is_redacted_the_same(self):
+        shown = self.report("--drafted", "Under the sandbox ps is refused, ping @octocat about #12, key ghp_" + "Z" * 36)
+        body = shown["body"]
+        self.assertIn("## What went wrong\n\nWritten by the agent working with the person, who read it and could change it before it was filed.", body)
+        self.assertIn("as the agent working with the person wrote it", body)
+        self.assertNotIn("In the reporter's words", body)
+        self.assertNotIn("their own words", body)
+        for leaked in ("@octocat", "#12", "ghp_"):
+            self.assertNotIn(leaked, body)
+        self.assertIn("> Under the sandbox ps is refused", body)
+
     def test_the_persons_own_words_are_bounded_and_inert(self):
         words = ("The quorvex-industries/hollowmere board broke on ACME-77 again, ping @octocat about #12, "
                  "my key is ghp_" + "Z" * 36 + " " + "x" * 3000)
