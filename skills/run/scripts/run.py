@@ -339,6 +339,20 @@ def git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True)
 
 
+_WORKSPACE: List[Any] = []
+
+
+def workspace_module() -> Any:
+    """The intent station's workspace.py (how a ticket's checkout is made, as a worktree or a clone)."""
+    if not _WORKSPACE:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mach_workspace", sibling("intent") / "scripts" / "workspace.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _WORKSPACE.append(module)
+    return _WORKSPACE[0]
+
+
 def find_project(start: Path) -> Path:
     start = start.resolve()
     parts = start.parts
@@ -459,7 +473,20 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
         return step(ticket_id, None, "groom", note, model=project.model("planning"), prompt=groom_prompt, interactive=not headless)
     stage = cell.get("stage")
     work = root / "repo" if cell.get("isolation") == "worktree" else project.root
-    head = git(work, "rev-parse", "HEAD").stdout.strip()
+    if not work.is_dir() and stage != "merged":
+        # The record says the ticket has a checkout and its folder is gone (a sandbox that stopped Git part-way leaves this).
+        # MACH makes it again on the ticket's branch; when it cannot, it says so plainly instead of failing inside Git.
+        try:
+            restored = workspace_module().restore(project.root, ticket_id)
+        except workspace_module().WorkspaceError as exc:
+            return step(ticket_id, stage, "stop", f"The ticket's checkout folder ({work}) is missing and MACH could not make it again: {exc}",
+                        needs="checkout")
+        if not restored:
+            return step(ticket_id, stage, "stop", f"The ticket's checkout folder ({work}) is missing, and the project no longer holds the ticket's "
+                        f"branch ({cell.get('branch') or 'none recorded'}) to make it again from. Fetch or restore that branch in the project, "
+                        f"then run /mach {ticket_id} again: MACH makes the checkout from it and carries on.", needs="checkout")
+        cell = load_json(root / "cell.json")
+    head = git(work, "rev-parse", "HEAD").stdout.strip() if work.is_dir() else ""
     landed = landed_from_another_factory(project, cell) if not meet_on_main else None
     if landed:  # M20: the shared main takes a slice revision once; the Factory on its own does not land a second copy
         return step(ticket_id, stage, "stop", landed + f" A person who names this ticket (/mach {ticket_id}, or merge {ticket_id}) carries it on: "

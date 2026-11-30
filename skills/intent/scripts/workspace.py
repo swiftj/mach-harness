@@ -515,12 +515,45 @@ def sync_out(project: Path, repo: Path, branch: Optional[str] = None) -> None:
            f"bring the ticket's lane branches from its clone into the project", prune=True)
 
 
-def settle(project: Optional[Path], ticket_id: Any, before: bool) -> None:
+def restore(project: Optional[Path], ticket_id: Any) -> Optional[Dict[str, Any]]:
+    """Make a ticket's checkout again when its folder is gone: cell.json says the ticket has a checkout of its own (it says so
+    only once one was made), .factory/worktrees/<ticket>/repo is not there, and the project still holds the ticket's branch.
+    The checkout is made on that branch at its own tip, the way workspace.isolation says, so nothing committed is lost or
+    redone; Git's stale record of the old worktree is dropped first where Git allows it. A merged ticket is left alone
+    (cleanup needs no checkout). Returns {"checkout", "notice", "said"} when it made one, else None. Raises WorkspaceError."""
+    if project is None or not isinstance(ticket_id, str) or not ticket_id:
+        return None
+    root = Path(project) / ".factory" / "worktrees" / ticket_id
+    try:
+        cell = json.loads((root / "cell.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    repo = root / "repo"
+    if not isinstance(cell, dict) or checkout_of(cell) is None or cell.get("stage") == "merged" or repo.exists() or repo.is_symlink():
+        return None
+    branch = cell.get("branch") if isinstance(cell.get("branch"), str) else None
+    if not branch or git(["show-ref", "--verify", "-q", f"refs/heads/{branch}"], Path(project)).returncode != 0:
+        return None
+    git(["worktree", "prune"], Path(project))
+    made = create_checkout(Path(project), repo, branch)
+    if made["checkout"] != checkout_of(cell):
+        cell["checkout"] = made["checkout"]
+        temporary = root / "cell.json.tmp"
+        temporary.write_text(json.dumps(cell, indent=2) + "\n", encoding="utf-8")
+        os.replace(str(temporary), str(root / "cell.json"))
+    made["said"] = (f"The ticket's checkout folder was missing, so MACH made it again on the branch {branch} at its last commit"
+                    + (", as a clone." if made["checkout"] == "clone" else "."))
+    return made
+
+
+def settle(project: Optional[Path], ticket_id: Any, before: bool, restoring: bool = True) -> None:
     """For a station step on a ticket whose checkout is a clone: before the step, the project takes the ticket's branch and the
     clone takes main and the shared refs (sync_out, then sync_in); after it, the project takes what the step committed
     (sync_out). Nothing for a worktree, or when there is no such ticket. Raises WorkspaceError when Git refuses."""
     if project is None or not isinstance(ticket_id, str) or not ticket_id:
         return
+    if before and restoring:  # a checkout folder that is gone is made again first (never for cleanup, which removes it)
+        restore(project, ticket_id)
     root = Path(project) / ".factory" / "worktrees" / ticket_id
     try:
         cell = json.loads((root / "cell.json").read_text(encoding="utf-8"))
@@ -535,12 +568,12 @@ def settle(project: Optional[Path], ticket_id: Any, before: bool) -> None:
         sync_in(project, repo)
 
 
-def around(project: Optional[Path], ticket_id: Any, run: Any, error: Any) -> Any:
+def around(project: Optional[Path], ticket_id: Any, run: Any, error: Any, restoring: bool = True) -> Any:
     """Run one station step with settle before and after it. A failed sync before the step stops it (raised as `error`, with
     code checkout-sync-failed); one after a step that went through is raised the same way, and one after a step that itself
     failed is said as a warning, so the step's own error is what the caller sees."""
     try:
-        settle(project, ticket_id, True)
+        settle(project, ticket_id, True, restoring)
     except WorkspaceError as exc:
         raise error(str(exc), code="checkout-sync-failed") from None
     finished = False
