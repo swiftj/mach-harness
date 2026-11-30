@@ -488,3 +488,45 @@ class MissingCheckoutTest(test_cell_workspace.MainBase, test_cell_workspace.Sand
         said = json.loads(done.stdout)
         self.assertEqual((said["action"], said["needs"]), ("stop", "checkout"))
         self.assertIn("checkout folder", said["reason"])
+
+
+class CloneWithoutHooksTest(unittest.TestCase):
+    """A sandbox refuses writes to any .git/hooks folder, a new clone's too. Git copies its sample hooks there from its
+    template folder when it clones; MACH's clone copies nothing from it. Simulated with a template folder whose hook
+    cannot be read, which stops a plain `git clone` the same way ("cannot copy ... hooks/commit-msg.sample")."""
+
+    def setUp(self):
+        import tempfile
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            self.skipTest("as root, an unreadable file refuses nothing")
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        self.project = self.tmp / "project"
+        self.project.mkdir()
+        git(self.project, "init", "-q", "-b", "main")
+        git(self.project, "config", "user.name", "T")
+        git(self.project, "config", "user.email", "t@example.com")
+        put(self.project, {"README.md": "# p\n"})
+        git(self.project, "add", "-A")
+        git(self.project, "commit", "-q", "-m", "init")
+        template = self.tmp / "template" / "hooks"
+        template.mkdir(parents=True)
+        (template / "commit-msg.sample").write_text("#!/bin/sh\n")
+        os.chmod(template / "commit-msg.sample", 0)
+        self.was = os.environ.get("GIT_TEMPLATE_DIR")
+        os.environ["GIT_TEMPLATE_DIR"] = str(template.parent)
+        self.addCleanup(lambda: os.environ.pop("GIT_TEMPLATE_DIR", None) if self.was is None else os.environ.__setitem__("GIT_TEMPLATE_DIR", self.was))
+
+    def test_a_plain_clone_fails_on_the_hook_and_machs_clone_has_no_hooks_folder(self):
+        plain = git(self.project, "clone", "-q", str(self.project), str(self.tmp / "plain"))
+        self.assertNotEqual(plain.returncode, 0, "the simulation refuses what the sandbox refuses")
+        self.assertIn("commit-msg.sample", plain.stderr)
+        repo = self.project / ".factory" / "worktrees" / "LOCAL-001" / "repo"
+        workspace.create_clone(self.project, repo, "mach/LOCAL-001")
+        self.assertTrue(workspace.is_clone(repo))
+        self.assertFalse((repo / ".git" / "hooks").exists())
+        put(repo, {"a.txt": "a\n"})
+        git(repo, "add", "-A")
+        self.assertEqual(git(repo, "commit", "-q", "-m", "a").returncode, 0)
+        workspace.sync_out(self.project, repo, "mach/LOCAL-001")
+        self.assertEqual(git(self.project, "rev-parse", "mach/LOCAL-001").stdout, git(repo, "rev-parse", "HEAD").stdout)

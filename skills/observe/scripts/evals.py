@@ -882,7 +882,7 @@ class Evals:
         clone.mkdir()
         branch = git(self.root, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip() or "main"
         branch = branch if re.match(r"^[A-Za-z0-9._/-]{1,100}$", branch) and ".." not in branch else "main"
-        git(clone, "init", "-q", "-b", branch, check=True)
+        git(clone, "init", "-q", "--template=", "-b", branch, check=True)  # no .git/hooks: a sandbox refuses writes there
         for key, value in IDENTITY:
             git(clone, "config", key, value, check=True)
         git(clone, "fetch", "-q", "--no-tags", str(self.root), "+refs/heads/*:refs/eval-source/heads/*", "+refs/remotes/*:refs/eval-source/remotes/*", check=True)

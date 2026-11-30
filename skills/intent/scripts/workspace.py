@@ -364,7 +364,9 @@ def create_clone(project: Path, repo: Path, branch: Optional[str], start: Option
     url, push = _project_origin(project)
     repo.parent.mkdir(parents=True, exist_ok=True)
     steps: List[Tuple[List[str], Path, str]] = [
-        (["clone", "--quiet", "--no-checkout", "--origin", PROJECT_REMOTE, "--", str(Path(project).resolve()), str(repo)], Path(project), "git clone"),
+        # --template=: nothing is copied from Git's template folder, so the clone has no .git/hooks. A sandbox refuses writes to any
+        # .git/hooks, a new clone's included; MACH uses no hook in a ticket's checkout, and a project's hooks are never cloned anyway.
+        (["clone", "--quiet", "--no-checkout", "--template=", "--origin", PROJECT_REMOTE, "--", str(Path(project).resolve()), str(repo)], Path(project), "git clone"),
     ]
     if url:
         steps.append((["remote", "add", "origin", url], repo, "git remote add origin"))
