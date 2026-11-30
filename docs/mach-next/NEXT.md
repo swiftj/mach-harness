@@ -114,6 +114,29 @@ Keep this file current: when a piece below is finished or the plan changes, chan
 
 The owner decided this order on 2026-11-23.
 
+### 2.0 From two people's reports, after 0.31.6 (planned as 0.32.0)
+
+A builder in a sandbox and a product manager on an older release (a 35-item log) reported what stopped them. 0.31.6 takes the build
+station's part. The rest, agreed with the owner on 2026-11-30:
+
+- **Install.** The output says the scripts run directly, with no restart. A `gh` that is installed but refused (no GraphQL, no
+  attestation) is treated like no `gh`, in the installer and in Product Studio's handoff, which then uses the ready folder.
+- **Models.** The doctor finds which models this account can use and sets MACH's model settings to match, saying what it changed.
+  A worker whose model stops answering during a long run moves to the next one that works, and that is recorded and shown.
+  The owner's words: model choices as seamless and as transparent as possible.
+- **The doctor reads the latest CI result.**
+- **Dependencies a plan adds.** The builder installs them itself when the plan declares them and they are pinned. The owner's
+  words: builders need to be able to actually build something; less back and forth between stations and workers.
+- **Parallel work.** A number each ticket's checkout can build a port from, and an audit warning on a fixed port. A way to put
+  one slice first across epics.
+- **Flaky tests.** A fail then a pass is recorded as suspected flaky. A "retry merge" decision for a failure outside the
+  ticket's files.
+- **Records on a machine that resets.** A setting, off by default, that commits Product Studio's drafts, the tickets and the
+  ledger.
+- **A check only the live platform can show.** A person may mark it "proven after release", check by check, shown to reviewers.
+  A setting, off by default, lets a ticket merge with a check unproven.
+- **To read closely, then fix if real** (log numbers): 7, 8, 15, 22, 27, 32.
+
 ### 2.1 Qualifying a release across machines (A6 in the M20 design)
 
 **Built, and released in 0.22.0 on 2026-11-23.** What it does and its limits are in section A6 of `docs/mach-next/M20_TEAMS_AND_MOVING.md` and the release section of `docs/BLUEPRINT.md`. The owner decided on 2026-11-23 that an evidence file's SHA-256 in the committed change record is enough on a machine that does not hold the file, so no shared place for evidence was built.
