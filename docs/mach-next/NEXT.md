@@ -6,7 +6,8 @@ Keep this file current: when a piece below is finished or the plan changes, chan
 
 ## 1. State
 
-- **Released:** 0.31.6, tag `v0.31.6`, on `main`, 2026-11-30.
+- **Released:** 0.32.0, tag `v0.32.0`, on `main`, 2026-11-30.
+- **What 0.32.0 added.** The rest of the two reports. (1) Models: `models.py` holds the tiers and the order to step down in; the doctor's check and a Factory run that dies on a refused model move a tier down per machine (`.factory/local/models.json`); `run.py model-used`. (2) `build.py install` for the pinned packages a plan declares in `## Dependencies`. (3) `MACH_CELL_INDEX` and `MACH_PORT_BASE` per checkout; the audit's fixed-port note. (4) Suspected flaky tests: one rerun in the build and at the merge; the `retry-merge` and `send-to-builder` decisions. (5) `after-release` per check and `verify.merge_with_unproven` (off). (6) Product Studio's ready folder when GitHub refuses, `studio.handoff`; intake reads this computer's ready folders; `pull --first`; `git.keep_records` (off). (7) `adr-accept` at any stage until the merge. (8) The doctor's latest CI row; a refused `gh` at install; the review station's seat prompts; the verifier's browser route. **Left open:** `--first` is not stored, so the background Factory does not honour it later; a model change is not shown on the Factory Floor; what is owed after release is not listed by cleanup or observe; the observer's stop codes do not name `merge-retry`; `templates/config.json` does not list the new settings. **Never run for real:** the models probe and its refusal patterns, any package manager, `git.keep_records` on a machine that resets.
 - **What 0.31.6 added.** The build station's part of two people's reports and of GitHub issues 2 to 7. (1) A failed check shows the head, the tail and the lines that name an error. (2) Lint runs at every green; `build.py lint` and `build.py format`; a recorded format command; a fix task the finish opens itself. (3) A recorded setup command, run before the baseline, when dependency files change, in every lane, and in the project's checkout after a merge that changes them; a checkout that is not set up is named as such, for tests and for lint. (4) `add-task` checks requirement IDs; `edit-task`; `build.py remove`. (5) A small change is never built in lanes. (6) Grooming names an accepted ADR that governs a file the spec names. (7) The run skill's rule 8: find out before asking a person. (8) The plan step carries what starts the contract engineer. (9) The audit counts `biome.jsonc`. What remains from the reports is in 2.0 below.
 - **What 0.31.5 added.** (1) Doctor's "Worktrees Git lists" check. (2) The contract engineer's question about a Product Studio slice is put to the person running the Factory first: `decide` offers "Send it to the product manager" (`ask`, recommended; `intake.ask_product` posts the comment at once) and "Answer it here" (`answer`; `cell.py spec-answer` records `spec_answers`, and the plan step carries them); nothing reaches the issue before a person's word (`spec_question.ask`). The Floor shows the question, links the issue and takes the answer in the page. (3) With no supervisor, `/mach pull` loops in the conversation until nothing can move; `service.session_lookup` falls back to `CLAUDE_PID`; doctor's `session` check. (4) `report --drafted`. *Owner's facts from their sandbox:* `ps` is refused, and the agent there could not read `CLAUDE_PID`, so the conversation loop is the way that must work there; it is skill text and has not run in a real session. *Left:* a small change that is not small still waits for the product manager only; a decision made in the Floor while no Factory runs is picked up at the next `/mach pull` in the conversation.
 - **What 0.31.4 added.** A probe run inside the owner's Claude Code sandbox (`docs/guides/sandbox-probe.sh`) found the one write it refuses: a file named `config` inside a folder named `.git`. So a clone can never be made there, and a worktree can be made, removed and pruned, and its branch deleted, once `extensions.worktreeConfig` is on (the installer sets it outside the sandbox). `create_checkout` under `auto` gives up a remembered clone for a worktree when the clone cannot be made; with `clone` set, MACH and doctor say to use `auto` or `worktree`; where neither works they name `git config extensions.worktreeConfig true`. The installer clears the internal errors another version recorded (`clear_old_errors`). *Considered and not built:* Jujutsu, and a plain folder per ticket with commits made into the project's repository; the owner raised both for fear worktrees could not be cleaned up there, and the probe showed they can. *Not built, offered:* a doctor check that counts the worktrees Git lists and names orphans (leftover worktrees are reported to grow Claude Code's sandbox profile until a session fails).
@@ -114,29 +115,6 @@ Keep this file current: when a piece below is finished or the plan changes, chan
 ## 2. What is next, in order
 
 The owner decided this order on 2026-11-23.
-
-### 2.0 From two people's reports, after 0.31.6 (planned as 0.32.0)
-
-A builder in a sandbox and a product manager on an older release (a 35-item log) reported what stopped them. 0.31.6 takes the build
-station's part. The rest, agreed with the owner on 2026-11-30:
-
-- **Install.** The output says the scripts run directly, with no restart. A `gh` that is installed but refused (no GraphQL, no
-  attestation) is treated like no `gh`, in the installer and in Product Studio's handoff, which then uses the ready folder.
-- **Models.** The doctor finds which models this account can use and sets MACH's model settings to match, saying what it changed.
-  A worker whose model stops answering during a long run moves to the next one that works, and that is recorded and shown.
-  The owner's words: model choices as seamless and as transparent as possible.
-- **The doctor reads the latest CI result.**
-- **Dependencies a plan adds.** The builder installs them itself when the plan declares them and they are pinned. The owner's
-  words: builders need to be able to actually build something; less back and forth between stations and workers.
-- **Parallel work.** A number each ticket's checkout can build a port from, and an audit warning on a fixed port. A way to put
-  one slice first across epics.
-- **Flaky tests.** A fail then a pass is recorded as suspected flaky. A "retry merge" decision for a failure outside the
-  ticket's files.
-- **Records on a machine that resets.** A setting, off by default, that commits Product Studio's drafts, the tickets and the
-  ledger.
-- **A check only the live platform can show.** A person may mark it "proven after release", check by check, shown to reviewers.
-  A setting, off by default, lets a ticket merge with a check unproven.
-- **To read closely, then fix if real** (log numbers): 7, 8, 15, 22, 27, 32.
 
 ### 2.1 Qualifying a release across machines (A6 in the M20 design)
 
