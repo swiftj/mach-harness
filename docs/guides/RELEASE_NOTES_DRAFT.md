@@ -2,6 +2,12 @@
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
+## What changed in 0.31.5
+
+### `/mach doctor` counts the worktrees Git lists
+
+Leftover Git worktrees are reported to grow Claude Code's sandbox profile until a session stops working, at 50 or more. `/mach doctor` now has a check, "Worktrees Git lists", that says how many there are and whose: open tickets, merged tickets waiting for cleanup, folders under `.factory/worktrees` with no ticket, and ones MACH did not make (Claude Code's own agent worktrees, or yours). It drops Git's record of a worktree whose folder is gone, names what to do about each of the rest, and warns from 25. It removes no folder.
+
 ## What changed in 0.31.4
 
 ### Under Claude Code's sandbox, a worktree and not a clone

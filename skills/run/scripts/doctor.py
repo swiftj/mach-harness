@@ -820,6 +820,93 @@ def check_merge_method(project: Path, config: Any, gh_state: Dict[str, Any]) -> 
     return [check("merge.method", title, "ok", f"merge.method is local, and only one person can push to {repo}.")]
 
 
+WORKTREES_WARN = 25  # leftover worktrees are reported to grow Claude Code's sandbox profile until a session fails, at 50 or more
+
+
+def check_worktree_count(project: Path) -> List[Dict[str, str]]:
+    """How many worktrees Git lists for this project, and whose they are. Claude Code's sandbox is reported to add entries to
+    its profile for every worktree Git lists, and a session to fail once there are too many, so leftovers are named long
+    before that. A record whose folder is gone is dropped here (git worktree prune: it touches no file). Nothing else is
+    removed: a merged ticket's is removed by its cleanup, and one MACH did not make is the person's to remove."""
+    title = "Worktrees Git lists"
+    listed = run(["git", "worktree", "list", "--porcelain"], project, GIT_TIMEOUT)
+    if listed[0] != 0:
+        return [check("workspace.count", title, "not_checked", "Git could not list this project's worktrees.")]
+
+    def read(text: str) -> List[Tuple[Path, bool]]:
+        found: List[Tuple[Path, bool]] = []
+        for line in text.splitlines():
+            if line.startswith("worktree "):
+                found.append((Path(line[len("worktree "):]), False))
+            elif line.startswith("prunable") and found:
+                found[-1] = (found[-1][0], True)
+        return found[1:]  # the first is the project itself
+
+    entries = read(listed[1])
+    pruned = 0
+    if any(stale for _, stale in entries):
+        before = len(entries)
+        if run(["git", "worktree", "prune"], project, GIT_TIMEOUT)[0] == 0:
+            again = run(["git", "worktree", "list", "--porcelain"], project, GIT_TIMEOUT)
+            if again[0] == 0:
+                entries = read(again[1])
+                pruned = before - len(entries)
+    base = (project / ".factory" / "worktrees").resolve()
+    open_tickets: List[str] = []
+    finished: List[str] = []
+    unknown: List[str] = []
+    others: List[str] = []
+    stale = [str(path) for path, gone in entries if gone]
+    for path, gone in entries:
+        if gone:
+            continue
+        try:
+            inside = path.resolve().relative_to(base).parts
+        except ValueError:
+            others.append(str(path))
+            continue
+        ticket = inside[0] if inside else ""
+        try:
+            cell = json.loads((base / ticket / "cell.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            cell = None
+        if not isinstance(cell, dict):
+            unknown.append(str(path))
+        elif cell.get("stage") == "merged":
+            finished.append(ticket)
+        else:
+            open_tickets.append(ticket)
+    finished = sorted(set(finished))
+    total = len(entries)
+    parts = [f"{len(set(open_tickets))} open ticket{'s' if len(set(open_tickets)) != 1 else ''} ({len(open_tickets)} worktree{'s' if len(open_tickets) != 1 else ''}, lanes included)"] if open_tickets else []
+    if finished:
+        parts.append(f"{len(finished)} merged ticket{'s' if len(finished) != 1 else ''} waiting for cleanup ({', '.join(finished[:6])}{' and more' if len(finished) > 6 else ''})")
+    if unknown:
+        parts.append(f"{len(unknown)} under .factory/worktrees with no ticket ({', '.join(unknown[:3])}{' and more' if len(unknown) > 3 else ''})")
+    if others:
+        parts.append(f"{len(others)} that MACH did not make ({', '.join(others[:3])}{' and more' if len(others) > 3 else ''})")
+    if stale:
+        parts.append(f"{len(stale)} whose folder is gone and whose record Git could not drop")
+    dropped = f" MACH dropped {pruned} record{'s' if pruned != 1 else ''} whose folder was gone." if pruned else ""
+    detail = (f"Git lists {total} worktree{'s' if total != 1 else ''} besides the project: " + "; ".join(parts) + "." if total
+              else "Git lists no worktree besides the project.") + dropped
+    fixes: List[str] = []
+    if finished:
+        fixes.append(f"Let MACH clean up the merged ticket{'s' if len(finished) != 1 else ''}: /mach {finished[0]} carries on to cleanup"
+                     + (", and the same for the others." if len(finished) > 1 else "."))
+    if unknown:
+        fixes.append(f"Remove a leftover with: git worktree remove --force {unknown[0]}")
+    if stale:
+        fixes.append("Run in a terminal outside Claude Code: git worktree prune")
+    crowded = total >= WORKTREES_WARN
+    if crowded and others:
+        fixes.append(f"Remove the ones you no longer need with: git worktree remove <folder> (for example {others[0]})")
+    if crowded:
+        detail += (f" That is many: Claude Code's sandbox is reported to stop working when a project has too many worktrees (at 50 or more), "
+                   "until they are removed and the session is started again.")
+    return [check("workspace.count", title, "warn" if (crowded or unknown or stale or finished) else "ok", detail, " ".join(fixes))]
+
+
 # --- running and reporting --------------------------------------------------------------------
 
 def diagnose(project: Path, fix: bool = False) -> Dict[str, Any]:
@@ -827,6 +914,7 @@ def diagnose(project: Path, fix: bool = False) -> Dict[str, Any]:
     checks: List[Dict[str, str]] = []
     checks += check_git(project)
     checks += check_workspace(project)
+    checks += check_worktree_count(project)
     checks += check_python()
     checks += check_claude(project)
     install, config = check_install(project, fix, created)
