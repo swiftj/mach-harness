@@ -657,6 +657,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         items += programs
     code = apply(project, items, components, version, args, records)
     worktree_settings(project, args.dry_run)
+    clear_old_errors(project, version, args.dry_run)
     if not args.no_scaffold:
         ticket_settings(project, home, fresh, args.dry_run)
         isolation_settings(project, isolation, fresh, had, args.dry_run)
@@ -664,6 +665,46 @@ def cmd_install(args: argparse.Namespace) -> int:
             default_settings(root, project, args.dry_run)
     print(f"\n{note}" if note else "", end="\n" if note else "")
     return code
+
+
+FAULTS = (".factory", "local", "faults")
+FAULT_NAME_RE = re.compile(r"^[0-9a-f]{12}\.json$")
+
+
+def clear_old_errors(project: Path, version: str, dry: bool) -> None:
+    """Remove the internal errors this machine recorded while it ran another version of MACH (.factory/local/faults/): the
+    update may have fixed them, and one that has not been fixed is recorded again the next time it happens. Always, on
+    every install and update; a record made by this version is kept."""
+    where = project.joinpath(*FAULTS)
+    if where.is_symlink() or not where.is_dir():
+        return
+    old = []
+    for path in sorted(where.iterdir()):
+        if not FAULT_NAME_RE.match(path.name) or path.is_symlink():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        mach = data.get("mach") if isinstance(data, dict) else None
+        if not isinstance(mach, dict) or mach.get("version") != version:
+            old.append(path)
+    if not old:
+        return
+    count = f"{len(old)} internal error{'s' if len(old) != 1 else ''}"
+    if dry:
+        print(f"  errors   would clear {count} recorded on this machine by another version of MACH")
+        return
+    gone = 0
+    for path in old:
+        try:
+            path.unlink()
+            gone += 1
+        except OSError:
+            pass
+    print(f"  errors   cleared {gone} of {count} recorded on this machine by another version of MACH; one that still happens is recorded again"
+          if gone != len(old) else
+          f"  errors   cleared {count} recorded on this machine by another version of MACH; one that still happens is recorded again")
 
 
 WORKTREE_SETTING = "extensions.worktreeConfig"

@@ -451,6 +451,24 @@ class TicketHomeTest(Base):
         self.assertNotIn("  settings ", out, "nothing is missing the second time")
         self.assertEqual(json.loads(path.read_text()), now)
 
+    def test_an_update_clears_the_internal_errors_another_version_recorded_and_keeps_this_versions(self):
+        self.git("init", "-q", "-b", "main")
+        self.assertEqual(self.mach("install")[0], 0)
+        version = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())["version"]
+        faults = self.project / ".factory/local/faults"
+        faults.mkdir(parents=True)
+        for name, said in (("aaaaaaaaaaaa", "0.30.0"), ("bbbbbbbbbbbb", version), ("cccccccccccc", None)):
+            (faults / f"{name}.json").write_text(json.dumps({"id": name, "fingerprint": "f" * 64, "mach": {"version": said}}))
+        (faults / "notes.txt").write_text("mine")
+        code, out = self.mach("install", "--dry-run")
+        self.assertIn("  errors   would clear 2 internal errors recorded on this machine by another version of MACH", out)
+        self.assertEqual(len(list(faults.iterdir())), 4, "a dry run removes nothing")
+        code, out = self.mach("install")
+        self.assertEqual(code, 0, out)
+        self.assertIn("  errors   cleared 2 internal errors recorded on this machine by another version of MACH", out)
+        self.assertEqual(sorted(p.name for p in faults.iterdir()), ["bbbbbbbbbbbb.json", "notes.txt"])
+        self.assertNotIn("  errors ", self.mach("install")[1])
+
     def test_every_github_address_form_counts_and_the_address_is_never_printed(self):
         for address, name in (("https://github.com/acme/widgets.git", "acme/widgets"), ("https://x-access-token:secret@github.com/acme/w", "acme/w"),
                               ("ssh://git@github.com/acme/w.git", "acme/w")):

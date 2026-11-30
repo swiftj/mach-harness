@@ -14,6 +14,10 @@ A probe run inside the sandbox showed what it refuses: one write, a file named `
 
 `docs/guides/sandbox-probe.sh` is the probe: it tries each write and says which the sandbox refuses.
 
+### Old internal errors are cleared on update
+
+Installing or updating MACH now clears the internal errors this machine recorded while it ran another version, and says how many. `/mach doctor` no longer keeps mentioning an error an update fixed. One that still happens is recorded again.
+
 ## What changed in 0.31.3
 
 ### A ticket's clone under a sandbox that protects Git hooks
