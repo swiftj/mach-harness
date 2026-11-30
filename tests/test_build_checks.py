@@ -236,6 +236,24 @@ class FormatCommandTest(ChecksBase):
         self.assertIn(f"build.py format {TICKET} T01", self.refused("format", TICKET, "T02"))
 
 
+class RemoveTest(ChecksBase):
+    """Issue 3: a builder removes a file with the station, not with a shell command."""
+
+    def test_a_file_is_removed_in_the_open_task_and_committed_by_its_step(self):
+        self.put(self.project, {"app/old.py": "x = 1\n"})
+        self.commit_main()
+        self.start()
+        self.put(self.work, {"tests/test_invite.py": RED_TEST})
+        self.ok("red", TICKET, "T01")
+        self.put(self.work, {"app/invite.py": IMPL})
+        removed = self.ok("remove", TICKET, "T02", "app/old.py")
+        self.assertEqual((removed["status"], removed["removed"]), ("REMOVED", ["app/old.py"]))
+        self.assertFalse((self.work / "app/old.py").exists())
+        self.assertIn("is not in the ticket's checkout", self.refused("remove", TICKET, "T02", "app/old.py"))
+        self.assertIn("is not inside the ticket's checkout", self.refused("remove", TICKET, "T02", "../../outside.txt"))
+        self.assertIn("is not the open task", self.refused("remove", TICKET, "T01", "app/invite.py"))
+
+
 class FinishFixTaskTest(ChecksBase):
     def build_all(self, readme):
         for task, step, files in (("T01", "red", {"tests/test_invite.py": RED_TEST}), ("T02", "green", {"app/invite.py": IMPL}),

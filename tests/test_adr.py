@@ -390,6 +390,38 @@ class ProposalTest(Project):
         self.assertIn("a factory-tuning ticket never proposes, changes or supersedes an ADR", out)
 
 
+BIOME_ADR = PYTHON_ADR.replace("path:app/**", "path:biome.json")
+
+
+class NamedAtGroomingTest(Project):
+    """Issue 7: an accepted ADR that governs a file the spec names is said while the spec is checked, not found by a planning run."""
+
+    def groomed(self, extra):
+        info = json.loads(self.cell_cmd("open", TICKET))
+        self.put(Path(info["workdir"]), {f"specs/slices/{SPEC_NAME}": SPEC.replace("found in docs/members-page.md.", "found in docs/members-page.md." + extra)})
+        self.put(self.cellroot, {"intent.md": INTENT})
+
+    def test_validate_and_finalize_name_the_adr_and_the_way_to_settle_it(self):
+        self.assertIn("path:biome.json", BIOME_ADR)
+        self.main_adr("0001-use-python.md", BIOME_ADR)
+        self.groomed(" The lint settings stay in biome.json.")
+        code, out, err = self.cell_run("validate", TICKET, "--spec", f"specs/slices/{SPEC_NAME}")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("this spec names biome.json, which ADR-0001", out)
+        self.assertIn(f"cell.py adr-exception {TICKET} --adr ADR-0001", out)
+        code, out, err = self.cell_run("finalize", TICKET, "--spec", f"specs/slices/{SPEC_NAME}")
+        self.assertEqual(code, 0, out + err)
+        ready = json.loads(out[out.index("{"):out.rindex("}") + 1])
+        self.assertEqual([(hit["adr"], hit["files"]) for hit in ready["adrs_governing_named_files"]], [("ADR-0001", ["biome.json"])])
+
+    def test_a_spec_that_names_no_governed_file_says_nothing(self):
+        self.main_adr("0001-use-python.md", BIOME_ADR)
+        self.groomed("")
+        code, out, err = self.cell_run("validate", TICKET, "--spec", f"specs/slices/{SPEC_NAME}")
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("adr-names-file", out)
+
+
 class ConflictTest(Project):
     def conflict(self):
         self.spec_ready()

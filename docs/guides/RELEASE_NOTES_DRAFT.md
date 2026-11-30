@@ -26,8 +26,13 @@ A new checkout has no installed dependencies. Record a setup command (`--setup-c
 
 When a builder stops because it cannot see something, such as a check's output or what a formatter wants changed, the conversation running the ticket finds it out with commands that only read and gives the builder the facts. You are asked only for a decision that is yours.
 
+### An architecture decision the spec touches is settled while the spec is written
+
+When a spec names a file that an accepted architecture decision governs, MACH says so as the spec is checked. If the slice departs from the decision, you are asked once, during the interview, and your answer is recorded before planning. A planning run is no longer spent only to find the conflict.
+
 ### Smaller changes
 
+- `build.py remove <ticket> <task> <file>` deletes a file as part of a task, so a builder needs no shell command for a rename.
 - If the lint command cannot run in a ticket's checkout because its tools are not installed, the build stops at the start and says so. It is no longer found only when every task is done.
 - A small change is built one task at a time, never in lanes.
 - The readiness audit counts `biome.jsonc` as a formatter configuration.

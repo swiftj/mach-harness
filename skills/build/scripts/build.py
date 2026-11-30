@@ -2795,6 +2795,44 @@ def cmd_format(cell: Cell, args: argparse.Namespace) -> int:
     return 0 if answer["status"] == "FORMATTED" else 1
 
 
+def cmd_remove(cell: Cell, args: argparse.Namespace) -> int:
+    """Delete files in the ticket's checkout as part of the open task (a file the task renames or retires), so a builder needs no
+    shell command for it. Nothing is committed: the task's own step commits the removal, under the same gates as any change."""
+    cell = route(cell, args.task, getattr(args, "holder", None), "remove")
+    cell.require_started()
+    if cell.info.get("stage") != "building":
+        raise BuildError(f"{cell.ticket_id} is not building (stage: {cell.info.get('stage')}), so it has no open task to remove a file in. A revision "
+                         f"round opens tasks again: build.py revise {cell.ticket_id} --findings <file>.", code="wrong-stage")
+    task = cell.task(args.task)
+    first = cell.next_task()
+    if task["status"] == "done" or (first and first["id"] != task["id"]):
+        open_task = f"The open task is {first['id']}: build.py remove {cell.ticket_id} {first['id']} <file>." if first else f"Every task is done: build.py finish {cell.ticket_id}."
+        raise BuildError(f"{task['id']} is not the open task, so no file is removed for it. {open_task}", code="plan-order")
+    root = cell.work.resolve()
+    chosen = []
+    for given in args.file:
+        name = given[2:] if given.startswith("./") else given
+        path = (cell.work / name).resolve() if not os.path.isabs(name) else Path(name).resolve()
+        try:
+            inside = path.relative_to(root)
+        except ValueError:
+            raise BuildError(f"{given} is not inside the ticket's checkout at {cell.work}, so it was left alone. Name the file by its path in the checkout.", code="outside-checkout")
+        if not inside.parts or inside.parts[0] == ".git":
+            raise BuildError(f"{given} is Git's own, not a file of the project, so it was left alone. Name a file of the project.", code="outside-checkout")
+        if path.is_dir() and not path.is_symlink():
+            raise BuildError(f"{given} is a folder. Name each file to remove; a folder goes when its last file does.", code="not-a-file")
+        if not path.exists() and not path.is_symlink():
+            raise BuildError(f"{given} is not in the ticket's checkout, so there is nothing to remove. If it was already removed, carry on with the task.", code="no-such-file")
+        chosen.append((str(inside).replace(os.sep, "/"), cell.work / inside))
+    for _, path in chosen:
+        path.unlink()
+    print(json.dumps({"status": "REMOVED", "task": task["id"], "removed": [name for name, _ in chosen],
+                      "committed": f"Nothing. build.py {STEP_FOR[task['kind']]} {cell.ticket_id} {task['id']} commits the removal with the task, under the same "
+                                   "checks as any change: a file outside the task's files needs a reason, and a committed test needs --amend-test."},
+                     indent=2, ensure_ascii=False))
+    return 0
+
+
 ENTRY_POINTS = "entry-points.md"  # in the cell folder: the verifier's way in, without reading the code
 
 
@@ -4665,6 +4703,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("task")
     p.add_argument("--holder", metavar="H", help="in a lane: the holder the lane was handed to")
     p.set_defaults(func=cmd_format)
+
+    p = sub.add_parser("remove", help="delete files in the ticket's checkout as part of the open task; the task's own step commits the removal")
+    p.add_argument("ticket_id")
+    p.add_argument("task")
+    p.add_argument("file", nargs="+")
+    p.add_argument("--holder", metavar="H", help="in a lane: the holder the lane was handed to")
+    p.set_defaults(func=cmd_remove)
 
     p = sub.add_parser("hand-back", help="a lane that cannot finish hands its remaining tasks back to the ticket's builder, built one at a time after the join")
     p.add_argument("ticket_id")
