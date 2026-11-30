@@ -2,6 +2,35 @@
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
+## What changed in 0.31.6
+
+Two people reported where a build stopped and a person had to step in. This release takes the build station's part of both reports.
+
+### A failed check shows what failed
+
+The build station used to show only the end of a failed check's output, which could be noise while the real message sat earlier. It now shows the start, the end, and every line between that names an error, a warning, a failure or a refused permission.
+
+### Lint and formatting are fixed while the task is open
+
+- With a lint command recorded, every green check runs it after the tests. A lint failure is found while the task can still be changed, not at the finish.
+- `build.py lint <ticket>` shows the linter's and the format check's output and changes nothing.
+- A project can record a format command (`--format-cmd`, or `build.commands.format` in `.factory/config.json`). `build.py format <ticket> <task>` runs it on the files the task changed.
+- If lint or the format check still fails at the finish, the station opens one fix task itself, for style, lint and type fixes. No person commits the fix and no revision round is spent. Reviewers see that it happened.
+- A project whose lint was already failing before the ticket is not held for it.
+
+### A ticket's checkout is set up before it is built
+
+A new checkout has no installed dependencies. Record a setup command (`--setup-cmd`, or `build.commands.setup`) and MACH runs it before the first test run, again whenever the dependency files change, and in every lane. After a merge that changes dependency files, it runs in the project's own checkout too. When tests fail because a tool or dependency is missing, MACH says the checkout is not set up, and no longer blames the tests or the plan.
+
+### The conversation finds out before it asks you
+
+When a builder stops because it cannot see something, such as a check's output or what a formatter wants changed, the conversation running the ticket finds it out with commands that only read and gives the builder the facts. You are asked only for a decision that is yours.
+
+### Smaller changes
+
+- A revision task that names a requirement ID the spec does not have is refused, with the IDs the spec does have. `build.py edit-task` corrects a revision task that has not been started.
+- The plan step carries everything needed to start the contract engineer directly.
+
 ## What changed in 0.31.5
 
 ### `/mach doctor` counts the worktrees Git lists
