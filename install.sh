@@ -9,7 +9,8 @@
 # What it installs: the newest MACH release, or MACH_VERSION=<x.y.z>. It downloads that release's
 # source archive (mach-<version>-source.tar.gz) and SHA256SUMS, checks the archive against the
 # checksum and, when the GitHub CLI is available, verifies the archive's build provenance with
-# gh attestation verify (the same rule and words bin/mach uses for the prebuilt programs). All of this
+# gh attestation verify (the same rule and words bin/mach uses for the prebuilt programs). A GitHub CLI
+# that could not reach GitHub's attestation service, or was refused by it, counts as no GitHub CLI. All of this
 # happens before any downloaded code runs; anything that fails is refused, nothing is installed and
 # the downloads are removed. There is no fallback from a failed check to an unchecked source.
 # Releases up to v0.12.0 have no source archive: their tag is downloaded and the note says it was
@@ -28,6 +29,9 @@ COMMAND="${1:-install}"
 RELEASE_WORKFLOW=".github/workflows/release.yml"
 NO_GH="GitHub CLI not available"
 GH_AUTH_REQUIRED=4
+# A GitHub CLI that could not reach GitHub's attestation service, or was refused by it, verified nothing: like no GitHub CLI.
+GH_REFUSED="the GitHub CLI could not reach GitHub's attestation service, or was refused by it"
+GH_REFUSED_WORDS='HTTP (401|403|407|429|5[0-9][0-9])|not accessible|forbidden|rate limit|dial tcp|no such host|connection (refused|reset|timed out)|i/o timeout|deadline exceeded|network is unreachable|could not resolve|tls handshake|unknown authority|proxy|sandbox|operation not permitted|error connecting'
 # The newest release made before source archives were published.
 LAST_WITHOUT_ARCHIVE="0.12.0"
 
@@ -182,9 +186,15 @@ for r in json.load(open(sys.argv[1])):
     REASON=""
     if command -v gh >/dev/null 2>&1; then
       code=0
-      gh attestation verify "$WORK/$ARCHIVE" --repo "$REPO" --signer-workflow "$REPO/$RELEASE_WORKFLOW" >/dev/null 2>&1 || code=$?
+      said="$(gh attestation verify "$WORK/$ARCHIVE" --repo "$REPO" --signer-workflow "$REPO/$RELEASE_WORKFLOW" 2>&1)" || code=$?
+      refused=no
+      shopt -s nocasematch
+      if [[ "$said" =~ $GH_REFUSED_WORDS ]]; then refused=yes; fi
+      shopt -u nocasematch
       if [ "$code" -eq "$GH_AUTH_REQUIRED" ]; then
         REASON="$NO_GH"
+      elif [ "$code" -ne 0 ] && [ "$refused" = yes ]; then
+        REASON="$GH_REFUSED"
       elif [ "$code" -ne 0 ]; then
         refuse "$ARCHIVE matched the release's checksum, but its build provenance did not verify (gh attestation verify, $REPO), so it was refused and removed"
       fi

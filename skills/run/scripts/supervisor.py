@@ -425,6 +425,8 @@ class Supervisor:
                            how=record["how"], exit_code=record["exit_code"], seen_to_end=False, cost_usd=record["cost_usd"], session_id=record["session_id"],
                            refused_tools=record["refused_tools"], paused_because=because, **common)
             return
+        if known and not moved and facts.get("model_refused") and self.model_refused(ledger, record, step, facts, common):
+            return  # it runs again on the next model that can be used; no attempt is counted, since the ticket's work was not at fault
         stuck = None if (build_at_end or {}).get("tasks_completed") else self.not_progressing(supervisor, record, facts, known)
         if stuck:
             # A deterministic stop: running the same work again would stop in the same place. A person decides.
@@ -451,13 +453,46 @@ class Supervisor:
                       code="tool-refused")
         count = int((supervisor["attempts"].get(ticket) or {}).get("count") or 0) + 1
         supervisor["attempts"][ticket] = {"count": count, "at": f"{step.get('stage')}@{step.get('action')}"}
+        refused_model = {"model_refused": record["model_refused"]} if record.get("model_refused") else {}
         self.line.emit(ledger, "execution.failed", stage=step.get("stage"), next=step.get("action"), how=record["how"], claude_error=facts.get("subtype") if facts.get("is_error") else None,
-                       exit_code=record["exit_code"], attempt=count, session_id=record["session_id"], **common)
+                       exit_code=record["exit_code"], attempt=count, session_id=record["session_id"], **refused_model, **common)
         if not known and record.get("action_at_start") in NEVER_RETRIED:
             self.park(ledger, ticket, f"The {record.get('action_at_start')} station was running when its execution was lost, and what it did is not known. It is never retried automatically.", common,
                       code="outcome-unknown")
         elif count >= int(pol["limits"]["max_attempts"]):
             self.park(ledger, ticket, f"{count} execution(s) ended without moving it past '{step.get('stage')}'.", common, code="no-progress")
+
+    def model_refused(self, ledger: Dict[str, Any], record: Dict[str, Any], step: Dict[str, Any], facts: Dict[str, Any], common: Dict[str, Any]) -> bool:
+        """The run ended because a model was refused or not available (executor.model_refusal, from the run's own words).
+
+        The refused model is the one the error names, else the model the step started on, and the record says which. It is
+        remembered on this machine for a bounded time (models.py), so the next run of this step, and every later step on that
+        tier, starts on the next model down that is not known to fail. True when that changes the model this step runs on:
+        then the run is retried without counting an attempt. False when it does not (the refused model was another one, or no
+        model is left to step down to): the run then counts as any failed run does, with the refusal in its record."""
+        models = executor.models_module()
+        refusal = facts["model_refused"]
+        started_on = record.get("model_at_start")
+        asked = refusal.get("model") or models.family(started_on)
+        attributed = "named in the error" if refusal.get("model") else "the model the step started on"
+        if not asked:
+            return False  # neither the error nor the step names a model: nothing honest to remember
+        entry = None
+        with contextlib.suppress(Exception):
+            entry = models.remember(self.root, asked, refusal["code"], refusal["why"], f"execution {record['execution_id']}, ticket {record['ticket_id']}")
+        record["model_refused"] = {"asked": asked, "code": refusal["code"], "why": refusal["why"], "attributed": attributed,
+                                   "until": (entry or {}).get("until")}
+        next_model = None
+        if entry and started_on and models.family(started_on) == models.family(asked):
+            used, change = models.effective(self.root, started_on)
+            next_model = used if change else None
+        record["model_refused"]["next"] = next_model
+        if next_model is None:
+            return False
+        self.line.emit(ledger, "execution.failed", stage=step.get("stage"), next=step.get("action"), how=record["how"],
+                       claude_error=facts.get("subtype") if facts.get("is_error") else None, exit_code=record["exit_code"], attempt=None,
+                       session_id=record["session_id"], model_refused=record["model_refused"], **common)
+        return True
 
     def learning_due(self, ledger: Dict[str, Any], report: Dict[str, Any]) -> None:
         """An observe pass that is due is separate work, never part of a ticket's execution (run.py hides it from one).
@@ -799,7 +834,10 @@ class Supervisor:
         record = {"execution_id": execution_id, "ticket_id": ticket, "slice_id": slice_id, "state": "claimed", "claimed_at": stamp(), "runner_id": pol["runner_id"],
                   "instance": self.lease.instance, "session_id": str(uuid.uuid4()), "stage_at_start": step.get("stage"), "action_at_start": step.get("action"),
                   "until": until, "attempt": int((supervisor["attempts"].get(ticket) or {}).get("count") or 0) + 1, "wrapper_pid": None, "started_at": None,
-                  "budget_usd": budget_usd}
+                  "budget_usd": budget_usd, "model_at_start": step.get("model")}
+        if step.get("model_asked"):
+            # The step runs on another model than the project's setting, because this machine found that one cannot be used for now.
+            record["model_change"] = {"tier": step.get("model_tier"), "asked": step.get("model_asked"), "used": step.get("model"), "why": step.get("model_why")}
         supervisor["executions"][execution_id] = record
         common = {"ticket_id": ticket, "slice_id": slice_id, "execution_id": execution_id}
         self.line.emit(ledger, "work.claimed", stage=step.get("stage"), next=step.get("action"), attempt=record["attempt"], **common)
@@ -827,9 +865,16 @@ class Supervisor:
         executor.prepare(self.root, execution_id, argv, pol["limits"]["max_execution_minutes"], watch=watch)
         record["wrapper_pid"] = executor.launch(self.root, execution_id, self.run_script)
         record.update({"state": "started", "started_at": stamp()})
+        moved_model = {"model_change": record["model_change"]} if record.get("model_change") else {}
+        if moved_model:
+            change = record["model_change"]
+            with contextlib.suppress(Exception):  # the record of a change made; never stops the start
+                executor.models_module().record_change(self.root, change.get("tier"), str(change.get("asked")), str(change.get("used")),
+                                                       str(change.get("why") or ""), f"execution {execution_id}, ticket {ticket}")
         self.line.emit(ledger, "execution.started", session_id=record["session_id"], until=until, workflow=boundary["workflow"],
                        limits={"minutes": pol["limits"]["max_execution_minutes"], "budget_usd": budget_usd},
-                       refs={"execution": f".factory/local/executions/{execution_id}/", "cell": f".factory/worktrees/{ticket}/cell.json"}, **context, **common)
+                       refs={"execution": f".factory/local/executions/{execution_id}/", "cell": f".factory/worktrees/{ticket}/cell.json"},
+                       **moved_model, **context, **common)
         self.line.save(ledger)
         return {"started": True, "ticket_id": ticket, "slice_id": slice_id, "execution_id": execution_id, "session_id": record["session_id"]}
 
