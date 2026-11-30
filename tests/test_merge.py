@@ -205,9 +205,12 @@ class RevalidationTest(Base):
         self.put(self.project, {"tests/test_clash.py": "import unittest\n\nclass C(unittest.TestCase):\n    def test_clash(self):\n        import app.invite\n        self.fail('main now disagrees with this ticket')\n"})
         self.commit_main()
         self.put(self.project, {".factory/config.json": json.dumps({"merge": {"mode": "auto"}})})
-        refusal = self.m_refused("run", "LOCAL-001")
-        self.assertIn("the test suite fails, so nothing was merged", refusal)
+        # 0.32.0: the failing test is outside the ticket's files, so the suite ran twice and the merge stopped for a person,
+        # with no round used; a person's "Send it back to the builder" then does what the station did before.
+        code, out, _ = self.m("run", "LOCAL-001")
+        self.assertEqual((code, json.loads(out)["status"]), (3, "TESTS_FAILED_OUTSIDE"))
         self.assertNotIn("Merge LOCAL-001", " ".join(self.main_log()))
+        self.assertEqual(self.m_ok("send-back", "LOCAL-001", "--by-person")["status"], "SENT_BACK")
         decision = json.loads((self.cellroot / "review/decision.json").read_text())
         self.assertEqual((decision["outcome"], decision["rejected_by"]), ("REJECTED", "merge station"))
         self.assertIn("main now disagrees", (self.cellroot / "review/merge-findings.md").read_text())

@@ -53,7 +53,8 @@ class SharedMainMovedTest(SharedRemote):
         self.put(self.project, {"tests/test_clash.py": CLASH})
         self.commit_main()
         git(self.project, "push", "-q", "origin", "main")
-        self.assertIn("the test suite fails, so nothing was merged", self.m_refused("run", "LOCAL-001"))
+        code, out, _ = self.m("run", "LOCAL-001")  # 0.32.0: a test outside the ticket failing twice stops for a person
+        self.assertEqual((code, json.loads(out)["status"]), (3, "TESTS_FAILED_OUTSIDE"))
         self.assertFalse(any(call[:2] == ["pr", "merge"] for call in self.calls()))
 
     def test_shared_main_moving_is_revalidated(self):
@@ -67,8 +68,8 @@ class SharedMainMovedTest(SharedRemote):
         code, out, err = self.m("run", "LOCAL-001")
         merged = any(call[:2] == ["pr", "merge"] for call in self.calls())
         self.assertFalse(merged, f"the pull request was merged without testing it against {landed[:10]} on the shared main (exit {code})")
-        self.assertIn("the test suite fails, so nothing was merged", err)
-        self.assertEqual(json.loads((self.cellroot / "review/decision.json").read_text())["rejected_by"], "merge station")
+        self.assertIn("the tests failed twice", out)  # 0.32.0: outside the ticket's files, so it stops for a person, no round used
+        self.assertIn("test_clash", self.cell_json()["merge_retry"]["tests"][0])
 
     def test_the_station_fetches_the_shared_main_itself(self):
         """Nothing fetched beforehand: the station fetches origin's main, brings the branch up to date with it, reruns
@@ -223,7 +224,8 @@ class LocalMethodWithRemoteTest(SharedRemote):
         self.approved(mode="auto")
         self.put(self.project, {"tests/test_clash.py": CLASH})
         self.commit_main()
-        self.assertIn("the test suite fails, so nothing was merged", self.m_refused("run", "LOCAL-001"))
+        code, out, _ = self.m("run", "LOCAL-001")  # 0.32.0: a test outside the ticket failing twice stops for a person
+        self.assertEqual((code, json.loads(out)["status"]), (3, "TESTS_FAILED_OUTSIDE"))
         self.assertNotIn("Merge LOCAL-001", " ".join(self.main_log()))
 
     def test_an_unreachable_remote_merges_nothing_locally_either(self):

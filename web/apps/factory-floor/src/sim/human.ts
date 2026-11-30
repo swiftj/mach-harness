@@ -199,6 +199,9 @@ export const GATE_WORDS: Readonly<Record<string, string>> = {
   "merge.land": "Landing on main",
   "merge.main_moved": "Main moved on",
   "merge.landed_overlap": "Overlap with work already landed",
+  "merge.rerun": "Running the tests once more",
+  "merge.send_back": "Sending the stopped merge back",
+  "verify.after_release": "Proven after release",
   "cleanup.run": "Cleaning up",
 };
 
@@ -223,6 +226,9 @@ export const REASON_WORDS: Readonly<Record<string, string>> = {
   "incomplete-evidence": "the evidence is incomplete",
   // Verify (0.29.0): what its gates say when they refuse, and why a ticket stopped.
   "not-proven": "MACH could not prove a check: it could not be driven and no test names it",
+  "proven-after-release": "a person marked it proven after release",
+  "tests-outside-ticket": "tests outside the ticket failed twice",
+  "suspected-flaky": "tests outside the ticket failed once, then passed",
   "pass-contradicted": "a pass was refused because MACH's own record of the check says otherwise",
   "helper-shadowed": "the build's code has a module with the name of MACH's driver helper",
   "kit-shadowed": "a verify kit file has the name of a module in the build's code",
@@ -341,6 +347,7 @@ export const OUTCOME_WORDS: Readonly<Record<string, string>> = {
   // Station exits as they are written ("spec-ready" is groom's), and the audit's tiers.
   "spec-ready": "spec ready",
   "landed-overlap": "stopped: what landed on main touches the same ground",
+  "tests-outside-ticket": "stopped: tests outside the ticket failed twice, and no round was used",
   "sent-back": "sent back to the build station",
   gold: "gold tier",
   silver: "silver tier",

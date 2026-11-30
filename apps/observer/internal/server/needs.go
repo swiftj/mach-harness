@@ -394,6 +394,7 @@ var needsFreeText = []map[string]any{
 	{"route": "/api/v1/needs", "path": "tickets[].situation.stopped.failed[].text", "from": "the spec's item the verifier or a reviewer named", "max": 300},
 	{"route": "/api/v1/needs", "path": "tickets[].situation.stopped.failed[].note", "from": "the verifier's or the reviewer's note", "max": 600},
 	{"route": "/api/v1/needs", "path": "tickets[].situation.question", "from": "the contract engineer's question about the spec (cell.json spec_question)", "max": 4000},
+	{"route": "/api/v1/needs", "path": "tickets[].situation.merge_retry.tests[]", "from": "the test runner's names for the tests that failed twice at the merge (cell.json merge_retry)", "max": 200},
 	{"route": "/api/v1/needs", "path": "tickets[].questions[].text", "from": "the spec's Open questions", "max": 300},
 	{"route": "/api/v1/needs", "path": "tickets[].questions[].follow_up", "from": "the spec's Open questions", "max": 300},
 	{"route": "/api/v1/needs", "path": "tickets[] (every path the reply's data_fields lists)", "from": "decide.py DATA_FIELDS", "max": 300},

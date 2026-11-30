@@ -16,6 +16,9 @@ option that list offers, through the station that owns it, with that station's o
     wait               nothing changes                  take-over      the step is taken from the other worker (the `take_over` seam)
     carry-on           build.py carry-on (--guidance: the person's words, optional): one more round for a stopped ticket
     resolve-main       build.py resolve-main --again: the builder resolves a conflict with main again (no round is used)
+    retry-merge        merge.py run --by-person --retry: the merge step again, after tests outside the ticket failed twice
+    send-to-builder    merge.py send-back --by-person: that stopped merge's failure goes to the builder as findings (a round is used)
+    after-release      verify.py after-release (--check: the unproven checks named, --reason): proven after release, by whom and why
 
 An option that needs an agent or a conversation (`do: false` in the list) is answered with the command to run, and
 nothing changes. After a decision that moves the ticket, its parked entry and attempt count are removed from the intake
@@ -84,7 +87,11 @@ STATIONS = {
     "set-test-command": ("build", "build.py", "set-commands"),
     "carry-on": ("build", "build.py", "carry-on"),
     "resolve-main": ("build", "build.py", "resolve-main"),
+    "retry-merge": ("merge", "merge.py", "run"),
+    "send-to-builder": ("merge", "merge.py", "send-back"),
+    "after-release": ("verify", "verify.py", "after-release"),
 }
+CHECK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._#/-]{0,59}$")  # a check ID as verification names it (AC-03, R2, H-1)
 GUIDANCE_LIMIT = 4000
 NOTHING_RECORDED = ("retry", "run", "revise")
 # Why an option is left to a conversation, said to the person with the command to run.
@@ -143,7 +150,7 @@ def station_runner(root: Path, sibling: Callable[[str], Path]) -> Callable[[str,
     is installed), an argument list (never a shell), every value given as --name=value so none is read as an option."""
     def run(name: str, argv: Sequence[str]) -> Tuple[int, str, str]:
         script = {"review": "review.py", "merge": "merge.py", "intent": "cell.py", "build": "build.py", "cleanup": "cleanup.py",
-                  "ticket": "ticket.py"}[name]
+                  "ticket": "ticket.py", "verify": "verify.py"}[name]
         path = sibling(name) / "scripts" / script
         if not path.is_file():
             raise ActError(f"The {name} station is not installed here ({path}), so nothing was recorded. Install MACH again, then decide again.")
@@ -168,7 +175,8 @@ def on_offer(item: Dict[str, Any]) -> str:
 
 
 def check_inputs(choice: Dict[str, Any], key: str, by: Optional[str], reason: Optional[str], adrs: List[str], test_cmd: Optional[str],
-                 answers_file: Optional[Path], option_adrs: List[str], guidance: Optional[str] = None) -> None:
+                 answers_file: Optional[Path], option_adrs: List[str], guidance: Optional[str] = None, checks: Optional[List[str]] = None,
+                 option_checks: Optional[List[str]] = None) -> None:
     label = choice["label"]
     if key != "wait" and not (by or "").strip():
         raise ActError("No name to record the decision under: git config user.name is not set here. Give the person's name with "
@@ -188,6 +196,16 @@ def check_inputs(choice: Dict[str, Any], key: str, by: Optional[str], reason: Op
                        "entry per question, each answered or marked leave open. Nothing was recorded.")
     if answers_file is not None and "answers" not in choice.get("needs", []):
         raise ActError(f"\"{label}\" takes no answers: leave --answers-file out. Nothing was recorded.")
+    if "checks" in choice.get("needs", []) and not checks:
+        raise ActError(f"\"{label}\" needs the checks it is for: name each with --check <ID>, from {', '.join(option_checks or []) or 'the checks listed'}. "
+                       "Nothing was recorded.")
+    if checks and "checks" not in choice.get("needs", []):
+        raise ActError(f"\"{label}\" takes no checks: leave --check out. Nothing was recorded.")
+    if checks:
+        stray = [ident for ident in checks if ident not in (option_checks or [])]
+        if stray:
+            raise ActError(f"{', '.join(stray)} {'is' if len(stray) == 1 else 'are'} not among the checks MACH could not prove: "
+                           f"{', '.join(option_checks or []) or 'none'}. A failed check is never let through. Nothing was recorded.")
     if guidance is not None and "guidance" not in choice.get("takes", []):
         raise ActError(f"\"{label}\" takes no guidance: leave --guidance out. Nothing was recorded.")
     if guidance and ("\x00" in guidance or len(guidance) > GUIDANCE_LIMIT):
@@ -398,6 +416,7 @@ DECIDED_WORDS = {
     "accept": "Its ADR was accepted", "exception": "An exception to its ADR was recorded", "set-test-command": "Its test command was set",
     "retry": "Released to run again", "run": "Released to run again", "revise": "Released to be revised", "answers": "Its open questions were answered", "answer": "Its question about the spec was answered", "ask": "Its question was sent to the product manager",
     "take-over": "Taken over", "carry-on": "Carried on with a fix", "resolve-main": "Given to the builder to resolve the conflict with main",
+    "retry-merge": "Its merge was tried again", "send-to-builder": "Its stopped merge was sent back to the builder", "after-release": "Some of its checks were marked proven after release",
 }
 WAITING_FOR = {
     "approval": "a person's approval", "merge": "the merge", "pull-request": "its pull request to land",
@@ -566,7 +585,7 @@ def deciding(root: Path, wait: float = LOCK_WAIT_SECONDS, on_wait: Optional[Call
 
 
 def main(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[str, Any]], by: Optional[str], reason: Optional[str] = None,
-         adrs: Optional[List[str]] = None, test_cmd: Optional[str] = None, answers_file: Optional[Path] = None, via: str = "terminal", guidance: Optional[str] = None,
+         adrs: Optional[List[str]] = None, test_cmd: Optional[str] = None, answers_file: Optional[Path] = None, via: str = "terminal", guidance: Optional[str] = None, checks: Optional[List[str]] = None,
          station: Callable[[str, Sequence[str]], Tuple[int, str, str]], line: Callable[[], Any], carry_on: Callable[[], Dict[str, Any]],
          take_over: Optional[Callable[..., Dict[str, Any]]] = None, to_factory: bool = False, run_skill: str = "/mach",
          now: Optional[datetime] = None, lock_wait: Optional[float] = None, on_wait: Optional[Callable[[], None]] = None) -> Dict[str, Any]:
@@ -580,7 +599,7 @@ def main(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[str,
             return {"ticket_id": ticket, "option": key, "done": False, "busy": True, "by": " ".join((by or "").split()) or None, "via": via,
                     "unparked": False, "supervisor": "none", "pid": None, "why_not": None, "now": BUSY_NOW,
                     "then": "Nothing is recorded yet. The same decide do records it once the other decision has finished."}
-        result, after = record(ticket, key, root, report=report, by=by, reason=reason, adrs=adrs, test_cmd=test_cmd, answers_file=answers_file, guidance=guidance,
+        result, after = record(ticket, key, root, report=report, by=by, reason=reason, adrs=adrs, test_cmd=test_cmd, answers_file=answers_file, guidance=guidance, checks=checks,
                                via=via, station=station, line=line, take_over=take_over, to_factory=to_factory, run_skill=run_skill, now=now)
     if after is None:
         return result
@@ -597,13 +616,17 @@ def main(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[str,
 
 def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[str, Any]], by: Optional[str], reason: Optional[str] = None,
          adrs: Optional[List[str]] = None, test_cmd: Optional[str] = None, answers_file: Optional[Path] = None, via: str = "terminal", guidance: Optional[str] = None,
-         station: Callable[[str, Sequence[str]], Tuple[int, str, str]], line: Callable[[], Any],
+         checks: Optional[List[str]] = None, station: Callable[[str, Sequence[str]], Tuple[int, str, str]], line: Callable[[], Any],
          take_over: Optional[Callable[..., Dict[str, Any]]] = None, to_factory: bool = False,
          run_skill: str = "/mach", now: Optional[datetime] = None) -> Tuple[Dict[str, Any], Optional[Tuple[str, str]]]:
     """The decision itself: (the result, (what was done, what happens next)), or (the result, None) when nothing is left to carry on."""
     if via not in VIA:
         raise ActError(f"--via is terminal or floor, not '{via}'.")
     adrs = list(dict.fromkeys(adrs or []))
+    checks = list(dict.fromkeys(checks or []))
+    for ident in checks:
+        if not CHECK_RE.match(ident):
+            raise ActError(f"'{ident[:60]}' is not a check ID such as AC-03. Nothing was recorded.")
     for ident in adrs:
         if not ADR_RE.match(ident):
             raise ActError(f"'{ident}' is not an ADR ID such as ADR-0007. Nothing was recorded.")
@@ -624,7 +647,8 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
     if not choice.get("do"):
         return in_conversation(ticket, key, item, run_skill), None
     targets = option_adrs(item, key)
-    check_inputs(choice, key, by, reason, adrs, test_cmd, answers_file, targets, guidance)
+    unproven = [str(ident) for ident in (item.get("situation") or {}).get("unproven") or []] if key == "after-release" else []
+    check_inputs(choice, key, by, reason, adrs, test_cmd, answers_file, targets, guidance, checks, unproven)
     result: Dict[str, Any] = {"ticket_id": ticket, "option": key, "done": True, "by": name or None, "via": via, "station": None,
                               "warnings": list(item.get("warnings") or [])}
     if key == "wait":
@@ -655,13 +679,19 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
                           "with that reason as the finding.", "the builder revises it")
         else:
             done, what = f"{ticket} is sent back with {name}'s reason, which uses one of its rounds.", "the builder revises it"
-    elif key == "merge":
+    elif key in ("merge", "retry-merge"):
         if take_over is not None and (cellroot / "displaced.json").is_file() and (cellroot / "claim.json").is_file():
             # A person's take-over of this ticket stands: a holderless merge would be taken for the worker taken over. The person
             # deciding takes the ticket first, in the same act, as `next --by-person` would.
             take_over(ticket, by=name, via=via, to_factory=False)
-        result["station"] = run_station(station, key, [ticket, "--by-person"], allowed=(0, 3))
+        result["station"] = run_station(station, key, [ticket, "--by-person"] + (["--retry"] if key == "retry-merge" else []), allowed=(0, 3))
         answer = result["station"]["answer"] or {}
+        if answer.get("status") == "TESTS_FAILED_OUTSIDE":
+            # Tried again, and the tests outside this ticket failed twice more: it waits for a person again, with no round used.
+            remember(root, ticket, key, name, via, now)
+            result.update({"unparked": False, "supervisor": "none", "pid": None, "why_not": None,
+                           "now": f"{ticket} is not merged: {sentence(answer.get('reason'))} {run_skill} decide {ticket} shows what is on offer."})
+            return result, None
         if answer.get("status") == "ALREADY_ON_MAIN":
             # A second copy of a slice that landed first, with nothing of its own left: closed out as merged, never abandoned.
             done, what = (f"Everything in {ticket} is already on the main branch: another copy of its slice landed first, so MACH closes "
@@ -680,6 +710,22 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
                           "the routing sheet says what comes next")
         else:
             done, what = f"{ticket} is merged.", "cleanup follows"
+    elif key == "send-to-builder":
+        result["station"] = run_station(station, key, [ticket, "--by-person"])
+        done, what = (f"{name} sent {ticket} back to the builder with the merge's failure as findings; it uses one of its rounds.",
+                      "the builder revises it, then verification and review run again")
+    elif key == "after-release":
+        result["station"] = run_station(station, key, [ticket, *[f"--check={ident}" for ident in checks], f"--by={name}", f"--reason={reason}", f"--via={via}"])
+        answer = result["station"]["answer"] or {}
+        said = f"{name} marked {', '.join(checks)} on {ticket} proven after release, with their reason."
+        if answer.get("status") != "PASS":
+            left = [str(ident) for ident in answer.get("left") or []]
+            remember(root, ticket, key, name, via, now)
+            result.update({"unparked": False, "supervisor": "none", "pid": None, "why_not": None,
+                           "now": f"{said} {', '.join(left) or 'Some checks'} still could not be proven, so {ticket} waits for a person: "
+                                  f"{run_skill} decide {ticket}."})
+            return result, None
+        done, what = said + " Verification counts them as deferred, and the review panel sees each one.", "the review panel reviews it"
     elif key == "accept":
         chosen = adrs or targets
         result["station"] = run_station(station, key, [ticket, *[f"--adr={ident}" for ident in chosen], f"--by={name}", f"--via={via}"])

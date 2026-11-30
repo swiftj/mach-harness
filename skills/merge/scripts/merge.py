@@ -710,6 +710,150 @@ def run_suite(cell: Cell) -> Dict[str, Any]:
     return {"command": command, "passed": code == 0, "exit_code": code, "output_tail": tail, **({"hint": hint} if hint else {})}
 
 
+# ---- a test failure outside the ticket's files (log #33) ----
+#
+# When the rerun of the suite on the up-to-date branch fails and every failing test is outside the files this ticket changed (its
+# own diff from main, and its plan's file touch map), the station reruns the suite once by itself. A pass then merges, and the
+# tests that failed first are recorded as suspected flaky. A second failure does not send the ticket back (no round is used): it
+# stops with the merge's own record (cell.json `merge_retry`) for a person, whose "Try the merge again" (merge.py run --retry)
+# runs the merge step again. A failure that names one of the ticket's own files, or a run whose failing tests cannot be named,
+# goes back to the build station exactly as before.
+
+FAIL_PLACE_RES = (
+    re.compile(r"^(?:FAILED|ERROR) ([\w./-]+\.py)(?:::\S+)?", re.M),             # pytest: FAILED tests/test_x.py::test_a
+    re.compile(r"^(?:FAIL|ERROR): \S+ \(([\w.]+)\)", re.M),                       # unittest: FAIL: test_a (tests.test_x.T)
+    re.compile(r"^\s*FAIL\s+(\S+\.(?:[cm]?[jt]sx?))(?:\s|$)", re.M),             # jest or vitest: FAIL  src/x.test.ts
+    re.compile(r"^FAIL\t(\S+)", re.M),                                            # go test: FAIL<tab>example.com/app/pkg<tab>0.1s
+)
+RETRY_FILE = "merge-retry.md"  # in the ticket's review folder: what failed twice, for the person deciding
+
+
+def failing_places(output: str) -> List[str]:
+    """Where the failing tests a run names live: a test file, a dotted test module, or a Go package, as the runner names it."""
+    found: List[str] = []
+    for pattern in FAIL_PLACE_RES:
+        found += [match.strip() for match in pattern.findall(output or "") if match.strip()]
+    return list(dict.fromkeys(found))[:50]
+
+
+def touches(place: str, files: Set[str]) -> bool:
+    """Whether a failing test's place is one of the ticket's files (or a file in one of its folders, for a Go package)."""
+    place = place[2:] if place.startswith("./") else place
+    for name in files:
+        if place == name or place.endswith("/" + name) or name.endswith("/" + place):
+            return True
+        stem, dot, ext = name.rpartition(".")
+        if dot and ext == "py":
+            parts = stem.split("/")
+            for index in range(len(parts)):  # a module run from inside its folder is named without the folder
+                dotted = ".".join(parts[index:])
+                if place == dotted or place.startswith(dotted + "."):
+                    return True
+        folder = name.rpartition("/")[0]
+        if name.endswith(".go") and "." not in place.rpartition("/")[2] and (not folder or place == folder or place.endswith("/" + folder)):
+            return True  # a Go package is the folder its files are in; a file at the root is in every package's reach
+    return False
+
+
+def build_parse_plan() -> Any:
+    """The build station's own reader of plan.md (build.py parse_plan), loaded by path whichever way MACH is installed. None if absent."""
+    skills = Path(__file__).resolve().parent.parent.parent
+    for name in ("mach-build", "build"):
+        path = skills / name / "scripts" / "build.py"
+        if path.is_file():
+            try:
+                spec = importlib.util.spec_from_file_location("mach_build_for_merge", path)
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                return getattr(module, "parse_plan", None)
+            except Exception:  # noqa: BLE001  without it, the ticket's own diff alone says which files are its
+                return None
+    return None
+
+
+def ticket_files(cell: Cell, main_head: str) -> Optional[Set[str]]:
+    """The files this ticket changed: its approved commit's diff from where it meets main, and its plan's file touch map. None when
+    Git cannot say, so nothing is taken to be outside the ticket."""
+    approved = cell.decision.get("head") if isinstance(cell.decision.get("head"), str) else None
+    base = git(cell.work, "merge-base", approved, main_head).stdout.strip() if approved else ""
+    own = changed_between(cell, base, approved) if base and approved else None
+    if own is None:
+        return None
+    files = set(own)
+    plan = cell.root / "plan.md"
+    if plan.is_file() and not plan.is_symlink():
+        parse = build_parse_plan()
+        try:
+            tasks, touch = parse(plan.read_text(encoding="utf-8", errors="replace")) if parse is not None else ([], {})
+        except Exception:  # noqa: BLE001  a plan that cannot be read adds nothing
+            tasks, touch = [], {}
+        named = set(touch) | {name for task in tasks if isinstance(task, dict) for name in task.get("files") or []}
+        files |= {name[2:] if name.startswith("./") else name for name in named if isinstance(name, str) and name}
+    return files
+
+
+def outside_ticket(cell: Cell, suite: Dict[str, Any], main_head: str) -> Optional[List[str]]:
+    """The failing tests' places when every one is outside the ticket's files; None when one is the ticket's or none can be named."""
+    if suite.get("passed") or suite.get("exit_code") == 124:
+        return None
+    places = failing_places(suite.get("output_tail") or "")
+    files = ticket_files(cell, main_head) if places else None
+    if not places or files is None or any(touches(place, files) for place in places):
+        return None
+    return places
+
+
+def build_flaky_hint(cell: Cell) -> Set[str]:
+    """Tests the build station recorded as suspected flaky, when its record holds a list it can read. A hint for the record only."""
+    found: Set[str] = set()
+    for name in ("build.json", "build-report.json"):
+        data = load_json(cell.root / name, {})
+        items = data.get("suspected_flaky") if isinstance(data, dict) else None
+        for item in items if isinstance(items, list) else []:
+            text = item if isinstance(item, str) else next((item.get(key) for key in ("test", "name", "id") if isinstance(item, dict) and isinstance(item.get(key), str)), None)
+            if text:
+                found.add(text.strip())
+    return found
+
+
+def flaky_record(cell: Cell, places: List[str], first: Dict[str, Any]) -> Dict[str, Any]:
+    hint = build_flaky_hint(cell)
+    known = sorted(place for place in places if any(place in name or name in place for name in hint))
+    return {"tests": places, "first_exit_code": first.get("exit_code"), "at": now(),
+            "said": "These tests failed on the first run and passed on the second, outside the files this ticket changed, so they are suspected flaky.",
+            **({"also_suspected_by_build": known} if known else {})}
+
+
+def retry_pending(cell: Cell) -> Optional[Dict[str, Any]]:
+    """The merge's stop for a person after a second failure outside the ticket, while it still stands: the branch is still where the
+    merge left it, and the approval is the same."""
+    held = cell.info.get("merge_retry") if isinstance(cell.info.get("merge_retry"), dict) else None
+    if held and held.get("head") == cell.head() and held.get("approved") == cell.decision.get("head"):
+        return held
+    return None
+
+
+def stop_for_retry(cell: Cell, main: str, main_head: str, before: str, places: List[str], suite: Dict[str, Any]) -> None:
+    """A second failure outside the ticket: nothing is merged and no round is used. The branch keeps main merged in; a person decides."""
+    path = cell.root / "review" / RETRY_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"# Why the merge of {cell.ticket_id} stopped\n\n"
+                    f"With the current {main} merged in, `{suite['command']}` failed twice in a row. Every failing test is outside the files this "
+                    "ticket changed, so the ticket was not sent back and no round was used:\n\n" + "".join(f"- {place}\n" for place in places)
+                    + f"\nThe last output:\n\n```\n{suite['output_tail']}\n```\n\nA person decides: try the merge again, which runs the tests again "
+                    "and merges if they pass.\n", encoding="utf-8")
+    earlier = cell.info.get("merge_retry") if isinstance(cell.info.get("merge_retry"), dict) else {}
+    cell.info["merge_retry"] = {"head": cell.head(), "branch_commit": before, "approved": cell.decision.get("head"), "onto": main_head,
+                                "tests": places, "command": suite["command"], "exit_code": suite["exit_code"], "at": now(),
+                                "output_tail": suite["output_tail"],
+                                "stops": int(earlier.get("stops") or 0) + 1 if earlier.get("approved") == cell.decision.get("head") else 1,
+                                "findings": str(path)}
+    cell.save_info()
+    raise MergeError(f"With the current {main} merged in, the tests failed twice, and every failing test is outside the files this ticket changed "
+                     f"({', '.join(places[:5])}). Nothing was merged and no round was used. A person decides: Try the merge again "
+                     f"(run.py decide do {cell.ticket_id} retry-merge). Details: {path}.", code="tests-outside-ticket")
+
+
 # ---- dependencies after the merge (#17) ----
 #
 # A ticket whose merge changes a dependency manifest or lockfile leaves the main checkout's installed dependencies behind it, so
@@ -797,7 +941,7 @@ def setup_after_merge(cell: Cell, before: str) -> Optional[Dict[str, Any]]:
                 "note": f"Dependencies may have changed; the setup command did not finish: {type(exc).__name__}: {exc}. The merge stands."}
 
 
-def survey(cell: Cell, by_person: bool) -> Dict[str, Any]:
+def survey(cell: Cell, by_person: bool, retry: bool = False) -> Dict[str, Any]:
     """Everything 'run' would do and every reason it may not. Shared by plan and run so they cannot disagree."""
     refusals: List[str] = []
     stage = cell.info.get("stage")
@@ -830,10 +974,21 @@ def survey(cell: Cell, by_person: bool) -> Dict[str, Any]:
     # The station's own record commit (M13) keeps the approval: it adds exactly the record file on top of the approved
     # or revalidated commit, checked in Git. Any other commit on top voids it.
     plan["record_commit"] = record_holds(cell, head)
-    if stage in ("approved", "pr-open") and not plan["approval_valid"] and revalidated.get("head") != head and not plan["record_commit"]:
+    pending = retry_pending(cell)
+    if pending:
+        # The merge stopped after tests outside this ticket failed twice: the branch holds main merged in, and the approval stands.
+        plan["merge_retry"] = {key: pending.get(key) for key in ("tests", "at", "stops", "findings")}
+        if not retry:
+            refusals.append(f"The last merge stopped because tests outside this ticket's files failed twice ({', '.join((pending.get('tests') or [])[:3])}). "
+                            f"It waits for a person: run.py decide do {cell.ticket_id} retry-merge runs the merge again.")
+    if stage in ("approved", "pr-open") and not plan["approval_valid"] and revalidated.get("head") != head and not plan["record_commit"] and not pending:
         plan["approval_void"] = True
         refusals.append(f"The approval was for commit {str(cell.decision.get('head'))[:10]}, but the branch is now at {head[:10]}: something was added after review. "
                         "The approval no longer holds; the ticket must be verified and reviewed again.")
+    if retry and not by_person:
+        refusals.append("--retry is a person's decision: run it with --by-person (run.py decide do retry-merge does).")
+    if retry and not pending:
+        refusals.append("There is no stopped merge to try again: the last merge did not stop for tests outside this ticket, or the branch changed since.")
     if not by_person and cell.mode != "auto":
         refusals.append("Merging is set to manual in .factory/config.json (merge.mode), so a person merges this ticket. A person may run this with --by-person.")
     elif not by_person and not cell.auto[risk]:
@@ -989,6 +1144,7 @@ def void_approval(cell: Cell, reason: str = "The branch changed after it was app
     ticket back to be verified and reviewed again. No judging round is used: a re-verification that passes goes to a
     repeat review round (round-N.1); only a failed one, like any failed verification, starts a revision."""
     cell.info.update({"stage": "built", "review": "VOID", "verification": None})
+    cell.info.pop("merge_retry", None)
     cell.build["head"] = cell.head()
     write_json(cell.root / "build-report.json", cell.build)
     stale = cell.root / "review" / "decision.json"
@@ -1017,6 +1173,7 @@ def send_back(cell: Cell, title: str, detail: str) -> Path:
     write_json(cell.root / "build-report.json", cell.build)
     write_json(cell.root / "review" / "decision.json", {**cell.decision, "outcome": "REJECTED", "head": head, "findings": str(path), "rejected_by": "merge station"})
     cell.info.update({"stage": "built", "review": "REJECTED"})
+    cell.info.pop("merge_retry", None)
     cell.save_info()
     return path
 
@@ -1199,10 +1356,13 @@ def check_landed(cell: Cell, main: str, before: str, main_head: str) -> None:
 def revalidate(cell: Cell, main: str, main_head: str) -> Optional[Dict[str, Any]]:
     """Merge-queue step: put the approved work on top of today's main and prove the suite still passes. main_head is
     the main every check is made against: origin/<main> as just fetched when there is an origin, else the checkout's HEAD."""
-    if git(cell.work, "merge-base", "--is-ancestor", main_head, "HEAD").returncode == 0:
+    pending = retry_pending(cell)  # a person's "Try the merge again": the tests run again on the branch as the merge left it
+    up_to_date = git(cell.work, "merge-base", "--is-ancestor", main_head, "HEAD").returncode == 0
+    if up_to_date and not pending:
         return None
-    before = cell.head()
-    merged = git(cell.work, "merge", "--no-edit", "-m", f"Merge {main} into {cell.branch} before landing [{cell.ticket_id}]", main_head)
+    before = pending["branch_commit"] if pending else cell.head()
+    merged = (subprocess.CompletedProcess([], 0, "", "") if up_to_date else
+              git(cell.work, "merge", "--no-edit", "-m", f"Merge {main} into {cell.branch} before landing [{cell.ticket_id}]", main_head))
     if merged.returncode != 0:
         conflicts = [name for name in git(cell.work, "diff", "--name-only", "--diff-filter=U").stdout.splitlines() if name.strip()]
         git(cell.work, "merge", "--abort")
@@ -1215,13 +1375,27 @@ def revalidate(cell: Cell, main: str, main_head: str) -> Optional[Dict[str, Any]
         raise MergeError(f"{main} has moved on since this ticket was approved, and bringing the branch up to date conflicts in "
                          f"{', '.join(conflicts[:10]) or 'some files'}. Nothing was merged. " + BUILDER_RESOLVES, code="revalidation-conflict")
     suite = run_suite(cell)
+    flaky: Optional[Dict[str, Any]] = None
+    places = outside_ticket(cell, suite, main_head)
+    if places:
+        first, suite = suite, run_suite(cell)  # every failing test is outside the ticket: once more, by itself
+        telemetry(cell.root, "gate.evaluated", "merge", lambda: {
+            "gate": "merge.rerun", "outcome": "pass" if suite["passed"] else "refuse", "reason_code": "suspected-flaky" if suite["passed"] else "tests-outside-ticket",
+            "overridden_by_reason": False, "tests": len(places)})
+        if suite["passed"]:
+            flaky = flaky_record(cell, places, first)
+        else:
+            again = outside_ticket(cell, suite, main_head)
+            if again:
+                stop_for_retry(cell, main, main_head, before, again, suite)
     if not suite["passed"]:
         path = send_back(cell, f"The test suite fails once {main} is merged in.",
                          f"The ticket passed on its own, but with the current {main} merged into it `{suite['command']}` fails:\n\n```\n{suite['output_tail']}\n```")
         raise MergeError(f"With the current {main} merged in, the test suite fails, so nothing was merged. The ticket goes back to the build station: findings are in {path}."
                          + (f"\n{suite['hint']}" if suite.get("hint") else ""), code="sent-back")
     check_landed(cell, main, before, main_head)
-    cell.info["revalidated"] = {"head": cell.head(), "onto": main_head, "at": now(), "tests": suite["command"]}
+    cell.info["revalidated"] = {"head": cell.head(), "onto": main_head, "at": now(), "tests": suite["command"], **({"suspected_flaky": flaky} if flaky else {})}
+    cell.info.pop("merge_retry", None)
     cell.save_info()
     return cell.info["revalidated"]
 
@@ -1741,7 +1915,7 @@ def load_text(text: str) -> Dict[str, Any]:
 
 
 def cmd_plan(cell: Cell, args: argparse.Namespace) -> int:
-    plan = survey(cell, args.by_person)
+    plan = survey(cell, args.by_person, args.retry)
     # M20: what `run` would refuse after its fetch, said here too, against the main branch as last fetched: this slice already
     # shipped from another Factory, or its slice number is another slice's on main. Reads only.
     for check in (landed_elsewhere, slice_id_taken):
@@ -1776,7 +1950,7 @@ def gate(cell: Cell, plan: Dict[str, Any]) -> None:
 
 
 def cmd_run(cell: Cell, args: argparse.Namespace) -> int:
-    plan = survey(cell, args.by_person)
+    plan = survey(cell, args.by_person, args.retry)
     gate(cell, plan)
     if has_origin(cell.project):
         # M20 A2: see the shared main as it is now, then survey again against it. Unreachable: nothing is merged.
@@ -1784,7 +1958,7 @@ def cmd_run(cell: Cell, args: argparse.Namespace) -> int:
         clone_sync(cell, "in")
     landed = refuse_duplicates(cell, plan["into"], args.by_person)  # M20: before anything is merged, pushed or opened
     if has_origin(cell.project):
-        plan = survey(cell, args.by_person)
+        plan = survey(cell, args.by_person, args.retry)
         gate(cell, plan)
     if landed:
         tip = plan["main_commit"] or ""
@@ -1841,6 +2015,12 @@ def land(cell: Cell, args: argparse.Namespace, plan: Dict[str, Any]) -> int:
                               else {"written": False, "reason": "records.enabled is false in .factory/config.json."}}
     if moves:
         result["main_moved_again"] = moves
+    flaky = (revalidated or {}).get("suspected_flaky") if isinstance(revalidated, dict) else None
+    if flaky:
+        result["suspected_flaky"] = flaky
+    owed = owed_after_release(cell)
+    if owed:
+        result["owed_after_release"] = owed
 
     if command_env is not None and command_env.notices(cell.project):  # only when a package cache was pointed elsewhere
         result["caches"] = command_env.notices(cell.project)
@@ -1881,6 +2061,33 @@ def land(cell: Cell, args: argparse.Namespace, plan: Dict[str, Any]) -> int:
     return 0 if result["status"] == "MERGED" else 3
 
 
+def owed_after_release(cell: Cell) -> List[Dict[str, Any]]:
+    """The checks verification deferred as owed after release (a person's decision, or verify.merge_with_unproven), each with who let
+    it through and why, as the merge result and the change record list them."""
+    deferred = cell.summary.get("deferred") if isinstance(cell.summary.get("deferred"), dict) else {}
+    return [{"check": key, **{field: entry.get(field) for field in ("route", "by", "reason", "at") if entry.get(field)}}
+            for key, entry in sorted(deferred.items()) if isinstance(entry, dict)]
+
+
+def cmd_send_back(cell: Cell, args: argparse.Namespace) -> int:
+    """A person's other answer to a merge that stopped for tests outside the ticket: send the failure to the builder as findings,
+    as the merge station did before such a stop existed. The revision uses one of the ticket's rounds."""
+    if not args.by_person or os.environ.get("MACH_EXECUTION_ID"):
+        raise MergeError("Sending a stopped merge back to the builder is a person's decision: run it with --by-person, outside a Factory execution "
+                         "(run.py decide do <ticket> send-to-builder does). Nothing was changed.", code="not-a-person")
+    pending = retry_pending(cell)
+    if pending is None:
+        raise MergeError("There is no stopped merge to send back: the last merge did not stop for tests outside this ticket, or the branch "
+                         "changed since. Nothing was changed.", code="no-stopped-merge")
+    path = send_back(cell, "The test suite fails twice once main is merged in.",
+                     f"With the current main merged into it, `{pending.get('command')}` failed twice; the failing tests are outside this ticket's "
+                     f"files ({', '.join((pending.get('tests') or [])[:5])}), and a person sent it back to be fixed:\n\n```\n{pending.get('output_tail') or ''}\n```")
+    telemetry(cell.root, "gate.evaluated", "merge", lambda: {"gate": "merge.send_back", "outcome": "pass", "reason_code": "sent-back", "overridden_by_reason": False})
+    print(json.dumps({"ticket_id": cell.ticket_id, "status": "SENT_BACK", "findings": str(path),
+                      "next": "The builder revises it with the failure as findings; it uses one of the ticket's rounds."}, indent=2, ensure_ascii=False))
+    return 0
+
+
 def cmd_status(cell: Cell, args: argparse.Namespace) -> int:
     print(json.dumps({**{key: cell.info.get(key) for key in ("ticket_id", "stage", "branch", "risk", "pull_request", "pull_request_findings", "revalidated", "change_record", "merged")},
                       "mode": cell.mode, "method": cell.method, "approved_commit": cell.decision.get("head"), "branch_commit": cell.head()}, indent=2))
@@ -1895,7 +2102,12 @@ def build_parser() -> argparse.ArgumentParser:
         p = sub.add_parser(name, help=text)
         p.add_argument("ticket_id")
         p.add_argument("--by-person", action="store_true", help="a person is merging: allowed whatever merge.mode and merge.auto say")
+        p.add_argument("--retry", action="store_true", help="a person's decision to try a merge again that stopped for tests outside the ticket (with --by-person)")
         p.set_defaults(func=func)
+    p = sub.add_parser("send-back", help="a person's decision: a merge stopped for tests outside the ticket goes to the builder as findings")
+    p.add_argument("ticket_id")
+    p.add_argument("--by-person", action="store_true", help="a person decided it")
+    p.set_defaults(func=cmd_send_back)
     p = sub.add_parser("status", help="show the ticket's merge state")
     p.add_argument("ticket_id")
     p.set_defaults(func=cmd_status)
@@ -1918,6 +2130,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             raise MergeError(stop, code="taken-over")
         return guarded(project, args.ticket_id, holder, lambda: args.func(Cell(project, args.ticket_id), args))
     except MergeError as exc:
+        if exc.code == "tests-outside-ticket":  # a stop for a person, with no round used: said as the merge's result
+            print(json.dumps({"ticket_id": args.ticket_id, "status": "TESTS_FAILED_OUTSIDE", "reason": str(exc),
+                              "next": f"A person decides: run.py decide do {args.ticket_id} retry-merge tries the merge again."}, indent=2, ensure_ascii=False))
+            return 3
         if exc.code in ("renumbered", "recheck"):  # a person's merge carried the copy on: not a refusal, the ticket goes on
             print(json.dumps({"ticket_id": args.ticket_id, "status": "RENUMBERED" if exc.code == "renumbered" else "RECHECK", "reason": str(exc),
                               "next": "The change goes back to be verified and reviewed; check the routing sheet (next) and carry on."},

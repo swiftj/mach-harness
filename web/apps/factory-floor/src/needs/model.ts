@@ -24,6 +24,8 @@ export interface NeedOption {
   readonly canDo: boolean;
   readonly needsTestCommand: boolean;
   readonly needsAnswers: boolean;
+  /** "Proven after release": the person names the unproven checks it is for (MACH's `needs: ["checks"]`). */
+  readonly needsChecks: boolean;
   /** A decision confirmed in a dialog first: it cannot be undone, or it stops another worker. */
   readonly confirm: boolean;
   /** MACH takes the ticket's step from the other worker as it records this (the take-over, or a release to the Factory). */
@@ -93,6 +95,10 @@ export interface NeedTicket {
   readonly question?: UncheckedText | null;
   /** The GitHub issue the ticket's slice came from (`situation.issue`), linked so nobody has to look for it. */
   readonly issue?: NeedIssue | null;
+  /** The checks MACH could not prove (`situation.unproven`), by ID: what "Proven after release" may name. */
+  readonly unproven?: readonly string[];
+  /** The tests that failed twice at the merge, outside the ticket's files (`situation.merge_retry.tests`), as the runner named them. */
+  readonly mergeRetryTests?: readonly UncheckedText[];
 }
 
 export interface NeedIssue {
@@ -142,6 +148,7 @@ export const FIELD = {
   workerQuestion: "/api/v1/needs tickets[].situation.question",
   stoppedText: "/api/v1/needs tickets[].situation.stopped.failed[].text",
   stoppedNote: "/api/v1/needs tickets[].situation.stopped.failed[].note",
+  mergeRetryTest: "/api/v1/needs tickets[].situation.merge_retry.tests[]",
 } as const;
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._#/-]{0,59}$/;
@@ -204,6 +211,7 @@ function readOption(value: unknown): NeedOption | null {
     canDo: o.do === true,
     needsTestCommand: needs.includes("test_cmd"),
     needsAnswers: needs.includes("answers"),
+    needsChecks: needs.includes("checks"),
     confirm: o.confirm === true || o.takes_over === true,
     takesOver: o.takes_over === true,
     takes: arr(o.takes).filter((x): x is TakesName => typeof x === "string" && (TAKES as readonly string[]).includes(x)),
@@ -245,6 +253,14 @@ function details(situation: Record<string, unknown>): UncheckedText[] {
   return out;
 }
 
+/** `situation.merge_retry.tests`: the tests that failed twice at the merge, outside the ticket's files, as the runner named them (data). */
+function retryTests(situation: Record<string, unknown>): UncheckedText[] {
+  return arr(obj(situation.merge_retry).tests)
+    .slice(0, 10)
+    .map((x) => unchecked(x, FIELD.mergeRetryTest, 200))
+    .filter((x): x is UncheckedText => x !== null);
+}
+
 /** `/api/v1/needs` `data`, read tolerantly: a ticket without an ID or a usable option list is left out. */
 export function readNeeds(data: unknown): NeedsList {
   const d = obj(data);
@@ -262,7 +278,8 @@ export function readNeeds(data: unknown): NeedsList {
       title: unchecked(situation.title, FIELD.title, 120),
       // The reason, unless it only repeats MACH's summary above it.
       reason: sameWords(situation.reason) && sameWords(situation.reason) === sameWords(situation.summary) ? null : unchecked(situation.reason, FIELD.reason, 300),
-      details: details(situation),
+      // The tests that failed twice at the merge are shown with the words behind the stop, as the runner named them.
+      details: [...details(situation), ...retryTests(situation)],
       note: str(situation.note)?.slice(0, 600) ?? null,
       showFirst: arr(item.show_first).filter((p): p is string => typeof p === "string" && !p.startsWith("/") && !p.includes("..")),
       options: orderedOptions(arr(item.options).map(readOption).filter((o): o is NeedOption => o !== null)),
@@ -275,6 +292,8 @@ export function readNeeds(data: unknown): NeedsList {
       stopped: readStopped(situation.stopped),
       question: unchecked(situation.question, FIELD.workerQuestion, 4000),
       issue: readIssue(situation.issue),
+      unproven: arr(situation.unproven).filter((x): x is string => typeof x === "string" && SAFE_ID.test(x)).slice(0, 60),
+      mergeRetryTests: retryTests(situation),
     });
   }
   const at = str(d.read_at);
@@ -357,7 +376,14 @@ export function answersPayload(questions: readonly NeedQuestion[], drafts: Reado
 /** The body for one decision. A name only when the person gave one (else MACH records Git's user name); a reason only where asked for. */
 export function decisionBody(
   option: NeedOption,
-  input: { readonly name: string; readonly reason: string; readonly testCmd: string; readonly answers?: DecisionBody["answers"] | null; readonly takes?: Readonly<Partial<Record<TakesName, string>>> },
+  input: {
+    readonly name: string;
+    readonly reason: string;
+    readonly testCmd: string;
+    readonly answers?: DecisionBody["answers"] | null;
+    readonly takes?: Readonly<Partial<Record<TakesName, string>>>;
+    readonly checks?: readonly string[];
+  },
 ): DecisionBody {
   const name = input.name.trim();
   // An optional input is sent only when the option takes it and the person wrote something, as written.
@@ -371,12 +397,14 @@ export function decisionBody(
     ...(option.needsReason ? { reason: input.reason } : {}),
     ...(option.needsTestCommand ? { test_cmd: input.testCmd.trim() } : {}),
     ...(option.needsAnswers && input.answers ? { answers: input.answers } : {}),
+    ...(option.needsChecks ? { checks: [...(input.checks ?? [])] } : {}),
     ...taken,
   };
 }
 
 /** What is still missing before a decision can be sent, in words; null when nothing is. */
-export function missingInput(option: NeedOption, input: { readonly reason: string; readonly testCmd: string }): string | null {
+export function missingInput(option: NeedOption, input: { readonly reason: string; readonly testCmd: string; readonly checks?: readonly string[] }): string | null {
+  if (option.needsChecks && (input.checks ?? []).length === 0) return "Choose the checks that are proven after release.";
   if (option.needsReason && input.reason.trim() === "") return option.key === "answer" ? "Write your answer, in your own words." : "Write your reason, in your own words.";
   if (option.needsTestCommand && input.testCmd.trim() === "") return "Write the command that runs the tests.";
   return null;
@@ -392,6 +420,15 @@ export function confirmWords(ticket: string, option: NeedOption): { readonly tit
     case "abandon":
       // MACH's own sentence of what abandoning does (it says the work is deleted for good).
       return { title: `Abandon ${ticket}?`, description: option.does ? `${option.does} This cannot be undone.` : `MACH takes ${ticket} off the line and deletes its work, with your reason. This cannot be undone.`, verb: "Abandon", tone: "danger" };
+    case "retry-merge":
+      return { title: `Try the merge of ${ticket} again?`, description: `${option.does} A merge cannot be undone from here.`, verb: "Try the merge again", tone: "primary" };
+    case "after-release":
+      return {
+        title: `Mark checks on ${ticket} proven after release?`,
+        description: `${option.does} Your name and your reason are recorded with each one, and it cannot be undone from here.`,
+        verb: "Mark them proven after release",
+        tone: "primary",
+      };
     case "take-over":
       // MACH's own sentence says what happens to the other worker, in the words of the take-over it carries out:
       // "the other worker stops at its next step", and "the Factory's run on it is ended" when it was a Factory run.
