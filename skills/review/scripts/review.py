@@ -595,8 +595,26 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
         "security_scan": {"enabled": found["enabled"], "flagged": found["flagged"], "secrets": len(found["secrets"]), "dependencies": len(found["dependencies"]),
                           "to_answer": sum(1 for item in found["secrets"] + found["dependencies"] if item.get("needs_answer")),
                           "answering_seat": found["answering_seat"], "panel_change": found["panel_change"]},
-        "next": "Start one fresh reviewer per panel seat, in parallel, each on its seat's model. Then run tally."}, indent=2))
+        "prompts": seat_prompts(cell.ticket_id, cell.packet["panel"], cell.folder / "packet.json"),
+        "next": "Start one fresh reviewer per panel seat, in parallel, each on its seat's model, with exactly its prompt from `prompts`. Then run tally."}, indent=2))
     return 0
+
+
+def seat_prompts(ticket_id: str, panel: List[Dict[str, Any]], packet: Path) -> Dict[str, str]:
+    """Each seat's whole prompt, with the absolute path of everything it names, so no chair composes one by hand and leaves a
+    path out. The run station passes these on unchanged."""
+    home = Path(__file__).resolve().parent.parent
+    prompts = {}
+    for seat in panel:
+        roles = ["architecture", "security", "product"] if seat["role"] == "general" else [seat["role"]]
+        prompts[seat["role"]] = "\n".join([
+            f"You are the {seat['role']} reviewer for MACH ticket {ticket_id}.",
+            f"Brief (read first, follow exactly): {home / 'references' / 'reviewer-brief.md'}",
+            "Your checklist: " + ", ".join(str(home / "references" / f"{role}.md") for role in roles),
+            f"Review packet: {packet}",
+            f"Review script: {home / 'scripts' / 'review.py'}",
+        ])
+    return prompts
 
 
 def packet_neighbours(cell: Cell, panel: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:

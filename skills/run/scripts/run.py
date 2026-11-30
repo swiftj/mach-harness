@@ -2079,7 +2079,7 @@ def cmd_review_start(project: Project, args: argparse.Namespace) -> int:
         chosen = project.seat_model(seat["model"])
         seats.append({
             "role": seat["role"], "model": str(chosen) if isinstance(chosen, str) else chosen, **model_fields(chosen), "agent_type": agent_type("reviewer"),
-            "prompt": "\n".join([
+            "prompt": (started.get("prompts") or {}).get(seat["role"]) or "\n".join([  # the review station's own words; built here only for an older one
                 f"You are the {seat['role']} reviewer for MACH ticket {args.ticket_id}.",
                 f"Brief (read first, follow exactly): {review / 'references' / 'reviewer-brief.md'}",
                 "Your checklist: " + ", ".join(str(review / "references" / f"{role}.md") for role in roles),

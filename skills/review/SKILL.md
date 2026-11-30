@@ -37,17 +37,7 @@ If it refuses, report the reason and stop.
 
 ### 2. Seat the panel
 
-Start one reviewer sub-agent per seat, all in the same message so they run in parallel. Use the reviewer agent (`mach:reviewer` with the plugin, `mach-reviewer` in a project install) and set each sub-agent's model to its seat's `model`. If the agent is not available, use a general sub-agent on that model. Give each one exactly this, with the paths filled in, and nothing more:
-
-```
-You are the <role> reviewer for MACH ticket <ticket>.
-Brief (read first, follow exactly): <absolute path of ${CLAUDE_SKILL_DIR}/references/reviewer-brief.md>
-Your checklist: <absolute path of ${CLAUDE_SKILL_DIR}/references/<role>.md>
-Review packet: <the packet path that start printed>
-Review script: <absolute path of ${CLAUDE_SKILL_DIR}/scripts/review.py>
-```
-
-For the `general` seat, the checklist line lists all three checklist files.
+Start one reviewer sub-agent per seat, all in the same message so they run in parallel. Use the reviewer agent (`mach:reviewer` with the plugin, `mach-reviewer` in a project install) and set each sub-agent's model to its seat's `model`. If the agent is not available, use a general sub-agent on that model. Give each one exactly its prompt from `prompts` in what `start` printed, keyed by seat, and nothing else: it already names the brief, the checklist, the packet and the review script by their absolute paths.
 
 ### 3. Tally
 

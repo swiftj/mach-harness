@@ -2,6 +2,48 @@
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
+## What changed in 0.32.0
+
+The rest of what two people reported, after 0.31.6 took the build station's part.
+
+### MACH uses the models your account has
+
+- `/mach doctor` asks each model one short question and tells you which ones this account can use. Where a model MACH would use is refused, it moves that work to the best one that answers, on this machine only, and says exactly what it changed. Your project's settings are not touched.
+- If a model stops answering during a long run, the work carries on with the next one down, and status says which model was asked, which was used and why.
+
+### Builders install what the plan declares
+
+A plan now lists each package it adds, pinned to an exact version. The builder installs exactly those with `build.py install <ticket> <task>`, using your project's package manager. Anything not declared, or not pinned, is refused. Reviewers see what was installed.
+
+### Tickets built at the same time no longer share a port
+
+Every command MACH runs for your project gets `MACH_CELL_INDEX` and `MACH_PORT_BASE`, different for each ticket's checkout. Build your test server's port from them. The readiness audit notes a fixed port when it finds one.
+
+### A flaky test no longer costs a ticket a round
+
+- While building, a whole-suite failure only in tests your ticket did not touch is run once more. If it passes, the build carries on and the tests are recorded as suspected flaky.
+- At the merge, the same failure is tried once more. If it fails again, you choose: **Try the merge again**, which uses no round, or **Send it back to the builder**.
+
+### A check only the live product can show
+
+When MACH could not prove a check, you can mark it **Proven after release**, check by check, with your name and reason. Reviewers see it, and the change record lists it as owed. A failed check can never be let through this way. A setting, off by default (`verify.merge_with_unproven`), lets a ticket carry on with such checks without asking each time.
+
+### Product Studio and intake
+
+- When GitHub refuses Product Studio's calls, it uses the ready folder and tells you what GitHub said. `studio.handoff: "folder"` sends it there always. The next `/mach pull` on the same computer takes the folder in.
+- `/mach pull --first <slice>` puts a slice ahead of the other ready ones for that pull.
+- An imported slice is no longer listed as "Not accepted, never built" on every pull.
+- Product Studio warns when a spec names a slice it does not depend on.
+- A setting, off by default (`git.keep_records`), commits Product Studio's drafts, the local tickets and the intake ledger, for machines that reset. It puts those drafts into Git history, and it is new: try it on a project you can afford to tidy up.
+
+### Smaller changes
+
+- A ticket's proposed architecture decision can be accepted at any stage until the merge. After the build the ticket is verified again; after a review it is reviewed again without using a round.
+- `/mach doctor` warns, with a link, when the latest CI run on the branch tickets merge into failed.
+- A GitHub CLI that is installed but cannot reach GitHub no longer stops an install.
+- The install output names the script to run when Claude Code cannot be restarted.
+- The review station prints each reviewer's whole prompt, and verification names the one browser tool to use.
+
 ## What changed in 0.31.6
 
 Two people reported where a build stopped and a person had to step in. This release takes the build station's part of both reports.
