@@ -12,7 +12,8 @@ tickets' text, and the intake ledger with the why and spec of each slice revisio
 caches, belong to one machine, or are large: worktrees, caches, archives, the event log, the Studio session, outgoing issue
 bodies, Jira exports, projects being brought in, locks, and .factory/local/ (this Factory's own secret value).
 
-The commit runs no hooks (--no-verify): it holds only MACH's records. It commits only these paths, whatever else is staged.
+The commit runs the project's own hooks, like any commit: MACH never skips them. A hook that refuses is said in one line and the
+next change tries again. It commits only these paths, whatever else is staged.
 It never commits in the middle of a merge, rebase or cherry-pick, or on a detached HEAD; then it says why and the next
 command that changes a record commits everything since. A failure never fails the command.
 
@@ -91,7 +92,7 @@ def _commit(project: Path) -> Optional[str]:
     paths = tracked(project, KEPT)
     if not paths or _git(project, "diff", "--cached", "--quiet", "HEAD", "--", *paths).returncode == 0:
         return None
-    done = _git(project, "commit", "--quiet", "--no-verify", "--only", "-m", MESSAGE, "--", *paths)
+    done = _git(project, "commit", "--quiet", "--only", "-m", MESSAGE, "--", *paths)
     if done.returncode != 0:
         return f"MACH could not commit its records this time: {one_line(done.stderr or done.stdout)} The next change commits them."
     return None
