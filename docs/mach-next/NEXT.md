@@ -6,7 +6,8 @@ Keep this file current: when a piece below is finished or the plan changes, chan
 
 ## 1. State
 
-- **Released:** 0.31.1, tag `v0.31.1`, on `main`, 2026-11-29.
+- **Released:** 0.31.2, tag `v0.31.2`, on `main`, 2026-11-29.
+- **What 0.31.2 added.** 0.31.1's installer stopped at start on Python 3.9 to 3.13 (`Any` used in an annotation in `bin/mach` and never imported; the suite ran on a newer Python, which reads annotations lazily). The import is added, and `tests/test_annotations_resolve.py` reads the source of `bin/mach`, the stations and the tests for such names, so any Python catches it. Before a release, run `bin/mach install` once on the system Python (`/usr/bin/python3`, 3.9).
 - **What 0.31.1 added (built 2026-11-29 on `fix/config-defaults-and-decide`).** The owner's project sent a self-report: `FileNotFoundError` in `run.py decide`, and its updated `.factory/config.json` had no `workspace` setting to change.
   - *A checkout folder that is gone.* `workspace.restore` makes a ticket's checkout again on its branch when `cell.json` says it has one and `.factory/worktrees/<ticket>/repo` is missing; `run.py next_step` calls it, and so does `workspace.settle` before every station step but cleanup (`around(..., restoring=False)`). Without the branch, `next` stops with `needs: checkout`.
   - *Settings written on update.* The installer's `default_settings` adds every setting the template has and the project's configuration lacks, at the template's value, and names them; a value already there is never changed.
