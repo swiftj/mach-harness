@@ -116,21 +116,60 @@ def is_claude_code(pid: int, name: str) -> bool:
     return False
 
 
-def find_session_pid(start: Optional[int] = None) -> Optional[int]:
-    """The Claude Code process this command descends from: the nearest ancestor that is Claude Code (is_claude_code). None
-    when there is none, or the ancestry cannot be read: then nothing can be tied to a session, and the caller says so.
-    `parent_of` and `command_line` are replaced in tests."""
+SESSION_PID_ENV = "CLAUDE_PID"  # Claude Code gives its own process ID to the commands it runs
+
+
+def named_session_pid() -> Optional[int]:
+    """The process Claude Code names as itself in the environment of a command it runs, when that process is alive. None
+    outside Claude Code (CLAUDECODE is not set), or when it names none."""
+    if not os.environ.get("CLAUDECODE"):
+        return None
+    try:
+        pid = int(os.environ.get(SESSION_PID_ENV) or "")
+    except ValueError:
+        return None
+    if pid <= 1:
+        return None
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return None
+    except OSError:
+        pass  # it is there, and this process may not signal it (a sandbox)
+    return pid
+
+
+def walk_to_session(start: Optional[int] = None) -> Tuple[Optional[int], bool]:
+    """(the nearest ancestor that is Claude Code, whether the ancestry could be read). `parent_of` and `command_line` are
+    replaced in tests."""
     first = start if start is not None else os.getpid()
     pid, seen = first, set()
     while pid and pid > 1 and pid not in seen and len(seen) < 64:
         seen.add(pid)
         parent, name = parent_of(pid)
         if parent is None:
-            return None
+            return None, False
         if pid != first and is_claude_code(pid, name):
-            return pid
+            return pid, True
         pid = parent
-    return None
+    return None, True
+
+
+def session_lookup(start: Optional[int] = None) -> Dict[str, Any]:
+    """How the Claude Code session this command runs in was found: {"pid", "by": "ps"|"environment"|None, "ps_read": bool}.
+    The process ancestry is read with ps first. Where ps is refused (Claude Code's sandbox refuses it on macOS), or shows no
+    Claude Code above this command, the process Claude Code names in CLAUDE_PID is the session."""
+    pid, read = walk_to_session(start)
+    if pid:
+        return {"pid": pid, "by": "ps", "ps_read": True}
+    named = named_session_pid() if start is None else None
+    return {"pid": named, "by": "environment" if named else None, "ps_read": read}
+
+
+def find_session_pid(start: Optional[int] = None) -> Optional[int]:
+    """The Claude Code process this command runs in (session_lookup). None when there is none or it cannot be found: then
+    nothing can be tied to a session, and the caller says so."""
+    return session_lookup(start)["pid"]
 
 
 def start_detached(root: Path, run_script: Path, lifetime: str = "background", session_pid: Optional[int] = None, started_by: Optional[str] = None) -> int:

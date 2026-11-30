@@ -1792,6 +1792,30 @@ class SessionLookupTest(unittest.TestCase):
     def test_an_unreadable_ancestry_is_no_session(self):
         self.assertIsNone(self.walk({}))
 
+    def lookup(self, table, env):
+        with mock.patch.object(service, "parent_of", lambda pid: table.get(pid, (None, ""))), mock.patch.object(service, "command_line", lambda pid: ""), \
+                mock.patch.dict(os.environ, env, clear=False):
+            for name in ("CLAUDECODE", "CLAUDE_PID"):
+                if name not in env:
+                    os.environ.pop(name, None)
+            return service.session_lookup()
+
+    def test_where_ps_is_refused_the_process_claude_code_names_is_the_session(self):
+        me = os.getpid()  # a process that is certainly running
+        self.assertEqual(self.lookup({}, {"CLAUDECODE": "1", "CLAUDE_PID": str(me)}), {"pid": me, "by": "environment", "ps_read": False})
+
+    def test_ps_wins_where_it_can_be_read(self):
+        table = {os.getpid(): (90, "python3"), 90: (80, "/Users/x/.local/bin/claude"), 80: (1, "-zsh")}
+        self.assertEqual(self.lookup(table, {"CLAUDECODE": "1", "CLAUDE_PID": str(os.getpid())}), {"pid": 90, "by": "ps", "ps_read": True})
+
+    def test_a_named_process_counts_only_inside_claude_code_and_only_while_it_runs(self):
+        gone = subprocess.Popen([sys.executable, "-c", "pass"])
+        gone.wait()
+        for env in ({"CLAUDE_PID": str(os.getpid())}, {"CLAUDECODE": "1"}, {"CLAUDECODE": "1", "CLAUDE_PID": "not a number"},
+                    {"CLAUDECODE": "1", "CLAUDE_PID": "1"}, {"CLAUDECODE": "1", "CLAUDE_PID": str(gone.pid)}):
+            with self.subTest(env=env):
+                self.assertEqual(self.lookup({}, env), {"pid": None, "by": None, "ps_read": False})
+
 
 class BoundaryTest(Base):
     """The allow list is a real boundary only with restricted mode, no MCP servers, MACH as the only plugin and a clean environment."""

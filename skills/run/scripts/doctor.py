@@ -273,6 +273,29 @@ def check_claude(project: Path) -> List[Dict[str, str]]:
     return [check("claude", title, "ok", f"Claude Code {first}".rstrip() + ".")]
 
 
+def check_session() -> List[Dict[str, str]]:
+    """Whether /mach pull can tie a Factory to this Claude Code session, and how the session is found. Only inside Claude Code."""
+    title = "This Claude Code session"
+    if not os.environ.get("CLAUDECODE"):
+        return [check("session", title, "not_checked", "It is checked when the doctor runs inside Claude Code.")]
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mach_service_for_doctor", Path(__file__).resolve().parent / "service.py")
+        service = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(service)
+        found = service.session_lookup()
+    except Exception as exc:  # noqa: BLE001  (a check that cannot run says so)
+        return [check("session", title, "not_checked", f"It could not be checked ({exc.__class__.__name__}).")]
+    ps = "the process list (ps) could be read" if found.get("ps_read") else "the process list (ps) could not be read here, as under Claude Code's sandbox"
+    if found.get("by") == "ps":
+        return [check("session", title, "ok", "Found in the process list (ps): /mach pull can start a Factory that lives with this session.")]
+    if found.get("by") == "environment":
+        return [check("session", title, "ok", f"Found from CLAUDE_PID, which Claude Code sets; {ps}. /mach pull can start a Factory that lives with this session.")]
+    return [check("session", title, "warn", f"Not found: {ps}, and Claude Code named no process (CLAUDE_PID is not set to a running process). "
+                  "/mach pull cannot start a Factory that lives with this session; it works the batch in the conversation instead.",
+                  "Run /mach factory start to run the Factory in the background, or update Claude Code and run /mach doctor again.")]
+
+
 # What the ticket station does when the tracker cannot take a ticket (ticket.py kept_here): said, never a refusal.
 KEPT_HERE = "Until {until}, MACH's own tickets are kept on this computer, in .factory/tickets/."
 
@@ -917,6 +940,7 @@ def diagnose(project: Path, fix: bool = False) -> Dict[str, Any]:
     checks += check_worktree_count(project)
     checks += check_python()
     checks += check_claude(project)
+    checks += check_session()
     install, config = check_install(project, fix, created)
     gh_state: Dict[str, Any] = {}
     checks += check_tracker(project, config, gh_state)

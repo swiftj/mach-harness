@@ -580,6 +580,32 @@ exit 1''')
                 self.assertIn("timeout", {k.arg for k in call.keywords})
 
 
+class SessionCheckTest(unittest.TestCase):
+    """Whether /mach pull can tie a Factory to this session: said by the doctor, with how the session was found."""
+
+    def check(self, env):
+        with mock.patch.dict(os.environ, env, clear=False), mock.patch("subprocess.run", side_effect=PermissionError("ps is refused")):
+            for name in ("CLAUDECODE", "CLAUDE_PID"):
+                if name not in env:
+                    os.environ.pop(name, None)
+            return doctor.check_session()[0]
+
+    def test_outside_claude_code_it_is_not_checked(self):
+        self.assertEqual(self.check({})["status"], "not_checked")
+
+    def test_ps_refused_and_claude_pid_set_is_ok_and_says_how(self):
+        found = self.check({"CLAUDECODE": "1", "CLAUDE_PID": str(os.getpid())})
+        self.assertEqual(found["status"], "ok")
+        self.assertIn("CLAUDE_PID", found["detail"])
+        self.assertIn("could not be read", found["detail"])
+
+    def test_neither_is_a_warning_that_names_both_and_the_way_on(self):
+        found = self.check({"CLAUDECODE": "1"})
+        self.assertEqual(found["status"], "warn")
+        self.assertIn("ps", found["detail"])
+        self.assertIn("/mach factory start", found["fix"])
+
+
 class WorktreeCountTest(unittest.TestCase):
     """Worktrees Git lists: whose they are, a stale record dropped, and a warning long before there are too many."""
 

@@ -382,8 +382,9 @@ def give_to_supervisor(ctx: Context, tickets: Sequence[str]) -> Tuple[List[str],
     return given, kept
 
 
-NO_SESSION = ("MACH could not find the Claude Code session this runs in, so it cannot tie the Factory to it. "
-              "/mach factory start runs the Factory in the background instead.")
+NO_SESSION = ("MACH could not find the Claude Code session this runs in, so it cannot tie the Factory to it: the process list "
+              "(ps) could not be read or shows no Claude Code above this command, and Claude Code named no process (CLAUDE_PID). "
+              "/mach factory start runs the Factory in the background instead; /mach doctor says which of the two failed.")
 NONE_RUNNING = "No Factory is running here. /mach pull in Claude Code carries it on."
 
 
