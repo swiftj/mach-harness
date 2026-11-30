@@ -2816,9 +2816,9 @@ def cmd_remove(cell: Cell, args: argparse.Namespace) -> int:
         try:
             inside = path.relative_to(root)
         except ValueError:
-            raise BuildError(f"{given} is not inside the ticket's checkout at {cell.work}, so it was left alone. Name the file by its path in the checkout.", code="outside-checkout")
+            raise BuildError(f"{given} is not inside the ticket's checkout at {cell.work}, so nothing was removed. Name the file by its path in the checkout and run this again.", code="outside-checkout")
         if not inside.parts or inside.parts[0] == ".git":
-            raise BuildError(f"{given} is Git's own, not a file of the project, so it was left alone. Name a file of the project.", code="outside-checkout")
+            raise BuildError(f"{given} is part of Git's records for the checkout, so nothing was removed. Name a file of the project and run this again.", code="outside-checkout")
         if path.is_dir() and not path.is_symlink():
             raise BuildError(f"{given} is a folder. Name each file to remove; a folder goes when its last file does.", code="not-a-file")
         if not path.exists() and not path.is_symlink():
