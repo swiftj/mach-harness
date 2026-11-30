@@ -1,6 +1,16 @@
-# MACH release notes: 0.31.0
+# MACH release notes: 0.31.1
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.31.1
+
+### Settings you can see
+
+Updating MACH now adds every setting your `.factory/config.json` does not say yet, at its default, and names what it added. Nothing you set is changed, and MACH behaves the same: a missing setting already meant its default. To keep each ticket in a clone, change `workspace.isolation` from `"auto"` to `"clone"` there.
+
+### A ticket whose checkout folder is gone
+
+When a ticket's record said it had a checkout and the folder was missing, `/mach` stopped with an internal error (`FileNotFoundError` in `run.py decide`). MACH now makes the checkout again on the ticket's branch at its last commit, as a worktree or a clone as your setting says, and carries on. Nothing already built is redone. If the project no longer holds the branch, MACH says so and what to do.
 
 ## What changed in 0.31.0
 

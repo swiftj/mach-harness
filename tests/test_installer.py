@@ -381,8 +381,6 @@ class IsolationTest(Base):
         config.pop("workspace")
         config["review"]["max_loops"] = 7
         path.write_text(json.dumps(config, indent=2) + "\n")
-        code, out = self.mach("install")  # no choice: nothing is written, absent means auto
-        self.assertEqual((code, "workspace" in self.config()), (0, False), out)
         code, out = self.mach("install", "--isolation", "clone")
         self.assertEqual(code, 0, out)
         self.assertEqual((self.config()["workspace"]["isolation"], self.config()["review"]["max_loops"]), ("clone", 7))
@@ -390,6 +388,11 @@ class IsolationTest(Base):
         code, out = self.mach("install", "--isolation", "worktree")
         self.assertEqual((code, self.config()["workspace"]["isolation"]), (0, "clone"), out)
         self.assertIn('  checkout kept workspace.isolation "clone", as .factory/config.json says; change it there to "worktree" if you want that', out)
+        config = self.config()
+        config.pop("workspace")
+        path.write_text(json.dumps(config, indent=2) + "\n")
+        code, out = self.mach("install")  # no choice: the setting is written at its default, auto, so it can be seen and changed
+        self.assertEqual((code, self.config()["workspace"]), (0, {"isolation": "auto"}), out)
 
     def test_a_dry_run_writes_nothing(self):
         code, out = self.mach("install", "--dry-run", "--isolation", "clone")
@@ -424,6 +427,29 @@ class TicketHomeTest(Base):
                          "only the one setting differs from the template; its layout is kept")
         code, out = self.mach("install")
         self.assertEqual((code, self.ticket_lines(out)), (0, []), "an update of a project that already chose says nothing about it")
+
+    def test_an_update_adds_every_missing_setting_at_its_default_and_changes_nothing_a_person_set(self):
+        self.git("init", "-q", "-b", "main")
+        self.assertEqual(self.mach("install")[0], 0)
+        path = self.project / ".factory/config.json"
+        template = json.loads((ROOT / "templates/config.json").read_text())
+        mine = {"version": 1, "tickets": {"provider": "local", "local_prefix": "ACME"}, "review": {"max_loops": 7}, "merge": "by hand", "mine": True}
+        path.write_text(json.dumps(mine))
+        code, out = self.mach("install", "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn("  settings would add ", out)
+        self.assertEqual(json.loads(path.read_text()), mine, "a dry run writes nothing")
+        code, out = self.mach("install")
+        self.assertEqual(code, 0, out)
+        self.assertIn("so each can be seen and changed there", out)
+        now = json.loads(path.read_text())
+        self.assertEqual(now["workspace"], {"isolation": "auto"})
+        self.assertEqual(now["review"], {**template["review"], "max_loops": 7})
+        self.assertEqual((now["tickets"]["local_prefix"], now["merge"], now["mine"]), ("ACME", "by hand", True), "what a person wrote is kept as written")
+        self.assertEqual(set(template) - set(now), set())
+        code, out = self.mach("install")
+        self.assertNotIn("  settings ", out, "nothing is missing the second time")
+        self.assertEqual(json.loads(path.read_text()), now)
 
     def test_every_github_address_form_counts_and_the_address_is_never_printed(self):
         for address, name in (("https://github.com/acme/widgets.git", "acme/widgets"), ("https://x-access-token:secret@github.com/acme/w", "acme/w"),
@@ -472,7 +498,7 @@ class TicketHomeTest(Base):
         self.assertEqual(json.loads((inner / ".factory/config.json").read_text())["tickets"]["provider"], "local")
         self.assertIn("(this folder is inside a Git repository but is not its top folder)", out)
 
-    def test_an_existing_configuration_is_never_changed_whatever_it_says(self):
+    def test_what_an_existing_configuration_says_is_never_changed(self):
         self.git("init", "-q", "-b", "main")
         self.git("remote", "add", "origin", "git@github.com:acme/widgets.git")
         (self.project / ".factory").mkdir()
@@ -482,7 +508,9 @@ class TicketHomeTest(Base):
                 (self.project / ".factory/config.json").write_text(text)
                 code, out = self.mach("install")
                 self.assertEqual(code, 0, out)
-                self.assertEqual((self.project / ".factory/config.json").read_text(), text)
+                now = json.loads((self.project / ".factory/config.json").read_text())
+                self.assertEqual(now["tickets"]["provider"], provider or "local", "an update only adds what is missing, at its default")
+                self.assertEqual(now.get("version"), 1)
                 if provider:
                     self.assertEqual(self.ticket_lines(out), [])
 

@@ -39,7 +39,9 @@ Each ticket is built in a checkout of its own under `.factory/worktrees/`. The f
 | `worktree` | Always a Git worktree. Under a sandbox that protects the repository's Git folders, a ticket then cannot be opened, and `/mach doctor` says so. |
 | `clone` | Always a clone for each ticket. |
 
-When the installer runs in a terminal and the configuration does not say yet, it asks: "How should MACH keep each ticket's work apart?", with those three choices (Return takes the first). Otherwise it takes `auto` without a question. `--isolation auto|worktree|clone`, or `MACH_ISOLATION=auto|worktree|clone`, chooses without a question. An update never changes a value already in the file; when the file has none, a choice other than `auto` is added and nothing else is touched.
+When the installer runs in a terminal and the configuration does not say yet, it asks: "How should MACH keep each ticket's work apart?", with those three choices (Return takes the first). Otherwise it takes `auto` without a question. `--isolation auto|worktree|clone`, or `MACH_ISOLATION=auto|worktree|clone`, chooses without a question. An update never changes a value already in the file.
+
+An update also adds every setting the file does not say yet, at its default, and names what it added, so each setting can be seen and changed in `.factory/config.json`. MACH behaves the same afterwards: a missing setting already meant its default.
 
 ## Claude Code in a sandbox
 

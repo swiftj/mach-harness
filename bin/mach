@@ -660,6 +660,8 @@ def cmd_install(args: argparse.Namespace) -> int:
     if not args.no_scaffold:
         ticket_settings(project, home, fresh, args.dry_run)
         isolation_settings(project, isolation, fresh, had, args.dry_run)
+        if not fresh:
+            default_settings(root, project, args.dry_run)
     print(f"\n{note}" if note else "", end="\n" if note else "")
     return code
 
@@ -770,6 +772,44 @@ def isolation_seed(data: bytes, isolation: str) -> bytes:
     config = json.loads(text)
     config.setdefault("workspace", {})["isolation"] = isolation
     return (json.dumps(config, indent=2) + "\n").encode("utf-8")
+
+
+def missing_settings(config: Dict[str, Any], template: Dict[str, Any], prefix: str = "") -> List[str]:
+    """Add to `config` every setting the template has and it does not, at the template's value, section by section. A value
+    already there is never changed, whatever it is; a section that is not an object is left as the person wrote it. Returns
+    the dotted names of what was added."""
+    added: List[str] = []
+    for key, value in template.items():
+        name = f"{prefix}{key}"
+        if key not in config:
+            config[key] = json.loads(json.dumps(value))
+            added.append(name)
+        elif isinstance(value, dict) and isinstance(config[key], dict):
+            added += missing_settings(config[key], value, name + ".")
+    return added
+
+
+def default_settings(root: Path, project: Path, dry: bool) -> None:
+    """On an update, write every setting the configuration does not say yet, at its default, so the file shows each one and
+    what it is set to. Nothing a person set is changed, and MACH behaves the same: an absent setting already meant its default."""
+    lead = "  settings "
+    try:
+        config = json.loads((project / CONFIG).read_text(encoding="utf-8"))
+        template = json.loads((root / "templates" / "config.json").read_text(encoding="utf-8"))
+        if not isinstance(config, dict) or not isinstance(template, dict):
+            return
+        added = missing_settings(config, template)
+        if not added:
+            return
+        shown = ", ".join(added[:8]) + (f" and {len(added) - 8} more" if len(added) > 8 else "")
+        if dry:
+            print(f"{lead}would add {len(added)} setting(s) at their defaults to .factory/config.json: {shown}")
+            return
+        (project / CONFIG).write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+        print(f"{lead}added {len(added)} setting(s) at their defaults to .factory/config.json, so each can be seen and changed there: {shown}. "
+              "Nothing you set was changed.")
+    except (OSError, ValueError) as exc:
+        print(f"{lead}could not add the missing settings to .factory/config.json ({exc.__class__.__name__}); MACH uses their defaults")
 
 
 def isolation_settings(project: Path, chosen: Optional[str], fresh: bool, had: Optional[str], dry: bool) -> None:

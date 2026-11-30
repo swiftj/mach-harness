@@ -421,3 +421,70 @@ class FallbackTest(test_cell.Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# A ticket whose checkout folder is gone (a sandbox that stopped Git part-way leaves the record without the folder).
+
+def run_next(project, ticket):
+    import subprocess
+    return subprocess.run([sys.executable, str(ROOT / "skills" / "run" / "scripts" / "run.py"), "--project", str(project), "next", ticket],
+                          capture_output=True, text=True)
+
+
+class MissingCheckoutTest(test_cell_workspace.MainBase, test_cell_workspace.Sandbox):
+    """The record says the ticket has a checkout and the folder is not there: MACH makes it again on the ticket's branch at
+    its last commit and carries on; it never fails inside Git."""
+
+    def lose_checkout(self):
+        self.ready()
+        self.ok("start", test_cell_workspace.TICKET)
+        self.build_through("T01")
+        head = self.head()
+        shutil.rmtree(self.work)
+        return head
+
+    def carry_on(self):
+        """The next task is built on the checkout that came back."""
+        import test_build
+        self.put(self.work, {"app/invite.py": test_build.IMPL})
+        self.ok("green", test_cell_workspace.TICKET, "T02")
+
+    def test_next_makes_the_checkout_again_and_the_build_carries_on(self):
+        head = self.lose_checkout()
+        done = run_next(self.project, test_cell_workspace.TICKET)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertEqual(json.loads(done.stdout)["action"], "build")
+        self.assertEqual(self.head(), head, "the checkout is back on the branch's last commit")
+        self.carry_on()
+
+    def test_a_station_step_makes_it_again_too(self):
+        head = self.lose_checkout()
+        self.assertEqual(workspace.restore(self.project, test_cell_workspace.TICKET)["checkout"], "worktree")
+        self.assertEqual(self.head(), head)
+        self.assertIsNone(workspace.restore(self.project, test_cell_workspace.TICKET), "nothing to do when the folder is there")
+
+    def test_under_the_sandbox_it_comes_back_as_a_clone_and_the_record_says_so(self):
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            self.skipTest("as root, a read-only folder refuses nothing")
+        head = self.lose_checkout()
+        protect(self.project)  # Git can neither drop its stale record of the old worktree nor make a new one
+        self.addCleanup(unprotect, self.project)
+        done = run_next(self.project, test_cell_workspace.TICKET)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["action"], "build")
+        cell = json.loads((self.project / ".factory" / "worktrees" / test_cell_workspace.TICKET / "cell.json").read_text())
+        self.assertEqual(cell["checkout"], "clone")
+        self.assertTrue(workspace.is_clone(self.work))
+        self.assertEqual(self.head(), head)
+        self.carry_on()
+
+    def test_without_the_branch_it_stops_in_plain_words(self):
+        self.lose_checkout()
+        git(self.project, "worktree", "prune")
+        git(self.project, "branch", "-D", json.loads((self.project / ".factory" / "worktrees" / test_cell_workspace.TICKET / "cell.json").read_text())["branch"])
+        done = run_next(self.project, test_cell_workspace.TICKET)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        said = json.loads(done.stdout)
+        self.assertEqual((said["action"], said["needs"]), ("stop", "checkout"))
+        self.assertIn("checkout folder", said["reason"])

@@ -121,7 +121,7 @@ def guarded(project: Optional[Path], ticket_id: Any, holder: Optional[str], run:
     """After a take-over, every station call first says, once, which commits were made outside MACH's stations since (claim.watch;
     nothing is reset, and the reviewers see them), then records the commit it ends on as a station's (claim.record)."""
     if workspace is not None:  # a ticket whose checkout is a clone: the project and the clone take each other's refs before and after
-        run = (lambda step: lambda: workspace.around(project, ticket_id, step, CleanupError))(run)
+        run = (lambda step: lambda: workspace.around(project, ticket_id, step, CleanupError, restoring=False))(run)
     if _claim is None or project is None or not isinstance(ticket_id, str):
         return run()
     cell_dir = Path(project) / ".factory" / "worktrees" / ticket_id
