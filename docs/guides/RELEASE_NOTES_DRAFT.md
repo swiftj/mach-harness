@@ -1,6 +1,12 @@
-# MACH release notes: 0.31.2
+# MACH release notes: 0.31.3
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.31.3
+
+### A ticket's clone under a sandbox that protects Git hooks
+
+Claude Code's sandbox refuses writes to any `.git/hooks` folder, a new clone's included, so making a ticket's clone failed ("cannot copy ... hooks/commit-msg.sample: Operation not permitted") and `/mach doctor`'s workspace check failed with it. MACH now makes a ticket's clone without Git's sample hooks, so nothing is written there. MACH uses no hook in a ticket's checkout, and a project's own hooks were never copied into a clone.
 
 ## What changed in 0.31.2
 
