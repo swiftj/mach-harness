@@ -58,6 +58,25 @@ try "see the change (diff --cached)"            sh -c "git --work-tree='$W' diff
 try "commit it to a ref without any checkout"   sh -c "git update-ref refs/mach/probe \$(git commit-tree \$(git write-tree) -p HEAD -m probe)"
 unset GIT_INDEX_FILE
 
+echo "--- a real Git worktree: made, then removed, each step on its own"
+WT="$D/wt"
+if try "git worktree add (detached, no checkout)"   git worktree add --no-checkout --detach "$WT" HEAD; then
+  try "write the files into it (reset --hard)"      git -C "$WT" reset -q --hard HEAD
+  git -C "$WT" status --porcelain 2>/dev/null | head -5 | sed 's/^/         not written: /'
+  try "delete one ordinary file in it"              sh -c "f=\$(git -C '$WT' ls-files | head -1); rm -f '$WT/'\"\$f\""
+  try "git worktree remove --force"                 git worktree remove --force --force "$WT"
+  [ -e "$WT" ] && try "delete its folder (rm -rf)"  rm -rf "$WT"
+  [ -e "$WT" ] && { echo "         still there after rm -rf:"; find "$WT" -maxdepth 3 | head -8 | sed 's/^/           /'; }
+  try "git worktree prune"                          git worktree prune
+  ADMIN=$(git worktree list --porcelain | grep -c '^worktree ')
+  echo "         worktrees Git still lists, the project itself included: $ADMIN"
+  ls .git/worktrees 2>/dev/null | sed 's/^/         left in .git\/worktrees: /'
+fi
+
+echo "--- a plain folder: made, then deleted"
+mkdir -p "$D/folder/sub" && echo x > "$D/folder/sub/file"
+try "delete a plain folder under .factory/worktrees" rm -rf "$D/folder"
+
 echo "--- cleaning up"
 git update-ref -d refs/mach/probe 2>/dev/null
 rm -rf "$D" 2>/dev/null
