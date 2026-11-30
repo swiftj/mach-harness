@@ -294,6 +294,12 @@ export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
   "audit-bronze": "the repository's readiness tier is Bronze",
   "no-test-command": "no test command is known for the build",
   "setup-failed": "the setup command for the ticket's checkout did not finish",
+  "install-failed": "a package the plan declares could not be installed",
+  "not-declared": "the package is not one the plan declares for this task",
+  "no-package-manager": "no package manager could be found for the ticket's checkout",
+  "package-manager-unclear": "more than one package manager fits the ticket's checkout",
+  "no-dev-dependencies": "this package manager keeps no separate development dependencies",
+  "dependencies-helper-missing": "the part of MACH that reads a plan's dependencies is not installed",
   // build station codes from 0.31.6 that had no words yet
   "checkout-not-set-up": "the ticket's checkout is not set up, so its tests cannot run yet",
   "lint-red": "the lint command does not pass",
