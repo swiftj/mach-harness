@@ -487,8 +487,15 @@ When the input is `pull`, with any of `--limit <n>`, `--sequential`, `--here`, `
 3. With `--dry-run`, stop here.
 4. If `run` is not empty, run exactly those tickets here:
    - **One** (`run_one` is set): drive it with **One ticket**, as `/mach <ticket>` does, without `--by-person`: the pull chose it, the person did not name it.
-   - **Several**: start the belt workflow named in `workflow` with exactly the `workflow_args` the script printed, adding `"until": "<station>"` only if the input has `--until <station>`, then follow step 5 of **Several tickets at once**.
-5. If `needs_you` is not empty, go to **Walking the person through decisions** for those tickets (and any the run here left waiting). Otherwise, if `nothing_to_run` is true, say so in one line and what could be done next: if nothing is ready, a product manager marks a finished slice ready in Product Studio, and `/mach product` shows what is marked ready and what was not accepted; if work waits for the reasons shown, say what frees it.
+   - **Several**: start the belt workflow named in `workflow` with exactly the `workflow_args` the script printed, adding `"until": "<station>"` only if the input has `--until <station>`. When it returns, report each ticket's outcome in a short table, then `held` with each reason and `problems`.
+5. **This conversation is the Factory** whenever the batch runs here (`factory.handed_over` is false and this was not a dry run). Nothing carries the work on in the background then, so you do, in the foreground, until nothing more can move:
+   - When step 4 returns, run `RUN pull --json` again at once, with the same `--limit`, `--sequential` and `--here` as the input had. It takes in what became ready meanwhile and names the tickets in the line that can move now, with the ones a finished ticket or a person's decision just freed. Say in one line what finished and what starts, then run its `run` as in step 4. Repeat.
+   - Do not end your turn, summarise and wait, or ask whether to continue while `run` is not empty. Finishing one batch is not finishing the pull.
+   - Go to the decisions (step 6) only when a pull's `run` is empty. A decision that frees a ticket (an answer, an approval, "carry on with a fix") is followed by another `RUN pull --json`, and the loop carries on with what it names.
+   - Stop when a pull's `run` is empty and every ticket left waits for a person who chose "Skip for now", for someone else (the product manager's new revision, a pull request to land), or for nothing. Say then, in two or three lines, what is merged, what waits and for whom.
+   - If the same ticket comes back in `run` three times without its stage or step changing, leave it out, say what it repeats on, and carry on with the others.
+   - With `--until <station>`, a ticket that reached that station is done for this pull: do not run it again.
+6. If `needs_you` is not empty, go to **Walking the person through decisions** for those tickets (and any the run here left waiting). Otherwise, if `nothing_to_run` is true, say so in one line and what could be done next: if nothing is ready, a product manager marks a finished slice ready in Product Studio, and `/mach product` shows what is marked ready and what was not accepted; if work waits for the reasons shown, say what frees it.
 
 `--here` runs the batch in this conversation, as `/mach <a> <b>` would, and hands nothing to the Factory.
 
@@ -497,6 +504,7 @@ When the input is `pull`, with any of `--limit <n>`, `--sequential`, `--here`, `
 | "Two slices are ready. The Factory has started on #41 and #42 and carries on in the background while Claude Code is open." | "pull dispatched SLICE-001 and SLICE-002 with owner supervisor; supervisor started (pid 4121)." |
 | "A Factory is already running here in the background, since 09:12. It has taken this batch. You can watch it or stop it on the Factory Floor: <the link>." | "The lease is live; I woke the supervisor." |
 | "Needs you: 2. #38 is waiting for your approval. Let's start there." | "needs_you has 2 entries." |
+| "This batch runs here, in the conversation: this conversation runs the Factory. I'll keep going until nothing more can move." | "The supervisor could not start (no session pid)." |
 | "This batch runs here, in the conversation: this project does not allow a supervisor." | "handed_over is false; why_not: factory.supervisor is false." |
 | "#43 waits for #41 to be merged; the next pull starts it." | "SLICE-003 is blocked by the dependency rule." |
 | "#40 was not accepted: its text was changed after the product manager approved it. The Factory will not build it." | "Issue 40 failed slice-check." |

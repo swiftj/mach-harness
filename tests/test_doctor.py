@@ -603,6 +603,7 @@ class SessionCheckTest(unittest.TestCase):
         found = self.check({"CLAUDECODE": "1"})
         self.assertEqual(found["status"], "warn")
         self.assertIn("ps", found["detail"])
+        self.assertIn("this conversation runs the Factory", found["detail"])
         self.assertIn("/mach factory start", found["fix"])
 
 

@@ -291,9 +291,10 @@ def check_session() -> List[Dict[str, str]]:
         return [check("session", title, "ok", "Found in the process list (ps): /mach pull can start a Factory that lives with this session.")]
     if found.get("by") == "environment":
         return [check("session", title, "ok", f"Found from CLAUDE_PID, which Claude Code sets; {ps}. /mach pull can start a Factory that lives with this session.")]
-    return [check("session", title, "warn", f"Not found: {ps}, and Claude Code named no process (CLAUDE_PID is not set to a running process). "
-                  "/mach pull cannot start a Factory that lives with this session; it works the batch in the conversation instead.",
-                  "Run /mach factory start to run the Factory in the background, or update Claude Code and run /mach doctor again.")]
+    return [check("session", title, "warn", f"MACH cannot find this session's process: {ps}, and Claude Code named no process (CLAUDE_PID). "
+                  "So /mach pull starts no background Factory tied to this session; this conversation runs the Factory itself, batch after "
+                  "batch, and stops when the conversation does.",
+                  "Nothing to fix for work in the conversation. For a Factory that carries on without the conversation, run /mach factory start.")]
 
 
 # What the ticket station does when the tracker cannot take a ticket (ticket.py kept_here): said, never a refusal.

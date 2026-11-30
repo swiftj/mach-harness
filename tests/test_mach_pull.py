@@ -507,7 +507,7 @@ class HandOverTest(PullBase):
         self.issues(1)
         self.session = None
         report = self.pull()
-        self.runs_here(report, "could not find the Claude Code session")
+        self.runs_here(report, "this conversation runs the Factory")
         self.assertIn("/mach factory start runs the Factory in the background instead", report["factory"]["why_not"])
 
     def test_tickets_in_the_line_that_no_worker_holds_are_given_to_the_supervisor(self):

@@ -756,7 +756,7 @@ class SupervisedTest(Base):
         self.assertEqual(activation.carry_on(run.factory_context(run.Project(self.eng)), start=False),
                          {"supervisor": "none", "pid": None, "why_not": "No Factory is running here. /mach pull in Claude Code carries it on."})
         self.session = None
-        self.assertIn("could not find the Claude Code session", activation.carry_on(run.factory_context(run.Project(self.eng)))["why_not"])
+        self.assertIn("this conversation runs the Factory", activation.carry_on(run.factory_context(run.Project(self.eng)))["why_not"])
         self.session = 777001
         self.factory("pause")
         paused = activation.carry_on(run.factory_context(run.Project(self.eng)))
