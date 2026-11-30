@@ -526,8 +526,15 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
     if stage == "spec-ready":
         question = cell.get("spec_question")
         if isinstance(question, dict):
-            return step(ticket_id, stage, "stop", "The contract engineer found a defect in the spec that only the product manager can settle. "
-                        "The question is on the slice's issue; their answer comes back as a new revision of the slice.", needs="product-answer")
+            asked = question.get("ask") if isinstance(question.get("ask"), dict) else None
+            if question.get("small_change"):
+                why = "MACH found this slice is not a small change, which its product manager settles by making it a full slice."
+            else:
+                why = "The contract engineer has a question about the spec and cannot plan the ticket until it is answered."
+            why += (f" {asked.get('by') or 'A person'} sent it to the product manager on the slice's issue; their answer comes back as a new revision "
+                    "of the slice." + ("" if question.get("small_change") else " A person can still answer it here.") if asked else
+                    " Nothing has been sent anywhere yet: a person answers it here, or has MACH post it on the slice's issue for the product manager.")
+            return step(ticket_id, stage, "stop", why, needs="product-answer")
         conflict = cell.get("adr_conflict")
         if isinstance(conflict, dict):
             return step(ticket_id, stage, "stop", f"The plan cannot follow {conflict.get('adr')}, an accepted architecture decision: {conflict.get('reason')}",
@@ -539,8 +546,14 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
         baseline = adrs().baseline_stop(project.root, project.config, project.ticket_labels(ticket_id))
         if baseline:
             return step(ticket_id, stage, "stop", baseline["reason"], needs="adr-baseline", missing_topics=baseline["missing"], command=baseline["command"])
-        return step(ticket_id, stage, "plan", "The spec is ready; contracts and the plan are not written yet.", model=project.model("contracts"),
-                    prompt=f"Use the MACH intent skill to finish stage 2 (contracts and plan) for this ticket: {skill('intent')} {ticket_id}{flag}")
+        answered = [item for item in cell.get("spec_answers") or [] if isinstance(item, dict)]
+        with_answers = (f" {len(answered)} question{'s' if len(answered) != 1 else ''} about the spec {'were' if len(answered) != 1 else 'was'} answered by a "
+                        "person (cell.json spec_answers): plan with each answer as that person's decision, pass them to the contract engineer with "
+                        "the spec, and do not raise the same question again." if answered else "")
+        return step(ticket_id, stage, "plan", "The spec is ready; contracts and the plan are not written yet."
+                    + (" A person answered the contract engineer's question; the plan is written with their answer." if answered else ""),
+                    model=project.model("contracts"),
+                    prompt=f"Use the MACH intent skill to finish stage 2 (contracts and plan) for this ticket: {skill('intent')} {ticket_id}{flag}{with_answers}")
 
     conflict = cell.get("main_conflict")
     if stage in ("planned", "built") and isinstance(conflict, dict):
@@ -976,7 +989,7 @@ NEEDS_TEXT = {
     "taken-over": "A person took this ticket over, so this worker's part stopped. Name the ticket (/mach <ticket>) to take it back.",
     "landed-elsewhere": "Another copy of this slice landed on main first. Name the ticket (/mach <ticket>, or merge <ticket>) and MACH lands what this copy still changes.",
     "dispatch": "Dispatch this slice (product dispatch), or let the Factory do it on an enabled machine.",
-    "product-answer": "The product manager answers the builders' question in Product Studio and marks the slice ready again.",
+    "product-answer": "A person answers the contract engineer's question here, or has MACH post it on the slice's issue for the product manager.",
     "adr-decision": "Decide about an architecture decision the plan cannot follow: record an exception, or supersede the ADR and plan again.",
     "adr-acceptance": "Accept the architecture decision this High-risk ticket proposes, or not: the build waits for it.",
     "adr-fix": "Fix an architecture decision record the factory cannot read, by pull request.",

@@ -79,6 +79,8 @@ STATIONS = {
     "accept": ("intent", "cell.py", "adr-accept"),
     "exception": ("intent", "cell.py", "adr-exception"),
     "replan": ("intent", "cell.py", "replan"),
+    "answer": ("intent", "cell.py", "spec-answer"),
+    "ask": ("intent", "cell.py", "spec-question-ask"),
     "set-test-command": ("build", "build.py", "set-commands"),
     "carry-on": ("build", "build.py", "carry-on"),
     "resolve-main": ("build", "build.py", "resolve-main"),
@@ -171,6 +173,8 @@ def check_inputs(choice: Dict[str, Any], key: str, by: Optional[str], reason: Op
     if key != "wait" and not (by or "").strip():
         raise ActError("No name to record the decision under: git config user.name is not set here. Give the person's name with "
                        "--by \"<name>\", or set it once with git config user.name \"<name>\". Nothing was recorded.")
+    if key == "answer" and not (reason or "").strip():
+        raise ActError(f"\"{label}\" needs the answer, in the person's own words: give it with --reason \"<their answer>\". Nothing was recorded.")
     if choice.get("needs_reason") and not (reason or "").strip():
         raise ActError(f"\"{label}\" needs the person's reason, in their own words: give it with --reason \"<their words>\". Nothing was recorded.")
     if reason and not choice.get("needs_reason") and key != "approve":
@@ -392,7 +396,7 @@ DECIDED_WITHIN_SECONDS = 3600  # a decision this recent is said to a second pers
 DECIDED_WORDS = {
     "approve": "Approved", "send-back": "Sent back", "merge": "Merged", "abandon": "Abandoned", "replan": "Sent back to be planned again",
     "accept": "Its ADR was accepted", "exception": "An exception to its ADR was recorded", "set-test-command": "Its test command was set",
-    "retry": "Released to run again", "run": "Released to run again", "revise": "Released to be revised", "answers": "Its open questions were answered",
+    "retry": "Released to run again", "run": "Released to run again", "revise": "Released to be revised", "answers": "Its open questions were answered", "answer": "Its question about the spec was answered", "ask": "Its question was sent to the product manager",
     "take-over": "Taken over", "carry-on": "Carried on with a fix", "resolve-main": "Given to the builder to resolve the conflict with main",
 }
 WAITING_FOR = {
@@ -683,6 +687,28 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
     elif key == "exception":
         result["station"] = run_station(station, key, [ticket, f"--adr={targets[0]}", f"--by={name}", f"--reason={reason}", f"--via={via}"])
         done, what = f"{name}'s exception to {targets[0]} is recorded for {ticket}.", "the contract engineer plans it with the exception"
+    elif key == "answer":
+        result["station"] = run_station(station, key, [ticket, f"--by={name}", f"--answer={reason}", f"--via={via}"])
+        done, what = f"{name}'s answer to the contract engineer's question on {ticket} is recorded.", "the contract engineer plans it with their answer"
+    elif key == "ask":
+        result["station"] = run_station(station, key, [ticket, f"--by={name}", f"--via={via}"])
+        try:
+            sent = line().ask_product(ticket)
+        except Exception as exc:  # noqa: BLE001 - the person's word is recorded; the next pull posts it
+            sent = {"posted": False, "problem": f"{exc.__class__.__name__}: {str(exc)[:200]}"}
+        result["sent"] = sent
+        remember(root, ticket, key, name, via, now)
+        where = f"issue #{sent['issue']} of {sent['repository']}" if sent.get("issue") else "the slice's issue"
+        if sent.get("posted"):
+            said = f"MACH posted the question on {where} for the product manager" + (f": {sent['url']}" if sent.get("url") else ".")
+        elif sent.get("issue"):
+            said = (f"{name}'s word to send the question to the product manager is recorded, and MACH could not post it on {where} yet"
+                    + (f" ({sentence(sent.get('problem'))[:-1]})" if sent.get("problem") else "") + f". The next {run_skill} pull tries again.")
+        else:
+            said = f"{name}'s word to send the question to the product manager is recorded. This slice has no GitHub issue, so it waits for them in Product Studio."
+        result.update({"unparked": False, "supervisor": "none", "pid": None, "why_not": None,
+                       "now": f"{said} {ticket} waits for their answer; {run_skill} decide {ticket} still lets a person answer it here."})
+        return result, None
     elif key == "replan":
         result["station"] = run_station(station, key, [ticket, f"--reason={reason}", f"--by={name}", f"--via={via}"])
         done, what = f"{ticket} goes back to be planned again, with {name}'s reason.", "the contract engineer writes a new plan"

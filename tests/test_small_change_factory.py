@@ -8,6 +8,7 @@ body, approval, slice.json, revision digest, cell.json and spec.json are exactly
 """
 
 import json
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -508,6 +509,11 @@ class IntakeTest(IntakeBase):
         self.assertEqual(self.cell_spec_json(ticket)["kind"], "small")
         # After the plan: a file in a high-risk area. The slice stops with the product manager's question on its issue.
         self.assertEqual(self.check_plan(ticket, HIGH_RISK)["status"], "STOPPED")
+        self.product("intake")
+        self.assertNotIn("mach:question", self.labels_of(number), "nothing goes on the issue before a person says to send it")
+        said = subprocess.run([sys.executable, str(ROOT / "skills/intent/scripts/cell.py"), "--project", str(self.eng), "spec-question-ask", ticket,
+                               "--by", "Erin Eng"], capture_output=True, text=True)
+        self.assertEqual(said.returncode, 0, said.stderr)
         self.product("intake")
         self.assertIn("mach:question", self.labels_of(number))
         self.assertIn(small.sentence("high-risk-file"), self.comments_on(number)[-1])
