@@ -322,6 +322,16 @@ class LaneBase(test_build.Base):
 class TwoLanesTest(LaneBase):
     """Design 15, scenario 1: two independent lanes and a task after them."""
 
+    def test_a_small_change_is_never_split_into_lanes(self):
+        self.ready_lanes()
+        for path in (self.project / ".factory").rglob("cell.json"):
+            data = json.loads(path.read_text())
+            data["kind"] = "small"
+            path.write_text(json.dumps(data))
+        started = self.ok("start", TICKET)
+        self.assertNotIn("lanes", self.state())
+        self.assertFalse(started.get("lanes"))
+
     def test_a_build_in_two_lanes(self):
         self.ready_lanes()
         started = self.ok("start", TICKET)

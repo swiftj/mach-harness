@@ -839,4 +839,4 @@ def _interaction(git: Runner, where: Path, run: Dict[str, Any], landed: List[Dic
     for files in changed.values():
         every |= files
     return {"failing": failing, "lanes_named": named, "lanes": list(landed_lanes), "fix_files": sorted(every - frozen),
-            "output_tail": str(run.get("output_tail") or output)[-3000:]}
+            "output_tail": str(run.get("output_tail") or output[-3000:])}  # the run's own excerpt is kept whole: its head holds the real message

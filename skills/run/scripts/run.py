@@ -184,6 +184,14 @@ def agent_type(name: str) -> str:
     return f"mach-{name}" if PROJECT_INSTALL else f"mach:{name}"
 
 
+def contract_engineer() -> Dict[str, str]:
+    """What starting the contract engineer directly takes: its agent and the three files its prompt must name, as absolute
+    paths. The plan step carries it, so whoever runs the step can start the engineer with nothing missing."""
+    home = sibling("intent")
+    return {"agent_type": agent_type("contract-engineer"), "brief": str(home / "references" / "contracts-and-plan.md"),
+            "plan_template": str(home / "assets" / "plan-template.md"), "cell_script": str(home / "scripts" / "cell.py")}
+
+
 def sibling(name: str) -> Path:
     """Another station's skill folder, whichever way MACH is installed."""
     for candidate in (SKILL_DIR.parent / ("mach" if name == "run" else f"mach-{name}"), SKILL_DIR.parent / name):
@@ -553,7 +561,10 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
         return step(ticket_id, stage, "plan", "The spec is ready; contracts and the plan are not written yet."
                     + (" A person answered the contract engineer's question; the plan is written with their answer." if answered else ""),
                     model=project.model("contracts"),
-                    prompt=f"Use the MACH intent skill to finish stage 2 (contracts and plan) for this ticket: {skill('intent')} {ticket_id}{flag}{with_answers}")
+                    prompt=f"Use the MACH intent skill to finish stage 2 (contracts and plan) for this ticket: {skill('intent')} {ticket_id}{flag}{with_answers}"
+                           " If this context cannot start a sub-agent, it is the planning context: read the brief and do the contract engineer's "
+                           "work here, as the skill's stage 2 says, then check the plan.",
+                    engineer=contract_engineer())
 
     conflict = cell.get("main_conflict")
     if stage in ("planned", "built") and isinstance(conflict, dict):

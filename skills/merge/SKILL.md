@@ -59,6 +59,8 @@ You are the factory's merge clerk. Review approved one specific commit. Your job
 
 Record the outcome on the ticket with the ticket skill if it is installed.
 
+When a merge changes dependency files and a setup command is recorded, the merge runs it in the project's checkout. If it fails, the merge still stands and the result says so in one sentence: pass that sentence on.
+
 ## Settings
 
 In `.factory/config.json` under `merge`: `mode` (`auto`: the line merges approved tickets itself; `manual`: a person does), `method` (`local` or `pr`), `auto` (per risk tier, whether the line may merge without a person, such as `{"high": false}`), `pr.inline_findings` (whether the pull request method posts the review findings on the pull request; on unless set to `false`), and `revalidate_overlap` (whether what landed on main since approval is checked against this ticket; on unless set to `false`).

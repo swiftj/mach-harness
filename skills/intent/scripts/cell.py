@@ -1078,6 +1078,25 @@ def print_findings(spec: Path, findings: Sequence[Any]) -> int:
     return sum(1 for f in findings if f.severity == "error")
 
 
+def adrs_governing_spec(project: Path, cell: Dict[str, Any], spec: Path) -> List[Dict[str, Any]]:
+    """The accepted ADRs whose path rules match a file this spec names. Reads only, and never fails a check: a listing that
+    cannot be read says nothing here (the plan step reports it)."""
+    try:
+        listing = adr.main_listing(project, load_config(project))
+        return adr.governing_named(listing["adrs"], spec.read_text(encoding="utf-8-sig"), [item.get("adr") for item in adr.exceptions(cell)])
+    except (adr.ADRError, OSError, ValueError, KeyError):
+        return []
+
+
+def governing_line(ticket_id: str, hit: Dict[str, Any]) -> str:
+    files = ", ".join(hit["files"][:3]) + (f" and {len(hit['files']) - 3} more" if len(hit["files"]) > 3 else "")
+    return (f"note: this spec names {files}, which {hit['adr']} ({hit['title']}) governs. If the slice renames, removes or changes "
+            "that in a way the decision does not allow, settle it now, while the spec is written: put it to the person as one question "
+            f"with your recommendation, and when the spec is ready record their answer with cell.py adr-exception {ticket_id} --adr {hit['adr']} "
+            "--by \"<their name>\" --reason \"<their words>\". Then the plan is written once. If the slice keeps to the decision, there "
+            "is nothing to do. [adr-names-file]")
+
+
 def cmd_validate(project: Path, args: argparse.Namespace) -> int:
     cell = read_cell(project, args.ticket_id)
     spec = resolve_spec(project, cell, args.spec)
@@ -1086,6 +1105,8 @@ def cmd_validate(project: Path, args: argparse.Namespace) -> int:
     findings, model = analyze_spec(project, spec, args.ready, root, found["rules"], policy_input(project, cell), same_slice=handed_over(cell))
     errors = print_findings(spec, findings)
     print(shipped_line(found))
+    for hit in adrs_governing_spec(project, cell, spec):
+        print(f"{spec}: {governing_line(args.ticket_id, hit)}")
     changed = False
     if on_light_path(cell) and not from_studio(cell):
         # M18: a small change is judged whenever its spec is checked; one a rule says is not small leaves the light path here,
@@ -1344,8 +1365,10 @@ def cmd_finalize(project: Path, args: argparse.Namespace) -> int:
         if head != head_before or not recorded or git(["merge-base", "--is-ancestor", recorded, "HEAD"], work).returncode != 0:
             cell["spec_commit"] = head
         write_cell(project, cell)
+    governing = [{**hit, "note": governing_line(args.ticket_id, hit)} for hit in adrs_governing_spec(project, cell, spec)]
     print(json.dumps({"status": "READY", "slice_id": cell["slice_id"], "risk": cell["risk"], **counts, **({"replanned": replanned} if replanned else {}),
                       **({"build_set_aside": build_aside} if build_aside else {}), **({"risk_floor": floored} if floored else {}),
+                      **({"adrs_governing_named_files": governing} if governing else {}),
                       **({"spec_question": stopped, "next": "Stop: this ticket waits for the product manager. The question goes on the slice's issue."}
                          if stopped else {})}, indent=2))
     print(f"READY: wrote {root / 'spec.md'} and {spec_json}." + (" The spec changed after its plan was written, so the old plan is kept on record and "

@@ -601,6 +601,40 @@ def path_matches(record: Dict[str, Any], files: Sequence[str]) -> List[str]:
     return [name for name in files if any(glob_match(glob, name) for glob in globs)]
 
 
+NAMED_FILE_RE = re.compile(r"(?<![\w./-])(?:[\w.-]+/)*[\w.-]*\.[A-Za-z][A-Za-z0-9]{0,7}(?![\w/-])|(?<![\w./-])(?:[\w.-]+/)+[\w.-]+(?![\w/-])")
+
+
+def named_files(text: Any) -> List[str]:
+    """The file names a spec's text writes out (biome.json, src/db/schema.sql), in the order met, each once. Web addresses
+    and version numbers are left out. Only what the text names: nothing is guessed."""
+    found: List[str] = []
+    plain = re.sub(r"\b[a-z][a-z0-9+.-]*://\S+", " ", str(text or ""))
+    for match in NAMED_FILE_RE.finditer(plain):
+        name = match.group(0).strip(".")
+        if name.startswith("./"):
+            name = name[2:]
+        if not name or re.fullmatch(r"[\d.]+|v?\d+(?:\.\d+)+\w*", name) or name in found:
+            continue
+        found.append(name)
+    return found[:400]
+
+
+def governing_named(records: Iterable[Dict[str, Any]], text: Any, excepted: Iterable[str] = ()) -> List[Dict[str, Any]]:
+    """Issue 7: the accepted ADRs whose path rules match a file the spec names, so the question is asked while the spec is
+    written and not found by a planning run. Each: the ADR, its title, and the named files it governs. An ADR this ticket
+    already has an exception to is left out."""
+    names = named_files(text)
+    skip = set(excepted)
+    hits = []
+    for record in records:
+        if not record.get("binding") or record.get("id") in skip:
+            continue
+        files = path_matches(record, names)
+        if files:
+            hits.append({"adr": record.get("id"), "title": bounded(record.get("title"), 200), "files": files[:10]})
+    return hits
+
+
 # ---------------------------------------------------------------- showing
 
 def public(record: Dict[str, Any]) -> Dict[str, Any]:
