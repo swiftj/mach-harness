@@ -225,7 +225,8 @@ class NothingIsWiredInTest(unittest.TestCase):
         """M13 C: `epic current` loads the run skill's current.py and nothing else of the run skill. current.py, and the
         intake function it borrows to name the integration branch, only read Git: no fetch, no push, no write."""
         source = (PRODUCT_SCRIPTS / "studio.py").read_text()
-        self.assertEqual(re.findall(r'/ "scripts" / "([a-z_]+\.py)"', source), ["current.py"])
+        # git.keep_records (off by default): the ticket station's keep_records.py commits Product Studio's drafts after a command.
+        self.assertEqual(re.findall(r'/ "scripts" / "([a-z_]+\.py)"', source), ["current.py", "keep_records.py"])
         for name in ("intake.py", "supervisor.py", "executor.py", "policy.py", "Factory("):
             self.assertNotIn(name, source)
         current = (ROOT / "skills" / "run" / "scripts" / "current.py").read_text()

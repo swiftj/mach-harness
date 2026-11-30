@@ -1308,13 +1308,15 @@ def check_policies(text: str, policies: Optional[Dict[str, Any]], ready: bool, r
 def analyze(
     text: str, file_name: str, other_specs: Optional[Union[Mapping[str, str], Sequence[str]]] = None, ready: bool = False,
     principles: Optional[Sequence[Dict[str, Any]]] = None, shipped: Optional[Sequence[Any]] = None, policies: Optional[Dict[str, Any]] = None,
-    pending: Optional[Mapping[str, Any]] = None,
+    pending: Optional[Mapping[str, Any]] = None, dependencies: Optional[Sequence[str]] = None,
 ) -> Tuple[List[Finding], Dict[str, Any]]:
     """Check a spec. `principles` is the project's product principles (principles_shape's form), or None when they are not
     known here: then a Principles section is checked on its own and no answer is required. `shipped` is the shipped rules
     (shipped_shape's form), or None when they are not known here: then '## Effects on shipped behaviour' is not required.
     `pending` (M21, Product Studio only): rules of slices that have not shipped yet and ship before this one (effects.check);
-    a row naming one is a warning. The engineers' checks never pass it, so there such a row is checked as any other."""
+    a row naming one is a warning. The engineers' checks never pass it, so there such a row is checked as any other.
+    `dependencies`: the slice IDs this slice depends on, where the caller knows them (Product Studio). Then a spec that names
+    another slice it does not depend on is warned about (check_slice_mentions); None checks nothing of the kind."""
     report = Report()
     if isinstance(other_specs, abc.Mapping):
         others: Mapping[str, str] = other_specs
@@ -1408,9 +1410,54 @@ def analyze(
         model["accepted_defaults"] = check_accepted_defaults(found["Accepted defaults"], requirements, report)
     if open_questions:
         model["open_questions"] = check_open_questions(open_questions, ready, report)
+    if dependencies is not None and slice_id:
+        check_slice_mentions(text.splitlines(), slice_id, dependencies, report)
 
     findings = sorted(report.findings, key=lambda f: (f.line, f.severity != "error", f.rule))
     return findings, model
+
+
+SLICE_MENTION_RE = re.compile(r"\bSLICE-\d{3,}\b")
+# Where naming another slice is not a sign of a dependency: a deferred item points at a future slice, and the effects on
+# shipped behaviour name rules already shipped.
+NOT_A_DEPENDENCY = ("Out of scope", "Effects on shipped behaviour")
+
+
+def check_slice_mentions(lines: Sequence[str], slice_id: str, dependencies: Sequence[str], report: "Report") -> None:
+    """A warning, once per slice, where the spec names another slice (SLICE-NNN) that it does not depend on: the spec may
+    rely on that slice's behaviour, and without the dependency it can be planned and built before that slice is merged.
+    Code, the title, deferred items and the effects on shipped behaviour are not read. Never an error."""
+    declared = set(dependencies) | {slice_id}
+    said: Set[str] = set()
+    fenced = False
+    skip_section = skip_part = False
+    titled = False
+    for number, raw in enumerate(lines, start=1):
+        if FENCE_RE.match(raw):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        heading = HEADING_RE.match(raw)
+        if heading:
+            level, name = len(heading.group(1)), heading.group(2).strip()
+            if level == 1 and not titled:
+                titled = True
+                continue
+            if level <= 2:
+                skip_section, skip_part = name in NOT_A_DEPENDENCY, False
+            elif level == 3:
+                skip_part = name in NOT_A_DEPENDENCY
+            continue
+        if skip_section or skip_part or DEFERRED_RE.search(raw.strip()):
+            continue
+        for other in SLICE_MENTION_RE.findall(INLINE_CODE_RE.sub("", raw)):
+            if other in declared or other in said:
+                continue
+            said.add(other)
+            report.warning(number, "undeclared-slice-dependency",
+                           f"This spec names {other}, which {slice_id} does not depend on. If {slice_id} relies on what {other} does, "
+                           f"add {other} to its dependencies so it is not built before {other} is merged.")
 
 
 def validate_text(

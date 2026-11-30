@@ -39,7 +39,7 @@ and not by whoever is driving it.
     run.py product dispatch <slice>...   open the cells for chosen ready slices (or --ready); starts nothing
     run.py product events [--since N]    the intake ledger's transitions, for a supervisor or a dashboard
     run.py product reconcile [--fetch]   intake and a recorded plan in one locked step; never dispatches
-    run.py pull [--limit n] [--sequential] [--here] [--dry-run] [--json]
+    run.py pull [--limit n] [--sequential] [--here] [--first SLICE]... [--dry-run] [--json]
                                          take in every slice marked ready, choose the next batch with the schedule and hand it
                                          to the Factory, which carries on in the background (or, with a reason, run it here);
                                          prints what the Factory took, what waits and why, and "Needs you" (pull.py)
@@ -2329,7 +2329,7 @@ def cmd_product(project: Project, args: argparse.Namespace) -> int:
                 raise RunError("Importing a ready folder is an engineer's act, in conversation; a supervised execution does not import.")
             result = line.import_folder(Path(args.folder).expanduser())
         elif args.action == "plan":
-            result = line.plan()
+            result = line.plan(first=args.first or [])
         elif args.action == "reconcile":
             if args.fetch:
                 fetch(project)
@@ -2346,7 +2346,8 @@ def cmd_product(project: Project, args: argparse.Namespace) -> int:
             # a warning; what is missing first (the slice not taken in yet, its ticket not filed, its work abandoned) is done first.
             person = bool(args.take_over) and bool(args.slice_ids) and not args.ready and not supervised
             before = prepare_named_dispatch(line, args.slice_ids) if person else {}
-            result = line.dispatch(args.slice_ids, all_ready=args.ready, limit=args.limit, take_over=bool(args.take_over), person=person)
+            result = line.dispatch(args.slice_ids, all_ready=args.ready, limit=args.limit, take_over=bool(args.take_over), person=person,
+                                   first=args.first or [])
             if before:
                 result["prepared"] = before
                 if before.get("warnings"):
@@ -3367,13 +3368,16 @@ def build_parser() -> argparse.ArgumentParser:
     p = product.add_parser("import", help="take in a ready folder handed over outside Git; only on an engineer's explicit command")
     p.add_argument("folder", help="a product/ready/SLICE-NNN folder: slice.json, spec.md and why.md")
     p.set_defaults(func=cmd_product)
-    product.add_parser("plan", help="the dependency-aware execution plan; reads only").set_defaults(func=cmd_product)
+    p = product.add_parser("plan", help="the dependency-aware execution plan; reads only")
+    p.add_argument("--first", action="append", metavar="SLICE", help="put this slice (its ID or issue number) ahead of the other ready slices, for this command only; repeat for several, in order. A dependency still holds it back")
+    p.set_defaults(func=cmd_product)
     p = product.add_parser("reconcile", help="intake and a recorded plan in one locked step; never dispatches")
     p.add_argument("--fetch", action="store_true", help="fetch from the shared repository first (never changes the checkout)")
     p.set_defaults(func=cmd_product)
     p = product.add_parser("dispatch", help="open tickets for ready slices; starts no agent")
     p.add_argument("slice_ids", nargs="*", help="slice IDs, or their issue numbers")
     p.add_argument("--ready", action="store_true", help="every slice the plan marks dispatchable")
+    p.add_argument("--first", action="append", metavar="SLICE", help="put this slice (its ID or issue number) ahead of the other ready slices, for this command only; repeat for several, in order. A dependency still holds it back")
     p.add_argument("--limit", type=int, help="dispatch at most this many")
     p.add_argument("--by-person", action="store_true",
                    help="an engineer named these slices: each is dispatched whatever holds it (another Factory's claim is taken over, the issue says "
@@ -3388,6 +3392,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--limit", type=int, help="run at most this many at once (never above the settings ceiling)")
     p.add_argument("--sequential", action="store_true", help="one ticket at a time")
     p.add_argument("--here", action="store_true", help="run this batch in the conversation instead of handing it to the Factory")
+    p.add_argument("--first", action="append", metavar="SLICE", help="put this slice (its ID or issue number) ahead of the other ready slices, for this command only; repeat for several, in order. A dependency still holds it back")
     p.add_argument("--dry-run", action="store_true", help="change nothing; print the same schedule")
     p.add_argument("--json", action="store_true", help="the report as JSON, for the run skill")
     p.set_defaults(func=cmd_pull)

@@ -2,7 +2,9 @@
 cannot be used, written to a folder in the draft workspace.
 
 - Where it goes is decided once, before anything is written: GitHub when gh is installed, signed
-  in, and the `origin` remote names a GitHub repository; the folder otherwise. A slice already
+  in, the `origin` remote names a GitHub repository, and GitHub answers the calls Product Studio
+  needs; the folder otherwise, or always when studio.handoff is "folder". A gh that GitHub refuses
+  (GraphQL turned off, a permission refused, a sandbox in the way) counts as no gh. A slice already
   saved to GitHub never falls back to the folder, so nothing is half in each place.
 - Each step on GitHub is recorded in .factory/studio/issues.json before it is tried, and each
   step looks before it writes, so an interrupted or repeated run never makes a second issue,
@@ -74,6 +76,41 @@ def explain(failure: Optional[Dict[str, str]]) -> str:
         said = f' The GitHub tool (gh) said: "{collab.bounded(reason, 200)}".' if reason and reason != "no reason given" else ""
         return f"GitHub could not be reached{tried}.{said}"
     return f'{words} GitHub said: "{collab.bounded(reason, 200)}".' if reason and kind != "moved" else words
+
+
+# Failures that pass by themselves. In a workspace that already saves to GitHub they are refused, to be tried again; every
+# other failure (a refusal, a sandbox or proxy, GraphQL turned off, no sign-in) sends the hand-off to the ready folder.
+PASSING_KINDS = ("network", "unavailable", "rate_limit")
+HANDOFF_SETTINGS = ("auto", "folder")
+FORCED_FOLDER = ('This project\'s settings send Product Studio\'s hand-off to the ready folder (studio.handoff is "folder" in '
+                 ".factory/config.json), so GitHub is not used for it.")
+
+
+def handoff_setting(project: Path) -> str:
+    """studio.handoff in .factory/config.json: "folder" always uses the ready folder; "auto" (the default, and what an unreadable
+    or unknown value means) uses GitHub when it can be used here and the ready folder otherwise."""
+    try:
+        config = json.loads((project / ".factory" / "config.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "auto"
+    section = config.get("studio") if isinstance(config, dict) and isinstance(config.get("studio"), dict) else {}
+    value = section.get("handoff")
+    return value if value in HANDOFF_SETTINGS else "auto"
+
+
+def unusable_words(failure: Dict[str, str]) -> str:
+    """Why the ready folder is used although the GitHub tool is installed: one sentence, with GitHub's own words as data. It also
+    stands inside a refusal ("GitHub cannot be used from here: ..."), so it says only what GitHub did."""
+    kind = failure.get("kind", "")
+    if kind == "auth":
+        return "You are not signed in to GitHub on this computer."
+    said = collab.bounded(str(failure.get("reason") or ""), 200)
+    quoted = f' (it said: "{said}")' if said and said != "no reason given" else ""
+    if kind == "blocked":
+        return f"Something on this computer stopped the GitHub tool from reaching GitHub{quoted}."
+    if kind in PASSING_KINDS:
+        return f"GitHub could not be reached from this computer{quoted}."
+    return f"GitHub refused the calls Product Studio needs on this computer{quoted}."
 
 
 class Channel:
@@ -185,24 +222,58 @@ class Handoff:
 
     # ---- where it goes ----
 
+    def forced_folder(self) -> bool:
+        """studio.handoff is "folder" in .factory/config.json: the hand-off always uses the ready folder, and GitHub is not asked."""
+        return handoff_setting(self.project) == "folder"
+
     def channel(self) -> Channel:
-        """GitHub or the folder, decided before anything is written. A passing failure (no
-        network) is refused rather than sent to the folder, so one slice never ends up in both."""
+        """GitHub or the folder, decided before anything is written. A GitHub tool that is installed but cannot be used for what
+        Product Studio needs (GraphQL refused, a permission refused, a sandbox or proxy in the way, GitHub out of reach) is
+        treated exactly as no GitHub tool: the folder, with what GitHub said. One exception keeps a team's slices in one place:
+        a failure that passes by itself (the network, GitHub's outage or its rate limit) in a workspace that already saves to
+        GitHub is refused, to be tried again, rather than sent to the folder. Each caller still refuses to move to the folder
+        something already saved on GitHub, so nothing is half in each place."""
+        if self.forced_folder():
+            return Channel("folder", why=FORCED_FOLDER)
         if shutil.which("gh") is None:
             return Channel("folder", why="The GitHub tool (gh) is not installed on this computer.")
         repository, failure = collab.request_repository(self.project)
         if repository is None and failure is None:
             return Channel("folder", why="This project is not connected to a GitHub repository.")
-        if failure and failure.get("kind") == "auth":
-            return Channel("folder", why="You are not signed in to GitHub on this computer.")
         if failure:
-            raise HandoffError(f"Nothing was saved. {explain(failure)} Try again when GitHub can be reached.")
+            return self.unusable(failure)
         login, failure = issues.signed_in(self.project)
-        if failure and failure.get("kind") == "auth":
-            return Channel("folder", why="You are not signed in to GitHub on this computer.")
         if failure or not login:
-            raise HandoffError(f"Nothing was saved. {explain(failure)} Try again when GitHub can be reached.")
+            return self.unusable(failure or {"kind": "other", "reason": "GitHub did not say which account is signed in.", "link": ""})
         return Channel("github", repository=repository, login=login)
+
+    def unusable(self, failure: Dict[str, str]) -> Channel:
+        """The folder, said in one sentence with GitHub's own words; or, for a passing failure in a workspace that already saves
+        to GitHub, a refusal that says to try again."""
+        if failure.get("kind") in PASSING_KINDS and self.saves_to_github():
+            raise HandoffError(f"Nothing was saved. {explain(failure)} This product is saved on GitHub, so Product Studio waits for it "
+                               "rather than use the ready folder. Try again in a moment.")
+        return Channel("folder", why=unusable_words(failure))
+
+    def saves_to_github(self) -> bool:
+        """This workspace has saved something to GitHub: the project, an epic, a slice, a published set, or one of Shape's
+        ideas (kept in their own record beside this one). Reads only."""
+        def read(path: Path) -> Dict[str, Any]:
+            try:
+                found = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return {}
+            return found if isinstance(found, dict) else {}
+
+        def on_github(items: Any) -> bool:
+            return isinstance(items, dict) and any(isinstance(item, dict) and (item.get("number") or item.get("saved") == "github")
+                                                   for item in items.values())
+
+        data = read(self.path)
+        project = data.get("project") if isinstance(data.get("project"), dict) else {}
+        sets = [data.get(kind.name) for kind in SETS if isinstance(data.get(kind.name), dict)]
+        return bool(project.get("number") or on_github(data.get("epics")) or on_github(data.get("slices"))
+                    or any(item.get("saved") == "github" for item in sets) or on_github(read(self.home / "ideas.json").get("ideas")))
 
     # ---- reading what is on GitHub ----
 
@@ -1261,6 +1332,8 @@ class Handoff:
         project's or an epic's text (taking it when nothing here waits to be written), and which IDs more
         than one open issue holds; this workspace's own later slice issue among them is closed. With `found`, the project as
         GitHub holds it already read now (from_github.read), GitHub is not listed again."""
+        if self.forced_folder():
+            return self.block(None, FORCED_FOLDER, local)
         if found is not None and found.get("checked"):
             return self.refreshed(local, project, epics, found["repository"], found["snapshot"])
         if found is not None and found.get("connected") and found.get("problem") and shutil.which("gh") is not None:
@@ -1466,8 +1539,8 @@ class Handoff:
 
     def reachable(self) -> Tuple[Optional[str], Optional[str]]:
         """(repository, None) when GitHub can be read from here; (None, why not) otherwise, or (None, None) when this project is not
-        on GitHub at all. Never raises."""
-        if shutil.which("gh") is None:
+        on GitHub at all, or when its settings send the hand-off to the ready folder. Never raises."""
+        if shutil.which("gh") is None or self.forced_folder():
             return None, None
         repository, failure = collab.request_repository(self.project)
         if repository is None:
