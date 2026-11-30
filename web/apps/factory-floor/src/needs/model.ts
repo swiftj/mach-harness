@@ -89,6 +89,25 @@ export interface NeedTicket {
   readonly warnings: readonly string[];
   /** A ticket stopped for a person: what MACH says stopped it (`situation.stopped`); null when it says nothing of it. */
   readonly stopped: StoppedFacts | null;
+  /** A worker's question to a person (`situation.question`), in the worker's words: shown in full, as a quote. */
+  readonly question?: UncheckedText | null;
+  /** The GitHub issue the ticket's slice came from (`situation.issue`), linked so nobody has to look for it. */
+  readonly issue?: NeedIssue | null;
+}
+
+export interface NeedIssue {
+  readonly repository: string;
+  readonly number: number;
+  readonly url: string;
+}
+
+/** `situation.issue`, only when it is an issue on github.com whose address matches its repository and number. */
+function readIssue(v: unknown): NeedIssue | null {
+  const i = obj(v);
+  const repository = str(i.repository);
+  const number = i.number;
+  if (!repository || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) || typeof number !== "number" || !Number.isInteger(number) || number <= 0) return null;
+  return { repository, number, url: `https://github.com/${repository}/issues/${number}` };
 }
 
 export interface NeedsList {
@@ -120,6 +139,7 @@ export const FIELD = {
   reason: "/api/v1/needs tickets[].situation.reason",
   detail: "/api/v1/needs tickets[].situation",
   question: "/api/v1/needs tickets[].questions[].text",
+  workerQuestion: "/api/v1/needs tickets[].situation.question",
   stoppedText: "/api/v1/needs tickets[].situation.stopped.failed[].text",
   stoppedNote: "/api/v1/needs tickets[].situation.stopped.failed[].note",
 } as const;
@@ -253,6 +273,8 @@ export function readNeeds(data: unknown): NeedsList {
         .map((q) => ({ n: q.n as number, text: unchecked(q.text, FIELD.question, 300), followUp: unchecked(q.follow_up, FIELD.question, 300) })),
       warnings: sentences(item.warnings),
       stopped: readStopped(situation.stopped),
+      question: unchecked(situation.question, FIELD.workerQuestion, 4000),
+      issue: readIssue(situation.issue),
     });
   }
   const at = str(d.read_at);
@@ -355,7 +377,7 @@ export function decisionBody(
 
 /** What is still missing before a decision can be sent, in words; null when nothing is. */
 export function missingInput(option: NeedOption, input: { readonly reason: string; readonly testCmd: string }): string | null {
-  if (option.needsReason && input.reason.trim() === "") return "Write your reason, in your own words.";
+  if (option.needsReason && input.reason.trim() === "") return option.key === "answer" ? "Write your answer, in your own words." : "Write your reason, in your own words.";
   if (option.needsTestCommand && input.testCmd.trim() === "") return "Write the command that runs the tests.";
   return null;
 }

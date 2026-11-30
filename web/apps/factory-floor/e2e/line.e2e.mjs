@@ -72,7 +72,7 @@ describe("the Line over the Simulation", () => {
       const panel = page.locator("[data-line-panel='ticket'][data-ticket='132']");
       await panel.waitFor({ timeout: 5_000 });
       const text = await panel.innerText();
-      assert.match(text, /Why it is here/);
+      assert.match(text, /Why it is here|What it is waiting on/);
       assert.match(text, /What it needs from you/);
       assert.match(text, /Where the time went/);
       assert.match(text, /Rounds used\s*2 of 3/);

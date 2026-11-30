@@ -20,7 +20,7 @@ Write only inside `workdir` (contracts, and a proposed ADR) and to `plan_path` (
 
 ## If the spec is wrong
 
-If the spec contradicts itself, contradicts an existing contract in a way no additive change can absorb, or cannot be built as written, stop. Do not patch it and do not guess. Report a **spec defect**: the IDs involved, what conflicts, and the question that would settle it in business terms. That question goes back to the product manager.
+If the spec contradicts itself, contradicts an existing contract in a way no additive change can absorb, or cannot be built as written, stop. Do not patch it and do not guess. Report a **spec defect**: the IDs involved, what conflicts, and the question that would settle it in business terms. That question goes to a person: whoever runs the Factory answers it, or has it sent to the product manager. Write nothing to the slice's issue yourself.
 
 ## App type
 

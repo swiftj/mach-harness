@@ -255,6 +255,7 @@ export const REASON_WORDS: Readonly<Record<string, string>> = {
   "spec-changed": "the spec changed",
   "spec-invalid": "the spec is not valid",
   "spec-question": "the spec has a question",
+  "spec-answer": "a person answered the question about the spec",
   "step-recovered": "a step was picked up again",
   "test-passed-first-run": "a test passed the first time it ran",
   "not-red-first": "a test was not seen failing first",

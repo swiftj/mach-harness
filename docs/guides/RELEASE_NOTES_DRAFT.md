@@ -1,6 +1,40 @@
-# MACH release notes: 0.31.4
+# MACH release notes: 0.31.5
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.31.5
+
+### `/mach doctor` counts the worktrees Git lists
+
+Leftover Git worktrees are reported to grow Claude Code's sandbox profile until a session stops working, at 50 or more. `/mach doctor` now has a check, "Worktrees Git lists", that says how many there are and whose: open tickets, merged tickets waiting for cleanup, folders under `.factory/worktrees` with no ticket, and ones MACH did not make (Claude Code's own agent worktrees, or yours). It drops Git's record of a worktree whose folder is gone, names what to do about each of the rest, and warns from 25. It removes no folder.
+
+### A worker's question is asked here first
+
+When the contract engineer cannot plan a slice from Product Studio because its spec contradicts itself, MACH used to say the question was on the slice's GitHub issue for the product manager. It was not: the comment was only posted at the next pull. And the only way on was a new revision from the product manager.
+
+- The person running the Factory is asked first, in `/mach decide` and in the Factory Floor. Both show the question in full and link the slice's issue.
+- **Send it to the product manager** is the recommended choice. MACH says it will post the question as a comment on that issue, and posts it at once when you choose it. Nothing is written to the issue before that.
+- **Answer it here** is open to anyone on the project. Your answer is recorded on the ticket under your name, the contract engineer plans with it, and the work carries on. A question that was sent can still be answered here.
+- In the Factory Floor you write the answer in the page; there is no command to copy.
+- The Floor no longer warns that "another worker may still be at work" on a ticket that stopped with its own question.
+
+One case still goes to the product manager only: a slice started as a small change that turns out not to be one.
+
+### The Factory Floor's ticket panel
+
+"Why it is here" reads "What it is waiting on" for a ticket that waits. "Open the full record" is "Open progress tracker".
+
+### With no background Factory, the conversation runs the Factory
+
+Claude Code's sandbox refuses `ps` on macOS, so `/mach pull` could not find its session, started no Factory, and the work stopped after one batch.
+
+- `/mach pull` now keeps going in the conversation: when a batch finishes it pulls again, runs what can move, and stops only when everything left waits for a person or for someone else. It needs no background process and no process ID.
+- Where `ps` is refused and Claude Code names its process (`CLAUDE_PID`), MACH uses that to start a Factory that lives with the session, as before.
+- `/mach doctor` has a new check, "This Claude Code session", that says which of these applies.
+
+### `/mach report` writes the description for you
+
+The agent drafts what went wrong and shows it; you accept it or change it. Your own words are optional.
 
 ## What changed in 0.31.4
 

@@ -90,7 +90,7 @@ SUMMARY = {
     "already-on-main": "Everything in this copy is already on main, as another copy of its slice landed first; it waits to be closed out.",
     "answers": "The spec has open questions that only the product owner can answer.",
     "policy-owner": "The spec has a policy concern waiting for the policy's owner: a statement of a policy pack this slice cannot meet as written.",
-    "product-answer": "The contract engineer found a defect in the slice's spec; the question waits for the product manager on the slice's issue.",
+    "product-answer": "The contract engineer has a question about the slice's spec; a person answers it here, or sends it to the product manager.",
     "build-gate": "The build stopped at a gate.",
     "escalated": "The ticket failed a round with no rounds left and stopped for a person. A person can carry it on with a fix: one more round for the builder, on the same branch.",
     "stuck": "The ticket is in a stage MACH does not know, so it stopped for a person, who can carry it on with a fix.",
@@ -277,7 +277,7 @@ def option(key: str, label: str, does: str, route: Optional[str], needs_reason: 
 # What `run.py decide do` (act.py) carries out by itself, per option key. The rest need an agent or a conversation:
 # `decide do` answers them with the command to run, and changes nothing.
 CARRIED_OUT = ("approve", "send-back", "merge", "abandon", "replan", "retry", "run", "revise", "answers", "wait", "take-over", "carry-on",
-               "resolve-main")
+               "resolve-main", "answer", "ask")
 # Decisions a person confirms first: they cannot be undone, or they stop another worker.
 CONFIRM_FIRST = ("approve", "merge", "abandon", "take-over")
 # Decisions that hand the ticket to the Factory at the stage it is at. While another worker's claim on that stage is fresh,
@@ -604,6 +604,8 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
     claim = fresh_claim(cellroot, stage, config, now, mine) if cell else None
     if claim and held_by is not None and not held_by(ticket):
         claim = None
+    if claim and state == "product-answer" and claim.get("step") == "plan":
+        claim = None  # the claim is the contract engineer's own, left when it stopped with its question: nobody is at work
     if claim:
         facts["claim"] = claim
         warnings.append(claim_warning(claim, now))
@@ -693,12 +695,42 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         options.append(abandon(ticket))
     elif state == "product-answer":
         question = cell.get("spec_question") if isinstance(cell.get("spec_question"), dict) else {}
-        facts["question"] = explain.clean(question.get("text"))
-        options.append(option("wait", "Wait for the product manager",
-                              "Nothing changes here. The product manager answers in Product Studio and marks the slice ready again; the next intake "
-                              "gives the ticket the new revision and the plan is written again.", None))
+        product = cell.get("product") if isinstance(cell.get("product"), dict) else {}
+        issue = product.get("issue") if isinstance(product.get("issue"), dict) else {}
+        number, repository = issue.get("number"), issue.get("repository")
+        on_github = type(number) is int and isinstance(repository, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository))
+        where = f"issue #{number} of {repository}" if on_github else "the slice in Product Studio"
+        asked = question.get("ask") if isinstance(question.get("ask"), dict) else None
+        small = bool(question.get("small_change"))
+        facts["question"] = explain.clean(question.get("text"), 4000)
+        facts["asked_at"] = explain.clean(question.get("at"), 40)
+        if on_github:
+            facts["issue"] = {"repository": repository, "number": number, "url": f"https://github.com/{repository}/issues/{number}"}
+        # Whoever runs the Factory is asked first. Nothing is written to the slice's issue until a person says so here.
+        if asked:
+            facts["sent"] = {"by": explain.clean(asked.get("by"), 80), "at": explain.clean(asked.get("at"), 40), "posted": bool(asked.get("posted_at")),
+                             "problem": explain.clean(asked.get("problem"), 300) or None}
+            facts["note"] = (f"{asked.get('by') or 'A person'} sent this question to the product manager on {where}"
+                             + ("." if asked.get("posted_at") or not on_github else ", and MACH has not been able to post it yet; it tries again on each pull.")
+                             + " Their answer comes back as a new revision of the slice, which the next pull takes.")
+            options.append(option("wait", "Wait for the product manager",
+                                  "Nothing changes here. The product manager answers with a new revision of the slice in Product Studio and marks it "
+                                  "ready again; the next pull gives the ticket the new revision and the plan is written again.", None))
+        else:
+            facts["note"] = f"Nothing has been sent to {where} yet. MACH asks here first."
+            options.append(option("ask", "Send it to the product manager",
+                                  (f"MACH posts this question as a comment on {where} and labels the issue mach:question, so the product manager sees it "
+                                   "there." if on_github else "The question waits for the slice's product manager, who sees it in Product Studio.")
+                                  + " They answer with a new revision of the slice; this ticket waits until a pull takes it. You can still answer it "
+                                  "here later.", f"decide do {ticket} ask"))
+        if not small:
+            options.append(option("answer", "Answer it here",
+                                  "Your answer is recorded on the ticket under your name, as the answer to this question. The contract engineer plans "
+                                  "the ticket with it, and the builder and the reviewers are shown it. Nothing is written to the slice's issue.",
+                                  f'decide do {ticket} answer --reason "<your answer>"', needs_reason=True))
         options.append(abandon(ticket))
-        rule = "Only the product manager's new revision of the slice answers the question; the spec is never patched in the ticket's folder."
+        rule = ("A question about what the product should do is the product manager's to settle, so MACH recommends sending it to them; "
+                "anyone on the project may answer it here instead, and the work carries on with their answer.")
     elif state == "build-gate":
         gate = explain.refused_gate(explain.read_lines(cellroot / "lifecycle.jsonl"), "build") or {}
         facts["gate"] = {"gate": explain.clean(gate.get("gate"), 60), "reason_code": explain.clean(gate.get("reason_code"), 60),

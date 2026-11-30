@@ -161,7 +161,7 @@ export function TicketRecord({ row, now, onClose }: { row: LineRow | null; now: 
         <DialogContent
           width="lg"
           className="max-w-[min(920px,calc(100vw-2rem))]"
-          title={`${row.ticketId}: the full record`}
+          title={`${row.ticketId}: progress tracker`}
           description="Every station visit in the order it happened, who worked there, how long it took and what the station decided. Read only."
           data-line-record={row.ticketId}
         >

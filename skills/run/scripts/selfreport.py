@@ -93,7 +93,7 @@ def their_words(F: Any, rules: Any, scan: Any, root: str, words: str) -> List[st
 
 
 def compose(F: Any, root: str, fault: Optional[Dict[str, Any]], words: Optional[str], checks: Sequence[Tuple[str, str]],
-            command_name: str) -> Dict[str, Any]:
+            command_name: str, drafted: bool = False) -> Dict[str, Any]:
     """The title and body, from the fixed template only."""
     rules, scan = F.helpers()
     mach = F.mach_version(root) if fault is None else (fault.get("mach") or {})
@@ -136,7 +136,9 @@ def compose(F: Any, root: str, fault: Optional[Dict[str, Any]], words: Optional[
     else:
         title = inert(rules, f"A problem reported by a person using MACH {version}", 120)
         lines += ["## What happened", "",
-                  "A person using MACH described a problem in their own words, below. No internal error was recorded with it.", "",
+                  ("A problem met while using MACH is described below, as the agent working with the person wrote it and the person "
+                   "read it. No internal error was recorded with it." if drafted else
+                   "A person using MACH described a problem in their own words, below. No internal error was recorded with it."), "",
                   "## Details", "",
                   f"- MACH: {version}, {install}",
                   f"- Platform: {system}, Python {python}", ""]
@@ -146,7 +148,8 @@ def compose(F: Any, root: str, fault: Optional[Dict[str, Any]], words: Optional[
     if words and words.strip():
         quoted = their_words(F, rules, scan, root, words)
         if quoted:
-            lines += ["## In the reporter's words", "", *quoted, ""]
+            lines += (["## What went wrong", "", "Written by the agent working with the person, who read it and could change it before it was filed.", ""]
+                      if drafted else ["## In the reporter's words", ""]) + [*quoted, ""]
     lines += ["---", f"Filed with `{inert(rules, command_name, 40)}` after the person who ran it read this text. "
               "It carries no repository or ticket names, no specification or file contents and no environment values."]
     return {"title": title, "body": "\n".join(lines) + "\n", "fingerprint": print_}
@@ -303,8 +306,8 @@ def choose(F: Any, root: str, target: Sequence[str]) -> Tuple[Optional[Dict[str,
     if fault is None and words is None:
         waiting = F.unreported(root)
         if not waiting:
-            raise ReportError("MACH has recorded no unreported internal error on this machine. To report a problem in your own words, "
-                              "give them: report \"<what went wrong>\".")
+            raise ReportError("MACH has recorded no unreported internal error on this machine. To report another problem, describe it: "
+                              "report \"<what went wrong>\".")
         fault = waiting[0]
     return fault, words
 
@@ -316,12 +319,12 @@ def by_hand(repository: str, title: str, body: str) -> str:
 
 def run(root: str, config: Dict[str, Any], F: Any, target: Sequence[str], *, print_only: bool = False, confirm: Optional[str] = None,
         new: bool = False, command_name: str = "/mach report", doctor: Optional[Callable[[], List[Tuple[str, str]]]] = None,
-        gh: Optional[Runner] = None) -> Any:
+        gh: Optional[Runner] = None, drafted: bool = False) -> Any:
     """Preview, print or confirm. Returns a dict for JSON, or the text to print with --print."""
     repository = settings(config)["repository"]
     gh = gh if gh is not None else gh_runner(root)
     if confirm is not None:
-        if target or print_only or new:
+        if target or print_only or new or drafted:
             raise ReportError("--confirm takes only the code: it files exactly the text that was shown.")
         return file(F, root, take(F, root, confirm), gh)
     fault, words = choose(F, root, target)
@@ -329,7 +332,9 @@ def run(root: str, config: Dict[str, Any], F: Any, target: Sequence[str], *, pri
         checks = list(doctor()) if doctor is not None else []
     except Exception:  # noqa: BLE001  a report is still possible without the doctor's findings
         checks = []
-    made = compose(F, root, fault, words, checks, command_name)
+    if drafted and not words:
+        raise ReportError("--drafted goes with the description the agent wrote: report --drafted \"<what went wrong>\".")
+    made = compose(F, root, fault, words, checks, command_name, drafted=drafted)
     title, body = checked(F, made["title"], made["body"])
     if print_only:
         return by_hand(repository, title, body)

@@ -716,8 +716,25 @@ class StatusTest(Base):
         self.assertEqual(asked.returncode, 0, asked.stderr)
         step = run.next_step(run.Project(self.eng), str(number), True)
         self.assertEqual((step["action"], step["needs"]), ("stop", "product-answer"))
+        self.assertIn("Nothing has been sent anywhere yet", step["reason"])
+        # The person running the Factory is asked first: an intake writes nothing to the issue until they say so.
         self.product("intake")
+        self.assertNotIn("mach:question", self.labels_of(number))
+        self.assertFalse([c for c in self.comments_on(number) if "need the product manager's answer" in c])
+        item = self.decide(number)
+        self.assertEqual([(o["key"], o["recommended"], o["do"]) for o in item["options"]], [("ask", True, True), ("answer", False, True), ("abandon", False, True)])
+        self.assertIn("FR-02 and INV-01 disagree", item["situation"]["question"])
+        self.assertEqual(item["situation"]["issue"]["number"], number)
+        self.assertTrue(item["situation"]["issue"]["url"].endswith(f"/issues/{number}"))
+        self.assertIn(f"issue #{number}", item["options"][0]["does"])
+        # Their word to send it: MACH posts it at once, with no pull or intake in between.
+        sent = self.decide_do(number, "ask")
+        self.assertTrue(sent["sent"]["posted"], sent)
+        self.assertIn(f"issue #{number}", sent["now"])
         self.assertIn("mach:question", self.labels_of(number))
+        item = self.decide(number)
+        self.assertEqual([o["key"] for o in item["options"]], ["wait", "answer", "abandon"])
+        self.assertTrue(item["situation"]["sent"]["posted"])
         question = self.comments_on(number)[-1]
         self.assertTrue(question.startswith("The builders need the product manager's answer before SLICE-001 revision 1 can be planned."))
         self.assertIn("> FR-02 and INV-01 disagree", question)
@@ -734,6 +751,56 @@ class StatusTest(Base):
         self.assertIn("Seats win.", git(self.eng, "show", f"feature/{number}:specs/slices/SLICE-001-invite-a-teammate-by-email.md"))
         self.assertEqual(self.labels_of(number), ["mach:building", "mach:slice"])
         self.assertEqual(run.next_step(run.Project(self.eng), str(number), True)["action"], "plan")
+
+    def decide(self, number):
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            code = run.main(["--project", str(self.eng), "decide", str(number), "--json"])
+        self.assertEqual(code, 0, out.getvalue())
+        return next(item for item in json.loads(out.getvalue())["tickets"] if item["ticket_id"] == str(number))
+
+    def decide_do(self, number, key, *more):
+        import act
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err), \
+                mock.patch.object(act, "supervisor_carry_on", lambda make, **how: (lambda: {"supervisor": "none", "pid": None, "why_not": "not in this test"})):
+            code = run.main(["--project", str(self.eng), "decide", "do", str(number), key, "--by=Erin Eng", "--json", *more])
+        self.assertEqual(code, 0, err.getvalue() + out.getvalue())
+        return json.loads(out.getvalue())
+
+    def test_a_person_answers_the_builders_question_here_and_the_plan_carries_on(self):
+        number = self.ready("SLICE-001", self.epic())
+        self.product("intake")
+        self.product("dispatch", "SLICE-001")
+        asked = subprocess.run([sys.executable, str(ROOT / "skills/intent/scripts/cell.py"), "--project", str(self.eng), "spec-question", str(number),
+                                "--question", "FR-02 and INV-01 disagree about seats. Which one wins?"], capture_output=True, text=True)
+        self.assertEqual(asked.returncode, 0, asked.stderr)
+        before = len(self.comments_on(number))
+        done = self.decide_do(number, "answer", "--reason=Seats win: plan it as FR-02 says.")
+        self.assertIn("Erin Eng's answer", done["now"])
+        cell = self.cell(str(number))
+        self.assertIsNone(cell.get("spec_question"))
+        answer = cell["spec_answers"][0]
+        self.assertEqual((answer["by"], answer["answer"], answer["question"]),
+                         ("Erin Eng", "Seats win: plan it as FR-02 says.", "FR-02 and INV-01 disagree about seats. Which one wins?"))
+        step = run.next_step(run.Project(self.eng), str(number), True)
+        self.assertEqual(step["action"], "plan")
+        self.assertIn("spec_answers", step["prompt"])
+        # Nothing was written to the issue, then or on the next intake.
+        self.product("intake")
+        self.assertEqual(len(self.comments_on(number)), before)
+        self.assertNotIn("mach:question", self.labels_of(number))
+
+    def test_the_question_can_be_answered_here_after_it_was_sent(self):
+        number = self.ready("SLICE-001", self.epic())
+        self.product("intake")
+        self.product("dispatch", "SLICE-001")
+        subprocess.run([sys.executable, str(ROOT / "skills/intent/scripts/cell.py"), "--project", str(self.eng), "spec-question", str(number),
+                        "--question", "FR-02 and INV-01 disagree about seats. Which one wins?"], capture_output=True, text=True, check=True)
+        self.decide_do(number, "ask")
+        self.decide_do(number, "answer", "--reason=Seats win: plan it as FR-02 says.")
+        self.assertEqual(run.next_step(run.Project(self.eng), str(number), True)["action"], "plan")
+        self.assertTrue(self.cell(str(number))["spec_answers"][0]["asked_on_issue"]["by"])
 
     def test_slice_status_writes_only_to_the_origin_repository_and_needs_the_nonce(self):
         number = self.ready("SLICE-001")

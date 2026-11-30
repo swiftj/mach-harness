@@ -132,8 +132,8 @@ NEIGHBOUR_FINDINGS = ("A shipped scenario of a neighbouring slice no longer hold
                       "tests or this spec); or this spec should have declared an effect on that slice's rule in '## Effects on shipped "
                       "behaviour', which is the product manager's decision, not the builder's. In that case the builder makes no change for "
                       "it and says so in the revision, and a person sends the ticket back to planning (/mach replan <ticket> \"<why>\"), where "
-                      "the contract engineer puts the question to the product manager (cell.py spec-question) and the ticket waits for "
-                      "their answer (product-answer).")
+                      "the contract engineer records the question (cell.py spec-question) and a person answers it or sends it to the product "
+                      "manager (product-answer).")
 
 
 # Files that running a build or test suite leaves behind. They are never part of a change, so the

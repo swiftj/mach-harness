@@ -901,7 +901,9 @@ class Factory:
             return {"status": "active", "stage": cell.get("stage"), "branch": cell.get("branch"), "cell_updated_at": cell.get("updated_at"),
                     "next": step.get("action"), "needs": step.get("needs"),
                     "reason": step.get("reason"), "behind_integration": behind, "cell_product": cell.get("product"),
-                    "question": (cell.get("spec_question") or {}).get("text") if isinstance(cell.get("spec_question"), dict) else None}
+                    "question": (cell.get("spec_question") or {}).get("text") if isinstance(cell.get("spec_question"), dict) else None,
+                    # A question goes on the slice's issue only once a person said to send it (cell.py spec-question-ask).
+                    "question_sent": isinstance(cell.get("spec_question"), dict) and isinstance(cell["spec_question"].get("ask"), dict)}
         records = self.run_records(ticket_id)[earlier_runs:]
         if not records:
             return {"status": "queued"}
@@ -1627,6 +1629,48 @@ class Factory:
             outbox[key]["question"] = str(question)[:8000]
         return True
 
+    def ask_product(self, ticket_id: str) -> Dict[str, Any]:
+        """Post a ticket's question on its slice's issue now, on a person's word (decide do <ticket> ask): the status write is
+        queued and tried at once, not left for the next pull. Answers {"posted", "issue", "repository", "problem"}; a
+        slice with no GitHub issue has nothing to post, and a write that fails stays queued for the next pull."""
+        cell_file = self.root / ".factory" / "worktrees" / str(ticket_id) / "cell.json"
+        with self.lock("decide"):
+            ledger = self.ledger()
+            entry = next((item for item in (ledger.get("slices") or {}).values() if isinstance(item, dict) and item.get("ticket_id") == ticket_id), None)
+            cell = json.loads(cell_file.read_text(encoding="utf-8"))
+            question = cell.get("spec_question") if isinstance(cell.get("spec_question"), dict) else {}
+            if entry is None or entry.get("source") != "github" or not entry.get("issue") or not entry.get("repository"):
+                return {"posted": False, "issue": None, "repository": None, "problem": None}
+            refs = [f"{entry['slice_id']}@r{entry.get('revision')}"]
+            self.queue_status(ledger, entry, "question", refs, question=question.get("text"))
+            self.save(ledger)
+            report: Dict[str, Any] = {}
+            self.send_status(report)
+            key = sha("\n".join(["question", str(entry["repository"]), str(entry["issue"]), *sorted(refs)]).encode("utf-8"))[:16]
+            write = (self.ledger().get("status") or {}).get(key) or {}
+            posted = write.get("state") == "done"
+            found = {"posted": posted, "issue": entry["issue"], "repository": entry["repository"],
+                     "problem": None if posted else f"the write is {write.get('state') or 'not recorded'}" + (f", {write.get('kind')}" if write.get("kind") else "")}
+            if isinstance(question.get("ask"), dict) and not posted:
+                cell = json.loads(cell_file.read_text(encoding="utf-8"))
+                cell["spec_question"]["ask"]["problem"] = found["problem"]
+                write_atomic(cell_file, json.dumps(cell, indent=2) + "\n")
+            return found
+
+    def question_posted(self, ledger: Dict[str, Any], write: Dict[str, Any]) -> None:
+        """The question is on the slice's issue: said on the ticket, so the decision shows it was posted and when."""
+        entry = (ledger.get("slices") or {}).get(str(write.get("slice_id"))) or {}
+        cell_file = self.root / ".factory" / "worktrees" / str(entry.get("ticket_id")) / "cell.json"
+        try:
+            cell = json.loads(cell_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        ask = (cell.get("spec_question") or {}).get("ask") if isinstance(cell.get("spec_question"), dict) else None
+        if isinstance(ask, dict) and not ask.get("posted_at"):
+            ask.pop("problem", None)
+            ask["posted_at"] = now()
+            write_atomic(cell_file, json.dumps(cell, indent=2) + "\n")
+
     def send_status(self, report: Dict[str, Any]) -> None:
         """Try every pending status write once, through the ticket station."""
         ledger = self.ledger()
@@ -1667,6 +1711,8 @@ class Factory:
             write["last_attempt_at"] = now()
             if done.returncode in (0, 3) and status in ("done", "already_done"):
                 write.update(state="done", kind=None, done_at=now(), outcome=status)
+                if write.get("moment") == "question":
+                    self.question_posted(ledger, write)
             elif done.returncode == 2 or status == "refused":
                 write.update(state="refused", kind="refused")  # refused here (another repository, bad references): never retried
             else:
@@ -1856,7 +1902,7 @@ class Factory:
                 if facts.get("next") == "stop" and facts.get("needs") not in (None, "nothing"):
                     row["needs_person"] = True
                     row["waiting_for"] = facts.get("needs")
-                if facts.get("question"):
+                if facts.get("question") and facts.get("question_sent"):
                     row["question"] = True
                 if entry.get("product_pending"):
                     row["stale"].append(f"The slice changed to revision {entry['product_pending'].get('revision')} while this was being built.")

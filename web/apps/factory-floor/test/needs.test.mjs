@@ -271,3 +271,39 @@ test("MACH could not list what waits: an empty list not read, so the page reads 
   const read = N.readNeeds({ tickets: [], order: [], read_at: "2026-11-29T12:00:00Z" });
   assert.deepEqual(N.machListOf(read), [], "read and empty: nothing waits");
 });
+
+test("a worker's question is shown in full with its issue, and answered in the page", () => {
+  const list = N.readNeeds({
+    tickets: [
+      {
+        ticket_id: "17",
+        state: "product-answer",
+        situation: {
+          summary: "The contract engineer has a question about the slice's spec; a person answers it here, or sends it to the product manager.",
+          question: "The spec says it changes no shipped behaviour, but it replaces rules from SLICE-011, which has shipped. Which holds?",
+          issue: { repository: "acme/app", number: 17, url: "https://evil.example/x" },
+          note: "Nothing has been sent to issue #17 of acme/app yet. MACH asks here first.",
+        },
+        options: [
+          { key: "ask", label: "Send it to the product manager", does: "MACH posts this question as a comment on issue #17 of acme/app.", needs_reason: false, recommended: true, do: true, needs: [] },
+          { key: "answer", label: "Answer it here", does: "Your answer is recorded.", needs_reason: true, recommended: false, do: true, needs: [] },
+        ],
+      },
+      { ticket_id: "18", state: "product-answer", situation: { summary: "x", issue: { repository: "not a repo", number: 18 } }, options: [] },
+    ],
+  });
+  const [t, other] = list.tickets;
+  assert.match(view(t.question), /replaces rules from SLICE-011/);
+  // The link is built from the repository and number, never taken as given.
+  assert.deepEqual(t.issue, { repository: "acme/app", number: 17, url: "https://github.com/acme/app/issues/17" });
+  assert.equal(other.issue, null);
+  assert.deepEqual(t.options.map((o) => o.key), ["ask", "answer"]);
+  const answer = t.options[1];
+  assert.equal(N.missingInput(answer, { reason: " ", testCmd: "" }), "Write your answer, in your own words.");
+  assert.deepEqual(N.decisionBody(answer, { name: "", reason: "FR-02 holds.", testCmd: "", answers: null, takes: {} }).reason, "FR-02 holds.");
+  const panel = src("needs/Decide.tsx");
+  assert.match(panel, /data-decide-question/);
+  assert.match(panel, /Your answer, in your own words/);
+  assert.match(src("line/Panels.tsx"), /What it is waiting on/);
+  assert.match(src("line/Panels.tsx"), /Open progress tracker/);
+});

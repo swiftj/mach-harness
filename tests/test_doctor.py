@@ -580,6 +580,101 @@ exit 1''')
                 self.assertIn("timeout", {k.arg for k in call.keywords})
 
 
+class SessionCheckTest(unittest.TestCase):
+    """Whether /mach pull can tie a Factory to this session: said by the doctor, with how the session was found."""
+
+    def check(self, env):
+        with mock.patch.dict(os.environ, env, clear=False), mock.patch("subprocess.run", side_effect=PermissionError("ps is refused")):
+            for name in ("CLAUDECODE", "CLAUDE_PID"):
+                if name not in env:
+                    os.environ.pop(name, None)
+            return doctor.check_session()[0]
+
+    def test_outside_claude_code_it_is_not_checked(self):
+        self.assertEqual(self.check({})["status"], "not_checked")
+
+    def test_ps_refused_and_claude_pid_set_is_ok_and_says_how(self):
+        found = self.check({"CLAUDECODE": "1", "CLAUDE_PID": str(os.getpid())})
+        self.assertEqual(found["status"], "ok")
+        self.assertIn("CLAUDE_PID", found["detail"])
+        self.assertIn("could not be read", found["detail"])
+
+    def test_neither_is_a_warning_that_names_both_and_the_way_on(self):
+        found = self.check({"CLAUDECODE": "1"})
+        self.assertEqual(found["status"], "warn")
+        self.assertIn("ps", found["detail"])
+        self.assertIn("this conversation runs the Factory", found["detail"])
+        self.assertIn("/mach factory start", found["fix"])
+
+
+class WorktreeCountTest(unittest.TestCase):
+    """Worktrees Git lists: whose they are, a stale record dropped, and a warning long before there are too many."""
+
+    def git(self, *args):
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+        return subprocess.run(["git", *args], cwd=str(self.project), capture_output=True, text=True, env=env)
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.project = Path(tmp.name).resolve() / "project"
+        (self.project / ".factory" / "worktrees").mkdir(parents=True)
+        (self.project / ".gitignore").write_text(".factory/\n.claude/\n")
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "init")
+
+    def ticket(self, name, stage):
+        folder = self.project / ".factory" / "worktrees" / name
+        folder.mkdir(parents=True)
+        self.assertEqual(self.git("worktree", "add", "-q", "-b", f"mach/{name}", str(folder / "repo")).returncode, 0)
+        if stage:
+            (folder / "cell.json").write_text(json.dumps({"ticket_id": name, "stage": stage, "isolation": "worktree"}))
+        return folder
+
+    def found(self):
+        [check] = doctor.check_worktree_count(self.project)
+        self.assertEqual(check["id"], "workspace.count")
+        return check
+
+    def test_none_and_open_tickets_are_fine(self):
+        self.assertEqual((self.found()["status"], self.found()["detail"]), ("ok", "Git lists no worktree besides the project."))
+        self.ticket("LOCAL-001", "building")
+        found = self.found()
+        self.assertEqual((found["status"], found["fix"]), ("ok", ""))
+        self.assertIn("Git lists 1 worktree besides the project: 1 open ticket (1 worktree, lanes included).", found["detail"])
+
+    def test_a_merged_ticket_a_leftover_and_someone_elses_are_each_named(self):
+        self.ticket("LOCAL-001", "merged")
+        left = self.ticket("LOCAL-002", None)
+        other = self.project / ".claude" / "worktrees" / "agent-1"
+        self.assertEqual(self.git("worktree", "add", "-q", "-b", "agent-1", str(other)).returncode, 0)
+        found = self.found()
+        self.assertEqual(found["status"], "warn")
+        self.assertIn("1 merged ticket waiting for cleanup (LOCAL-001)", found["detail"])
+        self.assertIn("1 under .factory/worktrees with no ticket", found["detail"])
+        self.assertIn("1 that MACH did not make", found["detail"])
+        self.assertIn("/mach LOCAL-001 carries on to cleanup.", found["fix"])
+        self.assertIn(f"git worktree remove --force {left / 'repo'}", found["fix"])
+        self.assertTrue(other.is_dir() and (left / "repo").is_dir(), "nothing is removed")
+
+    def test_a_record_whose_folder_is_gone_is_dropped(self):
+        folder = self.ticket("LOCAL-003", "building")
+        shutil.rmtree(folder)
+        found = self.found()
+        self.assertEqual(found["status"], "ok", found)
+        self.assertIn("MACH dropped 1 record whose folder was gone.", found["detail"])
+        self.assertEqual(len(self.git("worktree", "list").stdout.splitlines()), 1)
+
+    def test_many_worktrees_warn_before_the_sandbox_fails(self):
+        for number in range(doctor.WORKTREES_WARN):
+            self.assertEqual(self.git("worktree", "add", "-q", "--detach", str(self.project.parent / f"w{number}")).returncode, 0)
+        found = self.found()
+        self.assertEqual(found["status"], "warn")
+        self.assertIn("That is many", found["detail"])
+        self.assertIn("git worktree remove <folder>", found["fix"])
+
+
 class WorkspaceCheckoutTest(unittest.TestCase):
     """Ticket workspaces: which checkout this machine gets, a worktree or a clone (workspace.isolation), simulating a sandbox
     that protects the project's Git folders by making them read-only, as tests/test_workspace_clone.py does."""

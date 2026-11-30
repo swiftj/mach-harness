@@ -2518,9 +2518,10 @@ def cmd_adr_conflict(project: Path, args: argparse.Namespace) -> int:
 
 
 def cmd_spec_question(project: Path, args: argparse.Namespace) -> int:
-    """The contract engineer's way to say a product-sourced spec has a defect only the product manager can settle. The
-    ticket stops; the Factory puts the question on the slice's issue (redacted and bounded), and the product manager's
-    answer arrives as a new revision of the slice, which finalize takes in and plans again. The spec is never patched here."""
+    """The contract engineer's way to say a product-sourced spec has a defect it cannot plan around. The ticket stops, and the
+    question is put first to the person running the Factory: they answer it here (spec-answer), or have MACH post it on the
+    slice's issue for the product manager (spec-question-ask), whose answer arrives as a new revision of the slice. Nothing is
+    written to the issue before a person says so. The spec is never patched here."""
     cell = read_cell(project, args.ticket_id)
     root = cell_dir(project, args.ticket_id)
     if cell.get("stage") != "spec-ready":
@@ -2529,13 +2530,71 @@ def cmd_spec_question(project: Path, args: argparse.Namespace) -> int:
         raise CellError(f"{args.ticket_id} was not handed over by Product Studio. Put the question to the product manager in the grooming interview instead.", code="not-from-studio")
     question = (args.question or "").strip()
     if len(question) < 20:
-        raise CellError("--question must say what in the spec contradicts itself or cannot be built, and what the product manager needs to decide.", code="question-missing")
+        raise CellError("--question must say what in the spec contradicts itself or cannot be built, and what needs deciding.", code="question-missing")
     cell["spec_question"] = {"text": question[:4000], "at": now(), "revision": cell["product"].get("revision")}
     write_cell(project, cell)
     telemetry(root, "gate.evaluated", "plan", lambda: {"gate": "plan.spec", "outcome": "refuse", "reason_code": "spec-question", "overridden_by_reason": False})
     print(json.dumps({"status": "STOPPED", "ticket_id": args.ticket_id,
-                      "next": "Stop: do not patch the spec or plan around it. The question goes to the product manager on the slice's issue; "
-                              "their answer comes back as a new revision of the slice, and the plan is written again then."}, indent=2))
+                      "next": "Stop: do not patch the spec or plan around it, and write nothing to the slice's issue. The question is put to the "
+                              "person running the Factory: they answer it here, or have MACH post it on the slice's issue for the product "
+                              "manager. The plan is written again with their answer."}, indent=2))
+    return 0
+
+
+def open_spec_question(cell: Dict[str, Any], ticket_id: str) -> Dict[str, Any]:
+    question = cell.get("spec_question")
+    if cell.get("stage") != "spec-ready" or not isinstance(question, dict):
+        raise CellError(f"{ticket_id} has no question about its spec waiting for an answer.", code="no-question")
+    return question
+
+
+def person_named(args: argparse.Namespace) -> str:
+    if adr.unattended():
+        raise CellError("Inside a supervised Factory execution nobody is here to decide: a person answers the question, or has it sent to the "
+                        "product manager, with /mach decide or in the Factory Floor.", code="person-only")
+    name = " ".join((args.by or "").split())
+    if len(name) < 2:
+        raise CellError("--by must name the person who decided.", code="person-missing")
+    return name
+
+
+def cmd_spec_answer(project: Path, args: argparse.Namespace) -> int:
+    """A person's own answer to the contract engineer's question, in their words: recorded on the ticket under their name,
+    and the question is closed. The contract engineer plans the ticket with it; the builder and the reviewers are shown it.
+    Any person on the project may answer. The spec's text is not changed, and nothing is written to the slice's issue."""
+    name = person_named(args)
+    cell = read_cell(project, args.ticket_id)
+    root = cell_dir(project, args.ticket_id)
+    question = open_spec_question(cell, args.ticket_id)
+    if question.get("small_change"):
+        raise CellError(f"{args.ticket_id} waits because its slice is not a small change, which an answer here does not settle: the slice is "
+                        "made a full slice in Product Studio (slice widen) and marked ready again.", code="not-answerable")
+    answer = (args.answer or "").strip()
+    if len(answer) < 10:
+        raise CellError("--answer must say, in the person's own words, what the contract engineer should plan.", code="answer-missing")
+    cell.setdefault("spec_answers", []).append({"question": question.get("text"), "asked_at": question.get("at"), "revision": question.get("revision"),
+                                                "answer": answer[:4000], "by": name, "at": now(),
+                                                "recorded_by": RECORDED_VIA[getattr(args, "via", None) or "terminal"],
+                                                **({"asked_on_issue": question["ask"]} if isinstance(question.get("ask"), dict) else {})})
+    cell.pop("spec_question")
+    write_cell(project, cell)
+    telemetry(root, "gate.evaluated", "plan", lambda: {"gate": "plan.spec", "outcome": "override", "reason_code": "spec-answer", "overridden_by_reason": True})
+    print(json.dumps({"status": "RECORDED", "ticket_id": args.ticket_id, "by": name,
+                      "next": "The contract engineer plans the ticket with this answer; the builder and the reviewers are shown it."}, indent=2))
+    return 0
+
+
+def cmd_spec_question_ask(project: Path, args: argparse.Namespace) -> int:
+    """A person's word that the question goes to the product manager on the slice's issue. Only this is recorded here; the
+    Factory then posts it (intake's status write). The ticket still waits, and a person can still answer it here."""
+    name = person_named(args)
+    cell = read_cell(project, args.ticket_id)
+    question = open_spec_question(cell, args.ticket_id)
+    if not isinstance(question.get("ask"), dict):
+        question["ask"] = {"by": name, "at": now(), "recorded_by": RECORDED_VIA[getattr(args, "via", None) or "terminal"]}
+        write_cell(project, cell)
+    print(json.dumps({"status": "RECORDED", "ticket_id": args.ticket_id, "by": question["ask"].get("by"),
+                      "next": "MACH posts the question on the slice's issue. The product manager's answer comes back as a new revision of the slice."}, indent=2))
     return 0
 
 
@@ -2918,10 +2977,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--reason", required=True, help="which part of it the slice cannot follow, and why")
     p.set_defaults(func=cmd_adr_conflict)
 
-    p = sub.add_parser("spec-question", help="record that a product-sourced spec has a defect only the product manager can settle; the ticket stops for their answer")
+    p = sub.add_parser("spec-question", help="record that a product-sourced spec has a defect the plan cannot work around; the ticket stops for a person's answer")
     p.add_argument("ticket_id")
     p.add_argument("--question", required=True, help="what in the spec contradicts itself or cannot be built, and what needs deciding")
     p.set_defaults(func=cmd_spec_question)
+
+    p = sub.add_parser("spec-answer", help="a person's own answer to the contract engineer's question about the spec; only on their explicit word")
+    p.add_argument("ticket_id")
+    p.add_argument("--by", required=True, help="the name of the person who answers")
+    p.add_argument("--answer", "--reason", dest="answer", required=True, help="their answer, in their own words")
+    p.add_argument("--via", choices=sorted(RECORDED_VIA), default="terminal", help="where the person answered: in conversation (default) or in the Factory Floor")
+    p.set_defaults(func=cmd_spec_answer)
+
+    p = sub.add_parser("spec-question-ask", help="a person's word that the question is posted on the slice's issue for the product manager")
+    p.add_argument("ticket_id")
+    p.add_argument("--by", required=True, help="the name of the person who said so")
+    p.add_argument("--via", choices=sorted(RECORDED_VIA), default="terminal", help="where the person said so")
+    p.set_defaults(func=cmd_spec_question_ask)
 
     p = sub.add_parser("adr-exception", help="a person's exception to one accepted ADR for this ticket; only on their explicit word")
     p.add_argument("ticket_id")
