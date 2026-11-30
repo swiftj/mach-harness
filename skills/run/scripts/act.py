@@ -696,6 +696,8 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
             sent = line().ask_product(ticket)
         except Exception as exc:  # noqa: BLE001 - the person's word is recorded; the next pull posts it
             sent = {"posted": False, "problem": f"{exc.__class__.__name__}: {str(exc)[:200]}"}
+        if sent.get("issue") and sent.get("repository"):
+            sent["url"] = f"https://github.com/{sent['repository']}/issues/{sent['issue']}"
         result["sent"] = sent
         remember(root, ticket, key, name, via, now)
         where = f"issue #{sent['issue']} of {sent['repository']}" if sent.get("issue") else "the slice's issue"

@@ -1631,7 +1631,7 @@ class Factory:
 
     def ask_product(self, ticket_id: str) -> Dict[str, Any]:
         """Post a ticket's question on its slice's issue now, on a person's word (decide do <ticket> ask): the status write is
-        queued and tried at once, not left for the next pull. Answers {"posted", "issue", "repository", "url", "problem"}; a
+        queued and tried at once, not left for the next pull. Answers {"posted", "issue", "repository", "problem"}; a
         slice with no GitHub issue has nothing to post, and a write that fails stays queued for the next pull."""
         cell_file = self.root / ".factory" / "worktrees" / str(ticket_id) / "cell.json"
         with self.lock("decide"):
@@ -1640,7 +1640,7 @@ class Factory:
             cell = json.loads(cell_file.read_text(encoding="utf-8"))
             question = cell.get("spec_question") if isinstance(cell.get("spec_question"), dict) else {}
             if entry is None or entry.get("source") != "github" or not entry.get("issue") or not entry.get("repository"):
-                return {"posted": False, "issue": None, "repository": None, "url": None, "problem": None}
+                return {"posted": False, "issue": None, "repository": None, "problem": None}
             refs = [f"{entry['slice_id']}@r{entry.get('revision')}"]
             self.queue_status(ledger, entry, "question", refs, question=question.get("text"))
             self.save(ledger)
@@ -1650,7 +1650,6 @@ class Factory:
             write = (self.ledger().get("status") or {}).get(key) or {}
             posted = write.get("state") == "done"
             found = {"posted": posted, "issue": entry["issue"], "repository": entry["repository"],
-                     "url": f"https://github.com/{entry['repository']}/issues/{entry['issue']}",
                      "problem": None if posted else f"the write is {write.get('state') or 'not recorded'}" + (f", {write.get('kind')}" if write.get("kind") else "")}
             if isinstance(question.get("ask"), dict) and not posted:
                 cell = json.loads(cell_file.read_text(encoding="utf-8"))
