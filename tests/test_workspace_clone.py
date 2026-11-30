@@ -530,3 +530,76 @@ class CloneWithoutHooksTest(unittest.TestCase):
         self.assertEqual(git(repo, "commit", "-q", "-m", "a").returncode, 0)
         workspace.sync_out(self.project, repo, "mach/LOCAL-001")
         self.assertEqual(git(self.project, "rev-parse", "mach/LOCAL-001").stdout, git(repo, "rev-parse", "HEAD").stdout)
+
+
+# Claude Code's real sandbox, as a probe run inside it found: the one write it refuses is a file named config inside a folder
+# named .git, the project's or a new clone's. A clone can never be made there; a worktree can, once the setting is on.
+
+class ConfigRefusedTest(test_cell.Base):
+    """Simulated with a `git` that refuses `clone` in Git's own words, and a config.lock standing in the project's .git."""
+
+    def setUp(self):
+        import subprocess
+        from unittest import mock
+        super().setUp()
+        (self.project / ".factory" / "worktrees").mkdir(parents=True, exist_ok=True)
+        real = subprocess.run(["which", "git"], capture_output=True, text=True).stdout.strip()
+        fake = Path(self.tmp.name) / "sandbox-bin"
+        fake.mkdir()
+        (fake / "git").write_text("#!/bin/sh\nfor a in \"$@\"; do if [ \"$a\" = clone ]; then "
+                                  "echo \"error: could not lock config file x/.git/config: Operation not permitted\" >&2; exit 128; fi; done\n"
+                                  f"exec {real} \"$@\"\n")
+        os.chmod(fake / "git", 0o755)
+        patched = mock.patch.dict(os.environ, {"PATH": f"{fake}{os.pathsep}{os.environ['PATH']}"})
+        patched.start()
+        self.addCleanup(patched.stop)
+        self.repo = self.project / ".factory" / "worktrees" / "LOCAL-001" / "repo"
+
+    def lock(self, on_first=True):
+        git(self.project, "config", "extensions.worktreeConfig", "true" if on_first else "false")
+        lock = self.project / ".git" / "config.lock"
+        lock.write_text("")
+        self.addCleanup(lambda: lock.unlink() if lock.exists() else None)
+
+    def set_isolation(self, value):
+        path = self.project / ".factory" / "config.json"
+        config = json.loads(path.read_text()) if path.is_file() else {}
+        config["workspace"] = {"isolation": value}
+        path.write_text(json.dumps(config))
+
+    def test_auto_makes_a_worktree_and_a_remembered_clone_gives_way_to_it(self):
+        self.lock()
+        self.assertEqual(workspace.create_checkout(self.project, self.repo, "mach/LOCAL-001")["checkout"], "worktree")
+        workspace.remove_checkout(self.project, self.repo)
+        workspace.remember(self.project, "it was refused before")
+        made = workspace.create_checkout(self.project, self.repo, "mach/LOCAL-001")
+        self.assertEqual(made["checkout"], "worktree")
+        self.assertIsNone(workspace.remembered(self.project), "what the machine remembered no longer holds and is cleared")
+
+    def test_set_to_clone_it_says_to_use_a_worktree(self):
+        self.lock()
+        self.set_isolation("clone")
+        with self.assertRaises(workspace.WorkspaceError) as caught:
+            workspace.create_checkout(self.project, self.repo, "mach/LOCAL-001")
+        self.assertIn('Set workspace.isolation to "auto" or "worktree"', str(caught.exception))
+        self.assertFalse(self.repo.exists())
+        [found] = test_cell_workspace.doctor.check_workspace(self.project)
+        self.assertEqual(found["status"], "fail")
+        self.assertIn("A Git worktree works here.", found["detail"])
+        self.assertIn('Set workspace.isolation to "auto" or "worktree"', found["fix"])
+        self.set_isolation("auto")
+        [found] = test_cell_workspace.doctor.check_workspace(self.project)
+        self.assertEqual(found["status"], "ok", found)
+        self.assertIn("as a Git worktree", found["detail"])
+
+    def test_without_the_setting_neither_works_and_the_one_command_is_named(self):
+        self.lock(on_first=False)
+        git_config = (self.project / ".git" / "config").read_text()
+        with self.assertRaises(workspace.WorkspaceError) as caught:
+            workspace.create_checkout(self.project, self.repo, "mach/LOCAL-001")
+        self.assertIn("git config extensions.worktreeConfig true", str(caught.exception))
+        self.assertIn("outside Claude Code", str(caught.exception))
+        [found] = test_cell_workspace.doctor.check_workspace(self.project)
+        self.assertEqual(found["status"], "fail")
+        self.assertIn("git config extensions.worktreeConfig true", found["fix"])
+        self.assertEqual((self.project / ".git" / "config").read_text(), git_config)

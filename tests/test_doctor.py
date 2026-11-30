@@ -664,8 +664,10 @@ class WorkspaceCheckoutTest(unittest.TestCase):
         self.assertEqual(found["status"], "fail", found)
         self.assertTrue(found["detail"].startswith("Git could neither make a worktree here (fatal:"), found)
         self.assertIn(") nor a clone for a ticket (", found["detail"])
-        self.assertEqual(found["fix"], "Let Git write under .factory/worktrees in this project and fetch into the project's .git (the sandbox's "
-                                       "rules for Git), then run this check again; until then no ticket can be opened.")
+        self.assertEqual(found["fix"], "Run this once in the project, in a terminal outside Claude Code: git config extensions.worktreeConfig true "
+                                       "(running MACH's installer again does the same), then run this check again. A worktree then needs no write a "
+                                       "sandbox refuses. If it still fails, let Git write under .factory/worktrees in this project; until then no "
+                                       "ticket can be opened.")
         self.assertFalse(self.remembered.exists())
 
     def test_worktree_forced_and_refused_names_the_setting_and_what_works(self):

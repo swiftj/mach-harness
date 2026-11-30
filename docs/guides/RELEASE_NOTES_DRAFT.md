@@ -2,6 +2,18 @@
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
+## What changed in 0.31.4
+
+### Under Claude Code's sandbox, a worktree and not a clone
+
+A probe run inside the sandbox showed what it refuses: one write, a file named `config` inside a folder named `.git`, in the project or in a new clone. So a clone can never be made there, and a Git worktree can, because it needs no such write once the installer has turned on `extensions.worktreeConfig` (which it does, outside the sandbox).
+
+- With `workspace.isolation` `"auto"`, MACH makes a worktree. If this machine remembered to use clones and a clone cannot be made, MACH makes a worktree and forgets that.
+- With `"clone"` where a clone cannot be made, MACH and `/mach doctor` say to set it to `"auto"` or `"worktree"`.
+- Where neither can be made, they name the one command to run once outside Claude Code: `git config extensions.worktreeConfig true`.
+
+`docs/guides/sandbox-probe.sh` is the probe: it tries each write and says which the sandbox refuses.
+
 ## What changed in 0.31.3
 
 ### A ticket's clone under a sandbox that protects Git hooks

@@ -192,14 +192,22 @@ def check_workspace(project: Path) -> List[Dict[str, str]]:
             return None, check("workspace", title, "fail", f"A throwaway clone still held {', '.join(held)}.", "Install a newer Git, then run this check again.")
         return None, None
 
-    allow = ("Let Git write under .factory/worktrees in this project and fetch into the project's .git (the sandbox's rules for Git), "
-             "then run this check again; until then no ticket can be opened.")
+    turn_on = (f"Run this once in the project, in a terminal outside Claude Code: {workspace.TURN_ON} (running MACH's installer again does "
+               "the same), then run this check again. A worktree then needs no write a sandbox refuses. If it still fails, let Git write under "
+               ".factory/worktrees in this project; until then no ticket can be opened.")
     if setting == "clone":
         said, done = try_clone()
         if done:
             return [done]
         if said:
-            return [check("workspace", title, "fail", f"Git could not make a clone for a ticket here ({said}), and workspace.isolation is \"clone\".", allow)]
+            refused, done = try_worktree()
+            if done is None and refused is None:
+                return [check("workspace", title, "fail", f"Git could not make a clone for a ticket here ({said}), and workspace.isolation is \"clone\", "
+                              "so no ticket can be opened. A Git worktree works here.",
+                              'Set workspace.isolation to "auto" or "worktree" in .factory/config.json. A sandbox that protects Git\'s settings file '
+                              "refuses every new clone its own .git/config; a worktree needs no such write.")]
+            return [check("workspace", title, "fail", f"Git could not make a clone for a ticket here ({said}), and workspace.isolation is \"clone\". "
+                          "A worktree could not be made here either" + (f" ({refused})." if refused else "."), turn_on)]
         return [check("workspace", title, "ok", f"Git {workspace.version_text(version)} makes each ticket's work its own clone under "
                       f".factory/worktrees, {left_out}, as workspace.isolation \"clone\" says.")]
 
@@ -219,13 +227,13 @@ def check_workspace(project: Path) -> List[Dict[str, str]]:
     if setting == "worktree":
         if clone_said:
             return [check("workspace", title, "fail", f"Git could not make a worktree here ({refused}), and workspace.isolation is \"worktree\", so no ticket "
-                          f"can be opened. A clone could not be made here either ({clone_said}).", allow)]
+                          f"can be opened. A clone could not be made here either ({clone_said}).", turn_on)]
         return [check("workspace", title, "fail", f"Git could not make a worktree here ({refused}), and workspace.isolation is \"worktree\", so no ticket "
                       "can be opened. A clone for each ticket works here.",
                       'Set workspace.isolation to "auto" or "clone" in .factory/config.json, and MACH keeps each ticket\'s work in its own clone. '
                       f"To keep worktrees, run this once in the project, in a terminal outside Claude Code: {workspace.TURN_ON}.")]
     if clone_said:
-        return [check("workspace", title, "fail", f"Git could neither make a worktree here ({refused}) nor a clone for a ticket ({clone_said}).", allow)]
+        return [check("workspace", title, "fail", f"Git could neither make a worktree here ({refused}) nor a clone for a ticket ({clone_said}).", turn_on)]
     first = workspace.remembered(project) is None
     if first:
         workspace.remember(project, refused)
