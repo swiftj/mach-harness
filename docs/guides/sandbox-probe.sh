@@ -61,9 +61,11 @@ unset GIT_INDEX_FILE
 echo "--- a real Git worktree: made, then removed, each step on its own"
 WT="$D/wt"
 if try "git worktree add (detached, no checkout)"   git worktree add --no-checkout --detach "$WT" HEAD; then
+  try "leave out .claude and .mcp.json, as MACH does" git -C "$WT" sparse-checkout set --no-cone '/*' '!.claude/' '!.mcp.json'
   try "write the files into it (reset --hard)"      git -C "$WT" reset -q --hard HEAD
   git -C "$WT" status --porcelain 2>/dev/null | head -5 | sed 's/^/         not written: /'
-  try "delete one ordinary file in it"              sh -c "f=\$(git -C '$WT' ls-files | head -1); rm -f '$WT/'\"\$f\""
+  ONE=$(cd "$WT" && find . -type f -not -name .git -not -path './.git/*' | head -1)
+  if [ -n "$ONE" ]; then try "delete one ordinary file in it" rm -f "$WT/$ONE"; else echo "         no file was written, so deleting one was not tried"; fi
   try "git worktree remove --force"                 git worktree remove --force --force "$WT"
   [ -e "$WT" ] && try "delete its folder (rm -rf)"  rm -rf "$WT"
   [ -e "$WT" ] && { echo "         still there after rm -rf:"; find "$WT" -maxdepth 3 | head -8 | sed 's/^/           /'; }
