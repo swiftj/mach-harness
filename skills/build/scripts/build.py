@@ -2530,6 +2530,29 @@ def lint_start_state(cell: Cell) -> str:
     return record["status"] if record.get("status") in ("pass", "fail") else "unknown"
 
 
+LINT_TOOLS_MISSING_RE = re.compile(r"[^\n]*\b(?:(?:is|are) not installed|run (?:npm|pnpm|yarn|bun) (?:install|ci)|run pip install)\b[^\n]*", re.IGNORECASE)
+
+
+def lint_tools_missing(result: Dict[str, Any]) -> Optional[str]:
+    """The line in which a failed lint run says its own tools are not installed, or None."""
+    found = LINT_TOOLS_MISSING_RE.search(str(result.get("output") or ""))
+    return " ".join(found.group(0).split())[:300] if found else None
+
+
+def lint_not_set_up_words(cell: Cell, lint: str, evidence: str, tail: str) -> str:
+    """The start's refusal when the lint command cannot run in the ticket's checkout for want of its tools. Said at the start,
+    while nothing is built, so it is never first found at the finish."""
+    command = setup_command(cell)
+    had = (f"The setup command ({command}) ran first and finished, so it does not install what the linter needs. Change it: start again "
+           f'with build.py start {cell.ticket_id} --setup-cmd "<command>", or set build.commands.setup in .factory/config.json.' if command else
+           "No setup command is recorded. Give the build one that installs what the project needs (npm ci or make setup, say), and the "
+           f'start runs it in the checkout first: build.py start {cell.ticket_id} --setup-cmd "<command>", or set build.commands.setup '
+           "in .factory/config.json.")
+    return (f"The lint command ({lint}) could not run in the ticket's checkout at {cell.work}: {evidence}. Its tools are not installed "
+            "there, so the checkout is not set up. That is not a lint finding or a wrong plan, and nothing was recorded for this build. "
+            f"{had} If the lint command itself is wrong, start again with --lint-cmd \"<command>\".\n{tail}").rstrip()
+
+
 def record_checks_at_start(cell: Cell, args: argparse.Namespace) -> Dict[str, Any]:
     """At the start, beside the baseline: the format command, and how the lint command does before any change."""
     command = find_command(cell, "format", getattr(args, "format_cmd", None))
@@ -2540,8 +2563,13 @@ def record_checks_at_start(cell: Cell, args: argparse.Namespace) -> Dict[str, An
         return {"format_cmd": command}
     try:
         ran = run_command(cell, lint, LINT_TIMEOUT)
+        missing = None if ran["passed"] else (environment_fault(ran) or lint_tools_missing(ran))
+        if missing:
+            raise BuildError(lint_not_set_up_words(cell, lint, missing, ran["output_tail"]), code="checkout-not-set-up")
         record = {"command": lint, "status": "pass" if ran["passed"] else "fail", "exit_code": ran["exit_code"], "seconds": ran["seconds"], "at": now()}
     except BuildError as exc:
+        if exc.code in ("checkout-not-set-up", "command-missing"):  # the linter cannot run here at all: say so now, not after every task is done
+            raise exc if exc.code == "checkout-not-set-up" else BuildError(lint_not_set_up_words(cell, lint, str(exc).rstrip("."), ""), code="checkout-not-set-up")
         record = {"command": lint, "status": "unverified", "note": str(exc), "at": now()}
     cell.state["lint_at_start"] = record
     words = {"pass": "The lint command passes before any change, so every green step runs it and holds the task until it passes.",
@@ -3598,6 +3626,8 @@ def plan_lanes_at_start(cell: Cell, text: str, args: argparse.Namespace) -> Opti
     setting = max_lanes(cell.config)
     if setting < 2 or cell.state.get("hardening") or args.no_baseline or cell.state.get("suite") != "green":
         return None
+    if cell.info.get("kind") == "small" and not cell.info.get("widened"):
+        return None  # a small change is built one task at a time: lanes and a join cost more than they save on so little work
     try:
         L = sibling("lanes")
     except BuildError:

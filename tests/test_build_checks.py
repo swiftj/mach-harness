@@ -153,6 +153,16 @@ class LintAtGreenTest(ChecksBase):
         self.assertEqual(finished["lint"], "failing-at-start")
         self.assertFalse(any(task["id"].startswith("L-") for task in self.state()["tasks"]))
 
+    def test_a_linter_whose_tools_are_missing_stops_the_start_not_the_finish(self):
+        (self.tools / "nolint.py").write_text("import sys\nprint('The lint tools are not installed. Run npm install first.')\nsys.exit(1)\n")
+        self.ready()
+        code, out, err = self.run_build("start", TICKET, "--lint-cmd", f"{sys.executable} {self.tools / 'nolint.py'}")
+        self.assertNotEqual(code, 0)
+        said = out + err
+        self.assertIn("so the checkout is not set up", said)
+        self.assertIn("The lint tools are not installed", said)
+        self.assertIn("--setup-cmd", said)
+
     def build_through_rest(self):
         for task, step, files in (("T03", "red", {"tests/test_scenarios.py": SCENARIO_TEST}), ("T04", "green", {"app/invite.py": IMPL2}),
                                   ("T05", "done", {"README.md": "# Sample\n\nAdmins can invite teammates.\n"})):

@@ -62,7 +62,7 @@ If the input has `--revise`, see Revision rounds instead.
 A ticket's checkout starts with no installed dependencies. If the project records a setup command (`--setup-cmd` on start, or `build.commands.setup` in `.factory/config.json`), the station runs it in the ticket's checkout before the baseline. It runs it again whenever that checkout's dependency manifests or lockfiles change, and also in each lane's worktree and the join's worktree. `build.timeouts.setup` sets how long it may take (default 1800 seconds). The command is run without a shell, like the test command: wrap `a && b` as `sh -c "a && b"`.
 
 - A `setup-failed` refusal is about installing what the checkout needs, not about the tests or the plan. Run the step again once what stopped it is put right, or change the command with `BUILD set-commands <ticket> --setup-cmd "<command>" --reason "<why>"`. Giving the same command again runs it again.
-- A `checkout-not-set-up` refusal at the start means the tests could not find a tool or dependency in the ticket's checkout. Give the build a setup command (or a better one) and start again. The audit is not marked due for it.
+- A `checkout-not-set-up` refusal at the start means the tests, or the linter, could not find a tool or dependency in the ticket's checkout. Give the build a setup command (or a better one) and start again. The audit is not marked due for it.
 
 ### The test command
 

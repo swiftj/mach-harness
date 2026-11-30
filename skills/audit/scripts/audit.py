@@ -356,7 +356,7 @@ def audit(repo: Repo, runs: Dict[str, Dict[str, Any]], dirty_before: Optional[Li
              "Configure a linter (ruff, eslint, golangci-lint, clippy) and add a 'lint' target.")
     card.add(pillar, "Linter passes", 6, lint["status"] == "pass", run_note(lint), "Fix or explicitly suppress every lint finding.",
              status=run_status(lint))
-    formatter = (typed and "built into the language tooling") or next((n for n in (".prettierrc", ".prettierrc.json", ".prettierrc.js", ".prettierrc.yaml", "prettier.config.js", "biome.json", ".editorconfig", "rustfmt.toml", ".clang-format") if repo.has(n)), None) \
+    formatter = (typed and "built into the language tooling") or next((n for n in (".prettierrc", ".prettierrc.json", ".prettierrc.js", ".prettierrc.yaml", "prettier.config.js", "biome.json", "biome.jsonc", ".editorconfig", "rustfmt.toml", ".clang-format") if repo.has(n)), None) \
         or ("pyproject.toml" if repo.tool("black") or repo.tool("ruff") else None) or ("package.json" if "prettier" in repo.package else None) or ("ruff.toml" if repo.has("ruff.toml", ".ruff.toml") else None)
     card.add(pillar, "Formatter configured", 3, bool(formatter), str(formatter or "No formatter configuration found."), "Configure a formatter (prettier, ruff format, black, gofmt).")
     types = (typed and "statically typed language") or next((n for n in ("tsconfig.json", "mypy.ini", "pyrightconfig.json", ".mypy.ini") if repo.has(n)), None) or ("pyproject.toml" if repo.tool("mypy") or repo.tool("pyright") else None)

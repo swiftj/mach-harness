@@ -28,6 +28,9 @@ When a builder stops because it cannot see something, such as a check's output o
 
 ### Smaller changes
 
+- If the lint command cannot run in a ticket's checkout because its tools are not installed, the build stops at the start and says so. It is no longer found only when every task is done.
+- A small change is built one task at a time, never in lanes.
+- The readiness audit counts `biome.jsonc` as a formatter configuration.
 - A revision task that names a requirement ID the spec does not have is refused, with the IDs the spec does have. `build.py edit-task` corrects a revision task that has not been started.
 - The plan step carries everything needed to start the contract engineer directly.
 
