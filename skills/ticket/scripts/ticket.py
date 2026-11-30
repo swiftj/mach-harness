@@ -2173,11 +2173,22 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def kept_note(project: Path) -> None:
+    """git.keep_records: the local tickets are committed once a command has changed them (keep_records.py). Said on stderr only
+    when they could not be; never a failure of the command."""
+    import keep_records
+    note = keep_records.commit(project)
+    if note:
+        print(note, file=sys.stderr)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         project = args.project.resolve() if args.project else find_project(Path.cwd())
-        return args.func(Context(project, args.provider), args)
+        code = args.func(Context(project, args.provider), args)
+        kept_note(project)
+        return code
     except TicketError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

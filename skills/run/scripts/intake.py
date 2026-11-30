@@ -12,7 +12,9 @@ Factory takes it in:
                     objects at the newest commit the local branch shares with the remote, and taken
                     in with a local ticket.
     an import       a ready folder handed over some other way, on an engineer's explicit command
-                    (`run.py product import <folder>`), also with a local ticket.
+                    (`run.py product import <folder>`), also with a local ticket; and, with no command,
+                    a ready folder this computer's Product Studio wrote in its own workspace because it
+                    did not use GitHub (.factory/studio/draft/product/ready/SLICE-NNN/), checked the same way.
 
 Every slice must also pass the intent station's gates. Then:
 
@@ -30,7 +32,9 @@ it never blocks or fails the line.
 
 What it never does: start a Claude session or a workflow, read the machine-local Factory
 policy, fetch unless asked, change the main checkout, or treat a finished agent as integrated
-work. A dependency counts as done only when its commit is on the integration branch.
+work. A dependency counts as done only when its commit is on the integration branch. The one
+exception to the checkout is a person's setting: with git.keep_records on, the ledger and
+received/ are committed when a locked command ends (the ticket station's keep_records.py).
 
 State lives in .factory/intake/, git-ignored: ledger.json (the one source of truth), events.jsonl
 (its transitions, in order, for a supervisor or a dashboard to read) and received/ (the why and
@@ -96,6 +100,7 @@ PRINCIPLES_FOLDER = "PRINCIPLES"  # product/ready/PRINCIPLES/: the published pro
 IDEAS_FOLDER = "IDEAS"  # product/ready/IDEAS/: Shape's ideas and briefs (M16), never read
 NEEDS_FOLDER = "NEEDS"  # product/ready/NEEDS/: the published technical needs (M17), read by the baseline; never a slice
 DESIGN_FOLDER = "DESIGN"  # product/ready/DESIGN/DES-NN/: a brought-in design and its map (M17), read by the baseline; never a slice
+STUDIO_READY = (".factory", "studio", "draft", "product", "ready")  # this computer's Product Studio's ready folders, read from disk
 SLICE_ID_RE = re.compile(r"^SLICE-[0-9]{3,}$")
 FOLDER_KEYS = {"schema_version", "slice_id", "title", "revision", "epic", "dependencies", "spec_sha256", "why_sha256"}
 # The header MACH writes under a spec's title when it commits the spec on the ticket's branch (decision 2).
@@ -324,8 +329,20 @@ class Factory:
             yield
         finally:
             self._held = 0
+            self.keep_records()  # git.keep_records: committed while the ledger is still held, so no write lands half way
             with contextlib.suppress(OSError):
                 self.lock_path.unlink()
+
+    def keep_records(self) -> None:
+        """git.keep_records: the ledger, the local tickets and Product Studio's drafts are committed once a locked command has
+        changed them (keep_records.py, beside the ticket station). Said on stderr only when they could not be; never a failure."""
+        try:
+            import keep_records
+            note = keep_records.commit(self.root)
+        except Exception as exc:  # noqa: BLE001  a record that could not be committed never fails the line
+            note = f"MACH could not commit its records this time: {exc}"
+        if note:
+            print(note, file=sys.stderr)
 
     def lock_is_stale(self, other: Dict[str, Any]) -> bool:
         try:
@@ -717,6 +734,32 @@ class Factory:
                 found["rows"].append(row)
         return found
 
+    def from_studio_here(self) -> Dict[str, Any]:
+        """Ready folders this computer's Product Studio wrote (.factory/studio/draft/product/ready/SLICE-NNN/) when it did not use
+        GitHub: taken in exactly as `product import` takes a folder in, so a slice handed over on this computer reaches this
+        computer's Factory without a command of its own. Read from disk, checked as any folder is."""
+        found: Dict[str, Any] = {"rows": [], "not_accepted": []}
+        ready = self.root.joinpath(*STUDIO_READY)
+        if any(self.root.joinpath(*STUDIO_READY[:depth]).is_symlink() for depth in range(1, len(STUDIO_READY) + 1)) or not ready.is_dir():
+            return found
+        for folder in sorted(ready.iterdir(), key=lambda path: (number(path.name), path.name)):
+            if not SLICE_ID_RE.fullmatch(folder.name) or folder.is_symlink() or not folder.is_dir():
+                continue
+            where = "/".join(STUDIO_READY) + "/" + folder.name
+            try:
+                files, mock_files = self.folder_files(folder)
+            except IntakeError as exc:
+                found["not_accepted"].append({"folder": where, "slice_id": folder.name, "reason": f"Not accepted: {exc}"})
+                continue
+            row, reason = self.read_folder(files, where, "import", mock_files)
+            if row is not None and row["slice_id"] != folder.name:
+                row, reason = None, f"Not accepted: {where} holds {row['slice_id']}."
+            if row is None:
+                found["not_accepted"].append({"folder": where, "slice_id": folder.name, "reason": reason})
+            else:
+                found["rows"].append(row)
+        return found
+
     # ---- discover ----
 
     def discover(self, ledger: Optional[Dict[str, Any]] = None, dry_run: bool = True) -> Dict[str, Any]:
@@ -732,14 +775,21 @@ class Factory:
         if github["problem"]:
             result["notes"].append(github["problem"])
         github["rows"], waiting = self.with_mocks(github["rows"], folders["mock_files"])  # M14 C: held until its pictures are on the branch
-        result["not_accepted"] = github["not_accepted"] + waiting + folders["not_accepted"]
+        # Product Studio on this computer used its ready folder (no GitHub here, GitHub refused it, or the settings say so): those
+        # slices are taken in too, unless GitHub or the integration branch offers the same slice, which then hands it over.
+        offered = ({row["slice_id"] for row in github["rows"]} | {item.get("slice_id") for item in github["not_accepted"] + waiting}
+                   | set(folders["present"]))
+        here = self.from_studio_here()
+        here["rows"] = [row for row in here["rows"] if row["slice_id"] not in offered]
+        here["not_accepted"] = [item for item in here["not_accepted"] if item["slice_id"] not in offered]
+        result["not_accepted"] = github["not_accepted"] + waiting + folders["not_accepted"] + here["not_accepted"]
         seen: Dict[str, Dict[str, Any]] = {}
         # M20 A3: in ready folders an epic has no shared record, so each product manager's computer numbers its own epics. A folder
         # whose epic ID a slice taken in above already uses for an epic with another title is two epics under one ID: not accepted.
         epics: Dict[str, Tuple[str, str]] = {}
-        for row in github["rows"] + folders["rows"]:
+        for row in github["rows"] + folders["rows"] + here["rows"]:
             epic = row.get("epic") if isinstance(row.get("epic"), dict) else {}
-            known = epics.get(str(epic.get("epic_id"))) if row["source"] == "folder" and row["slice_id"] not in seen else None
+            known = epics.get(str(epic.get("epic_id"))) if row["source"] in ("folder", "import") and row["slice_id"] not in seen else None
             if known and known[0] != epic.get("title"):
                 result["not_accepted"].append({"folder": f"{READY_DIR}/{row['slice_id']}", "slice_id": row["slice_id"], "revision": row["revision"],
                                                "reason": f"Not accepted: its epic is {epic.get('epic_id')} \"{epic.get('title')}\", but {known[1]}'s epic "
@@ -839,7 +889,10 @@ class Factory:
         if entry is None:
             return {**public, "status": "new"}
         same_source = entry.get("source") == row["source"] and entry.get("issue") == row["issue"] and entry.get("repository") == row["repository"]
-        if entry.get("digest") == row["digest"] and same_source:
+        # A ready folder brought in by hand (product import, or this computer's Product Studio) and the same folder committed later
+        # are one hand-over: the same text from either is the slice already taken in, never a second one.
+        by_hand = {entry.get("source"), row["source"]} <= {"folder", "import"} and not row["issue"]
+        if entry.get("digest") == row["digest"] and (same_source or by_hand):
             return {**public, "status": "known", "ticket_id": entry.get("ticket_id")}
         if (ledger["intakes"].get(row["key"]) or {}).get("digest") not in (None, row["digest"]):
             return {**public, "status": "refused", "reason": f"Revision {row['revision']} of {row['slice_id']} was taken in before with other text. "
@@ -952,7 +1005,7 @@ class Factory:
             self.send_status(report)
             return report
 
-    def reconcile(self) -> Dict[str, Any]:
+    def reconcile(self, first: Sequence[str] = ()) -> Dict[str, Any]:
         """Bring this Factory level with its sources and with its own line, in one step.
 
         Intake, then the plan with its state changes recorded, then the status writes. It is
@@ -961,7 +1014,7 @@ class Factory:
         """
         with self.lock("reconcile"):
             report = self._intake(False, ())
-            plan = self.plan(record=True)
+            plan = self.plan(record=True, first=first)
             self.send_status(report)
         return {"intake": report, "plan": plan, "last_event": self.ledger()["next_seq"] - 1, "factory_started": False}
 
@@ -969,22 +1022,7 @@ class Factory:
         """A ready folder handed over outside Git, on an engineer's explicit command: verified exactly as a
         committed one and taken in with a local ticket. Repeating it takes nothing in twice."""
         folder = Path(folder)
-        if folder.is_symlink() or not folder.is_dir():
-            raise IntakeError(f"{folder} is not a folder.")
-        files: Dict[str, bytes] = {}
-        mock_files: Dict[str, bytes] = {}
-        for path in sorted(folder.iterdir()):
-            if path.name == "mocks" and path.is_dir() and not path.is_symlink():  # M14 C: the design mocks, plain files only, each bounded
-                for picture in sorted(path.iterdir()):
-                    if picture.is_symlink() or not picture.is_file() or picture.stat().st_size > self.rules.MOCK_MAX_BYTES:
-                        raise IntakeError(f"{path} must hold only the slice's design mocks, as plain files of at most {self.rules.MOCK_MAX_BYTES // (1024 * 1024)} MB.")
-                    mock_files[picture.name] = picture.read_bytes()
-                continue
-            if path.is_symlink() or not path.is_file():
-                raise IntakeError(f"{folder} must hold exactly slice.json, spec.md and why.md, as plain files.")
-            if path.stat().st_size > MAX_TEXT_BYTES:
-                raise IntakeError(f"{path.name} in {folder} is too large to be a slice.")
-            files[path.name] = path.read_bytes()
+        files, mock_files = self.folder_files(folder)
         row, reason = self.read_folder(files, str(folder), "import", mock_files)
         if row is None:
             raise IntakeError(str(reason).replace("Not accepted: ", "It was not imported: ", 1))
@@ -1001,6 +1039,26 @@ class Factory:
             self.take_revision(ledger, row, found, report, source)
             self.plan(ledger=ledger, record=True)
         return report
+
+    def folder_files(self, folder: Path) -> Tuple[Dict[str, bytes], Dict[str, bytes]]:
+        """A ready folder's files and its design mocks, read from disk: plain files only, each bounded. Raises IntakeError."""
+        if folder.is_symlink() or not folder.is_dir():
+            raise IntakeError(f"{folder} is not a folder.")
+        files: Dict[str, bytes] = {}
+        mock_files: Dict[str, bytes] = {}
+        for path in sorted(folder.iterdir()):
+            if path.name == "mocks" and path.is_dir() and not path.is_symlink():  # M14 C: the design mocks, plain files only, each bounded
+                for picture in sorted(path.iterdir()):
+                    if picture.is_symlink() or not picture.is_file() or picture.stat().st_size > self.rules.MOCK_MAX_BYTES:
+                        raise IntakeError(f"{path} must hold only the slice's design mocks, as plain files of at most {self.rules.MOCK_MAX_BYTES // (1024 * 1024)} MB.")
+                    mock_files[picture.name] = picture.read_bytes()
+                continue
+            if path.is_symlink() or not path.is_file():
+                raise IntakeError(f"{folder} must hold exactly slice.json, spec.md and why.md, as plain files.")
+            if path.stat().st_size > MAX_TEXT_BYTES:
+                raise IntakeError(f"{path.name} in {folder} is too large to be a slice.")
+            files[path.name] = path.read_bytes()
+        return files, mock_files
 
     def new_report(self, dry_run: bool, source: Dict[str, Any], notes: List[str], refused: List[str]) -> Dict[str, Any]:
         return {"dry_run": dry_run, "source": source, "notes": notes, "refused": refused, "created": [], "updated": [], "applied": [],
@@ -1832,13 +1890,16 @@ class Factory:
                 return f"#{issue} ({key})", key
         return f"#{issue}", None
 
-    def plan(self, ledger: Optional[Dict[str, Any]] = None, record: bool = False) -> Dict[str, Any]:
+    def plan(self, ledger: Optional[Dict[str, Any]] = None, record: bool = False, first: Sequence[str] = ()) -> Dict[str, Any]:
         """The execution plan: every slice's state and the reasons for it.
 
         Deterministic: the same ledger, cells and Git history always give the same plan. With
         `record`, state changes are written to the ledger and its event log; otherwise it reads only.
+        `first`: slices a person put first for this command (a slice ID or its issue number), ahead of the other ready slices;
+        the plan says, in `put_first`, where each one stands. A dependency still holds one back.
         """
         ledger = ledger if ledger is not None else self.ledger()
+        first = self.resolve_names(first, ledger) if first else []
         source = self.integration()
         ref = source.get("ref")
         entries = ledger["slices"]
@@ -1965,7 +2026,7 @@ class Factory:
 
         active = [key for key, row in rows.items() if row["state"] == "active"]
         free = max(0, self.max_parallel - len(active))
-        ready = self.order([key for key, row in rows.items() if row["state"] == "ready"], entries)
+        ready = self.order([key for key, row in rows.items() if row["state"] == "ready"], entries, first)
         for position, key in enumerate(ready):
             rows[key]["dispatchable"] = position < free
             if position >= free:
@@ -1996,14 +2057,21 @@ class Factory:
             "runnable": [{"slice_id": key, "ticket_id": row["ticket_id"], "next": work[key].get("next")} for key, row in sorted(rows.items(), key=lambda item: number(item[0]))
                          if row["state"] == "active" and work[key].get("next") not in (None, "stop")],
             "slices": [rows[key] for key in sorted(rows, key=number)],
+            **({"put_first": [put_first(key, rows.get(key)) for key in first]} if first else {}),
             "factory_started": False,
         }
 
     @staticmethod
-    def order(ready: List[str], entries: Dict[str, Dict[str, Any]]) -> List[str]:
+    def order(ready: List[str], entries: Dict[str, Dict[str, Any]], first: Sequence[str] = ()) -> List[str]:
         """Ready slices in the order they go into the line: oldest ready first, except that within one epic the
         product manager's order holds (sub-issue order, the epic's task list, or slice ID for folders). The places
-        an epic's slices take in the oldest-first order are filled with them in the product manager's order."""
+        an epic's slices take in the oldest-first order are filled with them in the product manager's order.
+        `first`: slices a person put first for this one command, in the order they named them; each that is ready goes ahead
+        of everything else, and the rest keep their order. Never stored."""
+        ahead = [key for key in dict.fromkeys(first) if key in ready]
+        if ahead:
+            rest = Factory.order([key for key in ready if key not in ahead], entries)
+            return ahead + rest
         def epic_of(key: str) -> str:
             epic = entries[key].get("epic") or {}
             return f"#{epic['issue']}" if epic.get("issue") else str(epic.get("epic_id") or key)
@@ -2071,7 +2139,7 @@ class Factory:
 
     def dispatch(self, slice_ids: Sequence[str], all_ready: bool = False, limit: Optional[int] = None, by: str = ENGINEER,
                  authorize: Optional[Callable[[Dict[str, Any]], Tuple[bool, str]]] = None, take_over: bool = False,
-                 person: bool = False) -> Dict[str, Any]:
+                 person: bool = False, first: Sequence[str] = ()) -> Dict[str, Any]:
         """Put chosen ready slices into the line: open each cell and bring it to 'spec-ready'.
 
         This is the only place work enters the line. An engineer's explicit command needs nothing
@@ -2088,7 +2156,7 @@ class Factory:
         slice nothing valid to build here now is refused (not ready any more, abandoned, its ticket not filed, its issue changed).
         """
         with self.lock("dispatch"):
-            result = self._dispatch(slice_ids, all_ready, limit, by, authorize, take_over, person)
+            result = self._dispatch(slice_ids, all_ready, limit, by, authorize, take_over, person, first)
             report: Dict[str, Any] = {}
             self.send_status(report)
         if report.get("issue_status"):
@@ -2109,9 +2177,9 @@ class Factory:
 
     def _dispatch(self, slice_ids: Sequence[str], all_ready: bool, limit: Optional[int], by: str,
                   authorize: Optional[Callable[[Dict[str, Any]], Tuple[bool, str]]], take_over: bool = False,
-                  person: bool = False) -> Dict[str, Any]:
+                  person: bool = False, first: Sequence[str] = ()) -> Dict[str, Any]:
         ledger = self.ledger()
-        plan = self.plan(ledger=ledger, record=True)
+        plan = self.plan(ledger=ledger, record=True, first=first)
         authorization = "an engineer's explicit command"
         if by != ENGINEER:
             if authorize is None:
@@ -2210,7 +2278,8 @@ class Factory:
             if warnings.get(item["slice_id"]):
                 item["warnings"] = warnings[item["slice_id"]]
         said = [line for item in dispatched for line in item.get("warnings") or []]
-        return {**({"warnings": said} if said else {}), "dispatched": dispatched, "refused": refused, "tickets": tickets, "factory_started": False,
+        return {**({"warnings": said} if said else {}), **({"put_first": plan["put_first"]} if plan.get("put_first") else {}),
+                "dispatched": dispatched, "refused": refused, "tickets": tickets, "factory_started": False,
                 "next": ("Nothing was dispatched." if not tickets else
                          "The tickets are prepared and nothing is running. To run them, start the MACH belt workflow with these ticket IDs, "
                          "or run one ticket with the run skill. Every station gate applies as usual.")}
@@ -2426,6 +2495,27 @@ class Factory:
             self.ticket("--provider", LOCAL, "update", ticket_id, "--state", "in_progress", "--label", "groomed",
                         "--comment", f"Dispatched from the approved product definition ({slice_id} revision {entry.get('revision')}). No interview was repeated.")
         return {"slice_id": slice_id, "ticket_id": ticket_id, "stage": cell.get("stage"), "risk": cell.get("risk"), "already_dispatched": False}
+
+
+def put_first(key: str, row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Where one slice a person put first stands in this plan, in one sentence."""
+    if row is None:
+        return {"slice_id": key, "state": "unknown", "first": False,
+                "words": f"{key} is not a slice this Factory has taken in, so it was not put first. Check the name with product status; "
+                         "everything else kept its order."}
+    state = row["state"]
+    if state == "ready" and row.get("dispatchable"):
+        words = f"{key} goes ahead of the other ready slices."
+    elif state == "ready":
+        words = (f"{key} is first among the ready slices, but every place in the line is in use. "
+                 f"Put it first again on a later pull, once a place is free.")
+    elif state == "blocked":
+        words = f"{key} still waits, so it does not go first yet: {' '.join(row.get('reasons') or [])} Put it first again once nothing holds it."
+    elif state == "active":
+        words = f"{key} is already in the line."
+    else:
+        words = f"{key} is already built, so there is nothing to put first."
+    return {"slice_id": key, "state": state, "first": state == "ready" and bool(row.get("dispatchable")), "words": words}
 
 
 def already_landed(root: Path, slice_id: str, spec_sha256: Optional[str], refs: Sequence[str]) -> Optional[Dict[str, Any]]:

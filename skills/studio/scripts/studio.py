@@ -24,6 +24,7 @@ Standard library only. Prints JSON; refuses with "refused: ..." on stderr and ex
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -383,8 +384,21 @@ class Studio:
         findings, model = self.validate_slice.analyze(spec.read_text(encoding="utf-8-sig"), spec.name, others, ready=ready,
                                                       principles=self.principles_for_check(), shipped=self.shipped()["rules"],
                                                       policies=policies_helper().for_validator(self.policy_listing()),
-                                                      pending=self.pending_rules(spec))
+                                                      pending=self.pending_rules(spec), dependencies=self.dependencies_of(spec))
         return [finding._replace(message=app_finding(finding.message)) for finding in findings] if APP else findings, model
+
+    def dependencies_of(self, spec: Path) -> Optional[List[str]]:
+        """The slices a draft spec's slice depends on, from its slice record, so the validator can warn where the spec names another
+        slice it does not depend on. None for a spec outside the draft workspace or without a readable record: nothing is checked."""
+        match = self.validate_slice.FILENAME_RE.match(spec.name)
+        if match is None or spec.parent.resolve() != (self.draft / "specs" / "slices").resolve():
+            return None
+        try:
+            data = self.load("slice", match.group(1))
+        except Exception:  # noqa: BLE001  no record, or one that cannot be read: the check is skipped, never a refusal
+            return None
+        found = data.get("dependencies") if isinstance(data, dict) else None
+        return [item for item in found if isinstance(item, str)] if isinstance(found, list) else None
 
     def pending_rules(self, spec: Path) -> Dict[str, Dict[str, Any]]:
         """M21: the rules of slices that came with this one from another repository, that it depends on and that have not shipped
@@ -1918,8 +1932,10 @@ def mark_ready_once(studio: Studio, slice_id: str) -> Dict[str, Any]:
                          **({"small_change": result["small_change"]} if "small_change" in result else {}),
                          "ways_on": [say(f"Commit the folder {folder.relative_to(studio.draft)} to the repository; the builders take it from the main branch.",
                                          "Add this folder to the project's repository; the builders take it from there."),
-                                     say(f"Or hand the folder to the engineer, who runs /mach product import {folder}.",
-                                         "Or hand the folder to the engineer, who brings it in with MACH.")],
+                                     say(f"Or hand the folder to the engineer, who runs /mach product import {folder}. "
+                                         "On this computer, /mach pull takes it in by itself.",
+                                         "Or hand the folder to the engineer, who brings it in with MACH. "
+                                         "On this computer, the builders' next pull takes it in by itself.")],
                          "factory_authorized": False,
                          "note": "Approved and written to the folder. Nothing was sent to GitHub and no work has started."})
         plan = hand.prepare(ledger, channel, slice_id, data.get("title") or slice_id, epic, project, dependencies, why, spec, jira, mock_list, small)
@@ -3191,6 +3207,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         raise
 
 
+def kept_note(project: Path) -> None:
+    """git.keep_records: Product Studio's drafts and records are committed once a command has changed them (the ticket station's
+    keep_records.py, loaded from the sibling skill folder). Said on stderr only when they could not be; never a failure."""
+    skills = Path(__file__).resolve().parent.parent.parent
+    path = next((found for found in (skills / name / "scripts" / "keep_records.py" for name in ("mach-ticket", "ticket")) if found.is_file()), None)
+    if path is None:
+        return
+    try:
+        spec = importlib.util.spec_from_file_location("mach_keep_records", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        note = module.commit(project)
+    except Exception as exc:  # noqa: BLE001  a record that could not be committed never fails the command
+        note = f"MACH could not commit its records this time: {exc}"
+    if note:
+        print(note, file=sys.stderr)
+
+
 def run_command(argv: Optional[Sequence[str]] = None) -> int:
     global APP
     args = build_parser().parse_args(argv)
@@ -3203,7 +3237,9 @@ def run_command(argv: Optional[Sequence[str]] = None) -> int:
         project = (args.project or cell.find_project(Path.cwd())).resolve()
         if not project.is_dir():
             raise StudioError(f"{project} is not a folder.")
-        return args.func(Studio(project), args)
+        code = args.func(Studio(project), args)
+        kept_note(project)
+        return code
     except (StudioError, requests_in.RequestError, handoff.HandoffError) as exc:
         return refuse(exc)
     except project_archive.ArchiveError as exc:  # M21: an archive that cannot be read safely; its sentence carries no ending
