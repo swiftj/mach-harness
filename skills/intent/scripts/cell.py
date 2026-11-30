@@ -1649,6 +1649,8 @@ def cmd_check_plan(project: Path, args: argparse.Namespace) -> int:
     problems.extend(stranded)
     lane_plan = plan_lanes(project, text, plan_task_lines(text), problems, check_lanes=not stranded)
     problems.extend(claude_config_problems(plan_files(text) + contracts))
+    import dependencies  # the plan's '## Dependencies': each one pinned to an exact version, on a task the plan has (build.py install)
+    problems.extend(dependencies.problems(text))
     decisions = plan_adrs(project, root, cell, header, text, app_type, problems)
 
     if problems:

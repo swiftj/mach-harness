@@ -99,7 +99,8 @@ class Base(unittest.TestCase):
         return command_env.environment(self.project, work or self.project, shlex.split(command))
 
     def expected_plain(self):
-        return dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        number = command_env.checkout_number(self.project)  # the checkout's number (test_command_env_numbers has its own tests)
+        return dict(os.environ, PYTHONDONTWRITEBYTECODE="1", MACH_CELL_INDEX=str(number), MACH_PORT_BASE=str(command_env.port_base(number)))
 
 
 class WritableCacheTest(Base):
