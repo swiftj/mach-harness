@@ -8,10 +8,13 @@ manager the project uses, to see whether it can be written from here (check_cach
 or mobile apps it starts a headless browser (or the screen capture) for a moment, with a time limit, through the verify
 station's browser.py, to say whether verification will have screenshots (check_screen). It measures and reports; a check that could not be performed is
 "not_checked", never "ok". With --fix it creates only the installer's standard data folders that
-are missing, and only when .factory/ already exists. It never writes a settings file, never enables
-or installs anything, starts no MACH station or agent, and reads nothing else in the machine-local Factory
-folder (.factory/local/). Its only network access is `gh` (`auth status`, and `label list` and up to five `api`
-reads when origin is on github.com), whose output is never shown: only exit codes and parsed fields are used. Standard library only.
+are missing, and only when .factory/ already exists. It never writes .factory/config.json, never enables
+or installs anything, and starts no MACH station or agent. In the machine-local Factory folder (.factory/local/) it
+reads and writes only models.json (check_models: which models this account can use; with --models, or when this machine
+has not checked yet, it asks each model one short question through `claude -p`, at once, each with a time limit; with
+--no-models or MACH_MODEL_CHECK=skip it asks none). Its other network access is `gh` (`auth status`, `label list`, up to
+five `api` reads and one `run list` when origin is on github.com), whose output is never shown: only exit codes and parsed
+fields are used. Standard library only.
 
 MACH's own internal errors are recorded under .factory/local/, so this script never lists them itself: run.py's doctor
 command reads them and hands main() the check and its one-line offer (extra_checks, notes), which are shown as given.
@@ -844,6 +847,164 @@ def check_merge_method(project: Path, config: Any, gh_state: Dict[str, Any]) -> 
     return [check("merge.method", title, "ok", f"merge.method is local, and only one person can push to {repo}.")]
 
 
+FAILED_CONCLUSIONS = ("failure", "timed_out", "startup_failure")
+
+
+def check_ci(project: Path, config: Any, gh_state: Dict[str, Any]) -> List[Dict[str, str]]:
+    """The latest finished run of each GitHub Actions workflow on the branch tickets merge into, and a warning naming each one
+    whose latest run failed, with its link. Read-only: one `gh run list`. Runs only for a github.com origin; anything that
+    stops the reading is "not checked", never a failure of the doctor."""
+    repo = github_repo(project)
+    if repo is None:
+        return []
+    branch = integration_branch(project, config)
+    title = f"Latest CI on {branch}"
+    path = shutil.which("gh")
+    if not path:
+        return [check("ci", title, "not_checked", f"The GitHub CLI ('gh') is not on PATH, so {repo}'s workflow runs on {branch} cannot be read.",
+                      "Install the GitHub CLI and run 'gh auth login' to have the doctor read them.")]
+    if "auth" not in gh_state:
+        code, out, err = run([path, "auth", "status", "--hostname", GH_HOST], project, GH_TIMEOUT)
+        gh_state["auth"] = (code, (out + "\n" + err).lower())
+    if gh_state["auth"][0] != 0:
+        return [check("ci", title, "not_checked", "Needs the GitHub CLI signed in first.", "Run 'gh auth login', then run this check again.")]
+    code, out, err = run([path, "run", "list", "--repo", repo, "--branch", branch, "--limit", "30",
+                          "--json", "workflowName,status,conclusion,url,createdAt,displayTitle"], project, GH_TIMEOUT)
+    try:
+        runs = json.loads(out) if code == 0 else None
+    except ValueError:
+        runs = None
+    if not isinstance(runs, list):
+        why = err.strip() if code is None else "could not be read"
+        return [check("ci", title, "not_checked", f"{repo}'s workflow runs on {branch} {why}.", "Run 'gh run list' yourself when the network is available.")]
+    latest: Dict[str, Dict[str, Any]] = {}
+    for item in runs:  # newest first: the first finished run of each workflow is its latest result
+        if not isinstance(item, dict) or item.get("status") != "completed":
+            continue
+        name = str(item.get("workflowName") or "a workflow")[:80]
+        latest.setdefault(name, item)
+    if not latest:
+        return [check("ci", title, "ok", f"{repo} has no finished workflow run on {branch} among its latest 30.")]
+    failed = {name: item for name, item in latest.items() if item.get("conclusion") in FAILED_CONCLUSIONS}
+    if not failed:
+        names = ", ".join(sorted(latest))
+        return [check("ci", title, "ok", f"The latest finished run of each workflow on {branch} in {repo} passed or was not a failure ({names}).")]
+    parts = []
+    for name, item in sorted(failed.items()):
+        url = str(item.get("url") or "")
+        link = url if re.match(r"^https://github\.com/[A-Za-z0-9._/-]+$", url) else "(no link recorded)"
+        parts.append(f"{name} ({item.get('conclusion')}, {str(item.get('createdAt') or '')[:10] or 'date not recorded'}): {link}")
+    return [check("ci", title, "warn",
+                  f"The latest run of {len(failed)} workflow{'s' if len(failed) != 1 else ''} on {branch} in {repo} failed: " + "; ".join(parts) + ". "
+                  f"Tickets merged onto {branch} until it passes again are not tested the way GitHub tests them.",
+                  "Open the run to see which step failed. If the project's test command or setup changed, change the workflow to match, "
+                  "push, and run this check again.")]
+
+
+# The models check: tests replace MODEL_ASKER (a function of a model name returning models.probe's answer), so no real
+# Claude Code is ever asked in a test.
+MODEL_ASKER = None
+MODEL_SKIP_ENV = "MACH_MODEL_CHECK"  # "skip" (or off, no, 0): the doctor never asks a model
+
+
+def models_module() -> Any:
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("mach_models_for_doctor", Path(__file__).resolve().parent / "models.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def check_models(project: Path, config: Any, mode: Optional[str]) -> List[Dict[str, str]]:
+    """Which models this account can use, and MACH's model settings on this machine set to match.
+
+    `mode`: "ask" asks every model on the ladder now; "skip" asks none; None asks only when this machine has no check yet,
+    or one older than models.CHECK_DAYS, and only in an installed project (a manifest) outside the test runner. Each model
+    gets one short question (models.probe), all at once, each with its own time limit. Where a tier's model cannot be used,
+    this machine's record (.factory/local/models.json) marks it, so MACH starts that tier on the best model that can; the row
+    says exactly what changed. .factory/config.json is never written. A model whose answer says nothing either way leaves
+    everything as it was. Never a failure."""
+    title = "Models this account can use"
+    try:
+        M = models_module()
+    except Exception as exc:  # noqa: BLE001  (a check that cannot run says so)
+        return [check("models", title, "not_checked", f"It could not be checked ({exc.__class__.__name__}).")]
+    if not (project / ".factory").is_dir():
+        return [check("models", title, "not_checked", "MACH is not installed here, so there are no model settings to check.")]
+    asked = {tier: M.configured(config, tier) for tier in M.TIERS}
+    data = M.load(project)
+    checked = data.get("checked") if isinstance(data.get("checked"), dict) else None
+    when = M.parse((checked or {}).get("at"))
+    fresh = when is not None and M.now() - when < M.timedelta(days=M.CHECK_DAYS)
+    again = "Run /mach doctor --models to ask each model one short question now."
+    skip_env = os.environ.get(MODEL_SKIP_ENV, "").strip().lower() in ("skip", "off", "no", "0")
+    automatic = (project / MANIFEST).is_file() and not os.environ.get("MACH_FACTORY_NO_START")
+    if mode == "skip" or skip_env or (mode is None and not fresh and not automatic and MODEL_ASKER is None):
+        why = "it was skipped" if mode == "skip" or skip_env else "it has not been checked on this machine yet"
+        return [check("models", title, "not_checked", f"Not checked: {why}. MACH asks each tier's model as set and steps down to the next "
+                      "one that works when a model is refused.", again)]
+    if mode == "ask" or not fresh:
+        claude = shutil.which("claude")
+        if MODEL_ASKER is None and not claude:
+            return [check("models", title, "not_checked", "Not checked: the 'claude' program is not on PATH, so no model could be asked.", again)]
+        executor = None
+        if MODEL_ASKER is None:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("mach_executor_for_doctor", Path(__file__).resolve().parent / "executor.py")
+            executor = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(executor)
+        env = executor.environment(os.environ) if executor else None
+        names = list(dict.fromkeys(list(M.LADDER) + [model for model in asked.values() if M.family(model) is None]))
+        answers = M.probe_all(claude or "claude", names, project, env, asker=MODEL_ASKER)
+        if all((answer or {}).get("usable") is None for answer in answers.values()):
+            # Nothing was learnt (not signed in, no network, an older Claude Code): nothing is recorded, so it is asked again next time.
+            first = next(iter(answers.values()), {}) or {}
+            return [check("models", title, "not_checked", f"Not checked: no model's answer said whether it can be used ({first.get('why')}). "
+                          "Nothing was changed.", again)]
+        data["checked"] = {"at": M.stamp(), "models": answers}
+        for name, answer in answers.items():
+            if answer.get("usable") is True:
+                M.forget(project, name, data=data)
+            elif answer.get("usable") is False:
+                M.remember(project, name, answer["code"], answer["why"], "the doctor's check", data=data, hours=24 * M.CHECK_DAYS
+                           if answer["code"] == "not-found" else None)
+        checked = data["checked"]
+    answers = checked.get("models") if isinstance(checked.get("models"), dict) else {}
+    usable = [name for name in M.LADDER if (answers.get(name) or {}).get("usable") is True]
+    unknown = [name for name, answer in answers.items() if (answer or {}).get("usable") is None]
+    gone = M.unusable(project, data=data)
+    changes, stays, moved = [], [], []
+    for tier in M.TIERS:
+        model = asked[tier]
+        name = M.family(model) or model
+        if name not in gone:
+            continue
+        moved.append(name)
+        instead = M.step_down(model, list(gone), known_good=usable)
+        if instead is None:
+            stays.append(f"{tier} stays on {model}, because no other model was found that this account can use")
+            continue
+        changes.append(f"{tier} now runs on {instead} instead of {model}, because {gone[name].get('why')}")
+        if mode == "ask" or not fresh:
+            M.record_change(project, tier, model, instead, str(gone[name].get("why") or ""), "the doctor's check", data=data)
+    if mode == "ask" or not fresh:
+        M.save(project, data)
+    on = str(checked.get("at") or "")[:10]
+    lead = f"Checked {on}: " + (f"{', '.join(usable)} answered" if usable else "no model answered")
+    lead += f"; {', '.join(unknown)} could not be told ({(answers.get(unknown[0]) or {}).get('why')})" if unknown else ""
+    if changes or stays:
+        detail = (lead + ". On this machine " + "; ".join(changes + stays) + ". .factory/config.json is unchanged, so another machine or "
+                  f"account keeps its own. MACH tries the set model again after {min(str(gone[n].get('until')) for n in moved)}.")
+        return [check("models", title, "ok" if changes and not stays else "warn", detail,
+                      "" if not stays else "Check this account's plan or credits in Claude Code, then run /mach doctor --models again.")]
+    untold = [tier for tier in M.TIERS if (M.family(asked[tier]) or asked[tier]) in unknown]
+    if untold:
+        return [check("models", title, "ok" if usable else "not_checked",
+                      lead + f". Whether {', '.join(untold)} can use {'its' if len(untold) == 1 else 'their'} model is not known, so nothing was changed.",
+                      again)]
+    return [check("models", title, "ok", lead + ". Every tier's model can be used, so nothing was changed.")]
+
+
 WORKTREES_WARN = 25  # leftover worktrees are reported to grow Claude Code's sandbox profile until a session fails, at 50 or more
 
 
@@ -933,7 +1094,16 @@ def check_worktree_count(project: Path) -> List[Dict[str, str]]:
 
 # --- running and reporting --------------------------------------------------------------------
 
-def diagnose(project: Path, fix: bool = False) -> Dict[str, Any]:
+def guarded(name: str, title: str, run_check: Any) -> List[Dict[str, str]]:
+    """A check that must never stop the doctor: anything unexpected in it reads as not checked."""
+    try:
+        return run_check()
+    except Exception as exc:  # noqa: BLE001
+        return [check(name, title, "not_checked", f"It could not be checked ({exc.__class__.__name__}).")]
+
+
+def diagnose(project: Path, fix: bool = False, models: Optional[str] = None) -> Dict[str, Any]:
+    """`models`: "ask" asks each model now, "skip" asks none, None asks only when this machine has not checked yet (check_models)."""
     created: List[str] = []
     checks: List[Dict[str, str]] = []
     checks += check_git(project)
@@ -956,7 +1126,9 @@ def diagnose(project: Path, fix: bool = False) -> Dict[str, Any]:
     checks += check_requests(project, config, gh_state)
     checks += check_merge_protection(project, config, gh_state)
     checks += check_merge_method(project, config, gh_state)
-    summary = {status: sum(1 for c in checks if c["status"] == status) for status in STATUSES}
+    checks += guarded("ci", "Latest CI", lambda: check_ci(project, config, gh_state))
+    checks += guarded("models", "Models this account can use", lambda: check_models(project, config, models))
+    summary ={status: sum(1 for c in checks if c["status"] == status) for status in STATUSES}
     return {"project": str(project), "checks": checks, "summary": summary, "created": created}
 
 
@@ -982,9 +1154,11 @@ def main(argv: Optional[Sequence[str]] = None, project: Optional[Path] = None, e
     parser = argparse.ArgumentParser(prog="doctor", description="Check that this workstation and project are ready for MACH. Read-only unless --fix.")
     parser.add_argument("--fix", action="store_true", help="create the installer's standard folders that are missing; nothing else")
     parser.add_argument("--json", action="store_true", help="print the result as JSON")
+    parser.add_argument("--models", action="store_true", help="ask each model one short question now, to see which this account can use")
+    parser.add_argument("--no-models", action="store_true", help="ask no model, even when it has not been checked on this machine yet")
     args = parser.parse_args(argv)
     root = Path(project).resolve() if project is not None else find_project(Path.cwd())
-    result = diagnose(root, fix=args.fix)
+    result = diagnose(root, fix=args.fix, models="skip" if args.no_models else "ask" if args.models else None)
     if extra_checks or notes:  # handed in by run.py (the internal-error check); this script reads nothing for them
         result["checks"] += list(extra_checks)
         result["summary"] = {status: sum(1 for c in result["checks"] if c["status"] == status) for status in STATUSES}

@@ -132,7 +132,8 @@ class DoctorTest(unittest.TestCase):
 
     def test_healthy_project_passes(self):
         self.healthy()
-        code, checks, data, _ = self.checks()
+        with mock.patch.object(doctor, "MODEL_ASKER", lambda name: {"usable": True}):  # never a real model (tests/test_models.py)
+            code, checks, data, _ = self.checks()
         self.assertEqual(code, 0)
         self.assertEqual({c["status"] for c in checks.values()}, {"ok"}, checks)
         self.assertEqual(data["created"], [])
@@ -304,8 +305,9 @@ class DoctorTest(unittest.TestCase):
             code, checks, _, out = self.checks("--fix")
             _, text = self.run_doctor()
         self.assertEqual(code, 0)
-        # Only what this machine remembers about tickets' checkouts (workspace.json, the Ticket workspaces check) is read.
-        self.assertEqual([name for name in touched if Path(name).name != "workspace.json"], [])
+        # Only what this machine remembers about tickets' checkouts (workspace.json, the Ticket workspaces check) and about
+        # models (models.json, the models check) is read.
+        self.assertEqual([name for name in touched if Path(name).name not in ("workspace.json", "models.json")], [])
         for output in (out, text):
             self.assertNotIn("runner", output)
             self.assertNotIn(".factory/local", output)

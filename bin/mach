@@ -52,6 +52,7 @@ SEEDS = {
     "AGENTS.md": "AGENTS.md",
 }
 MANAGED_TEMPLATES = {".factory/mach.mk": "mach.mk"}
+RUN_SCRIPT = ".claude/skills/mach/scripts/run.py"  # the run skill's script in a project (project_name("run") is "mach")
 # MACH's own code: paths in a project that belong to MACH alone. A file here that differs from the version
 # being installed is saved to a backup folder and replaced, without --force (see the module's docstring).
 # .factory/mach.mk is MACH's: it says "reinstalling replaces this file", and a project's own targets go in its Makefile.
@@ -89,6 +90,15 @@ RELEASE_WORKFLOW = ".github/workflows/release.yml"
 GH_AUTH_REQUIRED = 4  # gh's exit status when it is not signed in
 GH_TIMEOUT = 120
 NO_GH = "GitHub CLI not available"
+# A GitHub CLI that is installed but could not reach GitHub's attestation service, or was refused by it (a sandbox, a proxy,
+# a token without that permission, no network), verified nothing: it is treated like no GitHub CLI. Told apart from a
+# verification that ran and failed by these words in its output (an extended regular expression, matched ignoring case,
+# the same in install.sh). "No attestations found" and HTTP 404 are not among them: for a release that is attested, they
+# mean the file is not the one that was built, which is refused.
+GH_REFUSED = "the GitHub CLI could not reach GitHub's attestation service, or was refused by it"
+GH_REFUSED_WORDS = ("HTTP (401|403|407|429|5[0-9][0-9])|not accessible|forbidden|rate limit|dial tcp|no such host|"
+                    "connection (refused|reset|timed out)|i/o timeout|deadline exceeded|network is unreachable|could not resolve|"
+                    "tls handshake|unknown authority|proxy|sandbox|operation not permitted|error connecting")
 # The same words Product Studio uses when Git is missing.
 GIT_MISSING = ("MACH needs Git, and Git is not installed on this computer. On a Mac, open Terminal, run  xcode-select --install  "
                "and click Install in the window that appears (it installs Apple's command line tools, which include Git); "
@@ -333,12 +343,16 @@ def verify_attestation(asset: str, data: bytes) -> Optional[str]:
         command = [gh, "attestation", "verify", str(path), "--repo", repo, "--signer-workflow", f"{repo}/{RELEASE_WORKFLOW}"]
         try:
             done = subprocess.run(command, capture_output=True, text=True, timeout=GH_TIMEOUT, check=False)
+        except subprocess.TimeoutExpired:
+            return GH_REFUSED
         except (OSError, subprocess.SubprocessError):
             return NO_GH
     if done.returncode == 0:
         return None
     if done.returncode == GH_AUTH_REQUIRED:
         return NO_GH
+    if re.search(GH_REFUSED_WORDS, f"{done.stdout}\n{done.stderr}", re.IGNORECASE):
+        return GH_REFUSED
     raise Fail(f"{asset} matched the release's checksum, but its build provenance did not verify "
                f"(gh attestation verify, {repo}), so it was refused and removed")
 
@@ -609,6 +623,10 @@ def apply(project: Path, items: Sequence[Item], components: Sequence[str], versi
     if not args.dry_run:
         print("\nNext: restart Claude Code in this project, then run  /mach doctor  to check the setup" if "skills" in components
               else "\nNext: run  /mach:intent <your feature idea>")
+        if "skills" in components:
+            # A session that cannot restart (a cloud session) can use MACH at once: the stations are scripts.
+            print(f"Until Claude Code is restarted, the stations can be run directly as scripts, for example:  "
+                  f"python3 {project.resolve() / RUN_SCRIPT} doctor")
         print("Remove with:  python3 .factory/bin/mach uninstall")
     return 1 if conflicts else 0
 

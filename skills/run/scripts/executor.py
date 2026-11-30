@@ -520,15 +520,18 @@ def outcome(root: Path, execution_id: str) -> Dict[str, Any]:
     report: Dict[str, Any] = {"execution_id": execution_id, "started": started is not None, "ended": result is not None,
                               "wrapper_pid": (started or {}).get("wrapper_pid"), "started_at": (started or {}).get("started_at"),
                               "how": (result or {}).get("ended"), "exit_code": (result or {}).get("exit_code"), "ended_at": (result or {}).get("ended_at"),
-                              "session_id": None, "is_error": None, "subtype": None, "cost_usd": None, "refused_tools": [], "workflow": None}
+                              "session_id": None, "is_error": None, "subtype": None, "cost_usd": None, "refused_tools": [], "workflow": None,
+                              "model_refused": None}
     if report["how"] == "exited" and isinstance(report["exit_code"], int) and report["exit_code"] < 0:
         # The wrapper was not asked to stop, but Claude Code ended on a signal (exit code -N): something killed it.
         report["how"] = "killed"
     stream = home / "stream.jsonl"
     if not stream.is_file():
+        report["model_refused"] = model_refusal(report, [], home)
         return report
     last: Optional[Dict[str, Any]] = None
     refused: List[str] = []
+    errors: List[str] = []  # what the run said about an API error, searched only for why a model was refused
     try:
         with stream.open("r", encoding="utf-8", errors="replace") as lines:
             for line in lines:
@@ -544,6 +547,7 @@ def outcome(root: Path, execution_id: str) -> Dict[str, Any]:
                 if event.get("type") == "result":
                     last = event
                     refused += [tool_summary(item.get("tool_name"), item.get("tool_input")) for item in event.get("permission_denials") or [] if isinstance(item, dict)]
+                errors += api_errors(event)
     except OSError:
         return report
     report["refused_tools"] = sorted(set(refused))
@@ -560,4 +564,58 @@ def outcome(root: Path, execution_id: str) -> Dict[str, Any]:
                 tickets = [{key: str(item.get(key))[:200] for key in ("ticket", "outcome", "stage", "waiting_for") if item.get(key) is not None}
                            for item in parsed.get("tickets") or [] if isinstance(item, dict)]
                 report["workflow"] = {"tickets": tickets, "error": str(parsed["error"])[:300] if parsed.get("error") else None}
+    report["model_refused"] = model_refusal(report, errors, home)
     return report
+
+
+def api_errors(event: Dict[str, Any]) -> List[str]:
+    """The words of an API error in one stream event: an assistant message Claude Code wrote for a failed request ("API
+    Error: 429 ..."), its error field, or a failed result. Nothing else in the stream is read for this."""
+    found: List[str] = []
+    if isinstance(event.get("error"), str):
+        found.append(event["error"][:500])
+    if event.get("type") == "result" and event.get("is_error") and isinstance(event.get("result"), str):
+        found.append(event["result"][:2000])
+    message = event.get("message") if event.get("type") == "assistant" else None
+    for item in (message.get("content") or []) if isinstance(message, dict) and isinstance(message.get("content"), list) else []:
+        text = item.get("text") if isinstance(item, dict) else None
+        if isinstance(text, str) and re.search(r"API Error|not_found_error|rate_limit_error|overloaded_error", text):
+            found.append(text[:2000])
+    return found
+
+
+def model_refusal(report: Dict[str, Any], errors: Sequence[str], home: Path) -> Optional[Dict[str, Any]]:
+    """Why the run ended because a model was refused or not available, from its own words: {"code", "why", "model"}, where
+    "model" is the one model the error names, or None when it names none. None for a run that did not fail, or failed
+    for any other reason. The words themselves are never kept."""
+    failed = bool(report.get("is_error")) or (report.get("how") == "exited" and report.get("exit_code") not in (0, None)) or \
+        bool((report.get("workflow") or {}).get("error"))
+    if not failed:
+        return None
+    texts = list(errors)
+    if (report.get("workflow") or {}).get("error"):
+        texts.append(report["workflow"]["error"])
+    try:
+        texts.append((home / "stderr.log").read_text(encoding="utf-8", errors="replace")[-4000:])
+    except OSError:
+        pass
+    models = models_module()
+    for text in texts:
+        found = models.classify(text)
+        if found:
+            return {"code": found[0], "why": found[1], "model": models.named_in(text)}
+    return None
+
+
+_MODELS: List[Any] = []
+
+
+def models_module() -> Any:
+    """models.py beside this script: the tiers, the order to step down in, and what an error that refuses a model says."""
+    if not _MODELS:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mach_models_for_executor", Path(__file__).resolve().parent / "models.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _MODELS.append(module)
+    return _MODELS[0]
