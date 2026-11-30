@@ -18,6 +18,8 @@ var (
 	TicketPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$`)
 	OptionPattern = regexp.MustCompile(`^[a-z][a-z-]{0,31}$`)
 	ADRPattern    = regexp.MustCompile(`^ADR-[0-9]{4}$`)
+	// CheckPattern is act.py's CHECK_RE: a check verification names (AC-03, R2, H-1).
+	CheckPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._#/-]{0,59}$`)
 )
 
 // Options are the option keys `decide do` carries out by itself (design M23 3.1's table). Any other
@@ -26,6 +28,7 @@ var Options = map[string]bool{
 	"approve": true, "send-back": true, "merge": true, "accept": true, "exception": true, "replan": true,
 	"set-test-command": true, "retry": true, "run": true, "revise": true, "answers": true, "abandon": true,
 	"take-over": true, "carry-on": true, "resolve-main": true, "answer": true, "ask": true,
+	"retry-merge": true, "after-release": true, "send-to-builder": true,
 }
 
 // Takes are the optional free-text inputs an option may take (decide --json's `takes`), each sent as
@@ -37,7 +40,7 @@ var Takes = map[string]bool{"guidance": true}
 func TakesKey(option, name string) string { return option + "?" + name }
 
 // LongOptions may run the project's tests or a merge: they are given the longer time limit.
-var LongOptions = map[string]bool{"merge": true, "set-test-command": true, "abandon": true, "approve": true}
+var LongOptions = map[string]bool{"merge": true, "set-test-command": true, "abandon": true, "approve": true, "retry-merge": true}
 
 // Limits on what a person types. act.py's own limits are the same or wider.
 const (
@@ -48,6 +51,7 @@ const (
 	MaxAnswer    = 4000
 	MaxGuidance  = 4000
 	MaxADRs      = 20
+	MaxChecks    = 60
 	MaxQuestions = 30
 	MaxBodyBytes = 256 << 10
 )
@@ -68,6 +72,8 @@ type Body struct {
 	Answers []Answer `json:"answers"`
 	// Guidance is what the builder should do differently, in the person's words (optional; carry-on).
 	Guidance *string `json:"guidance"`
+	// Checks are the unproven checks a person marks proven after release (after-release only).
+	Checks []string `json:"checks"`
 }
 
 // Decision is one person's decision on one ticket, as the page asked for it.
@@ -199,6 +205,19 @@ func (d Decision) Check(allowed func(ticket, option string) bool) error {
 			return invalid("%q is not an ADR ID such as ADR-0007.", truncate(id, 40))
 		}
 	}
+	if d.Checks != nil && d.Option != "after-release" {
+		return invalid("Only marking checks proven after release takes checks.")
+	}
+	if d.Option == "after-release" {
+		if len(d.Checks) == 0 || len(d.Checks) > MaxChecks {
+			return invalid("Name the checks that are proven after release, at most %d.", MaxChecks)
+		}
+		for _, id := range d.Checks {
+			if !CheckPattern.MatchString(id) {
+				return invalid("%q is not a check ID such as AC-03.", truncate(id, 40))
+			}
+		}
+	}
 	if d.Answers != nil && d.Option != "answers" {
 		return invalid("Only the answers to open questions take answers.")
 	}
@@ -252,6 +271,9 @@ func (d Decision) Argv(answersFile string) []string {
 	}
 	if d.Guidance != nil {
 		argv = append(argv, flag("guidance", *d.Guidance))
+	}
+	for _, id := range d.Checks {
+		argv = append(argv, flag("check", id))
 	}
 	return append(argv, "--via=floor", "--json")
 }

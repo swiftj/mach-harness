@@ -11,7 +11,7 @@ and not by whoever is driving it.
     run.py status [--headless]            the next step for every open ticket and cell, and who is working on one now
     run.py explain <ticket> [--json]     why a ticket failed, was sent back or is waiting; reads only (explain.py)
     run.py decide [<ticket>...] [--json] each ticket waiting on a person, with the options it really has; reads only (decide.py)
-    run.py decide do <ticket> <option> [--by N] [--reason R] [--adr A...] [--test-cmd C] [--answers-file F] [--guidance G] [--via terminal|floor] [--json]
+    run.py decide do <ticket> <option> [--by N] [--reason R] [--adr A...] [--test-cmd C] [--answers-file F] [--guidance G] [--check ID...] [--via terminal|floor] [--json]
                                          records a person's decision on one option decide offers now, through its station (act.py)
     run.py current [--epic E] [--all] [--json] [--at COMMIT]
                                          how each epic works today, compiled from the shipped slice specs; reads only (current.py)
@@ -737,6 +737,11 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
         merging = project.section("merge")
         tiers = merging.get("auto") if isinstance(merging.get("auto"), dict) else {}
         revalidated = (cell.get("revalidated") or {}).get("head")
+        retry = cell.get("merge_retry") if isinstance(cell.get("merge_retry"), dict) else {}
+        if retry and retry.get("head") == head and retry.get("approved") == decided.get("head") and not project.merged(cell.get("branch")):
+            # The merge stopped after tests outside this ticket's files failed twice (merge.py): no round was used, and a person decides.
+            return step(ticket_id, stage, "stop", "The merge stopped: with the current main merged in, tests outside this ticket's files failed twice. "
+                        "No round was used. A person can try the merge again.", needs="merge-retry")
         if decided.get("head") not in (head, None) and revalidated != head and not record_commit(work, cell, decided, head) \
                 and not project.merged(cell.get("branch")):
             return step(ticket_id, stage, "merge", "The branch changed after it was approved; the merge station will void the approval and return it to verification.",
@@ -1053,6 +1058,7 @@ NEEDS_TEXT = {
     "adr-baseline": "Write down the project's basic technical decisions as accepted ADRs (adr baseline drafts them); no ticket is planned until then.",
     "security-exception-expired": "A person's exception to a security blocker has expired: record a new one, or let the builder fix the finding.",
     "main-conflict": "The builder could not resolve the conflict with the main branch without changing what the spec asks: plan it again, or let the builder try again.",
+    "merge-retry": "Tests outside this ticket's files failed twice at the merge, and no round was used. Try the merge again.",
 }
 
 
@@ -1736,7 +1742,7 @@ def cmd_decide(project: Project, args: argparse.Namespace) -> int:
     import decide
     doing = args.ticket_ids[:1] == ["do"]
     given_for_do = [flag for flag, value in (("--by", args.by), ("--reason", args.reason), ("--adr", args.adr), ("--test-cmd", args.test_cmd),
-                                             ("--answers-file", args.answers_file), ("--guidance", args.guidance), ("--via", args.via), ("--to-factory", args.to_factory or None)) if value is not None]
+                                             ("--answers-file", args.answers_file), ("--guidance", args.guidance), ("--check", args.check), ("--via", args.via), ("--to-factory", args.to_factory or None)) if value is not None]
     if doing and len(args.ticket_ids) != 3:
         args.decide_parser.error("decide do takes a ticket and one option key: decide do <ticket> <option> [--by NAME] [--reason WHY] ...")
     if not doing and given_for_do:
@@ -1868,7 +1874,7 @@ def cmd_decide_do(project: Project, args: argparse.Namespace, decide: Any, ticke
     try:
         # The take-over seam (decide_take_over): the same take-over `next` makes for a person who names the ticket.
         result = act.main(ticket_id, key, project.root, report=report, by=by, reason=args.reason, adrs=args.adr, test_cmd=args.test_cmd,
-                          answers_file=answers, via=via, guidance=args.guidance, station=act.station_runner(project.root, sibling),
+                          answers_file=answers, via=via, guidance=args.guidance, checks=args.check, station=act.station_runner(project.root, sibling),
                           line=lambda: factory(project)[1], carry_on=act.supervisor_carry_on(lambda: factory_context(project), tickets=[ticket_id], start=via != "floor"),
                           take_over=decide_take_over(project), to_factory=bool(args.to_factory), run_skill=skill("run"), on_wait=waiting)
     except act.ActError as exc:
@@ -3398,6 +3404,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--test-cmd", metavar="CMD", help="decide do set-test-command: the command that runs the tests")
     p.add_argument("--answers-file", metavar="FILE", help='decide do answers: a JSON file, [{"n": 1, "answer": "..."}, {"n": 2, "leave_open": true}]')
     p.add_argument("--guidance", metavar="TEXT", help="decide do carry-on: what the builder should do differently, in the person's words (optional)")
+    p.add_argument("--check", metavar="ID", action="extend", nargs="+", help="decide do after-release: the checks that could not be proven, such as AC-03")
     p.add_argument("--holder", metavar="H", help="this conversation's holder token: its own claim on a ticket is not another worker's")
     p.add_argument("--via", choices=("terminal", "floor"), help="decide do: where the person decided (default: terminal)")
     p.add_argument("--to-factory", action="store_true",

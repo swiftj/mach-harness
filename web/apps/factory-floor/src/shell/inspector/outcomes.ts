@@ -293,6 +293,19 @@ export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
   "command-env-missing": "the project's commands could not be run: the helper that prepares their environment is not installed beside the station",
   "audit-bronze": "the repository's readiness tier is Bronze",
   "no-test-command": "no test command is known for the build",
+  "setup-failed": "the setup command for the ticket's checkout did not finish",
+  // build station codes from 0.31.6 that had no words yet
+  "checkout-not-set-up": "the ticket's checkout is not set up, so its tests cannot run yet",
+  "lint-red": "the lint command does not pass",
+  "format-red": "the format check would change files this ticket changed",
+  "no-format-command": "no format command is set",
+  "no-such-file": "the file named is not in the ticket's checkout",
+  "not-a-file": "what was named is a folder, not a file",
+  "outside-checkout": "the file named is not inside the ticket's checkout",
+  "not-a-revision-task": "a task is changed this way only in a revision round",
+  "task-started": "the task has already started",
+  "text-empty": "the task's new text is empty",
+  "unknown-requirement-id": "the text names a requirement the spec does not have",
   "command-missing": "the command is not installed",
   "plan-order": "tasks are done in plan order, and this was not the next one",
   "wrong-step": "the task was completed with the wrong step",
@@ -311,6 +324,10 @@ export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
   "merge-failed": "git could not merge the branch",
   "remote-unreachable": "the shared repository could not be reached",
   "no-shared-main": "the shared repository has no main branch to test against",
+  // 0.32.0: a test failure outside the ticket's files, run once more by itself (log #33)
+  "tests-outside-ticket": "tests outside this ticket's files failed twice, so it waits for a person to try the merge again; no round was used",
+  "suspected-flaky": "tests outside this ticket's files failed, then passed when run again, so they are suspected flaky",
+  "no-stopped-merge": "there is no stopped merge to try again or send back",
   // review station (review.py)
   "no-passing-verification": "there is no passing verification",
   "evidence-missing": "evidence the verification lists is missing",
@@ -326,6 +343,11 @@ export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
   "mock-as-evidence": "the design mock was given as evidence",
   "mock-changed": "the approved design mock is missing or changed",
   "no-screen-capture": "screenshots are required and no browser can start here, so a person decides",
+  // 0.32.0: a check only the live platform can show (log #23)
+  "proven-after-release": "a person marked checks that could not be proven here as proven after release",
+  "not-unproven": "the ticket is not stopped for checks that could not be proven",
+  "check-failed": "a failed check is never let through",
+  "not-a-person": "it is a person's decision, and this ran inside a Factory execution",
   // more than one station
   "code-changed": "the code changed after it was built or verified",
   "uncommitted-changes": "the work has uncommitted changes",

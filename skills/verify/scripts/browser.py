@@ -173,6 +173,36 @@ def check(app_type: str, work: Path, env: Optional[Mapping[str, str]] = None, ne
     return {"can_capture": False, "tried": tried, "reason": reason, "why": why, "words": words(reason, app_type, timeout), "at": now()}
 
 
+# The one way a driver captures the screen in this project, by the tool that really started in check() (log #22: verifiers
+# disagreed on whether driving the project's Node Playwright from a Python driver was allowed). `use` is the route, `not` the
+# ways that are not used here.
+ROUTES = {
+    "playwright (project-local)": (
+        "Use the project's own Playwright (node): mv.screenshot(...) for a page, and for steps on a page before the screenshot, a Node "
+        "Playwright script kept in the check's folder and run from driver.py with mv.run([\"node\", \"<script>\"], env={\"NODE_PATH\": "
+        "\"<workdir>/node_modules\"})."),
+    "playwright": "Use mv.screenshot(...): it runs the Playwright command line on PATH, the one that started here.",
+    "cypress": "Use the project's Cypress, run from driver.py with mv.run([...]); mv.screenshot cannot use it.",
+    "screencapture": "Use screencapture, run from driver.py with mv.run([\"screencapture\", \"-x\", <file>]).",
+    "xcrun simctl": "Use the iOS Simulator, run from driver.py with mv.run([\"xcrun\", \"simctl\", \"io\", \"booted\", \"screenshot\", <file>]).",
+    "adb": "Use Android's adb, run from driver.py with mv.run([\"adb\", \"exec-out\", \"screencap\", \"-p\"]).",
+}
+NOT_OTHERS = ("Do not start a browser or capture the screen any other way in this project: no other Playwright (Python or a copy on PATH), "
+              "no other browser tool, and no browser download.")
+
+
+def route(found: Optional[Mapping[str, Any]], work: Optional[Path] = None) -> Dict[str, Any]:
+    """The browser route to use in this project, from check()'s answer: {tool, use, not}. With nothing that started, no route.
+    `work`, the ticket's checkout, is put in place of <workdir>."""
+    found = found or {}
+    started = next((item.get("tool") for item in found.get("tried") or [] if isinstance(item, dict) and item.get("outcome") == "started"), None)
+    if not found.get("can_capture") or started not in ROUTES:
+        return {"tool": None, "use": "No browser route: nothing here could capture a screen. Capture what capture_instead lists.",
+                "not": "Do not start a browser or capture the screen any way at all in this project."}
+    use = ROUTES[started].replace("<workdir>", str(work)) if work is not None else ROUTES[started]
+    return {"tool": started, "use": use, "not": NOT_OTHERS}
+
+
 def headless_sentence(app_type: str) -> str:
     """The one sentence a reader sees when a change was verified without screenshots because nothing could capture a screen."""
     if app_type == "web":

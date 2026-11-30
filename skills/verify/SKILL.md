@@ -40,7 +40,7 @@ Run `VERIFY start <ticket>`. It refuses unless the cell is built, its code is ex
 - `driver_tools`: MACH's helper module and the project's verify kit (`.factory/verify-kit/`), both importable in every driver;
 - `proven_by_tests`: the tests that name each check proven by tests, and their run;
 - `required_evidence`: the files a reviewer needs from the driven checks (none when nothing is driven);
-- for a driven `web`, `desktop` or `mobile` slice, `evidence_mode` and `browser_check` (see "No screen here");
+- for a driven `web`, `desktop` or `mobile` slice, `evidence_mode` and `browser_check` (see "No screen here"), and `browser_route`: the one way to capture the screen in this project (`use`), the tool that really started here. Use only that route; `not` names what is not used, such as another Playwright or a browser download;
 - `builder_notes`: gate overrides the builder used and tests that were never seen failing. Probe these areas hardest;
 - `max_tries`: how many failed captures of one check MACH allows (default 3);
 - `records_file`: where to write your records for `VERIFY record --from` (step 4).
@@ -146,8 +146,10 @@ Run `VERIFY finish <ticket>` and report its verdict as it is:
 |---------|---------|-------------------|
 | `PASS` | Every check is proven with evidence, the suite passes and the contracts are well formed. | The ticket goes to the review station. Report `proof_said`, `evidence` and `run_recipe_saved` when they are there. |
 | `FAIL_WITH_EVIDENCE` | At least one behaviour does not match the spec, or a test does not prove its check. | It wrote `findings.md`; the ticket returns to the build station with it. |
-| `NEEDS_PERSON` | Nothing failed, but a check could not be proven: its driver reached no verdict and no test names it. | It wrote `findings.md` and the ticket stops for a person, who carries it on with guidance (`run.py decide do <ticket> carry-on`): the builder then gets exactly what is unproven and their words, in a round not counted against the ticket. Report its `next`. |
+| `NEEDS_PERSON` | Nothing failed, but a check could not be proven: its driver reached no verdict and no test names it. | It wrote `findings.md` and the ticket stops for a person, who carries it on with guidance (`run.py decide do <ticket> carry-on`): the builder then gets exactly what is unproven and their words, in a round not counted against the ticket, or, for a check only the live platform can show, marks it proven after release (`run.py decide do <ticket> after-release`). Report its `next`. |
 | `INCOMPLETE_EVIDENCE` | Checks are not recorded yet, required evidence is missing, or a recorded pass is contradicted by MACH's own output. | Capture or record what it names and finish again: it is your next step, never the builder's. |
+
+A check that could not be proven is never a pass and never a failure. With the project's `verify.merge_with_unproven` set to `true`, `finish` lets it through instead of stopping (`PASS`), owed after release; a person's "proven after release" does the same check by check. Either way `owed_after_release` lists it, and every reviewer is shown it. A failed check is never let through. Report each one.
 
 Report briefly: the verdict; how the ticket was proven; how many checks passed and failed; each failure in one line; anything unproven and why; the evidence a reviewer should open first; and any recipe or kit file MACH saved. Do not describe the ticket as correct, done or approved: you report evidence, the review station decides.
 

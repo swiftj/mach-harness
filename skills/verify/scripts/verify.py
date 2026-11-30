@@ -512,6 +512,11 @@ class Cell:
             return [pattern for pattern in setting[app_type] if isinstance(pattern, str)]
         return None
 
+    def merge_with_unproven(self) -> bool:
+        """verify.merge_with_unproven (default false): a check that could not be proven (never a failed one) is let through to
+        review and merge without a person's decision, recorded as owed after release and shown to the reviewers."""
+        return self.section("verify").get("merge_with_unproven") is True
+
     def screen_setting(self) -> str:
         """verify.screen_evidence: prefer (the default: fall back when no screen can be captured), require or never."""
         value = self.section("verify").get("screen_evidence")
@@ -912,6 +917,12 @@ def screen_check(cell: Cell) -> Optional[Dict[str, Any]]:
     return browser.check(app_type, cell.work, env=env, network_re=getattr(command_env, "NETWORK_RE", None), launch=BROWSER_LAUNCH, which=BROWSER_WHICH)
 
 
+def browser_route(cell: Cell, check: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The one way a driver captures the screen in this project (browser.route): the tool that really started here, and that no
+    other is used. Read from the screen check, so it is the same for every verifier of this project on this machine."""
+    return browser.route(check, cell.work) if browser is not None else {"tool": None, "use": None, "not": None}
+
+
 def capture_instead(cell: Cell) -> str:
     """What the verifier captures when the slice is verified without a screen."""
     kinds = "; ".join(f"{item['kind']} ({', '.join(item['match'])})" for item in cell.required_evidence())
@@ -944,7 +955,7 @@ def cmd_browser_check(cell: Cell, args: argparse.Namespace) -> int:
         raise VerifyError(require_stop(cell, check), code="no-screen-capture")
     headless = cell.headless()
     print(json.dumps({"status": "CAN_CAPTURE" if check["can_capture"] else "NO_SCREEN", "browser_check": check,
-                      "evidence_mode": "headless" if headless else "screen",
+                      "browser_route": browser_route(cell, check), "evidence_mode": "headless" if headless else "screen",
                       "required_evidence": [item["kind"] + " (" + ", ".join(item["match"]) + ")" for item in cell.required_evidence()],
                       **({"capture_instead": capture_instead(cell)} if headless else {}),
                       "next": capture_instead(cell) if headless else "Capture the screenshots and the recording, then record each check."}, indent=2, ensure_ascii=False))
@@ -1027,7 +1038,7 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
         "suite": suite, "contracts": contracts,
         "required_evidence": [item["kind"] + " (" + ", ".join(item["match"]) + ")" for item in cell.required_evidence()],
         **({"evidence_mode": mode["mode"], "evidence_mode_why": mode["why"]} if mode else {}),
-        **({"browser_check": check} if check is not None else {}),
+        **({"browser_check": check, "browser_route": browser_route(cell, check)} if check is not None else {}),
         **({"capture_instead": capture_instead(cell)} if mode and mode["mode"] == "headless" else {}),
         "tools_available": tools,
         "builder_notes": {"deviations": cell.build.get("deviations", []), "tests_passing_on_first_run": cell.build.get("tests_passing_on_first_run", [])},
@@ -1076,6 +1087,8 @@ def start_summary(cell: Cell, detail: Dict[str, Any], targets: Sequence[Dict[str
         lines.append(f"Required evidence: {'; '.join(detail['required_evidence'])}.")
     if detail.get("capture_instead"):
         lines.append(detail["capture_instead"])
+    elif (detail.get("browser_route") or {}).get("tool"):
+        lines.append(f"Browser route: {detail['browser_route']['use']} {detail['browser_route']['not']}")
     lines += [f"Records file: {detail['records_file']}", f"Everything else (steps, conditions, tools, kit, notes): {cell.root / START_DETAIL}",
               "", f"Next: {detail['next']}"]
     return "\n".join(lines)
@@ -1900,8 +1913,10 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
                 for target_id, record in records.items() if record["result"] == "fail"]
     kinds = {target["id"]: target["kind"] for target in targets}
     failures += list(cell.results.get("build_findings") or [])
-    not_proven = [f"{key} ({kinds.get(key, 'check')}): not proven. It was not driven ({item.get('reason') or 'its driver reached no verdict'}), and no "
-                  f"test names it. Its last output is evidence/{item.get('last_output')}." for key, item in unproven.items()]
+    # A check that could not be proven may be owed after release: by a person's decision on it (after-release), or by the project's
+    # verify.merge_with_unproven. It is then deferred: neither failed nor passed, and listed for the reviewers and the record.
+    deferred = deferred_checks(cell, unproven)
+    not_proven = [not_proven_line(key, kinds.get(key, "check"), item) for key, item in unproven.items() if key not in deferred]
     if not suite["passed"]:
         failures.append(f"The test suite fails when rerun on the ticket's branch (exit code {suite['exit_code']}); see evidence/{suite['log']}.")
     if not contracts["valid"]:
@@ -1934,6 +1949,7 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
                      if (cell.results.get("proof") or {}).get("source") == "fallback" else {}),
                   **({"tags_added_by_build": tag_findings(cell)} if tag_findings(cell) else {})},
         "unproven_checks": all_unproven,
+        **({"deferred": deferred, "owed_after_release": sorted(deferred)} if deferred else {}),
         "tries": {key: {"tries": len(items), "failed": sum(1 for item in items if item.get("exit_code") != 0)}
                   for key, items in (cell.results.get("tries") or {}).items()},
         **({"app_start_tries": cell.results["run_tries"]} if cell.results.get("run_tries") else {}),
@@ -1960,11 +1976,11 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         if said:
             findings += [said, ""]
         findings += [f"{index}. {failure}" for index, failure in enumerate(failures, start=1)]
-        if unproven:
+        if any(key not in deferred for key in unproven):
             findings += ["", "## Not proven", "", "MACH stopped driving these checks after the verifier's driver reached no verdict "
                          f"{cell.max_tries()} times, and no test names them. Nothing showed them failing either. A person decides how to carry "
                          "on: for example, a test that names each one, or an entry point the driver can use.", "",
-                         *[f"- {key}: last output in evidence/{item.get('last_output')}" for key, item in unproven.items()]]
+                         *[f"- {key}: last output in evidence/{item.get('last_output')}" for key, item in unproven.items() if key not in deferred]]
         if summary.get("neighbour_failures"):
             findings += ["", "## A shipped scenario no longer holds", "", NEIGHBOUR_FINDINGS]
         (cell.evidence / "findings.md").write_text("\n".join(findings) + "\n", encoding="utf-8")
@@ -1985,16 +2001,119 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         **({"evidence_mode": "headless", "evidence": said} if said else {}),
         "proof": summary["proof"]["proof"], **({"proof_said": summary["proof"]["said"]} if summary["proof"].get("said") else {}),
         **({"unproven": sorted(unproven)} if unproven else {}),
+        **({"owed_after_release": owed_words(deferred)} if deferred else {}),
         **({"not_driven": summary["proof"]["not_driven"]} if summary["proof"]["not_driven"] else {}),
         "run_recipe": summary["run_recipe"]["said"],
         **({"kit_added": [f"{item['name']} ({item.get('sha256', '')[:12]})" for item in cell.results["kit_added"]]} if cell.results.get("kit_added") else {}),
         "next": "Ready for the review station." if status == "PASS"
-        else (f"This ticket stops for a person: nothing could prove {', '.join(sorted(unproven))}, and nothing showed it failing. A person carries "
-              f"it on with guidance: run.py decide do {cell.ticket_id} carry-on, saying what the builder should add (a test that names it, or an "
-              "entry point the driver can use).") if status == "NEEDS_PERSON"
+        else (f"This ticket stops for a person: nothing could prove {', '.join(sorted(key for key in unproven if key not in deferred))}, and "
+              f"nothing showed it failing. A person carries it on with guidance: run.py decide do {cell.ticket_id} carry-on, saying what the "
+              "builder should add (a test that names it, or an entry point the driver can use). For a check only the live platform can show, "
+              f"a person may instead mark it proven after release: run.py decide do {cell.ticket_id} after-release --check <ID> --reason \"<why>\".")
+        if status == "NEEDS_PERSON"
         else f"Return the ticket to the build station: build revise {cell.ticket_id} --findings {cell.evidence / 'findings.md'}",
     }, indent=2, ensure_ascii=False))
     return 0 if status == "PASS" else 1
+
+
+# ---- checks owed after release (log #23) ----
+#
+# A check only the live platform can show cannot be proven here. A person may mark it, check by check, as proven after release
+# (`after-release`, with their name and their reason, recorded in cell.json `proven_after_release`), or the project's
+# verify.merge_with_unproven lets every such check through. Either way it is deferred: not failed and not passed. A failed
+# check is never deferred, by either route.
+
+AFTER_RELEASE = "proven_after_release"  # in cell.json: {check ID: {by, reason, via, at, head}}
+REASON_LIMIT = 4000
+
+
+def not_proven_line(key: str, kind: str, item: Dict[str, Any]) -> str:
+    return (f"{key} ({kind}): not proven. It was not driven ({item.get('reason') or 'its driver reached no verdict'}), and no "
+            f"test names it. Its last output is evidence/{item.get('last_output')}.")
+
+
+def deferred_checks(cell: Cell, unproven: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """The unproven checks (none failed) that are owed after release, each with who let it through and why: a person's decision
+    first, then the project's setting."""
+    decided = cell.info.get(AFTER_RELEASE) if isinstance(cell.info.get(AFTER_RELEASE), dict) else {}
+    found: Dict[str, Dict[str, Any]] = {}
+    for key in sorted(unproven):
+        entry = decided.get(key)
+        if isinstance(entry, dict) and entry.get("by") and entry.get("reason"):
+            found[key] = {"route": "person", "by": entry["by"], "reason": entry["reason"], "at": entry.get("at"), "via": entry.get("via")}
+        elif cell.merge_with_unproven():
+            found[key] = {"route": "setting", "setting": "verify.merge_with_unproven",
+                          "reason": "The project's setting verify.merge_with_unproven lets a check that could not be proven merge, owed after release."}
+    return found
+
+
+def owed_words(deferred: Dict[str, Dict[str, Any]]) -> List[str]:
+    """Each deferred check in one plain sentence, as every reader sees it."""
+    lines = []
+    for key, entry in sorted(deferred.items()):
+        if entry.get("route") == "person":
+            lines.append(f"{key} is owed after release: {entry.get('by')} marked it proven after release, because: {entry.get('reason')}")
+        else:
+            lines.append(f"{key} is owed after release: the project's setting verify.merge_with_unproven let it through unproven.")
+    return lines
+
+
+def cmd_after_release(cell: Cell, args: argparse.Namespace) -> int:
+    """A person's decision: the named checks, which could not be proven here, are proven after release. Refused inside a
+    supervised execution, for a check that failed, and for one that is not unproven in this verification."""
+    if os.environ.get("MACH_EXECUTION_ID"):
+        raise VerifyError("Marking a check proven after release is a person's decision, and this runs inside a supervised Factory execution. "
+                          "Nothing was recorded; a person decides it with run.py decide.", code="not-a-person")
+    summary = load_json(cell.evidence / "summary.json", {}) or {}
+    if summary.get("status") != "NEEDS_PERSON":
+        raise VerifyError(f"{cell.ticket_id} is not stopped for checks that could not be proven, so nothing was recorded. run.py decide "
+                          f"{cell.ticket_id} shows what it waits for.", code="not-unproven")
+    if summary.get("head") != cell.head():
+        raise VerifyError("The ticket's code changed after it was verified, so nothing was recorded. Verify it again; a check that still "
+                          "cannot be proven stops it for a person again.", code="code-changed")
+    name = " ".join((args.by or "").split())
+    reason = (args.reason or "").strip()
+    if len(name) < 2:
+        raise VerifyError("--by must name the person who decides. Nothing was recorded.", code="by-missing")
+    if not reason or "\x00" in reason or len(reason) > REASON_LIMIT:
+        raise VerifyError(f"--reason must give the person's reason, in their own words, as plain text of at most {REASON_LIMIT} characters. "
+                          "Nothing was recorded.", code="no-reason")
+    checks = summary.get("checks") if isinstance(summary.get("checks"), dict) else {}
+    unproven = {key: value for key, value in (summary.get("unproven_checks") or {}).items()
+                if isinstance(value, dict) and (checks.get(key) or {}).get("result") != "fail"}
+    named = list(dict.fromkeys(args.check or []))
+    failed = [key for key in named if (checks.get(key) or {}).get("result") == "fail"]
+    if failed:
+        raise VerifyError(f"{', '.join(failed)} failed, and a failed check is never let through. Nothing was recorded; carry the ticket on "
+                          "with a fix instead.", code="check-failed")
+    stray = [key for key in named if key not in unproven]
+    if not named or stray:
+        raise VerifyError((f"{', '.join(stray)} {'is' if len(stray) == 1 else 'are'} not among the checks that could not be proven. " if stray else "")
+                          + f"Name one or more of {', '.join(sorted(unproven)) or 'none'} with --check. Nothing was recorded.", code="unknown-item")
+    at = now()
+    decided = cell.info.get(AFTER_RELEASE) if isinstance(cell.info.get(AFTER_RELEASE), dict) else {}
+    for key in named:
+        decided[key] = {"by": name, "reason": reason, "via": args.via or "terminal", "at": at, "head": cell.head()}
+    cell.info[AFTER_RELEASE] = decided
+    deferred = deferred_checks(cell, unproven)
+    left = sorted(key for key in unproven if key not in deferred)
+    mine = lambda line, keys: any(str(line).startswith(f"{key} (") for key in keys)  # noqa: E731 - a failure line names its check first
+    others = [line for line in summary.get("failures") or [] if not mine(line, unproven)]
+    summary.update({"deferred": deferred, "owed_after_release": sorted(deferred),
+                    "failures": others + [line for line in summary.get("failures") or [] if mine(line, left)]})
+    if not left and not others:
+        summary["status"] = "PASS"
+        cell.info.update({"stage": "verified", "verification": "PASS"})
+    (cell.evidence / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    cell.save_info()
+    telemetry(cell.root, "gate.evaluated", "verify", lambda: {"gate": "verify.after_release", "outcome": "pass", "reason_code": "proven-after-release",
+                                                              "overridden_by_reason": False, "checks": len(named), "left": len(left)})
+    print(json.dumps({"ticket_id": cell.ticket_id, "status": summary["status"], "deferred": sorted(deferred), "left": left,
+                      "owed_after_release": owed_words(deferred),
+                      "next": "Ready for the review station: each check owed after release is shown to every seat." if summary["status"] == "PASS"
+                      else f"{', '.join(left)} still could not be proven, so the ticket waits for a person: run.py decide {cell.ticket_id}."},
+                     indent=2, ensure_ascii=False))
+    return 0
 
 
 def cmd_status(cell: Cell, args: argparse.Namespace) -> int:
@@ -2203,6 +2322,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--rename", help="a file already in the kit to give another name (with --as)")
     p.add_argument("--as", dest="as_name", help="its name in the kit, such as seed.py or fakes/mail.py")
     p.set_defaults(func=cmd_kit)
+    p = sub.add_parser("after-release", help="a person's decision: checks that could not be proven here are proven after release")
+    p.add_argument("ticket_id")
+    p.add_argument("--check", action="append", help="a check that could not be proven, such as AC-03 (repeatable)")
+    p.add_argument("--by", help="the person who decides")
+    p.add_argument("--reason", help="their reason, in their own words")
+    p.add_argument("--via", choices=("terminal", "floor"), help="where the person decided (default: terminal)")
+    p.set_defaults(func=cmd_after_release)
     p = sub.add_parser("compare", help="M14 C: record a design mock side by side with a capture of the built screen from this run")
     p.add_argument("ticket_id")
     p.add_argument("mock", help="the mock's ID from start, such as MOCK-1")
