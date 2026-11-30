@@ -66,6 +66,7 @@ Every step after the start runs the project's tests, so a build always has a tes
 - **When the command recorded turns out wrong** (a red whose output never mentions your test because the runner cannot load the folder, a suite that never reaches the project's tests, a missing command), change it and carry on: `BUILD set-commands <ticket> --test-cmd "<command>" --reason "<why>"`. It works at any time while the cell is building, in a revision round, and while lanes are open or joined. Nothing done is undone: done tasks stay done, uncommitted files stay where they are, and the build carries on from `BUILD next <ticket>`. The station checks again how one test file runs, runs the whole suite once with the new command (not while lanes are open: each lane's next step does), and never reuses a suite run made under the old command.
 - **After the tasks are done**, the command can still change, and so it can once the build is finished, until verification has started on it: no review round is used. On a finished build, the station runs the whole suite with the new command on exactly the code that was built. If it passes, the finish stands and the build report names the new command, so verification runs it. If it does not, the cell is back to building with the suite red and the report marked reopened, so nothing trusts the old finish; every task and commit stays. When every task is done and the new command leaves the suite red, the station adds `C-T01 [impl] Make the whole suite pass with the new test command` (it names no file, so it may change any; committed tests stay frozen): make the suite pass and complete it with `BUILD green <ticket> C-T01`, or with `--already-done "<why>"` when nothing needs to change once the command runs, then `BUILD finish` again. Once verification has started on a build, its commands change in a revision round (`BUILD revise`).
 - `--lint-cmd "<command>"` sets the lint command the same way, alone or with `--test-cmd`.
+- `--format-cmd "<command>"` records the project's format command the same way, on `BUILD start` or `BUILD set-commands`; the start also reads `build.commands.format` from `.factory/config.json`. When the command holds `{files}`, the station puts the files in question there; otherwise it runs the command as written.
 
 The reason must be true and specific: where the command comes from, or what showed the recorded one was wrong. Every change is recorded with the old and the new command, the reason and when, and reported to the reviewers and in the change record.
 
@@ -91,7 +92,7 @@ Repeat until `BUILD next <ticket>` says all tasks are done:
 | Task | You write | Complete with | The gate requires |
 |------|-----------|---------------|-------------------|
 | `[test]` | Only the test | `BUILD red <ticket> <task>` | The suite fails. |
-| `[impl]` | The smallest code that passes | `BUILD green <ticket> <task>` | The whole suite passes; no committed test changed. |
+| `[impl]` | The smallest code that passes | `BUILD green <ticket> <task>` | The whole suite passes; no committed test changed; the lint command passes. |
 | `[contract]`, `[refactor]`, `[docs]` | What the task says | `BUILD done <ticket> <task>` | A green suite stays green. |
 
 **Writing a test.**
@@ -111,9 +112,16 @@ Repeat until `BUILD next <ticket>` says all tasks are done:
 
 **If `green` fails,** read the failure and fix the code. If after three honest attempts the suite still fails, stop and report where you are stuck; do not loosen a test.
 
+**Lint and formatting.** When the build has a lint command, `BUILD green` runs it after the whole suite passes, and commits nothing until it passes too (`lint-red`). Fix what it reports in the code; do not disable rules. If the lint command already failed when the build started (`BUILD start` says so under `lint_at_start`), no step is held for it, and the answer says so. Any failure the station shows you is an excerpt of the output: its first and last lines and every line that names an error, with a note of how many lines were left out.
+
+- `BUILD lint <ticket>` runs the lint command and the format check in the ticket's checkout at any time and changes nothing (`--lane <L>` in a lane). Use it to see the findings before you complete a task.
+- `BUILD format <ticket> <task>` runs the recorded format command on the open task's changed files. The result stays uncommitted, and the task's own step commits it. If the formatter also changed files that had no change and are not the task's, the station puts them back and names them.
+
 ### 4. Finish
 
-Run `BUILD finish <ticket>`. It reruns the suite and the linter, and checks that every task is done, nothing is uncommitted, and every spec ID is named by a test. Fix what it reports and rerun. Fix lint findings in the code; do not disable rules.
+Run `BUILD finish <ticket>`. It reruns the suite, the lint command and the format check (when the build has a format command; it judges only the files this ticket changed and changes nothing), and checks that every task is done, nothing is uncommitted, and every spec ID is named by a test. Fix what it reports and rerun. Fix lint findings in the code; do not disable rules.
+
+When every task is done and only the lint command or the format check fails, the finish opens a fix task itself, `L-T01 [impl]`, and says so. It is not a revision round and uses no round, and the reviewers see it. Make only style, lint and type fixes, with no change in behaviour (`BUILD format <ticket> L-T01` formats the files you change, and `BUILD lint <ticket>` shows the findings), complete it with `BUILD green <ticket> L-T01` (the whole suite and the lint command must pass), and run `BUILD finish` again. It may change any file; a committed test changes only with `--amend-test "<what the linter asked>"`. If lint still fails, the finish opens the next one (`L-T02`). A lint command that already failed when the build started never holds the finish.
 
 The verifier proves your work from outside and may not read the code, so leave it a way in: write a short note with the Write tool outside the checkout (in the cell folder, `entry-points-draft.md`) naming the routes, commands or screens each scenario uses, how to sign in, and any test accounts (synthetic only), and pass it with `BUILD finish <ticket> --entry-points <that file>`. MACH keeps it in the cell as `entry-points.md`. A finish without one is never refused.
 
