@@ -701,12 +701,16 @@ class FinishTest(Base):
         self.build_through("T04")
         self.put(self.work, {"README.md": "x\n", "web/Card.tsx": '<div style={{color: "red"}}>\n<p className="t" color="#3b82f6">\n<a href="#top">\n'})
         self.ok("done", "LOCAL-001", "T05", "--allow-extra", "sample interface file")
-        self.assertIn("The linter reports problems", self.refused("finish", "LOCAL-001"))
+        out = self.refused("finish", "LOCAL-001")
+        self.assertIn("The linter reports problems", out)
+        self.assertIn("opened L-T01", out)  # every task done and only lint failing: the finish opens a fix task
         state = self.state()
         state["lint_cmd"] = "no-such-linter-xyz"
         (self.cellroot / "build.json").write_text(json.dumps(state))
+        self.put(self.work, {"README.md": "x \n"})
+        self.ok("green", "LOCAL-001", "L-T01")
         done = self.ok("finish", "LOCAL-001")
-        self.assertEqual((done["lint"], done["styling_findings"], done["deviations"]), ("unverified", 2, 1))
+        self.assertEqual((done["lint"], done["styling_findings"], done["deviations"]), ("unverified", 2, 2))
 
 
 class RevisionTest(Base):

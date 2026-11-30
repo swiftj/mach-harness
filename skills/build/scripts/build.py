@@ -29,6 +29,10 @@ handed to verification.
                                        --cannot stops for a person with why. Uses no round. (--again --by NAME: a person lets
                                        the builder try again, through run.py decide do <ticket> resolve-main)
     build.py status <ticket>
+    build.py lint <ticket> [--lane L]  run the recorded lint command and the format check; changes nothing, at any time
+    build.py format <ticket> <task>    run the recorded format command (--format-cmd) on the open task's changed files; the
+                                       result stays uncommitted for the task's step. Green runs the lint command after the
+                                       suite passes; with only lint or formatting failing at the finish, it opens a fix task
 
 Lanes (M22): a plan whose author divided its tasks into parts (`### Before the lanes`, `### Lanes`, `### After the lanes`)
 or marked a task `after Tnn` is built in lanes when build.max_lanes is above 1 (default 3): chains of tasks that share no
@@ -176,7 +180,7 @@ def split_holder(parser: Any, argv: Optional[Sequence[str]]) -> Tuple[List[str],
     return _claim.station_argv(parser, items) if _claim is not None else (items, None)
 
 
-READS = ('status', 'next')  # commands that change nothing: a holderless call of one is never refused
+READS = ('status', 'next', 'lint')  # commands that change nothing: a holderless call of one is never refused
 
 
 def taken_over(project: Optional[Path], ticket_id: Any, holder: Optional[str], command: Optional[str] = None) -> Optional[str]:
@@ -533,11 +537,67 @@ def run_command(cell: Cell, command: str, timeout: int) -> Dict[str, Any]:
         code, out = done.returncode, done.stdout + ("\n" + done.stderr if done.stderr else "")
     except subprocess.TimeoutExpired:
         code, out = 124, f"Still running after {timeout} seconds; stopped."
-    tail = out.strip()[-3000:]
     hint = command_env_module().network_hint(out) if code not in (0, 124) else None
-    if hint:  # added to the failure output, which every caller shows from its end; no gate's outcome changes
-        tail = tail[-(2998 - len(hint)):] + "\n\n" + hint
+    # output_tail keeps its name (other stations read it) but holds output_excerpt's excerpt: the head, the tail and every line
+    # that names an error between them. The network hint is added after it; no gate's outcome changes.
+    tail = output_excerpt(out, EXCERPT_LIMIT - (len(hint) + 2 if hint else 0))
+    if hint:
+        tail = tail + "\n\n" + hint
     return {"command": command, "exit_code": code, "passed": code == 0, "seconds": round(time.monotonic() - started, 1), "output_tail": tail, "output": out}
+
+
+# What a failing command's output shows the builder (output_excerpt). Every place that shows a failure uses it.
+EXCERPT_LIMIT = 4000
+EXCERPT_HEAD_LINES = 12
+EXCERPT_TAIL_LINES = 40
+EXCERPT_LINE_CHARS = 400
+EXCERPT_MARK_RE = re.compile(r"error|warn|fail|not permitted|traceback|exception|panic|fatal|^\s*E\s{2,}", re.IGNORECASE)
+# Known environment noise, dropped from the excerpt (never from the full output). Keep this list tiny.
+EXCERPT_NOISE_RE = re.compile(r"couldn't create cache file .*xcrun_db|xcrun_db-\S*.*Operation not permitted", re.IGNORECASE)
+
+
+def output_excerpt(output: str, limit: int = EXCERPT_LIMIT) -> str:
+    """The part of a command's output a person needs to see: its first lines, its last lines, and between them every line that
+    names an error, a warning, a failure, a refused permission or a traceback, each with a line either side. A plain marker
+    says how many lines were left out at each gap. Known environment noise is dropped. The result is at most `limit` characters."""
+    text = (output or "").strip()
+    lines = [line.rstrip() for line in text.splitlines()]
+    noise = sum(1 for line in lines if EXCERPT_NOISE_RE.search(line))
+    if not noise and len(text) <= limit:
+        return text
+    lines = [line if len(line) <= EXCERPT_LINE_CHARS else line[:EXCERPT_LINE_CHARS] + " ..." for line in lines if not EXCERPT_NOISE_RE.search(line)]
+    total = len(lines)
+    note = f"[{noise} line(s) of known environment noise left out]" if noise else ""
+    marked = [index for index, line in enumerate(lines) if EXCERPT_MARK_RE.search(line)]
+
+    def render(head: int, tail: int, windows: Sequence[int]) -> str:
+        keep = set(range(min(head, total))) | set(range(max(0, total - tail), total))
+        for index in windows:
+            keep |= {index - 1, index, index + 1} & set(range(total))
+        out: List[str] = [note] if note else []
+        previous = -1
+        for index in sorted(keep):
+            if index > previous + 1:
+                out.append(f"[... {index - previous - 1} line(s) left out ...]")
+            out.append(lines[index])
+            previous = index
+        if previous < total - 1:
+            out.append(f"[... {total - previous - 1} line(s) left out ...]")
+        return "\n".join(out)
+
+    head, tail, windows = EXCERPT_HEAD_LINES, EXCERPT_TAIL_LINES, list(marked)
+    shown = render(head, tail, windows)
+    while len(shown) > limit and windows:  # the earliest errors are kept longest: the last ones are near the tail
+        windows.pop()
+        shown = render(head, tail, windows)
+    while len(shown) > limit and (tail > 10 or head > 3):
+        tail, head = max(10, tail - 10), max(3, head - 3)
+        shown = render(head, tail, windows)
+    if len(shown) > limit:  # still too long: keep its start and its end
+        marker = "\n[... part left out ...]\n"
+        keep = max(limit - len(marker), 0)
+        shown = shown[:keep // 3] + marker + shown[len(shown) - (keep - keep // 3):]
+    return shown
 
 
 def run_tests(cell: Cell) -> Dict[str, Any]:
@@ -1387,7 +1447,7 @@ def resolve_done(cell: Cell, conflict: Dict[str, Any], main: str, branch: str, t
         raise BuildError(f"The tests fail on the resolved merge ({command}), so it is not committed"
                          + (f". Failing: {'; '.join(line.strip() for line in failed[:10])}" if failed else "")
                          + f". Fix the resolution so both sides' tests pass, then run build.py resolve-main {cell.ticket_id} --done again.\n"
-                         + ran["output_tail"][-800:], code="tests-fail")
+                         + ran["output_tail"], code="tests-fail")
     during = str(conflict.get("during") or "start")
     loop = conflict.get("loop") if isinstance(conflict.get("loop"), int) else int(cell.state.get("loop") or 0)
     purpose = f"before revision {loop}" if during == "revise" else RESOLVE_PURPOSE.get(during, "before building")
@@ -1553,7 +1613,7 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
             baseline = run_tests(cell)
             cell.state["suite"] = "green" if baseline["passed"] else "red"
             baseline["note"] = "Hardening ticket: started from a passing suite." if baseline["passed"] else "Hardening ticket: the suite was already failing at the start."
-            baseline["failing_at_start"] = "" if baseline["passed"] else baseline["output_tail"][-800:]
+            baseline["failing_at_start"] = "" if baseline["passed"] else baseline["output_tail"]
         except BuildError as exc:
             baseline = {"skipped": f"Hardening ticket: the test command could not run at the start ({exc})."}
     elif args.no_baseline:
@@ -1582,7 +1642,7 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
                    f"contracts) does not fit the newer code on {last.get('main')}. ")
                 + "Look at the output below. If the test command is wrong, start again with --test-cmd \"<command>\". If the contracts no longer "
                 f"fit the newer code, a person has the ticket planned again, which keeps everything: cell.py replan {cell.ticket_id} --reason \"<why>\".\n"
-                + baseline["output_tail"][-800:],
+                + baseline["output_tail"],
                 code="baseline-red-after-main")
         if not baseline["passed"]:
             behind = cell.info.get("isolation") == "worktree" and not is_ancestor(cell, git(cell.project, "rev-parse", "HEAD").stdout.strip())
@@ -1591,9 +1651,10 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
             raise BuildError("The tests already fail on the ticket's branch before any change, so building cannot start. Nothing was recorded for this build; "
                              "the readiness audit is marked due, so it runs again before the next build. " + where
                              + f" If the test command itself is wrong ({cell.state.get('test_cmd')}), start again with --test-cmd \"<command>\".\n"
-                             + baseline["output_tail"][-800:], code="baseline-red")
+                             + baseline["output_tail"], code="baseline-red")
         cell.state["suite"] = "green"
         cell.state["test_file_check"] = calibrate_test_file(cell)
+    checks = record_checks_at_start(cell, args)  # the format command, and lint's state before any change, beside the baseline
     planned = plan_lanes_at_start(cell, plan_path.read_text(encoding="utf-8"), args)
     if planned is not None:
         cell.state["lanes"] = planned
@@ -1619,6 +1680,7 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
                            "before": planned["plan"]["before"], "after": planned["plan"]["after"],
                            "note": "Do the tasks before the lanes here, in order. When 'next' answers LANES, stop and report: the line starts "
                                    "one builder per lane and joins them."}
+    answer.update({key: value for key, value in checks.items() if value})
     if command_env is not None and command_env.notices(cell.project):  # said once, and only when a cache was pointed elsewhere
         answer["caches"] = command_env.notices(cell.project)
     print(json.dumps(answer, indent=2))
@@ -1718,7 +1780,7 @@ def cmd_red(cell: Cell, args: argparse.Namespace) -> int:
         # This task's own tests were each run alone. What the rest of the file or the suite does says nothing about them.
         task["tests_first_run"] = {"failed": mine["failed"], "passed": mine["passed"]}
         result = {"exit_code": 1 if mine["failed"] else 0, "seconds": mine["seconds"], "passed": not mine["failed"], "output": mine["output"],
-                  "output_tail": mine["output"][-3000:], "scope": "new tests only", "one_at_a_time": True}
+                  "output_tail": output_excerpt(mine["output"]), "scope": "new tests only", "one_at_a_time": True}
         note = "Seen failing before the implementation."
         if mine["passed"]:
             names = ", ".join(mine["passed"][:8]) + (f" and {len(mine['passed']) - 8} more" if len(mine["passed"]) > 8 else "")
@@ -1770,7 +1832,7 @@ def cmd_red(cell: Cell, args: argparse.Namespace) -> int:
                     "reaches that test: a wrong test command, a folder the runner cannot load, or an unrelated error. Read the output below. If the test "
                     f"command is wrong, give the right one and run this step again ({set_commands_hint(cell.ticket_id)}); the test you wrote is kept. "
                     "If the project's layout is wrong, that is a plan defect to report. If the failure really is your test's, rerun with "
-                    "--unrelated-failure \"<how you know>\"; the reviewers are told.\n" + result["output_tail"][-1200:], code="red-attribution"
+                    "--unrelated-failure \"<how you know>\"; the reviewers are told.\n" + result["output_tail"], code="red-attribution"
                 )
             cell.deviation(task["id"], "red-not-attributed", args.unrelated_failure)
         cell.state["suite"] = "red"
@@ -1824,7 +1886,7 @@ def green_already_done(cell: Cell, task: Dict[str, Any], files: Sequence[str], r
                          f"{', '.join(untested)}. The work is not proven done: do the task's work.", code="already-done-not-covered")
     result = run_tests(cell)
     if not result["passed"]:
-        raise BuildError(f"{task['id']}: the suite does not pass, so the task is not already done.\n{result['output_tail'][-1500:]}", code="suite-red")
+        raise BuildError(f"{task['id']}: the suite does not pass, so the task is not already done.\n{result['output_tail']}", code="suite-red")
     cell.state["suite"] = "green"
     cell.deviation(task["id"], "impl-already-done", reason)
     task.update({"status": "done", "commit": None, "files_changed": [], "at": now(), "loop": cell.state.get("loop", 0),
@@ -1855,9 +1917,10 @@ def cmd_green(cell: Cell, args: argparse.Namespace) -> int:
     result = run_tests(cell)
     result["scope"] = "whole suite"
     if not result["passed"]:
-        raise BuildError(f"{task['id']}: the suite does not pass yet, so nothing was committed.\n{result['output_tail'][-1500:]}", code="suite-red")
+        raise BuildError(f"{task['id']}: the suite does not pass yet, so nothing was committed.\n{result['output_tail']}", code="suite-red")
+    checked = checks_at_green(cell, task)  # the lint command (and, for a fix task, the format check); refuses before any commit
     cell.state["suite"] = "green"
-    complete(cell, task, files, result, "Suite green.")
+    complete(cell, task, files, result, "Suite green." + checked)
     return 0
 
 
@@ -1874,7 +1937,7 @@ def cmd_done(cell: Cell, args: argparse.Namespace) -> int:
     if cell.state["suite"] == "green":
         result = run_tests(cell)
         if not result["passed"]:
-            raise BuildError(f"{task['id']}: the suite was green and this change broke it, so nothing was committed.\n{result['output_tail'][-1500:]}", code="suite-broken")
+            raise BuildError(f"{task['id']}: the suite was green and this change broke it, so nothing was committed.\n{result['output_tail']}", code="suite-broken")
         note = "Suite still green."
     elif cell.state["suite"] == "unknown":
         note = "Committed before the suite exists."
@@ -2061,21 +2124,30 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         tests = run_tests(cell)
         tests["scope"] = "whole suite"
     if not tests["passed"]:
-        problems.append("The test suite does not pass:\n" + tests["output_tail"][-800:])
+        problems.append("The test suite does not pass:\n" + tests["output_tail"])
+    style: List[str] = []  # lint and format check problems: with every other check passing, the finish opens a fix task for them
     lint: Dict[str, Any] = {"command": cell.state.get("lint_cmd"), "status": "none configured"}
     if cell.state.get("lint_cmd"):
         try:
-            lint = run_command(cell, cell.state["lint_cmd"], 300)
+            lint = run_command(cell, cell.state["lint_cmd"], LINT_TIMEOUT)
             lint["status"] = "pass" if lint["passed"] else "fail"
-            if not lint["passed"]:
-                problems.append("The linter reports problems:\n" + lint["output_tail"][-800:])
+            if not lint["passed"] and lint_start_state(cell) == "fail":
+                lint.update({"status": "failing-at-start", "note": LINT_FAILING_AT_START})
+            elif not lint["passed"]:
+                style.append("The linter reports problems:\n" + lint["output_tail"])
         except BuildError as exc:
             lint = {"command": cell.state["lint_cmd"], "status": "unverified", "note": str(exc)}
+    formatting = format_check(cell)
+    if formatting["status"] == "fail":
+        style.append(format_problem(formatting))
     spec = load_json(cell.root / "spec.json", {}) or {}
     wanted = [e["id"] for key in ("invariants", "functional_requirements", "scenarios") for e in spec.get(key) or [] if e.get("id")]
     untraced, respelled = unnamed_ids(cell, wanted, cell.state.get("test_files", []))
     if untraced and not cell.state.get("hardening"):
         problems.append(f"No test names these spec IDs: {', '.join(untraced)}" + (f" (found in another spelling: {', '.join(respelled)})" if respelled else "") + ". " + ID_SPELLING)
+    if style and not problems:
+        style.append(open_style_fix_task(cell, lint.get("status") == "fail", formatting["status"] == "fail"))
+    problems += style
     if problems:
         cell.save()
         telemetry(cell.root, "gate.evaluated", "build", lambda: {"gate": "build.finish", "outcome": "refuse", "reason_code": "not-finished",
@@ -2122,6 +2194,10 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
     }
     if isinstance(cell.state.get("test_file_cmd"), str):  # the checked way to run only some test files; verify runs the tests that name its checks
         report["test_file_command"] = cell.state["test_file_cmd"]
+    if formatting.get("command"):  # only with a recorded format command, so a build without one reports as before
+        report["format"] = {k: v for k, v in formatting.items() if k != "output_tail"}
+    if isinstance(cell.state.get("lint_at_start"), dict):
+        report["lint_at_start"] = cell.state["lint_at_start"]
     points = keep_entry_points(cell, getattr(args, "entry_points", None))
     if points:
         report["entry_points"] = points
@@ -2140,9 +2216,278 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         "status": "BUILT", "report": str(cell.root / "build-report.json"), "diff": stat, "tasks": len(report["tasks"]),
         "tests_seen_failing_first": report["tests_seen_failing_first"], "deviations": len(report["deviations"]),
         "styling_findings": len(styling), "lint": lint["status"], "human_review_required": report["human_review_required"],
+        **({"format": formatting["status"]} if formatting.get("command") else {}),
         "next": "Hand the ticket to the verify station. The builder does not verify or review its own work.",
     }, indent=2))
     return 0
+
+
+# ---------------------------------------------------------------- lint and format checks
+#
+# The lint command runs at every green (after the suite passes) and at the finish; `lint` runs it, and the format check, at any
+# time without changing anything; `format` runs the recorded format command on the open task's files. A project whose lint
+# already failed when the build started (lint_at_start) is never held for it. With every task done and only lint or the format
+# check failing, the finish opens a fix task (L-Tnn) itself: no revision round, no round counted, recorded as a deviation.
+
+LINT_TIMEOUT = 300
+FIX_ADDED_BY = "finish-lint"
+FIX_TASK_TEXT = "Make the lint command and the format check pass: style, lint and type fixes only, with no change in behaviour"
+LINT_FAILING_AT_START = ("The lint command was already failing when this build started, so no step is held for it; "
+                         "the reviewers see its result.")
+
+
+def recorded(cell: Cell, key: str) -> Any:
+    """A value of the build's state. A lane reads what its own state lacks (the format command, lint_at_start) from build.json."""
+    if key in cell.state:
+        return cell.state.get(key)
+    parent = getattr(cell, "cell", None)
+    return parent.state.get(key) if isinstance(parent, Cell) else None
+
+
+def lint_start_state(cell: Cell) -> str:
+    """How the lint command recorded now did when the build started: 'pass', 'fail', or 'unknown' (not run then, could not run,
+    or the command has changed since)."""
+    record, command = recorded(cell, "lint_at_start"), recorded(cell, "lint_cmd")
+    if not isinstance(record, dict) or not command or record.get("command") != command:
+        return "unknown"
+    return record["status"] if record.get("status") in ("pass", "fail") else "unknown"
+
+
+def record_checks_at_start(cell: Cell, args: argparse.Namespace) -> Dict[str, Any]:
+    """At the start, beside the baseline: the format command, and how the lint command does before any change."""
+    command = find_command(cell, "format", getattr(args, "format_cmd", None))
+    if command:
+        cell.state["format_cmd"] = command
+    lint = cell.state.get("lint_cmd")
+    if not lint:
+        return {"format_cmd": command}
+    try:
+        ran = run_command(cell, lint, LINT_TIMEOUT)
+        record = {"command": lint, "status": "pass" if ran["passed"] else "fail", "exit_code": ran["exit_code"], "seconds": ran["seconds"], "at": now()}
+    except BuildError as exc:
+        record = {"command": lint, "status": "unverified", "note": str(exc), "at": now()}
+    cell.state["lint_at_start"] = record
+    words = {"pass": "The lint command passes before any change, so every green step runs it and holds the task until it passes.",
+             "fail": "The lint command already fails before any change, so no step is held for it.",
+             "unverified": "The lint command could not run at the start, so no step is held for it; the finish runs it."}
+    return {"format_cmd": command, "lint_at_start": {"status": record["status"], "note": words[record["status"]]}}
+
+
+def checks_at_green(cell: Cell, task: Dict[str, Any]) -> str:
+    """After the suite passes at green and before anything is committed: the lint command, when one is recorded and it passed at the
+    start (always for a finish's fix task, unless it already failed at the start); its failure refuses the step. A fix task also
+    needs the format check to pass. Returns what the answer's note adds, in one sentence each."""
+    lint, start = recorded(cell, "lint_cmd"), lint_start_state(cell)
+    fix_task = task.get("added_by") == FIX_ADDED_BY
+    notes: List[str] = []
+    if lint and (start == "pass" or (fix_task and start != "fail")):
+        try:
+            ran: Optional[Dict[str, Any]] = run_command(cell, lint, LINT_TIMEOUT)
+        except BuildError as exc:
+            ran = None
+            notes.append(f" The lint command could not run ({exc}), so it did not hold the task.")
+        if ran is not None and not ran["passed"]:
+            raise BuildError(lint_red_words(cell, task, start) + "\n" + ran["output_tail"], code="lint-red")
+        if ran is not None:
+            notes.append(" Lint passed.")
+    elif lint and start == "fail":
+        notes.append(" The lint command was already failing when this build started, so green does not hold the task for it.")
+    elif lint:
+        notes.append(" The lint command was not checked when this build started, so green does not hold the task for it; the finish runs it.")
+    if fix_task and recorded(cell, "format_cmd"):
+        checked = format_check(cell)
+        if checked["status"] == "fail":
+            raise BuildError(f"{task['id']}: the whole suite passes, but the format check does not, so nothing was committed. "
+                             + format_problem(checked) + f" Run build.py format {cell.ticket_id} {task['id']}, then this step again.", code="format-red")
+        if checked["status"] == "pass":
+            notes.append(" The format check passed.")
+    return "".join(notes)
+
+
+def lint_red_words(cell: Cell, task: Dict[str, Any], start: str) -> str:
+    """Why green refused for lint, and what to do next."""
+    since = " It passed when this build started, so what it reports comes from this build's changes." if start == "pass" else ""
+    formatting = f" build.py format {cell.ticket_id} {task['id']} runs the format command on this task's files." if recorded(cell, "format_cmd") else ""
+    return (f"{task['id']}: the whole suite passes, but the lint command ({recorded(cell, 'lint_cmd')}) does not, so nothing was committed." + since
+            + " Fix what it reports below, then run this step again." + formatting + f" build.py lint {cell.ticket_id} runs the check again at any time "
+            "and changes nothing. A committed test changes only with --amend-test \"<what the linter asked>\", and a file this task was not given "
+            "only with --allow-extra \"<why>\"; both are recorded for the reviewers.")
+
+
+def ticket_files(cell: Cell) -> List[str]:
+    """The files this ticket's build has changed so far, committed or not, that exist now (what main brought left out)."""
+    changes = own_changes(cell)
+    names = set(changes["paths"]) if changes["paths"] is not None else {
+        name for name in git(cell.work, "diff", "--name-only", f"{changes['base']}..HEAD").stdout.splitlines() if name.strip()}
+    names |= set(changed_files(cell))
+    return sorted(name for name in names if not is_byproduct(name) and (cell.work / name).is_file())
+
+
+def run_formatter(cell: Cell, command: str, files: Sequence[str], keep: Sequence[str]) -> Dict[str, Any]:
+    """Run the format command: with {files}, on exactly `files`; otherwise as written. Every file it changed that is not in `keep`
+    is put back as it was before the run. Returns the run, the files it changed, and those put back."""
+    if "{files}" in command:
+        names = [name for name in files if (cell.work / name).is_file()]
+        if not names:
+            return {"skipped": "There is no changed file to format.", "changed": [], "restored": []}
+        command = command.replace("{files}", " ".join(shlex.quote(name) for name in names))
+    snapshot: Dict[str, Optional[bytes]] = {}
+    for name in sorted(set(changed_files(cell)) | set(files)):
+        path = cell.work / name
+        snapshot[name] = path.read_bytes() if path.is_file() else None
+    ran = run_command(cell, command, LINT_TIMEOUT)
+    changed = []
+    for name in sorted(set(snapshot) | set(changed_files(cell))):
+        path = cell.work / name
+        if name not in snapshot or (path.read_bytes() if path.is_file() else None) != snapshot[name]:
+            changed.append(name)
+    restored = []
+    for name in changed:
+        if name in keep:
+            continue
+        path = cell.work / name
+        if name in snapshot:
+            if snapshot[name] is None:
+                if path.is_file():
+                    path.unlink()
+            else:
+                path.write_bytes(snapshot[name])  # type: ignore[arg-type]
+        elif git(cell.work, "ls-files", "--error-unmatch", "--", name).returncode == 0:
+            git(cell.work, "checkout", "--", name)
+        elif path.is_file():
+            path.unlink()
+        restored.append(name)
+    return {"result": ran, "changed": changed, "restored": restored}
+
+
+def format_check(cell: Cell) -> Dict[str, Any]:
+    """Whether the recorded format command would change any file this ticket changed. Nothing is left changed: every file it
+    touches is put back. A project's other files are not this ticket's, so they never fail it."""
+    command = recorded(cell, "format_cmd")
+    if not command:
+        return {"command": None, "status": "none configured"}
+    files = ticket_files(cell)
+    try:
+        done = run_formatter(cell, command, files, keep=())
+    except BuildError as exc:
+        return {"command": command, "status": "unverified", "note": str(exc)}
+    if done.get("skipped"):
+        return {"command": command, "status": "pass", "note": done["skipped"]}
+    ran = done["result"]
+    would = sorted(set(done["changed"]) & set(files))
+    answer: Dict[str, Any] = {"command": command, "status": "pass" if ran["passed"] and not would else "fail", "exit_code": ran["exit_code"],
+                              "seconds": ran["seconds"]}
+    if would:
+        answer["would_change"] = would
+    if not ran["passed"]:
+        answer["output_tail"] = ran["output_tail"]
+    return answer
+
+
+def format_problem(checked: Dict[str, Any]) -> str:
+    """The format check's failure in words, with the excerpt when the command itself failed."""
+    words = ("The format check would change files this ticket changed: " + ", ".join(checked["would_change"][:20]) + "."
+             if checked.get("would_change") else f"The format command ({checked.get('command')}) did not succeed.")
+    return words + ("\n" + checked["output_tail"] if checked.get("output_tail") else "")
+
+
+def open_style_fix_task(cell: Cell, lint_failed: bool, format_failed: bool) -> str:
+    """Every task is done and only lint or the format check fails: open one fix task (L-Tnn [impl]) the builder completes with the
+    normal green step, where the whole suite and the lint command must pass. It names no file, so it may change any; committed
+    tests stay frozen. It is not a revision round and uses no round. Recorded as a deviation for the reviewers. Returns the words."""
+    what = " and ".join(part for part, failed in (("the lint command", lint_failed), ("the format check", format_failed)) if failed)
+    count = sum(1 for task in cell.state["tasks"] if task.get("added_by") == FIX_ADDED_BY)
+    task_id = f"L-T{count + 1:02d}"
+    cell.state["tasks"].append({"id": task_id, "kind": "impl", "text": FIX_TASK_TEXT, "ids": [], "files": [], "status": "pending",
+                                "added_by": FIX_ADDED_BY, "loop": cell.state.get("loop", 0)})
+    plan = cell.root / "plan.md"
+    if plan.is_file():
+        body = plan.read_text(encoding="utf-8")
+        line = f"- [ ] {task_id} [impl] {FIX_TASK_TEXT}"
+        marker = "\n## File touch map"
+        body = body.replace(marker, f"{line}\n{marker}", 1) if marker in body else body.rstrip("\n") + "\n" + line + "\n"
+        plan.write_text(body, encoding="utf-8")
+    cell.deviation(None, "lint-fix-task", f"The finish found {what} failing with every task done, so the station opened {task_id} for style, "
+                                          "lint and type fixes only. It is not a revision round and used no round.")
+    cell.state["deviations"][-1].update({"opened_task": task_id, "lint_failed": lint_failed, "format_failed": format_failed, "by": "build station"})
+    formatting = f" build.py format {cell.ticket_id} {task_id} runs the format command on the files you change." if recorded(cell, "format_cmd") else ""
+    return (f"Every task is done and only {what} fails, so the station opened {task_id} [impl] for it. Fix only style, lint and type findings, "
+            f"with no change in behaviour, then complete it with build.py green {cell.ticket_id} {task_id} (the whole suite and the lint command "
+            f"must pass) and run build.py finish {cell.ticket_id} again.{formatting} build.py lint {cell.ticket_id} shows the findings at any time. "
+            "It may change any file; a committed test changes only with --amend-test \"<what the linter asked>\". No review round is used, and the "
+            "reviewers see the task.")
+
+
+def cmd_lint(cell: Cell, args: argparse.Namespace) -> int:
+    """Run the recorded lint command and the format check in the ticket's checkout (or a lane's), changing nothing."""
+    cell.require_started()
+    if getattr(args, "lane", None):
+        cell = open_lane(cell, args.lane, getattr(args, "holder", None), "lint")
+    lint, command = recorded(cell, "lint_cmd"), recorded(cell, "format_cmd")
+    if not lint and not command:
+        print(json.dumps({"status": "NONE", "ticket_id": cell.ticket_id,
+                          "note": "No lint or format command is recorded for this build, so there is nothing to run. Give it one with "
+                                  f"build.py set-commands {cell.ticket_id} --lint-cmd \"<command>\" --reason \"<why>\" (or --format-cmd), "
+                                  "then run this again."}, indent=2))
+        return 0
+    answer: Dict[str, Any] = {"status": "PASS", "ticket_id": cell.ticket_id, "workdir": str(cell.work)}
+    failed = False
+    if lint:
+        try:
+            ran = run_command(cell, lint, LINT_TIMEOUT)
+            answer["lint"] = {"command": lint, "status": "pass" if ran["passed"] else "fail", "exit_code": ran["exit_code"], "seconds": ran["seconds"]}
+            if not ran["passed"]:
+                failed = True
+                answer["lint"]["output_tail"] = ran["output_tail"]
+                if lint_start_state(cell) == "fail":
+                    answer["lint"]["note"] = LINT_FAILING_AT_START
+        except BuildError as exc:
+            answer["lint"] = {"command": lint, "status": "unverified", "note": str(exc)}
+    if command:
+        answer["format"] = format_check(cell)
+        failed = failed or answer["format"]["status"] == "fail"
+    answer["status"] = "FAIL" if failed else "PASS"
+    answer["changed"] = "Nothing: no file was changed and nothing was committed."
+    print(json.dumps(answer, indent=2, ensure_ascii=False))
+    return 1 if failed else 0
+
+
+def cmd_format(cell: Cell, args: argparse.Namespace) -> int:
+    """Run the recorded format command on the open task's changed files and leave the result uncommitted for its step to commit."""
+    cell = route(cell, args.task, getattr(args, "holder", None), "format")
+    cell.require_started()
+    if cell.info.get("stage") != "building":
+        raise BuildError(f"{cell.ticket_id} is not building (stage: {cell.info.get('stage')}), so it has no open task to format. A revision round "
+                         f"opens tasks again: build.py revise {cell.ticket_id} --findings <file>.", code="wrong-stage")
+    task = cell.task(args.task)
+    first = cell.next_task()
+    if task["status"] == "done" or (first and first["id"] != task["id"]):
+        open_task = f"The open task is {first['id']}: build.py format {cell.ticket_id} {first['id']}." if first else f"Every task is done: build.py finish {cell.ticket_id}."
+        raise BuildError(f"{task['id']} is not the open task, so there is nothing of it to format. {open_task}", code="plan-order")
+    command = recorded(cell, "format_cmd")
+    if not command:
+        raise BuildError(f"No format command is recorded for this build. Give it one, and run this again: build.py set-commands {cell.ticket_id} "
+                         "--format-cmd \"<command>\" --reason \"<why>\". A command with {files} in it is run on exactly the task's changed files.",
+                         code="no-format-command")
+    files = changed_files(cell)
+    if not files:
+        print(json.dumps({"status": "NOTHING_TO_FORMAT", "task": task["id"], "note": f"{task['id']} has changed no file yet, so there is nothing to format."}, indent=2))
+        return 0
+    done = run_formatter(cell, command, files, keep=files)
+    ran = done.get("result")
+    answer: Dict[str, Any] = {"status": "FORMATTED" if ran is None or ran["passed"] else "FORMAT_FAILED", "task": task["id"], "command": command,
+                              "formatted": sorted(set(done["changed"]) & set(files)),
+                              "committed": f"Nothing. The changes stay uncommitted, and build.py {STEP_FOR[task['kind']]} {cell.ticket_id} {task['id']} "
+                                           "commits them with the task."}
+    if done["restored"]:
+        answer["restored"] = done["restored"]
+        answer["restored_note"] = (f"The format command also changed {', '.join(done['restored'][:10])}, which had no change before and are not "
+                                   "this task's, so they were put back exactly as they were.")
+    if ran is not None and not ran["passed"]:
+        answer["output_tail"] = ran["output_tail"]
+        answer["next"] = "Read the output, fix what it names in this task's files, and run this again."
+    print(json.dumps(answer, indent=2, ensure_ascii=False))
+    return 0 if answer["status"] == "FORMATTED" else 1
 
 
 ENTRY_POINTS = "entry-points.md"  # in the cell folder: the verifier's way in, without reading the code
@@ -2218,7 +2563,7 @@ def cmd_revise(cell: Cell, args: argparse.Namespace) -> int:
                 if not ran["passed"]:
                     after_merge = (f"The test suite passed when this ticket was last built and fails now that {synced['main']} is merged in: the newer code on "
                                    f"{synced['main']} and this ticket's work do not fit together yet. This revision must make the whole suite pass again.\n"
-                                   + ran["output_tail"][-800:])
+                                   + ran["output_tail"])
             except BuildError as exc:
                 synced["tests_after"] = {"passed": None, "not_run": str(exc)}
         if not any(item.get("merge_commit") == synced.get("merge_commit") for item in cell.state.get("main_merges") or [] if isinstance(item, dict)):
@@ -2290,7 +2635,7 @@ def cmd_status(cell: Cell, args: argparse.Namespace) -> int:
 
 # The keys a change of test command makes stale: how one test file, and one test, are run. They are worked out again.
 TEST_RUN_KEYS = ("test_file_cmd", "test_one", "test_file_check")
-COMMAND_KEYS = ("test_cmd", "lint_cmd") + TEST_RUN_KEYS
+COMMAND_KEYS = ("test_cmd", "lint_cmd", "format_cmd") + TEST_RUN_KEYS
 
 
 def cmd_set_commands(cell: Cell, args: argparse.Namespace) -> int:
@@ -2317,9 +2662,11 @@ def cmd_set_commands(cell: Cell, args: argparse.Namespace) -> int:
     if getattr(args, "by", None) is not None and len(person) < 2:
         raise BuildError("--by must name the person who gave the command.", code="person-missing")
     decided = {"by": person, "recorded_by": SET_BY_VIA[getattr(args, "via", None) or "terminal"]} if person else {}
-    given = {kind: value for kind, value in (("test", args.test_cmd), ("lint", args.lint_cmd)) if value is not None}
+    given = {kind: value for kind, value in (("test", args.test_cmd), ("lint", args.lint_cmd), ("format", getattr(args, "format_cmd", None)))
+             if value is not None}
     if not given:
-        raise BuildError(f"Name the command to set: --test-cmd \"<command>\", --lint-cmd \"<command>\", or both. {set_commands_hint(cell.ticket_id)}",
+        raise BuildError(f"Name the command to set: --test-cmd \"<command>\", --lint-cmd \"<command>\", --format-cmd \"<command>\", or more than one. "
+                         f"{set_commands_hint(cell.ticket_id)}",
                          code="nothing-to-set")
     for kind, value in given.items():
         if not value.strip():
@@ -2379,7 +2726,7 @@ def cmd_set_commands(cell: Cell, args: argparse.Namespace) -> int:
                     suite = {"passed": ran["passed"], "exit_code": ran["exit_code"], "seconds": ran["seconds"], "command": ran["command"],
                              "scope": "whole suite, on the checkout as it is now, uncommitted files included"}
                     if not ran["passed"]:
-                        suite["output_tail"] = ran["output_tail"][-800:]
+                        suite["output_tail"] = ran["output_tail"]
                 except BuildError as exc:
                     cell.state["suite"] = "unknown"
                     suite = {"not_run": f"The new command cannot run yet ({exc}). That is fine for a build that installs its own test tool: each "
@@ -2391,7 +2738,7 @@ def cmd_set_commands(cell: Cell, args: argparse.Namespace) -> int:
                 lint = {"status": "pass" if ran["passed"] else "fail", "command": ran.get("command"), "exit_code": ran.get("exit_code"),
                         "seconds": ran.get("seconds")}
                 if not ran["passed"]:
-                    lint["output_tail"] = ran["output_tail"][-800:]
+                    lint["output_tail"] = ran["output_tail"]
             except BuildError as exc:
                 lint = {"status": "unverified", "command": cell.state["lint_cmd"], "note": str(exc)}
         fix_task = outcome = None
@@ -2429,7 +2776,8 @@ def cmd_set_commands(cell: Cell, args: argparse.Namespace) -> int:
                f"Carry on from where the build is: build.py next {cell.ticket_id}. Nothing done is undone, and the next whole-suite run uses the new command.")
     answer = {
         "status": "COMMANDS_SET" if changed else "UNCHANGED", "ticket_id": cell.ticket_id,
-        "test_cmd": cell.state.get("test_cmd"), "lint_cmd": cell.state.get("lint_cmd"), "changed": changed, "unchanged": unchanged,
+        "test_cmd": cell.state.get("test_cmd"), "lint_cmd": cell.state.get("lint_cmd"), **({"format_cmd": cell.state["format_cmd"]} if cell.state.get("format_cmd") else {}),
+        "changed": changed, "unchanged": unchanged,
         "recorded": "A deviation for the reviewers and the change record, with the old and the new command, the reason and when." if changed else
                     "Nothing was recorded: the command is already the one given.",
         "new_tests_run_alone": calibration, "suite": suite if changed else None, "next": nxt,
@@ -3638,7 +3986,7 @@ def join_record(cell: Cell, record: Dict[str, Any], views: Dict[str, "Lane"], re
                           "\"<which task made the suite pass>\". " if waiting else "")
                        + f"{JOIN_TASK} makes them pass together; every test is committed and frozen.")
         cell.state["deviations"][-1].update({"failing": failing, "lanes": involved, "lanes_named": named, "lanes_passed_alone": alone,
-                                             "output_tail": str((interaction or {}).get("output_tail") or "")[-800:], "by": "build station"})
+                                             "output_tail": str((interaction or {}).get("output_tail") or ""), "by": "build station"})
     record["join"] = {"state": "joined", "started_at": started_at, "finished_at": now(), "status": result.get("status"), "fork": result.get("fork"),
                       "base": result.get("base"), "moved_branch": result.get("moved_branch"),
                       "tip": result.get("tip"), "branch_moved": result.get("branch_moved"), "resumed": result.get("resumed"),
@@ -3674,7 +4022,7 @@ def join_record(cell: Cell, record: Dict[str, Any], views: Dict[str, "Lane"], re
         "handed_back": [{"lane": name, "tasks": ids} for name, ids in handed.items()],
         "suite": {key: suite.get(key) for key in ("passed", "exit_code", "seconds", "command", "ran_on")},
         "interaction": ({"failing": (interaction or {}).get("failing"), "lanes_named": (interaction or {}).get("lanes_named"), "task": JOIN_TASK,
-                         "files": (interaction or {}).get("fix_files"), "output_tail": str((interaction or {}).get("output_tail") or "")[-1200:]}
+                         "files": (interaction or {}).get("fix_files"), "output_tail": str((interaction or {}).get("output_tail") or "")}
                         if not passed else None),
         "left": result.get("left") or [],
         "files_set_aside": stray_saved or [],
@@ -3818,6 +4166,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("ticket_id")
     p.add_argument("--test-cmd", help="the test command, if the project has none configured yet")
     p.add_argument("--lint-cmd")
+    p.add_argument("--format-cmd", help="the format command; with {files} in it, it is run on exactly the files in question")
     p.add_argument("--no-baseline", metavar="WHY", help="start without a passing baseline, for a project with no test suite yet; recorded for review")
     p.set_defaults(func=cmd_start)
 
@@ -3890,11 +4239,24 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("set-commands", help="give a build in progress its test or lint command, or change it; recorded for review, nothing undone")
     p.add_argument("ticket_id")
     p.add_argument("--test-cmd", help="the test command the build runs from now on (free text)")
-    p.add_argument("--lint-cmd", help="the lint command the finish runs from now on (free text)")
+    p.add_argument("--lint-cmd", help="the lint command every green step and the finish run from now on (free text)")
+    p.add_argument("--format-cmd", help="the format command build.py format and the format check run from now on; {files} is replaced by the files in question")
     p.add_argument("--reason", required=True, metavar="WHY", help="why: where the command comes from, or why the one recorded is wrong; recorded for review")
     p.add_argument("--by", help="the person who gave the command, when a person did (recorded with it)")
     p.add_argument("--via", choices=sorted(SET_BY_VIA), default="terminal", help="with --by: where the person decided, in conversation (default) or in the Factory Floor")
     p.set_defaults(func=cmd_set_commands)
+
+    p = sub.add_parser("lint", help="run the recorded lint command and the format check in the ticket's checkout; changes nothing")
+    p.add_argument("ticket_id")
+    p.add_argument("--lane", metavar="L", help="run them in this lane's worktree")
+    p.add_argument("--holder", metavar="H", help="in a lane: the holder the lane was handed to")
+    p.set_defaults(func=cmd_lint)
+
+    p = sub.add_parser("format", help="run the recorded format command on the open task's changed files; leaves the result uncommitted")
+    p.add_argument("ticket_id")
+    p.add_argument("task")
+    p.add_argument("--holder", metavar="H", help="in a lane: the holder the lane was handed to")
+    p.set_defaults(func=cmd_format)
 
     p = sub.add_parser("hand-back", help="a lane that cannot finish hands its remaining tasks back to the ticket's builder, built one at a time after the join")
     p.add_argument("ticket_id")
