@@ -1,4 +1,4 @@
-# MACH release notes: 0.31.3
+# MACH release notes: 0.31.4
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
