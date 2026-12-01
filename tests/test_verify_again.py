@@ -24,6 +24,8 @@ from test_verify import TARGETS  # noqa: E402
 TICKET = "LOCAL-001"
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
 WHY = "No company sign-in is set up for the app here, so every address answers 503."
+TRIED = ("--tried", "Read evidence/app-run.log: it says the sign-in settings are missing.",
+         "--tried", "Asked /auth/login directly: it answered 503 with no redirect.")
 
 
 class Again(Unproven):
@@ -74,7 +76,10 @@ class RoutingTest(Again):
 class CannotDriveTest(Again):
     def test_open_driven_checks_become_unproven_and_the_ticket_stops_for_a_person_with_no_round_used(self):
         self.assertIn("--why must say", self.v_refused("cannot-drive", TICKET, "--why", "503"))
-        done = self.v_ok("cannot-drive", TICKET, "--why", WHY)
+        self.assertIn("One failed capture does not show", self.v_refused("cannot-drive", TICKET, "--why", WHY))
+        self.assertIn("One failed capture does not show", self.v_refused("cannot-drive", TICKET, "--why", WHY, *TRIED[:2]))
+        done = self.v_ok("cannot-drive", TICKET, "--why", WHY, *TRIED)
+        self.assertEqual(len(done["tried"]), 2)
         driven = done["unproven"]
         self.assertEqual(done["status"], "RECORDED")
         self.assertTrue(driven)
@@ -94,6 +99,11 @@ class CannotDriveTest(Again):
         self.assertIn("verify-again", [choice["key"] for choice in item["options"]])
         self.assertEqual([choice["key"] for choice in item["options"]][0], "carry-on")
         self.assertIn(WHY, item["situation"]["summary"])
+        self.assertIn("Its explanation, which MACH did not check", item["situation"]["summary"])
+        self.assertIn("Asked /auth/login directly", item["situation"]["summary"])
+        self.assertEqual(len(item["situation"]["cannot_drive_tried"]), 2)
+        self.assertIn("The verifier's explanation, which MACH did not check", (self.evidence / "findings.md").read_text())
+        self.assertIn("which MACH did not check", finished["next"])
         result = self.do("verify-again", by="Dana Smith")
         self.assertTrue(result["done"])
         self.assertIn("No round was used", result["station"]["answer"]["next"])
@@ -101,17 +111,39 @@ class CannotDriveTest(Again):
 
     def test_the_setting_that_lets_unproven_checks_merge_never_lets_these_through(self):
         self.put(self.project, {".factory/config.json": json.dumps({"verify": {"merge_with_unproven": True}})})
-        done = self.v_ok("cannot-drive", TICKET, "--why", WHY)
+        done = self.v_ok("cannot-drive", TICKET, "--why", WHY, *TRIED)
         for key in TARGETS:
             if key not in done["unproven"]:
                 self.record(key)
         code, out, err = self.run_verify("finish", TICKET)
         self.assertEqual((code, json.loads(out)["status"]), (1, "NEEDS_PERSON"))
 
+    def test_mach_says_which_named_settings_are_set_where_it_starts_the_app_and_never_their_values(self):
+        why = "MACH keeps EXPLORER_OIDC_CLIENT_SECRET from the app, so the sign-in gives no session cookie."
+        tried = ("--tried", "Captured AC-01: the sign-in came back with no session cookie.",
+                 "--tried", "Asked /load directly: 503. EXPLORER_OIDC_ISSUER may be missing too.")
+        with mock.patch.dict(os.environ, {"EXPLORER_OIDC_CLIENT_SECRET": "placeholder-not-shown"}):
+            os.environ.pop("EXPLORER_OIDC_ISSUER", None)
+            done = self.v_ok("cannot-drive", TICKET, "--why", why, *tried)
+        self.assertIn("Set where MACH starts the app: EXPLORER_OIDC_CLIENT_SECRET.", done["mach_saw"])
+        self.assertIn("Not set there: EXPLORER_OIDC_ISSUER.", done["mach_saw"])
+        self.assertIn("EXPLORER_OIDC_CLIENT_SECRET is set where MACH starts the app", done["check_your_words"])
+        self.assertNotIn("placeholder-not-shown", json.dumps(done) + (self.evidence / "results.json").read_text())
+        # A later sentence replaces the first.
+        again = self.v_ok("cannot-drive", TICKET, "--why", WHY, *TRIED)
+        self.assertNotIn("check_your_words", again)
+        for key in TARGETS:
+            if key not in again["unproven"]:
+                self.record(key)
+        self.run_verify("finish", TICKET)
+        item = self.report(TICKET)["tickets"][0]
+        self.assertIn(WHY, item["situation"]["summary"])
+        self.assertNotIn("EXPLORER_OIDC_CLIENT_SECRET", item["situation"]["summary"])
+
     def test_a_check_recorded_as_failed_stays_failed(self):
         for key in TARGETS:
             self.record(key, result="fail", note="The receipt page showed the wrong total for the order.")
-        self.assertIn("already has a result", self.v_refused("cannot-drive", TICKET, "--why", WHY))
+        self.assertIn("already has a result", self.v_refused("cannot-drive", TICKET, "--why", WHY, *TRIED))
 
 
 if __name__ == "__main__":
