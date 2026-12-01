@@ -329,7 +329,7 @@ def write_setting(root: Path, data: Dict[str, Any], label: Optional[str]) -> Dic
             path.unlink()
         return {}
     if not ignored_by_git(root, path):
-        raise NotifyError(".factory/local/ is not ignored by Git, so this setting could be committed. Add it to .gitignore first; nothing was stored.")
+        raise NotifyError(".factory/local/ is not ignored by Git, so this setting could be committed. Run the MACH installer again, which keeps it out of Git; nothing was stored.")
     stored = {"version": VERSION, **kept, "label": label if label is not None else data.get("label") or default_label(root),
               "created_at": data.get("created_at") or stamp(), "machine": platform.node(), "project_root": str(root)}
     policy_module.write_private(path, json.dumps(stored, indent=2, sort_keys=True) + "\n")

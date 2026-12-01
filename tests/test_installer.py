@@ -99,9 +99,11 @@ class InstallTest(Base):
                          ".claude/skills/mach-merge/SKILL.md", ".claude/skills/mach-merge/scripts/merge.py",
                          ".claude/skills/mach-idea/SKILL.md", ".claude/skills/mach-idea/scripts/idea.py",
                          ".claude/skills/mach/scripts/app.py",
-                         ".claude/agents/mach-contract-engineer.md", ".factory/bin/mach", ".factory/mach.mk", ".factory/config.json",
-                         "REVIEW.md", "AGENTS.md", "Makefile", "CLAUDE.md", ".gitignore", ".factory/.mach-manifest.json"):
+                         ".claude/agents/mach-contract-engineer.md", ".factory/bin/mach", ".factory/config.json",
+                         "REVIEW.md", "AGENTS.md", "CLAUDE.local.md", ".factory/.mach-manifest.json"):
             self.assertIn(expected, files)
+        for absent in (".factory/mach.mk", "Makefile", "CLAUDE.md", ".gitignore"):  # 0.33.0: nothing a project commits is written
+            self.assertNotIn(absent, files)
         self.assertFalse(any("mach-init" in name or "__pycache__" in name for name in files), "plugin-only and cache files must not be installed")
         self.assertIn(b"\nname: mach-intent\n", files[SKILL])
         self.assertIn(b"\nname: mach\n", files[".claude/skills/mach/SKILL.md"], "the run skill is the one command, /mach")
@@ -157,6 +159,8 @@ class InstallTest(Base):
         self.assertFalse(json.loads(done.stdout)["can_file"])
 
     def test_installed_product_studio_finds_the_intent_skill(self):
+        git = lambda *args: subprocess.run(["git", *args], cwd=str(self.project), capture_output=True, text=True)
+        git("init", "-q", "-b", "main")
         self.mach("install")
         script = self.project / ".claude/skills/mach-studio/scripts/studio.py"
         done = subprocess.run([sys.executable, str(script), "--project", str(self.project), "where"], capture_output=True, text=True)
@@ -166,20 +170,16 @@ class InstallTest(Base):
         for key in ("interview_method", "slice_template", "intent_template"):
             self.assertTrue(Path(where[key]).is_file(), key)
         self.assertIn(b"\nname: mach-studio\n", (self.project / ".claude/skills/mach-studio/SKILL.md").read_bytes())
-        ignore = (self.project / ".gitignore").read_text()
-        self.assertIn(".factory/studio/", ignore)
-        self.assertIn(".factory/local/", ignore)
-        self.assertIn(".factory/intake/", ignore)
+        self.assertIn("/.factory/\n", (self.project / ".git/info/exclude").read_text())
+        for kept_out in (".factory/studio/x", ".factory/local/x", ".factory/intake/x"):
+            self.assertEqual(git("check-ignore", "-q", kept_out).returncode, 0, kept_out)
         self.assertEqual(json.loads((self.project / ".factory/config.json").read_text())["factory"], {"max_parallel": 3, "max_parallel_high": 1})
         done = subprocess.run([sys.executable, str(self.project / ".claude/skills/mach/scripts/run.py"), "--project", str(self.project), "product", "status"],
                               capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)  # the installed run skill finds the installed studio and intent skills
         self.assertEqual(json.loads(done.stdout)["factory_started"], False)
-        # Running an installed script leaves no untracked file behind.
-        git = lambda *args: subprocess.run(["git", *args], cwd=str(self.project), capture_output=True, text=True)
-        git("init", "-q", "-b", "main")
-        git("add", "-A")
-        git("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "install")
+        # Installing, and running an installed script, leaves nothing for Git to show.
+        self.assertEqual(git("status", "--porcelain").stdout, "")
         writing = {key: value for key, value in os.environ.items() if key not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
         subprocess.run([sys.executable, str(script), "--project", str(self.project), "status"], capture_output=True, text=True, env=writing)
         subprocess.run([sys.executable, str(self.project / ".factory/bin/mach"), "status", "--project", str(self.project)], capture_output=True, env=writing)
@@ -205,13 +205,10 @@ class InstallTest(Base):
             (self.project / name).write_text(text)
         code, out = self.mach("install")
         self.assertEqual(code, 0, out)
-        self.assertEqual((self.project / "Makefile").read_text(), mine["Makefile"])
-        self.assertEqual((self.project / "REVIEW.md").read_text(), mine["REVIEW.md"])
-        self.assertIn("include .factory/mach.mk", out)
-        claude = (self.project / "CLAUDE.md").read_text()
-        self.assertTrue(claude.startswith(mine["CLAUDE.md"]))
-        self.assertIn("<!-- mach:begin -->", claude)
-        self.assertIn(".factory/worktrees/", (self.project / ".gitignore").read_text())
+        for name, text in mine.items():  # 0.33.0: none of them is written to, MACH's section is in CLAUDE.local.md
+            self.assertEqual((self.project / name).read_text(), text, name)
+        self.assertNotIn("mach.mk", out)
+        self.assertIn("<!-- mach:begin -->", (self.project / "CLAUDE.local.md").read_text())
         self.mach("uninstall")
         self.assertEqual({k: v.decode() for k, v in snapshot(self.project).items()}, mine, "uninstall must restore the project exactly")
 
@@ -624,15 +621,154 @@ class UninstallTest(Base):
         self.assertIn("not installed", out)
 
 
+class PersonalInstallTest(Base):
+    """0.33.0: MACH is installed for one person. Everything it writes is kept out of Git by the clone's own exclude file,
+    nothing a project commits is written to, and what an earlier MACH left, committed or not, is taken out first."""
+
+    def setUp(self):
+        super().setUp()
+        self.git("init", "-q", "-b", "main")
+        (self.project / "README.md").write_text("# A project\n")
+        self.commit("start")
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=str(self.project), capture_output=True, text=True)
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", message)
+        return self.git("rev-parse", "HEAD").stdout.strip()
+
+    def exclude(self):
+        return (self.project / ".git/info/exclude").read_text()
+
+    def older(self):
+        """A project as MACH 0.32 left it, committed: its sections in CLAUDE.md and .gitignore, mach.mk, and the Makefile line."""
+        self.mach("install")
+        (self.project / "CLAUDE.local.md").unlink()
+        (self.project / ".git/info/exclude").write_text("")
+        (self.project / "CLAUDE.md").write_text(mach.with_block("", "CLAUDE.md", "old rules"))
+        (self.project / ".gitignore").write_text(mach.with_block("node_modules/\n", ".gitignore", ".factory/tickets/\n.factory/local/"))
+        (self.project / ".factory/mach.mk").write_text("mach-status:\n\t@true\n")
+        (self.project / "Makefile").write_text("all:\n\t@true\ninclude .factory/mach.mk\n")
+        (self.project / ".claude/skills/mach-app").mkdir()
+        (self.project / ".claude/skills/mach-app/SKILL.md").write_text("a skill no version lists\n")
+        path = self.project / mach.MANIFEST
+        manifest = json.loads(path.read_text())
+        manifest["files"][".factory/mach.mk"] = mach.sha((self.project / ".factory/mach.mk").read_bytes())
+        manifest["blocks"] = {"CLAUDE.md": {"created": True}, ".gitignore": {"created": False}}
+        manifest.pop("settings", None)
+        path.write_text(json.dumps(manifest))
+        return self.commit("a project with MACH 0.32 checked in")
+
+    def test_a_fresh_install_shows_git_nothing_and_writes_to_no_file_a_project_commits(self):
+        code, out = self.mach("install")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.git("status", "--porcelain").stdout, "")
+        for absent in ("CLAUDE.md", ".gitignore", "Makefile", ".factory/mach.mk"):
+            self.assertFalse((self.project / absent).exists(), absent)
+        self.assertIn("mach:begin", (self.project / "CLAUDE.local.md").read_text())
+        self.assertNotIn("make mach-", (self.project / "CLAUDE.local.md").read_text())
+        for line in ("/.factory/", "/.claude/skills/mach/", "/.claude/skills/mach-*/", "/CLAUDE.local.md", "/REVIEW.md", "/AGENTS.md"):
+            self.assertIn(line + "\n", self.exclude())
+        self.assertEqual(json.loads((self.project / mach.MANIFEST).read_text())["settings"], "personal")
+        self.assertIn("MACH's files are kept out of Git on this computer (.git/info/exclude), settings included.", self.mach("status")[1])
+        code, out = self.mach("install")
+        self.assertIn("already up to date", out)
+        self.assertEqual(self.exclude().count("mach:begin"), 1)
+
+    def test_a_project_file_named_like_a_seed_is_not_hidden_from_git(self):
+        (self.project / "AGENTS.md").write_text("the project's own\n")
+        self.mach("install")
+        self.assertNotIn("/AGENTS.md", self.exclude())
+        self.assertEqual(self.git("status", "--porcelain").stdout.strip(), "?? AGENTS.md")
+
+    def test_an_older_mach_that_was_committed_is_taken_out_of_git_and_left_staged(self):
+        head = self.older()
+        tracked = [name for name in self.git("ls-files").stdout.split() if mach.own_code(name)]
+        self.assertTrue(len(tracked) > 50)
+        before = self.git("status", "--porcelain").stdout
+        code, out = self.mach("install", "--dry-run")
+        self.assertIn(f"untrack  {len(tracked) + 1} of MACH's files", out)  # and the install record
+        self.assertEqual(self.git("status", "--porcelain").stdout, before, "a dry run changes nothing")
+        code, out = self.mach("install")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.git("rev-parse", "HEAD").stdout.strip(), head, "nothing is committed")
+        self.assertEqual(mach.tracked_own(self.project), [])
+        staged = self.git("diff", "--cached", "--name-status").stdout.split("\n")
+        self.assertIn(f"D\t{SKILL}", staged)
+        self.assertTrue((self.project / SKILL).is_file(), "the files stay on this computer")
+        self.assertFalse((self.project / "CLAUDE.md").exists(), "it held only MACH's section")
+        self.assertEqual((self.project / ".gitignore").read_text(), "node_modules/\n")
+        self.assertEqual((self.project / "Makefile").read_text(), "all:\n\t@true\n")
+        self.assertFalse((self.project / ".factory/mach.mk").exists())
+        self.assertFalse((self.project / ".claude/skills/mach-app").exists(), "a skill folder no version lists is removed")
+        self.assertEqual(len(list(self.project.glob(".factory/mach-backup-*/.claude/skills/mach-app/SKILL.md"))), 1)
+        self.assertIn('git add -- CLAUDE.md .gitignore Makefile && git commit -m "Remove MACH from the repository"', out)
+        self.assertIn("A teammate who pulls that commit loses MACH's files", out)
+        # Its settings were committed, so they stay shared; MACH's working records are still kept out.
+        self.assertIn("so its settings stay shared", out)
+        self.assertEqual(json.loads((self.project / mach.MANIFEST).read_text())["settings"], "shared")
+        self.assertNotIn("/.factory/\n", self.exclude())
+        self.assertIn("/.factory/tickets/\n", self.exclude())
+        unstaged = {line[3:] for line in self.git("status", "--porcelain").stdout.splitlines() if not line.startswith("D  ")}
+        self.assertEqual(unstaged, {"CLAUDE.md", ".gitignore", "Makefile"})
+        self.git("add", "--", "CLAUDE.md", ".gitignore", "Makefile")
+        self.commit("Remove MACH from the repository")
+        code, out = self.mach("install")
+        self.assertIn("already up to date", out)
+        self.assertEqual(self.git("status", "--porcelain").stdout, "")
+
+    def test_a_makefile_that_holds_only_machs_lines_is_removed_even_where_no_record_names_it(self):
+        (self.project / "Makefile").write_text(mach.MK_SEED_COMMENT + "\ninclude .factory/mach.mk\n")
+        self.commit("a clone of a project whose Makefile MACH created")
+        code, out = self.mach("install")
+        self.assertIn("remove   Makefile (MACH created it, and it held nothing else)", out)
+        self.assertFalse((self.project / "Makefile").exists())
+
+    def test_status_says_when_machs_files_are_tracked_on_this_branch(self):
+        self.older()
+        self.assertIn("of MACH's files are tracked by Git on this branch. Run the installer again", self.mach("status")[1])
+
+    def test_share_settings_leaves_the_projects_settings_for_git(self):
+        code, out = self.mach("install", "--share-settings")
+        self.assertEqual(code, 0, out)
+        shown = set(self.git("status", "--porcelain", "--untracked-files=all").stdout.split()) - {"??"}
+        self.assertEqual(shown, {".factory/config.json", "AGENTS.md", "REVIEW.md"})
+        self.assertIn("settings are left for Git, to be shared", self.mach("status")[1])
+        self.mach("install")  # the choice is kept
+        self.assertNotIn("/.factory/\n", self.exclude())
+        self.mach("install", "--no-share-settings")
+        self.assertIn("/.factory/\n", self.exclude())
+        self.assertEqual(self.git("status", "--porcelain").stdout, "")
+
+    def test_a_project_in_a_folder_of_a_repository_is_kept_out_from_that_folder(self):
+        inner = self.project / "packages" / "app"
+        inner.mkdir(parents=True)
+        code, out = run("install", "--project", str(inner))
+        self.assertEqual(code, 0, out)
+        self.assertIn("/packages/app/.factory/\n", self.exclude())
+        self.assertEqual(self.git("status", "--porcelain").stdout, "")
+
+    def test_uninstall_takes_machs_lines_out_of_the_exclude_file(self):
+        (self.project / ".git/info/exclude").write_text("mine.txt\n")
+        self.mach("install")
+        code, out = self.mach("uninstall")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.exclude(), "mine.txt\n")
+        self.assertFalse((self.project / "CLAUDE.local.md").exists())
+        self.assertEqual(self.git("status", "--porcelain").stdout, "")
+
+
 class StatusTest(Base):
     def test_status_reports_changes(self):
         self.assertEqual(self.mach("status")[0], 1)
         self.mach("install")
-        (self.project / ".factory/mach.mk").write_text("changed")
+        (self.project / "REVIEW.md").write_text("changed")
         code, out = self.mach("status")
         self.assertEqual(code, 0)
         self.assertIn("/mach-intent", out)
-        self.assertIn("changed  .factory/mach.mk", out)
+        self.assertIn("changed  REVIEW.md", out)
 
     def test_status_says_plainly_when_machs_files_are_mixed(self):
         self.mach("install")
@@ -704,7 +840,7 @@ class StudioTest(Base):
         self.assertIn("downloaded and checked", out)
         manifest = json.loads((self.project / mach.MANIFEST).read_text())
         self.assertEqual(manifest["files"][mach.STUDIO_DEST], mach.sha(data))
-        self.assertIn(mach.STUDIO_DEST, (self.project / ".gitignore").read_text())
+        self.assertIn("/.factory/\n", mach.exclude_body(self.project, {}, False) + "\n")
 
     def test_an_update_replaces_the_program_with_a_new_file(self):
         """macOS stops a program whose file was overwritten in place; an update must be a new file."""
@@ -831,7 +967,7 @@ class FloorTest(Base):
         self.assertIn("The Factory Floor was downloaded and checked", out)
         manifest = json.loads((self.project / mach.MANIFEST).read_text())
         self.assertEqual(manifest["files"][mach.FLOOR_DEST], mach.sha(data))
-        self.assertIn(mach.FLOOR_DEST, (self.project / ".gitignore").read_text())
+        self.assertIn(mach.FLOOR_DEST, mach.exclude_body(self.project, {}, True))
         self.assertFalse((self.project / mach.STUDIO_DEST).exists())  # MACH_STUDIO=skip still holds
         code, out = self.mach("status")
         self.assertEqual(code, 0, out)

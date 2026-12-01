@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | bash
 #   curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | bash -s -- uninstall
 #
-# Arguments are passed to 'mach' (install, uninstall, status, scaffold; --dry-run, --force, --no-studio, --no-floor).
+# Arguments are passed to 'mach' (install, uninstall, status, scaffold; --dry-run, --force, --no-studio, --no-floor, --share-settings).
 #
 # What it installs: the newest MACH release, or MACH_VERSION=<x.y.z>. It downloads that release's
 # source archive (mach-<version>-source.tar.gz) and SHA256SUMS, checks the archive against the

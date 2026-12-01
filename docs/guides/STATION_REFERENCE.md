@@ -174,7 +174,7 @@ Agents working in a repository with a broken build, failing tests or no linter c
 | Silver | 70 to 89 | Agents may build, but a person reviews every change before it merges. |
 | Bronze | under 70 | Autonomous work is blocked until the repository is hardened. |
 
-A build or test suite that fails, is missing, or could not be run makes the tier Bronze whatever the score. The scorecard lists each failed check with the points fixing it would add. Commands are detected from your Makefile and package manifests; set `audit.commands.build`, `test` or `lint` in `.factory/config.json` if yours are different. The audit executes your project's own commands, so run it only on code you would build yourself.
+A build or test suite that fails, is missing, or could not be run makes the tier Bronze whatever the score. The scorecard lists each failed check with the points fixing it would add. Commands are detected from your Makefile, if you have one, and your package manifests (Node.js, Python, Go, Rust, Maven, Gradle, Bazel); MACH itself needs no Makefile; set `audit.commands.build`, `test` or `lint` in `.factory/config.json` if yours are different. The audit executes your project's own commands, so run it only on code you would build yourself.
 
 ## Tickets and telemetry
 

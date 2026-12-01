@@ -1,6 +1,20 @@
-# MACH release notes: 0.32.3
+# MACH release notes: 0.33.0
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.33.0
+
+MACH is now installed for you alone. Nothing of it is kept in your project's Git, so updating it needs no pull request and causes no merge conflicts.
+
+- Everything MACH installs or writes is kept out of Git by your clone's own `.git/info/exclude`, which is never committed. Each person installs the version they want, and a teammate who does not use MACH sees nothing.
+- No file your project commits is written to. MACH's guidance for agents is in `CLAUDE.local.md`. It adds nothing to `CLAUDE.md` or `.gitignore`.
+- MACH no longer creates a Makefile or `.factory/mach.mk`. It never needed Make; the three shortcuts are plain commands (`python3 .factory/bin/mach status`).
+- An install first removes what an older MACH left, including a copy that was committed. It takes those files out of Git's index, leaves them on your computer, and prints the one command that commits the removal. It never commits.
+- `--share-settings` leaves the project's settings, `REVIEW.md`, `AGENTS.md` and the verify kit for Git, for a team that wants to share them. A project that already commits its settings keeps them shared.
+- `mach status` and `/mach doctor` say whether MACH is kept out of Git here.
+- The audit recognises a Bazel project and runs `bazel build //...` and `bazel test //...`.
+
+**If your team committed an older MACH.** After one person commits the removal, a teammate who pulls it loses MACH's files from their folder and runs the installer once. Switching to a branch that still holds MACH's files, and back, removes them again; run the installer again. A branch that changed MACH's files conflicts on them once; keep the deletion.
 
 ## What changed in 0.32.3
 

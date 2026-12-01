@@ -7,10 +7,18 @@
     mach status     show what is installed and what has been changed
     mach programs   bring the two programs in .factory/bin/ to the release installed here (used by /mach-studio and /mach floor)
 
+MACH is a personal install: everything it installs or writes in a project is kept out of Git by
+that clone's own .git/info/exclude, and nothing Git tracks is written to. Its guidance for agents
+goes in CLAUDE.local.md. An install first removes what an earlier MACH left: any file in MACH's own
+folders that is not part of this version, the sections older versions put in CLAUDE.md and
+.gitignore, .factory/mach.mk and the Makefile line that included it. Where an earlier MACH was
+committed to the project, its files are taken out of Git's index (they stay on disk) and the
+removal is left staged for a person to commit; install never commits. --share-settings leaves the
+project's settings, review rules and verify kit visible to Git for a team that wants to share them.
+
 Install and update always bring MACH's own files to the version being installed: the skills,
 agents and workflow under .claude/skills/mach/, .claude/skills/mach-*, .claude/agents/mach-* and
-.claude/workflows/mach-*, and .factory/bin/mach, .factory/mach.mk and the two programs in
-.factory/bin/. MACH's scripts import each other across skills, so one old file among new ones
+.claude/workflows/mach-*, and .factory/bin/mach and the two programs in .factory/bin/. MACH's scripts import each other across skills, so one old file among new ones
 stops MACH from running. A file there that was changed after it was installed, or that the
 install record does not list, is saved under .factory/mach-backup-<time>/ first and then replaced.
 Anywhere else, install never overwrites a file it did not install or that was changed after it
@@ -39,11 +47,21 @@ from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 MANIFEST = ".factory/.mach-manifest.json"
 BLOCK_START = "mach:begin"
 BLOCK_END = "mach:end"
+EXCLUDE = ".git/info/exclude"  # the name MACH uses for it; where it really is comes from Git (block_path)
 BLOCKS = {
     # file -> (comment prefix, comment suffix, template that holds the block's body)
-    "CLAUDE.md": ("<!-- ", " -->", "claude-block.md"),
-    ".gitignore": ("# ", "", "gitignore-block"),
+    "CLAUDE.local.md": ("<!-- ", " -->", "claude-block.md"),
+    EXCLUDE: ("# ", "", "gitignore-block"),
 }
+# Where MACH's sections were before 0.33.0, in files a project commits. An install takes them out.
+LEGACY_BLOCKS = {
+    "CLAUDE.md": ("<!-- ", " -->", None),
+    ".gitignore": ("# ", "", None),
+}
+SETTINGS_KEY = "settings"  # in the manifest: "personal" (everything out of Git) or "shared" (--share-settings)
+MACH_MK = ".factory/mach.mk"  # shipped before 0.33.0
+MK_INCLUDE_RE = re.compile(r"^-?include[ \t]+\.factory/mach\.mk[ \t]*\n?", re.MULTILINE)
+MK_SEED_COMMENT = "# Created by MACH because this project had no Makefile. It is yours to edit."
 CONFIG = ".factory/config.json"
 SEEDS = {
     # project file -> template; created only when absent, never overwritten
@@ -51,11 +69,11 @@ SEEDS = {
     "REVIEW.md": "REVIEW.md",
     "AGENTS.md": "AGENTS.md",
 }
-MANAGED_TEMPLATES = {".factory/mach.mk": "mach.mk"}
+MANAGED_TEMPLATES: Dict[str, str] = {}
 RUN_SCRIPT = ".claude/skills/mach/scripts/run.py"  # the run skill's script in a project (project_name("run") is "mach")
 # MACH's own code: paths in a project that belong to MACH alone. A file here that differs from the version
 # being installed is saved to a backup folder and replaced, without --force (see the module's docstring).
-# .factory/mach.mk is MACH's: it says "reinstalling replaces this file", and a project's own targets go in its Makefile.
+# .factory/mach.mk was MACH's until 0.33.0; it is listed so that a changed copy is backed up before it is removed.
 OWN_PREFIXES = (".claude/skills/mach/", ".claude/skills/mach-", ".claude/agents/mach-", ".claude/workflows/mach-")
 OWN_FILES = {".factory/bin/mach", ".factory/mach.mk"}
 DATA_DIRS = (".factory/tickets", ".factory/inbox", ".factory/worktrees", ".factory/archive", "specs/slices")
@@ -441,8 +459,6 @@ def scaffold_items(root: Path, project: Path, provider: str = "local", isolation
     items += [Item(dest, (templates / name).read_bytes(), "managed") for dest, name in MANAGED_TEMPLATES.items()]
     items += [Item(dest, isolation_seed(config_seed((templates / name).read_bytes(), provider), isolation) if dest == CONFIG else (templates / name).read_bytes(), "seed")
               for dest, name in SEEDS.items()]
-    if not any((project / name).exists() for name in MAKEFILE_NAMES):
-        items.append(Item("Makefile", (templates / "Makefile").read_bytes(), "seed"))
     return items
 
 
@@ -457,8 +473,68 @@ def load_manifest(project: Path) -> Dict:
 
 
 def block_markers(name: str) -> Tuple[str, str]:
-    prefix, suffix, _ = BLOCKS[name]
+    prefix, suffix, _ = {**LEGACY_BLOCKS, **BLOCKS}[name]
     return f"{prefix}{BLOCK_START}{suffix}", f"{prefix}{BLOCK_END}{suffix}"
+
+
+def git_says(project: Path, *words: str) -> Optional[str]:
+    """What a Git command printed in the project, or None when it failed (not a repository, say)."""
+    try:
+        done = subprocess.run(["git", "-C", str(project), *words], capture_output=True, text=True, timeout=120, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def block_path(project: Path, name: str) -> Optional[Path]:
+    """The file a block lives in. The exclude file is wherever Git keeps it for this clone (a worktree and a submodule
+    keep it elsewhere than .git/info/exclude); None when the project is not in a Git repository."""
+    if name != EXCLUDE:
+        return project / name
+    said = (git_says(project, "rev-parse", "--git-path", "info/exclude") or "").strip()
+    return (project / said) if said else None
+
+
+def exclude_body(project: Path, recorded: Dict[str, str], shared: bool) -> str:
+    """What MACH asks this clone's Git to leave alone. Personal: everything MACH installs or writes. Shared: the same
+    without the project's settings, review rules and verify kit, which a team commits. Patterns start at the project's
+    own folder, which need not be the repository's top."""
+    at = "/" + (git_says(project, "rev-parse", "--show-prefix") or "").strip()
+    own = [".claude/skills/mach/", ".claude/skills/mach-*/", ".claude/agents/mach-*", ".claude/workflows/mach-*", "CLAUDE.local.md"]
+    if shared:
+        body = (source_root() / "templates" / "gitignore-block").read_text(encoding="utf-8").splitlines()
+        lines = ["# MACH: its own files and working records stay on this computer. The project's settings (.factory/config.json),",
+                 "# REVIEW.md, AGENTS.md and the verify kit are left for Git, to be shared (mach install --share-settings).",
+                 *[line if line.startswith("#") or not line.strip() else at + line for line in body],
+                 at + ".factory/bin/", at + MANIFEST, *[at + line for line in own]]
+    else:
+        lines = ["# MACH: everything it installs or writes here stays on this computer, out of Git.",
+                 "# After a fresh clone, or git clean with -x, run the installer again. To share the project's settings",
+                 "# with a team instead: mach install --share-settings.",
+                 at + ".factory/", *[at + line for line in own],
+                 *[at + name for name in ("REVIEW.md", "AGENTS.md") if name in recorded]]
+    return "\n".join(lines)
+
+
+def tracked_own(project: Path) -> List[str]:
+    """MACH's own files that Git tracks in this checkout: an earlier MACH was committed to the project."""
+    said = git_says(project, "ls-files", "-z", "--", ".claude", ".factory")
+    return sorted(dest for dest in (said or "").split("\0")
+                  if dest and (own_code(dest) or dest.startswith(".factory/bin/") or dest == MANIFEST))
+
+
+def settings_tracked(project: Path) -> bool:
+    return bool((git_says(project, "ls-files", "--", CONFIG) or "").strip())
+
+
+def leftovers(project: Path, wanted: Sequence[str]) -> List[Path]:
+    """Files in MACH's own folders under .claude/ that are not part of the version being installed, whoever put them there."""
+    found: List[Path] = []
+    for pattern in ("skills/mach/**/*", "skills/mach-*/**/*", "agents/mach-*", "workflows/mach-*"):
+        for path in (project / ".claude").glob(pattern):
+            if path.is_file() and path.relative_to(project).as_posix() not in wanted:
+                found.append(path)
+    return sorted(set(found))
 
 
 def strip_block(text: str, name: str) -> str:
@@ -562,18 +638,63 @@ def apply(project: Path, items: Sequence[Item], components: Sequence[str], versi
         del recorded[dest]
     # A skill no longer shipped (0.27.0's .claude/skills/mach-app/) leaves no folder behind, so Claude Code lists it no more.
     log.extend(remove_caches(project, [path for path in removed if path.suffix == ".py"], args.dry_run))
+    # Whatever else is in MACH's own folders is not part of this version: an older MACH's file that no record lists,
+    # or a compiled copy. It goes, so that what is left is exactly this version. A file that is not a cache is saved first.
+    if "skills" in components:
+        for path in leftovers(project, wanted):
+            dest = path.relative_to(project).as_posix()
+            cache = "__pycache__" in path.parts or path.suffix == ".pyc" or path.name in SKIP_NAMES
+            if not cache:
+                log.append(f"  remove   {dest} (not part of MACH {version}; saved to {backup(project, dest, stamp, args.dry_run)})")
+                saved.append(dest)
+            if not args.dry_run:
+                path.unlink()
+            removed.append(path)
     prune(project, [path.parent for path in removed], args.dry_run)
 
     blocks: Dict[str, Dict[str, bool]] = dict(manifest.get("blocks", {}))
+    edited: List[str] = []  # files Git may track that this install changed or removed while taking an older MACH out
+    shared = bool(manifest.get(SETTINGS_KEY) == "shared" if getattr(args, "share_settings", None) is None else args.share_settings)
+    adopted = False
     if "scaffold" in components:
-        for name, (_, _, template) in BLOCKS.items():
+        # An older MACH's sections in files the project commits, its make file, and the line that included it.
+        for name in LEGACY_BLOCKS:
             path = project / name
+            old = path.read_text(encoding="utf-8") if path.is_file() else ""
+            new_text = strip_block(old, name) if old else old
+            if new_text != old:
+                gone = bool((blocks.get(name) or {}).get("created")) and not new_text.strip()
+                log.append(f"  {'remove' if gone else 'edit':<8} {name}" + (" (it held only MACH's section)" if gone else " (MACH's section taken out: it is kept out of Git now)"))
+                edited.append(name)
+                if not args.dry_run:
+                    path.unlink() if gone else path.write_text(new_text, encoding="utf-8")
+            blocks.pop(name, None)
+        for name in MAKEFILE_NAMES:
+            path = project / name
+            old = path.read_text(encoding="utf-8") if path.is_file() else ""
+            new_text = MK_INCLUDE_RE.sub("", old)
+            if new_text != old:
+                gone = not new_text.replace(MK_SEED_COMMENT, "").strip()  # MACH's own seed, by what it holds: a clone has no record of it
+                log.append(f"  {'remove' if gone else 'edit':<8} {name}" + (" (MACH created it, and it held nothing else)" if gone
+                                                                             else f" (the line that included {MACH_MK} taken out)"))
+                edited.append(name)
+                if not args.dry_run:
+                    path.unlink() if gone else path.write_text(new_text, encoding="utf-8")
+            recorded.pop(name, None)  # a Makefile is the project's own from here on
+        if not shared and getattr(args, "share_settings", None) is None and settings_tracked(project):
+            shared = adopted = True  # the project already commits its MACH settings: they stay shared
+        for name, (_, _, template) in BLOCKS.items():
+            path = block_path(project, name)
+            if path is None:  # not in a Git repository: nothing to keep MACH's files out of (worktree_settings says so)
+                continue
             existed = path.is_file()
             old = path.read_text(encoding="utf-8") if existed else ""
-            new_text = with_block(old, name, (source_root() / "templates" / template).read_text(encoding="utf-8"))
+            body = exclude_body(project, recorded, shared) if name == EXCLUDE else (source_root() / "templates" / template).read_text(encoding="utf-8")
+            new_text = with_block(old, name, body)
             if new_text != old:
                 log.append(f"  {'update' if existed else 'create'}   {name} (MACH section between '{BLOCK_START}' and '{BLOCK_END}' markers)")
                 if not args.dry_run:
+                    path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text(new_text, encoding="utf-8")
             blocks.setdefault(name, {"created": not existed})
         for folder in DATA_DIRS:
@@ -592,6 +713,10 @@ def apply(project: Path, items: Sequence[Item], components: Sequence[str], versi
         "files": dict(sorted(recorded.items())),
         "blocks": blocks,
     }
+    if "scaffold" in components:
+        manifest[SETTINGS_KEY] = "shared" if shared else "personal"
+    elif earlier.get(SETTINGS_KEY):
+        manifest[SETTINGS_KEY] = earlier[SETTINGS_KEY]
     manifest["source"] = install_source()
     if isinstance(earlier.get(SAID), list):
         manifest[SAID] = earlier[SAID]
@@ -602,6 +727,14 @@ def apply(project: Path, items: Sequence[Item], components: Sequence[str], versi
     if not args.dry_run:
         (project / MANIFEST).parent.mkdir(parents=True, exist_ok=True)
         (project / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+    # An earlier MACH that was committed to the project: its files leave Git's index and stay on disk. Never committed here.
+    in_git = tracked_own(project) if "scaffold" in components else []
+    if in_git:
+        log.append(f"  untrack  {len(in_git)} of MACH's files that Git tracked here (they stay on this computer; the removal is staged, not committed)")
+        if not args.dry_run:
+            for start in range(0, len(in_git), 200):
+                git_says(project, "rm", "--cached", "--quiet", "--ignore-unmatch", "--", *in_git[start:start + 200])
 
     title = "Would install" if args.dry_run else "Installed"
     print(f"{title} MACH {version} in {project}")
@@ -618,8 +751,22 @@ def apply(project: Path, items: Sequence[Item], components: Sequence[str], versi
                   f"come from version {version}. {versions} {'is' if one else 'are'} saved in {folder}")
     if conflicts:
         print(f"\n{len(conflicts)} file(s) were skipped. Rerun with --force to replace them; your versions are backed up first.")
-    if "scaffold" in components and "Makefile" not in recorded and not args.dry_run:
-        print("\nYour Makefile was left alone. To get the 'make mach-*' targets, add this line to it:\n  include .factory/mach.mk")
+    if adopted:
+        print(f"\nThis project already keeps {CONFIG} in Git, so its settings stay shared: MACH left them, REVIEW.md, AGENTS.md and the "
+              "verify kit visible to Git. MACH's own files are kept out of Git either way.")
+    if in_git or edited:
+        would = "would be" if args.dry_run else "are"
+        print(f"\nMACH is no longer kept in this project's Git: it is installed for you alone, and an update changes nothing a teammate sees.")
+        if in_git:
+            print(f"  {len(in_git)} of MACH's files {would} taken out of Git's index and stay on this computer. Nothing {'would be' if args.dry_run else 'was'} committed.")
+        if edited:
+            print(f"  Changed in files this project may commit: {', '.join(edited)}.")
+        if not args.dry_run:
+            add = f"git add -- {' '.join(edited)} && " if edited else ""
+            print(f"  To finish, commit the removal:  {add}git commit -m \"Remove MACH from the repository\"")
+            print("  A teammate who pulls that commit loses MACH's files from their folder, and runs the installer once to have them back.")
+            print("  Switching this folder to a branch that still holds MACH's files, and back, removes them here too: run the installer again.")
+            print("  A branch that changed MACH's files conflicts on them once when it meets that commit: keep the deletion (git rm <file>).")
     if not args.dry_run:
         print("\nNext: restart Claude Code in this project, then run  /mach doctor  to check the setup" if "skills" in components
               else "\nNext: run  /mach:intent <your feature idea>")
@@ -1061,8 +1208,8 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
     log += remove_caches(project, scripts, args.dry_run)
 
     for name, info in manifest.get("blocks", {}).items():
-        path = project / name
-        if not path.is_file() or name not in BLOCKS:
+        path = block_path(project, name) if name in BLOCKS or name in LEGACY_BLOCKS else None
+        if path is None or not path.is_file():
             continue
         old = path.read_text(encoding="utf-8")
         new = strip_block(old, name)
@@ -1114,6 +1261,19 @@ def cmd_status(args: argparse.Namespace) -> int:
     if latest and latest != manifest.get("version"):
         print(f"  This installer is version {latest}: run 'install' again to update.")
     print(f"  Components: {', '.join(manifest.get('components', [])) or 'none'}")
+    in_git = tracked_own(project)
+    where = block_path(project, EXCLUDE)
+    kept_out = bool(where and where.is_file() and block_markers(EXCLUDE)[0] in where.read_text(encoding="utf-8", errors="replace"))
+    if in_git:
+        print(f"  Git:        {len(in_git)} of MACH's files are tracked by Git on this branch. Run the installer again: it takes them out of "
+              "Git's index, keeps them on this computer and leaves the removal for you to commit.")
+    elif where is None:
+        print("  Git:        this folder is not in a Git repository.")
+    elif kept_out:
+        print("  Git:        MACH's files are kept out of Git on this computer (.git/info/exclude)"
+              + ("; the project's settings are left for Git, to be shared." if manifest.get(SETTINGS_KEY) == "shared" else ", settings included."))
+    else:
+        print("  Git:        nothing keeps MACH's files out of Git here. Run the installer again.")
     print(f"  Skills:     {', '.join('/' + s for s in skills) or 'none (using the plugin?)'}")
     print(f"  Files:      {len(files)} installed, {len(changed)} changed by you, {len(missing)} missing")
     for dest in changed:
@@ -1265,8 +1425,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     install_force = ("also replace files outside MACH's own folders that you changed or MACH did not install, after backing them up "
-                     "(MACH's own files, in .claude/skills/mach*/, .claude/agents/mach-*, .claude/workflows/mach-*, .factory/bin/ "
-                     "and .factory/mach.mk, are always brought to this version, and a changed one is backed up first)")
+                     "(MACH's own files, in .claude/skills/mach*/, .claude/agents/mach-*, .claude/workflows/mach-* and .factory/bin/, "
+                     "are always brought to this version, and a changed one is backed up first)")
+
+    def sharing(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--share-settings", dest="share_settings", action="store_const", const=True, default=None,
+                       help="leave the project's settings (.factory/config.json), REVIEW.md, AGENTS.md and the verify kit visible to Git, "
+                            "for a team that commits them; MACH's own files stay out of Git either way")
+        p.add_argument("--no-share-settings", dest="share_settings", action="store_const", const=False,
+                       help="keep everything MACH writes out of Git (the default); a file Git already tracks stays tracked")
 
     def common(p: argparse.ArgumentParser, changes: bool = True, force: str = install_force) -> None:
         p.add_argument("--project", type=Path, default=Path.cwd(), help="the project folder (default: the current folder)")
@@ -1274,19 +1441,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             p.add_argument("--dry-run", action="store_true", help="show what would change without changing anything")
             p.add_argument("--force", action="store_true", help=force)
 
-    p = sub.add_parser("install", help="install or update the skills, agents and factory files in a project; "
-                       "MACH's own files are always brought to this version, and a changed one is backed up first")
+    p = sub.add_parser("install", help="install or update MACH in a project, for you alone: everything is kept out of Git, and what an "
+                       "earlier MACH left is removed first; a changed file of MACH's own is backed up before it is replaced")
     common(p)
     p.add_argument("--no-scaffold", action="store_true", help="install only the skills and agents")
     p.add_argument("--no-studio", action="store_true", help="do not download the visual Product Studio app")
     p.add_argument("--no-floor", action="store_true", help="do not download the Factory Floor (the Factory's read-only observer)")
     p.add_argument("--isolation", choices=list(ISOLATION_CHOICES), help="how each ticket's work is kept apart (workspace.isolation; "
                    f"default auto, or {ISOLATION_ENV}); asked in a terminal when the configuration does not say")
+    sharing(p)
     p.set_defaults(func=cmd_install)
     p = sub.add_parser("scaffold", help="create only the factory files (for projects that use the MACH plugin)")
     common(p)
     p.add_argument("--no-studio", action="store_true", help="do not download the visual Product Studio app")
     p.add_argument("--no-floor", action="store_true", help="do not download the Factory Floor (the Factory's read-only observer)")
+    sharing(p)
     p.set_defaults(func=cmd_scaffold)
     p = sub.add_parser("uninstall", help="remove what MACH installed; your tickets, specs and cells are kept")
     common(p, force="also remove files you changed after they were installed, after backing them up")

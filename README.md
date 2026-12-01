@@ -2,7 +2,7 @@
 
 MACH (Multi-Agent Construction Harness) is a software factory for Claude Code. A product manager describes what is wanted; the factory turns each piece into a checked specification, builds it test-first in an isolated workspace, proves it works with captured evidence, has it reviewed by a panel of independent agents, and merges it. Every station hands the next one artifacts MACH has checked, not a claim that the work is done.
 
-> **Status: 0.32.3.** [`docs/BLUEPRINT.md`](docs/BLUEPRINT.md) is the full blueprint.
+> **Status: 0.33.0.** [`docs/BLUEPRINT.md`](docs/BLUEPRINT.md) is the full blueprint.
 
 ![The Factory Floor: an isometric drawing of the factory with three tickets being built, each in its own cell](docs/images/factory-floor-isometric.jpg)
 
@@ -73,7 +73,7 @@ You need Claude Code, `git` 2.36 or later, and `python3` 3.8 or later.
 /plugin install mach@mach-harness
 ```
 
-Then run `/mach:init` once in each project. It creates the factory files (`.factory/`, `REVIEW.md`, `AGENTS.md`, make targets, a MACH section in `CLAUDE.md`) and overwrites nothing that exists.
+Then run `/mach:init` once in each project. It creates the factory files (`.factory/`, `REVIEW.md`, `AGENTS.md`, MACH's guidance in `CLAUDE.local.md`), keeps them out of Git on your computer, and overwrites nothing that exists.
 
 **With one command, for one project.** From the project's root:
 
@@ -83,14 +83,26 @@ curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh
 
 This installs the newest release, after checking it, and prints one `MACH source:` line saying what it verified. Restart Claude Code afterwards. Run it again later to update.
 
-Each install brings all of MACH's own files to the new version: its skills, agents and workflow in `.claude/`, and its files in `.factory/bin/` and `.factory/mach.mk`. MACH's scripts depend on each other, so they must all come from one version. If you or a Claude session changed one of those files, MACH saves your version in `.factory/mach-backup-<time>/` first and says so at the end. Your tickets, specs, settings and Product Studio drafts are never touched. `python3 .factory/bin/mach status` tells you if MACH's files do not match the installed version; running the installer again fixes that.
+**MACH is installed for you alone.** Everything it puts in the project is kept out of Git by that clone's own `.git/info/exclude`, which Git never commits. No file your project commits is written to: MACH's guidance for agents goes in `CLAUDE.local.md`, and it adds nothing to `CLAUDE.md`, `.gitignore` or a Makefile. So updating MACH makes no change a teammate sees and needs no pull request, each person installs the version they want, and a teammate who does not use MACH sees nothing. After a fresh clone, or `git clean` with `-x`, run the installer again.
+
+To share the project's settings with a team, install with `--share-settings` (`... | bash -s -- install --share-settings`). `.factory/config.json`, `REVIEW.md`, `AGENTS.md` and the verify kit are then left for Git to see, and you commit them yourself. MACH's own files stay out of Git either way.
+
+**If an older MACH was committed to the project.** The installer removes what the older version left: every file in MACH's own folders that is not part of the new version, its sections in `CLAUDE.md` and `.gitignore`, `.factory/mach.mk` and the Makefile line that included it. It takes MACH's files out of Git's index, leaves them on your computer, and prints the one command that commits the removal. It never commits. Three things to know while a team changes over:
+
+- A teammate who pulls that commit loses MACH's files from their folder, because Git deletes files it stops tracking. They run the installer once.
+- Switching your folder to a branch that still holds MACH's files, and back, removes them again. Run the installer again.
+- A branch that changed MACH's files conflicts on them once when it meets that commit. Keep the deletion (`git rm <file>`).
+
+A project that already keeps `.factory/config.json` in Git keeps its settings shared; the installer says so.
+
+Each install brings all of MACH's own files to the new version: its skills, agents and workflow in `.claude/`, and its files in `.factory/bin/`. MACH's scripts depend on each other, so they must all come from one version. If you or a Claude session changed one of those files, MACH saves your version in `.factory/mach-backup-<time>/` first and says so at the end. Your tickets, specs, settings and Product Studio drafts are never touched. `python3 .factory/bin/mach status` tells you if MACH's files do not match the installed version; running the installer again fixes that.
 
 **Where MACH's own tickets go.** The first install chooses, and says which in a `tickets` line. In a Git repository whose `origin` remote is on GitHub, tickets MACH files itself, such as the hardening ticket a weak first audit asks for, are GitHub issues in that repository, named by their numbers (`/mach 12`). Anywhere else they are Markdown files in `.factory/tickets/`. To change it, set `"tickets.provider"` in `.factory/config.json` to `"local"` or `"github"`; an install never changes that setting once the file exists. If GitHub cannot take a ticket (no `gh`, not signed in, no network), MACH keeps it in `.factory/tickets/` and says why.
 
 If it says the newest release could not be found, GitHub's API did not answer from your network (it allows a limited number of unsigned requests an hour). Name the release yourself:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | MACH_VERSION=0.32.3 bash
+curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | MACH_VERSION=0.33.0 bash
 ```
 
 To install what is on the `main` branch ahead of the next release, use `MACH_REF=main` in place of `MACH_VERSION`; a branch install is not checksum-verified, and the installer says so.
@@ -476,7 +488,7 @@ A cost appears only where one was recorded, which today means work the superviso
 | `/mach-ticket list\|view\|create\|update\|comment\|ingest-telemetry` | The ticket queue, and crash reports turned into tickets |
 | `/mach:init` | Plugin only: create the factory files in a project |
 
-Outside Claude Code: `make mach-status` (what is installed and the open cells), `make mach-cells` (the worktrees behind them), `make mach-uninstall`.
+Outside Claude Code: `python3 .factory/bin/mach status` (what is installed, whether Git is kept out, and the open cells), `git worktree list` (the worktrees behind them), `python3 .factory/bin/mach uninstall`. MACH needs no Makefile and adds nothing to yours.
 
 What each station checks and refuses is in the [Station Reference](docs/guides/STATION_REFERENCE.md).
 
@@ -539,7 +551,7 @@ Plugin:
 /plugin uninstall mach@mach-harness
 ```
 
-Uninstall removes exactly the files MACH installed and you have not changed (and Python's compiled copies of those scripts, which it lists), and takes its section back out of `CLAUDE.md` and `.gitignore`. A file you edited is kept and reported; `--force` removes it after saving a backup in `.factory/mach-backup-<time>/`. Your tickets, specs, cells and archives are your project's data and are never touched. An untouched project is left byte-for-byte as it was.
+Uninstall removes exactly the files MACH installed and you have not changed (and Python's compiled copies of those scripts, which it lists), and takes its section back out of `CLAUDE.local.md` and the clone's `.git/info/exclude`. A file you edited is kept and reported; `--force` removes it after saving a backup in `.factory/mach-backup-<time>/`. Your tickets, specs, cells and archives are your project's data and are never touched. An untouched project is left byte-for-byte as it was.
 
 ## Developing MACH
 

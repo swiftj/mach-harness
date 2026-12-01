@@ -463,7 +463,7 @@ def preflight(root: Path, config: Dict[str, Any], request: Dict[str, Any], *, gi
     problem = untrusted(root)
     checks.append(check("local_policy_file", problem is None, problem or "No policy file, or one written on this machine by this user."))
     checks.append(check("local_state_private", ignored, "Machine-local state (.factory/local/) is ignored by Git." if ignored
-                        else ".factory/local/ is not ignored by Git, so authorization could be committed. Add it to .gitignore."))
+                        else ".factory/local/ is not ignored by Git, so authorization could be committed. Run the MACH installer again, which keeps it out of Git."))
     checks.append(check("toolchain", sys.version_info >= (3, 8) and shutil.which("git") is not None, f"Python {platform.python_version()} and git are available."))
     merge = config.get("merge") if isinstance(config.get("merge"), dict) else {}
     if request.get("allow_merge") and merge.get("method") == "pr":
