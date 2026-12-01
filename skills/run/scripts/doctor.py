@@ -419,6 +419,27 @@ def check_own_files(project: Path, manifest: Dict[str, Any]) -> Dict[str, str]:
                  "Run the installer again: it brings every MACH file to one version and saves any changed ones in .factory/mach-backup-<time>/ first.")
 
 
+def check_kept_out(project: Path) -> Optional[Dict[str, str]]:
+    """0.33.0: MACH is installed for one person, and Git is told to leave its files alone in this clone (.git/info/exclude).
+    Warns when an earlier MACH's files are still tracked on this branch, or when nothing keeps them out. None outside a repository."""
+    try:
+        listed = subprocess.run(["git", "-C", str(project), "ls-files", "-z", "--", ".claude", ".factory"], capture_output=True, text=True, timeout=30)
+        ignored = subprocess.run(["git", "-C", str(project), "check-ignore", "-q", "--", ".factory/local/x"], capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if listed.returncode != 0:
+        return None
+    tracked = [name for name in listed.stdout.split("\0") if name and (name.startswith(OWN_PREFIXES) or name == MANIFEST)]
+    again = "Run the installer again: it takes them out of Git's index, keeps them on this computer and leaves the removal for you to commit."
+    if tracked:
+        return check("install.git", "Kept out of Git", "warn",
+                     f"{len(tracked)} of MACH's files are tracked by Git on this branch, so an update to MACH shows as a change to the project.", again)
+    if ignored.returncode != 0:
+        return check("install.git", "Kept out of Git", "warn", "Nothing keeps MACH's files out of Git in this clone.",
+                     "Run the installer again: it adds MACH's lines to this clone's .git/info/exclude.")
+    return check("install.git", "Kept out of Git", "ok", "MACH's files are kept out of Git on this computer, so updating MACH changes nothing a teammate sees.")
+
+
 def check_install(project: Path, fix: bool, created: List[str]) -> Tuple[List[Dict[str, str]], Any]:
     factory = project / ".factory"
     if not factory.is_dir():
@@ -447,6 +468,9 @@ def check_install(project: Path, fix: bool, created: List[str]) -> Tuple[List[Di
         else:
             results.append(check("install.manifest", "Install record", "ok", f"MACH {version or '(version not recorded)'} recorded in {MANIFEST}."))
             results.append(check_own_files(project, manifest))
+            kept_out = check_kept_out(project)
+            if kept_out:
+                results.append(kept_out)
     else:
         results.append(check("install.manifest", "Install record", "warn",
                              f"{MANIFEST} is missing, so 'mach status' and 'mach uninstall' cannot tell what was installed.",
@@ -475,11 +499,13 @@ def check_install(project: Path, fix: bool, created: List[str]) -> Tuple[List[Di
 def check_rules(project: Path) -> List[Dict[str, str]]:
     results = []
     for name in RULE_FILES:
-        if (project / name).is_file():
-            results.append(check(f"rules.{name}", name, "ok", f"{name} exists."))
+        # MACH's own guidance is in CLAUDE.local.md since 0.33.0, kept out of Git; a project's CLAUDE.md is its own.
+        found = next((n for n in ((name, "CLAUDE.local.md") if name == "CLAUDE.md" else (name,)) if (project / n).is_file()), None)
+        if found:
+            results.append(check(f"rules.{name}", name, "ok", f"{found} exists."))
         else:
             results.append(check(f"rules.{name}", name, "warn", f"{name} is missing; agents work without the project's rules.",
-                                 "Run the installer again; it seeds REVIEW.md and AGENTS.md and adds a MACH section to CLAUDE.md."))
+                                 "Run the installer again; it seeds REVIEW.md and AGENTS.md and puts MACH's section in CLAUDE.local.md."))
     return results
 
 

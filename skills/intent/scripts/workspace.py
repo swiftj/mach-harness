@@ -58,6 +58,21 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 MIN_GIT = (2, 36)
+
+
+def _keep_out(project: Path, repo: Path) -> None:
+    """0.33.0: MACH's files are kept out of Git by the project clone's own exclude file, which a worktree shares and a new
+    clone does not have. A ticket's clone gets a copy, so what Git leaves alone in the project it leaves alone there too.
+    Best effort: a clone without it still works."""
+    try:
+        said = subprocess.run(["git", "-C", str(project), "rev-parse", "--git-path", "info/exclude"], capture_output=True, text=True, timeout=30)
+        source = Path(project) / said.stdout.strip() if said.returncode == 0 and said.stdout.strip() else None
+        if source is not None and source.is_file():
+            target = Path(repo) / ".git" / "info" / "exclude"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(str(source), str(target))
+    except (OSError, subprocess.SubprocessError):
+        pass
 PATTERNS = ("/*", "!.claude/", "!.mcp.json")
 LEFT_OUT = "the .claude folder and .mcp.json"
 SETTING = "extensions.worktreeConfig"
@@ -419,6 +434,7 @@ def create_clone(project: Path, repo: Path, branch: Optional[str], start: Option
             tail = " Nothing was left behind." if not repo.exists() else f" The folder {repo} could not be removed and needs a person."
             raise WorkspaceError(f"Git could not make the ticket's clone: {label} said: {_said(done)}.{tail} "
                                  "Fix what Git reports, then run this again.", step="clone", said=_said(done))
+    _keep_out(project, repo)
     try:
         sync_in(project, repo)
         if branch:

@@ -57,6 +57,7 @@ GITIGNORE = {
     "go": ["bin/", "*.test", "*.out"],
     "rust": ["target/"],
     "java": ["target/", "build/", ".gradle/", "*.class"],
+    "bazel": ["bazel-*"],
 }
 
 
@@ -160,6 +161,8 @@ class Repo:
 
     def _stacks(self) -> List[str]:
         stacks = []
+        if self.has("MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel"):
+            stacks.append("bazel")  # first: where Bazel builds the project, it runs the other languages' tools itself
         if self.has("package.json"):
             stacks.append("node")
         if self.has("pyproject.toml", "setup.py", "setup.cfg", "requirements.txt") or (not stacks and any(n.endswith(".py") for n in self.files)):
@@ -233,6 +236,9 @@ def stack_command(repo: Repo, stack: str, kind: str) -> Optional[str]:
         return {"build": "go build ./...", "test": "go test ./...", "lint": lint}[kind]
     if stack == "rust":
         return {"build": "cargo build --quiet", "test": "cargo test --quiet", "lint": "cargo clippy --quiet -- -D warnings"}[kind]
+    if stack == "bazel":
+        wrapper = "bazelisk" if repo.has(".bazelversion") and shutil.which("bazelisk") else "bazel"
+        return {"build": f"{wrapper} build //...", "test": f"{wrapper} test //...", "lint": None}[kind]
     if stack == "java":
         if repo.has("pom.xml"):
             return {"build": "mvn -q -DskipTests package", "test": "mvn -q test", "lint": None}[kind]
@@ -315,7 +321,7 @@ def audit(repo: Repo, runs: Dict[str, Dict[str, Any]], dirty_before: Optional[Li
 
     # 1. Environment and build
     pillar = "environment"
-    markers = ("Makefile", "Dockerfile", "package.json", "go.mod", "Cargo.toml", "pyproject.toml", "setup.py", "requirements.txt", "pom.xml", "build.gradle", "build.gradle.kts")
+    markers = ("Makefile", "Dockerfile", "MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel", "package.json", "go.mod", "Cargo.toml", "pyproject.toml", "setup.py", "requirements.txt", "pom.xml", "build.gradle", "build.gradle.kts")
     present = [m for m in markers if repo.has(m)] + ([".devcontainer/"] if any(n.startswith(".devcontainer/") for n in lower_files) else [])
     card.add(pillar, "Build definition present", 5, bool(present), ", ".join(present) or "No Makefile, Dockerfile or package manifest found.",
              "Add the manifest for your language, or a Makefile with build and test targets.")
@@ -368,7 +374,10 @@ def audit(repo: Repo, runs: Dict[str, Dict[str, Any]], dirty_before: Optional[Li
     # 4. Rules and contracts
     pillar = "contracts"
     for name, points in (("CLAUDE.md", 3), ("AGENTS.md", 2), ("REVIEW.md", 2)):
-        card.add(pillar, f"{name} present", points, repo.has(name), "Found." if repo.has(name) else "Missing.", "Run the MACH scaffold to create it, then edit it for this project.")
+        # Read from the folder, not from Git's list: MACH's own copies are kept out of Git (CLAUDE.local.md holds its guidance).
+        there = next((n for n in ((name, "CLAUDE.local.md") if name == "CLAUDE.md" else (name,)) if (project / n).is_file()), None)
+        card.add(pillar, f"{name} present", points, bool(there), f"Found ({there})." if there and there != name else "Found." if there else "Missing.",
+                 "Run the MACH installer to create it, then edit it for this project.")
     readme = next((n for n in repo.files if n.lower() in ("readme.md", "readme.rst", "readme.txt", "readme")), None)
     thin = bool(readme) and len(read(project / str(readme)).strip()) <= 200
     card.add(pillar, "README present", 3, bool(readme) and not thin, f"{readme} is nearly empty." if thin else str(readme or "Missing."),

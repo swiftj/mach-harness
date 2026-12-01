@@ -196,6 +196,12 @@ class DetectionTest(Base):
         self.assertEqual(found, {"build": "builtin:no-build-step", "test": None, "lint": None})
         self.assertEqual(r["by_check"]["Dependencies are locked"]["status"], "pass")
 
+    def test_bazel_is_recognised_and_runs_the_build(self):
+        found, r = self.commands({"MODULE.bazel": "module(name = 'x')\n", "package.json": "{}", "BUILD.bazel": ""})
+        self.assertEqual(found, {"build": "bazel build //...", "test": "bazel test //...", "lint": None})
+        self.assertEqual(r["by_check"]["Build definition present"]["status"], "pass")
+        self.assertIn("MODULE.bazel", r["by_check"]["Build definition present"]["note"])
+
     def test_go_and_rust(self):
         found, r = self.commands({"go.mod": "module x\n\ngo 1.22\n", "x_test.go": "package x\n", ".golangci.yml": ""})
         self.assertEqual(found, {"build": "go build ./...", "test": "go test ./...", "lint": "golangci-lint run"})

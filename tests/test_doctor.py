@@ -63,6 +63,8 @@ class DoctorTest(unittest.TestCase):
 
     def healthy(self, config=None):
         self.git("init", "-q")
+        (self.project / ".git/info").mkdir(exist_ok=True)
+        (self.project / ".git/info/exclude").write_text("/.factory/\n")  # 0.33.0: the installer keeps MACH out of Git here
         factory = self.project / ".factory"
         factory.mkdir()
         (factory / "config.json").write_text(json.dumps(config or {"tickets": {"provider": "local"}}))
@@ -142,6 +144,18 @@ class DoctorTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("/mach factory status", text)
         self.assertIn("0 failed", text)
+
+    def test_says_when_machs_files_are_in_git_or_nothing_keeps_them_out(self):
+        self.healthy()
+        self.assertEqual(self.checks()[1]["install.git"]["status"], "ok")
+        (self.project / ".git/info/exclude").write_text("")
+        found = self.checks()[1]["install.git"]
+        self.assertEqual((found["status"], found["detail"]), ("warn", "Nothing keeps MACH's files out of Git in this clone."))
+        self.git("add", "-f", ".factory/bin")
+        found = self.checks()[1]["install.git"]
+        self.assertEqual(found["status"], "warn")
+        self.assertIn("of MACH's files are tracked by Git on this branch", found["detail"])
+        self.assertIn("leaves the removal for you to commit", found["fix"])
 
     def test_missing_factory_is_a_failure_not_a_crash(self):
         code, checks, _, _ = self.checks("--fix")
