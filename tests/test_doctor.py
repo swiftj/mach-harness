@@ -582,6 +582,30 @@ exit 1''')
                 self.assertIn("timeout", {k.arg for k in call.keywords})
 
 
+class ManagedSettingsCheckTest(unittest.TestCase):
+    """0.32.1: an organization's setting that switches off --plugin-dir stops every Factory execution; the doctor says so."""
+
+    def check(self, content):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "managed-settings.json"
+            if content is not None:
+                path.write_text(content)
+            with mock.patch.dict(os.environ, {"MACH_MANAGED_SETTINGS": str(path)}):
+                return doctor.check_managed_settings()[0]
+
+    def test_switched_off_is_a_warning_that_says_what_still_works(self):
+        found = self.check(json.dumps({"disableSideloadFlags": True}))
+        self.assertEqual((found["id"], found["status"]), ("managed_settings", "warn"))
+        self.assertIn("--plugin-dir", found["detail"])
+        self.assertIn("still do the work in this conversation", found["detail"])
+        self.assertIn("managed settings", found["fix"])
+
+    def test_a_file_without_it_is_ok_and_no_file_is_not_checked(self):
+        self.assertEqual(self.check(json.dumps({"permissions": {}}))["status"], "ok")
+        self.assertIn("No managed settings file", self.check(None)["detail"])
+        self.assertEqual(self.check("not json")["status"], "ok")
+
+
 class SessionCheckTest(unittest.TestCase):
     """Whether /mach pull can tie a Factory to this session: said by the doctor, with how the session was found."""
 

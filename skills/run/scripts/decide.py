@@ -278,7 +278,7 @@ def option(key: str, label: str, does: str, route: Optional[str], needs_reason: 
 # What `run.py decide do` (act.py) carries out by itself, per option key. The rest need an agent or a conversation:
 # `decide do` answers them with the command to run, and changes nothing.
 CARRIED_OUT = ("approve", "send-back", "merge", "abandon", "replan", "retry", "run", "revise", "answers", "wait", "take-over", "carry-on",
-               "resolve-main", "answer", "ask", "retry-merge", "after-release", "send-to-builder")
+               "resolve-main", "answer", "ask", "retry-merge", "after-release", "send-to-builder", "verify-again")
 # Decisions a person confirms first: they cannot be undone, or they stop another worker.
 CONFIRM_FIRST = ("approve", "merge", "abandon", "take-over", "retry-merge", "after-release")
 # Decisions that hand the ticket to the Factory at the stage it is at. While another worker's claim on that stage is fresh,
@@ -384,6 +384,15 @@ def carry_on_option(ticket: str) -> Dict[str, Any]:
 
 # A check only the live platform can show (log #23): a person marks it, check by check, proven after release. Offered beside the
 # carry-on, never first: a fix that proves it here keeps the evidence; this lets a check through unproven, with their name and reason.
+# The app could not be driven where verification ran (no sign-in set up, a service that does not answer): nothing is wrong with
+# the build, so a builder's round would change nothing. A person puts the environment right and has the same build verified again.
+def verify_again_option(ticket: str) -> Dict[str, Any]:
+    return option("verify-again", "Verify again",
+                  "The last verdict is set aside and the same build is verified again from the start; the earlier evidence is kept. "
+                  "For when what stopped the checks was where they ran (a sign-in or a service that was not set up), and you have put "
+                  "that right. No round is used and nothing is rebuilt.", f"decide do {ticket} verify-again")
+
+
 def after_release_option(ticket: str) -> Dict[str, Any]:
     return option("after-release", "Proven after release",
                   "The checks you name, from those MACH could not prove, are recorded as proven after release, under your name and with your "
@@ -783,6 +792,13 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
                                 "exactly what is unproven and their words, not counted against the ticket. For a check only the live platform can "
                                 "show, a person can mark it proven after release instead.")
             facts["unproven"] = ids
+            stopped_here = verified.get("cannot_drive") if isinstance(verified.get("cannot_drive"), dict) else None
+            if stopped_here:
+                facts["cannot_drive"] = explain.clean(stopped_here.get("why"), 600)
+                facts["summary"] = (f"MACH could not drive the app where verification ran, so {', '.join(ids) or 'some checks'} could not be "
+                                    f"proven: {facts['cannot_drive']} Nothing showed the build failing. Put that right, then choose Verify "
+                                    "again: the same build is verified from the start and no round is used. If the build itself must "
+                                    "change, carry it on with a fix instead.")
         cannot = cannot_carry_on(cellroot)
         if cannot is None:
             item = carry_on_option(ticket)
@@ -793,6 +809,8 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
             options.append(item)
             if not_proven and ids:
                 options.append(after_release_option(ticket))
+            if not_proven:
+                options.append(verify_again_option(ticket))
         else:
             # Never dropped in silence: the summary no longer promises a carry-on, and the note says what is missing and what to do.
             facts["summary"] = (SUMMARY_NOT_CARRIED[state] if not not_proven else

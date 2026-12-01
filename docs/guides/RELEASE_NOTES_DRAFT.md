@@ -1,6 +1,21 @@
-# MACH release notes: 0.32.0
+# MACH release notes: 0.32.1
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.32.1
+
+A third report, from a project run inside a Claude Code sandbox with organization-managed settings. Most of it was fixed in 0.31.5 to 0.32.0; this release takes the rest.
+
+### A verification that fails for a reason outside the build
+
+- A ticket whose verification failed, and whose revision rightly changed no code, is verified again as its next step. Before, it was sent back to the builder every time until its rounds ran out.
+- When the app cannot be driven where verification runs (no sign-in set up, a service that does not answer), the verifier records that instead of failing every check. The ticket stops for you with the verifier's sentence, and no round is used.
+- **Verify again** is a new decision for a ticket stopped that way. Put the environment right, choose it, and the same build is verified from the start. Nothing is rebuilt.
+
+### Smaller changes
+
+- `/mach doctor` has an **Organization settings** row. It warns when managed settings switch off `--plugin-dir`, which the Factory needs for every execution, and says that `/mach pull` in the conversation still works. `/mach factory start` says the same when it is refused.
+- When planning stops with a question for the product manager, the message now says that nothing has been sent yet and how to post it on the slice's issue.
 
 ## What changed in 0.32.0
 

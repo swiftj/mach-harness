@@ -1369,7 +1369,8 @@ def cmd_finalize(project: Path, args: argparse.Namespace) -> int:
     print(json.dumps({"status": "READY", "slice_id": cell["slice_id"], "risk": cell["risk"], **counts, **({"replanned": replanned} if replanned else {}),
                       **({"build_set_aside": build_aside} if build_aside else {}), **({"risk_floor": floored} if floored else {}),
                       **({"adrs_governing_named_files": governing} if governing else {}),
-                      **({"spec_question": stopped, "next": "Stop: this ticket waits for the product manager. The question goes on the slice's issue."}
+                      **({"spec_question": stopped, "next": "Stop: this ticket waits for an answer to its question. Nothing has been sent anywhere yet: a person answers it here, "
+                                                             "or has MACH post it on the slice's issue for the product manager (run.py decide shows both)."}
                          if stopped else {})}, indent=2))
     print(f"READY: wrote {root / 'spec.md'} and {spec_json}." + (" The spec changed after its plan was written, so the old plan is kept on record and "
                                                                 "the contract engineer writes a new one: go to stage 2." if replanned else "")
@@ -1824,8 +1825,9 @@ def small_after_plan(project: Path, root: Path, cell: Dict[str, Any], work: Path
         write_cell(project, cell)
         telemetry(root, "gate.evaluated", "plan", lambda: {"gate": "plan.spec", "outcome": "refuse", "reason_code": "spec-question", "overridden_by_reason": False})
         print(json.dumps({"status": "STOPPED", "ticket_id": cell["ticket_id"], "small_change": {"verdict": found, "plan_kept": kept}, "spec_question": question,
-                          "next": "Stop: this slice is not a small change. The question goes to the product manager on the slice's issue; they reopen it "
-                                  "as a full slice in Product Studio, and its new revision is planned again then."}, indent=2))
+                          "next": "Stop: this slice is not a small change. Nothing has been sent anywhere yet: a person has MACH post the question on "
+                                  "the slice's issue (run.py decide shows how). The product manager reopens it as a full slice in Product "
+                                  "Studio, and its new revision is planned again then."}, indent=2))
         return 0
     widened = widen(cell, found, "check-plan")
     cell["stage"] = "spec-open"

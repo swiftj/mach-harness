@@ -488,6 +488,11 @@ def preflight(root: Path, config: Dict[str, Any], request: Dict[str, Any], *, gi
                     ok, detail = False, f"MACH could not be prepared as the run's plugin: {exc}"
                 else:
                     ok, detail = probe_claude(claude, root, prepared, prepared["workflow"])
+                    if not ok and re.search(r"disableSideloadFlags|plugin-dir is disabled", detail):
+                        # An organization's setting, not a fault in this project: say what still works here.
+                        detail += (" Your organization's settings switch off --plugin-dir, which the Factory uses to load MACH into each "
+                                   "execution, so no Factory can run here. /mach pull and /mach <ticket> still do the work in this "
+                                   "conversation, step by step; an administrator can allow --plugin-dir for this project.")
             checks.append(check("claude_ready", ok, detail))
         state = audit.get("state")
         checks.append(check("audit", state in ("ok", "off"), {"ok": f"The readiness audit is current: {audit.get('tier')}.", "off": "This project has switched the audit gate off.",

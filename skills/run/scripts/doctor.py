@@ -300,6 +300,44 @@ def check_session() -> List[Dict[str, str]]:
                   "Nothing to fix for work in the conversation. For a Factory that carries on without the conversation, run /mach factory start.")]
 
 
+# An organization's managed settings can switch off Claude Code's --plugin-dir (disableSideloadFlags). Every Factory execution
+# loads MACH with --plugin-dir, so under that setting the Factory can start no execution, in the background or tied to the session.
+# Work in the conversation is not affected. The doctor reads the settings files it can; a setting sent from the organization's
+# account is not in any file, and then `/mach factory start` is what says so.
+SIDELOAD_KEY = "disableSideloadFlags"
+MANAGED_SETTINGS = (Path("/Library/Application Support/ClaudeCode/managed-settings.json"), Path("/etc/claude-code/managed-settings.json"))
+FACTORY_NEEDS_PLUGIN_DIR = ("The Factory starts every execution with Claude Code's --plugin-dir, so it can run none here, in the background or tied "
+                            "to this session. /mach pull and /mach <ticket> still do the work in this conversation, step by step.")
+
+
+def managed_settings_files() -> List[Path]:
+    extra = os.environ.get("MACH_MANAGED_SETTINGS")  # tests name their own file
+    return [Path(extra)] if extra else list(MANAGED_SETTINGS)
+
+
+def check_managed_settings() -> List[Dict[str, str]]:
+    """Whether the organization's managed settings stop the Factory loading MACH into its executions."""
+    title = "Organization settings"
+    read = []
+    for path in managed_settings_files():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            continue
+        read.append(path)
+        if isinstance(data, dict) and data.get(SIDELOAD_KEY):
+            return [check("managed_settings", title, "warn",
+                          f"Your organization's managed settings switch off --plugin-dir ({SIDELOAD_KEY} in {path}). " + FACTORY_NEEDS_PLUGIN_DIR,
+                          "Nothing to fix for work in the conversation. A Factory that runs without the conversation needs --plugin-dir allowed for "
+                          f"this project in the organization's managed settings ({SIDELOAD_KEY}).")]
+    if read:
+        return [check("managed_settings", title, "ok", "The managed settings on this computer do not switch off --plugin-dir, which the Factory "
+                                                       "uses to load MACH into each execution.")]
+    return [check("managed_settings", title, "ok",
+                  "No managed settings file is on this computer. An organization can also send its settings from its account, which the doctor "
+                  "cannot read; /mach factory start says so if --plugin-dir is switched off.")]
+
+
 # What the ticket station does when the tracker cannot take a ticket (ticket.py kept_here): said, never a refusal.
 KEPT_HERE = "Until {until}, MACH's own tickets are kept on this computer, in .factory/tickets/."
 
@@ -1112,6 +1150,7 @@ def diagnose(project: Path, fix: bool = False, models: Optional[str] = None) -> 
     checks += check_python()
     checks += check_claude(project)
     checks += check_session()
+    checks += check_managed_settings()
     install, config = check_install(project, fix, created)
     gh_state: Dict[str, Any] = {}
     checks += check_tracker(project, config, gh_state)

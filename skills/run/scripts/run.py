@@ -706,7 +706,14 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
         if decision.get("outcome") == "REJECTED" and decision.get("head") == head:
             return step(ticket_id, stage, "revise", ("A person sent this build back." if decision.get("rejected_by") == "a person" else "The merge station sent this build back." if decision.get("rejected_by") else "Review rejected this build."), agent_type=agent_type("builder"), findings=decision.get("findings"),
                         prompt=f"Revise MACH ticket {ticket_id} after a rejected review. Findings: {decision.get('findings')}")
-        if summary.get("status") == "FAIL_WITH_EVIDENCE" and summary.get("head") == head:
+        # A failed verdict stands for the build it judged, not only for its commit: a revision that rightly changed no code (the
+        # fault was in the environment, or only the entry points note changed) finishes at a newer review loop on the same commit,
+        # and a person may set a verdict aside (verify.py again). Either way the next step is to verify, never to revise again.
+        report = load_json(root / "build-report.json", {}) or {}
+        judged_this_build = (not isinstance(summary.get("set_aside"), dict)
+                             and (summary.get("review_loop") is None or report.get("review_loop") is None
+                                  or summary.get("review_loop") == report.get("review_loop")))
+        if summary.get("status") == "FAIL_WITH_EVIDENCE" and summary.get("head") == head and judged_this_build:
             findings = str(root / "evidence" / "findings.md")
             return step(ticket_id, stage, "revise", "Verification failed this build." + early_note(cell), agent_type=agent_type("builder"), findings=findings,
                         prompt=f"Revise MACH ticket {ticket_id} after a failed verification. Findings: {findings}")
