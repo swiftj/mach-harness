@@ -80,6 +80,17 @@ download() {  # $1: URL, $2: file. Only https (a redirect too); curl -f fails on
   curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 "$1" -o "$2" 2>/dev/null
 }
 
+why_not() {  # $1: a URL that could not be downloaded. Prints why in a clause: what GitHub answered, or what curl said.
+  local code said
+  code="$(curl -sSL --proto '=https' --proto-redir '=https' -o /dev/null -w '%{http_code}' "$1" 2>"$WORK/why.txt")" || true
+  said="$(sed -n 's/^curl: ([0-9]*) //p' "$WORK/why.txt" 2>/dev/null | head -n 1)"
+  case "$code" in
+    404) printf '%s' "GitHub answered 404, so no such release is published. A release's files appear some minutes after its tag; if it is new, run this again later, or leave MACH_VERSION unset to install the newest published release" ;;
+    [1-5][0-9][0-9]) printf '%s' "GitHub answered $code; run this again later" ;;
+    *) printf '%s' "the download did not get through${said:+ ($said)}; check the internet connection, and where a sandbox or a firewall limits the network, allow the host named here as well as github.com" ;;
+  esac
+}
+
 newest_from_page() {  # prints the newest full release's tag, read from where the release page redirects to
   local url
   url="$(curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o /dev/null -w '%{url_effective}' \
@@ -174,7 +185,7 @@ for r in json.load(open(sys.argv[1])):
     BASE="https://github.com/$REPO/releases/download/v$VERSION"
     FROM="github.com/$REPO release v$VERSION ($ARCHIVE)"
     download "$BASE/SHA256SUMS" "$WORK/SHA256SUMS" \
-      || refuse "release v$VERSION was not found, or it has no checksum file (SHA256SUMS); check the version and the internet connection"
+      || refuse "release v$VERSION was not found, or it has no checksum file (SHA256SUMS): $(why_not "$BASE/SHA256SUMS")"
     EXPECTED="$(awk -v n="$ARCHIVE" '$2 == n || $2 == "*" n { print tolower($1); exit }' "$WORK/SHA256SUMS")"
     # A release after v$LAST_WITHOUT_ARCHIVE must carry its source archive: no fallback to an unchecked download.
     [ -n "$EXPECTED" ] || refuse "release v$VERSION does not list $ARCHIVE in its SHA256SUMS, so its source cannot be checked"
