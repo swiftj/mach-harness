@@ -1,6 +1,15 @@
-# MACH release notes: 0.32.2
+# MACH release notes: 0.32.3
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.32.3
+
+When a verifier says an app cannot be driven where it runs, you now see whose explanation that is and what backs it.
+
+- The explanation is shown as the verifier's own, which MACH did not check. Before, `/mach decide` showed it as the situation and told you to fix it.
+- The verifier must say at least two things it did to find the cause and what each answered, such as what the app's log says and what the sign-in's first address answered. One failed capture is no longer enough.
+- MACH looks for the setting names the verifier mentions and says which are set where it starts the app. It shows names only, never a value. A verifier that names a setting which is set is told so and can correct its sentence.
+- The verify skill now says how settings reach the app: it gets the environment of the session MACH runs in, including names MACH will not keep in a recipe, so you can set a placeholder there for a local fake sign-in.
 
 ## What changed in 0.32.2
 

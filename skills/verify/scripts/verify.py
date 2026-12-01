@@ -18,7 +18,7 @@ and the verdict.
                                  try a way to run the app and, when it works, keep it as verify.run in .factory/config.json
     verify.py kit <ticket> [--add FILE --as NAME]
                                  list the project's verify kit (.factory/verify-kit), or add a file from the evidence folder to it
-    verify.py cannot-drive <ticket> --why "what in this environment stops the app being driven"
+    verify.py cannot-drive <ticket> --why "what in this environment stops the app being driven" --tried "..." --tried "..."
                                  the driven checks not yet recorded are unproven, not failed; finish then stops for a person
     verify.py finish <ticket>    verdict: PASS, FAIL_WITH_EVIDENCE or INCOMPLETE_EVIDENCE
     verify.py again <ticket> --by NAME
@@ -1989,7 +1989,7 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
                          *[f"- {key}: " + (f"last output in evidence/{item['last_output']}" if item.get("last_output") else "no output was captured")
                            for key, item in unproven.items() if key not in deferred]]
         if cell.results.get("cannot_drive"):
-            findings += ["", "## What stopped the app being driven", "", str(cell.results["cannot_drive"].get("why")), "",
+            findings += ["", "## What stopped the app being driven", "", cannot_drive_words(cell.results["cannot_drive"]), "",
                          "Nothing here says the build is wrong. A person puts right what stopped it, then has the same build verified "
                          f"again: run.py decide do {cell.ticket_id} verify-again. No round is used."]
         if summary.get("neighbour_failures"):
@@ -2017,8 +2017,9 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         "run_recipe": summary["run_recipe"]["said"],
         **({"kit_added": [f"{item['name']} ({item.get('sha256', '')[:12]})" for item in cell.results["kit_added"]]} if cell.results.get("kit_added") else {}),
         "next": "Ready for the review station." if status == "PASS"
-        else (f"This ticket stops for a person: the app could not be driven here ({cell.results['cannot_drive'].get('why')}), and nothing "
-              "showed the build failing. A person puts that right and has the same build verified again, with no round used: "
+        else (f"This ticket stops for a person: the verifier could not drive the app here, and nothing showed the build failing. "
+              f"{cannot_drive_words(cell.results['cannot_drive'])} A person puts right what stopped it and has the same build verified "
+              "again, with no round used: "
               f"run.py decide do {cell.ticket_id} verify-again.")
         if status == "NEEDS_PERSON" and cell.results.get("cannot_drive")
         else (f"This ticket stops for a person: nothing could prove {', '.join(sorted(key for key in unproven if key not in deferred))}, and "
@@ -2139,6 +2140,44 @@ def cmd_after_release(cell: Cell, args: argparse.Namespace) -> int:
 # environment right and decides `again`: the verdict is set aside and the same build is verified from the start.
 
 WHY_LIMIT = 2000
+TRIED_LEAST = 2  # one failed capture is not enough to call an app undrivable
+TRIED_LIMIT = 600
+SETTING_NAME_RE = re.compile(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b")
+
+
+def settings_seen(cell: Cell, *texts: Optional[str]) -> Dict[str, List[str]]:
+    """Which of the setting names these texts mention are set where MACH starts the app, and which are not. Names only, never a
+    value. The app is started with the environment of the session MACH runs in, then MACH's own additions, then the recipe's
+    `env`; a name refused in a recipe or a check's run.json is still passed on when the session has it."""
+    names = sorted({name for text in texts if text for name in SETTING_NAME_RE.findall(text)})
+    raw = cell.run_recipe_raw() or {}
+    try:
+        env, _ = command_env_module().environment(cell.project, cell.work, [])
+    except Exception:  # noqa: BLE001 - a fact MACH could not gather is left out, never guessed
+        env = dict(os.environ)
+    env = dict(env, **{str(k): str(v) for k, v in (raw.get("env") if isinstance(raw.get("env"), dict) else {}).items()})
+    return {"set": [name for name in names if env.get(name)], "not_set": [name for name in names if not env.get(name)]}
+
+
+def seen_words(seen: Dict[str, Any]) -> str:
+    """What MACH itself saw when the verifier said the app could not be driven, in sentences."""
+    words = []
+    if seen.get("set"):
+        words.append(f"Set where MACH starts the app: {', '.join(seen['set'])}.")
+    if seen.get("not_set"):
+        words.append(f"Not set there: {', '.join(seen['not_set'])}.")
+    if not seen.get("set") and not seen.get("not_set"):
+        words.append("The verifier's words name no setting MACH could look for.")
+    words.append(f"The app's own output is in evidence/{seen['app_log']}." if seen.get("app_log") else "MACH has no output from the app.")
+    return " ".join(words)
+
+
+def cannot_drive_words(record: Dict[str, Any]) -> str:
+    """The verifier's explanation, marked as the verifier's, with what it tried and what MACH saw."""
+    tried = [str(item) for item in record.get("tried") or []]
+    return (f"The verifier's explanation, which MACH did not check: {record.get('why')}"
+            + (" It tried: " + " ".join(f"({n}) {item}" for n, item in enumerate(tried, 1)) if tried else "")
+            + (" What MACH saw: " + seen_words(record["seen"]) if isinstance(record.get("seen"), dict) else ""))
 
 
 def cmd_cannot_drive(cell: Cell, args: argparse.Namespace) -> int:
@@ -2147,6 +2186,13 @@ def cmd_cannot_drive(cell: Cell, args: argparse.Namespace) -> int:
     if len(why) < 10 or len(why) > WHY_LIMIT:
         raise VerifyError(f"--why must say, in a sentence of at most {WHY_LIMIT} characters, what in this environment stops the app being "
                           "driven (for example: no sign-in is set up, so every address answers 503). Nothing was recorded.", code="no-reason")
+    tried = [" ".join(item.split())[:TRIED_LIMIT] for item in (args.tried or []) if len(" ".join(item.split())) >= 10]
+    if len(tried) < TRIED_LEAST:
+        raise VerifyError(f"One failed capture does not show that the app cannot be driven. Give --tried at least {TRIED_LEAST} times, each "
+                          "saying one thing you did and what it answered: for example what the app's own log "
+                          f"(evidence/{APP_LOG}) says, and what the sign-in's first address answered when asked directly. Settings reach the "
+                          "app from the session MACH runs in, including names a recipe may not hold, so do not say a setting is kept from "
+                          "the app unless you looked. Nothing was recorded.", code="not-tried")
     records = cell.results["records"]
     driven = [target["id"] for target in cell.targets() if target["proof"] == "drive"]
     if not driven:
@@ -2163,12 +2209,19 @@ def cmd_cannot_drive(cell: Cell, args: argparse.Namespace) -> int:
         unproven[key] = {"tries": len(tries), "failed_tries": sum(1 for item in tries if item.get("exit_code") != 0), "exit_code": None, "at": at,
                          "last_output": f"{CHECKS_DIR}/{key}/{RUN_LOG}" if log.is_file() else None, "note": None,
                          "reason": f"the app could not be driven here: {why}", "environment": True}
-    cell.results["cannot_drive"] = {"why": why, "at": at, "checks": open_checks}
+    seen: Dict[str, Any] = settings_seen(cell, why, *tried, entry_points(cell)[1])
+    seen["app_log"] = APP_LOG if (cell.evidence / APP_LOG).is_file() else None
+    cell.results["cannot_drive"] = {"why": why, "at": at, "checks": open_checks, "tried": tried, "seen": seen}
     cell.save()
     telemetry(cell.root, "gate.evaluated", "verify", lambda: {"gate": "verify.cannot_drive", "outcome": "refuse", "reason_code": "cannot-drive",
                                                               "overridden_by_reason": False, "checks": len(open_checks)})
     failed = sorted(key for key, record in records.items() if record.get("result") == "fail")
-    print(json.dumps({"status": "RECORDED", "ticket_id": cell.ticket_id, "unproven": open_checks, "why": why,
+    named_and_set = [name for name in seen["set"] if name in why]
+    print(json.dumps({"status": "RECORDED", "ticket_id": cell.ticket_id, "unproven": open_checks, "why": why, "tried": tried,
+                      "mach_saw": seen_words(seen),
+                      **({"check_your_words": f"{', '.join(named_and_set)} is set where MACH starts the app. If your sentence says the app "
+                                              "does not get it, that is wrong: find what really stopped the app and run cannot-drive "
+                                              "again with it. The later sentence replaces this one."} if named_and_set else {}),
                       **({"still_failed": failed} if failed else {}),
                       "next": "Run finish. " + ("The checks recorded as failed still send the ticket back to the builder."
                                                 if failed else "The ticket stops for a person, who puts the environment right and has the same "
@@ -2423,6 +2476,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("cannot-drive", help="the app cannot be driven here for a reason outside the build: open driven checks are unproven, not failed")
     p.add_argument("ticket_id")
     p.add_argument("--why", help="what in this environment stops the app being driven")
+    p.add_argument("--tried", action="append", help="one thing you did to find out, and what it answered; give it at least twice")
     p.set_defaults(func=cmd_cannot_drive)
     p = sub.add_parser("again", help="a person's decision: set the last verdict aside and verify the same build again")
     p.add_argument("ticket_id")

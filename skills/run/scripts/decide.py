@@ -795,10 +795,25 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
             stopped_here = verified.get("cannot_drive") if isinstance(verified.get("cannot_drive"), dict) else None
             if stopped_here:
                 facts["cannot_drive"] = explain.clean(stopped_here.get("why"), 600)
-                facts["summary"] = (f"MACH could not drive the app where verification ran, so {', '.join(ids) or 'some checks'} could not be "
-                                    f"proven: {facts['cannot_drive']} Nothing showed the build failing. Put that right, then choose Verify "
-                                    "again: the same build is verified from the start and no round is used. If the build itself must "
-                                    "change, carry it on with a fix instead.")
+                tried = [explain.clean(item, 300) for item in (stopped_here.get("tried") or []) if isinstance(item, str)][:6]
+                seen = stopped_here.get("seen") if isinstance(stopped_here.get("seen"), dict) else {}
+                names = {key: [explain.clean(name, 80) for name in (seen.get(key) or []) if isinstance(name, str)][:20]
+                         for key in ("set", "not_set")}
+                saw = " ".join(filter(None, (
+                    f"Set where MACH starts the app: {', '.join(names['set'])}." if names["set"] else "",
+                    f"Not set there: {', '.join(names['not_set'])}." if names["not_set"] else "",
+                    f"The app's own output is in the ticket's evidence, {explain.clean(seen.get('app_log'), 80)}." if seen.get("app_log") else "")))
+                if tried:
+                    facts["cannot_drive_tried"] = tried
+                if saw:
+                    facts["cannot_drive_seen"] = saw
+                facts["summary"] = (f"The verifier could not drive the app where verification ran, so {', '.join(ids) or 'some checks'} "
+                                    f"could not be proven. Its explanation, which MACH did not check: {facts['cannot_drive']}"
+                                    + (" It tried: " + " ".join(f"({n}) {item}" for n, item in enumerate(tried, 1)) if tried else "")
+                                    + (f" What MACH saw: {saw}" if saw else "")
+                                    + " Nothing showed the build failing. If the explanation holds, put that right and choose Verify "
+                                    "again: the same build is verified from the start and no round is used. If it does not hold, "
+                                    "Verify again still costs no round. If the build itself must change, carry it on with a fix instead.")
         cannot = cannot_carry_on(cellroot)
         if cannot is None:
             item = carry_on_option(ticket)
