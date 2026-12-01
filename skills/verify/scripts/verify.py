@@ -18,7 +18,11 @@ and the verdict.
                                  try a way to run the app and, when it works, keep it as verify.run in .factory/config.json
     verify.py kit <ticket> [--add FILE --as NAME]
                                  list the project's verify kit (.factory/verify-kit), or add a file from the evidence folder to it
+    verify.py cannot-drive <ticket> --why "what in this environment stops the app being driven"
+                                 the driven checks not yet recorded are unproven, not failed; finish then stops for a person
     verify.py finish <ticket>    verdict: PASS, FAIL_WITH_EVIDENCE or INCOMPLETE_EVIDENCE
+    verify.py again <ticket> --by NAME
+                                 a person's decision: the last verdict is set aside and the same build is verified again
     verify.py status <ticket>
     verify.py browser-check <ticket>
                                  check again, during a run, whether a browser can start here; record the answer
@@ -1891,7 +1895,8 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         cell.save()
     mock_incomplete, mock_summary = mock_verdict(cell)  # M14 C: both empty for a slice without mocks
     incomplete += mock_incomplete
-    missing_kinds = lacking(cell.required_evidence())
+    # Nothing could be driven here (cannot-drive): there is no capture to ask for, and the verdict below is never a pass.
+    missing_kinds = [] if cell.results.get("cannot_drive") else lacking(cell.required_evidence())
     for item in missing_kinds:
         incomplete.append(f"No {item['kind']} was captured (expected a file like {', '.join(item['match'])}).")
     if missing_kinds and mode and mode["mode"] == "headless":
@@ -1968,6 +1973,7 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         "failures": failures, "timestamp": now(), **mock_summary, **neighbour_summary(cell, records),
         **({"evidence_mode": mode} if mode else {}),
         **({"browser_check": cell.results["browser_check"]} if cell.results.get("browser_check") else {}),
+        **({"cannot_drive": cell.results["cannot_drive"]} if cell.results.get("cannot_drive") else {}),
     }
     said = mode.get("said") if mode and mode["mode"] == "headless" else None
     if failures:
@@ -1980,7 +1986,12 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
             findings += ["", "## Not proven", "", "MACH stopped driving these checks after the verifier's driver reached no verdict "
                          f"{cell.max_tries()} times, and no test names them. Nothing showed them failing either. A person decides how to carry "
                          "on: for example, a test that names each one, or an entry point the driver can use.", "",
-                         *[f"- {key}: last output in evidence/{item.get('last_output')}" for key, item in unproven.items() if key not in deferred]]
+                         *[f"- {key}: " + (f"last output in evidence/{item['last_output']}" if item.get("last_output") else "no output was captured")
+                           for key, item in unproven.items() if key not in deferred]]
+        if cell.results.get("cannot_drive"):
+            findings += ["", "## What stopped the app being driven", "", str(cell.results["cannot_drive"].get("why")), "",
+                         "Nothing here says the build is wrong. A person puts right what stopped it, then has the same build verified "
+                         f"again: run.py decide do {cell.ticket_id} verify-again. No round is used."]
         if summary.get("neighbour_failures"):
             findings += ["", "## A shipped scenario no longer holds", "", NEIGHBOUR_FINDINGS]
         (cell.evidence / "findings.md").write_text("\n".join(findings) + "\n", encoding="utf-8")
@@ -2006,6 +2017,10 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         "run_recipe": summary["run_recipe"]["said"],
         **({"kit_added": [f"{item['name']} ({item.get('sha256', '')[:12]})" for item in cell.results["kit_added"]]} if cell.results.get("kit_added") else {}),
         "next": "Ready for the review station." if status == "PASS"
+        else (f"This ticket stops for a person: the app could not be driven here ({cell.results['cannot_drive'].get('why')}), and nothing "
+              "showed the build failing. A person puts that right and has the same build verified again, with no round used: "
+              f"run.py decide do {cell.ticket_id} verify-again.")
+        if status == "NEEDS_PERSON" and cell.results.get("cannot_drive")
         else (f"This ticket stops for a person: nothing could prove {', '.join(sorted(key for key in unproven if key not in deferred))}, and "
               f"nothing showed it failing. A person carries it on with guidance: run.py decide do {cell.ticket_id} carry-on, saying what the "
               "builder should add (a test that names it, or an entry point the driver can use). For a check only the live platform can show, "
@@ -2029,7 +2044,7 @@ REASON_LIMIT = 4000
 
 def not_proven_line(key: str, kind: str, item: Dict[str, Any]) -> str:
     return (f"{key} ({kind}): not proven. It was not driven ({item.get('reason') or 'its driver reached no verdict'}), and no "
-            f"test names it. Its last output is evidence/{item.get('last_output')}.")
+            f"test names it." + (f" Its last output is evidence/{item['last_output']}." if item.get("last_output") else ""))
 
 
 def deferred_checks(cell: Cell, unproven: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
@@ -2041,7 +2056,7 @@ def deferred_checks(cell: Cell, unproven: Dict[str, Any]) -> Dict[str, Dict[str,
         entry = decided.get(key)
         if isinstance(entry, dict) and entry.get("by") and entry.get("reason"):
             found[key] = {"route": "person", "by": entry["by"], "reason": entry["reason"], "at": entry.get("at"), "via": entry.get("via")}
-        elif cell.merge_with_unproven():
+        elif cell.merge_with_unproven() and not unproven[key].get("environment"):  # never for an app that could not be driven at all
             found[key] = {"route": "setting", "setting": "verify.merge_with_unproven",
                           "reason": "The project's setting verify.merge_with_unproven lets a check that could not be proven merge, owed after release."}
     return found
@@ -2113,6 +2128,82 @@ def cmd_after_release(cell: Cell, args: argparse.Namespace) -> int:
                       "next": "Ready for the review station: each check owed after release is shown to every seat." if summary["status"] == "PASS"
                       else f"{', '.join(left)} still could not be proven, so the ticket waits for a person: run.py decide {cell.ticket_id}."},
                      indent=2, ensure_ascii=False))
+    return 0
+
+
+# ---- the app cannot be driven here, and verifying the same build again ----
+#
+# A check that fails because of where it runs (no sign-in is set up, a service the app needs does not answer) says nothing
+# about the build. The verifier records that with `cannot-drive`: the driven checks not yet recorded become unproven, never
+# failed, so finish stops the ticket for a person and no round goes to a builder with nothing to fix. A person puts the
+# environment right and decides `again`: the verdict is set aside and the same build is verified from the start.
+
+WHY_LIMIT = 2000
+
+
+def cmd_cannot_drive(cell: Cell, args: argparse.Namespace) -> int:
+    cell.require_started()
+    why = " ".join((args.why or "").split())
+    if len(why) < 10 or len(why) > WHY_LIMIT:
+        raise VerifyError(f"--why must say, in a sentence of at most {WHY_LIMIT} characters, what in this environment stops the app being "
+                          "driven (for example: no sign-in is set up, so every address answers 503). Nothing was recorded.", code="no-reason")
+    records = cell.results["records"]
+    driven = [target["id"] for target in cell.targets() if target["proof"] == "drive"]
+    if not driven:
+        raise VerifyError("No check of this verification is driven, so there is nothing to mark. Nothing was recorded.", code="nothing-driven")
+    open_checks = [key for key in driven if key not in records]
+    if not open_checks:
+        raise VerifyError(f"Every driven check already has a result ({', '.join(driven)}), so nothing was recorded. A check that was "
+                          "recorded as failed stays failed; run finish.", code="nothing-open")
+    at = now()
+    unproven = cell.results.setdefault("unproven", {})
+    for key in open_checks:
+        tries = (cell.results.get("tries") or {}).get(key) or []
+        log = cell.check_dir(key) / RUN_LOG
+        unproven[key] = {"tries": len(tries), "failed_tries": sum(1 for item in tries if item.get("exit_code") != 0), "exit_code": None, "at": at,
+                         "last_output": f"{CHECKS_DIR}/{key}/{RUN_LOG}" if log.is_file() else None, "note": None,
+                         "reason": f"the app could not be driven here: {why}", "environment": True}
+    cell.results["cannot_drive"] = {"why": why, "at": at, "checks": open_checks}
+    cell.save()
+    telemetry(cell.root, "gate.evaluated", "verify", lambda: {"gate": "verify.cannot_drive", "outcome": "refuse", "reason_code": "cannot-drive",
+                                                              "overridden_by_reason": False, "checks": len(open_checks)})
+    failed = sorted(key for key, record in records.items() if record.get("result") == "fail")
+    print(json.dumps({"status": "RECORDED", "ticket_id": cell.ticket_id, "unproven": open_checks, "why": why,
+                      **({"still_failed": failed} if failed else {}),
+                      "next": "Run finish. " + ("The checks recorded as failed still send the ticket back to the builder."
+                                                if failed else "The ticket stops for a person, who puts the environment right and has the same "
+                                                               "build verified again; no round is used.")}, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_again(cell: Cell, args: argparse.Namespace) -> int:
+    """A person's decision: set the last verdict aside and verify the same build again. For a verification that could not prove a
+    check, or that failed for a reason outside the build. Refused inside a supervised execution. No round is used."""
+    if os.environ.get("MACH_EXECUTION_ID"):
+        raise VerifyError("Verifying a build again is a person's decision, and this runs inside a supervised Factory execution. "
+                          "Nothing was recorded; a person decides it with run.py decide.", code="not-a-person")
+    name = " ".join((args.by or "").split())
+    if len(name) < 2:
+        raise VerifyError("--by must name the person who decides. Nothing was recorded.", code="by-missing")
+    summary = load_json(cell.evidence / "summary.json", {}) or {}
+    stage, status = cell.info.get("stage"), summary.get("status")
+    waiting = (stage == "blocked" and status == "NEEDS_PERSON") or (stage == "built" and status == "FAIL_WITH_EVIDENCE")
+    if not waiting or isinstance(summary.get("set_aside"), dict):
+        raise VerifyError(f"{cell.ticket_id} has no verdict to set aside: its last verification neither failed nor stopped for a check that "
+                          f"could not be proven. Nothing was recorded; run.py decide {cell.ticket_id} shows what it waits for.", code="no-verdict")
+    if summary.get("head") != cell.head():
+        raise VerifyError("The ticket's code changed after it was verified, so the build is verified again as its next step anyway. "
+                          "Nothing was recorded.", code="code-changed")
+    summary["set_aside"] = {"by": name, "at": now(), "via": args.via or "terminal", "was": status}
+    (cell.evidence / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    cell.info["stage"] = "built"
+    cell.info["verification"] = "SET_ASIDE"
+    cell.save_info()
+    telemetry(cell.root, "gate.evaluated", "verify", lambda: {"gate": "verify.again", "outcome": "pass", "reason_code": "verify-again",
+                                                              "overridden_by_reason": False, "was": status})
+    print(json.dumps({"status": "SET_ASIDE", "ticket_id": cell.ticket_id, "by": name, "was": status,
+                      "next": f"{cell.ticket_id} is built and its next step is verification, from the start, on the same build. "
+                              "The earlier evidence is kept beside the new. No round was used."}, indent=2, ensure_ascii=False))
     return 0
 
 
@@ -2329,6 +2420,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--reason", help="their reason, in their own words")
     p.add_argument("--via", choices=("terminal", "floor"), help="where the person decided (default: terminal)")
     p.set_defaults(func=cmd_after_release)
+    p = sub.add_parser("cannot-drive", help="the app cannot be driven here for a reason outside the build: open driven checks are unproven, not failed")
+    p.add_argument("ticket_id")
+    p.add_argument("--why", help="what in this environment stops the app being driven")
+    p.set_defaults(func=cmd_cannot_drive)
+    p = sub.add_parser("again", help="a person's decision: set the last verdict aside and verify the same build again")
+    p.add_argument("ticket_id")
+    p.add_argument("--by", help="the person who decides")
+    p.add_argument("--via", choices=("terminal", "floor"), help="where the person decided (default: terminal)")
+    p.set_defaults(func=cmd_again)
     p = sub.add_parser("compare", help="M14 C: record a design mock side by side with a capture of the built screen from this run")
     p.add_argument("ticket_id")
     p.add_argument("mock", help="the mock's ID from start, such as MOCK-1")

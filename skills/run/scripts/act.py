@@ -16,6 +16,7 @@ option that list offers, through the station that owns it, with that station's o
     wait               nothing changes                  take-over      the step is taken from the other worker (the `take_over` seam)
     carry-on           build.py carry-on (--guidance: the person's words, optional): one more round for a stopped ticket
     resolve-main       build.py resolve-main --again: the builder resolves a conflict with main again (no round is used)
+    verify-again       verify.py again: the last verdict is set aside and the same build is verified again, with no round used
     retry-merge        merge.py run --by-person --retry: the merge step again, after tests outside the ticket failed twice
     send-to-builder    merge.py send-back --by-person: that stopped merge's failure goes to the builder as findings (a round is used)
     after-release      verify.py after-release (--check: the unproven checks named, --reason): proven after release, by whom and why
@@ -90,6 +91,7 @@ STATIONS = {
     "retry-merge": ("merge", "merge.py", "run"),
     "send-to-builder": ("merge", "merge.py", "send-back"),
     "after-release": ("verify", "verify.py", "after-release"),
+    "verify-again": ("verify", "verify.py", "again"),
 }
 CHECK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._#/-]{0,59}$")  # a check ID as verification names it (AC-03, R2, H-1)
 GUIDANCE_LIMIT = 4000
@@ -417,6 +419,7 @@ DECIDED_WORDS = {
     "retry": "Released to run again", "run": "Released to run again", "revise": "Released to be revised", "answers": "Its open questions were answered", "answer": "Its question about the spec was answered", "ask": "Its question was sent to the product manager",
     "take-over": "Taken over", "carry-on": "Carried on with a fix", "resolve-main": "Given to the builder to resolve the conflict with main",
     "retry-merge": "Its merge was tried again", "send-to-builder": "Its stopped merge was sent back to the builder", "after-release": "Some of its checks were marked proven after release",
+    "verify-again": "Its last verdict was set aside, to be verified again",
 }
 WAITING_FOR = {
     "approval": "a person's approval", "merge": "the merge", "pull-request": "its pull request to land",
@@ -726,6 +729,10 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
                                   f"{run_skill} decide {ticket}."})
             return result, None
         done, what = said + " Verification counts them as deferred, and the review panel sees each one.", "the review panel reviews it"
+    elif key == "verify-again":
+        result["station"] = run_station(station, key, [ticket, f"--by={name}", f"--via={via}"])
+        done, what = (f"{name} set the last verdict on {ticket} aside. The same build is verified again from the start; no round was used.",
+                      "the verifier verifies it")
     elif key == "accept":
         chosen = adrs or targets
         result["station"] = run_station(station, key, [ticket, *[f"--adr={ident}" for ident in chosen], f"--by={name}", f"--via={via}"])
