@@ -42,6 +42,12 @@ def tree(root):
     return found
 
 
+def run_args(args):
+    """The workflow's arguments without where the belt finds its script (0.32.2), which differs on every machine."""
+    return {key: value for key, value in args.items() if key not in ("run_script", "project", "python", "holder")}
+
+
+
 class DecideTest(unittest.TestCase):
     """Every rule of design 1.3, on the pure function."""
 
@@ -208,7 +214,7 @@ class CommandTest(CommandBase):
         self.assertEqual(report["ceiling"], {"settings": 3, "high": 1, "high_settings": 1, "in_force": 3, "raised_by_person": False, "clamped_from": None, "note": None})
         self.assertEqual(report["batches"], [["LOCAL-001", "LOCAL-003", "LOCAL-004"], ["LOCAL-002"]])
         self.assertEqual((report["started"], report["workflow"], report["dependencies_known"]), (False, "mach:belt", False))
-        self.assertEqual(report["workflow_args"], {"tickets": ["LOCAL-001", "LOCAL-002", "LOCAL-003", "LOCAL-004"]})
+        self.assertEqual(run_args(report["workflow_args"]), {"tickets": ["LOCAL-001", "LOCAL-002", "LOCAL-003", "LOCAL-004"]})
         phases = {item["ticket_id"]: (item["phase"], item["files"]) for item in report["tickets"]}
         self.assertEqual(phases["LOCAL-002"], ("line", ["app/x.py", "app/y.py"]))
         self.assertEqual(phases["LOCAL-004"], ("prepare", None))  # no cell yet
@@ -228,7 +234,7 @@ class CommandTest(CommandBase):
         self.assertEqual(([item["ticket_id"] for item in report["start"]], report["running"], report["skipped_as_running"]),
                          (["LOCAL-002"], ["LOCAL-001"], ["LOCAL-001"]))
         self.assertEqual(report["held"][0]["rule"], "ceiling")
-        self.assertEqual(report["workflow_args"], {"tickets": ["LOCAL-002", "LOCAL-003"], "limit": 2})
+        self.assertEqual(run_args(report["workflow_args"]), {"tickets": ["LOCAL-002", "LOCAL-003"], "limit": 2})
 
     def test_a_high_limit_is_clamped_and_said_so_and_sequential_is_one(self):
         for ticket in ("LOCAL-001", "LOCAL-002", "LOCAL-003", "LOCAL-004"):
@@ -237,7 +243,7 @@ class CommandTest(CommandBase):
         self.assertEqual((report["ceiling"]["in_force"], report["ceiling"]["clamped_from"], len(report["start"])), (3, 6, 3))
         self.assertIn("--limit 6 is above the settings ceiling of 3", report["ceiling"]["note"])
         report = self.schedule("LOCAL-001", "LOCAL-002", "--sequential")
-        self.assertEqual(([item["ticket_id"] for item in report["start"]], report["workflow_args"]), (["LOCAL-001"], {"tickets": ["LOCAL-001", "LOCAL-002"], "sequential": True}))
+        self.assertEqual(([item["ticket_id"] for item in report["start"]], run_args(report["workflow_args"])), (["LOCAL-001"], {"tickets": ["LOCAL-001", "LOCAL-002"], "sequential": True}))
         self.assertEqual(self.run_cmd("LOCAL-001", "--limit", "0")[0], 1)
 
     def test_a_person_may_raise_it_for_one_run_up_to_eight(self):
@@ -246,7 +252,7 @@ class CommandTest(CommandBase):
             self.cell(ticket, files=[ticket])
         report = self.schedule(*names, "--limit", "5", "--by-person")
         self.assertEqual((report["ceiling"]["in_force"], report["ceiling"]["raised_by_person"], len(report["start"])), (5, True, 5))
-        self.assertEqual(report["workflow_args"], {"tickets": names, "limit": 5, "by_person": True})
+        self.assertEqual(run_args(report["workflow_args"]), {"tickets": names, "limit": 5, "by_person": True})
         report = self.schedule(*names, "--limit", "20", "--by-person")
         self.assertEqual((report["ceiling"]["in_force"], report["ceiling"]["clamped_from"], len(report["start"])), (8, 20, 8))
         code, _, err = self.run_cmd("LOCAL-001", "--by-person")

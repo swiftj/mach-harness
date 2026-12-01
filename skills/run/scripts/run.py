@@ -1247,9 +1247,27 @@ def status_digest(project: Project, rows: List[Dict[str, Any]]) -> Dict[str, Any
     return shown
 
 
+def belt_place(project: Project) -> Dict[str, Any]:
+    """Where the belt finds this script, and the holder its run works under. `schedule` and `pull` put these in `workflow_args`,
+    so the belt needs no agent to look for them."""
+    return {"run_script": str(Path(__file__).resolve()), "project": str(project.root), "python": sys.executable, "holder": run_holder(project)}
+
+
 def cmd_where(project: Project, args: argparse.Namespace) -> int:
-    print(json.dumps({"run_script": str(Path(__file__).resolve()), "project": str(project.root), "python": sys.executable,
-                      "is_mach_project": (project.root / ".factory").is_dir(), "holder": run_holder(project)}, indent=2))
+    print(json.dumps({**belt_place(project), "is_mach_project": (project.root / ".factory").is_dir()}, indent=2))
+    return 0
+
+
+def cmd_preflight(project: Project, args: argparse.Namespace) -> int:
+    """Everything the belt asks before its first ticket, and again at its end, in one short answer: whether this is a MACH project,
+    the audit's state, whether an observe pass is due and which tuning tickets are ready. Reads only."""
+    answer: Dict[str, Any] = {"is_mach_project": (project.root / ".factory").is_dir(), "project": str(project.root),
+                              "audit_state": "", "observe_due": False, "factory_tuning_ready": []}
+    if answer["is_mach_project"]:
+        status = project_status(project, True)
+        answer.update({"audit_state": str((status.get("audit") or {}).get("state") or ""), "observe_due": bool(status.get("observe_due")),
+                       "factory_tuning_ready": list(status.get("factory_tuning_ready") or [])})
+    print(json.dumps(answer, ensure_ascii=False))
     return 0
 
 
@@ -1434,6 +1452,22 @@ def cmd_next(project: Project, args: argparse.Namespace) -> int:
     found = claim_step(project, found, holder, named, person=person, named=named)
     if made:
         found["holder"] = holder
+    if found.get("agent_type") and not found.get("model") and not found.get("stop"):
+        # A builder or a verifier starts on the project's build model, with the same substitution as every other step.
+        chosen = project.model("build")
+        found.update({"model": str(chosen), **model_fields(chosen)})
+    if getattr(args, "seat", False) and found.get("action") == "review" and not found.get("stop"):
+        # The belt's one question: the round is started here and its seats come back with the step.
+        try:
+            found["seats"] = [{key: str(seat.get(key) or "") for key in ("role", "model", "agent_type", "prompt")} for seat in seat_panel(project, args.ticket_id)["seats"]]
+        except RunError as exc:
+            found.update({"seats": [], "seat_refused": str(exc)})
+    if getattr(args, "belt", False):
+        # Only what the belt reads, on one line: a relay agent copies it, and every other field is words for a person.
+        print(json.dumps({"action": found["action"], "stop": bool(found.get("stop")), "reason": found.get("reason") or "",
+                          **{key: found[key] for key in BELT_READS if found.get(key) not in (None, "", [])}}, ensure_ascii=False))
+        notify_wait(project, args, found)
+        return 0
     # The warnings first (said before anything else: who else had the work, since when), then the digest; every field the belt reads is unchanged.
     shown = {**({"warnings": found["warnings"]} if found.get("warnings") else {}), "digest": digest(project, found), **found}
     offer = fault_offer(project)
@@ -1442,6 +1476,14 @@ def cmd_next(project: Project, args: argparse.Namespace) -> int:
     if getattr(args, "resolved_from", None):
         shown["resolved_from"] = args.resolved_from
     print(json.dumps(shown, indent=2, ensure_ascii=False))
+    notify_wait(project, args, found)
+    return 0
+
+
+BELT_READS = ("warnings", "stage", "needs", "agent_type", "model", "prompt", "holder", "seats", "seat_refused")
+
+
+def notify_wait(project: Project, args: argparse.Namespace, found: Dict[str, Any]) -> None:
     if args.headless and found.get("stop") and found.get("needs") not in (None, "nothing", "worker-in-cell", "taken-over") and execution_scope(project) is None:
         # Unattended work stopped for a person: tell the channel once per wait. Inside a supervised execution the
         # supervisor tells it, and the address is not read here. Nothing about this changes the answer or the exit code.
@@ -1450,7 +1492,6 @@ def cmd_next(project: Project, args: argparse.Namespace) -> int:
             notifier(project).wait(found["ticket_id"], found.get("stage"), found["needs"])
         except Exception:
             pass
-    return 0
 
 
 def notifier(project: Project) -> Any:
@@ -2014,11 +2055,18 @@ def cmd_schedule(project: Project, args: argparse.Namespace) -> int:
         report["resolved_from"] = {ticket_id: typed for typed, ticket_id in resolved.items()}
     if fresh["said"]:
         report["warnings"] = list(report.get("warnings") or []) + fresh["said"]
+    if isinstance(report.get("workflow_args"), dict) and getattr(args, "holder", None) is None:
+        report["workflow_args"].update(belt_place(project))  # the belt starts with these and looks for nothing
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0
 
 
 def cmd_status(project: Project, args: argparse.Namespace) -> int:
+    print(json.dumps(project_status(project, args.headless), indent=2, ensure_ascii=False))
+    return 0
+
+
+def project_status(project: Project, headless: bool) -> Dict[str, Any]:
     ids: List[str] = []
     worktrees = project.root / ".factory" / "worktrees"
     for path in sorted(worktrees.glob("*/cell.json")) if worktrees.is_dir() else []:
@@ -2037,7 +2085,7 @@ def cmd_status(project: Project, args: argparse.Namespace) -> int:
     limit = C.minutes(project.config)
     read_once: Dict[str, Any] = {}  # the packs, the shipped rules and the principles, read once for every ticket
     for ticket_id in ids:
-        info = next_step(project, ticket_id, args.headless)
+        info = next_step(project, ticket_id, headless)
         row = {key: info[key] for key in ("ticket_id", "stage", "action", "needs", "reason")}
         held = C.current(project.cell_dir(ticket_id), limit)
         working = lanes_held(project, ticket_id, None) if not held else None
@@ -2058,12 +2106,11 @@ def cmd_status(project: Project, args: argparse.Namespace) -> int:
     if scope is not None:
         # The observe pass and any tuning ticket it files are separate work: the supervisor, which alone dispatches, reports them.
         tuning, due, bands_line = [], False, None
-    print(json.dumps({"digest": status_digest(project, rows), "audit": project.audit(), "observe_due": due, "control_bands": bands_line,
-                      "factory_tuning_ready": tuning, "scoped_to": scope, "tickets": rows,
-                      "ready_to_run": [row["ticket_id"] for row in rows if row["action"] != "stop" and "claim" not in row],
-                      "being_worked_on": [row["ticket_id"] for row in rows if "claim" in row],
-                      "waiting_on_a_person": [row["ticket_id"] for row in rows if row["action"] == "stop"]}, indent=2, ensure_ascii=False))
-    return 0
+    return {"digest": status_digest(project, rows), "audit": project.audit(), "observe_due": due, "control_bands": bands_line,
+            "factory_tuning_ready": tuning, "scoped_to": scope, "tickets": rows,
+            "ready_to_run": [row["ticket_id"] for row in rows if row["action"] != "stop" and "claim" not in row],
+            "being_worked_on": [row["ticket_id"] for row in rows if "claim" in row],
+            "waiting_on_a_person": [row["ticket_id"] for row in rows if row["action"] == "stop"]}
 
 
 def review_script(project: Project, *argv: str) -> subprocess.CompletedProcess:
@@ -2075,6 +2122,14 @@ def cmd_review_start(project: Project, args: argparse.Namespace) -> int:
     refused = out_of_scope(project, args.ticket_id)
     if refused:
         raise RunError(refused["reason"])
+    print(json.dumps(seat_panel(project, args.ticket_id), indent=2, ensure_ascii=False))
+    return 0
+
+
+def seat_panel(project: Project, ticket_id: str) -> Dict[str, Any]:
+    """Start the review round and name its seats (review.py start). `review-start` prints it; `next --seat` carries the seats in its
+    own answer, so the belt asks once."""
+    args = argparse.Namespace(ticket_id=ticket_id)
     done = review_script(project, "start", args.ticket_id)
     if done.returncode != 0:
         raise RunError(done.stderr.strip().replace("refused: ", "", 1) or "The review station refused to start.")
@@ -2094,10 +2149,8 @@ def cmd_review_start(project: Project, args: argparse.Namespace) -> int:
                 f"Review script: {review / 'scripts' / 'review.py'}",
             ]),
         })
-    print(json.dumps({**{k: started[k] for k in ("round", "max_rounds", "risk", "approvals_needed", "human_approval_required", "diff_stat")},
-                      "seats": seats, "next": "Start every seat at once, each a fresh sub-agent on its model, with exactly its prompt. Then run review-tally."},
-                     indent=2, ensure_ascii=False))
-    return 0
+    return {**{k: started[k] for k in ("round", "max_rounds", "risk", "approvals_needed", "human_approval_required", "diff_stat")},
+            "seats": seats, "next": "Start every seat at once, each a fresh sub-agent on its model, with exactly its prompt. Then run review-tally."}
 
 
 def cmd_review_tally(project: Project, args: argparse.Namespace) -> int:
@@ -2526,6 +2579,8 @@ def cmd_pull(project: Project, args: argparse.Namespace) -> int:
                     for ticket in fresh["carried_on"]}
         report["fresh_rounds"] = {"reset": fresh["reset"], "carried_on": fresh["carried_on"]}
         report["in_words"] = fresh_words(fresh, {key: value for key, value in carrying.items() if value}) + list(report.get("in_words") or [])
+    if isinstance(report.get("workflow_args"), dict) and report.get("run"):
+        report["workflow_args"].update(belt_place(project))  # the belt starts with these and looks for nothing
     replaced = [] if args.dry_run else outdated_apps(project)
     if replaced:
         report["apps_replaced"] = replaced
@@ -3385,9 +3440,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--by-person", action="store_true", help="a person named this ticket just now: MACH takes over whatever holds it, and gives back "
                    "the work to a holder a take-over displaced; refused in a supervised execution")
     p.add_argument("--take-over", action="store_true", help="the same as --by-person (kept for older callers)")
+    p.add_argument("--seat", action="store_true", help="for the belt: when the step is review, start the round and give its seats in this answer")
+    p.add_argument("--belt", action="store_true", help="for the belt: only the fields it reads, on one line")
     p.set_defaults(func=cmd_next)
     p = sub.add_parser("where", help="print where this script and the project are, for the workflow")
     p.set_defaults(func=cmd_where)
+    p = sub.add_parser("preflight", help="for the belt: is this a MACH project, the audit's state, an observe pass due, tuning tickets ready; reads only")
+    p.set_defaults(func=cmd_preflight)
     p = sub.add_parser("status", help="the next step for every open ticket")
     p.add_argument("--headless", action="store_true")
     p.set_defaults(func=cmd_status)
@@ -3676,7 +3735,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 0  # a hook fired somewhere MACH is not: stay silent
         if args.command == "doctor":
             return cmd_doctor(root, args)  # before the .factory check: the doctor is how a project without one is set right
-        if args.command not in ("where", "current") and not (root / ".factory").is_dir():  # current reads Git objects only
+        if args.command not in ("where", "preflight", "current") and not (root / ".factory").is_dir():  # current reads Git objects only
             raise RunError(f"{root} is not a MACH project (it has no .factory folder). Run this from the project's folder, or pass --project.")
         project = Project(root)
         args.resolved_from = resolve_args(project, args)

@@ -46,6 +46,12 @@ def tree(root):
 FAKE_PID = 424242
 
 
+def run_args(args):
+    """The workflow's arguments without where the belt finds its script (0.32.2), which differs on every machine."""
+    return {key: value for key, value in args.items() if key not in ("run_script", "project", "python", "holder")}
+
+
+
 class PullBase(Base):
     def setUp(self):
         super().setUp()
@@ -120,7 +126,7 @@ class BatchTest(PullBase):
         self.assertEqual([item["slice_id"] for item in report["taken_in"]["created"]], ["SLICE-001", "SLICE-002", "SLICE-003"])
         self.assertEqual(self.started(report, "dispatched"), [str(numbers[0]), str(numbers[1])])
         self.assertEqual(report["run"], [str(numbers[0]), str(numbers[1])])
-        self.assertEqual(report["workflow_args"], {"tickets": report["run"]})
+        self.assertEqual(run_args(report["workflow_args"]), {"tickets": report["run"]})
         third = self.waiting(report)["SLICE-003"]
         self.assertEqual((third["rule"], third["in_this_run"], third["then"]), ("ceiling", False, "is dispatched by a later pull"))
         self.assertIn("waiting for a free place: 2 of 2", third["why"])
@@ -157,7 +163,7 @@ class BatchTest(PullBase):
         self.assertEqual(code, 1)
         self.assertIn("--limit must be a whole number of at least 1", err)
         report = self.pull("--limit", "2")
-        self.assertEqual((self.started(report, "dispatched"), report["workflow_args"]), ([str(numbers[0]), str(numbers[1])], {"tickets": report["run"], "limit": 2}))
+        self.assertEqual((self.started(report, "dispatched"), run_args(report["workflow_args"])), ([str(numbers[0]), str(numbers[1])], {"tickets": report["run"], "limit": 2}))
         report = self.pull("--sequential")
         self.assertEqual(report["workflow_args"]["sequential"], True)
         self.assertEqual(self.started(report, "dispatched"), [])  # one at a time, and one of the two in the line goes first

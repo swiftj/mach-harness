@@ -102,7 +102,7 @@ class BuildGateTest(Base):
         self.assertEqual(self.next()["action"], "build")
         self.audit_report("Gold")
         step = self.next()
-        self.assertEqual((step["action"], step["agent_type"], step["prompt"], step["model"]), ("build", "mach:builder", "Build MACH ticket LOCAL-001.", None))
+        self.assertEqual((step["action"], step["agent_type"], step["prompt"], step["model"]), ("build", "mach:builder", "Build MACH ticket LOCAL-001.", "sonnet"))
 
     def test_audit_gate_switched_off(self):
         self.groom()
@@ -169,6 +169,59 @@ class BeltTest(Base):
         self.assertEqual(merged.returncode, 0, merged.stderr)
         step = self.next()
         self.assertEqual((step["action"], step["model"], step["prompt"]), ("cleanup", "haiku", "Use the MACH cleanup skill: /mach:cleanup LOCAL-001"))
+
+
+class BeltAnswersTest(Base):
+    """0.32.2: what the belt's relays read is short, and one answer carries what two did."""
+
+    def test_preflight_answers_the_project_check_and_the_status_in_one_line(self):
+        code, out, _ = self.run_cmd("preflight")
+        self.assertEqual((code, json.loads(out)["is_mach_project"]), (0, False))
+        self.ready()
+        code, out, _ = self.run_cmd("preflight")
+        answer = json.loads(out)
+        self.assertEqual(len(out.strip().splitlines()), 1)
+        status = json.loads(self.run_cmd("status", "--headless")[1])
+        self.assertEqual(answer, {"is_mach_project": True, "project": str(self.project.resolve()), "audit_state": status["audit"]["state"],
+                                  "observe_due": status["observe_due"], "factory_tuning_ready": status["factory_tuning_ready"]})
+
+    def test_next_for_the_belt_is_one_line_of_the_fields_it_reads(self):
+        self.ready()
+        code, out, _ = self.run_cmd("next", "LOCAL-001", "--headless", "--belt")
+        self.assertEqual((code, len(out.strip().splitlines())), (0, 1))
+        short, full = json.loads(out), self.next()
+        self.assertEqual(short, {key: full[key] for key in ("action", "stop", "reason", "stage", "agent_type", "model", "prompt")})
+        self.assertLess(len(out), len(json.dumps(full, indent=2)) / 2)
+
+    def test_a_builder_and_a_verifier_start_on_the_build_model(self):
+        self.ready()
+        self.assertEqual((self.next()["agent_type"], self.next()["model"]), ("mach:builder", "sonnet"))
+        config = self.project / ".factory/config.json"
+        settings = json.loads(config.read_text()) if config.is_file() else {}
+        settings["models"] = {**(settings.get("models") or {}), "build": "opus"}
+        config.write_text(json.dumps(settings))
+        self.assertEqual(self.next()["model"], "opus")
+
+    def test_next_with_seat_starts_the_round_and_names_the_seats(self):
+        self.verified()
+        self.assertNotIn("seats", self.next(), "only the belt's own question starts a round")
+        code, out, err = self.run_cmd("next", "LOCAL-001", "--headless", "--belt", "--seat")
+        self.assertEqual(code, 0, err)
+        step = json.loads(out)
+        self.assertEqual(step["action"], "review")
+        self.assertEqual([(s["role"], s["model"], s["agent_type"]) for s in step["seats"]],
+                         [("architecture", "sonnet", "mach:reviewer"), ("security", "sonnet", "mach:reviewer"), ("product", "sonnet", "mach:reviewer")])
+        self.assertTrue(all(seat["prompt"] for seat in step["seats"]))
+
+    def test_schedule_gives_the_belt_its_place(self):
+        self.ready()
+        code, out, err = self.run_cmd("schedule", "LOCAL-001")
+        self.assertEqual(code, 0, err)
+        given = json.loads(out)["workflow_args"]
+        self.assertEqual((Path(given["run_script"]), given["project"], given["python"]), (ROOT / "skills/run/scripts/run.py", str(self.project.resolve()), sys.executable))
+        self.assertRegex(given["holder"], r"^[0-9a-f]{8,64}$")
+        again = json.loads(self.run_cmd("schedule", "LOCAL-001", "--holder", given["holder"])[1])["workflow_args"]
+        self.assertNotIn("run_script", again, "the belt's own question is not told where it already is")
 
 
 class ReviewRelayTest(Base):
@@ -580,6 +633,7 @@ class WorkflowScriptTest(unittest.TestCase):
 const stages = STAGES
 const asked = []
 const logs = []
+const workers = []
 const scheduleSays = SCHEDULE_RULES
 async function agent(prompt, opts) {
   opts = opts || {}
@@ -596,6 +650,8 @@ async function agent(prompt, opts) {
   }
   if (!block) {  // a worker: move the ticket the way its station would
     const [verb, ticket] = prompt.split(' ')
+    if (verb === 'Seat') { asked.push(`${prompt} ${opts.agentType || ''} ${opts.model || ''}`.trim()); return 'reviewed' }
+    workers.push({ step: `${verb} ${ticket}`, agentType: opts.agentType || '', model: opts.model || '' })
     if (verb === 'Plan') stages[ticket] = scheduleSays.stuck_plan && scheduleSays.stuck_plan.includes(ticket) ? stages[ticket] : 'planned'
     if (verb === 'Build') stages[ticket] = 'approved'
     asked.push(`${verb} ${ticket}`)
@@ -603,8 +659,9 @@ async function agent(prompt, opts) {
   }
   asked.push(block[1].replace('python3 "/x/run.py" --project "/p" ', ''))
   const command = asked[asked.length - 1].replace(/ --holder [0-9a-f]+$/, '')
-  if (command === 'where') return { is_mach_project: true }
-  if (command.startsWith('status')) return { audit_state: 'ok', observe_due: false, factory_tuning_ready: [] }
+  if (command === 'preflight') return { is_mach_project: true, project: '/p', audit_state: 'ok', observe_due: false, factory_tuning_ready: [] }
+  if (command.startsWith('review-start ')) return { refused: '', seats: [{ role: 'product', model: 'sonnet', agent_type: 'mach:reviewer', prompt: `Seat product ${command.split(' ')[1]} asked` }] }
+  if (command.startsWith('review-tally ')) { stages[command.split(' ')[1]] = scheduleSays.review_sticks ? 'verified' : 'approved'; return { outcome: 'APPROVED' } }
   if (command.startsWith('next ')) {
     const ticket = command.split(' ')[1]
     const stage = stages[ticket]
@@ -613,7 +670,13 @@ async function agent(prompt, opts) {
     }
     if (stage === 'spec-ready') return { action: 'plan', stop: false, reason: 'r', stage, agent_type: '', model: 'opus', prompt: `Plan ${ticket}` }
     if (stage === 'lanes') return { action: 'build-lanes', stop: false, reason: 'r', stage: 'building', agent_type: '', prompt: '' }
-    if (stage === 'planned') return { action: 'build', stop: false, reason: 'r', stage, agent_type: 'mach:builder', prompt: `Build ${ticket}` }
+    if (stage === 'planned') return { action: 'build', stop: false, reason: 'r', stage, agent_type: 'mach:builder', model: 'opus', prompt: `Build ${ticket}` }
+    if (stage === 'verified') {
+      const step = { action: 'review', stop: false, reason: 'r', stage, agent_type: '', prompt: '' }
+      if (command.includes(' --seat') && scheduleSays.seat_refused) step.seat_refused = scheduleSays.seat_refused
+      else if (command.includes(' --seat')) step.seats = [{ role: 'product', model: 'sonnet', agent_type: 'mach:reviewer', prompt: `Seat product ${ticket} with-step` }]
+      return step
+    }
     return { action: 'stop', stop: true, reason: 'approved', stage, needs: 'merge', agent_type: '' }
   }
   if (command.startsWith('lanes-start ')) {
@@ -655,7 +718,7 @@ function log(message) { logs.push(message) }
 async function workflow(args, agent, parallel, pipeline, phase, log, budget) {
 BODY
 }
-workflow(ARGS, agent, parallel, null, phase, log, null).then(result => process.stdout.write(JSON.stringify({ result, asked, stages, logs })))
+workflow(ARGS, agent, parallel, null, phase, log, null).then(result => process.stdout.write(JSON.stringify({ result, asked, stages, logs, workers })))
 """
 
     def run_belt(self, args, stages, rules):
@@ -695,7 +758,7 @@ workflow(ARGS, agent, parallel, null, phase, log, null).then(result => process.s
         """M9 5.2: the belt gets one holder from its first relay (run.py where) and passes it on every next and schedule."""
         holder = "0123456789abcdef0123456789abcdef"
         got = self.run_belt({"tickets": ["A", "B"]}, {"A": "spec-ready", "B": "planned"}, {"holder": f' "{holder}" '})
-        relayed = [command for command in got["asked"] if command.split(" ")[0] in ("next", "schedule", "where", "status", "review-start", "review-tally")]
+        relayed = [command for command in got["asked"] if command.split(" ")[0] in ("next", "schedule", "where", "preflight", "status", "review-start", "review-tally")]
         claimed = [command for command in relayed if command.startswith(("next ", "schedule "))]
         self.assertIn("lanes-join", self.SCRIPT[self.SCRIPT.index("const RUN = "):self.SCRIPT.index("async function review(")],
                       "the clerk passes the holder on lanes-start and lanes-join too")
@@ -712,8 +775,8 @@ workflow(ARGS, agent, parallel, null, phase, log, null).then(result => process.s
             rules = {} if bad is None else {"holder": bad}
             got = self.run_belt(["A"], {"A": "planned"}, rules)
             self.assertFalse([command for command in got["asked"] if "--holder" in command], bad)
-            self.assertIn("next A --headless", got["asked"])
-            self.assertTrue(any("No usable holder" in message for message in got["logs"]), bad)
+            self.assertIn("next A --headless --belt --seat", got["asked"])
+            self.assertTrue(any("no usable holder" in message for message in got["logs"]), bad)
             self.assertEqual(got["stages"]["A"], "approved")
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -739,6 +802,72 @@ workflow(ARGS, agent, parallel, null, phase, log, null).then(result => process.s
         self.assertEqual((got["plain"], got["quoted"], got["longest"]), ("0123456789abcdef", "0123456789abcdef", "a" * 64))
         for key in ("upper", "short", "long", "shell", "number", "none"):
             self.assertEqual(got[key], "", key)
+
+
+    # ---- 0.32.2: fewer relays, and every step's model
+
+    PLACE = {"run_script": "/x/run.py", "project": "/p", "python": "python3"}
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_a_place_in_the_arguments_is_used_only_when_it_is_plain(self):
+        source = self.SCRIPT[self.SCRIPT.index("// BEGIN cleanPlace"):self.SCRIPT.index("// END cleanPlace")]
+        good = {"run_script": "/Users/a b/.claude/skills/mach/scripts/run.py", "project": "/Users/a b/proj/", "python": "/opt/homebrew/bin/python3.12", "holder": "ab" * 8}
+        cases = {"good": good, "no_python": {k: v for k, v in good.items() if k != "python"}, "relative": {**good, "run_script": "skills/run.py"},
+                 "not_run": {**good, "run_script": "/x/other.py"}, "quote": {**good, "project": '/p"; rm -rf /'}, "dollar": {**good, "project": "/p/$(id)"},
+                 "dots": {**good, "run_script": "/x/../run.py"}, "python_words": {**good, "python": "python3; id"}, "tickets_only": {"tickets": ["A"]},
+                 "newline": {**good, "project": "/p\nid"}, "none": None}
+        program = (f"{source}\nconst cases = {json.dumps(cases)}\nconst out = {{}}; for (const [k, v] of Object.entries(cases)) out[k] = cleanPlace(v)\n"
+                   "process.stdout.write(JSON.stringify(out))\n")
+        done = subprocess.run(["node", "-e", program], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        got = json.loads(done.stdout)
+        self.assertEqual(got["good"], {**good, "project": "/Users/a b/proj"})
+        self.assertEqual(got["no_python"]["python"], "python3")
+        for key in ("relative", "not_run", "quote", "dollar", "dots", "python_words", "tickets_only", "newline", "none"):
+            self.assertIsNone(got[key], key)
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_with_its_place_in_the_arguments_the_belt_asks_one_question_before_the_schedule(self):
+        holder = "0123456789abcdef0123456789abcdef"
+        got = self.run_belt({"tickets": ["A"], **self.PLACE, "holder": holder}, {"A": "planned"}, {"holder": "f" * 32})
+        self.assertEqual(got["asked"][:2], ["preflight", f"schedule A --holder {holder}"], "no agent looked for the script, and its holder is the arguments' own")
+        self.assertEqual(got["asked"].count("preflight"), 2, "once before the first ticket and once at the end")
+        self.assertFalse([command for command in got["asked"] if command.startswith(("where", "status"))])
+        # Without the place, or with one that is not plain, an agent looks for it as before.
+        for args in (["A"], {"tickets": ["A"], **self.PLACE, "project": '/p"; id'}):
+            got = self.run_belt(args, {"A": "planned"}, {"holder": holder})
+            self.assertEqual(got["asked"][:2], ["preflight", f"schedule A --holder {holder}"])
+            self.assertEqual(got["stages"]["A"], "approved")
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_a_review_step_comes_with_its_seats_and_no_second_question(self):
+        got = self.run_belt(["A"], {"A": "verified"}, {})
+        self.assertIn("Seat product A with-step mach:reviewer sonnet", got["asked"])
+        self.assertFalse([command for command in got["asked"] if command.startswith("review-start")])
+        self.assertIn("review-tally A", got["asked"])
+        self.assertEqual(got["stages"]["A"], "approved")
+        # A refusal that came with the step is the ticket's error, and nothing is asked again.
+        got = self.run_belt(["A"], {"A": "verified"}, {"seat_refused": "The review station refused to start."})
+        (only,) = got["result"]["tickets"]
+        self.assertEqual((only["outcome"], only["reason"]), ("error", "The review station refused to start."))
+        self.assertFalse([command for command in got["asked"] if command.startswith(("review-start", "Seat"))])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_review_is_not_started_with_the_step_before_a_stop_or_after_it_just_ran(self):
+        got = self.run_belt({"tickets": ["A"], "until": "review"}, {"A": "verified"}, {})
+        self.assertIn("next A --headless --belt", got["asked"], "a run that stops before review starts no round")
+        self.assertFalse([command for command in got["asked"] if command.startswith("Seat")])
+        got = self.run_belt(["A"], {"A": "verified"}, {"review_sticks": True})
+        nexts = [command for command in got["asked"] if command.startswith("next ")]
+        self.assertEqual(nexts, ["next A --headless --belt --seat", "next A --headless --belt", "next A --headless --belt"])
+        self.assertEqual(len([command for command in got["asked"] if command.startswith("Seat")]), 2, "the third time it is stuck before any round starts")
+        self.assertEqual(got["result"]["tickets"][0]["outcome"], "stuck")
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_a_step_with_an_agent_type_still_gets_its_model(self):
+        got = self.run_belt(["A"], {"A": "spec-ready"}, {"always_prepare": []})
+        self.assertIn({"step": "Build A", "agentType": "mach:builder", "model": "opus"}, got["workers"])
+        self.assertIn({"step": "Plan A", "agentType": "", "model": "opus"}, got["workers"])
 
     # ---- lanes (M22): the build-lanes step
 
@@ -971,7 +1100,7 @@ workflow(ARGS, agent, parallel, null, phase, log, null).then(result => process.s
         self.assertIn("if (prepare && step.action === prepare)", self.SCRIPT)
 
     def test_the_belt_uses_only_cleaned_steps_and_a_strict_schema(self):
-        self.assertIn("const asked = await clerk(`next ${ticket} --headless${sayNamed ? ' --by-person' : ''}`, STEP", self.SCRIPT)
+        self.assertIn("const asked = await clerk(`next ${ticket} --headless --belt${seat ? ' --seat' : ''}${sayNamed ? ' --by-person' : ''}`, STEP", self.SCRIPT)
         self.assertIn("const named = options.named === true", self.SCRIPT, "only a run a person named passes the person's word")
         self.assertIn("const sayNamed = named && !namedOnce.has(ticket)", self.SCRIPT, "once per ticket per run, never again after a take-over")
         self.assertIn("if (step.needs === 'taken-over')", self.SCRIPT, "a ticket taken over mid-run is stopped and reported")
