@@ -15,8 +15,9 @@ export const meta = {
 
 // The order of work is decided by run.py, never here: this script only asks "what next?",
 // starts the worker it names, and asks again. Workflow scripts cannot run commands themselves,
-// so a relay agent ("clerk") runs run.py. The script's location is found once, up front, and
-// every later relay is given the exact command, so no relay has to find or load anything.
+// so a relay agent ("clerk") runs run.py. The script's location comes in the arguments (run.py schedule and pull
+// print it in workflow_args), and every relay is given the exact command, so no relay has to find or load anything.
+// Only when the arguments do not carry it does one agent look for it first.
 
 const options = !Array.isArray(args) && args && typeof args === 'object' ? args : {}
 const tickets = [...new Set((Array.isArray(args) ? args : options.tickets || []).map(value => String(value).trim()).filter(Boolean))]
@@ -51,6 +52,11 @@ const STEP = {
     agent_type: { type: 'string', enum: ['', ...AGENT_TYPES], description: 'the "agent_type" field exactly, or an empty string when it is null or absent' },
     model: text, prompt: text,
     warnings: { type: 'array', items: text, description: 'the "warnings" list exactly (what was taken over, said first), or an empty list' },
+    seats: {
+      type: 'array', description: 'the "seats" list exactly, or an empty list when it is absent',
+      items: { type: 'object', properties: { role: text, model: text, agent_type: text, prompt: text }, required: ['role', 'model', 'agent_type', 'prompt'] },
+    },
+    seat_refused: text,
   },
   required: ['action', 'stop', 'reason', 'agent_type'],
 }
@@ -122,6 +128,19 @@ function cleanHolder(value) {
   return /^[0-9a-f]{8,64}$/.test(read) ? read : ''
 }
 // END cleanHolder
+// BEGIN cleanPlace: a pure function, evaluated on its own by tests/test_run.py.
+// Where run.py is, from the workflow's arguments (run.py schedule and pull print them in workflow_args). They reach a
+// command line, so they are used only when each is a plain absolute path with nothing a shell reads: otherwise the
+// answer is null and one agent looks for the script, as before.
+function cleanPlace(given) {
+  if (!given || typeof given !== 'object') return null
+  const plain = value => typeof value === 'string' && /^\/[A-Za-z0-9 _.,@+=:~\/-]{1,1000}$/.test(value) && !/\/\.\.?(\/|$)/.test(value)
+  if (!plain(given.run_script) || !/\/run\.py$/.test(given.run_script) || !plain(given.project)) return null
+  const python = given.python === undefined || given.python === '' ? 'python3' : given.python
+  if (python !== 'python3' && !plain(python)) return null
+  return { run_script: given.run_script, project: given.project.replace(/\/+$/, '') || '/', python, holder: typeof given.holder === 'string' ? given.holder : '' }
+}
+// END cleanPlace
 // BEGIN cleanLanes: a pure function, evaluated on its own by tests/test_run.py.
 // A relay copies run.py lanes-start's answer, and a model's copy is not trusted. The whole answer is refused, and no builder
 // is started, when it names a status or a next command this line does not know, lanes with any status but OPEN, an OPEN
@@ -195,11 +214,12 @@ function cleanJoin(answer) {
 const STATUS = {
   type: 'object',
   properties: {
-    audit_state: { type: 'string', description: 'the "state" field of the "audit" object' },
+    is_mach_project: { type: 'boolean' }, project: text,
+    audit_state: text,
     observe_due: { type: 'boolean' },
     factory_tuning_ready: { type: 'array', items: { type: 'string' } },
   },
-  required: ['audit_state', 'observe_due', 'factory_tuning_ready'],
+  required: ['is_mach_project', 'audit_state', 'observe_due', 'factory_tuning_ready'],
 }
 const PANEL = {
   type: 'object',
@@ -265,14 +285,9 @@ const WHERE = {
   properties: { project: text, run_script: text, python: text, holder: text },
   required: ['project', 'run_script'],
 }
-const CHECK = {
-  type: 'object',
-  properties: { is_mach_project: { type: 'boolean' }, project: text },
-  required: ['is_mach_project'],
-}
 
 phase('Preflight')
-const where = await agent(
+const where = cleanPlace(options) || await agent(
   'Do these two things in order, and do not change directory at any point.\n' +
     '1. Run `pwd` as your very first command and note its output: that folder is the project. Report it as "project".\n' +
     '2. Find the MACH conveyor-belt script: use the MACH run skill with the single word "where": /mach:run where\n' +
@@ -288,7 +303,7 @@ const RUN = `${where.python || 'python3'} "${where.run_script}" --project "${whe
 // One holder for this whole run: every `next` claims its step for it, and `schedule` holds only tickets another
 // worker has claimed. Without a usable one the run claims nothing, and run.py still refuses a step another worker holds.
 const HOLDER = cleanHolder(where.holder)
-if (!HOLDER) log('No usable holder came back from run.py where, so each step is claimed for a new holder only when another worker has it.')
+if (!HOLDER) log('This run was given no usable holder, so each step is claimed for a new holder only when another worker has it.')
 
 function clerk(command, schema, label, phase) {
   return agent(
@@ -301,8 +316,9 @@ function clerk(command, schema, label, phase) {
   )
 }
 
-async function review(ticket) {
-  const panel = await clerk(`review-start ${ticket}`, PANEL, `${ticket}: seat the panel`, 'Review')
+// `seated` is the panel that came with the step (run.py next --seat started the round); without one, a relay asks for it.
+async function review(ticket, seated) {
+  const panel = seated || await clerk(`review-start ${ticket}`, PANEL, `${ticket}: seat the panel`, 'Review')
   if (!panel || !panel.seats || !panel.seats.length) return panel && panel.refused ? panel.refused : 'the review panel could not be seated'
   // Every seat is a fresh agent that sees only its own prompt: a role, and where to look.
   await parallel(panel.seats.map(seat => () =>
@@ -388,7 +404,10 @@ async function runTicket(ticket, prepare) {
   for (let i = 0; i < MAX_STEPS; i++) {
     const sayNamed = named && !namedOnce.has(ticket)
     if (sayNamed) namedOnce.add(ticket)
-    const asked = await clerk(`next ${ticket} --headless${sayNamed ? ' --by-person' : ''}`, STEP, `${ticket}: what next?`, 'Preflight')
+    // --seat: a review step comes back with its round started and its seats named, so no second relay asks. Not when the run
+    // stops before review, nor when review has just run: then the station is asked the old way, after the checks below.
+    const seat = until !== 'review' && !last.startsWith('review@')
+    const asked = await clerk(`next ${ticket} --headless --belt${seat ? ' --seat' : ''}${sayNamed ? ' --by-person' : ''}`, STEP, `${ticket}: what next?`, 'Preflight')
     // A ticket a person named is never refused because another worker has it: run.py takes the step over and says so first.
     for (const warning of (asked && Array.isArray(asked.warnings) ? asked.warnings : []).slice(0, 5)) log(`${ticket}: ${String(warning).slice(0, 400)}`)
     const read = cleanStep(asked, AGENT_TYPES)
@@ -419,7 +438,9 @@ async function runTicket(ticket, prepare) {
     }
     done.push(step.action)
     if (step.action === 'review') {
-      const problem = await review(ticket)
+      const refused = seat && typeof asked.seat_refused === 'string' ? asked.seat_refused.trim() : ''
+      const seats = seat && Array.isArray(asked.seats) ? asked.seats.filter(item => item && AGENT_TYPES.includes(item.agent_type) && typeof item.prompt === 'string' && item.prompt.trim()) : []
+      const problem = await review(ticket, refused ? { refused, seats: [] } : seats.length ? { seats } : null)
       if (problem) return { ticket, outcome: 'error', reason: problem, stations: done }
       continue
     }
@@ -429,8 +450,10 @@ async function runTicket(ticket, prepare) {
       continue
     }
     const opts = { label: `${ticket}: ${step.action}`, phase: PHASE[step.action] || 'Build' }
+    // The worker and the model are both the station's choice: the model is the project's setting, or the one this machine
+    // stepped down to, and it is passed whether or not the step names an agent type.
     if (step.agent_type) opts.agentType = step.agent_type
-    else if (step.model) opts.model = step.model
+    if (step.model) opts.model = step.model
     const reported = await agent(step.prompt, opts)
     said = typeof reported === 'string' ? reported.slice(0, 1500) : ''
   }
@@ -438,7 +461,8 @@ async function runTicket(ticket, prepare) {
 }
 
 // Nothing starts unless the folder really is a MACH project: a wrong folder would make every ticket look new.
-const check = await clerk('where', CHECK, 'check the project', 'Preflight')
+// One question answers that and what the audit needs.
+const check = await clerk('preflight', STATUS, 'check the project', 'Preflight')
 if (!check || check.is_mach_project !== true) {
   return { error: `${where.project} is not a MACH project (no .factory folder), so nothing was started. Run the workflow from the project's folder.` }
 }
@@ -446,7 +470,7 @@ if (!check || check.is_mach_project !== true) {
 const PROJECTS = [where.project, check.project].filter(value => typeof value === 'string' && value.trim())
 
 // The audit measures the whole repository, so refresh it once here rather than once per ticket.
-const status = await clerk('status --headless', STATUS, 'read the status', 'Preflight')
+const status = check
 if (status && (status.audit_state === 'missing' || status.audit_state === 'stale')) {
   log(`The readiness audit is ${status.audit_state}; running it once before any ticket starts.`)
   await agent('Use the MACH audit skill on the main checkout: /mach:audit', { label: 'readiness audit', phase: 'Preflight', model: 'sonnet' })
@@ -524,12 +548,12 @@ for (const result of report) {
 // ticket but the execution's own: the pass is separate work that the supervisor leaves for a person.
 phase('Learn')
 let learned = 'no observe pass was due'
-const after = await clerk('status --headless', STATUS, 'is an observe pass due?', 'Learn')
+const after = await clerk('preflight', STATUS, 'is an observe pass due?', 'Learn')
 if (after && after.observe_due === true) {
   await agent('Use the MACH observe skill unattended: /mach:observe --auto', { label: 'observe pass', phase: 'Learn' })
   learned = 'an observe pass ran'
 }
-const settled = after && after.observe_due === true ? await clerk('status --headless', STATUS, 'any tuning ticket to run?', 'Learn') : after
+const settled = after && after.observe_due === true ? await clerk('preflight', STATUS, 'any tuning ticket to run?', 'Learn') : after
 const tuning = ((settled && settled.factory_tuning_ready) || []).filter(id => !tickets.includes(id))
 if (tuning.length) {
   log(`Running the tuning ticket${tuning.length > 1 ? 's' : ''} ${tuning.join(', ')} through the line.`)

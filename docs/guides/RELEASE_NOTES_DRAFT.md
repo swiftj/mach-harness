@@ -1,6 +1,15 @@
-# MACH release notes: 0.32.1
+# MACH release notes: 0.32.2
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.32.2
+
+The Factory's belt uses fewer agents and gives each one less to read, so a ticket costs fewer tokens and starts sooner.
+
+- The belt no longer starts an agent to find MACH's own script. `/mach pull` and the schedule tell it where the script is. That agent used to load the whole run skill to print one short answer.
+- The checks before the first ticket are one question where they were three, and a review's seats come with the step that names the review, so no extra agent asks for them.
+- The small agents that pass a command's answer along now read one short line, not the full answer written for a person.
+- A builder and a verifier now start on your project's `models.build` setting, and the plan step on `models.contracts`. Before, the belt left these on the model named in each agent's own file, so a changed setting, or a model MACH had stepped down from on this machine, did not reach them.
 
 ## What changed in 0.32.1
 
