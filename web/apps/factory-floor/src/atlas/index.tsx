@@ -28,7 +28,7 @@ import { Meter } from "./Meter";
 import { locateScreen } from "./locate";
 import { nearestInDirection, type Direction } from "./spatial";
 import { activeMembers, followDecision, withGrace } from "./follow";
-import { Sheet } from "./Sheet";
+import { Sheet, StatusLine } from "./Sheet";
 import { FinishedList } from "./Finished";
 import "./atlas.css";
 import { wallMoment } from "../shell/time";
@@ -573,6 +573,7 @@ export function AtlasView({ meter }: AtlasViewProps = {}) {
           </svg>
         </div>
         <Sheet width={viewportSize.width} height={viewportSize.height} lod={lod} titled={atFit && !theater} />
+        <StatusLine narrow={viewportSize.width < 640} />
         {theater ? null : (
         <div className="atlas-controls" role="toolbar" aria-label="Atlas camera">
           <FinishedList />

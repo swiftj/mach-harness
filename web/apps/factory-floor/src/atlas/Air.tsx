@@ -124,6 +124,17 @@ export function Transit() {
         return (
           <g key={leg.id} role="img" aria-label={name} style={{ opacity: dim ? 0.28 : 1 }}>
             {leg.kind !== "return" ? <RoutePath points={leg.route} state={leg.state === "succeeded" ? "succeeded" : "active"} progress={1} lod={lod} chevrons={false} /> : null}
+            {/* A short trail behind a ticket in motion, so its travel is seen from far away. */}
+            {p > 0.06 && p < 1
+              ? [0.06, 0.03].map((back) => {
+                  const g = pointAlong(leg.route, p - back);
+                  return (
+                    <g key={back} aria-hidden="true" style={{ opacity: back === 0.06 ? 0.18 : 0.38 }}>
+                      <Packet at={g.point} angle={g.angle} state={leg.state} lod={lod} showLabel={false} />
+                    </g>
+                  );
+                })
+              : null}
             <Packet at={pos.point} angle={pos.angle} state={leg.state} ticket={leg.ticketId} lod={lod} />
           </g>
         );
@@ -168,7 +179,13 @@ export function LiveConduits() {
             ? [...base.slice(0, 3), { x: L.floor.conduitX, y: tapY, z: PLATE_Z + 1 }, { x: bay.origin.x + 2, y: tapY, z: FLOOR_Z + 2 }]
             : [...base.slice(0, 2), { x: bay.origin.x - 6, y: 7, z: PLATE_Z + 1 }, { x: bay.origin.x - 6, y: tapY, z: PLATE_Z + 1 }, { x: bay.origin.x + 2, y: tapY, z: FLOOR_Z + 2 }];
         const d = pts.map((p, i) => `${i === 0 ? "M" : "L"}${round(project(p).x)} ${round(project(p).y)}`).join("");
-        return <path key={ticket} d={d} style={{ fill: "none", stroke: mode.stale ? fc("stale") : fc("live"), strokeWidth: 0.9, strokeLinejoin: "round", strokeDasharray: mode.stale ? "1 3" : undefined, opacity: 0.85 }} />;
+        return (
+          <g key={ticket}>
+            <path d={d} style={{ fill: "none", stroke: mode.stale ? fc("stale") : fc("live"), strokeWidth: 0.9, strokeLinejoin: "round", strokeDasharray: mode.stale ? "1 3" : undefined, opacity: 0.85 }} />
+            {/* The running execution's line carries a flow, from the supervisor to its bay. */}
+            {mode.stale ? null : <path className="mach-flow" d={d} style={{ stroke: fc("live"), strokeWidth: 2.2, strokeLinejoin: "round", strokeLinecap: "round", strokeDasharray: "5 19" }} />}
+          </g>
+        );
       })}
     </g>
   );

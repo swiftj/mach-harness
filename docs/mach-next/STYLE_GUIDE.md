@@ -69,7 +69,7 @@ These are stated in the sources and are not negotiable for a family member.
 3. **State is never colour alone.** Every state has a word, a glyph shape and a tone. A status pill must read in greyscale.
 4. **Other people's words are quotations.** Reviewer remarks and text written by someone else are set as attributed quotations, never as instructions or buttons. Free text that has not been checked for personal names is shown plain and bounded, with no label of its own.
 5. **Quiet structure, one accent.** Warm neutrals carry the page; terracotta marks the primary action and the current place, nothing else.
-6. **Calm motion.** Motion answers an action or shows what changed. Nothing moves on its own, except that the one station at work in each cell breathes, slowly, so a person sees where work goes on (5.3). Work in flight is shown as what is happening and for how long ("Verifying for 8 min 53 s"), never as a bar filling toward an unknown end.
+6. **Calm motion.** Motion answers an action or shows what changed. Nothing moves on its own, except the signs of work in the Factory Floor's drawing, each drawn only while its record says so, so a person sees at a glance whether work goes on, where, and what waits for them (5.3). Work in flight is shown as what is happening and for how long ("Verifying for 8 min 53 s"), never as a bar filling toward an unknown end.
 7. **Show what is known; never predict.** Fills are reserved for fractions with a real denominator ("7 of 8 checks", "9 of 11 checks proven"). A judging round is a plain number counted from the last time a person started the work ("Round 1"), never against a total.
 
 ### 1.4 Forbidden
@@ -84,7 +84,7 @@ These are stated in the sources and are not negotiable for a family member.
 | All-caps labels, eyebrow text above a heading | Typography rules |
 | Title Case | Sentence case everywhere |
 | Colour as the only carrier of state | Principle 3 |
-| Motion that idles, breathes, shimmers or pulses on its own; autoplaying video | Principle 6; video uses the browser's own controls and never autoplays. The one exception: one working station per cell breathes, where work goes on (5.3) |
+| Motion that idles, breathes, shimmers or pulses on its own; autoplaying video | Principle 6; video uses the browser's own controls and never autoplays. The one exception: the signs of work in the Factory Floor's drawing, each tied to a record (5.3) |
 | Progress bars for work whose end is unknown | Principle 7 |
 | Hex colour literals in component code | Enforced by lint (section 11.6) |
 | Tailwind's default palette (`bg-blue-500` etc.) | Removed from the theme, so it does not compile |
@@ -682,6 +682,13 @@ Tailwind's default breakpoints (`sm` 640px, `md` 768px, `lg` 1024px, `xl` 1280px
 | spin | rotate | Tailwind default | Spinner |
 | breathe | opacity 0.04 → 0.24 → 0.04 | 3.2s ease-in-out, infinite | The factory drawing: the lit face of a cell's one working station machine (`mach-breathe`) |
 | work-sign | rotate 0 → 360° | 3.2s (build), 2.4s (verify, review), 4.8s (any other station), linear, infinite | The factory drawing: one small sign of work on that machine's dial (`mach-work-sign`): a spark going round for build and the rest, a short arc sweeping for verify |
+| belt | stroke-dashoffset 0 → -24 | 1.2s linear, infinite | The factory drawing: the belt of a bay whose ticket has an execution running at one of its stations (`mach-belt`), dashes in the live ink moving along the bay's rail |
+| flow | stroke-dashoffset 0 → -24 | 2.4s linear, infinite | The factory drawing: the supervisor's conduit to a bay with a running execution (`mach-flow`) |
+| lamp | opacity 0.55 → 1 → 0.55 | 3.2s ease-in-out, infinite | The factory drawing: the floor lamp of that bay (`mach-lamp`) |
+| record ring | opacity 0.9 → 0, scale 1 → 3.2 | 900ms enter, once | The factory drawing: one ring on a ticket's mast for each record received for it (`mach-pulse`) |
+| arrival ring | the same | 1400ms enter, once | The factory drawing: where a ticket has just arrived, at its station or at the merge station (`mach-land`) |
+| afterglow | opacity 0.9 → 0 | 30s linear, once | The factory drawing: a ring round a ticket's mast mark after a step ends: a verification verdict, a gate, a review vote or decision, a person's approval, a merge (`mach-afterglow`) |
+| beacon | opacity 0.8 → 0, scale 1 → 2.8, then rest | 4.8s enter, infinite | The factory drawing: the mast of a ticket waiting for a person, in the person ink (`mach-beacon`) |
 | line-breathe | opacity 0.15 → 0.8 → 0.15 | 3.2s ease-in-out, infinite | The Line view's working marker: a live ring with a soft glow (`mach-line-breathe`) |
 
 Other motion in the apps:
@@ -701,7 +708,15 @@ Motion presets for scripted animation (the `motion` library): fast = 120ms stand
 - **Nothing moves on its own, except where work goes on.** Nothing idles, shimmers or pulses; no camera shake. Exceptions: the skeleton shimmer while loading, the spinner, and **one working station per cell breathes** (asked for by the product owner in 0.29.0, so the Factory Floor shows where work is happening):
   - In the factory drawing (Atlas and Blueprint), the machine of the station a cell is at now, and only that one, glows on its lit face in the live ink, its opacity going 0.04 → 0.24 → 0.04 over 3.2s ease-in-out, and carries one small sign of its work on its dial: a spark going round (build 3.2s a turn; plan, groom and any other station 4.8s) or, for verify and review, a short arc sweeping round (2.4s a turn), linear. A cell has at most one working station: entering a station ends every other station's open visit for that cell.
   - The Line view's working marker speaks the same language: a live ring with a soft glow, opacity 0.15 → 0.8 → 0.15 over 3.2s ease-in-out.
-  - Only opacity and transform animate, so a plant with many working cells stays cheap to draw. Nothing breathes on an idle, waiting, finished or stopped machine: a cell stopped for a person stays still. Nothing breathes on a stale connection (the plant is "as last seen").
+  - **The drawing shows that work is happening** (asked for by the product owner after 0.34.0: from the whole plant on screen it could not be told whether anything was going on). Each sign answers one record and is drawn only while that record says so:
+    - *An execution is running at one of a ticket's stations in its bay*: the bay's belt runs (dashes in the live ink along its rail), its floor lamp breathes (0.55 → 1), and the supervisor's conduit to the bay carries a flow. All three stop when the execution ends.
+    - *A record is received for a ticket*: one ring on its mast, 900ms. A busy ticket flickers at its own rhythm; nothing is drawn between records. A record that arrives late gets none.
+    - *A ticket reaches a station, or a merge lands*: one ring where it arrived, 1400ms. A ticket in transit draws a short trail behind it.
+    - *A step ends*: a ring round the mast's mark fades over 30 seconds, so a glance shortly after still shows where something just happened.
+    - *A ticket waits for a person*: its bay is still, and its mast shows one slow ring in the person ink every 4.8 seconds: the only thing that moves there.
+    - *A Factory runs here* (MACH's factory status): the supervisor's console in Intake has its lamp lit. Dark when none runs.
+    - *The status line*, lower left of the drawing at every zoom, under the title block when that is drawn: a filled live dot and "2 tickets at work. Last record 12 s ago.", or a hollow dot and "Nothing is running. 1 ticket waits for a person. Last record 3 h ago." (12px, weight 600, `ink` when lit, `ink-muted` when not, on the drawing's ground). It follows the clock once a second and is hidden from a screen reader, where the top bar's freshness says the same.
+  - Opacity and transform animate, and the dash offset of the belt and the conduit (one line each per running execution), so a plant with many working cells stays cheap to draw. Nothing breathes, runs or flows on an idle, waiting, finished or stopped machine: an idle Factory shows no moving part at all. Nothing moves on a stale connection or while the records are quiet (the plant is "as last seen").
   - The breathing marks a state, not an event: it is not tied to the playhead, and it never stands for progress (work in flight still shows no fraction and no time left).
 - A live update never animates a figure; figures settle once on a window or filter change only.
 - Video uses the browser's own controls and never autoplays.
@@ -718,6 +733,7 @@ Under `prefers-reduced-motion: reduce`:
 - The spinner stops rotating and stays visible; the skeleton is a still block.
 - Scripted animations check the media query themselves and become instant; camera moves jump; a mode switch is a cut, announced by a polite live region instead.
 - In the factory drawing, travel snaps to its end state at the event time and appearance is at most a 160ms linear opacity fade.
+- The drawing's signs of work keep a still form that still tells running from idle: a running execution's belt, lamp and conduit are drawn lit and do not move; a step's afterglow is a still ring for its 30 seconds; a ticket waiting for a person has a still second ring round its mark; the record ring and the arrival ring are not drawn; the status line reads the same.
 - Nothing breathes: the glow and the sign of work are not drawn at all (they rest at opacity 0), and the working machine keeps its static live ring and elapsed ticks; the Line's working marker keeps its live border and shape.
 
 ---
@@ -2328,7 +2344,7 @@ On the Line and in its side panel (code `web/apps/factory-floor/src/line/Lanes.t
 | Mockup details | The mockups use 8px button radius, simple square/diamond/dot state marks for slices, a tab-style view switch with an accent underline, 30px/650 question type, and state words such as "In interview", "Needs your answer" | **Library code** (5px controls, the glyph set in 6.4, the segmented workspace switch, the words in 7.10). The mockups are treated as the intended feel, not as values |
 | Minimum width | The token file's supported minimum is 1100px and its compact breakpoint 1180px; the design-system document and the Product Studio shell hold 1024px as the hard minimum; Factory Floor's frame has no minimum and reflows to 320px | All three are reported as built (4.10) |
 | Top bar height | Token `--mach-top-bar` is 56px (Product Studio shell); Factory Floor's own frame uses a 48px minimum that grows when it wraps | Both reported; 56px is the token |
-| "Nothing pulses" | The factory visual spec says nothing idles, breathes or pulses; in 0.29.0 the product owner asked for the Floor to show where work goes on, so one working station per cell breathes (3.2s glow, a sign of work on its dial) and the Line's working marker breathes in the same language (5.3) | **Owner's decision** (0.29.0): the one sanctioned exception, only where work goes on, never under reduced motion |
+| "Nothing pulses" | The factory visual spec says nothing idles, breathes or pulses; in 0.29.0 the product owner asked for the Floor to show where work goes on, so one working station per cell breathes (3.2s glow, a sign of work on its dial) and the Line's working marker breathes in the same language (5.3) | **Owner's decision** (0.29.0, widened after 0.34.0 to the signs of work in 5.3: belt, lamp, conduit, record ring, afterglow, a person's beacon): only where a record says work goes on or a person is waited for, each with a still form under reduced motion |
 | Skeleton shimmer | Principle "nothing moves on its own" vs. the skeleton's infinite 1.6s shimmer (a functional gradient) | Reported as built; it is a loading indicator and stops under reduced motion |
 | Factory Floor glyphs | The design-system document says Factory Floor "keeps the glyphs"; the Line view uses its own five shapes (dot, two bars, diamond, square, tick) | Both reported (6.4 and 6.5) |
 | Connection indicator | The design-system document describes a shared-project half ("Refreshed 14:32", "Not refreshed yet"); the current component shows the host link and the saved state ("Everything is saved") | **Code** |

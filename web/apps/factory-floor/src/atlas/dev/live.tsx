@@ -8,6 +8,7 @@
  *   ?at=0.3                  where the live edge starts, as a fraction of the history
  *   ?speed=1                 how fast the edge then moves (factory ms per wall ms); 0 holds it
  *   ?stale=1                 the connection goes quiet (reconnecting) after the first feed
+ *   ?factory=running|none    what MACH's factory status says (default: not known)
  *   ?theme=light|dark  ?meter
  *
  * window.__atlasLive: { store, log, feedTo(t), stale(on), count() } for a Playwright script.
@@ -28,6 +29,19 @@ const response = await fetch("/node_modules/.cache/atlas-live/fixture.json");
 if (!response.ok) throw new Error("Run node src/atlas/dev/make-live-fixture.mjs first.");
 const all = ((await response.json()) as Record<string, EngineEvent[]>)[scenario] ?? [];
 const timeOf = (e: EngineEvent) => (e as unknown as { time: { order_ms: number } }).time.order_ms;
+// The history is moved as a whole so its starting edge is this moment: record ages ("last record 12 s
+// ago") then read as they would on a real line. ?wall=0 keeps the fixture's own dates.
+if (params.get("wall") !== "0" && all.length) {
+  const first = Math.min(...all.map(timeOf));
+  const last = Math.max(...all.map(timeOf));
+  const off = Math.round(Date.now() - (first + (last - first) * Number(params.get("at") ?? 0.3)));
+  const iso = (v: unknown) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(Date.parse(v) + off).toISOString() : v);
+  for (const e of all as unknown as { time: Record<string, unknown> & { order_ms: number }; order: string }[]) {
+    e.time.order_ms += off;
+    for (const k of ["occurred_at", "observed_at", "not_before", "not_after"]) e.time[k] = iso(e.time[k]);
+    e.order = `${String(e.time.order_ms).padStart(15, "0")}${e.order.slice(15)}`;
+  }
+}
 const t0 = Math.min(...all.map(timeOf));
 const t1 = Math.max(...all.map(timeOf));
 
@@ -52,6 +66,12 @@ function stale(on: boolean) {
 store.setConnection({ ...INITIAL_CONNECTION, state: "live" });
 feedTo(t0 + (t1 - t0) * Number(params.get("at") ?? 0.3));
 if (params.get("stale") === "1") stale(true);
+// What MACH's factory status says, for the signs that follow it (the supervisor's lamp, the status line).
+const factory = params.get("factory");
+if (factory === "running" || factory === "none") {
+  const on = factory === "running";
+  store.setFactoryStatus({ running: { running: on, lifetime: null, since: null, executions: null }, supervisor: { leasePresent: on, heartbeatFresh: on, heartbeatAgeSeconds: on ? 2 : null, leaseExpired: false } } as unknown as Parameters<typeof store.setFactoryStatus>[0]);
+}
 
 const speed = Number(params.get("speed") ?? 1);
 let last = performance.now();

@@ -860,3 +860,44 @@ export function agentsElapsedKey(scene: Scene, t: number, which?: (a: AgentState
   }
   return k;
 }
+
+// ---------------------------------------------------------------- signs of work (style guide 5.3)
+
+/** A record's ring on the mast lasts this long, wall ms. */
+export const PULSE_MS = 900;
+/** A ticket's arrival ring lasts this long, wall ms. */
+export const LAND_MS = 1400;
+/** Records that end a step: the mast keeps a ring for AFTERGLOW after one. */
+const STEP_END: ReadonlySet<string> = new Set(["verification.verdict", "gate.evaluated", "review.vote", "review.verdict_submitted", "review.decided", "human.approval_recorded", "merge.completed"]);
+
+export interface Sign {
+  /** Changes with the record, so its ring is drawn once per record. */
+  key: string;
+  /** Wall ms since the record. */
+  age: number;
+}
+
+/**
+ * The signs a ticket's own records give at the moment shown: `pulse`, its newest record (none when it
+ * arrived late: its moment already passed), and `glow`, the last record that ended a step. Both are
+ * null once their time has passed, and always on a held frame. Pure: the same (log, t) gives the same signs.
+ */
+export function signsOf(log: SceneLog, ticket: string, t: number, held: boolean): { pulse: Sign | null; glow: Sign | null } {
+  if (held) return { pulse: null, glow: null };
+  const entries = log.entriesFor(`cell:${ticket}` as EntityRef);
+  let pulse: Sign | null = null;
+  let glow: Sign | null = null;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i]!;
+    if (e.t > t) continue;
+    const age = (t - e.t) / RATE;
+    if (age >= AFTERGLOW) break;
+    if (LIVE && e.late) continue;
+    if (!pulse && i === entries.length - 1 && age < PULSE_MS) pulse = { key: e.id, age };
+    if (STEP_END.has(e.event.type)) {
+      glow = { key: e.id, age };
+      break;
+    }
+  }
+  return { pulse, glow };
+}

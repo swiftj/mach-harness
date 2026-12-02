@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { factoryTokens } from "../tokens/tokens";
-import { cellStages, dimmedOpacity, fc, regions, type CellStage, type FactoryColor, type FactoryMarkShape, type Lod, type MarkState, type RegionKind } from "./grammar";
+import { cellStages, dimmedOpacity, fc, markLook, regions, type CellStage, type FactoryColor, type FactoryMarkShape, type Lod, type MarkState, type RegionKind } from "./grammar";
 import { planeStroke, planeTransform, prismFaces, project, round, screenBounds, shadowPolygon, toPoints, type PlanBox, type Vec2 } from "./projection";
 import { useFactoryIds } from "./scene";
 import { StateMark } from "./symbols";
@@ -311,6 +311,12 @@ export interface CellPlateProps {
   dimmed?: boolean;
   /** Draw the cell's own conveyor rail. */
   rail?: boolean;
+  /** An execution is running on this ticket now: its belt runs and its floor lamp breathes (style guide 5.3). Never set for work that is not recorded as running. */
+  working?: boolean;
+  /** The newest record received for this ticket: one ring on the mast. `age` is wall ms since it; `key` changes with each record. */
+  pulse?: { key: string | number; age: number };
+  /** The last step that ended (a verdict, a vote, a decision, a merge): a ring on the mast for 30 s. `age` is wall ms since it. */
+  glow?: { key: string | number; age: number };
   /** The machines, agents and artifacts, drawn between the back walls and the front section cut. */
   children?: ReactNode;
 }
@@ -322,7 +328,7 @@ export interface CellPlateProps {
  * back corner carries the stage mark (and, at near zoom, how long the stage has run). The ticket ID
  * is lettered on the floor. A finished cell's floor settles to the calm `done` tone.
  */
-export function CellPlate({ origin, ticket, slice, stage, z = factoryTokens.elevation.regionPlate as number, lit, lampIntensity, completion = 0, elapsed, elapsedInferred, activity, mastLabel = true, lod = "mid", dimmed, rail = true, children }: CellPlateProps) {
+export function CellPlate({ origin, ticket, slice, stage, z = factoryTokens.elevation.regionPlate as number, lit, lampIntensity, completion = 0, elapsed, elapsedInferred, activity, mastLabel = true, lod = "mid", dimmed, rail = true, working, pulse, glow, children }: CellPlateProps) {
   const ids = useFactoryIds();
   const a = cellAnatomy(origin, z);
   const { x: w, y: d } = a.size;
@@ -334,11 +340,16 @@ export function CellPlate({ origin, ticket, slice, stage, z = factoryTokens.elev
   const pool = lampPool(origin, z);
   const mast = project(a.mast);
   const mastTop = project({ ...a.mast, z: a.mast.z + 20 });
+  const markR = lod === "far" ? 8 : 6;
   return (
     <g role="group" aria-label={`Ticket ${ticket}: ${look.label}`} style={{ opacity: dimmed ? dimmedOpacity : 1 }}>
       {/* Floor slab. */}
       <Prism box={{ x, y, w, d, z, h: 4 }} top="floor" hatch="none">
-        {lamp > 0 ? <ellipse aria-hidden="true" cx={pool.cx} cy={pool.cy} rx={pool.rx} ry={pool.ry} style={{ fill: `url(#${ids.lamp})`, opacity: lamp }} /> : null}
+        {lamp > 0 ? (
+          <g aria-hidden="true" style={{ opacity: lamp }}>
+            <ellipse className={working ? "mach-lamp" : undefined} cx={pool.cx} cy={pool.cy} rx={pool.rx} ry={pool.ry} style={{ fill: `url(#${ids.lamp})` }} />
+          </g>
+        ) : null}
         {completion > 0 ? <rect aria-hidden="true" x={x} y={y} width={w} height={d} style={{ fill: fc("done"), opacity: completion }} /> : null}
         {/* Floor lettering: the ticket, and the slice at near zoom. */}
         <text x={x + 14} y={y + d - 9} style={{ fill: "var(--mach-ink-muted)", fontFamily: "var(--mach-font-mono)", fontSize: lod === "far" ? 16 : 11, fontWeight: 500 }} className="notranslate">
@@ -354,6 +365,8 @@ export function CellPlate({ origin, ticket, slice, stage, z = factoryTokens.elev
           <g aria-hidden="true">
             <line x1={a.rail[0]!.x} y1={a.rail[0]!.y - 3} x2={a.rail[1]!.x} y2={a.rail[1]!.y - 3} style={{ stroke: fc("route"), strokeWidth: 0.9 * planeStroke }} />
             <line x1={a.rail[0]!.x} y1={a.rail[0]!.y + 3} x2={a.rail[1]!.x} y2={a.rail[1]!.y + 3} style={{ stroke: fc("route"), strokeWidth: 0.9 * planeStroke }} />
+            {/* The belt runs only while an execution is recorded as running here. */}
+            {working ? <line className="mach-belt" x1={a.rail[0]!.x} y1={a.rail[0]!.y} x2={a.rail[1]!.x} y2={a.rail[1]!.y} style={{ stroke: fc("live"), strokeWidth: (lod === "far" ? 3.4 : 2.4) * planeStroke, strokeDasharray: "8 16", strokeLinecap: "round" }} /> : null}
           </g>
         ) : null}
         {lod !== "far" ? (
@@ -366,7 +379,11 @@ export function CellPlate({ origin, ticket, slice, stage, z = factoryTokens.elev
       {/* Signal mast with the stage mark. */}
       <line aria-hidden="true" x1={mast.x} y1={mast.y} x2={mastTop.x} y2={mastTop.y} style={{ stroke: fc("ink-soft"), strokeWidth: 1.2 }} />
       <g transform={`translate(${round(mastTop.x)} ${round(mastTop.y - 6)})`}>
-        <StateMark state={look.state} mark={look.mark} r={lod === "far" ? 8 : 6} />
+        {glow ? <circle key={`g${glow.key}`} aria-hidden="true" className="mach-afterglow" r={markR + 4} style={{ stroke: fc(markLook(look.state).ink), strokeWidth: 1.6, ["--mach-age" as string]: `${-Math.round(glow.age)}ms` }} /> : null}
+        {pulse ? <circle key={`p${pulse.key}`} aria-hidden="true" className="mach-pulse" r={markR} style={{ stroke: fc("live"), strokeWidth: 1.4, ["--mach-age" as string]: `${-Math.round(pulse.age)}ms` }} /> : null}
+        {/* Waiting for a person: one slow ring, the only thing that moves in a waiting bay. */}
+        {look.state === "human" ? <circle aria-hidden="true" className="mach-beacon" r={markR} style={{ stroke: fc("human"), strokeWidth: 1.4 }} /> : null}
+        <StateMark state={look.state} mark={look.mark} r={markR} />
         {lod === "near" && mastLabel ? (
           <text x={10} y={4} className="tabular" style={{ fill: "var(--mach-ink)", fontSize: 10.5, fontWeight: 600 }}>
             {look.label}
