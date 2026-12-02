@@ -284,6 +284,18 @@ def rounds_rule() -> Any:
     return _ROUNDS[0]
 
 
+_LOCAL: Dict[str, Any] = {}
+
+
+def local(name: str) -> Any:
+    """A module beside this script (pickup.py, timing.py), loaded once."""
+    if name not in _LOCAL:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import importlib
+        _LOCAL[name] = importlib.import_module(name)
+    return _LOCAL[name]
+
+
 _FAULTS: List[Any] = []
 
 
@@ -526,6 +538,11 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
         note = "The ticket has not been groomed yet." if known else "MACH has not started this ticket yet; grooming will look the ticket up in the tracker."
         return step(ticket_id, None, "groom", note, model=project.model("planning"), prompt=groom_prompt, interactive=not headless)
     stage = cell.get("stage")
+    halted = local("pickup").stopped(project.root, ticket_id)
+    if halted:
+        # 0.36.0: the step's agent kept ending on something that is not about the work, and the last start again ended the same way.
+        return step(ticket_id, stage, "stop", local("pickup").said_stopped(ticket_id, str(halted.get("step") or "current"), str(halted.get("why")),
+                    halted.get("at"), skill("run")), needs="interrupted", stopped_at=halted.get("at"), why=halted.get("why"))
     work = root / "repo" if cell.get("isolation") == "worktree" else project.root
     if not work.is_dir() and stage != "merged":
         # The record says the ticket has a checkout and its folder is gone (a sandbox that stopped Git part-way leaves this).
@@ -1079,6 +1096,8 @@ NEEDS_TEXT = {
     "security-exception-expired": "A person's exception to a security blocker has expired: record a new one, or let the builder fix the finding.",
     "main-conflict": "The builder could not resolve the conflict with the main branch without changing what the spec asks: plan it again, or let the builder try again.",
     "merge-retry": "Tests outside this ticket's files failed twice at the merge, and no round was used. Try the merge again.",
+    "interrupted": ("Its agent kept ending on errors that were not about the work (the API or the network), and MACH had started the step "
+                    "again three times. Carry on: the same step starts again from where the records are."),
 }
 
 
@@ -1172,10 +1191,17 @@ def digest(project: Project, info: Dict[str, Any]) -> Dict[str, Any]:
         decide = "Answer the grooming interview, one question at a time."
     else:
         decide = "Nothing"
-    seconds = elapsed(project, ticket_id) if isinstance(ticket_id, str) and TICKET_ID_RE.match(ticket_id) else None
+    usable = isinstance(ticket_id, str) and bool(TICKET_ID_RE.match(ticket_id))
+    seconds = elapsed(project, ticket_id) if usable else None
     cost = recorded_cost(project, [ticket_id])
-    shown = {"where": where, "needs_person": decide, "time_and_cost": f"{duration_text(seconds)}; cost {cost['text']}",
-             "elapsed_seconds": seconds, "cost_usd": cost["cost_usd"]}
+    gaps = local("timing").waiting(project.cell_dir(ticket_id)) if usable else {}
+    waited = gaps.get("waiting_seconds") if seconds is not None else None
+    waits = f"; {local('timing').span(waited)} of the time was waiting (gaps of more than 10 minutes with nothing recorded)" if waited else ""
+    shown = {"where": where, "needs_person": decide, "time_and_cost": f"{duration_text(seconds)}; cost {cost['text']}{waits}",
+             "elapsed_seconds": seconds, "waiting_seconds": waited, "cost_usd": cost["cost_usd"]}
+    lines = time_lines(project, ticket_id, stage) if usable else []
+    if lines:
+        shown["time"] = lines
     note = adr_note(project, ticket_id) if isinstance(ticket_id, str) and TICKET_ID_RE.match(ticket_id) else None
     if note:
         shown["adrs"] = note
@@ -1186,6 +1212,20 @@ def digest(project: Project, info: Dict[str, Any]) -> Dict[str, Any]:
     if line:
         shown["lanes"] = line  # M22: one sentence about the build's lanes, only for a build that has them
     return shown
+
+
+TIMED_STAGES = ("building", "built")
+
+
+def time_lines(project: Project, ticket_id: str, stage: Any) -> List[str]:
+    """For a ticket that is building or built: the build's time on tests, the estimate's sentence, each struggling task, and how much
+    of the elapsed time was waiting (timing.py). Data for a person; never a recommendation, never a reason to stop."""
+    if stage not in TIMED_STAGES:
+        return []
+    try:
+        return list(local("timing").facts(project.cell_dir(ticket_id))["lines"])
+    except Exception as exc:  # noqa: BLE001 - advice: it never stops the routing sheet, and a failure to read it is said
+        return [f"How this ticket's time was spent could not be read ({exc.__class__.__name__})."]
 
 
 def lanes_line(project: Project, ticket_id: str) -> Optional[str]:
@@ -1368,6 +1408,8 @@ def fresh_rounds(project: Project, tickets: Sequence[str], via: str = "terminal"
     for ticket_id in dict.fromkeys(tickets):
         if not isinstance(ticket_id, str) or not TICKET_ID_RE.match(ticket_id) or not (project.cell_dir(ticket_id) / "cell.json").is_file():
             continue
+        with contextlib.suppress(Exception):  # a stop after agents that could not reach the API is lifted by a person's start too
+            local("pickup").carry_on(project.root, ticket_id, by if len(by) >= 2 else "a person")
         try:
             answer = rule.start_afresh(project.cell_dir(ticket_id), project.config, by=by if len(by) >= 2 else "a person", via=via, start=start)
         except Exception:  # noqa: BLE001 - the person's start goes on; this ticket keeps the count it had
@@ -2021,6 +2063,31 @@ def cmd_model_used(project: Project, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_interrupted(project: Project, args: argparse.Namespace) -> int:
+    """0.36.0: a worker agent ended on something that is not about the work. Record it and say what happens now: wait, then start
+    the same step again (`retry`), or the ticket stops for a person after the last start again (`stopped`). With --wait: wait until
+    the recorded time to start again, at most pickup.WAIT_AT_MOST seconds per call. Records only what the caller saw happen."""
+    P = local("pickup")
+    if not TICKET_ID_RE.match(args.ticket_id):
+        raise RunError(f"'{args.ticket_id}' is not a usable ticket ID.")
+    refused = out_of_scope(project, args.ticket_id)
+    if refused:
+        print(json.dumps(refused, ensure_ascii=False))
+        return 1
+    if args.wait:
+        print(json.dumps(P.wait(project.root, args.ticket_id), ensure_ascii=False))
+        return 0
+    if not args.step or not args.why:
+        raise RunError("Give --step (the step whose agent ended, such as build) and --why (one of " + ", ".join(P.CODES) + "), or --wait.")
+    by = "factory" if os.environ.get(EXECUTION_ENV) else args.by
+    try:
+        answer = P.record(project.root, args.ticket_id, args.step, args.why, by=by, run_skill=skill("run"))
+    except ValueError as exc:
+        raise RunError(str(exc))
+    print(json.dumps(answer, ensure_ascii=False))
+    return 0
+
+
 def cmd_report(project: Project, args: argparse.Namespace) -> int:
     """MACH's own internal error, or a person's words, as an issue text for MACH's repository (selfreport.py). It is shown
     first; it is filed only with --confirm and the code the preview printed, on the person's yes."""
@@ -2135,6 +2202,9 @@ def project_status(project: Project, headless: bool) -> Dict[str, Any]:
         older = rules_changed(project, ticket_id, read_once)
         if older:
             row["rules_changed"] = older  # M15: the same for principles, policy packs and shipped rules
+        timed = time_lines(project, ticket_id, info.get("stage"))
+        if timed:
+            row["time"] = timed  # 0.36.0: where a building or built ticket's time went, as data
         rows.append(row)
     tuning = [row["ticket_id"] for row in rows if row["action"] != "stop" and "claim" not in row and "factory-tuning" in project.ticket_labels(row["ticket_id"])]
     due = project.observe_due()
@@ -3534,6 +3604,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tier", choices=("planning", "contracts", "build", "utility"), help="the tier, when the step was for one")
     p.add_argument("--ticket", metavar="T", help="the ticket the sub-agent worked on")
     p.set_defaults(func=cmd_model_used)
+    p = sub.add_parser("interrupted", help="a worker agent ended on something not about the work (API, network, cut off): record it, "
+                       "and say whether to start the same step again after a wait or stop for a person; --wait waits for that time")
+    p.add_argument("ticket_id", metavar="ticket")
+    p.add_argument("--step", metavar="STEP", help="the step whose agent ended: build, verify, review, revise, plan, groom, resolve-main, build-lanes")
+    p.add_argument("--why", metavar="CODE", help="network, rate-limit, overloaded, server-error, cut-off or no-answer")
+    p.add_argument("--by", choices=("conversation", "belt"), default="conversation", help="who saw it end")
+    p.add_argument("--wait", action="store_true", help="wait until the time to start again, at most 110 seconds per call")
+    p.add_argument("--holder", metavar="HOLDER", help="accepted and not needed: nothing is claimed")
+    p.set_defaults(func=cmd_interrupted)
     p = sub.add_parser("schedule", help="which of several tickets may start now, and why the others wait; reads only")
     p.add_argument("ticket_ids", nargs="+", metavar="ticket")
     p.add_argument("--running", nargs="+", action="extend", metavar="ticket", help="tickets already running")

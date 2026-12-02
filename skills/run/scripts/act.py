@@ -22,6 +22,8 @@ option that list offers, through the station that owns it, with that station's o
     after-release      verify.py after-release (--check: the unproven checks named, --reason): proven after release, by whom and why
     amend              cell.py amend-open (--reason: the person's decision, in their words): it amends the slice's spec
     amend-undo         cell.py amend-undo (--reason, optional: their words): the newest amendment is undone and the ticket planned again
+    resume             pickup.carry_on: the stop after agents that kept ending on errors outside the work is lifted (0.36.0)
+    suite-time         audit.timeouts.test in .factory/config.json set to the proposed seconds, after a suite stopped by its time limit
 
 An option that needs an agent or a conversation (`do: false` in the list) is answered with the command to run, and
 nothing changes. After a decision that moves the ticket, its parked entry and attempt count are removed from the intake
@@ -383,6 +385,22 @@ def unpark(root: Path, ticket: str, line: Callable[[], Any], announce: bool, run
         return False, (f"The Factory still holds {ticket} from earlier ({exc}). {run_skill} factory resume --retry {ticket} lets it run again.")
 
 
+def set_suite_time(root: Path, seconds: int) -> None:
+    """Write audit.timeouts.test into the project's .factory/config.json, keeping every other setting as it is."""
+    path = Path(root) / ".factory" / "config.json"
+    data = load_json(path, {}) if path.is_file() else {}
+    if not isinstance(data, dict):
+        raise ActError(".factory/config.json cannot be read as settings, so the time limit was not changed. Nothing was recorded.")
+    audit = data.get("audit") if isinstance(data.get("audit"), dict) else {}
+    timeouts = audit.get("timeouts") if isinstance(audit.get("timeouts"), dict) else {}
+    timeouts["test"] = seconds
+    audit["timeouts"] = timeouts
+    data["audit"] = audit
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(str(temporary), str(path))
+
+
 def clock(moment_text: Any, now: Optional[datetime] = None) -> str:
     """A recorded time as a person reads it: 14:02 UTC on the day it is now, else with its date."""
     try:
@@ -425,6 +443,7 @@ DECIDED_WORDS = {
     "retry-merge": "Its merge was tried again", "send-to-builder": "Its stopped merge was sent back to the builder", "after-release": "Some of its checks were marked proven after release",
     "verify-again": "Its last verdict was set aside, to be verified again",
     "amend": "Its slice's scope was changed by a person's decision", "amend-undo": "The amendment of its slice's spec was undone",
+    "resume": "Carried on after errors outside the work", "suite-time": "Its suite was given more time",
 }
 WAITING_FOR = {
     "approval": "a person's approval", "merge": "the merge", "pull-request": "its pull request to land",
@@ -433,6 +452,7 @@ WAITING_FOR = {
     "worker-in-cell": "the other worker, or for someone to take it over", "main-conflict": "a person to decide on the conflict with the main branch",
     "escalated": "a person to carry it on with a fix", "stuck": "a person to carry it on", "landed-elsewhere": "a person's merge of this copy",
     "already-on-main": "this copy to be closed out", "security-veto": "a person to decide on the security finding",
+    "interrupted": "a person to carry it on after errors outside the work",
 }
 
 
@@ -827,6 +847,21 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
         done += "".join(f" {sentence(extra)}" for extra in took.get("said") or [])
         what = "it goes on from where the other worker left it"
         result["keep_here"] = not factory
+    elif key == "resume":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import pickup
+        pickup.carry_on(root, ticket, name, moment=now)
+        done, what = (f"{name} carried {ticket} on: the stop is lifted, and no attempt or round is used.",
+                      "the same step starts again from where the ticket's records are")
+    elif key == "suite-time":
+        limited = (item.get("situation") or {}).get("suite_time") or {}
+        seconds = limited.get("proposed_seconds")
+        if type(seconds) is not int or seconds <= 0:
+            raise ActError(f"MACH could not work out a new time limit for {ticket}'s suite, so nothing was recorded. Set audit.timeouts.test "
+                           "in .factory/config.json yourself; the build then carries on.")
+        set_suite_time(root, seconds)
+        done, what = (f"{name} gave {ticket}'s suite more time: audit.timeouts.test is now {seconds} seconds in .factory/config.json. No round is used.",
+                      f"the {limited.get('where') or 'step'} runs again with the new limit")
     elif key in NOTHING_RECORDED:
         done, what = f"{ticket} is released to run again.", "it runs from where it stopped"
     elif key == "answers":

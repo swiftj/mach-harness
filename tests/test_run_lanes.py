@@ -172,7 +172,8 @@ class DigestTest(Base):
         self.ready_lanes(settings={"build": {"max_lanes": 1}})
         self.ok("start", TICKET)
         digest = self.next_step()["digest"]
-        self.assertEqual(set(digest), {"where", "needs_person", "time_and_cost", "elapsed_seconds", "cost_usd"}, "no lanes key at all")
+        # 0.36.0 adds `waiting_seconds`, and `time` for a building ticket; still no lanes key at all.
+        self.assertEqual(set(digest) - {"time"}, {"where", "needs_person", "time_and_cost", "elapsed_seconds", "waiting_seconds", "cost_usd"}, "no lanes key at all")
         code, out, err = self.run_cmd("explain", TICKET)
         self.assertEqual(code, 0, err)
         self.assertNotIn("Lanes:", out)

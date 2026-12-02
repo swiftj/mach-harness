@@ -104,6 +104,8 @@ SUMMARY = {
     "policy-owner": "The spec has a policy concern waiting for the policy's owner: a statement of a policy pack this slice cannot meet as written.",
     "product-answer": "The contract engineer has a question about the slice's spec; a person answers it here, or sends it to the product manager.",
     "build-gate": "The build stopped at a gate.",
+    "interrupted": ("The ticket stopped because its agent kept ending on errors that were not about the work, and MACH had already started "
+                    "the same step again three times. Nothing done so far is lost; it waits for a person to carry it on."),
     "escalated": "The ticket failed a round with no rounds left and stopped for a person. A person can carry it on with a fix: one more round for the builder, on the same branch.",
     "stuck": "The ticket is in a stage MACH does not know, so it stopped for a person, who can carry it on with a fix.",
     "bronze": "The repository's readiness tier is Bronze, so only hardening tickets may be built.",
@@ -289,12 +291,13 @@ def option(key: str, label: str, does: str, route: Optional[str], needs_reason: 
 # What `run.py decide do` (act.py) carries out by itself, per option key. The rest need an agent or a conversation:
 # `decide do` answers them with the command to run, and changes nothing.
 CARRIED_OUT = ("approve", "send-back", "merge", "abandon", "replan", "retry", "run", "revise", "answers", "wait", "take-over", "carry-on",
-               "resolve-main", "answer", "ask", "retry-merge", "after-release", "send-to-builder", "verify-again", "amend", "amend-undo")
+               "resolve-main", "answer", "ask", "retry-merge", "after-release", "send-to-builder", "verify-again", "amend", "amend-undo",
+               "resume", "suite-time")
 # Decisions a person confirms first: they cannot be undone, or they stop another worker.
 CONFIRM_FIRST = ("approve", "merge", "abandon", "take-over", "retry-merge", "after-release")
 # Decisions that hand the ticket to the Factory at the stage it is at. While another worker's claim on that stage is fresh,
 # the Factory would be held by it, so act.py takes the step over as it records the decision: the person asked for it to run.
-TAKES_OVER = ("retry", "run", "revise", "set-test-command", "carry-on", "resolve-main")
+TAKES_OVER = ("retry", "run", "revise", "set-test-command", "carry-on", "resolve-main", "resume", "suite-time")
 # Optional free text an option takes besides its required `needs`: "guidance", what the builder should do differently.
 TAKES = {"carry-on": ["guidance"], "resolve-main": ["guidance"]}
 
@@ -596,6 +599,39 @@ def build_gate_options(ticket: str, cellroot: Path, stage: Optional[str], gate: 
     return options
 
 
+SUITE_TIME_LIMIT = "suite-time-limit"  # the build station's reason code for a whole suite stopped by audit.timeouts.test
+
+
+def timing_module() -> Any:
+    import timing  # beside this script (sys.path holds this folder, as for explain)
+    return timing
+
+
+def suite_time_facts(cellroot: Path, config: Dict[str, Any], gate: Dict[str, Any]) -> Dict[str, Any]:
+    """A whole suite stopped by its time limit: the limit it was stopped at, how long the last full run took, and the new limit MACH
+    proposes (3 times the last full run, rounded up to a whole minute; 3 times the limit when no full run is recorded)."""
+    build = load_json(cellroot / "build.json", {}) or {}
+    whole = build.get("whole_suite") if isinstance(build, dict) and isinstance(build.get("whole_suite"), dict) else {}
+    audit = config.get("audit") if isinstance(config.get("audit"), dict) else {}
+    timeouts = audit.get("timeouts") if isinstance(audit.get("timeouts"), dict) else {}
+
+    def seconds(value: Any) -> Optional[float]:
+        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0 else None
+
+    limit = seconds(gate.get("limit_seconds")) or seconds(whole.get("limit_seconds")) or seconds(timeouts.get("test")) or 300.0
+    last = seconds(gate.get("last_seconds")) or seconds(whole.get("last_seconds"))
+    base, basis = (last, "3 times the last full run, rounded up to a minute") if last else (limit, "3 times the limit, as no full run is recorded")
+    proposed = int(-(-(base * 3) // 60) * 60)
+    name, task = str(gate.get("gate") or ""), gate.get("task")
+    where = ("join" if "join" in name else "finish" if "finish" in name else "start" if name == "build.start"
+             else f"task {explain.clean(task, 20)}" if isinstance(task, str) and task else "step")
+    span = timing_module().span
+    summary = (f"The build stopped at the {where}: the whole suite was stopped at {int(round(limit))} seconds by its time limit "
+               f"(audit.timeouts.test). That is not a test failure, and it used no round. "
+               + (f"The last full run took {span(last)}." if last else "No full run of the suite is recorded yet."))
+    return {"limit_seconds": limit, "last_seconds": last, "proposed_seconds": proposed, "proposed_basis": basis, "where": where, "summary": summary}
+
+
 def merge_kept_for_a_person(config: Dict[str, Any], risk: Any) -> bool:
     """Whether the merge settings leave this risk tier to a person (merge.py's own survey)."""
     merging = config.get("merge") if isinstance(config.get("merge"), dict) else {}
@@ -617,7 +653,8 @@ def situation(state: str, info: Dict[str, Any], report: Dict[str, Any], cell: Di
         "summary": SUMMARY[state],
         "stage": info.get("stage"),
         "risk": explain.clean(cell.get("risk"), 20) if cell else None,
-        "round": {"used": report.get("rounds_used"), "max": report.get("max_rounds"), "left": report.get("rounds_left")},
+        "round": {"used": report.get("rounds_used"), "max": report.get("max_rounds"), "left": report.get("rounds_left"),
+                  "text": explain.round_text(report)},
         "title": explain.clean(cell.get("title"), 120) if cell else None,
         "reason": explain.clean(info.get("reason")),
         "headline": report.get("headline"),
@@ -661,6 +698,8 @@ def classify(root: Path, ticket: str, info: Dict[str, Any], report: Dict[str, An
             return "main-conflict"
         if needs == "merge-retry":
             return "merge-stopped"  # tests outside the ticket failed twice at the merge: a person tries it again
+        if needs == "interrupted":
+            return "interrupted"  # 0.36.0: agents that could not reach the API, started again three times
         return None  # finished, closed, or out of this execution's scope: nothing for a person to decide here
     if stage == "spec-open":
         # A person's answers already wait for the next grooming: nothing more to decide until it has read them.
@@ -869,6 +908,17 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         gate = explain.refused_gate(explain.read_lines(cellroot / "lifecycle.jsonl"), "build") or {}
         facts["gate"] = {"gate": explain.clean(gate.get("gate"), 60), "reason_code": explain.clean(gate.get("reason_code"), 60),
                          "task": explain.clean(gate.get("task"), 20)}
+        if gate.get("reason_code") == SUITE_TIME_LIMIT:
+            # 0.36.0: the whole suite ran into its time limit. That is not a test failure and it used no round.
+            limited = suite_time_facts(cellroot, config, gate)
+            facts["suite_time"] = limited
+            facts["summary"] = limited["summary"]
+            item = option("suite-time", "Give the suite more time",
+                          f"MACH sets audit.timeouts.test in .factory/config.json to {limited['proposed_seconds']} seconds ({limited['proposed_basis']}), "
+                          f"on your word, and the {limited['where']} runs again with it, using no round.", f"decide do {ticket} suite-time")
+            options.append(item)
+            rule = ("The suite was stopped by its time limit, not by a failing test: more time lets the same run finish, and nothing in the "
+                    "work has to change.")
         options += build_gate_options(ticket, cellroot, stage, gate)
     elif state in ("escalated", "stuck"):
         if report.get("findings_file"):
@@ -988,6 +1038,26 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         options.append(option("audit", "Audit the repository again",
                               "The audit station measures the main checkout again; only a Gold or Silver tier lets this ticket build.", "audit"))
         options.append(abandon(ticket))
+    elif state == "interrupted":
+        halted = info if isinstance(info, dict) else {}
+        facts["interrupted"] = {"at": explain.clean(halted.get("stopped_at"), 40), "why": explain.clean(halted.get("why"), 40)}
+        facts["summary"] = explain.clean(info.get("reason"), 1000) or SUMMARY[state]
+        options.append(option("resume", "Carry on",
+                              "MACH lifts the stop and the same step starts again from where the ticket's records are; nothing done so far is "
+                              "redone, and no attempt or round is used.", f"decide do {ticket} resume"))
+        rule = ("The stop was caused by errors outside the work (the API or the network), not by the work itself, so carrying on is the "
+                "way forward once the connection is back.")
+        options.append(abandon(ticket))
+    elif state == "parked" and parked[ticket].get("code") == "not-the-work":
+        facts["parked"] = {"reason": explain.clean(parked[ticket].get("reason")), "at": explain.clean(parked[ticket].get("at"), 40)}
+        facts["summary"] = explain.clean(parked[ticket].get("reason"), 1000) or SUMMARY["interrupted"]
+        options.append(option("retry", "Carry on",
+                              "The Factory clears this ticket's hold and starts the same step again on its next pass, from where the ticket's "
+                              "records are; nothing done so far is redone, and no round is used.", f"factory resume --retry {ticket}"))
+        options.append(run_again(ticket, "The line runs the ticket in this conversation, station by station, stopping wherever a person is needed.", "Run it here"))
+        rule = ("The Factory stopped it for errors outside the work (the API or the network), not for the work itself, so carrying on is the "
+                "way forward once the connection is back.")
+        options.append(abandon(ticket))
     elif state == "parked":
         reason = parked[ticket].get("reason")
         facts["parked"] = {"reason": explain.clean(reason), "at": explain.clean(parked[ticket].get("at"), 40)}
@@ -1068,6 +1138,14 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
                               "accepted and is committed on the main branch.", 'adr new "<decision>"', needs_reason=True))
         options.append(run_again(ticket, "The line reads the architecture decisions again and, once every required topic is covered, the contract engineer "
                                  "plans the ticket.", "Check again"))
+    # 0.36.0: where a building or built ticket's time went (tests, the estimate, struggling tasks, waiting), as data, never a choice.
+    if stage in ("building", "built"):
+        try:
+            timed = timing_module().facts(cellroot)
+        except Exception:  # noqa: BLE001 - facts are advice; the options stand without them
+            timed = None
+        if timed and timed.get("lines"):
+            facts["time"] = {key: timed[key] for key in ("tests", "estimate", "struggling", "elapsed_seconds", "waiting_seconds", "lines")}
     # A person's amendments of the slice's spec are said wherever the ticket is described, as data. Undoing the newest one, and
     # changing the slice's scope here, are offered where the intent station accepts them; neither is ever recommended by rule.
     amended = amendment_facts(root, cellroot, cell) if cell else []

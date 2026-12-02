@@ -347,8 +347,9 @@ def audit(repo: Repo, runs: Dict[str, Dict[str, Any]], dirty_before: Optional[Li
              status=run_status(tests))
     limit = TIMEOUTS["test"]
     fast = tests["status"] == "pass" and (tests["seconds"] or 0) < limit
-    card.add(pillar, "Suite finishes in under 5 minutes", 5, fast, f"{tests['seconds']} seconds." if fast else "Not counted: the suite did not pass." if tests["status"] == "fail" else RUN_NOTES.get(tests["status"], "Not measured."),
-             "Split or speed up the suite; agents rerun it after every change." if tests["status"] in ("pass", "timeout") else "", status=run_status(tests))
+    timed = f"{tests['seconds']} seconds.{suite_time_note(tests['seconds'])}" if tests["status"] == "pass" and tests["seconds"] is not None else None
+    card.add(pillar, "Suite finishes in under 5 minutes", 5, fast, timed or ("Not counted: the suite did not pass." if tests["status"] == "fail" else RUN_NOTES.get(tests["status"], "Not measured.")),
+             "Split or speed up the suite; a build runs it whole at its start, at checkpoints and at its finish." if tests["status"] in ("pass", "timeout") else "", status=run_status(tests))
     if not test_files or not tests["command"]:
         card.blockers.append("There is no runnable test suite.")
     elif tests["status"] != "pass":
@@ -401,6 +402,17 @@ def audit(repo: Repo, runs: Dict[str, Dict[str, Any]], dirty_before: Optional[Li
     protected, note = branch_protection(repo)
     card.add(pillar, "Main branch protected", 2, protected is True, note, "Protect the default branch so nothing merges without review.", status=None if protected is not None else "unknown")
     return card
+
+
+SLOW_SUITE_SECONDS = 60
+
+
+def suite_time_note(seconds: Any) -> str:
+    """One sentence for a suite slower than a minute: what a build does with it. Empty otherwise."""
+    if not isinstance(seconds, (int, float)) or seconds <= SLOW_SUITE_SECONDS:
+        return ""
+    return (f" One run of the whole suite takes {seconds} seconds, so MACH runs it at checkpoints during a build (at its start, "
+            "now and then along the way, and at its finish) and runs only the ticket's own tests in between.")
 
 
 def run_status(result: Dict[str, Any]) -> Optional[str]:
@@ -492,6 +504,12 @@ try:
     import audit_state  # noqa: E402
 except Exception:  # noqa: BLE001
     audit_state = None
+
+# Commands that defeat their own build tool's caches: shared with /mach doctor, which loads the same file.
+try:
+    import slow_commands  # noqa: E402
+except Exception:  # noqa: BLE001
+    slow_commands = None
 
 # The environment of the project's commands: a shared helper with the intent station too (its path is added above).
 try:
@@ -646,6 +664,10 @@ def cmd_run(project: Path, args: argparse.Namespace) -> int:
     if ports:  # only when one is found, so a report without one is as before
         report["fixed_ports"] = ports
         report["notes"] += port_notes(ports)
+    slow = slow_commands.for_project(project, {kind: commands[kind]["command"] for kind in commands}) if slow_commands is not None else []
+    if slow:  # advice only, shown as notes: never a check, so neither the score nor the tier moves
+        report["slow_commands"] = [{key: item[key] for key in ("kind", "command", "flag", "tool", "line", "where", "instead")} for item in slow]
+        report["notes"] += [item["says"] + " This note does not change the score." for item in slow]
     if command_env is not None:  # a package cache MACH pointed elsewhere, and a refused network: said once, in the notes
         if command_env.moved(project):
             report["caches"] = command_env.moved(project)

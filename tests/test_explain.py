@@ -81,7 +81,7 @@ class CellTest(ReviewBase):
         self.assertEqual(code, 0)
         self.assertIn("Verification failed", text)
         self.assertIn("[verification] R4", text)
-        self.assertIn("Rounds: 1 used, 2 left.", text)
+        self.assertIn("Rounds: in round 1 of 3.", text)  # 0.36.0: the round it is in, never "1 used"
         self.assertIn("Next: revise", text)
         self.assertTrue(text.startswith("Where: LOCAL-001: stage built"), "the digest comes first")
 
