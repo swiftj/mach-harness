@@ -36,7 +36,7 @@ import { fileName } from "../text/files";
 import { PANELS, STATION_NAMES, outcomeWords, approverName, personWords, finishedAt, finishedCells, finishedOutcomeWords, capacityWaitOf, capacityWaits, epicsInArrivalOrder, eventsInWindow, sliceHoldOf, type CapacityWaitState, type SliceHold, ref, type Risk, type CellState, type EntityRef, type GateState, type LogEntry, type Scene, type SceneLog, type SliceState } from "../sim";
 import { useScene, useSceneStore } from "../scene";
 import { Hit, isDimmed, useAtlas, useHighlight, useNowKeyed } from "./context";
-import { AFTERGLOW, RATE, agentsElapsedKey, animating, anim, chamberOccupant, gateView, gateWord, latestGate, panelsSitting, placeAgents, q, ticketOfRef, type PlacedAgent } from "./derive";
+import { AFTERGLOW, LAND_MS, RATE, agentsElapsedKey, animating, anim, chamberOccupant, gateView, gateWord, latestGate, panelsSitting, placeAgents, q, ticketOfRef, type PlacedAgent } from "./derive";
 import { PLATE_Z, SHELF_SLOTS, shelfAt, type BaySlot, type PlantLayout } from "./layout";
 import { AgentFigure, AgentPost, agentLabel, onShelf } from "./Bay";
 import { Card } from "./reduced";
@@ -76,7 +76,7 @@ const GATE_KINDS: readonly string[] = ["gate.checked", "gate.evaluated"];
 const MAX_SHEETS = 5;
 
 export function IntakeWorks() {
-  const { lod, layout: L } = useAtlas();
+  const { lod, layout: L, mode } = useAtlas();
   const { t, reduced, scene, log } = useFrame((f, now) =>
     animating(f, now, has("intake.validated", "slice.materialized", "gate.checked", "gate.evaluated", "work.scheduled"))
       ? now
@@ -101,6 +101,8 @@ export function IntakeWorks() {
   const schedulerBusy = actors ? actorBusy(actors.scheduler) : decided.length > 0;
   const supervisorBusy = actors ? actorBusy(actors.supervisor) : decided.length > 0;
   const lastDecision = scene.supervisor.lastDecision;
+  // A Factory runs here (MACH's factory status), and the frame is not held: the console's lamp is lit.
+  const factoryRuns = useSceneStore((s) => s.factoryStatus?.running?.running === true) && !(mode.live && mode.stale);
   // Recorded waits for an execution place whose ticket has no bay on the floor (no slice or cell known).
   const placed = new Set(L.bays.map((b) => b.ticketId));
   const unplacedWaits = capacityWaits(scene).filter((w) => !placed.has(w.ticketId) && !(w.sliceId && L.bayBySlice.has(w.sliceId)));
@@ -127,10 +129,12 @@ export function IntakeWorks() {
       ) : null}
       {/* Supervisor console at the back of intake, its conduit running to the floor. It lights while
           the supervisor's last act is recent (actor:supervisor in the record). */}
-      <Hit entity={"actor:supervisor" as EntityRef} label={`Line supervisor: ${supervisorBusy ? "acting" : "idle"}${lastDecision ? `, last decision dispatched ${lastDecision.dispatched.length}, started ${lastDecision.started.length}, held ${lastDecision.held.length}` : ""}${unplacedWaits.length ? `; waiting for a place to run, with no bay yet: ${unplacedWaits.map((w) => `${w.ticketId}${w.limit !== null ? ` (at most ${w.limit} at once)` : ""}`).join(", ")}` : ""}`}>
+      <Hit entity={"actor:supervisor" as EntityRef} label={`Line supervisor: ${supervisorBusy ? "acting" : "idle"}${factoryRuns ? ", a Factory is running here" : ""}${lastDecision ? `, last decision dispatched ${lastDecision.dispatched.length}, started ${lastDecision.started.length}, held ${lastDecision.held.length}` : ""}${unplacedWaits.length ? `; waiting for a place to run, with no bay yet: ${unplacedWaits.map((w) => `${w.ticketId}${w.limit !== null ? ` (at most ${w.limit} at once)` : ""}`).join(", ")}` : ""}`}>
         <Prism box={{ x: I.supervisor.x - 16, y: I.supervisor.y - 12, w: 32, d: 24, z: PLATE_Z, h: 12 }} top={supervisorBusy ? "live-soft" : "machine-top"} edge={supervisorBusy ? "live" : "plate-edge"} hatch="shade">
           <circle cx={I.supervisor.x} cy={I.supervisor.y} r={6} style={{ fill: "none", stroke: fc("ink"), strokeWidth: planeStroke }} />
           <circle cx={I.supervisor.x} cy={I.supervisor.y} r={3.4} style={{ fill: "none", stroke: fc("ink"), strokeWidth: planeStroke }} />
+          {/* Its lamp: lit while MACH's factory status says a Factory runs here, dark otherwise. */}
+          {factoryRuns ? <circle aria-hidden="true" data-supervisor-lamp="lit" cx={I.supervisor.x} cy={I.supervisor.y} r={3.4} style={{ fill: fc("live") }} /> : null}
         </Prism>
       </Hit>
       {lod !== "far" && lastDecision ? (
@@ -460,7 +464,7 @@ export function GatehouseWorks() {
 // ---------------------------------------------------------------- integration
 
 export function IntegrationWorks() {
-  const { lod, layout: L, visibleBays } = useAtlas();
+  const { lod, layout: L, visibleBays, mode } = useAtlas();
   const { t, reduced, scene } = useFrame((f, now) => (animating(f, now, has("merge.completed", "merge.revalidated", "station.entered", "station.exited", "gate.evaluated", "slice.integrated")) ? now : "settled"));
   const highlight = useHighlight();
   const I = L.integration;
@@ -470,6 +474,8 @@ export function IntegrationWorks() {
   const revalWord = gate ? (gate.state === "skipped" ? "skipped, main had not moved" : gateWord(gate)) : "idle";
   const merging = Object.values(scene.cells).filter((c) => c.station === "merge");
   const lastMerge = Object.values(scene.cells).reduce((m, c) => Math.max(m, c.merged?.at ?? -1), -1);
+  const mergeAge = lastMerge >= 0 ? (t - lastMerge) / RATE : null;
+  const mergeLanded = mergeAge !== null && mergeAge >= 0 && mergeAge < LAND_MS && !(mode.live && mode.stale) ? mergeAge : null;
   const state: FactoryState = merging.length ? "active" : lastMerge >= 0 && t - lastMerge < AFTERGLOW ? "succeeded" : lastMerge >= 0 ? "succeeded" : "idle";
   // Merged tickets still on the working floor (merged, waiting for cleanup) stand at their place's
   // berth; once cleanup closes them they leave for the Finished shelf with their bay.
@@ -506,6 +512,8 @@ export function IntegrationWorks() {
       </Hit>
       <Hit entity={ref.station("merge")} label={`Merge: ${merging.length ? `merging ${merging.map((c) => c.ticketId).join(", ")}` : state}`}>
         <StationMachine nameplate showLabel={false} kind="merge" state={state} at={I.merge} lod={lod} planned={state === "idle"} />
+        {/* A merge has just landed: one ring at the merge station (none on a held frame). */}
+        {mergeLanded !== null ? <circle key={`merge${lastMerge}`} aria-hidden="true" className="mach-land" cx={round(project(I.merge).x)} cy={round(project(I.merge).y)} r={lod === "far" ? 18 : 14} style={{ stroke: fc("pass"), strokeWidth: 1.8, ["--mach-age" as string]: `${-Math.round(mergeLanded)}ms` }} /> : null}
       </Hit>
       {/* The merge commits on the main line are artifacts: at far zoom only their count, in the yard's caption (spec b.7). */}
       {(lod === "far" ? [] : merged).map((c) => {

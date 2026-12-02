@@ -5,10 +5,11 @@
  * north arrow: plan +x, the direction work moves). It makes the far view read as a finished drawing
  * edge to edge. It names what the drawing is about; nothing in it moves with the factory.
  */
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
 import { AgentHead, StateMark, fc, project, round, type Lod, type MarkState } from "@mach/ui";
-import { epicsInArrivalOrder, type SceneLog } from "../sim";
-import { useSceneStore } from "../scene";
+import { epicsInArrivalOrder, floorCounts, recordSilence, type SceneLog } from "../sim";
+import { isStale, useSceneStore } from "../scene";
+import { plantStatus } from "./status";
 
 const ZONES_X = "ABCDEFGHJK";
 
@@ -59,7 +60,8 @@ export const Sheet = memo(function Sheet({ width, height, lod, titled }: { width
       {/* Below 640 px the key and the title block would sit on the plant itself: the top bar names the project and the help sheet the marks. */}
       {quiet || !titled || width < 640 ? null : (
         <>
-          <TitleBlock x={i + 34} y={height - i - 30} title={heading} lines={[line1, line2]} />
+          {/* Live: the title block stands one line higher, over the status line (StatusLine, drawn by the view at every zoom). */}
+          <TitleBlock x={i + 34} y={height - i - (live ? 44 : 30)} title={heading} lines={[line1, line2]} />
           <Key x={width - i - 34} y={i + 34} live={live} />
         </>
       )}
@@ -80,6 +82,38 @@ function TitleBlock({ x, y, title, lines }: { x: number; y: number; title: strin
         </text>
       ))}
     </g>
+  );
+}
+
+/**
+ * Live only: whether anything is happening, and when the newest record was. Fixed to the viewport's
+ * lower left at every zoom (under the title block when that is drawn), so a quiet line reads as quiet
+ * on purpose wherever the camera is. A filled dot while a ticket is at work or a Factory runs here, a
+ * hollow one otherwise. The words follow the clock, once a second, so it is hidden from a screen
+ * reader: the top bar's freshness says the same there, announced once per change.
+ */
+export function StatusLine({ narrow }: { narrow: boolean }) {
+  const live = useSceneStore((s) => s.source !== "simulation");
+  const newest = useSceneStore((s) => s.log.headTime());
+  const held = useSceneStore((s) => isStale(s.connection) || (recordSilence() !== null && !recordSilence()!.runLive));
+  const working = useSceneStore((s) => floorCounts(s.log.sceneAt(s.now)).ticketsWorking);
+  const needPerson = useSceneStore((s) => floorCounts(s.log.sceneAt(s.now)).needPerson);
+  const running = useSceneStore((s) => s.factoryStatus?.running?.running ?? null);
+  const [wallNow, setWallNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!live) return;
+    const id = window.setInterval(() => setWallNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [live]);
+  if (!live) return null;
+  const status = plantStatus({ working, needPerson, running, held, lastRecordAt: newest, wallNow });
+  return (
+    <div className="atlas-status" aria-hidden="true" data-plant-status={status.lit ? "lit" : "quiet"} data-narrow={narrow ? "true" : undefined}>
+      <svg width="9" height="9" viewBox="-4.5 -4.5 9 9">
+        <circle r={3.2} style={status.lit ? { fill: fc("live") } : { fill: "none", stroke: "var(--mach-ink-muted)", strokeWidth: 1.2 }} />
+      </svg>
+      <span>{status.text}</span>
+    </div>
   );
 }
 

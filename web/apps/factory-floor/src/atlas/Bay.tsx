@@ -43,7 +43,7 @@ import { AgentHead, FloorLettering, PlanDimension, StationSymbol, TaskBoard as T
 import { humanizeCodes, inThisRun, nextRoundAfter, roundAt, roundNow, roundShown, roundWords, gateWords, reasonWords, BELT_PHASES, ticketNow, quietAt, type TicketNow, activityOf, capacityWaitOf, type CapacityWaitState, type GateRefusal, type ActivityState, agentTimingAt, isKnown, ref, visitTimingAt, type CellState, type EntityRef, type ExecutionState, type GateState, type SceneLog } from "../sim";
 import { useScene, useSceneStore } from "../scene";
 import { Hit, isDimmed, useAtlas, useHighlight, useNowKeyed } from "./context";
-import { machineStateOf, ticketMark, type MachineState, animating, anim, callsOf, countedToolsOf, idOf, secondOf, lampLevel, gateView, gateWord, latestGate, placeAgents, q, toolFamily, uiArtifact, uiRole, uiTier, type PadName, type PlacedAgent, type ViewMode } from "./derive";
+import { machineStateOf, ticketMark, type MachineState, animating, anim, callsOf, countedToolsOf, idOf, secondOf, lampLevel, gateView, gateWord, latestGate, placeAgents, q, toolFamily, uiArtifact, uiRole, uiTier, type PadName, type PlacedAgent, type ViewMode, signsOf, RATE, LAND_MS, type Sign } from "./derive";
 import { FLOOR_Z, PLATE_Z, boxAt, type BaySlot, type PlantLayout } from "./layout";
 import { Card } from "./reduced";
 import { duration, wallMoment } from "../shell/time";
@@ -118,8 +118,11 @@ function SummaryBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; vis
     if (animating(s.log, now, (e) => idOf(e, "ticket_id") === ticket && (e.event.type === "agent.started" || e.event.type === "agent.finished" || e.event.type === "station.entered" || e.event.type === "station.exited" || e.event.type === "station.left"))) return now;
     // Settled: re-render only when an agent comes or goes or the lamp changes (no elapsed is lettered here).
     const c = s.log.sceneAt(now).cells[ticket];
-    return c ? `${c.activeAgentIds.join(",")}|${c.station ?? "-"}` : "none";
+    // And when a sign of work comes or goes (a record's ring, a step's afterglow, an arrival's ring).
+    const signs = signsOf(s.log, ticket, now, false);
+    return c ? `${c.activeAgentIds.join(",")}|${c.station ?? "-"}|${signs.pulse?.key ?? ""}|${signs.glow?.key ?? ""}` : "none";
   });
+  const log = useSceneStore((s) => s.log);
   const reduced = useSceneStore((s) => s.reducedMotion);
   const activity = useScene((s) => (mode.live ? activityOf(s, ref.cell(ticket), { stale: mode.stale }).state : null));
   // Where the ticket is and what is happening to it: the one reading every view says (sim/now.ts).
@@ -151,6 +154,11 @@ function SummaryBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; vis
   // An open verdict gate is checking only while the cell is at verify; left open when the work moved on, it is not.
   const gate: MarkState | null = vgate ? (vgate.state === "passed" || vgate.state === "skipped" || vgate.state === "overridden" ? "succeeded" : vgate.state === "failed" ? "failed" : vgate.state === "waiting" ? "human" : cell.station === "verify" ? "active" : "interrupted") : null;
   const gateTop = project({ ...bay.gate, z: (bay.gate.z ?? PLATE_Z) + 30 });
+  // Signs of work, as the full bay draws them (style guide 5.3): none on a held frame.
+  const held = mode.live && mode.stale;
+  const working = !held && onBayFloor(cell.station) && mastState === "active";
+  const { pulse, glow } = signsOf(log, ticket, t, held);
+  const markR = lod === "far" ? 8 : 6;
   // Element budget (a dense plant draws nine or more of these at mid zoom): no wrapper elements that
   // carry nothing. The bay is a fragment; each machine's footprint and symbol sit directly in the
   // cell's group (both are aria-hidden, as their wrapper was).
@@ -159,8 +167,14 @@ function SummaryBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; vis
       <g role="group" aria-label={`Ticket ${ticket}: ${said?.label ?? ""}`} style={{ opacity: dim ? dimmedOpacity : 1 }}>
         <polygon aria-hidden="true" points={toPoints(floor.top)} style={{ fill: fc("floor"), stroke: fc("plate-edge"), strokeWidth: 0.8 }} />
         <g transform={planeTransform(FLOOR_Z)} aria-hidden="true">
-          {lamp > 0 ? <ellipse cx={pool.cx} cy={pool.cy} rx={pool.rx} ry={pool.ry} style={{ fill: `url(#${ids.lamp})`, opacity: lamp }} /> : null}
+          {lamp > 0 ? (
+            <g style={{ opacity: lamp }}>
+              <ellipse className={working ? "mach-lamp" : undefined} cx={pool.cx} cy={pool.cy} rx={pool.rx} ry={pool.ry} style={{ fill: `url(#${ids.lamp})` }} />
+            </g>
+          ) : null}
           {completion > 0 ? <rect x={x} y={y} width={CELL_W} height={CELL_D} style={{ fill: fc("done"), opacity: completion }} /> : null}
+          {/* The belt runs only while an execution is recorded as running here. */}
+          {working ? <line className="mach-belt" x1={a.rail[0]!.x} y1={a.rail[0]!.y} x2={a.rail[1]!.x} y2={a.rail[1]!.y} style={{ stroke: fc("live"), strokeWidth: (lod === "far" ? 3.4 : 2.4) * planeStroke, strokeDasharray: "8 16", strokeLinecap: "round" }} /> : null}
           <text x={x + 14} y={y + CELL_D - 9} className="notranslate" style={{ fill: "var(--mach-ink-muted)", fontFamily: "var(--mach-font-mono)", fontSize: lod === "far" ? 16 : 11, fontWeight: 500 }}>
             {ticket}
           </text>
@@ -168,7 +182,8 @@ function SummaryBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; vis
         <polyline aria-hidden="true" points={toPoints(walls)} style={{ fill: "none", stroke: fc("plate-edge"), strokeWidth: 1.4, strokeLinejoin: "round" }} />
         <line aria-hidden="true" x1={mast.x} y1={mast.y} x2={mastTop.x} y2={mastTop.y} style={{ stroke: fc("ink-soft"), strokeWidth: 1.2 }} />
         <g transform={`translate(${round(mastTop.x)} ${round(mastTop.y - 6)})`}>
-          <StateMark state={mastState} mark={mastMark} r={lod === "far" ? 8 : 6} />
+          <MastSigns state={mastState} r={markR} pulse={pulse} glow={glow} />
+          <StateMark state={mastState} mark={mastMark} r={markR} />
         </g>
         {machines.map(([pad, kind, h]) => {
           const at = bay.pads[pad];
@@ -199,6 +214,25 @@ function SummaryBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; vis
       ) : (
         <BayHits items={bayHits(bay, cell, [], vgate, "far", st, said?.label).slice(0, 1)} />
       )}
+    </>
+  );
+}
+
+/** The stations that stand in a ticket's own bay: its belt runs and its lamp breathes only for work at one of them. */
+function onBayFloor(station: string | null): boolean {
+  return station === "plan" || station === "groom" || station === "build" || station === "audit" || station === "verify";
+}
+
+/**
+ * The rings on a mast, behind its mark (the full bay's plate draws the same): an afterglow after a
+ * step ends, one ring per record received, and the slow ring of a ticket waiting for a person.
+ */
+function MastSigns({ state, r, pulse, glow }: { state: MarkState; r: number; pulse: Sign | null; glow: Sign | null }) {
+  return (
+    <>
+      {glow ? <circle key={`g${glow.key}`} aria-hidden="true" className="mach-afterglow" r={r + 4} style={{ stroke: fc(markLook(state).ink), strokeWidth: 1.6, ["--mach-age" as string]: `${-Math.round(glow.age)}ms` }} /> : null}
+      {pulse ? <circle key={`p${pulse.key}`} aria-hidden="true" className="mach-pulse" r={r} style={{ stroke: fc("live"), strokeWidth: 1.4, ["--mach-age" as string]: `${-Math.round(pulse.age)}ms` }} /> : null}
+      {state === "human" ? <circle aria-hidden="true" className="mach-beacon" r={r} style={{ stroke: fc("human"), strokeWidth: 1.4 }} /> : null}
     </>
   );
 }
@@ -312,7 +346,9 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
     const visit = c.station ? c.visits[c.visits.length - 1] : undefined;
     let k = visit && visit.leftAt === null ? String(secondOf(visitTimingAt(visit, now).elapsed)) : "-";
     for (const id of c.activeAgentIds) k += `,${secondOf(agentTimingAt(c.agents[id]!, now).elapsed)}`;
-    return k;
+    // The signs of work (a record's ring, a step's afterglow) come and go with the records and the clock.
+    const signs = signsOf(s.log, ticket, now, false);
+    return `${k}|${signs.pulse?.key ?? ""}|${signs.glow?.key ?? ""}`;
   });
   const reduced = useSceneStore((s) => s.reducedMotion);
   const exec = useScene((s) => {
@@ -349,6 +385,17 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   // While a station is at work on the cell, the mast says what it is doing ("Verifying"), never the last stage finished.
   const mast = now ? ticketMark(now, mode.live && mode.stale) : undefined;
 
+  // Signs of work, each from a record (style guide 5.3): the belt and lamp while an execution runs at
+  // one of this bay's stations, a ring per record, an afterglow after a step ends, a ring where the
+  // ticket arrives. None on a held frame (a stale connection, quiet records).
+  const held = mode.live && mode.stale;
+  const onFloor = onBayFloor(cell.station);
+  const working = !held && onFloor && mast?.state === "active";
+  const { pulse, glow } = signsOf(log, ticket, t, held);
+  const landAge = !held && onFloor && cell.stationSince !== null ? (t - cell.stationSince) / RATE : null;
+  const landAt = landAge !== null && landAge >= 0 && landAge < LAND_MS ? project(cell.station === "verify" ? bay.pads.verify : cell.station === "build" || cell.station === "audit" ? bay.pads.build : bay.pads.intent) : null;
+  const signs = { working, pulse: pulse ?? undefined, glow: glow ?? undefined };
+
   if (!visible) {
     return <CellPlate origin={bay.origin} ticket={cell.ticketId} stage={uiStage(cell.stage)} activity={mast} mastLabel={!dimCell && !picked} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} />;
   }
@@ -361,7 +408,7 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
   if (lod === "far" && finished && completion >= 1) {
     return (
       <g>
-        <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} mastLabel={!dimCell && !picked} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} rail />
+        <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} mastLabel={!dimCell && !picked} lampIntensity={lamp} completion={completion} lod={lod} dimmed={dimCell} rail {...signs} />
         <BayHits items={bayHits(bay, cell, inBay, vgate, lod, { intent, build, verify }, mast?.label, noticesWords(wait, refusals))} />
       </g>
     );
@@ -413,7 +460,7 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
 
   return (
     <g>
-      <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} mastLabel={!dimCell && !picked} lampIntensity={lamp} completion={completion} elapsed={stationElapsed} elapsedInferred={elapsedInferred} lod={lod} dimmed={dimCell} rail>
+      <CellPlate origin={bay.origin} ticket={cell.ticketId} slice={cell.sliceId} stage={uiStage(cell.stage)} activity={mast} mastLabel={!dimCell && !picked} lampIntensity={lamp} completion={completion} elapsed={stationElapsed} elapsedInferred={elapsedInferred} lod={lod} dimmed={dimCell} rail {...signs}>
         {kids.map((k) => k.node)}
         {cell.historyBegan && lod !== "far" ? (
           // History begins part-way (history.began): said on the floor, beside the ticket.
@@ -424,6 +471,8 @@ function LiveBay({ bay, cell, visible }: { bay: BaySlot; cell: CellState; visibl
       {/* An unbuilt verdict gate (the cell has not reached verification) is not drawn at far zoom. */}
       {vgate || lod !== "far" ? <VerificationGate bay={bay} gate={vgate} t={t} reduced={reduced} lod={lod} dimmed={dimCell} /> : null}
       <VerifyLoop bay={bay} cell={cell} t={t} reduced={reduced} lod={lod} dimmed={dimCell} />
+      {/* The ticket has just reached this station: one ring where it arrived. */}
+      {landAt && landAge !== null ? <circle key={`land${cell.stationSince}`} aria-hidden="true" className="mach-land" cx={round(landAt.x)} cy={round(landAt.y)} r={lod === "far" ? 16 : 12} style={{ stroke: fc("live"), strokeWidth: 1.6, ["--mach-age" as string]: `${-Math.round(landAge)}ms` }} /> : null}
       <BayHits items={bayHits(bay, cell, inBay, vgate, lod, { intent, build, verify }, mast?.label, noticesWords(wait, refusals))} />
     </g>
   );

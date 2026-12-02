@@ -118,6 +118,33 @@
   pointer-events: none;
   white-space: pre;
 }
+/* Whether anything is happening, and when the newest record was: lower left, at every zoom. */
+.atlas-status {
+  position: absolute;
+  left: 46px;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--mach-factory-ground);
+  color: var(--mach-ink-muted);
+  font: 600 12px/1.4 var(--mach-font-sans);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.atlas-status[data-plant-status="lit"] {
+  color: var(--mach-ink);
+}
+/* A narrow view: above the camera's controls, never under them. */
+.atlas-status[data-narrow="true"] {
+  left: 12px;
+  bottom: 56px;
+  max-width: calc(100% - 24px);
+  white-space: normal;
+}
 .atlas-sheet {
   position: absolute;
   inset: 0;
@@ -143,6 +170,16 @@
 .atlas-viewport[data-connection="stale"] .mach-work-sign {
   animation: none;
   opacity: 0;
+}
+/* Nor does anything run, flow or ring: a person's wait keeps its still double ring. */
+.atlas-viewport[data-connection="stale"] .mach-belt,
+.atlas-viewport[data-connection="stale"] .mach-flow,
+.atlas-viewport[data-connection="stale"] .mach-lamp,
+.atlas-viewport[data-connection="stale"] .mach-beacon,
+.atlas-viewport[data-connection="stale"] .mach-pulse,
+.atlas-viewport[data-connection="stale"] .mach-land,
+.atlas-viewport[data-connection="stale"] .mach-afterglow {
+  animation: none;
 }
 .atlas-stale-stamp {
   position: absolute;

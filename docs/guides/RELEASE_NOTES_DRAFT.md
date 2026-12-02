@@ -1,6 +1,20 @@
-# MACH release notes: 0.34.0
+# MACH release notes: 0.35.0
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.35.0
+
+The Factory Floor's drawing shows that work is happening. From the whole plant on screen you can now tell at a glance whether anything is running, where, and what waits for you.
+
+- **A running ticket's bay is alive.** While an execution runs at one of a ticket's stations, the belt in its bay runs, its floor lamp breathes, and the line from the supervisor to the bay carries a flow. All three stop when the execution ends.
+- **Each record shows.** Every record MACH receives for a ticket rings once on its mast, so a busy ticket flickers at its own pace. A ticket reaching a station, and a merge landing, ring once where they arrive, and a ticket on its way between stations leaves a short trail.
+- **What just happened stays visible for a moment.** After a verdict, a review vote or decision, an approval or a merge, the ticket's mast keeps a ring that fades over 30 seconds.
+- **A ticket waiting for you is calm and clear.** Its bay is still, and its mast shows one slow ring in the colour of "a person".
+- **Running or not.** The supervisor's console in Intake has its lamp lit while a Factory runs here. A line at the lower left of the drawing, at every zoom, says what is at work, how many tickets wait for a person and how long ago the newest record was: "2 tickets at work. Last record 12 s ago." or "Nothing is running. Last record 3 h ago."
+- **An idle Factory looks idle.** Nothing in the drawing moves unless a record says work is going on. With reduced motion turned on, the same signs are drawn still.
+- **Reasons in words.** A gate's panel now says in plain words why a spec amendment was opened, recorded, refused or undone, why an app could not be driven during verification, and when a person set a verification aside.
+
+The palette, type, layout and the other workspaces are as they were.
 
 ## What changed in 0.34.0
 

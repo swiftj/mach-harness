@@ -279,6 +279,108 @@
     animation-duration: 2.4s;
   }
 }
+/*
+ * Signs of work in the factory drawing (style guide 5.3). Each is drawn only while its record says so,
+ * and each has a still form: at rest, on a stale connection and under reduced motion.
+ * - mach-belt: a running execution's belt, dashes moving along the bay's rail.
+ * - mach-lamp: the floor lamp of a bay with a running execution, breathing.
+ * - mach-flow: the supervisor's conduit to a bay with a running execution, dashes moving along it.
+ * - mach-pulse: one ring per record received for a ticket, on its mast.
+ * - mach-afterglow: a ring on the mast after a step ends, fading over 30s.
+ * - mach-land: a ring where a ticket arrives.
+ * - mach-beacon: a ticket waiting for a person, one slow ring.
+ * Timed ones take --mach-age (how long ago the record was, as a negative delay), so a ring drawn late
+ * starts where it should be, never from the beginning.
+ */
+.mach-belt,
+.mach-flow {
+  fill: none;
+}
+.mach-pulse,
+.mach-land,
+.mach-beacon,
+.mach-afterglow {
+  fill: none;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.mach-pulse,
+.mach-land {
+  opacity: 0;
+}
+.mach-afterglow {
+  opacity: 0.7;
+}
+.mach-beacon {
+  opacity: 0.6;
+  transform: scale(1.7);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mach-belt {
+    animation: mach-dash 1.2s linear infinite;
+  }
+  .mach-flow {
+    animation: mach-dash 2.4s linear infinite;
+  }
+  .mach-lamp {
+    animation: mach-lamp 3.2s ease-in-out infinite;
+  }
+  .mach-pulse {
+    animation: mach-ring 900ms cubic-bezier(0, 0, 0, 1) var(--mach-age, 0ms) 1 both;
+  }
+  .mach-land {
+    animation: mach-ring 1400ms cubic-bezier(0, 0, 0, 1) var(--mach-age, 0ms) 1 both;
+  }
+  .mach-afterglow {
+    animation: mach-afterglow 30s linear var(--mach-age, 0ms) 1 both;
+  }
+  .mach-beacon {
+    animation: mach-beacon 4.8s cubic-bezier(0, 0, 0, 1) infinite;
+  }
+}
+@keyframes mach-dash {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+@keyframes mach-lamp {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes mach-ring {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+@keyframes mach-afterglow {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes mach-beacon {
+  0% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  60%,
+  100% {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
 @keyframes mach-breathe {
   0%,
   100% {
