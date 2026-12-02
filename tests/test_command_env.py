@@ -504,3 +504,55 @@ class InstallerIgnoresTheCacheTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GradleHomeTest(Base):
+    """Gradle keeps its settings and its cache in one folder, so pointing GRADLE_USER_HOME elsewhere costs the person their proxy,
+    their company's repositories and their init scripts unless MACH keeps them within reach."""
+
+    def gradle_home(self, folders=("caches", "daemon", "native", "wrapper/dists")):
+        home = self.home / ".gradle"
+        for name in folders:
+            (home / name).mkdir(parents=True)
+        self.write({"gradle.properties": "systemProp.https.proxyHost=proxy.example\n", "init.d/company.gradle": "// the company's repositories\n"}, home)
+        return home
+
+    def test_gradle_stays_where_it_is_when_the_folders_it_writes_can_be_written(self):
+        self.write({"build.gradle": ""})
+        home = self.gradle_home()
+        self.sandbox(home / "wrapper")  # refused beside what Gradle writes, as a sandbox that allows only some folders refuses
+        self.sandbox(home)
+        env, _ = self.environment("gradle test")
+        self.assertNotIn("GRADLE_USER_HOME", env)
+        self.assertEqual(command_env.notices(self.project), [])
+        self.assertEqual(sorted(p.name for p in home.iterdir()), ["caches", "daemon", "gradle.properties", "init.d", "native", "wrapper"])
+
+    def test_a_folder_gradle_writes_that_is_refused_moves_it_and_the_persons_settings_are_still_read(self):
+        self.write({"build.gradle": ""})
+        home = self.gradle_home()
+        self.sandbox(home / "caches")
+        self.sandbox(home)
+        env, _ = self.environment("gradle test")
+        moved = self.project / ".factory" / "cache" / "gradle"
+        self.assertEqual(env["GRADLE_USER_HOME"], str(moved))
+        self.assertEqual((moved / "gradle.properties").read_text(), "systemProp.https.proxyHost=proxy.example\n")
+        self.assertTrue((moved / "gradle.properties").is_symlink(), "linked, never copied: a secret in it stays in one place")
+        self.assertEqual([p.name for p in (moved / "init.d").iterdir()], ["company.gradle"])
+        said = command_env.notices(self.project)[0]
+        self.assertIn("Your gradle.properties and init.d in ~/.gradle are still read, through links MACH put in that folder", said)
+        self.assertNotIn("reads no gradle.properties", said)
+        # A second command changes nothing, and a settings file the person removed is no longer linked.
+        (home / "init.d" / "company.gradle").unlink()
+        os.chmod(str(home), 0o755)
+        (home / "init.d").rmdir()
+        command_env.reset()
+        self.environment("gradle test")
+        self.assertFalse((moved / "init.d").is_symlink())
+        self.assertIn("Your gradle.properties in ~/.gradle is still read, through a link MACH put in that folder", command_env.notices(self.project)[0])
+
+    def test_with_no_settings_of_the_persons_the_notice_is_as_before(self):
+        self.write({"build.gradle": ""})
+        self.sandbox(self.home)
+        env, _ = self.environment("gradle test")
+        self.assertEqual(env["GRADLE_USER_HOME"], str(self.project / ".factory" / "cache" / "gradle"))
+        self.assertIn("reads no gradle.properties or init scripts", command_env.notices(self.project)[0])

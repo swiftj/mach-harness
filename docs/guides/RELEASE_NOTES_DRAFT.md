@@ -1,6 +1,14 @@
-# MACH release notes: 0.35.0
+# MACH release notes: 0.35.1
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.35.1
+
+A Gradle project in a restricted sandbox no longer loses your Gradle settings.
+
+- Gradle keeps its settings and its cache in one folder, `~/.gradle`. When MACH pointed Gradle at its own cache folder, Gradle stopped reading your `gradle.properties` and init scripts, so a build behind a company proxy or a company repository failed. MACH now links those files into the folder it points Gradle at. Nothing is copied, so a password in them stays in one place.
+- MACH now tests the folders Gradle writes (`caches`, `daemon`, `native`, `wrapper/dists`) and not `~/.gradle` itself. Where your sandbox allows those, Gradle stays where it is and nothing changes.
+- You do not need to edit MACH's own files to get past this. To keep Gradle in a folder of your choice, set `GRADLE_USER_HOME` yourself or under `commands.env` in `.factory/config.json`; MACH then leaves it alone.
 
 ## What changed in 0.35.0
 
