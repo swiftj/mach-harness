@@ -722,11 +722,11 @@ class StatusTest(Base):
         self.assertNotIn("mach:question", self.labels_of(number))
         self.assertFalse([c for c in self.comments_on(number) if "need the product manager's answer" in c])
         item = self.decide(number)
-        self.assertEqual([(o["key"], o["recommended"], o["do"]) for o in item["options"]], [("ask", True, True), ("answer", False, True), ("abandon", False, True)])
+        self.assertEqual([(o["key"], o["recommended"], o["do"]) for o in item["options"]], [("answer", True, True), ("ask", False, True), ("abandon", False, True)])
         self.assertIn("FR-02 and INV-01 disagree", item["situation"]["question"])
         self.assertEqual(item["situation"]["issue"]["number"], number)
         self.assertTrue(item["situation"]["issue"]["url"].endswith(f"/issues/{number}"))
-        self.assertIn(f"issue #{number}", item["options"][0]["does"])
+        self.assertIn(f"issue #{number}", item["options"][1]["does"])
         # Their word to send it: MACH posts it at once, with no pull or intake in between.
         sent = self.decide_do(number, "ask")
         self.assertTrue(sent["sent"]["posted"], sent)

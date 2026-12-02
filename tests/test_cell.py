@@ -346,7 +346,7 @@ class CheckPlanTest(Base):
 
     def test_plan_problems_are_reported(self):
         cases = {
-            "appear in no task: FR-09": PLAN.replace("FR-08, FR-09", "FR-08"),
+            "given to no [test] task: FR-09": PLAN.replace("FR-08, FR-09", "FR-08"),
             "IDs the spec does not define: FR-77": PLAN.replace("(FR-06, FR-08)", "(FR-06, FR-08, FR-77)"),
             "first task must be a [test] task": PLAN.replace("T01 [test]", "T01 [impl]"),
             "'App type' must be one of": PLAN.replace("**App type:** web", "**App type:** website"),

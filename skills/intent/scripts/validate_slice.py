@@ -33,7 +33,12 @@ REQUIRED_SUBSECTIONS = {
 # Sections a spec has only when they apply, each with the required section it follows (M13). Effects on shipped
 # behaviour is required whenever the caller supplies the shipped rules (check_effects).
 # Policies (M14) holds the answer to each policy pack that applies, checked by policies.py beside this file.
-OPTIONAL_SECTIONS = {"Effects on shipped behaviour": "Acceptance criteria", "Principles": "Acceptance criteria", "Policies": "Acceptance criteria"}
+# Amendments (0.34.0) is MACH's record of the decisions a person made in the Factory that amended the spec (cell.py spec-amend
+# writes it, nobody else): a table of who, when, their words and what changed. It is a record, never requirements: no ID in it
+# defines or covers anything, and a person's words in it are not read for placeholders or markers.
+OPTIONAL_SECTIONS = {"Effects on shipped behaviour": "Acceptance criteria", "Principles": "Acceptance criteria", "Policies": "Acceptance criteria",
+                     "Amendments": "Open questions"}
+RECORD_SECTIONS = ("Amendments",)
 SECTION_ORDER = tuple(name for required in REQUIRED_SECTIONS
                       for name in (required, *[optional for optional, after in OPTIONAL_SECTIONS.items() if after == required]))
 SUMMARY_FIELDS = ("Actor", "Trigger", "Outcome")
@@ -1349,7 +1354,8 @@ def analyze(
 
     open_questions = found.get("Open questions")
     skip_markers = {number for number, _ in open_questions.body} if open_questions else set()
-    check_placeholders(prose, skip_markers, report)
+    records = {number for name in RECORD_SECTIONS if name in found for number, _ in found[name].body}
+    check_placeholders([(number, line) for number, line in prose if number not in records], skip_markers, report)
 
     requirements: Dict[str, int] = {}
     refs: List[Tuple[str, int]] = []
@@ -1420,7 +1426,7 @@ def analyze(
 SLICE_MENTION_RE = re.compile(r"\bSLICE-\d{3,}\b")
 # Where naming another slice is not a sign of a dependency: a deferred item points at a future slice, and the effects on
 # shipped behaviour name rules already shipped.
-NOT_A_DEPENDENCY = ("Out of scope", "Effects on shipped behaviour")
+NOT_A_DEPENDENCY = ("Out of scope", "Effects on shipped behaviour", *RECORD_SECTIONS)
 
 
 def check_slice_mentions(lines: Sequence[str], slice_id: str, dependencies: Sequence[str], report: "Report") -> None:

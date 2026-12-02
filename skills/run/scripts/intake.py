@@ -1003,6 +1003,7 @@ class Factory:
         with self.lock("intake"):
             report = self._intake(False, reissue)
             self.send_status(report)
+            self.tell_amendments(report)  # a person's amendment, told on the slice's issue; tried again on each pull
             return report
 
     def reconcile(self, first: Sequence[str] = ()) -> Dict[str, Any]:
@@ -1016,6 +1017,7 @@ class Factory:
             report = self._intake(False, ())
             plan = self.plan(record=True, first=first)
             self.send_status(report)
+            self.tell_amendments(report)
         return {"intake": report, "plan": plan, "last_event": self.ledger()["next_seq"] - 1, "factory_started": False}
 
     def import_folder(self, folder: Path) -> Dict[str, Any]:
@@ -1213,15 +1215,20 @@ class Factory:
             report["applied"].append({**change, "effect": "the product manager answered the builders' question; the ticket plans again"})
         else:  # work is in flight on the old revision: never change it underneath the line
             pending = {"revision": row["revision"], "digest": row["digest"], "key": row["key"], "row": {key: value for key, value in self.definition(row).items()}}
+            amended = self.amended_ticket(entry.get("ticket_id")) if entry.get("ticket_id") else None
+            if amended:
+                pending["amended"] = amended
+                change["amended"] = amended
             if (entry.get("product_pending") or {}).get("digest") != row["digest"]:
                 entry["product_pending"] = pending
                 self.emit(ledger, "revision.superseded", **self.about(entry), from_revision=entry.get("revision"), to_revision=row["revision"],
                           effect="Work in progress is building an older revision.")
                 self.emit(ledger, "human.required", **self.about(entry),
-                          reason="The slice changed while it was being built. An engineer decides whether to finish the work in progress or abandon it and start again.")
+                          reason="The slice changed while it was being built. An engineer decides whether to finish the work in progress or abandon it and start again."
+                          + self.amended_words(slice_id, amended))
                 self.queue_status(ledger, entry, "changed", [f"{slice_id}@r{entry.get('revision')}", f"{slice_id}@r{row['revision']}"])
                 self.save(ledger)
-            report["needs_person"].append({**change, "why": "the slice changed while its work was in progress",
+            report["needs_person"].append({**change, "why": "the slice changed while its work was in progress" + self.amended_words(slice_id, amended).rstrip("."),
                                            "resolve": f"Finish the work in progress (the new revision is taken once it ships), or abandon it with the cleanup station "
                                                       f"(cleanup --abandon) and the new revision is taken on the next intake."})
 
@@ -1253,7 +1260,37 @@ class Factory:
             cell = json.loads((self.root / ".factory" / "worktrees" / str(entry.get("ticket_id")) / "cell.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return False
-        return isinstance(cell, dict) and cell.get("stage") == "spec-ready" and isinstance(cell.get("spec_question"), dict)
+        if not isinstance(cell, dict) or self.amended(cell):
+            return False  # a person decided about this slice here: a new revision is never put over that in silence
+        return cell.get("stage") == "spec-ready" and isinstance(cell.get("spec_question"), dict)
+
+    @staticmethod
+    def amended(cell: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """The newest amendment of the ticket's spec that is not undone, or a person's decision not yet written into it; None otherwise."""
+        live = [item for item in cell.get("amendments") or [] if isinstance(item, dict) and type(item.get("n")) is int and not item.get("undone")]
+        if live:
+            return {"n": live[-1]["n"], "by": live[-1].get("by"), "count": len(live)}
+        if isinstance(cell.get("amendment_open"), dict):
+            return {"n": None, "by": cell["amendment_open"].get("by"), "count": 0}
+        return None
+
+    def amended_ticket(self, ticket_id: Any) -> Optional[Dict[str, Any]]:
+        try:
+            cell = json.loads((self.root / ".factory" / "worktrees" / str(ticket_id) / "cell.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return self.amended(cell) if isinstance(cell, dict) else None
+
+    @staticmethod
+    def amended_words(slice_id: str, amended: Optional[Dict[str, Any]]) -> str:
+        """The fact a person choosing between the two revisions must see: the ticket carries a person's amendment."""
+        if not amended:
+            return ""
+        who = " ".join(str(amended.get("by") or "a person").split())[:80]
+        if amended.get("n") is None:
+            return f" The ticket also carries a decision by {who} that is being written into its spec as an amendment."
+        return (f" The ticket carries amendment {amended['n']} of {slice_id}, decided by {who}"
+                + (f" (and {amended['count'] - 1} earlier)" if amended.get("count", 1) > 1 else "") + ", which the new revision does not include.")
 
     def apply_answer(self, ledger: Dict[str, Any], entry: Dict[str, Any], row: Dict[str, Any], report: Dict[str, Any]) -> None:
         self.emit(ledger, "revision.superseded", **self.about(entry), from_revision=entry.get("revision"), to_revision=row["revision"],
@@ -1729,6 +1766,249 @@ class Factory:
             ask["posted_at"] = now()
             write_atomic(cell_file, json.dumps(cell, indent=2) + "\n")
 
+    # ---- 0.34.0: a person's amendment of a slice's spec, told to the product manager ----
+    #
+    # The person running the Factory decided, and the spec was amended (cell.py spec-amend). The product manager is told, never asked:
+    # one comment on the slice's issue (what was decided, by whom and when, their words, the summary, moved IDs and where they went, and
+    # the difference in a collapsed block), the mach:question label taken off, and each moved requirement told to its target slice, on
+    # its issue or, when it has none, in a follow-up ticket filed the way MACH files its own. `told` records each in cell.json; a failure
+    # is recorded as {"problem"} and tried again on the next pull, up to STATUS_MAX_ATTEMPTS times. Every text in these comments that
+    # came from a person, the contract engineer or the spec is quoted, redacted and unable to mention or link anyone.
+
+    @staticmethod
+    def told_due(told: Any) -> bool:
+        """Whether something is still to be told: never tried, or tried and failed with tries left."""
+        return told is None or (isinstance(told, dict) and bool(told.get("problem")) and not told.get("gave_up"))
+
+    @staticmethod
+    def told_problem(told: Any, problem: str) -> Dict[str, Any]:
+        tries = (int(told.get("attempts") or 0) if isinstance(told, dict) else 0) + 1
+        found: Dict[str, Any] = {"problem": problem[:300], "attempts": tries, "at": now()}
+        if tries >= STATUS_MAX_ATTEMPTS:
+            found["gave_up"] = True
+        return found
+
+    def quoted(self, text: Any, limit: int) -> str:
+        said = self.rules.quiet(text if isinstance(text, str) else "", limit).strip()
+        return "\n".join("> " + line for line in (said.splitlines() or [""]))
+
+    def one_line(self, text: Any, limit: int) -> str:
+        return " ".join(self.rules.quiet(text if isinstance(text, str) else "", limit).split())
+
+    @staticmethod
+    def amendment_label(slice_id: str, amendment: Dict[str, Any]) -> str:
+        base = amendment.get("base_revision")
+        return f"{slice_id}" + (f" r{base}" if type(base) is int else "") + f" + amendment {amendment.get('n')}"
+
+    def moved_text(self, moved: Dict[str, Any]) -> str:
+        return ", ".join(self.one_line(ident, 20) for ident in moved.get("ids") or [] if isinstance(ident, str))
+
+    def amendment_comment(self, slice_id: str, ticket_id: str, amendment: Dict[str, Any]) -> str:
+        label = self.amendment_label(slice_id, amendment)
+        lines = [f"A person running the MACH Factory decided about {slice_id} while it was being built (ticket {ticket_id}). Their decision is "
+                 f"recorded as {label}, and the work carries on with the amended spec. Nothing waits for you.", "",
+                 f"Decided by {self.one_line(amendment.get('by'), 80) or 'a person'} on {self.one_line(amendment.get('decided_at') or amendment.get('at'), 40)}. "
+                 "Their words, quoted as written:", "", self.quoted(amendment.get("words"), 4000), "",
+                 "What changed in the spec, as the contract engineer summarized it:", "", self.quoted(amendment.get("summary"), 1000)]
+        moved = [entry for entry in amendment.get("moved") or [] if isinstance(entry, dict)]
+        if moved:
+            lines += ["", "Moved out of this slice:"]
+            for entry in moved:
+                told = entry.get("told") if isinstance(entry.get("told"), dict) else {}
+                where = (f"told on its issue #{told['issue']}" if told.get("issue") else
+                         f"a follow-up ticket, {self.one_line(told.get('ticket'), 40)}, keeps them" if told.get("ticket") else
+                         "MACH tells it on the next pull")
+                lines.append(f"- {self.moved_text(entry)} to {self.one_line(entry.get('to'), 40)} ({where})")
+        effects = [text for text in amendment.get("effects_added") or [] if isinstance(text, str)]
+        if effects:
+            lines += ["", "Added to Effects on shipped behaviour:"] + [f"- {self.one_line(text, 200)}" for text in effects[:20]]
+        diff = self.rules.quiet(amendment.get("diff") if isinstance(amendment.get("diff"), str) else "", 20000)
+        fence = "`" * max(4, max((len(run) for run in re.findall(r"`+", diff)), default=0) + 1)
+        lines += ["", f"If you disagree, publish a new revision of {slice_id} in Product Studio. MACH does not put it over the work in progress: "
+                  "a person on the Factory's side decides, and sees this amendment.", "",
+                  "<details><summary>The difference in the spec</summary>", "", fence + "diff", diff, fence, "", "</details>", "",
+                  f"The full difference is in the record of ticket {ticket_id}."]
+        return "\n".join(lines)
+
+    def moved_comment(self, slice_id: str, amendment: Dict[str, Any], moved: Dict[str, Any], follow_up: bool) -> str:
+        target = self.one_line(moved.get("to"), 40)
+        lines = [f"A person running the MACH Factory moved requirements from {slice_id} to {target} while {slice_id} was being built: "
+                 f"{self.moved_text(moved)}. {slice_id} no longer builds them. The decision is recorded as {self.amendment_label(slice_id, amendment)}.", "",
+                 f"Decided by {self.one_line(amendment.get('by'), 80) or 'a person'} on {self.one_line(amendment.get('decided_at') or amendment.get('at'), 40)}. "
+                 "Their words, quoted as written:", "", self.quoted(amendment.get("words"), 4000), "",
+                 "What changed, as the contract engineer summarized it:", "", self.quoted(amendment.get("summary"), 1000)]
+        if follow_up:
+            lines += ["", f"{target} has no issue in this Factory, so MACH filed this ticket to keep the moved requirements until {target} carries them."]
+        return "\n".join(lines)
+
+    def undone_comment(self, slice_id: str, ticket_id: str, amendment: Dict[str, Any]) -> str:
+        undone = amendment.get("undone") if isinstance(amendment.get("undone"), dict) else {}
+        lines = [f"{self.amendment_label(slice_id, amendment)} was undone by {self.one_line(undone.get('by'), 80) or 'a person'} on "
+                 f"{self.one_line(undone.get('at'), 40)}. The spec of ticket {ticket_id} is back as it was before it, and the ticket is planned again."]
+        if isinstance(undone.get("words"), str) and undone["words"].strip():
+            lines += ["", "Their words, quoted as written:", "", self.quoted(undone["words"], 4000)]
+        moved = [self.moved_text(entry) for entry in amendment.get("moved") or [] if isinstance(entry, dict)]
+        if any(moved):
+            lines += ["", f"The requirements it had moved out ({'; '.join(text for text in moved if text)}) are back in {slice_id}."]
+        return "\n".join(lines)
+
+    def post(self, argv: Sequence[str], body: str) -> Tuple[bool, Optional[str], Optional[Dict[str, Any]]]:
+        """One write through the ticket station: (done, the problem, its answer)."""
+        try:
+            done = self.ticket(*argv, stdin=body)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return False, f"{exc.__class__.__name__}: {str(exc)[:200]}", None
+        try:
+            answer = json.loads(done.stdout) if done.stdout.strip() else None
+        except ValueError:
+            answer = None
+        if done.returncode == 0:
+            return True, None, answer if isinstance(answer, dict) else None
+        said = (done.stderr.strip() or done.stdout.strip() or f"the ticket station stopped with exit code {done.returncode}").splitlines()[-1]
+        return False, said[len("error: "):] if said.startswith("error: ") else said, None
+
+    def update_told(self, path: Path, n: int, change: Callable[[Dict[str, Any]], None]) -> None:
+        """Record what was told in the ticket's cell.json, read again first so nothing else written there is lost."""
+        cell = json.loads(path.read_text(encoding="utf-8"))
+        for amendment in cell.get("amendments") or []:
+            if isinstance(amendment, dict) and amendment.get("n") == n:
+                change(amendment)
+        write_atomic(path, json.dumps(cell, indent=2) + "\n")
+
+    def question_label_on(self, ledger: Dict[str, Any], repository: str, issue: int) -> bool:
+        """Whether MACH put mach:question on this issue; a question it has not posted yet is never posted now (the person decided)."""
+        found = False
+        for write in (ledger.get("status") or {}).values():
+            if not isinstance(write, dict) or write.get("moment") != "question" or write.get("issue") != issue or write.get("repository") != repository:
+                continue
+            if write.get("state") == "done":
+                found = True
+            elif write.get("state") == "pending":
+                write.update(state="superseded", kind=None, done_at=now(), outcome="a person decided here")
+                self.save(ledger)
+        return found
+
+    def tell_amendments(self, report: Optional[Dict[str, Any]] = None, ticket_id: Optional[str] = None) -> Dict[str, Any]:
+        """Tell the product manager of each amendment not told yet, on every ticket or on one. Never waits for anyone, never fails:
+        what could not be told is recorded and tried again on the next pull. Answers {"told": n, "problems": n}."""
+        counts = {"told": 0, "problems": 0}
+        folder = self.root / ".factory" / "worktrees"
+        if ticket_id is not None:
+            paths = [folder / str(ticket_id) / "cell.json"]
+        else:
+            paths = sorted(folder.glob("*/cell.json")) if folder.is_dir() else []
+        with self.lock("tell"):
+            ledger = self.ledger()
+            for path in paths:
+                try:
+                    cell = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if isinstance(cell, dict) and isinstance(cell.get("amendments"), list) and cell["amendments"]:
+                    try:
+                        self.tell_ticket(ledger, path, cell, counts)
+                    except (OSError, ValueError, TypeError, KeyError, AttributeError):  # a record that cannot be read or written: the next pull tries again
+                        counts["problems"] += 1
+        if report is not None and (counts["told"] or counts["problems"]):
+            report["amendments_told"] = counts
+        return counts
+
+    def tell_ticket(self, ledger: Dict[str, Any], path: Path, cell: Dict[str, Any], counts: Dict[str, int]) -> None:
+        ticket_id = str(cell.get("ticket_id") or path.parent.name)
+        product = cell.get("product") if isinstance(cell.get("product"), dict) else {}
+        entry = next((item for item in (ledger.get("slices") or {}).values() if isinstance(item, dict) and str(item.get("ticket_id")) == ticket_id), {})
+        slice_id = str(cell.get("slice_id") or product.get("slice_id") or entry.get("slice_id") or ticket_id)
+        issue_of = product.get("issue") if isinstance(product.get("issue"), dict) else {}
+        number = entry.get("issue") if entry.get("source") == "github" else issue_of.get("number")
+        repository = entry.get("repository") if entry.get("source") == "github" else issue_of.get("repository")
+        on_github = type(number) is int and isinstance(repository, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository))
+        url = self.rules.issue_url(repository, number) if on_github else None
+
+        def count(ok: bool) -> None:
+            counts["told" if ok else "problems"] += 1
+
+        for amendment in [item for item in cell["amendments"] if isinstance(item, dict) and type(item.get("n")) is int]:
+            n = amendment["n"]
+            undone = amendment.get("undone") if isinstance(amendment.get("undone"), dict) else None
+            if undone is not None:
+                posted = isinstance(amendment.get("told"), dict) and bool(amendment["told"].get("issue"))
+                if not posted and any(self.told_due(value) for value in [amendment.get("told"), undone.get("told")]
+                                      + [entry.get("told") for entry in amendment.get("moved") or [] if isinstance(entry, dict)]):
+                    # Undone before the product manager heard of it: the spec is as they wrote it again, so there is nothing to tell
+                    # on the slice's issue. A moved requirement already told to its target is told it is back, below.
+                    skipped = {"skipped": "It was undone before the product manager was told.", "at": now()}
+
+                    def skip(item: Dict[str, Any]) -> None:
+                        item["told"] = dict(skipped)
+                        if isinstance(item.get("undone"), dict):
+                            item["undone"]["told"] = dict(skipped)
+                        for entry_moved in item.get("moved") or []:
+                            if isinstance(entry_moved, dict) and self.told_due(entry_moved.get("told")):
+                                entry_moved["told"] = dict(skipped)
+                    self.update_told(path, n, skip)
+                    amendment = next((item for item in json.loads(path.read_text(encoding="utf-8")).get("amendments") or []
+                                      if isinstance(item, dict) and item.get("n") == n), amendment)
+                    undone = amendment.get("undone") if isinstance(amendment.get("undone"), dict) else {}
+                if posted and self.told_due(undone.get("told")):
+                    if on_github:
+                        ok, problem, _ = self.post(["--provider", "github", "update", str(number), "--comment", "-"], self.undone_comment(slice_id, ticket_id, amendment))
+                        value = {"at": now(), "issue": number, "url": url} if ok else self.told_problem(undone.get("told"), problem or "")
+                    else:
+                        ok, value = True, {"skipped": "This slice has no GitHub issue, so nothing was posted.", "at": now()}
+                    self.update_told(path, n, lambda item, value=value: item["undone"].update(told=value) if isinstance(item.get("undone"), dict) else None)
+                    count(ok)
+                for index, moved in enumerate(amendment.get("moved") or []):
+                    told = moved.get("told") if isinstance(moved, dict) and isinstance(moved.get("told"), dict) else {}
+                    if not (told.get("issue") or told.get("ticket")) or not self.told_due(moved.get("undone_told")):
+                        continue
+                    argv = (["--provider", "github", "update", str(told["issue"]), "--comment", "-"] if told.get("issue")
+                            else ["update", str(told["ticket"]), "--comment", "-"])
+                    ok, problem, _ = self.post(argv, self.undone_comment(slice_id, ticket_id, amendment))
+                    value = {"at": now()} if ok else self.told_problem(moved.get("undone_told"), problem or "")
+
+                    def mark_moved_undone(item: Dict[str, Any], index: int = index, value: Dict[str, Any] = value) -> None:
+                        item["moved"][index]["undone_told"] = value
+                    self.update_told(path, n, mark_moved_undone)
+                    count(ok)
+                continue
+            # The moved requirements first, so the slice's comment can say where each went.
+            for index, moved in enumerate(amendment.get("moved") or []):
+                if not isinstance(moved, dict) or not self.told_due(moved.get("told")) or not moved.get("ids"):
+                    continue
+                target = (ledger.get("slices") or {}).get(str(moved.get("to"))) or {}
+                if target.get("source") == "github" and type(target.get("issue")) is int and target.get("repository"):
+                    ok, problem, _ = self.post(["--provider", "github", "update", str(target["issue"]), "--comment", "-"],
+                                               self.moved_comment(slice_id, amendment, moved, follow_up=False))
+                    value = ({"at": now(), "issue": target["issue"], "url": self.rules.issue_url(target["repository"], target["issue"])}
+                             if ok else self.told_problem(moved.get("told"), problem or ""))
+                else:
+                    title = " ".join(f"{self.one_line(moved.get('to'), 40)}: requirements moved from {slice_id} ({self.moved_text(moved)})".split())[:200]
+                    ok, problem, made = self.post(["create", "--title", title, "--body", "-"], self.moved_comment(slice_id, amendment, moved, follow_up=True))
+                    made = made or {}
+                    if ok and made.get("ticket_id"):
+                        value = {"at": now(), "ticket": str(made["ticket_id"]), "url": made.get("url")}
+                    else:
+                        ok = False
+                        value = self.told_problem(moved.get("told"), problem or "the ticket station did not say which ticket it filed")
+
+                def mark_moved(item: Dict[str, Any], index: int = index, value: Dict[str, Any] = value) -> None:
+                    item["moved"][index]["told"] = value
+                self.update_told(path, n, mark_moved)
+                moved["told"] = value  # for this amendment's comment, below
+                count(ok)
+            if not self.told_due(amendment.get("told")):
+                continue
+            if not on_github:
+                self.update_told(path, n, lambda item: item.update(told={"skipped": "This slice has no GitHub issue, so nothing was posted.", "at": now()}))
+                continue
+            argv = ["--provider", "github", "update", str(number), "--comment", "-"]
+            if self.question_label_on(ledger, str(repository), int(number)):
+                argv += ["--remove-label", "mach:question"]
+            ok, problem, _ = self.post(argv, self.amendment_comment(slice_id, ticket_id, amendment))
+            value = {"at": now(), "issue": number, "url": url} if ok else self.told_problem(amendment.get("told"), problem or "")
+            self.update_told(path, n, lambda item, value=value: item.update(told=value))
+            count(ok)
+
     def send_status(self, report: Dict[str, Any]) -> None:
         """Try every pending status write once, through the ticket station."""
         ledger = self.ledger()
@@ -1966,7 +2246,8 @@ class Factory:
                 if facts.get("question") and facts.get("question_sent"):
                     row["question"] = True
                 if entry.get("product_pending"):
-                    row["stale"].append(f"The slice changed to revision {entry['product_pending'].get('revision')} while this was being built.")
+                    row["stale"].append(f"The slice changed to revision {entry['product_pending'].get('revision')} while this was being built."
+                                        + self.amended_words(key, entry["product_pending"].get("amended")))
                     row["needs_person"] = True
                 cell_product = facts.get("cell_product") if isinstance(facts.get("cell_product"), dict) else {}
                 if cell_product and cell_product.get("digest") != entry.get("digest"):
@@ -2159,6 +2440,7 @@ class Factory:
             result = self._dispatch(slice_ids, all_ready, limit, by, authorize, take_over, person, first)
             report: Dict[str, Any] = {}
             self.send_status(report)
+            self.tell_amendments(report)
         if report.get("issue_status"):
             result["issue_status"] = report["issue_status"]
         return result

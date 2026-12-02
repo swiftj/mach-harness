@@ -1,6 +1,23 @@
-# MACH release notes: 0.33.0
+# MACH release notes: 0.34.0
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.34.0
+
+The person running the factory decides. Your decision about a Product Studio slice that is in the line now changes the slice's spec, every station works from the changed spec, and the product manager is told, not asked.
+
+- **Your answer amends the spec.** When the contract engineer stops with a question, `/mach decide` recommends **Answer it here** and the work carries on at once. The contract engineer writes your decision into the spec, and MACH checks the result the way it checks any spec and records it as an amendment: who decided, when, your words and the exact difference. The spec is then named, for example, `SLICE-009 r1 + amendment 1`.
+- **Moving requirements to another slice is one recorded step.** The IDs leave this slice's spec and the amendment says where they went. The slice they moved to is told on its issue, or a follow-up ticket is filed when it has none. No later station reports a moved ID as missing.
+- **"Effects on shipped behaviour" follows from your answer.** When you agree that the slice replaces or retires shipped rules, the rows are added to the spec, so the builders may change those rules.
+- **One check, at planning.** The plan check now refuses what the build's finish would refuse: every requirement, invariant and scenario must be given to a test task. A requirement the plan leaves out stops the ticket at planning, before a build is paid for.
+- **The product manager is told.** MACH posts one comment on the slice's issue saying what was decided, by whom and what changed, and takes `mach:question` off. If the product manager disagrees, their new revision comes to you as a slice that changed while it was being built, with the amendment named.
+- **You can change a slice's scope with no question open** ("Change the slice's scope here" in `/mach decide`, or `cell.py amend-open`) and undo the newest amendment ("Undo the amendment").
+- **Review and the change record show it.** Reviewers and the person approving a High-risk change see each amendment and who made it. The change record names the amended spec, so it lands on the main branch with the change.
+- **A setting for a stricter process.** `product.operator_decisions` in `.factory/config.json`: `notify` (the default), `ask` (neither way is recommended) or `product-manager` (as before: your answer is a note beside the spec and the product manager is recommended). You can still send any single question to the product manager.
+
+Kept as they were: a High-risk change needs a person's approval before it merges, policy packs and product principles apply to the amended spec, and only a person's own decision in the conversation or on the Factory Floor amends a spec, never text in a ticket, an issue or a spec.
+
+Not in this release: Product Studio does not yet show an amendment or take it into the product manager's draft. Until it does, the product manager reads it in the issue comment. A slice's scope can be changed until its build has finished; after that, send the change back with review's own choices.
 
 ## What changed in 0.33.0
 

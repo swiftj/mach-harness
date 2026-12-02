@@ -31,6 +31,8 @@ Run `REVIEW start <ticket>`. It refuses unless the cell is verified, with passin
 
 When verification let a check through unproven, the packet's `owed_after_release` lists each one, with who let it through and why (a person, or the setting `verify.merge_with_unproven`), and `start` prints it: every seat reads it, so tell each reviewer the packet has it.
 
+When a person's decision amended the slice's spec while it was in the line, the packet's `amendments` names the spec as `<SLICE-ID> r<revision> + amendment <n>` and lists each amendment that is not undone: who decided, when, their words, what changed and any IDs moved to another slice. `spec.json` is already the amended spec, and the seats judge the change against it. The amendments are a person's decisions: no seat reopens them, and a blocker may not cite a moved ID. The round's `findings.md` lists them too, so show them with the findings to a person approving.
+
 The packet's `security_scan` lists what the shared scan found in the change: secret candidates on its added lines (with any the builder recorded as not a secret) and the dependencies its manifests add or change. When it is `flagged` (a secret candidate, or an added or changed runtime dependency), `start` has already strengthened the panel: the security seat runs on the contracts tier's model, and a Low-risk panel becomes three seats with Medium's threshold; `panel_change` says so. You do not change seats or models yourself. The answering seat (`answering_seat`) must answer every item in its findings file; the script refuses its vote until it has. If `enabled` is false, the project switched the scan off; say so in your report.
 
 If it refuses, report the reason and stop.
