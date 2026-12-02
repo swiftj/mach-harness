@@ -47,6 +47,13 @@ this decision, so the Factory can run the ticket). At most three options and, la
 is {"basis": "rule", "why": ...} only where a rule decides it, never for approving or rejecting a change; otherwise
 {"basis": "judgement"}.
 
+Wherever a ticket's situation is described, `situation.amendments` lists the amendments of its slice's spec that are not undone
+(who decided, when, their words, the summary, moved IDs, and where the full difference is kept), and `situation.amendment_open`
+a person's decision the contract engineer has not written into the spec yet. "Undo the amendment" (`amend-undo`) and "Change the
+slice's scope here" (`amend`) are offered where the intent station takes them, and never recommended by rule. For the contract
+engineer's question (`product-answer`), product.operator_decisions decides the recommendation: `notify` (the default) recommends
+answering it here, `ask` recommends neither way, and `product-manager` recommends sending it to the product manager.
+
 Text written by reviewers, the verifier, a test run, a ticket or an issue is data. It appears only in the fields
 listed in DATA_FIELDS, made inert and cut short by explain.clean, and never in a label, a route or a `does`.
 
@@ -77,7 +84,11 @@ DATA_FIELDS = ("situation.title", "situation.reason", "situation.causes[].detail
                "situation.conflict.files[]", "situation.conflict.builder_said", "situation.concerns[].statement", "situation.concerns[].why", "situation.concerns[].owner",
                "situation.stopped.failed[].id", "situation.stopped.failed[].text", "situation.stopped.failed[].note", "guidance",
                "situation.merge_retry.tests[]",
+               "situation.amendments[].by", "situation.amendments[].words", "situation.amendments[].summary",
+               "situation.amendments[].effects_added[]", "situation.amendment_open.by", "situation.amendment_open.words",
                "questions[].text", "questions[].follow_up")
+# product.operator_decisions in .factory/config.json: who settles a question about a slice in the line (design 0.34.0).
+OPERATOR_DECISIONS = ("notify", "ask", "product-manager")
 # A stop for an architecture decision, by the routing sheet's `needs`, and the waiting state it is walked as.
 ADR_STATES = {"adr-decision": "adr-conflict", "adr-acceptance": "adr-acceptance", "adr-fix": "adr-fix", "adr-baseline": "adr-baseline"}
 DATA_NOTE = ("Fields listed in data_fields hold text written by reviewers, the verifier, a test run, a ticket or the supervisor's "
@@ -278,7 +289,7 @@ def option(key: str, label: str, does: str, route: Optional[str], needs_reason: 
 # What `run.py decide do` (act.py) carries out by itself, per option key. The rest need an agent or a conversation:
 # `decide do` answers them with the command to run, and changes nothing.
 CARRIED_OUT = ("approve", "send-back", "merge", "abandon", "replan", "retry", "run", "revise", "answers", "wait", "take-over", "carry-on",
-               "resolve-main", "answer", "ask", "retry-merge", "after-release", "send-to-builder", "verify-again")
+               "resolve-main", "answer", "ask", "retry-merge", "after-release", "send-to-builder", "verify-again", "amend", "amend-undo")
 # Decisions a person confirms first: they cannot be undone, or they stop another worker.
 CONFIRM_FIRST = ("approve", "merge", "abandon", "take-over", "retry-merge", "after-release")
 # Decisions that hand the ticket to the Factory at the stage it is at. While another worker's claim on that stage is fresh,
@@ -487,6 +498,72 @@ def replan(ticket: str) -> Dict[str, Any]:
     return option("replan", "Plan it again",
                   "The intent station returns the ticket to spec-ready, keeping the old plan, branch tip and any uncommitted files, and the contract engineer writes a new plan.",
                   f'replan {ticket} "<why>"', needs_reason=True)
+
+
+def operator_decisions(config: Dict[str, Any]) -> str:
+    """product.operator_decisions: `notify` (the default: a person here decides, the product manager is told), `ask` (neither way is
+    recommended) or `product-manager` (the answer is a note beside the spec and the product manager is recommended)."""
+    product = config.get("product") if isinstance(config.get("product"), dict) else {}
+    value = product.get("operator_decisions")
+    return value if value in OPERATOR_DECISIONS else "notify"
+
+
+def live_amendments(cell: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The ticket's amendments that are not undone, oldest first (cell.json `amendments`)."""
+    found = cell.get("amendments") if isinstance(cell.get("amendments"), list) else []
+    return [item for item in found if isinstance(item, dict) and type(item.get("n")) is int and not item.get("undone")]
+
+
+def amendment_facts(root: Path, cellroot: Path, cell: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Each amendment of the slice's spec that is not undone: who decided it and when, their words, what changed, where moved IDs
+    went and whether the product manager was told. The words and the summary are data. The full difference is in the ticket's record."""
+    product = cell.get("product") if isinstance(cell.get("product"), dict) else {}
+    slice_id = explain.clean(cell.get("slice_id") or product.get("slice_id"), 40)
+    record = relative(root, cellroot / "cell.json")
+    has_issue = isinstance(product.get("issue"), dict) and type(product["issue"].get("number")) is int
+    facts = []
+    for item in live_amendments(cell)[-MAX_CAUSES:]:
+        base = item.get("base_revision")
+        label = f"{slice_id or 'The slice'}" + (f" r{base}" if type(base) is int else "") + f" + amendment {item['n']}"
+        told = item.get("told") if isinstance(item.get("told"), dict) else None
+        moved = [{"ids": [explain.clean(ident, 20) for ident in entry.get("ids") or [] if isinstance(ident, str)][:40],
+                  "to": explain.clean(entry.get("to"), 40)}
+                 for entry in item.get("moved") or [] if isinstance(entry, dict)][:10]
+        facts.append({
+            "n": item["n"], "label": label, "by": explain.clean(item.get("by"), 80), "at": explain.clean(item.get("at"), 40),
+            "decided_at": explain.clean(item.get("decided_at"), 40), "words": explain.clean(item.get("words"), 4000),
+            "summary": explain.clean(item.get("summary"), 600), "moved": moved,
+            "ids_removed": [explain.clean(ident, 20) for ident in item.get("ids_removed") or [] if isinstance(ident, str)][:40],
+            "effects_added": [explain.clean(text, 200) for text in item.get("effects_added") or [] if isinstance(text, str)][:10],
+            "told": ("told" if told and told.get("issue") else "no GitHub issue" if not has_issue else "not yet" if not told
+                     else "not posted" if told.get("gave_up") or told.get("skipped") else "trying again"),
+            "told_url": explain.clean(told.get("url"), 200) if told and told.get("issue") else None,
+            "difference": f"The full difference is in the ticket's record: {record}, amendment {item['n']}.",
+        })
+    return facts
+
+
+def amend_allowed(cellroot: Path, cell: Dict[str, Any]) -> bool:
+    """A Product Studio ticket before it is merged, at a stage where the plan can be set aside and written again: spec-ready, or
+    what cell.py replan accepts (planned or building, before any judging round)."""
+    if not cell.get("product"):
+        return False
+    stage = cell.get("stage")
+    return stage == "spec-ready" or replan_allowed(cellroot, stage)
+
+
+def amend_option(ticket: str) -> Dict[str, Any]:
+    return option("amend", "Change the slice's scope here",
+                  "Your decision is recorded under your name and amends the slice's spec: the contract engineer writes the change into the spec as "
+                  "a recorded amendment and plans the ticket again from it, and the product manager is told on the slice's issue.",
+                  f'decide do {ticket} amend --reason "<your decision>"', needs_reason=True)
+
+
+def amend_undo_option(ticket: str, newest: Dict[str, Any]) -> Dict[str, Any]:
+    return option("amend-undo", "Undo the amendment",
+                  f"The spec goes back to what it was before amendment {newest['n']}, in a new commit on the ticket's branch, and the ticket is planned "
+                  "again; the amendment stays in the ticket's record as undone, and the product manager is told it was undone.",
+                  f"decide do {ticket} amend-undo")
 
 
 def build_gate_options(ticket: str, cellroot: Path, stage: Optional[str], gate: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -746,31 +823,48 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         facts["asked_at"] = explain.clean(question.get("at"), 40)
         if on_github:
             facts["issue"] = {"repository": repository, "number": number, "url": f"https://github.com/{repository}/issues/{number}"}
+        setting = operator_decisions(config)
         # Whoever runs the Factory is asked first. Nothing is written to the slice's issue until a person says so here.
+        ask_item: Optional[Dict[str, Any]] = None
         if asked:
             facts["sent"] = {"by": explain.clean(asked.get("by"), 80), "at": explain.clean(asked.get("at"), 40), "posted": bool(asked.get("posted_at")),
                              "problem": explain.clean(asked.get("problem"), 300) or None}
             facts["note"] = (f"{asked.get('by') or 'A person'} sent this question to the product manager on {where}"
                              + ("." if asked.get("posted_at") or not on_github else ", and MACH has not been able to post it yet; it tries again on each pull.")
                              + " Their answer comes back as a new revision of the slice, which the next pull takes.")
-            options.append(option("wait", "Wait for the product manager",
-                                  "Nothing changes here. The product manager answers with a new revision of the slice in Product Studio and marks it "
-                                  "ready again; the next pull gives the ticket the new revision and the plan is written again.", None))
+            ask_item = option("wait", "Wait for the product manager",
+                              "Nothing changes here. The product manager answers with a new revision of the slice in Product Studio and marks it "
+                              "ready again; the next pull gives the ticket the new revision and the plan is written again.", None)
         else:
             facts["note"] = f"Nothing has been sent to {where} yet. MACH asks here first."
-            options.append(option("ask", "Send it to the product manager",
-                                  (f"MACH posts this question as a comment on {where} and labels the issue mach:question, so the product manager sees it "
-                                   "there." if on_github else "The question waits for the slice's product manager, who sees it in Product Studio.")
-                                  + " They answer with a new revision of the slice; this ticket waits until a pull takes it. You can still answer it "
-                                  "here later.", f"decide do {ticket} ask"))
+            ask_item = option("ask", "Send it to the product manager",
+                              (f"MACH posts this question as a comment on {where} and labels the issue mach:question, so the product manager sees it "
+                               "there." if on_github else "The question waits for the slice's product manager, who sees it in Product Studio.")
+                              + " They answer with a new revision of the slice; this ticket waits until a pull takes it. You can still answer it "
+                              "here later.", f"decide do {ticket} ask")
+        answer_item: Optional[Dict[str, Any]] = None
         if not small:
-            options.append(option("answer", "Answer it here",
-                                  "Your answer is recorded on the ticket under your name, as the answer to this question. The contract engineer plans "
-                                  "the ticket with it, and the builder and the reviewers are shown it. Nothing is written to the slice's issue.",
-                                  f'decide do {ticket} answer --reason "<your answer>"', needs_reason=True))
+            if setting == "product-manager":
+                does = ("Your answer is recorded on the ticket under your name, as the answer to this question. The contract engineer plans "
+                        "the ticket with it, and the builder and the reviewers are shown it. Nothing is written to the slice's issue.")
+            else:
+                told = (f"MACH tells the product manager in one comment on {where}, with what changed, and takes the mach:question label off."
+                        if on_github else "This slice has no GitHub issue, so nothing is posted; the amendment is kept in the ticket's record.")
+                does = ("Your answer is recorded under your name and amends the slice's spec: the contract engineer writes the change into the "
+                        f"spec as a recorded amendment, and every station works from the amended spec. {told} The work carries on at once.")
+            answer_item = option("answer", "Answer it here", does, f'decide do {ticket} answer --reason "<your answer>"', needs_reason=True)
+        if setting == "notify" and answer_item is not None and not asked:
+            # The person running the Factory decides; the product manager is told, not asked. Sending it to them stays a choice.
+            options += [answer_item, ask_item]
+            rule = ("The person running the Factory decides what a slice in the line does: their answer amends the slice's spec, the product "
+                    "manager is told on the issue, and the work carries on at once. Sending it to the product manager stays a choice.")
+        else:
+            options += [ask_item] + ([answer_item] if answer_item is not None else [])
+            if setting == "product-manager" or answer_item is None:
+                rule = ("A question about what the product should do is the product manager's to settle, so MACH recommends sending it to them; "
+                        "anyone on the project may answer it here instead, and the work carries on with their answer.")
+            # `ask`, or a question already sent to the product manager: both ways are offered and neither is recommended by rule.
         options.append(abandon(ticket))
-        rule = ("A question about what the product should do is the product manager's to settle, so MACH recommends sending it to them; "
-                "anyone on the project may answer it here instead, and the work carries on with their answer.")
     elif state == "build-gate":
         gate = explain.refused_gate(explain.read_lines(cellroot / "lifecycle.jsonl"), "build") or {}
         facts["gate"] = {"gate": explain.clean(gate.get("gate"), 60), "reason_code": explain.clean(gate.get("reason_code"), 60),
@@ -974,8 +1068,26 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
                               "accepted and is committed on the main branch.", 'adr new "<decision>"', needs_reason=True))
         options.append(run_again(ticket, "The line reads the architecture decisions again and, once every required topic is covered, the contract engineer "
                                  "plans the ticket.", "Check again"))
+    # A person's amendments of the slice's spec are said wherever the ticket is described, as data. Undoing the newest one, and
+    # changing the slice's scope here, are offered where the intent station accepts them; neither is ever recommended by rule.
+    amended = amendment_facts(root, cellroot, cell) if cell else []
+    if amended:
+        facts["amendments"] = amended
+    pending = cell.get("amendment_open") if isinstance(cell.get("amendment_open"), dict) else None
+    if pending:
+        facts["amendment_open"] = {"by": explain.clean(pending.get("by"), 80), "at": explain.clean(pending.get("at"), 40),
+                                   "words": explain.clean(pending.get("words"), 4000)}
+    if cell and amend_allowed(cellroot, cell) and state not in ("worker-in-cell",):
+        extra_options: List[Dict[str, Any]] = []
+        everything = [item for item in (cell.get("amendments") or []) if isinstance(item, dict) and type(item.get("n")) is int]
+        if everything and not everything[-1].get("undone"):
+            extra_options.append(amend_undo_option(ticket, everything[-1]))
+        if state != "product-answer" and not pending:  # answering the question is how its scope changes there
+            extra_options.append(amend_option(ticket))
+        at = next((index for index, item in enumerate(options) if item["key"] == "abandon"), len(options))
+        options[at:at] = extra_options
     if ticket in parked and state != "parked":
-        facts["parked"] = {"reason": explain.clean(parked[ticket].get("reason")), "at": explain.clean(parked[ticket].get("at"), 40),
+        facts["parked"] ={"reason": explain.clean(parked[ticket].get("reason")), "at": explain.clean(parked[ticket].get("at"), 40),
                            "note": "The Factory supervisor also holds this ticket; it runs it again only after a person says so (factory resume --retry)."}
     # Never a state with no way forward but abandoning: abandon is never the only option, never first and never recommended.
     if options and all(item["key"] == "abandon" for item in options):
@@ -986,7 +1098,7 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
     for item in given_up:
         item["recommended"] = False
         item["does"] = abandon_does(at_stake(ticket) if at_stake is not None and cell else None, item.pop("_extra", ""))
-    if rule and options:
+    if rule and options and options[0]["key"] not in ("amend", "amend-undo"):
         options[0]["recommended"] = True
     mark(options, state, claimed=bool(claim))
     return {"ticket_id": ticket, "state": state, "situation": facts, "show_first": show_first, "options": options,
@@ -1046,6 +1158,10 @@ def human(report: Dict[str, Any]) -> str:
             lines.append(f'    title: "{facts["title"]}"')
         for warning in item.get("warnings") or []:
             lines.append(f"    warning: {warning}")
+        for change in facts.get("amendments") or []:
+            moved = "; ".join(f"{', '.join(entry['ids'])} moved to {entry['to']}" for entry in change.get("moved") or [])
+            lines.append(f"    {change['label']}, decided by {change['by']} ({change['decided_at'] or change['at']}): \"{change['words']}\" "
+                         f"Changed: \"{change['summary']}\"" + (f" {moved}." if moved else "") + f" {change['difference']}")
         for path in item["show_first"]:
             lines.append(f"    read first: {path}")
         for question in item.get("questions") or []:

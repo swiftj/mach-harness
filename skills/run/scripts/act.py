@@ -20,6 +20,8 @@ option that list offers, through the station that owns it, with that station's o
     retry-merge        merge.py run --by-person --retry: the merge step again, after tests outside the ticket failed twice
     send-to-builder    merge.py send-back --by-person: that stopped merge's failure goes to the builder as findings (a round is used)
     after-release      verify.py after-release (--check: the unproven checks named, --reason): proven after release, by whom and why
+    amend              cell.py amend-open (--reason: the person's decision, in their words): it amends the slice's spec
+    amend-undo         cell.py amend-undo (--reason, optional: their words): the newest amendment is undone and the ticket planned again
 
 An option that needs an agent or a conversation (`do: false` in the list) is answered with the command to run, and
 nothing changes. After a decision that moves the ticket, its parked entry and attempt count are removed from the intake
@@ -92,6 +94,8 @@ STATIONS = {
     "send-to-builder": ("merge", "merge.py", "send-back"),
     "after-release": ("verify", "verify.py", "after-release"),
     "verify-again": ("verify", "verify.py", "again"),
+    "amend": ("intent", "cell.py", "amend-open"),
+    "amend-undo": ("intent", "cell.py", "amend-undo"),
 }
 CHECK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._#/-]{0,59}$")  # a check ID as verification names it (AC-03, R2, H-1)
 GUIDANCE_LIMIT = 4000
@@ -187,7 +191,7 @@ def check_inputs(choice: Dict[str, Any], key: str, by: Optional[str], reason: Op
         raise ActError(f"\"{label}\" needs the answer, in the person's own words: give it with --reason \"<their answer>\". Nothing was recorded.")
     if choice.get("needs_reason") and not (reason or "").strip():
         raise ActError(f"\"{label}\" needs the person's reason, in their own words: give it with --reason \"<their words>\". Nothing was recorded.")
-    if reason and not choice.get("needs_reason") and key != "approve":
+    if reason and not choice.get("needs_reason") and key not in ("approve", "amend-undo"):
         raise ActError(f"\"{label}\" records no reason, so --reason would be lost: leave it out. Nothing was recorded.")
     if "test_cmd" in choice.get("needs", []) and not (test_cmd or "").strip():
         raise ActError(f"\"{label}\" needs the command that runs the tests: give it with --test-cmd \"<command>\". Nothing was recorded.")
@@ -420,6 +424,7 @@ DECIDED_WORDS = {
     "take-over": "Taken over", "carry-on": "Carried on with a fix", "resolve-main": "Given to the builder to resolve the conflict with main",
     "retry-merge": "Its merge was tried again", "send-to-builder": "Its stopped merge was sent back to the builder", "after-release": "Some of its checks were marked proven after release",
     "verify-again": "Its last verdict was set aside, to be verified again",
+    "amend": "Its slice's scope was changed by a person's decision", "amend-undo": "The amendment of its slice's spec was undone",
 }
 WAITING_FOR = {
     "approval": "a person's approval", "merge": "the merge", "pull-request": "its pull request to land",
@@ -743,6 +748,24 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
     elif key == "answer":
         result["station"] = run_station(station, key, [ticket, f"--by={name}", f"--answer={reason}", f"--via={via}"])
         done, what = f"{name}'s answer to the contract engineer's question on {ticket} is recorded.", "the contract engineer plans it with their answer"
+        after = load_json(cellroot / "cell.json", {}) or {}
+        if isinstance(after, dict) and isinstance(after.get("amendment_open"), dict):
+            # Unless the setting keeps the product manager deciding, the answer amends the slice's spec (cell.py spec-answer).
+            done += " It amends the slice's spec: the product manager is told on the slice's issue once the amendment is recorded."
+            what = "the contract engineer writes their answer into the spec as an amendment, then plans it"
+    elif key == "amend":
+        result["station"] = run_station(station, key, [ticket, f"--by={name}", f"--words={reason}", f"--via={via}"])
+        done, what = (f"{name}'s decision to change the scope of {ticket}'s slice is recorded. It amends the slice's spec, and the product manager is "
+                      "told on the slice's issue once the amendment is recorded.",
+                      "the contract engineer writes their decision into the spec as an amendment, then plans the ticket again")
+    elif key == "amend-undo":
+        result["station"] = run_station(station, key, [ticket, f"--by={name}", f"--via={via}"] + ([f"--words={reason}"] if reason else []))
+        try:  # the product manager is told now; a write that fails is tried again on the next pull
+            result["told"] = line().tell_amendments(ticket_id=ticket)
+        except Exception as exc:  # noqa: BLE001 - the person's decision is recorded either way
+            result["told"] = {"problem": f"{exc.__class__.__name__}: {str(exc)[:200]}"}
+        done, what = (f"{name} undid the newest amendment of {ticket}'s slice: the spec is back as it was before it.",
+                      "the contract engineer plans the ticket again from the spec as it is now")
     elif key == "ask":
         result["station"] = run_station(station, key, [ticket, f"--by={name}", f"--via={via}"])
         try:

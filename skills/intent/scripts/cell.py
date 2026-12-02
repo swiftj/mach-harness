@@ -310,6 +310,8 @@ def describe(project: Path, cell: Dict[str, Any]) -> Dict[str, Any]:
     })
     if cell.get("kind") == small.KIND:
         info["small_change"] = small_view(project, cell)
+    if amendments_in_force(cell):
+        info["spec_label"] = spec_label(cell)  # 0.34.0: 'SLICE-009 r1 + amendment 1'
     return info
 
 
@@ -1242,26 +1244,51 @@ def hold_risk_floor(project: Path, cell: Dict[str, Any]) -> Optional[Dict[str, A
     return None
 
 
+def spec_checks(project: Path, root: Path, cell: Dict[str, Any], spec: Path, same_slice: Sequence[str]) -> Dict[str, Any]:
+    """Finalize's checks of a spec, in one place, so an amendment (spec-amend) is checked by exactly the same ones: the slice
+    rules, the product principles, the policy packs, the shipped rules and intent.md. Prints nothing. `hard` are the errors
+    that refuse; `open_items` the open questions and open policy concerns, which hold the spec back from ready."""
+    found = shipped_rules(project)
+    packs = policy_input(project, cell)
+    findings, model = analyze_spec(project, spec, ready=True, cell_root=root, rules=found["rules"], packs=packs, same_slice=same_slice)
+    # An open policy concern (M14) holds the spec back like an open question: saved at spec-open, never ready, until the owner accepts it.
+    hard = [f for f in findings if f.severity == "error" and f.rule not in ("open-questions", "policy-concern-open")]
+    open_items = [f for f in findings if f.rule in ("open-questions", "policy-concern-open")]
+    intent_problems, intent = check_intent(root / "intent.md")
+    return {"found": found, "packs": packs, "findings": findings, "model": model, "hard": hard, "open_items": open_items,
+            "intent_problems": intent_problems, "intent": intent}
+
+
+def spec_export(cell: Dict[str, Any], model: Dict[str, Any]) -> Dict[str, Any]:
+    """spec.json: the spec's model, with the ticket, its risk, the spec's path, a small change's kind, and the amendments in
+    force (0.34.0; only when there is one, so every other spec exports exactly as before)."""
+    export = {"ticket_id": cell["ticket_id"], "risk": cell["risk"], "spec_path": cell["spec_path"], **model}
+    if cell.get("kind") == small.KIND:  # M18 part D: the kind, and when it left the light path, why; no station reads it to do less
+        export.update({"kind": small.KIND, **({"widened": cell["widened"]} if cell.get("widened") else {})})
+    amended = amendments_in_force(cell)
+    if amended:
+        export["amendments"] = [{"n": item.get("n"), "by": item.get("by"), "at": item.get("at"), "summary": item.get("summary"),
+                                 "moved": [{"ids": list(move.get("ids") or []), "to": move.get("to")} for move in item.get("moved") or []]}
+                                for item in amended]
+    return export
+
+
 def cmd_finalize(project: Path, args: argparse.Namespace) -> int:
     cell = read_cell(project, args.ticket_id)
     root = cell_dir(project, args.ticket_id)
     stage_before, spec_before = cell.get("stage"), cell.get("spec_sha256")
     spec = resolve_spec(project, cell, args.spec)
-    found = shipped_rules(project)
-    packs = policy_input(project, cell)
     # A slice Product Studio handed over is the same slice as the product manager's draft of it: intake names it with
     # --from-studio on the first finalize, before the cell records where it came from; afterwards the cell's record says so.
     from_studio_id = getattr(args, "from_studio", None)
     if from_studio_id is not None and not SLICE_ID_RE.fullmatch(from_studio_id):
         raise CellError(f"--from-studio: '{from_studio_id}' is not a slice ID, such as SLICE-001.", code="slice-id-invalid")
     same_slice = handed_over(cell) + ([from_studio_id] if from_studio_id else [])
-    findings, model = analyze_spec(project, spec, ready=True, cell_root=root, rules=found["rules"], packs=packs, same_slice=same_slice)
-    # An open policy concern (M14) holds the spec back like an open question: saved at spec-open, never ready, until the owner accepts it.
-    hard = [f for f in findings if f.severity == "error" and f.rule not in ("open-questions", "policy-concern-open")]
-    open_items = [f for f in findings if f.rule in ("open-questions", "policy-concern-open")]
+    checked = spec_checks(project, root, cell, spec, same_slice)
+    found, packs, findings, model = checked["found"], checked["packs"], checked["findings"], checked["model"]
+    hard, open_items, intent_problems, intent = checked["hard"], checked["open_items"], checked["intent_problems"], checked["intent"]
     print_findings(spec, findings)
     print(shipped_line(found))
-    intent_problems, intent = check_intent(root / "intent.md")
     for problem in intent_problems:
         print(f"error: {problem}")
     if hard or intent_problems:
@@ -1344,10 +1371,7 @@ def cmd_finalize(project: Path, args: argparse.Namespace) -> int:
     if spec_before and spec_before != cell["spec_sha256"]:
         cell.pop("spec_question", None)  # a changed spec is the product manager's answer to the builders' question
     stopped = stop_for_product(cell, verdict, cell.get("slice_id")) if verdict and not verdict["small"] and from_studio(cell) else None
-    export = {"ticket_id": cell["ticket_id"], "risk": cell["risk"], "spec_path": cell["spec_path"], **model}
-    if cell.get("kind") == small.KIND:  # M18 part D: the kind, and when it left the light path, why; no station reads it to do less
-        export.update({"kind": small.KIND, **({"widened": cell["widened"]} if cell.get("widened") else {})})
-    spec_json.write_text(json.dumps(export, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    spec_json.write_text(json.dumps(spec_export(cell, model), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     replanned = set_aside_plan(root, cell, SPEC_CHANGED) if stage_before == "planned" and spec_before and spec_before != cell["spec_sha256"] else None
     cell["stage"] = "spec-ready"
     write_cell(project, cell)
@@ -1574,6 +1598,31 @@ def refuse_without_baseline(project: Path, ticket_id: str) -> None:
         raise CellError(stop["reason"] + " Planning starts once those decisions are on the main branch; until then the contract engineer is not started and nothing is planned.", code="adr-baseline-missing")
 
 
+HARDENING_LABEL = "repo-hardening"  # the build station's HARDENING_LABEL: its finish does not ask a hardening ticket's tests to name the spec's IDs
+
+
+def plan_untested(project: Path, cell: Dict[str, Any], text: str, wanted: Sequence[str]) -> List[str]:
+    """The one gate (0.34.0): the spec's FR, INV and AC IDs that no [test] task of the plan is given, read with the build
+    station's own parse_plan. The build's finish refuses unless a test names every one of them, and its red step asks each
+    test task's test to name the IDs the plan gives it, so a plan that gives an ID to no test task can never finish. Not
+    stricter than finish: a hardening ticket, which finish does not hold to the IDs, is not held to them here either."""
+    if HARDENING_LABEL in ticket_labels(project, cell["ticket_id"]):
+        return []
+    tasks, _ = plan_tasks(text)
+    tested = {identifier for task in tasks if task.get("kind") == "test" for identifier in task.get("ids") or []}
+    return [identifier for identifier in wanted if identifier not in tested]
+
+
+def untested_problem(cell: Dict[str, Any], untested: Sequence[str]) -> str:
+    """Check-plan's refusal for IDs no [test] task is given: names them, why the build could not finish, and the ways on."""
+    way_out = ("raise it as a question about the spec (cell.py spec-question), so a person can move it to another slice or drop it, and "
+               "the spec is amended on their decision" if from_studio(cell) else
+               "take it out of the spec on a person's word and finalize the spec again (cell.py finalize)")
+    return (f"these IDs from the spec are given to no [test] task: {', '.join(untested)}. The build finishes only when a test names every FR, "
+            f"INV and AC in the spec, so this plan could never finish. Give each to a [test] task, in that task's IDs; or, if one does not "
+            f"belong in this slice, {way_out}")
+
+
 def cmd_check_plan(project: Path, args: argparse.Namespace) -> int:
     cell = read_cell(project, args.ticket_id)
     refuse_without_baseline(project, args.ticket_id)
@@ -1635,9 +1684,9 @@ def cmd_check_plan(project: Path, args: argparse.Namespace) -> int:
     tasks = "\n".join(sections.get("Tasks", []))
     mentioned = set(REQ_RE.findall(tasks))
     wanted = [entry["id"] for key in ("invariants", "functional_requirements", "scenarios") for entry in model.get(key) or [] if entry.get("id")]
-    missing = [identifier for identifier in wanted if identifier not in mentioned]
-    if missing:
-        problems.append("these IDs from the spec appear in no task: " + ", ".join(missing))
+    untested = plan_untested(project, cell, text, wanted)
+    if untested:
+        problems.append(untested_problem(cell, untested))
     unknown = sorted(mentioned - set(wanted))
     if unknown:
         problems.append("tasks name IDs the spec does not define: " + ", ".join(unknown))
@@ -1668,6 +1717,8 @@ def cmd_check_plan(project: Path, args: argparse.Namespace) -> int:
     keep_adr_copies(root, decisions["copies"])
     cell.update({"app_type": app_type, "risk": risk, "contracts": contracts, "stage": "planned", "adrs": decisions["record"]})
     cell.pop("adr_conflict", None)
+    # A person's decision the contract engineer did not need to amend the spec for (it changed nothing in it): the plan carries it.
+    unused_decision = cell.pop("amendment_open", None)
     if model.get("risk") != risk or model.get("app_type") != app_type:
         # Keep the exported spec in step with the plan, so every reader sees one risk tier and app type.
         model.update({"risk": risk, "app_type": app_type})
@@ -1686,7 +1737,10 @@ def cmd_check_plan(project: Path, args: argparse.Namespace) -> int:
                                "proposed": [item["id"] for item in decisions["record"]["proposed"]], "exceptions": [item.get("adr") for item in adr.exceptions(cell)]},
                       **({"waits_for_acceptance": waiting, "next": "This High-risk ticket proposes a new ADR: the build waits until an engineer accepts it "
                                                                   "(cell.py adr-accept, on their word)."} if waiting else {}),
-                      **({"lanes": lane_summary(lane_plan)} if lane_plan is not None else {})}, indent=2))
+                      **({"lanes": lane_summary(lane_plan)} if lane_plan is not None else {}),
+                      **({"amendment_cleared": {"by": unused_decision.get("by"), "at": unused_decision.get("at"),
+                                                "note": "The person's decision changed nothing in the spec, so it was not made an amendment: the plan carries it."}}
+                         if isinstance(unused_decision, dict) else {})}, indent=2))
     return 0
 
 
@@ -1930,8 +1984,12 @@ REPLAN_STAGES = ("planned", "building")
 
 
 def is_spec_commit(cell: Dict[str, Any], subject: str) -> bool:
-    """A commit of this slice's spec, as cell.py finalize words it (and a person committing the spec by hand after it)."""
-    return bool(cell.get("slice_id")) and subject.startswith(f"spec({cell.get('slice_id')}): ")
+    """A commit of this slice's spec, as cell.py finalize words it (and a person committing the spec by hand after it), or as
+    spec-amend and amend-undo word an amendment ('SLICE-009 r1 + amendment 1: ...', '... + amendment 1 undone: ...')."""
+    slice_id = cell.get("slice_id")
+    if not slice_id:
+        return False
+    return subject.startswith(f"spec({slice_id}): ") or bool(re.match(rf"{re.escape(str(slice_id))}(?: r\S+)? \+ amendment \d+(?: undone)?: ", subject))
 
 
 def replan_point(project: Path, cell: Dict[str, Any], work: Path, tip: str) -> Dict[str, Any]:
@@ -2058,6 +2116,11 @@ def restore_spec(project: Path, cell: Dict[str, Any], root: Path, work: Path) ->
     return {"path": spec_path, "commit": after if after != before else None, **({"note": said} if said and after == before else {})}
 
 
+def judged(root: Path) -> bool:
+    """Whether the ticket has been through a judging round: then its rounds stand, and its plan is not set aside."""
+    return int(build_state(root).get("loop") or 0) > 0 or (root / "review").exists() or (root / "evidence" / "summary.json").exists()
+
+
 def cmd_replan(project: Path, args: argparse.Namespace) -> int:
     """Return a planned or building cell to spec-ready so it is planned again. Only on a person's explicit instruction."""
     reason = (args.reason or "").strip()
@@ -2072,8 +2135,7 @@ def cmd_replan(project: Path, args: argparse.Namespace) -> int:
         return replan_after_adr(project, root, cell, reason, who)
     if stage not in REPLAN_STAGES:
         raise CellError(f"Only a planned or building ticket can be planned again; {args.ticket_id} is '{stage}'.", code="wrong-stage")
-    state = build_state(root)
-    if int(state.get("loop") or 0) > 0 or (root / "review").exists() or (root / "evidence" / "summary.json").exists():
+    if judged(root):
         raise CellError("This ticket has been through a judging round, and its rounds must stand, so it cannot be re-planned; nothing was changed. "
                         "The build carries on in its current round, answering the judges' findings, and a person can settle the ticket in the "
                         "walkthrough (/mach decide).", code="judged")
@@ -2575,10 +2637,10 @@ def open_spec_question(cell: Dict[str, Any], ticket_id: str) -> Dict[str, Any]:
     return question
 
 
-def person_named(args: argparse.Namespace) -> str:
+def person_named(args: argparse.Namespace, unattended: Optional[str] = None) -> str:
     if adr.unattended():
-        raise CellError("Inside a supervised Factory execution nobody is here to decide: a person answers the question, or has it sent to the "
-                        "product manager, with /mach decide or in the Factory Floor.", code="person-only")
+        raise CellError(unattended or ("Inside a supervised Factory execution nobody is here to decide: a person answers the question, or has it sent to the "
+                                       "product manager, with /mach decide or in the Factory Floor."), code="person-only")
     name = " ".join((args.by or "").split())
     if len(name) < 2:
         raise CellError("--by must name the person who decided.", code="person-missing")
@@ -2604,10 +2666,17 @@ def cmd_spec_answer(project: Path, args: argparse.Namespace) -> int:
                                                 "recorded_by": RECORDED_VIA[getattr(args, "via", None) or "terminal"],
                                                 **({"asked_on_issue": question["ask"]} if isinstance(question.get("ask"), dict) else {})})
     cell.pop("spec_question")
+    # 0.34.0: the person's answer is a decision about the slice, so the contract engineer may amend the spec to carry it out
+    # (spec-amend), unless the project sends such decisions to the product manager (product.operator_decisions).
+    amends = operator_decisions(project) != "product-manager"
+    if amends:
+        open_amendment(cell, name, answer, getattr(args, "via", None), question.get("text"))
     write_cell(project, cell)
     telemetry(root, "gate.evaluated", "plan", lambda: {"gate": "plan.spec", "outcome": "override", "reason_code": "spec-answer", "overridden_by_reason": True})
-    print(json.dumps({"status": "RECORDED", "ticket_id": args.ticket_id, "by": name,
-                      "next": "The contract engineer plans the ticket with this answer; the builder and the reviewers are shown it."}, indent=2))
+    print(json.dumps({"status": "RECORDED", "ticket_id": args.ticket_id, "by": name, "amendment_open": amends,
+                      "next": ("The contract engineer amends the spec where this answer changes it (cell.py spec-amend), then plans the ticket from "
+                               "the amended spec; the builder and the reviewers are shown the answer and the amendment." if amends else
+                               "The contract engineer plans the ticket with this answer; the builder and the reviewers are shown it.")}, indent=2))
     return 0
 
 
@@ -2622,6 +2691,412 @@ def cmd_spec_question_ask(project: Path, args: argparse.Namespace) -> int:
         write_cell(project, cell)
     print(json.dumps({"status": "RECORDED", "ticket_id": args.ticket_id, "by": question["ask"].get("by"),
                       "next": "MACH posts the question on the slice's issue. The product manager's answer comes back as a new revision of the slice."}, indent=2))
+    return 0
+
+
+# ---- a person's decision amends a Product Studio slice's spec (0.34.0) ----
+#
+# cell.json:
+#   "amendment_open": {"by", "at", "words", "recorded_by", "question"}   a person's decision that may amend the spec; only a
+#                     person's command sets it (spec-answer, amend-open); spec-amend carries it out, or check-plan clears it
+#                     when the plan is accepted without one (the decision changed nothing in the spec).
+#   "amendments": [{"n", "by", "at", "decided_at", "words", "summary", "drafted_by", "base_revision", "from_sha256", "to_sha256",
+#                   "commit", "diff", "ids_removed", "ids_added", "moved": [{"ids", "to", "told"}], "effects_added", "told", "undone"}]
+# The spec's own '## Amendments' table is written here and nowhere else. The spec before and after each amendment is kept in
+# the cell (amendments/<n>/before.md, after.md), so an amendment is undone exactly, by a new commit.
+
+OPERATOR_DECISIONS = ("notify", "ask", "product-manager")
+AMENDMENTS_HEADING = "Amendments"
+AMENDMENT_WORDS_MAX = 4000
+AMENDMENT_DIFF_MAX = 20000
+TABLE_WORDS_MAX = 600
+TABLE_SUMMARY_MAX = 400
+MOVED_RE = re.compile(r"^\s*([^=]+?)\s*=\s*(\S+)\s*$")
+MOVABLE_ID_RE = re.compile(r"^(?:(?:FR|INV|AC)-\d{2,}|R\d+)$")
+AMEND_STAGES = ("spec-ready",) + REPLAN_STAGES
+AMEND_UNATTENDED = ("Inside a supervised Factory execution nobody is here to decide: a person changes a slice's scope, or undoes an amendment, "
+                    "with /mach decide or in the Factory Floor.")
+
+
+def operator_decisions(project: Path) -> str:
+    """product.operator_decisions: 'notify' (the default: the person running the Factory decides, and the product manager is
+    told), 'ask', or 'product-manager' (a person's answer is a note beside the spec, and the spec is not amended)."""
+    section = load_config(project).get("product")
+    value = section.get("operator_decisions") if isinstance(section, dict) else None
+    return value if value in OPERATOR_DECISIONS else "notify"
+
+
+def text_sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def table_text(text: Any, limit: int) -> str:
+    """A person's words made safe for one cell of a Markdown table: one line, no pipe, nothing read as a tag or code, bounded."""
+    flat = " ".join(str(text or "").split())
+    flat = flat.replace("\\", "/").replace("|", "/").replace("<", "(").replace(">", ")").replace("`", "'")
+    return flat if len(flat) <= limit else flat[:limit - 3].rstrip() + "..."
+
+
+def amendments_in_force(cell: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The amendments that hold for the spec as it is: not undone, and made to the product manager's revision the ticket has
+    now (a new revision from Product Studio replaces the spec, and the amendments made to the old one with it)."""
+    revision = (cell.get("product") or {}).get("revision") if isinstance(cell.get("product"), dict) else None
+    return [item for item in cell.get("amendments") or [] if isinstance(item, dict) and not item.get("undone")
+            and item.get("base_revision") == revision]
+
+
+def spec_base(cell: Dict[str, Any]) -> str:
+    """'SLICE-009 r1': the slice and the product manager's revision an amendment is made to."""
+    revision = (cell.get("product") or {}).get("revision") if isinstance(cell.get("product"), dict) else None
+    return f"{cell.get('slice_id') or 'The slice'}" + (f" r{revision}" if revision is not None else "")
+
+
+def spec_label(cell: Dict[str, Any]) -> str:
+    """'SLICE-009 r1 + amendment 1': the spec as the ticket has it now."""
+    amended = amendments_in_force(cell)
+    return spec_base(cell) + (f" + amendment {amended[-1].get('n')}" if amended else "")
+
+
+def strip_amendments(text: str) -> str:
+    """The spec's text without its '## Amendments' section, which MACH writes: whatever an editor put there is replaced."""
+    kept: List[str] = []
+    skipping = fenced = False
+    for line in text.splitlines(keepends=True):
+        if validate_slice.FENCE_RE.match(line):
+            fenced = not fenced
+        heading = None if fenced else re.match(r"^##\s+(.+?)\s*$", line.rstrip("\n"))
+        if heading:
+            skipping = heading.group(1).strip().lower() == AMENDMENTS_HEADING.lower()
+        if not skipping:
+            kept.append(line)
+    return "".join(kept).rstrip("\n") + "\n"
+
+
+def amendments_section(entries: Sequence[Dict[str, Any]]) -> str:
+    lines = [f"## {AMENDMENTS_HEADING}", "",
+             "Decisions a person made in the Factory that amended this spec, recorded by MACH. Each amends the product manager's revision named in it.", "",
+             "| Amendment | Date | Decided by | Their words | What changed |", "|---|---|---|---|---|"]
+    for entry in entries:
+        lines.append(f"| {entry.get('n')} (r{entry.get('base_revision')}) | {str(entry.get('decided_at') or entry.get('at') or '')[:10]} | "
+                     f"{table_text(entry.get('by'), 120)} | {table_text(entry.get('words'), TABLE_WORDS_MAX)} | "
+                     f"{table_text(entry.get('summary'), TABLE_SUMMARY_MAX)} |")
+    return "\n".join(lines) + "\n"
+
+
+def with_amendments(text: str, entries: Sequence[Dict[str, Any]]) -> str:
+    body = strip_amendments(text)
+    return body if not entries else body.rstrip("\n") + "\n\n" + amendments_section(entries)
+
+
+def spec_ids(model: Dict[str, Any]) -> List[str]:
+    """Every ID the spec defines: its invariants, functional requirements, scenarios and decision matrix rules."""
+    ids = [str(entry["id"]) for key in ("invariants", "functional_requirements", "scenarios") for entry in model.get(key) or []
+           if isinstance(entry, dict) and entry.get("id")]
+    ids += [str(rule["id"]) for rule in (model.get("decision_matrix") or {}).get("rules") or [] if isinstance(rule, dict) and rule.get("id")]
+    return ids
+
+
+def effect_rows(model: Dict[str, Any]) -> List[str]:
+    return [f"{row.get('shipped_rule')} {row.get('effect')}" for row in model.get("effects") or [] if isinstance(row, dict)]
+
+
+def open_amendment(cell: Dict[str, Any], name: str, words: str, via: Optional[str], question: Optional[str]) -> Dict[str, Any]:
+    """Set `amendment_open` from a person's decision. A decision already open and not yet carried out stays part of it: both
+    are the people's word, so the new one is added after it."""
+    earlier = cell.get("amendment_open") if isinstance(cell.get("amendment_open"), dict) else None
+    words = words.strip()
+    if earlier:
+        names = [earlier.get("by"), name] if earlier.get("by") and earlier.get("by") != name else [name]
+        words = f"{earlier.get('words') or ''}\n\n{name}, later: {words}" if earlier.get("words") else words
+        name = " and ".join(str(item) for item in names)
+        question = question or earlier.get("question")
+    cell["amendment_open"] = {"by": name, "at": now(), "words": words[:AMENDMENT_WORDS_MAX], "recorded_by": RECORDED_VIA[via or "terminal"],
+                              "question": question[:AMENDMENT_WORDS_MAX] if isinstance(question, str) else None}
+    return cell["amendment_open"]
+
+
+def plan_again(project: Path, root: Path, cell: Dict[str, Any], reason: str, reason_code: str, who: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """A person's decision changes the slice, so a plan written for it is set aside and the ticket is planned again, by the
+    machinery a re-plan uses: an unaccepted plan.md is kept on record (keep_plan_aside); a planned or building ticket is set
+    aside as cmd_replan sets it aside (set_aside_build) and returns to spec-ready. Refused, with nothing changed, where a re-plan
+    is refused. The caller writes cell.json. None when there was no plan."""
+    stage = cell.get("stage")
+    ticket_id = cell["ticket_id"]
+    if stage == "spec-ready":
+        return keep_plan_aside(root, cell, reason) if (root / "plan.md").is_file() else None
+    if stage in STAGES[:2]:
+        raise CellError(f"{ticket_id}'s spec is still being written ('{stage}'), so there is nothing to amend yet: the decision goes into the spec "
+                        "before it is finalized. Once the ticket is spec-ready, a decision can amend it.", code="wrong-stage")
+    if stage not in REPLAN_STAGES:
+        raise CellError(f"{ticket_id} is '{stage}': its build is finished, so its slice is no longer changed in this ticket, and nothing was changed. "
+                        "A person settles the ticket in the walkthrough (/mach decide), and the change goes in a new ticket.", code="wrong-stage")
+    if judged(root):
+        raise CellError(f"{ticket_id} has been through a judging round, and its rounds must stand, so its plan cannot be set aside for a change to its "
+                        "slice; nothing was changed. The build carries on in its current round, a person can settle the ticket in the walkthrough "
+                        "(/mach decide), and the change goes in a new ticket.", code="judged")
+    done = set_aside_build(project, root, cell, reason, stage, reason_code, who)
+    cell["stage"] = "spec-ready"
+    telemetry(root, "station.entered", "plan", lambda: {"stage": "spec-ready", "replanned": True}, once=True)
+    return {"replan": done["number"], "kept_in": str(done["keep"]), "reason": reason, "reset": done["reset"], **done["branch"],
+            "next": " ".join(done["told"]) or None}
+
+
+def finalized_text(project: Path, root: Path, cell: Dict[str, Any]) -> str:
+    """The spec as it was finalized last (its sha256 is the cell's spec_sha256): the cell's copy, else the branch's HEAD."""
+    want = cell.get("spec_sha256")
+    copy_path = root / "spec.md"
+    if copy_path.is_file():
+        text = copy_path.read_text(encoding="utf-8")
+        if text_sha(text) == want:
+            return text
+    if cell.get("isolation") == "worktree" and cell.get("spec_path"):
+        shown = git(["show", f"HEAD:{cell['spec_path']}"], workdir(project, cell))
+        if shown.returncode == 0 and text_sha(shown.stdout) == want:
+            return shown.stdout
+    raise CellError("The spec as it was finalized last cannot be found in the ticket's folder or on its branch, so what an amendment changes "
+                    "cannot be measured, and nothing was recorded. Put the spec back as it was, run 'cell.py finalize' on it, then make the edit "
+                    "and amend again.", code="spec-before-unknown")
+
+
+def parse_moved(values: Sequence[str], slice_id: Optional[str]) -> List[Dict[str, Any]]:
+    moved: List[Dict[str, Any]] = []
+    for value in values or []:
+        match = MOVED_RE.match(value or "")
+        ids = [item.strip() for item in match.group(1).split(",") if item.strip()] if match else []
+        target = match.group(2) if match else ""
+        if not match or not ids or not all(MOVABLE_ID_RE.match(item) for item in ids):
+            raise CellError(f"--moved '{str(value)[:80]}' must name the IDs and the slice they moved to, such as 'FR-07,FR-08=SLICE-008'.", code="moved-invalid")
+        if not SLICE_ID_RE.fullmatch(target):
+            raise CellError(f"--moved: '{target[:40]}' is not a slice ID, such as SLICE-008.", code="moved-invalid")
+        if target == slice_id:
+            raise CellError(f"--moved: {target} is this slice. IDs move to another slice; an ID dropped from this one is just removed.", code="moved-invalid")
+        moved.append({"ids": ids, "to": target, "told": None})
+    return moved
+
+
+def unified_diff(before: str, after: str, path: str, n: int) -> str:
+    import difflib
+    diff = "".join(difflib.unified_diff(before.splitlines(keepends=True), after.splitlines(keepends=True), fromfile=f"a/{path}", tofile=f"b/{path}"))
+    if len(diff) <= AMENDMENT_DIFF_MAX:
+        return diff
+    return diff[:AMENDMENT_DIFF_MAX] + (f"\n... (the diff is longer than {AMENDMENT_DIFF_MAX} characters and is cut here; the whole spec before and after "
+                                        f"is kept in the ticket's folder, amendments/{n}/)\n")
+
+
+def keep_versions(root: Path, n: int, before: str, after: str) -> None:
+    folder = root / "amendments" / str(n)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "before.md").write_text(before, encoding="utf-8")
+    (folder / "after.md").write_text(after, encoding="utf-8")
+
+
+def record_spec(project: Path, root: Path, cell: Dict[str, Any], text: str, checked: Dict[str, Any], message: str, no_commit: bool) -> Optional[str]:
+    """What finalize records of a ready spec, for an amendment and its undoing: the cell's copy, the risk from intent.md and its
+    floor, the sha256, what the effects were checked against, the policies, spec.json, and the commit on the ticket's branch
+    (spec_commit moves to it). Returns the new commit, or None when nothing was committed."""
+    (root / "spec.md").write_text(text, encoding="utf-8")
+    cell["risk"] = checked["intent"]["risk"]
+    hold_risk_floor(project, cell)
+    cell["spec_sha256"] = text_sha(text)
+    found = checked["found"]
+    cell["shipped"] = {"commit": found["commit"], "branch": found.get("branch"), "rules": len(found["rules"]), "checked_at": now()}
+    record_policies(project, root, cell, text, checked["packs"])
+    cell.pop("policy_concerns_open", None)
+    work = workdir(project, cell)
+    head_before = git(["rev-parse", "HEAD"], work).stdout.strip() if cell.get("isolation") == "worktree" else ""
+    report(commit(project, cell, [cell["spec_path"]], message, no_commit))
+    made = None
+    if cell.get("isolation") == "worktree":
+        head = git(["rev-parse", "HEAD"], work).stdout.strip() or None
+        if head and head != head_before:
+            made = cell["spec_commit"] = head
+    return made
+
+
+def checked_as_finalize(project: Path, root: Path, cell: Dict[str, Any], spec: Path, text: str, restore: str) -> Tuple[Dict[str, Any], List[str]]:
+    """Write `text` to the spec and check it with finalize's own checks (spec_checks). On any problem, or any error, the spec
+    file is put back to `restore`. Returns the checks and the problems in plain words (none: the text stays written)."""
+    spec.write_text(text, encoding="utf-8")
+    try:
+        checked = spec_checks(project, root, cell, spec, handed_over(cell))
+    except BaseException:
+        spec.write_text(restore, encoding="utf-8")
+        raise
+    problems = [f"{finding.message} [{finding.rule}]" for finding in checked["hard"]] + list(checked["intent_problems"])
+    problems += [f"{finding.message} [{finding.rule}]" for finding in checked["open_items"]]
+    if checked["model"].get("slice_id") != cell.get("slice_id"):
+        problems.append(f"the spec's slice ID is {checked['model'].get('slice_id')}, but this ticket's slice is {cell.get('slice_id')}: an amendment "
+                        "changes the slice, never which slice it is")
+    if problems:
+        spec.write_text(restore, encoding="utf-8")
+    return checked, problems
+
+
+def cmd_amend_open(project: Path, args: argparse.Namespace) -> int:
+    """A person's own decision to change a Product Studio slice's scope, with no question open: recorded as `amendment_open`,
+    so the contract engineer amends the spec to carry it out (spec-amend). A plan written for the slice as it was is set aside
+    and the ticket is planned again. Only on the person's explicit word; refused inside a supervised execution."""
+    name = person_named(args, AMEND_UNATTENDED)
+    cell = read_cell(project, args.ticket_id)
+    root = cell_dir(project, args.ticket_id)
+    if not from_studio(cell):
+        raise CellError(f"{args.ticket_id} was not handed over by Product Studio: its spec is the engineers' own, changed by editing it and "
+                        "finalizing it again (cell.py finalize), which sets a plan written for the old spec aside.", code="not-from-studio")
+    if operator_decisions(project) == "product-manager":
+        raise CellError("This project sends decisions about a slice's scope to the product manager (product.operator_decisions is "
+                        "'product-manager' in .factory/config.json), so the spec is not amended here and nothing was changed. To decide in the "
+                        "Factory, set it to 'notify' or 'ask'.", code="decisions-to-product-manager")
+    if isinstance(cell.get("spec_question"), dict):
+        raise CellError(f"{args.ticket_id} has a question about its spec open. Give the decision as the answer to it (cell.py spec-answer): that "
+                        "answer amends the spec the same way.", code="question-open")
+    words = (args.words or "").strip()
+    if len(words) < 10:
+        raise CellError("--words must say, in the person's own words, what they decided about the slice.", code="words-missing")
+    via = getattr(args, "via", None)
+    replanned = plan_again(project, root, cell, f"{name} decided to change the slice: " + " ".join(words.split())[:300], "amend-open",
+                           {"by": name, "recorded_by": RECORDED_VIA[via or "terminal"]})
+    decision = open_amendment(cell, name, words, via, None)
+    write_cell(project, cell)
+    telemetry(root, "gate.evaluated", "plan", lambda: {"gate": "plan.spec", "outcome": "override", "reason_code": "amend-open", "overridden_by_reason": True})
+    print(json.dumps({"status": "RECORDED", "ticket_id": args.ticket_id, "by": decision["by"], "stage": cell.get("stage"),
+                      "amendment_open": {key: decision[key] for key in ("by", "at", "recorded_by")},
+                      **({"replanned": replanned} if replanned else {}),
+                      "next": "The contract engineer amends the spec to carry out exactly this decision (cell.py spec-amend), then plans the ticket "
+                              "from the amended spec."}, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_spec_amend(project: Path, args: argparse.Namespace) -> int:
+    """The contract engineer carries out a person's open decision (`amendment_open`) in the spec: after editing the spec file in
+    the ticket's checkout, this checks it with finalize's own checks and, only when it passes, records the amendment: the
+    '## Amendments' row, a commit on the ticket's branch, the spec's sha256 and spec.json, and `amendments`. On any problem
+    nothing is recorded and the spec file is left as the engineer edited it. Never without a person's decision."""
+    cell = read_cell(project, args.ticket_id)
+    root = cell_dir(project, args.ticket_id)
+    decision = cell.get("amendment_open")
+    if not isinstance(decision, dict):
+        raise CellError(f"Only a person's decision amends a spec, and none is open for {args.ticket_id}, so nothing was recorded. Put the spec "
+                        "back as it was. If the spec cannot be planned as it is, ask a question about it (cell.py spec-question) so a person decides.",
+                        code="no-decision")
+    if cell.get("stage") != "spec-ready":
+        raise CellError(f"A spec is amended while the ticket is planned, at spec-ready; {args.ticket_id} is '{cell.get('stage')}'. A person's "
+                        "decision (amend-open) returns it there.", code="wrong-stage")
+    summary = " ".join((args.summary or "").split())
+    if len(summary) < 10:
+        raise CellError("--summary must say in a sentence or two what changed in the spec.", code="summary-missing")
+    moved = parse_moved(args.moved or [], cell.get("slice_id"))
+    spec = resolve_spec(project, cell, None)
+    spec_json = root / "spec.json"
+    if not spec_json.is_file():
+        raise CellError("spec.json is missing: the spec was not finalized. Run 'cell.py finalize' first, then amend it.", code="spec-not-ready")
+    before_model = json.loads(spec_json.read_text(encoding="utf-8"))
+    before = finalized_text(project, root, cell)
+    edited = spec.read_text(encoding="utf-8-sig")
+    if strip_amendments(edited) == strip_amendments(before):
+        raise CellError("The spec file is unchanged, so there is nothing to amend and nothing was recorded. If the decision changes nothing in "
+                        "the spec, plan without amending: check-plan clears the open decision when it accepts the plan.", code="spec-unchanged")
+    n = 1 + max([int(item.get("n") or 0) for item in cell.get("amendments") or [] if isinstance(item, dict)] or [0])
+    revision = (cell.get("product") or {}).get("revision") if isinstance(cell.get("product"), dict) else None
+    at = now()
+    entry: Dict[str, Any] = {"n": n, "by": decision.get("by"), "at": at, "decided_at": decision.get("at"), "words": decision.get("words"),
+                             "summary": summary[:1000], "drafted_by": "the contract engineer", "base_revision": revision,
+                             "recorded_by": decision.get("recorded_by"), "question": decision.get("question")}
+    after = with_amendments(edited, amendments_in_force(cell) + [entry])
+    checked, problems = checked_as_finalize(project, root, cell, spec, after, edited)
+    after_ids = set(spec_ids(checked["model"]))
+    before_ids = spec_ids(before_model)
+    for move in moved:
+        for identifier in move["ids"]:
+            if identifier not in before_ids:
+                problems.append(f"--moved names {identifier}, which the spec did not have before this amendment")
+            elif identifier in after_ids:
+                problems.append(f"--moved says {identifier} moved to {move['to']}, but the amended spec still has it: take it out of the spec")
+    if problems:
+        if spec.read_text(encoding="utf-8-sig") != edited:
+            spec.write_text(edited, encoding="utf-8")
+        print_findings(spec, checked["findings"])
+        for problem in problems:
+            print(f"error: {problem}")
+        telemetry(root, "gate.evaluated", "plan", lambda: {"gate": "plan.spec", "outcome": "refuse", "reason_code": "amendment-invalid",
+                                                           "overridden_by_reason": False, "errors": len(problems)})
+        print(f"FAILED: {len(problems)} problem(s). Nothing was recorded: the spec file is as you edited it. Change the edit so the spec "
+              "passes, carrying out the person's decision and nothing more, and run spec-amend again.")
+        return 1
+    print_findings(spec, checked["findings"])
+    entry.update({"from_sha256": text_sha(before), "to_sha256": text_sha(after), "commit": None,
+                  "diff": unified_diff(before, after, str(cell.get("spec_path")), n),
+                  "ids_removed": [identifier for identifier in before_ids if identifier not in after_ids],
+                  "ids_added": sorted(after_ids - set(before_ids)),
+                  "moved": moved,
+                  "effects_added": [row for row in effect_rows(checked["model"]) if row not in effect_rows(before_model)],
+                  "told": None, "undone": None})
+    keep_versions(root, n, before, after)
+    entry["commit"] = record_spec(project, root, cell, after, checked, f"{spec_base(cell)} + amendment {n}: {summary[:200]}", args.no_commit)
+    cell.setdefault("amendments", []).append(entry)
+    cell.pop("amendment_open", None)
+    spec_json.write_text(json.dumps(spec_export(cell, checked["model"]), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_cell(project, cell)
+    telemetry(root, "gate.evaluated", "plan", lambda: {"gate": "plan.spec", "outcome": "pass", "reason_code": "spec-amended", "overridden_by_reason": False,
+                                                       "amendment": n, "ids_removed": len(entry["ids_removed"]), "ids_moved": sum(len(m["ids"]) for m in moved),
+                                                       "effects_added": len(entry["effects_added"])})
+    print(json.dumps({"status": "AMENDED", "ticket_id": args.ticket_id, "slice_id": cell.get("slice_id"), "amendment": n, "label": spec_label(cell),
+                      "by": entry["by"], "summary": entry["summary"], "commit": entry["commit"], "ids_removed": entry["ids_removed"],
+                      "ids_added": entry["ids_added"], "moved": [{"ids": m["ids"], "to": m["to"]} for m in moved],
+                      "effects_added": entry["effects_added"],
+                      "next": "Plan the ticket from the amended spec (spec.json): write plan.md and run 'cell.py check-plan'."}, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_amend_undo(project: Path, args: argparse.Namespace) -> int:
+    """A person undoes the newest amendment in force: the spec file goes back to exactly what it was before it, by a new commit
+    on the ticket's branch (history is never rewritten); the amendment is kept, marked undone with who, when and their words;
+    spec.json follows; and a plan written for the amended spec is set aside so the ticket is planned again. Only on the person's
+    explicit word; refused inside a supervised execution."""
+    name = person_named(args, AMEND_UNATTENDED)
+    cell = read_cell(project, args.ticket_id)
+    root = cell_dir(project, args.ticket_id)
+    amended = amendments_in_force(cell)
+    if not amended:
+        raise CellError(f"{args.ticket_id}'s spec has no amendment in force, so there is nothing to undo and nothing was changed.", code="no-amendment")
+    last = amended[-1]
+    n = last.get("n")
+    kept = root / "amendments" / str(n) / "before.md"
+    if not kept.is_file() or text_sha(kept.read_text(encoding="utf-8")) != last.get("from_sha256"):
+        raise CellError(f"The spec as it was before amendment {n} is not kept in the ticket's folder (amendments/{n}/before.md), so it cannot be put "
+                        "back exactly, and nothing was changed. The change can be carried back by a new decision (cell.py amend-open).", code="before-missing")
+    restored = kept.read_text(encoding="utf-8")
+    if cell.get("stage") not in AMEND_STAGES:
+        plan_again(project, root, cell, "", "amend-undo", {})  # refuses, saying when it can be done; nothing is changed
+    spec = resolve_spec(project, cell, None)
+    current = spec.read_text(encoding="utf-8-sig")
+    # Checked first, with the spec file put back afterwards: the spec as it was must still pass finalize's checks.
+    checked, problems = checked_as_finalize(project, root, cell, spec, restored, current)
+    if problems:
+        print_findings(spec, checked["findings"])
+        for problem in problems:
+            print(f"error: {problem}")
+        telemetry(root, "gate.evaluated", "plan", lambda: {"gate": "plan.spec", "outcome": "refuse", "reason_code": "amendment-undo-invalid",
+                                                           "overridden_by_reason": False, "errors": len(problems)})
+        print(f"FAILED: the spec as it was before amendment {n} no longer passes finalize's checks, so nothing was undone. A new decision "
+              "(cell.py amend-open) can amend the spec to carry the change back in a form that passes.")
+        return 1
+    spec.write_text(current, encoding="utf-8")
+    words = " ".join((args.words or "").split())[:AMENDMENT_WORDS_MAX] or None
+    via = getattr(args, "via", None)
+    who = {"by": name, "recorded_by": RECORDED_VIA[via or "terminal"]}
+    replanned = plan_again(project, root, cell, f"{name} undid amendment {n} of the spec" + (f": {words[:300]}" if words else "."), "amend-undo", who)
+    spec.write_text(restored, encoding="utf-8")
+    last["undone"] = {"by": name, "at": now(), "words": words, "recorded_by": who["recorded_by"]}
+    record_spec(project, root, cell, restored, checked, f"{spec_base(cell)} + amendment {n} undone: by {table_text(name, 120)}", args.no_commit)
+    last["undone"]["commit"] = cell.get("spec_commit") if cell.get("isolation") == "worktree" else None
+    (root / "spec.json").write_text(json.dumps(spec_export(cell, checked["model"]), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_cell(project, cell)
+    telemetry(root, "gate.evaluated", "plan", lambda: {"gate": "plan.spec", "outcome": "override", "reason_code": "amend-undo", "overridden_by_reason": True,
+                                                       "amendment": n})
+    print(json.dumps({"status": "UNDONE", "ticket_id": args.ticket_id, "amendment": n, "by": name, "label": spec_label(cell), "stage": cell.get("stage"),
+                      "commit": last["undone"]["commit"], **({"replanned": replanned} if replanned else {}),
+                      "next": "The contract engineer plans the ticket again from the spec as it is now (spec.json): plan.md, then 'cell.py check-plan'."},
+                     indent=2, ensure_ascii=False))
     return 0
 
 
@@ -3117,6 +3592,28 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--via", choices=sorted(RECORDED_VIA), default="terminal", help="where the person said so")
     p.set_defaults(func=cmd_spec_question_ask)
 
+    p = sub.add_parser("amend-open", help="a person's own decision to change a Product Studio slice's scope, with no question open; only on their explicit word")
+    p.add_argument("ticket_id")
+    p.add_argument("--by", required=True, help="the name of the person who decided")
+    p.add_argument("--words", required=True, help="their decision, in their own words")
+    p.add_argument("--via", choices=sorted(RECORDED_VIA), default="terminal", help="where the person decided: in conversation (default) or in the Factory Floor")
+    p.set_defaults(func=cmd_amend_open)
+
+    p = sub.add_parser("spec-amend", help="the contract engineer records the spec edit that carries out a person's open decision, checked as finalize checks it")
+    p.add_argument("ticket_id")
+    p.add_argument("--summary", required=True, help="what changed in the spec, in a sentence or two")
+    p.add_argument("--moved", action="append", default=[], help="IDs that moved to another slice, such as 'FR-07,FR-08=SLICE-008' (repeatable)")
+    p.add_argument("--no-commit", action="store_true", help="do not commit the spec on the ticket's branch")
+    p.set_defaults(func=cmd_spec_amend)
+
+    p = sub.add_parser("amend-undo", help="a person undoes the newest amendment of the spec; only on their explicit word")
+    p.add_argument("ticket_id")
+    p.add_argument("--by", required=True, help="the name of the person who decided")
+    p.add_argument("--words", help="why, in their own words")
+    p.add_argument("--via", choices=sorted(RECORDED_VIA), default="terminal", help="where the person decided: in conversation (default) or in the Factory Floor")
+    p.add_argument("--no-commit", action="store_true", help="do not commit the spec on the ticket's branch")
+    p.set_defaults(func=cmd_amend_undo)
+
     p = sub.add_parser("adr-exception", help="a person's exception to one accepted ADR for this ticket; only on their explicit word")
     p.add_argument("ticket_id")
     p.add_argument("--adr", required=True, help="the ADR's ID, such as ADR-0007")
@@ -3179,7 +3676,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         station, gate = {"finalize": ("groom", "groom.finalize"), "check-plan": ("plan", "plan.check"), "replan": ("plan", "plan.replan"),
                          "adr-conflict": ("plan", "plan.adr"), "adr-exception": ("plan", "plan.adr"), "adr-accept": ("plan", "plan.adr"),
-                         "policy-accept": ("groom", "groom.policy")}.get(args.command, (None, None))
+                         "policy-accept": ("groom", "groom.policy"), "amend-open": ("plan", "plan.spec"), "spec-amend": ("plan", "plan.spec"),
+                         "amend-undo": ("plan", "plan.spec")}.get(args.command, (None, None))
         if station:
             telemetry(project / ".factory" / "worktrees" / args.ticket_id, "gate.evaluated", station, lambda: {
                 "gate": gate, "outcome": "refuse", "reason_code": exc.code or NO_REASON_CODE, "overridden_by_reason": False})

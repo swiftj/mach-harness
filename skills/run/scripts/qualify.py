@@ -472,6 +472,12 @@ class Release:
             # What this Factory's own ledger knows of the slice: a newer approved revision, who approved it, work still in the line.
             lives = [entry] + [item for item in reversed(entry.get("history") or []) if isinstance(item, dict)] if entry else []
             life = next((item for item in lives if spec and item.get("spec_sha256") == spec["spec_sha256"]), None)
+            # 0.34.0: a spec a person's decision amended in the line no longer has the text the product manager approved. The
+            # change record still names the revision it started from, so the approval of that revision is found by its number.
+            amended = False
+            if life is None and facts and type(facts.get("revision")) is int:
+                life = next((item for item in lives if item.get("revision") == facts["revision"]), None)
+                amended = life is not None
             dependencies = list(facts.get("depends_on") or []) if facts else [dep.get("slice_id") or f"#{dep.get('issue')}" for dep in entry.get("depends") or []]
             row: Dict[str, Any] = {"slice_id": slice_id, "issue": (spec or {}).get("issue") or (record["facts"].get("issue") if record else None),
                                    "epic_id": (spec or {}).get("epic_id") or (record["facts"].get("epic_id") if record else None) or (entry.get("epic") or {}).get("epic_id"),
@@ -580,7 +586,9 @@ class Release:
                         check(blocker_id, "security" if security else "review", "fail",
                               f"Excepted in review by a person, still open: {what}.", exception=exception)
             if life is not None and life.get("approved_by"):
-                approvals.append({"kind": "product.slice_approval", "subject": f"{slice_id} revision {life.get('revision')}", "by": life.get("approved_by"),
+                approvals.append({"kind": "product.slice_approval",
+                                  "subject": f"{slice_id} revision {life.get('revision')}" + (", amended since in the factory by a person's decision" if amended else ""),
+                                  "by": life.get("approved_by"),
                                   "at": life.get("ready_at"), "source": f"the approval comment on issue #{life.get('issue')}" if life.get("issue") else "the ready folder"})
 
             # Required acceptance scenarios: every AC of the spec at this commit, with its recorded evidence. The record names each

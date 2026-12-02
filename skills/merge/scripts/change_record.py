@@ -3,7 +3,8 @@
 The record is one Markdown file, `<records.dir>/<ticket>.md` (default `docs/changes/`), committed on the ticket's branch
 alone, so it arrives in the same pull request or merge commit as the change. It holds, as text only: the why, the slice,
 the product principles, policy packs and effects on shipped behaviour the spec answered (M15, each only when the spec has
-that section), the plan's tasks and the architecture decisions in force, every verification run with the SHA-256 of each evidence file,
+that section), each amendment a person's decision made to the spec while it was in the line (0.34.0, only when there is one:
+the spec is then named `<SLICE-ID> r<revision> + amendment <n>`), the plan's tasks and the architecture decisions in force, every verification run with the SHA-256 of each evidence file,
 every review round (votes, findings, a person's approval or send-back, security exceptions and the scan's answers), the
 builder's recorded overrides (and, for a build in lanes, M22, the lanes, any lane set aside, any failure only the joined result
 showed with its fix task, and the recorded times), and the commits. The evidence files themselves stay in the local archive only when cleanup keeps one (cleanup.archive); a kept file can be
@@ -260,6 +261,7 @@ def render(root: Path, info: Dict[str, Any], ticket_id: str, commits: Dict[str, 
                   f"({t.one(other.get('as'), 120)}) in this change, so the main branch holds one spec per number.", ""]
     lines += ticket_section(t, info, ticket_id, rules, jira_url)
     lines += ["## Why", "", *t.block(read_text(root / "intent.md"), INTENT_LIMIT), ""]
+    lines += amendments_section(t, info)
     spec = load_dict(root / "spec.json")  # M15: each of the next three sections only when the spec has it
     lines += principles_section(t, spec, info)
     lines += policies_section(t, spec, info)
@@ -313,8 +315,48 @@ def ticket_section(t: Text, info: Dict[str, Any], ticket_id: str, rules: Any = N
     jira = product.get("jira")
     if rules is not None and rules.is_jira_key(jira):  # M13: the Jira key, checked again; a link only through the checked browse_url
         lines.append(f"- Jira: [{jira}]({jira_url}{jira})" if jira_url else f"- Jira: {jira}")
-    lines += [f"- Spec: {t.one(info.get('spec_path'), 200)}", f"- Risk tier: {t.one(info.get('risk'), 20)}", f"- App type: {t.one(info.get('app_type'), 20)}", ""]
+    label = spec_label(info)
+    lines += [f"- Spec: {t.one(info.get('spec_path'), 200)}" + (f", as {t.one(label, 80)}" if label else ""), f"- Risk tier: {t.one(info.get('risk'), 20)}", f"- App type: {t.one(info.get('app_type'), 20)}", ""]
     return lines
+
+
+def active_amendments(info: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """0.34.0: cell.json's amendments of the spec that are not undone, oldest first."""
+    rows = info.get("amendments")
+    return [row for row in rows if isinstance(row, dict) and type(row.get("n")) is int and not row.get("undone")] if isinstance(rows, list) else []
+
+
+def spec_label(info: Dict[str, Any]) -> Optional[str]:
+    """'SLICE-009 r1 + amendment 2' for a spec a person's decision amended; None otherwise, so other records are as before."""
+    rows = active_amendments(info)
+    if not rows:
+        return None
+    product = info.get("product") if isinstance(info.get("product"), dict) else {}
+    slice_id = product.get("slice_id") or info.get("slice_id") or "the slice"
+    revision = product.get("revision") if type(product.get("revision")) is int else rows[-1].get("base_revision")
+    return f"{slice_id}" + (f" r{revision}" if type(revision) is int else "") + f" + amendment {rows[-1]['n']}"
+
+
+def amendments_section(t: Text, info: Dict[str, Any]) -> List[str]:
+    """0.34.0: each amendment of the spec that stands, with who decided, when, their words and what changed, and each group of
+    IDs moved to another slice. Nothing for a spec no one amended."""
+    rows = active_amendments(info)
+    if not rows:
+        return []
+    lines = ["## Amendments", "",
+             f"The spec built, verified and reviewed is {t.one(spec_label(info), 80)}. Each amendment is a person's decision about this slice, "
+             "made while it was in the line and recorded in their words; MACH changed the spec to match it.", ""]
+    for row in rows[:MAX_ITEMS]:
+        when = row.get("decided_at") or row.get("at")
+        lines += [f"### Amendment {row['n']}", "",
+                  f"- Decided by: {t.one(row.get('by'), 80)}, at {t.one(when, 40)}",
+                  f"- What changed: {t.one(row.get('summary'), REASON_LIMIT)}"]
+        for group in row.get("moved") or []:
+            if isinstance(group, dict):
+                ids = ", ".join(str(ident) for ident in group.get("ids") or [] if isinstance(ident, str))
+                lines.append(f"- Moved to {t.one(group.get('to'), 40)}: {t.one(ids, 400, empty='(no IDs recorded)')}")
+        lines += ["- Their words:", "", *t.block(row.get("words"), INTENT_LIMIT), ""]
+    return capped(lines, len(rows), MAX_ITEMS, "amendments") + ([""] if len(rows) > MAX_ITEMS else [])
 
 
 def _rows(spec: Dict[str, Any], key: str) -> Optional[List[Dict[str, Any]]]:

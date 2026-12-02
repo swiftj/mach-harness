@@ -5,7 +5,7 @@ This project is built with MACH (Multi-Agent Construction Harness). Work moves t
 Rules for every agent working here:
 
 1. **Never work on the main checkout.** Each ticket has a cell at `.factory/worktrees/<ticket_id>/`. Its `repo/` folder is a git worktree on the branch `feature/<ticket_id>`; all code, contracts and the slice spec are written there.
-2. **Follow the artifact chain.** `intent.md` (why) → `spec.md` and `spec.json` (what) → contracts → `plan.md` (how), all in the cell folder. `spec.json` is the source of truth for behavior; if code and spec disagree, the code is wrong or the spec needs a new grooming pass. Never edit the spec to match the code.
+2. **Follow the artifact chain.** `intent.md` (why) → `spec.md` and `spec.json` (what) → contracts → `plan.md` (how), all in the cell folder. `spec.json` is the source of truth for behavior; if code and spec disagree, the code is wrong or the spec needs a new grooming pass. Never edit the spec to match the code. The one way a spec in the line changes is a person's decision, recorded by MACH as an amendment of the spec.
 3. **Tests first.** No implementation is written until a failing test for it exists. Every test traces to a requirement ID (`FR-NN`, `INV-NN`), a decision matrix rule (`RN`) or a scenario (`AC-NN`) in the spec.
 4. **No self-certified completion.** Work is done when the verify station has produced evidence in the cell's `evidence/` folder, not when its author says so.
 5. **Fresh-context review, three rounds at most.** Reviewers never share context with the builder. After a third failed round of verification or review the ticket is labelled `blocked-requires-sme` and a person decides.
