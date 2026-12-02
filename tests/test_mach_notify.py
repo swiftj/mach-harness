@@ -378,7 +378,7 @@ class MessageTest(Base):
     def test_the_exact_text_for_each_kind_of_wait_in_both_install_forms(self):
         self.set_address("--label", "Shop team")
         waits = [needs for needs in run.NEEDS_TEXT if needs not in notify.QUIET_NEEDS]
-        self.assertEqual(sorted(waits), ["adr-acceptance", "adr-baseline", "adr-decision", "adr-fix", "answers", "dispatch", "human-approval", "landed-elsewhere", "main-conflict", "merge", "merge-retry", "person", "person-to-take-over",
+        self.assertEqual(sorted(waits), ["adr-acceptance", "adr-baseline", "adr-decision", "adr-fix", "answers", "dispatch", "human-approval", "interrupted", "landed-elsewhere", "main-conflict", "merge", "merge-retry", "person", "person-to-take-over",
                                          "policy-owner", "product-answer", "repository-hardening", "security-exception-expired"])
         for install, command in ((True, "/mach decide"), (False, "/mach:run decide")):
             with mock.patch.object(run, "PROJECT_INSTALL", install):
@@ -388,8 +388,9 @@ class MessageTest(Base):
                 self.receiver.requests.clear()
                 self.assertTrue(sender.wait(ticket, f"stage-{install}", needs)["sent"])
                 self.assertEqual(self.receiver.texts(), [f"MACH · Shop team: {ticket} is waiting for a person.\n{run.NEEDS_TEXT[needs]}\nIn Claude Code: {command}, or on the Factory Floor."])
-        self.assertEqual(self.receiver.texts(), ["MACH · Shop team: LOCAL-016 is waiting for a person.\n"
-                                                 "Tests outside this ticket's files failed twice at the merge, and no round was used. Try the merge again."
+        self.assertEqual(self.receiver.texts(), ["MACH · Shop team: LOCAL-017 is waiting for a person.\n"
+                                                 "Its agent kept ending on errors that were not about the work (the API or the network), and MACH had "
+                                                 "started the step again three times. Carry on: the same step starts again from where the records are."
                                                  "\nIn Claude Code: /mach:run decide, or on the Factory Floor."])
 
     def test_the_exact_text_for_each_parked_reason_code(self):
@@ -402,6 +403,8 @@ class MessageTest(Base):
             "outcome-unknown": "Its execution was lost and what it did is not known; a person checks it before it goes on.",
             "grooming": "Grooming without a person stopped; it needs a person to go on.",
             "merge": "It is approved, and this machine does not merge unattended; a person merges it.",
+            "not-the-work": ("Its agent kept ending on errors that were not about the work (the API or the network); it was started again three "
+                             "times and waits for a person to carry it on."),
             "general": "The Factory stopped running it; a person decides what happens next.",
         }
         self.assertEqual(notify.PARK_TEXT, expected)

@@ -597,6 +597,42 @@ def check_caches(project: Path) -> List[Dict[str, str]]:
     return results
 
 
+def check_slow_commands(project: Path, config: Any) -> List[Dict[str, str]]:
+    """One row for each of the project's build, test and lint commands that defeats its own tool's caches (the audit
+    station's slow_commands.py, which reads the command and one level into the make target or package script it runs,
+    and runs nothing). Advice only: a warning with the fix. A command with nothing to say gets no row."""
+    try:
+        import importlib.util
+        skills = Path(__file__).resolve().parent.parent.parent
+        script = next(f / "scripts" / "slow_commands.py" for f in (skills / "mach-audit", skills / "audit") if (f / "scripts" / "slow_commands.py").is_file())
+        spec = importlib.util.spec_from_file_location("mach_slow_commands_for_doctor", script)
+        slow = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(slow)
+        report = read_json(project / AUDIT_REPORT)[0] if (project / AUDIT_REPORT).is_file() else None
+        found = slow.for_project(project, slow.project_commands(project, config, report))
+    except Exception as exc:  # noqa: BLE001  (a check that cannot run says so)
+        return [check("commands.caches", "Project commands and caches", "not_checked", f"It could not be checked ({exc.__class__.__name__}).")]
+    results = []
+    for kind in slow.KINDS:
+        own = [item for item in found if item["kind"] == kind]
+        if not own:
+            continue
+        command = own[0]["command"]
+        lines = sorted({item["instead"] for item in own if item["instead"] and not item["where"]})
+        if lines:
+            section = next((name for name in ("build", "audit") if isinstance(config, dict) and isinstance(config.get(name), dict)
+                            and isinstance(config[name].get("commands"), dict) and config[name]["commands"].get(kind) == command), None)
+            fix = f"Write `{lines[0]}` as the {slow.LABELS[kind]}" + (f" ({section}.commands.{kind} in {CONFIG})." if section else ".")
+        else:
+            places = sorted({(item["where"], item["instead"]) for item in own if item["where"]})
+            fix = " ".join(f"In {where}, write `{instead}`." if instead else f"Take the step out of {where}." for where, instead in places) \
+                or "Take the flag out of the command."
+        results.append(check(f"commands.caches.{kind}", f"{slow.LABELS[kind].capitalize()} and caches", "warn",
+                             " ".join(item["says"] for item in own) + " Nothing is refused because of this.",
+                             fix + " MACH runs again any test whose code changed; it needs none of these flags."))
+    return results
+
+
 # The verify station's browser.py, which really starts a browser for a moment (tests replace these two, so none is started).
 BROWSER_LAUNCH = None
 BROWSER_WHICH = None
@@ -1185,6 +1221,7 @@ def diagnose(project: Path, fix: bool = False, models: Optional[str] = None) -> 
     checks += check_adr_baseline(project, config)
     checks += check_audit(project)
     checks += check_caches(project)
+    checks += check_slow_commands(project, config)
     checks += check_screen(project, config)
     checks += check_hosts(project)
     checks += check_remote(project)

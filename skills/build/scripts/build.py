@@ -30,6 +30,8 @@ handed to verification.
                                        conflict in place; --done checks, tests and commits it; --abort backs it out exactly;
                                        --cannot stops for a person with why. Uses no round. (--again --by NAME: a person lets
                                        the builder try again, through run.py decide do <ticket> resolve-main)
+    build.py try <ticket> [<task>]     run the open task's changed test files (or the ticket's tests) on their own and show the
+                                       output and the seconds; records nothing, judges nothing, never the whole suite
     build.py status <ticket>
     build.py lint <ticket> [--lane L]  run the recorded lint command and the format check; changes nothing, at any time
     build.py format <ticket> <task>    run the recorded format command (--format-cmd) on the open task's changed files; the
@@ -43,6 +45,14 @@ Suspected flaky tests: when a whole-suite run that must pass (green, done, the f
 only in tests outside the files this ticket has changed, it is run once more. A pass then carries on, and the failed-then-
 passed tests are recorded as suspected flaky in build.json and the build report (`suspected_flaky`). A failure of the
 ticket's own tests is never run again.
+
+Fast builds (0.36.0): a task is judged by the tests that can tell whether it works. red runs the task's new test files on
+their own, green and done the ticket's tests (every test file it has added or changed), for each runner whose single-file run
+this build has checked (Python, Gradle, Maven, vitest or jest, go test, cargo test, or build.commands.test_file). The whole
+suite runs at the baseline, a lane's last step, the join, the finish, and at a green or done when it is due (10 times its
+last run's duration has passed since it ran, it last failed, or it takes under 5 seconds). build.suite "every-task" runs it
+at every green and done, as before. audit.timeouts.test limits one whole run (default: three times the baseline, at least
+300 seconds); a run the limit stopped is refused as suite-time-limit, never as a failing test.
 
 Lanes (M22): a plan whose author divided its tasks into parts (`### Before the lanes`, `### Lanes`, `### After the lanes`)
 or marked a task `after Tnn` is built in lanes when build.max_lanes is above 1 (default 3): chains of tasks that share no
@@ -191,7 +201,7 @@ def split_holder(parser: Any, argv: Optional[Sequence[str]]) -> Tuple[List[str],
     return _claim.station_argv(parser, items) if _claim is not None else (items, None)
 
 
-READS = ('status', 'next', 'lint')  # commands that change nothing: a holderless call of one is never refused
+READS = ('status', 'next', 'lint', 'try')  # commands that change nothing: a holderless call of one is never refused
 
 
 def taken_over(project: Optional[Path], ticket_id: Any, holder: Optional[str], command: Optional[str] = None) -> Optional[str]:
@@ -629,8 +639,111 @@ def run_tests(cell: Cell) -> Dict[str, Any]:
         raise BuildError(f'No test command is known. Pass one to the start: build.py start {cell.ticket_id} --test-cmd "<command>", or set '
                          "build.commands.test in .factory/config.json.", code="no-test-command")
     ensure_setup(cell)
-    timeout = cell.section("audit").get("timeouts", {}).get("test", 300) if isinstance(cell.section("audit").get("timeouts"), dict) else 300
-    return run_command(cell, command, timeout)
+    timeout = suite_limit(cell)
+    result = run_command(cell, command, timeout)
+    result["limit_seconds"] = timeout
+    record_whole_run(cell, result)
+    return result
+
+
+# ---------------------------------------------------------------- the time limit for one whole-suite run
+#
+# audit.timeouts.test, when the project sets it, is used as written. When it does not, the limit for this build is three times
+# what the baseline took, and never under 300 seconds (whole_suite.limit_seconds). Before the baseline has run, the audit's own
+# measured run sets it the same way, and with nothing measured the first run may take 900 seconds. A run the limit stopped
+# (exit code 124) is never called a failing test: every step that meets one says it was stopped, by what, and what to set.
+
+DEFAULT_TEST_LIMIT = 300
+FIRST_RUN_LIMIT = 900
+LIMIT_WARNING_SHARE = 0.6
+LIMIT_CODE = "suite-time-limit"
+
+
+def set_test_limit(cell: Cell) -> Optional[int]:
+    """audit.timeouts.test in .factory/config.json, when the project set it to a positive number of seconds."""
+    timeouts = cell.section("audit").get("timeouts")
+    value = timeouts.get("test") if isinstance(timeouts, dict) else None
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+        return int(value)
+    return None
+
+
+def whole_suite_record(cell: Cell) -> Dict[str, Any]:
+    """This checkout's whole_suite record (build.json, or a lane's lane.json), made empty when there is none yet."""
+    record = cell.state.get("whole_suite")
+    if not isinstance(record, dict):
+        record = {}
+        cell.state["whole_suite"] = record
+    return record
+
+
+def suite_limit(cell: Cell) -> int:
+    """How long one whole-suite run may take in this build, in seconds."""
+    given = set_test_limit(cell)
+    if given:
+        return given
+    recorded_limit = (cell.state.get("whole_suite") or {}).get("limit_seconds") if isinstance(cell.state.get("whole_suite"), dict) else None
+    if isinstance(recorded_limit, (int, float)) and recorded_limit > 0:
+        return int(recorded_limit)
+    report = load_json(cell.project / ".factory" / "audit-report.json", {}) or {}
+    audited = ((report.get("commands") or {}).get("test") or {}) if isinstance(report, dict) else {}
+    seconds = audited.get("seconds") if isinstance(audited, dict) and audited.get("status") == "pass" else None
+    if isinstance(seconds, (int, float)) and seconds > 0:
+        return max(DEFAULT_TEST_LIMIT, int(round(3 * seconds + 0.5)))
+    return FIRST_RUN_LIMIT
+
+
+def limit_after_baseline(cell: Cell, seconds: Any) -> int:
+    """The limit for the rest of this build, once the baseline has run: the project's setting, or three times the baseline."""
+    given = set_test_limit(cell)
+    if given:
+        return given
+    measured = seconds if isinstance(seconds, (int, float)) else 0
+    return max(DEFAULT_TEST_LIMIT, int(round(3 * measured + 0.5)))
+
+
+def record_whole_run(cell: Cell, result: Dict[str, Any]) -> None:
+    """Count a whole-suite run in this checkout's whole_suite record. A run the limit stopped counts, but does not say how long
+    a full run takes, nor move the moment of the last full run."""
+    record = whole_suite_record(cell)
+    record["runs"] = int(record.get("runs") or 0) + 1
+    record["seconds_total"] = round(float(record.get("seconds_total") or 0) + float(result.get("seconds") or 0), 1)
+    if result.get("exit_code") == 124:
+        return
+    record["last_at"] = now()
+    record["last_seconds"] = result.get("seconds")
+    record["last_passed"] = bool(result.get("passed"))
+
+
+def duration_words(seconds: Any) -> str:
+    """A number of seconds as a person says it: 40 seconds, 4 minutes, 1 hour 5 minutes."""
+    if not isinstance(seconds, (int, float)):
+        return "an unknown time"
+    if seconds < 1:
+        return "under a second"
+    seconds = int(round(seconds))
+    if seconds < 90:
+        return f"{seconds} second{'s' if seconds != 1 else ''}"
+    minutes = int(round(seconds / 60.0))
+    if minutes < 90:
+        return f"{minutes} minutes"
+    hours, rest = divmod(minutes, 60)
+    return f"{hours} hour{'s' if hours != 1 else ''}" + (f" {rest} minute{'s' if rest != 1 else ''}" if rest else "")
+
+
+def limit_words(cell: Cell, result: Dict[str, Any], again: str, what: str = "the whole suite") -> str:
+    """What a step says when the time limit stopped its run: not a test failure, how long the last full run took, the setting."""
+    limit = result.get("limit_seconds") if isinstance(result.get("limit_seconds"), (int, float)) else suite_limit(cell)
+    last = (cell.state.get("whole_suite") or {}).get("last_seconds") if isinstance(cell.state.get("whole_suite"), dict) else None
+    if not isinstance(last, (int, float)):
+        parent = getattr(cell, "cell", None)
+        last = ((parent.state.get("whole_suite") or {}).get("last_seconds")) if isinstance(parent, Cell) and isinstance(parent.state.get("whole_suite"), dict) else None
+    took = (f"The last full run of the whole suite took {duration_words(last)}." if isinstance(last, (int, float))
+            else "No full run of the whole suite has finished in this build yet.")
+    suggest = more_time(limit, last)
+    return (f"{what[0].upper() + what[1:]} was stopped at {int(limit)} seconds by the time limit for one run, so this is not a test failure and "
+            f"nothing was judged or committed. {took} Give it more time: set audit.timeouts.test in .factory/config.json (to {suggest} seconds, "
+            f"say), then {again}.")
 
 
 # ---------------------------------------------------------------- suspected flaky tests
@@ -728,6 +841,13 @@ def outside_ticket(cell: Cell, failing: Sequence[Dict[str, Any]]) -> bool:
             if any(name.startswith(folder) and "/" not in name[len(folder):] for name in mine):
                 return False
     return True
+
+
+def more_time(limit: Any, last: Any) -> int:
+    """The limit MACH proposes after a whole suite was stopped by its limit, or ran close to it: 3 times the last full run, rounded up
+    to a whole minute, or 3 times the limit when no full run is known. `/mach decide` proposes the same number (decide.suite_time_facts)."""
+    base = last if isinstance(last, (int, float)) and not isinstance(last, bool) and last > 0 else limit
+    return int(-(-(float(base) * 3) // 60) * 60)
 
 
 def run_suite_to_pass(cell: Cell, step: str, task: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -959,6 +1079,9 @@ def baseline_run(cell: Cell) -> Dict[str, Any]:
         if exc.code != "command-missing":
             raise
         raise BuildError(not_set_up_words(cell, str(exc).rstrip("."), ""), code="checkout-not-set-up")
+    if result["exit_code"] == 124:
+        raise BuildError(f"The baseline could not finish, so building cannot start. Nothing was recorded for this build. "
+                         + limit_words(cell, result, f"start again (build.py start {cell.ticket_id})"), code=LIMIT_CODE)
     evidence = environment_fault(result)
     if evidence:
         raise BuildError(not_set_up_words(cell, evidence, result["output_tail"][-800:]), code="checkout-not-set-up")
@@ -969,11 +1092,11 @@ TEST_FILE_RE = re.compile(r"(?:^|/)(?:test_[^/]*\.py|[^/]*_test\.py)$")
 
 
 def test_file_template(cell: Cell) -> Optional[str]:
-    """How this project runs only some test files: a command with a {files} place, or None when it cannot be known.
+    """How this project runs only some Python test files: a command with a {files} place, or None when it cannot be known.
 
     The project's own setting wins (build.commands.test_file or audit.commands.test_file, which must contain
     {files}). Otherwise it is worked out for runners whose command line is known: Python's unittest and pytest.
-    For anything else (make, npm, go, cargo ...) there is no guess, and the whole suite is run as before."""
+    The other runners (Gradle, Maven, vitest or jest, go test, cargo test) are worked out by runner_commands."""
     for section in ("build", "audit"):
         commands = cell.section(section).get("commands")
         given = commands.get("test_file") if isinstance(commands, dict) else None
@@ -1001,15 +1124,6 @@ def test_file_template(cell: Cell) -> Optional[str]:
     return None
 
 
-def test_file_command(cell: Cell, files: Sequence[str]) -> Optional[str]:
-    """The command that runs only these test files, when this cell has checked that such a run can be trusted."""
-    template = cell.state.get("test_file_cmd")
-    names = [name for name in files if TEST_FILE_RE.search(name) and (cell.work / name).is_file()]
-    if not isinstance(template, str) or not names or len(names) != len([name for name in files if (cell.work / name).is_file()]):
-        return None  # no trusted way, or the task also changed files that are not test files: run the whole suite
-    return template.replace("{files}", " ".join(shlex.quote(name) for name in names))
-
-
 def calibrate_test_file(cell: Cell) -> Dict[str, Any]:
     """Decide once, at the start, whether running one test file on its own can be trusted in this project.
 
@@ -1024,7 +1138,7 @@ def calibrate_test_file(cell: Cell) -> Dict[str, Any]:
     # ways to run a Python test file. Each is only a candidate: it is trusted only if it passes the check below.
     own = test_file_template(cell)
     candidates = [own] if own else [f"{shlex.quote(sys.executable)} -m unittest {{files}}", f"{shlex.quote(sys.executable)} -m pytest {{files}}"]
-    timeout = min(120, cell.section("audit").get("timeouts", {}).get("test", 300) if isinstance(cell.section("audit").get("timeouts"), dict) else 300)
+    timeout = min(120, suite_limit(cell))
     why = "no single-file command passed the check"
     for template in candidates:
         try:
@@ -1122,7 +1236,7 @@ def run_this_tasks_tests(cell: Cell, files: Sequence[str]) -> Optional[Dict[str,
     mine = tests_of_this_task(cell, files)
     if not mine or len(mine) > 40 or cell.state.get("test_one") not in ("unittest", "pytest"):
         return None
-    timeout = min(120, cell.section("audit").get("timeouts", {}).get("test", 300) if isinstance(cell.section("audit").get("timeouts"), dict) else 300)
+    timeout = min(120, suite_limit(cell))
     failed, passed, seconds, output = [], [], 0.0, []
     for name, test in mine:
         done = run_one_test(cell, name, test, timeout)
@@ -1133,6 +1247,672 @@ def run_this_tasks_tests(cell: Cell, files: Sequence[str]) -> Optional[Dict[str,
         if not done["passed"]:
             output.append(done["output"])
     return {"failed": failed, "passed": passed, "seconds": round(seconds, 1), "output": "\n".join(output)}
+
+
+# ---------------------------------------------------------------- focused runs and checkpoints (0.36.0)
+#
+# A task is judged by the tests that can tell whether it works, and the whole suite runs at checkpoints. `red` runs only the
+# task's new or changed test files; `green` and `done` run the ticket's tests (every test file this ticket has added or changed
+# so far). The whole suite runs at the baseline, the last step of each lane, the join, the finish, and at a green or done when
+# it is due: when the time since the last whole run is at least CHECKPOINT_SHARE times what that run took, when it last
+# failed, or when it takes under ALWAYS_WHOLE_SECONDS. build.suite "every-task" in .factory/config.json runs it at every
+# green and done, as before 0.36.0. Where no focused run can be trusted for a task's files, the whole suite runs, as before.
+#
+# A runner recognises a test file by its path and gives the command that runs it alone. Each runner is checked once (it is
+# trusted only if a committed test file, which passes in the whole suite, also passes when run alone) and only when the
+# ticket first needs it; the result is kept in build.json's `focused`. build.commands.test_file with {files} wins for every
+# runner. MACH never adds --rerun, --rerun-tasks, clean or --no-build-cache to a Gradle or Maven command.
+
+SCOPE_NEW, SCOPE_TICKET, SCOPE_WHOLE = "new tests only", "the ticket's tests", "whole suite"
+SUITE_MODES = ("checkpoints", "every-task")
+CHECKPOINT_SHARE = 10
+ALWAYS_WHOLE_SECONDS = 5.0
+STRUGGLING_TRIES = 3
+ASSUMED_TASK_SECONDS = 300  # for the start's estimate only: the builder's own work on one task, between its test runs
+RUNNER_NAMES = {"python": "Python", "gradle": "Gradle", "maven": "Maven", "javascript": "JavaScript or TypeScript", "go": "Go", "rust": "Rust",
+                "other": "build.test_file_pattern"}
+FOCUSED_SETTING = "build.commands.test_file in .factory/config.json (a command with {files} that runs only the test files named)"
+GRADLE_BUILD = ("build.gradle", "build.gradle.kts")
+GRADLE_SETTINGS = ("settings.gradle", "settings.gradle.kts")
+JVM_FILE_RE = re.compile(r"\.(?:java|kt|groovy)$")
+JVM_NAME_RE = re.compile(r"(?:Tests?\.(?:java|kt|groovy)|IT\.(?:java|kt)|Spec\.groovy)$")
+JVM_MARK_RE = re.compile(r"@(?:Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b|\bextends\s+(?:Specification|TestCase)\b"
+                         r"|:\s*(?:StringSpec|FunSpec|DescribeSpec|BehaviorSpec|ShouldSpec|FreeSpec|WordSpec|FeatureSpec|ExpectSpec|AnnotationSpec)\s*\(")
+JVM_ABSTRACT_RE = re.compile(r"\babstract\s+class\b")
+JS_TEST_RE = re.compile(r"(?:^|/)(?:[^/]+\.(?:test|spec)\.[cm]?[jt]sx?|__tests__/(?:[^/]+/)*[^/]+\.[cm]?[jt]sx?)$")
+JS_OTHER_RUNNER_RE = re.compile(r"""['"](?:@playwright/test|cypress)['"]""")
+GO_TEST_RE = re.compile(r"(?:^|/)[^/]+_test\.go$")
+RUST_TEST_RE = re.compile(r"(?:^|/)tests/[^/]+\.rs$")
+# A file that looks like a test by its name, in a language no runner here can run alone: it keeps a task on the whole suite.
+TEST_NAME_RE = re.compile(r"(?:^|/)(?:test_[^/]*|[^/]*(?:_test|_spec|\.test|\.spec|Test|Tests|Spec|IT))"
+                          r"\.(?:py|rb|js|jsx|ts|tsx|mjs|cjs|java|kt|kts|groovy|scala|go|rs|swift|cs|php|exs?|dart|cpp|cc|c|m)$")
+NOTHING_RAN_RE = re.compile(NO_TESTS_RE.pattern + r"|\bno test files\b|no tests to run|No tests found|No test files found|\brunning 0 tests\b",
+                            re.IGNORECASE)
+
+
+def suite_mode(cell: Cell) -> str:
+    """build.suite in .factory/config.json, else what the start recorded, else "checkpoints"."""
+    given = cell.section("build").get("suite")
+    if given in SUITE_MODES:
+        return str(given)
+    stored = recorded(cell, "suite_mode")
+    return str(stored) if stored in SUITE_MODES else "checkpoints"
+
+
+def configured_template(cell: Cell) -> Optional[str]:
+    """build.commands.test_file (or audit.commands.test_file) when it holds {files}."""
+    for section in ("build", "audit"):
+        commands = cell.section(section).get("commands")
+        given = commands.get("test_file") if isinstance(commands, dict) else None
+        if isinstance(given, str) and "{files}" in given:
+            return given.strip()
+    return None
+
+
+def configured_pattern(cell: Cell) -> Optional[Any]:
+    """build.test_file_pattern, a regular expression for test files of a kind no runner here knows; used only with the setting."""
+    given = cell.section("build").get("test_file_pattern")
+    if not isinstance(given, str) or not given.strip():
+        return None
+    try:
+        return re.compile(given)
+    except re.error:
+        return None
+
+
+def folder_of(cell: Cell, folder: str) -> Path:
+    return cell.work / folder if folder else cell.work
+
+
+def nearest_up(cell: Cell, name: str, markers: Sequence[str]) -> Optional[str]:
+    """The nearest folder at or above `name`'s folder (relative to the checkout, "" for its root) that holds one of `markers`."""
+    parts = Path(name).parts[:-1]
+    for size in range(len(parts), -1, -1):
+        folder = "/".join(parts[:size])
+        if any((folder_of(cell, folder) / marker).is_file() for marker in markers):
+            return folder
+    return None
+
+
+def within(inner: str, outer: str) -> bool:
+    return outer == "" or inner == outer or inner.startswith(outer + "/")
+
+
+def relative_to(inner: str, outer: str) -> str:
+    return inner if outer == "" else inner[len(outer):].lstrip("/")
+
+
+def read_text(cell: Cell, name: str) -> Optional[str]:
+    try:
+        return (cell.work / name).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+
+def test_kind(cell: Cell, name: str, read: bool = True) -> Optional[str]:
+    """Which runner runs this test file alone: "python", "gradle", "maven", "javascript", "go", "rust", "other" (it matches
+    build.test_file_pattern), "unknown" (it looks like a test no runner here knows), or None (not a test file: a helper, a
+    fixture, or code). `read` looks inside a file that exists (a JVM test class, a Playwright test)."""
+    if TEST_FILE_RE.search(name):
+        return "python"
+    if JVM_FILE_RE.search(name) and (JVM_NAME_RE.search(name) or "/src/test/" in "/" + name):
+        text = read_text(cell, name) if read else None
+        if text is not None and (not JVM_MARK_RE.search(text) or JVM_ABSTRACT_RE.search(text)):
+            return None  # a helper or an abstract base class: nothing to run on its own
+        if nearest_up(cell, name, GRADLE_BUILD) is not None:
+            return "gradle"
+        if nearest_up(cell, name, ("pom.xml",)) is not None:
+            return "maven"
+        return "unknown"
+    if JS_TEST_RE.search(name):
+        text = read_text(cell, name) if read else None
+        return "unknown" if text is not None and JS_OTHER_RUNNER_RE.search(text) else "javascript"
+    if GO_TEST_RE.search(name):
+        return "go"
+    if RUST_TEST_RE.search(name):
+        crate = str(Path(name).parent.parent).replace("\\", "/")
+        return "rust" if (folder_of(cell, "" if crate == "." else crate) / "Cargo.toml").is_file() else "unknown"
+    pattern = configured_pattern(cell) if configured_template(cell) else None
+    if pattern is not None and pattern.search(name):
+        return "other"
+    if TEST_NAME_RE.search(name):
+        return "unknown"
+    return None
+
+
+def jvm_class(cell: Cell, name: str) -> Optional[str]:
+    """A JVM test file's fully qualified class name: its package line and its file name."""
+    text = read_text(cell, name)
+    if text is None:
+        return None
+    package = re.search(r"^\s*package\s+([\w.]+)", text, re.MULTILINE)
+    stem = Path(name).stem
+    return f"{package.group(1)}.{stem}" if package else stem
+
+
+def package_json(cell: Cell, folder: str) -> Dict[str, Any]:
+    data = load_json(folder_of(cell, folder) / "package.json", {})
+    return data if isinstance(data, dict) else {}
+
+
+def js_tool(cell: Cell, folder: str) -> Optional[str]:
+    """vitest or jest, from the package.json of `folder` or of a folder above it (a workspace's root)."""
+    parts = folder.split("/") if folder else []
+    for size in range(len(parts), -1, -1):
+        data = package_json(cell, "/".join(parts[:size]))
+        deps: Dict[str, Any] = {}
+        for key in ("dependencies", "devDependencies"):
+            if isinstance(data.get(key), dict):
+                deps.update(data[key])
+        for tool in ("vitest", "jest"):
+            if tool in deps:
+                return tool
+    return None
+
+
+def js_exec(cell: Cell, folder: str) -> List[str]:
+    """How to run a package's own tool: pnpm exec or yarn when a lockfile shows that manager, else npx."""
+    parts = folder.split("/") if folder else []
+    for size in range(len(parts), -1, -1):
+        base = folder_of(cell, "/".join(parts[:size]))
+        if (base / "pnpm-lock.yaml").is_file():
+            return ["pnpm", "exec"]
+        if (base / "yarn.lock").is_file():
+            return ["yarn"]
+        if (base / "package-lock.json").is_file():
+            return ["npx"]
+    return ["npx"]
+
+
+def joined(parts: Sequence[str]) -> str:
+    return " ".join(shlex.quote(part) for part in parts)
+
+
+def runner_commands(cell: Cell, kind: str, files: Sequence[str]) -> Tuple[Optional[List[Dict[str, str]]], str]:
+    """The commands that run exactly these test files of one runner, each with the folder it runs in; or None and why."""
+    names = sorted(set(files))
+    template = configured_template(cell)
+    if template:
+        return [{"kind": kind, "command": template.replace("{files}", joined(names)), "folder": ""}], ""
+    if kind == "python":
+        python = recorded(cell, "test_file_cmd")
+        if not isinstance(python, str):
+            return None, "no checked command runs one Python test file on its own"
+        return [{"kind": kind, "command": python.replace("{files}", joined(names)), "folder": ""}], ""
+    if kind == "gradle":
+        roots: Dict[str, Dict[str, List[str]]] = {}
+        for name in names:
+            build_dir = nearest_up(cell, name, GRADLE_BUILD)
+            settings = nearest_up(cell, name, GRADLE_SETTINGS)
+            if build_dir is None:
+                return None, f"no build.gradle is above {name}"
+            root = settings if settings is not None and within(build_dir, settings) else build_dir
+            found = jvm_class(cell, name)
+            if not found:
+                return None, f"the class in {name} cannot be read"
+            project = relative_to(build_dir, root)
+            roots.setdefault(root, {}).setdefault(":" + project.replace("/", ":") if project else "", []).append(found)
+        commands = []
+        for root, projects in sorted(roots.items()):
+            parts = ["./gradlew" if (folder_of(cell, root) / "gradlew").is_file() else "gradle"]
+            for project, classes in sorted(projects.items()):
+                parts.append(f"{project}:test")
+                for found in sorted(set(classes)):
+                    parts += ["--tests", found]
+            commands.append({"kind": kind, "command": joined(parts), "folder": root})
+        return commands, ""
+    if kind == "maven":
+        roots_m: Dict[str, Dict[str, List[str]]] = {}
+        for name in names:
+            module = nearest_up(cell, name, ("pom.xml",))
+            if module is None:
+                return None, f"no pom.xml is above {name}"
+            parts_up = module.split("/") if module else []
+            root = next(("/".join(parts_up[:size]) for size in range(0, len(parts_up) + 1)
+                         if (folder_of(cell, "/".join(parts_up[:size])) / "pom.xml").is_file()), module)
+            roots_m.setdefault(root, {}).setdefault(relative_to(module, root), []).append(Path(name).stem)
+        commands = []
+        for root, modules in sorted(roots_m.items()):
+            parts = ["./mvnw" if (folder_of(cell, root) / "mvnw").is_file() else "mvn", "-q"]
+            if "" not in modules:
+                parts += ["-pl", ",".join(sorted(modules))]
+            classes = sorted({found for found_list in modules.values() for found in found_list})
+            parts += [f"-Dtest={','.join(classes)}", "-DfailIfNoTests=false", "-Dsurefire.failIfNoSpecifiedTests=false", "test"]
+            commands.append({"kind": kind, "command": joined(parts), "folder": root})
+        return commands, ""
+    if kind == "javascript":
+        packages: Dict[str, List[str]] = {}
+        for name in names:
+            package = nearest_up(cell, name, ("package.json",))
+            if package is None:
+                return None, f"no package.json is above {name}"
+            packages.setdefault(package, []).append(relative_to(name, package))
+        commands = []
+        for package, inside in sorted(packages.items()):
+            tool = js_tool(cell, package)
+            if tool is None:
+                return None, f"neither vitest nor jest is a dependency in {package + '/' if package else ''}package.json"
+            parts = js_exec(cell, package) + [tool] + (["run"] if tool == "vitest" else []) + sorted(inside)
+            commands.append({"kind": kind, "command": joined(parts), "folder": package})
+        return commands, ""
+    if kind == "go":
+        modules_g: Dict[str, set] = {}
+        for name in names:
+            module = nearest_up(cell, name, ("go.mod",))
+            if module is None:
+                return None, f"no go.mod is above {name}"
+            parent = str(Path(name).parent).replace("\\", "/")
+            folder = relative_to("" if parent == "." else parent, module)
+            modules_g.setdefault(module, set()).add("./" + folder if folder else ".")
+        return [{"kind": kind, "command": joined(["go", "test"] + sorted(dirs)), "folder": module} for module, dirs in sorted(modules_g.items())], ""
+    if kind == "rust":
+        crates: Dict[str, List[str]] = {}
+        for name in names:
+            crate = str(Path(name).parent.parent).replace("\\", "/")
+            crates.setdefault("" if crate == "." else crate, []).append(Path(name).stem)
+        commands = []
+        for crate, stems in sorted(crates.items()):
+            parts = ["cargo", "test"]
+            for stem in sorted(set(stems)):
+                parts += ["--test", stem]
+            commands.append({"kind": kind, "command": joined(parts), "folder": crate})
+        return commands, ""
+    return None, f"no runner here can run {', '.join(names[:3])} on its own"
+
+
+def focused_allowed(cell: Cell) -> bool:
+    """A focused run is judged against a committed test file that passes in the whole suite: only after a passing baseline,
+    and never for a hardening ticket, whose suite may be failing or missing."""
+    if recorded(cell, "hardening"):
+        return False
+    baseline = recorded(cell, "baseline_run")
+    return isinstance(baseline, dict) and baseline.get("passed") is True
+
+
+def focused_record(cell: Cell) -> Dict[str, Any]:
+    record = cell.state.get("focused")
+    if not isinstance(record, dict):
+        record = {}
+        cell.state["focused"] = record
+    return record
+
+
+def remember_python_check(cell: Cell, check: Dict[str, Any]) -> None:
+    """The Python runner's check (test_file_check, made at the start) in build.json's `focused`, beside the other runners."""
+    entry = {"trusted": bool(check.get("trusted"))}
+    if entry["trusted"]:
+        entry.update({key: check.get(key) for key in ("command", "checked_with", "seconds")})
+    else:
+        entry["why"] = check.get("why") or "it was not checked"
+    focused_record(cell)["python"] = entry
+
+
+def committed_tests_of(cell: Cell, kind: str) -> List[str]:
+    """Committed test files of one runner that this checkout holds, in name order."""
+    listed = [name for name in git(cell.work, "ls-files").stdout.split("\n") if name]
+    return [name for name in sorted(listed) if (cell.work / name).is_file() and test_kind(cell, name) == kind]
+
+
+def calibrate_kind(cell: Cell, kind: str) -> Dict[str, Any]:
+    """Check once whether one runner's single-file run can be trusted here: a committed test file of that runner, which passes
+    in the whole suite, must pass and run tests when run alone. Kept in build.json's `focused`."""
+    if kind == "python":
+        check = calibrate_test_file(cell)
+        cell.state["test_file_check"] = check
+        remember_python_check(cell, check)
+        return focused_record(cell)["python"]
+    name = RUNNER_NAMES.get(kind, kind)
+    if kind == "unknown":
+        entry: Dict[str, Any] = {"trusted": False, "why": "no runner here can run such a test file on its own"}
+    else:
+        known = committed_tests_of(cell, kind)
+        entry = {"trusted": False, "why": f"no {name} test file is committed yet to check a run of one file against"}
+        if known:
+            commands, why = runner_commands(cell, kind, [known[0]])
+            if commands is None:
+                entry = {"trusted": False, "why": why}
+            else:
+                try:
+                    tried = run_focused(cell, commands, account=False)
+                except BuildError as exc:
+                    tried = None
+                    entry = {"trusted": False, "why": f"the command that runs one {name} test file could not run ({exc})"}
+                if tried is not None and tried["passed"] and not NOTHING_RAN_RE.search(tried["output"] or ""):
+                    entry = {"trusted": True, "command": tried["command"], "checked_with": known[0], "seconds": tried["seconds"]}
+                elif tried is not None:
+                    entry = {"trusted": False, "why": f"{known[0]} passes in the whole suite but not when run on its own ({tried['command']})"}
+    if not entry["trusted"]:
+        entry["why"] = entry["why"] + "; set " + FOCUSED_SETTING
+    focused_record(cell)[kind] = entry
+    return entry
+
+
+def runner_check(cell: Cell, kind: str) -> Dict[str, Any]:
+    """This build's check of one runner, made now if the ticket has not needed that runner before."""
+    known = focused_record(cell).get(kind)
+    if isinstance(known, dict) and "trusted" in known:
+        return known
+    if kind == "python" and isinstance(recorded(cell, "test_file_check"), dict):
+        remember_python_check(cell, recorded(cell, "test_file_check"))
+        return focused_record(cell)["python"]
+    return calibrate_kind(cell, kind)
+
+
+def focused_plan(cell: Cell, files: Sequence[str], strict: bool) -> Tuple[Optional[List[Dict[str, str]]], str]:
+    """The commands that run only these test files, one per runner (and per folder a runner runs from), or None and why.
+    `strict` (red): every file must be a test file. Any file of a runner that cannot be trusted means no focused run."""
+    if not focused_allowed(cell):
+        return None, "no passing baseline to check a run of one test file against"
+    groups: Dict[str, List[str]] = {}
+    for name in sorted(set(files)):
+        if not (cell.work / name).is_file():
+            continue
+        kind = test_kind(cell, name)
+        if kind is None:
+            if strict:
+                return None, f"{name} is not a test file"
+            continue
+        if kind == "unknown":
+            return None, f"{name} looks like a test file that no runner here can run on its own; set " + FOCUSED_SETTING
+        groups.setdefault(kind, []).append(name)
+    if not groups:
+        return None, "no test file to run"
+    plan: List[Dict[str, str]] = []
+    for kind, names in sorted(groups.items()):
+        check = runner_check(cell, kind)
+        if not check.get("trusted"):
+            return None, f"a run of one {RUNNER_NAMES.get(kind, kind)} test file cannot be trusted here: {check.get('why')}"
+        commands, why = runner_commands(cell, kind, names)
+        if commands is None:
+            return None, why
+        plan += commands
+    return plan, ""
+
+
+def run_focused(cell: Cell, plan: Sequence[Dict[str, str]], account: bool = True) -> Dict[str, Any]:
+    """Run a focused plan's commands one after another, each in its folder; one result. `account` counts it in test_time."""
+    timeout = suite_limit(cell)
+    started = time.monotonic()
+    outputs, ran, code = [], [], 0
+    for item in plan:
+        done = run_command(cell, item["command"], timeout, folder_of(cell, item.get("folder") or "") if item.get("folder") else None)
+        ran.append((f"(in {item['folder']}) " if item.get("folder") else "") + item["command"])
+        outputs.append(done["output"])
+        if done["exit_code"] != 0 and code == 0:
+            code = done["exit_code"]
+        if done["exit_code"] == 124:
+            break
+    output = "\n".join(outputs)
+    result = {"command": " && ".join(ran), "exit_code": code, "passed": code == 0, "seconds": round(time.monotonic() - started, 1),
+              "output": output, "output_tail": output_excerpt(output), "limit_seconds": timeout}
+    if account:
+        count_focused(cell, result["seconds"])
+    return result
+
+
+def count_focused(cell: Cell, seconds: Any) -> None:
+    """Count one focused run (a test file, or a test, run on its own) in this checkout's test_time."""
+    record = cell.state.get("test_time") if isinstance(cell.state.get("test_time"), dict) else {}
+    record["focused_runs"] = int(record.get("focused_runs") or 0) + 1
+    record["focused_seconds"] = round(float(record.get("focused_seconds") or 0) + float(seconds or 0), 1)
+    cell.state["test_time"] = record
+
+
+def ticket_test_files(cell: Cell, files: Sequence[str]) -> List[str]:
+    """The ticket's tests: every file its test tasks committed so far, and the open task's changed test files."""
+    return sorted(set(recorded(cell, "test_files") or []) | {name for name in files if test_kind(cell, name) is not None})
+
+
+def is_lane_last_step(cell: Cell, task: Dict[str, Any]) -> bool:
+    if not cell.lane:
+        return False
+    pending = [t for t in cell.state.get("tasks") or [] if t.get("status") != "done"]
+    return len(pending) == 1 and pending[0].get("id") == task.get("id")
+
+
+def whole_suite_due(cell: Cell, task: Dict[str, Any]) -> Optional[str]:
+    """Why a green or done step runs the whole suite now, or None when the ticket's tests judge it."""
+    if suite_mode(cell) == "every-task":
+        return "build.suite is every-task"
+    if is_lane_last_step(cell, task):
+        return "the last step of the lane"
+    record = cell.state.get("whole_suite") if isinstance(cell.state.get("whole_suite"), dict) else {}
+    last = record.get("last_seconds")
+    if not isinstance(last, (int, float)):
+        return "no whole run has finished in this build yet"
+    if record.get("last_passed") is False:
+        return "the last whole run failed"
+    if last < ALWAYS_WHOLE_SECONDS:
+        return f"one whole run takes under {int(ALWAYS_WHOLE_SECONDS)} seconds"
+    since = seconds_between(record.get("last_at") or recorded(cell, "started_at"), now())
+    if since is None or since >= CHECKPOINT_SHARE * last:
+        return (f"a checkpoint: {duration_words(since)} since the last whole run, which took {duration_words(last)}" if since is not None
+                else "a checkpoint")
+    return None
+
+
+def focused_only_since(cell: Cell) -> List[str]:
+    """The tasks that ran only the ticket's tests since the last whole run of this checkout."""
+    record = cell.state.get("whole_suite") if isinstance(cell.state.get("whole_suite"), dict) else {}
+    since = str(record.get("last_at") or "")
+    return [t["id"] for t in cell.state.get("tasks") or [] if t.get("status") == "done" and (t.get("test_run") or {}).get("scope") == SCOPE_TICKET
+            and str(t.get("at") or "") >= since]
+
+
+def judge_step(cell: Cell, step: str, task: Dict[str, Any], files: Sequence[str]) -> Dict[str, Any]:
+    """The run a green or done step is judged by: the ticket's tests, or the whole suite when it is due or nothing else can be
+    trusted. A run the time limit stopped refuses with suite-time-limit, never as a failing test."""
+    why = whole_suite_due(cell, task)
+    plan = None
+    if why is None:
+        plan, not_focused = focused_plan(cell, ticket_test_files(cell, files), strict=False)
+        if plan is None:
+            why = "no focused run can be trusted: " + not_focused
+    if plan is not None:
+        result = run_focused(cell, plan)
+        result["scope"] = SCOPE_TICKET
+        if result["exit_code"] == 124:
+            raise BuildError(f"{task['id']}: " + limit_words(cell, result, "run this step again", "the run of the ticket's tests"), code=LIMIT_CODE)
+        return result
+    earlier = focused_only_since(cell)
+    result = run_suite_to_pass(cell, step, task)
+    result["scope"] = SCOPE_WHOLE
+    result["why_whole"] = why
+    if result["exit_code"] == 124:
+        raise BuildError(f"{task['id']}: " + limit_words(cell, result, "run this step again"), code=LIMIT_CODE)
+    if not result["passed"] and earlier:
+        result["since_words"] = (f" Since the last whole run, {', '.join(earlier)} ran only the ticket's tests, so a change there may be what "
+                                 "broke a test outside them: look there first.")
+    return result
+
+
+def judged_words(result: Dict[str, Any], whole: str, ticket: str) -> str:
+    return whole if result.get("scope") == SCOPE_WHOLE else ticket
+
+
+# ---------------------------------------------------------------- a task that needs many tries
+
+NOT_AN_ATTEMPT = {LIMIT_CODE, "checkout-not-set-up", "command-missing", "command-unparsable", "no-test-command", "setup-failed",
+                  "lane-taken-over", "taken-over", "command-env-missing"}
+
+
+def task_open_since(cell: Cell, task: Dict[str, Any]) -> Any:
+    """When this task became the open one: the last done task's moment, or the start (a lane's first step) when none is done."""
+    moments = [str(t.get("at")) for t in cell.state.get("tasks") or [] if t.get("status") == "done" and t.get("at")]
+    if moments:
+        return max(moments)
+    return cell.state.get("handed_at") or cell.state.get("started_at") or cell.state.get("opened_at")
+
+
+def refused_attempt(cell: Cell, task: Dict[str, Any], exc: BuildError) -> BuildError:
+    """A refused green or done: counted on the task (attempts), kept on disk with this checkout's test-time records, and, once the
+    task has been refused STRUGGLING_TRIES times, said in one more sentence. Nothing is blocked. Returns the refusal to raise."""
+    if exc.code in NOT_AN_ATTEMPT:
+        keep_test_records(cell, task)
+        return exc
+    at = now()
+    attempts = task.get("attempts") if isinstance(task.get("attempts"), dict) else {}
+    attempts["green_failed"] = int(attempts.get("green_failed") or 0) + 1
+    attempts.setdefault("first_at", at)
+    attempts["last_at"] = at
+    since = task_open_since(cell, task) or attempts["first_at"]
+    attempts["seconds"] = seconds_between(since, at) or 0.0
+    task["attempts"] = attempts
+    keep_test_records(cell, task)
+    tries = attempts["green_failed"]
+    if tries < STRUGGLING_TRIES:
+        return exc
+    if tries == STRUGGLING_TRIES:
+        telemetry(cell.root, "gate.evaluated", "build", lambda: {"gate": "build.task", "outcome": "pass", "reason_code": "struggling",
+                                                                 "overridden_by_reason": False, "task": task["id"], "tries": tries,
+                                                                 **({"lane": cell.lane} if cell.lane else {})})
+    message, _, tail = str(exc).partition("\n")
+    words = (f" {task['id']} has now been refused {tries} times, over {duration_words(attempts['seconds'])}. If the plan asks for something "
+             f"that does not fit, it can be sent back for a new plan (cell.py replan {cell.ticket_id} --reason \"<why>\"), or a person can look "
+             "at it; otherwise fix what the output shows and run this step again.")
+    return BuildError(message + words + ("\n" + tail if tail else ""), code=exc.code)
+
+
+def keep_test_records(cell: Cell, task: Dict[str, Any]) -> None:
+    """On a refused step: write what the step learned about test time (whole_suite, test_time, focused) and the task's attempts
+    to the state file as it is on disk, and nothing else the refused step changed."""
+    try:
+        disk = load_json(cell.state_path, {}) or {}
+        if not isinstance(disk, dict) or not disk.get("tasks"):
+            return
+        for key in ("whole_suite", "test_time", "focused", "test_file_cmd", "test_one", "test_file_check"):
+            if key in cell.state:
+                disk[key] = cell.state[key]
+        for item in disk.get("tasks") or []:
+            if isinstance(item, dict) and item.get("id") == task.get("id") and "attempts" in task:
+                item["attempts"] = task["attempts"]
+        if isinstance(cell, Lane):
+            cell.state = disk
+            cell.save()
+        else:
+            disk["updated_at"] = now()
+            write_json(cell.state_path, disk)
+    except Exception:  # noqa: BLE001 - a record of time; never in the way of the refusal itself
+        pass
+
+
+def struggling_tasks(cell: Cell) -> List[str]:
+    return [t["id"] for t in cell.state.get("tasks") or [] if int(((t.get("attempts") or {}).get("green_failed")) or 0) >= STRUGGLING_TRIES]
+
+
+# ---------------------------------------------------------------- the start: which runners, the limit, the estimate
+
+def runners_at_start(cell: Cell, tasks: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """Check, at the start, each runner the plan's test files need (Python is checked by calibrate_test_file). Returns what the
+    start says: each runner's check, and one note when the whole suite will run at every step because nothing can be trusted."""
+    needed = sorted({kind for task in tasks for name in task.get("files") or [] for kind in [test_kind(cell, name, read=False)] if kind})
+    for kind in needed:
+        runner_check(cell, kind)
+    record = focused_record(cell)
+    untrusted = [kind for kind in needed if not (record.get(kind) or {}).get("trusted")]
+    trusted_any = any((entry or {}).get("trusted") for entry in record.values() if isinstance(entry, dict))
+    note = None
+    if untrusted:
+        names = ", ".join(RUNNER_NAMES.get(kind, kind) for kind in untrusted)
+        note = (f"No focused run can be trusted for this plan's {names} test files, so a step that changes them runs the whole suite, as "
+                f"before 0.36.0. To make those steps fast, set {FOCUSED_SETTING}.")
+    elif not trusted_any:
+        note = ("No focused run can be trusted in this project, so every step runs the whole suite, as before 0.36.0. To make steps fast, "
+                f"set {FOCUSED_SETTING}.")
+    return {"runners": {kind: entry for kind, entry in record.items()}, "needed": needed, "note": note,
+            "fast": not untrusted and trusted_any}
+
+
+def estimate_at_start(cell: Cell, fast: bool) -> Optional[Dict[str, Any]]:
+    """How long this build should spend on tests, and what the whole suite at every task would have cost: build.json's estimate."""
+    record = cell.state.get("whole_suite") if isinstance(cell.state.get("whole_suite"), dict) else {}
+    suite = record.get("last_seconds")
+    tasks = cell.state.get("tasks") or []
+    if not isinstance(suite, (int, float)) or not tasks:
+        return None
+    checks = [entry.get("seconds") for entry in focused_record(cell).values() if isinstance(entry, dict) and entry.get("trusted")
+              and isinstance(entry.get("seconds"), (int, float))]
+    one = max(checks) if checks else suite
+    tests = sum(1 for task in tasks if task["kind"] == "test")
+    code = len(tasks) - tests
+    lanes = len((cell.state.get("lanes") or {}).get("lanes") or []) if isinstance(cell.state.get("lanes"), dict) else 0
+    python_alone = bool((focused_record(cell).get("python") or {}).get("trusted"))
+    fixed = 2 + (1 if lanes else 0)  # the baseline, the finish, the join
+    old = suite * (fixed + code) + tests * (one if python_alone else suite)
+    every = suite_mode(cell) == "every-task" or not fast or suite < ALWAYS_WHOLE_SECONDS
+    if every:
+        whole, expected = fixed + code, old
+    else:
+        working = len(tasks) * (ASSUMED_TASK_SECONDS + one)
+        checkpoints = min(code, int(working // (CHECKPOINT_SHARE * suite))) if suite > 0 else code
+        whole = fixed + checkpoints + lanes
+        expected = whole * suite + (tests + code - checkpoints) * one
+    old_runs = fixed + code + (0 if python_alone else tests)
+    says = (f"{len(tasks)} tasks; one whole run of the tests takes {duration_words(suite)}, so this build should spend about "
+            f"{duration_words(expected)} on tests ({whole} whole run{'s' if whole != 1 else ''}"
+            + (", the rest on the ticket's own tests" if not every else ", one at every step") + f"), where running the whole suite at every "
+            f"task would cost about {duration_words(old)} ({old_runs} whole runs).")
+    return {"at": now(), "tasks": len(tasks), "whole_suite_seconds": suite, "expected_whole_runs": whole, "expected_test_seconds": round(expected, 1),
+            "old_way_seconds": round(old, 1), "says": says}
+
+
+def limit_at_start(cell: Cell, baseline: Dict[str, Any]) -> Dict[str, Any]:
+    """The limit for one whole run from now on, recorded in whole_suite.limit_seconds, and the start's warning when the baseline
+    came near it."""
+    seconds = baseline.get("seconds")
+    limit = limit_after_baseline(cell, seconds)
+    whole_suite_record(cell)["limit_seconds"] = limit
+    said: Dict[str, Any] = {"limit_seconds": limit, "set_by": "audit.timeouts.test" if set_test_limit(cell) else
+                            "three times the baseline, and never under 300 seconds (audit.timeouts.test is not set)"}
+    if isinstance(seconds, (int, float)) and seconds > LIMIT_WARNING_SHARE * limit:
+        said["warning"] = (f"The baseline took {duration_words(seconds)}, {int(round(100 * seconds / limit))}% of the {limit}-second limit for one "
+                           "whole run, so a slower run may be stopped by it: set audit.timeouts.test in .factory/config.json higher (to "
+                           f"{more_time(limit, seconds)} seconds, say).")
+    return said
+
+
+# ---------------------------------------------------------------- try: the builder's own focused run
+
+def cmd_try(cell: Cell, args: argparse.Namespace) -> int:
+    """Run the focused command for the open task's changed test files (or the ticket's tests when it changed none), and say what
+    it printed and how long it took. It records nothing, judges nothing, and never runs the whole suite."""
+    cell.require_started()
+    record = lane_record(cell)
+    lanes_open = record is not None and record.get("state") == "open"
+    name = getattr(args, "lane", None) or (lane_of(cell, args.task) if args.task and lanes_open else None)
+    where: Cell = cell
+    if name:
+        if not lanes_open:
+            raise BuildError(f"The lanes of {cell.ticket_id} are not open, so there is no lane {name} to try in. Run: build.py try {cell.ticket_id}",
+                             code="lanes-not-open")
+        lane = Lane(cell, name)
+        if not lane.state.get("tasks") or not lane.work.is_dir():
+            raise BuildError(f"Lane {name} of {cell.ticket_id} has no worktree yet.", code="lane-not-open")
+        where = lane
+    elif lanes_open:
+        raise BuildError(lanes_open_refusal(cell, record or {}) + f" In a lane: build.py try {cell.ticket_id} <task> (or --lane <L>).", code="lanes-open")
+    task = where.task(args.task) if args.task else where.next_task()
+    ensure_setup(where, save=False)
+    changed = [item for item in changed_files(where) if test_kind(where, item) is not None]
+    scope = SCOPE_NEW if changed else SCOPE_TICKET
+    files = changed if changed else ticket_test_files(where, [])
+    plan, why = focused_plan(where, files, strict=False)
+    answer: Dict[str, Any] = {"task": task["id"] if task else None, "scope": scope, "files": files}
+    if plan is None:
+        answer.update({"status": "NOT_RUN", "why": why,
+                       "next": "Nothing ran. The step itself (red, green or done) runs the tests it needs; do not run the project's whole test "
+                               "command yourself."})
+        print(json.dumps(answer, indent=2))
+        return 0
+    result = run_focused(where, plan, account=False)
+    status = "STOPPED" if result["exit_code"] == 124 else "PASSED" if result["passed"] else "FAILED"
+    answer.update({"status": status, "command": result["command"], "seconds": result["seconds"], "exit_code": result["exit_code"],
+                   "output": result["output_tail"],
+                   "next": "Nothing was recorded or judged. When the work is ready, complete the task with its step."})
+    if status == "STOPPED":
+        answer["why"] = limit_words(where, result, "try again", "the run")
+    print(json.dumps(answer, indent=2, ensure_ascii=False))
+    return 0 if result["passed"] else 1
 
 
 def changed_files(cell: Cell) -> List[str]:
@@ -1792,8 +2572,7 @@ def resolve_done(cell: Cell, conflict: Dict[str, Any], main: str, branch: str, t
     if not command:
         raise BuildError(f"No test command is known for {cell.ticket_id}, so the resolved merge cannot be tested and is not committed. "
                          + set_commands_hint(cell.ticket_id), code="no-test-command")
-    timeout = cell.section("audit").get("timeouts", {}).get("test", 300) if isinstance(cell.section("audit").get("timeouts"), dict) else 300
-    ran = run_command(cell, command, timeout)
+    ran = run_command(cell, command, suite_limit(cell))
     tests = {"passed": ran["passed"], "exit_code": ran["exit_code"], "seconds": ran["seconds"], "command": ran["command"]}
     if not ran["passed"]:
         failed = FAILED_TEST_RE.findall(ran["output_tail"])
@@ -1994,7 +2773,9 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
         try:
             baseline = run_tests(cell)
             cell.state["suite"] = "green" if baseline["passed"] else "red"
-            baseline["note"] = "Hardening ticket: started from a passing suite." if baseline["passed"] else "Hardening ticket: the suite was already failing at the start."
+            baseline["note"] = ("Hardening ticket: started from a passing suite." if baseline["passed"] else
+                                "Hardening ticket: " + limit_words(cell, baseline, "carry on") if baseline["exit_code"] == 124 else
+                                "Hardening ticket: the suite was already failing at the start.")
             baseline["failing_at_start"] = "" if baseline["passed"] else baseline["output_tail"]
         except BuildError as exc:
             baseline = {"skipped": f"Hardening ticket: the test command could not run at the start ({exc})."}
@@ -2036,11 +2817,19 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
                              + baseline["output_tail"], code="baseline-red")
         cell.state["suite"] = "green"
         cell.state["test_file_check"] = calibrate_test_file(cell)
+        remember_python_check(cell, cell.state["test_file_check"])
+    cell.state["suite_mode"] = suite_mode(cell)
+    cell.state.setdefault("test_time", {"focused_runs": 0, "focused_seconds": 0.0})
+    limit = limit_at_start(cell, baseline) if isinstance(baseline.get("seconds"), (int, float)) else None
+    runners = runners_at_start(cell, tasks) if cell.state.get("test_file_check") is not None else None
     checks = record_checks_at_start(cell, args)  # the format command, and lint's state before any change, beside the baseline
     planned = plan_lanes_at_start(cell, plan_path.read_text(encoding="utf-8"), args)
     if planned is not None:
         cell.state["lanes"] = planned
-    cell.state["baseline_run"] = {k: v for k, v in baseline.items() if k not in ("output_tail", "output")}
+    cell.state["baseline_run"] = {k: v for k, v in baseline.items() if k not in ("output_tail", "output", "limit_seconds")}
+    estimate = estimate_at_start(cell, bool(runners and runners["fast"]))
+    if estimate is not None:
+        cell.state["estimate"] = estimate
     cell.info.update({"stage": "building", "human_review_required": bool(gate["human_review_required"]) or cell.info.get("risk") == "High"})
     cell.save()
     cell.save_info()
@@ -2053,12 +2842,30 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
         "status": "STARTED", "ticket_id": cell.ticket_id, "workdir": str(cell.work), "branch": cell.info.get("branch"),
         "tasks": len(tasks), "test_cmd": cell.state["test_cmd"], "lint_cmd": cell.state["lint_cmd"], "audit": gate,
         "new_tests_run_alone": cell.state.get("test_file_check") or {"trusted": False, "why": "no passing baseline run to check a single-file run against"},
+        "suite_mode": cell.state["suite_mode"],
         "adrs": adrs_in_force(cell),
         "synced_with_main": merge_note(synced),
         "next": f"{tasks[0]['id']} [{tasks[0]['kind']}]",
     }
     if setup is not None:
         answer["setup"] = setup
+    if runners is not None:
+        answer["focused"] = {kind: entry for kind, entry in runners["runners"].items()}
+        if suite_mode(cell) == "every-task":
+            answer["tests_at_each_step"] = "build.suite is every-task: every green and done step runs the whole suite, as before 0.36.0."
+        elif runners["note"]:
+            answer["tests_at_each_step"] = runners["note"]
+        elif (baseline.get("seconds") or 0) < ALWAYS_WHOLE_SECONDS:
+            answer["tests_at_each_step"] = (f"One whole run of the tests takes under {int(ALWAYS_WHOLE_SECONDS)} seconds, so every green and done "
+                                            "step runs the whole suite; red runs the task's new tests.")
+        else:
+            answer["tests_at_each_step"] = ("Each step runs the tests that can tell whether it works: red the task's new tests, green and done "
+                                            "the ticket's tests. The whole suite runs at checkpoints: the last step of each lane, the join, the "
+                                            f"finish, and whenever {CHECKPOINT_SHARE} times its last run has passed since it last ran.")
+    if limit is not None:
+        answer["time_limit"] = limit
+    if estimate is not None:
+        answer["estimate"] = estimate["says"]
     if planned is not None:
         answer["lanes"] = {"count": len(planned["lanes"]), "lanes": [{"lane": entry["lane"], "tasks": entry["tasks"]} for entry in planned["lanes"]],
                            "before": planned["plan"]["before"], "after": planned["plan"]["after"],
@@ -2164,6 +2971,7 @@ def cmd_red(cell: Cell, args: argparse.Namespace) -> int:
     # exactly as before.
     mine = run_this_tasks_tests(cell, files)
     if mine is not None:
+        count_focused(cell, mine["seconds"])
         # This task's own tests were each run alone. What the rest of the file or the suite does says nothing about them.
         task["tests_first_run"] = {"failed": mine["failed"], "passed": mine["passed"]}
         result = {"exit_code": 1 if mine["failed"] else 0, "seconds": mine["seconds"], "passed": not mine["failed"], "output": mine["output"],
@@ -2187,17 +2995,22 @@ def cmd_red(cell: Cell, args: argparse.Namespace) -> int:
         task["failure_tail"] = failure_excerpt(result["output"], [Path(name).stem for name in files]) if mine["failed"] else ""
         complete(cell, task, files, result, note)
         return 0
-    alone = test_file_command(cell, files)
+    # Every runner whose single-file run this build trusts: only the new test files. A pass alone, or no trusted run, falls back
+    # to the whole suite, judged exactly as before.
+    alone, _ = focused_plan(cell, files, strict=True)
     result = None
     if alone:
-        timeout = cell.section("audit").get("timeouts", {}).get("test", 300) if isinstance(cell.section("audit").get("timeouts"), dict) else 300
-        result = run_command(cell, alone, timeout)
-        result["scope"] = "new tests only"
+        result = run_focused(cell, alone)
+        result["scope"] = SCOPE_NEW
+        if result["exit_code"] == 124:
+            raise BuildError(f"{task['id']}: " + limit_words(cell, result, "run this step again", "the run of the new tests"), code=LIMIT_CODE)
         if result["passed"]:
             result = None
     if result is None:
         result = run_tests(cell)
-        result["scope"] = "whole suite"
+        result["scope"] = SCOPE_WHOLE
+        if result["exit_code"] == 124:
+            raise BuildError(f"{task['id']}: " + limit_words(cell, result, "run this step again"), code=LIMIT_CODE)
     note = "Seen failing before the implementation."
     if result["passed"]:
         if not args.covered:
@@ -2271,14 +3084,16 @@ def green_already_done(cell: Cell, task: Dict[str, Any], files: Sequence[str], r
     if untested:
         raise BuildError(f"--already-done is accepted only when committed tests already name every ID {task['id']} carries; none names "
                          f"{', '.join(untested)}. The work is not proven done: do the task's work.", code="already-done-not-covered")
-    result = run_suite_to_pass(cell, "green", task)
+    result = judge_step(cell, "green", task, files)
     if not result["passed"]:
-        raise BuildError(f"{task['id']}: the suite does not pass, so the task is not already done.\n{result['output_tail']}", code="suite-red")
+        raise BuildError(f"{task['id']}: {judged_words(result, 'the suite does not pass', 'the ticket' + chr(39) + 's tests do not pass')}, so the task is "
+                         f"not already done.{result.get('since_words') or ''}\n{result['output_tail']}", code="suite-red")
     cell.state["suite"] = "green"
     cell.deviation(task["id"], "impl-already-done", reason)
     task.update({"status": "done", "commit": None, "files_changed": [], "at": now(), "loop": cell.state.get("loop", 0),
-                 "test_run": {key: result[key] for key in ("exit_code", "seconds")},
-                 "note": "No change: an earlier task already implemented it; suite green. " + reason + flaky_words(result)})
+                 "test_run": {"exit_code": result["exit_code"], "seconds": result["seconds"], "scope": result["scope"]},
+                 "note": "No change: an earlier task already implemented it; " + judged_words(result, "suite green. ", "the ticket's tests pass. ")
+                         + reason + flaky_words(result)})
     if cell.lane:
         task["lane"] = cell.lane
     cell.tick(task["id"])
@@ -2297,18 +3112,26 @@ def cmd_green(cell: Cell, args: argparse.Namespace) -> int:
     if recovered is not None:
         return recovered_answer(cell, recovered)
     task = take(cell, args.task, "green")
+    try:
+        return green_step(cell, task, args)
+    except BuildError as exc:
+        raise refused_attempt(cell, task, exc)
+
+
+def green_step(cell: Cell, task: Dict[str, Any], args: argparse.Namespace) -> int:
     files = changed_files(cell)
     if args.already_done:
         return green_already_done(cell, task, files, args.already_done)
     check_scope(cell, task, files, args)
-    result = run_suite_to_pass(cell, "green", task)
-    result["scope"] = "whole suite"
+    result = judge_step(cell, "green", task, files)
     if not result["passed"]:
-        raise BuildError(f"{task['id']}: the suite does not pass yet, so nothing was committed." + (" " + result["ran_twice"] if result.get("ran_twice") else "")
+        raise BuildError(f"{task['id']}: {judged_words(result, 'the suite does not pass yet', 'the ticket' + chr(39) + 's tests do not pass yet')}, so "
+                         "nothing was committed." + (" " + result["ran_twice"] if result.get("ran_twice") else "") + (result.get("since_words") or "")
                          + f"\n{result['output_tail']}", code="suite-red")
     checked = checks_at_green(cell, task)  # the lint command (and, for a fix task, the format check); refuses before any commit
     cell.state["suite"] = "green"
-    complete(cell, task, files, result, "Suite green." + flaky_words(result) + checked)
+    complete(cell, task, files, result, judged_words(result, "Suite green.", "The ticket's tests pass; the whole suite runs at the next checkpoint.")
+             + flaky_words(result) + checked)
     return 0
 
 
@@ -2318,16 +3141,25 @@ def cmd_done(cell: Cell, args: argparse.Namespace) -> int:
     if recovered is not None:
         return recovered_answer(cell, recovered)
     task = take(cell, args.task, "done")
+    try:
+        return done_step(cell, task, args)
+    except BuildError as exc:
+        raise refused_attempt(cell, task, exc)
+
+
+def done_step(cell: Cell, task: Dict[str, Any], args: argparse.Namespace) -> int:
     files = changed_files(cell)
     check_scope(cell, task, files, args)
     result = None
     note = "Committed while tests are still red for the next implementation task."
     if cell.state["suite"] == "green":
-        result = run_suite_to_pass(cell, "done", task)
+        result = judge_step(cell, "done", task, files)
         if not result["passed"]:
-            raise BuildError(f"{task['id']}: the suite was green and this change broke it, so nothing was committed." + (" " + result["ran_twice"] if result.get("ran_twice") else "")
-                             + f"\n{result['output_tail']}", code="suite-broken")
-        note = "Suite still green." + flaky_words(result)
+            raise BuildError(f"{task['id']}: " + judged_words(result, "the suite was green and this change broke it",
+                                                              "the ticket's tests were passing and this change broke them")
+                             + ", so nothing was committed." + (" " + result["ran_twice"] if result.get("ran_twice") else "")
+                             + (result.get("since_words") or "") + f"\n{result['output_tail']}", code="suite-broken")
+        note = judged_words(result, "Suite still green.", "The ticket's tests still pass; the whole suite runs at the next checkpoint.") + flaky_words(result)
     elif cell.state["suite"] == "unknown":
         note = "Committed before the suite exists."
     complete(cell, task, files, result, note)
@@ -2532,6 +3364,16 @@ def timing(cell: Cell, final: Dict[str, Any]) -> Dict[str, Any]:
             measured_time["test_runs"] += 1
             measured_time["whole_suite_runs"] += 1
         measured_time["lanes"] = lanes_timing(joined)
+    # 0.36.0: every whole-suite run and every focused run as it was counted when it ran (lanes' runs added at the join).
+    whole = cell.state.get("whole_suite") if isinstance(cell.state.get("whole_suite"), dict) else {}
+    focused = cell.state.get("test_time") if isinstance(cell.state.get("test_time"), dict) else {}
+    if isinstance(whole.get("runs"), int):
+        measured_time["whole_suite_runs"] = whole["runs"]
+    measured_time["whole_suite_seconds"] = whole.get("seconds_total") if isinstance(whole.get("seconds_total"), (int, float)) else None
+    measured_time["focused_runs"] = int(focused.get("focused_runs") or 0)
+    measured_time["focused_seconds"] = round(float(focused.get("focused_seconds") or 0), 1)
+    measured_time["struggling"] = struggling_tasks(cell)
+    measured_time["suite_mode"] = suite_mode(cell)
     return measured_time
 
 
@@ -2577,10 +3419,18 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
                         "build.py add-task gives them a task). Otherwise a person " + set_aside_hint(cell.work, cell.ticket_id, "after the tasks") + ".")
     tests = reusable_suite_run(cell) if not dirty and not pending else None
     if tests is None:
+        earlier = focused_only_since(cell)
         tests = run_suite_to_pass(cell, "finish")
-        tests["scope"] = "whole suite"
-    if not tests["passed"]:
-        problems.append("The test suite does not pass:" + (" " + tests["ran_twice"] if tests.get("ran_twice") else "") + "\n" + tests["output_tail"])
+        tests["scope"] = SCOPE_WHOLE
+        if not tests["passed"] and tests["exit_code"] != 124 and earlier:
+            tests["since_words"] = (f" Since the last whole run, {', '.join(earlier)} ran only the ticket's tests, so a change there may be what "
+                                    "broke a test outside them: look there first.")
+    stopped = tests["exit_code"] == 124
+    if stopped:
+        problems.append(limit_words(cell, tests, f"run build.py finish {cell.ticket_id} again"))
+    elif not tests["passed"]:
+        problems.append("The test suite does not pass:" + (" " + tests["ran_twice"] if tests.get("ran_twice") else "") + (tests.get("since_words") or "")
+                        + "\n" + tests["output_tail"])
     style: List[str] = []  # lint and format check problems: with every other check passing, the finish opens a fix task for them
     lint: Dict[str, Any] = {"command": cell.state.get("lint_cmd"), "status": "none configured"}
     if cell.state.get("lint_cmd"):
@@ -2606,9 +3456,10 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
     problems += style
     if problems:
         cell.save()
-        telemetry(cell.root, "gate.evaluated", "build", lambda: {"gate": "build.finish", "outcome": "refuse", "reason_code": "not-finished",
+        telemetry(cell.root, "gate.evaluated", "build", lambda: {"gate": "build.finish", "outcome": "refuse",
+                                                                 "reason_code": LIMIT_CODE if stopped else "not-finished",
                                                                  "overridden_by_reason": False, "problems": len(problems), "tasks_pending": len(pending)})
-        print("NOT FINISHED:\n- " + "\n- ".join(problems))
+        print("NOT FINISHED:\n- " + "\n- ".join(problems) + (f"\nreason: {LIMIT_CODE}" if stopped else ""))
         return 1
 
     # The verify station reuses this run instead of running the suite again when nothing changed after it: it needs the
@@ -3253,7 +4104,9 @@ def cmd_revise(cell: Cell, args: argparse.Namespace) -> int:
                 ran = run_tests(cell)
                 synced["tests_after"] = {"passed": ran["passed"], "exit_code": ran["exit_code"], "seconds": ran["seconds"], "command": ran["command"]}
                 cell.state["suite"] = "green" if ran["passed"] else "red"
-                if not ran["passed"]:
+                if ran["exit_code"] == 124:
+                    after_merge = limit_words(cell, ran, "carry on with the revision; its steps run the tests again")
+                elif not ran["passed"]:
                     after_merge = (f"The test suite passed when this ticket was last built and fails now that {synced['main']} is merged in: the newer code on "
                                    f"{synced['main']} and this ticket's work do not fit together yet. This revision must make the whole suite pass again.\n"
                                    + ran["output_tail"])
@@ -3327,7 +4180,7 @@ def cmd_status(cell: Cell, args: argparse.Namespace) -> int:
 
 
 # The keys a change of test command makes stale: how one test file, and one test, are run. They are worked out again.
-TEST_RUN_KEYS = ("test_file_cmd", "test_one", "test_file_check")
+TEST_RUN_KEYS = ("test_file_cmd", "test_one", "test_file_check", "focused")
 COMMAND_KEYS = ("test_cmd", "lint_cmd", "format_cmd") + TEST_RUN_KEYS
 
 
@@ -3410,6 +4263,7 @@ def cmd_set_commands(cell: Cell, args: argparse.Namespace) -> int:
                 cell.state.pop(key, None)
             calibration = calibrate_test_file(cell)
             cell.state["test_file_check"] = calibration
+            remember_python_check(cell, calibration)
             if lanes_open:
                 suite = {"not_run": "The lanes are open: each lane's next step runs its tests with the new command, in its own worktree."}
             else:
@@ -3418,7 +4272,9 @@ def cmd_set_commands(cell: Cell, args: argparse.Namespace) -> int:
                     cell.state["suite"] = "green" if ran["passed"] else "red"
                     suite = {"passed": ran["passed"], "exit_code": ran["exit_code"], "seconds": ran["seconds"], "command": ran["command"],
                              "scope": "whole suite, on the checkout as it is now, uncommitted files included"}
-                    if not ran["passed"]:
+                    if ran["exit_code"] == 124:
+                        suite["stopped"] = limit_words(cell, ran, "carry on; the next step runs it again")
+                    elif not ran["passed"]:
                         suite["output_tail"] = ran["output_tail"]
                 except BuildError as exc:
                     cell.state["suite"] = "unknown"
@@ -4423,7 +5279,9 @@ def cmd_lanes_open(cell: Cell, args: argparse.Namespace) -> int:
                         "ticket_id": cell.ticket_id, "lane": entry["lane"], "branch": branch, "fork": fork, "status": "open",
                         "opened_at": at, "made_at": at, "build": cell.state.get("started_at"), "loop": 0, "hardening": False, "baseline": fork,
                         "test_cmd": cell.state.get("test_cmd"), "lint_cmd": cell.state.get("lint_cmd"),
-                        **{key: cell.state[key] for key in ("test_file_cmd", "test_one", "test_file_check") if key in cell.state},
+                        **{key: copy.deepcopy(cell.state[key]) for key in ("test_file_cmd", "test_one", "test_file_check", "focused", "suite_mode")
+                           if key in cell.state},
+                        "whole_suite": lane_whole_suite(cell), "test_time": {"focused_runs": 0, "focused_seconds": 0.0},
                         "suite": "green", "test_files": list(cell.state.get("test_files") or []), "deviations": [],
                         "tasks": [copy.deepcopy(t) for t in cell.state["tasks"] if t["id"] in wanted],
                         "worktree_seconds": seconds, "started_at": None, "last_step_at": None,
@@ -4461,6 +5319,31 @@ def cmd_lanes_open(cell: Cell, args: argparse.Namespace) -> int:
         **({"made_fresh": made_fresh} if made_fresh else {}),
     }, indent=2))
     return 0
+
+
+def lane_whole_suite(cell: Cell) -> Dict[str, Any]:
+    """A new lane's whole_suite record: the build's last whole run and its limit, with no run counted yet (the join adds the lane's
+    own runs to build.json's)."""
+    record = dict(cell.state.get("whole_suite") or {}) if isinstance(cell.state.get("whole_suite"), dict) else {}
+    record.update({"runs": 0, "seconds_total": 0.0})
+    return record
+
+
+def fold_lane_test_time(cell: Cell, views: Dict[str, "Lane"]) -> None:
+    """At the join: every lane's whole-suite runs and focused runs, added to build.json's, once (lanes_folded)."""
+    whole = whole_suite_record(cell)
+    focused = cell.state.get("test_time") if isinstance(cell.state.get("test_time"), dict) else {}
+    for name, lane in sorted(views.items()):
+        if name in (cell.state.get("lanes_folded") or []):
+            continue
+        own = lane.state.get("whole_suite") if isinstance(lane.state.get("whole_suite"), dict) else {}
+        whole["runs"] = int(whole.get("runs") or 0) + int(own.get("runs") or 0)
+        whole["seconds_total"] = round(float(whole.get("seconds_total") or 0) + float(own.get("seconds_total") or 0), 1)
+        spent = lane.state.get("test_time") if isinstance(lane.state.get("test_time"), dict) else {}
+        focused["focused_runs"] = int(focused.get("focused_runs") or 0) + int(spent.get("focused_runs") or 0)
+        focused["focused_seconds"] = round(float(focused.get("focused_seconds") or 0) + float(spent.get("focused_seconds") or 0), 1)
+        cell.state.setdefault("lanes_folded", []).append(name)
+    cell.state["test_time"] = focused
 
 
 def fewer_words(started: int, left: int, limited_by: str, own_place: bool) -> str:
@@ -4613,9 +5496,12 @@ def cmd_join(cell: Cell, args: argparse.Namespace) -> int:
             # The join's worktree is set up before its suite (run_tests). A setup that fails, or a command that cannot run, stops
             # the join as landing stops it: nothing landed, the join's worktree removed, every lane kept.
             try:
-                return run_suite_to_pass(cell if Path(folder) == Path(cell.work) else Checkout(cell, Path(folder)), "join")
+                ran = run_suite_to_pass(cell if Path(folder) == Path(cell.work) else Checkout(cell, Path(folder)), "join")
             except BuildError as exc:
                 raise landing.LandingError(str(exc), code=exc.code)
+            if ran["exit_code"] == 124:  # stopped by the time limit: no test failed, so it is no interaction of the lanes
+                raise landing.LandingError(limit_words(cell, ran, f"run build.py join {cell.ticket_id} again"), code=LIMIT_CODE)
+            return ran
 
         result = landing.join_lanes(
             cell.git_home, cell.work, join_repo, f"mach-lane/{cell.ticket_id}/join", str(record.get("fork") or ""), tasks,
@@ -4748,6 +5634,7 @@ def join_record(cell: Cell, record: Dict[str, Any], views: Dict[str, "Lane"], re
                        f"{', '.join(ids)} are built on the ticket's branch, one at a time, after it.")
         cell.state["deviations"][-1].update({"lane": name, "tasks": ids, "by": "build station"})
     cell.state["test_files"] = sorted(test_files)
+    fold_lane_test_time(cell, views)
     suite = dict(result.get("suite") or {})
     interaction = result.get("interaction")
     if result.get("status") == "JOINED":
@@ -4975,6 +5862,14 @@ def build_parser() -> argparse.ArgumentParser:
                            "name its IDs, suite green; recorded for review")
         p.add_argument("--holder", metavar="H", help="in a lane: the holder the lane was handed to (the lane prompt names it); refused once another holder has taken the lane over")
         p.set_defaults(func=func)
+
+    p = sub.add_parser("try", help="run the open task's changed test files (or the ticket's tests) alone, to see where the work stands; "
+                       "records nothing, judges nothing, never runs the whole suite")
+    p.add_argument("ticket_id")
+    p.add_argument("task", nargs="?", help="the task (default: the next one)")
+    p.add_argument("--lane", metavar="L", help="in this lane's worktree")
+    p.add_argument("--holder", metavar="H", help="in a lane: the holder the lane was handed to")
+    p.set_defaults(func=cmd_try)
 
     p = sub.add_parser("add-task", help="add a task during a revision round")
     p.add_argument("ticket_id")

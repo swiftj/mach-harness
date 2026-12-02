@@ -404,8 +404,9 @@ class ExplainTest(Built):
         old_report, _ = old.explain(self.project, TICKET, {"action": "build"}, {})
         self.assertNotIn("lanes", new_report)
         self.assertEqual(new_report, old_report)
-        # Since 0.30.0 a round is a plain number: "1 used", where the explanation from before lanes said "1 of 3 used".
-        self.assertEqual(explain.human(new_report), re.sub(r"(\d+) of \d+ used", r"\1 used", old.human(old_report)))
+        # Since 0.36.0 the line names the round the ticket is in ("in round 1 of 3"), where the explanation from before lanes
+        # said "1 of 3 used, 2 left", which read as a round spent.
+        self.assertEqual(explain.human(new_report), re.sub(r"Rounds: (\d+) of (\d+) used[^\n]*", r"Rounds: in round \1 of \2.", old.human(old_report)))
         self.assertIsNone(explain.lanes_line(self.cellroot))
 
 

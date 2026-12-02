@@ -1,6 +1,26 @@
-# MACH release notes: 0.35.1
+# MACH release notes: 0.36.0
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.36.0
+
+Builds are much faster on a project whose test suite is slow, with nothing to turn on.
+
+Before this release MACH ran the project's whole test suite at almost every step of every task. A suite that takes four minutes cost four minutes or more for each task, and again for every retry.
+
+- **A task is judged by its own tests.** Seeing a new test fail runs that test alone. Finishing a task runs the tests this ticket has added or changed. This works for Gradle, Maven, vitest, jest, Go and Rust as well as Python.
+- **The whole suite runs at checkpoints.** It runs at the start, at the end of each lane, when lanes are joined, at the finish, and in between only often enough to cost about a tenth of the build's time. A fast suite still runs at nearly every task. If a checkpoint fails, MACH names the tasks built since the last whole run.
+- **You see the time before it is spent.** The build's start says how many tasks there are, how long one whole run takes and about how long the build will spend on tests.
+- **A builder can try its tests cheaply.** `build.py try` runs the open task's tests and records nothing, and builders are told not to run the whole test command themselves.
+- **A slow suite no longer runs into the time limit.** When you have not set `audit.timeouts.test`, the limit is three times the measured suite time, at least 300 seconds. A run stopped by the limit is no longer called a test failure, and `/mach decide` offers "Give the suite more time".
+- **Commands that start from nothing are pointed out.** The audit and `/mach doctor` flag a test, build or lint command that forces everything to run again, such as Gradle's `--rerun` or `--no-build-cache`, `mvn clean test`, `go test -count=1` or `jest --no-cache`, and say what to write. MACH needs none of these: a test that changed always runs again.
+- **Work is picked up again after a network failure.** An agent that ends on an error outside the work (the network, a rate limit, an overloaded service) is started again on the same step, up to three times, after 1, 5 and 15 minutes. After that the ticket says plainly that it stopped and waits for you, with "Carry on" recommended.
+- **You see where the time went.** `/mach decide` and the status show the time spent on tests, how much of the elapsed time was waiting with nothing happening, and any task that has been refused three times or more, with the choice to send the plan back.
+- **Rounds read correctly.** A ticket says "in round 1 of 3". It used to say "1 used, 2 left" while still in its first round.
+
+If you want the whole suite at every task as before, set `"build": { "suite": "every-task" }` in `.factory/config.json`.
+
+Where MACH cannot run one test file alone (a test command it cannot see into, or a test framework it does not know), it runs the whole suite as before and tells you once. Give it the command in `build.commands.test_file`, with `{files}` where the test files go.
 
 ## What changed in 0.35.1
 

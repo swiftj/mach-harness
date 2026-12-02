@@ -427,6 +427,11 @@ class Supervisor:
             return
         if known and not moved and facts.get("model_refused") and self.model_refused(ledger, record, step, facts, common):
             return  # it runs again on the next model that can be used; no attempt is counted, since the ticket's work was not at fault
+        if moved:
+            (supervisor["attempts"].get(ticket) or {}).pop("interrupted", None)  # the work moved on: a later ending counts from one again
+        not_the_work = facts.get("not_the_work") if known and not moved and not record.get("stop_requested_at") else None
+        if not_the_work and self.picked_up_again(ledger, record, step, facts, common, not_the_work):
+            return
         stuck = None if (build_at_end or {}).get("tasks_completed") else self.not_progressing(supervisor, record, facts, known)
         if stuck:
             # A deterministic stop: running the same work again would stop in the same place. A person decides.
@@ -493,6 +498,43 @@ class Supervisor:
                        claude_error=facts.get("subtype") if facts.get("is_error") else None, exit_code=record["exit_code"], attempt=None,
                        session_id=record["session_id"], model_refused=record["model_refused"], **common)
         return True
+
+    def picked_up_again(self, ledger: Dict[str, Any], record: Dict[str, Any], step: Dict[str, Any], facts: Dict[str, Any],
+                        common: Dict[str, Any], code: str) -> bool:
+        """The run ended on something that is not about the work (executor.not_the_work: the API or the network could not be
+        reached, a rate or overload answer, a server error, or the run was cut off). The same step is started again on a later
+        pass, after 1, 5 and then 15 minutes, with no attempt counted (pickup.py). After the last of those the ticket is parked,
+        saying when it stopped and why, for a person to carry on. Always True: the ending is settled here."""
+        pickup = executor.pickup_module()
+        supervisor = ledger["supervisor"]
+        ticket = record["ticket_id"]
+        entry = supervisor["attempts"].setdefault(ticket, {"count": 0, "at": f"{step.get('stage')}@{step.get('action')}"})
+        before = entry.get("interrupted") if isinstance(entry.get("interrupted"), dict) else {}
+        tries = int(before.get("tries") or 0) + 1
+        ended = parse(record.get("ended_at")) or now()
+        what = record.get("action_at_start") or step.get("action") or "current"
+        found = {"code": code, "why": pickup.CODES.get(code, pickup.CODES["no-answer"]), "try": tries, "of": pickup.TRIES}
+        if tries <= pickup.TRIES:
+            found["retry_at"] = stamp(ended + timedelta(seconds=pickup.WAITS[tries - 1]))
+            entry["interrupted"] = {"tries": tries, "code": code, "retry_at": found["retry_at"], "step": what, "at": stamp(ended)}
+        else:
+            entry["interrupted"] = {"tries": tries, "code": code, "retry_at": None, "step": what, "at": stamp(ended), "stopped": True}
+        self.line.emit(ledger, "execution.failed", stage=step.get("stage"), next=step.get("action"), how=record["how"],
+                       claude_error=facts.get("subtype") if facts.get("is_error") else None, exit_code=record["exit_code"], attempt=None,
+                       session_id=record["session_id"], not_the_work=found, **common)
+        if tries > pickup.TRIES:
+            self.park(ledger, ticket, pickup.said_stopped(ticket, what, code, stamp(ended)), common, code="not-the-work")
+        return True
+
+    def waiting_to_start_again(self, supervisor: Dict[str, Any], ticket: str) -> Optional[str]:
+        """Why a ticket whose run ended on something not about the work is not started yet: it waits for its time to start again."""
+        entry = (supervisor["attempts"].get(ticket) or {}).get("interrupted")
+        due = parse(entry.get("retry_at")) if isinstance(entry, dict) else None
+        if due is None or due <= now():
+            return None
+        why = executor.pickup_module().CODES.get(entry.get("code"), "its agent ended on something that is not about the work")
+        return (f"its last run ended because {why}; the Factory starts the same step again at {due.strftime('%H:%M UTC')} "
+                f"(start {entry.get('tries')} of {executor.pickup_module().TRIES})")
 
     def learning_due(self, ledger: Dict[str, Any], report: Dict[str, Any]) -> None:
         """An observe pass that is due is separate work, never part of a ticket's execution (run.py hides it from one).
@@ -572,7 +614,7 @@ class Supervisor:
         """Take a ticket out of automatic execution until a person says to carry on. `code` picks the message's fixed
         sentence (notify.PARK_TEXT), never `reason`; None when the person who parked it is already here."""
         if ticket not in ledger["supervisor"]["parked"]:
-            ledger["supervisor"]["parked"][ticket] = {"reason": reason, "at": stamp()}
+            ledger["supervisor"]["parked"][ticket] = {"reason": reason, "at": stamp(), **({"code": code} if code == "not-the-work" else {})}
             self.line.emit(ledger, "human.required", reason=reason, **common)
             if code is not None:
                 self.outbox.append(("parked", ticket, self.stage_of(ticket), code))
@@ -704,6 +746,8 @@ class Supervisor:
                 reason = "waiting for a person: " + supervisor["parked"][ticket]["reason"]
             elif by_ticket.get(ticket, {}).get("needs_person"):
                 reason = "the plan says a person is needed"
+            elif self.waiting_to_start_again(supervisor, ticket):
+                reason = self.waiting_to_start_again(supervisor, ticket)
             elif len(live) >= self.places():
                 reason = f"all {self.places()} place(s) are in use"
             elif self.risk_of(ticket) and RISKS.index(self.risk_of(ticket)) > RISKS.index(pol["max_risk"]):

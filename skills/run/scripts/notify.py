@@ -76,6 +76,7 @@ PARK_TEXT = {
     "outcome-unknown": "Its execution was lost and what it did is not known; a person checks it before it goes on.",
     "grooming": "Grooming without a person stopped; it needs a person to go on.",
     "merge": "It is approved, and this machine does not merge unattended; a person merges it.",
+    "not-the-work": "Its agent kept ending on errors that were not about the work (the API or the network); it was started again three times and waits for a person to carry it on.",
     "general": "The Factory stopped running it; a person decides what happens next.",
 }
 

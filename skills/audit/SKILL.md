@@ -37,6 +37,8 @@ A script does the measuring and the scoring. `AUDIT` below means `python3 "${CLA
    - each pillar's score in one line;
    - the three most valuable improvements from the report's recommendations, with the points each would add;
    - each line under `notes`, in plain words. A note changes neither the score nor the tier and is never a blocker. When a required topic has no accepted architecture decision (ADR) on the main branch, the note names the topics; say what that means: "The project's basic technical decisions (here: the database and how it is deployed) are not written down yet, so no ticket will be planned or built until they are. `/mach adr baseline` drafts them from the repository for an engineer to correct, accept and commit." The note is not part of the score: the hold is at planning, not here. When ADR files cannot be read, say that planning waits until an engineer fixes them by pull request;
+   - each command the report lists under `slow_commands` (it is also a note): say which flag, in which command, and what to write instead, as the note says. It is advice and changes neither the score nor the tier. Say also why it matters: MACH runs the project's tests many times while it builds, a test whose code changed always runs again, so MACH needs no flag that makes the tool start from nothing. When the test command is a wrapper MACH cannot see into (a script, or a make target that calls another), the project should give `build.commands.test_file` in `.factory/config.json`, a command with `{files}` where the test files go, so a build can run one ticket's tests without the whole suite;
+   - when the suite's note says one run takes more than a minute, pass that sentence on: MACH runs the whole suite at checkpoints and only the ticket's own tests in between;
    - where the report file is.
 
 5. Act on the tier:
@@ -60,7 +62,7 @@ A script does the measuring and the scoring. `AUDIT` below means `python3 "${CLA
 
    Never give only a tier and a number. Never say a repository "scored" or "came back" a tier.
 
-6. **On Bronze, propose hardening; do not start it.** List the failed checks, most points first, as the work that would lift the tier. If the user asks you to file it, or the input has `--fix`, file one ticket titled "Harden repository for autonomous work" with the label `repo-hardening`, listing each failed check and its fix as an acceptance criterion. Use the ticket skill if it is installed: it files the ticket where `tickets.provider` says (on GitHub, an issue whose number is the ticket), or on this computer with the reason when the tracker cannot take it; pass its note on. Hardening tickets are the one kind of work allowed in a Bronze repository, and a person reviews each before it merges.
+6. **On Bronze, propose hardening; do not start it.** List the failed checks, most points first, as the work that would lift the tier. If the user asks you to file it, or the input has `--fix`, file one ticket titled "Harden repository for autonomous work" with the label `repo-hardening`, listing each failed check and its fix as an acceptance criterion. Add one criterion for each entry under `slow_commands`: take the flag out of that command (the report says what to write instead), because MACH needs no such flag and a test whose code changed always runs again. When the test command is a wrapper MACH cannot see into, add one more: set `build.commands.test_file` to a command with `{files}` that runs only the test files given. Use the ticket skill if it is installed: it files the ticket where `tickets.provider` says (on GitHub, an issue whose number is the ticket), or on this computer with the reason when the tracker cannot take it; pass its note on. Hardening tickets are the one kind of work allowed in a Bronze repository, and a person reviews each before it merges.
 
 ## For other stations
 
@@ -71,3 +73,7 @@ When the audit must run again is one rule, shared with the routing sheet and the
 ## Settings
 
 In `.factory/config.json` under `audit`: `gold` and `silver` (the tier thresholds, 90 and 70), `commands.build`, `commands.test`, `commands.lint`, `timeouts` (seconds, per command; tests are limited to 300), and `max_age_days` (30).
+
+## Commands that start from nothing
+
+The audit reads the build, test and lint commands, and one level into the `make` target or package.json script each one runs (for this it only reads the Makefile's recipe lines and package.json's `scripts`), for these: Gradle `--rerun`, `--rerun-tasks`, `--no-build-cache`, `--no-daemon`, and a `clean` task before `test`, `build`, `check` or `verify`; Maven `clean` before `test` or `verify` (or `package` or `install`, which run the tests, unless the tests are skipped); `go test -count=1`; Jest `--no-cache`; pytest `--cache-clear`; and `cargo clean`. Each one found is a note and an entry under `slow_commands` in the report, with the command to write instead. `/mach doctor` shows the same as a warning row. Neither refuses anything.

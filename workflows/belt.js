@@ -211,6 +211,26 @@ function cleanJoin(answer) {
   return { status, then, reason, needs: clean(answer.needs).slice(0, 60), next: clean(answer.next).slice(0, 600) }
 }
 // END cleanJoin
+// BEGIN cleanPickUp: a pure function, evaluated on its own by tests/test_picked_up_again.py.
+// A worker agent that answers null died on an API or network error after the runtime's own retries (or was skipped): that is all
+// this script can see, and it is not about the work. `answer` is the relay's copy of run.py interrupted's answer; `tries` this run's
+// own count for the same step, this ending included. The step starts again only while both say so, never more than `most` times:
+// { go, recorded, reason }. `recorded` says whether run.py wrote the ending down (a null relay could not).
+function cleanPickUp(answer, tries, most) {
+  const clean = value => (typeof value === 'string' ? value.trim().replace(/^["'`\s]+|["'`\s]+$/g, '') : '')
+  const said = answer && typeof answer === 'object' ? clean(answer.said).slice(0, 600) : ''
+  if (!answer || typeof answer !== 'object') {
+    return { go: false, recorded: false, reason: 'its agent ended without an answer, and the relay that records it could not be reached either: the API or the network is likely down. Nothing done so far is lost.' }
+  }
+  const stopped = answer.stopped === true || answer.retry === false
+  if (stopped || !(Number.isInteger(tries) && tries >= 1 && tries <= most) || answer.retry !== true) {
+    return { go: false, recorded: stopped, reason: said || `its agent ended without an answer ${Math.max(tries, 1)} times; nothing done so far is lost` }
+  }
+  return { go: true, recorded: true, reason: said || 'its agent ended without an answer; the same step starts again after a wait' }
+}
+// END cleanPickUp
+const PICKUP_TRIES = 3 // run.py's own limit too (pickup.TRIES): the same step is started again at most this many times
+const MAX_WAIT_CALLS = 12 // each wait asks run.py to wait at most 110 s; 15 minutes takes 9
 const STATUS = {
   type: 'object',
   properties: {
@@ -280,6 +300,17 @@ const SCHEDULE = {
   required: ['refused', 'in_force', 'start', 'held'],
 }
 
+const PICKUP = {
+  type: 'object',
+  properties: { retry: { type: 'boolean' }, stopped: { type: 'boolean' }, said: text, wait_seconds: { type: 'number' } },
+  required: ['retry', 'stopped', 'said'],
+}
+const WAITED = {
+  type: 'object',
+  properties: { ready: { type: 'boolean' }, seconds_left: { type: 'number' } },
+  required: ['ready'],
+}
+
 const WHERE = {
   type: 'object',
   properties: { project: text, run_script: text, python: text, holder: text },
@@ -316,13 +347,46 @@ function clerk(command, schema, label, phase) {
   )
 }
 
+// An agent ended with no answer: record it with run.py interrupted, wait as it says (1, 5, then 15 minutes), and say whether to start
+// the same step again. Each try is counted for the same step only; a step whose worker answered starts the count again.
+const interruptions = {}
+async function pickUp(ticket, action, key, phaseName) {
+  const seen = interruptions[ticket] && interruptions[ticket].key === key ? interruptions[ticket] : { key, tries: 0 }
+  seen.tries += 1
+  interruptions[ticket] = seen
+  const answer = await clerk(`interrupted ${ticket} --step ${action} --why no-answer --by belt`, PICKUP, `${ticket}: its ${action} agent ended without an answer`, phaseName)
+  const read = cleanPickUp(answer, seen.tries, PICKUP_TRIES)
+  log(`${ticket}: ${read.reason}`)
+  if (!read.go) return read
+  for (let n = 0; n < MAX_WAIT_CALLS; n++) {
+    const waited = await clerk(`interrupted ${ticket} --wait`, WAITED, `${ticket}: waiting to start the ${action} step again`, phaseName)
+    if (!waited) return { go: false, recorded: true, reason: 'the agents could not be reached while waiting to start the step again; nothing done so far is lost' }
+    if (waited.ready === true) break
+  }
+  return read
+}
+function interrupted(ticket, stage, read, stations) {
+  return { ticket, outcome: 'interrupted', stage: stage || '', waiting_for: read.recorded ? 'a person: carry it on (decide)' : 'its next run',
+    reason: read.reason, recorded: read.recorded, stations }
+}
+
 // `seated` is the panel that came with the step (run.py next --seat started the round); without one, a relay asks for it.
 async function review(ticket, seated) {
   const panel = seated || await clerk(`review-start ${ticket}`, PANEL, `${ticket}: seat the panel`, 'Review')
   if (!panel || !panel.seats || !panel.seats.length) return panel && panel.refused ? panel.refused : 'the review panel could not be seated'
-  // Every seat is a fresh agent that sees only its own prompt: a role, and where to look.
-  await parallel(panel.seats.map(seat => () =>
-    agent(seat.prompt, { agentType: seat.agent_type, model: seat.model, label: `${ticket}: ${seat.role} reviewer`, phase: 'Review' })))
+  // Every seat is a fresh agent that sees only its own prompt: a role, and where to look. A seat whose agent ended with no
+  // answer is started again, alone, after a wait.
+  let seats = panel.seats
+  for (;;) {
+    const said = await parallel(seats.map(seat => () =>
+      agent(seat.prompt, { agentType: seat.agent_type, model: seat.model, label: `${ticket}: ${seat.role} reviewer`, phase: 'Review' })))
+    const ended = seats.filter((seat, index) => (said || [])[index] === null || (said || [])[index] === undefined)
+    if (!ended.length) break
+    const read = await pickUp(ticket, 'review', 'review@seats', 'Review')
+    if (!read.go) return read
+    seats = ended
+  }
+  delete interruptions[ticket]
   const tally = await clerk(`review-tally ${ticket}`, TALLY, `${ticket}: tally`, 'Review')
   log(`${ticket}: review ${tally ? tally.outcome : 'could not be tallied'}`)
   return null
@@ -339,6 +403,7 @@ async function buildLanes(ticket) {
   const last = {} // each lane's tasks done when it was last started
   const stalls = {} // how many times a lane came back with no more tasks done
   const said = {} // what each lane's builder last reported
+  const excused = new Set() // lanes whose builder ended with no answer in the last batch: not a stall
   let own = '' // the lanes' holder when this run has none of its own: the first answer makes one
   const holder = () => (HOLDER || !own ? '' : ' --holder ' + own)
   for (let round = 0; round < MAX_LANE_ROUNDS; round++) {
@@ -363,9 +428,11 @@ async function buildLanes(ticket) {
         continue
       }
       for (const lane of answer.lanes) {
-        if (lane.lane in last) stalls[lane.lane] = lane.done > last[lane.lane] ? 0 : (stalls[lane.lane] || 0) + 1
+        // A lane whose builder ended with no answer last time did not stall: it is started again where it stopped.
+        if (lane.lane in last && !excused.has(lane.lane)) stalls[lane.lane] = lane.done > last[lane.lane] ? 0 : (stalls[lane.lane] || 0) + 1
         last[lane.lane] = lane.done
       }
+      excused.clear()
       log(`${ticket}: ${answer.lanes.length} lane builder${answer.lanes.length > 1 ? 's' : ''} at work at once (${answer.lanes.map(lane => `${lane.lane}: ${lane.tasks.join(', ')}`).join('; ')})`)
       const reports = await parallel(answer.lanes.map(lane => () => {
         const opts = { agentType: lane.agent_type, label: `${ticket}: lane ${lane.lane}`, phase: 'Build' }
@@ -373,6 +440,14 @@ async function buildLanes(ticket) {
         return agent(lane.prompt, opts)
       }))
       answer.lanes.forEach((lane, index) => { said[lane.lane] = typeof (reports || [])[index] === 'string' ? reports[index].slice(0, 1500) : '' })
+      const ended = answer.lanes.filter((lane, index) => (reports || [])[index] === null || (reports || [])[index] === undefined)
+      if (ended.length) {
+        for (const lane of ended) excused.add(lane.lane)
+        const read = await pickUp(ticket, 'build-lanes', 'build-lanes', 'Build')
+        if (!read.go) return { outcome: 'interrupted', stage: 'building', waiting_for: read.recorded ? 'a person: carry it on (decide)' : 'its next run', reason: read.reason, recorded: read.recorded }
+      } else {
+        delete interruptions[ticket]
+      }
       continue
     }
     if (answer.then === 'lanes-join') {
@@ -408,6 +483,10 @@ async function runTicket(ticket, prepare) {
     // stops before review, nor when review has just run: then the station is asked the old way, after the checks below.
     const seat = until !== 'review' && !last.startsWith('review@')
     const asked = await clerk(`next ${ticket} --headless --belt${seat ? ' --seat' : ''}${sayNamed ? ' --by-person' : ''}`, STEP, `${ticket}: what next?`, 'Preflight')
+    if (asked === null || asked === undefined) {
+      // The relay itself ended with no answer: the API or the network is likely down, and this script cannot wait without an agent.
+      return interrupted(ticket, '', { recorded: false, reason: 'the relay that asks for the next step ended without an answer: the API or the network is likely down. Nothing done so far is lost.' }, done)
+    }
     // A ticket a person named is never refused because another worker has it: run.py takes the step over and says so first.
     for (const warning of (asked && Array.isArray(asked.warnings) ? asked.warnings : []).slice(0, 5)) log(`${ticket}: ${String(warning).slice(0, 400)}`)
     const read = cleanStep(asked, AGENT_TYPES)
@@ -441,6 +520,7 @@ async function runTicket(ticket, prepare) {
       const refused = seat && typeof asked.seat_refused === 'string' ? asked.seat_refused.trim() : ''
       const seats = seat && Array.isArray(asked.seats) ? asked.seats.filter(item => item && AGENT_TYPES.includes(item.agent_type) && typeof item.prompt === 'string' && item.prompt.trim()) : []
       const problem = await review(ticket, refused ? { refused, seats: [] } : seats.length ? { seats } : null)
+      if (problem && typeof problem === 'object') return interrupted(ticket, step.stage, problem, done)
       if (problem) return { ticket, outcome: 'error', reason: problem, stations: done }
       continue
     }
@@ -455,6 +535,17 @@ async function runTicket(ticket, prepare) {
     if (step.agent_type) opts.agentType = step.agent_type
     if (step.model) opts.model = step.model
     const reported = await agent(step.prompt, opts)
+    if (reported === null || reported === undefined) {
+      // Its agent died on an API or network error (or was skipped): not about the work. Wait, then ask for the same step again; this
+      // start again is not a repeat of the step and costs no step.
+      const read = await pickUp(ticket, step.action, key, opts.phase)
+      if (!read.go) return interrupted(ticket, step.stage, read, done)
+      done.pop()
+      repeats -= 1
+      i -= 1
+      continue
+    }
+    delete interruptions[ticket]
     said = typeof reported === 'string' ? reported.slice(0, 1500) : ''
   }
   return { ticket, outcome: 'stuck', reason: `still not finished after ${MAX_STEPS} steps`, stations: done }
@@ -567,5 +658,6 @@ return {
   finished: report.filter(r => r.outcome === 'stopped' && r.waiting_for === 'nothing').map(r => r.ticket),
   held: report.filter(r => r.outcome === 'held').map(r => `${r.ticket}: ${r.reason}`),
   taken_over: report.filter(r => r.outcome === 'taken-over').map(r => `${r.ticket}: ${r.reason}`),
-  problems: report.filter(r => r.outcome !== 'stopped' && r.outcome !== 'held' && r.outcome !== 'taken-over').map(r => `${r.ticket}: ${r.reason}`),
+  interrupted: report.filter(r => r.outcome === 'interrupted').map(r => `${r.ticket}: ${r.reason}`),
+  problems: report.filter(r => !['stopped', 'held', 'taken-over', 'interrupted'].includes(r.outcome)).map(r => `${r.ticket}: ${r.reason}`),
 }

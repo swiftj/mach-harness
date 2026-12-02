@@ -379,6 +379,17 @@ def refused_gate(records: List[Dict[str, Any]], station: str) -> Optional[Dict[s
     return None
 
 
+def round_text(report: Dict[str, Any]) -> str:
+    """The round a ticket is in, of its limit: "in round 1 of 3". `rounds_used` counts the round being built or judged now, so a ticket
+    in its first round has used none that failed; a refused build gate (a suite stopped by its time limit among them) never moves it."""
+    used, most = report.get("rounds_used"), report.get("max_rounds")
+    if type(used) is not int or type(most) is not int:
+        return "not recorded"
+    if used <= 0:
+        return f"not started; {most} in all"
+    return f"in round {used} of {most}"
+
+
 _ROUNDS: List[Any] = []
 
 
@@ -855,7 +866,7 @@ def human(report: Dict[str, Any]) -> str:
     if report.get("evidence"):  # a finished ticket whose archive was not kept: said plainly, not as something missing
         lines.append(report["evidence"])
     if report.get("headline_code") not in ("unknown_ticket", "archived", "finished", "abandoned"):
-        lines.append(f"Rounds: {report['rounds_used']} used, {report['rounds_left']} left.")
+        lines.append(f"Rounds: {round_text(report)}.")
     nxt = report.get("next") or {}
     if nxt.get("action"):
         lines.append(f"Next: {nxt['action']}" + (f" ({nxt['reason']})" if nxt.get("reason") else ""))

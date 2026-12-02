@@ -521,13 +521,14 @@ def outcome(root: Path, execution_id: str) -> Dict[str, Any]:
                               "wrapper_pid": (started or {}).get("wrapper_pid"), "started_at": (started or {}).get("started_at"),
                               "how": (result or {}).get("ended"), "exit_code": (result or {}).get("exit_code"), "ended_at": (result or {}).get("ended_at"),
                               "session_id": None, "is_error": None, "subtype": None, "cost_usd": None, "refused_tools": [], "workflow": None,
-                              "model_refused": None}
+                              "model_refused": None, "not_the_work": None}
     if report["how"] == "exited" and isinstance(report["exit_code"], int) and report["exit_code"] < 0:
         # The wrapper was not asked to stop, but Claude Code ended on a signal (exit code -N): something killed it.
         report["how"] = "killed"
     stream = home / "stream.jsonl"
     if not stream.is_file():
         report["model_refused"] = model_refusal(report, [], home)
+        report["not_the_work"] = not_the_work(report, [], home)
         return report
     last: Optional[Dict[str, Any]] = None
     refused: List[str] = []
@@ -565,6 +566,7 @@ def outcome(root: Path, execution_id: str) -> Dict[str, Any]:
                            for item in parsed.get("tickets") or [] if isinstance(item, dict)]
                 report["workflow"] = {"tickets": tickets, "error": str(parsed["error"])[:300] if parsed.get("error") else None}
     report["model_refused"] = model_refusal(report, errors, home)
+    report["not_the_work"] = not_the_work(report, errors, home)
     return report
 
 
@@ -605,6 +607,44 @@ def model_refusal(report: Dict[str, Any], errors: Sequence[str], home: Path) -> 
         if found:
             return {"code": found[0], "why": found[1], "model": models.named_in(text)}
     return None
+
+
+def not_the_work(report: Dict[str, Any], errors: Sequence[str], home: Path) -> Optional[str]:
+    """Why the run ended on something that is not about the ticket's work (pickup.CODES), from what the run itself left: the
+    API error words in its stream and its error output, the belt's own result for its ticket ("interrupted": its agents could not be
+    reached), or how the process ended ("killed" or "interrupted" by something outside MACH: cut off). None otherwise."""
+    pickup = pickup_module()
+    if any(item.get("outcome") == "interrupted" for item in (report.get("workflow") or {}).get("tickets") or []):
+        return "no-answer"
+    if report.get("how") in ("killed", "interrupted"):
+        return "cut-off"
+    failed = bool(report.get("is_error")) or (report.get("how") == "exited" and report.get("exit_code") not in (0, None))
+    if not failed:
+        return None
+    texts = list(errors)
+    try:
+        texts.append((home / "stderr.log").read_text(encoding="utf-8", errors="replace")[-4000:])
+    except OSError:
+        pass
+    for text in texts:
+        found = pickup.classify(text)
+        if found:
+            return found
+    return None
+
+
+_PICKUP: List[Any] = []
+
+
+def pickup_module() -> Any:
+    """pickup.py beside this script: what an ending that is not about the work says."""
+    if not _PICKUP:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mach_pickup_for_executor", Path(__file__).resolve().parent / "pickup.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _PICKUP.append(module)
+    return _PICKUP[0]
 
 
 _MODELS: List[Any] = []

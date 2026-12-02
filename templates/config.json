@@ -36,7 +36,8 @@
     "silver": 70
   },
   "build": {
-    "update_from_main": true
+    "update_from_main": true,
+    "suite": "checkpoints"
   },
   "workspace": {
     "isolation": "auto"

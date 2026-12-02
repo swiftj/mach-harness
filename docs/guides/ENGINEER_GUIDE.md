@@ -157,7 +157,7 @@ For one cleanup, `cleanup.py run <ticket> --keep-archive` or `--no-archive` says
 
 ### The test command
 
-Every step of a build runs the project's tests, so a build always has a test command. MACH looks for it in this order: `--test-cmd` given to the build's start, `build.commands.test` or `audit.commands.test` in `.factory/config.json`, then the command the audit found. When none is known, the build does not start: the cell stays planned, nothing is recorded, and the message says how to give one.
+Every step of a build runs tests, so a build always has a test command. MACH looks for it in this order: `--test-cmd` given to the build's start, `build.commands.test` or `audit.commands.test` in `.factory/config.json`, then the command the audit found. When none is known, the build does not start: the cell stays planned, nothing is recorded, and the message says how to give one.
 
 The builder may choose the command itself: the one the plan or the project's documents name, or one that fits the project's language and layout. It may also set or change it at any time while the ticket is building, in lanes or not, in a revision round, or after its tasks are finished but before it is verified:
 
@@ -166,6 +166,25 @@ python3 .claude/skills/mach-build/scripts/build.py set-commands <ticket> --test-
 ```
 
 With the plugin it is the same script, in the `mach:build` skill's `scripts` folder. Nothing done is undone: done tasks stay done, and the build carries on where it was. Each change is recorded with the old and the new command, the reason and when, and the reviewers, `/mach explain` and the change record show it. A missing or wrong test command never means starting the ticket over.
+
+### Which tests a build runs, and how long it takes
+
+A task is judged by its own tests, and the whole suite runs at checkpoints. You do not turn this on.
+
+- Seeing a new test fail runs that test file alone. Finishing a task runs the tests this ticket has added or changed.
+- The whole suite runs at the build's start, at the end of each lane, when lanes are joined, at the finish, and in between only often enough to cost about a tenth of the build's time. A suite that takes seconds still runs at nearly every task.
+- A checkpoint that fails refuses the step and names the tasks built since the last whole run, so the builder knows where to look.
+- MACH can run one test file alone for Python, Gradle, Maven, vitest, jest, Go and Rust. For anything else, or when your test command is a wrapper it cannot see into, give it the command in `.factory/config.json`, with `{files}` where the test files go:
+
+  ```json
+  "build": { "commands": { "test_file": "./gradlew :service:test --tests {files}" } }
+  ```
+
+  Without one, the whole suite runs at every step, and the build's start says so once.
+- The build's start says about how long the build will spend on tests. `/mach decide` shows the time spent so far, how much of the elapsed time was waiting, and any task refused three times or more.
+- The limit for one whole run is `audit.timeouts.test`. When you have not set it, it is three times the measured suite time and never under 300 seconds. A run stopped by the limit is not a test failure and uses no round; `/mach decide` offers "Give the suite more time".
+- The audit and `/mach doctor` point out a command that forces everything to run again, such as Gradle's `--rerun`. MACH needs no such flag.
+- `"build": { "suite": "every-task" }` brings back the whole suite at every task.
 
 ### Running Claude Code in a sandbox
 
@@ -267,6 +286,8 @@ Known limits: a supervisor hold is prose with no reason code, so the Factory Flo
 What the real supervised runs of M7 (a throwaway project, one Mac) showed and what was done about it. Seen again live after its fix: the plan check refusing a plan that cannot go green, a killed execution recorded as killed, a released claim left out of the execution counts, the release-readiness line following the acceptance record, a re-review after a voided approval kept in its own `round-N.k` folder, and the shared-contract rule in release qualification. Fixed afterwards with unit tests only, not re-observed on a page or in a live run: a killed execution reading "killed (exit code)" on the floor, the Timeline and the retries lens (it read "failed"); a "Parked: ..." reason for a build that stopped making progress; an abandoned ticket dropped from the waiting list ("Abandoned, reissued as ..."); the product state after a revision. Still open: Analytics cost leaves out failed executions, and a killed execution has no recorded cost, so real spend can be higher than shown ("a lower bound"); a repeated review round and a voided approval are **not shown on the Factory Floor page** (the observer serves them, the page does not word them); an abandoned cell's tile still shows its last stage word, though its mast and inspector say Abandoned; a supervisor restart has not been checked on the page.
 
 ## 6. Recovering an interrupted run
+
+An agent that ends on an error outside the work (the network could not be reached, a rate limit, an overloaded service) is started again on the same step without asking: up to three times, after 1, 5 and 15 minutes. It uses none of the ticket's attempts or rounds. After the third, the ticket says that it stopped, why and when, and `/mach decide` recommends "Carry on".
 
 Every execution is written as `claimed` before any process exists. A restarted supervisor tells these apart:
 
