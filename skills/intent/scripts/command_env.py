@@ -177,7 +177,8 @@ class Tool:
     def __init__(self, key: str, label: str, variable: Optional[str], usual: Callable[[Mapping[str, str], Path], Path],
                  files: Sequence[str] = (), package_words: Sequence[str] = (), set_by: Sequence[str] = (), only_if_absent: bool = False,
                  value: Optional[Callable[[Path], str]] = None, suggest: str = "", note: str = "", not_files: Sequence[str] = (),
-                 already: Optional[Callable[[Mapping[str, str]], bool]] = None) -> None:
+                 already: Optional[Callable[[Mapping[str, str]], bool]] = None, writes: Sequence[str] = (), keep: Sequence[str] = (),
+                 kept_note: str = "") -> None:
         self.key, self.label, self.variable, self.usual = key, label, variable, usual
         self.files, self.package_words = tuple(files), tuple(package_words)
         self.set_by = tuple(set_by) or ((variable,) if variable else ())
@@ -187,6 +188,13 @@ class Tool:
         self.note = note
         self.not_files = tuple(not_files)  # a file that shows the project uses another tool of the same name (Yarn 1 or later Yarn)
         self.already = already or (lambda env: False)  # the person's setting found another way than set_by
+        # The folders inside the usual one that the tool writes. Where the usual folder exists, these are what is tested, not the
+        # folder itself: a sandbox may allow them and refuse a file beside them, and the tool then works where it is.
+        self.writes = tuple(writes)
+        # The person's own settings files in the usual folder (Gradle keeps settings and cache in one). When MACH points the
+        # variable elsewhere it links these into the new folder, so the tool still reads them; nothing is copied.
+        self.keep = tuple(keep)
+        self.kept_note = kept_note
 
 
 NODE = ("package.json",)
@@ -209,7 +217,9 @@ TOOLS: Tuple[Tool, ...] = (
     Tool("poetry", "Poetry", "POETRY_CACHE_DIR", lambda env, project: user_cache(env) / "pypoetry", ("poetry.lock",)),
     Tool("gradle", "Gradle", "GRADLE_USER_HOME", lambda env, project: home(env) / ".gradle",
          ("build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradlew"),
-         note="Gradle then reads no gradle.properties or init scripts from ~/.gradle for MACH's commands."),
+         note="Gradle then reads no gradle.properties or init scripts from ~/.gradle for MACH's commands.",
+         writes=("caches", "daemon", "native", "wrapper/dists"), keep=("gradle.properties", "init.gradle", "init.gradle.kts", "init.d"),
+         kept_note="Your {names} in ~/.gradle {verb} still read, through {links} MACH put in that folder; nothing was copied."),
     Tool("maven", "Maven", "MAVEN_ARGS", maven_repository, ("pom.xml", "mvnw"), set_by=("MAVEN_ARGS",),
          already=lambda env: "maven.repo.local" in env.get("MAVEN_OPTS", ""),
          value=lambda folder: f"-Dmaven.repo.local={folder}",
@@ -525,7 +535,7 @@ def plan(project: Path, work: Optional[Path] = None, base: Optional[Mapping[str,
             row["writable"] = None  # what is there is used as it is, written to or not
             rows.append(row)
             continue
-        row["writable"] = writable(usual)
+        row["writable"] = all(writable(usual / part) for part in tool.writes) if tool.writes and usual.is_dir() else writable(usual)
         if not row["writable"]:
             if tool.variable is None:
                 row["action"] = "cannot"
@@ -534,6 +544,27 @@ def plan(project: Path, work: Optional[Path] = None, base: Optional[Mapping[str,
                 row["to"] = cache_root(project) / tool.key
         rows.append(row)
     return rows
+
+
+def keep_settings(tool: Tool, usual: Path, folder: Path) -> List[str]:
+    """Link the person's own settings files from the tool's usual folder into the one MACH points it at, and say which are there.
+    A link MACH made earlier whose file is gone is taken away. Anything else already in the new folder is left as it is, and
+    where a link cannot be made (or the file cannot be read from here) the tool simply runs without that file."""
+    kept: List[str] = []
+    for name in tool.keep:
+        source, link = usual / name, folder / name
+        try:
+            if link.is_symlink() and not link.exists():
+                link.unlink()
+            if not source.exists() or not os.access(str(source), os.R_OK):
+                continue
+            if not link.exists() and not link.is_symlink():
+                os.symlink(str(source), str(link), target_is_directory=source.is_dir())
+            if link.is_symlink() and os.path.realpath(str(link)) == os.path.realpath(str(source)):
+                kept.append(name)
+        except (OSError, NotImplementedError):
+            continue
+    return kept
 
 
 def environment(project: Path, work: Optional[Path], argv: Sequence[str],
@@ -557,9 +588,13 @@ def environment(project: Path, work: Optional[Path], argv: Sequence[str],
                 continue
             tool = next(t for t in TOOLS if t.key == row["key"])
             env[tool.variable] = tool.value(folder)
+            kept = keep_settings(tool, row["usual"], folder)
+            note = tool.note
+            if kept and tool.kept_note:
+                note = tool.kept_note.format(names=" and ".join(kept), verb="is" if len(kept) == 1 else "are", links="a link" if len(kept) == 1 else "links")
             _MOVED.setdefault(str(project), {})[tool.key] = {
                 "tool": tool.label, "variable": tool.variable, "to": shown(folder, project), "usual": shown(row["usual"], project),
-                "note": tool.note}
+                "note": note}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     number = checkout_number(Path(work) if work is not None else project, person)
     env[INDEX_VARIABLE] = str(number)
