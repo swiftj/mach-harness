@@ -2023,13 +2023,29 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def project_folder(given: Optional[Path]) -> Path:
+    """The project's folder: the one named with --project, or found from where this was run. A folder that does not exist (a
+    ticket's checkout that was removed, a mistyped path) is said in plain words, never met later as an operating-system error."""
+    try:
+        project = given.resolve() if given else find_project(Path.cwd())
+    except OSError:
+        print("error: the folder this was run from no longer exists (it may be a ticket's checkout that was removed when the ticket was "
+              "cleaned up). Change to the project's own folder and run it again.", file=sys.stderr)
+        raise SystemExit(2)
+    if not project.is_dir():
+        print(f"error: {project} is not a folder that exists, so MACH cannot work there (it may be a ticket's checkout that was removed "
+              "when the ticket was cleaned up). Run this from the project's own folder, or pass --project with that folder.", file=sys.stderr)
+        raise SystemExit(2)
+    return project
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     argv, holder = split_holder(parser, argv)
     args = parser.parse_args(argv)
     project = None
     try:
-        project = args.project.resolve() if args.project else find_project(Path.cwd())
+        project = project_folder(args.project)
         stop = taken_over(project, args.ticket_id, holder, args.command)
         if stop:
             raise ReviewError(stop, code="taken-over")

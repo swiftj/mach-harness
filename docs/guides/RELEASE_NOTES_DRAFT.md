@@ -1,6 +1,14 @@
-# MACH release notes: 0.37.0
+# MACH release notes: 0.37.1
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.37.1
+
+Two reports from a project run inside Claude Code's sandbox.
+
+- **A folder that no longer exists is said plainly.** Running a MACH script against a project folder that is gone, such as a ticket's checkout that was already removed, ended in an internal `FileNotFoundError`. Every station's script now says which folder does not exist and to run it from the project's own folder.
+- **Cleanup no longer stops over committed files that are only missing.** After a merge, cleanup refused because three committed files showed as deleted in the ticket's checkout, though no task had touched them. A committed file that is missing, with nothing staged, is not unsaved work: the branch's last commit holds it. Cleanup now names those files, says nothing is lost, and goes on. A real uncommitted change still stops it.
+- **`/mach doctor` names committed paths the sandbox protects.** Claude Code's sandbox never lets a command write `.vscode/`, `.idea/`, `.gitmodules`, `.gitconfig`, `.ripgreprc` or the shell's startup files. When a project commits one, Git cannot put it in a ticket's checkout made or updated inside the sandbox, and it shows there as deleted. The doctor now says which such paths the project commits.
 
 ## What changed in 0.37.0
 

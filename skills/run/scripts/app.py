@@ -821,6 +821,22 @@ def main_for_skill(argv: List[str], stdin: Any = None) -> int:
     return 0
 
 
+def project_folder(given: Optional[Path]) -> Path:
+    """The project's folder: the one named with --project, or found from where this was run. A folder that does not exist (a
+    ticket's checkout that was removed, a mistyped path) is said in plain words, never met later as an operating-system error."""
+    try:
+        project = given.resolve() if given else find_project(Path.cwd())
+    except OSError:
+        print("error: the folder this was run from no longer exists (it may be a ticket's checkout that was removed when the ticket was "
+              "cleaned up). Change to the project's own folder and run it again.", file=sys.stderr)
+        raise SystemExit(2)
+    if not project.is_dir():
+        print(f"error: {project} is not a folder that exists, so MACH cannot work there (it may be a ticket's checkout that was removed "
+              "when the ticket was cleaned up). Run this from the project's own folder, or pass --project with that folder.", file=sys.stderr)
+        raise SystemExit(2)
+    return project
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["for-skill"]:
@@ -834,7 +850,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         result["in_words"] = [result["problem"]]
         code = 2
     else:
-        project = (args.project.resolve() if args.project else find_project(Path.cwd()))
+        project = project_folder(args.project)
         try:
             result = act(app, args.action, project, browser=not args.no_browser)
             # 0 whenever the app runs and its link was given (or opened), even if the browser could not be opened.

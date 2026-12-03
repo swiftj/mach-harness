@@ -218,8 +218,20 @@ class Cell:
         """Uncommitted and untracked files in the cell's worktree, leaving out what test runs leave behind."""
         if not self.isolated or not self.repo.is_dir():
             return []
+        gone = set(self.missing())
         names = [line[3:] for line in git(self.repo, "status", "--porcelain", "--untracked-files=all").stdout.splitlines() if line.strip()]
-        return [name for name in names if not is_byproduct(name.strip('"'))]
+        return [name for name in names if not is_byproduct(name.strip('"')) and name.strip('"') not in gone]
+
+    def missing(self) -> List[str]:
+        """0.37.1: committed files that are simply not in the checkout: Git shows each as deleted, with nothing staged, and the
+        branch's last commit still holds it unchanged. That is not work a person made: removing the checkout loses nothing, since
+        the commit has every byte. It happens when something could not write or removed files there outside any task, such as
+        Git inside Claude Code's sandbox, which is never let to write folders like .vscode."""
+        if not self.isolated or not self.repo.is_dir():
+            return []
+        lines = git(self.repo, "status", "--porcelain", "--untracked-files=all").stdout.splitlines()
+        names = [line[3:].strip('"') for line in lines if line[:2] == " D"]
+        return [name for name in names if name and git(self.repo, "cat-file", "-e", f"HEAD:{name}").returncode == 0]
 
     def members(self) -> List[str]:
         """Every file in the cell folder except the worktree and the lanes' worktrees, relative to the cell folder."""
@@ -1163,6 +1175,7 @@ def survey_gates(cell: Cell, abandon: Optional[str], merged_as: Optional[str] = 
     if dirty and not abandoning:
         shown = ", ".join(dirty[:5]) + (f" and {len(dirty) - 5} more" if len(dirty) > 5 else "")
         refusals.append(f"The ticket's checkout has uncommitted changes ({shown}). Removing it would lose them: commit or discard them in the ticket's checkout first.")
+    missing = cell.missing()
 
     force = abandoning or bool(landed and not merged)
     bundle = abandoning and has_branch and unmerged > 0
@@ -1190,6 +1203,13 @@ def survey_gates(cell: Cell, abandon: Optional[str], merged_as: Optional[str] = 
         "outcome": "abandoned" if abandoning else "merged", "abandon_reason": reason,
         "stage": stage, "isolation": cell.info.get("isolation"), "branch": branch, "default_branch": name,
         "merged": merged, "merged_into": target, "merged_as": landed, "unmerged_commits": unmerged, "uncommitted": dirty,
+        "missing_files": missing,
+        "missing_note": (None if not missing else
+                         f"{len(missing)} committed file(s) are not in the ticket's checkout ({', '.join(missing[:5])}"
+                         + (f" and {len(missing) - 5} more" if len(missing) > 5 else "") + "). Nothing was staged, and the branch's last commit "
+                         "holds each of them unchanged, so removing the checkout loses nothing and cleanup goes on. No task of the ticket "
+                         "removed them: something outside a task could not write them there or took them away, such as Git inside Claude "
+                         "Code's sandbox, which never lets a command write folders like .vscode or .idea."),
         "replan_refs": replans, "replan_tips": dict(tips), "replan_commits_to_bundle": replan_unkept, "replan_bundle_excludes": replan_excludes,
         "would": {
             "archive": relative(project, next_archive(project, ticket_id)), "archive_members": members,
@@ -1553,6 +1573,7 @@ def cmd_run(project: Path, args: argparse.Namespace) -> int:
         **({"deleted_for_good": plan["deletes"], "in_words": plan["in_words"].replace("deletes its work", "deleted its work").replace(" go, ", " went, ", 1)}
            if plan.get("deletes_for_good") else {}),
         "archive_kept": record["archive_kept"], "raised_to_person": plan["raised_to_person"],
+        **({"missing_files": plan["missing_files"], "missing_note": plan["missing_note"]} if plan.get("missing_files") else {}),
         "bundle": f"{cell.ticket_id}/branch.bundle" if bundled and archive else None,
         "restore": restore,
         "removed": removed, "branch": cell.branch, "branch_deleted": branch_deleted, "branch_note": note,
@@ -1790,13 +1811,29 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def project_folder(given: Optional[Path]) -> Path:
+    """The project's folder: the one named with --project, or found from where this was run. A folder that does not exist (a
+    ticket's checkout that was removed, a mistyped path) is said in plain words, never met later as an operating-system error."""
+    try:
+        project = given.resolve() if given else find_project(Path.cwd())
+    except OSError:
+        print("error: the folder this was run from no longer exists (it may be a ticket's checkout that was removed when the ticket was "
+              "cleaned up). Change to the project's own folder and run it again.", file=sys.stderr)
+        raise SystemExit(2)
+    if not project.is_dir():
+        print(f"error: {project} is not a folder that exists, so MACH cannot work there (it may be a ticket's checkout that was removed "
+              "when the ticket was cleaned up). Run this from the project's own folder, or pass --project with that folder.", file=sys.stderr)
+        raise SystemExit(2)
+    return project
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     argv, holder = split_holder(parser, argv)
     args = parser.parse_args(argv)
     project = None
     try:
-        project = args.project.resolve() if args.project else find_project(Path.cwd())
+        project = project_folder(args.project)
         stop = taken_over(project, getattr(args, "ticket_id", None), holder, args.command)
         if stop:
             raise CleanupError(stop, code="taken-over")

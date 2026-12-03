@@ -202,7 +202,10 @@ class TrackerFailed(TicketError):
 def run(argv: Sequence[str], cwd: Path) -> str:
     if shutil.which(argv[0]) is None:
         raise TrackerFailed(f"'{argv[0]}' is not installed or not on PATH, so the ticket tracker cannot be reached.", missing=True)
-    done = subprocess.run(list(argv), cwd=str(cwd), capture_output=True, text=True)
+    try:
+        done = subprocess.run(list(argv), cwd=str(cwd), capture_output=True, text=True)
+    except OSError as exc:  # the folder is gone, or the program cannot be started: said, never an internal error
+        raise TrackerFailed(f"'{argv[0]}' could not be run from {cwd}: {exc.strerror or exc}. Run this from the project's own folder.")
     if done.returncode != 0:
         detail = (done.stderr.strip() or done.stdout.strip()).splitlines()
         raise TrackerFailed(f"'{' '.join(argv[:3])} ...' failed: {detail[-1] if detail else 'exit ' + str(done.returncode)}",
@@ -2182,10 +2185,26 @@ def kept_note(project: Path) -> None:
         print(note, file=sys.stderr)
 
 
+def project_folder(given: Optional[Path]) -> Path:
+    """The project's folder: the one named with --project, or found from where this was run. A folder that does not exist (a
+    ticket's checkout that was removed, a mistyped path) is said in plain words, never met later as an operating-system error."""
+    try:
+        project = given.resolve() if given else find_project(Path.cwd())
+    except OSError:
+        print("error: the folder this was run from no longer exists (it may be a ticket's checkout that was removed when the ticket was "
+              "cleaned up). Change to the project's own folder and run it again.", file=sys.stderr)
+        raise SystemExit(2)
+    if not project.is_dir():
+        print(f"error: {project} is not a folder that exists, so MACH cannot work there (it may be a ticket's checkout that was removed "
+              "when the ticket was cleaned up). Run this from the project's own folder, or pass --project with that folder.", file=sys.stderr)
+        raise SystemExit(2)
+    return project
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        project = args.project.resolve() if args.project else find_project(Path.cwd())
+        project = project_folder(args.project)
         code = args.func(Context(project, args.provider), args)
         kept_note(project)
         return code
