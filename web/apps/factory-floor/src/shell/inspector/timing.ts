@@ -15,8 +15,10 @@ export interface Timing {
 }
 
 /** A cell is finished when it is merged, at the merge, not at the moment it was opened. */
-export function cellTiming(cell: Pick<CellState, "merged" | "openedAt"> & Partial<Pick<CellState, "stage" | "stageHistory">>): Timing {
+export function cellTiming(cell: Pick<CellState, "merged" | "openedAt"> & Partial<Pick<CellState, "stage" | "stageHistory" | "parking">>): Timing {
   if (cell.merged) return { phase: "finished", since: cell.merged.at };
+  // 0.37.0: a person parked it: since then, said as such (never "in progress", never "stopped for a person").
+  if (cell.parking) return { phase: "running", since: cell.parking.at, sinceWord: "Parked since" };
   // Stopped for a person: not in progress. Since when it stopped, as recorded.
   if (cell.stage === "blocked") {
     const at = [...(cell.stageHistory ?? [])].reverse().find((h) => h.stage === "blocked")?.at ?? null;

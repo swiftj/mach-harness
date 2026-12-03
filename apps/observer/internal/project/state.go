@@ -416,6 +416,16 @@ type Cell struct {
 	RunRecordsUnattributed int64         `json:"run_records_unattributed,omitempty"`
 	// RunRecords counts the run records of the run at work (cleanup writes one as it closes a run).
 	RunRecords int `json:"run_records,omitempty"`
+	// Parked is a person's "not now" (ticket.parked, 0.37.0) until ticket.unparked: when, how it was
+	// recorded and the stage it was at. Nil when the ticket is not parked. Who and why stay in cell.json.
+	Parked *Parked `json:"parked,omitempty"`
+}
+
+// Parked is a ticket a person set aside (0.37.0): codes and the moment only.
+type Parked struct {
+	Via   string `json:"via,omitempty"`
+	Stage string `json:"stage,omitempty"`
+	At    *Stamp `json:"at"`
 }
 
 // RunFrom: where the current run's entries begin in a cell's lists.

@@ -10,7 +10,7 @@ station's browser.py, to say whether verification will have screenshots (check_s
 "not_checked", never "ok". With --fix it creates only the installer's standard data folders that
 are missing, and only when .factory/ already exists. It never writes .factory/config.json, never enables
 or installs anything, and starts no MACH station or agent. In the machine-local Factory folder (.factory/local/) it
-reads and writes only models.json (check_models: which models this account can use; with --models, or when this machine
+reads executions-cannot-start.json (check_executions_start) and reads and writes only models.json (check_models: which models this account can use; with --models, or when this machine
 has not checked yet, it asks each model one short question through `claude -p`, at once, each with a time limit; with
 --no-models or MACH_MODEL_CHECK=skip it asks none). Its other network access is `gh` (`auth status`, `label list`, up to
 five `api` reads and one `run list` when origin is on github.com), whose output is never shown: only exit codes and parsed
@@ -195,9 +195,14 @@ def check_workspace(project: Path) -> List[Dict[str, str]]:
             return None, check("workspace", title, "fail", f"A throwaway clone still held {', '.join(held)}.", "Install a newer Git, then run this check again.")
         return None, None
 
-    turn_on = (f"Run this once in the project, in a terminal outside Claude Code: {workspace.TURN_ON} (running MACH's installer again does "
-               "the same), then run this check again. A worktree then needs no write a sandbox refuses. If it still fails, let Git write under "
-               ".factory/worktrees in this project; until then no ticket can be opened.")
+    def turn_on() -> str:
+        """The setting is named only while it is off (read after a worktree was tried, which turns it on where it can): when it is
+        on already, turning it on changes nothing, so what Git was refused is what to allow."""
+        if workspace.setting_on(project):
+            return workspace.setting_hint(project, then="then run this check again; until then no ticket can be opened")
+        return (f"Run this once in the project, in a terminal outside Claude Code: {workspace.TURN_ON} (running MACH's installer again does "
+                "the same), then run this check again. A worktree then needs no write a sandbox refuses. If it still fails, let Git write under "
+                ".factory/worktrees in this project; until then no ticket can be opened.")
     if setting == "clone":
         said, done = try_clone()
         if done:
@@ -210,7 +215,7 @@ def check_workspace(project: Path) -> List[Dict[str, str]]:
                               'Set workspace.isolation to "auto" or "worktree" in .factory/config.json. A sandbox that protects Git\'s settings file '
                               "refuses every new clone its own .git/config; a worktree needs no such write.")]
             return [check("workspace", title, "fail", f"Git could not make a clone for a ticket here ({said}), and workspace.isolation is \"clone\". "
-                          "A worktree could not be made here either" + (f" ({refused})." if refused else "."), turn_on)]
+                          "A worktree could not be made here either" + (f" ({refused})." if refused else "."), turn_on())]
         return [check("workspace", title, "ok", f"Git {workspace.version_text(version)} makes each ticket's work its own clone under "
                       f".factory/worktrees, {left_out}, as workspace.isolation \"clone\" says.")]
 
@@ -230,13 +235,14 @@ def check_workspace(project: Path) -> List[Dict[str, str]]:
     if setting == "worktree":
         if clone_said:
             return [check("workspace", title, "fail", f"Git could not make a worktree here ({refused}), and workspace.isolation is \"worktree\", so no ticket "
-                          f"can be opened. A clone could not be made here either ({clone_said}).", turn_on)]
+                          f"can be opened. A clone could not be made here either ({clone_said}).", turn_on())]
         return [check("workspace", title, "fail", f"Git could not make a worktree here ({refused}), and workspace.isolation is \"worktree\", so no ticket "
                       "can be opened. A clone for each ticket works here.",
                       'Set workspace.isolation to "auto" or "clone" in .factory/config.json, and MACH keeps each ticket\'s work in its own clone. '
-                      f"To keep worktrees, run this once in the project, in a terminal outside Claude Code: {workspace.TURN_ON}.")]
+                      + (f"To keep worktrees instead: {workspace.ALREADY_ON}." if workspace.setting_on(project) else
+                         f"To keep worktrees, run this once in the project, in a terminal outside Claude Code: {workspace.TURN_ON}."))]
     if clone_said:
-        return [check("workspace", title, "fail", f"Git could neither make a worktree here ({refused}) nor a clone for a ticket ({clone_said}).", turn_on)]
+        return [check("workspace", title, "fail", f"Git could neither make a worktree here ({refused}) nor a clone for a ticket ({clone_said}).", turn_on())]
     first = workspace.remembered(project) is None
     if first:
         workspace.remember(project, refused)
@@ -315,9 +321,10 @@ def managed_settings_files() -> List[Path]:
     return [Path(extra)] if extra else list(MANAGED_SETTINGS)
 
 
-def check_managed_settings() -> List[Dict[str, str]]:
-    """Whether the organization's managed settings stop the Factory loading MACH into its executions."""
-    title = "Organization settings"
+def sideload_switched_off() -> Tuple[Optional[Path], List[Path]]:
+    """(The managed settings file that switches off --plugin-dir, or None; every managed settings file that could be read).
+    Reads files only. The one reading of these settings: the doctor's check below, and pull's hand-over (activation.HandOver),
+    which runs a batch in the conversation when this says no Factory execution can start here."""
     read = []
     for path in managed_settings_files():
         try:
@@ -326,16 +333,43 @@ def check_managed_settings() -> List[Dict[str, str]]:
             continue
         read.append(path)
         if isinstance(data, dict) and data.get(SIDELOAD_KEY):
-            return [check("managed_settings", title, "warn",
-                          f"Your organization's managed settings switch off --plugin-dir ({SIDELOAD_KEY} in {path}). " + FACTORY_NEEDS_PLUGIN_DIR,
-                          "Nothing to fix for work in the conversation. A Factory that runs without the conversation needs --plugin-dir allowed for "
-                          f"this project in the organization's managed settings ({SIDELOAD_KEY}).")]
+            return path, read
+    return None, read
+
+
+def check_managed_settings() -> List[Dict[str, str]]:
+    """Whether the organization's managed settings stop the Factory loading MACH into its executions."""
+    title = "Organization settings"
+    path, read = sideload_switched_off()
+    if path is not None:
+        return [check("managed_settings", title, "warn",
+                      f"Your organization's managed settings switch off --plugin-dir ({SIDELOAD_KEY} in {path}). " + FACTORY_NEEDS_PLUGIN_DIR,
+                      "Nothing to fix for work in the conversation. A Factory that runs without the conversation needs --plugin-dir allowed for "
+                      f"this project in the organization's managed settings ({SIDELOAD_KEY}).")]
     if read:
         return [check("managed_settings", title, "ok", "The managed settings on this computer do not switch off --plugin-dir, which the Factory "
                                                        "uses to load MACH into each execution.")]
     return [check("managed_settings", title, "ok",
                   "No managed settings file is on this computer. An organization can also send its settings from its account, which the doctor "
                   "cannot read; /mach factory start says so if --plugin-dir is switched off.")]
+
+
+# Written by the Factory (executor.record_cannot_start) when an execution here could not start for a reason that would stop the next
+# one too; removed when one next starts, or when factory start's check with Claude Code passes. While it is there, pull runs its batch
+# in the conversation. Read only here.
+CANNOT_START = (".factory", "local", "executions-cannot-start.json")
+
+
+def check_executions_start(project: Path) -> List[Dict[str, str]]:
+    """Said only when the Factory recorded that no execution can start here: why, and what clears it. Nothing otherwise."""
+    data, _ = read_json(project.joinpath(*CANNOT_START))
+    if not isinstance(data, dict) or not data.get("why"):
+        return []
+    return [check("factory_executions", "Factory executions", "warn",
+                  f"The Factory's last execution here could not start ({str(data.get('at') or '')[:16].replace('T', ' ')}): {data['why']} "
+                  "So /mach pull runs its batches in this conversation, step by step.",
+                  "Nothing to fix for work in the conversation. Once the reason is gone, /mach factory start checks with Claude Code again "
+                  "and clears this when an execution can start.")]
 
 
 # What the ticket station does when the tracker cannot take a ticket (ticket.py kept_here): said, never a refusal.
@@ -1213,6 +1247,7 @@ def diagnose(project: Path, fix: bool = False, models: Optional[str] = None) -> 
     checks += check_claude(project)
     checks += check_session()
     checks += check_managed_settings()
+    checks += check_executions_start(project)
     install, config = check_install(project, fix, created)
     gh_state: Dict[str, Any] = {}
     checks += check_tracker(project, config, gh_state)

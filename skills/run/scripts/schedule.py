@@ -24,7 +24,13 @@ a ticket whose dependencies are not integrated yet, unless the dependency is its
 dependency (within the run), High-risk and file-overlap rules still order the person's tickets within the run: a
 ticket they hold starts as soon as one before it finishes.
 
+A ticket a person parked (0.37.0, parking.py) never starts on the Factory's own choice and takes no place: it is held with the
+rule "parked", and a parked ticket in `running` (a step that was already under way finishes) counts against no ceiling. A ticket
+that waits for a parked one says so ("waits for #N, parked"). A person's own schedule (`person`) names the ticket, which unparks it
+(run.py's fresh_rounds), so a parked ticket is never held there.
+
 Rules, applied in the order the tickets were given:
+    0. a ticket a person parked is held ("parked"), whatever else holds
     1. a ticket already running is skipped; for the Factory's own choice (a pull, the supervisor, a supervised
        execution), one another worker has a fresh claim on is held ("claimed", run.py schedule --holder H: a claim
        by another holder than H; without --holder, any fresh claim), and so is one whose lanes another worker's
@@ -40,6 +46,7 @@ The same inputs always give the same answer. Standard library only.
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
@@ -49,6 +56,7 @@ DEFAULT_MAX_PARALLEL = 3  # intake.py's default, when the settings name none
 DEFAULT_MAX_PARALLEL_HIGH = 1
 MAX_BY_PERSON = 8  # the most a person may raise the ceiling to for one run; also the belt's own fixed maximum
 FILES_NAMED = 5
+SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$")  # a ticket ID, as run.py checks it
 _PARSERS: Dict[str, Any] = {}  # the build station's parse_plan, loaded once per script
 
 
@@ -86,7 +94,7 @@ def decide(tickets: Sequence[Dict[str, Any]], running: Sequence[Dict[str, Any]],
     ceiling = max(1, int(ceiling))
     ceiling_high = max(1, min(int(ceiling_high), ceiling))
     running_ids = [str(item["ticket_id"]) for item in running]
-    busy: List[Dict[str, Any]] = list(running)  # running, then each ticket started here, in order
+    busy: List[Dict[str, Any]] = [item for item in running if not item.get("parked")]  # a parked ticket takes no place (0.37.0)
     start: List[Dict[str, Any]] = []
     held: List[Dict[str, Any]] = []
     seen = set()
@@ -99,6 +107,9 @@ def decide(tickets: Sequence[Dict[str, Any]], running: Sequence[Dict[str, Any]],
         if ticket_id in running_ids or ticket_id in seen:
             continue  # rule 1, and a ticket named twice is decided once
         seen.add(ticket_id)
+        if facts.get("parked"):  # a person parked it: never started on the Factory's own choice, and it takes no place
+            hold(ticket_id, "parked", parked_words(facts["parked"], ticket_id), [])
+            continue
         claimed = facts.get("claimed")
         if claimed:  # another worker is on it now: checked before the ceiling, so the reason given is the true one
             if claimed.get("lanes"):
@@ -114,7 +125,11 @@ def decide(tickets: Sequence[Dict[str, Any]], running: Sequence[Dict[str, Any]],
             continue
         waits = [str(name) for name in facts.get("waits_for") or []]
         if waits:
-            hold(ticket_id, "dependency", f"it waits for {listed(waits)} to be integrated", waits)
+            idle = [name for name in waits if name in (facts.get("waits_parked") or [])]
+            moving = [name for name in waits if name not in idle]
+            why = "; ".join(filter(None, (f"it waits for {', '.join(waiting_parked(name) for name in idle)}" if idle else "",
+                                          f"it waits for {listed(moving)} to be integrated" if moving else "")))
+            hold(ticket_id, "dependency", why, waits)
             continue
         if is_line(facts):
             line = [item for item in busy if is_line(item)]
@@ -131,6 +146,24 @@ def decide(tickets: Sequence[Dict[str, Any]], running: Sequence[Dict[str, Any]],
         start.append({"ticket_id": ticket_id, "until": None if is_line(facts) else "build"})
         busy.append(facts)
     return {"start": start, "held": held, "running": running_ids}
+
+
+def number(ticket_id: str) -> str:
+    """A ticket as a person names it in a sentence: #17 for a numbered one, its ID otherwise."""
+    return f"#{ticket_id}" if str(ticket_id).isdigit() else str(ticket_id)
+
+
+def waiting_parked(ticket_id: str) -> str:
+    return f"{number(ticket_id)}, parked"
+
+
+def parked_words(record: Dict[str, Any], ticket_id: str) -> str:
+    """Why a parked ticket is held, in one sentence: who parked it, when and why, and how it comes back."""
+    by = " ".join(str(record.get("by") or "a person").split())[:80]
+    when = str(record.get("at") or "")[:10]
+    why = " ".join(str(record.get("why") or "").split())[:300]
+    return (f"{by} parked it" + (f" on {when}" if when else "") + (f" ({why})" if why else "")
+            + f"; it takes no place and starts only once a person names it (/mach {ticket_id}) or unparks it")
 
 
 def overlapping(facts: Dict[str, Any], line: Sequence[Dict[str, Any]]):
@@ -277,14 +310,32 @@ def plan_files(cell_dir: Path, parse_plan: Optional[Callable[[str], Any]]) -> Op
     return sorted(names) or None
 
 
+def parked_record(cell: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """A person's parking of the ticket (cell.json `parked`, as parking.py reads it), or None."""
+    found = cell.get("parked") if isinstance(cell, dict) else None
+    return found if isinstance(found, dict) and found.get("at") else None
+
+
+def is_parked(root: Path, ticket_id: str) -> bool:
+    cell = load_json(root / ".factory" / "worktrees" / ticket_id / "cell.json")
+    return parked_record(cell if isinstance(cell, dict) else {}) is not None
+
+
 def ticket_facts(root: Path, ticket_id: str, parse_plan: Optional[Callable[[str], Any]], waits_for: Sequence[str] = ()) -> Dict[str, Any]:
     cell_dir = root / ".factory" / "worktrees" / ticket_id
     cell = load_json(cell_dir / "cell.json")
     cell = cell if isinstance(cell, dict) else {}
     stage = cell.get("stage") if isinstance(cell.get("stage"), str) else None
     phase = "prepare" if stage in PREPARE_STAGES else "line"
-    return {"ticket_id": ticket_id, "stage": stage, "risk": cell.get("risk") if cell.get("risk") in RISKS else None,
-            "files": plan_files(cell_dir, parse_plan) if phase == "line" else None, "waits_for": list(waits_for), "phase": phase}
+    parked = parked_record(cell)
+    facts = {"ticket_id": ticket_id, "stage": stage, "risk": cell.get("risk") if cell.get("risk") in RISKS else None,
+             "files": plan_files(cell_dir, parse_plan) if phase == "line" and not parked else None, "waits_for": list(waits_for), "phase": phase}
+    if parked:
+        facts["parked"] = {key: parked.get(key) for key in ("by", "at", "why")}
+    parked_deps = [str(name) for name in waits_for if isinstance(name, str) and SAFE_NAME_RE.match(name) and is_parked(root, name)]
+    if parked_deps:
+        facts["waits_parked"] = parked_deps
+    return facts
 
 
 def dependencies(root: Path, factory: Optional[Callable[[], Any]]) -> Dict[str, List[str]]:
@@ -349,6 +400,13 @@ def main(args: Any, project: Path, *, config: Dict[str, Any], sibling: Optional[
             if item.get("claimed") and person:
                 item.setdefault("warnings", []).append(claimed_warning(item["ticket_id"], item.pop("claimed"), claims))
     if person:
+        # A person named these tickets, which unparks a parked one (run.py's fresh_rounds, before this): it is never held as parked here.
+        for item in facts:
+            record = item.pop("parked", None)
+            if record:
+                item.setdefault("warnings", []).append(f"{item['ticket_id']} is parked ({parked_words(record, item['ticket_id'])}); naming it in this "
+                                                       "run unparks it.")
+    if person:
         # A dependency in this same run orders the person's tickets (it starts first, and this one when it finishes); one that is not
         # in this run, or has finished in it without being merged, never holds the ticket: it starts, with a warning.
         here = set(tickets) | set(running)
@@ -356,13 +414,14 @@ def main(args: Any, project: Path, *, config: Dict[str, Any], sibling: Optional[
             unmerged = [str(name) for name in item.get("waits_for") or []]
             outside = [name for name in unmerged if name not in here]
             if outside:
-                item.setdefault("warnings", []).append(f"{item['ticket_id']} depends on {listed(outside)}, which {'is' if len(outside) == 1 else 'are'} "
+                shown = [waiting_parked(name) if name in (item.get("waits_parked") or []) else name for name in outside]
+                item.setdefault("warnings", []).append(f"{item['ticket_id']} depends on {listed(shown)}, which {'is' if len(outside) == 1 else 'are'} "
                                                        "not merged yet: its build may fail or need that work until then.")
                 item["waits_for"] = [name for name in unmerged if name in here]
     busy = [ticket_facts(project, name, parse, waits.get(name, [])) for name in running]
     peers = [dict(ticket_facts(project, name, parse), waits_for=[]) for name in dict.fromkeys(beside) if name not in tickets and name not in running]
     peers = [dict(item, phase="line", files=None) if item["phase"] == "prepare" else item for item in peers]  # no plan yet: files not known
-    decided = decide(facts, busy + peers, ceiling["in_force"] + len(peers), ceiling["high"])
+    decided = decide(facts, busy + peers, ceiling["in_force"] + len([item for item in peers if not item.get("parked")]), ceiling["high"])
     decided["running"] = [name for name in decided["running"] if name in running]
     given = {ticket: typed for typed, ticket in (resolved or {}).items()}
     said = {item["ticket_id"]: item["warnings"] for item in facts if item.get("warnings")}

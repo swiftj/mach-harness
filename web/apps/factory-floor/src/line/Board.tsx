@@ -66,6 +66,10 @@ export function underWords(row: LineRow, now: number): string | null {
       // "back to Build": a failed check, a rejecting review or a person may have sent it; its panel says which, round by round.
       if (row.sentBack && row.sentBack.times > 0) return `back to Build ${timesWords(row.sentBack.times)}`;
       return row.roundsUsed > 0 ? `${row.roundsUsed} round${row.roundsUsed === 1 ? "" : "s"} used` : null;
+    case "parked":
+      // Who parked it, and since when: never "waiting", never a running time.
+      if (row.since === null) return row.detail;
+      return row.detail ? `${row.detail}, ${ageWords(now - row.since)}` : ageWords(now - row.since);
     case "landed":
       if (!row.finished) return "merged, waiting for clean-up";
       return row.since !== null ? `finished ${ageWords(now - row.since)}` : "finished";

@@ -9,7 +9,7 @@
  * file's.
  */
 import type { DecisionBody } from "../live/observer";
-import { unchecked, type UncheckedText } from "../text/unchecked";
+import { unchecked, uncheckedView, type UncheckedText } from "../text/unchecked";
 import { durationWords } from "@mach/ui/datetime";
 
 export interface NeedOption {
@@ -118,6 +118,12 @@ function readIssue(v: unknown): NeedIssue | null {
 
 export interface NeedsList {
   readonly tickets: readonly NeedTicket[];
+  /**
+   * 0.37.0: the tickets a person parked, which MACH lists apart (`parked`): never in "Needs you", and never
+   * counted with what waits for a person. Each offers what MACH offers for it (Unpark first). Absent: none, or
+   * an observer from before 0.37.0.
+   */
+  readonly parked?: readonly NeedTicket[];
   readonly readAt: number | null;
   /**
    * False when MACH could not list what waits (the observer then answers an empty list with `read: false`
@@ -131,6 +137,11 @@ export interface NeedsList {
 /** MACH's list for the one reading of each ticket (sim/now.ts setMachAnswers): null when it was not read. */
 export function machListOf(list: NeedsList | null | undefined): readonly NeedTicket[] | null {
   return list && list.read !== false ? list.tickets : null;
+}
+
+/** MACH's parked tickets for the one reading of each ticket (sim/now.ts setMachParked): null when the list was not read. */
+export function machParkedListOf(list: NeedsList | null | undefined): readonly { readonly ticketId: string; readonly summary: string | null; readonly options: readonly NeedOption[] }[] | null {
+  return list && list.read !== false ? (list.parked ?? []).map((t) => ({ ticketId: t.ticketId, summary: t.summary, options: t.options })) : null;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -149,6 +160,7 @@ export const FIELD = {
   stoppedText: "/api/v1/needs tickets[].situation.stopped.failed[].text",
   stoppedNote: "/api/v1/needs tickets[].situation.stopped.failed[].note",
   mergeRetryTest: "/api/v1/needs tickets[].situation.merge_retry.tests[]",
+  parkedSummary: "/api/v1/needs parked[].situation.summary",
 } as const;
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._#/-]{0,59}$/;
@@ -172,6 +184,15 @@ export function readStopped(value: unknown): StoppedFacts | null {
   }
   return { station: str(s.station) && /^[a-z-]{1,30}$/.test(s.station as string) ? (s.station as string) : null, round: { used: roundNum(round.used), max: roundNum(round.max) }, failed, findingsFile: relPath(s.findings_file) };
 }
+
+/**
+ * 0.37.0: MACH's keys for parking a ticket ("not now", with the person's reason) and taking it up again. The page
+ * renders whatever choices MACH's list gives; these only name the words around them.
+ */
+export const PARK = "park";
+export const UNPARK = "unpark";
+/** The most characters of a reason for parking MACH keeps (skills/intent/scripts/parking.py WHY_LIMIT). */
+export const PARK_REASON_MAX = 2000;
 
 /** MACH's key for abandoning a ticket: shown apart from the ways forward, and always confirmed. */
 export const ABANDON = "abandon";
@@ -261,16 +282,16 @@ function retryTests(situation: Record<string, unknown>): UncheckedText[] {
     .filter((x): x is UncheckedText => x !== null);
 }
 
-/** `/api/v1/needs` `data`, read tolerantly: a ticket without an ID or a usable option list is left out. */
-export function readNeeds(data: unknown): NeedsList {
-  const d = obj(data);
-  const tickets: NeedTicket[] = [];
-  for (const t of arr(d.tickets)) {
+/** The words for a parked ticket in our own voice; MACH's sentence (it quotes the person) is shown apart, as their words. */
+export const PARKED_SUMMARY = "A person parked this ticket. Nothing starts it again until a person takes it up.";
+
+/** One ticket of MACH's list, read tolerantly; null without an ID. */
+function readNeedTicket(t: unknown): NeedTicket | null {
     const item = obj(t);
     const ticketId = str(item.ticket_id);
-    if (!ticketId || !TICKET.test(ticketId)) continue;
+    if (!ticketId || !TICKET.test(ticketId)) return null;
     const situation = obj(item.situation);
-    tickets.push({
+    return {
       ticketId,
       state: str(item.state) ?? "",
       summary: str(situation.summary) ?? "This ticket waits for a person.",
@@ -294,11 +315,36 @@ export function readNeeds(data: unknown): NeedsList {
       issue: readIssue(situation.issue),
       unproven: arr(situation.unproven).filter((x): x is string => typeof x === "string" && SAFE_ID.test(x)).slice(0, 60),
       mergeRetryTests: retryTests(situation),
-    });
-  }
+    };
+}
+
+/**
+ * A parked ticket of MACH's list (0.37.0): its sentence names who parked it and quotes their words, so it is
+ * shown as their words (free text), never as MACH's own; our own summary says what parking means.
+ */
+function readParkedTicket(t: unknown): NeedTicket | null {
+  const need = readNeedTicket(t);
+  if (!need) return null;
+  const situation = obj(obj(t).situation);
+  return { ...need, state: "parked", summary: PARKED_SUMMARY, reason: unchecked(situation.summary, FIELD.parkedSummary, 1000) };
+}
+
+/**
+ * What a parked ticket's panel already says (who parked it, when, their words, its title), so its decision part
+ * shows only the choices (Unpark first): every sentence once.
+ */
+export function parkedSaid(need: NeedTicket): string[] {
+  return [need.summary, need.reason ? uncheckedView(need.reason).full : null, need.title ? uncheckedView(need.title).full : null].filter((x): x is string => x !== null);
+}
+
+/** `/api/v1/needs` `data`, read tolerantly: a ticket without an ID or a usable option list is left out. */
+export function readNeeds(data: unknown): NeedsList {
+  const d = obj(data);
+  const tickets = arr(d.tickets).map(readNeedTicket).filter((t): t is NeedTicket => t !== null);
+  const parked = arr(d.parked).map(readParkedTicket).filter((t): t is NeedTicket => t !== null);
   const at = str(d.read_at);
   const read = d.read !== false;
-  return { tickets, readAt: at && Number.isFinite(Date.parse(at)) ? Date.parse(at) : null, ...(read ? {} : { read: false, reason: str(d.reason)?.slice(0, 600) ?? null }) };
+  return { tickets, parked, readAt: at && Number.isFinite(Date.parse(at)) ? Date.parse(at) : null, ...(read ? {} : { read: false, reason: str(d.reason)?.slice(0, 600) ?? null }) };
 }
 
 /** What the observer answered for one decision (`decide do`, without the person's name). */

@@ -26,6 +26,8 @@ GROUPS: List[Dict[str, Any]] = [
         ("/mach send-back <ticket> \"<why>\"", "Send a change back to the builder with your reason."),
         ("/mach merge <ticket>", "Merge an approved ticket."),
         ("/mach replan <ticket> \"<why>\"", "Set the plan aside and plan again."),
+        ("/mach park <ticket> \"<why>\"", "Not now: the ticket is kept exactly as it is and the Factory moves on to other work."),
+        ("/mach unpark <ticket>", "Put a parked ticket back where it was. Naming it (/mach <ticket>) does the same."),
     ]},
     {"title": "Product Studio and slices", "commands": [
         ("/mach studio", "Open Product Studio in your browser."),

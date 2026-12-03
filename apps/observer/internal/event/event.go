@@ -39,9 +39,11 @@ import (
 // build gate about one lane (build.join's lane-set-aside), and task_id also takes J-T01, the task the
 // join adds when lanes fail together. Revision 10 (0.29.0) is additive: gate.evaluated's status also
 // takes NEEDS_PERSON, verify.py's verdict when a check could not be proven at all and nothing failed.
+// Revision 11 (0.37.0) adds two cell-lifecycle kinds, ticket.parked and ticket.unparked: a person set
+// the ticket aside ("not now") and took it up again. Codes only: who and why stay in the cell's cell.json.
 const (
 	Version  = 3
-	Revision = 10
+	Revision = 11
 )
 
 // Gap classes (history.gap data.class, revision 2): what a gap means for the history a reader
@@ -608,6 +610,7 @@ var Kinds = []string{
 	"station.observed", "recovery.started", "execution.completed", "execution.failed",
 	"station.entered", "station.exited", "gate.evaluated", "build.task_completed", "verify.check_recorded", "review.round_started",
 	"review.verdict_submitted", "review.decided", "human.approval_recorded", "review.exception_recorded", "review.scan_recorded", "merge.completed", "cleanup.completed",
+	"ticket.parked", "ticket.unparked",
 	"execution.process_started", "execution.process_ended", "run.recorded",
 	"session.initialized", "workflow.started", "workflow.phases_declared", "workflow.finished", "agent.queued", "agent.started",
 	"agent.progressed", "agent.finished", "tool.called", "tool.returned", "tool.refused", "execution.usage",

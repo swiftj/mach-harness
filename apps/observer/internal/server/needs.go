@@ -4,7 +4,8 @@ package server
 // anything, and its only two that change anything. Each runs MACH's own run.py through
 // internal/act, the one package that starts a process, with a fixed argument vector:
 //
-//	GET  /api/v1/needs                    decide --json (reads only), cached briefly
+//	GET  /api/v1/needs                    decide --json (reads only), cached briefly; the tickets a
+//	                                      person parked come apart, under "parked" (0.37.0)
 //	POST /api/v1/needs/{ticket}/{option}  decide do <ticket> <option> ... --via=floor --json
 //	POST /api/v1/factory/stop             factory stop
 //	(GET /api/v1/factory/status adds `running`, from factory status, cached briefly)
@@ -155,9 +156,12 @@ func shapeNeeds(raw []byte, root string) (map[string]any, map[string]map[string]
 	var top map[string]any
 	json.Unmarshal(raw, &top)
 	tickets, _ := top["tickets"].([]any)
+	// 0.37.0: the tickets a person parked, listed apart from what waits for a person, each with what it
+	// offers (Unpark first). Their options are offered as any other's.
+	parked, _ := top["parked"].([]any)
 	offered := map[string]map[string]bool{}
 	var safe []string
-	for _, t := range tickets {
+	for _, t := range append(append([]any(nil), tickets...), parked...) {
 		item, _ := t.(map[string]any)
 		id, _ := item["ticket_id"].(string)
 		if paths, ok := item["show_first"].([]any); ok {
@@ -202,8 +206,12 @@ func shapeNeeds(raw []byte, root string) (map[string]any, map[string]map[string]
 	if tickets == nil {
 		tickets = []any{}
 	}
+	if parked == nil {
+		parked = []any{}
+	}
 	out := map[string]any{
 		"tickets":         scrubAll(tickets, scrub, 0),
+		"parked":          scrubAll(parked, scrub, 0),
 		"order":           scrubAll(orEmpty(top["order"]), scrub, 0),
 		"nothing_waiting": len(tickets) == 0,
 		"data_fields":     orEmpty(top["data_fields"]),
@@ -398,4 +406,7 @@ var needsFreeText = []map[string]any{
 	{"route": "/api/v1/needs", "path": "tickets[].questions[].text", "from": "the spec's Open questions", "max": 300},
 	{"route": "/api/v1/needs", "path": "tickets[].questions[].follow_up", "from": "the spec's Open questions", "max": 300},
 	{"route": "/api/v1/needs", "path": "tickets[] (every path the reply's data_fields lists)", "from": "decide.py DATA_FIELDS", "max": 300},
+	{"route": "/api/v1/needs", "path": "parked[].situation.title", "from": "cell.json title", "max": 120},
+	{"route": "/api/v1/needs", "path": "parked[].situation.summary", "from": "the parking record's sentence: who parked the ticket, when, and their words (cell.json parked)", "max": 1000},
+	{"route": "/api/v1/needs", "path": "parked[] (every path the reply's data_fields lists)", "from": "decide.py DATA_FIELDS", "max": 2000},
 }

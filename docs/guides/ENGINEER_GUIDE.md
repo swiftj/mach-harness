@@ -219,7 +219,7 @@ Not yet seen in a real supervised run: that the line stops before the build as i
 
 ## 3. The Factory on this machine
 
-There is no step to turn the Factory on. The first `/mach pull` that hands it work writes its authorization on this machine, and so does `/mach factory start`. Authorization is one private file, `.factory/local/runner.json`. It is git-ignored, written for this machine's name and this folder, and never travels. A copy from another machine or folder reads as off. A file that Git tracks (committed, or added with `git add -f`) reads as off, as does one not owned by you or writable by others; status says the policy file "came from the repository". The project's tracked `factory` settings can narrow it and never widen it.
+Where the Factory cannot run in the background, for example when your organization's settings switch off Claude Code's `--plugin-dir`, `/mach pull` runs the batch in the conversation and says so in one line. You type nothing else. There is no step to turn the Factory on. The first `/mach pull` that hands it work writes its authorization on this machine, and so does `/mach factory start`. Authorization is one private file, `.factory/local/runner.json`. It is git-ignored, written for this machine's name and this folder, and never travels. A copy from another machine or folder reads as off. A file that Git tracks (committed, or added with `git add -f`) reads as off, as does one not owned by you or writable by others; status says the policy file "came from the repository". The project's tracked `factory` settings can narrow it and never widen it.
 
 ```
 RUN factory status
@@ -256,6 +256,8 @@ Also `--max-risk` (tickets above it wait for a person), `--no-merge` (every tick
 **One runner per project per machine.** An ownership lease with a heartbeat enforces that. Several engineers may each run a Factory on their own machine for one repository. Every supervisor claims through the same rule as `/mach pull`, skips a slice another Factory is building and never takes one over (see "Working as a team" in section 2), so each builds only what it claimed.
 
 ## 4. Human gates
+
+**Parking a ticket.** When a ticket should wait, park it: **Park** in `/mach decide` or on the Factory Floor, or `/mach park <ticket> "<why>"`. The Factory then leaves it alone. A pull does not start it or give it fresh rounds, it takes no place under `max_parallel` or `max_parallel_high`, and its branch, working copy, records and rounds stay as they are. It is shown as parked, with your reason, wherever tickets are listed, and a slice that depends on it says "waits for #N, parked". Naming it (`/mach <ticket>`), **Unpark**, or `/mach unpark <ticket>` carries it on from where it stopped. Parking does not interrupt a step that is already running; that step finishes and nothing is started after it.
 
 The scripts decide the order. These stay with a person:
 

@@ -296,7 +296,7 @@ class CheckPlanTest(Project):
         self.assertIn("docs/adr/0002-broken.md: status 'acepted' is not one of", step["reason"])
         waiting = self.decide()["tickets"][0]
         self.assertEqual(waiting["state"], "adr-fix")
-        self.assertEqual([choice["key"] for choice in waiting["options"]], ["run", "abandon"])
+        self.assertEqual([choice["key"] for choice in waiting["options"]], ["run", "park", "abandon"])
         code, out, _ = self.check(PLAN_ADR)
         self.assertEqual(code, 1)
         self.assertIn("an ADR on the main branch cannot be read", out)
@@ -439,7 +439,7 @@ class ConflictTest(Project):
         self.assertIn("the plan cannot follow ADR-0001, as recorded", out)
         waiting = self.decide()["tickets"][0]
         self.assertEqual(waiting["state"], "adr-conflict")
-        self.assertEqual([choice["key"] for choice in waiting["options"]], ["exception", "abandon"], "no re-plan while the ADR is unchanged")
+        self.assertEqual([choice["key"] for choice in waiting["options"]], ["exception", "park", "abandon"], "no re-plan while the ADR is unchanged")
         self.assertEqual(waiting["options"][0]["route"], 'adr except LOCAL-001 ADR-0001 "<why>"')
         self.assertTrue(waiting["options"][0]["needs_reason"])
         self.assertEqual(waiting["recommendation"], {"basis": "judgement"})
@@ -485,7 +485,7 @@ class ConflictTest(Project):
         self.main_adr("0001-use-python.md", PYTHON_ADR.replace("status: accepted", "status: superseded by ADR-0002"))
         self.main_adr("0002-python-or-go.md", adr_text("Write services in Python or Go", applies=["path:app/**"]))
         waiting = self.decide()["tickets"][0]
-        self.assertEqual([choice["key"] for choice in waiting["options"]], ["exception", "replan", "abandon"])
+        self.assertEqual([choice["key"] for choice in waiting["options"]], ["exception", "replan", "park", "abandon"])
         self.assertEqual(waiting["options"][1]["route"], 'replan LOCAL-001 "<why>"')
         code, out, err = self.cell_run("replan", TICKET, "--reason", "The engineer superseded the Python rule.")
         self.assertEqual(code, 0, err)

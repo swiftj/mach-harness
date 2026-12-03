@@ -25,6 +25,13 @@ REAL_GIT = shutil.which("git")
 SECRET = "gho_FAKEtoken1234567890"
 
 
+def workspace_module():
+    """The intent station's workspace.py, as the doctor loads it."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "skills" / "intent" / "scripts"))
+    import workspace
+    return workspace
+
+
 def installer_constant(name):
     tree = ast.parse((ROOT / "bin" / "mach").read_text(encoding="utf-8"))
     for node in tree.body:
@@ -319,9 +326,9 @@ class DoctorTest(unittest.TestCase):
             code, checks, _, out = self.checks("--fix")
             _, text = self.run_doctor()
         self.assertEqual(code, 0)
-        # Only what this machine remembers about tickets' checkouts (workspace.json, the Ticket workspaces check) and about
-        # models (models.json, the models check) is read.
-        self.assertEqual([name for name in touched if Path(name).name not in ("workspace.json", "models.json")], [])
+        # Only what this machine remembers about tickets' checkouts (workspace.json, the Ticket workspaces check), about
+        # models (models.json, the models check) and whether a Factory execution can start here (0.37.0) is read.
+        self.assertEqual([name for name in touched if Path(name).name not in ("workspace.json", "models.json", "executions-cannot-start.json")], [])
         for output in (out, text):
             self.assertNotIn("runner", output)
             self.assertNotIn(".factory/local", output)
@@ -799,10 +806,9 @@ class WorkspaceCheckoutTest(unittest.TestCase):
         self.assertEqual(found["status"], "fail", found)
         self.assertTrue(found["detail"].startswith("Git could neither make a worktree here (fatal:"), found)
         self.assertIn(") nor a clone for a ticket (", found["detail"])
-        self.assertEqual(found["fix"], "Run this once in the project, in a terminal outside Claude Code: git config extensions.worktreeConfig true "
-                                       "(running MACH's installer again does the same), then run this check again. A worktree then needs no write a "
-                                       "sandbox refuses. If it still fails, let Git write under .factory/worktrees in this project; until then no "
-                                       "ticket can be opened.")
+        # 0.37.0: the throwaway worktree turned extensions.worktreeConfig on, so it is not suggested again: what Git was refused is.
+        self.assertEqual(found["fix"], workspace_module().ALREADY_ON + ", then run this check again; until then no ticket can be opened.")
+        self.assertNotIn("git config extensions.worktreeConfig true", found["fix"])
         self.assertFalse(self.remembered.exists())
 
     def test_worktree_forced_and_refused_names_the_setting_and_what_works(self):
@@ -811,9 +817,8 @@ class WorkspaceCheckoutTest(unittest.TestCase):
         found = self.checked()
         self.assertEqual(found["status"], "fail", found)
         self.assertIn('and workspace.isolation is "worktree", so no ticket can be opened. A clone for each ticket works here.', found["detail"])
-        self.assertTrue(found["fix"].startswith('Set workspace.isolation to "auto" or "clone" in .factory/config.json, and MACH keeps each '
-                                                "ticket's work in its own clone. To keep worktrees, run this once in the project, in a terminal "
-                                                "outside Claude Code: git config extensions.worktreeConfig true."), found)
+        self.assertEqual(found["fix"], 'Set workspace.isolation to "auto" or "clone" in .factory/config.json, and MACH keeps each '
+                                       "ticket's work in its own clone. To keep worktrees instead: " + workspace_module().ALREADY_ON + ".", found)
         self.assertFalse(self.remembered.exists(), "only auto records what it found")
 
     def test_clone_forced_makes_and_removes_a_clone(self):

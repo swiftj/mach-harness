@@ -94,6 +94,9 @@ var Allow = map[string]*Shape{
 		"dependencies", "dependencies_added", "acceptable", "concerns", "lockfile_only"), // M12: counts only
 	"merge.completed":   obj("method", "merge_commit", "approved_commit", "landed_commit", "revalidated", "pull_request", "change_record", obj("path", "sha256")),
 	"cleanup.completed": obj("outcome", "archive", "bundle", "uncommitted_saved"),
+	// 0.37.0: a person parked the ticket, or took it up again. Codes only: who and why stay in cell.json.
+	"ticket.parked":   obj("by_role", "via", "stage", "reason_given"),
+	"ticket.unparked": obj("by_role", "via", "how"),
 
 	"execution.process_started": obj(),
 	"execution.process_ended":   obj("ended", "exit_code", "seconds"),
@@ -143,7 +146,7 @@ var RequiredIDs = map[string][]string{
 
 func init() {
 	for _, k := range []string{"station.entered", "station.exited", "gate.evaluated", "build.task_completed", "verify.check_recorded",
-		"review.round_started", "review.decided", "human.approval_recorded", "review.exception_recorded", "review.scan_recorded", "merge.completed", "cleanup.completed"} {
+		"review.round_started", "review.decided", "human.approval_recorded", "review.exception_recorded", "review.scan_recorded", "merge.completed", "cleanup.completed", "ticket.parked", "ticket.unparked"} {
 		RequiredIDs[k] = []string{"ticket_id", "cell_instance", "visit_id", "station"}
 	}
 	RequiredIDs["review.verdict_submitted"] = []string{"ticket_id", "cell_instance", "visit_id", "station", "seat"}
@@ -248,12 +251,14 @@ var Enums = map[string]map[string][]string{
 }
 
 // StopCodes are the codes run.py's routing sheet gives a ticket that waits for a person (`needs`,
-// run.py NEEDS_TEXT), as of M14. Revision 7 passes one on only when it is in this list; a stop MACH
+// run.py NEEDS_TEXT), as of M14, with 0.36.0's interrupted and 0.37.0's parked. Revision 7 passes one on only when it is in this list; a stop MACH
 // adds later is null on the wire, and its recorded words are shown as before (a generic wait).
 var StopCodes = []string{
 	"answers", "policy-owner", "human-approval", "merge", "person-to-take-over", "repository-hardening", "person",
 	"worker-in-cell", "dispatch", "product-answer", "adr-decision", "adr-acceptance", "adr-fix", "adr-baseline",
 	"security-exception-expired", "main-conflict",
+	// 0.36.0: agents that kept ending on errors outside the work; 0.37.0: a person parked the ticket.
+	"interrupted", "parked",
 }
 
 func pruneEnums(typ string, data map[string]any) int {

@@ -29,6 +29,8 @@ var Options = map[string]bool{
 	"set-test-command": true, "retry": true, "run": true, "revise": true, "answers": true, "abandon": true,
 	"take-over": true, "carry-on": true, "resolve-main": true, "answer": true, "ask": true,
 	"retry-merge": true, "after-release": true, "send-to-builder": true, "verify-again": true,
+	// 0.37.0: a person parks a ticket ("not now", with their reason) or takes it up again.
+	"park": true, "unpark": true,
 }
 
 // Takes are the optional free-text inputs an option may take (decide --json's `takes`), each sent as

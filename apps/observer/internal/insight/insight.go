@@ -94,7 +94,7 @@ type RuleDef struct {
 var Rules = []RuleDef{
 	{RuleStationShare, Note, "one station holds a large share of the total measured station visit time (volume-weighted: total, not mean)", "share >= 35%", "20 measured visits over all stations, 2 stations measured, 5 measured visits at the station", []string{"C1 (flow stations)"}},
 	{RuleWaitP90, Note, "one sort of wait has a long 90th percentile of measured waits", "p90 >= 8 h", "5 measured waits of that sort", []string{"W1", "W2", "W2b", "W3", "S4 (flow waits)"}},
-	{RuleWaitShare, Note, "one sort of wait between dispatch and merge (execution capacity, a person's approval, parked for a person) totals a large share of the measured time from dispatch to merge", "wait total / C3 total >= 25%", "5 measured waits of that sort and 5 measured C3", []string{"W2b", "W3", "S4", "C3"}},
+	{RuleWaitShare, Note, "one sort of wait between dispatch and merge (execution capacity, a person's approval, stopped for a person) totals a large share of the measured time from dispatch to merge", "wait total / C3 total >= 25%", "5 measured waits of that sort and 5 measured C3", []string{"W2b", "W3", "S4", "C3"}},
 	{RuleRemediationShare, Note, "station visits in judging round 2 or later hold a large share of measured station time", "share >= 25%", "20 measured visits with a recorded round, 5 of them in round 2 or later", []string{"C1 by round"}},
 	{RuleFirstPass, Attention, "first-pass rate is below the observe station's target", "Q2 not above 0.85 (target_check.met false, unrounded)", "5 merged tickets in the population", []string{"Q2"}},
 	{RuleRounds, Attention, "average judging rounds is above the observe station's target", "Q3 not below 1.3 (met false)", "5 merged tickets with recorded rounds", []string{"Q3"}},

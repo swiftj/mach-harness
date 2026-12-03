@@ -27,12 +27,20 @@ import (
 // is one a station writes, in its own shape. Each cell also holds build.py's build.json with its tasks
 // and the spec's scenarios with their titles, and SYN-STOP1 verification's summary.json for the round it
 // stopped in, so run.py decide offers "Carry on with a fix" and says each failed item in the spec's words.
+//
+// With them, 0.37.0's parked ticket: SYN-PARK1 has the same three failed rounds and the build station's
+// refusal of a fourth, then a person parked it ("not now"): the lifecycle's ticket.parked record and
+// cell.json's "parked" record, with who parked it, when, from where and their words. Its stage stays
+// blocked: parking changes nothing else.
 // Off by default, so every recorded history stays as it was.
 
 const (
 	stopTicket     = "SYN-STOP1"
 	carriedTicket  = "SYN-STOP2"
 	freshTicket    = "SYN-STOP3"
+	parkedTicket   = "SYN-PARK1"
+	parkedBy       = "Dana Smith"
+	parkedWhy      = "It needs the production identity service, which we will not have until the release. Build the other slices first."
 	stopFindingsAt = "verification-findings-%d.md"
 )
 
@@ -166,6 +174,11 @@ func (g *gen) writeStopped() error {
 		m15Rec{0.9052, "station.exited", "verify", 4, 4, map[string]any{"outcome": "FAIL_WITH_EVIDENCE", "stage": "built"}},
 		m15Rec{0.906, "station.entered", "build", 6, 5, map[string]any{"stage": "building", "revision": 4, "findings_copied": true}},
 	)
+	// Stopped after its rounds, then parked by a person (0.37.0): the record carries who and why, as
+	// cell.py park writes it through the lifecycle helper; the observer keeps only the codes.
+	parkedAt := 0.97
+	park := append(append(threeFailedRounds(0.60), escalation(0.68)...),
+		m15Rec{parkedAt, "ticket.parked", "build", 4, 3, map[string]any{"by": parkedBy, "why": parkedWhy, "via": "terminal", "stage": "blocked"}})
 	cells := []struct {
 		ticket, stage, slice string
 		loop                 int
@@ -174,6 +187,7 @@ func (g *gen) writeStopped() error {
 		{stopTicket, "blocked", "SLICE-095", 2, stop},
 		{carriedTicket, "building", "SLICE-096", 3, carried},
 		{freshTicket, "building", "SLICE-097", 4, fresh},
+		{parkedTicket, "blocked", "SLICE-098", 2, park},
 	}
 	for _, c := range cells {
 		var log bytes.Buffer
@@ -185,6 +199,12 @@ func (g *gen) writeStopped() error {
 		info := map[string]any{"ticket_id": c.ticket, "stage": c.stage, "created_at": isoS(w.ms(w.endT * c.recs[0].f)), "round": 1, "mode": "headless",
 			"risk_tier": "Medium", "app_type": "web", "slice_id": c.slice, "branch": "feature/" + c.ticket, "title": "Overdue invoices", "product": map[string]any{"slice_id": c.slice, "epic_id": "EPIC-001", "source": "folder", "revision": 1},
 			"synthetic": true}
+		if c.ticket == parkedTicket {
+			// skills/intent/scripts/parking.py's record, as cell.py park writes it.
+			info["title"] = "Sign in with the company identity service"
+			info["parked"] = map[string]any{"by": parkedBy, "at": isoMS(w.ms(w.endT * parkedAt)), "why": parkedWhy, "via": "terminal", "stage": "blocked", "needs": "escalated"}
+			info["parkings"] = []any{}
+		}
 		cellJSON, _ := json.MarshalIndent(info, "", "  ")
 		dir := g.path(".factory", "worktrees", c.ticket)
 		if err := g.put(filepath.Join(dir, "cell.json"), append(cellJSON, '\n')); err != nil {
@@ -221,5 +241,6 @@ func (g *gen) writeStopped() error {
 	w.feature["stopped_ticket"] = stopTicket
 	w.feature["carried_on_ticket"] = carriedTicket
 	w.feature["fresh_rounds_ticket"] = freshTicket
+	w.feature["parked_ticket"] = parkedTicket
 	return nil
 }

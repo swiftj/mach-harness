@@ -182,7 +182,7 @@ export function stageLook(stage: CellStage): { label: string; state: FactoryStat
   return cellStages[stage];
 }
 
-const TICKET_STATE_LOOK: Readonly<Record<TicketNow["state"], FactoryState>> = { working: "active", person: "human", stopped: "blocked", held: "waiting", landed: "succeeded", closed: "idle" };
+const TICKET_STATE_LOOK: Readonly<Record<TicketNow["state"], FactoryState>> = { working: "active", person: "human", stopped: "blocked", parked: "idle", held: "waiting", landed: "succeeded", closed: "idle" };
 
 /**
  * A ticket's status, for every place that names it (the pane's header, the drawing's labels, the cell

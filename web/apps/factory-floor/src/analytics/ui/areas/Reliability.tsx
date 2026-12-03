@@ -61,7 +61,7 @@ function ReliabilityBody({ pick, setPick }: { pick: Pick | null; setPick(p: Pick
     { key: "failed", label: "Model or workflow failure", what: "an execution MACH recorded failed; the supervisor tried again", num: t.X1?.numerator_value ?? null, den: claimed, over: "claimed", tone: "var(--an-fail)", rows: { key: "X1", title: "Failed executions", unit: "count" }, row: t.X1 },
     { key: "interrupted", label: "Interrupted from outside", what: "a recovery the supervisor started after an interruption", num: groupOf(s1, "interrupted")?.numerator ?? (s1 ? 0 : null), den: claimed, over: "claimed", tone: "var(--an-halt)", rows: { key: "S1", title: "Recoveries", unit: "count" }, row: t.S1 },
     { key: "unknown", label: "Outcome unknown", what: "an execution closed with its outcome unknown; counted as neither success nor failure", num: t.S2?.numerator_value ?? null, den: t.S2?.denominator_value ?? null, over: "claimed", tone: "var(--an-stale)", rows: { key: "S2", title: "Executions with an unknown outcome", unit: "count" }, row: t.S2 },
-    { key: "parked", label: "Parked for a person", what: "a ticket parked for a person at the end of the execution", num: t.S4?.numerator_value ?? null, den: claimed, over: "claimed", tone: "var(--an-human)", rows: { key: "S4", title: "Executions that parked a ticket for a person", unit: "count" }, row: t.S4 },
+    { key: "parked", label: "Stopped for a person", what: "a ticket stopped for a person at the end of the execution", num: t.S4?.numerator_value ?? null, den: claimed, over: "claimed", tone: "var(--an-human)", rows: { key: "S4", title: "Executions that parked a ticket for a person", unit: "count" }, row: t.S4 },
     { key: "killed", label: "Workflow killed", what: killedWords(s6?.groups ?? []), num: t.S6?.numerator_value ?? null, den: t.S6?.denominator_value ?? null, over: "workflows finished", tone: "var(--an-halt)", row: t.S6 },
   ];
   const gates: Ending[] = [
@@ -111,7 +111,7 @@ function ReliabilityBody({ pick, setPick }: { pick: Pick | null; setPick(p: Pick
           <div className="grid grid-cols-2 gap-x-6 gap-y-5">
             <Readout row={t.W3} label="Waited for approval" drill={{ key: "W3", title: "Waits for a person's approval", unit: "ms" }} />
             <Readout row={t.R5} label="Escalated" drill={{ key: "R5", title: "Escalated tickets", unit: "count" }} />
-            <Readout row={t.S4} label="Parked for a person" size="sm" />
+            <Readout row={t.S4} label="Stopped for a person" size="sm" />
             <div data-readout="approved-by-a-person" data-value={humanRuns}>
               <div className="text-body-sm text-ink-muted">Finished with a person's approval</div>
               <div className="an-fig text-[19px] text-ink">{shareText(humanRuns, s.runs.length)}</div>

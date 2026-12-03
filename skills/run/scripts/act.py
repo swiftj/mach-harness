@@ -24,9 +24,12 @@ option that list offers, through the station that owns it, with that station's o
     amend-undo         cell.py amend-undo (--reason, optional: their words): the newest amendment is undone and the ticket planned again
     resume             pickup.carry_on: the stop after agents that kept ending on errors outside the work is lifted (0.36.0)
     suite-time         audit.timeouts.test in .factory/config.json set to the proposed seconds, after a suite stopped by its time limit
+    park               cell.py park (--reason: why, in the person's words): the ticket is left exactly as it is until a person unparks it
+    unpark             cell.py unpark --how decide: the ticket is back where it was (0.37.0)
 
 An option that needs an agent or a conversation (`do: false` in the list) is answered with the command to run, and
-nothing changes. After a decision that moves the ticket, its parked entry and attempt count are removed from the intake
+nothing changes. After a decision that moves the ticket, the supervisor's hold on it (the ledger's `parked` entry, a stored
+key that keeps its name: the ticket was stopped for a person after its attempts ran out) and its attempt count are removed from the intake
 ledger under the intake lock (design 2.5), and the Factory supervisor is woken or started (activation.carry_on, through
 the `carry_on` callable run.py passes in).
 
@@ -98,6 +101,8 @@ STATIONS = {
     "verify-again": ("verify", "verify.py", "again"),
     "amend": ("intent", "cell.py", "amend-open"),
     "amend-undo": ("intent", "cell.py", "amend-undo"),
+    "park": ("intent", "cell.py", "park"),
+    "unpark": ("intent", "cell.py", "unpark"),
 }
 CHECK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._#/-]{0,59}$")  # a check ID as verification names it (AC-03, R2, H-1)
 GUIDANCE_LIMIT = 4000
@@ -444,11 +449,13 @@ DECIDED_WORDS = {
     "verify-again": "Its last verdict was set aside, to be verified again",
     "amend": "Its slice's scope was changed by a person's decision", "amend-undo": "The amendment of its slice's spec was undone",
     "resume": "Carried on after errors outside the work", "suite-time": "Its suite was given more time",
+    "park": "Parked", "unpark": "Unparked",
 }
 WAITING_FOR = {
     "approval": "a person's approval", "merge": "the merge", "pull-request": "its pull request to land",
     "merge-stopped": "a person to decide on the stopped merge", "answers": "answers to its open questions",
-    "build-gate": "a person to decide on the stopped build", "parked": "a person to say it may run again",
+    "build-gate": "a person to decide on the stopped build", "stopped": "a person to say it may run again",
+    "parked": "a person to unpark it",
     "worker-in-cell": "the other worker, or for someone to take it over", "main-conflict": "a person to decide on the conflict with the main branch",
     "escalated": "a person to carry it on with a fix", "stuck": "a person to carry it on", "landed-elsewhere": "a person's merge of this copy",
     "already-on-main": "this copy to be closed out", "security-veto": "a person to decide on the security finding",
@@ -691,6 +698,8 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
     cell = load_json(cellroot / "cell.json", {}) or {}
     what = "the next step the line names"
     done = ""
+    if key in ("park", "unpark"):
+        return parking_decision(ticket, key, root, item, result, name=name, reason=reason, via=via, station=station, run_skill=run_skill, now=now)
     if key == "approve":
         result["station"] = run_station(station, key, [ticket, f"--by={name}", f"--via={via}"] + ([f"--note={reason}"] if reason else []))
         done, what = f"{name}'s approval of {ticket} is recorded.", "it merges or waits, as the project's merge settings say"
@@ -913,6 +922,32 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
         result.update({"supervisor": "none", "pid": None, "why_not": None, "now": done})
         return result, None
     return result, (done, what)
+
+
+def parking_decision(ticket: str, key: str, root: Path, item: Dict[str, Any], result: Dict[str, Any], *, name: str, reason: Optional[str],
+                     via: str, station: Callable[[str, Sequence[str]], Tuple[int, str, str]], run_skill: str,
+                     now: Optional[datetime]) -> Tuple[Dict[str, Any], Optional[Tuple[str, str]]]:
+    """Park or unpark (0.37.0), through the intent station. Neither lifts the supervisor's hold on the ticket nor counts an attempt:
+    parking leaves everything as it is, and unparking puts the ticket back exactly where it was."""
+    if key == "park":
+        needs = item.get("needs") if isinstance(item.get("needs"), str) else None
+        result["station"] = run_station(station, key, [ticket, f"--by={name}", f"--why={reason}", f"--via={via}"] + ([f"--needs={needs}"] if needs else []))
+        remember(root, ticket, key, name, via, now)
+        result.update({"unparked": False, "supervisor": "none", "pid": None, "why_not": None,
+                       "now": (f"{name} parked {ticket}. Its branch, working copy, records and rounds stay exactly as they are, it takes no place, "
+                               f"and the Factory starts nothing on it; a step already running on it finishes. {run_skill} unpark {ticket}, or "
+                               f"naming it ({run_skill} {ticket}), puts it back where it was.")})
+        return result, None
+    result["station"] = run_station(station, key, [ticket, f"--by={name}", f"--via={via}", "--how=decide"])
+    remember(root, ticket, key, name, via, now)
+    was = ((result["station"].get("answer") or {}).get("was") or (item.get("situation") or {}).get("parking") or {})
+    result["unparked"] = False  # the supervisor's hold, if any, stays: unparking puts the ticket back exactly where it was
+    done = f"{name} unparked {ticket}; it is back where it was."
+    if was.get("needs"):
+        result.update({"supervisor": "none", "pid": None, "why_not": None,
+                       "now": f"{done} It had stopped for a person, so it waits for one again: {run_skill} decide {ticket} shows its choices."})
+        return result, None
+    return result, (done, "it carries on from where it stopped")
 
 
 def human(result: Dict[str, Any]) -> str:

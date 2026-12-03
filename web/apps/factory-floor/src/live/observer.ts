@@ -13,7 +13,7 @@
 import type { FactoryStatus, RuntimeState, RuntimeSummary } from "../scene/connection";
 import type { LostRange, ObserverHistory } from "../sim/provenance";
 import type { ObserverSnapshotState } from "../sim/v3";
-import { readApprovers, type Approver } from "../sim/people";
+import { readApprovers, readParkedRecord, type Approver, type ParkedRecord } from "../sim/people";
 
 export type { FactoryStatus, RuntimeState, RuntimeSummary };
 
@@ -140,6 +140,11 @@ export interface ObserverCell {
    * 2026-11-29); null when the reply has none (no person decided, or an observer from before it).
    */
   readonly approvers: readonly Approver[] | null;
+  /**
+   * 0.37.0: a ticket a person parked, from its cell.json (`parked`): who, by the name MACH recorded, when and
+   * their words; null when it is not parked (or an observer from before it).
+   */
+  readonly parked?: ParkedRecord | null;
   /** The projection's cursor the reply describes. */
   readonly cursor: string | null;
 }
@@ -820,7 +825,7 @@ const msOf = (value: unknown): number | null => {
  * open `human_gates` request for a person, `merge`, `cleanup`), so a ticket seeded from it reads the same
  * as one whose records the page holds (sim/now.ts). Read tolerantly: anything unreadable is left out.
  */
-function summaryFacts(cell: Record<string, unknown>): Pick<NonNullable<ObserverSnapshotState["cells"]>[number], "visits" | "reviews" | "checks" | "gates" | "approvals" | "required" | "approval_gate" | "merge" | "cleanup" | "carried_on"> {
+function summaryFacts(cell: Record<string, unknown>): Pick<NonNullable<ObserverSnapshotState["cells"]>[number], "visits" | "reviews" | "checks" | "gates" | "approvals" | "required" | "approval_gate" | "merge" | "cleanup" | "carried_on" | "parked"> {
   // The cell list carries it under `seed` (the observer's project.CellSeed); the snapshot, at the top level.
   const c = cell.seed && typeof cell.seed === "object" ? obj(cell.seed) : cell;
   const visits = list(c.visits)
@@ -894,7 +899,17 @@ function summaryFacts(cell: Record<string, unknown>): Pick<NonNullable<ObserverS
       .map((x) => obj(x))
       .filter((x) => typeof x.outcome === "string" && msOf(x.at) !== null)
       .map((x) => ({ outcome: x.outcome as string, round: num(x.round), max: num(x.max), number: num(x.number), base: num(x.base), by: str(x.by) || null, stopped_at: str(x.stopped_at) || null, at_ms: msOf(x.at)! })),
+    // 0.37.0: a person parked it (codes and the moment; who and why are the ticket's own reply's).
+    parked: parkedOf(c.parked ?? cell.parked),
   };
+}
+
+/** The summary's `parked` (0.37.0): when, from where and the stage; null when not parked or unreadable. */
+function parkedOf(value: unknown): { at_ms: number; via: string | null; stage: string | null } | null {
+  if (!value || typeof value !== "object") return null;
+  const p = obj(value);
+  const at = msOf(p.at) ?? timeView(p.at)?.atMs ?? null;
+  return at === null ? null : { at_ms: at, via: str(p.via), stage: str(p.stage) };
 }
 
 const obj = (value: unknown): Record<string, unknown> => (value && typeof value === "object" ? (value as Record<string, unknown>) : {});
@@ -1102,7 +1117,7 @@ export function createObserverClient(options: { readonly fetch: FetchLike; reado
     },
     async cell(ticket) {
       const d = await get(`/cells/${encodeURIComponent(ticket)}`);
-      return { ticketId: str(d.ticket_id) ?? ticket, sliceId: str(d.slice_id) || null, stage: str(d.stage) || null, risk: str(d.risk) || null, appType: str(d.app_type) || null, round: num(d.round), plan: planOf(d.plan), approvers: readApprovers(d.approvers), cursor: str(d.cursor) };
+      return { ticketId: str(d.ticket_id) ?? ticket, sliceId: str(d.slice_id) || null, stage: str(d.stage) || null, risk: str(d.risk) || null, appType: str(d.app_type) || null, round: num(d.round), plan: planOf(d.plan), approvers: readApprovers(d.approvers), parked: readParkedRecord(d.parked), cursor: str(d.cursor) };
     },
     async artifacts(query = {}) {
       const q = new URLSearchParams();

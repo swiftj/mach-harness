@@ -90,6 +90,7 @@ import { activityNote, agentsWords, interruptionWords, modelCostsOf, planWords, 
 import { EventWords, FreeText } from "./FreeText";
 import { ApproverPart } from "./Approver";
 import { useApprovers } from "../../live/people";
+import { ParkedPart } from "../../parked/ParkedPart";
 import { evaluationWords, gateDecisionOf, gatePositionWords, NO_REASON_WORDS, outcomeWordsOf, visitStateWords } from "./outcomes";
 import { OpenEvidence } from "../../evidence/OpenEvidence";
 import { agentTypeWords, fileName, fileNameInline, lastToolWords, toolCallWords, workflowNameWords } from "../../text/files";
@@ -101,6 +102,8 @@ import { rowOfCell } from "../../line/model";
 import { StoppedPanel } from "../../stopped/StoppedPanel";
 import { verificationWords } from "../../stopped/model";
 import { useNeeds } from "../../needs/context";
+import { DecidePanel } from "../../needs/Decide";
+import { parkedSaid } from "../../needs/model";
 import { historyEndedAt, useSceneStore } from "../../scene";
 import { isStale, type FactoryStatus } from "../../scene/connection";
 import { dollars } from "../../text/money";
@@ -391,10 +394,14 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
   const nowQuotes = useScene((s) => (live ? ["waiting-dependency", "waiting-person"].includes(activityOf(s, ref.cell(cell.ticketId), { stale }).state) : false));
   const groups = roundGroups(cell);
   const rounds = groups.filter((g) => g.kind === "round");
-  // Stopped for a person: the stopped panel above says why and lists the rounds so far, once.
-  const stopped = stoppedForPerson(cell);
   // "Now" only when it says more than the status line ("Merged." under "Merged" says nothing).
-  const look = ticketLook(useScene((s) => ticketNow(s, cell)));
+  const nowOf = useScene((s) => ticketNow(s, cell));
+  const look = ticketLook(nowOf);
+  // 0.37.0: a person parked it: its own section, with what can be decided on it (Unpark first), in place of the stopped panel.
+  const parking = nowOf.state === "parked" ? nowOf.parking : null;
+  const parkedNeed = useNeeds().find(parking ? cell.ticketId : null);
+  // Stopped for a person: the stopped panel above says why and lists the rounds so far, once.
+  const stopped = stoppedForPerson(cell) && !parking;
   const status = look.label.toLowerCase();
   // Nor when the status line already says it waits for a person ("A person must approve." under "Waiting for a person").
   const headerSays = look.state === "human";
@@ -413,6 +420,18 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
   const stages = stopped ? allStages.filter((h) => !(h.now && h.look === "blocked")) : allStages;
   return (
     <>
+      {/* 0.37.0: a person parked it: who, when and their words, first; what stopped it before, if anything, below. */}
+      {parking ? (
+        <Section title="Parked">
+          <ParkedPart ticketId={cell.ticketId} parking={parking} />
+          <p className="mt-2 text-body-sm text-ink-muted">Nothing starts it again and it takes no place to run. Unpark it, or name it in Claude Code, and it carries on from where it stopped.</p>
+          {parkedNeed ? (
+            <div className="mt-3">
+              <DecidePanel key={parkedNeed.ticketId} ticket={parkedNeed} compact said={parkedSaid(parkedNeed)} />
+            </div>
+          ) : null}
+        </Section>
+      ) : null}
       {stopped ? <CellStopped cell={cell} /> : null}
       <Section title="Details">
         <Facts
@@ -1364,7 +1383,8 @@ function allAgentsOf(cells: Readonly<Record<string, CellState>>, executionId: st
  * and says who carries each on once decided (a Factory running here, or the next /mach pull).
  */
 function SupervisorWaits() {
-  const stopped = useScene((s) => Object.values(s.cells).filter((c) => c.stage === "blocked").map((c) => c.ticketId).sort().join(" "));
+  // A ticket a person parked waits for nobody (0.37.0): not among them.
+  const stopped = useScene((s) => Object.values(s.cells).filter((c) => c.stage === "blocked" && ticketNow(s, c).state !== "parked").map((c) => c.ticketId).sort().join(" "));
   const running = useSceneStore((s) => s.factoryStatus?.running?.running ?? null);
   const tickets = stopped ? stopped.split(" ") : [];
   return (

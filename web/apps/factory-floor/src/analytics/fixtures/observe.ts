@@ -323,7 +323,7 @@ export function simulatedSnapshot(filters: AnalyticsFilters, opts: SnapshotOptio
     if (e.outcome === "completed" || e.outcome === "failed") T.rate("S3", [`stage=${e.stage}`], e.outcome === "completed" ? 1 : 0, 1);
     if (e.parkedForPerson) {
       T.count("S4", []);
-      contrib("S4", { ref, label, ticket: e.ticket, value: 1, basis: "measured", at_ms: e.endedAt, note: "parked for a person" });
+      contrib("S4", { ref, label, ticket: e.ticket, value: 1, basis: "measured", at_ms: e.endedAt, note: "stopped for a person" });
     }
     for (const tool of e.refusedTools) T.count("S5", [`tool=${tool}`]);
     T.rate("S6", e.workflow === "finished" ? [] : [`stop_reason=${e.workflow === "killed-budget" ? "budget" : "stopped"}`], e.workflow === "finished" ? 0 : 1, 1);

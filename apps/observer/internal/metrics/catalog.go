@@ -126,7 +126,7 @@ var Catalog = []Def{
 		Dimensions: cellDims, Source: "MACH's work log", Authority: "authoritative", Avail: "yes", Stream: "intake"},
 	{ID: "S3", Name: "Executions that moved the ticket", Kind: "rate", Numerator: "executions that completed", Denominator: "executions that completed or failed",
 		Dimensions: with("stage"), Source: "MACH's work log", Authority: "authoritative", Avail: "yes", Stream: "intake"},
-	{ID: "S4", Name: "Tickets parked for a person", Kind: "count", Unit: "events", Numerator: "times a ticket was parked for a person", Denominator: "per period",
+	{ID: "S4", Name: "Tickets stopped for a person", Kind: "count", Unit: "events", Numerator: "times a ticket was stopped for a person", Denominator: "per period",
 		Dimensions: cellDims, Source: "MACH's work log", Authority: "authoritative", Avail: "yes", Stream: "intake",
 		Partial: "a count only: not divided by the tickets executed, and not grouped by why"},
 	{ID: "S5", Name: "Refused tools", Kind: "count", Unit: "refusals", Numerator: "tools refused", Denominator: "per period",

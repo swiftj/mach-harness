@@ -339,6 +339,111 @@ TAKEN_OVER_MARK = "taken-over-by-person"  # the file a person's take-over leaves
 PAUSED = (SESSION_ENDED, STOPPED_BY_PERSON, TAKEN_OVER)  # ends that pause the work: nothing parked, no attempt counted
 
 
+# ---- an execution that cannot start here ----
+#
+# Some reasons an execution cannot start will stop the next one the same way: the organization's settings switch off --plugin-dir
+# (every execution loads MACH with it), or this Claude Code lacks a flag the boundary needs, or Claude Code cannot be started at all.
+# One such ending is recorded in .factory/local/executions-cannot-start.json, {"at", "code", "why", "seen_in"}, where seen_in is
+# "execution" (an execution ended so), "probe" (factory start's check with Claude Code) or "managed-settings" (the settings file says
+# so). While it is there, pull runs its batch in the conversation (activation.HandOver), and a supervisor that has tickets gives them
+# back to the engineer and stops (supervisor.Supervisor.cannot_start_here). It is removed when an execution next starts for real
+# (its stream reports Claude Code's start), or when the check with Claude Code passes.
+
+CANNOT_START = "executions-cannot-start.json"
+SEEN_IN = ("execution", "probe", "managed-settings")
+# Claude Code's own words for a refused --plugin-dir, and for a flag it does not know (commander's "unknown option").
+PLUGIN_DIR_REFUSED = re.compile(r"disableSideloadFlags|plugin-dir (?:is |has been )?(?:disabled|not allowed|not permitted)|"
+                                r"--plugin-dir\b[^\n]{0,80}\b(?:disabled|not allowed|not permitted|switched off)", re.IGNORECASE)
+UNKNOWN_FLAG = re.compile(r"unknown option '?(--[a-zA-Z][\w-]*)'?", re.IGNORECASE)
+
+
+def cannot_start_reason(text: str) -> Optional[Dict[str, str]]:
+    """{"code", "why"} when these words say no execution can start here for a reason the next one would meet too; None otherwise.
+    Only the reason's own sentence is kept, never the words themselves."""
+    if not isinstance(text, str) or not text:
+        return None
+    if PLUGIN_DIR_REFUSED.search(text):
+        return {"code": "plugin-dir-refused",
+                "why": "Claude Code refused --plugin-dir, which the Factory uses to load MACH into each execution: the organization's "
+                       "settings switch it off on this computer."}
+    found = UNKNOWN_FLAG.search(text)
+    if found and found.group(1) in REQUIRED_FLAGS:
+        return {"code": "flag-missing", "why": f"This Claude Code does not offer {found.group(1)}, which every Factory execution needs."}
+    return None
+
+
+def cannot_start_path(root: Path) -> Path:
+    return Path(root) / ".factory" / "local" / CANNOT_START
+
+
+def read_cannot_start(root: Path) -> Optional[Dict[str, Any]]:
+    """The record that no execution can start here, or None."""
+    path = cannot_start_path(root)
+    if path.is_symlink():
+        return None
+    data = read_json(path)
+    return data if data and data.get("code") and data.get("why") else None
+
+
+def record_cannot_start(root: Path, code: str, why: str, seen_in: str, **more: Any) -> Dict[str, Any]:
+    """Write the record (machine-local, private). An earlier record's given-back tickets are kept. Never raises."""
+    earlier = read_cannot_start(root) or {}
+    record = {"at": now(), "code": str(code)[:40], "why": str(why)[:600], "seen_in": seen_in if seen_in in SEEN_IN else "execution"}
+    for key in ("given_back", "given_back_at", "told"):
+        if key in earlier:
+            record[key] = earlier[key]
+    record.update(more)
+    path = cannot_start_path(root)
+    try:
+        if not path.parent.is_symlink() and not path.is_symlink():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            write_json(path, record)
+            os.chmod(str(path), 0o600)
+    except OSError:
+        pass
+    return record
+
+
+def managed_settings_refuse() -> Optional[str]:
+    """The sentence that says the organization's managed settings switch off --plugin-dir here, or None. The doctor's own reading of
+    those settings (doctor.sideload_switched_off), shared, so the doctor, pull and the supervisor never disagree. Reads files only."""
+    import doctor  # beside this script; loaded only when asked
+    path, _ = doctor.sideload_switched_off()
+    if path is None:
+        return None
+    return (f"Your organization's managed settings switch off --plugin-dir ({doctor.SIDELOAD_KEY} in {path}), which the Factory uses to load "
+            "MACH into each execution, so no execution can start here.")
+
+
+def cannot_start_here(root: Path) -> Optional[Dict[str, Any]]:
+    """Whether a Factory execution is known to be unable to start on this machine, without starting one: the organization's managed
+    settings say so (recorded with seen_in "managed-settings"), or an execution or a check with Claude Code recorded it. A record that
+    only the settings made goes once they no longer say so. Returns the record, or None. Never runs Claude Code."""
+    found = read_cannot_start(root)
+    try:
+        refused = managed_settings_refuse()
+    except Exception:  # noqa: BLE001  the settings could not be read: what an execution itself recorded still counts
+        refused = None
+    if refused:
+        if not found or found.get("seen_in") != "managed-settings" or found.get("why") != refused:
+            found = record_cannot_start(root, "plugin-dir-refused", refused, "managed-settings")
+        return found
+    if found and found.get("seen_in") == "managed-settings":
+        clear_cannot_start(root)
+        return None
+    return found
+
+
+def clear_cannot_start(root: Path) -> bool:
+    """An execution started for real, or the check with Claude Code passed: the record goes. True when there was one."""
+    path = cannot_start_path(root)
+    try:
+        path.unlink()
+        return True
+    except OSError:
+        return False
+
+
 def process_alive(pid: Any) -> bool:
     """Whether a process exists. Replaced in tests."""
     if type(pid) is not int or pid <= 0:
@@ -521,14 +626,18 @@ def outcome(root: Path, execution_id: str) -> Dict[str, Any]:
                               "wrapper_pid": (started or {}).get("wrapper_pid"), "started_at": (started or {}).get("started_at"),
                               "how": (result or {}).get("ended"), "exit_code": (result or {}).get("exit_code"), "ended_at": (result or {}).get("ended_at"),
                               "session_id": None, "is_error": None, "subtype": None, "cost_usd": None, "refused_tools": [], "workflow": None,
-                              "model_refused": None, "not_the_work": None}
+                              "model_refused": None, "not_the_work": None, "initialized": False, "cannot_start": None}
     if report["how"] == "exited" and isinstance(report["exit_code"], int) and report["exit_code"] < 0:
         # The wrapper was not asked to stop, but Claude Code ended on a signal (exit code -N): something killed it.
         report["how"] = "killed"
+    if report["how"] == "could-not-start":
+        report["cannot_start"] = {"code": "claude-not-started",
+                                  "why": "Claude Code could not be started for the Factory's executions here: " + str((result or {}).get("error") or "no reason given")[:300] + "."}
     stream = home / "stream.jsonl"
     if not stream.is_file():
         report["model_refused"] = model_refusal(report, [], home)
         report["not_the_work"] = not_the_work(report, [], home)
+        report["cannot_start"] = report["cannot_start"] or cannot_start_of(report, [], home)
         return report
     last: Optional[Dict[str, Any]] = None
     refused: List[str] = []
@@ -543,6 +652,8 @@ def outcome(root: Path, execution_id: str) -> Dict[str, Any]:
                 if not isinstance(event, dict):
                     continue
                 report["session_id"] = report["session_id"] or event.get("session_id")
+                if event.get("type") == "system" and event.get("subtype") == "init":
+                    report["initialized"] = True  # Claude Code started and said how: the execution really started
                 if event.get("type") == "system" and event.get("subtype") == "permission_denied":
                     refused.append(tool_summary(event.get("tool_name"), event.get("tool_input")))
                 if event.get("type") == "result":
@@ -567,7 +678,25 @@ def outcome(root: Path, execution_id: str) -> Dict[str, Any]:
                 report["workflow"] = {"tickets": tickets, "error": str(parsed["error"])[:300] if parsed.get("error") else None}
     report["model_refused"] = model_refusal(report, errors, home)
     report["not_the_work"] = not_the_work(report, errors, home)
+    report["cannot_start"] = report["cannot_start"] or cannot_start_of(report, errors, home)
     return report
+
+
+def cannot_start_of(report: Dict[str, Any], errors: Sequence[str], home: Path) -> Optional[Dict[str, str]]:
+    """Why this execution could not start, for a reason the next one would meet too (cannot_start_reason), from its error output and
+    the API error words in its stream. Only for a run that ended without Claude Code having started; None otherwise."""
+    if report.get("initialized") or not report.get("ended"):
+        return None
+    texts = list(errors)
+    try:
+        texts.append((home / "stderr.log").read_text(encoding="utf-8", errors="replace")[-4000:])
+    except OSError:
+        pass
+    for text in texts:
+        found = cannot_start_reason(text)
+        if found:
+            return found
+    return None
 
 
 def api_errors(event: Dict[str, Any]) -> List[str]:

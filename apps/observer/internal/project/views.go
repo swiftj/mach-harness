@@ -607,7 +607,15 @@ func CellSummary(c *Cell) map[string]any {
 		"current_visit": c.CurrentVisit, "current_visit_entered": TV(currentEntered), "round": c.Round, "round_max": c.RoundMax, "round_base": c.RoundBase, "visits": len(visits), "last_outcome": last, "lifecycle": c.Lifecycle,
 		"archived": c.Archived, "merged": c.Merge != nil, "executions": nonNilS(c.Executions),
 		"abandoned": c.Abandoned != nil, "reissued_as": orNil(c.ReissuedAs), "earlier_runs": EarlierRuns(c),
-		"run_records_unattributed": c.RunRecordsUnattributed}
+		"run_records_unattributed": c.RunRecordsUnattributed, "parked": parkedView(c.Parked)}
+}
+
+// parkedView is a parked ticket's codes and moment (0.37.0), or null when it is not parked.
+func parkedView(p *Parked) any {
+	if p == nil {
+		return nil
+	}
+	return map[string]any{"at": TV(p.At), "via": orNil(p.Via), "stage": orNil(p.Stage)}
 }
 
 // runList is the current run's part of a cell's list (all of it for a ticket used once).
@@ -655,6 +663,7 @@ func CellSeed(s *State, c *Cell) map[string]any {
 		"merge":      c.Merge,
 		"cleanup":    c.Cleanup,
 		"carried_on": orEmpty(c.CarriedOn),
+		"parked":     parkedView(c.Parked),
 		"checks":     seedChecks(runList(c.Checks, c.RunFrom.Checks)),
 		"gates":      seedGates(runList(c.Gates, c.RunFrom.Gates)),
 	}

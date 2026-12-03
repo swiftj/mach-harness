@@ -60,14 +60,15 @@ MAX_FILE_BYTES = 8192
 MAX_LABEL = 60
 TIMEOUT_SECONDS = 5
 MAX_ATTEMPTS = 5
-QUIET_NEEDS = (None, "nothing", "worker-in-cell", "taken-over")  # stops nobody has to act on
+QUIET_NEEDS = (None, "nothing", "worker-in-cell", "taken-over", "parked")  # stops nobody has to act on; a person parked it themselves
 TICKET_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$")
 LABEL_RE = re.compile(r"[\w .,'()+-]{1,%d}" % MAX_LABEL)  # no link, no mention, no markup: no : / @ < > & *
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 DISCORD_HOSTS = ("discord.com", "discordapp.com")
 LABEL_RULE = f"The label may use letters, digits, spaces and . , ' ( ) + - only, up to {MAX_LABEL} characters."
 
-# The middle line for a ticket the supervisor parked, by a reason code its call site derives. Never the park's own text.
+# The middle line for a ticket the supervisor stopped for a person (stored as "parked", its old name; a person's Park is another
+# thing, 0.37.0), by a reason code its call site derives. Never the stop's own text, and never the word "parked".
 PARK_TEXT = {
     "budget": "The Factory's limits on runs or spending for the day stopped it; a person decides whether it goes on.",
     "risk": "Its risk tier is above what this machine runs unattended; a person runs it or decides.",
@@ -566,7 +567,7 @@ class Notifier:
         return self.announce(ticket_id, stage, f"needs:{needs}")
 
     def parked(self, ticket_id: str, stage: Optional[str], code: str) -> Dict[str, Any]:
-        """A ticket the supervisor parked for a person, by reason code."""
+        """A ticket the supervisor stopped for a person (the kind keeps its stored name, "parked:<code>"), by reason code."""
         return self.announce(ticket_id, stage, f"parked:{code if code in PARK_TEXT else 'general'}")
 
     def announce(self, ticket_id: str, stage: Optional[str], kind: str) -> Dict[str, Any]:

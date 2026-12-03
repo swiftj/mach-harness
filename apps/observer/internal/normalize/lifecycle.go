@@ -71,7 +71,7 @@ var (
 )
 
 func init() {
-	for _, k := range event.Kinds[21:34] {
+	for _, k := range event.Kinds[21:36] {
 		lifecycleKinds[k] = true
 	}
 }
@@ -652,6 +652,22 @@ func (l *Lifecycle) data(ev *event.Event, typ, station string, in map[string]any
 		d["archive"] = nullStr(archive, ok)
 		d["bundle"] = boolOr(get("bundle"), false)
 		d["uncommitted_saved"] = boolOr(get("uncommitted_saved"), false)
+	case "ticket.parked":
+		// 0.37.0: a person set the ticket aside ("not now"). Who and their words stay in cell.json's
+		// "parked" record (served by name only on the ticket's own reply); the line keeps codes.
+		get("by")
+		why, _ := get("why").(string)
+		d["by_role"] = "person"
+		d["via"] = enum(get("via"), "terminal", "floor")
+		d["stage"] = stage(get("stage"))
+		d["reason_given"] = strings.TrimSpace(why) != ""
+		ev.Ref(event.RefActor("person"))
+	case "ticket.unparked":
+		get("by")
+		d["by_role"] = "person"
+		d["via"] = enum(get("via"), "terminal", "floor")
+		d["how"] = enum(get("how"), "named", "decide", "command")
+		ev.Ref(event.RefActor("person"))
 	}
 	return d
 }

@@ -179,8 +179,8 @@ class PolicyOwnerStopTest(Base):
         report = self.json_cmd("decide", TICKET, "--json")
         record = report["tickets"][0]
         self.assertEqual(record["state"], "policy-owner")
-        self.assertEqual([item["key"] for item in record["options"]], ["accept", "interview", "abandon"])
-        self.assertEqual([item["recommended"] for item in record["options"]], [False, False, False])
+        self.assertEqual([item["key"] for item in record["options"]], ["accept", "interview", "park", "abandon"])
+        self.assertEqual([item["recommended"] for item in record["options"]], [False, False, False, False])
         self.assertEqual(record["recommendation"], {"basis": "judgement"})
         self.assertEqual(record["options"][0]["route"], f'policy accept {TICKET} POL-privacy-02 "<their words>"')
         self.assertTrue(record["options"][0]["needs_reason"])
@@ -198,7 +198,7 @@ class PolicyOwnerStopTest(Base):
         data["product"] = {"slice_id": "SLICE-001"}
         self.write_cell_json(data)
         record = self.json_cmd("decide", TICKET, "--json")["tickets"][0]
-        self.assertEqual([item["key"] for item in record["options"]], ["wait", "abandon"])
+        self.assertEqual([item["key"] for item in record["options"]], ["wait", "park", "abandon"])
         self.assertIn("Product Studio", record["situation"]["note"])
 
     def test_explain_names_the_pack_the_statement_and_the_owner(self):

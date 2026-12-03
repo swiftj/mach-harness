@@ -22,7 +22,7 @@ var Kinds = []string{
 	"work.scheduled", "revision.superseded", "human.required", "factory.activated", "factory.disabled", "factory.paused", "factory.resumed",
 	"revision.discovered", "scheduling.decided", "work.claimed", "execution.started", "station.observed", "recovery.started", "execution.completed",
 	"execution.failed", "station.entered", "station.exited", "gate.evaluated", "build.task_completed", "verify.check_recorded", "review.round_started",
-	"review.verdict_submitted", "review.decided", "human.approval_recorded", "review.exception_recorded", "review.scan_recorded", "merge.completed", "cleanup.completed", "execution.process_started",
+	"review.verdict_submitted", "review.decided", "human.approval_recorded", "review.exception_recorded", "review.scan_recorded", "merge.completed", "cleanup.completed", "ticket.parked", "ticket.unparked", "execution.process_started",
 	"execution.process_ended", "run.recorded", "session.initialized", "workflow.started", "workflow.phases_declared", "workflow.finished",
 	"agent.queued", "agent.started", "agent.progressed", "agent.finished", "tool.called", "tool.returned", "tool.refused", "execution.usage",
 	"review.finding", "artifact.recorded", "history.began", "verify.targets_listed", "capacity.wait_changed", "history.gap",
@@ -422,6 +422,13 @@ func (s *Server) cell(w http.ResponseWriter, r *http.Request) {
 	}
 	lanes, commands := s.cellLanes(t)
 	approvers, names := s.cellApprovers(t)
+	parked, parkedNames := s.cellParked(t)
+	for token, name := range parkedNames {
+		if names == nil {
+			names = map[string]string{}
+		}
+		names[token] = name
+	}
 	if len(names) > 0 {
 		w = servingNames(w, names)
 	}
@@ -433,6 +440,9 @@ func (s *Server) cell(w http.ResponseWriter, r *http.Request) {
 		v := project.CellDetail(st, c)
 		if approvers != nil { // only for a ticket a person approved or sent back: who, and their note
 			v["approvers"] = approvers
+		}
+		if parked != nil { // 0.37.0: only for a ticket a person parked: who, when and their words
+			v["parked"] = parked
 		}
 		if lanes != nil { // M22: only for a build in lanes; any other cell's reply is as before
 			v["lanes"] = lanesOf(lanes, c)

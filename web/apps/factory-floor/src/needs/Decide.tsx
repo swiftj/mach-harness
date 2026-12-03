@@ -22,7 +22,7 @@ import { UncheckedText } from "../text/UncheckedText";
 import { isUnchecked, uncheckedView, type UncheckedText as Unchecked } from "../text/unchecked";
 import { notSaid } from "../text/same";
 import { useNeeds, type Outcome, type Waiting } from "./context";
-import { ABANDON, CARRY_ON, TAKES_WORDS, WAITING_WORDS, answersPayload, carryOnNext, confirmWords, decisionBody, missingInput, waitedWords, type AnswerDraft, type NeedOption, type NeedTicket, type TakesName } from "./model";
+import { ABANDON, CARRY_ON, PARK, PARK_REASON_MAX, TAKES_WORDS, WAITING_WORDS, answersPayload, carryOnNext, confirmWords, decisionBody, missingInput, waitedWords, type AnswerDraft, type NeedOption, type NeedTicket, type TakesName } from "./model";
 import { useSceneStore } from "../scene";
 
 /** MACH's warnings for a ticket, above its options: read before deciding, never a reason an option is unavailable. */
@@ -236,7 +236,7 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
   return (
     <section aria-labelledby={headingId} data-decide={ticket.ticketId}>
       <h4 id={headingId} className="mb-1.5 text-label text-ink-muted">
-        {compact ? "The decision" : "What it needs from you"}
+        {compact ? "The decision" : ticket.state === "parked" ? "What you can do" : "What it needs from you"}
       </h4>
       {compact || !summaryShown ? null : (
         <p className="text-body-sm text-ink" data-decide-summary="">
@@ -344,8 +344,8 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
           ) : (
             <>
               {chosen.needsReason ? (
-                <Field label={chosen.key === "answer" ? "Your answer, in your own words" : "Your reason, in your own words"}>
-                  <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={4000} data-decide-reason="" />
+                <Field label={chosen.key === "answer" ? "Your answer, in your own words" : chosen.key === PARK ? "Why park it now? In your own words" : "Your reason, in your own words"}>
+                  <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={chosen.key === PARK ? PARK_REASON_MAX : 4000} data-decide-reason="" />
                 </Field>
               ) : null}
               {chosen.needsTestCommand ? (

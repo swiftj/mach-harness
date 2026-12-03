@@ -228,8 +228,9 @@ class Factory:
                 sys.path.insert(0, scripts)
         import cell  # the intent station: check_intent, and the cell.py command line used below
         import issue_rules  # the ticket station's shared rules: slice issues, status moments
+        import parking  # the intent station: whether a person parked a ticket (0.37.0); pull and the supervisor read it here too
         import validate_slice  # the intent station: the spec validator
-        self.cell, self.rules, self.validate_slice = cell, issue_rules, validate_slice
+        self.cell, self.rules, self.validate_slice, self.parking = cell, issue_rules, validate_slice, parking
         section = config.get("factory") if isinstance(config.get("factory"), dict) else {}
         limit = section.get("max_parallel")
         self.max_parallel = limit if type(limit) is int and limit > 0 else DEFAULT_MAX_PARALLEL
@@ -952,7 +953,7 @@ class Factory:
                 count = self.git(self.root, "rev-list", "--count", f"refs/heads/{cell['branch']}..{integration_ref}").stdout.strip()
                 behind = int(count) if count.isdigit() else None
             return {"status": "active", "stage": cell.get("stage"), "branch": cell.get("branch"), "cell_updated_at": cell.get("updated_at"),
-                    "next": step.get("action"), "needs": step.get("needs"),
+                    "next": step.get("action"), "needs": step.get("needs"), "parked": self.parking.of(cell),
                     "reason": step.get("reason"), "behind_integration": behind, "cell_product": cell.get("product"),
                     "question": (cell.get("spec_question") or {}).get("text") if isinstance(cell.get("spec_question"), dict) else None,
                     # A question goes on the slice's issue only once a person said to send it (cell.py spec-question-ask).
@@ -2212,14 +2213,16 @@ class Factory:
             for name, found, dep in names[key]:
                 if found is not None:
                     done = integrated(found)
-                    row["depends_on"].append({"slice_id": found, "name": name, "integrated": done, "state": "integrated" if done else work[found]["status"]})
+                    row["depends_on"].append({"slice_id": found, "name": name, "integrated": done,
+                                              "state": "integrated" if done else "parked" if work[found].get("parked") else work[found]["status"]})
                 else:
                     done = (dep.get("slice_id") in in_git["slices"]) if dep.get("slice_id") else (dep.get("issue") in in_git["issues"])
                     row["depends_on"].append({"slice_id": dep.get("slice_id"), "issue": dep.get("issue"), "name": name, "integrated": done,
                                               "state": "merged (its spec is on the integration branch)" if done else "not taken in by this Factory"})
             # A dispatch cut short: the cell was opened for it, and its spec never passed finalize. It is not in the line yet;
             # dispatching it again finishes the same cell, with the spec already written there.
-            interrupted = facts["status"] == "active" and facts.get("stage") == "interview" and not entry.get("dispatched_at")
+            # A ticket a person parked is never offered again by the Factory's own choice, even one whose dispatch was cut short.
+            interrupted = facts["status"] == "active" and facts.get("stage") == "interview" and not entry.get("dispatched_at") and not facts.get("parked")
             if interrupted:
                 row["interrupted"] = True
             if facts["status"] == "abandoned":
@@ -2237,6 +2240,14 @@ class Factory:
                 for dep, revision in (entry.get("built_against") or {}).items():
                     if dep in entries and entries[dep].get("revision") != revision:
                         row["stale"].append(f"Built against {dep} revision {revision}; {dep} is now revision {entries[dep].get('revision')}.")
+            elif facts["status"] == "active" and facts.get("parked"):
+                # 0.37.0: a person parked it. It stays in the line as it is (its work is kept) and takes no place; the Factory's own
+                # choice leaves it alone, and it is listed apart from what waits for a person, with who parked it, when and why.
+                row["state"] = "active"
+                parked = facts["parked"]
+                row["parked"] = {"by": parked.get("by"), "at": parked.get("at"), "why": parked.get("why"), "words": self.parking.words(parked)}
+                row["reasons"].append(f"{row['parked']['words']} It is kept as it is at stage '{facts.get('stage')}', takes no place, and the "
+                                      "Factory does not start it; a person naming it carries it on.")
             elif facts["status"] == "active" and not interrupted:
                 row["state"] = "active"
                 row["reasons"].append(f"In the line at stage '{facts.get('stage')}': next is {facts.get('next')}." + (f" {facts.get('reason')}" if facts.get("next") == "stop" else ""))
@@ -2293,6 +2304,9 @@ class Factory:
                 for dep in row["depends_on"]:
                     if dep["state"] == "not taken in by this Factory":
                         row["reasons"].append(f"It depends on {dep['name']}, which this Factory has not taken in and which is not merged.")
+                    elif dep["state"] == "parked":
+                        ticket = entries[dep["slice_id"]].get("ticket_id")  # the parked ticket, as a person knows it: #41, or LOCAL-007
+                        row["reasons"].append(f"It waits for {('#' + str(ticket)) if str(ticket).isdigit() else (ticket or dep['name'])}, parked.")
                     elif not dep["integrated"]:
                         row["reasons"].append(f"It waits for {dep['name']} to be merged (now {dep['state']}).")
                     if not dep["integrated"]:
@@ -2305,7 +2319,7 @@ class Factory:
                                           "dispatching it again finishes that ticket.")
             rows[key] = row
 
-        active = [key for key, row in rows.items() if row["state"] == "active"]
+        active = [key for key, row in rows.items() if row["state"] == "active" and not row.get("parked")]  # a parked ticket takes no place
         free = max(0, self.max_parallel - len(active))
         ready = self.order([key for key, row in rows.items() if row["state"] == "ready"], entries, first)
         for position, key in enumerate(ready):
@@ -2336,7 +2350,10 @@ class Factory:
             "all_ready_built_elsewhere": bool([row for row in rows.values() if row.get("held")]) and not ready,
             # Dispatched work the line can move right now: what a driver would start, in order.
             "runnable": [{"slice_id": key, "ticket_id": row["ticket_id"], "next": work[key].get("next")} for key, row in sorted(rows.items(), key=lambda item: number(item[0]))
-                         if row["state"] == "active" and work[key].get("next") not in (None, "stop")],
+                         if row["state"] == "active" and not row.get("parked") and work[key].get("next") not in (None, "stop")],
+            # 0.37.0: tickets a person parked, with who, when and why: never dispatched, started or counted against a limit.
+            "parked": [{"slice_id": key, "ticket_id": row["ticket_id"], **{name: row["parked"][name] for name in ("by", "at", "why", "words")}}
+                       for key, row in sorted(rows.items(), key=lambda item: number(item[0])) if row.get("parked")],
             "slices": [rows[key] for key in sorted(rows, key=number)],
             **({"put_first": [put_first(key, rows.get(key)) for key in first]} if first else {}),
             "factory_started": False,

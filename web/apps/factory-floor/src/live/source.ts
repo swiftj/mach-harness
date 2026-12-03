@@ -53,7 +53,7 @@ import type { SceneStore } from "../scene/store";
 import { createSceneStore } from "../scene/store";
 import type { ObserverClient } from "./observer";
 import { ObserverError, parseCursor, timeOf } from "./observer";
-import { learnApprovers } from "./people";
+import { learnApprovers, learnParked } from "./people";
 import { clientEvent } from "./markers";
 import { recordSilenceFrom, setRecordSilence } from "../sim/now";
 
@@ -167,6 +167,9 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     // A person's answer at the approval gate: who it was is read from MACH's record of it (src/live/people.ts).
     const answered: string[] = [];
     for (const e of events) if (isV3(e) && e.type === "human.approval_recorded" && e.ids.ticket_id && !log.entry(e.id)) answered.push(e.ids.ticket_id);
+    // 0.37.0: a person parked a ticket or took it up again: who, when and their words are read from its cell.json.
+    const parkings: { readonly ticket: string; readonly at: number }[] = [];
+    for (const e of events) if (isV3(e) && (e.type === "ticket.parked" || e.type === "ticket.unparked") && e.ids.ticket_id && !log.entry(e.id)) parkings.push({ ticket: e.ids.ticket_id, at: e.time.order_ms });
     const result = log.ingest(events);
     if (result.added) store.logChanged();
     for (const ticket of answered) {
@@ -174,6 +177,7 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
       answers.set(ticket, n);
       learnApprovers(client, ticket, n);
     }
+    for (const p of parkings) learnParked(client, p.ticket, p.at);
     const head = log.headTime();
     publish({
       received: status.received + result.added,
@@ -256,6 +260,8 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     for (const cell of Object.values(log.head().cells)) {
       const n = cell.reviews.filter((r) => r.humanApproval || r.humanSentBack).length;
       if (n > 0) learnApprovers(client, cell.ticketId, n);
+      // A ticket a person parked: who parked it, when and their words (0.37.0).
+      if (cell.parking) learnParked(client, cell.ticketId, cell.parking.at);
     }
   };
 

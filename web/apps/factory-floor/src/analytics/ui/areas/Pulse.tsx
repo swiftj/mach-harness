@@ -520,7 +520,7 @@ function ReliabilityPanel() {
       }
       figures={
         <>
-          <MiniFig row={t.S4} label="Parked for a person" />
+          <MiniFig row={t.S4} label="Stopped for a person" />
           <MiniFig row={t.W3} label="Approval wait" />
         </>
       }

@@ -1,14 +1,34 @@
-# MACH release notes: 0.36.1
+# MACH release notes: 0.37.0
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
-## What changed in 0.36.1
+## What changed in 0.37.0
 
-`/mach help` lists what you can type after `/mach`.
+You can park a ticket, `/mach pull` works the same whether or not the Factory can run in the background, and `/mach help` lists the commands.
 
-- Claude Code's menu shows `/mach` once and nothing of what follows it, so typing `/mach ` and a space never showed the commands. `/mach help` prints them, grouped by what they are for: tickets, decisions for you to make, Product Studio, the Factory, ADRs and policies, checks, and releases.
-- `/mach help adr` (or any other word) shows only the commands that match.
-- It works in any folder, before MACH is set up in a project.
+**Park a ticket so the Factory moves on**
+
+- **Park** says "not now". Choose it in `/mach decide`, on the Factory Floor, or type `/mach park <ticket> "<why>"`. It takes your reason in your words and works at any stage.
+- A parked ticket is never started by `/mach pull`, the Factory or `product dispatch --ready`. It gets no fresh rounds, takes no place under `max_parallel` or `max_parallel_high`, and sends no notification.
+- Its work is kept exactly as it is: branch, working copy, records and rounds.
+- The status, `product plan`, pull's report and the Factory Floor show it as parked, with the reason, who parked it and when. A slice that depends on it says "waits for #N, parked".
+- To bring it back, name it (`/mach <ticket>`), choose **Unpark**, or type `/mach unpark <ticket>`. It carries on from where it stopped. A ticket parked after its last round gets the carry-on it would have had.
+- "Parked" now means only this. A ticket the Factory stopped because its attempts ran out reads "stopped".
+
+**`/mach pull` does one thing**
+
+- Before handing a batch to the background Factory, pull checks that the Factory can run here. Where it cannot, such as when your organization's settings switch off `--plugin-dir`, pull runs the batch in the conversation and keeps going until nothing more can move. It says so in one line, "This batch runs here, in this conversation.", and suggests no other command.
+- Pull says work has started only when an execution is running.
+- A Factory that takes a batch and then cannot start it gives the tickets back and stops. The next pull or status says they run here.
+- You no longer need `--here` or `/mach factory disable` to make pull work. `--here` is still there.
+
+**`/mach help`**
+
+- Claude Code's menu shows `/mach` once and nothing of what follows it. `/mach help` prints what you can type, grouped by what it is for, and `/mach help adr` (or any word) shows only the commands that match. It works in any folder.
+
+**Also**
+
+- When a ticket's working copy cannot be made, MACH no longer tells you to run `git config extensions.worktreeConfig true` if that setting is already on. It says what Git refused.
 
 ## What changed in 0.36.0
 

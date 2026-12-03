@@ -11,7 +11,7 @@ import { isKnownV3Kind, isSentBack, isV3 } from "./v3";
 import { gapClassWord } from "./provenance";
 import { gapClassOf } from "./reduce-v3";
 import { eventTypeWords, GAP_REASON_WORDS, gateWords, humanizeCodes, outcomeWords, plainWords, reasonWords, stageIsWords, stationNameWords, TARGET_CLASS_WORDS, verdictWords } from "./human";
-import { approverName, personWords, PersonWords } from "./people";
+import { approverName, parkedRecordOf, personWords, PersonWords } from "./people";
 import { recordedFileSentence } from "../text/files";
 import { dollars } from "../text/money";
 
@@ -35,6 +35,8 @@ const SIGNIFICANCE: Readonly<Record<string, Significance>> = {
   "human.approval_recorded": "major",
   "merge.completed": "major",
   "cleanup.completed": "minor",
+  "ticket.parked": "major",
+  "ticket.unparked": "major",
   "workflow.started": "minor",
   "workflow.finished": "minor",
   "agent.started": "minor",
@@ -264,6 +266,16 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
       return `${who} merged${e.data.merge_commit ? ` as ${e.data.merge_commit.slice(0, 7)}` : ""}.`;
     case "cleanup.completed":
       return e.data.outcome === "abandoned" ? `${who} was cleaned up after it was abandoned.` : e.data.outcome === "merged" ? `${who} was cleaned up after it merged.` : `${who} was cleaned up.`;
+    case "ticket.parked": {
+      // The name MACH recorded for this parking, when the page read it (sim/people.ts); else "a person".
+      const own = e.ids.ticket_id ? parkedRecordOf(e.ids.ticket_id) : null;
+      const by = own && own.at !== null && Math.abs(own.at - e.time.order_ms) < 120_000 ? own.by : null;
+      return `${PersonWords(by)} parked ${who}${e.data.via === "floor" ? " from the Factory Floor" : ""}: nothing starts it again until a person takes it up.`;
+    }
+    case "ticket.unparked":
+      return e.data.how === "named"
+        ? `A person named ${who}, which took it up again: it carries on from where it stopped.`
+        : `A person unparked ${who}${e.data.via === "floor" ? " from the Factory Floor" : ""}: it carries on from where it stopped.`;
     case "artifact.recorded":
       // The file by what it is ("the review decision, round 2"), never its path (src/text/files.ts).
       return recordedFileSentence(e) ?? `${who}: MACH recorded ${NATURE_WORDS[e.data.nature] ?? "a file"}.`;

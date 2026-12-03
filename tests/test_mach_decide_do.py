@@ -162,9 +162,9 @@ class OfferTest(Base):
         result = self.do("approve", by="Lee Park", via="floor")
         self.assertEqual((result["done"], result["already_decided"], result["state"]), (False, True, "merge"))
         self.assertEqual(result["now"], "Approved by Dana Smith at 12:00 UTC. It is now waiting for the merge. "
-                                        "On offer now: merge (Merge it now); abandon (Abandon the ticket).")
+                                        "On offer now: merge (Merge it now); park (Park it); abandon (Abandon the ticket).")
         self.assertEqual(result["decided"], {"option": "approve", "at": "2026-11-24T12:00:00Z", "via": "floor"})
-        self.assertEqual([o["key"] for o in result["on_offer"]], ["merge", "abandon"])
+        self.assertEqual([o["key"] for o in result["on_offer"]], ["merge", "park", "abandon"])
         self.assertEqual((self.station.calls, self.carried, snapshot(self.project)), ([], [], before), "the second decision records nothing")
         self.assertNotIn("refused", result["now"].lower())
 
@@ -206,7 +206,7 @@ class OfferTest(Base):
         self.assertEqual(snapshot(self.project), before)
         self.assertEqual((self.station.calls, self.carried), ([], []))
 
-    def test_a_ticket_parked_for_running_here_is_a_conversations(self):
+    def test_a_ticket_the_factory_stopped_run_here_is_a_conversations(self):
         self.park()
         result = self.do("run")
         self.assertTrue(result["in_conversation"])
@@ -287,7 +287,7 @@ class StationTest(Base):
         self.write(TICKET, "lifecycle.jsonl", json.dumps({"at": "2026-11-24T10:00:00Z", "type": "gate.evaluated", "station": "build",
                                                           "data": {"gate": "build.next", "outcome": "refuse", "reason_code": "no-test-command"}}) + "\n")
         offered = [o["key"] for o in self.report(TICKET)["tickets"][0]["options"]]
-        self.assertEqual(offered, ["set-test-command", "run", "replan", "abandon"])
+        self.assertEqual(offered, ["set-test-command", "run", "replan", "park", "abandon"])
         self.refused("set-test-command", "needs the command that runs the tests", reason="The project runs unittest.")
         self.do("set-test-command", test_cmd="python3 -m unittest", reason="The project runs unittest.", via="floor")
         self.assertEqual(self.station.calls[-1], ("build", ["set-commands", TICKET, "--test-cmd=python3 -m unittest", "--reason=The project runs unittest.",
@@ -853,8 +853,9 @@ class ShapeTest(Base):
         self.assertEqual(seen[("approval", "approve")], (True, [], True))
         self.assertEqual(seen[("approval", "send-back")], (True, [], False))
         self.assertEqual(seen[("approval", "abandon")], (True, [], True))
-        self.assertEqual(seen[("parked", "retry")], (True, [], False))
-        self.assertEqual(seen[("parked", "run")], (False, [], False))
+        self.assertEqual(seen[("stopped", "retry")], (True, [], False))  # 0.37.0: the supervisor's hold is "stopped"
+        self.assertEqual(seen[("stopped", "run")], (False, [], False))
+        self.assertEqual(seen[("approval", "park")], (True, [], False))
         self.assertEqual(seen[("answers", "interview")], (False, [], False))
         self.assertEqual(seen[("answers", "answers")], (True, ["answers"], False))
 

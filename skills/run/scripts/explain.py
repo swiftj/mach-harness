@@ -55,6 +55,7 @@ HEADLINES = {
     "escalated": "The ticket failed a round with no rounds left and stopped for a person, who can carry it on with a fix",
     "escalated_no_build": "The ticket failed a round with no rounds left and stopped for a person; MACH cannot carry it on with a fix until its build record is back",
     "waiting_for_person": "Nothing failed; the ticket is waiting for a person",
+    "parked": "A person parked the ticket; the Factory leaves it exactly as it is until a person unparks it",
     "nothing_failed": "Nothing failed",
     "not_started": "The ticket has not been groomed yet",
     "finished": "The ticket is finished",
@@ -411,6 +412,55 @@ def rounds_helper() -> Any:
     return _ROUNDS[0]
 
 
+_PARKING: List[Any] = []
+
+
+def parking_helper() -> Any:
+    """The intent station's parking.py (0.37.0), the one reader of a person's parking of a ticket, whichever way MACH is installed;
+    None if absent."""
+    if not _PARKING:
+        import importlib.util
+        skills = Path(__file__).resolve().parent.parent.parent
+        script = next((folder / "scripts" / "parking.py" for folder in (skills / "mach-intent", skills / "intent") if (folder / "scripts" / "parking.py").is_file()), None)
+        found = None
+        if script is not None:
+            try:
+                spec = importlib.util.spec_from_file_location("mach_parking_for_explain", script)
+                found = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(found)
+            except Exception:  # noqa: BLE001 - the same reading is applied below
+                found = None
+        _PARKING.append(found)
+    return _PARKING[0]
+
+
+def parked_record(cell: Any) -> Optional[Dict[str, Any]]:
+    """A person's parking of the ticket (cell.json `parked`), or None, read as parking.py reads it."""
+    helper = parking_helper()
+    if helper is not None:
+        return helper.of(cell)
+    found = cell.get("parked") if isinstance(cell, dict) else None
+    return found if isinstance(found, dict) and found.get("at") else None
+
+
+def parked_sentence(record: Optional[Dict[str, Any]]) -> Optional[str]:
+    """One sentence: who parked it, when and why (parking.words)."""
+    helper = parking_helper()
+    if helper is not None:
+        return helper.words(record)
+    if not record:
+        return None
+    why = " ".join(str(record.get("why") or "").split())[:300]
+    return f"Parked by {record.get('by') or 'a person'} on {str(record.get('at') or '')[:10]}" + (f": {why}" if why else ".")
+
+
+def parking_facts(record: Dict[str, Any]) -> Dict[str, Any]:
+    """The parking as a person reads it. `why` and `by` are a person's words: data, made inert and cut short."""
+    return {"by": clean(record.get("by"), 80), "at": clean(record.get("at"), 40), "why": clean(record.get("why"), 2000),
+            "via": clean(record.get("via"), 20), "stage": clean(record.get("stage"), 40), "needs": clean(record.get("needs"), 40),
+            "words": clean(parked_sentence(record), 500), "source_file": "cell.json"}
+
+
 def rounds_base(cell: Optional[Dict[str, Any]]) -> int:
     """Rounds a person's start set aside (cell.json rounds_base): a round counts as its own number less this."""
     helper = rounds_helper()
@@ -593,7 +643,12 @@ def explain(root: Path, ticket_id: str, next_info: Dict[str, Any], config: Optio
     scanned = scan_facts(decision)
     if scanned:
         base["security_scan"] = scanned
-    if not causes and nxt.get("stop") and nxt.get("needs") not in (None, "nothing"):
+    standing = parked_record(cell)
+    if standing:
+        # 0.37.0: a person parked it. What stopped it before, if anything, is still said in the causes; the headline is the parking.
+        base["parked"] = parking_facts(standing)
+        headline = "parked"
+    if not causes and nxt.get("stop") and nxt.get("needs") not in (None, "nothing", "parked"):
         headline = "waiting_for_person"
         reasons = decision.get("human_approval_reasons") if stage == "awaiting-human" and isinstance(decision.get("human_approval_reasons"), list) else []
         causes.append(cause("waiting_for_person", clean(nxt.get("needs"), 40), index, source_file="cell.json",
@@ -783,6 +838,9 @@ def human(report: Dict[str, Any]) -> str:
     if report.get("resolved_from"):
         lines.append(f"({report['resolved_from']} is {report['ticket_id']}.)")
     lines.append(f"{report['ticket_id']}: {report['headline']}." + (f" Stage: {report['stage']}." if report.get("stage") else ""))
+    parked = report.get("parked") or {}
+    if parked:  # 0.37.0: who parked it, when and why (their words, as data)
+        lines.append(f"- [parked] {parked.get('words') or 'Parked by a person.'}")
     for item in report.get("causes") or []:
         ident = item.get("id") or "-"
         req = item.get("requirement") or {}

@@ -147,7 +147,8 @@ export function Transit() {
         </g>
       ))}
       {Object.values(cells)
-        .filter((c) => c.stage === "blocked")
+        // A ticket a person parked raises no flag: it waits for nobody (0.37.0); its bay says "parked".
+        .filter((c) => c.stage === "blocked" && ticketNow(scene, c).state !== "parked")
         .map((c) => {
           const bay = L.bayByTicket.get(c.ticketId);
           const at = c.stageHistory[c.stageHistory.length - 1]?.at ?? t;

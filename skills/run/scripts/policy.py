@@ -488,6 +488,14 @@ def preflight(root: Path, config: Dict[str, Any], request: Dict[str, Any], *, gi
                     ok, detail = False, f"MACH could not be prepared as the run's plugin: {exc}"
                 else:
                     ok, detail = probe_claude(claude, root, prepared, prepared["workflow"])
+                    # The probe is the real check: passed, no execution is known to be unable to start here; failed for a reason the
+                    # next execution would meet too, that is recorded, and pull runs its batches in the conversation meanwhile.
+                    stuck = None if ok else executor.cannot_start_reason(detail) or (
+                        {"code": "flag-missing", "why": detail} if detail.startswith("This Claude Code lacks ") else None)
+                    if ok:
+                        executor.clear_cannot_start(root)
+                    elif stuck:
+                        executor.record_cannot_start(root, stuck["code"], stuck["why"], "probe")
                     if not ok and re.search(r"disableSideloadFlags|plugin-dir is disabled", detail):
                         # An organization's setting, not a fault in this project: say what still works here.
                         detail += (" Your organization's settings switch off --plugin-dir, which the Factory uses to load MACH into each "

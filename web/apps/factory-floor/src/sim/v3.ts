@@ -16,7 +16,7 @@ import type { CellStage, ReviewSeat, Risk, StationId, StepAction } from "./vocab
 
 export const V3_SCHEMA_VERSION = 3;
 
-/** The 53 kinds of contract section 11, in its order (revision 4, M11: wave.discovered removed). */
+/** The 55 kinds of contract section 11, in its order (revision 4, M11: wave.discovered removed; revision 11, 0.37.0: ticket.parked and ticket.unparked). */
 export const V3_KINDS = [
   // 11.1 intake log (21)
   "intake.validated",
@@ -40,7 +40,7 @@ export const V3_KINDS = [
   "recovery.started",
   "execution.completed",
   "execution.failed",
-  // 11.2 cell lifecycle (11)
+  // 11.2 cell lifecycle (13)
   "station.entered",
   "station.exited",
   "gate.evaluated",
@@ -52,6 +52,8 @@ export const V3_KINDS = [
   "human.approval_recorded",
   "merge.completed",
   "cleanup.completed",
+  "ticket.parked",
+  "ticket.unparked",
   // 11.3 execution and run records (3)
   "execution.process_started",
   "execution.process_ended",
@@ -157,7 +159,9 @@ type Stage = CellStage | "spec-open";
 /** Revision 7: the routing sheet's stop codes (run.py `needs`, as of M14). A later code arrives as null. */
 export type StopCode =
   | "answers" | "policy-owner" | "human-approval" | "merge" | "person-to-take-over" | "repository-hardening" | "person" | "worker-in-cell"
-  | "dispatch" | "product-answer" | "adr-decision" | "adr-acceptance" | "adr-fix" | "adr-baseline" | "security-exception-expired" | "main-conflict";
+  | "dispatch" | "product-answer" | "adr-decision" | "adr-acceptance" | "adr-fix" | "adr-baseline" | "security-exception-expired" | "main-conflict"
+  /** 0.36.0: agents that kept ending on errors outside the work; 0.37.0: a person parked the ticket. */
+  | "interrupted" | "parked";
 
 /** Revision 7 (M13): a change record's repository-relative path (shown as text, never a link) and its SHA-256. */
 export interface ChangeRecordRef {
@@ -204,6 +208,10 @@ export interface V3DataMap {
   "human.approval_recorded": { by_role: "person"; note_given: boolean; decision?: "APPROVED" | "SENT_BACK" | null };
   "merge.completed": { method: "local" | "pr"; merge_commit: string | null; approved_commit: string | null; landed_commit: string | null; revalidated: boolean; pull_request: number | null; /** Revision 7 (M13): the change record merge.py wrote, from cell.json. */ change_record?: ChangeRecordRef | null };
   "cleanup.completed": { outcome: "merged" | "abandoned"; archive: string | null; bundle: boolean; uncommitted_saved: boolean };
+  /** Revision 11 (0.37.0): a person parked the ticket ("not now"). Codes only: who and their words stay in cell.json (the observer's `/cells/{ticket}` `parked`). */
+  "ticket.parked": { by_role: "person"; via: "terminal" | "floor" | null; stage: Stage | null; reason_given: boolean };
+  /** Revision 11 (0.37.0): a person took a parked ticket up again: by naming it, through decide, or with the unpark command. */
+  "ticket.unparked": { by_role: "person"; via: "terminal" | "floor" | null; how: "named" | "decide" | "command" | null };
   "execution.process_started": Record<string, never>;
   "execution.process_ended": { ended: "exited" | "timed-out" | "interrupted" | "could-not-start"; exit_code: number | null; seconds: number | null };
   "run.recorded": {
@@ -374,6 +382,8 @@ export interface ObserverSnapshotState {
     readonly cleanup?: { readonly outcome: string | null; readonly archive: string | null; readonly at_ms: number } | null;
     /** Each time a person carried it on or started the Factory (the build station's `carried_on`), oldest first. */
     readonly carried_on?: ReadonlyArray<{ readonly outcome: string; readonly round: number | null; readonly max: number | null; readonly number: number | null; readonly base: number | null; readonly by: string | null; readonly stopped_at: string | null; readonly at_ms: number }>;
+    /** 0.37.0: a person parked it (the observer's `parked`, from ticket.parked): when, from where, the stage it was at; null: not parked. Absent from older observers. */
+    readonly parked?: { readonly at_ms: number; readonly via: string | null; readonly stage: string | null } | null;
   }>;
   readonly executions?: ReadonlyArray<{ readonly execution_id: string; readonly ticket_id?: string | null; readonly state?: string | null; readonly attempt?: number | null }>;
   readonly gates?: ReadonlyArray<{ readonly ticket_id: string; readonly gate: string; readonly round?: number | null; readonly state?: string | null }>;

@@ -98,6 +98,25 @@ def process_alive(pid: Any) -> bool:
     return pid_alive(pid)
 
 
+def hand_back(ledger: Dict[str, Any], tickets: Optional[List[str]] = None) -> List[str]:
+    """Give the supervisor's slices back to the engineer (owner "engineer"), as a person's take-over does: these tickets', or every
+    one it holds that is in the line. The supervisor then starts none of them; a person carries them on. Returns the tickets given
+    back. The caller holds the intake lock and saves the ledger."""
+    given: List[str] = []
+    for entry in ledger.get("slices", {}).values():
+        if not isinstance(entry, dict) or entry.get("owner") != SUPERVISOR:
+            continue
+        ticket = entry.get("ticket_id")
+        if tickets is not None and str(ticket) not in {str(item) for item in tickets}:
+            continue
+        if tickets is None and (not entry.get("dispatched_at") or entry.get("integrated")):
+            continue
+        entry["owner"] = "engineer"
+        if ticket:
+            given.append(str(ticket))
+    return given
+
+
 class Lease:
     """Ownership of one project by one supervisor process on this machine.
 
@@ -282,6 +301,9 @@ class Supervisor:
             before = (ledger.get("source") or {}).get("commit")
             self.recover(ledger, pol, report)
             self.learning_due(ledger, report)
+            if policy_module.may_execute(pol)[0] and self.cannot_start_here(ledger, report):
+                self.line.save(ledger)
+                return report  # its tickets went back to the engineer; serve() stops on this state
             self.line.save(ledger)
         reconciled = self.line.reconcile()
         report["intake"] = {key: reconciled["intake"].get(key) for key in ("created", "updated", "applied", "needs_person", "not_accepted", "refused")}
@@ -319,6 +341,25 @@ class Supervisor:
             report["parked"] = supervisor["parked"]
             self.line.save(ledger)
         return report
+
+    def cannot_start_here(self, ledger: Dict[str, Any], report: Dict[str, Any]) -> bool:
+        """No execution can start on this machine (executor.cannot_start_here: the organization's settings, or an execution or check
+        that ended so): the tickets this supervisor took go back to the engineer, as a person's take-over gives them (hand_back), the
+        reason is recorded with them, and the supervisor stops. The next /mach pull runs them in the conversation and says so.
+        Not while an execution is still running here: it settles first. False when executions can start, or one is running."""
+        found = executor.cannot_start_here(self.root)
+        if not found or any(record["state"] in LIVE for record in ledger["supervisor"]["executions"].values()):
+            return False
+        given = hand_back(ledger)
+        if given:
+            earlier = [str(ticket) for ticket in found.get("given_back") or []]
+            found = executor.record_cannot_start(self.root, found["code"], found["why"], found.get("seen_in") or "execution",
+                                                 given_back=list(dict.fromkeys(earlier + given)), given_back_at=stamp(), told=False)
+        report.update({"state": "cannot-start", "why": found["why"], "given_back": given,
+                       "held": [{"ticket_id": ticket, "why": f"no Factory execution can start here, so it went back to the engineer: {found['why']}"}
+                                for ticket in given]})
+        self.decided(ledger, report)
+        return True
 
     @staticmethod
     def waiting_for_a_place(plan: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -407,6 +448,18 @@ class Supervisor:
                        "build_at_end": build_at_end})
         common = {"ticket_id": ticket, "slice_id": record.get("slice_id"), "execution_id": record["execution_id"],
                   "refs": {"cell": f".factory/worktrees/{ticket}/cell.json", "execution": f".factory/local/executions/{record['execution_id']}/"}}
+        if facts.get("initialized"):
+            executor.clear_cannot_start(self.root)  # Claude Code started for real: nothing is known to stop the next execution here
+        elif known and facts.get("cannot_start") and not moved:
+            # It could not start, for a reason the next execution would meet too (the organization's settings refuse --plugin-dir,
+            # Claude Code lacks a flag): recorded for this machine, no attempt counted and nothing stopped for a person. The next pass
+            # gives the supervisor's tickets back to the engineer and stops (cannot_start_here); pull runs them in the conversation.
+            found = facts["cannot_start"]
+            executor.record_cannot_start(self.root, found["code"], found["why"], "execution", execution_id=record["execution_id"])
+            record.update({"state": "finished", "cannot_start": found})
+            self.line.emit(ledger, "execution.failed", stage=step.get("stage"), next=step.get("action"), how=record["how"], claude_error=None,
+                           exit_code=record["exit_code"], attempt=None, session_id=record["session_id"], cannot_start=found, **common)
+            return
         if known and facts.get("how") in executor.PAUSED:
             # The Claude Code session the supervisor belonged to ended, or a person stopped the Factory (/mach stop): the work
             # paused. Nothing is parked and no attempt is counted: the next pull or factory start carries the ticket on from the
@@ -803,6 +856,9 @@ class Supervisor:
             if ticket in supervisor["parked"]:
                 report["held"].append({"ticket_id": ticket, "why": "waiting for a person: " + supervisor["parked"][ticket]["reason"]})
                 return
+            if self.parked_by_a_person(ticket):
+                report["held"].append({"ticket_id": ticket, "why": self.parked_by_a_person(ticket)})
+                return
             step = self.next_step(ticket)
             if entry["state"] == "grooming" and step.get("action") == "build":
                 ok, why = station.risk_gate(ticket, pol["max_risk"])
@@ -842,6 +898,13 @@ class Supervisor:
             advance(entry)
         for ticket in station.select(ledger, self.places() - len(live())):
             advance(entries[ticket])
+
+    def parked_by_a_person(self, ticket: str) -> Optional[str]:
+        """Why the supervisor leaves this ticket alone because a person parked it (0.37.0), or None. The plan already leaves a parked
+        slice out of what it dispatches and runs; this covers the tickets the plan does not list (monitoring requests)."""
+        parking = getattr(self.line, "parking", None)
+        record = parking.read(self.root / ".factory" / "worktrees" / ticket) if parking is not None else None
+        return f"a person parked it: {parking.words(record)}" if record else None
 
     def held_beside(self, ticket: str, live: List[Dict[str, Any]]) -> Optional[str]:
         """Why this ticket may not start beside the executions running now, by the schedule's own rule (schedule.decide):
@@ -942,9 +1005,7 @@ class Supervisor:
                 if only and reason == "taken-over":
                     signalled = executor.end_for_takeover(self.root, record.get("wrapper_pid"), execution_id)
                     record["taken_over_at"] = stamp()
-                    for entry in ledger.get("slices", {}).values():
-                        if isinstance(entry, dict) and entry.get("ticket_id") == record["ticket_id"] and entry.get("owner") == SUPERVISOR:
-                            entry["owner"] = "engineer"
+                    hand_back(ledger, [record["ticket_id"]])
                 elif only:
                     # One run stopped while the Factory goes on: held for a person, or the supervisor would start it again at once.
                     signalled = executor.stop(record.get("wrapper_pid"), execution_id, self.root)
@@ -1038,6 +1099,9 @@ class Supervisor:
                 ticks += 1
                 if report["state"] == "disabled":
                     why = "the Factory was disabled"
+                    break
+                if report["state"] == "cannot-start":
+                    why = f"no execution can start here ({report.get('why')}); its tickets went back to the engineer, and /mach pull runs them in the conversation"
                     break
                 if max_ticks and ticks >= max_ticks:
                     why = "the requested number of passes was made"

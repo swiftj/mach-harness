@@ -43,6 +43,24 @@ INTAKE_KEYS = ("created", "updated", "applied", "withdrawn", "needs_person", "no
 FIRST_TIME = ("Agents now build here on their own: they run this repository's tests and scripts as you, with no operating-system sandbox. "
               "/mach stop stops them.")
 DRY_RUN = "This was a dry run: nothing was handed to the Factory."
+RUNS_HERE = "This batch runs here, in this conversation."  # the one line about where the work runs when it is not handed over
+
+
+_PARKING: List[Any] = []
+
+
+def parking() -> Any:
+    """The intent station's parking.py (whether a person parked a ticket), loaded once by path, whichever way MACH is installed."""
+    if not _PARKING:
+        import importlib.util
+        skills = Path(__file__).resolve().parent.parent.parent
+        script = next(folder / "scripts" / "parking.py" for folder in (skills / "mach-intent", skills / "intent")
+                      if (folder / "scripts" / "parking.py").is_file())
+        spec = importlib.util.spec_from_file_location("mach_parking_for_pull", script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _PARKING.append(module)
+    return _PARKING[0]
 
 
 class PullError(Exception):
@@ -86,11 +104,22 @@ def pull(args: Any, root: Path, *, config: Dict[str, Any], line: Any, schedule: 
             running = hand.running()  # nothing handed to it this time, and still said (M23 2.4)
             if running:
                 report["factory"].update(running)
+        if hand is not None and getattr(hand, "cannot_start", None):
+            # 0.37.0: no Factory execution can start here, so the batch runs in this conversation; tickets a supervisor gave back
+            # for that reason are said once.
+            report["factory"]["cannot_start"] = hand.cannot_start
+            came_back = hand.came_back() if hasattr(hand, "came_back") else []
+            if came_back:
+                report["factory"]["came_back"] = came_back
+    # 0.37.0: work is said to have started, or to carry on in the background, only while an execution is running here.
+    executing = list(hand.executing()) if hand is not None and hasattr(hand, "executing") and not args.dry_run else []
+    report["factory"]["executing"] = executing
+    report["factory"]["execution_running"] = bool(executing)
     report["first_time"] = bool(report["factory"]["handed_over"] and getattr(hand, "first_time", False))
     lifted = getattr(hand, "lifted", None) or report["factory"].get("observe_lifted")
     if isinstance(lifted, str) and lifted:
         report["factory"]["observe_lifted"] = lifted
-    report["factory_started"] = report["factory"]["handed_over"] and report["factory"]["supervisor"] != "none"
+    report["factory_started"] = bool(report["factory"]["handed_over"] and report["factory"]["supervisor"] != "none" and executing)
     try:
         report["needs_you"] = list(needs_you()) if needs_you is not None else []
     except Exception:  # noqa: BLE001  the list is shown by /mach decide too; a pull never fails on it
@@ -143,7 +172,15 @@ def choose(args: Any, root: Path, config: Dict[str, Any], line: Any, schedule: A
     for_a_person: List[Dict[str, Any]] = []
     # A cell whose dispatch was cut short is not in the line yet: the plan offers its slice for dispatch again, which finishes it.
     cut_short = {str(row["ticket_id"]) for row in plan["slices"] if row.get("interrupted") and row.get("ticket_id")}
+    # 0.37.0: a ticket a person parked is left alone: never dispatched, carried on, handed over or counted; listed with who, when, why.
+    park = parking()
+    parked: List[Dict[str, Any]] = []
     for ticket_id in cells(root):
+        record = park.read(root / ".factory" / "worktrees" / ticket_id)
+        if record:
+            parked.append({"ticket_id": ticket_id, "slice_id": slice_of.get(ticket_id), "by": record.get("by"), "at": record.get("at"),
+                           "why": record.get("why"), "then": f"naming it ({run_one} {ticket_id}) carries it on from where it stopped"})
+            continue
         if ticket_id in cut_short:
             continue
         found = next_step(ticket_id)
@@ -153,14 +190,15 @@ def choose(args: Any, root: Path, config: Dict[str, Any], line: Any, schedule: A
             for_a_person.append({"ticket_id": ticket_id, "slice_id": slice_of.get(ticket_id), "stage": found.get("stage"),
                                  "needs": found.get("needs"), "why": found.get("reason")})
     stopped = {item["ticket_id"] for item in for_a_person}
+    left_alone = {item["ticket_id"] for item in parked}
     for key, row in rows.items():  # slices the plan says need a person and that have no stopped cell already listed
-        if row.get("needs_person") and str(row.get("ticket_id")) not in stopped:
+        if row.get("needs_person") and str(row.get("ticket_id")) not in stopped and not row.get("parked") and str(row.get("ticket_id")) not in left_alone:
             reasons = [*row.get("stale", []), *([] if row["state"] == "active" else row.get("reasons", []))]
             for_a_person.append({"ticket_id": row.get("ticket_id"), "slice_id": key, "stage": row.get("stage"), "needs": row.get("waiting_for") or "person",
                                  "why": " ".join(reasons) or "A person is needed.", "still_moves": str(row.get("ticket_id")) in movable})
 
     # The candidates, in order: work already in the line first, then the slices the plan would dispatch.
-    offered = [key for key in plan["dispatchable"] if key in ticket_of]
+    offered = [key for key in plan["dispatchable"] if key in ticket_of and ticket_of[key] not in {item["ticket_id"] for item in parked}]
     candidates = movable + [ticket_of[key] for key in offered]
     decided = schedule.main(SimpleNamespace(ticket_ids=candidates, running=[], limit=args.limit, sequential=args.sequential, by_person=False,
                                             dry_run=args.dry_run, holder=None),
@@ -293,7 +331,7 @@ def choose(args: Any, root: Path, config: Dict[str, Any], line: Any, schedule: A
         "dry_run": bool(args.dry_run), "ceiling": ceiling,
         "taken_in": {key: taken.get(key) or [] for key in INTAKE_KEYS},
         "not_accepted": taken.get("not_accepted") or [],
-        "start_now": start_now, "waits": waits, "for_a_person": for_a_person, "dispatch": dispatched, "factory": factory,
+        "start_now": start_now, "waits": waits, "for_a_person": for_a_person, "parked": parked, "dispatch": dispatched, "factory": factory,
         "put_first": list(plan.get("put_first") or []),
         "run": run, "workflow": workflow, "workflow_args": workflow_args,
         "run_one": f"{run_one} {run[0]}" if len(run) == 1 else None,
@@ -334,22 +372,30 @@ def lead(report: Dict[str, Any]) -> List[str]:
     factory = report.get("factory") or {}
     if factory.get("observe_lifted"):
         lines.append(str(factory["observe_lifted"]))
+    executing = [str(ticket) for ticket in factory.get("executing") or []]
     if factory.get("handed_over"):
         tickets = joined([str(ticket) for ticket in factory.get("tickets") or []])
         if factory.get("supervisor") == "none":
             lines.append(f"The Factory has {tickets}, but its supervisor is not running: {factory.get('why_not')}")
         elif factory.get("already_running"):
-            lines.append(str(factory.get("running_words") or f"A Factory is already running here. It has taken {tickets}."))
+            lines.append(str(factory.get("running_words") or f"A Factory is already running here. It has taken {tickets}.")
+                         + (f" It is working on {joined(executing)} now." if executing else ""))
+        elif executing:  # 0.37.0: said only while an execution is running here
+            lines.append(f"The Factory has {tickets}. It has started on {joined(executing)} and carries on in the background while this Claude Code "
+                         "session is open. Closing Claude Code pauses it; the next /mach pull carries on where it left off.")
         else:
-            lines.append(f"The Factory has started on {tickets} and carries on in the background while this Claude Code session is open. "
-                         "Closing Claude Code pauses it; the next /mach pull carries on where it left off.")
+            lines.append(f"The Factory has {tickets}. /mach status shows when it starts on them. It works while this Claude Code session is open; "
+                         "closing Claude Code pauses it, and the next /mach pull carries on where it left off.")
         if report.get("first_time"):
             lines.append(FIRST_TIME)
     else:
         if factory.get("already_running") and factory.get("running_words"):
             lines.append(str(factory["running_words"]))
+        if factory.get("came_back"):
+            lines.append(f"The Factory gave {joined([str(ticket) for ticket in factory['came_back']])} back: it could not start them.")
         if factory.get("why_not") and not report["dry_run"] and (report["run"] or report["start_now"]):
-            lines.append(f"This batch runs here, in the conversation: {factory['why_not']}")
+            # The one line about where the work runs, and the reason in a second sentence (0.37.0).
+            lines.append(f"{RUNS_HERE} {factory['why_not']}")
     return lines
 
 
@@ -378,13 +424,15 @@ def in_words(report: Dict[str, Any]) -> List[str]:
     verb = {"carried on": "carries on", "dispatched": "is dispatched and starts", "would be dispatched": "would be dispatched and start"}
     for item in report["start_now"]:
         if item.get("by") == "factory":
-            lines.append(f"The Factory: {named(item)} " + ("is dispatched to it." if item["how"] == "dispatched" else "carries on with it."))
+            lines.append(f"The Factory: {named(item)} " + ("is dispatched to it." if item["how"] == "dispatched" else "is handed to it."))
             continue
         lines.append(f"Starts now: {named(item)} {verb[item['how']]}" + (", as far as the build station, then is scheduled again with its plan known." if item.get("until") == "build" else "."))
     for item in report["waits"]:
         lines.append(f"Waits: {named(item)}: {item['why']}; it {item['then']}.")
     for item in report["for_a_person"]:
         lines.append(f"Waits for a person: {named(item)}: {item['why']}" + (" Its work goes on meanwhile." if item.get("still_moves") else ""))
+    for item in report.get("parked") or []:
+        lines.append(f"Parked, not started: {named(item)}. {parking().words(item)} It takes no place; {item['then']}.")
     if report["dispatch"]["problem"]:
         lines.append(f"Nothing was dispatched: {report['dispatch']['problem']}")
     if report.get("all_ready_built_elsewhere") and not report["start_now"]:
@@ -405,6 +453,8 @@ def nothing_text(report: Dict[str, Any]) -> str:
         return "Nothing can move until a person decides: see what waits for a person."
     if report["waits"]:
         return "Nothing can start now: everything ready is waiting for the reasons above."
+    if report.get("parked"):
+        return "Nothing else is ready. What is parked stays as it is until a person carries it on."
     return ("Nothing is ready. A product manager marks a finished slice ready in Product Studio; "
             "once it is accepted here, pull takes it in. An engineer can see what is marked ready, and what was not accepted, with product status.")
 

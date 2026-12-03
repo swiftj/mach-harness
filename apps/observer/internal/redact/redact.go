@@ -33,10 +33,12 @@ import (
 // as names.
 // 7 (0.29.0): station.entered, station.exited and gate.evaluated keep carried_on (added in 0.28.0 without a new
 // version, so an index written by 0.27 kept them stripped and the Floor read a stale round).
-const Version = 7
+// 8 (0.37.0): the cell-lifecycle kinds ticket.parked and ticket.unparked, a person's "not now" (codes only), and the stop codes interrupted and parked;
+// an index written before kept them as gaps of an unknown type.
+const Version = 8
 
 // RulesDigestForVersion is RulesDigest() for the rules Version was set for (digest_test.go).
-const RulesDigestForVersion = "c431a4db48f9cb4783ae70ac180c6f2d2f4eecd14bca484f747f2015b1c994d9"
+const RulesDigestForVersion = "b4d2246f1049329967dc84b85023f5f3045d9f0d741ddbc3907c3756d2a1dfa5"
 
 // pathRest is the rest of a path in text: up to white space, a quote, a backtick or a bracket.
 const pathRest = "[^\\s\"'`<>|;,()\\[\\]{}]*"

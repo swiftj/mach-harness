@@ -162,7 +162,7 @@ var Templates = map[string]Text{
 // Labels for subjects (fixed words, never record text).
 var waitLabels = map[string]string{
 	"dependency": "waits on a dependency", "queue": "waits in the queue (ready, not dispatched)", "capacity": "waits for execution capacity",
-	"capacity-slice": "waits for slice capacity", "human-approval": "waits for a person's approval", "person": "waits while parked for a person",
+	"capacity-slice": "waits for slice capacity", "human-approval": "waits for a person's approval", "person": "waits while stopped for a person",
 }
 
 var execMeasures = map[string]string{

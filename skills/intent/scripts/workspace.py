@@ -96,6 +96,18 @@ WORKTREE_HINT = (f'A sandbox that protects Git\'s settings file refuses every ne
                  '"worktree" in .factory/config.json: a Git worktree needs no such write.')
 NEITHER_HINT = (f"Run this once in the project, in a terminal outside Claude Code: {TURN_ON} (running MACH's installer again does the same). "
                 "A worktree then needs no write the sandbox refuses.")
+# Said instead of NEITHER_HINT when the setting is on already: turning it on would change nothing, so the write Git was refused is named.
+ALREADY_ON = (f"{SETTING} is already on in this repository, so turning it on would change nothing. Git itself was refused a write it "
+              "needs, in its own words above: let Git write in this repository's .git/worktrees folder and under .factory/worktrees (a "
+              "sandbox that protects the repository's Git folders refuses those; allow them in Claude Code's sandbox settings)")
+
+
+def setting_hint(project: Path, then: str = "then run this again") -> str:
+    """What to do when Git could make neither a worktree nor a clone. The one setting to turn on is named only while it is off; when it
+    is on already it is not the cause, and the hint says what Git was refused and what to allow instead."""
+    if setting_on(project):
+        return f"{ALREADY_ON}, {then}."
+    return NEITHER_HINT
 
 
 class WorkspaceError(Exception):
@@ -370,7 +382,7 @@ def create_checkout(project: Path, repo: Path, branch: Optional[str], start: Opt
     try:
         create_clone(project, repo, branch, start)
     except WorkspaceError as exc:
-        raise WorkspaceError(f"Git could not make a worktree here ({said}), and a clone could not be made either: {exc} {NEITHER_HINT}",
+        raise WorkspaceError(f"Git could not make a worktree here ({said}), and a clone could not be made either: {exc} {setting_hint(project)}",
                              step=exc.step, said=exc.said) from None
     remember(project, said)
     return {"checkout": "clone", "notice": notice(said)}

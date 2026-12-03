@@ -22,7 +22,7 @@
     "type": {
       "enum": ["station.entered", "station.exited", "gate.evaluated", "build.task_completed", "verify.check_recorded", "review.round_started",
                "review.verdict_submitted", "review.decided", "human.approval_recorded", "merge.completed", "cleanup.completed",
-               "review.exception_recorded", "review.scan_recorded"]
+               "review.exception_recorded", "review.scan_recorded", "ticket.parked", "ticket.unparked"]
     },
     "station": {"$ref": "#/$defs/station"},
     "visit": {

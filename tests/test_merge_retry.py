@@ -165,7 +165,7 @@ class MergeRetryTest(Base):
         self.stopped()
         item = self.report(TICKET)["tickets"][0]
         self.assertEqual(item["state"], "merge-stopped")
-        self.assertEqual([choice["key"] for choice in item["options"]], ["retry-merge", "send-to-builder", "abandon"])
+        self.assertEqual([choice["key"] for choice in item["options"]], ["retry-merge", "send-to-builder", "park", "abandon"])
         first = item["options"][0]
         self.assertEqual((first["label"], first["recommended"], first["do"], first["confirm"]), ("Try the merge again", True, True, True))
         self.assertEqual(item["situation"]["merge_retry"]["tests"], ["test_clock.C.test_clock"])

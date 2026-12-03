@@ -89,7 +89,7 @@ export function valueText(r: ValueLike): string | null {
 
 const UNIT_NOUN: Readonly<Record<string, readonly [string, string]>> = {
   tickets: ["ticket", "tickets"], slices: ["slice", "slices"], visits: ["visit", "visits"], rounds: ["round", "rounds"], checks: ["failed check", "failed checks"],
-  // "events" is the catalog's unit for a count of times something happened (a ticket parked for a person): "38 times".
+  // "events" is the catalog's unit for a count of times something happened (a ticket stopped for a person): "38 times".
   findings: ["finding", "findings"], events: ["time", "times"], refusals: ["refusal", "refusals"], calls: ["call", "calls"], deviations: ["deviation", "deviations"],
 };
 
