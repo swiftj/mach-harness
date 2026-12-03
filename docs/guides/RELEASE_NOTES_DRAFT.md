@@ -1,6 +1,15 @@
-# MACH release notes: 0.37.0
+# MACH release notes: 0.37.1
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.37.1
+
+Three reports from a project run inside Claude Code's sandbox, where no background Factory can run.
+
+- **A ticket you drive by hand still tells its slice's issue.** Where no Factory can run, you drive each ticket in the conversation. The slice's issue was then told it had shipped only by a later `/mach pull`, so Product Studio kept showing it as being built. Now the next step you drive, and `/mach` or `/mach status`, bring the issue level: the comment, the `mach:shipped` label and the closed issue, written by MACH the way the Factory writes them. You never need the internal command or its key. `/mach product reconcile` still does the same on request.
+- **A wrong project folder is said plainly.** `--project` takes the project's folder on your computer. Given a GitHub repository's name by mistake (`--project owner/repo`), `ticket.py update` ended in an internal `FileNotFoundError`. Every station's script now checks the folder first, says it does not exist, and says when the value reads like a repository's name.
+- **A cleanup that Git could not finish says so, and the next one is not stopped by it.** Inside Claude Code's sandbox, Git can be refused part of the way through removing a ticket's checkout ("Operation not permitted"), for example when the checkout holds a `.claude` folder, which the sandbox never lets a command delete. The files Git had already removed then showed as deleted, and the next cleanup refused over them as uncommitted changes. Cleanup now says what Git said, which protected folder is there, that nothing is lost, and the one command that finishes the removal from a terminal outside Claude Code. A committed file that is only missing from the checkout no longer counts as uncommitted work: cleanup names it and goes on. A real uncommitted change still stops it.
+- **`/mach doctor` names committed paths the sandbox protects.** Claude Code's sandbox never lets a command write `.vscode/`, `.idea/`, `.gitmodules`, `.gitconfig`, `.ripgreprc` or the shell's startup files. The doctor says which of these the project commits.
 
 ## What changed in 0.37.0
 

@@ -631,6 +631,37 @@ def check_caches(project: Path) -> List[Dict[str, str]]:
     return results
 
 
+# Claude Code's sandbox never lets a command write these in the working folder, and no allow rule lifts it (its documentation
+# lists the editor folders, Git's own settings files and the shell's startup files). A ticket's checkout already leaves out
+# .claude and .mcp.json for that reason (workspace.py). A project that commits one of the others still builds, but inside the
+# sandbox Git cannot put that file in a ticket's checkout, where it then shows as deleted though the branch holds it.
+SANDBOX_FOLDERS = (".vscode", ".idea")
+SANDBOX_FILES = (".gitmodules", ".gitconfig", ".bashrc", ".bash_profile", ".zshrc", ".zprofile", ".profile", ".ripgreprc")
+
+
+def check_sandbox_paths(project: Path) -> List[Dict[str, str]]:
+    """Which committed paths Claude Code's sandbox will not let Git write into a ticket's checkout. Reads Git only; one row, and
+    none when the project commits no such path."""
+    code, out, _ = run(["git", "ls-files", "-z"], project, 30)
+    if code != 0:
+        return []
+    found: List[str] = []
+    for name in out.split("\0"):
+        parts = name.split("/")
+        hit = next((part for part in parts[:-1] if part in SANDBOX_FOLDERS), None)
+        label = "/".join(parts[:parts.index(hit) + 1]) + "/" if hit else (name if parts[-1] in SANDBOX_FILES else None)
+        if label and label not in found:
+            found.append(label)
+    if not found:
+        return []
+    shown = ", ".join(found[:6]) + (f" and {len(found) - 6} more" if len(found) > 6 else "")
+    return [check("workspace.sandbox_paths", "Paths the sandbox protects", "warn",
+                  f"This project commits {shown}. Claude Code's sandbox never lets a command write these, so when a ticket's checkout "
+                  "is made or brought up to date inside the sandbox, Git cannot put them there. They then show in that checkout as "
+                  "deleted, though the branch still holds them unchanged. Nothing is lost, and cleanup does not stop for them.",
+                  "Nothing needs doing for MACH. If a ticket's checkout cannot be made at all, what Git said names the file it could not write.")]
+
+
 def check_slow_commands(project: Path, config: Any) -> List[Dict[str, str]]:
     """One row for each of the project's build, test and lint commands that defeats its own tool's caches (the audit
     station's slow_commands.py, which reads the command and one level into the make target or package script it runs,
@@ -1242,6 +1273,7 @@ def diagnose(project: Path, fix: bool = False, models: Optional[str] = None) -> 
     checks: List[Dict[str, str]] = []
     checks += check_git(project)
     checks += check_workspace(project)
+    checks += check_sandbox_paths(project)
     checks += check_worktree_count(project)
     checks += check_python()
     checks += check_claude(project)

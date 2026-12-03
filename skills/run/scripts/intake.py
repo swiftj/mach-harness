@@ -1021,6 +1021,49 @@ class Factory:
             self.tell_amendments(report)
         return {"intake": report, "plan": plan, "last_event": self.ledger()["next_seq"] - 1, "factory_started": False}
 
+    def status_due(self, ledger: Dict[str, Any]) -> Dict[str, str]:
+        """Which slices' issues may be behind what this Factory knows, as {ticket: stage}: a slice from an issue that was
+        dispatched here, is not yet recorded as on the main branch, and whose ticket is merged, blocked or already cleaned up
+        ("gone"), unless this was looked at already for that ticket at that stage (`status_synced`, so a slice that will never
+        ship is not looked at on every step). A status write still waiting to be sent counts too, under the key "". Reads the
+        ledger and each such ticket's cell.json only; no Git, no GitHub."""
+        due: Dict[str, str] = {}
+        if any(isinstance(write, dict) and write.get("state") == "pending" for write in (ledger.get("status") or {}).values()):
+            due[""] = "pending"
+        seen = ledger.get("status_synced") if isinstance(ledger.get("status_synced"), dict) else {}
+        for entry in (ledger.get("slices") or {}).values():
+            if not isinstance(entry, dict) or entry.get("source") != "github" or not entry.get("issue") or not entry.get("dispatched_at"):
+                continue
+            if entry.get("integrated") or not entry.get("ticket_id"):
+                continue
+            ticket = str(entry["ticket_id"])
+            cell_file = self.root / ".factory" / "worktrees" / ticket / "cell.json"
+            try:
+                stage = json.loads(cell_file.read_text(encoding="utf-8")).get("stage")
+            except (OSError, UnicodeError, ValueError):
+                stage = None if cell_file.exists() else "gone"
+            if stage in ("merged", "blocked", "gone") and seen.get(ticket) != stage:
+                due[ticket] = stage
+        return due
+
+    def sync_status(self) -> Dict[str, Any]:
+        """0.37.1: bring the slices' issues level with this Factory's own line, for work a person drove in the conversation: the
+        plan with its state changes recorded (which queues `shipped` for a slice now on the main branch, and `blocked`), then the
+        status writes. It takes nothing in and dispatches nothing. Done only when status_due says an issue may be behind, so an
+        ordinary step costs one read of the ledger. A supervisor's own pass (reconcile) does the same and more."""
+        if not self.status_due(self.ledger()):
+            return {"synced": False}
+        with self.lock("status"):
+            self.plan(record=True)
+            report: Dict[str, Any] = {}
+            self.send_status(report)
+            ledger = self.ledger()
+            looked = {ticket: stage for ticket, stage in self.status_due(ledger).items() if ticket}
+            if looked:  # still not on the main branch, or blocked and said: not looked at again until its stage changes
+                ledger["status_synced"] = {**(ledger.get("status_synced") if isinstance(ledger.get("status_synced"), dict) else {}), **looked}
+                self.save(ledger)
+        return {"synced": True, "issue_status": report.get("issue_status")}
+
     def import_folder(self, folder: Path) -> Dict[str, Any]:
         """A ready folder handed over outside Git, on an engineer's explicit command: verified exactly as a
         committed one and taken in with a local ticket. Repeating it takes nothing in twice."""

@@ -1612,6 +1612,7 @@ def cmd_next(project: Project, args: argparse.Namespace) -> int:
     fresh = fresh_rounds(project, [args.ticket_id]) if named else {"said": []}  # a person named it: its rounds count from zero again
     if person:
         tell_amendments_now(project, args.ticket_id)
+        slice_status_now(project)
     found = next_step(project, args.ticket_id, args.headless)
     if fresh["said"]:
         found.setdefault("warnings", []).extend(fresh_words(fresh, {args.ticket_id: "here"} if not found.get("stop") else {}))
@@ -1727,6 +1728,21 @@ def execution_holders(project: Project) -> Dict[str, str]:
     ledger = load_json(project.root / ".factory" / "intake" / "ledger.json", {}) or {}
     records = ((ledger.get("supervisor") or {}).get("executions") or {}) if isinstance(ledger, dict) else {}
     return {execution_holder(str(key)): str(key) for key in records if EXECUTION_ID_RE.match(str(key))} if isinstance(records, dict) else {}
+
+
+def slice_status_now(project: Project) -> None:
+    """0.37.1: a person drove a ticket in the conversation (the only way where no Factory can run), so no supervisor's pass tells
+    the slice's issue that it shipped or is blocked. The next step a person drives, and the status a person asks for, do it:
+    intake.sync_status, which acts only when an issue may be behind. Never inside a supervised execution, whose supervisor
+    does this on every pass. Never a failure: a write that cannot be made now stays queued and is tried again."""
+    if os.environ.get(EXECUTION_ENV) or execution_scope(project) is not None:
+        return
+    if not (project.root / ".factory" / "intake" / "ledger.json").is_file():
+        return
+    try:
+        factory(project)[1].sync_status()
+    except Exception:  # noqa: BLE001 - the step goes on; the write stays queued for the next step, status or pull
+        pass
 
 
 def tell_amendments_now(project: Project, ticket_id: str) -> None:
@@ -2287,6 +2303,7 @@ def cmd_schedule(project: Project, args: argparse.Namespace) -> int:
 
 
 def cmd_status(project: Project, args: argparse.Namespace) -> int:
+    slice_status_now(project)  # work driven here: the slices' issues are brought level before the status is read
     print(json.dumps(project_status(project, args.headless), indent=2, ensure_ascii=False))
     return 0
 
@@ -4006,6 +4023,26 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def project_folder(given: Optional[Path]) -> Path:
+    """The project's folder: the one named with --project, or found from where this was run. A folder that does not exist (a
+    ticket's checkout that was removed, a mistyped path) is said in plain words, never met later as an operating-system error."""
+    try:
+        project = given.resolve() if given else find_project(Path.cwd())
+    except OSError:
+        print("error: the folder this was run from no longer exists (it may be a ticket's checkout that was removed when the ticket was "
+              "cleaned up). Change to the project's own folder and run it again.", file=sys.stderr)
+        raise SystemExit(2)
+    if not project.is_dir():
+        slug = given is not None and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(given)) is not None
+        print(f"error: {project} is not a folder that exists, so MACH cannot work there"
+              + (f". --project takes the project's folder on this computer, and '{given}' reads like a repository's name: leave --project "
+                 "out to use the folder you are in." if slug else
+                 " (it may be a ticket's checkout that was removed when the ticket was cleaned up). Run this from the project's own "
+                 "folder, or pass --project with that folder."), file=sys.stderr)
+        raise SystemExit(2)
+    return project
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args, unknown = parser.parse_known_args(argv)
@@ -4014,7 +4051,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             quiet_error("")  # an address typed on the command line is refused without being repeated
         parser.error("unrecognized arguments: " + " ".join(unknown))
     try:
-        root = args.project.resolve() if args.project else find_project(Path.cwd())
+        root = project_folder(args.project)
         if args.command == "factory" and getattr(args, "action", None) == "wake" and not (root / ".factory").is_dir():
             return 0  # a hook fired somewhere MACH is not: stay silent
         if args.command == "doctor":
