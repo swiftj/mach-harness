@@ -2,7 +2,7 @@
 
 MACH (Multi-Agent Construction Harness) is a software factory for Claude Code. A product manager describes what is wanted; the factory turns each piece into a checked specification, builds it test-first in an isolated workspace, proves it works with captured evidence, has it reviewed by a panel of independent agents, and merges it. Every station hands the next one artifacts MACH has checked, not a claim that the work is done.
 
-> **Status: 0.36.0.** [`docs/BLUEPRINT.md`](docs/BLUEPRINT.md) is the full blueprint.
+> **Status: 0.36.1.** [`docs/BLUEPRINT.md`](docs/BLUEPRINT.md) is the full blueprint.
 
 ![The Factory Floor: an isometric drawing of the factory with three tickets being built, each in its own cell](docs/images/factory-floor-isometric.jpg)
 
@@ -102,7 +102,7 @@ Each install brings all of MACH's own files to the new version: its skills, agen
 If it says the newest release could not be found, GitHub's API did not answer from your network (it allows a limited number of unsigned requests an hour). Name the release yourself:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | MACH_VERSION=0.36.0 bash
+curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | MACH_VERSION=0.36.1 bash
 ```
 
 To install what is on the `main` branch ahead of the next release, use `MACH_REF=main` in place of `MACH_VERSION`; a branch install is not checksum-verified, and the installer says so.
@@ -225,6 +225,7 @@ A slice made this way names the outcome it serves, so the record reads from the 
 ### Before the first ticket
 
 ```
+/mach help       what can I type after /mach?
 /mach doctor     is this machine and project set up?
 /mach audit      is the repository ready for agents?
 ```
@@ -452,6 +453,7 @@ A cost appears only where one was recorded, which today means work the superviso
 | `/mach-idea` | For anyone: describe an idea in your own words and send it to the product team as a GitHub issue (or get the text to paste) |
 | `/mach <ticket>` | Move one ticket to the next point a person is needed |
 | `/mach <ticket> <ticket> ...` | Run several tickets, scheduled by MACH's rules; `--dry-run`, `--limit <n>`, `--sequential` |
+| `/mach help [<word>]` | Everything you can type after `/mach`, grouped by what it is for; a word such as `adr` narrows it |
 | `/mach status` | Every open ticket and its next step |
 | `/mach floor` | Open the Factory Floor in your browser: watch the factory, decide what waits for you, stop it; `link` for a link only, `stop` to stop it |
 | `/mach explain <ticket>` | Why a ticket failed or is waiting |

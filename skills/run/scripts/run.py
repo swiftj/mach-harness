@@ -1306,6 +1306,13 @@ def belt_place(project: Project) -> Dict[str, Any]:
     return {"run_script": str(Path(__file__).resolve()), "project": str(project.root), "python": sys.executable, "holder": run_holder(project)}
 
 
+def cmd_help(project: Project, args: argparse.Namespace) -> int:
+    """What a person can type after /mach, grouped by purpose (commands.py). Reads nothing and needs no MACH project."""
+    import commands  # beside this script
+    print(json.dumps(commands.as_data(), indent=2) if args.json else commands.as_text(args.topic))
+    return 0
+
+
 def cmd_where(project: Project, args: argparse.Namespace) -> int:
     print(json.dumps({**belt_place(project), "is_mach_project": (project.root / ".factory").is_dir()}, indent=2))
     return 0
@@ -3549,6 +3556,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seat", action="store_true", help="for the belt: when the step is review, start the round and give its seats in this answer")
     p.add_argument("--belt", action="store_true", help="for the belt: only the fields it reads, on one line")
     p.set_defaults(func=cmd_next)
+    p = sub.add_parser("help", help="what a person can type after /mach, grouped by what it is for; reads nothing")
+    p.add_argument("topic", nargs="?", help="a word to narrow the list by, such as adr or factory")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_help)
     p = sub.add_parser("where", help="print where this script and the project are, for the workflow")
     p.set_defaults(func=cmd_where)
     p = sub.add_parser("preflight", help="for the belt: is this a MACH project, the audit's state, an observe pass due, tuning tickets ready; reads only")
@@ -3850,7 +3861,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 0  # a hook fired somewhere MACH is not: stay silent
         if args.command == "doctor":
             return cmd_doctor(root, args)  # before the .factory check: the doctor is how a project without one is set right
-        if args.command not in ("where", "preflight", "current") and not (root / ".factory").is_dir():  # current reads Git objects only
+        if args.command not in ("where", "preflight", "current", "help") and not (root / ".factory").is_dir():  # current reads Git objects only
             raise RunError(f"{root} is not a MACH project (it has no .factory folder). Run this from the project's folder, or pass --project.")
         project = Project(root)
         args.resolved_from = resolve_args(project, args)

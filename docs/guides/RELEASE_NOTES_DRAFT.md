@@ -1,6 +1,14 @@
-# MACH release notes: 0.36.0
+# MACH release notes: 0.36.1
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.36.1
+
+`/mach help` lists what you can type after `/mach`.
+
+- Claude Code's menu shows `/mach` once and nothing of what follows it, so typing `/mach ` and a space never showed the commands. `/mach help` prints them, grouped by what they are for: tickets, decisions for you to make, Product Studio, the Factory, ADRs and policies, checks, and releases.
+- `/mach help adr` (or any other word) shows only the commands that match.
+- It works in any folder, before MACH is set up in a project.
 
 ## What changed in 0.36.0
 

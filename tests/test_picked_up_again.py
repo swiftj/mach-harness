@@ -188,7 +188,7 @@ class DecideTest(Base):
         first = item["options"][0]
         self.assertEqual((first["label"], first["recommended"], first["do"]), ("Carry on", True, True))
         self.assertEqual(item["recommendation"]["basis"], "rule")
-        for words in ("stopped at 12:00 UTC", "the API or the network could not be reached", "waits for a person"):
+        for words in ("stopped at ", "12:00 UTC", "the API or the network could not be reached", "waits for a person"):  # today the time alone, later with its date
             self.assertIn(words, item["situation"]["summary"])
 
         project = run.Project(self.project)
