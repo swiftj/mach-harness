@@ -43,7 +43,7 @@ function lastGate(cell: CellState, pick: (g: GateEvaluation) => boolean): GateEv
 }
 
 /** The supervisor's recorded stop for a ticket (human.required `needs`, or the last execution's). */
-function recordedNeeds(scene: Scene, cell: CellState): { readonly needs: string; readonly at: number | null } | null {
+export function recordedNeeds(scene: Pick<Scene, "supervisor" | "executions">, cell: CellState): { readonly needs: string; readonly at: number | null } | null {
   const attention: AttentionEntry | undefined = scene.supervisor.attention[cell.ticketId];
   if (attention?.needs) return { needs: attention.needs, at: attention.at };
   const x = cell.executionId ? scene.executions[cell.executionId] : undefined;

@@ -10,10 +10,10 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSceneStore, useStore } from "../scene";
-import { machAnswersVersion, setMachAnswers } from "../sim";
+import { machAnswersVersion, setMachAnswers, setMachParked } from "../sim";
 import { useSource } from "../shell/source/context";
 import { ObserverError, type DecisionBody } from "../live/observer";
-import { RETRY_MS, loadName, machListOf, readDecided, readNeeds, saveName, type Decided, type NeedsList, type NeedTicket } from "./model";
+import { RETRY_MS, loadName, machListOf, machParkedListOf, readDecided, readNeeds, saveName, type Decided, type NeedsList, type NeedTicket } from "./model";
 
 /** A decision made here that waits while another decision on the project is recorded: the page asks again by itself. */
 export interface Waiting {
@@ -111,6 +111,7 @@ export function NeedsProvider({ children }: { children: ReactNode }) {
   const notified = useRef(machAnswersVersion());
   useEffect(() => {
     setMachAnswers(enabled ? machListOf(list) : null);
+    setMachParked(enabled ? machParkedListOf(list) : null);
     if (machAnswersVersion() !== notified.current) {
       notified.current = machAnswersVersion();
       store.logChanged();
@@ -126,6 +127,7 @@ export function NeedsProvider({ children }: { children: ReactNode }) {
         const next = readNeeds(data);
         // Before the list is set, so every view that renders with it reads it (sim/now.ts).
         setMachAnswers(machListOf(next));
+        setMachParked(machParkedListOf(next));
         setList(next);
         setError(null);
         // An outcome stays until a record that came after it has been read with the list.
@@ -229,7 +231,8 @@ export function NeedsProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<NeedsState>(() => {
     if (!enabled && !canStop) return OFF;
-    const byTicket = new Map((list?.tickets ?? []).map((t) => [t.ticketId, t]));
+    // A parked ticket's decisions (Unpark first) are found as any other's; it is never in "Needs you" (list.tickets).
+    const byTicket = new Map([...(list?.parked ?? []), ...(list?.tickets ?? [])].map((t) => [t.ticketId, t]));
     return {
       enabled,
       canStop,

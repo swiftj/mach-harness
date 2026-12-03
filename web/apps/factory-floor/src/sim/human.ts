@@ -48,6 +48,9 @@ export const EVENT_WORDS: Readonly<Record<string, string>> = {
   "human.approval_recorded": "Decided at the approval gate",
   "merge.completed": "Merged",
   "cleanup.completed": "Cleaned up",
+  // 0.37.0: a person's "not now", and taking it up again
+  "ticket.parked": "Parked by a person",
+  "ticket.unparked": "Taken up again by a person",
   // Executions and runs
   "execution.process_started": "Process started",
   "execution.process_ended": "Process ended",
@@ -274,6 +277,11 @@ export const REASON_WORDS: Readonly<Record<string, string>> = {
   "open-questions-on-spec": "answers to the spec's open questions",
   "design-mocks": "its design mocks",
   "not-progressing": "it was not making progress",
+  // 0.36.0: the supervisor stopped it for errors outside the work (its reason code), and the stop's own code.
+  "not-the-work": "its agent kept ending on errors outside the work, such as the API or the network",
+  interrupted: "a person to carry it on after errors outside the work",
+  // 0.37.0: a person parked it ("not now"); only a person takes it up again.
+  parked: "a person to take it up again: a person parked it",
   // The build's test gates, as a record may name them.
   "suite-failing": "the tests were failing",
   "suite-green": "the tests already passed",

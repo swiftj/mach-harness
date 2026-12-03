@@ -722,7 +722,7 @@ class StatusTest(Base):
         self.assertNotIn("mach:question", self.labels_of(number))
         self.assertFalse([c for c in self.comments_on(number) if "need the product manager's answer" in c])
         item = self.decide(number)
-        self.assertEqual([(o["key"], o["recommended"], o["do"]) for o in item["options"]], [("answer", True, True), ("ask", False, True), ("abandon", False, True)])
+        self.assertEqual([(o["key"], o["recommended"], o["do"]) for o in item["options"]], [("answer", True, True), ("ask", False, True), ("park", False, True), ("abandon", False, True)])
         self.assertIn("FR-02 and INV-01 disagree", item["situation"]["question"])
         self.assertEqual(item["situation"]["issue"]["number"], number)
         self.assertTrue(item["situation"]["issue"]["url"].endswith(f"/issues/{number}"))
@@ -733,7 +733,7 @@ class StatusTest(Base):
         self.assertIn(f"issue #{number}", sent["now"])
         self.assertIn("mach:question", self.labels_of(number))
         item = self.decide(number)
-        self.assertEqual([o["key"] for o in item["options"]], ["wait", "answer", "abandon"])
+        self.assertEqual([o["key"] for o in item["options"]], ["wait", "answer", "park", "abandon"])
         self.assertTrue(item["situation"]["sent"]["posted"])
         question = self.comments_on(number)[-1]
         self.assertTrue(question.startswith("The builders need the product manager's answer before SLICE-001 revision 1 can be planned."))

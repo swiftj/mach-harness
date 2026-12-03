@@ -184,11 +184,11 @@ class DecideTest(Base):
             pickup.record(self.project, TICKET, "build", "network", moment=NOW)
         item = self.decide_one()
         self.assertEqual(item["state"], "interrupted")
-        self.assertEqual([option["key"] for option in item["options"]], ["resume", "abandon"])
+        self.assertEqual([option["key"] for option in item["options"]], ["resume", "park", "abandon"])
         first = item["options"][0]
         self.assertEqual((first["label"], first["recommended"], first["do"]), ("Carry on", True, True))
         self.assertEqual(item["recommendation"]["basis"], "rule")
-        for words in ("stopped at 12:00 UTC", "the API or the network could not be reached", "waits for a person"):
+        for words in ("stopped at ", "12:00 UTC", "the API or the network could not be reached", "waits for a person"):  # today the time alone, later with its date
             self.assertIn(words, item["situation"]["summary"])
 
         project = run.Project(self.project)
@@ -203,14 +203,14 @@ class DecideTest(Base):
         self.assertIsNone(pickup.stopped(self.project, TICKET))
         self.assertEqual(run.next_step(project, TICKET, False)["action"], "build", "the same step starts again")
 
-    def test_a_ticket_the_factory_parked_for_the_same_reason_says_so_and_carries_on_first(self):
+    def test_a_ticket_the_factory_stopped_for_the_same_reason_says_so_and_carries_on_first(self):
         self.cell(stage="verified")
         ledger = self.project / ".factory" / "intake" / "ledger.json"
         ledger.parent.mkdir(parents=True)
         said = pickup.said_stopped(TICKET, "verify", "network", "2026-12-02T11:58:00Z", moment=NOW)
         ledger.write_text(json.dumps({"supervisor": {"parked": {TICKET: {"reason": said, "at": "2026-12-02T11:58:00Z", "code": "not-the-work"}}}}))
         item = self.decide_one()
-        self.assertEqual(item["state"], "parked")
+        self.assertEqual(item["state"], "stopped")  # 0.37.0: "parked" is only a person's decision
         first = item["options"][0]
         self.assertEqual((first["key"], first["label"], first["recommended"], first["route"]), ("retry", "Carry on", True, f"factory resume --retry {TICKET}"))
         self.assertIn("stopped at 11:58 UTC", item["situation"]["summary"])

@@ -33,6 +33,7 @@ const approverNoteMax = 600
 var namedPeople = []map[string]any{
 	{"route": "/api/v1/cells/{ticket}", "path": "approvers[].by", "from": "review decision.json human_approval.by and human_send_back.by; a merged ticket's change record",
 		"max": artifact.MaxApproverName, "why": "the person who approved or sent back the change, as MACH recorded them"},
+	parkedNamed,
 }
 
 // approverFreeText declares the note in the approvers reply as free text (display_policy.free_text).

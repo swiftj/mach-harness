@@ -966,7 +966,7 @@
      "threshold": "p90 >= 8 h"
     },
     {
-     "condition": "one sort of wait between dispatch and merge (execution capacity, a person's approval, parked for a person) totals a large share of the measured time from dispatch to merge",
+     "condition": "one sort of wait between dispatch and merge (execution capacity, a person's approval, stopped for a person) totals a large share of the measured time from dispatch to merge",
      "id": "flow.wait-share",
      "metrics": [
       "W2b",

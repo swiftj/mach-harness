@@ -44,6 +44,8 @@ const DATA = {
   "human.approval_recorded": { by_role: "person", note_given: false, decision: "SENT_BACK" },
   "merge.completed": { method: "local", merge_commit: "3f9a1c2b7d", approved_commit: null, landed_commit: null, revalidated: false, pull_request: null },
   "cleanup.completed": { outcome: "merged", archive: null, bundle: false, uncommitted_saved: false },
+  "ticket.parked": { by_role: "person", via: "terminal", stage: "built", reason_given: true },
+  "ticket.unparked": { by_role: "person", via: "floor", how: "decide" },
   "execution.process_started": {},
   "execution.process_ended": { ended: "timed-out", exit_code: null, seconds: 10 },
   "run.recorded": { record_version: 1, outcome: "abandoned", rounds: 2 },

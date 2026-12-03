@@ -833,7 +833,7 @@ class EveryDecisionStateTest(unittest.TestCase):
 
     STAGE = {"approval": "awaiting-human", "merge": "approved", "pull-request": "pr-open", "merge-stopped": "approved", "landed-elsewhere": "built",
              "already-on-main": "merged", "answers": "spec-open", "policy-owner": "spec-open", "product-answer": "spec-ready", "build-gate": "building",
-             "escalated": "blocked", "stuck": "sideways", "bronze": "planned", "parked": "building", "worker-in-cell": "building",
+             "escalated": "blocked", "stuck": "sideways", "bronze": "planned", "stopped": "building", "parked": "blocked", "worker-in-cell": "building",
              "adr-conflict": "spec-ready", "adr-acceptance": "planned", "adr-fix": "spec-ready", "adr-baseline": "spec-ready", "security-veto": "built",
              "exception-expired": "approved", "main-conflict": "built", "interrupted": "building"}
     # Where the one way forward is someone else's answer arriving, waiting for it is the way forward.
@@ -858,7 +858,7 @@ class EveryDecisionStateTest(unittest.TestCase):
                     item = decide.record(root, "T-1", state, {"stage": stage}, {"rounds_used": 3, "max_rounds": 3}, {},
                                          {"T-1": {"reason": "It made no progress.", "at": "2026-11-27T10:00:00Z"}}, "/mach-intent", datetime.now(timezone.utc))
                     keys = [option["key"] for option in item["options"]]
-                    ahead = [key for key in keys if key != "abandon"]
+                    ahead = [key for key in keys if key not in ("abandon", "park")]  # parking moves nothing on: it is never the way forward
                     self.assertTrue(ahead, keys)
                     self.assertNotEqual(keys[0], "abandon", keys)
                     self.assertFalse([o for o in item["options"] if o["key"] == "abandon" and o["recommended"]])

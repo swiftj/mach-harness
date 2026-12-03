@@ -41,7 +41,7 @@ and not by whoever is driving it.
     run.py product reconcile [--fetch]   intake and a recorded plan in one locked step; never dispatches
     run.py pull [--limit n] [--sequential] [--here] [--first SLICE]... [--dry-run] [--json]
                                          take in every slice marked ready, choose the next batch with the schedule and hand it
-                                         to the Factory, which carries on in the background (or, with a reason, run it here);
+                                         to the Factory, which runs it in the background (or, when it cannot, run it here);
                                          prints what the Factory took, what waits and why, and "Needs you" (pull.py)
     run.py adr list                      every architecture decision: ID, title, status, applies-to, problems, and a flag where one
                                          serves a technical need at an older revision, or one retired or missing; reads only (adr.py)
@@ -140,7 +140,7 @@ Inside a supervised Factory execution, `where` gives the execution's own holder 
 claims and lanes of the same supervisor's earlier executions of the ticket that the intake ledger records as ended are
 carried on at once, never waited out: whatever ran them has stopped. A supervised execution never takes a live worker's
 step over. A person's take-over of a live execution's step ends that execution through the supervisor's own stop for one
-execution (recorded as taken over by a person: not parked, no attempt counted), and the ticket's slice moves to the engineer.
+execution (recorded as taken over by a person: not stopped for a person, no attempt counted), and the ticket's slice moves to the engineer.
 
 Standard library only. It reads; the only commands it runs are git queries, the review station's own script, and the
 build station's lanes-open and join, which lanes-start and lanes-join run in this process. The product commands are the exception and live in intake.py: on an
@@ -282,6 +282,20 @@ def rounds_rule() -> Any:
         spec.loader.exec_module(module)
         _ROUNDS.append(module)
     return _ROUNDS[0]
+
+
+_PARKING: List[Any] = []
+
+
+def parking() -> Any:
+    """The one reader of a person's parking of a ticket (the intent station's parking.py, 0.37.0), loaded once."""
+    if not _PARKING:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mach_parking", sibling("intent") / "scripts" / "parking.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _PARKING.append(module)
+    return _PARKING[0]
 
 
 _LOCAL: Dict[str, Any] = {}
@@ -538,6 +552,13 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
         note = "The ticket has not been groomed yet." if known else "MACH has not started this ticket yet; grooming will look the ticket up in the tracker."
         return step(ticket_id, None, "groom", note, model=project.model("planning"), prompt=groom_prompt, interactive=not headless)
     stage = cell.get("stage")
+    standing = parking().of(cell)
+    if standing:
+        # 0.37.0: a person parked it. Nothing is started on it, and its branch and checkout are not looked at, until a person
+        # unparks it: by naming it (run.py next --by-person), with /mach unpark, or with Unpark in decide.
+        return step(ticket_id, stage, "stop", f"{parking().words(standing)} The Factory leaves it exactly as it is until a person unparks it: "
+                    f"naming it (/mach {ticket_id}) or /mach unpark {ticket_id} carries it on from where it stopped.", needs="parked",
+                    parked=standing)
     halted = local("pickup").stopped(project.root, ticket_id)
     if halted:
         # 0.36.0: the step's agent kept ending on something that is not about the work, and the last start again ended the same way.
@@ -1098,6 +1119,7 @@ NEEDS_TEXT = {
     "merge-retry": "Tests outside this ticket's files failed twice at the merge, and no round was used. Try the merge again.",
     "interrupted": ("Its agent kept ending on errors that were not about the work (the API or the network), and MACH had started the step "
                     "again three times. Carry on: the same step starts again from where the records are."),
+    "parked": "Nothing: a person parked it. Name it (/mach <ticket>) or unpark it (/mach unpark <ticket>) when it should carry on.",
 }
 
 
@@ -1271,14 +1293,19 @@ def adr_note(project: Project, ticket_id: str) -> Optional[str]:
 def status_digest(project: Project, rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     ready = [row for row in rows if row["action"] != "stop" and "claim" not in row]
     worked = [row for row in rows if "claim" in row]
-    waiting = [row for row in rows if row["action"] == "stop" and row.get("needs") not in (None, "nothing")]
+    waiting = [row for row in rows if row["action"] == "stop" and row.get("needs") not in (None, "nothing", "parked")]
+    parked = [row for row in rows if row.get("needs") == "parked"]  # 0.37.0: a person's "not now" is not something waiting on a person
     where = f"{len(rows)} ticket{'s' if len(rows) != 1 else ''}: {len(ready)} ready to run, {len(waiting)} waiting on a person"
     if worked:
         where += f", {len(worked)} with a worker on it now"
+    if parked:
+        where += f", {len(parked)} parked"
     decide = "; ".join(f"{row['ticket_id']}: {needs_words(project, str(row['ticket_id']), row['needs'], row['needs'])}" for row in waiting) or "Nothing"
     cost = recorded_cost(project, [row["ticket_id"] for row in rows])
     shown = {"where": where, "needs_person": decide, "time_and_cost": f"time per ticket: see its next step; cost {cost['text']}",
              "elapsed_seconds": None, "cost_usd": cost["cost_usd"]}
+    if parked:
+        shown["parked"] = [f"{row['ticket_id']}: {row.get('parked_words') or 'parked by a person.'}" for row in parked]
     missing = adrs().coverage(project.root, project.config)["missing"]
     if missing:
         shown["adr_baseline"] = (f"No ticket is planned until the required topics have accepted ADRs on the main branch; missing: {', '.join(missing)}. "
@@ -1304,6 +1331,13 @@ def belt_place(project: Project) -> Dict[str, Any]:
     """Where the belt finds this script, and the holder its run works under. `schedule` and `pull` put these in `workflow_args`,
     so the belt needs no agent to look for them."""
     return {"run_script": str(Path(__file__).resolve()), "project": str(project.root), "python": sys.executable, "holder": run_holder(project)}
+
+
+def cmd_help(project: Project, args: argparse.Namespace) -> int:
+    """What a person can type after /mach, grouped by purpose (commands.py). Reads nothing and needs no MACH project."""
+    import commands  # beside this script
+    print(json.dumps(commands.as_data(), indent=2) if args.json else commands.as_text(args.topic))
+    return 0
 
 
 def cmd_where(project: Project, args: argparse.Namespace) -> int:
@@ -1398,8 +1432,12 @@ def fresh_rounds(project: Project, tickets: Sequence[str], via: str = "terminal"
     (rounds.start_afresh). A ticket stopped for its rounds is carried on from the build station's revision with its last findings,
     and the supervisor's attempt count and hold for it are cleared, so it is picked up again. Nothing built is redone and no record
     is written over. Never inside a supervised execution, so the Factory on its own never gets a fresh set: the limit holds there.
-    Returns {"reset": [tickets], "carried_on": [tickets], "said": [one sentence per ticket carried on]}."""
-    done: Dict[str, Any] = {"reset": [], "carried_on": [], "said": []}
+    A ticket a person parked (0.37.0) is left exactly as it is when the start is a pull, factory start or resume (`start` other than
+    "ticket"): no fresh rounds, nothing carried on. A person who named it (`start` "ticket") unparks it (how: named) and it is then
+    carried on like any other ticket they named, so one parked after its last round gets the carry-on it would have had.
+    Returns {"reset": [tickets], "carried_on": [tickets], "unparked": [{"ticket_id", "was"}], "skipped_parked": [tickets],
+    "said": [one sentence per ticket unparked or carried on]}."""
+    done: Dict[str, Any] = {"reset": [], "carried_on": [], "unparked": [], "skipped_parked": [], "said": []}
     if os.environ.get(EXECUTION_ENV) or execution_scope(project) is not None:
         return done
     found = git(project.root, "config", "user.name")
@@ -1408,6 +1446,16 @@ def fresh_rounds(project: Project, tickets: Sequence[str], via: str = "terminal"
     for ticket_id in dict.fromkeys(tickets):
         if not isinstance(ticket_id, str) or not TICKET_ID_RE.match(ticket_id) or not (project.cell_dir(ticket_id) / "cell.json").is_file():
             continue
+        if parking().is_parked(project.cell_dir(ticket_id)):
+            if start != "ticket":
+                done["skipped_parked"].append(ticket_id)  # a person parked it: a start of the whole line leaves it alone
+                continue
+            try:
+                answer = person_unpark(project, ticket_id, by if len(by) >= 2 else "a person", via=via, how="named")
+            except RunError:
+                done["skipped_parked"].append(ticket_id)  # it stays parked; next_step says so, and how to unpark it
+                continue
+            done["unparked"].append({"ticket_id": ticket_id, "was": answer.get("was") or {}})
         with contextlib.suppress(Exception):  # a stop after agents that could not reach the API is lifted by a person's start too
             local("pickup").carry_on(project.root, ticket_id, by if len(by) >= 2 else "a person")
         try:
@@ -1429,11 +1477,85 @@ def fresh_rounds(project: Project, tickets: Sequence[str], via: str = "terminal"
     return done
 
 
+def parking_station(project: Project, argv: Sequence[str]) -> Dict[str, Any]:
+    """The intent station's `cell.py park` or `unpark`, run as the stations are run (this Python, an argument list, values as
+    --name=value). Returns its JSON answer; raises RunError with its own sentence when it refuses."""
+    script = sibling("intent") / "scripts" / "cell.py"
+    done = subprocess.run([sys.executable, "-B", str(script), "--project", str(project.root), *argv], cwd=str(project.root),
+                          capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL)
+    if done.returncode != 0:
+        said = [line.strip() for line in (done.stderr or "").splitlines() if line.strip()]
+        text = said[-1] if said else f"it stopped with exit code {done.returncode}"
+        raise RunError(text[len("error: "):] if text.startswith("error: ") else text)
+    try:
+        answer = json.loads(done.stdout)
+    except ValueError:
+        answer = None
+    if not isinstance(answer, dict):
+        raise RunError("The intent station gave no answer, so MACH cannot say whether the ticket's parking changed. Run the command again.")
+    return answer
+
+
+def person_unpark(project: Project, ticket_id: str, by: str, *, via: str = "terminal", how: str = "command") -> Dict[str, Any]:
+    """A person unparks the ticket (cell.py unpark): the parking moves to the ticket's history with how it came back."""
+    return parking_station(project, ["unpark", ticket_id, f"--by={by}", f"--via={via}", f"--how={how}"])
+
+
+def git_name(project: Project) -> str:
+    found = git(project.root, "config", "user.name")
+    name = " ".join((found.stdout if found.returncode == 0 else "").split())
+    return name if len(name) >= 2 else "a person"
+
+
+def cmd_park(project: Project, args: argparse.Namespace) -> int:
+    """`/mach park <ticket> "<why>"`: a person's "not now". The ticket is left exactly as it is: no stage, branch, checkout or round
+    changes; it takes no place, and the Factory starts nothing on it until a person unparks it. A person's command only."""
+    if execution_scope(project) is not None or os.environ.get(EXECUTION_ENV):
+        raise RunError("Parking a ticket is a person's decision; a supervised execution does not park one.")
+    ticket_id = args.ticket_id
+    found = next_step(project, ticket_id, False) if (project.cell_dir(ticket_id) / "cell.json").is_file() else None
+    if found is None:
+        raise RunError(f"MACH has no work for {ticket_id} on this machine, so there is nothing to park. /mach {ticket_id} starts it.")
+    needs = found.get("needs") if found.get("stop") and found.get("needs") not in ("parked", "nothing") else None
+    answer = parking_station(project, ["park", ticket_id, f"--by={args.by or git_name(project)}", f"--why={args.why}", f"--via={args.via}"]
+                             + ([f"--needs={needs}"] if needs else []))
+    if getattr(args, "resolved_from", None):
+        answer["resolved_from"] = args.resolved_from
+    print(json.dumps(answer, indent=2, ensure_ascii=False) if args.json else (answer.get("now") or answer.get("next") or ""))
+    return 0
+
+
+def cmd_unpark(project: Project, args: argparse.Namespace) -> int:
+    """`/mach unpark <ticket>`: a person puts a parked ticket back where it was. A ticket parked after its last round then waits for
+    the carry-on it would have had (decide offers it); one parked in the middle of the line is the Factory's again."""
+    if execution_scope(project) is not None or os.environ.get(EXECUTION_ENV):
+        raise RunError("Unparking a ticket is a person's decision; a supervised execution does not unpark one.")
+    answer = person_unpark(project, args.ticket_id, args.by or git_name(project), via=args.via, how="command")
+    if answer.get("status") == "UNPARKED":
+        found = next_step(project, args.ticket_id, False)
+        answer["next_step"] = {key: found.get(key) for key in ("action", "stop", "needs", "reason")}
+        if found.get("stop") and found.get("needs") not in (None, "nothing"):
+            answer["now"] = f"{answer.get('now')} It waits for a person again: {skill('run')} decide {args.ticket_id} shows its choices."
+        else:
+            answer["now"] = f"{answer.get('now')} Its next step is {found.get('action')}: the Factory, or {skill('run')} {args.ticket_id}, carries it on."
+            with contextlib.suppress(Exception):  # a running supervisor looks again now, so the ticket is picked up at once
+                sys.path.insert(0, str(Path(__file__).resolve().parent))
+                import activation
+                activation.wake_note(project.root, "unparked")
+    if getattr(args, "resolved_from", None):
+        answer["resolved_from"] = args.resolved_from
+    print(json.dumps(answer, indent=2, ensure_ascii=False) if args.json else (answer.get("now") or answer.get("next") or ""))
+    return 0
+
+
 def fresh_words(done: Dict[str, Any], carrying: Dict[str, str]) -> List[str]:
     """What a person's start did to each ticket's rounds, as is true: a ticket that had used all its rounds is said to be carried on
     only where work really started on it (`carrying`: ticket -> "factory" or "here"); otherwise it has a fresh set and is carried on
     by the next start. A ticket in the middle of its rounds: one sentence for all of them."""
     said = []
+    for entry in done.get("unparked") or []:  # 0.37.0: naming a parked ticket unparks it; said in one line
+        was = parking().words(entry.get("was")) or "It was parked."
+        said.append(f"Ticket {entry.get('ticket_id')} was parked ({was.rstrip('.')}). You named it, so MACH unparked it and carries it on from where it stopped.")
     for ticket_id in done.get("carried_on") or []:
         how = carrying.get(ticket_id)
         if how == "factory":
@@ -1541,7 +1663,7 @@ BELT_READS = ("warnings", "stage", "needs", "agent_type", "model", "prompt", "ho
 
 
 def notify_wait(project: Project, args: argparse.Namespace, found: Dict[str, Any]) -> None:
-    if args.headless and found.get("stop") and found.get("needs") not in (None, "nothing", "worker-in-cell", "taken-over") and execution_scope(project) is None:
+    if args.headless and found.get("stop") and found.get("needs") not in (None, "nothing", "worker-in-cell", "taken-over", "parked") and execution_scope(project) is None:
         # Unattended work stopped for a person: tell the channel once per wait. Inside a supervised execution the
         # supervisor tells it, and the address is not read here. Nothing about this changes the answer or the exit code.
         sys.stdout.flush()
@@ -1803,7 +1925,7 @@ def set_aside_for_takeover(project: Project, ticket_id: str, action: str) -> Opt
 
 def stop_displaced_executions(project: Project, ticket_id: str, holders: Sequence[str]) -> List[str]:
     """A displaced holder that is a live supervised execution on this machine is ended through the supervisor's own stop for one
-    execution, recorded as taken over by a person: not parked, no attempt counted. The ticket's slice moves to the engineer, so the
+    execution, recorded as taken over by a person: not stopped for a person, no attempt counted. The ticket's slice moves to the engineer, so the
     supervisor does not start it again. Returns what to tell the person."""
     known = execution_holders(project)
     wanted = [known[holder] for holder in holders if holder in known]
@@ -1910,7 +2032,7 @@ def held_by_factory_run(project: Project, ticket_id: str) -> bool:
 def decide_take_over(project: Project) -> Any:
     """The take-over act.py calls for a person's decision (act.py's seam): the same take-over `run.py next` makes when a person names a
     ticket (claim_step, person=True). The other worker is displaced (every station refuses it at its next call), a live Factory run
-    on the ticket is ended (not parked, no attempt counted), uncommitted files of a build step are kept aside. Then the person's own
+    on the ticket is ended (not stopped for a person, no attempt counted), uncommitted files of a build step are kept aside. Then the person's own
     claim is let go at once, so whoever carries the ticket on (the supervisor, or the person's /mach <ticket>) takes the step without
     being held by it. With `to_factory` (the person said the Factory carries it on), the ticket's slice is the supervisor's again: the
     take-over of a Factory run had given it to the engineer.
@@ -2169,6 +2291,25 @@ def cmd_status(project: Project, args: argparse.Namespace) -> int:
     return 0
 
 
+def runs_here(project: Project, rows: Sequence[Dict[str, Any]], scope: Optional[str]) -> Dict[str, Any]:
+    """0.37.0: when no Factory execution can start on this machine, say so once in the status, with the open tickets the Factory
+    had taken and gave back. They are carried on in the conversation, and nothing is asked of the person. Empty otherwise."""
+    if scope is not None:
+        return {}
+    try:
+        record = local("executor").read_cannot_start(project.root)
+    except Exception:  # noqa: BLE001 - the status is never held up by this
+        record = None
+    if not record:
+        return {}
+    still_open = {row["ticket_id"] for row in rows}
+    back = [ticket for ticket in record.get("given_back") or [] if ticket in still_open]
+    words = "The Factory cannot start an execution on this machine, so the work runs here, in this conversation."
+    if back:
+        words += " It gave back " + ", ".join(back) + (", which is carried on here." if len(back) == 1 else ", which are carried on here.")
+    return {"runs_here": {"why": record.get("why"), "since": record.get("at"), "given_back": back, "in_words": words}}
+
+
 def project_status(project: Project, headless: bool) -> Dict[str, Any]:
     ids: List[str] = []
     worktrees = project.root / ".factory" / "worktrees"
@@ -2190,6 +2331,13 @@ def project_status(project: Project, headless: bool) -> Dict[str, Any]:
     for ticket_id in ids:
         info = next_step(project, ticket_id, headless)
         row = {key: info[key] for key in ("ticket_id", "stage", "action", "needs", "reason")}
+        if info.get("needs") == "parked" and isinstance(info.get("parked"), dict):
+            # 0.37.0: parked by a person, with who, when and why. Its checkout is not looked at.
+            record = info["parked"]
+            row["parked"] = {key: record.get(key) for key in ("by", "at", "why", "via", "stage", "needs")}
+            row["parked_words"] = parking().words(record)
+            rows.append(row)
+            continue
         held = C.current(project.cell_dir(ticket_id), limit)
         working = lanes_held(project, ticket_id, None) if not held else None
         if held:
@@ -2213,10 +2361,12 @@ def project_status(project: Project, headless: bool) -> Dict[str, Any]:
         # The observe pass and any tuning ticket it files are separate work: the supervisor, which alone dispatches, reports them.
         tuning, due, bands_line = [], False, None
     return {"digest": status_digest(project, rows), "audit": project.audit(), "observe_due": due, "control_bands": bands_line,
+            **runs_here(project, rows, scope),
             "factory_tuning_ready": tuning, "scoped_to": scope, "tickets": rows,
             "ready_to_run": [row["ticket_id"] for row in rows if row["action"] != "stop" and "claim" not in row],
             "being_worked_on": [row["ticket_id"] for row in rows if "claim" in row],
-            "waiting_on_a_person": [row["ticket_id"] for row in rows if row["action"] == "stop"]}
+            "waiting_on_a_person": [row["ticket_id"] for row in rows if row["action"] == "stop" and row.get("needs") != "parked"],
+            "parked": [row["ticket_id"] for row in rows if row.get("needs") == "parked"]}
 
 
 def review_script(project: Project, *argv: str) -> subprocess.CompletedProcess:
@@ -2680,7 +2830,8 @@ def cmd_pull(project: Project, args: argparse.Namespace) -> int:
         raise
     if fresh["reset"]:
         factory_section = report.get("factory") or {}
-        running = bool(factory_section.get("handed_over")) and factory_section.get("supervisor") not in (None, "none")
+        # Said to be carried on by the Factory only while an execution is running here (0.37.0); otherwise the next start carries it on.
+        running = bool(factory_section.get("handed_over")) and factory_section.get("supervisor") not in (None, "none") and bool(factory_section.get("execution_running"))
         carrying = {ticket: ("factory" if running and ticket in (factory_section.get("tickets") or []) else "here" if ticket in (report.get("run") or []) else "")
                     for ticket in fresh["carried_on"]}
         report["fresh_rounds"] = {"reset": fresh["reset"], "carried_on": fresh["carried_on"]}
@@ -3549,6 +3700,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seat", action="store_true", help="for the belt: when the step is review, start the round and give its seats in this answer")
     p.add_argument("--belt", action="store_true", help="for the belt: only the fields it reads, on one line")
     p.set_defaults(func=cmd_next)
+    p = sub.add_parser("help", help="what a person can type after /mach, grouped by what it is for; reads nothing")
+    p.add_argument("topic", nargs="?", help="a word to narrow the list by, such as adr or factory")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_help)
     p = sub.add_parser("where", help="print where this script and the project are, for the workflow")
     p.set_defaults(func=cmd_where)
     p = sub.add_parser("preflight", help="for the belt: is this a MACH project, the audit's state, an observe pass due, tuning tickets ready; reads only")
@@ -3583,8 +3738,22 @@ def build_parser() -> argparse.ArgumentParser:
                    help="decide do take-over: the Factory carries the ticket on afterwards (with --via=floor it always does); "
                         "without it, /mach <ticket> in Claude Code carries it on")
     p.set_defaults(func=cmd_decide, decide_parser=p)
+    p = sub.add_parser("park", help="a person's 'not now': the ticket is left exactly as it is, takes no place, and the Factory starts nothing "
+                       "on it until a person unparks it")
+    p.add_argument("ticket_id")
+    p.add_argument("why", help="why, in the person's own words")
+    p.add_argument("--by", metavar="NAME", help="the person who parked it (default: git config user.name)")
+    p.add_argument("--via", choices=("terminal", "floor"), default="terminal", help="where the person decided (default: terminal)")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_park)
+    p = sub.add_parser("unpark", help="a person puts a parked ticket back where it was")
+    p.add_argument("ticket_id")
+    p.add_argument("--by", metavar="NAME", help="the person who unparked it (default: git config user.name)")
+    p.add_argument("--via", choices=("terminal", "floor"), default="terminal", help="where the person decided (default: terminal)")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_unpark)
 
-    p = sub.add_parser("report", help="MACH's own internal error as an issue text for MACH's repository: shown first, filed only with --confirm")
+    p = sub.add_parser("report",help="MACH's own internal error as an issue text for MACH's repository: shown first, filed only with --confirm")
     p.add_argument("target", nargs="*", metavar="fault-or-words", help="a fault's id (from status or doctor), and/or a description of what went wrong")
     p.add_argument("--drafted", action="store_true", help="the description was written by the agent and read by the person; the text says so")
     p.add_argument("--print", action="store_true", dest="print_only", help="only print the text, to file by hand")
@@ -3675,7 +3844,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--since", type=int, default=0, help="only events after this sequence number")
     p.set_defaults(func=cmd_product)
 
-    p = sub.add_parser("pull", help="take in every slice marked ready and hand the next batch to the Factory, which carries on in the background")
+    p = sub.add_parser("pull", help="take in every slice marked ready and hand the next batch to the Factory, or run it here when no Factory can run")
     p.add_argument("--limit", type=int, help="run at most this many at once (never above the settings ceiling)")
     p.add_argument("--sequential", action="store_true", help="one ticket at a time")
     p.add_argument("--here", action="store_true", help="run this batch in the conversation instead of handing it to the Factory")
@@ -3850,7 +4019,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 0  # a hook fired somewhere MACH is not: stay silent
         if args.command == "doctor":
             return cmd_doctor(root, args)  # before the .factory check: the doctor is how a project without one is set right
-        if args.command not in ("where", "preflight", "current") and not (root / ".factory").is_dir():  # current reads Git objects only
+        if args.command not in ("where", "preflight", "current", "help") and not (root / ".factory").is_dir():  # current reads Git objects only
             raise RunError(f"{root} is not a MACH project (it has no .factory folder). Run this from the project's folder, or pass --project.")
         project = Project(root)
         args.resolved_from = resolve_args(project, args)

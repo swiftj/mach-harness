@@ -401,6 +401,16 @@ export interface VerificationCheck {
  * then on and the new limit, as recorded. `person-start`: a fresh allowance, when a person started the
  * Factory or pulled the ticket by hand; `person-decision`: one more round, by a person's decision.
  */
+/** 0.37.0: a person's "not now" on a ticket, as its records say it (ticket.parked): codes and the moment only. */
+export interface ParkingState {
+  readonly at: number;
+  readonly via: "terminal" | "floor" | null;
+  /** The stage it was at when it was parked, as recorded. */
+  readonly stage: string | null;
+  readonly reasonGiven: boolean;
+  readonly eventId: string;
+}
+
 export interface CarriedOnState {
   readonly at: number;
   /** A carry-on past a stop, or a fresh count of the rounds (a person started the Factory). */
@@ -617,6 +627,12 @@ export interface CellState {
   readonly roundBase?: number | null;
   /** Each time a person carried the ticket on past its stop, oldest first. */
   readonly carriedOn?: readonly CarriedOnState[];
+  /**
+   * 0.37.0: a person parked the ticket ("not now"): from when, from where, and the stage it was at. Null once a
+   * person took it up again; absent when no record of it was read. Who and their words are the ticket's own
+   * reply's (the observer's `/cells/{ticket}` `parked`), never an event's.
+   */
+  readonly parking?: ParkingState | null;
   readonly executionId: string | null;
   readonly workflowPhase: BeltPhase | null;
   readonly suite: "unknown" | "green" | "red";

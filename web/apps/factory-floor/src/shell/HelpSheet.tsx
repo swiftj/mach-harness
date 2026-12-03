@@ -144,6 +144,9 @@ export function HelpSheet({ open, onOpenChange, opener }: { open: boolean; onOpe
                 <StatePill state="stopped" /> the line stopped work on it (square)
               </li>
               <li className="flex items-center gap-2">
+                <StatePill state="parked" /> a person parked it: nothing starts it until a person takes it up (a ring with two bars)
+              </li>
+              <li className="flex items-center gap-2">
                 <StatePill state="landed" /> merged (a tick)
               </li>
               <li>A dashed arc on a row: work sent back to an earlier station, with how many times.</li>

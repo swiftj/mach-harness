@@ -27,7 +27,7 @@ import "./line.css";
 import { TriangleAlert } from "lucide-react";
 import { useNeeds, type Outcome, type Waiting } from "../needs/context";
 import { DecidePanel, OutcomeLine } from "../needs/Decide";
-import { notRunningWords, WAITING_WORDS, type NeedTicket } from "../needs/model";
+import { notRunningWords, parkedSaid, WAITING_WORDS, type NeedTicket } from "../needs/model";
 import { ticketsUnderWay } from "../shell/freshness";
 import { Back } from "./Panels";
 import { StoppedPanel } from "../stopped/StoppedPanel";
@@ -303,17 +303,19 @@ export function LineWorkspace() {
   const outcome = !need && panelTicket ? (needs.outcomes[panelTicket] ?? null) : null;
   // "Why it is here": MACH's own reason where its list gives one (said once; the decision part below does not
   // repeat it, nor the ticket's title); else the row's own reading of the records.
-  const whyText = need ? (need.reason ? uncheckedView(need.reason).full : need.summary) : (row?.why ?? null);
+  // A ticket a person parked: the row's own reading (who, when, their words as a quotation); MACH's list gives its decisions only.
+  const parkedRow = row?.state === "parked" ? row : null;
+  const whyText = need && !parkedRow ? (need.reason ? uncheckedView(need.reason).full : need.summary) : (row?.why ?? null);
   // Approved and waiting to merge: who approved it, as MACH recorded it (the name learned from the observer), said beside MACH's reason.
   const approvedBy = need?.state === "merge" && panelTicket ? approvedByWords(scene.cells[panelTicket] ?? null) : null;
-  const whyNode = need ? (
+  const whyNode = need && !parkedRow ? (
     <>
       {need.reason ? <UncheckedText text={need.reason} /> : need.summary}
       {approvedBy ? <span className="block text-ink-muted" data-why-approver="">{approvedBy}</span> : null}
     </>
   ) : undefined;
   const decidePart = need ? (
-    <DecidePanel key={need.ticketId} ticket={need} said={[whyText, row?.title ?? null]} />
+    <DecidePanel key={need.ticketId} ticket={need} said={[whyText, row?.title ?? null, ...(parkedRow ? parkedSaid(need) : [])]} />
   ) : outcome && panelTicket ? (
     <section aria-label={`What was decided on ${panelTicket}`}>
       <h4 className="mb-1.5 text-label text-ink-muted">What it needs from you</h4>

@@ -6,7 +6,7 @@
  * history this browser holds.
  */
 import { useEffect, useSyncExternalStore } from "react";
-import { peopleVersion, setApprovers, subscribePeople } from "../sim/people";
+import { peopleVersion, setApprovers, setParkedRecord, subscribePeople } from "../sim/people";
 import type { ObserverClient } from "./observer";
 
 /** Tickets asked for, by client: the number of answers known when last asked. */
@@ -35,6 +35,7 @@ export function learnApprovers(client: ObserverClient | null | undefined, ticket
   reply.then(
     (cell) => {
       if (cell.approvers) setApprovers(ticket, cell.approvers);
+      if (cell.parked !== undefined) setParkedRecord(ticket, cell.parked);
     },
     () => {
       if (per.get(ticket) === answers) per.delete(ticket);
@@ -52,5 +53,46 @@ export function useApprovers(client: ObserverClient | null | undefined, ticket: 
   useEffect(() => {
     if (ticket && answers > 0) learnApprovers(client, ticket, answers);
   }, [client, ticket, answers]);
+  return usePeopleVersion();
+}
+
+/** Tickets whose parking record was asked for, by client: the moment of the parking (or unparking) last asked about. */
+const askedParked = new WeakMap<ObserverClient, Map<string, number>>();
+
+/**
+ * 0.37.0: reads who parked a ticket, when and their words (`/api/v1/cells/{ticket}` `parked`), once for each
+ * parking or unparking the page holds a record of (`moment`), and once for a ticket seeded as parked. A failed
+ * read is asked again next time; nothing is guessed.
+ */
+export function learnParked(client: ObserverClient | null | undefined, ticket: string, moment: number): void {
+  if (!client || !ticket || typeof client.cell !== "function") return;
+  let per = askedParked.get(client);
+  if (!per) askedParked.set(client, (per = new Map()));
+  if (per.get(ticket) === moment) return;
+  if (!per.has(ticket) && per.size >= MAX_TICKETS) return;
+  per.set(ticket, moment);
+  let reply: Promise<Awaited<ReturnType<ObserverClient["cell"]>>>;
+  try {
+    reply = client.cell(ticket);
+  } catch {
+    per.delete(ticket);
+    return;
+  }
+  reply.then(
+    (cell) => {
+      setParkedRecord(ticket, cell.parked ?? null);
+      if (cell.approvers) setApprovers(ticket, cell.approvers);
+    },
+    () => {
+      if (per.get(ticket) === moment) per.delete(ticket);
+    },
+  );
+}
+
+/** Asks for a ticket's parking record while a view shows it parked (`moment`: when it was parked, as the scene holds it). */
+export function useParked(client: ObserverClient | null | undefined, ticket: string | null, moment: number | null): number {
+  useEffect(() => {
+    if (ticket && moment !== null) learnParked(client, ticket, moment);
+  }, [client, ticket, moment]);
   return usePeopleVersion();
 }

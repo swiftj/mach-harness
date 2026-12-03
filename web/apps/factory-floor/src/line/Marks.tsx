@@ -12,13 +12,16 @@ export const STATE_TONE: Readonly<Record<LineState, string>> = {
   person: "border-factory-human bg-factory-human-soft text-factory-human",
   stopped: "border-factory-fail bg-factory-fail-soft text-factory-fail",
   landed: "border-factory-pass bg-factory-pass-soft text-factory-pass",
+  // A person parked it (0.37.0): quiet and still, neither work nor a wait; its own shape says which.
+  parked: "border-line-strong bg-surface text-ink-muted",
   // Finished without a merge: quiet, neither a pass nor a failure.
   closed: "border-line-strong bg-surface-sunken text-ink-muted",
 };
 
 /**
  * The state's own glyph: a filled dot (working), two bars (held), a diamond (a person), a square
- * stop (stopped), a tick (landed), a ring with a bar across (closed: abandoned). Drawn in the current colour.
+ * stop (stopped), a ring with two bars inside (parked: set aside by a person), a tick (landed), a ring with a
+ * bar across (closed: abandoned). Drawn in the current colour.
  */
 export function StateShape({ state, size = 12, className }: { state: LineState; size?: number; className?: string }) {
   return (
@@ -34,6 +37,11 @@ export function StateShape({ state, size = 12, className }: { state: LineState; 
         <path d="M6 1L11 6L6 11L1 6Z" style={{ fill: "currentColor" }} />
       ) : state === "stopped" ? (
         <rect x="1.5" y="1.5" width="9" height="9" style={{ fill: "currentColor" }} />
+      ) : state === "parked" ? (
+        <>
+          <circle cx="6" cy="6" r="4.6" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.3 }} />
+          <path d="M4.7 4V8M7.3 4V8" style={{ stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" }} />
+        </>
       ) : state === "closed" ? (
         <>
           <circle cx="6" cy="6" r="4.4" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.4 }} />

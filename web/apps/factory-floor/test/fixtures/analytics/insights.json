@@ -548,7 +548,7 @@
      }
     },
     {
-     "condition": "Of 6 measured waits while parked for a person (10 recorded), one in ten lasted 34.0 h or more; the middle one lasted 29.5 h.",
+     "condition": "Of 6 measured waits while stopped for a person (10 recorded), one in ten lasted 34.0 h or more; the middle one lasted 29.5 h.",
      "contributors": {
       "group": {
        "kind": "person"
@@ -563,7 +563,7 @@
      "id": "flow.wait-p90:person",
      "investigation": {
       "label": "Possible investigation (a suggestion to look further, not a conclusion)",
-      "text": "Open the longest waits while parked for a person and read when each began and ended, and what the item waited on. Verification, security review and a person's approval stay as they are whatever this shows."
+      "text": "Open the longest waits while stopped for a person and read when each began and ended, and what the item waited on. Verification, security review and a person's approval stay as they are whatever this shows."
      },
      "measurements": [
       {
@@ -619,13 +619,13 @@
      "sample": {
       "count": 6,
       "coverage_share": 0.6,
-      "population": "waits while parked for a person in this selection",
+      "population": "waits while stopped for a person in this selection",
       "unit": "measured waits"
      },
      "severity": "note",
      "subject": "person",
      "threshold": "when one wait in ten lasts 8 h or more",
-     "title": "One in ten waits while parked for a person lasted 34.0 h or more",
+     "title": "One in ten waits while stopped for a person lasted 34.0 h or more",
      "why": "A long tail means some tickets or slices spent much longer waiting than the typical one. A wait is recorded time in which no station was working on the item.",
      "window": {
       "comparison": null,
@@ -1151,7 +1151,7 @@
      "threshold": "p90 >= 8 h"
     },
     {
-     "condition": "one sort of wait between dispatch and merge (execution capacity, a person's approval, parked for a person) totals a large share of the measured time from dispatch to merge",
+     "condition": "one sort of wait between dispatch and merge (execution capacity, a person's approval, stopped for a person) totals a large share of the measured time from dispatch to merge",
      "id": "flow.wait-share",
      "metrics": [
       "W2b",

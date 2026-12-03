@@ -35,6 +35,12 @@ otherwise), `tickets` (one record each, in that order) and `not_waiting` (a plai
 is not waiting on a person). Each record has `ticket_id`, `state`, `situation`, `show_first`, `options`,
 `recommendation` and `decide_command` (the run skill's walkthrough of this ticket, for options a conversation carries
 out); a ticket waiting for answers also has `questions` ([{"n", "text", "follow_up"}], from the spec's Open questions).
+A ticket a person parked (0.37.0, cell.json `parked`, read with parking.py) is in the state `parked`: `situation.parking` holds who
+parked it, when, why (their words, data) and its sentence (`words`), and the options are "Unpark it" first, recommended by nothing,
+and abandon last. With no ticket named, parked tickets are listed under `parked`, apart from `tickets`, so what waits for a person is
+not padded with them; a parked ticket a person names is in `tickets`, so it can be walked and unparked. A ticket the Factory supervisor
+stopped for a person after its attempts ran out is in the state `stopped` (its record, the intake ledger's `parked` entry, is
+`situation.parked`: a stored key that keeps its name).
 Each record also has `warnings`: plain sentences for a person, shown above the options and never in their place. Another
 worker's fresh claim on the ticket's step is one of them. A claim never hides a decision: the ticket is listed in the state
 its stations are in, with every option that state offers, and the claim is only said. A ticket that waits for nothing but
@@ -43,7 +49,9 @@ Each option has `key`, `label` (one to five words), `does` (one sentence), `rout
 it out, or null for "wait"), `needs_reason`, `recommended`, `do` (whether `run.py decide do` carries it out by itself;
 act.py), `needs` (the other inputs it takes: "test_cmd", "answers"), `confirm` (a decision a person confirms first: it
 cannot be undone, or it stops another worker) and `takes_over` (act.py takes the step from the other worker as it records
-this decision, so the Factory can run the ticket). At most three options and, last, "Abandon the ticket" (never the only one, first or recommended); "Skip for now" is the skill's own and is never listed here. `recommendation`
+this decision, so the Factory can run the ticket). At most three options that move the ticket on, then "Park it" (0.37.0: offered for
+every ticket described here, never recommended, never the option dropped), and, last, "Abandon the ticket" (never the only one, first
+or recommended); "Skip for now" is the skill's own and is never listed here. `recommendation`
 is {"basis": "rule", "why": ...} only where a rule decides it, never for approving or rejecting a change; otherwise
 {"basis": "judgement"}.
 
@@ -79,7 +87,8 @@ MAX_CAUSES = 10
 UNBLOCKED_BY_A_PERSON = ("approval", "merge", "pull-request")
 DATA_FIELDS = ("situation.title", "situation.reason", "situation.causes[].detail", "situation.causes[].rule",
                "situation.causes[].file", "situation.causes[].requirement.text", "situation.causes[].reasons[]",
-               "situation.parked.reason", "situation.approval_reasons[]", "situation.pull_request",
+               "situation.parked.reason", "situation.parking.by", "situation.parking.why", "situation.parking.words",
+               "situation.approval_reasons[]", "situation.pull_request",
                "situation.adr.title", "situation.adr.reason", "situation.adr_problems[]", "situation.missing_topics[].topic", "situation.proposed[].title", "situation.question",
                "situation.conflict.files[]", "situation.conflict.builder_said", "situation.concerns[].statement", "situation.concerns[].why", "situation.concerns[].owner",
                "situation.stopped.failed[].id", "situation.stopped.failed[].text", "situation.stopped.failed[].note", "guidance",
@@ -109,7 +118,8 @@ SUMMARY = {
     "escalated": "The ticket failed a round with no rounds left and stopped for a person. A person can carry it on with a fix: one more round for the builder, on the same branch.",
     "stuck": "The ticket is in a stage MACH does not know, so it stopped for a person, who can carry it on with a fix.",
     "bronze": "The repository's readiness tier is Bronze, so only hardening tickets may be built.",
-    "parked": "The Factory supervisor took this ticket out of automatic execution until a person says to carry on.",
+    "stopped": "The Factory stopped this ticket for a person after its attempts ran out; it runs again once a person says to carry on.",
+    "parked": "A person parked this ticket: the Factory leaves it exactly as it is, and it takes no place, until a person unparks it.",
     "worker-in-cell": "Another worker was handed this ticket's step and may still be at work on the ticket; nothing else waits on a person.",
     "adr-conflict": "The contract engineer found that this slice cannot be planned under an accepted architecture decision (ADR).",
     "adr-acceptance": "This High-risk ticket's plan proposes a new architecture decision (ADR); the build waits until an engineer accepts it.",
@@ -253,7 +263,8 @@ def take_over_does(step: Optional[str], factory_run: bool = False) -> str:
 
 
 def parked_tickets(root: Path) -> Dict[str, Dict[str, Any]]:
-    """Tickets the Factory supervisor parked for a person, from the intake ledger (never the machine-local settings)."""
+    """Tickets the Factory supervisor stopped for a person, from the intake ledger's `parked` entries (a stored key that keeps its
+    name; never the machine-local settings). Not a person's parking of a ticket: that is cell.json's (person_parked)."""
     ledger = load_json(root / ".factory" / "intake" / "ledger.json", {})
     supervisor = ledger.get("supervisor") if isinstance(ledger, dict) else None
     parked = supervisor.get("parked") if isinstance(supervisor, dict) else None
@@ -263,7 +274,7 @@ def parked_tickets(root: Path) -> Dict[str, Dict[str, Any]]:
 
 
 def open_tickets(root: Path) -> List[str]:
-    """Every open ticket, as run.py's status lists them (cells, then local tickets not closed), then parked ones."""
+    """Every open ticket, as run.py's status lists them (cells, then local tickets not closed), then ones the supervisor stopped."""
     factory = root / ".factory"
     ids: List[str] = []
     worktrees = factory / "worktrees"
@@ -292,7 +303,7 @@ def option(key: str, label: str, does: str, route: Optional[str], needs_reason: 
 # `decide do` answers them with the command to run, and changes nothing.
 CARRIED_OUT = ("approve", "send-back", "merge", "abandon", "replan", "retry", "run", "revise", "answers", "wait", "take-over", "carry-on",
                "resolve-main", "answer", "ask", "retry-merge", "after-release", "send-to-builder", "verify-again", "amend", "amend-undo",
-               "resume", "suite-time")
+               "resume", "suite-time", "park", "unpark")
 # Decisions a person confirms first: they cannot be undone, or they stop another worker.
 CONFIRM_FIRST = ("approve", "merge", "abandon", "take-over", "retry-merge", "after-release")
 # Decisions that hand the ticket to the Factory at the stage it is at. While another worker's claim on that stage is fresh,
@@ -315,7 +326,7 @@ def mark(options: List[Dict[str, Any]], state: str, claimed: bool = False) -> No
             can = state == "adr-acceptance"
         elif key == "set-test-command":  # a build in progress takes it; a build not yet started is the builder's first step
             can = route.startswith("build.py set-commands")
-        elif key == "run" and state in ("parked", "landed-elsewhere"):  # in this conversation, station by station (only a person's run meets main)
+        elif key == "run" and state in ("stopped", "landed-elsewhere"):  # in this conversation, station by station (only a person's run meets main)
             can = False
         needs = ["test_cmd"] if key == "set-test-command" else ["answers"] if key == "answers" else ["checks"] if key == "after-release" else []
         takes = key == "take-over" or (claimed and can and key in TAKES_OVER)
@@ -366,6 +377,26 @@ def answers_pending(cellroot: Path, cell: Dict[str, Any]) -> bool:
     import act
     root = cellroot.parent.parent.parent
     return isinstance(cell, dict) and act.trusted_answers(root, cellroot.name, cell.get("spec_sha256")) is not None
+
+
+def person_parked(cellroot: Path) -> Optional[Dict[str, Any]]:
+    """A person's parking of the ticket (0.37.0, cell.json `parked`), or None."""
+    return explain.parked_record(load_json(cellroot / "cell.json"))
+
+
+def park_option(ticket: str) -> Dict[str, Any]:
+    """Park: a person's "not now". Offered for every ticket described here, never recommended, before abandon, never dropped."""
+    return option("park", "Park it",
+                  "MACH sets the ticket aside with your reason: its branch, working copy, records and rounds stay exactly as they are, it takes "
+                  "no place, and the Factory starts nothing on it until a person unparks it or names it.",
+                  f'park {ticket} "<why>"', needs_reason=True)
+
+
+def unpark_option(ticket: str, record: Dict[str, Any]) -> Dict[str, Any]:
+    stage = explain.clean(record.get("stage"), 40)
+    return option("unpark", "Unpark it",
+                  "MACH takes the parking off and the ticket is back where it was" + (f" ({stage})" if stage else "") + ": it carries on from "
+                  "there, and a ticket that had stopped for a person is offered the choices it had.", f"unpark {ticket}")
 
 
 def abandon(ticket: str, extra: str = "") -> Dict[str, Any]:
@@ -670,6 +701,8 @@ def classify(root: Path, ticket: str, info: Dict[str, Any], report: Dict[str, An
     cellroot = root / ".factory" / "worktrees" / ticket
     cell = load_json(cellroot / "cell.json")
     stage = cell.get("stage") if isinstance(cell, dict) else None
+    if explain.parked_record(cell) or (info.get("stop") and info.get("needs") == "parked"):
+        return "parked"  # 0.37.0: a person parked it; nothing else about it is decided until a person unparks it
     if info.get("stop") and info.get("needs") in ADR_STATES:
         return ADR_STATES[info["needs"]]  # a stop at an architecture decision is a person's whatever claim the planner left
     if info.get("stop") and info.get("needs") == "taken-over":
@@ -716,7 +749,7 @@ def classify(root: Path, ticket: str, info: Dict[str, Any], report: Dict[str, An
         if explain.refused_gate(explain.read_lines(cellroot / "lifecycle.jsonl"), "build"):
             return "build-gate"
     if ticket in parked:
-        return "parked"
+        return "stopped"  # the supervisor stopped it after its attempts ran out (the ledger's `parked` entry)
     held = isinstance(cell, dict) and fresh_claim(cellroot, stage, config, now, mine) and (held_by is None or held_by(ticket))
     if info.get("needs") == "worker-in-cell" or held:
         return "worker-in-cell"  # it waits for nothing but the other worker: a person may let it carry on or take it over
@@ -1048,7 +1081,13 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         rule = ("The stop was caused by errors outside the work (the API or the network), not by the work itself, so carrying on is the "
                 "way forward once the connection is back.")
         options.append(abandon(ticket))
-    elif state == "parked" and parked[ticket].get("code") == "not-the-work":
+    elif state == "parked":
+        standing = person_parked(cellroot) or (info.get("parked") if isinstance(info.get("parked"), dict) else {}) or {}
+        facts["parking"] = {key: value for key, value in explain.parking_facts(standing).items() if key != "source_file"}
+        facts["reason"] = None  # the routing sheet's sentence repeats the parking's: said once, in `parking.words`
+        options.append(unpark_option(ticket, standing))
+        options.append(abandon(ticket))
+    elif state == "stopped" and parked[ticket].get("code") == "not-the-work":
         facts["parked"] = {"reason": explain.clean(parked[ticket].get("reason")), "at": explain.clean(parked[ticket].get("at"), 40)}
         facts["summary"] = explain.clean(parked[ticket].get("reason"), 1000) or SUMMARY["interrupted"]
         options.append(option("retry", "Carry on",
@@ -1058,11 +1097,11 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         rule = ("The Factory stopped it for errors outside the work (the API or the network), not for the work itself, so carrying on is the "
                 "way forward once the connection is back.")
         options.append(abandon(ticket))
-    elif state == "parked":
+    elif state == "stopped":
         reason = parked[ticket].get("reason")
         facts["parked"] = {"reason": explain.clean(reason), "at": explain.clean(parked[ticket].get("at"), 40)}
         if not (isinstance(reason, str) and reason.startswith("Its risk tier")):
-            # A ticket parked for its risk tier is parked again on the next pass: retrying it unattended cannot help.
+            # A ticket stopped for its risk tier is stopped again on the next pass: retrying it unattended cannot help.
             options.append(option("retry", "Let the Factory retry",
                                   "The Factory clears this ticket's hold and its attempt count, and the supervisor may run it again on a later pass.",
                                   f"factory resume --retry {ticket}"))
@@ -1155,7 +1194,7 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
     if pending:
         facts["amendment_open"] = {"by": explain.clean(pending.get("by"), 80), "at": explain.clean(pending.get("at"), 40),
                                    "words": explain.clean(pending.get("words"), 4000)}
-    if cell and amend_allowed(cellroot, cell) and state not in ("worker-in-cell",):
+    if cell and amend_allowed(cellroot, cell) and state not in ("worker-in-cell", "parked"):
         extra_options: List[Dict[str, Any]] = []
         everything = [item for item in (cell.get("amendments") or []) if isinstance(item, dict) and type(item.get("n")) is int]
         if everything and not everything[-1].get("undone"):
@@ -1164,22 +1203,26 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
             extra_options.append(amend_option(ticket))
         at = next((index for index, item in enumerate(options) if item["key"] == "abandon"), len(options))
         options[at:at] = extra_options
-    if ticket in parked and state != "parked":
+    if ticket in parked and state != "stopped":
         facts["parked"] ={"reason": explain.clean(parked[ticket].get("reason")), "at": explain.clean(parked[ticket].get("at"), 40),
-                           "note": "The Factory supervisor also holds this ticket; it runs it again only after a person says so (factory resume --retry)."}
+                           "note": "The Factory also stopped this ticket for a person; it runs it again only after a person says so (factory resume --retry)."}
     # Never a state with no way forward but abandoning: abandon is never the only option, never first and never recommended.
     if options and all(item["key"] == "abandon" for item in options):
         options.insert(0, run_again(ticket, "The line reads the ticket's records again and carries it on from where they say it is.", "Check it again"))
-    ahead = [item for item in options if item["key"] != "abandon"]
+    # 0.37.0: Park is offered for every ticket described here, after the choices that move it on and before abandon. The cap is four
+    # choices besides abandon, and Park is never the one dropped: at most three that move the ticket on, then Park.
+    parks = [park_option(ticket)] if state != "parked" else []
+    ahead = [item for item in options if item["key"] not in ("abandon", "park")]
     given_up = [item for item in options if item["key"] == "abandon"]
-    options = ahead[:3] + given_up[:1]  # abandon, where it is offered, comes last
+    options = ahead[:4 - len(parks)] + parks + given_up[:1]  # abandon, where it is offered, comes last
     for item in given_up:
         item["recommended"] = False
         item["does"] = abandon_does(at_stake(ticket) if at_stake is not None and cell else None, item.pop("_extra", ""))
-    if rule and options and options[0]["key"] not in ("amend", "amend-undo"):
+    if rule and options and options[0]["key"] not in ("amend", "amend-undo", "park", "unpark"):
         options[0]["recommended"] = True
     mark(options, state, claimed=bool(claim))
     return {"ticket_id": ticket, "state": state, "situation": facts, "show_first": show_first, "options": options,
+            "needs": info.get("needs") if info.get("stop") and info.get("needs") != "parked" else None,
             "recommendation": {"basis": "rule", "why": rule} if rule else {"basis": "judgement"},
             "decide_command": f"{run_skill} decide {ticket}", "warnings": warnings, **extra}
 
@@ -1208,7 +1251,7 @@ def main(ticket_ids: Sequence[str], root: Path, *, config: Dict[str, Any], next_
     named = list(dict.fromkeys(ticket_ids))
     facts = explain_facts or (lambda ticket, info: explain.explain(root, ticket, info, config)[0])
     parked = parked_tickets(root)
-    waiting, answers = [], []
+    waiting, answers, set_aside = [], [], []
     for ticket in named or open_tickets(root):
         info = next_step(ticket)
         report = facts(ticket, info)
@@ -1217,10 +1260,14 @@ def main(ticket_ids: Sequence[str], root: Path, *, config: Dict[str, Any], next_
             if named:
                 answers.append(not_waiting(ticket, info))
             continue
-        waiting.append(record(root, ticket, state, info, report, config, parked, intent_skill, moment, run_skill, held_by, factory_run, at_stake, mine))
+        item = record(root, ticket, state, info, report, config, parked, intent_skill, moment, run_skill, held_by, factory_run, at_stake, mine)
+        if state == "parked" and not named:
+            set_aside.append(item)  # a person's "not now" is listed apart, so what waits for a person is not padded with it
+            continue
+        waiting.append(item)
     waiting = [item for _, item in sorted(enumerate(waiting), key=lambda pair: (pair[1]["state"] not in UNBLOCKED_BY_A_PERSON, pair[0]))]
     return {"reads_only": True, "nothing_waiting": not waiting, "order": [item["ticket_id"] for item in waiting], "tickets": waiting,
-            "not_waiting": answers, "data_fields": list(DATA_FIELDS), "data_note": DATA_NOTE,
+            "parked": set_aside, "not_waiting": answers, "data_fields": list(DATA_FIELDS), "data_note": DATA_NOTE,
             "skip": "Skip for now is always possible and changes nothing; the skill adds it to every prompt."}
 
 
@@ -1250,6 +1297,9 @@ def human(report: Dict[str, Any]) -> str:
             lines.append(f"    {number}. {choice['label']}{mark}: {choice['does']}{route}")
         if item["recommendation"]["basis"] == "rule":
             lines.append(f"    Why recommended: {item['recommendation']['why']}")
+    for item in report.get("parked") or []:  # 0.37.0: listed apart from what waits for a person
+        lines.append(f"{item['ticket_id']} (parked): {(item['situation'].get('parking') or {}).get('words') or 'Parked by a person.'} "
+                     f"Unpark it: /mach unpark {item['ticket_id']}, or name it.")
     for answer in report.get("not_waiting") or []:
         lines.append(answer["answer"])
     return "\n".join(lines)

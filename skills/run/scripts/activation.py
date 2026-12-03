@@ -210,6 +210,8 @@ def status(ctx: Context) -> Dict[str, Any]:
                  "max_parallel_from": limit} if plan else None,
         "git_hooks": service.hooks_status(ctx.root),
         "persistent_service": service.agent_status(ctx.root),
+        # 0.37.0: no Factory execution can start on this machine, and why; with the tickets a supervisor gave back for it.
+        "cannot_start": executor.read_cannot_start(ctx.root),
         "factory_started": False,
     }
 
@@ -386,6 +388,9 @@ NO_SESSION = ("this conversation runs the Factory. MACH could not find the Claud
               "process list, ps, cannot be read here, as under Claude Code's sandbox), so the work is done here, batch after batch, until "
               "nothing more can move. /mach factory start runs the Factory in the background instead.")
 NONE_RUNNING = "No Factory is running here. /mach pull in Claude Code carries it on."
+# Pull's own reason for the same case: it names no other command, because the batch simply runs in the conversation (0.37.0).
+NO_SESSION_PULL = ("MACH could not find this Claude Code session to tie a background Factory to it: the process list (ps) cannot be read "
+                   "here, as under Claude Code's sandbox.")
 
 
 def running_words(already: Dict[str, Any], took: bool = True) -> str:
@@ -491,6 +496,7 @@ class HandOver:
         self.first_time = False
         self.lift_observe = False  # observe on this machine is all that holds the batch: take() sets it to supervised
         self.lifted: Optional[str] = None
+        self.cannot_start: Optional[Dict[str, Any]] = None  # why no Factory execution can start here, when that is the reason (0.37.0)
         self._ready: Any = ()
 
     def ready(self) -> Optional[str]:
@@ -523,13 +529,41 @@ class HandOver:
             reason = why_not(would, policy_module.effective(would, ctx.config))
             if reason:
                 return reason
+        # 0.37.0: can a Factory execution start here at all? The organization's managed settings (the doctor's own reading) and what
+        # the last execution or check with Claude Code recorded; never the slow check itself, which asks the model. When none can,
+        # the batch runs in the conversation, and that is all pull says about it: no other command is needed.
+        found = executor.cannot_start_here(ctx.root)
+        if found:
+            self.cannot_start = {key: found.get(key) for key in ("code", "why", "seen_in", "at")}
+            return str(found["why"])
         request = {"autonomy": "supervised", "limits": {}, "allow_merge": True, "persistent": False}
         problem = next(iter(failed(checks(self.ctx, request, probe=False))), None)
         if problem:
             return problem["detail"]
         if not ctx.sup.lease.running() and not service.find_session_pid():
-            return NO_SESSION  # a supervisor started here is tied to this session, and none can be found
+            return NO_SESSION_PULL  # a supervisor started here is tied to this session, and none can be found
         return None
+
+    def came_back(self) -> List[str]:
+        """Tickets a supervisor gave back because no execution could start here (supervisor.cannot_start_here), said once: the first
+        pull after it marks them told. They run in the conversation like the rest of the batch."""
+        found = executor.read_cannot_start(self.ctx.root)
+        if not found or found.get("told") or not found.get("given_back"):
+            return []
+        executor.record_cannot_start(self.ctx.root, found["code"], found["why"], found.get("seen_in") or "execution", told=True)
+        return [str(ticket) for ticket in found["given_back"]]
+
+    def executing(self) -> List[str]:
+        """The tickets a Factory execution is running on here right now: the supervisor's lease is live and the execution's wrapper is
+        alive. Only then does pull say work has started or carries on in the background."""
+        if self.ctx.line is None or not self.ctx.sup.lease.running():
+            return []
+        try:
+            records = self.ctx.line.ledger()["supervisor"]["executions"].values()
+        except Exception:  # noqa: BLE001  nothing known to run is nothing said to run
+            return []
+        return sorted({str(record["ticket_id"]) for record in records if record.get("state") in LIVE
+                       and executor.alive(record.get("wrapper_pid"), str(record.get("execution_id") or ""))})
 
     def take(self) -> None:
         """The authorization, written the first time a pull hands work over here. Never over a person's disable."""

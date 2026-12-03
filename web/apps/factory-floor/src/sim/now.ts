@@ -21,9 +21,9 @@ import type { AttentionEntry, CarriedOnState, CellState, ExecutionState, ReviewR
 import { gateId } from "./model";
 import type { StationId } from "./vocabulary";
 import { STATION_NAMES, stationActivityWords, stationNameWords } from "./human";
-import { approverName, peopleVersion } from "./people";
+import { approverName, parkedRecordOf, peopleVersion } from "./people";
 import { carryOns, roundNow } from "./rounds";
-import { cellStopOf, mockWaitsOf, type CellStop } from "./stops";
+import { cellStopOf, mockWaitsOf, recordedNeeds, type CellStop } from "./stops";
 import { finishedAt } from "./places";
 
 // ---------------------------------------------------------------- MACH's own answer
@@ -59,6 +59,32 @@ export function setMachAnswers(list: readonly { readonly ticketId: string; reado
   answers = next;
   answersVersion += 1;
   for (const l of answerListeners) l();
+}
+
+/**
+ * 0.37.0: the tickets MACH's list names as parked by a person (`/api/v1/needs` `parked`, apart from what waits for a
+ * person): its sentence for each (who parked it, when and why, as MACH words it) and the keys of what it offers
+ * (Unpark first). Null: the list was not read.
+ */
+export interface MachParked {
+  readonly summary: string | null;
+  readonly options: readonly string[];
+}
+
+let parkedList: ReadonlyMap<string, MachParked> | null = null;
+
+/** Keeps MACH's list of parked tickets as last read (null: not read). Notifies with MACH's list when it changed. */
+export function setMachParked(list: readonly { readonly ticketId: string; readonly summary?: string | null; readonly options: readonly { readonly key: string }[] }[] | null): void {
+  const next = list === null ? null : new Map(list.map((t) => [t.ticketId, { summary: t.summary ?? null, options: t.options.map((o) => o.key) }] as const));
+  if (JSON.stringify(parkedList ? [...parkedList] : null) === JSON.stringify(next ? [...next] : null)) return;
+  parkedList = next;
+  answersVersion += 1;
+  for (const l of answerListeners) l();
+}
+
+/** MACH's word that a person parked this ticket; undefined when its list is not read, null when it does not say so. */
+export function machParkedOf(ticket: string): MachParked | null | undefined {
+  return parkedList === null ? undefined : (parkedList.get(ticket) ?? null);
 }
 
 /** MACH's answer for one ticket; undefined when MACH's list is not read, null when it is read and does not name the ticket. */
@@ -197,7 +223,27 @@ export function ticketOfEntity(scene: Pick<Scene, "executions" | "cells">, kind:
  * - `landed`: merged (finished once clean-up closes it);
  * - `closed`: finished without a merge.
  */
-export type TicketState = "working" | "held" | "person" | "stopped" | "landed" | "closed";
+export type TicketState = "working" | "held" | "person" | "stopped" | "parked" | "landed" | "closed";
+
+/**
+ * 0.37.0: a person parked the ticket ("not now"). Nothing is at work on it, nothing starts it, and it takes no
+ * place; only a person takes it up again. Its records (ticket.parked) give when, from where and the stage; the
+ * ticket's own reply (sim/people.ts `parkedRecordOf`) gives who, by the name MACH recorded, and their words;
+ * MACH's list gives its own sentence where the page holds neither.
+ */
+export interface ParkingNow {
+  /** When it was parked (Unix ms), or null when no record the page holds says. */
+  readonly at: number | null;
+  /** The name MACH recorded; null when none is read ("a person"). */
+  readonly by: string | null;
+  /** The person's own words: free text, shown as a quotation, never as a label. Null when none is read. */
+  readonly why: string | null;
+  readonly via: "terminal" | "floor" | null;
+  /** The stage it was at when it was parked, as recorded. */
+  readonly stage: string | null;
+  /** MACH's own sentence for it (`decide`'s parked list), when the page read it. */
+  readonly machSentence: string | null;
+}
 
 /** What a person must do: approve (or send back), merge, answer the spec's questions, settle a conflict, the policy's owner decides, or decide what happens next. */
 export type PersonAsk = "approve" | "merge" | "answer" | "conflict" | "policy" | "decide";
@@ -248,8 +294,10 @@ export interface TicketNow {
   readonly open: StationVisit | null;
   /** The supervisor's recorded request for a person, if any. */
   readonly attention: AttentionEntry | null;
-  /** The execution the supervisor parked it after (not progressing), if any. */
+  /** The execution after which the supervisor stopped it for a person (not progressing), if any. Not a person's parking: that is `parking`. */
   readonly parked: ExecutionState | null;
+  /** 0.37.0: a person parked it, when they did; null otherwise. */
+  readonly parking: ParkingNow | null;
   /** A person carried it on and its next step has not started. */
   readonly carried: CarriedOnState | null;
   /** The slices it waits for, when a dependency holds it. */
@@ -463,6 +511,7 @@ function deriveNow(scene: Scene, cell: CellState): TicketNow {
     carried,
     blocking,
     capacity,
+    parking: null as ParkingNow | null,
     stop: null as CellStop | null,
     sentBackBy: null as TicketNow["sentBackBy"],
     merges: null as TicketNow["merges"],
@@ -490,6 +539,15 @@ function deriveNow(scene: Scene, cell: CellState): TicketNow {
   if (closedAt !== null) {
     const abandoned = cell.runRecord?.outcome === "abandoned";
     return { ...base, ...at("cleanup"), state: "closed", word: abandoned ? "Abandoned" : "Closed with no merge", since: closedAt, finished: true };
+  }
+
+  // 0.37.0: a person parked it. Before every other wait: nothing starts it, and only a person takes it up again.
+  const parking = parkingOf(scene, cell);
+  if (parking) {
+    const station = open?.station ?? (cell.stage === "blocked" || parked ? (stopStationOf(cell) ?? "build") : nextStationOf(cell));
+    // A step at work when it was parked is not stopped (MACH lets it finish, and starts nothing after it): said, never drawn as work.
+    const finishing = open !== null && open.station !== "human-approval" && cell.meta.authority !== "simulated" && (!parking.at || open.enteredAt <= parking.at);
+    return { ...base, ...at(station), parking, state: "parked", word: finishing ? "Parked; its current step finishes" : "Parked", since: parking.at };
   }
 
   // Stopped for a person: at the station that stopped it, one station for every view.
@@ -538,7 +596,9 @@ function deriveNow(scene: Scene, cell: CellState): TicketNow {
   // The supervisor recorded that a person is needed, or MACH lists it as waiting for a person.
   if (attention) {
     const station = open ? open.station : nextStationOf(cell);
-    return { ...base, ...at(station), state: "person", ask: "decide", word: "Waiting for a person's decision", since: attention.at };
+    // 0.36.0: its agents kept ending on errors outside the work (`needs: interrupted`): a person carries it on.
+    const interrupted = attention.needs === "interrupted";
+    return { ...base, ...at(station), state: "person", ask: "decide", word: interrupted ? "Waiting for a person to carry it on" : "Waiting for a person's decision", since: attention.at };
   }
 
   // A station at work on it. Live: only while the execution doing the work has not ended.
@@ -579,6 +639,30 @@ function deriveNow(scene: Scene, cell: CellState): TicketNow {
     return { ...base, ...at(next), state: "held", held: "next", word: recorded ? "Idle between executions" : "Idle, outcome not recorded yet", since: (recorded ? (lastX.processEndedAt ?? lastX.endedAt) : lastX.processEndedAt) ?? since };
   }
   return { ...base, ...at(next), state: "held", held: "next", word: `Next: ${nameOf(next)}`, since };
+}
+
+/**
+ * A person's parking of the ticket, from what the page holds: its records first (ticket.parked, and its
+ * unparking), else MACH's list where the records say nothing of it (a ticket seeded from the summary of an
+ * older observer); who and why from the ticket's own reply. Null when it is not parked.
+ */
+export function parkingOf(scene: Pick<Scene, "supervisor" | "executions">, cell: CellState): ParkingNow | null {
+  const mach = machParkedOf(cell.ticketId);
+  const recorded = cell.parking;
+  if (recorded === null) return null;
+  // run.py's routing sheet says so (`needs: parked`, revision 7), where no parking record is held.
+  const said = recorded === undefined ? recordedNeeds(scene, cell) : null;
+  const stopSays = said?.needs === "parked";
+  if (recorded === undefined && !mach && !stopSays) return null;
+  const own = parkedRecordOf(cell.ticketId);
+  return {
+    at: recorded?.at ?? own?.at ?? (stopSays ? said!.at : null),
+    by: own?.by ?? null,
+    why: own?.why ?? null,
+    via: recorded?.via ?? own?.via ?? null,
+    stage: recorded?.stage ?? own?.stage ?? null,
+    machSentence: mach?.summary ?? null,
+  };
 }
 
 // ---------------------------------------------------------------- the stages a ticket went through
@@ -698,7 +782,12 @@ export function machListed(): readonly string[] | null {
  * intake holds for a person (its design mocks). Tickets first, MACH's order where it gives one.
  */
 export function waitingForPerson(scene: Scene): { readonly tickets: readonly string[]; readonly slices: readonly string[] } {
-  const tickets: string[] = [...(machListed() ?? [])];
+  // A ticket a person parked never waits for a person, whatever list names it (0.37.0).
+  const parkedHere = (id: string) => {
+    const cell = scene.cells[id];
+    return cell ? ticketNow(scene, cell).state === "parked" : false;
+  };
+  const tickets: string[] = (machListed() ?? []).filter((id) => !parkedHere(id));
   const seen = new Set(tickets);
   const ours = Object.values(scene.cells)
     .map((cell) => ticketNow(scene, cell))

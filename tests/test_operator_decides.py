@@ -67,7 +67,10 @@ class Recorded(unittest.TestCase):
         return decide.record(self.root, "17", state, {"stage": stage}, {}, config or {}, {}, "/mach-intent", NOW)
 
     def keys(self, item):
-        return [(choice["key"], choice["recommended"]) for choice in item["options"]]
+        """The options and whether each is recommended, without Park (0.37.0: offered for every ticket, never recommended, before abandon)."""
+        park = [choice for choice in item["options"] if choice["key"] == "park"]
+        assert len(park) == 1 and not park[0]["recommended"], park
+        return [(choice["key"], choice["recommended"]) for choice in item["options"] if choice["key"] != "park"]
 
 
 class ProductAnswerTest(Recorded):
@@ -151,7 +154,7 @@ class AmendmentShownTest(Recorded):
         self.write_cell(amendments=[amendment(1)])
         item = self.record()
         keys = [choice["key"] for choice in item["options"]]
-        self.assertEqual(keys, ["answer", "ask", "amend-undo", "abandon"])
+        self.assertEqual(keys, ["answer", "ask", "amend-undo", "park", "abandon"])
         self.assertTrue(item["options"][0]["recommended"])
 
 

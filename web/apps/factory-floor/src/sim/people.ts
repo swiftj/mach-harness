@@ -127,3 +127,59 @@ export function readApprovers(value: unknown): Approver[] | null {
   }
   return out;
 }
+
+// ---------------------------------------------------------------- who parked a ticket (0.37.0)
+
+/**
+ * A ticket a person parked, as MACH recorded it in the ticket's cell.json and the observer serves it with the
+ * ticket (`/api/v1/cells/{ticket}` `parked`): who, by the name MACH recorded, when, from where, the stage it
+ * was at, and the person's own words. The event (ticket.parked) carries codes only; this is where the name
+ * and the words are. The words are free text: every view shows them as a quotation, never as a label.
+ */
+export interface ParkedRecord {
+  readonly by: string | null;
+  /** Unix ms; null when not recorded. */
+  readonly at: number | null;
+  readonly why: string | null;
+  readonly via: "terminal" | "floor" | null;
+  readonly stage: string | null;
+}
+
+const parkedByTicket = new Map<string, ParkedRecord | null>();
+
+/** Keeps a ticket's parking record as last read (null: the ticket's reply says it is not parked). */
+export function setParkedRecord(ticket: string, record: ParkedRecord | null): void {
+  const before = parkedByTicket.get(ticket);
+  if (before !== undefined && JSON.stringify(before) === JSON.stringify(record)) return;
+  parkedByTicket.set(ticket, record);
+  version += 1;
+  for (const l of listeners) l();
+}
+
+/** The parking record last read for a ticket; undefined when none was read, null when it was read and says not parked. */
+export function parkedRecordOf(ticket: string): ParkedRecord | null | undefined {
+  return parkedByTicket.get(ticket);
+}
+
+/** Forget every parking record (a new source, or tests). */
+export function clearParkedRecords(): void {
+  if (!parkedByTicket.size) return;
+  parkedByTicket.clear();
+  version += 1;
+  for (const l of listeners) l();
+}
+
+/** Reads `/cells/{ticket}` `parked` tolerantly: null when absent or unreadable. */
+export function readParkedRecord(value: unknown): ParkedRecord | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const r = value as Record<string, unknown>;
+  const at = typeof r.at === "string" ? Date.parse(r.at) : NaN;
+  const text = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+  return {
+    by: text(r.by, 80),
+    at: Number.isFinite(at) ? at : null,
+    why: text(r.why, 2000),
+    via: r.via === "terminal" || r.via === "floor" ? r.via : null,
+    stage: typeof r.stage === "string" && /^[a-z-]{1,30}$/.test(r.stage) ? r.stage : null,
+  };
+}

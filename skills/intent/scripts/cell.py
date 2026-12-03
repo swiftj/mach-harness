@@ -2680,6 +2680,95 @@ def cmd_spec_answer(project: Path, args: argparse.Namespace) -> int:
     return 0
 
 
+# ---- a ticket a person parked (0.37.0) ----
+#
+# A person's "not now": cell.json `parked` while it stands, then moved to the end of `parkings` with how it came back
+# (parking.py, beside this script, is the one reader). Parking changes nothing else: no stage, no branch, no checkout, no
+# round. Only a person parks or unparks a ticket: both are refused inside a supervised execution.
+
+PARK_FINISHED = ("merged", "closed", "abandoned")
+UNPARK_HOW = ("named", "decide", "command")
+# The lifecycle log's station for a ticket at each stage, for the two parking records (they belong to no station's visit).
+PARK_STATION = {"interview": "groom", "spec-open": "groom", "spec-ready": "plan", "planned": "build", "building": "build",
+                "built": "verify", "verified": "review", "awaiting-human": "human-approval", "approved": "merge", "pr-open": "merge",
+                "blocked": "build"}
+
+
+def parking_module() -> Any:
+    import parking  # beside this script: the one reader of the record
+    return parking
+
+
+def person_record(name: str, via: Optional[str]) -> Tuple[str, str]:
+    where = via or "terminal"
+    if where not in RECORDED_VIA:
+        raise CellError(f"--via is terminal or floor, not '{where}'.", code="via-unknown")
+    return " ".join(name.split())[:80], where
+
+
+def cmd_park(project: Path, args: argparse.Namespace) -> int:
+    """A person parks the ticket: it waits, untouched, until a person unparks it. Nothing but cell.json's record changes."""
+    P = parking_module()
+    name, via = person_record(person_named(args, "Inside a supervised Factory execution nobody is here to park a ticket: a person parks it "
+                                                "with /mach park <ticket> or in the Factory Floor."), getattr(args, "via", None))
+    cell = read_cell(project, args.ticket_id)
+    root = cell_dir(project, args.ticket_id)
+    stage = cell.get("stage") if isinstance(cell.get("stage"), str) else None
+    if stage in PARK_FINISHED:
+        raise CellError(f"{args.ticket_id} is {stage}, so there is nothing to park: the Factory has nothing left to do on it.", code="finished")
+    why = " ".join((args.why or "").split())
+    if len(why) < 3:
+        raise CellError("--why must say, in the person's own words, why the ticket is parked.", code="why-missing")
+    if len(why) > P.WHY_LIMIT:
+        raise CellError(f"--why holds at most {P.WHY_LIMIT} characters; say it more briefly. Nothing was parked.", code="why-too-long")
+    standing = P.of(cell)
+    if standing:
+        print(json.dumps({"status": "ALREADY_PARKED", "ticket_id": args.ticket_id, "parked": standing, "words": P.words(standing),
+                          "next": f"Nothing changed: {args.ticket_id} was already parked. /mach unpark {args.ticket_id}, or naming it "
+                                  f"(/mach {args.ticket_id}), unparks it."}, indent=2))
+        return 0
+    needs = " ".join(str(args.needs or "").split())[:40] or None
+    record = {"by": name, "at": now(), "why": why, "via": via, "stage": stage, "needs": needs}
+    cell[P.KEY] = record
+    write_cell(project, cell)
+    telemetry(root, "ticket.parked", PARK_STATION.get(stage or "", "groom"), lambda: {"by": name, "why": why[:120], "via": via, "stage": stage},
+              judging_round=None)
+    print(json.dumps({"status": "PARKED", "ticket_id": args.ticket_id, "parked": record, "words": P.words(record),
+                      "now": (f"{args.ticket_id} is parked. Its branch, working copy, records and rounds stay exactly as they are, it takes no "
+                              "place, and the Factory starts nothing on it. A step already running on it finishes, and nothing is started after it."),
+                      "next": f"/mach unpark {args.ticket_id}, or naming it (/mach {args.ticket_id}), puts it back where it was."}, indent=2))
+    return 0
+
+
+def cmd_unpark(project: Path, args: argparse.Namespace) -> int:
+    """A person unparks the ticket: the record moves to `parkings` with how it came back, and the ticket is where it was."""
+    P = parking_module()
+    name, via = person_record(person_named(args, "Inside a supervised Factory execution nobody is here to unpark a ticket: a person unparks it "
+                                                "by naming it (/mach <ticket>), with /mach unpark <ticket>, or in the Factory Floor."),
+                              getattr(args, "via", None))
+    how = args.how or "command"
+    if how not in UNPARK_HOW:
+        raise CellError(f"--how is named, decide or command, not '{how}'.", code="how-unknown")
+    cell = read_cell(project, args.ticket_id)
+    root = cell_dir(project, args.ticket_id)
+    standing = P.of(cell)
+    if not standing:
+        print(json.dumps({"status": "NOT_PARKED", "ticket_id": args.ticket_id,
+                          "next": f"Nothing changed: {args.ticket_id} is not parked."}, indent=2))
+        return 0
+    was = dict(standing)
+    entry = {**was, "unparked": {"by": name, "at": now(), "via": via, "how": how}}
+    history = cell.get(P.HISTORY) if isinstance(cell.get(P.HISTORY), list) else []
+    cell[P.HISTORY] = history + [entry]
+    cell.pop(P.KEY, None)
+    write_cell(project, cell)
+    stage = cell.get("stage") if isinstance(cell.get("stage"), str) else None
+    telemetry(root, "ticket.unparked", PARK_STATION.get(stage or "", "groom"), lambda: {"by": name, "via": via, "how": how}, judging_round=None)
+    print(json.dumps({"status": "UNPARKED", "ticket_id": args.ticket_id, "was": was, "by": name, "how": how,
+                      "now": f"{args.ticket_id} is unparked by {name} and is back where it was" + (f", at {stage}." if stage else ".")}, indent=2))
+    return 0
+
+
 def cmd_spec_question_ask(project: Path, args: argparse.Namespace) -> int:
     """A person's word that the question goes to the product manager on the slice's issue. Only this is recorded here; the
     Factory then posts it (intake's status write). The ticket still waits, and a person can still answer it here."""
@@ -3310,6 +3399,9 @@ def cmd_status(project: Path, args: argparse.Namespace) -> int:
         older = principles_changed(project, cell)
         if older:
             info["principles_changed"] = older  # M15: the same, for the product principles
+        standing = parking_module().of(cell)
+        if standing:
+            info["parked_words"] = parking_module().words(standing)  # 0.37.0: who parked it, when and why, in one sentence
         print(json.dumps(info, indent=2))
         return 0
     worktrees = project / ".factory" / "worktrees"
@@ -3317,7 +3409,10 @@ def cmd_status(project: Path, args: argparse.Namespace) -> int:
     if worktrees.is_dir():
         for path in sorted(worktrees.glob("*/cell.json")):
             data = json.loads(path.read_text(encoding="utf-8"))
-            cells.append({key: data.get(key) for key in ("ticket_id", "slice_id", "title", "stage", "mode", "risk", "isolation")})
+            row = {key: data.get(key) for key in ("ticket_id", "slice_id", "title", "stage", "mode", "risk", "isolation")}
+            if parking_module().of(data):
+                row["parked"] = data["parked"]  # 0.37.0: a person parked it
+            cells.append(row)
     print(json.dumps(cells, indent=2))
     return 0
 
@@ -3630,6 +3725,21 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--via", choices=sorted(RECORDED_VIA), default="terminal", help="where the person decided: in conversation (default) or in the Factory Floor")
     p.set_defaults(func=cmd_adr_accept)
 
+    p = sub.add_parser("park", help="a person parks the ticket: the Factory leaves it exactly as it is until a person unparks it; only on their explicit word")
+    p.add_argument("ticket_id")
+    p.add_argument("--by", required=True, help="the name of the person who parked it")
+    p.add_argument("--why", required=True, help="why, in their own words")
+    p.add_argument("--via", choices=sorted(RECORDED_VIA), default="terminal", help="where the person decided: in conversation (default) or in the Factory Floor")
+    p.add_argument("--needs", help=argparse.SUPPRESS)  # what the ticket waited for (run.py next's needs), from run.py and decide do
+    p.set_defaults(func=cmd_park)
+
+    p = sub.add_parser("unpark", help="a person unparks the ticket: it is back where it was; only on their explicit word")
+    p.add_argument("ticket_id")
+    p.add_argument("--by", required=True, help="the name of the person who unparked it")
+    p.add_argument("--via", choices=sorted(RECORDED_VIA), default="terminal", help="where the person decided: in conversation (default) or in the Factory Floor")
+    p.add_argument("--how", choices=UNPARK_HOW, default="command", help="named (/mach <ticket>), decide (Unpark in decide) or command (/mach unpark)")
+    p.set_defaults(func=cmd_unpark)
+
     p = sub.add_parser("status", help="show one cell, or list all cells")
     p.add_argument("ticket_id", nargs="?")
     p.set_defaults(func=cmd_status)
@@ -3658,11 +3768,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     project = args.project.resolve() if args.project else find_project(Path.cwd())
     try:
         stop = claims.station_stop(project, getattr(args, "ticket_id", None), holder, args.command,
-                                   ("status", "next-id", "validate", "principles", "shipped", "policies", "adrs", "open", "claim"))
+                                   ("status", "next-id", "validate", "principles", "shipped", "policies", "adrs", "open", "claim", "park", "unpark"))
         if stop:
             raise CellError(stop, code="taken-over")
         ticket = getattr(args, "ticket_id", None)
-        if not isinstance(ticket, str):
+        if not isinstance(ticket, str) or args.command in ("park", "unpark"):
+            # Parking reads and writes cell.json alone: the ticket's checkout and branch are not synced, restored or looked at.
             return args.func(project, args)
         cell_dir = project / ".factory" / "worktrees" / ticket
         said = claims.watch(cell_dir, ticket)

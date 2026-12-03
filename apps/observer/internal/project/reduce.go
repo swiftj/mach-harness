@@ -1120,6 +1120,7 @@ func (c *Cell) startRun(instance string, st *Stamp) {
 	c.Risk, c.AppType, c.AppTypeSource, c.Contracts, c.TasksPlanned = "", "", "", nil, nil
 	c.Merge, c.Cleanup, c.Archived, c.Abandoned, c.ClosedAt, c.ReissuedAs, c.Began = nil, nil, false, nil, nil, "", nil
 	c.Change, c.Widened, c.WidenedRule = "", false, ""
+	c.Parked = nil // a new run of the ticket is not parked until a person parks it again
 }
 
 // note keeps what a record of an earlier run says about how that run went.
@@ -1573,6 +1574,15 @@ func (s *State) applyLifecycle(e *feed.Event, st *Stamp) {
 		e.DataAs(&d)
 		c.Cleanup = &Cleanup{Outcome: d.Outcome, Archive: feed.Str(d.Archive), Bundle: d.Bundle, At: st}
 		c.Archived, c.ClosedAt = true, st
+	case "ticket.parked":
+		var d struct {
+			Via   *string `json:"via"`
+			Stage *string `json:"stage"`
+		}
+		e.DataAs(&d)
+		c.Parked = &Parked{Via: feed.Str(d.Via), Stage: feed.Str(d.Stage), At: st}
+	case "ticket.unparked":
+		c.Parked = nil
 	}
 }
 

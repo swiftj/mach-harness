@@ -206,5 +206,7 @@ export const ACTIVITY_STATES = [
   "interrupted",
   "stale",
   "unknown",
+  // 0.37.0: a person parked it: still, never work, never a wait for a person.
+  "parked",
 ] as const;
 export type ActivityState = (typeof ACTIVITY_STATES)[number];

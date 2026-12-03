@@ -26,8 +26,9 @@ const SchemaVersion = 3
 // slice.materialized epic_title; 5 (M12): the cell-lifecycle kind review.exception_recorded; 6 (M12): the
 // cell-lifecycle kind review.scan_recorded; 7 (M15): needs, waiting, repeat, design mock, jira and
 // change_record, all additive; 8 (M18): the groom exit's kind, widened and widened_rule, additive; 9 (M22): build.task_completed's lane,
-// gate.evaluated's lane and the task J-T01, additive; 10 (0.29.0): gate.evaluated's status NEEDS_PERSON, additive).
-const SchemaRevision = 10
+// gate.evaluated's lane and the task J-T01, additive; 10 (0.29.0): gate.evaluated's status NEEDS_PERSON, additive; 11 (0.37.0): the cell-lifecycle kinds
+// ticket.parked and ticket.unparked, additive).
+const SchemaRevision = 11
 
 // Errors a Log read returns.
 var (

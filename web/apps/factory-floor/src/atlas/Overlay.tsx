@@ -14,7 +14,7 @@
 import { memo, type ReactNode } from "react";
 import { Callout, SelectionBrackets, fc, modelTiers, project, regions, round, screenBounds, type Lod, type PlanBox, type RegionKind } from "@mach/ui";
 import { usePeopleVersion } from "../live/people";
-import { approverName, gateWords, quietAt, isKnown, nextRoundAfter, personWords, refId, refKind, roundAt, roundNow, roundShown, sliceHoldOf, stationNameWords, type EntityRef, type Scene } from "../sim";
+import { approverName, gateWords, quietAt, isKnown, ticketNow, nextRoundAfter, personWords, refId, refKind, roundAt, roundNow, roundShown, sliceHoldOf, stationNameWords, type EntityRef, type Scene } from "../sim";
 import { cellStatusWords } from "../shell/vocab";
 import { duration } from "../shell/time";
 import { useScene, useSceneStore } from "../scene";
@@ -186,7 +186,7 @@ export const Overlay = memo(function Overlay({ zoom, lod, focused, theater, view
  */
 function escalationBoxes(L: PlantLayout, scene: Scene): Offer[] {
   return Object.values(scene.cells)
-    .filter((c) => c.stage === "blocked")
+    .filter((c) => c.stage === "blocked" && ticketNow(scene, c).state !== "parked")
     .flatMap((c): Offer[] => {
       const bay = L.bayByTicket.get(c.ticketId);
       if (!bay) return [];
@@ -492,7 +492,7 @@ function calloutOffers(L: PlantLayout, scene: Scene, t: number, reduced: boolean
       const next = nextRoundAfter(cell, v.round);
       // One reading on every screen: the round in force, counted from the last time a person carried the work on.
       const now = roundNow(cell);
-      const then = next !== null ? `round ${now}, back to build` : cell.stage === "blocked" ? `round ${now}, stopped for a person` : `round ${now}`;
+      const then = ticketNow(scene, cell).state === "parked" ? `round ${now}, parked by a person` : next !== null ? `round ${now}, back to build` : cell.stage === "blocked" ? `round ${now}, stopped for a person` : `round ${now}`;
       put(`vf-${cell.ticketId}`, { ...bay.gate, z: PLATE_Z + 36 }, `Verification failed · ${failed.map((c) => c.targetId).join(", ")}`, `${v.checks.length - failed.length} of ${v.checks.length} proven; ${then}`, "fail", q(anim("stateChange", t - v.decidedAt, reduced)), 1);
     }
   }

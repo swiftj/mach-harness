@@ -1061,6 +1061,9 @@ function cellActivity(scene: Scene, cell: CellState): Activity {
     }
     case "stopped":
       return { state: "waiting-person", reason: STOPPED_FOR_PERSON, since: now.since, authority, label };
+    case "parked":
+      // 0.37.0: a person's "not now": nothing is at work on it and nobody is asked for anything.
+      return { state: "parked", reason: "A person parked it. Nothing starts it again until a person takes it up.", since: now.since, authority, label };
     case "person": {
       // The last execution stopped waiting for a person: what it recorded says so.
       const x = cell.executionId ? scene.executions[cell.executionId] : undefined;
@@ -1604,10 +1607,13 @@ export function notInterpretedCount(scene: Scene): number {
   return n;
 }
 
-/** M7: the words for why the supervisor parked a ticket at once (execution.failed `not_progressing`). Codes only in; never the recorded prose. */
+/**
+ * M7: the words for why the supervisor stopped a ticket at once (execution.failed `not_progressing`). Codes only in; never
+ * the recorded prose. 0.37.0: "stopped", never "parked": on the Floor "parked" means only a person's decision.
+ */
 export const PARKED_WORDS: Readonly<Record<"workflow-stuck" | "same-refusal", string>> = {
-  "same-refusal": "Parked: the build stopped on the same task with the same refusal twice",
-  "workflow-stuck": "Parked: the belt workflow reported the ticket stuck at the same station",
+  "same-refusal": "Stopped for a person: the build stopped on the same task with the same refusal twice",
+  "workflow-stuck": "Stopped for a person: the belt workflow reported the ticket stuck at the same station",
 };
 
 export function parkedWords(code: string | null | undefined): string | null {

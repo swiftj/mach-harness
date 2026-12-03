@@ -12,7 +12,9 @@
  *   dependency, a supervisor's hold, or simply its next step not started yet);
  * - `person`: a person must act (a person's approval, a question for the product owner, a recorded
  *   request for a person);
- * - `stopped`: the line stopped work on it (blocked: the round limit, or the supervisor parked it);
+ * - `stopped`: the line stopped work on it (blocked: the round limit, or the supervisor stopped it for a person);
+ * - `parked`: a person parked it (0.37.0, "not now"): nothing starts it and it takes no place; it never waits in
+ *   "Needs you" and never looks like work going on or waiting; only a person takes it up again;
  * - `landed`: merged (finished once cleanup has closed it; until then "merged, waiting for cleanup");
  * - `closed`: finished without a merge: cleanup closed it as abandoned (its run record says so), or
  *   it was cleaned up with no merge recorded.
@@ -32,6 +34,7 @@ import {
   ticketNow,
   quietAt,
   type TicketNow,
+  type ParkingNow,
   mockWaitsOf,
   recheckCount,
   type CellStop,
@@ -95,7 +98,7 @@ export function columnOf(station: StationId | null | undefined): number | null {
 
 // ---------------------------------------------------------------- one ticket
 
-export type LineState = "working" | "held" | "person" | "stopped" | "landed" | "closed";
+export type LineState = "working" | "held" | "person" | "stopped" | "parked" | "landed" | "closed";
 
 /** What the state is called, in plain words. */
 export const STATE_WORDS: Readonly<Record<LineState, string>> = {
@@ -103,6 +106,7 @@ export const STATE_WORDS: Readonly<Record<LineState, string>> = {
   held: "Held",
   person: "Waiting for you",
   stopped: "Stopped",
+  parked: "Parked",
   landed: "Landed",
   closed: "Abandoned",
 };
@@ -199,6 +203,8 @@ export interface LineRow {
   readonly openedAt: number;
   /** Finished: cleanup has closed it (merged or abandoned). A merged ticket not yet closed is not. */
   readonly finished?: boolean;
+  /** 0.37.0: a person parked it: who, when, and their words (shown as a quotation), as `ticketNow` reads them. */
+  readonly parking?: ParkingNow | null;
 }
 
 const ROUND_WORDS = ["", "once", "twice"];
@@ -514,6 +520,17 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
       finished: true,
     };
   }
+  if (t.state === "parked" && t.parking) {
+    return {
+      ...base,
+      parking: t.parking,
+      detail: parkedDetail(t.parking),
+      why: parkedWhy(t.parking, t.word !== "Parked"),
+      needs: "Nothing, until you want it back. Unpark it, or name it in Claude Code, and it carries on from where it stopped.",
+      command: `/mach ${cell.ticketId}`,
+      alsoCommand: command("decide", cell.ticketId),
+    };
+  }
   if (t.state === "stopped") {
     const lastReview = cell.reviews.at(-1);
     const why = t.parked
@@ -646,7 +663,7 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
     t.held === "capacity"
       ? { kind: "capacity", words: `Waiting for a free place to work${t.capacity?.limit != null ? ` (at most ${t.capacity.limit} at once)` : ""}.` }
       : t.held === "dependency"
-        ? { kind: "dependency", words: `Waits for ${t.blocking.join(", ")} to be merged first.` }
+        ? { kind: "dependency", words: dependencyWords(scene, t.blocking) }
         : t.held === "carried" && carried
           ? { kind: "carried", words: `${carried.outcome === "rounds-reset" || carried.by === "person-start" ? "A person started work on it again, which gave it a fresh set of rounds" : "A person carried it on with a fix, which gave it one more round"}. It waits for the line to take it up at ${step}.` }
           : t.held === "sent-back"
@@ -666,7 +683,7 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
             : null
           : held.kind === "dependency"
             ? t.blocking.length
-              ? `on ${t.blocking.join(", ")}`
+              ? dependencyDetail(scene, t.blocking)
               : null
             : t.held === "merge-next" || t.held === "carried"
               ? `next: ${next.toLowerCase()}`
@@ -678,6 +695,70 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
       : "Nothing. It moves on when the line takes it up.",
     command: command("explain", cell.ticketId),
   };
+}
+
+// ---------------------------------------------------------------- a parked ticket (0.37.0)
+
+/** A ticket as a person names it: "#17" for a number (an issue's ticket), else its ID as it is ("LOCAL-014"). */
+export const ticketRef = (ticket: string): string => (/^[0-9]+$/.test(ticket) ? `#${ticket}` : ticket);
+
+/** Under a parked ticket's marker: who parked it. The marker itself says "Parked". */
+export function parkedDetail(p: ParkingNow): string {
+  return `by ${personWords(p.by)}`;
+}
+
+/**
+ * Why a parked ticket is where it is, in our words; the person's own words are shown apart, as a quotation.
+ * `finishing`: a step was at work when it was parked, and MACH lets it finish.
+ */
+export function parkedWhy(p: ParkingNow, finishing = false): string {
+  const at = p.stage ? ` while it was ${STAGE_PHRASES[p.stage] ?? p.stage.replace(/-/g, " ")}` : "";
+  const step = finishing ? " The step at work when it was parked finishes; nothing is started after it." : "";
+  return `${PersonWords(p.by)} parked it${at}. Nothing starts it again and it takes no place to run; its branch, its work and its rounds are kept as they are.${step}`;
+}
+
+const STAGE_PHRASES: Readonly<Record<string, string>> = {
+  interview: "being groomed",
+  "spec-open": "waiting for answers to its spec",
+  "spec-ready": "ready to plan",
+  planned: "planned",
+  building: "building",
+  built: "built",
+  verified: "verified",
+  "awaiting-human": "waiting for a person's approval",
+  approved: "approved",
+  "pr-open": "waiting on its pull request",
+  blocked: "stopped for a person",
+};
+
+/** The ticket a slice belongs to, when a person parked it; null otherwise. */
+function parkedTicketOf(scene: Scene, sliceId: string): string | null {
+  const ticket = scene.slices[sliceId]?.ticketId;
+  const cell = ticket ? scene.cells[ticket] : undefined;
+  return cell && ticketNow(scene, cell).state === "parked" ? cell.ticketId : null;
+}
+
+/**
+ * Why a slice waits on others: "Waits for SLICE-021 to be merged first.", or, when a person parked the ticket of
+ * one, "Waits for #17, parked: a person parked it, so it is not built until a person takes it up again."
+ */
+export function dependencyWords(scene: Scene, blocking: readonly string[]): string {
+  const parked = blocking.map((d) => parkedTicketOf(scene, d)).filter((t): t is string => t !== null);
+  const rest = blocking.filter((d) => parkedTicketOf(scene, d) === null);
+  const one = parked.length === 1;
+  const parts: string[] = [];
+  if (parked.length) {
+    parts.push(`Waits for ${parked.map((t) => `${ticketRef(t)}, parked`).join("; ")}: a person parked ${one ? "it" : "them"}, so ${one ? "it is" : "they are"} not built until a person takes ${one ? "it" : "them"} up again.`);
+  }
+  if (rest.length) parts.push(`${parked.length ? "It also waits" : "Waits"} for ${rest.join(", ")} to be merged first.`);
+  return parts.join(" ");
+}
+
+/** Under a waiting slice's marker: "on SLICE-021", or "waits for #17, parked". */
+export function dependencyDetail(scene: Scene, blocking: readonly string[]): string {
+  const parked = blocking.map((d) => parkedTicketOf(scene, d)).filter((t): t is string => t !== null);
+  if (parked.length) return `waits for ${parked.map((t) => `${ticketRef(t)}, parked`).join("; ")}`;
+  return `on ${blocking.join(", ")}`;
 }
 
 /**
@@ -710,7 +791,7 @@ export function rowOfSlice(scene: Scene, slice: SliceState): LineRow {
   const hold = holdOf(scene.supervisor.holds, slice);
   const blocking = slice.dependsOn.filter((d) => scene.dependencies[`${slice.id}->${d}`]?.state === "blocking");
   const held: HeldReason = blocking.length
-    ? { kind: "dependency", words: `Waits for ${blocking.join(", ")} to be merged first.` }
+    ? { kind: "dependency", words: dependencyWords(scene, blocking) }
     : hold
       ? { kind: "supervisor", words: "The supervisor holds it. Its recorded words:", freeText: hold.why }
       : { kind: "next", words: "Approved and taken in; its cell is not open yet." };
@@ -726,7 +807,7 @@ export function rowOfSlice(scene: Scene, slice: SliceState): LineRow {
     passed: [],
     // The one word a held ticket says (sim/now.ts), so the same wait reads the same with or without its cell.
     word: held.kind === "dependency" ? "Waiting on another slice" : held.kind === "supervisor" ? "Held by the supervisor" : "Not started",
-    detail: held.kind === "dependency" ? (blocking.length ? `on ${blocking.join(", ")}` : null) : null,
+    detail: held.kind === "dependency" ? (blocking.length ? dependencyDetail(scene, blocking) : null) : null,
     since: hold?.since ?? slice.since,
     sentBack: null,
     held,
@@ -806,6 +887,7 @@ export function lineModel(scene: Scene, now: number): LineModel {
   const done = (r: LineRow) => r.finished === true;
   const active = rows.filter((r) => !done(r)).sort(byOpen);
   const landed = rows.filter(done).sort((a, b) => (b.since ?? 0) - (a.since ?? 0));
+  // A parked ticket never waits in "Needs you" (0.37.0): only "person" and "stopped" do.
   const needs = active.filter((r) => r.state === "person" || r.state === "stopped").sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity));
   return { rows: [...active, ...landed.slice(0, LANDED_SHOWN).sort(byOpen)], landedHidden: Math.max(0, landed.length - LANDED_SHOWN), needs };
 }

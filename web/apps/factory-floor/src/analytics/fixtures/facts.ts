@@ -105,7 +105,7 @@ export interface FxExecution {
   readonly outcome: ExecOutcome;
   /** A recovery.started was recorded for this execution (after an interruption or an unknown end). */
   readonly recovery: "interrupted" | "outcome-unknown" | null;
-  /** The ticket was parked for a person at the end of this execution (human.required). */
+  /** The ticket was stopped for a person at the end of this execution (human.required). */
   readonly parkedForPerson: boolean;
   /** Recorded cost, Claude-reported; null when the run had no result. */
   readonly costUsd: number | null;

@@ -52,6 +52,8 @@ const SAMPLES = {
   "review.scan_recorded": ["life", { enabled: true, flagged: 2, panel_raised: 0, secret_candidates: 2, real: 0, not_a_secret: 2, overridden_by_builder: 0, dependencies: 4, dependencies_added: 1, acceptable: 1, concerns: 0, lockfile_only: false }],
   "merge.completed": ["life", { method: "local", merge_commit: "4a5b6c7d8e", approved_commit: "3f9a1c2b7d", landed_commit: "4a5b6c7d8e", revalidated: true, pull_request: null, change_record: { path: "docs/changes/SYN-1.md", sha256: null } }],
   "cleanup.completed": ["life", { outcome: "merged", archive: ".factory/archive/SYN-1", bundle: true, uncommitted_saved: false }],
+  "ticket.parked": ["life", { by_role: "person", via: "floor", stage: "blocked", reason_given: true }],
+  "ticket.unparked": ["life", { by_role: "person", via: "terminal", how: "named" }],
   "execution.process_started": ["exec", {}],
   "execution.process_ended": ["exec", { ended: "timed-out", exit_code: null, seconds: 3600 }],
   "run.recorded": ["run", { record_version: 2, outcome: "merged", rounds: 2, first_pass: false, verify_failures: 1, review_rejections: 0, escalated: false, human_approval: true, deviations: 0, blockers: 0, tests_seen_failing_first: 3, tests_passing_on_first_run: 0, risk: "High", app_type: "web", merge_method: "local", merge_commit: "4a5b6c7d8e", jira: null, change_record: null }],

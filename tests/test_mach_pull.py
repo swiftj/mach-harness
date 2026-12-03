@@ -59,6 +59,10 @@ class PullBase(Base):
         self.how = {}  # how the last one was started: its lifetime, its session, who started it
         self.session = 777001  # the Claude Code session's process, as the stand-in for its lookup gives it
         os.environ[service.NO_START_ENV] = "1"  # a subprocess a test runs can never start one either
+        # This computer's own managed settings never decide a test: a file that does not exist stands in for them (0.37.0).
+        patcher = mock.patch.dict(os.environ, {"MACH_MANAGED_SETTINGS": str(self.root / "no-managed-settings.json")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
         def start_detached(root, run_script, **how):
             self.detached.append((Path(root), Path(run_script)))
@@ -146,7 +150,7 @@ class BatchTest(PullBase):
         # runs here, and the report says why in the failing check's own words. Which check speaks first depends on the machine.
         self.assertEqual((report["factory"]["handed_over"], report["factory"]["supervisor"]), (False, "none"))
         self.assertTrue("readiness audit" in report["factory"]["why_not"] or "'claude' command" in report["factory"]["why_not"], report["factory"]["why_not"])
-        self.assertIn("This batch runs here, in the conversation: " + report["factory"]["why_not"], report["in_words"])
+        self.assertIn("This batch runs here, in this conversation. " + report["factory"]["why_not"], report["in_words"])
         self.assertEqual((self.detached, report["first_time"], report["factory_started"]), ([], False, False))
         self.assertFalse((self.eng / ".factory/local/runner.json").exists())
 
@@ -453,11 +457,13 @@ class HandOverTest(PullBase):
         factory = report["factory"]
         self.assertEqual((factory["handed_over"], factory["supervisor"], factory["pid"], factory["why_not"], factory["tickets"]),
                          (True, "started", FAKE_PID, None, [str(a), str(b)]))
-        self.assertEqual((report["first_time"], report["factory_started"], report["run"]), (True, True, []))
+        # 0.37.0: a supervisor started a moment ago runs no execution yet, so nothing is said to have started.
+        self.assertEqual((report["first_time"], report["factory_started"], report["run"]), (True, False, []))
+        self.assertEqual((factory["execution_running"], factory["executing"]), (False, []))
         self.assertEqual(self.detached, [(self.eng, ROOT / "skills/run/scripts/run.py")])
         self.assertEqual([item["by"] for item in report["start_now"]], ["factory", "factory"])
-        self.assertEqual(report["in_words"][0], f"The Factory has started on {a} and {b} and carries on in the background while this Claude Code "
-                                                "session is open. Closing Claude Code pauses it; the next /mach pull carries on where it left off.")
+        self.assertEqual(report["in_words"][0], f"The Factory has {a} and {b}. /mach status shows when it starts on them. It works while this "
+                                                "Claude Code session is open; closing Claude Code pauses it, and the next /mach pull carries on where it left off.")
         # M23 2.4 (as the owner changed it): a pull's supervisor belongs to this Claude Code session.
         self.assertEqual(self.how, {"lifetime": "session", "session_pid": self.session, "started_by": "pull"})
         self.assertEqual(report["factory"]["lifetime"], "session")
@@ -513,14 +519,14 @@ class HandOverTest(PullBase):
         self.issues(1)
         self.session = None
         report = self.pull()
-        self.runs_here(report, "this conversation runs the Factory")
-        self.assertIn("/mach factory start runs the Factory in the background instead", report["factory"]["why_not"])
+        self.runs_here(report, "MACH could not find this Claude Code session to tie a background Factory to it")
+        self.assertNotIn("/mach", report["factory"]["why_not"], "no other command is suggested (0.37.0)")
 
     def test_tickets_in_the_line_that_no_worker_holds_are_given_to_the_supervisor(self):
         a, b = self.issues(2)
         here = self.pull("--here")  # an engineer's batch, in the conversation
         self.assertEqual((here["factory"]["handed_over"], here["run"]), (False, [str(a), str(b)]))
-        self.assertIn("This batch runs here, in the conversation: You asked for this batch to run here (--here).", here["in_words"])
+        self.assertIn("This batch runs here, in this conversation. You asked for this batch to run here (--here).", here["in_words"])
         self.assertEqual(self.owners(), {"SLICE-001": "engineer", "SLICE-002": "engineer"})
         self.assertEqual(self.detached, [])
         self.assertFalse((self.eng / ".factory/local/runner.json").exists(), "--here writes no authorization")
@@ -555,7 +561,7 @@ class HandOverTest(PullBase):
         self.assertFalse(report["factory"]["handed_over"])
         self.assertIn(words, report["factory"]["why_not"])
         self.assertTrue(report["run"], "the batch runs in the conversation")
-        self.assertIn("This batch runs here, in the conversation: " + report["factory"]["why_not"], report["in_words"])
+        self.assertIn("This batch runs here, in this conversation. " + report["factory"]["why_not"], report["in_words"])
         self.assertEqual(self.detached, [])
         self.assertFalse((self.eng / ".factory/local/runner.json").exists())
         self.assertEqual(set(self.owners().values()), {"engineer"})
@@ -655,7 +661,7 @@ class HandOverTest(PullBase):
         self.assertTrue(report["factory"]["handed_over"], report["factory"])
         self.assertEqual(report["factory"]["observe_lifted"], "This machine was set to observe only; MACH set it to supervised, as you asked for the work to run.")
         self.assertIn(report["factory"]["observe_lifted"], report["in_words"])
-        self.assertNotIn("runs here, in the conversation", " ".join(report["in_words"]))
+        self.assertNotIn("runs here, in this conversation", " ".join(report["in_words"]))
         events = [json.loads(line) for line in (self.eng / ".factory/intake/events.jsonl").read_text().splitlines() if line.strip()]
         self.assertEqual([e["data"]["autonomy"] for e in events if e["type"] == "factory.activated"][-1], "supervised")
 

@@ -142,7 +142,7 @@ class StopTest(Uncovered):
         waiting = self.decide()["tickets"][0]
         self.assertEqual(waiting["state"], "adr-baseline")
         self.assertEqual([(choice["key"], choice["route"]) for choice in waiting["options"]],
-                         [("draft", "adr baseline"), ("new", 'adr new "<decision>"'), ("run", TICKET)])
+                         [("draft", "adr baseline"), ("new", 'adr new "<decision>"'), ("run", TICKET), ("park", f'park {TICKET} "<why>"')])
         self.assertEqual(waiting["recommendation"], {"basis": "judgement"})
         self.assertFalse(any(choice["recommended"] for choice in waiting["options"]))
         self.assertEqual(waiting["situation"]["missing_topics"][0], {"topic": "language", "description": adr.REQUIRED_TOPICS["language"]})

@@ -22,7 +22,7 @@ func TestStoppedTicketsAreInTheTestData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"stopped_ticket", "carried_on_ticket", "fresh_rounds_ticket"} {
+	for _, f := range []string{"stopped_ticket", "carried_on_ticket", "fresh_rounds_ticket", "parked_ticket"} {
 		if sum.Features[f] == nil {
 			t.Errorf("feature %s missing", f)
 		}
@@ -51,6 +51,7 @@ func TestStoppedTicketsAreInTheTestData(t *testing.T) {
 	}
 	carried := map[string]string{}
 	escalated := map[string]bool{}
+	parked := ""
 	var pos uint64
 	for {
 		batch, err := st.After(pos, 10000)
@@ -71,7 +72,15 @@ func TestStoppedTicketsAreInTheTestData(t *testing.T) {
 				Data map[string]any `json:"data"`
 			}
 			_ = json.Unmarshal(e.Raw, &v)
-			if v.Type == "history.gap" && !strings.Contains(raw, "missing-seq") && strings.Contains(raw, "SYN-STOP") {
+			if v.Type == "ticket.parked" {
+				b, _ := json.Marshal(v.Data)
+				parked = v.IDs.Ticket + " " + string(b)
+				// Codes only: the person's name and words stay in cell.json.
+				if strings.Contains(raw, "Dana") || strings.Contains(raw, "identity service") {
+					t.Errorf("ticket.parked carries a name or the person's words: %s", raw)
+				}
+			}
+			if v.Type == "history.gap" && !strings.Contains(raw, "missing-seq") && (strings.Contains(raw, "SYN-STOP") || strings.Contains(raw, "SYN-PARK")) {
 				t.Errorf("a new gap: %s", raw)
 			}
 			if co, ok := v.Data["carried_on"].(map[string]any); ok {
@@ -86,6 +95,9 @@ func TestStoppedTicketsAreInTheTestData(t *testing.T) {
 	if carried["SYN-STOP2"] != `{"base":0,"by":"person-decision","max":4,"number":4,"outcome":"carried-on-by-person","round":4,"stopped_at":"verify"}` ||
 		carried["SYN-STOP3"] != `{"base":3,"by":"person-start","max":3,"number":4,"outcome":"carried-on-by-person","round":1,"stopped_at":"verify"}` || carried["SYN-STOP1"] != "" {
 		t.Fatalf("carry-ons: %v", carried)
+	}
+	if parked != `SYN-PARK1 {"by_role":"person","reason_given":true,"stage":"blocked","via":"terminal"}` {
+		t.Fatalf("parked: %q", parked)
 	}
 	if !escalated["SYN-STOP1"] || !escalated["SYN-STOP2"] || !escalated["SYN-STOP3"] {
 		t.Fatalf("escalations: %v", escalated)

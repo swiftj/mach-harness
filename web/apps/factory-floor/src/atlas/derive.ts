@@ -214,6 +214,8 @@ export function activityMark(state: ActivityState): MarkState {
       return "stale";
     case "unknown":
       return "unknown";
+    case "parked":
+      return "idle";
   }
 }
 
@@ -238,6 +240,8 @@ export function activityWord(state: ActivityState): string {
       return "As last seen";
     case "unknown":
       return "Not known";
+    case "parked":
+      return "Parked";
   }
 }
 
@@ -360,6 +364,9 @@ export function ticketMark(now: TicketNow, stale = false): { state: MarkState; l
       return { state: "human", label: now.word };
     case "stopped":
       return { state: "blocked", label: now.word };
+    case "parked":
+      // A person's "not now": drawn still and quiet, never as work or a wait.
+      return { state: "idle", label: now.word };
     case "landed":
       return { state: "succeeded", label: now.word };
     case "closed":
@@ -387,6 +394,8 @@ export interface MachineState {
 export function machineStateOf(cell: CellState, now: TicketNow, kinds: readonly StationId[], named: StationId, activity: ActivityState | null = null): MachineState {
   const here = now.station !== null && kinds.includes(now.station);
   if (now.state === "stopped" && here) return { state: "blocked", word: "stopped for a person", round: now.round > 1 ? now.round : undefined };
+  // 0.37.0: a person parked it: the station it stands at is drawn still, never at work, whatever step finishes.
+  if (now.state === "parked" && here) return { state: "idle", word: "parked by a person", round: now.round > 1 ? now.round : undefined };
   // Nothing is at work while the Factory is still: the station is drawn as last seen, never breathing.
   if (now.held === "last-record" && here && now.open) return { state: "stale", word: now.word.toLowerCase(), round: now.round > 1 ? now.round : undefined };
   if (now.state === "working" && now.live === false && here && now.open) return { state: "stale", word: `${now.word.toLowerCase()}, nothing recorded lately`, round: now.round > 1 ? now.round : undefined };
@@ -418,7 +427,7 @@ export function machineStateOf(cell: CellState, now: TicketNow, kinds: readonly 
  */
 export function parkedPlaceOf(now: TicketNow): { station: "review" | "human-approval" | "merge"; state: FactoryState } | null {
   if (now.state === "landed" || now.state === "closed") return null;
-  const look: FactoryState = now.state === "working" ? "active" : now.state === "person" ? "human" : now.state === "stopped" ? "blocked" : "waiting";
+  const look: FactoryState = now.state === "working" ? "active" : now.state === "person" ? "human" : now.state === "stopped" ? "blocked" : now.state === "parked" ? "idle" : "waiting";
   if (now.station === "review" || now.station === "human-approval" || now.station === "merge") return { station: now.station, state: look };
   return null;
 }

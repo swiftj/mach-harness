@@ -761,6 +761,13 @@ function apply(input: Scene, e: AnyV3Event, definitions: ProductDefinitions): Sc
     case "cleanup.completed":
       s = ensureCell(s, e, definitions);
       return withCell(s, ticket, (cell) => ({ ...cell, archived: { archive: e.data.archive ?? "", at }, meta: touch(cell.meta, e, { end: timeQualityOf(e.time.precision) }) }));
+    // 0.37.0: a person parked the ticket, or took it up again. Nothing else about it changes.
+    case "ticket.parked":
+      s = ensureCell(s, e, definitions);
+      return withCell(s, ticket, (cell) => ({ ...cell, parking: { at, via: e.data.via ?? null, stage: e.data.stage ?? null, reasonGiven: e.data.reason_given === true, eventId: e.id }, meta: touch(cell.meta, e) }));
+    case "ticket.unparked":
+      s = ensureCell(s, e, definitions);
+      return withCell(s, ticket, (cell) => ({ ...cell, parking: null, meta: touch(cell.meta, e) }));
 
     // ------------------------------------------------ execution and run records
     case "execution.process_started":
@@ -1552,6 +1559,11 @@ function applySnapshot(input: Scene, e: E<"client.snapshot_applied">, at: number
     // A ticket the window holds no station entry of: what the summary says it went through, so it reads
     // as one whose records are loaded (sim/now.ts). Only what the summary carries; nothing is made up.
     if (c.current) next = seededHistory(next, c, at, meta);
+    // A person parked it (0.37.0), as the summary says, unless the records the page holds already said it either way.
+    if (next.parking === undefined && c.parked && typeof c.parked.at_ms === "number") {
+      const via = c.parked.via === "terminal" || c.parked.via === "floor" ? c.parked.via : null;
+      next = { ...next, parking: { at: c.parked.at_ms, via, stage: c.parked.stage ?? null, reasonGiven: false, eventId: "" } };
+    }
     // Its start is its first station entry the summary gives, a recorded time: never "start not recorded" beside it.
     const first = next.visits.find((v) => v.meta.start !== "unknown");
     if (!prior && first && next.meta.start === "unknown") {

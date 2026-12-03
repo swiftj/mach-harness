@@ -32,7 +32,7 @@
                   "schema_revision": {
                                        "type": "integer",
                                        "minimum": 0,
-                                       "description": "Additive revisions within version 3. Consumers ignore fields and kinds they do not know. Revision 1: execution.usage gains cost_complete and cost_incomplete_reasons. Revision 2: history.gap gains class and history_lost (and the reasons unexpected-shape and evicted); origin gains runtime_state on execution-stream events. Revision 3: execution.started gains source_commit, provenance (the snapshot the supervisor took at start, or null) and provenance_reason. Revision 4 (M11) is not additive, as MACH has no users yet: ids.wave_id is replaced by ids.epic_id, ids.issue is added, wave.discovered is removed, and slice.materialized gains epic_title. Revision 5 (M12) is additive: the cell-lifecycle kind review.exception_recorded, a person's exception to a security blocker. Revision 6 (M12) is additive: the cell-lifecycle kind review.scan_recorded, what the security scan flagged in a review round and how it was answered, as counts. Revision 7 (M15) is additive: human.required and execution.completed gain needs (a stop code of the routing sheet, only when known), intake.refused gains waiting (mocks), review.round_started gains repeat, verify.check_recorded's target_kind gains design mock, slice.materialized and run.recorded gain jira, merge.completed and run.recorded gain change_record, and inferred gains the rules fixed-phrase, decided-before and cell-file. Revision 8 (M18) is additive: the groom station's station.exited gains kind (small), widened and widened_rule (a rule's code), only for a small change. Revision 9 (M22) is additive: build.task_completed gains lane (a task built in a lane; its commit is then the lane's own commit), gate.evaluated gains lane on a build gate about one lane, and build.task_completed's task_id also takes J-T01. Revision 10 (0.29.0) is additive: gate.evaluated's status also takes NEEDS_PERSON, verify.py's verdict when a check could not be proven at all and nothing failed (a stop for a person, not a failure)."
+                                       "description": "Additive revisions within version 3. Consumers ignore fields and kinds they do not know. Revision 1: execution.usage gains cost_complete and cost_incomplete_reasons. Revision 2: history.gap gains class and history_lost (and the reasons unexpected-shape and evicted); origin gains runtime_state on execution-stream events. Revision 3: execution.started gains source_commit, provenance (the snapshot the supervisor took at start, or null) and provenance_reason. Revision 4 (M11) is not additive, as MACH has no users yet: ids.wave_id is replaced by ids.epic_id, ids.issue is added, wave.discovered is removed, and slice.materialized gains epic_title. Revision 5 (M12) is additive: the cell-lifecycle kind review.exception_recorded, a person's exception to a security blocker. Revision 6 (M12) is additive: the cell-lifecycle kind review.scan_recorded, what the security scan flagged in a review round and how it was answered, as counts. Revision 7 (M15) is additive: human.required and execution.completed gain needs (a stop code of the routing sheet, only when known), intake.refused gains waiting (mocks), review.round_started gains repeat, verify.check_recorded's target_kind gains design mock, slice.materialized and run.recorded gain jira, merge.completed and run.recorded gain change_record, and inferred gains the rules fixed-phrase, decided-before and cell-file. Revision 8 (M18) is additive: the groom station's station.exited gains kind (small), widened and widened_rule (a rule's code), only for a small change. Revision 9 (M22) is additive: build.task_completed gains lane (a task built in a lane; its commit is then the lane's own commit), gate.evaluated gains lane on a build gate about one lane, and build.task_completed's task_id also takes J-T01. Revision 10 (0.29.0) is additive: gate.evaluated's status also takes NEEDS_PERSON, verify.py's verdict when a check could not be proven at all and nothing failed (a stop for a person, not a failure). Revision 11 (0.37.0) is additive: the cell-lifecycle kinds ticket.parked and ticket.unparked, a person setting a ticket aside and taking it up again, as codes only."
                                      },
                   "id": {
                           "type": "string",
@@ -76,6 +76,8 @@
                                       "review.scan_recorded",
                                       "merge.completed",
                                       "cleanup.completed",
+                                      "ticket.parked",
+                                      "ticket.unparked",
                                       "execution.process_started",
                                       "execution.process_ended",
                                       "run.recorded",
@@ -739,6 +741,40 @@
                "then": {
                          "properties": {
                                          "data": {"$ref": "#/$defs/data_cleanup_completed"},
+                                         "origin": {"properties": {"stream": {"const": "cell-lifecycle"}}},
+                                         "ids": {
+                                                  "properties": {
+                                                                  "ticket_id": {"not": {"type": "null"}},
+                                                                  "cell_instance": {"not": {"type": "null"}},
+                                                                  "visit_id": {"not": {"type": "null"}},
+                                                                  "station": {"not": {"type": "null"}}
+                                                                }
+                                                }
+                                       }
+                       }
+             },
+             {
+               "if": {"properties": {"type": {"const": "ticket.parked"}}, "required": ["type"]},
+               "then": {
+                         "properties": {
+                                         "data": {"$ref": "#/$defs/data_ticket_parked"},
+                                         "origin": {"properties": {"stream": {"const": "cell-lifecycle"}}},
+                                         "ids": {
+                                                  "properties": {
+                                                                  "ticket_id": {"not": {"type": "null"}},
+                                                                  "cell_instance": {"not": {"type": "null"}},
+                                                                  "visit_id": {"not": {"type": "null"}},
+                                                                  "station": {"not": {"type": "null"}}
+                                                                }
+                                                }
+                                       }
+                       }
+             },
+             {
+               "if": {"properties": {"type": {"const": "ticket.unparked"}}, "required": ["type"]},
+               "then": {
+                         "properties": {
+                                         "data": {"$ref": "#/$defs/data_ticket_unparked"},
                                          "origin": {"properties": {"stream": {"const": "cell-lifecycle"}}},
                                          "ids": {
                                                   "properties": {
@@ -1729,6 +1765,22 @@
                                                          "uncommitted_saved": {"type": "boolean"}
                                                        }
                                        },
+             "data_ticket_parked": {
+                                     "type": "object",
+                                     "additionalProperties": false,
+                                     "required": ["by_role", "via", "stage", "reason_given"],
+                                     "description": "Revision 11 (0.37.0): a person parked the ticket (not now). Codes only: who parked it and their words stay in the cell's cell.json.",
+                                     "properties": {"by_role": {"enum": ["person"]}, "via": {"enum": ["terminal", "floor", null]},
+                                                    "stage": {"enum": ["interview", "spec-open", "spec-ready", "planned", "building", "built", "verified", "awaiting-human", "approved", "pr-open", "merged", "blocked", null]}, "reason_given": {"type": "boolean"}}
+                                   },
+             "data_ticket_unparked": {
+                                       "type": "object",
+                                       "additionalProperties": false,
+                                       "required": ["by_role", "via", "how"],
+                                       "description": "Revision 11 (0.37.0): a person took a parked ticket up again: by naming it, through decide, or with the unpark command.",
+                                       "properties": {"by_role": {"enum": ["person"]}, "via": {"enum": ["terminal", "floor", null]},
+                                                      "how": {"enum": ["named", "decide", "command", null]}}
+                                     },
              "data_execution_process_started": {"type": "object", "additionalProperties": false, "required": [], "properties": {}},
              "data_execution_process_ended": {
                                                "type": "object",
@@ -1783,7 +1835,7 @@
                                                   }
                                   },
              "stop_code": {
-                            "enum": ["answers", "policy-owner", "human-approval", "merge", "person-to-take-over", "repository-hardening", "person", "worker-in-cell", "dispatch", "product-answer", "adr-decision", "adr-acceptance", "adr-fix", "adr-baseline", "security-exception-expired", "main-conflict", null],
+                            "enum": ["answers", "policy-owner", "human-approval", "merge", "person-to-take-over", "repository-hardening", "person", "worker-in-cell", "dispatch", "product-answer", "adr-decision", "adr-acceptance", "adr-fix", "adr-baseline", "security-exception-expired", "main-conflict", "interrupted", "parked", null],
                             "description": "Revision 7 (M15). A stop code of run.py's routing sheet (needs), as of M14. A code MACH adds later is null: the recorded words are then the only account."
                           },
              "jira_key": {"type": ["string", "null"], "pattern": "^[A-Z][A-Z0-9_]{1,31}-[1-9][0-9]{0,8}$", "maxLength": 42, "description": "A Jira issue key: an identifier, never free text, never a link."},

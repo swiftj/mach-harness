@@ -19,6 +19,7 @@ import { StatePill } from "./Marks";
 import { costWords, feedParts, modelWords } from "./words";
 import { EpicName, issueWords } from "./Epic";
 import { CommandsPart, LanesPart } from "./Lanes";
+import { ParkedPart } from "../parked/ParkedPart";
 import type { CommandsPanel, LanesPanel } from "./lanesModel";
 
 export function Back({ onBack }: { onBack: () => void }) {
@@ -143,7 +144,9 @@ export function TicketPanel({
       ) : (
       <>
       {/* A ticket that waits says what it waits on; one being worked on says why it is at this station. */}
-      <Part title={row.state === "working" || row.state === "landed" || row.state === "closed" ? "Why it is here" : "What it is waiting on"}>
+      <Part title={row.state === "working" || row.state === "landed" || row.state === "closed" || row.state === "parked" ? "Why it is here" : "What it is waiting on"}>
+        {/* A person parked it: who, when and their words first, as a quotation; then what parking means. */}
+        {row.parking ? <div className="mb-2"><ParkedPart ticketId={row.ticketId} parking={row.parking} /></div> : null}
         <p className="text-body-sm text-ink" data-line-why="">{why ?? row.why}</p>
         {row.held?.kind === "supervisor" ? (
           <p className="mt-1 text-body-sm text-ink">
@@ -156,7 +159,7 @@ export function TicketPanel({
           </p>
         ) : null}
         {/* When it came to be here, with its age beside it, as every moment in a pane says it. */}
-        {row.since !== null && row.state !== "working" ? (
+        {row.since !== null && row.state !== "working" && row.state !== "parked" ? (
           <p className="mt-1 text-caption text-ink-muted">
             Since <When t={row.since} inline />
             {getTimeBase() === "wall" ? null : `, ${ageWords(now - row.since)}`}.

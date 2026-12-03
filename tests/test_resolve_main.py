@@ -161,7 +161,7 @@ class StartConflictTest(ResolveBase):
         [item] = self.walk()["tickets"]
         self.assertEqual(item["state"], "main-conflict")
         keys = [option["key"] for option in item["options"]]
-        self.assertEqual(keys, ["resolve-main", "run", "replan", "abandon"])
+        self.assertEqual(keys, ["resolve-main", "run", "replan", "park", "abandon"])
         first, mine = item["options"][0], item["options"][1]
         self.assertEqual((first["label"], first["recommended"], first["do"], first["takes"]), ("Let the builder try again", True, True, ["guidance"]))
         self.assertEqual(first["does"], "The builder tries again with its earlier reason and what the person says to do: it merges the main branch "
