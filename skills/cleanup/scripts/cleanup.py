@@ -1204,12 +1204,14 @@ def survey_gates(cell: Cell, abandon: Optional[str], merged_as: Optional[str] = 
         "stage": stage, "isolation": cell.info.get("isolation"), "branch": branch, "default_branch": name,
         "merged": merged, "merged_into": target, "merged_as": landed, "unmerged_commits": unmerged, "uncommitted": dirty,
         "missing_files": missing,
+        "removal_refused_before": cell.info.get("cleanup_removal") if isinstance(cell.info.get("cleanup_removal"), dict) else None,
         "missing_note": (None if not missing else
                          f"{len(missing)} committed file(s) are not in the ticket's checkout ({', '.join(missing[:5])}"
                          + (f" and {len(missing) - 5} more" if len(missing) > 5 else "") + "). Nothing was staged, and the branch's last commit "
-                         "holds each of them unchanged, so removing the checkout loses nothing and cleanup goes on. No task of the ticket "
-                         "removed them: something outside a task could not write them there or took them away, such as Git inside Claude "
-                         "Code's sandbox, which never lets a command write folders like .vscode or .idea."),
+                         "holds each of them unchanged, so removing the checkout loses nothing and cleanup goes on. "
+                         + ("An earlier cleanup began removing this checkout and Git was refused part of the way, which is how they "
+                            "came to be missing." if isinstance(cell.info.get("cleanup_removal"), dict) else
+                            "No task of the ticket removed them: something outside a task took them away or could not write them there.")),
         "replan_refs": replans, "replan_tips": dict(tips), "replan_commits_to_bundle": replan_unkept, "replan_bundle_excludes": replan_excludes,
         "would": {
             "archive": relative(project, next_archive(project, ticket_id)), "archive_members": members,
@@ -1259,6 +1261,50 @@ def bundle_replans(project: Path, refs: List[str], excludes: List[str], path: Pa
     check = git(project, "bundle", "verify", str(path))
     if check.returncode != 0:
         raise CleanupError(f"The bundle of the re-plan refs does not verify: {check.stderr.strip()}", code="kept-refs-bundle-unverified")
+
+
+# Names Claude Code's sandbox never lets a command write or delete inside the working folder (its documentation; no allow rule
+# lifts it). A ticket's checkout is made without the first two, but Claude Code itself, or an editor, can put any of them there
+# while the ticket is worked on, and Git inside the sandbox is then refused when it removes the checkout.
+SANDBOX_NAMES = (".claude", ".mcp.json", ".vscode", ".idea", ".gitmodules", ".gitconfig", ".bashrc", ".bash_profile", ".zshrc", ".zprofile",
+                 ".profile", ".ripgreprc")
+
+
+def sandbox_names_in(repo: Path) -> List[str]:
+    """The sandbox-protected names a checkout holds, at its top and one folder down (paths relative to it)."""
+    found: List[str] = []
+    try:
+        tops = sorted(repo.iterdir())
+    except OSError:
+        return found
+    for top in tops:
+        if top.name in SANDBOX_NAMES:
+            found.append(top.name)
+        elif top.is_dir() and not top.is_symlink() and top.name != ".git":
+            try:
+                found += [f"{top.name}/{inner.name}" for inner in sorted(top.iterdir()) if inner.name in SANDBOX_NAMES]
+            except OSError:
+                continue
+    return found
+
+
+def removal_refused(project: Path, cell: "Cell", git_said: str, kept: str) -> str:
+    """0.37.1: Git began removing the ticket's checkout and was refused part of the way. What it had already removed now shows
+    there as deleted, which a later look could take for someone's changes, so this is recorded on the ticket and said in full:
+    what Git said, that nothing is lost, what the sandbox protects there, and the one command that finishes it."""
+    held = sandbox_names_in(cell.repo)
+    try:
+        info = json.loads((cell.root / "cell.json").read_text(encoding="utf-8"))
+        info["cleanup_removal"] = {"at": now(), "git_said": git_said[:600], "sandbox_names": held}
+        (cell.root / "cell.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+    except (OSError, UnicodeError, ValueError):
+        pass
+    why = (f" The checkout holds {', '.join(held[:4])}, which Claude Code's sandbox never lets a command write or delete, so Git "
+           "cannot remove it from inside the sandbox." if held else "")
+    return (f"Git began removing the ticket's checkout {cell.repo} and was refused part of the way: {git_said or 'it gave no reason'}.{why} "
+            f"Nothing is lost: {kept} The files Git had already removed there show as deleted in that checkout, and the commit still holds "
+            f"each of them. To finish, remove the checkout from a terminal outside Claude Code: git -C \"{project}\" worktree remove --force "
+            f"\"{cell.repo}\". Then run cleanup again, and it finishes from here.")
 
 
 def write_archive(cell: Cell, target: Path, dirty: List[str], bundle_refs: Optional[List[str]] = None, merged_as: Optional[str] = None,
@@ -1492,7 +1538,7 @@ def cmd_run(project: Path, args: argparse.Namespace) -> int:
         elif cell.repo.exists():
             done = git(project, "worktree", "remove", "--force", str(cell.repo))
             if done.returncode != 0 or cell.repo.exists():
-                raise CleanupError(f"git could not remove the worktree {cell.repo}: {done.stderr.strip() or done.stdout.strip()} {kept}", code="cell-worktree-not-removed")
+                raise CleanupError(removal_refused(project, cell, done.stderr.strip() or done.stdout.strip(), kept), code="cell-worktree-not-removed")
             removed.append(relative(project, cell.repo))
         else:
             git(project, "worktree", "prune")  # the folder is already gone; drop git's stale record so the branch is free
@@ -1821,8 +1867,12 @@ def project_folder(given: Optional[Path]) -> Path:
               "cleaned up). Change to the project's own folder and run it again.", file=sys.stderr)
         raise SystemExit(2)
     if not project.is_dir():
-        print(f"error: {project} is not a folder that exists, so MACH cannot work there (it may be a ticket's checkout that was removed "
-              "when the ticket was cleaned up). Run this from the project's own folder, or pass --project with that folder.", file=sys.stderr)
+        slug = given is not None and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(given)) is not None
+        print(f"error: {project} is not a folder that exists, so MACH cannot work there"
+              + (f". --project takes the project's folder on this computer, and '{given}' reads like a repository's name: leave --project "
+                 "out to use the folder you are in." if slug else
+                 " (it may be a ticket's checkout that was removed when the ticket was cleaned up). Run this from the project's own "
+                 "folder, or pass --project with that folder."), file=sys.stderr)
         raise SystemExit(2)
     return project
 

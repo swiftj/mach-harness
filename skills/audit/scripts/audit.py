@@ -763,8 +763,12 @@ def project_folder(given: Optional[Path]) -> Path:
               "cleaned up). Change to the project's own folder and run it again.", file=sys.stderr)
         raise SystemExit(2)
     if not project.is_dir():
-        print(f"error: {project} is not a folder that exists, so MACH cannot work there (it may be a ticket's checkout that was removed "
-              "when the ticket was cleaned up). Run this from the project's own folder, or pass --project with that folder.", file=sys.stderr)
+        slug = given is not None and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(given)) is not None
+        print(f"error: {project} is not a folder that exists, so MACH cannot work there"
+              + (f". --project takes the project's folder on this computer, and '{given}' reads like a repository's name: leave --project "
+                 "out to use the folder you are in." if slug else
+                 " (it may be a ticket's checkout that was removed when the ticket was cleaned up). Run this from the project's own "
+                 "folder, or pass --project with that folder."), file=sys.stderr)
         raise SystemExit(2)
     return project
 

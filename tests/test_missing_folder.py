@@ -47,6 +47,14 @@ class MissingFolderTest(unittest.TestCase):
                 self.assertIn("Run this from the project's own folder", done.stderr)
                 self.assertNotIn("Traceback", done.stderr)
 
+    def test_a_repository_name_given_as_the_folder_is_named_as_the_mistake(self):
+        """As reported: `ticket.py --provider github --project owner/repo update ...`, the tracker's repository in the folder's place."""
+        done = self.run_script("ticket/scripts/ticket.py", ["--provider", "github", "--project", "acme/widgets", "update", "5", "--comment", "hello"])
+        self.assertEqual(done.returncode, 2, done.stderr)
+        for said in ("is not a folder that exists", "'acme/widgets' reads like a repository's name", "leave --project out"):
+            self.assertIn(said, done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+
     def test_a_folder_removed_under_the_person_is_said_too(self):
         with tempfile.TemporaryDirectory() as folder:
             here = Path(folder) / "repo"

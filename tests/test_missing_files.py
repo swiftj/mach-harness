@@ -5,17 +5,22 @@ A missing committed file is not unsaved work: the branch's last commit holds eve
 on. A real uncommitted change still stops it. The doctor names committed paths that Claude Code's sandbox will not let Git write."""
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "skills" / "run" / "scripts"))
 import doctor  # noqa: E402
+import test_cleanup  # noqa: E402
 from test_cleanup import Base, git  # noqa: E402
+
+cleanup = test_cleanup.cleanup
 
 EDITOR = {".vscode/settings.json": "{}\n", ".vscode/launch.json": "{}\n", ".vscode/extensions.json": "{}\n"}
 
@@ -40,7 +45,7 @@ class CleanupTest(Base):
         self.assertEqual((plan["allowed"], plan["uncommitted"]), (True, []))
         self.assertEqual(plan["missing_files"], sorted(EDITOR))
         for said in ("3 committed file(s) are not in the ticket's checkout", ".vscode/settings.json", "removing the checkout loses nothing",
-                     "No task of the ticket removed them"):
+                     "No task of the ticket removed them"):  # no earlier cleanup was refused here
             self.assertIn(said, plan["missing_note"])
         done = self.c_ok("run", "LOCAL-001")
         self.assertEqual((done["status"], done["missing_files"]), ("CLEANED", sorted(EDITOR)))
@@ -64,6 +69,57 @@ class CleanupTest(Base):
         self.merged_and_approved()
         plan = self.c_ok("plan", "LOCAL-001")
         self.assertEqual((plan["missing_files"], plan["missing_note"]), ([], None))
+
+
+class RemovalRefusedTest(Base):
+    """What the report turned out to be: Git began removing the checkout, was refused part of the way, and the files it had already
+    removed then looked like someone's uncommitted deletions to the next cleanup."""
+
+    def sample_project(self):
+        super().sample_project()
+        self.put(self.project, {"product-doc/deck.pptx": "slides\n", "product-doc/MEMORY.md": "m\n", "product-doc/notes.md": "n\n"})
+        self.commit_main()
+
+    def refuse_part_way(self):
+        """Stand in for Git inside the sandbox: it removes one folder of the checkout, then is refused at a protected one."""
+        real = cleanup.git
+
+        def fake(cwd, *argv):
+            if argv[:2] == ("worktree", "remove"):
+                shutil.rmtree(str(self.work / "product-doc"))
+                return subprocess.CompletedProcess(argv, 128, "", f"error: failed to delete '{self.work}': Operation not permitted")
+            return real(cwd, *argv)
+        return mock.patch.object(cleanup, "git", fake)
+
+    def test_a_refused_removal_says_what_happened_and_the_next_run_is_not_stopped_by_it(self):
+        self.merged_and_approved()
+        (self.work / ".claude").mkdir()
+        (self.work / ".claude" / "settings.local.json").write_text("{}\n")
+        with self.refuse_part_way():
+            code, out, err = self.run_cleanup("run", "LOCAL-001")
+        self.assertEqual(code, 1, out)
+        for said in ("Git began removing the ticket's checkout", "was refused part of the way", "Operation not permitted",
+                     "The checkout holds .claude", "never lets a command write or delete", "Nothing is lost",
+                     "show as deleted in that checkout", "worktree remove --force", "Then run cleanup again"):
+            self.assertIn(said, err)
+        record = json.loads((self.cellroot / "cell.json").read_text())["cleanup_removal"]
+        self.assertEqual(record["sandbox_names"], [".claude"])
+        self.assertIn("Operation not permitted", record["git_said"])
+        # The next look is not taken in by the files that removal had already taken.
+        plan = self.c_ok("plan", "LOCAL-001")
+        self.assertTrue(plan["allowed"], plan["refusals"])
+        self.assertEqual(plan["missing_files"], ["product-doc/MEMORY.md", "product-doc/deck.pptx", "product-doc/notes.md"])
+        self.assertIn("An earlier cleanup began removing this checkout and Git was refused part of the way", plan["missing_note"])
+        self.assertEqual(plan["removal_refused_before"]["sandbox_names"], [".claude"])
+        # Once the person has removed the checkout, cleanup finishes from there.
+        shutil.rmtree(str(self.work / ".claude"))
+        self.assertEqual(self.c_ok("run", "LOCAL-001")["status"], "CLEANED")
+        self.assertFalse(self.work.exists())
+
+    def test_the_names_the_sandbox_protects_are_found_at_the_top_and_one_folder_down(self):
+        self.merged_and_approved()
+        self.put(self.work, {".vscode/settings.json": "{}", "web/.idea/workspace.xml": "<x/>", "a/b/.claude/x": "", "docs/vscode.md": ""})
+        self.assertEqual(cleanup.sandbox_names_in(self.work), [".vscode", "web/.idea"])
 
 
 class DoctorTest(unittest.TestCase):
