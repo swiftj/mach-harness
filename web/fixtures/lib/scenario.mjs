@@ -374,6 +374,61 @@ export class Scenario {
     (state.lose ??= []).push(key);
     this.writeGh(state);
   }
+
+  // ---- the main branch ----
+
+  /** An engineer merges files to main; the product manager's copy pulls it. Studio itself never fetches. */
+  commitToMain(files, message, pullers = [this.a]) {
+    for (const [relative, text] of Object.entries(files)) this.write(join(this.eng, relative), text);
+    git(this.eng, "add", "-A");
+    git(this.eng, "commit", "-q", "-m", message);
+    git(this.eng, "push", "-q", "origin", "main");
+    for (const project of pullers) git(project, "pull", "-q");
+  }
+
+  /** The draft spec of a slice, whatever its name. */
+  specPath(sliceId, project = this.a) {
+    const folder = this.draft(project, "specs/slices");
+    return join(folder, readdirSync(folder).find((f) => f.startsWith(`${sliceId}-`) && f.endsWith(".md")));
+  }
+
+  // ---- requests (0.38.1's RequestBase in tests/test_mach_requests.py, and IdeaBase in tests/test_idea.py) ----
+
+  /**
+   * GitHub answers requests only: the requests stand-in (lib/gh-requests.mjs) with request #42, labelled by a writer
+   * (erin-eng). With create, it also makes issues (an idea filed from the idea skill).
+   */
+  useRequests({ create = false } = {}) {
+    this.useStandIn("requests");
+    const events = JSON.parse(readFileSync(join(here, "gh_events/issue_events.json"), "utf8"));
+    const view = JSON.parse(readFileSync(join(here, "gh_events/issue_view.json"), "utf8"));
+    this.writeGh({ repo: REPO, me: { login: "ada-pm", id: 3001 }, ...(create ? { can_create: true } : {}),
+      permissions: { "erin-eng": JSON.parse(readFileSync(join(here, "gh_events/permission_write.json"), "utf8")),
+        "tess-triage": JSON.parse(readFileSync(join(here, "gh_events/permission_triage.json"), "utf8")) },
+      issues: { 42: { ...view, events, comments: [] } } });
+  }
+
+  /** Changes request #number on the requests stand-in. */
+  changeRequest(number = "42", changes = {}) {
+    const state = this.gh();
+    Object.assign(state.issues[String(number)], changes);
+    this.writeGh(state);
+  }
+
+  /** A request on the requests stand-in, labelled by erin-eng (a writer) unless events say otherwise. */
+  addRequest(number, title, { body = "", events = null, author = null } = {}) {
+    const state = this.gh();
+    state.issues[String(number)] = { number, title, body, state: "OPEN", updatedAt: "2026-11-10T09:00:00Z",
+      author: author ?? { login: "casey-customer", id: "U_x", is_bot: false }, labels: [{ name: "mach:request" }],
+      events: events ?? [labeled("erin-eng", 2001)], comments: [] };
+    this.writeGh(state);
+  }
+}
+
+/** A label event as GitHub's events API gives it, for the requests stand-in. */
+export function labeled(login, userId, { label = "mach:request", at = "2026-11-10T09:01:00Z", kind = "User", app = null, event = "labeled" } = {}) {
+  return { event, label: { name: label }, created_at: at, performed_via_github_app: app,
+    actor: login === null ? null : { login, id: userId, type: kind } };
 }
 
 /** Runs a scenario: makes its world, runs body(s), and always removes the world. */
