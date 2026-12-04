@@ -262,9 +262,12 @@ func floorDiv(a, b int) int {
 	return q
 }
 
-// RunTests is run_tests(cell): the whole suite, once, with the setup command first when it is due and this build's time
-// limit; the run is counted in whole_suite.
-func RunTests(cell *Cell) (*pyjson.Map, error) {
+// RunTests is run_tests(cell, light): the whole suite, once, with the setup command first when it is due and this build's
+// time limit; the run is counted in whole_suite. light (0.50.0, checkpoint_light; nil is None) is a checkpoint's plan for
+// the heavy tier: its `command`, when it has one, is run instead of the test command. A run of the test command itself may
+// carry the runner's report flags (report_flags); the result names the test command, and what the run printed is what it
+// would have printed without them.
+func RunTests(cell *Cell, light *pyjson.Map) (*pyjson.Map, error) {
 	command, _ := cell.State.Get("test_cmd").(string)
 	if !pyjson.Truthy(cell.State.Get("test_cmd")) {
 		if pyjson.Truthy(cell.State.Get("tasks")) {
@@ -281,11 +284,26 @@ func RunTests(cell *Cell) (*pyjson.Map, error) {
 		return nil, err
 	}
 	timeout := SuiteLimit(cell)
-	result, err := RunCommand(cell, command, timeout, "")
+	lighter := ""
+	if light != nil {
+		lighter, _ = light.Get("command").(string)
+	}
+	ran, report := lighter, (*pyjson.Map)(nil)
+	if lighter == "" {
+		ran, report = ReportFlags(cell, command)
+	}
+	started := WallClock()
+	result, err := RunCommand(cell, ran, timeout, "")
 	if err != nil {
 		return nil, err
 	}
+	if lighter != "" {
+		result.Set("command", lighter)
+	} else {
+		result.Set("command", command)
+	}
 	result.Set("limit_seconds", timeout)
 	RecordWholeRun(cell, result)
+	NoteSuiteRun(cell, result, report, started, light)
 	return result, nil
 }
