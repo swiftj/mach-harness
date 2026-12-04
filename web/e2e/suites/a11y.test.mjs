@@ -220,7 +220,7 @@ test("keyboard only: the lifecycle's main path", async (t) => {
     broken = null; // the rest of the path does not depend on the skip link
 
     await step("define the project", async () => {
-      await tabTo("Define the project");
+      await tabTo("Describe the product");
       await press("Enter");
       await page.getByRole("heading", { level: 1, name: "Define the project" }).waitFor();
       await tabTo("Name");

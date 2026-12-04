@@ -1,7 +1,7 @@
 # mach-studio: the local host for the visual Product Studio
 
 A small Go program that serves the Product Studio web app on the loopback interface. It passes the
-app's requests to the Product Studio engine, `skills/studio/scripts/studio.py`, and runs
+app's requests to the Product Studio engine, MACH's program run as `mach studio`, and runs
 the guided interview through the person's own Claude Code. The engine decides every product rule;
 the host checks the shape and safety of a request, runs one allowlisted engine operation, and
 returns what the engine said. The working contract is `docs/mach-next/M5_CONTRACT.md` (section 8
@@ -16,7 +16,7 @@ internal/security/   start token and session, Host/Origin/CSRF checks, headers, 
 internal/server/     the HTTP routes
 internal/interview/  the Claude Code interview bridge: process, permissions, lock, events
 internal/webui/      the built web app, embedded (dist/)
-internal/testkit/    temporary projects and a stand-in claude for the tests
+internal/testkit/    temporary projects, MACH's program built from apps/mach, and stand-ins for claude and a lock holder
 ```
 
 ## Build and run
@@ -28,7 +28,10 @@ make host         # the binary alone, with the placeholder page (no Node needed)
 make test         # go vet and go test
 bin/mach-studio                 # the project is the nearest folder above the current one with .git (or MACH's folder)
 bin/mach-studio --project ~/work/team-space --no-open
+bin/mach-studio --project ~/work/team-space --mach ~/src/mach-harness/apps/mach/mach --no-open
 ```
+
+`mach app studio` (what `/mach-studio` runs) starts it as `mach-studio --project <project> --mach <mach> --no-open`.
 
 `make build` runs `build.sh`, which:
 
@@ -49,9 +52,8 @@ bin/mach-studio --project ~/work/team-space --no-open
 | `--budget-per-turn <usd>` | Spending cap for each interview turn (`--max-budget-usd`). Default `2`. |
 | `--turn-timeout <d>` | Time limit for each interview turn. Default `10m`. |
 | `--model <name>` | The interviewer's model. Default: the person's Claude Code default. |
+| `--mach <path>` | MACH's program. Default: the project's own, `.factory/bin/mach`. |
 | `--claude <path>` | The `claude` command. Default: `claude` on `PATH`. For tests. |
-| `--python <path>` | The interpreter. Default: `python3` on `PATH`. For tests. |
-| `--engine <path>` | `studio.py`. Default: found as below. For tests. |
 
 Start-up prints `Open: http://127.0.0.1:<port>/?t=<token>` and opens it (not with `--no-open`,
 which is how the studio skill starts it). The link works once. In a project that has a
@@ -63,7 +65,7 @@ a second session. A spent link opened in a browser without the session says to a
 
 Beside the link the host keeps `.factory/local/studio/host.json` (mode 0600): `{program, version, pid, port,
 project}`, the MACH release it was built for, its process and its port. It is written once the host
-listens and removed on exit. `/mach-studio` (`skills/run/scripts/app.py`) reads it to reuse a host of the
+listens and removed on exit. `/mach-studio` (`mach app studio`) reads it to reuse a host of the
 release installed in the project, or to stop an older one (after checking that process's command line).
 
 One host per project: the host holds an exclusive lock on `.factory/local/studio/lock` while it runs,
@@ -75,30 +77,37 @@ with no `.factory/` keeps no file and holds no lock.
 Ctrl+C stops every running interview turn (its process group), ends each interview with
 `ended {reason: host_shutdown}`, then stops the server.
 
-## How the engine is found
+## How MACH's program is found and run
 
-Resolved once, at start-up, to absolute paths that are then fixed for the life of the process:
+Resolved once, at start-up, to an absolute path that is then fixed for the life of the process:
+`--mach`, if given (as `mach app studio` passes the program it runs as), else the project's own
+`<project>/.factory/bin/mach`. It is not resolved through symbolic links. Without it the host does not
+start, and says to install MACH in the project or to pass `--mach`.
 
-1. `--engine`, if given.
-2. Next to the binary: its folder and each folder above it (up to eight levels), first
-   `skills/studio/scripts/studio.py` (the plugin, or this repository), then
-   `.claude/skills/mach-studio/scripts/studio.py` (a script install into a project).
-3. The project: `<project>/.claude/skills/mach-studio/scripts/studio.py`.
+Every operation runs as `<mach> studio <fixed arguments> --app --json --project <root>`, in the
+project folder. The common flags follow the operation's words and come before any `--` (an idea's
+title follows it). It has a time limit (60 s; 180 s for operations that may reach the shared
+repository or GitHub), bounded output (8 MiB stdout, 64 KiB stderr), and its own process group so a
+time limit stops the Git processes it started too. How each exit is read:
 
-The binary is checked before the project so the host and the engine come from the same install.
-The interpreter is `--python`, else `python3` on `PATH`, made absolute (not resolved through
-symlinks, so a virtual environment keeps working). The engine runs as
-`<python> -I -B <studio.py> --project <root> <fixed arguments>`, in the project folder, with a time
-limit (60 s; 180 s for operations that may reach the shared repository or GitHub), bounded output (8 MiB stdout, 64 KiB stderr),
-and in its own process group so a time limit stops the Git processes it started too.
+| Exit | mach prints | The envelope |
+|------|-------------|--------------|
+| 0 | the answer, one JSON object, on stdout | `ok` with it as `data`. A report that finds problems is an answer: `validate` says `valid: false`, `slice check` `ready: false`, `project import --ready` and `project imports ready` that stopped part way `complete: false` |
+| 1 | `{"refused": {"code", "message"}}` on stdout | `refused` with the message, and a hint built from the code (below) |
+| 2 | `mach: <reason>` and the command's help on stderr | `invalid`, with the reason |
+| 3 | `{"fault": {"message"}}` on stdout; mach records the fault | `internal`; the message is not shown |
 
 ## The API
 
 Every response is `{ok: true, data}` or `{ok: false, error: {kind, message, hint?}}`. `hint` comes
-only with some `refused` errors: the engine's structured suggestion `{kind, target}` for the app
-action that would resolve it (`reopen_slice`, `renumber_slice`, `mark_ready`, …;
-`studio.NEXT_ACTION_KINDS` and `HINT_KINDS`; `several_projects` is not an act and also carries
-`issues`, each project issue with its address). The host passes a hint of at most 512 bytes as it is. The host runs the engine with `--app`, so refusals
+only with some `refused` errors: `{kind, target}`, the app action that would resolve it. The host builds
+it from the refusal's code, for the codes the app routes on only: `kind` is the code with `-` written
+`_` (`reopen_slice`, `mark_ready`, `define_project`, `edit_project`, `start_anyway`,
+`ready_without_mocks`, `renumber_slice`, `renumber_epic`, `finish_ready`, `reconcile`). `target` is the
+act's own subject (the slice, or what a reconcile is about), null for the project-wide three, and
+otherwise what the message names: the dependency that is not ready (`mark_ready`), the epic
+(`renumber_epic`), the slice's new ID after a renumber in the same act (`renumber_slice`,
+`finish_ready`). The host runs mach with `--app`, so refusals
 and reports carry no terminal commands or Git words; decisions and artifacts are the terminal's. Clients read the
 envelope; the HTTP status only follows it (refused 422, invalid 400 or 404/413/415, unauthorized
 401 without a session and 403 for Host/Origin/CSRF, conflict 409, unavailable 503, internal 500).
@@ -116,7 +125,7 @@ application/json`. A GET never needs Origin or the CSRF token.
 | Route | Body | `data` |
 |-------|------|--------|
 | `GET /?t=<token>` | | sets the cookie, redirects to `/` (303); a used or wrong token is 401 |
-| `GET /api/session` | | `{project: {folder, path, name, project_id}, csrf_token, capabilities: {interview, interview_reason, continue_command, explore_command, needs_command, host_stop}, versions: {host, api, engine_install}, engine_problem}` |
+| `GET /api/session` | | `{project: {folder, path, name, project_id}, csrf_token, capabilities: {interview, interview_reason, continue_command, explore_command, needs_command, host_stop}, versions: {host, api, engine_install}, engine_problem}`; `engine_install` is `explicit` (`--mach`) or `project` (`.factory/bin/mach`) |
 | `POST /api/ops/<operation>` (`?interrupt=true`) | that operation's arguments (contract 8.1) | the engine's JSON. An operation that changes what a conversation is writing right now is a `conflict` whose message is a warning and whose hint is `{kind: "interrupt_turn", target: <subject>}`; the same request with `?interrupt=true` stops that reply, waits for it, and goes ahead |
 | `GET /api/drafts/spec/<SLICE>` | | `{slice_id, kind, exists, markdown, path, spec_name_pattern, editable, edit_refusal}` |
 | `PUT /api/drafts/spec/<SLICE>` | `{markdown, name?, interrupt?}` | `{slice_id, kind, path, check}`. While an interview turn is running for the slice: `conflict`, message "The interviewer is writing SLICE-001's draft right now. Saving stops its reply first, and your edit replaces what it wrote.", hint `{kind: "interrupt_turn", target: "SLICE-001"}`; with `interrupt: true` the turn is stopped, waited for, and the edit written |
@@ -132,10 +141,9 @@ application/json`. A GET never needs Origin or the CSRF token.
 | `POST /api/interview/<id>/stop` | `{}` | `{stopped: true}`; the draft, the saved note and the Claude session remain |
 | `POST /api/host/stop` | `{}` | `202 {stopping: true}`, then Product Studio stops as on SIGTERM: every interview is ended first. `unavailable` when this host cannot stop itself from the page |
 
-`continue_command` is `/mach:studio continue` (plugin) or `/mach-studio continue`
-(project install); the app adds the slice ID. `explore_command` (M16) is the same install's
-`/mach:studio explore` or `/mach-studio explore`; the app adds the idea's ID.
-`needs_command` (M17) is the same install's `/mach:studio needs` or `/mach-studio needs`.
+`continue_command` is `/mach-studio continue` (the studio skill as MACH installs it in a project); the
+app adds the slice ID. `explore_command` (M16) is `/mach-studio explore`; the app adds the idea's ID.
+`needs_command` (M17) is `/mach-studio needs`.
 
 Requests from GitHub issues (M8, `docs/mach-next/M8_DESIGN.md` D8) are five more operations, each
 one engine command; `number` is a JSON whole number from 1 to 999,999,999 (a string, a fraction, zero
@@ -290,11 +298,13 @@ and waits for the reply, without running a turn; the reply resumes the same Clau
 ## The interview process
 
 One Claude Code session per slice, one `claude -p` process per reply (`--resume` after the first).
-The exact vector (`internal/interview/command.go`, asserted by a test):
+Its first message opens the studio skill the project has installed, `.claude/skills/mach-studio`:
+`/mach-studio continue <SLICE>`. Without that skill the interview is unavailable, and the app says to
+install MACH in the project. The exact vector (`internal/interview/command.go`, asserted by a test):
 
 ```
 claude -p --output-format stream-json --verbose --include-partial-messages
-  --restricted --plugin-dir <project>/.factory/studio/interviews/plugin
+  --restricted
   --add-dir <studio skill> --add-dir <intent skill>        (only when outside the project)
   --strict-mcp-config --permission-mode default --permission-prompts none
   --tools Read,Glob,Grep,Edit,Write,Bash
@@ -304,8 +314,10 @@ claude -p --output-format stream-json --verbose --include-partial-messages
 ```
 
 - Allowed: `Read`, `Glob`, `Grep`; `where`, `status`, `validate`, `refresh`, and on the interview's
-  own slice `slice resume|check|pause|set`, each spelled with `python3` and the absolute
-  interpreter, and the script through the plugin link and its real path, quoted and unquoted;
+  own slice `slice resume|check|pause|set`, each as `<mach> studio <operation>` and, where it is exact,
+  also with `--json` after it (the skill gives every command `--json`), for every path of MACH's
+  program the model may type (the project's `.factory/bin/mach` as the skill spells it, the program
+  the host runs, and their real paths), bare, in single quotes and in double quotes;
   `Edit(//…)` for that slice's spec and why only. Denied again: `slice ready`,
   reconcile, renumber, reopen, `slice move`, `slice take`, project, slice new and epic add/set, and
   names the app never offers (`slice approve`, `wave`, `send`, `feedback`, `acceptance`), and since
@@ -322,7 +334,7 @@ claude -p --output-format stream-json --verbose --include-partial-messages
   slice command, the stage, verdict, size, map, settle, map-status, apply, change, chain, publish,
   renumber, add and look back, every act of principles, policies, Jira, the PRD on-ramp and
   requests, and the names the app never offers. Its first message is
-  `/mach:studio explore <IDEA>.` and a fixed sentence; nothing the person typed is added.
+  `/mach-studio explore <IDEA>.` and a fixed sentence; nothing the person typed is added.
   A shaped idea is refused before Claude Code starts. Its session, lock and history are
   `<IDEA>.json`, `<IDEA>.lock` and `<IDEA>.events.jsonl` beside the slices'.
 - Since M17 the slice interview and the Shape conversation also deny every `need` and `design`
@@ -336,19 +348,18 @@ claude -p --output-format stream-json --verbose --include-partial-messages
   `product/needs.json` is written only by the engine. Denied again: `need retire|publish`,
   `reconcile`, `design import|settle|publish`, every slice, Shape, project and epic command, the
   acts of principles, policies, Jira, the PRD on-ramp and requests, and the names the app never
-  offers. Its first message is `/mach:studio needs.` and a fixed sentence. It is refused
+  offers. Its first message is `/mach-studio needs.` and a fixed sentence. It is refused
   before Claude Code starts when the project does not exist. Its session, lock and history are
   `needs.json`, `needs.lock` and `needs.events.jsonl`.
 - The environment is `HOME USER LOGNAME PATH LANG LC_ALL TMPDIR SHELL TERM` and
   `GIT_TERMINAL_PROMPT=0`; nothing else of the host's, so no API key or token passes.
 - The working folder is the project's real path. Stderr and the raw stream are never logged or sent.
-- Local state: `.factory/studio/interviews/<SLICE>.json` (session ID, turns, cost, last message),
-  `<SLICE>.lock` (flock for the whole interview, the same lock the terminal prototype takes), and
-  `plugin/` (a one-skill plugin whose skill is a link to the installed studio skill).
-- `--add-dir`: with `--restricted` the file tools reach only the working folders. In a plugin
-  install the interview method, templates and spec rules (`studio.py where`) live outside the
-  project, so the two skill folders are added, read-only in effect (no rule allows editing or
-  running anything there). Found in the live check: without it the interviewer could not read the
+- Local state: `.factory/studio/interviews/<SLICE>.json` (session ID, turns, cost, last message) and
+  `<SLICE>.lock` (flock for the whole interview).
+- `--add-dir`: with `--restricted` the file tools reach only the working folders. An install keeps the
+  interview method, templates and spec rules (`mach studio where`) inside the project, so normally
+  none is added; a skill folder `where` names outside the project is added, read-only in effect (no
+  rule allows editing or running anything there). Without them the interviewer could not read the
   interview method and lost the question format.
 - Capability: `claude` on `PATH`, `--version` at least 2.1.322, `--help` listing `--restricted`
   and `--permission-prompts`, and `claude auth status --json` reporting `loggedIn` (only that
@@ -370,10 +381,13 @@ immutable, so they must be content-hashed (Vite does this by default).
 
 ```
 cd apps/studio && go vet ./... && go test ./...
-python3 -m unittest tests.test_mach_product_host     # from the repository root: builds the binary, drives it over HTTP
+sh apps/studio/smoke.sh <mach-studio> [<mach>]       # a built host: the link, the page, the session, status from mach
 ```
 
-The Go tests run the real `studio.py` in temporary Git projects (they need `python3` and `git`;
-they skip without them), and a stand-in `claude` (`internal/testkit/fakeclaude.go`) that plays
-recorded stream-json turns. `tests/test_mach_product_host.py` checks that the host and the
-terminal leave byte-identical files for the same operations.
+The Go tests run MACH's real program, built once per test run from `apps/mach`
+(`internal/testkit`), in temporary Git projects with the intent and studio skills installed as
+`mach install` puts them (they need `go` and `git`; they skip without them), a stand-in `claude`
+(`internal/testkit/fakeclaude`, a Go program) that plays recorded stream-json turns, and a holder of
+an interview's lock from another process (`internal/testkit/holdlock`). The end-to-end suites in
+`web/e2e` check that the host and `mach studio` in the terminal leave identical files for the same
+operations.

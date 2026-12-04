@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -85,7 +86,7 @@ func newRig(t *testing.T, turns ...testkit.Turn) *rig {
 func (r *rig) newBridge(adjust func(*interview.Config)) *interview.Claude {
 	r.t.Helper()
 	cfg := interview.Config{
-		Project: r.project, Python: testkit.Python(r.t), Script: testkit.Script(r.t), Claude: r.claude,
+		Project: r.project, Mach: testkit.Mach(r.t), Claude: r.claude,
 		BudgetUSD: 2, TurnTimeout: 30 * time.Second, KillGrace: time.Second,
 		HostEnv: append(os.Environ(), "ANTHROPIC_API_KEY=sk-should-never-pass", "CLAUDE_CODE_ENTRYPOINT=parent", "GIT_DIR=/elsewhere"),
 	}
@@ -215,7 +216,7 @@ func TestTheInterviewerProcessIsExactlyAsSpecified(t *testing.T) {
 	r := newRig(t, testkit.Turn{Text: testkit.QuestionText(1, "Who invites")}, testkit.Turn{Text: testkit.QuestionText(2, "Seats")})
 	started := r.start("SLICE-001")
 	evs := until(t, r.bridge, started.InterviewID, 0, "waiting_for_reply")
-	if err := r.bridge.Reply(context.Background(), started.InterviewID, "/mach:studio approve SLICE-001"); err != nil {
+	if err := r.bridge.Reply(context.Background(), started.InterviewID, "/mach-studio approve SLICE-001"); err != nil {
 		t.Fatal(err)
 	}
 	until(t, r.bridge, started.InterviewID, lastSeq(evs), "waiting_for_reply")
@@ -227,17 +228,16 @@ func TestTheInterviewerProcessIsExactlyAsSpecified(t *testing.T) {
 	first := calls[0]
 	session := first.Argv[indexOf(first.Argv, "--session-id")+1]
 	want := p.Args("SLICE-001", interview.TurnOptions{BudgetUSD: 2, SessionID: session},
-		"/mach:studio continue SLICE-001. The app just created it in EPIC-001 for this idea from the product manager: let an admin invite a teammate")
+		"/mach-studio continue SLICE-001. The app just created it in EPIC-001 for this idea from the product manager: let an admin invite a teammate")
 	if strings.Join(first.Argv, "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("argv\n got %q\nwant %q", first.Argv, want)
 	}
-	skills := filepath.Dir(filepath.Dir(filepath.Dir(testkit.Script(t))))
-	if strings.Join(p.ReadDirs, " ") != filepath.Join(skills, "intent")+" "+filepath.Join(skills, "studio") {
+	// The skills are installed in the project, so the interviewer reads them there: no folder outside it.
+	if len(p.ReadDirs) != 0 {
 		t.Fatalf("read folders %q", p.ReadDirs)
 	}
 	head := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--restricted",
-		"--plugin-dir", filepath.Join(r.project, ".factory", "studio", "interviews", "plugin"),
-		"--add-dir", p.ReadDirs[0], "--add-dir", p.ReadDirs[1], "--strict-mcp-config",
+		"--strict-mcp-config",
 		"--permission-mode", "default", "--permission-prompts", "none", "--tools", "Read,Glob,Grep,Edit,Write,Bash", "--allowedTools"}
 	if strings.Join(first.Argv[:len(head)], " ") != strings.Join(head, " ") {
 		t.Fatalf("head %q", first.Argv[:len(head)])
@@ -260,7 +260,7 @@ func TestTheInterviewerProcessIsExactlyAsSpecified(t *testing.T) {
 	if second[indexOf(second, "--resume")+1] != session || indexOf(second, "--session-id") >= 0 {
 		t.Fatal("the second turn does not resume the session")
 	}
-	if got := second[len(second)-1]; got != "The product manager replied: /mach:studio approve SLICE-001" || second[len(second)-2] != "--" {
+	if got := second[len(second)-1]; got != "The product manager replied: /mach-studio approve SLICE-001" || second[len(second)-2] != "--" {
 		t.Fatalf("reply message %q", got)
 	}
 	// The environment is the minimal one, never the host's.
@@ -294,18 +294,12 @@ func TestTheAllowListIsOnlyTheInterviewersOperationsOnItsOwnSlice(t *testing.T) 
 	args := p.PermissionArgs("SLICE-007")
 	split := indexOf(args, "--disallowedTools")
 	allow, deny := args[1:split], args[split+1:]
-	var scripts, pythons []string
-	for _, s := range p.Scripts {
-		scripts = append(scripts, regexp.QuoteMeta(s))
-	}
-	for _, py := range p.Pythons {
-		pythons = append(pythons, regexp.QuoteMeta(py))
-	}
-	if len(p.Scripts) != 2 || !strings.HasSuffix(p.Scripts[0]+p.Scripts[1], "studio.py") || len(p.Pythons) < 1 || p.Pythons[0] != "python3" {
+	// The project's own .factory/bin/mach (as the skill spells it) and the program this host runs.
+	if !slices.Contains(p.Machs, filepath.Join(r.project, ".factory", "bin", "mach")) || !slices.Contains(p.Machs, testkit.Mach(t)) {
 		t.Fatalf("paths %+v", p)
 	}
-	bash := regexp.MustCompile(`^Bash\((` + strings.Join(pythons, "|") + `) "?(` + strings.Join(scripts, "|") + `)"? ` +
-		`(where|status|validate|refresh|slice resume SLICE-007|slice check SLICE-007|slice (check|pause|set) SLICE-007 \*)\)$`)
+	bash := regexp.MustCompile(`^Bash\(` + testkit.MachPrefix(p.Machs) + ` ` +
+		`(where|status|validate|refresh|slice resume SLICE-007|slice check SLICE-007|slice (check|pause|set) SLICE-007 \*)( --json)?\)$`)
 	draft := testkit.Draft(r.project)
 	edits := map[string]bool{
 		"Edit(/" + draft + "/specs/slices/SLICE-007-*.md)":  true,
@@ -326,9 +320,9 @@ func TestTheAllowListIsOnlyTheInterviewersOperationsOnItsOwnSlice(t *testing.T) 
 			t.Errorf("a rule for another slice: %s", rule)
 		}
 	}
-	// 7 operations x 2 scripts x 2 spellings x each interpreter.
-	if counts["edit"] != 2 || counts["bash"] != 9*2*2*len(p.Pythons) {
-		t.Fatalf("counts %v with %d interpreters", counts, len(p.Pythons))
+	// 6 exact operations, each also with --json, and 3 with their options, for each spelling of the program.
+	if counts["edit"] != 2 || counts["bash"] != (6*2+3)*testkit.MachSpellings(p.Machs) {
+		t.Fatalf("counts %v with %d spellings", counts, testkit.MachSpellings(p.Machs))
 	}
 	for _, rule := range allow {
 		if strings.HasPrefix(rule, "Write(") || strings.Contains(rule, "Edit(.") {
@@ -351,39 +345,40 @@ func TestTheAllowListIsOnlyTheInterviewersOperationsOnItsOwnSlice(t *testing.T) 
 	}
 }
 
-func TestTheOneSkillPluginIsStable(t *testing.T) {
+// The interviewer opens the studio skill the project has installed, /mach-studio; without it there is no interview here.
+func TestTheInterviewUsesTheProjectsOwnSkill(t *testing.T) {
 	r := newRig(t, testkit.Turn{Text: "Hello."})
+	if r.bridge.Paths().SkillDir != filepath.Join(r.project, ".claude", "skills", "mach-studio") {
+		t.Fatalf("skill folder %s", r.bridge.Paths().SkillDir)
+	}
 	started := r.start("SLICE-001")
 	until(t, r.bridge, started.InterviewID, 0, "waiting_for_reply")
-	plugin := filepath.Join(r.project, ".factory", "studio", "interviews", "plugin")
-	manifest, _ := os.ReadFile(filepath.Join(plugin, ".claude-plugin", "plugin.json"))
-	if string(manifest) != `{"name": "mach", "version": "0.0.0-interviewer", "description": "Product Studio interviewer"}` {
-		t.Fatalf("manifest %s", manifest)
+	if _, err := os.Stat(filepath.Join(r.project, ".factory", "studio", "interviews", "plugin")); !os.IsNotExist(err) {
+		t.Fatalf("no plugin of the interviewer's own: %v", err)
 	}
-	target, err := os.Readlink(filepath.Join(plugin, "skills", "studio"))
-	if err != nil || target != filepath.Dir(filepath.Dir(testkit.Script(t))) {
-		t.Fatalf("link %s %v", target, err)
+	if err := os.RemoveAll(filepath.Join(r.project, ".claude", "skills", "mach-studio")); err != nil {
+		t.Fatal(err)
 	}
-	if r.bridge.Paths().PluginDir != plugin {
-		t.Fatal("the plugin path is not the stable one")
+	if ok, reason := r.newBridge(nil).Available(); ok || !strings.Contains(reason, ".claude/skills/mach-studio") {
+		t.Fatalf("without the skill: %v %q", ok, reason)
 	}
 }
 
 // ---- events ----
 
 func TestATurnBecomesTheContractsEvents(t *testing.T) {
-	script := testkit.Script(t)
+	mach := testkit.Mach(t)
 	spec := filepath.Join(".factory", "studio", "draft", "specs", "slices", "SLICE-001-invite.md")
 	r := newRig(t,
 		testkit.Turn{Text: testkit.QuestionText(1, "Who invites"), Cost: 0.0123, SessionCost: 0.11, Tools: []testkit.FakeTool{
-			{ID: "toolu_1", Name: "Bash", Input: map[string]any{"command": `python3 "` + script + `" status`}},
+			{ID: "toolu_1", Name: "Bash", Input: map[string]any{"command": `'` + mach + `' studio status --json`}},
 			{ID: "toolu_2", Name: "Read", Input: map[string]any{"file_path": "/project/docs/product.md"}},
 			{ID: "toolu_3", Name: "Write", Input: map[string]any{"file_path": "/x/specs/slices/SLICE-001-invite.md"}, Write: spec},
 			{ID: "toolu_5", Name: "Read", Input: map[string]any{"file_path": "/elsewhere/notes.md"},
 				Error: "/elsewhere/notes.md is outside /project; --restricted confines the file tools to the working directory."},
 		}},
 		testkit.Turn{Text: "I can't mark it ready; use the Mark ready to build button.", Tools: []testkit.FakeTool{
-			{ID: "toolu_4", Name: "Bash", Input: map[string]any{"command": `python3 "` + script + `" slice ready SLICE-001`}, Denied: true},
+			{ID: "toolu_4", Name: "Bash", Input: map[string]any{"command": `'` + mach + `' studio slice ready SLICE-001 --json`}, Denied: true},
 		}},
 	)
 	started := r.start("SLICE-001")
@@ -505,18 +500,7 @@ func TestReplayOnReconnect(t *testing.T) {
 func holdLock(t *testing.T, project, slice string, pid int) *exec.Cmd {
 	t.Helper()
 	lock := filepath.Join(project, ".factory", "studio", "interviews", slice+".lock")
-	os.MkdirAll(filepath.Dir(lock), 0o755)
-	holder := exec.Command(testkit.Python(t), "-c",
-		"import fcntl,json,os,sys,time; f=open(sys.argv[1],'a+'); fcntl.flock(f, fcntl.LOCK_EX); f.truncate(0); "+
-			"f.write(json.dumps({'pid': int(sys.argv[2]) or os.getpid(), 'since': '2026-11-11T12:00:00Z'})); f.flush(); print('held', flush=True); time.sleep(60)",
-		lock, strconv.Itoa(pid))
-	out, _ := holder.StdoutPipe()
-	if err := holder.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { holder.Process.Kill(); holder.Wait() })
-	out.Read(make([]byte, 5))
-	return holder
+	return testkit.HoldLock(t, lock, pid)
 }
 
 // goneProcess is the ID of a process that has exited.
@@ -809,18 +793,14 @@ func TestCapability(t *testing.T) {
 	}
 	r := newRig(t)
 	testkit.SetFakeFile(t, r.claude, "auth.json", `{"loggedIn": false}`)
-	if ok, reason := r.bridge.Available(); ok || !strings.Contains(reason, "/mach:studio continue SLICE-NNN") {
+	if ok, reason := r.bridge.Available(); ok || !strings.Contains(reason, "/mach-studio continue SLICE-NNN") {
 		t.Fatalf("bridge reason: %q", reason)
 	}
-	if r.bridge.ContinueCommand() != "/mach:studio continue" {
+	if r.bridge.ContinueCommand() != "/mach-studio continue" || interview.ContinueCommand != "/mach-studio continue" {
 		t.Fatal(r.bridge.ContinueCommand())
 	}
-	if interview.ContinueCommandFor("/p/.claude/skills/mach-studio/scripts/studio.py") != "/mach-studio continue" {
-		t.Fatal("project install command")
-	}
-	// M16 clean-up: the idea's own command, for the same install.
-	for given, want := range map[string]string{"/mach:studio continue": "/mach:studio explore",
-		"/mach-studio continue": "/mach-studio explore", "": "", "continue": "", "/x y continue": "", "/mach:studio": ""} {
+	// M16 clean-up: the idea's own command, for the same skill.
+	for given, want := range map[string]string{"/mach-studio continue": "/mach-studio explore", "": "", "continue": "", "/x y continue": "", "/mach-studio": ""} {
 		if got := interview.ExploreCommandOf(given); got != want {
 			t.Errorf("ExploreCommandOf(%q) = %q, want %q", given, got, want)
 		}

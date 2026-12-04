@@ -5,7 +5,7 @@ import { asError, statusSettled } from "../../../api/store";
 
 /**
  * Requests: GitHub issues labelled as requests (M8, design D3 and D8). The shapes are the engine's
- * own (`studio.py request list|show|pick|link|met`); the app shows them and adds no rule.
+ * own (`mach studio request list|show|pick|link|met`); the app shows them and adds no rule.
  *
  * The five operations and their types live in @mach/ui's `Operations` table since M15 (with the
  * idea template's `idea` parts and `questions_to_ask_first`); they are re-exported here so the

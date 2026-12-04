@@ -6,7 +6,7 @@ The browser side of MACH Next: the design system and the apps built on it. Read 
 packages/ui/          @mach/ui: tokens, themes, primitives, shell, lifecycle, graph, API client
 apps/showcase/        every token and component, with real engine output (port 4174)
 apps/product-studio/  the Product Studio app (port 5173 in development)
-fixtures/             real engine output from generate.py; never edited by hand
+fixtures/             real engine output from generate.mjs (mach studio); never edited by hand
 ```
 
 Requires Node 22.18 or later (the token script uses built-in TypeScript stripping) and pnpm 10.

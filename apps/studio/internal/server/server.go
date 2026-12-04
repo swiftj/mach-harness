@@ -44,7 +44,7 @@ type Options struct {
 	Bridge        interview.Bridge
 	UI            http.Handler
 	Logger        *log.Logger
-	EngineInstall string // explicit, plugin or project
+	EngineInstall string // how MACH's program was found: explicit (--mach) or project
 	LinkKept      bool   // the host keeps the next unused one-time link in a private file
 	// StopHost ends the host the way SIGTERM does (POST /api/host/stop); nil when the page cannot
 	// stop it (capabilities.host_stop is then false and the route answers unavailable).

@@ -30,7 +30,7 @@ before(async () => {
     ["epic", "add", "--title", "Team membership", "--criterion", "Only invited people can join"],
   ]) {
     const r = world.studio(world.pm, ...argv);
-    if (r.code !== 0) throw new Error(r.stderr);
+    if (r.code !== 0) throw new Error(`studio ${argv.join(" ")}: ${r.stderr}${r.stdout}`);
   }
   host = await startHost(binary, world.pm, world.env, ["--budget-per-turn", process.env.E2E_REAL_BUDGET || "0.30", "--model", process.env.E2E_REAL_MODEL || "sonnet"]);
   browser = await openBrowser();

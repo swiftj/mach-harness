@@ -32,7 +32,7 @@ const maxMockBytes = 5 << 20
 
 var mockHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// mockExtensions are the engine's MOCK_FORMATS (issue_rules.py): png -> .png, jpeg -> .jpg.
+// mockExtensions are the engine's mock formats: png -> .png, jpeg -> .jpg.
 var mockExtensions = []string{".png", ".jpg"}
 
 var (

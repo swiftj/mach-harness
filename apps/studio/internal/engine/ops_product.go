@@ -13,9 +13,9 @@ import (
 
 // The engine's own patterns for these commands' identifiers.
 var (
-	// studio.py principles: PP-NN.
+	// principles: PP-NN.
 	PrincipleIDPattern = regexp.MustCompile(`^PP-[0-9]{2,}$`)
-	// policies.STATEMENT_ID_RE: POL-<pack>-NN.
+	// a policy statement: POL-<pack>-NN.
 	PolicyStatementPattern = regexp.MustCompile(`^POL-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-[0-9]{2,}$`)
 	// issue_rules.JIRA_KEY_RE.
 	JiraKeyPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,31}-[1-9][0-9]{0,8}$`)
@@ -158,7 +158,7 @@ func (a *PolicyAcceptArgs) Argv() ([]string, error) {
 
 // ---- how an epic works today (M13 part C) ----
 
-// EpicCurrentArgs: the epic by its ID or its issue number, exactly one. Always `--json`.
+// EpicCurrentArgs: the epic by its ID or its issue number, exactly one (answered as JSON, as every operation is).
 type EpicCurrentArgs struct {
 	EpicID *string `json:"epic_id"`
 	Issue  *int    `json:"issue"`
@@ -170,12 +170,12 @@ func (a *EpicCurrentArgs) Argv() ([]string, error) {
 		if err := checkID("epic_id", *a.EpicID, EpicIDPattern, "EPIC-001"); err != nil {
 			return nil, err
 		}
-		return []string{"epic", "current", *a.EpicID, "--json"}, nil
+		return []string{"epic", "current", *a.EpicID}, nil
 	case a.Issue != nil && a.EpicID == nil:
 		if err := checkRequestNumber(*a.Issue); err != nil {
 			return nil, invalid("issue must be an issue number such as 12.")
 		}
-		return []string{"epic", "current", strconv.Itoa(*a.Issue), "--json"}, nil
+		return []string{"epic", "current", strconv.Itoa(*a.Issue)}, nil
 	}
 	return nil, invalid("Give exactly one of epic_id or issue.")
 }
@@ -499,7 +499,7 @@ func (a *PRDConfirmArgs) Argv() ([]string, error) {
 }
 
 func numberList(field string, numbers []int) (string, error) {
-	if len(numbers) == 0 || len(numbers) > 80 { // prd.py: at most 80 drafted answers per slice
+	if len(numbers) == 0 || len(numbers) > 80 { // the engine takes at most 80 drafted answers per slice
 		return "", invalid("%s must list between 1 and 80 answer numbers.", field)
 	}
 	words := make([]string, 0, len(numbers))

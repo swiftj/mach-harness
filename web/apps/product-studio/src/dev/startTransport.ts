@@ -1,7 +1,7 @@
 /**
  * DEVELOPMENT ONLY. Starting a project from nothing (M19), used by fixtureTransport under `vite --mode fixtures` when the
  * address has `?start=`. It answers every operation the start screen and its ways use, from the real engine runs in
- * web/fixtures (written by web/fixtures/start_memory.py in an empty project), and remembers what the person did in this
+ * web/fixtures (written by web/fixtures/scenarios/start.mjs in an empty project), and remembers what the person did in this
  * page so each way can be walked end to end: import a PRD, let the scripted conversation record its map, settle the
  * sections, name the product, make the drafts; or add an idea; or start from a request.
  *

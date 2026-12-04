@@ -1,4 +1,4 @@
-// A project with something on every screen, built through the real engine (the terminal path) and
+// A project with something on every screen, built through MACH's program (mach studio, the terminal path) and
 // the stand-in gh: two epics, a slice marked ready that the builders took,
 // one edited on GitHub after it was approved, one someone else saved a newer version of, a paused
 // slice with open questions, and a fresh draft.
@@ -35,12 +35,16 @@ export function seedRich(world) {
   // Marked ready, then edited on GitHub by someone else.
   drafted("SLICE-002", "Resend an invitation");
   const edited = ok("slice", "ready", "SLICE-002").issue;
-  world.onGithub(`issue = state["issues"][str(args[0])]
-issue["body"] = issue["body"].replace("An admin", "Anyone")`, edited);
-  // Marked ready, reopened here, and saved again by someone else in the meantime.
+  world.onGithub((state) => {
+    const issue = state.issues[String(edited)];
+    issue.body = issue.body.replaceAll("An admin", "Anyone");
+  });
+  // Marked ready, reopened and changed here, and saved again by someone else in the meantime. (A reopened copy left
+  // unchanged would simply take the newer version in at the next refresh: there would be nothing to choose.)
   drafted("SLICE-003", "Rename a teammate");
   const newer = ok("slice", "ready", "SLICE-003").issue;
   ok("slice", "reopen", "SLICE-003");
+  write("specs/slices/SLICE-003-invite-teammate.md", specFor("SLICE-003") + "\nAda's own words.\n");
   world.newerVersion(newer, "\nChanged by Ben.\n");
   // Paused in the interview, with open questions.
   drafted("SLICE-004", "Remove a teammate", specFor("SLICE-004").replace("## Open questions\n\n- None.", OPEN_QUESTIONS));

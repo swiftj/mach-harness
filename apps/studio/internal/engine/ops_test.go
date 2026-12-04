@@ -106,11 +106,6 @@ func TestAllowlistIsExactlyTheContract(t *testing.T) {
 			t.Errorf("%s should be read-only", name)
 		}
 	}
-	for _, name := range []string{"slice.check", "validate"} {
-		if op, _ := engine.Lookup(name); !op.JSONOnFailure {
-			t.Errorf("%s reports problems as JSON with exit code 1", name)
-		}
-	}
 	// Reaching GitHub: marking ready, reopening, taking a version, picking up a request (a live
 	// re-read) and marking it as met (closing the issue).
 	for _, name := range []string{"slice.ready", "slice.reopen", "slice.move", "slice.take", "reconcile", "request.pick", "request.met"} {
@@ -266,8 +261,8 @@ func TestEveryOperationsArgumentVector(t *testing.T) {
 		{"policy.list", ``, []string{"policy", "list"}},
 		{"policy.accept", `{"slice_id":"SLICE-002","policy_id":"POL-privacy-02","by":"Data protection officer","reason":"The provider signed the EU clauses."}`,
 			[]string{"policy", "accept", "SLICE-002", "POL-privacy-02", "--by=Data protection officer", "--reason=The provider signed the EU clauses."}},
-		{"epic.current", `{"epic_id":"EPIC-001"}`, []string{"epic", "current", "EPIC-001", "--json"}},
-		{"epic.current", `{"issue":12}`, []string{"epic", "current", "12", "--json"}},
+		{"epic.current", `{"epic_id":"EPIC-001"}`, []string{"epic", "current", "EPIC-001"}},
+		{"epic.current", `{"issue":12}`, []string{"epic", "current", "12"}},
 		{"epic.link", `{"epic_id":"EPIC-001","jira":"ABC-1"}`, []string{"epic", "link", "EPIC-001", "--jira=ABC-1"}},
 		{"epic.link", `{"epic_id":"EPIC-001","remove":true}`, []string{"epic", "link", "EPIC-001", "--no-jira"}},
 		{"slice.link", `{"slice_id":"SLICE-001","jira":"TEAM_2-123"}`, []string{"slice", "link", "SLICE-001", "--jira=TEAM_2-123"}},

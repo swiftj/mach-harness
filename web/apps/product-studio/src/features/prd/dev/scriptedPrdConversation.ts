@@ -3,7 +3,7 @@
  *
  * A scripted PRD conversation that emits the host's events (contract 8.2) with realistic timing, so a PRD's page can be
  * seen and checked without Claude Code, as features/needs/shell/dev/scriptedNeedsConversation.ts does for the needs.
- * It proposes the map of the fixtures' PRD (web/fixtures/start_memory.py, START_MAP) and, as the host's note asks when
+ * It proposes the map of the fixtures' PRD (web/fixtures/scenarios/start.mjs, START_MAP) and, as the host's note asks when
  * there is no project yet, a name, vision and outcomes in its own words, as a suggestion only. Each reply moves on:
  *
  *   0  read the PRD, then the proposed map and a proposed name, vision and outcomes; asks whether to record the map

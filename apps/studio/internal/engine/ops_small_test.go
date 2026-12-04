@@ -80,7 +80,7 @@ func TestSmallChangeOpsTheHostRejects(t *testing.T) {
 
 func TestSliceWidenStaysOnThisComputer(t *testing.T) {
 	op, ok := engine.Lookup("slice.widen")
-	if !ok || op.Network || op.ReadOnly || op.JSONOnFailure || op.Download || op.BodyLimit() != engine.MaxBodyBytes {
+	if !ok || op.Network || op.ReadOnly || op.Download || op.BodyLimit() != engine.MaxBodyBytes {
 		t.Fatalf("slice.widen: %+v", op)
 	}
 }

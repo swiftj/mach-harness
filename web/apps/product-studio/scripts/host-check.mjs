@@ -15,13 +15,13 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `: ${detail}` : ""}`);
 };
 
-const { binary, scratch } = buildHost();
+const { binary, scratch, mach } = buildHost();
 const project = scratchProject();
-studio(project, "project", "init", "--id", "host-check", "--name", "Host Check", "--vision", "Prove the app works inside the real host.", "--outcome", "The app loads with real data");
-studio(project, "epic", "add", "--title", "Embedded app", "--criterion", "Loads under the host's security policy");
-studio(project, "slice", "new", "--epic", "EPIC-001", "--title", "Open the app from the skill");
+studio(mach, project, "project", "init", "--id", "host-check", "--name", "Host Check", "--vision", "Prove the app works inside the real host.", "--outcome", "The app loads with real data");
+studio(mach, project, "epic", "add", "--title", "Embedded app", "--criterion", "Loads under the host's security policy");
+studio(mach, project, "slice", "new", "--epic", "EPIC-001", "--title", "Open the app from the skill");
 
-const host = await startHost(binary, project);
+const host = await startHost(binary, mach, project);
 const browser = await chromium.launch();
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -54,7 +54,7 @@ try {
   // A state-changing operation through the app's own client (POST with CSRF): set the epic aside.
   await epicRow.getByRole("button", { name: "Set aside" }).click();
   await page.getByText("Set EPIC-001 aside").first().waitFor({ timeout: 20000 });
-  const asideNow = studio(project, "status").epics[0]?.status;
+  const asideNow = studio(mach, project, "status").epics[0]?.status;
   check("epic set aside through the app's own client (POST with CSRF)", asideNow === "deferred", `engine says ${asideNow}`);
   await epicRow.getByRole("button", { name: "Bring back" }).click();
   await page.getByText("Brought back EPIC-001").first().waitFor({ timeout: 20000 });

@@ -1,5 +1,5 @@
-// Conformance: the terminal engine (studio.py run directly, as /mach:studio does) and the
-// host API must leave equivalent workspaces, reports and GitHub issues for the same operations,
+// Conformance: the terminal engine (`mach studio ... --json` run directly, as /mach-studio does)
+// and the host API must leave equivalent workspaces, reports and GitHub issues for the same operations,
 // and the host must expose exactly its allowlist: none of the engine's leftover commands.
 //
 //   node --test web/e2e/suites/conformance.test.mjs
@@ -68,6 +68,7 @@ function normalise(value) {
     for (const root of roots) out = out.split(root).join("<ROOT>").split(root.replace(/^\/private/, "")).join("<ROOT>");
     return out
       .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)?/g, "<TIME>")
+      .replace(/\b\d{8}T\d{6,}Z\b/g, "<TIME>")
       .replace(/\b[0-9a-f]{40}\b/g, "<COMMIT>")
       .replace(/\b[0-9a-f]{7,12}\b(?=\.\.|\s|$)/g, "<SHORT>")
       .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, "<UUID>");
@@ -78,7 +79,11 @@ function normalise(value) {
   return value;
 }
 
-/** The terminal side: argv for studio.py. The web side: an op name and its typed arguments. */
+/**
+ * The terminal side: argv for `mach studio` (the world adds --json, --project and, for terminalApp, --app). The web
+ * side: an op name and its typed arguments. A draft step writes a spec or why (with `extra` added to the spec) the way
+ * the interviewer does on the terminal, and through the host's draft route on the web.
+ */
 const STEPS = [
   { name: "project init", argv: ["project", "init", "--id", "team-space", "--name", "Team Space", "--vision", "Teams work together.", "--outcome", "Teams can work together"], op: ["project.init", { id: "team-space", name: "Team Space", vision: "Teams work together.", outcome: ["Teams can work together"] }] },
   { name: "project set", argv: ["project", "set", "--vision", "Teams work together without friction.", "--outcome", "Teams can work together", "--outcome", "Admins stay in control"], op: ["project.set", { vision: "Teams work together without friction.", outcome: ["Teams can work together", "Admins stay in control"] }] },
@@ -101,6 +106,9 @@ const STEPS = [
   { name: "slice move", argv: ["slice", "move", "SLICE-004", "--before", "SLICE-001"], op: ["slice.move", { slice_id: "SLICE-004", before: "SLICE-001" }] },
   { name: "the builders take it, then refresh", github: (w) => w.setStateLabel(w.issues("mach:slice")[0].number, "mach:building"), argv: ["refresh"], op: ["refresh", {}] },
   { name: "slice reopen", argv: ["slice", "reopen", "SLICE-001"], op: ["slice.reopen", { slice_id: "SLICE-001" }] },
+  // A reopened copy left unchanged simply takes a newer version in at the next refresh: changed here first, there
+  // are two versions to choose from.
+  { name: "change the reopened copy", draft: ["spec", "SLICE-001", "\nAda's own words.\n"] },
   { name: "someone saves a newer version, then refresh", github: (w) => w.newerVersion(w.issues("mach:slice")[0].number, "\nChanged by Ben.\n"), argv: ["refresh"], op: ["refresh", {}] },
   { name: "reconcile theirs", argv: ["reconcile", "SLICE-001", "--take", "theirs"], op: ["reconcile", { slice_id: "SLICE-001", take: "theirs" }] },
   { name: "slice ready again", argv: ["slice", "ready", "SLICE-001"], op: ["slice.ready", { slice_id: "SLICE-001" }] },
@@ -115,8 +123,8 @@ test("conformance: terminal and host leave equivalent workspaces", async (t) => 
       if (s.github) for (const w of [terminal, terminalApp, web]) s.github(w);
       let viaTerminal, viaApp, viaHost;
       if (s.draft) {
-        const [kind, id] = s.draft;
-        const markdown = kind === "spec" ? specFor(id) : whyFor(id);
+        const [kind, id, extra = ""] = s.draft;
+        const markdown = kind === "spec" ? specFor(id) + extra : whyFor(id);
         const rel = kind === "spec" ? `specs/slices/${id}-invite-teammate.md` : `product/intents/${id}.md`;
         // The terminal skill's interviewer writes the file, then the engine checks it.
         for (const w of [terminal, terminalApp]) {

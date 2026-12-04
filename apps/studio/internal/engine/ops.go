@@ -7,7 +7,7 @@ import (
 )
 
 // Args is one operation's typed arguments. Argv validates them and returns the fixed argument
-// vector that follows `studio.py --project <root>`.
+// vector that follows `mach studio` (CommandLine adds the common flags).
 type Args interface {
 	Argv() ([]string, error)
 }
@@ -17,9 +17,6 @@ type Operation struct {
 	Name string
 	// New returns an empty argument struct for this operation.
 	New func() Args
-	// JSONOnFailure: the engine exits 1 with a JSON report on stdout when the thing it judged has
-	// problems (slice check, validate). The call still succeeded; its result says what is wrong.
-	JSONOnFailure bool
 	// Network: the engine may reach the shared repository or GitHub, so it gets a longer time limit.
 	Network bool
 	// ReadOnly: the engine changes nothing on disk. Every call is still serialised (see Engine).
@@ -532,7 +529,7 @@ func register(op Operation) { operations[op.Name] = op }
 func init() {
 	register(Operation{Name: "where", New: func() Args { return &whereArgs{} }, ReadOnly: true})
 	register(Operation{Name: "status", New: func() Args { return &statusArgs{} }})
-	register(Operation{Name: "validate", New: func() Args { return &validateArgs{} }, JSONOnFailure: true})
+	register(Operation{Name: "validate", New: func() Args { return &validateArgs{} }})
 	register(Operation{Name: "refresh", New: func() Args { return &refreshArgs{} }, Network: true})
 	register(Operation{Name: "project.init", New: func() Args { return &ProjectInitArgs{} }})
 	register(Operation{Name: "project.set", New: func() Args { return &ProjectSetArgs{} }})
@@ -545,7 +542,7 @@ func init() {
 	register(Operation{Name: "slice.set", New: func() Args { return &SliceSetArgs{} }})
 	register(Operation{Name: "slice.resume", New: func() Args { return &SliceResumeArgs{} }})
 	register(Operation{Name: "slice.pause", New: func() Args { return &SlicePauseArgs{} }})
-	register(Operation{Name: "slice.check", New: func() Args { return &SliceCheckArgs{} }, JSONOnFailure: true})
+	register(Operation{Name: "slice.check", New: func() Args { return &SliceCheckArgs{} }})
 	register(Operation{Name: "slice.show", New: func() Args { return &SliceIDArgs{verb: "show"} }, ReadOnly: true})
 	register(Operation{Name: "slice.ready", New: func() Args { return &SliceIDArgs{verb: "ready"} }, Network: true})
 	register(Operation{Name: "slice.reopen", New: func() Args { return &SliceIDArgs{verb: "reopen"} }, Network: true})

@@ -53,12 +53,9 @@ func TestMoveOperationsAreBoundedAndTimed(t *testing.T) {
 	if abandon, _ := engine.Lookup("project.import.abandon"); abandon.ReadOnly || abandon.Network {
 		t.Errorf("project.import.abandon changes this computer only")
 	}
-	// Marking ready stopped part way is a report (exit 1, JSON on stdout), as a slice check's problems are.
-	if ready, _ := engine.Lookup("project.imports.ready"); !ready.Network || ready.ReadOnly || !ready.JSONOnFailure || ready.Timeout < 10*time.Minute {
+	// Marking ready stopped part way is an answer (complete: false), as a slice check's problems are.
+	if ready, _ := engine.Lookup("project.imports.ready"); !ready.Network || ready.ReadOnly || ready.Timeout < 10*time.Minute {
 		t.Errorf("project.imports.ready: %+v", ready)
-	}
-	if !imported.JSONOnFailure {
-		t.Error("project.import with ready reports a stop part way as JSON")
 	}
 }
 

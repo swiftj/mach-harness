@@ -5,7 +5,7 @@
 //                                                    (spec and ready need the interview's world, so
 //                                                     they run it first, without keeping its footage)
 //
-// The world is the e2e one: the real Go host and engine, a stand-in `gh`, a scripted stand-in `claude`.
+// The world is the e2e one: the real Go host and MACH's program, a stand-in `gh`, a scripted stand-in `claude`.
 import { glide, clip, openBrowser, probe, startStudio, INTERVIEW_SLICE } from "./lib.mjs";
 
 const wanted = process.argv.slice(2);

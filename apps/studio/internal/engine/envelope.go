@@ -1,4 +1,4 @@
-// Package engine is the host's only way to reach the Product Studio engine (studio.py).
+// Package engine is the host's only way to reach the Product Studio engine: MACH's program, `mach studio`.
 //
 // Every operation is a row in a fixed table: a name, a typed argument struct and a function that
 // turns those arguments into a fixed argument vector. Nothing is ever built from text into a

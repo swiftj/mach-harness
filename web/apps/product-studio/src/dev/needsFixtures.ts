@@ -1,10 +1,10 @@
 /**
  * DEVELOPMENT ONLY. The M17 fixtures for Technical needs and a design you already have: real engine output generated
- * by web/fixtures/needs_memory.py (python3 web/fixtures/generate.py --only needs). Each file is imported through
+ * by web/fixtures/scenarios/needs.mjs (node web/fixtures/generate.mjs --only needs). Each file is imported through
  * `run<T>()`, which checks its field names and nesting against the types in @mach/ui/api at compile time, so a renamed
  * or missing field fails the typecheck. needsTransport.ts answers from these in fixture mode; production code never
  * imports this module. This file is written by a script from the fixture list, as shapeFixtures.ts is: add a capture to
- * needs_memory.py, regenerate, and add its row here.
+ * scenarios/needs.mjs, regenerate, and add its row here.
  */
 import type {
   DesignImport,
