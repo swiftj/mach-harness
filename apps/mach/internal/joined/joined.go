@@ -1,10 +1,10 @@
-// Package joined is where the areas of mach written apart meet: it builds the intent station's work.Needs from the real
-// packages (slice, workspace, adr, policies, issues), the one place that knows which package answers which need. The
-// command tree takes its Needs from here; tests in work give stand-ins instead.
+// Package joined is where the areas of mach written apart meet: it builds each station's Needs from the real packages,
+// the one place that knows which package answers which need. The command tree takes its Needs from here; each
+// station's own tests give stand-ins instead.
 //
-// Four needs belong to areas not written yet and stay nil, so the intent station refuses under work.NotJoined, naming
-// the area: ParsePlan and LanePlan (the build station), ShippedRules (the Factory's current-behaviour view) and
-// VoidApproval (the merge station).
+// Needs that belong to the Factory (skills/run/scripts in 0.38.1), which this program does not have yet, stay nil, so
+// the station refuses under work.NotJoined naming the Factory, or goes on without as 0.38.1 did when the helper could
+// not be loaded. For the intent station that is ShippedRules (the Factory's current-behaviour view).
 package joined
 
 import (
@@ -23,6 +23,8 @@ import (
 	"mach/internal/policies"
 	"mach/internal/refusal"
 	"mach/internal/slice"
+	"mach/internal/station/build"
+	"mach/internal/station/merge"
 	"mach/internal/work"
 	"mach/internal/workspace"
 )
@@ -69,7 +71,10 @@ func Intent(tickets *issues.Station) work.Needs {
 				return adr.NextNumber(ctx, project, cfg.ADR)
 			},
 		},
-		Tracker: tickets.OpenCall,
+		Tracker:      tickets.OpenCall,
+		ParsePlan:    build.ParsePlan,
+		LanePlan:     build.LanePlan,
+		VoidApproval: merge.VoidApproval,
 	}
 }
 

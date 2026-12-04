@@ -95,9 +95,10 @@ func TestGroomedTicketThroughTheIntentStation(t *testing.T) {
 
 	p.Mach("intent", "check-plan", "LOCAL-001").Refused("plan-missing")
 	p.Write(".factory/worktrees/LOCAL-001/plan.md", groomedPlan)
-	msg, _ := p.Mach("intent", "check-plan", "LOCAL-001").Refused(work.NotJoined)
-	if !strings.Contains(msg, "build station") {
-		t.Fatalf("the refusal does not name the build station: %s", msg)
+	// The build station's real plan reader reads the plan: this one leaves most of the spec's IDs to no test task.
+	msg, _ := p.Mach("intent", "check-plan", "LOCAL-001").Refused("plan-invalid")
+	if !strings.Contains(msg, "given to no [test] task") {
+		t.Fatalf("the plan was not read by the build station's reader: %s", msg)
 	}
 	p.Mach("intent", "shipped").Refused(work.NotJoined)
 

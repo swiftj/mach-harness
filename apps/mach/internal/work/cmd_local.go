@@ -211,6 +211,13 @@ func (s *station) sharedSliceIDs(c *cli.Call, project string) (map[int]string, [
 	return used, notes
 }
 
+// SharedSliceIDs is 0.38.1 cell.py shared_slice_ids for another station (the merge station renumbering a person's
+// slice): slice numbers taken where this computer's folders cannot see them, each with where, and notes on what could
+// not be read. tracker opens the project's issue tracker (issues.Station.OpenCall); nil counts no GitHub issues.
+func SharedSliceIDs(c *cli.Call, tracker func(c *cli.Call, provider string) (*issues.Tracker, error)) (map[int]string, []string) {
+	return (&station{n: Needs{Tracker: tracker}}).sharedSliceIDs(c, c.Project)
+}
+
 func (s *station) nextID() verb {
 	return verb{name: "next-id", summary: "list the next free slice IDs and the IDs earlier specs reserved",
 		flags: flagSet("count#", "how many IDs to list (default 6)"),

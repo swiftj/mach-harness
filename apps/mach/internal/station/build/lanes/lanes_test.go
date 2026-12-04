@@ -42,6 +42,15 @@ func groups(text string) [][]string {
 	return out
 }
 
+// joinedPairs is a plan's joins as the intent station's check-plan answer holds them: {tasks, why} (0.38.1).
+func joinedPairs(p Plan) []work.JoinedTasks {
+	out := []work.JoinedTasks{}
+	for _, j := range p.JoinedBecause {
+		out = append(out, work.JoinedTasks{Tasks: j.Tasks, Why: j.Why})
+	}
+	return out
+}
+
 func whys(p Plan) []string {
 	var out []string
 	for _, j := range p.JoinedBecause {
@@ -455,6 +464,6 @@ func TestForIntentGivesWorkItsLanePlan(t *testing.T) {
 	}
 	same(t, "plan", *got, work.LanePlan{Before: ids("T01", "T02"), After: ids("T07", "T08"),
 		Lanes:         []work.LaneTask{{Lane: "L1", Tasks: ids("T03", "T04")}, {Lane: "L2", Tasks: ids("T05", "T06")}},
-		JoinedBecause: whys(lanesOf(designPlan))})
+		JoinedBecause: joinedPairs(lanesOf(designPlan))})
 	var _ func(string, []work.PlanTask, map[string][]string) (*work.LanePlan, error) = ForIntent
 }

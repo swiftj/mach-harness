@@ -39,8 +39,13 @@ func standInSecrets(path, line string) []Secret {
 func testStation() *Station {
 	s := New()
 	s.Needs.SecretsInLine = standInSecrets
+	s.Needs.IsContract = standInContract.MatchString
 	return s
 }
+
+// standInContract stands for the audit station's rule (audit.IsContract), which this package cannot import; joined's
+// tests hold the two to the same answers.
+var standInContract = regexp.MustCompile(`(?i)(\.proto$|(^|/)(openapi|swagger)[^/]*\.(ya?ml|json)$|\.schema\.json$|\.graphql$|\.avsc$|\.thrift$|\.d\.ts$)`)
 
 // setup is a scratch project whose tickets go to provider, with the station's commands.
 func setup(t *testing.T, provider string) (*testkit.Project, *Station) {

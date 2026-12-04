@@ -123,11 +123,18 @@ type PlanTask struct {
 
 // LanePlan is the build station's lane plan.
 type LanePlan struct {
-	Before        []string   `json:"before"`
-	Lanes         []LaneTask `json:"lanes"`
-	After         []string   `json:"after"`
-	JoinedBecause []string   `json:"joined_because"`
-	SingleReason  string     `json:"single_reason,omitzero"`
+	Before        []string      `json:"before"`
+	Lanes         []LaneTask    `json:"lanes"`
+	After         []string      `json:"after"`
+	JoinedBecause []JoinedTasks `json:"joined_because"`
+	SingleReason  string        `json:"single_reason,omitzero"`
+}
+
+// JoinedTasks is one join the lane rule made: two tasks put in one lane, and why (0.38.1 lanes.plan's
+// joined_because entries, {"tasks", "why"}).
+type JoinedTasks struct {
+	Tasks []string `json:"tasks"`
+	Why   string   `json:"why"`
 }
 
 // LaneTask is one lane and its tasks.
