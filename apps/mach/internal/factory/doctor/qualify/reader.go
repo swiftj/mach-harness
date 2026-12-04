@@ -15,7 +15,6 @@ import (
 	"strings"
 
 	"mach/internal/gitx"
-	"mach/internal/proc"
 	"mach/internal/station/merge/record"
 	"mach/internal/work"
 )
@@ -53,13 +52,11 @@ func (g *reader) out(args ...string) string {
 
 // bytesOf is a Git command's standard output exactly as written (a blob, an archive), or nil when it failed.
 func (g *reader) bytesOf(args ...string) []byte {
-	var buf bytes.Buffer
-	res, err := proc.Run(g.ctx, proc.Cmd{Argv: append([]string{"git"}, args...), Dir: g.root, Stdout: &buf, Timeout: gitx.Timeout,
-		Env: proc.Env("GIT_TERMINAL_PROMPT=0", "LC_ALL=C")})
-	if err != nil || !res.OK() {
+	out, err := gitx.At(g.root).Bytes(g.ctx, args...)
+	if err != nil {
 		return nil
 	}
-	return buf.Bytes()
+	return out
 }
 
 func (g *reader) fileAt(commit, path string) []byte {

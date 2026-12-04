@@ -37,9 +37,13 @@ type Cmd struct {
 	// killed, as Grace says), so a background child it started does not outlive it. On Windows a child whose parent
 	// has exited cannot be found through it, so nothing is done there.
 	EndGroup bool
+	// Bytes keeps standard output exactly as the program wrote it (Result.Stdout holds its bytes, UTF-8 or not), for
+	// output that is not text: a picture from `git cat-file blob`, a `git archive`. Standard error is text either way.
+	Bytes bool
 }
 
-// Result is how a program ended. Run returns an error only when the program could not be started, or when the
+// Result is how a program ended. Stdout and Stderr are text: bytes that are not UTF-8 become U+FFFD, unless the Cmd
+// asked for its output's bytes (Bytes). Run returns an error only when the program could not be started, or when the
 // caller's context ended first (Code is then 143); a program that ran and failed is a Result with a Code that is not 0.
 type Result struct {
 	Code     int
@@ -119,6 +123,9 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 	stdout.finish(deadline)
 	stderr.finish(deadline)
 	res := Result{Stdout: text(stdout.buf.Bytes()), Stderr: text(stderr.buf.Bytes()), Took: time.Since(began), Pid: pid}
+	if c.Bytes {
+		res.Stdout = stdout.buf.String()
+	}
 	switch {
 	case timedOut:
 		res.Code, res.TimedOut = 124, true
