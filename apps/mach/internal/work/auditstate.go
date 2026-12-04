@@ -5,7 +5,6 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"math"
-	"path/filepath"
 	"strconv"
 	"time"
 
@@ -141,12 +140,12 @@ func Audit(ctx context.Context, project string, cfg *config.Config, now time.Tim
 	}
 	var report *AuditReport
 	var r AuditReport
-	if store.Read(filepath.Join(store.In(project).Factory(), "audit-report.json"), &r) == nil {
+	if store.Read(store.In(project).AuditReport(), &r) == nil {
 		report = &r
 	}
 	var due *AuditDue
 	var d AuditDue
-	if store.Read(filepath.Join(store.In(project).Factory(), "audit-due.json"), &d) == nil {
+	if store.Read(store.In(project).AuditDue(), &d) == nil {
 		due = &d
 	}
 	head, _ := gitx.At(project).Out(ctx, "rev-parse", "HEAD")
@@ -156,5 +155,5 @@ func Audit(ctx context.Context, project string, cfg *config.Config, now time.Tim
 // MarkAuditDue records that a build's tests failed before any change since the audit: a reason to doubt it. The next
 // audit clears it by running after it.
 func MarkAuditDue(project, code, ticket, words string, now time.Time) error {
-	return store.Write(filepath.Join(store.In(project).Factory(), "audit-due.json"), AuditDue{At: store.Stamp(now), Code: code, TicketID: ticket, Words: words})
+	return store.Write(store.In(project).AuditDue(), AuditDue{At: store.Stamp(now), Code: code, TicketID: ticket, Words: words})
 }

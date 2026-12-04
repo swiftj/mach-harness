@@ -44,6 +44,10 @@ type app struct {
 
 const settle = 500 * time.Millisecond // how long the started process must stay alive once it looks ready
 
+// appGrace is how long the app's process group has to end once asked, before it is killed (0.38.1 app_run.App.stop:
+// SIGTERM, 10 seconds, SIGKILL), so a server can close its connections and files.
+const appGrace = 10 * time.Second
+
 func newApp(recipe *Recipe, dir, logPath string, envFor func([]string) ([]string, []string)) (*app, error) {
 	a := &app{recipe: recipe, dir: dir, logPath: logPath, envFor: envFor}
 	if recipe.hasToken() {
@@ -231,7 +235,9 @@ func (a *app) start(ctx context.Context) bool {
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	a.cancel, a.done, a.started = cancel, make(chan struct{}), true
 	go func() {
-		res, err := proc.Run(runCtx, proc.Cmd{Argv: argv, Dir: a.dir, Env: env, Stdout: log, Stderr: log})
+		// The log is handed to the app itself, so what it leaves running in the background (a detached start) can
+		// write on; the group outlives the start command until stop ends it.
+		res, err := proc.Run(runCtx, proc.Cmd{Argv: argv, Dir: a.dir, Env: env, Stdout: log, Stderr: log, Grace: appGrace})
 		a.mu.Lock()
 		a.result, a.runErr = res, err
 		a.mu.Unlock()
@@ -363,10 +369,14 @@ func (a *app) stop(ctx context.Context) {
 		}
 	}
 	if a.started {
-		a.cancel()
+		if over, res, _ := a.finished(); over {
+			proc.StopGroup(res.Pid, appGrace) // the start command has ended; what it left in its group has not
+		} else {
+			a.cancel() // proc.Run asks the group to end, and kills it when the grace has passed
+		}
 		select {
 		case <-a.done:
-		case <-time.After(15 * time.Second):
+		case <-time.After(appGrace + 5*time.Second):
 		}
 		a.stoppedHow = append(a.stoppedHow, "process group ended")
 		a.started = false

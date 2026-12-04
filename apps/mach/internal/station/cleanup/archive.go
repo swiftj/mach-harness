@@ -27,7 +27,7 @@ import (
 )
 
 func archiveFolder(project string) string {
-	return filepath.Join(store.In(project).Factory(), "archive")
+	return store.In(project).Archive()
 }
 
 // nextArchive is .factory/archive/<ticket>.tar.gz, or <ticket>-<n>.tar.gz when an earlier one is there: an archive is
@@ -507,7 +507,7 @@ func observeDue(project string, cfg *config.Config) (bool, int) {
 	var last struct {
 		RunsTotal int `json:"runs_total"`
 	}
-	readLoose(filepath.Join(store.In(project).Factory(), "observations", "last-pass.json"), &last)
+	readLoose(store.In(project).Observations("last-pass.json"), &last)
 	since := total - last.RunsTotal
 	return since >= every, since
 }

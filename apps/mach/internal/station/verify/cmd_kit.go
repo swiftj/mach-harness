@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -267,47 +268,21 @@ func (v *vt) saveRun(f *saveRunFlags) (any, error) {
 // .factory/config.json, changing nothing else in the file: every other member keeps its place and its text. It
 // returns the recipe it replaced, or nil.
 func saveRecipe(project, appType string, recipe jsontext.Value) (jsontext.Value, error) {
-	path := store.In(project).Config()
-	unlock, err := store.Lock(path + ".lock")
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-	data, err := os.ReadFile(path)
-	if err != nil && !os.IsNotExist(err) {
-		return nil, err
-	}
-	if len(bytes.TrimSpace(data)) == 0 {
-		data = []byte("{}")
-	}
-	top, ok := members(data)
-	if !ok {
+	var replaced jsontext.Value
+	err := config.Edit(project, func(raw *config.Raw) error {
+		setting := []string{"verify", "run"}
+		current, perType := members(raw.Get("verify.run"))
+		if _, hasStart := find(current, "start"); perType && !hasStart && len(current) > 0 {
+			setting = append(setting, appType) // the project keeps one recipe per app type
+		}
+		var err error
+		replaced, err = raw.SetIn(setting, recipe)
+		return err
+	})
+	if errors.Is(err, config.ErrNotAnObject) {
 		return nil, refused("config-unreadable", ".factory/config.json is not a JSON object, so MACH cannot add verify.run to it. A person fixes the file, then try again.")
 	}
-	section, ok := members(get(top, "verify"))
-	if !ok {
-		section = nil
-	}
-	var replaced jsontext.Value
-	current, perType := members(get(section, "run"))
-	_, hasStart := find(current, "start")
-	if perType && !hasStart && len(current) > 0 {
-		replaced = get(current, appType)
-		current = put(current, appType, recipe)
-		section = put(section, "run", object(current))
-	} else {
-		replaced = get(section, "run")
-		section = put(section, "run", recipe)
-	}
-	top = put(top, "verify", object(section))
-	out := jsontext.Value(object(top))
-	if err := out.Indent(jsontext.WithIndent("  ")); err != nil {
-		return nil, err
-	}
-	if err := store.WriteFile(path, append(out, '\n'), 0o644); err != nil {
-		return nil, err
-	}
-	return replaced, nil
+	return replaced, err
 }
 
 // members is a JSON object's members in their order; false when it is not an object.
@@ -328,35 +303,4 @@ func find(ms []member, name string) (int, bool) {
 		}
 	}
 	return -1, false
-}
-
-func get(ms []member, name string) jsontext.Value {
-	if i, ok := find(ms, name); ok {
-		return ms[i].value
-	}
-	return nil
-}
-
-func put(ms []member, name string, value jsontext.Value) []member {
-	if i, ok := find(ms, name); ok {
-		ms[i].value = value
-		return ms
-	}
-	return append(ms, member{name, value})
-}
-
-func object(ms []member) []byte {
-	var b bytes.Buffer
-	b.WriteByte('{')
-	for i, m := range ms {
-		if i > 0 {
-			b.WriteByte(',')
-		}
-		name, _ := json.Marshal(m.name)
-		b.Write(name)
-		b.WriteByte(':')
-		b.Write(m.value)
-	}
-	b.WriteByte('}')
-	return b.Bytes()
 }

@@ -471,7 +471,7 @@ func whereWords(b *core.Build) string {
 // noTestCommandAtStart is where the start looked for a test command, and both ways forward.
 func noTestCommandAtStart(b *core.Build) string {
 	audit := "no test command in .factory/audit-report.json"
-	path := filepath.Join(store.In(b.Project).Factory(), "audit-report.json")
+	path := store.In(b.Project).AuditReport()
 	if !isFile(path) {
 		audit = "no .factory/audit-report.json"
 	} else if named := core.ReadAuditReport(b.Project).Commands["test"].Command; strings.HasPrefix(named, "builtin:") {

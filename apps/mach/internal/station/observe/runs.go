@@ -7,7 +7,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -16,15 +15,11 @@ import (
 )
 
 // Where the station's inputs and records are, inside .factory.
-func runsPath(project string) string {
-	return filepath.Join(store.In(project).Factory(), "archive", "runs.jsonl")
-}
-func folder(project string) string       { return filepath.Join(store.In(project).Factory(), "observations") }
-func metricsPath(project string) string  { return filepath.Join(folder(project), "metrics.json") }
-func lastPassPath(project string) string { return filepath.Join(folder(project), "last-pass.json") }
-func auditPath(project string) string {
-	return filepath.Join(store.In(project).Factory(), "audit-report.json")
-}
+func runsPath(project string) string     { return store.In(project).Archive("runs.jsonl") }
+func folder(project string) string       { return store.In(project).Observations() }
+func metricsPath(project string) string  { return store.In(project).Observations("metrics.json") }
+func lastPassPath(project string) string { return store.In(project).Observations("last-pass.json") }
+func auditPath(project string) string    { return store.In(project).AuditReport() }
 
 // Run is one finished ticket's line of runs.jsonl. The cleanup station writes it, and the line is kept as it was
 // written: a field of an odd shape (a hand-edited line, an older version's) is read as missing, never as an error, so

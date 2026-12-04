@@ -39,6 +39,7 @@ import (
 	"time"
 
 	"mach/internal/config"
+	"mach/internal/store"
 )
 
 const (
@@ -110,7 +111,7 @@ func New(project string, person []string, now func() time.Time) *Env {
 func (e *Env) get(name string) string { return e.person[name] }
 
 // CacheRoot is .factory/cache, the one cache folder of the project, its tickets and their lanes.
-func (e *Env) CacheRoot() string { return filepath.Join(e.Project, ".factory", "cache") }
+func (e *Env) CacheRoot() string { return store.In(e.Project).Cache() }
 
 // ensureCacheRoot makes .factory/cache/ with its own .gitignore, so nothing under it is ever shown by Git or committed,
 // whatever the project's own ignore rules say.

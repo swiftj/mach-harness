@@ -155,7 +155,7 @@ func (e *Evals) casesDir() string {
 func (e *Evals) runsDir() string {
 	return filepath.Join(store.In(e.Project).Factory(), "evals", "runs")
 }
-func (e *Evals) archiveDir() string       { return filepath.Join(store.In(e.Project).Factory(), "archive") }
+func (e *Evals) archiveDir() string       { return store.In(e.Project).Archive() }
 func (e *Evals) stamp(t time.Time) string { return t.UTC().Format(stampLayout) }
 
 func failed(format string, args ...any) error { return refusal.Newf("eval-refused", format, args...) }

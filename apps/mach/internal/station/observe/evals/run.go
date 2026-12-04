@@ -748,7 +748,7 @@ func (e *Evals) overlay(ctx context.Context, clone string, plan *Plan) error {
 		}
 		return nil
 	})
-	settings, _ := os.ReadFile(filepath.Join(dir, ".factory", "config.json"))
+	settings, _ := os.ReadFile(store.In(dir).Config())
 	if manifest, err := os.ReadFile(filepath.Join(dir, ".factory", ".mach-manifest.json")); err == nil {
 		if err := store.WriteFile(filepath.Join(clone, ".factory", ".mach-manifest.json"), manifest, 0o644); err != nil {
 			return err
@@ -758,7 +758,7 @@ func (e *Evals) overlay(ctx context.Context, clone string, plan *Plan) error {
 	if err != nil {
 		return err
 	}
-	if err := store.WriteFile(filepath.Join(clone, ".factory", "config.json"), append(safe, '\n'), 0o644); err != nil {
+	if err := store.WriteFile(store.In(clone).Config(), append(safe, '\n'), 0o644); err != nil {
 		return err
 	}
 	g := gitx.At(clone)
