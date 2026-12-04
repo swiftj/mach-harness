@@ -1237,6 +1237,7 @@ type changedCache struct {
 	shipped    *Shipped
 	listing    *policies.Listing
 	listed     bool
+	listErr    error
 	folder     *map[string]any
 	folderRead bool
 }
@@ -1254,20 +1255,28 @@ func (s *station) shippedMoved(c cliContext, t *Ticket, cell *Cell, cache *chang
 }
 
 func (s *station) policiesChanged(c cliContext, t *Ticket, cell *Cell, cache *changedCache) string {
+	line, _ := s.policiesChangedOr(c, t, cell, cache)
+	return line
+}
+
+// policiesChangedOr is policiesChanged with the error that kept the packs from being read, for a caller that says so.
+func (s *station) policiesChangedOr(c cliContext, t *Ticket, cell *Cell, cache *changedCache) (string, error) {
 	text, err := readText(t.Path("spec.md"))
 	if len(cell.Policies) == 0 || string(cell.Policies) == "null" || err != nil || s.n.PolicyListing == nil {
-		return ""
+		return "", nil
 	}
 	if !cache.listed {
 		if listing, err := s.n.PolicyListing(c, t.Project); err == nil {
 			cache.listing = &listing
+		} else {
+			cache.listErr = err
 		}
 		cache.listed = true
 	}
 	if cache.listing == nil {
-		return ""
+		return "", cache.listErr
 	}
-	return policies.DriftText(policies.Drift(text, *cache.listing))
+	return policies.DriftText(policies.Drift(text, *cache.listing)), nil
 }
 
 // principlesChanged is when the product principles this spec answered have changed since: from the folder form, the
