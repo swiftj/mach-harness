@@ -146,7 +146,8 @@ type Slice struct {
 	ServesIdea   string           // the idea it serves (M16), "" for none
 	Serves       []string         // the outcomes it serves
 	Editable     bool
-	Light        bool // a small change on the light path
+	SpecSHA256   string // the SHA-256 of the spec it was approved with, "" while it is not approved
+	Light        bool   // a small change on the light path
 }
 
 // SliceCheck is what check_slice says of a slice.
