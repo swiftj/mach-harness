@@ -333,13 +333,15 @@ func unique(list []string) []string {
 	return out
 }
 
-// managedRefusal is the managed settings' sentence, "" when they do not switch --plugin-dir off.
+// managedRefusal is the managed settings' sentence, "" when they do not switch --plugin-dir off. Read here, the doctor's
+// way (executor.SideloadSwitchedOff), unless a need gives the reading.
 func (f *Factory) managedRefusal() string {
-	if f.Needs.SideloadSwitchedOff == nil {
-		return ""
+	if f.Needs.SideloadSwitchedOff != nil {
+		path, key := f.Needs.SideloadSwitchedOff()
+		return executor.ManagedRefusal(path, key)
 	}
-	path, key := f.Needs.SideloadSwitchedOff()
-	return executor.ManagedRefusal(path, key)
+	path, _ := executor.SideloadSwitchedOff(f.getenv, f.Sys.ManagedSettings)
+	return executor.ManagedRefusal(path, executor.SideloadKey)
 }
 
 // handBack gives the supervisor's slices back to the engineer, as a person's take-over does: these tickets', or (nil)
