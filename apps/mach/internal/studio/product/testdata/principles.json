@@ -1,0 +1,14 @@
+{
+  "principles": [
+    {
+      "id": "PP-01",
+      "reason": "Readers rely on what they saw.",
+      "revision": 1,
+      "statement": "A published version MUST NOT be edited in place.",
+      "status": "active",
+      "title": "Versions stay as published"
+    }
+  ],
+  "project_id": "team-space",
+  "schema_version": 1
+}
