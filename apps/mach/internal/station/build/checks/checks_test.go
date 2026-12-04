@@ -300,6 +300,7 @@ func TestTheFinishOpensAStyleFixTask(t *testing.T) {
 }
 
 func TestFormatProblemWords(t *testing.T) {
+	t.Parallel()
 	if got := FormatProblem(report.Check{Command: s("fmt"), Status: "fail", OutputTail: "boom"}); got != "The format command (fmt) did not succeed.\nboom" {
 		t.Error(got)
 	}
@@ -319,6 +320,7 @@ func TestTicketFiles(t *testing.T) {
 }
 
 func TestShellQuote(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{"a/b.py": "a/b.py", "odd name.py": "'odd name.py'", "it's": `'it'"'"'s'`, "": "''", "@types/node@1.0": "@types/node@1.0"} {
 		if got := shellQuote(in); got != want {
 			t.Errorf("%q: %q", in, got)

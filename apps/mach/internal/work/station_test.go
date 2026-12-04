@@ -45,6 +45,7 @@ func gates(tk *Ticket) []string {
 }
 
 func TestRunStationRefusesATakenOverCallAndRecordsTheGate(t *testing.T) {
+	t.Parallel()
 	tk, gone, c, _ := takenOver(t)
 	ran := false
 	call := StationCall{Changes: true, Station: "build", Gate: "build.red"}
@@ -64,6 +65,7 @@ func TestRunStationRefusesATakenOverCallAndRecordsTheGate(t *testing.T) {
 }
 
 func TestRunStationLetsAHolderlessReadThrough(t *testing.T) {
+	t.Parallel()
 	tk, _, c, _ := takenOver(t)
 	value, err := tk.RunStation(c, StationCall{Station: "build", Gate: "build.status"}, func() (any, error) { return "read", nil })
 	if err != nil || value != "read" {
@@ -72,6 +74,7 @@ func TestRunStationLetsAHolderlessReadThrough(t *testing.T) {
 }
 
 func TestRunStationRecordsARefusalAsAGateOnce(t *testing.T) {
+	t.Parallel()
 	tk, _, c, _ := takenOver(t)
 	refuse := func(code string) func() (any, error) {
 		return func() (any, error) { return nil, refusal.New(code, "No.") }
@@ -90,6 +93,7 @@ func TestRunStationRecordsARefusalAsAGateOnce(t *testing.T) {
 }
 
 func TestRunStationSaysCommitsOutsideTheStationsOnce(t *testing.T) {
+	t.Parallel()
 	for _, inAnswer := range []bool{false, true} {
 		tk, _, c, notes := takenOver(t)
 		testkitGit(t, tk.Path("repo"), "commit", "--allow-empty", "-q", "-m", "by hand")
@@ -117,6 +121,7 @@ func TestRunStationSaysCommitsOutsideTheStationsOnce(t *testing.T) {
 }
 
 func TestRunStationSettlesTheCloneBeforeAndAfter(t *testing.T) {
+	t.Parallel()
 	tk, _, c, notes := takenOver(t)
 	type settle struct {
 		before, restoring bool

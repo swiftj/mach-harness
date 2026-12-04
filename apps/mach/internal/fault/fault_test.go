@@ -85,6 +85,7 @@ func crash(p *testkit.Project) func(c *cli.Call) string {
 }
 
 func TestACrashIsRecordedAndAnsweredAsAFault(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	root := demo(crash(p))
 	code, stderr := run(t, root, contextOf(p), p.Dir, "demo", "explode", "ACME-7", "--title", "Orbital invoices")
@@ -125,6 +126,7 @@ func TestACrashIsRecordedAndAnsweredAsAFault(t *testing.T) {
 }
 
 func TestRefusalsUsageErrorsAndSuccessesAreNotRecorded(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	root := demo(crash(p))
 	for argv, want := range map[string]int{"demo fine": 0, "demo refuse": 1, "demo usage": 2, "demo fine --no-such-flag": 2} {
@@ -147,6 +149,7 @@ func TestRefusalsUsageErrorsAndSuccessesAreNotRecorded(t *testing.T) {
 }
 
 func TestTheSameFaultAgainIsCountedNotFiledTwice(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	root := demo(crash(p))
 	run(t, root, contextOf(p), p.Dir, "demo", "explode", "ACME-7")
@@ -165,6 +168,7 @@ func TestTheSameFaultAgainIsCountedNotFiledTwice(t *testing.T) {
 }
 
 func TestAtMostTheCapIsKeptAndReportedOnesGoFirst(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	for i := 0; i < MaxRecords; i++ {
 		id := fmt.Sprintf("%012x", i)
@@ -205,6 +209,7 @@ func TestNothingIsRecordedWithoutAFactoryFolder(t *testing.T) {
 }
 
 func TestProjectIsFoundFromAWorkingCopyAndFromTheFlag(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	ticket := p.Path(".factory", "worktrees", "ACME-7", "work", "src")
 	if err := os.MkdirAll(ticket, 0o755); err != nil {
@@ -222,6 +227,7 @@ func TestProjectIsFoundFromAWorkingCopyAndFromTheFlag(t *testing.T) {
 }
 
 func TestAFailureToRecordIsSilent(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	p.Write(".factory/local", "in the way")
 	code, stderr := run(t, demo(crash(p)), contextOf(p), p.Dir, "demo", "explode", "ACME-7")
@@ -234,6 +240,7 @@ func TestAFailureToRecordIsSilent(t *testing.T) {
 }
 
 func TestARecordHoldsNothingOfThePersonTheProjectOrTheMachine(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	p.Git("remote", "add", "origin", "git@github.com:quorvex-industries/hollowmere-billing.git")
 	p.Write(".factory/tickets/ACME-7.md", "---\nid: ACME-7\ntitle: Orbital invoices for Vantablue\nstate: open\n---\nBody of the ticket.\n")
@@ -263,6 +270,7 @@ func TestARecordHoldsNothingOfThePersonTheProjectOrTheMachine(t *testing.T) {
 }
 
 func TestAnErrorIsRecordedByItsInnermostKind(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	in := contextOf(p)
 	in.Project, in.Command = p.Dir, []string{"build", "start"}
@@ -309,6 +317,7 @@ func TestScrubKeepsMeaningAndBounds(t *testing.T) {
 }
 
 func TestReadingMarkingAndOffering(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	in := contextOf(p)
 	in.Project, in.Command = p.Dir, []string{"status"}
@@ -348,6 +357,7 @@ func TestReadingMarkingAndOffering(t *testing.T) {
 // 0.38.x recorded an AttributeError when MACH's Python files in a project came from different versions. Once MACH is
 // installed again it is not a defect of the version running, so it is not offered.
 func TestARecordOfAMixedInstallFromAnEarlierVersionIsNotOffered(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	base := `{"schema": 1, "first_seen": "2026-11-23T10:00:00Z", "last_seen": "2026-11-23T10:00:00Z", "count": 2, "reported": null,
 	"script": "ticket/scripts/ticket.py", "command": ["slice-check"], "exception": %q, "message": %q, "traceback": [],

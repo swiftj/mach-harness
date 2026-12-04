@@ -55,6 +55,7 @@ func fixtureSpecs(t *testing.T, p *testkit.Project) map[string]bool {
 
 // Every spec 0.38.1 committed in a fixture passes this validator, as it passed 0.38.1's.
 func TestFixtureSpecsPass(t *testing.T) {
+	t.Parallel()
 	read := map[string]bool{}
 	for _, name := range testkit.Fixtures() {
 		p := testkit.Fixture(t, name)
@@ -90,6 +91,7 @@ func TestFixtureSpecsPass(t *testing.T) {
 
 // `mach slice check` on a spec in a 0.38.1 ticket's working copy, run from inside that working copy.
 func TestCheckCommandOnFixture(t *testing.T) {
+	t.Parallel()
 	p := testkit.Fixture(t, "small-change")
 	p.Root = &cli.Command{Name: "mach", Sub: Commands()}
 	repo := store.In(p.Dir).Ticket("LOCAL-001", "repo")

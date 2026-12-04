@@ -24,6 +24,7 @@ func adrProject(t *testing.T) *testkit.Project {
 }
 
 func TestTheMainListingReadsTheCommitNotTheWorkingTree(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	p := adrProject(t)
 	c := config.Default().ADR
@@ -48,6 +49,7 @@ func TestTheMainListingReadsTheCommitNotTheWorkingTree(t *testing.T) {
 }
 
 func TestATicketsOwnADRAndItsChangesToTheMainBranchs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	p := adrProject(t)
 	c := config.Default().ADR
@@ -90,6 +92,7 @@ func TestATicketsOwnADRAndItsChangesToTheMainBranchs(t *testing.T) {
 }
 
 func TestDriftIsFlaggedAndNeverBlocks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	p := adrProject(t)
 	c := config.Default().ADR
@@ -127,6 +130,7 @@ func TestDriftIsFlaggedAndNeverBlocks(t *testing.T) {
 }
 
 func TestTicketTopics(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := store.Write(filepath.Join(dir, "spec.json"), map[string]any{"title": "Invite a teammate",
 		"functional_requirements": []map[string]string{{"text": "Send an email."}}, "scenarios": []map[string]string{{"title": "Expired link"}}}); err != nil {
@@ -147,6 +151,7 @@ func TestTicketTopics(t *testing.T) {
 }
 
 func TestRenumber(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	p := adrProject(t)
 	c := config.Default().ADR
@@ -179,6 +184,7 @@ func TestRenumber(t *testing.T) {
 }
 
 func TestTheOverview(t *testing.T) {
+	t.Parallel()
 	records := []*Record{Parse(adrText("Use Postgres | SQL", "accepted", []string{"topic:storage"}, ""), "docs/adr/0002-pg.md"),
 		Parse(pythonADR, "docs/adr/0001-use-python.md"), Parse(adrText("Old", "rejected", nil, ""), "docs/adr/0003-old.md")}
 	mapped := OverviewRecords(records)
@@ -224,6 +230,7 @@ func TestTheOverview(t *testing.T) {
 }
 
 func TestLanding(t *testing.T) {
+	t.Parallel()
 	if l := LandingOf(config.Default().ADR); l.How != "pull-request" || l.Problem != nil {
 		t.Fatalf("%+v", l)
 	}

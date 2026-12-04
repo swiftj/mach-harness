@@ -9,6 +9,7 @@ import (
 // The cell fields intake writes and the Factory reads are typed, and a cell as 0.38.1 writes them is read and written
 // back with nothing lost: a null digest stays null.
 func TestFactoryCellFieldsAreTyped(t *testing.T) {
+	t.Parallel()
 	raw := []byte(`{"ticket_id": "7", "title": "t", "mode": "interactive", "stage": "planned", "isolation": "worktree", "branch": "feature/7",
 		"slice_id": "SLICE-7", "spec_path": null, "risk": "Low", "app_type": null, "contracts": [], "created_at": "2026-01-01T00:00:00Z",
 		"started_before": ["SLICE-1", "SLICE-2"],

@@ -10,6 +10,7 @@ import (
 
 // From tests/test_cell.py (HandOffTest): the product manager's draft of a handed-over slice is the same slice.
 func TestHandOffIsOneSlice(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	p.Write(".factory/studio/draft/specs/slices/SLICE-001-allow-list-access.md", testSpec)
 	groom(t, p)
@@ -24,6 +25,7 @@ func TestHandOffIsOneSlice(t *testing.T) {
 
 // From tests/test_spec_amend.py (CheckPlanGateTest): a decision that changed nothing in the spec is carried by the plan.
 func TestCheckPlanClearsAnUnusedDecision(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	tk := studioTicket(t, p)
 	answerOf(p.Mach("intent", "amend-open", "LOCAL-001", "--by", "Dana Smith", "--words", "Name the button Invite."))
@@ -36,6 +38,7 @@ func TestCheckPlanClearsAnUnusedDecision(t *testing.T) {
 
 // From tests/test_cell_lanes.py (MaxLanesTest).
 func TestMaxLanes(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	tk := ticket(t, p, "LOCAL-001")
 	if MaxLanes(tk) != config.Default().Build.MaxLanes {

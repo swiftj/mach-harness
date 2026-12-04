@@ -290,6 +290,7 @@ func (w *world) refused(code string, args ...string) string {
 func said(r Result) string { return strings.Join(r.InWords, "\n") }
 
 func TestTheInstalledReleaseIsStartedAndOpened(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	program := w.install(Studio, "0.26.0", true)
 	r := w.open()
@@ -316,6 +317,7 @@ func TestTheInstalledReleaseIsStartedAndOpened(t *testing.T) {
 }
 
 func TestTheTextAnswerIsOnlyTheSentences(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.install(Studio, "0.26.0", true)
 	r := w.open()
@@ -326,6 +328,7 @@ func TestTheTextAnswerIsOnlyTheSentences(t *testing.T) {
 }
 
 func TestACheckoutBuildOfThisReleaseIsUsedBeforeTheProjectCopy(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.install(Studio, "0.24.0", true)
 	built := w.install(Studio, "dev", false)
@@ -345,6 +348,7 @@ func TestACheckoutBuildOfThisReleaseIsUsedBeforeTheProjectCopy(t *testing.T) {
 }
 
 func TestTheProgramsAreAskedForThisRelease(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.install(Studio, "0.26.0", true)
 	w.open()
@@ -354,6 +358,7 @@ func TestTheProgramsAreAskedForThisRelease(t *testing.T) {
 }
 
 func TestBringingItUpToDate(t *testing.T) {
+	t.Parallel()
 	here := func(w *world) string { return filepath.Join(w.project, ".factory/bin/mach-studio") }
 	t.Run("an older program is replaced after a verified download", func(t *testing.T) {
 		w := newWorld(t)
@@ -425,6 +430,7 @@ func TestBringingItUpToDate(t *testing.T) {
 }
 
 func TestRunningOne(t *testing.T) {
+	t.Parallel()
 	t.Run("the running current release is reused", func(t *testing.T) {
 		w := newWorld(t)
 		w.install(Studio, "0.26.0", true)
@@ -538,6 +544,7 @@ func TestRunningOne(t *testing.T) {
 }
 
 func TestBrowserAndWords(t *testing.T) {
+	t.Parallel()
 	t.Run("a browser that cannot open still gives the link and succeeds", func(t *testing.T) {
 		w := newWorld(t)
 		w.install(Studio, "0.26.0", true)
@@ -681,6 +688,7 @@ func TestBrowserAndWords(t *testing.T) {
 }
 
 func TestAPersonsStartStopsAnOlderAppAndNeverInsideAnExecution(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	pid := w.runAlready(Floor, "0.24.0", true, true, 4100)
 	w.runAlready(Studio, "0.26.0", true, true, 4101)
@@ -696,6 +704,7 @@ func TestAPersonsStartStopsAnOlderAppAndNeverInsideAnExecution(t *testing.T) {
 }
 
 func TestTheFloorOpensTheSameWayWithItsOwnOptions(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	program := w.install(Floor, "0.26.0", true)
 	code, out, errs := w.mach("", "floor")
@@ -758,6 +767,7 @@ func answerLines(t *testing.T, printed string) []string {
 }
 
 func TestForSkill(t *testing.T) {
+	t.Parallel()
 	t.Run("nothing typed opens Product Studio with one line about the terminal", func(t *testing.T) {
 		w := newWorld(t)
 		w.install(Studio, "0.26.0", true)
@@ -855,6 +865,7 @@ func TestForSkill(t *testing.T) {
 }
 
 func TestNothingStartsSignalsOrOpensWithTheSwitchSet(t *testing.T) {
+	t.Parallel()
 	sys := RealSystem(func(name string) string {
 		if name == NoStartEnv {
 			return "1"
@@ -877,6 +888,7 @@ func TestNothingStartsSignalsOrOpensWithTheSwitchSet(t *testing.T) {
 }
 
 func TestOnlyALoopbackOneTimeLinkIsEverOpened(t *testing.T) {
+	t.Parallel()
 	sys := RealSystem(func(string) string { return "" })
 	for _, bad := range []string{"https://example.com/?t=" + token, "http://127.0.0.1:80/", "http://localhost:4100/?t=" + token,
 		link(4100, 0) + " --x", "file:///etc/passwd"} {
@@ -887,6 +899,7 @@ func TestOnlyALoopbackOneTimeLinkIsEverOpened(t *testing.T) {
 }
 
 func TestAPlantedLinkFileIsNotFollowed(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "elsewhere"), link(4100, 0)+"\n")
 	if err := os.Symlink(filepath.Join(dir, "elsewhere"), filepath.Join(dir, "link")); err != nil {
@@ -903,6 +916,7 @@ func TestAPlantedLinkFileIsNotFollowed(t *testing.T) {
 }
 
 func TestIsOursReadsTheProgramNameAndTheProject(t *testing.T) {
+	t.Parallel()
 	lines := map[int]string{11: "/p/.factory/bin/mach-studio --project /proj --mach /m/mach --no-open",
 		12: "/usr/bin/env mach-studio --project /proj", 13: "/p/mach-studio --project /proj2"}
 	sys := System{

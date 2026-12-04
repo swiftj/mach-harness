@@ -125,6 +125,7 @@ func deltaFiles(v any) []string {
 // tests/test_mach_shipped_effects.py::TuningRecordTest: the merge station's change record on a factory-tuning
 // ticket's branch is not judged as the ticket's change; any other file outside the tuning files is.
 func TestTheChangeRecordIsNotJudgedAsTheTuningTicketsChange(t *testing.T) {
+	t.Parallel()
 	files := []string{"REVIEW.md", "tests/test_rules.py", "docs/changes/LOCAL-001.md"}
 	with := &round{cell: &work.Cell{StationFields: work.StationFields{ChangeRecord: &work.ChangeRecord{Path: "docs/changes/LOCAL-001.md"}}}}
 	without := &round{cell: &work.Cell{}}

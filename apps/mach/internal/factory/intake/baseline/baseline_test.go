@@ -124,12 +124,14 @@ func TestTechnicalDocumentsAreNamedMappedAndCheckedWhole(t *testing.T) {
 }
 
 func TestTheBaselineIsAnEngineersWork(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	p.Env["MACH_EXECUTION_ID"] = "x0123456789ab"
 	p.Mach("adr", "baseline").Refused("unattended")
 }
 
 func TestReadTOML(t *testing.T) {
+	t.Parallel()
 	got := readTOML("[tool.poetry.dependencies]\npython = \"^3.11\"\n\"django-x\" = { version = \"4.2\", extras = [\"a\"] }\n# c\n[dependency-groups]\ndev = [\n 'pytest', # t\n]\n")
 	deps := tableOf(tableOf(tableOf(got["tool"])["poetry"])["dependencies"])
 	if deps["python"] != "^3.11" || str(deps["django-x"]) != "4.2" {

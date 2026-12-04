@@ -30,6 +30,7 @@ type fixtureCell struct {
 }
 
 func TestA0381BaselineIsReadAsAnAcceptedADR(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	p := testkit.Fixture(t, "planned")
 	c, err := config.Load(p.Dir)
@@ -65,6 +66,7 @@ func TestA0381BaselineIsReadAsAnAcceptedADR(t *testing.T) {
 }
 
 func TestA0381PlannedTicketHasNoDrift(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	p := testkit.Fixture(t, "planned")
 	c, err := config.Load(p.Dir)
@@ -106,6 +108,7 @@ func TestA0381PlannedTicketHasNoDrift(t *testing.T) {
 
 // Every fixture's ADR parts of cell.json, read into this package's types and written back, lose nothing.
 func TestThe0381ADRPartsOfCellJSONSurviveAReadAndAWrite(t *testing.T) {
+	t.Parallel()
 	seen := 0
 	for _, name := range testkit.Fixtures() {
 		p := testkit.Fixture(t, name)

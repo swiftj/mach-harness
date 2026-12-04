@@ -102,6 +102,7 @@ func TestTheFixturesPlanHoldsTheDependentSlice(t *testing.T) {
 }
 
 func TestAReadyFolderIsTakenInWithALocalTicketAndPlanned(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	readyFolder(t, p, "SLICE-001", []string{})
 	readyFolder(t, p, "SLICE-002", []string{"SLICE-001"})
@@ -144,6 +145,7 @@ func TestAReadyFolderIsTakenInWithALocalTicketAndPlanned(t *testing.T) {
 }
 
 func TestAFolderThatChangedAfterApprovalIsNotAccepted(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	readyFolder(t, p, "SLICE-001", []string{})
 	p.Write("product/ready/SLICE-001/spec.md", p.Read("product/ready/SLICE-001/spec.md")+"\nEdited.\n")
@@ -160,6 +162,7 @@ func TestAFolderThatChangedAfterApprovalIsNotAccepted(t *testing.T) {
 }
 
 func TestPullIsAPersonsCommandAndRunsHereWithoutAFactory(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	p.Root = tree(standIns())
 	p.Env["MACH_EXECUTION_ID"] = "x0123456789ab"
@@ -173,6 +176,7 @@ func TestPullIsAPersonsCommandAndRunsHereWithoutAFactory(t *testing.T) {
 }
 
 func TestCyclesAndTheProductManagersOrder(t *testing.T) {
+	t.Parallel()
 	cycles := findCycles(map[string][]string{"SLICE-003": {"SLICE-001"}, "SLICE-001": {"SLICE-002"}, "SLICE-002": {"SLICE-003"}, "SLICE-004": {}})
 	if len(cycles) != 1 || !slices.Equal(cycles[0], []string{"SLICE-001", "SLICE-002", "SLICE-003"}) {
 		t.Fatalf("%v", cycles)
@@ -192,6 +196,7 @@ func TestCyclesAndTheProductManagersOrder(t *testing.T) {
 }
 
 func TestTheTicketsIntentKeepsTheRiskFloor(t *testing.T) {
+	t.Parallel()
 	why := "# Intent: X\n\n- **Slice:** SLICE-001 at specs\n- **Status:** Ready for approval\n\n## Risk\n\n- **Tier:** Low\n- **Reason:** Small.\n"
 	got := cellIntent(why, "7", "SLICE-001: X", "Ada <ada@example.com>", "github")
 	for _, want := range []string{"- **Ticket:** 7 (github)", "- **Mode:** Interactive (Product Studio, approved by Ada)", "- **Status:** Ready for contracts",

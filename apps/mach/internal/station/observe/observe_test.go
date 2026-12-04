@@ -942,6 +942,7 @@ func TestDismissingABreach(t *testing.T) {
 }
 
 func TestDismissRefusals(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	writeRuns(p, history(40, drift, nil))
 	if r := p.Mach("observe", "bands", "dismiss", "first_pass_rate", "--reason", "short"); r.Code != 2 {

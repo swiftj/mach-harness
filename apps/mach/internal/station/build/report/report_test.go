@@ -42,6 +42,7 @@ func commitIn(t *testing.T, p *testkit.Project, dir string, files map[string]str
 // own_changes: with no merge of main, baseline..HEAD; once main is merged in, only the branch's own commits' files,
 // compared with the main commit it was brought up to date with.
 func TestOwnChangesLeaveOutWhatMainBrought(t *testing.T) {
+	t.Parallel()
 	p := testkit.Fixture(t, "building")
 	b := open(t, p)
 	work := b.Work()
@@ -80,6 +81,7 @@ func TestOwnChangesLeaveOutWhatMainBrought(t *testing.T) {
 }
 
 func TestUIFindings(t *testing.T) {
+	t.Parallel()
 	p := testkit.Fixture(t, "building")
 	b := open(t, p)
 	commitIn(t, p, b.Work(), map[string]string{
@@ -98,6 +100,7 @@ func TestUIFindings(t *testing.T) {
 // reusable_suite_run: the last step's whole-suite run on exactly the code committed now is reused; anything else runs
 // the suite again.
 func TestReusableSuiteRun(t *testing.T) {
+	t.Parallel()
 	p := testkit.Fixture(t, "built")
 	b := open(t, p)
 	run := ReusableSuiteRun(b)
@@ -131,6 +134,7 @@ func TestReusableSuiteRun(t *testing.T) {
 
 // timing: each step, the totals and the counts as the runs recorded them; the same shape 0.38.1 wrote.
 func TestTimingOfABuild(t *testing.T) {
+	t.Parallel()
 	p := testkit.Fixture(t, "built")
 	b := open(t, p)
 	was, _, err := Read(b.Root())
@@ -165,6 +169,7 @@ func TestTimingOfABuild(t *testing.T) {
 }
 
 func TestADRsReport(t *testing.T) {
+	t.Parallel()
 	b := open(t, testkit.Fixture(t, "built"))
 	a := ADRsReport(b)
 	if len(a.InForce) != 0 || a.Exceptions == nil || a.AcceptedOnBranch == nil {
@@ -177,6 +182,7 @@ func TestADRsReport(t *testing.T) {
 }
 
 func TestTestsOfASuiteRun(t *testing.T) {
+	t.Parallel()
 	limit := 300
 	got, err := TestsOf(&suite.Run{Command: "x", ExitCode: 1, Seconds: 2, OutputTail: "tail", Output: "all", LimitSeconds: limit, Scope: suite.ScopeWhole})
 	if err != nil || got.Command != "x" || got.Scope != suite.ScopeWhole || got.Rest["output_tail"] != nil || string(got.Rest["limit_seconds"]) != "300" {

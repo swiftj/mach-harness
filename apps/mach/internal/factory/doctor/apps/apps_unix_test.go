@@ -14,6 +14,7 @@ import (
 )
 
 func TestTheLockProbeSeesAHeldLockAndNeverCreatesOne(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "lock")
 	if lockHeld(path) {
 		t.Fatal("a missing lock is held")
@@ -42,6 +43,7 @@ func TestTheLockProbeSeesAHeldLockAndNeverCreatesOne(t *testing.T) {
 }
 
 func TestTheLockHolderIsFound(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("lsof"); err != nil && !isFile("/usr/sbin/lsof") {
 		if _, err := os.Stat("/proc"); err != nil {
 			t.Skip("this computer has neither lsof nor /proc")

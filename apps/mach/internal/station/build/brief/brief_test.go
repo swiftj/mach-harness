@@ -110,6 +110,7 @@ func contains(t *testing.T, text string, parts ...string) {
 
 // From BriefTest.test_the_brief_holds_each_decision_bounded_and_no_whole_adr.
 func TestTheBriefHoldsEachDecisionBoundedAndNoWholeADR(t *testing.T) {
+	t.Parallel()
 	p := withADRs(t)
 	b := open(t, p)
 	record := Ensure(b, nil)
@@ -150,6 +151,7 @@ func TestTheBriefHoldsEachDecisionBoundedAndNoWholeADR(t *testing.T) {
 
 // From BriefTest.test_adrs_for_task_follow_the_path_globs.
 func TestADRsForTaskFollowThePathGlobs(t *testing.T) {
+	t.Parallel()
 	b := open(t, withADRs(t))
 	ids := func(found []TaskADR) []string {
 		var out []string
@@ -182,6 +184,7 @@ func TestADRsForTaskFollowThePathGlobs(t *testing.T) {
 
 // From BriefTest.test_written_once_and_again_when_the_adrs_or_the_plan_change.
 func TestWrittenOnceAndAgainWhenWhatItSaysChanges(t *testing.T) {
+	t.Parallel()
 	p := withADRs(t)
 	b := open(t, p)
 	first, err := Refresh(b)
@@ -227,6 +230,7 @@ func TestWrittenOnceAndAgainWhenWhatItSaysChanges(t *testing.T) {
 
 // The fixture's own brief: no ADR in force (ADR-0000 is planned under but applied to nothing), nothing excepted.
 func TestTheFixturesBriefHasNoADR(t *testing.T) {
+	t.Parallel()
 	b := open(t, testkit.Fixture(t, "building"))
 	in := ADRsInForce(b)
 	if len(in.Apply) != 0 || len(in.Exceptions) != 0 || len(in.Proposed) != 0 {
@@ -241,6 +245,7 @@ func TestTheFixturesBriefHasNoADR(t *testing.T) {
 }
 
 func TestBoundedLinesAndDataFence(t *testing.T) {
+	t.Parallel()
 	if got := BoundedLines("\n\na\nb\nc\n", 2, 100, "more"); got != "a\nb\n[cut here; more]" {
 		t.Errorf("%q", got)
 	}
@@ -256,6 +261,7 @@ func TestBoundedLinesAndDataFence(t *testing.T) {
 }
 
 func TestPlanSection(t *testing.T) {
+	t.Parallel()
 	plan := "# P\n\n## Contracts\n\n- `a`: one\n\n### sub\nkept\n<!-- x -->\n## engineering DECISIONS  \n\n- d\n##\tNext\nz\n"
 	if got := PlanSection(plan, "Contracts"); got != "- `a`: one\n\n### sub\nkept" {
 		t.Errorf("%q", got)
@@ -269,6 +275,7 @@ func TestPlanSection(t *testing.T) {
 }
 
 func TestSpecExcerpt(t *testing.T) {
+	t.Parallel()
 	b := open(t, testkit.Fixture(t, "building"))
 	e := SpecExcerpt(b, []string{"FR-01", "INV-01", "AC-01"})
 	if len(e.Requirements) != 2 || len(e.Scenarios) != 1 {

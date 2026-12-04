@@ -35,6 +35,7 @@ func hasProblem(problems []string, want string) bool {
 // tests/test_adr.py::ParseTest
 
 func TestAWellFormedAcceptedADRBinds(t *testing.T) {
+	t.Parallel()
 	r := Parse(pythonADR, "docs/adr/0001-use-python.md")
 	if r.IDText() != "ADR-0001" || r.StatusText() != "accepted" || r.TitleText() != "Write the service in Python" ||
 		!slices.Equal(r.AppliesTo, []string{"path:app/**"}) || len(r.Problems) != 0 || !r.Binding {
@@ -47,6 +48,7 @@ func TestAWellFormedAcceptedADRBinds(t *testing.T) {
 }
 
 func TestStatuses(t *testing.T) {
+	t.Parallel()
 	cases := map[string][2]string{"proposed": {"proposed", ""}, "deprecated": {"deprecated", ""}, "rejected": {"rejected", ""},
 		"superseded by ADR-0009": {"superseded", "ADR-0009"}, "superseded by [ADR-0009](0009-x.md)": {"superseded", "ADR-0009"}}
 	for given, want := range cases {
@@ -58,6 +60,7 @@ func TestStatuses(t *testing.T) {
 }
 
 func TestMalformedADRsAreProblemsNeverSilentlyAccepted(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"not one of":                      adrText("A decision here", "Accepted!", nil, ""),
 		"no header":                       "# A decision\n\nstatus: accepted\n",
@@ -97,6 +100,7 @@ func TestMalformedADRsAreProblemsNeverSilentlyAccepted(t *testing.T) {
 }
 
 func TestAHeaderLineWithAListInBrackets(t *testing.T) {
+	t.Parallel()
 	r := Parse("---\nstatus: accepted\napplies-to: [app:api, topic:database]\n---\n\n# Use Postgres\n", "docs/adr/0005-pg.md")
 	if !slices.Equal(r.AppliesTo, []string{"app:api", "topic:database"}) || !r.Binding {
 		t.Fatalf("%+v", r)
@@ -104,6 +108,7 @@ func TestAHeaderLineWithAListInBrackets(t *testing.T) {
 }
 
 func TestServes(t *testing.T) {
+	t.Parallel()
 	data, _ := json.Marshal(Parse(pythonADR, "docs/adr/0001-use-python.md"))
 	if strings.Contains(string(data), "serves") {
 		t.Fatalf("an ADR without serves carries no key: %s", data)
@@ -129,6 +134,7 @@ func TestServes(t *testing.T) {
 var day = time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
 
 func TestRenderWritesServesAndParsesBack(t *testing.T) {
+	t.Parallel()
 	text := Render(Draft{Title: "Keep data in PostgreSQL", AppliesTo: []string{"topic:storage"}, Context: "Why now here.", Options: []string{"PostgreSQL", "SQLite"},
 		Decision: "PostgreSQL, for the reason given.", Consequences: []string{"Good."}, Serves: []string{"TN-02@3", "TN-05@1"}, Date: day})
 	if !strings.Contains(text, "applies-to:\n  - topic:storage\nserves: TN-02@3, TN-05@1\n---") || !strings.Contains(text, "date: 2026-12-04") {
@@ -144,6 +150,7 @@ func TestRenderWritesServesAndParsesBack(t *testing.T) {
 }
 
 func TestServesFlags(t *testing.T) {
+	t.Parallel()
 	record := func(id, status string, serves ...Served) *Record {
 		return &Record{ID: ptr(id), File: "docs/adr/" + id[4:] + "-x.md", Status: ptr(status), Serves: serves}
 	}
@@ -176,6 +183,7 @@ func TestServesFlags(t *testing.T) {
 }
 
 func TestTheFolderNamesFilesAndNumbers(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"docs/adr/0001-a.md": adrText("First decision", "accepted", nil, ""), "docs/adr/0001-b.md": adrText("Second decision", "accepted", nil, ""),
 		"docs/adr/12-bad.md": adrText("Badly named", "accepted", nil, ""), "docs/adr/README.md": "# About ADRs\n", "docs/adr/template.md": "x",
 		"docs/adr/0003-old.md": adrText("Old decision", "superseded by ADR-0042", nil, ""), "docs/adr/sub/0009-deep.md": adrText("Nested decision", "accepted", nil, "")}
@@ -200,6 +208,7 @@ func TestTheFolderNamesFilesAndNumbers(t *testing.T) {
 }
 
 func TestGlobs(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		pattern, path string
 		want          bool
@@ -214,6 +223,7 @@ func TestGlobs(t *testing.T) {
 }
 
 func TestTheFolderSetting(t *testing.T) {
+	t.Parallel()
 	if f, p := FolderOf(config.Default().ADR); f != "docs/adr" || p != "" {
 		t.Fatal(f, p)
 	}
@@ -228,6 +238,7 @@ func TestTheFolderSetting(t *testing.T) {
 }
 
 func TestTextShownToAModelIsBoundedAndInert(t *testing.T) {
+	t.Parallel()
 	text := Bounded("a\x1b[31m\x07b"+strings.Repeat("x", 7000), TextLimit)
 	if strings.ContainsAny(text, "\x1b\x07") || !strings.Contains(text, "[cut here") || len(text) > TextLimit+200 {
 		t.Fatal(len(text))
@@ -235,6 +246,7 @@ func TestTextShownToAModelIsBoundedAndInert(t *testing.T) {
 }
 
 func TestSetStatusChangesOnlyTheStatusLine(t *testing.T) {
+	t.Parallel()
 	text := Render(Draft{Title: "Use SQLite for invitations", AppliesTo: []string{"path:app/**"}, Context: "Why now.", Decision: "Chosen.", Date: day})
 	accepted, err := SetStatus(text, "accepted")
 	if err != nil || strings.Replace(accepted, "status: accepted", "status: proposed", 1) != text {
@@ -249,6 +261,7 @@ func TestSetStatusChangesOnlyTheStatusLine(t *testing.T) {
 }
 
 func TestWordsAndNamedFiles(t *testing.T) {
+	t.Parallel()
 	words := Words("Store the e-mail Address in SQLite.")
 	for _, w := range []string{"e-mail", "e", "mail", "mail-address", "sqlite"} {
 		if !slices.Contains(words, w) {
@@ -273,6 +286,7 @@ func TestWordsAndNamedFiles(t *testing.T) {
 }
 
 func TestSelect(t *testing.T) {
+	t.Parallel()
 	records := []*Record{Parse(pythonADR, "docs/adr/0001-use-python.md"),
 		Parse(adrText("Postgres", "accepted", []string{"topic:database", "app:api"}, ""), "docs/adr/0002-pg.md"),
 		Parse(adrText("Draft", "proposed", nil, ""), "docs/adr/0003-draft.md")}
@@ -291,6 +305,7 @@ func TestSelect(t *testing.T) {
 var defaults = []string{"language", "framework", "storage", "testing", "deployment", "coding-standards"}
 
 func TestRequiredTopics(t *testing.T) {
+	t.Parallel()
 	if topics, problems := RequiredTopics(config.Default().ADR); !slices.Equal(topics, defaults) || problems != nil {
 		t.Fatal(topics, problems)
 	}
@@ -316,6 +331,7 @@ func TestRequiredTopics(t *testing.T) {
 }
 
 func TestAnEmptyListInTheSettingsFileRequiresNothing(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	p.Write(".factory/config.json", `{"adr": {"required_topics": []}}`)
 	c, err := config.Load(p.Dir)
@@ -348,6 +364,7 @@ func coverage(t *testing.T, p *testkit.Project, c config.ADR) Coverage {
 }
 
 func TestCoverage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	p := testkit.New(t)
 	c := config.Default().ADR
@@ -403,6 +420,7 @@ func TestCoverage(t *testing.T) {
 // tests/test_adr_floor_parity.py::FloorParity
 
 func TestFloorParity(t *testing.T) {
+	t.Parallel()
 	var expected struct {
 		Dir  string `json:"dir"`
 		ADRs []struct {
@@ -456,6 +474,7 @@ func TestFloorParity(t *testing.T) {
 }
 
 func TestAProjectWithNoCommitReadsItsWorkingTree(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.CopyFS(dir, os.DirFS("testdata/adr-parity")); err != nil {
 		t.Fatal(err)
@@ -484,6 +503,7 @@ func settle(t *testing.T, text string, s Settlement) string {
 }
 
 func TestAPointLeavesTheOpenListAndItsAnswerJoinsTheDecision(t *testing.T) {
+	t.Parallel()
 	if !slices.Equal(OpenPoints(draft), points) {
 		t.Fatal(OpenPoints(draft))
 	}
@@ -507,6 +527,7 @@ func TestAPointLeavesTheOpenListAndItsAnswerJoinsTheDecision(t *testing.T) {
 }
 
 func TestARevisedDecisionAndAPointNotDecided(t *testing.T) {
+	t.Parallel()
 	text := settle(t, draft, Settlement{Point: 2, Answer: "Not now; revisit when the API grows.", NotDecided: true,
 		Decision: "The code is Python 3.9 or later and uses only the standard library."})
 	parts, _ := DecisionPartsOf(text)
@@ -517,6 +538,7 @@ func TestARevisedDecisionAndAPointNotDecided(t *testing.T) {
 }
 
 func TestTheMoreInformationSectionGoesWhenNothingIsLeftInIt(t *testing.T) {
+	t.Parallel()
 	d := Render(Draft{Title: "Keep no data", AppliesTo: []string{"topic:storage"}, Context: "Written down for the baseline.", Options: []string{"None"},
 		Decision: "The library keeps no data.", Consequences: []string{"Good."}, OpenPoints: []string{"Whether a cache is used"}, Date: day})
 	if text := settle(t, d, Settlement{Point: 1, Answer: "No cache."}); strings.Contains(text, "## More Information") {
@@ -525,6 +547,7 @@ func TestTheMoreInformationSectionGoesWhenNothingIsLeftInIt(t *testing.T) {
 }
 
 func TestSettleRefusals(t *testing.T) {
+	t.Parallel()
 	none := Render(Draft{Title: "Keep no data", Context: "Why now here.", Options: []string{"A"}, Decision: "Chosen here.", Consequences: []string{"Good."}, Date: day})
 	cases := []struct {
 		code, want string
@@ -548,6 +571,7 @@ func TestSettleRefusals(t *testing.T) {
 }
 
 func TestAcceptWaitsForTheLastPointAndNeverTakesAnEmptyDecision(t *testing.T) {
+	t.Parallel()
 	_, err := AcceptText(draft, "Ana")
 	if r, ok := refusal.As(err); !ok || !strings.Contains(r.Message, "still lists 2 open point(s)") {
 		t.Fatal(err)
@@ -572,6 +596,7 @@ func TestAcceptWaitsForTheLastPointAndNeverTakesAnEmptyDecision(t *testing.T) {
 const flow = "flowchart LR\n  Web[Web app] --> API[Invitations API]\n  API --> Store[(Invitations store)]"
 
 func TestASmallDiagramOfAnAllowedKindIsInOrder(t *testing.T) {
+	t.Parallel()
 	for _, kind := range DiagramKinds {
 		if got := DiagramProblems("# Plan\n\n```mermaid\n"+kind+"\n  A --> B\n```\n", ""); len(got) != 0 {
 			t.Errorf("%s: %v", kind, got)
@@ -589,6 +614,7 @@ func TestASmallDiagramOfAnAllowedKindIsInOrder(t *testing.T) {
 }
 
 func TestWhatIsRefusedAndInWhichWords(t *testing.T) {
+	t.Parallel()
 	var forty strings.Builder
 	for n := range 40 {
 		forty.WriteString("  A" + string(rune('a'+n%26)) + " --> B\n")

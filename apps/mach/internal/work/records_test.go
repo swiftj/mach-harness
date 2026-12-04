@@ -60,6 +60,7 @@ func asAny(t *testing.T, data []byte) any {
 // Every record this package owns, as 0.38.1 wrote it at each point of a ticket's life, is read with its types and
 // written back with nothing lost.
 func TestFixtureRecordsSurviveARoundTrip(t *testing.T) {
+	t.Parallel()
 	for _, name := range testkit.Fixtures() {
 		t.Run(name, func(t *testing.T) {
 			p := testkit.Fixture(t, name)
@@ -118,6 +119,7 @@ func TestFixtureRecordsSurviveARoundTrip(t *testing.T) {
 
 // A ticket 0.38.1 stopped at its last round (stopped, ESCALATE) is carried on by a person: one more round, back at built.
 func TestCarryOnFromTheStoppedFixture(t *testing.T) {
+	t.Parallel()
 	p := testkit.Fixture(t, "stopped")
 	tk := ticket(t, p, "LOCAL-001")
 	cfg, err := config.Load(p.Dir)
@@ -159,6 +161,7 @@ func TestCarryOnFromTheStoppedFixture(t *testing.T) {
 
 // The parked fixture is unparked and parked again with this package; the record 0.38.1 wrote moves to parkings whole.
 func TestParkedFixtureIsUnparked(t *testing.T) {
+	t.Parallel()
 	p := fixture(t, "parked")
 	tk := ticket(t, p, "LOCAL-001")
 	was := cellOf(t, tk).Parked
@@ -179,6 +182,7 @@ func TestParkedFixtureIsUnparked(t *testing.T) {
 }
 
 func TestCellKeepsFieldsItDoesNotName(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	tk := ticket(t, p, "LOCAL-009")
 	p.Write(".factory/worktrees/LOCAL-009/cell.json", `{"ticket_id": "LOCAL-009", "stage": "built", "contracts": [], "later": {"status": "PASS"}, "from_the_future": null, "verification": "PASS"}`)
@@ -209,6 +213,7 @@ func TestCellKeepsFieldsItDoesNotName(t *testing.T) {
 }
 
 func TestStagesFollowTheLine(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		from, to Stage
 		ok       bool

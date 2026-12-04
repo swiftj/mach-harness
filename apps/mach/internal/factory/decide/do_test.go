@@ -443,6 +443,7 @@ func TestTheResultsShapeForTheFactoryFloor(t *testing.T) {
 }
 
 func TestEveryOptionSaysWhetherItIsCarriedOutWhatItNeedsAndWhetherToConfirm(t *testing.T) {
+	t.Parallel()
 	options := []Option{{Key: "approve"}, {Key: "set-test-command", Route: explain.Ptr("build set-commands X")}, {Key: "set-test-command", Route: explain.Ptr("build start X")},
 		{Key: "exception"}, {Key: "accept"}, {Key: "run"}, {Key: "after-release"}, {Key: "carry-on"}, {Key: "interview"}}
 	mark(options, "stopped", true)

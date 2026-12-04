@@ -220,6 +220,7 @@ func TestTheGitHubAddressForms(t *testing.T) {
 }
 
 func TestTheScreenCheck(t *testing.T) {
+	t.Parallel()
 	asked := 0
 	browser := func(can bool, words string) func(context.Context, string, string, []string, time.Duration) (bool, string, error) {
 		return func(context.Context, string, string, []string, time.Duration) (bool, string, error) {

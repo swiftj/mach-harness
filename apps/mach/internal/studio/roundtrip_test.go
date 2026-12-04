@@ -164,6 +164,7 @@ var notRecords = regexp.MustCompile(`\.(md|png|jpg|csv|txt)$|^README\.md$`)
 // writes it back with its owner's writer, and finds nothing lost: the JSON values are the same (key order and spacing
 // aside). Records inside an export archive are read the same way.
 func TestProductMemoriesRoundTrip(t *testing.T) {
+	t.Parallel()
 	names := studiotest.Names()
 	if len(names) == 0 {
 		t.Fatal("no product memories found in " + studiotest.Root())

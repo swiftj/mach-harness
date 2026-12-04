@@ -176,6 +176,7 @@ func TestTheInstallCountsAsTheSetupForTheFilesItLeaves(t *testing.T) {
 }
 
 func TestSplitName(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{"left-pad": "left-pad", "left-pad@1.3.0": "left-pad", "@types/node": "@types/node",
 		"@types/node@20.1.0": "@types/node", "httpx==0.27.2": "httpx"} {
 		if got := SplitName(in); got != want {
@@ -187,6 +188,7 @@ func TestSplitName(t *testing.T) {
 // From tests/test_build_install.py DeclarationTest: the section's grammar as the build station reads it (the work
 // package's reader, which check-plan holds the plan to).
 func TestTheDependenciesSectionAsInstallReadsIt(t *testing.T) {
+	t.Parallel()
 	text := "## Tasks\n\n- [ ] T01 [test] x\n- [ ] T02 [impl] y\n\n## Dependencies\n\n<!-- a comment -->\n" +
 		"- T02: `zod@3.23.8`\n- T02: `@scope/pkg@1.0.0-rc.1` (dev)\n- T01: `httpx==0.27.2` (uv, in services/api)\n- T02: `golang.org/x/text@v0.14.0` (go)\n"
 	entries, problems := work.ParseDependencies(text)

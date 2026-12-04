@@ -257,6 +257,7 @@ func TestAFreshCloneTakesTheProjectOnGitHub(t *testing.T) {
 // Marking ready a slice brought in from GitHub without its design mocks is refused under ready-without-mocks (the
 // app's hint ready_without_mocks), unless the person says so.
 func TestReadyWithoutMocksIsTheRefusalCode(t *testing.T) {
+	t.Parallel()
 	if projects.CodeReadyWithoutMocks != strings.ReplaceAll("ready_without_mocks", "_", "-") {
 		t.Fatal("the code is not the app's hint kind")
 	}

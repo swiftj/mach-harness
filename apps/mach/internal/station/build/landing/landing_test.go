@@ -227,6 +227,7 @@ func TestNamesACheckoutCannotHoldSetTheLaterLaneAside(t *testing.T) {
 }
 
 func TestUnrepresentableNames(t *testing.T) {
+	t.Parallel()
 	same(t, "both", Unrepresentable([]string{"a/B.py", "c"}, []string{"a/b.py", "c/d.py", "e"}), []Unheld{{"a/B.py", CaseClash}, {"c", FileFolder}})
 	same(t, "none", Unrepresentable([]string{"a/b.py"}, []string{"a/b.py", "a/c.py"}), []Unheld(nil))
 }
@@ -768,12 +769,14 @@ func TestASaveThatFailsChangesNothing(t *testing.T) {
 // ---------------------------------------------------------------- reading a failing suite
 
 func TestFailingTestsFromUnittestAndPytest(t *testing.T) {
+	t.Parallel()
 	out := "FAIL: test_a (tests.test_x.T)\n----\nERROR: test_b (tests.test_y.U)\nFAILED tests/test_z.py::T::test_c - AssertionError\nERROR tests/test_w.py\n"
 	same(t, "failing", FailingTests(out), []string{"tests.test_x.T.test_a", "tests.test_y.U.test_b", "tests/test_z.py::T::test_c", "tests/test_w.py"})
 	same(t, "3.11", FailingTests("FAIL: test_a (tests.test_x.T.test_a)\n"), []string{"tests.test_x.T.test_a"})
 }
 
 func TestATestModuleRunFromInsideItsFolderIsMatched(t *testing.T) {
+	t.Parallel()
 	haystack := strings.Join(FailingTests("FAIL: test_release (test_release.S.test_release)\nERROR: test_x (unit.test_deep.T)\n"), "\n")
 	for name, want := range map[string]bool{"tests/test_release.py": true, "tests/unit/test_deep.py": true, "app/release.py": false, "tests/test_rel.py": false} {
 		same(t, name, namedIn(name, haystack), want)
