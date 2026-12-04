@@ -76,7 +76,7 @@ func TestInstallIntoAnEmptyProject(t *testing.T) {
 		}
 	}
 	if p.Exists(".claude/skills/mach-init") {
-		t.Error("the plugin's own init skill was installed")
+		t.Error("the init skill, which a project install does not take, was installed")
 	}
 	_ = filepath.WalkDir(p.Path(".claude"), func(path string, d fs.DirEntry, err error) error {
 		if d != nil && d.Name() == "scripts" {
@@ -382,7 +382,7 @@ func TestScaffoldPutsInTheFactoryAndNoSkills(t *testing.T) {
 	if !slices.Equal(w.manifest().Components, []string{"scaffold"}) {
 		t.Fatal(w.manifest().Components)
 	}
-	contains(t, a.Words(), "/mach:intent")
+	contains(t, a.Words(), "/mach-intent")
 }
 
 func TestInstallWithoutScaffoldWritesOnlyTheSkills(t *testing.T) {

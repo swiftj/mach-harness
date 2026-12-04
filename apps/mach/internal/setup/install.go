@@ -184,8 +184,7 @@ func noFiles() error {
 			"or install a released mach with install.sh.")
 }
 
-// install is `mach install` (skills true) and `mach scaffold` (the Factory's files and programs only, for a project
-// that uses MACH as a Claude Code plugin).
+// install is `mach install` (skills true) and `mach scaffold` (the Factory's files and programs only).
 func install(c *cli.Call, n Needs, f *installFlags, skills bool) (any, error) {
 	fsys := n.files()
 	if !Carries(fsys) {
@@ -282,7 +281,7 @@ func install(c *cli.Call, n Needs, f *installFlags, skills bool) (any, error) {
 		if skills {
 			answer.Next = append(answer.Next, "Next: restart Claude Code in this project, then run  /mach doctor  to check the setup.")
 		} else {
-			answer.Next = append(answer.Next, "Next: run  /mach:intent <your feature idea>")
+			answer.Next = append(answer.Next, "Next: run  /mach-intent <your feature idea>")
 		}
 		answer.Next = append(answer.Next, "See what is installed with  "+MachDest+" installed ; remove MACH with  "+MachDest+" uninstall")
 	}

@@ -1217,9 +1217,9 @@ func (f *Factory) start(l Ledger, pol policy.Policy, ticket, sliceID string, bud
 	if !allowed {
 		return held(why)
 	}
-	boundary, err := executor.Plugin(f.Project, f.now()) // MACH is the run's only plugin; restricted mode ignores .claude
+	boundary, err := executor.Load(f.Project) // restricted mode reads the project's .claude only through --plugin-dir
 	if err != nil {
-		return held("MACH could not be prepared as the run's plugin: " + err.Error())
+		return held("MACH could not be loaded for the run: " + err.Error())
 	}
 	var maxParallel *float64
 	if v, ok := pol.Limits["max_parallel"]; ok {

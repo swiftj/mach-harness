@@ -74,7 +74,7 @@ func Commands(n Needs) []*cli.Command {
 				"left is removed first; a changed file of MACH's own is backed up before it is replaced",
 			Run: func(c *cli.Call) (any, error) { return install(c, n, c.Flags.(*installFlags), true) }},
 		{Name: "scaffold", NoProject: true, Flags: installFlagSet(true),
-			Summary: "put in only the Factory's files and programs, for a project that uses MACH as a Claude Code plugin",
+			Summary: "put in only the Factory's files and programs, without MACH's skills, agents and workflow",
 			Run:     func(c *cli.Call) (any, error) { return install(c, n, c.Flags.(*installFlags), false) }},
 		{Name: "uninstall", Summary: "remove what MACH installed; your tickets, specs and records are kept",
 			Flags: func(fs *flag.FlagSet) any {

@@ -2,8 +2,8 @@
 // Factory's (factory.go), from the real packages, the one place that knows which package answers which need. The
 // command tree takes its Needs from here; each area's own tests give stand-ins instead.
 //
-// What is left nil belongs to Product Studio or to the setup area (step 5: mach install, upgrade, programs), and is
-// named where it is left, with what the station does without it.
+// Product Studio's needs are in studio.go and the setup area's in setup.go. A need left nil is named where it is left,
+// with what the part does without it.
 package joined
 
 import (

@@ -102,8 +102,9 @@ var DataDirs = []string{".factory/tickets", ".factory/inbox", ".factory/worktree
 // seeds are created when absent and never written again: they are the project's from then on.
 var seeds = map[string]string{configDest: "templates/config.json", "REVIEW.md": "templates/REVIEW.md", "AGENTS.md": "templates/AGENTS.md"}
 
-// pluginOnly are skills that exist only in the plugin form.
-var pluginOnly = map[string]bool{"init": true}
+// notInstalled are skills of the repository that a project install does not take (init set up the plugin form, which
+// 0.50.0 dropped).
+var notInstalled = map[string]bool{"init": true}
 
 // gitMissing is the same words Product Studio uses when Git is missing.
 const gitMissing = "MACH needs Git, and Git is not installed on this computer. On a Mac, open Terminal, run  xcode-select --install  " +

@@ -61,7 +61,7 @@ func (a Status) Words() string {
 	}
 	fmt.Fprintf(&b, "  Components: %s\n", comps)
 	fmt.Fprintf(&b, "  Git:        %s\n", a.Git)
-	skills := "none (using the plugin?)"
+	skills := "none"
 	if len(a.Skills) > 0 {
 		var shown []string
 		for _, s := range a.Skills {
@@ -107,7 +107,7 @@ func installed(c *cli.Call, n Needs) (any, error) {
 	}
 	if !found {
 		return nil, refusal.Newf("not-installed", "MACH is not installed in %s.", project).
-			Then("Install it with install.sh. If you use the MACH plugin instead, its skills come from the plugin: check with  claude plugin list")
+			Then("Install it with install.sh.")
 	}
 	a := Status{Project: project, Version: m.Version, Program: n.Version, Components: m.Components, Skills: []string{},
 		Changed: []string{}, Missing: []string{}, NotRecorded: []string{}, Programs: []ProgramStatus{}, Tickets: []TicketLine{}}

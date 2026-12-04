@@ -85,7 +85,7 @@ func f1Install(p *testkit.Project) {
 	p.Write(".claude/workflows/mach-belt.js", "export const meta = {\n  name: 'mach-belt',\n};\n// runs /mach-build then /mach\n")
 	p.Program("claude", `case "$1" in
 --help) echo "--restricted --strict-mcp-config --plugin-dir --permission-mode --permission-prompts --tools --allowedTools --disallowedTools --add-dir --max-budget-usd --session-id --output-format";;
-*) echo '{"type":"system","subtype":"init","permissionMode":"default","mcp_servers":[],"tools":[],"skills":["mach:belt"]}'; echo '{"type":"result","subtype":"success","is_error":false}';;
+*) echo '{"type":"system","subtype":"init","permissionMode":"default","mcp_servers":[],"tools":[],"skills":["mach-belt"]}'; echo '{"type":"result","subtype":"success","is_error":false}';;
 esac`)
 }
 

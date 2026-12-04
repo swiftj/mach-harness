@@ -57,7 +57,7 @@ func MissingFlags(ctx context.Context, claude, dir string, environ []string) (mi
 }
 
 // ProbeClaude proves that Claude Code can run unattended here inside the same boundary an execution gets: the same
-// restricted flags, the same MACH plugin, the same minimal environment, no tool at all. Fails closed.
+// restricted flags, MACH loaded from the same folder, the same minimal environment, no tool at all. Fails closed.
 func ProbeClaude(ctx context.Context, claude, project string, b executor.Boundary, environ []string) (bool, string) {
 	missing, problem := MissingFlags(ctx, claude, project, environ)
 	if missing == nil {
@@ -131,7 +131,7 @@ func ProbeClaude(ctx context.Context, claude, project string, b executor.Boundar
 	_ = json.Unmarshal(init["skills"], &skills)
 	found := false
 	for _, s := range skills {
-		found = found || s == b.Workflow
+		found = found || s == b.Workflow || strings.HasSuffix(s, ":"+b.Workflow) // named as installed, under whatever name the folder is loaded as
 	}
 	if !found {
 		return false, "The MACH workflow " + b.Workflow + " did not load from " + b.PluginDir + " in restricted mode."
@@ -230,13 +230,13 @@ func Preflight(ctx context.Context, in Inputs) []Check {
 		if claude != "" && in.Probe {
 			ok, detail := false, ""
 			switch {
-			case !in.Ignored: // the plugin for the run is written to .factory/local/, which must not reach Git first
+			case !in.Ignored: // the run writes its records to .factory/local/, which must not reach Git first
 				detail = "Not checked: .factory/local/ must be ignored by Git before the execution boundary can be prepared there."
 			case in.Boundary == nil:
 				detail = "Not checked: there is no execution boundary to check."
 			default:
 				if b, err := in.Boundary(); err != nil {
-					detail = "MACH could not be prepared as the run's plugin: " + err.Error()
+					detail = "MACH could not be loaded for the run: " + err.Error()
 				} else {
 					ok, detail = ProbeClaude(ctx, claude, in.Project, b, in.Environ)
 					var stuck *executor.Reason

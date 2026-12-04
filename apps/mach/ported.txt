@@ -716,7 +716,7 @@ tests/test_mach_factory_supervisor.py::OwnershipTest -> internal/factory/supervi
 tests/test_mach_factory_supervisor.py::GitTest -> internal/factory/supervise TestServeTicksUntilDisabledAndWakesOnANote; internal/factory/supervise/service TestHooksKeepAProjectsOwnAndGoAgainCleanly
 tests/test_mach_factory_supervisor.py::ServiceTest -> internal/factory/supervise/service TestNoSupervisorIsStartedWhereItIsSwitchedOff
 tests/test_mach_factory_supervisor.py::SessionLookupTest -> internal/factory/supervise/service TestSessionLookup
-tests/test_mach_factory_supervisor.py::BoundaryTest -> internal/factory/supervise/executor TestTheCommandIsRestrictedAndTheConsentedListComesLast, TestNoKeyTokenOrSecretReachesTheRun, TestAProjectInstallGetsAStableGeneratedPluginInIgnoredLocalState
+tests/test_mach_factory_supervisor.py::BoundaryTest -> internal/factory/supervise/executor TestTheCommandIsRestrictedAndTheConsentedListComesLast, TestNoKeyTokenOrSecretReachesTheRun, TestARunLoadsMACHFromTheProjectsOwnClaudeFolder
 tests/test_mach_factory_supervisor.py::EventsTest -> internal/factory/supervise TestSupervisedRunsApprovedEligibleWorkAndStopsAtTheGate, TestTheZeroThreeEightRecordsAreReadAndLoseNothing
 tests/test_m7_adversarial_activation.py::Project -> dropped: a fixture base class, no tests of its own
 tests/test_m7_adversarial_activation.py::RunnerFileTest -> internal/factory/supervise/policy TestAValidLocalGrantIsTheBaseline, TestARunnerFileThatCannotBeAGrantIsRefused, TestAbsentOrNullOptionalLimitsAreNoLimit, TestTrackedSettingsCanOnlyNarrow, TestTrackedSettingsAloneNeverEnable, TestAWritableLinkedOrTrackedFileIsRefused, TestRecordsWrittenBack

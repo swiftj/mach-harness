@@ -14,7 +14,7 @@ import (
 )
 
 func boundary(t *testing.T) Boundary {
-	return Boundary{Kind: "project", PluginDir: "/p/.factory/local/claude-plugin", Workflow: Workflow, AddDirs: []string{}, Denied: Protected("/p", "/p/.factory/local/claude-plugin")}
+	return Boundary{Kind: "project", PluginDir: "/p/.claude", Workflow: Workflow, AddDirs: []string{}, Denied: Protected("/p", "/p/.claude")}
 }
 
 func TestTheCommandIsRestrictedAndTheConsentedListComesLast(t *testing.T) {
@@ -24,8 +24,8 @@ func TestTheCommandIsRestrictedAndTheConsentedListComesLast(t *testing.T) {
 		t.Fatal(err)
 	}
 	line := strings.Join(argv, " ")
-	for _, want := range []string{"-p", "--restricted", "--strict-mcp-config", "--plugin-dir /p/.factory/local/claude-plugin", "--permission-mode default",
-		"--permission-prompts none", "--tools Read,Bash", "--session-id s-1", "--disallowedTools Edit(//p/.factory/local/claude-plugin/**)"} {
+	for _, want := range []string{"-p", "--restricted", "--strict-mcp-config", "--plugin-dir /p/.claude", "--permission-mode default",
+		"--permission-prompts none", "--tools Read,Bash", "--session-id s-1", "--disallowedTools Edit(//p/.claude/**)"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("%q is in the command: %s", want, line)
 		}
@@ -75,8 +75,8 @@ func TestNoKeyTokenOrSecretReachesTheRun(t *testing.T) {
 }
 
 func TestMachineLocalStateAndMACHAreDeniedToTheFileTools(t *testing.T) {
-	denied := Protected("/p", "/p/.factory/local/claude-plugin")
-	for _, want := range []string{"Edit(//p/.factory/local/**)", "Edit(//p/.claude/**)", "Edit(//p/.factory/local/claude-plugin/**)"} {
+	denied := Protected("/p", "/p/.claude")
+	for _, want := range []string{"Edit(//p/.factory/local/**)", "Edit(//p/.claude/**)", "Edit(//p/.claude/**)"} {
 		if !slices.Contains(denied, want) {
 			t.Errorf("%s is denied: %v", want, denied)
 		}
@@ -104,44 +104,33 @@ func install(p *testkit.Project) {
 	p.Write(".claude/workflows/mach-belt.js", "export const meta = {\n  name: 'mach-belt',\n};\n// /mach-build, then /mach; not .claude/skills/mach-build/\n")
 }
 
-func TestAProjectInstallGetsAStableGeneratedPluginInIgnoredLocalState(t *testing.T) {
+func TestARunLoadsMACHFromTheProjectsOwnClaudeFolder(t *testing.T) {
 	p := testkit.New(t)
 	install(p)
-	files, err := ProjectFiles(p.Dir)
+	p.Write(".factory/local/claude-plugin/.claude-plugin/plugin.json", `{"name": "mach"}`) // what 0.38.1 generated
+	b, err := Load(p.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(files["skills/run/SKILL.md"]); !strings.HasPrefix(got, "---\nname: run\n") {
-		t.Errorf("the run skill is named run: %q", got)
+	if b.PluginDir != p.Path(".claude") || b.Workflow != "mach-belt" || b.Kind != "project" {
+		t.Fatalf("the project's .claude, its workflow as installed: %+v", b)
 	}
-	if got := string(files["skills/build/SKILL.md"]); !strings.Contains(got, "${CLAUDE_SKILL_DIR}/../verify/x") || !strings.Contains(got, "${CLAUDE_SKILL_DIR}/../run/y") {
-		t.Errorf("a skill names its siblings by the plugin's folders: %q", got)
+	if !slices.Contains(b.Denied, "Edit(/"+p.Path(".claude")+"/**)") {
+		t.Errorf("MACH's own files are not edited by the run: %v", b.Denied)
 	}
-	if _, ok := files["skills/idea/SKILL.md"]; ok {
-		t.Error("a person's skill is not for the Factory")
+	if p.Exists(".factory/local/claude-plugin") {
+		t.Error("the plugin earlier versions generated is removed")
 	}
-	belt := string(files["workflows/belt.js"])
-	if !strings.Contains(belt, "name: 'belt'") || !strings.Contains(belt, "/mach:build, then /mach:run") || !strings.Contains(belt, ".claude/skills/mach-build/") {
-		t.Errorf("the workflow uses the plugin's names, never in a path: %q", belt)
-	}
-	b, err := Plugin(p.Dir, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b.PluginDir != store.In(p.Dir).Local(PluginFolder) || b.Workflow != "mach:belt" {
-		t.Fatalf("a stable path: %+v", b)
-	}
-	stamp, _ := os.Stat(filepath.Join(b.PluginDir, pluginStamp))
-	again, _ := Plugin(p.Dir, time.Now())
-	if again.PluginDir != b.PluginDir {
-		t.Error("the same folder")
-	}
-	if now, _ := os.Stat(filepath.Join(b.PluginDir, pluginStamp)); !now.ModTime().Equal(stamp.ModTime()) {
-		t.Error("left alone when nothing changed")
+	if p.Read(".claude/workflows/mach-belt.js") == "" || !strings.Contains(p.Read(".claude/skills/mach-build/SKILL.md"), "mach-verify") {
+		t.Error("the installed files are loaded as they are, never rewritten")
 	}
 	os.Remove(p.Path(".claude/workflows/mach-belt.js"))
-	if _, err := Plugin(p.Dir, time.Now()); err == nil {
-		t.Error("no belt, no plugin")
+	if _, err := Load(p.Dir); err == nil {
+		t.Error("no belt, no run")
+	}
+	os.Remove(p.Path(".claude/skills/mach/SKILL.md"))
+	if _, err := Load(p.Dir); err == nil {
+		t.Error("no run skill, no run")
 	}
 }
 

@@ -17,7 +17,7 @@ import (
 )
 
 func standIns() *Needs {
-	return &Needs{CheckIntent: func(string, []string) []string { return nil }, Workflow: "mach:belt", RunSkill: "/mach"}
+	return &Needs{CheckIntent: func(string, []string) []string { return nil }}
 }
 
 func tree(n *Needs) *cli.Command { return &cli.Command{Name: "mach", Sub: Commands(n)} }

@@ -12,7 +12,7 @@ import (
 // refuses under not-joined.
 type Needs struct {
 	// Line is the digest of MACH's own files (skills, agents, workflow) as the configuration under test holds them in
-	// folder's .claude: 0.38.1 executor.project_files(folder) then provenance.line over the plugin it makes.
+	// folder's .claude, measured as an execution's provenance measures them (0.38.1 provenance.line).
 	Line func(ctx context.Context, folder string) (Line, error)
 
 	// DefaultTools is policy.default_tools(): the tools one execution may use, with no project's native rules.
@@ -31,7 +31,7 @@ type Needs struct {
 	// refuses the spec today is an outcome, not an error).
 	Seed func(ctx context.Context, clone string, c *Case, caseDir string) (ticket, problem string)
 
-	// Execute is one supervised execution in the clone, through the supervisor's executor (executor.plugin, command,
+	// Execute is one supervised execution in the clone, through the supervisor's executor (executor.Load, command,
 	// prepare, wrapper and outcome, with provenance.capture): the belt stopped before review, restricted, no MCP server,
 	// permission prompts refused, the given tools and spending limit, and the clone's own ledger naming this execution
 	// and its one ticket.

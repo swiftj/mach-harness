@@ -28,27 +28,12 @@ const (
 	CodeJiraKey        = "jira-key-invalid"
 )
 
-// skillFile is a file of an installed MACH skill (mach-<name> or <name>), whichever way MACH is installed: in the
-// project (.claude/skills), as a Claude Code plugin ($CLAUDE_PLUGIN_ROOT/skills), or beside this program (its folder's
-// parent's skills, as the plugin and the source tree hold bin/ and skills/ side by side). "" when none holds it.
-// 0.38.1: studio.py sibling, which found the skill beside its own.
+// skillFile is a file of an installed MACH skill, where mach install puts it: .claude/skills/mach-<name> in the
+// project. "" when it is not installed. 0.38.1: studio.py sibling, which found the skill beside its own.
 func skillFile(c *cli.Call, name string, parts ...string) string {
-	roots := []string{filepath.Join(c.Project, ".claude", "skills")}
-	if c.Env != nil {
-		if plugin := c.Env("CLAUDE_PLUGIN_ROOT"); plugin != "" {
-			roots = append(roots, filepath.Join(plugin, "skills"))
-		}
-	}
-	if program, err := os.Executable(); err == nil {
-		roots = append(roots, filepath.Join(filepath.Dir(filepath.Dir(program)), "skills"))
-	}
-	for _, root := range roots {
-		for _, folder := range []string{"mach-" + name, name} {
-			dir := filepath.Join(root, folder)
-			if info, err := os.Stat(dir); err == nil && info.IsDir() {
-				return filepath.Join(append([]string{dir}, parts...)...)
-			}
-		}
+	dir := filepath.Join(c.Project, ".claude", "skills", "mach-"+name)
+	if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		return filepath.Join(append([]string{dir}, parts...)...)
 	}
 	return ""
 }

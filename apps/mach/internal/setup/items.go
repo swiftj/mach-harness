@@ -29,13 +29,13 @@ func projectName(skill string) string {
 
 var (
 	nameLine = regexp.MustCompile(`(?m)^name:\s*(\S+)\s*$`)
-	// A skill that names a file of another skill names it beside its own folder: skills/run/ in the plugin,
+	// A skill that names a file of another skill names it beside its own folder: skills/run/ in the repository,
 	// .claude/skills/mach/ in a project.
 	siblingRef = regexp.MustCompile(`\$\{CLAUDE_SKILL_DIR\}/\.\./([a-z]+)/`)
 	pluginRun  = regexp.MustCompile(`/mach:run\b`)
 )
 
-// renamed gives a plugin component its project name in its front matter.
+// renamed gives a skill, agent or workflow of the repository its installed name in its front matter.
 func renamed(text, name string) string {
 	if !strings.HasPrefix(text, "---\n") {
 		return text
@@ -65,7 +65,7 @@ func skillItems(fsys fs.FS) ([]item, error) {
 		return nil, err
 	}
 	for _, s := range skills {
-		if !s.IsDir() || pluginOnly[s.Name()] {
+		if !s.IsDir() || notInstalled[s.Name()] {
 			continue
 		}
 		root := path.Join("skills", s.Name())
@@ -110,8 +110,8 @@ func skillItems(fsys fs.FS) ([]item, error) {
 		if err != nil {
 			return nil, err
 		}
-		// As a plugin the workflow is mach:<name> and the skills /mach:<station>; in a project they are mach-<name> and
-		// /mach-<station>, and the run skill is /mach.
+		// The repository's texts still name the skills as the dropped plugin form did (/mach:<station>, /mach:run): in a
+		// project they are /mach-<station>, and the run skill is /mach. The workflow is mach-<name>.
 		stem := strings.TrimSuffix(path.Base(p), ".js")
 		text := pluginRun.ReplaceAllString(string(data), "/mach")
 		text = strings.ReplaceAll(text, "/mach:", "/mach-")

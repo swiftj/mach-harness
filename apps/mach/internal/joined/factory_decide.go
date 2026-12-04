@@ -15,7 +15,7 @@ import (
 )
 
 // decideNeeds is decide's needs, joined. Machine and GH keep their defaults (this machine, gh on PATH): a test gives its
-// own. RunSkill and IntentSkill keep "/mach" and "/mach-intent" until the setup area says how the skills are installed.
+// own.
 func (f *Factory) decideNeeds() decide.Needs {
 	n := decide.Needs{Version: f.opts.Version, Machine: f.opts.Notify}
 	if f.opts.Tree != nil {

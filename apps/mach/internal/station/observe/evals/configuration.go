@@ -310,7 +310,7 @@ func ChangesOf(before, after *Configuration) *Changes {
 			c.Agents = append(c.Agents, strings.TrimPrefix(p, "agent:"))
 		case strings.HasPrefix(p, "workflow:"):
 			c.Workflows = append(c.Workflows, strings.TrimPrefix(p, "workflow:"))
-		case p == "plugin:manifest":
+		case p == "plugin:manifest": // a configuration recorded before 0.50.0, when MACH ran as a plugin
 			c.PluginManifest = true
 		}
 	}

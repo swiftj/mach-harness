@@ -9,18 +9,14 @@ import (
 // Needs is what this package needs from the rest of mach. The lead fills it when the package joins the tree.
 type Needs struct {
 	// Version is this mach's own release: the release whose apps belong in the project. 0.38.1: app.py
-	// installed_version (the plugin's or the install record's version). "dev" for a local build.
+	// installed_version (the install record's version). "dev" for a local build.
 	Version string
 	// Mach is the path of the mach program the apps are started with (--mach), taken when the tree is built
 	// (os.Executable), never below a command's Run. "" leaves --mach out.
 	Mach string
 	// Checkout is a MACH checkout this mach was built in, where apps/studio/bin and apps/observer/bin hold local
-	// builds; "" when there is none. 0.38.1: app.py mach_root, for a plugin or checkout.
+	// builds; "" when there is none. 0.38.1: app.py mach_root, for a checkout.
 	Checkout string
-	// Plugin reports whether MACH is used here as a Claude Code plugin, so a person types /mach:studio and
-	// /mach:run floor rather than /mach-studio and /mach floor. Nil: the project install's forms. 0.38.1: app.py
-	// plugin_form.
-	Plugin func(project string) bool
 	// Programs brings one of MACH's programs in the project to a release, with the same download and checks as
 	// installing, and says whether a newer release exists when newer is set. 0.38.1: `mach-installer programs
 	// --project P --only <program> --release R --json [--newer]` (app.py choose_program). The setup area's
