@@ -436,7 +436,7 @@ class CleanupTest(Built):
         return [line for line in git(self.project, "worktree", "list", "--porcelain").stdout.splitlines() if line.startswith("worktree ")]
 
     def assert_clean(self, archived=True):
-        self.assertEqual(self.all_worktrees(), [f"worktree {self.project}"], "only the main checkout is left in Git's records")
+        self.assertEqual(self.all_worktrees(), [f"worktree {self.project}"], "only the project's own folder is left in Git's records")
         self.assertEqual(git(self.project, "branch", "--list", "mach-lane/*").stdout, "", "no lane branch is left")
         self.assertFalse(self.cellroot.exists())
         if not archived:

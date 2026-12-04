@@ -1,6 +1,6 @@
 """Tests for M13 part B, layer 3: the build station builds on today's main.
 
-`build.py start` and `build.py revise` bring the ticket's branch up to date with the main checkout's committed HEAD,
+`build.py start` and `build.py revise` bring the ticket's branch up to date with the latest commit in the project's own folder,
 and never at any other step. A clean merge is one merge commit made by the station and recorded; a conflict changes
 nothing and is the builder's to resolve next (the routing sheet's `resolve-main`; tests/test_resolve_main.py). The merge is not a task: the gates and the build
 report judge only what the builder changes."""

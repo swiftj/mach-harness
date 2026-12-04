@@ -5,7 +5,7 @@ A cell lives at .factory/worktrees/<ticket_id>/ and holds the ticket's factory a
 (cell.json, intent.md, spec.md, spec.json, plan.md, evidence/). When the project is a git
 repository with at least one commit, the cell also holds repo/, a git worktree on the branch
 feature/<ticket_id>; all code, contracts, and the slice spec are written there, never on the
-main checkout. repo/ is a sparse worktree that never holds .claude/ or .mcp.json, which Claude Code's
+project's own folder. repo/ is a sparse worktree that never holds .claude/ or .mcp.json, which Claude Code's
 sandbox protects (workspace.py); when Git cannot make it, the ticket is not opened. Only without git
 history (not a repository, or no commit yet) does the cell have no repo/ and work happen in the project root.
 
@@ -200,7 +200,7 @@ def workdir(project: Path, cell: Dict[str, Any]) -> Path:
 def registries(project: Path, own: Optional[Path] = None) -> List[Path]:
     """Every specs/slices folder that shares the slice ID space, except `own`.
 
-    That is the main checkout, every open cell, and the Product Studio draft workspace.
+    That is the project's own folder, every open cell, and the Product Studio draft workspace.
     """
     folders = [project / "specs" / "slices", project.joinpath(*STUDIO_DRAFT, "specs", "slices")]
     worktrees = project / ".factory" / "worktrees"
@@ -246,7 +246,7 @@ def handed_over(cell: Dict[str, Any]) -> List[str]:
 
 
 def ensure_ignored(project: Path) -> None:
-    """Keep cells out of the main checkout's `git status` without editing project files."""
+    """Keep cells out of the project's own folder's `git status` without editing project files."""
     if git(["check-ignore", "-q", ".factory/worktrees/probe"], project).returncode == 0:
         return
     common = git(["rev-parse", "--git-common-dir"], project).stdout.strip()
@@ -261,7 +261,7 @@ def ensure_ignored(project: Path) -> None:
 
 
 def commit(project: Path, cell: Dict[str, Any], paths: Sequence[str], message: str, skip: bool) -> Optional[str]:
-    """Commit the given paths on the cell's own branch. Never commits on the main checkout."""
+    """Commit the given paths on the cell's own branch. Never commits in the project's own folder."""
     if skip or cell.get("isolation") != "worktree" or not paths:
         return None
     if load_config(project).get("git", {}).get("auto_commit") is False:
@@ -565,7 +565,7 @@ def scan_ids(folders: Sequence[Path]) -> Tuple[Dict[int, str], Dict[int, List[Di
 def slice_ids(project: Path) -> Tuple[Dict[int, str], Dict[int, List[Dict[str, str]]]]:
     """Every slice number taken in this project, and every number reserved for a deferred feature.
 
-    The one allocator for the whole factory: slice specs on the main checkout, in open cells and
+    The one allocator for the whole factory: slice specs in the project's own folder, in open cells and
     in the Product Studio draft workspace, plus product work orders (product/slices/SLICE-NNN.json)
     that have no spec yet. Grooming a ticket and Product Studio both allocate from here.
     """
@@ -810,7 +810,7 @@ def rules_module() -> Any:
 
 def published_principles(project: Path) -> Dict[str, Any]:
     """The project's published product principles, verified: first through the ticket station from the project's
-    GitHub issue (ticket.py principles-check), else from the ready folder committed on the main checkout
+    GitHub issue (ticket.py principles-check), else from the ready folder committed in the project's own folder
     (product/ready/PRINCIPLES/principles.json, read from Git at HEAD). Reads only."""
     tried: List[str] = []
     script = ticket_script()
@@ -838,7 +838,7 @@ def published_principles(project: Path) -> Dict[str, Any]:
     shown = git(["show", f"HEAD:{FOLDER_PRINCIPLES}"], project) if git(["rev-parse", "--verify", "-q", "HEAD"], project).returncode == 0 else None
     rules = rules_module()
     if shown is None or shown.returncode != 0:
-        tried.append(f"Folder: {FOLDER_PRINCIPLES} is not committed on the main checkout.")
+        tried.append(f"Folder: {FOLDER_PRINCIPLES} is not committed in the project's own folder.")
     elif rules is None:
         tried.append("Folder: the ticket station's rules are not installed, so the folder cannot be checked.")
     else:
@@ -894,7 +894,7 @@ def cmd_principles(project: Path, args: argparse.Namespace) -> int:
 # ---- policy packs (M14 part A) ----
 
 def policy_input(project: Path, cell: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """The packs a spec is checked against: the main checkout's committed packs for a ticket groomed here. None for a slice
+    """The packs a spec is checked against: the commit in the project's own folderted packs for a ticket groomed here. None for a slice
     from Product Studio, which was checked against the packs when the product manager marked it ready; a pack changed since
     binds slices marked ready afterwards (its rows are still checked on their own, so an open concern still holds it)."""
     if cell.get("product"):
@@ -904,7 +904,7 @@ def policy_input(project: Path, cell: Dict[str, Any]) -> Optional[Dict[str, Any]
 
 def record_policies(project: Path, root: Path, cell: Dict[str, Any], text: str, packs: Optional[Dict[str, Any]]) -> None:
     """cell.json `policies`: the commit the packs were read at and each pack the spec answers, with a copy of its text kept in
-    the cell (policies/) when the spec answered the version on the main checkout, for the plan, the builder and the reviewers."""
+    the cell (policies/) when the spec answered the version in the project's own folder, for the plan, the builder and the reviewers."""
     rows = policies.parse_section(text)["rows"]
     if not rows:
         cell.pop("policies", None)
@@ -1003,7 +1003,7 @@ def newest_principles_read(project: Path) -> Optional[Dict[str, Any]]:
 
 def principles_changed(project: Path, cell: Dict[str, Any], cache: Optional[Dict[str, Any]] = None) -> Optional[str]:
     """When the product principles this spec answered have changed since. From the folder form: the principles committed on the
-    main checkout now (one local Git read). From GitHub: the newest copy any cell on this machine fetched, and when; GitHub is
+    project's own folder now (one local Git read). From GitHub: the newest copy any cell on this machine fetched, and when; GitHub is
     never asked here. None when nothing changed, nothing was read, or nothing newer is known."""
     answered = cell.get("principles")
     if not isinstance(answered, dict) or answered.get("source") not in ("folder", "github") or not isinstance(answered.get("sha256"), str):
@@ -1020,12 +1020,12 @@ def principles_changed(project: Path, cell: Dict[str, Any], cache: Optional[Dict
             cache["principles_folder"] = record if isinstance(record, dict) else None
         now_record = cache["principles_folder"]
         if now_record is None:
-            return (f"The product principles this spec answered (revision {revision}) are no longer committed on the main checkout "
+            return (f"The product principles this spec answered (revision {revision}) are no longer committed in the project's own folder "
                     f"({FOLDER_PRINCIPLES}). This work goes on as it was answered; it is flagged, not restarted.")
         if now_record.get("sha256") == answered["sha256"]:
             return None
         return (f"The product principles changed after this spec answered them (revision {revision} answered; revision "
-                f"{now_record.get('revision')} is committed on the main checkout now). They bind slices marked ready from now on; this work "
+                f"{now_record.get('revision')} is committed in the project's own folder now). They bind slices marked ready from now on; this work "
                 "goes on as it was answered, and is not restarted.")
     if "principles_newest" not in cache:
         cache["principles_newest"] = newest_principles_read(project)
@@ -1674,10 +1674,10 @@ def cmd_check_plan(project: Path, args: argparse.Namespace) -> int:
             elif not target.is_file():
                 problems.append(f"contract '{item}' is listed but does not exist under {work}")
             elif cell.get("isolation") == "worktree" and risk in RISK_TIERS and risk != "High":
-                # A contract that is already on the main checkout is something other work depends on.
+                # A contract that is already in the project's own folder is something other work depends on.
                 main_head = git(["rev-parse", "HEAD"], project).stdout.strip()
                 if main_head and git(["cat-file", "-e", f"{main_head}:{item}"], work).returncode == 0:
-                    problems.append(f"contract '{item}' already exists on the main checkout; changing an existing contract makes the ticket High risk, so 'Risk tier' must be High")
+                    problems.append(f"contract '{item}' already exists in the project's own folder; changing an existing contract makes the ticket High risk, so 'Risk tier' must be High")
     elif raw.rstrip(".").strip().lower() == "none":
         problems.append("'Contracts: None.' needs a reason, such as 'None. This slice changes no boundary.'")
 
@@ -3252,7 +3252,7 @@ def accept_stage_refusal(ticket_id: str, stage: Any, proposed: Sequence[str]) ->
     named = ", ".join(proposed) or "its proposed ADR"
     if stage == "merged":
         return CellError(f"{ticket_id} is merged, so {named} is on the main branch as proposed. Accept it there: run.py adr accept "
-                         f"{' '.join(proposed) or 'ADR-NNNN'} --by \"<name>\" sets it to accepted in the main checkout, and it binds once that is "
+                         f"{' '.join(proposed) or 'ADR-NNNN'} --by \"<name>\" sets it to accepted in the project's own folder, and it binds once that is "
                          "committed on the main branch.", code="wrong-stage")
     if stage == "blocked":
         return CellError(f"{ticket_id} has stopped for a person's decision. Record that decision first (run.py decide {ticket_id}); "
@@ -3610,7 +3610,7 @@ def build_parser() -> argparse.ArgumentParser:
                        "lookup of '## Effects on shipped behaviour'; reads only")
     p.set_defaults(func=cmd_shipped)
 
-    p = sub.add_parser("policies", help="the active policy packs on the main checkout, bounded and fenced as data, for the interview and the plan; reads only")
+    p = sub.add_parser("policies", help="the active policy packs in the project's own folder, bounded and fenced as data, for the interview and the plan; reads only")
     p.add_argument("--json", action="store_true", help="the packs as the validator takes them (validate_slice.py --policies)")
     p.set_defaults(func=cmd_policies)
 

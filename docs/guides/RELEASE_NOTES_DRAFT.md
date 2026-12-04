@@ -1,14 +1,19 @@
-# MACH release notes: 0.37.2
+# MACH release notes: 0.38.0
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
-## What changed in 0.37.2
+## What changed in 0.38.0
 
-Why a ticket's cleanup can stop with "Operation not permitted" inside Claude Code's sandbox, and how to keep it from happening.
+A faster builder.
 
-- **The cause.** When a shell in your Claude Code session has worked inside a ticket's checkout (a `cd` into it), the sandbox protects that folder the way it protects the project's own `.claude` paths, whether or not the checkout holds a `.claude` folder. After that, no command inside the sandbox can remove the checkout, so cleanup's `git worktree remove` is refused part of the way.
-- **Agents are told to stay out.** The project guidance MACH installs, and the run skill, now say never to `cd` into a ticket's folder or checkout, and to use an absolute path or `git -C <path>`. The stations' own agents already never `cd`.
-- **Cleanup says so.** When Git is refused this way, cleanup explains the cause, says nothing is wrong with the ticket and nothing is lost, and gives the one command that finishes the removal from a terminal outside Claude Code.
+- **A builder reads one brief, once.** Every builder used to start by reading the whole plan, every contract and every ADR that applied, and a builder is started many times in one ticket. MACH now writes one short `build-brief.md` per ticket with each ADR's decision, the plan's engineering decisions, the contracts and the commands. Each task names only the ADRs that cover its files. The ADRs, the plan and the spec still bind exactly as before.
+- **The builder runs on Opus.** New installs build with Opus at high effort. It costs about twice Sonnet per token at Anthropic's published rates, and the time a build loses is mostly failed attempts. The verifier, the audit and the reviewers stay on Sonnet, with settings of their own (`models.verify`, `models.audit`, `models.review`). A project you already have keeps its `models.build`; `/mach doctor` tells you when it is still Sonnet and gives the line to change.
+- **Lanes get room to run.** Builders across all tickets share `factory.max_builders`. Its default was `max_parallel` (3), so with other tickets building, a ticket's second lane waited. The default is now `max_parallel` plus `max_lanes` minus one (5), so one ticket can open all its lanes while others build.
+- **A lane that waits says why.** The Factory Floor's Line, the ticket's panel, `/mach status` and `/mach decide` say which lane waits for a builder place, how many places are in use and by which tickets.
+- **One dependency cache for the project.** A cache folder given in `commands.env` as a relative path is now taken from the project's main folder, not from each ticket's checkout, so every ticket and lane shares one download.
+- **Clearer words about branches.** A ticket is built on its own branch, `feature/<ticket>`, never on the main branch. MACH's messages and guidance said "the main checkout" for your project's own folder, which read as if work happened on `main`. They now say "the project's own folder", and the build's start names the branch it builds on.
+
+**Staying out of a ticket's checkout.** Inside Claude Code's sandbox, once a shell in your session has worked inside a ticket's checkout (a `cd` into it), the sandbox protects that folder the way it protects the project's own `.claude` paths, and no command inside the sandbox can then remove it. Cleanup's `git worktree remove` is refused part of the way. The project guidance and the run skill now tell agents never to `cd` into a ticket's folder or checkout, and to use an absolute path or `git -C <path>`. When Git is refused this way, cleanup explains the cause, says nothing is lost, and gives the one command that finishes the removal from a terminal outside Claude Code.
 
 ## What changed in 0.37.1
 

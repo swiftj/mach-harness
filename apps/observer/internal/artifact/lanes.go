@@ -178,6 +178,24 @@ type Batch struct {
 	Granted *int     `json:"granted"`
 }
 
+// LanesWaiting is the build station's record of lanes that wait for a free builder place (build.json
+// lanes.waiting, written by lanes-open when it hands out fewer lanes than could start, null when no
+// lane waits): which lanes, how many places the ticket was given, the limit, how many places other
+// tickets use and which tickets (plain IDs). Why is MACH's own sentence, written by the station for a
+// person to read; it is served scrubbed and bounded, as other MACH-written reasons are.
+type LanesWaiting struct {
+	At           *string  `json:"at"`
+	Lanes        []string `json:"lanes"`
+	Granted      *int     `json:"granted"`
+	MaxBuilders  *int     `json:"max_builders"`
+	UsedByOthers *int     `json:"used_by_others"`
+	OtherTickets []string `json:"other_tickets"`
+	Why          *string  `json:"why"`
+}
+
+// maxWaitingTickets bounds the other tickets named in a waiting record.
+const maxWaitingTickets = 50
+
 // SetAside is a lane whose commits were not landed.
 type SetAside struct {
 	Lane    string     `json:"lane"`
@@ -275,17 +293,20 @@ type Lanes struct {
 	Source string `json:"source"` // "cell" or "archive"; "none" with state "not-kept"
 	// NotKept, with state "not-kept": the cell folder is gone and cleanup kept no archive of it, so
 	// the lanes' files cannot be read; why, from the ticket's run record. Absent otherwise.
-	NotKept  *NotKept      `json:"not_kept,omitempty"`
-	Build    FileRead      `json:"build_json"`
-	Report   FileRead      `json:"build_report"`
-	Setting  *int          `json:"setting"`          // build.max_lanes when the lanes were planned
-	Started  *string       `json:"build_started_at"` // when the build started (build.py start)
-	Fork     *string       `json:"fork"`
-	OpenedAt *string       `json:"opened_at"`
-	Before   []string      `json:"before"`
-	After    []string      `json:"after"`
-	Lanes    []LaneView    `json:"lanes"`
-	Batches  []Batch       `json:"batches"`
+	NotKept  *NotKept   `json:"not_kept,omitempty"`
+	Build    FileRead   `json:"build_json"`
+	Report   FileRead   `json:"build_report"`
+	Setting  *int       `json:"setting"`          // build.max_lanes when the lanes were planned
+	Started  *string    `json:"build_started_at"` // when the build started (build.py start)
+	Fork     *string    `json:"fork"`
+	OpenedAt *string    `json:"opened_at"`
+	Before   []string   `json:"before"`
+	After    []string   `json:"after"`
+	Lanes    []LaneView `json:"lanes"`
+	Batches  []Batch    `json:"batches"`
+	// Waiting names the lanes that wait for a free builder place and why, while the lanes are open
+	// (build.json lanes.waiting); null when none waits, or once the lanes are no longer open.
+	Waiting  *LanesWaiting `json:"waiting"`
 	Join     *JoinView     `json:"join"`
 	Refusals []JoinRefusal `json:"join_refusals"`
 	// JoinStartedAt is when the latest join started (build.json's join_started_at), recorded at the
@@ -395,7 +416,8 @@ type rawBuild struct {
 			Lanes   []any `json:"lanes"`
 			Granted any   `json:"granted"`
 		} `json:"batches"`
-		Join *struct {
+		Waiting *rawWaiting `json:"waiting"`
+		Join    *struct {
 			Status     any `json:"status"`
 			StartedAt  any `json:"started_at"`
 			FinishedAt any `json:"finished_at"`
@@ -641,6 +663,50 @@ func commandChangesOf(b *rawBuild) []CommandChange {
 			continue
 		}
 		out = append(out, CommandChange{At: optTime(c.At), Commands: cmds, Loop: optInt(c.Loop)})
+	}
+	return out
+}
+
+// rawWaiting is build.json's lanes.waiting as decoded.
+type rawWaiting = struct {
+	At           any   `json:"at"`
+	Lanes        []any `json:"lanes"`
+	Granted      any   `json:"granted"`
+	MaxBuilders  any   `json:"max_builders"`
+	UsedByOthers any   `json:"used_by_others"`
+	OtherTickets []any `json:"other_tickets"`
+	Why          any   `json:"why"`
+}
+
+// waitingOf keeps a waiting record's identifiers and numbers, and its sentence scrubbed and bounded.
+// Only lanes of this build are named; a record that names none of them says nothing and is left out.
+func waitingOf(w *rawWaiting, lanes []LaneView, root string) *LanesWaiting {
+	if w == nil {
+		return nil
+	}
+	known := map[string]bool{}
+	for _, l := range lanes {
+		known[l.Lane] = true
+	}
+	out := &LanesWaiting{At: optTime(w.At), Lanes: []string{}, Granted: optInt(w.Granted), MaxBuilders: optInt(w.MaxBuilders),
+		UsedByOthers: optInt(w.UsedByOthers), OtherTickets: []string{}}
+	seen := map[string]bool{}
+	for _, v := range w.Lanes {
+		if s, ok := lane(v); ok && known[s] && !seen[s] {
+			seen[s] = true
+			out.Lanes = append(out.Lanes, s)
+		}
+	}
+	if len(out.Lanes) == 0 {
+		return nil
+	}
+	for _, v := range w.OtherTickets {
+		if s, ok := v.(string); ok && len(s) <= 128 && ticketRe.MatchString(s) && len(out.OtherTickets) < maxWaitingTickets {
+			out.OtherTickets = append(out.OtherTickets, s)
+		}
+	}
+	if s, ok := redact.Text(w.Why, root, redact.MaxText); ok && s != "" && s != "[withheld]" {
+		out.Why = &s
 	}
 	return out
 }
@@ -921,6 +987,9 @@ func ReadBuild(root, ticket string, expected, commandsExpected bool) (*Lanes, []
 			}
 		}
 		out.Batches = append(out.Batches, Batch{At: optTime(bt.At), Lanes: names, Granted: optInt(bt.Granted)})
+	}
+	if out.State == "open" {
+		out.Waiting = waitingOf(rec.Waiting, out.Lanes, root)
 	}
 	for i, jr := range rec.JoinRefusals {
 		if i >= 100 {

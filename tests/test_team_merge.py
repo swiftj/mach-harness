@@ -1,6 +1,6 @@
 """Team audit and M20 A2: the merge station when another engineer's work reached the shared main branch first.
 
-Builds on test_merge's pull-request setup: the project's main checkout pushes to a shared bare repository and a
+Builds on test_merge's pull-request setup: the project's project's own folder pushes to a shared bare repository and a
 stand-in for gh merges the pull request. A second clone of that repository stands in for another engineer, whose
 pull request merged first. The station fetches origin and makes every check against origin/main.
 """

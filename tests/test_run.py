@@ -90,7 +90,7 @@ class BuildGateTest(Base):
     def test_planned_cell_waits_for_the_audit(self):
         self.groom()
         step = self.next()
-        self.assertEqual((step["action"], step["prompt"]), ("audit", "Use the MACH audit skill on the main checkout: /mach:audit"))
+        self.assertEqual((step["action"], step["prompt"]), ("audit", "Use the MACH audit skill in the project's own folder: /mach:audit"))
         self.audit_report("Bronze", head="0" * 40)
         self.assertIn("must run again: the repository is at Bronze and the main branch has moved", self.next()["reason"])
         self.audit_report(head="0" * 40)
@@ -102,7 +102,7 @@ class BuildGateTest(Base):
         self.assertEqual(self.next()["action"], "build")
         self.audit_report("Gold")
         step = self.next()
-        self.assertEqual((step["action"], step["agent_type"], step["prompt"], step["model"]), ("build", "mach:builder", "Build MACH ticket LOCAL-001.", "sonnet"))
+        self.assertEqual((step["action"], step["agent_type"], step["prompt"], step["model"]), ("build", "mach:builder", "Build MACH ticket LOCAL-001.", "opus"))
 
     def test_audit_gate_switched_off(self):
         self.groom()
@@ -193,14 +193,14 @@ class BeltAnswersTest(Base):
         self.assertEqual(short, {key: full[key] for key in ("action", "stop", "reason", "stage", "agent_type", "model", "prompt")})
         self.assertLess(len(out), len(json.dumps(full, indent=2)) / 2)
 
-    def test_a_builder_and_a_verifier_start_on_the_build_model(self):
+    def test_a_builder_starts_on_the_build_model(self):
         self.ready()
-        self.assertEqual((self.next()["agent_type"], self.next()["model"]), ("mach:builder", "sonnet"))
+        self.assertEqual((self.next()["agent_type"], self.next()["model"]), ("mach:builder", "opus"), "0.38.0: Opus unless the project sets one")
         config = self.project / ".factory/config.json"
         settings = json.loads(config.read_text()) if config.is_file() else {}
-        settings["models"] = {**(settings.get("models") or {}), "build": "opus"}
+        settings["models"] = {**(settings.get("models") or {}), "build": "sonnet"}
         config.write_text(json.dumps(settings))
-        self.assertEqual(self.next()["model"], "opus")
+        self.assertEqual(self.next()["model"], "sonnet")
 
     def test_next_with_seat_starts_the_round_and_names_the_seats(self):
         self.verified()

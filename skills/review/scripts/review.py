@@ -420,6 +420,12 @@ def ticket_labels(cell: Cell) -> List[str]:
     return labels
 
 
+def seat_model(models: Dict[str, Any]) -> str:
+    """A Low or Medium review seat's model: models.review, else Sonnet. Not models.build, which is the builder's."""
+    value = models.get("review") if isinstance(models, dict) else None
+    return value if isinstance(value, str) and value.strip() else "sonnet"
+
+
 def panel_for(cell: Cell, risk: str, tuning: bool = False) -> Dict[str, Any]:
     if tuning:
         # A change to the factory's own rules: the full panel on the strongest tier must agree, and that is the whole decision.
@@ -437,7 +443,9 @@ def panel_for(cell: Cell, risk: str, tuning: bool = False) -> Dict[str, Any]:
     rules["reviewers"] = 3 if rules["reviewers"] >= 2 else 1  # a panel is three seats or one; never fewer than asked for
     rules["approvals"] = min(rules["approvals"], rules["reviewers"])
     models = cell.section("models")
-    model = models.get("contracts", "opus") if risk == "High" else models.get("build", "sonnet")
+    # Low and Medium seats have their own model (models.review, Sonnet unless set): the builder's models.build moved to Opus in
+    # 0.38.0 and the seats stay where they were.
+    model = models.get("contracts", "opus") if risk == "High" else seat_model(models)
     roles = ["architecture", "security", "product"] if rules["reviewers"] == 3 else ["general"]
     rules["panel"] = [{"role": role, "focus": ROLES[role], "model": model} for role in roles]
     return rules
@@ -452,7 +460,7 @@ def strengthen_for_scan(cell: Cell, rules: Dict[str, Any], risk: str) -> List[st
     if not any(seat["role"] == "security" for seat in rules["panel"]):
         medium = panel_for(cell, "Medium")
         approvals = min(3, max(2, rules["approvals"], medium["approvals"] if medium["reviewers"] == 3 else 2))
-        model = rules["panel"][0]["model"] if rules["panel"] else cell.section("models").get("build", "sonnet")
+        model = rules["panel"][0]["model"] if rules["panel"] else seat_model(cell.section("models"))
         rules.update({"reviewers": 3, "approvals": approvals, "human_approval": bool(rules["human_approval"] or medium["human_approval"]),
                       "panel": [{"role": role, "focus": ROLES[role], "model": model} for role in ("architecture", "security", "product")]})
         changes.append(f"The security scan flagged this change, so it is reviewed by three seats with {approvals} approvals needed "

@@ -78,7 +78,7 @@ about to be committed are scanned for credentials by their well-known shapes. A 
 done accept --not-a-secret "<why>", recorded with the places it covered (file, line, kind; never the value) for the
 reviewers. security.scan.enabled: false in .factory/config.json switches the gate off, and the build report says so.
 
-Building on today's main (M13): `start` and `revise` first bring the ticket's branch up to date with the main checkout's
+Building on today's main (M13): `start` and `revise` first bring the ticket's branch up to date with the project's own folder's
 committed HEAD (one merge commit made by this station, recorded in build.json and the build report), and never at any other
 step, so never inside a red-to-green pair. A conflict aborts the merge, changes nothing, records `main_conflict` in cell.json
 for the routing sheet and refuses; the builder then resolves it with `resolve-main`, which uses no round. The merge is not a task: the scope, frozen-test and secrets gates judge only
@@ -137,6 +137,7 @@ EXCLUDE_LINE = ".factory/worktrees/"
 DEFAULT_MAX_LANES = 3
 DEFAULT_MAX_PARALLEL = 3  # factory.max_parallel when the settings name none (intake.py, schedule.py)
 DEFAULT_CLAIM_MINUTES = 90  # factory.claim_minutes when the settings name none (claim.py)
+DEFAULT_BUILD_MODEL = "opus"  # models.build when the settings name none: the run skill's models.py DEFAULTS["build"] (0.38.0)
 HOLDER_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 JOIN_TASK = "J-T01"
 LANES_NEXT = "Stop here and report. The line starts one builder per lane."
@@ -329,6 +330,229 @@ def adrs_in_force(cell: "Cell") -> Dict[str, Any]:
             "note": A.DATA_NOTE + " No gate override covers an ADR, and no task changes an ADR file."}
 
 
+# ---------------------------------------------------------------- the build brief (0.38.0)
+#
+# One short file per ticket, build-brief.md in the ticket's folder, that every builder of the ticket (the cell's, each lane's,
+# each revision's) reads once instead of every ADR, the whole plan and every contract. It is written from the ticket's own files
+# and never decides anything: the ADR copies in adrs/, plan.md, the contracts and spec.json stay the authority, and every gate is
+# as it was. It holds no time of day, so the same inputs give the same file: it is written again only when what it says changes.
+
+BRIEF = "build-brief.md"
+BRIEF_ADR_LINES = 12  # lines of one ADR's decision in the brief, fewer when the ticket has many ADRs
+BRIEF_ADR_CHARS = 1200
+BRIEF_TASK_LINES = 4  # lines of one ADR's decision in `next`'s adrs_for_task
+BRIEF_TASK_CHARS = 500
+BRIEF_SECTION_LINES = 20  # the plan's Engineering decisions
+BRIEF_CONTRACTS = 15
+BRIEF_RULES = (
+    "Test first: a [test] task writes only the test, and `build.py red` must see it fail before any code is written.",
+    "Do one task's worth: never write a later task's tests or code early.",
+    "A committed test is frozen: if it fails, the code is wrong.",
+    "Change only the files `build.py next` names for the task.",
+    "The station makes every commit: never commit, stage, stash or switch branches yourself.",
+    "One plain `build.py` command per call; never run the project's whole test command yourself: `build.py try` runs a task's tests alone.",
+    "Every ADR in this brief binds exactly as its file says, and no override covers one. Never change a file in the ADR folder.",
+    "Never commit a credential: read a real one at run time, and build a fake one in a test at run time.",
+    "The spec is the truth: assert its exact messages. If it or the plan cannot be followed, stop and report a spec or plan defect.",
+)
+
+
+def bounded_lines(text: str, lines: int, chars: int, rest: str) -> str:
+    """At most `lines` lines and `chars` characters of `text`, with `rest` said where it was cut."""
+    clean = adr_module().bounded(text, 10 ** 6).strip("\n")
+    kept = clean.split("\n")
+    cut = len(kept) > lines or len(clean) > chars
+    shown = "\n".join(kept[:lines])[:chars].rstrip()
+    return shown + (f"\n[cut here; {rest}]" if cut else "")
+
+
+def data_fence(text: str) -> str:
+    """A fence no run of backticks in `text` can close."""
+    longest = max([len(run) for run in re.findall(r"`+", text)] or [0])
+    return "`" * max(3, longest + 1)
+
+
+def brief_adr_records(cell: "Cell") -> List[Dict[str, Any]]:
+    """The ADRs the brief shows (those adrs_in_force applies), each read from the copy kept in the ticket's folder, with its
+    decision as adr.py reads `## Decision Outcome` (decision_parts), its applies-to as adr.py parses it, and the copy's path."""
+    A = adr_module()
+    found = []
+    for item in adrs_in_force(cell)["apply"]:
+        copy_path = Path(item["read"]) if item.get("read") else None
+        try:
+            text = copy_path.read_text(encoding="utf-8") if copy_path is not None else ""
+        except OSError:
+            text = ""
+        record = A.parse(text, str(item.get("file") or "")) if text else {"applies_to": ["all"]}
+        try:
+            parts = A.decision_parts(text) if text else None
+        except Exception:  # noqa: BLE001 - an ADR without the section is shown by its file
+            parts = None
+        decision = None
+        if parts is not None:
+            decision = parts["decision"]
+            if parts["settled"]:
+                decision += "\n" + A.SETTLED_MARK + "\n" + "\n".join(f"- {point}" for point in parts["settled"])
+        shown_copy = None
+        if copy_path is not None:
+            try:
+                shown_copy = str(copy_path.relative_to(cell.root))
+            except ValueError:
+                shown_copy = str(copy_path)
+        found.append({"id": item.get("id"), "title": A.bounded(item.get("title") or record.get("title") or "", 200), "file": item.get("file"),
+                      "copy": shown_copy,
+                      "applies_to": list(record.get("applies_to") or ["all"]), "binding": True, "decision": decision})
+    return found
+
+
+def plan_section(text: str, heading: str) -> str:
+    match = re.search(rf"^##\s+{re.escape(heading)}\s*$(.*?)(?=^##\s|\Z)", text, re.MULTILINE | re.DOTALL | re.IGNORECASE)
+    if not match:
+        return ""
+    return re.sub(r"<!--.*?-->", "", match.group(1), flags=re.DOTALL).strip()
+
+
+def brief_contracts(cell: "Cell", plan: str) -> List[Tuple[str, str]]:
+    """Each contract the plan lists, with its one line from the plan's '## Contracts' section."""
+    lines = plan_section(plan, "Contracts").splitlines()
+    out = []
+    for name in [str(item) for item in cell.info.get("contracts") or [] if isinstance(item, str)][:BRIEF_CONTRACTS]:
+        said = next((line for line in lines if f"`{name}`" in line), "")
+        said = said.split(f"`{name}`", 1)[1].lstrip(" :").strip() if said else ""
+        out.append((name, " ".join(said.split())[:200] or "(the plan gives no line for it)"))
+    return out
+
+
+def exception_words(ident: str, excepted: Dict[str, Any], A: Any) -> str:
+    """A person's exception to one ADR for this ticket, with their reason in their words (as data)."""
+    reason = " ".join(A.bounded(excepted.get("reason"), 300).split())
+    return (f"Exception to {ident} for this ticket, recorded by {' '.join(A.bounded(excepted.get('by'), 80).split())}. Their reason: \"{reason}\" "
+            "It allows a departure only as far as that reason says.")
+
+
+def render_brief(cell: "Cell") -> Tuple[str, List[str]]:
+    """The brief's text, and the IDs of the ADRs it shows."""
+    A = adr_module()
+    plan = (cell.root / "plan.md").read_text(encoding="utf-8") if (cell.root / "plan.md").is_file() else ""
+    spec = load_json(cell.root / "spec.json", {}) or {}
+    records = brief_adr_records(cell)
+    exceptions = {item.get("adr"): item for item in A.exceptions(cell.info)}
+    per = max(3, min(BRIEF_ADR_LINES, 72 // max(1, len(records))))
+    title = " ".join(str(spec.get("title") or cell.info.get("slice_id") or "").split())[:120]
+    out = [f"# Build brief: {cell.ticket_id}" + (f" ({title})" if title else ""), "",
+           "MACH's build station wrote this from the ticket's own files, as a reading aid. It is not the authority: plan.md, spec.json, "
+           "the contracts and the ADR copies in adrs/ are, and every gate holds as before. Every ADR below binds exactly as its file says. "
+           "Read it once at the start; read a full ADR, a contract or a plan section only when the task in hand needs it.", ""]
+    out += ["## Architecture decisions in force", ""]
+    if not records:
+        out += ["None: the plan was made under no ADR that applies to it.", ""]
+    else:
+        out += [A.DATA_NOTE + " Each decision below is fenced as data.", ""]
+    for record in records:
+        out.append(f"### {record['id']}: {record['title']}")
+        out.append(f"Applies to: {', '.join(record['applies_to'])}. Full text: {record['copy'] or record['file']}.")
+        if record["decision"]:
+            shown = bounded_lines(record["decision"], per, BRIEF_ADR_CHARS, f"read {record['copy'] or record['file']} for the rest")
+            fence = data_fence(shown)
+            out += [fence + "text", shown, fence]
+        else:
+            out.append(f"Its decision could not be read as a '## Decision Outcome' section: read {record['copy'] or record['file']}.")
+        excepted = exceptions.pop(record["id"], None)
+        if excepted:
+            out.append(exception_words(record["id"], excepted, A))
+        out.append("")
+    for ident, excepted in exceptions.items():
+        out += [exception_words(str(ident), excepted, A), ""]
+    decisions = plan_section(plan, "Engineering decisions")
+    out += ["## The plan's engineering decisions", "",
+            bounded_lines(decisions, BRIEF_SECTION_LINES, 3000, "read plan.md for the rest") if decisions else "None recorded in plan.md.", ""]
+    contracts = brief_contracts(cell, plan)
+    out += ["## Contracts", ""]
+    out += [f"- `{name}`: {line}" for name, line in contracts] or ["None: the plan lists no contract."]
+    more = len([item for item in cell.info.get("contracts") or [] if isinstance(item, str)]) - len(contracts)
+    if more > 0:
+        out.append(f"- and {more} more: see the plan's Contracts section.")
+    out.append("")
+    test_cmd, lint_cmd, format_cmd = cell.state.get("test_cmd"), cell.state.get("lint_cmd"), cell.state.get("format_cmd")
+    out += ["## Commands", "",
+            f"- Tests: `{test_cmd}` (the station runs it; never run it yourself)." if test_cmd else "- Tests: no test command is recorded yet.",
+            f"- One task's tests alone: `build.py try {cell.ticket_id} <task>` (in a lane, add `--lane <L>`); it records nothing.",
+            f"- Lint: `{lint_cmd}`." if lint_cmd else "- Lint: none recorded.",
+            *([f"- Format: `{format_cmd}` (`build.py format {cell.ticket_id} <task>`)."] if format_cmd else []),
+            f"- Each task: `build.py next {cell.ticket_id}` names it, its files and its spec text; complete it with the step it names.", ""]
+    out += ["## Rules a builder most often needs", ""] + [f"- {rule}" for rule in BRIEF_RULES]
+    return "\n".join(out).rstrip() + "\n", [str(record["id"]) for record in records]
+
+
+def ensure_brief(cell: "Cell", previous: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """Write build-brief.md when what it says has changed (or it is missing), and set build.json's `brief` record in cell.state
+    (the caller saves). Unchanged inputs leave the file and the record as they were. A brief that cannot be written never stops
+    a build: it is a reading aid, so None is returned and the builder reads the files themselves."""
+    try:
+        text, ids = render_brief(cell)
+    except (BuildError, OSError, ValueError):
+        return None
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    path = cell.root / BRIEF
+    earlier = previous if isinstance(previous, dict) else cell.state.get("brief") if isinstance(cell.state.get("brief"), dict) else None
+    try:
+        on_disk = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+    except OSError:
+        on_disk = None
+    if earlier and earlier.get("sha256") == digest and on_disk == digest:
+        cell.state["brief"] = earlier
+        return earlier
+    try:
+        path.write_text(text, encoding="utf-8")
+    except OSError:
+        return None
+    record = {"path": BRIEF, "sha256": digest, "at": now(), "adrs": ids}
+    cell.state["brief"] = record
+    return record
+
+
+def refresh_brief(cell: "Cell") -> Optional[Dict[str, Any]]:
+    """At `next` in the cell: write the brief again if what it says changed since (an ADR accepted on the branch mid-build, say)."""
+    before = cell.state.get("brief")
+    if lane_record(cell) is not None:
+        with lanes_lock(cell):
+            record = ensure_brief(cell)
+            if record is not None and record != before:
+                save_shared(cell)
+        return record
+    record = ensure_brief(cell)
+    if record is not None and record != before:
+        cell.save()
+    return record
+
+
+def brief_path(cell: "Cell") -> Optional[str]:
+    path = cell.root / BRIEF
+    return str(path) if path.is_file() else None
+
+
+def adrs_for_task(cell: "Cell", task: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The brief's ADRs this task falls under, by adr.py's own selection (adr.select): those whose path globs cover a file the task
+    may change, and those that apply by topic, app type or to all. A task that names no file may change any, so every ADR applies.
+    Each with its decision bounded to a few lines."""
+    try:
+        A = adr_module()
+        records = brief_adr_records(cell)
+    except (BuildError, OSError, ValueError):
+        return []
+    files = list(task.get("files") or [])
+    if files:
+        chosen = {item["id"] for item in A.select(records, files=files, app_type=cell.info.get("app_type") or None,
+                                                   topics=A.cell_topics(cell.root), binding_only=False)}
+        records = [record for record in records if record["id"] in chosen]
+    out = []
+    for record in records:
+        decision = (bounded_lines(record["decision"], BRIEF_TASK_LINES, BRIEF_TASK_CHARS, f"read {record['copy'] or record['file']} for the rest")
+                    if record["decision"] else f"Read {record['copy'] or record['file']}.")
+        out.append({"id": record["id"], "title": record["title"], "decision": decision})
+    return out
+
+
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -515,9 +739,9 @@ def audit_gate(cell: Cell) -> Dict[str, Any]:
         return {"tier": None, "human_review_required": False, "note": "The audit gate is switched off in .factory/config.json."}
     hardening = HARDENING_LABEL in ticket_labels(cell)
     if judged["state"] == "missing":
-        raise BuildError("There is no audit report. Run the audit skill on the main checkout first; building is gated on it.", code="audit-missing")
+        raise BuildError("There is no audit report. Run the audit skill in the project's own folder first; building is gated on it.", code="audit-missing")
     if judged["state"] == "stale":
-        raise BuildError(judged["reason"] + " Run the audit skill on the main checkout, then start the build.", code="audit-stale")
+        raise BuildError(judged["reason"] + " Run the audit skill in the project's own folder, then start the build.", code="audit-stale")
     tier = judged.get("tier")
     if tier not in ("Gold", "Silver"):
         if not hardening:
@@ -2220,7 +2444,7 @@ def spec_unchanged(cell: Cell) -> bool:
 
 
 def bring_up_to_date(cell: Cell, when: str, loop: int, findings: Optional[str] = None) -> Optional[Dict[str, Any]]:
-    """Bring the ticket's branch up to date with the main checkout's committed HEAD, at the start of a build and at the
+    """Bring the ticket's branch up to date with the latest commit in the project's own folder, at the start of a build and at the
     start of a revision, never between those (so never inside a red-to-green pair).
 
     Already up to date: nothing happens and None is returned (unless a person resolved an earlier conflict, which is
@@ -2230,7 +2454,7 @@ def bring_up_to_date(cell: Cell, when: str, loop: int, findings: Optional[str] =
     judged by the scope, frozen-test or secrets gates, and later tasks are compared with the merged result."""
     if not update_from_main_enabled(cell) or cell.info.get("isolation") != "worktree":
         return None
-    if workspace is not None:  # a clone takes the main checkout's HEAD first, so the same commit is merged as in a worktree
+    if workspace is not None:  # a clone takes the project's own folder's HEAD first, so the same commit is merged as in a worktree
         try:
             workspace.sync_in(cell.project, cell.work)
         except workspace.WorkspaceError as exc:
@@ -2713,6 +2937,16 @@ def start_setup(cell: Cell, args: argparse.Namespace, earlier: Any) -> Optional[
     return {"command": command, "ran": True, "seconds": ran["seconds"], "dependency_files": len(ran["files"])}
 
 
+def where_words(cell: Cell) -> str:
+    """One sentence on where this ticket is built, for the person watching: its own branch, in its own folder, and that the main
+    branch is not touched until the merge. A ticket with no branch of its own (a project that is not a Git repository) says so."""
+    branch = cell.info.get("branch")
+    if not branch:
+        return f"Building in the ticket's own folder ({cell.work}). This ticket has no branch of its own."
+    return (f"Building on the branch {branch}, in the ticket's own folder ({cell.work}). Every task is committed there, and nothing "
+            "touches the main branch until the merge station merges the approved ticket.")
+
+
 def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
     stage = cell.info.get("stage")
     if cell.state.get("tasks") and stage in ("building", "built"):
@@ -2758,6 +2992,7 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
         cell.state["main_merges"] = merges
         cell.save()  # recorded at once: the merge stays on the branch even if the start is refused below
     earlier_setup = cell.state.get("setup_runs")  # a start refused after its setup ran: the checkout stays set up
+    earlier_brief = cell.state.get("brief")
     hardening = HARDENING_LABEL in ticket_labels(cell)
     cell.state = {
         "ticket_id": cell.ticket_id, "slice_id": cell.info.get("slice_id"), "loop": 0, "started_at": now(),
@@ -2795,10 +3030,10 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
             raise BuildError(
                 f"The tests fail on the ticket's branch now that {last.get('main')} ({str(last.get('main_commit'))[:10]}) is merged into the branch, so building cannot start. "
                 "Nothing has been built for this ticket yet, so its own work is not the cause. "
-                + ("The audit found the main checkout's tests passing at this commit, so the failure comes from what the branch held from grooming "
+                + ("The audit found the tests in the project's own folder passing at this commit, so the failure comes from what the branch held from grooming "
                    f"(its spec and contracts) together with the newer code on {last.get('main')}. "
                    if gate.get("tier") in ("Gold", "Silver") and audited and audited == last.get("main_commit") else
-                   f"The audit found the main checkout's tests passing at {str(audited)[:10]}, and {last.get('main')} has moved since: either its newer "
+                   f"The audit found the tests in the project's own folder passing at {str(audited)[:10]}, and {last.get('main')} has moved since: either its newer "
                    "code fails its own tests, or what the branch held from grooming (its spec and contracts) does not fit it. The audit runs again "
                    "before the next build to tell. " if gate.get("tier") in ("Gold", "Silver") and audited else
                    f"Either {last.get('main')}'s own tests fail at this commit (run the audit), or what the branch held from grooming (its spec and "
@@ -2809,8 +3044,8 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
                 code="baseline-red-after-main")
         if not baseline["passed"]:
             behind = cell.info.get("isolation") == "worktree" and not is_ancestor(cell, git(cell.project, "rev-parse", "HEAD").stdout.strip())
-            where = ("The ticket's branch was not brought up to date with the main checkout (build.update_from_main is off), so this is the branch's own state."
-                     if behind else "The ticket's branch is up to date with the main checkout, so the main checkout's tests fail too: run the audit, and harden the repository first.")
+            where = ("The ticket's branch was not brought up to date with the project's own folder (build.update_from_main is off), so this is the branch's own state."
+                     if behind else "The ticket's branch is up to date with the project's own folder, so the tests in the project's own folder fail too: run the audit, and harden the repository first.")
             raise BuildError("The tests already fail on the ticket's branch before any change, so building cannot start. Nothing was recorded for this build; "
                              "the readiness audit is marked due, so it runs again before the next build. " + where
                              + f" If the test command itself is wrong ({cell.state.get('test_cmd')}), start again with --test-cmd \"<command>\".\n"
@@ -2831,6 +3066,7 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
     if estimate is not None:
         cell.state["estimate"] = estimate
     cell.info.update({"stage": "building", "human_review_required": bool(gate["human_review_required"]) or cell.info.get("risk") == "High"})
+    brief = ensure_brief(cell, earlier_brief)  # written again only when the plan, the spec's ADRs or the commands changed what it says
     cell.save()
     cell.save_info()
     telemetry(cell.root, "gate.evaluated", "build", lambda: {"gate": "build.start", "outcome": "pass", "reason_code": None, "overridden_by_reason": False,
@@ -2840,10 +3076,12 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
                                                              **({"resolved_by_builder": True} if synced and synced.get("by") == "builder" else {})})
     answer = {
         "status": "STARTED", "ticket_id": cell.ticket_id, "workdir": str(cell.work), "branch": cell.info.get("branch"),
+        "where": where_words(cell),
         "tasks": len(tasks), "test_cmd": cell.state["test_cmd"], "lint_cmd": cell.state["lint_cmd"], "audit": gate,
         "new_tests_run_alone": cell.state.get("test_file_check") or {"trusted": False, "why": "no passing baseline run to check a single-file run against"},
         "suite_mode": cell.state["suite_mode"],
         "adrs": adrs_in_force(cell),
+        **({"brief": str(cell.root / BRIEF)} if brief else {}),
         "synced_with_main": merge_note(synced),
         "next": f"{tasks[0]['id']} [{tasks[0]['kind']}]",
     }
@@ -2913,10 +3151,12 @@ def cmd_next(cell: Cell, args: argparse.Namespace) -> int:
         print(json.dumps({"status": "ALL_TASKS_DONE", "next": f"build.py finish {cell.ticket_id}"}, indent=2))
         return 0
     done = sum(1 for t in cell.state["tasks"] if t["status"] == "done")
+    brief = refresh_brief(cell)
     print(json.dumps({
         "task": task["id"], "kind": task["kind"], "complete_with": STEP_FOR[task["kind"]], "text": task["text"],
         "files": task["files"] or "The plan names no files for this task.", "progress": f"{done} of {len(cell.state['tasks'])} done",
         "suite": cell.state["suite"], "workdir": str(cell.work), "spec": spec_excerpt(cell, task["ids"]),
+        "brief": str(cell.root / BRIEF) if brief else brief_path(cell), "adrs_for_task": adrs_for_task(cell, task),
     }, indent=2, ensure_ascii=False))
     return 0
 
@@ -3489,7 +3729,7 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         "impls_already_done": sorted({d.get("task") for d in cell.state.get("deviations") or [] if d.get("type") == "impl-already-done" and d.get("task")}),
         "deviations": cell.state.get("deviations", []), "files_changed": files, "diff": stat, "compared_with": changes["base"],
         "main_merges": {"enabled": update_from_main_enabled(cell), "merges": cell.state.get("main_merges") or [],
-                        "note": "Each merge brought the main checkout's committed HEAD into the branch at the start of the build or of a revision. "
+                        "note": "Each merge brought the latest commit in the project's own folder into the branch at the start of the build or of a revision. "
                                 "A merge is not a task: what it brought came from main, so it is not in files_changed or diff and was not "
                                 "scanned for secrets as this ticket's added lines." + (" " + changes["note"] if changes["note"] else "")},
         "test_files": cell.state.get("test_files", []), "styling_findings": styling,
@@ -4120,6 +4360,7 @@ def cmd_revise(cell: Cell, args: argparse.Namespace) -> int:
         findings.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
     cell.state["loop"] = loop
     cell.info["stage"] = "building"
+    brief = ensure_brief(cell)  # a revision's builder reads the same brief, written again if the plan, ADRs or commands changed
     cell.save()
     cell.save_info()
     carried = rule.current(cell.root, loop)
@@ -4143,6 +4384,8 @@ def cmd_revise(cell: Cell, args: argparse.Namespace) -> int:
         shown.update({"round_number": loop + 1, "max_rounds": limit})
     if carried:
         shown.update({"guidance": str(guidance) if guided else None, "carried_on_by": carried.get("by")})
+    if brief:
+        shown["brief"] = str(cell.root / BRIEF)
     shown.update({"synced_with_main": merge_note(synced), "suite": cell.state.get("suite"), "tests_after_merge": after_merge, "next": steps})
     print(json.dumps(shown, indent=2))
     return 0
@@ -4170,11 +4413,13 @@ def cmd_status(cell: Cell, args: argparse.Namespace) -> int:
         "ticket_id": cell.ticket_id, "stage": cell.info.get("stage"), "loop": cell.state.get("loop", 0), "suite": cell.state.get("suite"),
         "done": sum(1 for t in tasks if t["status"] == "done"), "tasks": len(tasks), "deviations": len(cell.state.get("deviations") or []),
         "next": (cell.next_task() or {}).get("id") if tasks else None, "workdir": str(cell.work),
-        "adrs": adrs_in_force(cell) if adr is not None else None,
+        "adrs": adrs_in_force(cell) if adr is not None else None, "brief": brief_path(cell),
     }
     record = lane_record(cell)
     if record is not None:
         answer["lanes"] = {"state": record.get("state"), "lanes": [{"lane": entry["lane"], "status": lane_status(cell, entry)} for entry in record["lanes"]]}
+        if isinstance(record.get("waiting"), dict):
+            answer["lanes"]["waiting"] = record["waiting"].get("why")
     print(json.dumps(answer, indent=2, ensure_ascii=False))
     return 0
 
@@ -4300,6 +4545,7 @@ def cmd_set_commands(cell: Cell, args: argparse.Namespace) -> int:
             lint_failed = (lint or {}).get("status") == "fail"
             if not lanes_open and (lint_failed or (cell.state.get("suite") in ("red", "unknown") and any(item["command"] == "test" for item in changed))):
                 fix_task = add_command_task(cell, lint_failed)
+            ensure_brief(cell)  # the brief names the commands
             if record is not None:
                 save_shared(cell)
             else:
@@ -4549,9 +4795,14 @@ def max_lanes(config: Dict[str, Any]) -> int:
 
 
 def max_builders(config: Dict[str, Any]) -> int:
-    """factory.max_builders: builders on this machine across tickets. Default: factory.max_parallel."""
+    """factory.max_builders: builders on this machine across tickets, the one place it is worked out (lanes-open, run.py
+    lanes-start and every reader ask here). A whole number the project set is used as written. Otherwise (0.38.0)
+    factory.max_parallel + build.max_lanes - 1, so one ticket can open all its lanes while the others build: 5 with the defaults."""
     section = config.get("factory") if isinstance(config.get("factory"), dict) else {}
-    return whole(section.get("max_builders")) or whole(section.get("max_parallel")) or DEFAULT_MAX_PARALLEL
+    given = whole(section.get("max_builders"))
+    if given:
+        return given
+    return (whole(section.get("max_parallel")) or DEFAULT_MAX_PARALLEL) + max_lanes(config) - 1
 
 
 def claim_limit(config: Dict[str, Any]) -> int:
@@ -4744,12 +4995,16 @@ class Lane(Cell):
             self.state = merge_lane_state(self.state, load_json(self.state_path, {}) or {})
             self.state["updated_at"] = now()
             tasks = self.state.get("tasks") or []
+            finished = False
             if self.state.get("status") == "open" and tasks and all(task.get("status") == "done" for task in tasks):
                 self.state["status"] = "done"
                 self.state["finished_at"] = now()
                 # The lane's own suite as its last step left it, recorded: what the join may say about the lanes' own suites.
                 self.state["final_suite"] = self.state.get("suite")
+                finished = True
             write_json(self.state_path, self.state)
+            if finished:  # its place is free now: a lane of this ticket that waits says so (build.json's lanes.waiting)
+                refresh_waiting_on_disk(self)
 
     def save_info(self) -> None:
         raise BuildError("A lane never writes cell.json.", code="lane-state")
@@ -4857,6 +5112,7 @@ def lane_next(cell: Cell, name: str, holder: Optional[str] = None) -> int:
         "task": task["id"], "kind": task["kind"], "complete_with": STEP_FOR[task["kind"]], "text": task["text"],
         "files": task["files"] or "The plan names no files for this task.", "progress": f"{done} of {len(lane.state['tasks'])} done in lane {name}",
         "suite": lane.state["suite"], "workdir": str(lane.work), "lane": name, "spec": spec_excerpt(cell, task["ids"]),
+        "brief": brief_path(cell), "adrs_for_task": adrs_for_task(cell, task),  # the ticket's one brief: a lane writes none of its own
     }, indent=2, ensure_ascii=False))
     return 0
 
@@ -5206,6 +5462,9 @@ def cmd_lanes_open(cell: Cell, args: argparse.Namespace) -> int:
             else:
                 candidates.append(entry)
         if not candidates:
+            if isinstance(record.get("waiting"), dict):
+                record["waiting"] = None  # no lane is left that could start
+                save_shared(cell)
             if held:
                 raise BuildError(f"Every lane left ({', '.join(held)}) is being built by another holder, whose builder called the station less "
                                  f"than factory.claim_minutes ({minutes}) ago. This caller is not a person, so it starts no builder in them; a person who names "
@@ -5235,6 +5494,7 @@ def cmd_lanes_open(cell: Cell, args: argparse.Namespace) -> int:
                        "ticket's branch, as without lanes.")
                 return go_sequential(cell, record, why, max(room, 0), {"free_places": free, "others": others, "cause": "no-free-places"})
             if room < 1:
+                record["waiting"] = waiting_record(cell, record, [entry["lane"] for entry in candidates], 0, (used, others))
                 save_shared(cell)
                 raise BuildError(f"Every lane left that may start now waits for a place, and this ticket already has builders at work: lane(s) "
                                  f"{', '.join(held)}, for another holder ({limited_by}). Nothing is lost. Ask again when one is done or a place is free.",
@@ -5304,10 +5564,12 @@ def cmd_lanes_open(cell: Cell, args: argparse.Namespace) -> int:
                 record.update({"state": "open", "fork": fork, "opened_at": at})
             record.setdefault("batches", []).append({"at": at, "lanes": [entry["lane"] for entry, _, _, _ in handed], "granted": room,
                                                      "free_places": free, "others": others})
+            # Fewer lanes handed out than could start now: the ones left wait, and build.json says why in one sentence (cleared when none waits).
+            record["waiting"] = waiting_record(cell, record, [entry["lane"] for entry in candidates[len(handed):]], len(handed), (used, others))
             save_shared(cell)
     telemetry(cell.root, "gate.evaluated", "build", lambda: {"gate": "build.lanes-open", "outcome": "pass", "reason_code": None, "overridden_by_reason": False,
                                                              "lanes": [entry["lane"] for entry, _, _, _ in handed], "granted": room, "first": first})
-    model = cell.section("models").get("build") if isinstance(cell.section("models").get("build"), str) and cell.section("models").get("build") else "sonnet"
+    model = cell.section("models").get("build") if isinstance(cell.section("models").get("build"), str) and cell.section("models").get("build") else DEFAULT_BUILD_MODEL
     print(json.dumps({
         "status": "OPEN",
         "lanes": [{"lane": entry["lane"], "tasks": entry["tasks"], "workdir": str(lane.work), "branch": branch, "agent_type": AGENT_TYPE,
@@ -5346,6 +5608,93 @@ def fold_lane_test_time(cell: Cell, views: Dict[str, "Lane"]) -> None:
     cell.state["test_time"] = focused
 
 
+def _names(items: Sequence[str]) -> str:
+    items = list(items)
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1] if items else ""
+
+
+def own_lanes_at_work(cell: Cell, record: Dict[str, Any]) -> List[str]:
+    """This ticket's lanes handed out and not finished: each holds one builder's place."""
+    return [entry["lane"] for entry in record.get("lanes") or [] if entry.get("status") == "open" and lane_status(cell, entry) == "open"]
+
+
+def waiting_words(lanes: Sequence[str], own: Sequence[str], used: int, others: Sequence[str], cap: int, setting: int) -> str:
+    """The one sentence a person reads for lanes that wait: which lanes, the limit, and who uses the places."""
+    who = ("Lanes " if len(lanes) > 1 else "Lane ") + _names(lanes)
+    verb = "wait" if len(lanes) > 1 else "waits"
+    mine = (("lanes " if len(own) > 1 else "lane ") + _names(own) + " of this ticket") if own else ""
+    theirs = (("tickets " if len(others) > 1 else "ticket ") + _names(others)) if others else ""
+    if own and len(own) >= setting:
+        return (f"{who} {verb} for one of this ticket's lanes to finish: build.max_lanes lets {setting} lane{'s' if setting != 1 else ''} of one "
+                f"ticket run at once, and {_names(own)} {'are' if len(own) > 1 else 'is'} at work.")
+    if used + len(own) < cap:
+        return (f"{who} {verb} to be started: a builder place is free again ({used + len(own)} of {cap} in use, factory.max_builders), and the "
+                "line starts it at its next lanes-start.")
+    if used >= cap and own:
+        return (f"{who} {verb} for a free builder place: all {cap} are in use" + (f" by {theirs}" if theirs else "")
+                + f", and this ticket keeps one place of its own for {mine.replace(' of this ticket', '')} (factory.max_builders).")
+    by = " and by ".join(part for part in (theirs, mine) if part)
+    return f"{who} {verb} for a free builder place: {used + len(own)} of {cap} are in use" + (f", by {by}" if by else "") + " (factory.max_builders)."
+
+
+def waiting_record(cell: Cell, record: Dict[str, Any], lanes: Sequence[str], granted: int,
+                   counted: Optional[Tuple[int, List[Dict[str, Any]]]] = None) -> Optional[Dict[str, Any]]:
+    """build.json's `lanes.waiting`: the lanes that could start but wait, with the limit and who uses the places, or None when
+    none waits. The Factory Floor, run.py next and status, /mach decide and explain show its `why`."""
+    if not lanes:
+        return None
+    used, others = counted if counted is not None else others_using(cell, claim_limit(cell.config))
+    names = [str(item.get("ticket")) for item in others if isinstance(item, dict) and item.get("ticket")]
+    own = own_lanes_at_work(cell, record)
+    cap = max_builders(cell.config)
+    return {"at": now(), "lanes": list(lanes), "granted": granted, "max_builders": cap, "used_by_others": used, "other_tickets": names,
+            "why": waiting_words(lanes, own, used, names, cap, max_lanes(cell.config))}
+
+
+def still_waiting(cell: Cell, record: Dict[str, Any]) -> List[str]:
+    """The lanes of the recorded wait that still wait: not handed out since, not finished and not handed back."""
+    earlier = record.get("waiting") if isinstance(record.get("waiting"), dict) else {}
+    at_work = set(own_lanes_at_work(cell, record))
+    left = []
+    for name in earlier.get("lanes") or []:
+        entry = lane_record_of(record, name)
+        if entry and entry.get("status") in ("planned", "open") and name not in at_work and lane_status(cell, entry) != "done":
+            left.append(name)
+    return left
+
+
+def refresh_waiting(cell: Cell, record: Dict[str, Any]) -> bool:
+    """A lane finished or was handed back: say again why the lanes that wait still wait (the places in use changed), or clear the
+    record when none does. Changes `record` in place; True when it changed. The caller holds the lanes' lock and writes build.json."""
+    earlier = record.get("waiting")
+    if not isinstance(earlier, dict):
+        return False
+    if record.get("state") != "open":
+        record["waiting"] = None
+        return True
+    fresh_record = waiting_record(cell, record, still_waiting(cell, record), int(earlier.get("granted") or 0))
+    if fresh_record is not None and earlier.get("why") == fresh_record["why"] and earlier.get("lanes") == fresh_record["lanes"]:
+        return False
+    record["waiting"] = fresh_record
+    return True
+
+
+def refresh_waiting_on_disk(cell: Cell) -> None:
+    """refresh_waiting for a lane's own command (it holds the lanes' lock, never build.json in memory): build.json is read again
+    and written only when the wait changed. Never stops the lane's step."""
+    try:
+        path = cell.root / "build.json"  # a Lane's own state_path is its lane.json
+        state = load_json(path, {}) or {}
+        record = state.get("lanes") if isinstance(state.get("lanes"), dict) else None
+        if record is None or not isinstance(record.get("waiting"), dict):
+            return
+        if refresh_waiting(cell, record):
+            state["updated_at"] = now()
+            write_json(path, state)
+    except (OSError, ValueError, BuildError):
+        return
+
+
 def fewer_words(started: int, left: int, limited_by: str, own_place: bool) -> str:
     """Why fewer lanes were started now than are left to build."""
     if own_place:
@@ -5358,6 +5707,8 @@ def go_sequential(cell: Cell, record: Dict[str, Any], why: str, granted: int, ex
     """The lanes are not opened: the plan is built one task at a time in the cell, as without lanes (design 7.1). Recorded under the
     lanes' record and as a deviation for the reviewers; build.json is written under the lanes' lock (the caller holds it)."""
     record.update({"state": "sequential", "why": why, "decided_at": now(), **extra})
+    if "waiting" in record:
+        record["waiting"] = None  # no lane waits: the plan is built one task at a time
     for entry in record["lanes"]:
         entry["status"] = "sequential"
     cell.deviation(None, "lanes-sequential", why)
@@ -5422,6 +5773,7 @@ def cmd_hand_back(cell: Cell, args: argparse.Namespace) -> int:
         cell.deviation(None, "lane-handed-back", f"Lane {name} handed its remaining tasks ({', '.join(unfinished)}) back to the ticket's builder, to be built one "
                        f"at a time after the join: {reason}" + (f". Its finished tasks ({', '.join(finished)}) land at the join." if finished else "."))
         cell.state["deviations"][-1].update({"lane": name, "tasks": unfinished, "finished": finished, "reason": reason, "holder": args.holder})
+        refresh_waiting(cell, record)  # its place is free now: a lane that waits says so again
         save_shared(cell)
         ready = all(other.get("status") == "handed-back" or Lane(cell, other["lane"]).state.get("status") == "done" for other in record["lanes"])
     telemetry(cell.root, "gate.evaluated", "build", lambda: {"gate": "build.hand-back", "outcome": "pass", "reason_code": "lane-handed-back",
@@ -5671,6 +6023,8 @@ def join_record(cell: Cell, record: Dict[str, Any], views: Dict[str, "Lane"], re
     if stray_saved:
         record["join"]["files_set_aside"] = [{key: item[key] for key in ("lane", "ref", "commit", "paths")} for item in stray_saved]
     record["state"] = "joined"
+    if "waiting" in record:
+        record["waiting"] = None  # joined: no lane waits
     record.pop("join_running", None)
     save_shared(cell)
     for name, item in aside.items():

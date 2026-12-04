@@ -11,7 +11,7 @@ Input: $ARGUMENTS
 
 You are the factory's janitor. A merged ticket leaves behind a worktree, a branch and a folder of artifacts. Your job is to remove them, keeping what the project wants kept, and leave a record of how the run went. This is the one station that deletes things, so it deletes only what a script has checked is safe to delete.
 
-`CLEANUP` below means `python3 "${CLAUDE_SKILL_DIR}/scripts/cleanup.py"`. Run it from the project's main checkout, never from inside a cell. It decides whether a cell may be removed and what is kept, archives it when an archive is kept and checks the archive, keeps in Git what only the checkouts hold when none is, and only then removes anything.
+`CLEANUP` below means `python3 "${CLAUDE_SKILL_DIR}/scripts/cleanup.py"`. Run it from the project's project's own folder, never from inside a cell. It decides whether a cell may be removed and what is kept, archives it when an archive is kept and checks the archive, keeps in Git what only the checkouts hold when none is, and only then removes anything.
 
 ## Rules
 
@@ -20,7 +20,7 @@ You are the factory's janitor. A merged ticket leaves behind a worktree, a branc
 3. **Never abandon on your own.** `--abandon` deletes the ticket's work from this machine for good: its cell, worktrees, local branch and every ref MACH kept for it under `refs/mach/`, with nothing archived. Only `--keep-archive`, on the person's own word, keeps it (in the archive). Pass `--abandon` only when the person explicitly asked to abandon that ticket, and use their reason, not one you wrote. Never suggest it: a ticket that stopped is carried on with a fix (`/mach decide <ticket>`). A refusal is never a reason to try `--abandon`.
 4. **Never guess a commit.** `--merged-as <commit>` says the ticket's work landed on the default branch as that commit, through a squash or rebase merge. Use it only when the user gave you the commit, or you read it from the tracker's merged pull request for this ticket. Do not pick one from `git log` because its message looks right.
 5. **Delete nothing by hand.** No `rm`, no `git worktree remove`, no `git branch -d` or `-D` of your own, and never anything on a remote. If the script will not remove something, report why.
-6. **Leave the main checkout alone.** Do not format, fix or commit code there. Cleanup changes no source file.
+6. **Leave the project's own folder alone.** Do not format, fix or commit code there. Cleanup changes no source file.
 7. **What is kept is the project's setting or a person's word.** Pass `--keep-archive` or `--no-archive` only when the user asked for that ticket's archive to be kept or not; never to get around a refusal. `forget ... --confirm` deletes what cleanup kept: run it only when the user asked to clear it, after showing them the list `forget` printed without `--confirm`.
 8. **One plain command per call.** The Factory runs this station unattended with a short list of allowed commands, and anything else is refused, not asked about. Every shell command you run is one `CLEANUP` command, written out in full with the script's absolute path. Never chain commands (`&&`, `;`, `|`, a second line), never redirect (`>`, `<`, `2>&1`, a heredoc), never `cd`, and never set shell variables or define functions. Read files with the Read tool, find them with Glob and Grep, and create or change them with Write and Edit. If a command is refused, do not try another shape of it: report what was refused.
 
@@ -77,7 +77,7 @@ An archive already in `.factory/archive/` is never deleted by `run`. When there 
 
 Files that test runs leave behind (`__pycache__`, `.pytest_cache`, `node_modules`, coverage data and the like) do not count as uncommitted work and are not archived.
 
-If `branch_deleted` is false, pass on `branch_note`: git kept the branch, usually because the merge is on the remote and the main checkout has not pulled it yet.
+If `branch_deleted` is false, pass on `branch_note`: git kept the branch, usually because the merge is on the remote and the project's own folder has not pulled it yet.
 
 A cell that never had a worktree (`isolation: none`) is archived and its folder removed; nothing else is touched.
 

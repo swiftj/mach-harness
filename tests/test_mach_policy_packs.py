@@ -1,6 +1,6 @@
 """M14 part A: policy packs, the organisation's policies applied while a slice's spec is written.
 
-One reader (`skills/intent/scripts/policies.py`) finds, parses and selects packs from the main checkout's committed
+One reader (`skills/intent/scripts/policies.py`) finds, parses and selects packs from the commit in the project's own folderted
 files, as adr.py reads ADRs. The spec answers each pack that applies in `## Policies`; the validator is given the packs
 as an input and stays pure. An open concern stops `slice ready` and `cell.py finalize` until the owner accepts it
 (`policy accept`, a person's act). Review's packet carries the packs and a blocker may cite a statement only when the spec
@@ -276,7 +276,7 @@ def cell_run(project, *argv):
 
 
 class CellTest(unittest.TestCase):
-    """The intent station: packs read from the main checkout's commit, the gate at finalize, the owner's acceptance, timing."""
+    """The intent station: packs read from the commit in the project's own folder, the gate at finalize, the owner's acceptance, timing."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

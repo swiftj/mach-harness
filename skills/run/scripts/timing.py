@@ -3,7 +3,9 @@
 is building or built.
 
     facts(cellroot) -> {"tests": {...} | None, "estimate": str | None, "struggling": [...], "elapsed_seconds", "waiting_seconds",
-                        "lines": [a few plain sentences]}
+                        "lanes_waiting": str | None, "lines": [a few plain sentences]}
+
+`lanes_waiting` (0.38.0) is the build station's sentence on lanes that wait for a builder's place (build.json's lanes.waiting).
 
 The tests' time comes from build.json (`whole_suite`, `test_time`, `estimate`, each task's `attempts`), else from build-report.json's
 `timing`. Waiting is every gap of more than GAP_SECONDS between two records in the ticket's lifecycle.jsonl: nothing was recorded
@@ -149,6 +151,14 @@ def struggling_words(found: List[Dict[str, Any]]) -> Optional[str]:
             f"{'it' if len(found) == 1 else 'them'}.")
 
 
+def lanes_waiting(build: Dict[str, Any]) -> Optional[str]:
+    """The build station's one sentence on why a ticket's lanes wait (build.json's lanes.waiting), or None when none waits."""
+    record = build.get("lanes") if isinstance(build.get("lanes"), dict) else {}
+    waiting = record.get("waiting") if isinstance(record.get("waiting"), dict) and record.get("state") == "open" else None
+    said = " ".join(str((waiting or {}).get("why") or "").split())[:400]
+    return said or None
+
+
 def facts(cellroot: Path) -> Dict[str, Any]:
     cellroot = Path(cellroot)
     build = load(cellroot / "build.json")
@@ -158,6 +168,7 @@ def facts(cellroot: Path) -> Dict[str, Any]:
     says = " ".join(str(estimate.get("says") or "").split())[:400] or None
     hard = struggling(build, report)
     gaps = waiting(cellroot)
-    lines = [line for line in (tests_words(tested), says, struggling_words(hard), waiting_words(gaps)) if line]
+    lanes = lanes_waiting(build)
+    lines = [line for line in (lanes, tests_words(tested), says, struggling_words(hard), waiting_words(gaps)) if line]
     return {"tests": tested, "estimate": says, "struggling": hard, "elapsed_seconds": gaps["elapsed_seconds"],
-            "waiting_seconds": gaps["waiting_seconds"], "lines": lines}
+            "waiting_seconds": gaps["waiting_seconds"], "lanes_waiting": lanes, "lines": lines}

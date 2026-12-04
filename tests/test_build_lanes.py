@@ -200,9 +200,33 @@ class SequentialAsBeforeTest(test_build.Base):
         for name in ("build-report.json", "first_report"):
             for key in ("whole_suite_seconds", "focused_runs", "focused_seconds", "struggling", "suite_mode"):
                 after[0][name]["timing"].pop(key, None)
+        # 0.38.0 writes the ticket's build brief (build-brief.md, build.json's `brief`, and `brief` and `adrs_for_task` in what start,
+        # next, status and revise print): a reading aid for the builder, not lanes.
+        for _, printed, _ in after[0]["outputs"]:
+            if isinstance(printed, dict):
+                printed.pop("brief", None)
+                printed.pop("adrs_for_task", None)
+                printed.pop("where", None)  # 0.38.0: the start says the branch and the folder it builds in
+        after[0]["build.json"].pop("brief", None)
+        after[0]["cell files"] = [name for name in after[0]["cell files"] if name != build.BRIEF]
         self.assertEqual(after[1], before[1], "the same commits, with the same trees and messages")
         # 0.30.0 says "ticket" where the station said "cell" to a person; the words changed, not what the station does.
         self.assertEqual(after[0]["outputs"], reworded(before[0]["outputs"]), "every command prints the same")
+        # 0.38.0 says "the project's own folder" where the station said "the main checkout": the words changed, not what it does.
+        said_0_38 = (("the main checkout's committed HEAD", "the latest commit in the project's own folder"), ("the main checkout", "the project's own folder"))
+
+        def in_todays_words(value):
+            if isinstance(value, str):
+                for old, new in said_0_38:
+                    value = value.replace(old, new)
+                return value
+            if isinstance(value, list):
+                return [in_todays_words(item) for item in value]
+            if isinstance(value, dict):
+                return {key: in_todays_words(item) for key, item in value.items()}
+            return value
+        for name in ("build.json", "build-report.json", "first_report"):
+            before[0][name] = in_todays_words(before[0][name])
         for name in ("build.json", "build-report.json", "first_report", "cell.json", "plan.md", "lifecycle", "cell files"):
             self.assertEqual(after[0][name], before[0][name], name)
         self.assertFalse((self.cellroot / "lanes").exists(), "no lane is ever made")
@@ -358,7 +382,7 @@ class TwoLanesTest(LaneBase):
         opened = self.open_lanes()
         self.assertEqual(opened["status"], "OPEN")
         self.assertEqual([(lane["lane"], lane["tasks"], lane["agent_type"], lane["model"]) for lane in opened["lanes"]],
-                         [("L1", ["T01", "T02"], "mach:builder", "sonnet"), ("L2", ["T03", "T04"], "mach:builder", "sonnet")])
+                         [("L1", ["T01", "T02"], "mach:builder", "opus"), ("L2", ["T03", "T04"], "mach:builder", "opus")])
         self.assertIn("Build lane L2 of MACH ticket LOCAL-001.", opened["lanes"][1]["prompt"])
         self.assertIn("next LOCAL-001 --lane L2", opened["lanes"][1]["prompt"])
         for name in ("L1", "L2"):
@@ -1288,7 +1312,8 @@ class CapTest(LaneBase):
         self.ok("finish", TICKET)
 
     def test_another_tickets_live_lanes_count_one_place_each(self):
-        self.ready_lanes(settings={"factory": {"max_parallel": 4}})
+        # factory.max_builders set as written (0.38.0's default would be max_parallel + max_lanes - 1).
+        self.ready_lanes(settings={"factory": {"max_builders": 4}})
         self.other_building("OTHER-1", lanes=3)
         self.ok("start", TICKET)
         self.assertEqual(self.ok("lanes-open", TICKET, "--holder", HOLDER)["status"], "SEQUENTIAL")
@@ -1468,8 +1493,9 @@ class SettingsTest(unittest.TestCase):
         for value, expected in ((1, 1), (2, 2), (8, 8), (0, 3), (-1, 3), (2.0, 3), ("2", 3), (True, 3), (None, 3)):
             self.assertEqual(build.max_lanes({"build": {"max_lanes": value}}), expected, value)
         self.assertEqual(build.max_lanes({}), 3)
-        self.assertEqual(build.max_builders({}), 3)
-        self.assertEqual(build.max_builders({"factory": {"max_parallel": 5}}), 5)
+        # 0.38.0: factory.max_parallel + build.max_lanes - 1 unless the project sets factory.max_builders.
+        self.assertEqual(build.max_builders({}), 5)
+        self.assertEqual(build.max_builders({"factory": {"max_parallel": 5}}), 7)
         self.assertEqual(build.max_builders({"factory": {"max_parallel": 5, "max_builders": 2}}), 2)
 
     def test_the_plan_additions_are_recognised_as_the_plan_stage_recognises_them(self):
@@ -1485,7 +1511,7 @@ class SettingsTest(unittest.TestCase):
 
 
 class WorkspaceStartTest(unittest.TestCase):
-    """workspace.create(start=...): a lane's worktree, made from the fork point, from the main checkout or from a worktree."""
+    """workspace.create(start=...): a lane's worktree, made from the fork point, from the project's own folder or from a worktree."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -1512,7 +1538,7 @@ class WorkspaceStartTest(unittest.TestCase):
         self.assertEqual((lane / "a.txt").read_text(), "1\n")
         self.assertTrue(workspace.is_sparse(lane))
         self.assertFalse((lane / ".claude").exists() or (lane / ".mcp.json").exists())
-        self.assertFalse(workspace.is_sparse(self.project), "the main checkout stays a full checkout")
+        self.assertFalse(workspace.is_sparse(self.project), "the project's own folder stays a full checkout")
         self.assertTrue((self.project / ".claude/settings.json").is_file())
         self.assertEqual(git(lane, "status", "--porcelain").stdout, "")
 

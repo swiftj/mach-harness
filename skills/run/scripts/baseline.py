@@ -3,7 +3,7 @@
 
 Reached as `run.py adr baseline`. No ticket is planned until every topic in `adr.required_topics` has an accepted
 ADR on the main branch (adr.py, `baseline_stop`). This script gathers the evidence for the topics still missing,
-deterministically and read-only, from the main checkout's committed files (never its working tree): languages by
+deterministically and read-only, from the commit in the project's own folderted files (never its working tree): languages by
 file count, manifests and lockfiles and the versions they pin, runtime version files, frameworks and database
 drivers named in dependencies, test runner configuration and test layout, linter, formatter and type-checker
 configuration, CI workflows, container and deployment files, migration folders, and the commands the last audit
@@ -180,7 +180,7 @@ def issue_rules() -> Any:
 
 
 class Repo:
-    """The main checkout's committed files at one commit. Reads only: git ls-tree, cat-file and show."""
+    """The project's own folder's committed files at one commit. Reads only: git ls-tree, cat-file and show."""
 
     def __init__(self, root: Path, commit: str, redact: Callable[[str], str]) -> None:
         self.root, self.commit, self.redact = Path(root), commit, redact

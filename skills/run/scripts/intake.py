@@ -31,7 +31,7 @@ templates, each write recorded in the ledger before it is tried and retried on t
 it never blocks or fails the line.
 
 What it never does: start a Claude session or a workflow, read the machine-local Factory
-policy, fetch unless asked, change the main checkout, or treat a finished agent as integrated
+policy, fetch unless asked, change the project's own folder, or treat a finished agent as integrated
 work. A dependency counts as done only when its commit is on the integration branch. The one
 exception to the checkout is a person's setting: with git.keep_records on, the ledger and
 received/ are committed when a locked command ends (the ticket station's keep_records.py).
@@ -427,7 +427,7 @@ class Factory:
         write_atomic(self.ledger_path, canonical(ledger))
 
     def ensure_ignored(self) -> None:
-        """Execution state never travels by Git: keep the ledger out of the main checkout's status."""
+        """Execution state never travels by Git: keep the ledger out of the project's own folder's status."""
         if self.git(self.root, "rev-parse", "--is-inside-work-tree").returncode != 0:
             return
         if self.git(self.root, "check-ignore", "-q", ".factory/intake/probe").returncode == 0:
@@ -2581,7 +2581,7 @@ class Factory:
                 accepted.append(key)
         head = self.git(self.root, "rev-parse", "HEAD").stdout.strip()
         if accepted and head != plan["source"]["integration_head"]:
-            raise IntakeError(f"The main checkout is not on '{plan['source']['branch']}' at its latest local revision, and tickets are started from the checkout. "
+            raise IntakeError(f"The project's own folder is not on '{plan['source']['branch']}' at its latest local revision, and tickets are started from the checkout. "
                               "Switch to it; dispatch never changes your checkout.")
         dispatched: List[Dict[str, Any]] = []
         for key in accepted:

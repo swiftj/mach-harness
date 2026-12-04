@@ -752,6 +752,9 @@ def lanes_facts(cellroot: Path) -> Optional[Dict[str, Any]]:
             item["of"] = len(item["tasks"])
         lanes.append(item)
     facts: Dict[str, Any] = {"state": state, "count": len(lanes), "lanes": lanes, "source_file": "build.json"}
+    waiting = record.get("waiting") if isinstance(record.get("waiting"), dict) and state == "open" else None
+    if waiting and clean(waiting.get("why")):
+        facts["waiting"] = clean(waiting.get("why"))  # 0.38.0: the build station's sentence on lanes that wait for a builder's place
     join = record.get("join") if isinstance(record.get("join"), dict) else {}
     if state == "joined":
         facts["joined_at"] = clean(join.get("tip"), 64)
@@ -910,6 +913,8 @@ def human(report: Dict[str, Any]) -> str:
     if lanes:  # M22: only for a build in lanes
         if digest.get("lanes") != lanes.get("summary"):
             lines.append(f"- [lanes] {lanes.get('summary')}")
+        if lanes.get("waiting"):
+            lines.append(f"- [lanes] {lanes['waiting']}")
         if lanes.get("state") == "open":
             for lane in lanes.get("lanes") or []:
                 lines.append(f"- [lanes] {lane['lane']} ({', '.join(lane.get('tasks') or [])}): "

@@ -210,10 +210,10 @@ class PanelTest(Base):
         self.assertEqual((started["risk"], started["approvals_needed"], started["human_approval_required"]), ("Medium", 2, True))
 
     def test_config_overrides(self):
-        self.config({"review": {"medium": {"approvals": 3, "human_approval": True}, "max_loops": 5}, "models": {"build": "haiku", "contracts": "fable"}})
+        self.config({"review": {"medium": {"approvals": 3, "human_approval": True}, "max_loops": 5}, "models": {"build": "opus", "review": "haiku", "contracts": "fable"}})
         started = self.r_ok("start", TICKET)
         self.assertEqual((started["approvals_needed"], started["human_approval_required"], started["max_rounds"]), (3, True, 5))
-        self.assertEqual({seat["model"] for seat in started["panel"]}, {"haiku"})
+        self.assertEqual({seat["model"] for seat in started["panel"]}, {"haiku"}, "models.review, never the builder's models.build (0.38.0)")
         self.edit_json("cell.json", risk="High")
         self.assertEqual({seat["model"] for seat in self.r_ok("start", TICKET)["panel"]}, {"fable"})
         self.config({"review": {"medium": {"approvals": 9}, "low": {"approvals": 0}}})

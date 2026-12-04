@@ -11,7 +11,7 @@
   "models": {
     "planning": "fable",
     "contracts": "opus",
-    "build": "sonnet",
+    "build": "opus",
     "utility": "haiku"
   },
   "review": {

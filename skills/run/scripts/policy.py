@@ -458,7 +458,7 @@ def preflight(root: Path, config: Dict[str, Any], request: Dict[str, Any], *, gi
     checks.append(check("repository", not integration.get("problems"), "; ".join(integration.get("problems") or []) or f"The integration branch is '{integration.get('branch')}'."))
     head_branch = git(root, "branch", "--show-current").stdout.strip()
     on_branch = bool(integration.get("branch")) and head_branch == integration.get("branch")
-    checks.append(check("checkout", on_branch, f"The main checkout is on '{head_branch or 'no branch'}'" + ("." if on_branch else f"; tickets are started from '{integration.get('branch')}', so switch to it."),
+    checks.append(check("checkout", on_branch, f"The project's own folder is on '{head_branch or 'no branch'}'" + ("." if on_branch else f"; tickets are started from '{integration.get('branch')}', so switch to it."),
                         required=supervised))
     problem = untrusted(root)
     checks.append(check("local_policy_file", problem is None, problem or "No policy file, or one written on this machine by this user."))

@@ -1476,7 +1476,7 @@ def sibling_specs(spec: Path, registries: Sequence[Path] = ()) -> Dict[str, str]
     """Read the other specs next to `spec`, plus those in any extra registry folders.
 
     Registries are other `specs/slices/` folders that share the same ID space, such as the
-    main checkout and the other open cells. A file name seen earlier wins, because a cell's
+    project's own folder and the other open cells. A file name seen earlier wins, because a cell's
     checkout repeats every spec already on the main branch.
     """
     others: Dict[str, str] = {}

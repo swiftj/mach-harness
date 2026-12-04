@@ -616,9 +616,9 @@ def build_gate_options(ticket: str, cellroot: Path, stage: Optional[str], gate: 
                               f"Name the command that runs this project's tests; the build carries on from where it is, with nothing undone: {command}",
                               command, needs_reason=bool(tasks)))
     if name == "build.start" and code == "baseline-red":
-        # The tests fail on the main checkout itself: no builder can get past that, only hardening can.
+        # The tests fail in the project's own folder itself: no builder can get past that, only hardening can.
         options.append(option("audit", "Audit the repository",
-                              "The audit station measures the main checkout again; its tests already fail, so the repository needs hardening first.", "audit"))
+                              "The audit station measures the project's own folder again; its tests already fail, so the repository needs hardening first.", "audit"))
     elif name != "build.finish" or pending or loop > 0:
         # A task's gates have recorded overrides the builder may pass with its own reason, and a revision round may add
         # tasks. At the finish gate with every task done and no revision round, no builder step is left to take.
@@ -1069,7 +1069,7 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         options.append(abandon(ticket))
     elif state == "bronze":
         options.append(option("audit", "Audit the repository again",
-                              "The audit station measures the main checkout again; only a Gold or Silver tier lets this ticket build.", "audit"))
+                              "The audit station measures the project's own folder again; only a Gold or Silver tier lets this ticket build.", "audit"))
         options.append(abandon(ticket))
     elif state == "interrupted":
         halted = info if isinstance(info, dict) else {}
@@ -1170,7 +1170,7 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         missing = [topic for topic in info.get("missing_topics") or [] if isinstance(topic, str)]
         facts["missing_topics"] = [{"topic": explain.clean(topic, 40), "description": A.describe_topic(topic)} for topic in missing[:20]]
         options.append(option("draft", "Draft the baseline",
-                              "The run skill reads the repository's committed files and drafts one proposed ADR per missing topic in the main checkout's "
+                              "The run skill reads the repository's committed files and drafts one proposed ADR per missing topic in the project's own folder's "
                               "working tree; an engineer corrects, accepts and commits them by pull request.", "adr baseline"))
         options.append(option("new", "Write one decision",
                               "The run skill asks a few questions and writes one decision as a proposed ADR; it covers a topic once it names it, is "
@@ -1184,7 +1184,7 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
         except Exception:  # noqa: BLE001 - facts are advice; the options stand without them
             timed = None
         if timed and timed.get("lines"):
-            facts["time"] = {key: timed[key] for key in ("tests", "estimate", "struggling", "elapsed_seconds", "waiting_seconds", "lines")}
+            facts["time"] = {key: timed.get(key) for key in ("tests", "estimate", "struggling", "elapsed_seconds", "waiting_seconds", "lanes_waiting", "lines")}
     # A person's amendments of the slice's spec are said wherever the ticket is described, as data. Undoing the newest one, and
     # changing the slice's scope here, are offered where the intent station accepts them; neither is ever recommended by rule.
     amended = amendment_facts(root, cellroot, cell) if cell else []

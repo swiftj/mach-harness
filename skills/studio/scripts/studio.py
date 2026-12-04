@@ -135,7 +135,7 @@ def shipped_helper():
 
 
 def policies_helper():
-    """The intent skill's policies.py (M14): the organisation's policy packs, read from the main checkout's committed files."""
+    """The intent skill's policies.py (M14): the organisation's policy packs, read from the commit in the project's own folderted files."""
     intent_modules()
     import policies  # noqa: E402
     return policies
@@ -251,7 +251,7 @@ class Studio:
             self.save_session(session)
 
     def ensure_ignored(self) -> None:
-        """Keep the workspace out of `git status` so drafts never dirty the main checkout."""
+        """Keep the workspace out of `git status` so drafts never dirty the project's own folder."""
         git = self.cell.git
         if git(["rev-parse", "--is-inside-work-tree"], self.project).returncode != 0:
             return

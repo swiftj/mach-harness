@@ -390,6 +390,23 @@ def fill(value: str, project: Path) -> str:
     return PLACEHOLDER_RE.sub(lambda m: str(project if m.group(1) == "project" else cache_root(project)), value)
 
 
+# Variables that name a folder a tool keeps its downloads in. A value that is not an absolute path is read by the tool against
+# the folder the command runs in, which for a ticket is its own checkout: every ticket and every lane would then download the
+# project's dependencies again into its own folder, and lose them when the ticket is cleaned up.
+CACHE_FOLDER_VARIABLES = ("GRADLE_USER_HOME", "npm_config_cache", "NPM_CONFIG_CACHE", "YARN_CACHE_FOLDER", "YARN_GLOBAL_FOLDER", "PNPM_HOME",
+                          "PIP_CACHE_DIR", "UV_CACHE_DIR", "POETRY_CACHE_DIR", "CARGO_HOME", "GOMODCACHE", "GOCACHE", "BUNDLE_USER_CACHE",
+                          "BUNDLE_USER_HOME", "COMPOSER_CACHE_DIR", "COMPOSER_HOME", "NUGET_PACKAGES", "NUGET_HTTP_CACHE_PATH",
+                          "PLAYWRIGHT_BROWSERS_PATH", "CYPRESS_CACHE_FOLDER", "M2_HOME", "MAVEN_USER_HOME")
+
+
+def anchored(name: str, value: str, project: Path) -> str:
+    """A cache folder given in commands.env as a relative path is taken from the project's main folder, never from the checkout
+    the command runs in, so the project has one cache and not one for each ticket. Any other value is used as written."""
+    if name not in CACHE_FOLDER_VARIABLES or not value or value.startswith("~") or os.path.isabs(value):
+        return value
+    return str(Path(project) / value)
+
+
 def setting_notes(given: Mapping[str, str]) -> List[str]:
     """Plain words about names in the setting that change more than a cache. Nothing is refused for them."""
     notes = []
@@ -403,6 +420,9 @@ def setting_notes(given: Mapping[str, str]) -> List[str]:
             notes.append(f"{name} applies to the project's own commands only, never to the Git commands MACH runs itself.")
         elif name == "PYTHONDONTWRITEBYTECODE":
             notes.append("PYTHONDONTWRITEBYTECODE replaces MACH's own value (1), so the project's commands may leave Python byte code in a checkout.")
+        if name in CACHE_FOLDER_VARIABLES and given[name] and not os.path.isabs(given[name]) and not given[name].startswith(("~", "{")):
+            notes.append(f"{name} is a relative path, so MACH takes it from the project's main folder ({name}={given[name]} there), not from each "
+                         "ticket's checkout: one cache for the project. Write {cache}/<name> or a full path to say so yourself.")
         if CREDENTIAL_NAME_RE.search(name):
             notes.append(f"{name} looks like a credential. .factory/config.json is committed with the project: never put a secret in it.")
     return notes
@@ -601,7 +621,7 @@ def environment(project: Path, work: Optional[Path], argv: Sequence[str],
     env[PORT_VARIABLE] = str(port_base(number))
     given, _ = read_setting(project)
     for name, value in given.items():
-        env[name] = fill(value, project)
+        env[name] = anchored(name, fill(value, project), project)
     for key, value in leading:
         env[key] = value
     return env, argv

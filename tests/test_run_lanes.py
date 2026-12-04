@@ -195,13 +195,13 @@ class LanesStartTest(Base):
         self.ok("start", TICKET)
         answer = self.lanes_start()
         self.assertEqual((answer["status"], answer["then"], answer["grant"], answer["free_places"], answer["max_lanes"], answer["max_builders"]),
-                         ("OPEN", "lanes-start", 3, 3, 3, 3))
+                         ("OPEN", "lanes-start", 3, 5, 3, 5))  # 0.38.0: max_builders 3 + 3 - 1 by default
         self.assertEqual(answer["other_tickets"], [])
         self.assertIn("Start every lane listed at once", answer["next"])
         self.assertNotIn("holder", answer, "a holder is printed only when lanes-start made it")
         for lane, tasks in (("L1", ["T01", "T02"]), ("L2", ["T03", "T04"])):
             item = next(item for item in answer["lanes"] if item["lane"] == lane)
-            self.assertEqual((item["tasks"], item["agent_type"], item["model"], item["done"], item["of"]), (tasks, "mach:builder", "sonnet", 0, 2))
+            self.assertEqual((item["tasks"], item["agent_type"], item["model"], item["done"], item["of"]), (tasks, "mach:builder", "opus", 0, 2))
             self.assertEqual(item["workdir"], str(self.lane_work(lane)))
             self.assertIn(item["workdir"], item["prompt"])
             self.assertIn(f"build.py next {TICKET} --lane {lane}", item["prompt"])
@@ -783,7 +783,7 @@ class BeltLanesTest(Base):
         self.assertEqual(ticket["stations"], ["build", "build-lanes", "build"])
         lanes = self.lane_starts(got)
         self.assertEqual([w["label"] for w in lanes], [f"{TICKET}: lane L1", f"{TICKET}: lane L2"])
-        self.assertEqual({(w["agentType"], w["model"]) for w in lanes}, {("mach:builder", "sonnet")})
+        self.assertEqual({(w["agentType"], w["model"]) for w in lanes}, {("mach:builder", "opus")})
         cell = lanes_fixture.build.Cell(self.project, TICKET)
         for w, name in zip(lanes, ("L1", "L2")):
             self.assertEqual(w["prompt"], lanes_fixture.build.lane_prompt(cell, name, self.lane_work(name), HOLDER), "exactly as lanes-open printed it")
