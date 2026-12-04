@@ -139,7 +139,7 @@ func scanSeed(id string, f scanFinding, risk, why, reappeared string) string {
 		b.WriteString("- Remove the credential from the code and read it from configuration instead.\n")
 	}
 	b.WriteString("\n## 3. Risk\n")
-	b.WriteString("- **Tier:** " + risk + "\n- **Reason:** " + why + " Grooming may raise this tier and never lowers it.\n")
+	b.WriteString("- **Tier:** " + risk + "\n- **Reason:** " + why + " Grooming may raise this tier; only a person lowers it (mach intent risk).\n")
 	return b.String()
 }
 

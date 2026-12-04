@@ -4,13 +4,19 @@ The MACH review station reads this file. Edit it to match your project: every ru
 
 ## Risk tiers
 
-Each ticket's tier is set during grooming (in `intent.md`) and can only be raised afterwards, never lowered.
+Each ticket's tier is set during grooming (in `intent.md`). The plan may raise it. Only a person lowers it (`mach intent risk <ticket> <tier> --by "<name>" --why "<reason>"`), and the reason stays on the ticket's record. Every High tier records the rule that made it High.
+
+Risk follows where a rule is enforced, not what a file is called.
 
 | Tier | Applies when the change touches | Reviewers | Approvals needed | Person must approve |
 |------|---------------------------------|-----------|------------------|---------------------|
-| High | Sign-in or permissions, billing or money, personal data, deleting data, a database schema, or a change to an existing contract file | 3 | 3 of 3 | Yes |
-| Medium | Ordinary product behavior and user interface | 3 | 2 of 3 | No |
+| High | The place a rule is enforced, or something that cannot be undone: server-side sign-in and permission checks, code that moves money, a database schema or migration, an existing published contract, deleting stored data | 3 | 3 of 3 | Yes |
+| Medium | Ordinary product behavior and user interface, including a screen, component or form check that shows or collects the things above (a login page, a checkout form) | 3 | 2 of 3 | No |
 | Low | Documentation, wording, formatting, or behavior behind a flag that is off | 1 | 1 of 1 | No |
+
+In a single-page app, and in any client-only code, High is kept for where tokens are stored and handled, the OAuth client settings, security headers and the content-security policy, and the API contract. A `.d.ts` file is a contract only when its package publishes it as its types. A validation schema is not a database schema.
+
+Name this project's own enforcement points, and places that never count, under `risk` in `.factory/config.json` (`enforcement_points`, `not_enforcement_points`).
 
 ## Before review starts
 

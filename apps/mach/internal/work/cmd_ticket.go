@@ -394,6 +394,9 @@ func (s *station) status() verb {
 				if cell.IsParked() {
 					info["parked_words"] = cell.ParkedWords()
 				}
+				if line := cell.RiskWords(); line != "" {
+					info["risk_words"] = line // why the tier is what it is, with the rule's code
+				}
 				return answer(info), nil
 			}
 			tickets, err := List(c.Project, EnvOf(c))

@@ -19,6 +19,7 @@ import (
 	"mach/internal/issues/rules"
 	"mach/internal/policies"
 	"mach/internal/refusal"
+	"mach/internal/risk"
 	"mach/internal/scan"
 	"mach/internal/slice"
 	"mach/internal/store"
@@ -413,6 +414,9 @@ func (s *station) checkIntent(path string, header []string) ([]string, string) {
 	if risk["Reason"] == "" {
 		problems = append(problems, "'## Risk' needs '- **Reason:** ...'")
 	}
+	if rule := strings.Trim(risk["Rule"], "` "); rule != "" && !groomingRule(rule) {
+		problems = append(problems, "'## Risk' Rule must be one of: "+strings.Join(groomingRules, ", "))
+	}
 	for i, p := range problems {
 		problems[i] = filepath.Base(path) + ": " + p
 	}
@@ -471,6 +475,9 @@ func (s *station) judgeSmall(t *Ticket, c *Cell, check *specCheck, text string) 
 	facts := SmallFacts{Risks: []string{tier, floor}, ShippedSlices: shippedSlices(check.found)}
 	if c.RiskFloor != nil {
 		facts.Risks = append(facts.Risks, c.RiskFloor.To)
+	}
+	if p := c.PersonTier(); p != nil && !risk.Higher(tier, p.From) {
+		facts.Risks = []string{p.To} // a person's tier holds over grooming's and the scan's floor
 	}
 	if c.Product != nil {
 		facts.Epics = []string{Val(c.Product.EpicID)}
@@ -725,8 +732,7 @@ func (s *station) recordSpec(c cliContext, t *Ticket, cell *Cell, text string, c
 	if err := store.WriteFile(t.Path("spec.md"), []byte(text), 0o644); err != nil {
 		return nil, err
 	}
-	cell.Risk = Str(check.risk)
-	s.holdRiskFloor(t, cell)
+	s.settleRisk(t, cell, check.risk)
 	cell.SpecSHA256 = textSHA(text)
 	cell.Shipped = &ShippedCheck{Commit: check.found.Commit, Branch: check.found.Branch, Rules: len(check.found.Rules), CheckedAt: t.Env.stamp()}
 	if err := s.recordPolicies(t, cell, text, check); err != nil {
@@ -873,8 +879,7 @@ func (s *station) runFinalize(c *cli.Call) (any, error) {
 	if cell.Title == "" {
 		cell.Title = check.model.Title
 	}
-	cell.Risk = Str(check.risk)
-	floored := s.holdRiskFloor(t, cell)
+	floored := s.settleRisk(t, cell, check.risk)
 	cell.SpecSHA256 = textSHA(text)
 	cell.Shipped = &ShippedCheck{Commit: check.found.Commit, Branch: check.found.Branch, Rules: len(check.found.Rules), CheckedAt: t.Env.stamp()}
 	if err := s.recordPolicies(t, cell, text, check); err != nil {

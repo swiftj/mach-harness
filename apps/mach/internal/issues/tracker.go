@@ -24,6 +24,7 @@ import (
 	"mach/internal/config"
 	"mach/internal/proc"
 	"mach/internal/refusal"
+	"mach/internal/risk"
 	"mach/internal/store"
 )
 
@@ -71,6 +72,7 @@ type Tracker struct {
 	getenv   func(string) string
 	now      func() time.Time
 	st       *Station
+	risk     *risk.Project // the risk rule with the project's facts, read once (judge)
 }
 
 // Open is the project's tracker. provider overrides the setting ("" for none); ISSUE_PROVIDER in the environment

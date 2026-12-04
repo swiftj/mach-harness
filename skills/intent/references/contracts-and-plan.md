@@ -72,7 +72,7 @@ Engineers record the project's technology decisions (stack, libraries, languages
 
 ## Risk tier
 
-Start from the tier in `intent.md`. Raise it to High if the slice touches sign-in or permissions, billing, a database schema, or changes any contract file that already exists in the project's own folder, because other work already depends on it. Adding a new contract file does not raise the tier: nothing depends on it yet. Never lower the tier. `CELL check-plan` refuses a plan that changes an existing contract without being High.
+Start from the tier in `intent.md`. Raise it to High if the plan touches the place a rule is enforced: server-side sign-in or permission checks, code that moves money, a database schema or migration, deleting stored data, or a contract that already exists in the project's own folder, because other work already depends on it. A screen, component or form check that only shows or collects those things does not raise the tier, and in a single-page app High is kept for where tokens are stored and handled, the OAuth client settings, security headers and the API contract. Adding a new contract file does not raise the tier: nothing depends on it yet. Never lower the tier: only a person does that. `CELL check-plan` refuses a plan that changes an existing contract without being High, unless a person set the tier.
 
 ## Plan
 

@@ -39,6 +39,7 @@ type Config struct {
 	Git       Git       `json:"git"`
 	Commands  Commands  `json:"commands"`
 	Cleanup   Cleanup   `json:"cleanup"`
+	Risk      Risk      `json:"risk"`
 
 	Rest store.Rest `json:"-"`
 }
@@ -404,6 +405,20 @@ type Cleanup struct {
 	Rest    store.Rest `json:"-"`
 }
 
+// Risk is how a change's risk tier is told from the files it touches (the risk package). High is kept for the place a
+// rule is enforced; these name this project's own such places, and places that never count.
+type Risk struct {
+	// EnforcementPoints are folders or patterns where this project enforces its rules (a policy folder, a gateway, a
+	// custom guard): a change to a file there is always High risk. Patterns are gitignore-like: "src/policies/" is a
+	// folder and everything in it, "app/guards/*.ts" is matched from the project's root, "*.policy.ts" against any
+	// file's name.
+	EnforcementPoints []string `json:"enforcement_points"`
+	// NotEnforcementPoints are folders or patterns that never make a change High by themselves, such as screens that
+	// only show sign-in or billing ("src/features/billing/components/"). EnforcementPoints wins where both name a file.
+	NotEnforcementPoints []string   `json:"not_enforcement_points"`
+	Rest                 store.Rest `json:"-"`
+}
+
 // Default is MACH's settings before a project changes any.
 func Default() *Config {
 	c := &Config{Version: 1}
@@ -440,6 +455,7 @@ func Default() *Config {
 	c.Product.OperatorDecisions = "notify"
 	c.Git.AutoCommit = true
 	c.Cleanup.Archive = "none"
+	c.Risk = Risk{EnforcementPoints: []string{}, NotEnforcementPoints: []string{}}
 	return c
 }
 

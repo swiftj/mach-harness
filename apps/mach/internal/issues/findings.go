@@ -12,8 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"mach/internal/gitx"
+	"mach/internal/config"
 	"mach/internal/issues/rules"
+	"mach/internal/risk"
 )
 
 // A security scanner's findings export read as data. Two formats: SARIF 2.1.0 (the fields named below, each as the
@@ -54,9 +55,6 @@ var (
 	closedStatuses = []string{"dismissed", "closed", "resolved", "fixed", "false positive", "suppressed"}
 	sourceRE       = regexp.MustCompile(`[^a-z0-9-]+`)
 	fingerprintRE  = regexp.MustCompile(`\A[0-9a-f]{16}\z`)
-	schemaFileRE   = regexp.MustCompile(`(?i)(?:^|/)(?:schema\.prisma|schema\.rb|structure\.sql|[^/]*\.sql)$`)
-	authWordRE     = regexp.MustCompile(`(?i)\A(?:auth[a-z]*|login|logout|sign-?in|sign-?up|sessions?|passwords?|oauth[0-9]?|sso|saml|openid|permissions?|rbac|acls?|roles?|credentials?|access[-_]?control)\z`)
-	billingWordRE  = regexp.MustCompile(`(?i)\A(?:billing|payments?|invoices?|invoicing|checkout|subscriptions?|stripe|charges?|refunds?|pricing|wallets?|ledger)\z`)
 )
 
 // scanError is a problem with the findings file; nothing was filed.
@@ -514,65 +512,40 @@ func (s *Station) prepare(f finding, source string) scanFinding {
 }
 
 // RiskFor is the tier a security finding at a file of the project starts from, and why: riskFor without a tracker.
-// The intent station's small-change rules use it to tell a High-risk file (0.38.1: small.py loads scans.py risk_for).
+// Product Studio's routing asks it whether a file is in a High-risk area.
 func (s *Station) RiskFor(ctx context.Context, project, path string) (string, string) {
-	t := &Tracker{ctx: ctx, Project: project, st: s}
-	return t.riskFor(path)
+	j := s.RiskOf(ctx, project, path)
+	return j.Tier, j.Reason
 }
 
-// riskFor is the tier a finding at this file starts from, and why. Security findings are never below Medium; a file
-// under what the intent station raises to High (sign-in or permissions, billing, a database schema, an existing
-// contract) is High. Grooming may raise the tier further and never lowers it.
+// RiskOf is the tier a security finding at a file of the project starts from, with the rule's code and why.
+func (s *Station) RiskOf(ctx context.Context, project, path string) risk.Judgement {
+	cfg, err := config.Load(project)
+	if err != nil {
+		cfg = nil // settings that cannot be read leave the defaults: no enforcement points of the project's own
+	}
+	t := &Tracker{ctx: ctx, Project: project, st: s, cfg: cfg}
+	return t.judge(path)
+}
+
+// riskFor is the tier a finding at this file starts from, and why.
 func (t *Tracker) riskFor(path string) (string, string) {
-	n := t.st.Needs
-	if n.contract(path) {
-		present := false
-		repo := gitx.At(t.Project)
-		if repo.Has(t.ctx, "cat-file", "-e", "HEAD:"+path) {
-			present = true
-		} else if repo.Head(t.ctx) == "" {
-			present = isFile(t.Project + "/" + path)
-		}
-		if present {
-			return "High", "The finding is in a contract file that already exists in the project's own folder; changing it is High risk."
-		}
-	}
-	tokens := strings.FieldsFunc(path, func(r rune) bool { return strings.ContainsRune("/_.-", r) })
-	has := func(re *regexp.Regexp) bool {
-		for _, tok := range tokens {
-			if re.MatchString(tok) {
-				return true
-			}
-		}
-		return false
-	}
-	schema := schemaFileRE.MatchString(path)
-	for _, tok := range tokens {
-		schema = schema || strings.EqualFold(tok, "schema")
-	}
-	switch {
-	case n.migration(strings.ToLower(path)) || schema:
-		return "High", "The finding is in a database schema or migration file; a schema change is High risk."
-	case has(authWordRE) || authAcrossSeparator(path):
-		return "High", "The finding is in code for sign-in or permissions, which is High risk."
-	case has(billingWordRE):
-		return "High", "The finding is in code for billing or payments, which is High risk."
-	}
-	return "Medium", "A security finding is never handled below Medium risk."
+	j := t.judge(path)
+	return j.Tier, j.Reason
 }
 
-// authAcrossSeparator catches the sign-in words 0.38.1 matched with a hyphen or underscore inside them (sign-in,
-// sign_up, access-control), which splitting the path at those characters breaks apart.
-func authAcrossSeparator(path string) bool {
-	lower := "/" + strings.ToLower(path) + "/"
-	for _, word := range []string{"sign-in", "sign-up", "access-control", "access_control"} {
-		for _, sep := range []string{"/", "_", ".", "-"} {
-			for _, end := range []string{"/", "_", ".", "-"} {
-				if strings.Contains(lower, sep+word+end) {
-					return true
-				}
-			}
+// judge is the risk rule (the risk package, the one definition) applied to the finding's file, and never below
+// Medium: a security finding is never handled below Medium. Grooming may raise the tier; only a person lowers it.
+func (t *Tracker) judge(path string) risk.Judgement {
+	if t.risk == nil {
+		t.risk = risk.For(t.ctx, t.Project, "", t.cfg)
+		if dirs := t.st.Needs.MigrationDirs; dirs != nil {
+			t.risk.Facts.MigrationDirs = append(append([]string{}, dirs...), risk.MigrationDirs...)
 		}
 	}
-	return false
+	j := t.risk.File(path)
+	if j.Tier != risk.High {
+		j = risk.Judgement{Tier: risk.Medium, Code: j.Code, Reason: j.Reason + " A security finding is never handled below Medium risk."}
+	}
+	return j
 }
