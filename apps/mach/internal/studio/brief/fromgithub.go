@@ -71,7 +71,7 @@ func (w *Workspace) picture(ref, sliceID, name string) []byte {
 			}
 		}
 	}
-	return product.FileAt(w.e.c, m.Project, ref, "product/ready/"+sliceID+"/mocks/"+name, rules.MockMaxBytes)
+	return product.GitBlob(w.e.c, m.Project, ref+":product/ready/"+sliceID+"/mocks/"+name, rules.MockMaxBytes)
 }
 
 // MocksForTake brings the pictures of a slice taken from GitHub: each read as export reads it and checked against its

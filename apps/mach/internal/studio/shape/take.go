@@ -2,6 +2,8 @@ package shape
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"fmt"
 	"os"
@@ -470,12 +472,66 @@ func (s *Studio) alreadyTaken(ctx context.Context, h *handoff.Handoff, read *han
 		base["warned"], base["note"] = []string{words}, fmt.Sprintf("%s is already in your workspace from #%d. %s", id, number, words)
 		return base, nil
 	}
+	mem := w.Memory()
+	// Opened without its pictures only, and everything here still the approved text: approved here as it was approved
+	// there, now that the pictures match too.
+	marker := read.Check.Marker
+	approve := false
+	if entry := h.Load().Slices[id]; read.Check.Problem == "" && entry != nil && entry.NotApproved != nil && entry.NotApproved.Why == "mocks" {
+		spec, _ := mem.SpecOf(id)
+		specText, _ := readText(spec)
+		why, _ := readText(mem.IntentPath(id))
+		if spec != "" && specText != nil && why != nil && rules.SHA256Hex(*specText) == marker.SpecSHA256 && rules.SHA256Hex(*why) == marker.WhySHA256 {
+			if check, err := w.CheckSlice(id, true); err == nil && len(check.Errors) == 0 {
+				approve = true
+			}
+		}
+	}
+	err = mem.Commit("Bringing the design mocks of "+id, func(tx *product.Tx) error {
+		sl, err := mem.ReadSlice(id)
+		if err != nil {
+			return err
+		}
+		sl.Mocks = make([]product.Mock, len(mocks))
+		for i, m := range mocks {
+			sl.Mocks[i] = product.Mock{SHA256: m.SHA256, Format: m.Format, Width: m.Width, Height: m.Height, Bytes: m.Bytes, For: m.For, Binding: m.Binding, Note: m.Note}
+		}
+		if approve {
+			spec, err := mem.SpecOf(id)
+			if err != nil {
+				return err
+			}
+			data, err := os.ReadFile(spec)
+			if err != nil {
+				return err
+			}
+			sum := sha256.Sum256(data)
+			sl.Status, sl.SpecSHA256, sl.OpenQuestions = product.Approved, ptr(hex.EncodeToString(sum[:])), []string{}
+		}
+		return tx.PutSlice(sl)
+	})
+	if err != nil {
+		return nil, err
+	}
 	err = h.Exclusive(func() error {
 		// The pictures are not the person's text: the base takes them, and "without its pictures" no longer holds.
 		l := h.Load()
 		e := l.Slices[id]
 		if e == nil {
 			return nil
+		}
+		if approve {
+			listed := rules.ParseSliceBody(read.Body)
+			if listed == nil {
+				listed = &rules.SliceBody{SliceMarkerInfo: *marker, Intact: true}
+			}
+			e.NotApproved = nil
+			handoff.RecordVersion(e, handoff.AgreedBase(marker.Revision, &marker.SpecSHA256, &marker.WhySHA256, nilIfEmpty(marker.MocksSHA256),
+				handoff.GitHubSig(listed, handoff.BodyDigest(&read.Body))), func(e *handoff.Entry) {
+				e.SpecSHA256, e.WhySHA256, e.ApprovedBy, e.MocksSHA256 = ptr(marker.SpecSHA256), ptr(marker.WhySHA256), nilIfEmpty(read.Check.ApprovedBy),
+					nilIfEmpty(marker.MocksSHA256)
+			})
+			return h.Save(l)
 		}
 		if e.NotApproved != nil && e.NotApproved.Why == "mocks" {
 			e.NotApproved = nil
@@ -490,7 +546,12 @@ func (s *Studio) alreadyTaken(ctx context.Context, h *handoff.Handoff, read *han
 	if err != nil {
 		return nil, err
 	}
-	base["mocks_brought"] = true
+	base["slice"], base["mocks_brought"] = s.sliceJSON(id), true
+	if approve {
+		base["approved_here"] = true
+		base["note"] = fmt.Sprintf("%s's design pictures arrived; it is approved as @%s approved it.", id, read.Check.ApprovedBy)
+		return base, nil
+	}
 	base["note"] = fmt.Sprintf("%s is already in your workspace from #%d. MACH brought its design mocks now; mark it ready to approve it with them.", id, number)
 	return base, nil
 }

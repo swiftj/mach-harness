@@ -263,7 +263,7 @@ func (s *Studio) picture(ctx context.Context, ref, sliceID, name string) []byte 
 			}
 		}
 	}
-	return product.FileAt(ctx, s.Project, ref, "product/ready/"+sliceID+"/mocks/"+name, rules.MockMaxBytes)
+	return product.GitBlob(ctx, s.Project, ref+":product/ready/"+sliceID+"/mocks/"+name, rules.MockMaxBytes)
 }
 
 // mocksOnMain reports whether every design mock a slice issue carries is on the main branch of this copy (or in this

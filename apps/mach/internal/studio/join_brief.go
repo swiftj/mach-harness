@@ -26,7 +26,7 @@ func joinBrief(n Needs, j *joined) brief.Needs {
 		GitHub:      n.GitHub,
 
 		ProjectOnGitHub: func(c *cli.Call, app bool) (*brief.ProjectRead, error) {
-			return projectOnGitHub(c, n.GitHub, app)
+			return projectOnGitHub(c, j, n.GitHub, app)
 		},
 		IdeaField: func(c *cli.Call, s *product.Slice, app bool) (jsontext.Value, error) {
 			if s.Serves == nil {
@@ -70,8 +70,9 @@ func gitHubOf(c *cli.Call, gh tracker.GitHub) tracker.GitHub {
 }
 
 // projectOnGitHub is from_github.read for project init, and, when GitHub holds a project MACH can read, the whole of it
-// brought in by joining (0.38.1: studio.py cmd_project_init's read_now and join.join).
-func projectOnGitHub(c *cli.Call, gh tracker.GitHub, app bool) (*brief.ProjectRead, error) {
+// brought in by joining (0.38.1: studio.py cmd_project_init's read_now and join.join). Joining takes each slice with
+// shaping's own `slice take`, so it is given the joined needs.
+func projectOnGitHub(c *cli.Call, j *joined, gh tracker.GitHub, app bool) (*brief.ProjectRead, error) {
 	h, err := handoff.New(c.Project, gitHubOf(c, gh), c.Now)
 	if err != nil {
 		return nil, err
@@ -85,7 +86,7 @@ func projectOnGitHub(c *cli.Call, gh tracker.GitHub, app bool) (*brief.ProjectRe
 	}
 	read.Projects = found.OpenProjects()
 	if chosen, _ := found.ProjectToTake(0); chosen != nil && shape.Readable(*chosen) {
-		taken, err := projects.JoinFound(c, found, app)
+		taken, err := projects.JoinFoundWith(c, j.projects, found, app)
 		if err != nil {
 			return nil, err
 		}

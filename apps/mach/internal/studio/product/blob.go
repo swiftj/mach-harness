@@ -1,61 +1,32 @@
 package product
 
 import (
-	"archive/tar"
+	"bytes"
 	"context"
-	"io"
-	"os"
-	"path/filepath"
 	"strconv"
 
 	"mach/internal/gitx"
-	"mach/internal/store"
+	"mach/internal/proc"
 )
 
-// FileAt is the bytes of the file at path (slash separated, from the repository's top) in the commit ref of the
-// project's repository, read with Git without touching the checkout; nil when there is none or it is over limit bytes.
-//
-// It is read through `git archive --output`, a tar file in a folder of its own, not from Git's standard output: what a
-// program prints reaches MACH as text (bytes that are not UTF-8 become U+FFFD), so a picture read from standard output
-// would never be the picture committed.
-func FileAt(ctx context.Context, project, ref, path string, limit int) []byte {
-	repo := gitx.At(project)
-	where := ref + ":" + path
-	size, err := repo.Out(ctx, "cat-file", "-s", where)
-	if n, convErr := strconv.Atoi(size); err != nil || convErr != nil || n > limit {
-		return nil
-	}
-	factory := store.In(project).Factory()
-	if err := os.MkdirAll(factory, 0o755); err != nil {
-		return nil
-	}
-	dir, err := os.MkdirTemp(factory, ".file-at-") // inside the project's own .factory: no reading of TMPDIR
+// GitBlob is a file's bytes exactly as Git holds it at where ("<ref>:<path>"), read without touching the checkout; nil
+// when Git has no such file or it is larger than limit bytes. It is for pictures: gitx gives a command's output as
+// text, in which bytes that are not UTF-8 become U+FFFD, so a picture read through it is never the approved one.
+// 0.38.1: project_export._picture's git cat-file blob, read as bytes.
+func GitBlob(ctx context.Context, project, where string, limit int) []byte {
+	size, err := gitx.At(project).Out(ctx, "cat-file", "-s", where)
 	if err != nil {
 		return nil
 	}
-	defer os.RemoveAll(dir)
-	out := filepath.Join(dir, "file.tar")
-	if err := repo.Do(ctx, "archive", "--format=tar", "--output="+out, ref, "--", path); err != nil {
+	n, err := strconv.Atoi(size)
+	if err != nil || n > limit {
 		return nil
 	}
-	f, err := os.Open(out)
-	if err != nil {
+	var out bytes.Buffer
+	res, err := proc.Run(ctx, proc.Cmd{Argv: []string{"git", "cat-file", "blob", where}, Dir: project,
+		Env: proc.Env("GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C", "LANGUAGE"), Timeout: gitx.Timeout, Stdout: &out})
+	if err != nil || !res.OK() || out.Len() != n {
 		return nil
 	}
-	defer f.Close()
-	r := tar.NewReader(f)
-	for {
-		h, err := r.Next()
-		if err != nil {
-			return nil
-		}
-		if h.Name != path || h.Typeflag != tar.TypeReg || h.Size > int64(limit) {
-			continue
-		}
-		data, err := io.ReadAll(io.LimitReader(r, int64(limit)+1))
-		if err != nil || len(data) > limit {
-			return nil
-		}
-		return data
-	}
+	return out.Bytes()
 }
