@@ -137,7 +137,7 @@ func threeReady(t *testing.T, n *Needs, dependsSecond bool) *testkit.Project {
 	return p
 }
 
-func planOf(p *testkit.Project, args ...string) Plan {
+func logPlanOf(p *testkit.Project, args ...string) Plan {
 	var plan Plan
 	p.Mach(append([]string{"product", "plan"}, args...)...).OK().Into(&plan)
 	return plan
@@ -148,11 +148,11 @@ func planOf(p *testkit.Project, args ...string) Plan {
 func TestASlicePutFirstGoesAheadForOneLookOnly(t *testing.T) {
 	t.Parallel()
 	p := threeReady(t, standIns(), false)
-	plain := planOf(p)
+	plain := logPlanOf(p)
 	if !slices.Equal(plain.Order, []string{"SLICE-001", "SLICE-002", "SLICE-003"}) || plain.PutFirst != nil {
 		t.Fatalf("%+v", plain)
 	}
-	plan := planOf(p, "--first", "SLICE-003")
+	plan := logPlanOf(p, "--first", "SLICE-003")
 	if !slices.Equal(plan.Order, []string{"SLICE-003", "SLICE-001", "SLICE-002"}) || !slices.Equal(plan.Dispatchable, []string{"SLICE-003"}) {
 		t.Fatalf("%+v", plan)
 	}
@@ -160,13 +160,13 @@ func TestASlicePutFirstGoesAheadForOneLookOnly(t *testing.T) {
 		!strings.Contains(plan.PutFirst[0].Words, "goes ahead of the other ready slices") {
 		t.Fatalf("%+v", plan.PutFirst)
 	}
-	if both := planOf(p, "--first", "SLICE-003", "--first", "SLICE-002"); !slices.Equal(both.Order, []string{"SLICE-003", "SLICE-002", "SLICE-001"}) {
+	if both := logPlanOf(p, "--first", "SLICE-003", "--first", "SLICE-002"); !slices.Equal(both.Order, []string{"SLICE-003", "SLICE-002", "SLICE-001"}) {
 		t.Fatalf("%v", both.Order)
 	}
-	if again := planOf(p); !slices.Equal(again.Order, []string{"SLICE-001", "SLICE-002", "SLICE-003"}) {
+	if again := logPlanOf(p); !slices.Equal(again.Order, []string{"SLICE-001", "SLICE-002", "SLICE-003"}) {
 		t.Fatalf("the order was stored: %v", again.Order)
 	}
-	unknown := planOf(p, "--first", "SLICE-099")
+	unknown := logPlanOf(p, "--first", "SLICE-099")
 	if !slices.Equal(unknown.Order, []string{"SLICE-001", "SLICE-002", "SLICE-003"}) || len(unknown.PutFirst) != 1 ||
 		unknown.PutFirst[0].First || !strings.Contains(unknown.PutFirst[0].Words, "is not a slice this Factory has taken in") {
 		t.Fatalf("%+v", unknown)
@@ -176,7 +176,7 @@ func TestASlicePutFirstGoesAheadForOneLookOnly(t *testing.T) {
 func TestADependencyStillHoldsASlicePutFirst(t *testing.T) {
 	t.Parallel()
 	p := threeReady(t, standIns(), true)
-	plan := planOf(p, "--first", "SLICE-002")
+	plan := logPlanOf(p, "--first", "SLICE-002")
 	if !slices.Equal(plan.Dispatchable, []string{"SLICE-001"}) || len(plan.PutFirst) != 1 {
 		t.Fatalf("%+v", plan)
 	}

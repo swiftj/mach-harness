@@ -48,7 +48,7 @@ func lineNeeds(p *testkit.Project, steps map[string]Step) *Needs {
 }
 
 // taken is a project whose ready slices were taken in, and those named dispatched: the ticket of each slice.
-func taken(t *testing.T, steps map[string]Step, ready map[string][]string, dispatch ...string) (*testkit.Project, *Needs, map[string]string) {
+func amdTaken(t *testing.T, steps map[string]Step, ready map[string][]string, dispatch ...string) (*testkit.Project, *Needs, map[string]string) {
 	t.Helper()
 	p := testkit.New(t)
 	for slice, deps := range ready {
@@ -112,7 +112,7 @@ func depOn(r *Row, slice string) *DepState {
 	return nil
 }
 
-func planOf(t *testing.T, p *testkit.Project, n *Needs) *Plan {
+func amdPlanOf(t *testing.T, p *testkit.Project, n *Needs) *Plan {
 	t.Helper()
 	plan, err := open(t, p, n).Plan(nil)
 	if err != nil {
@@ -124,13 +124,13 @@ func planOf(t *testing.T, p *testkit.Project, n *Needs) *Plan {
 func TestThePlanHoldsASliceForADependencyItsAmendmentAddedAndSaysWhereItCameFrom(t *testing.T) {
 	t.Parallel()
 	steps := map[string]Step{}
-	p, n, tickets := taken(t, steps, map[string][]string{"SLICE-004": {}, "SLICE-005": {}, "SLICE-006": {}}, "SLICE-004", "SLICE-005", "SLICE-006")
+	p, n, tickets := amdTaken(t, steps, map[string][]string{"SLICE-004": {}, "SLICE-005": {}, "SLICE-006": {}}, "SLICE-004", "SLICE-005", "SLICE-006")
 	fifth := tickets["SLICE-005"]
 	amend(t, p, fifth, "SLICE-005", "Erin Eng", "SLICE-004")
 	steps[fifth] = Step{Action: "stop", Stop: true, Needs: "dependency", Stage: "planned",
 		Reason: "SLICE-005 depends on SLICE-004, which is not merged yet: SLICE-004 is being built (added by amendment 1, decided by Erin Eng)."}
 
-	plan := planOf(t, p, n)
+	plan := amdPlanOf(t, p, n)
 	row := plan.Row("SLICE-005")
 	added := depOn(row, "SLICE-004")
 	if added == nil || added.From != "added by amendment 1, decided by Erin Eng" || added.Integrated {
@@ -159,7 +159,7 @@ func TestThePlanHoldsASliceForADependencyItsAmendmentAddedAndSaysWhereItCameFrom
 		m["parked"] = map[string]any{"by": "Erin Eng", "at": "2026-12-04T10:00:00+00:00", "why": "Waits for the billing team.", "via": "terminal",
 			"stage": m["stage"], "needs": nil}
 	})
-	if d := depOn(planOf(t, p, n).Row("SLICE-005"), "SLICE-004"); d.State != "parked" {
+	if d := depOn(amdPlanOf(t, p, n).Row("SLICE-005"), "SLICE-004"); d.State != "parked" {
 		t.Fatalf("%+v", d)
 	}
 	if st := open(t, p, n).DependencyStanding([]string{"SLICE-004"}, "")["SLICE-004"]; st.Parked == nil || st.Integrated || !st.Known {
@@ -173,7 +173,7 @@ func TestThePlanHoldsASliceForADependencyItsAmendmentAddedAndSaysWhereItCameFrom
 		m["stage"] = "merged"
 		m["merged"] = map[string]any{"commit": head, "at": "2026-12-04T11:00:00+00:00", "method": "merge", "landed_commit": head}
 	})
-	if d := depOn(planOf(t, p, n).Row("SLICE-005"), "SLICE-004"); !d.Integrated {
+	if d := depOn(amdPlanOf(t, p, n).Row("SLICE-005"), "SLICE-004"); !d.Integrated {
 		t.Fatalf("%+v", d)
 	}
 	if st := open(t, p, n).DependencyStanding([]string{"SLICE-004"}, "")["SLICE-004"]; !st.Integrated {
@@ -183,9 +183,9 @@ func TestThePlanHoldsASliceForADependencyItsAmendmentAddedAndSaysWhereItCameFrom
 
 func TestASliceTheLedgerDoesNotKnowIsAWarningOnTheRowNeverADeadEnd(t *testing.T) {
 	t.Parallel()
-	p, n, tickets := taken(t, map[string]Step{}, map[string][]string{"SLICE-004": {}, "SLICE-005": {}}, "SLICE-004", "SLICE-005")
+	p, n, tickets := amdTaken(t, map[string]Step{}, map[string][]string{"SLICE-004": {}, "SLICE-005": {}}, "SLICE-004", "SLICE-005")
 	amend(t, p, tickets["SLICE-005"], "SLICE-005", "Erin Eng", "SLICE-099")
-	row := planOf(t, p, n).Row("SLICE-005")
+	row := amdPlanOf(t, p, n).Row("SLICE-005")
 	d := depOn(row, "SLICE-099")
 	if d == nil || !d.Unknown || len(row.Warnings) == 0 ||
 		!strings.Contains(row.Warnings[0], "SLICE-099, added by amendment 1, decided by Erin Eng, is a slice this Factory has not taken in") {
@@ -198,13 +198,13 @@ func TestASliceTheLedgerDoesNotKnowIsAWarningOnTheRowNeverADeadEnd(t *testing.T)
 
 func TestASliceNotYetDispatchedWaitsForADependencyItsAmendmentsAdded(t *testing.T) {
 	t.Parallel()
-	p, n, tickets := taken(t, map[string]Step{}, map[string][]string{"SLICE-004": {}, "SLICE-005": {}})
+	p, n, tickets := amdTaken(t, map[string]Step{}, map[string][]string{"SLICE-004": {}, "SLICE-005": {}})
 	// SLICE-005's ticket was opened, and its dispatch cut short, with an amendment that stands.
 	editCell(t, p, tickets["SLICE-005"], func(m map[string]any) {
 		m["ticket_id"], m["stage"], m["risk"] = tickets["SLICE-005"], "interview", "Medium"
 	})
 	amend(t, p, tickets["SLICE-005"], "SLICE-005", "Dana Smith", "SLICE-004")
-	plan := planOf(t, p, n)
+	plan := amdPlanOf(t, p, n)
 	row := plan.Row("SLICE-005")
 	if !slices.Equal(plan.Dispatchable, []string{"SLICE-004"}) || row.State != "blocked" ||
 		!slices.Contains(row.Reasons, "It waits for SLICE-004 to be merged (now queued). It was added by amendment 1, decided by Dana Smith.") {
@@ -214,7 +214,7 @@ func TestASliceNotYetDispatchedWaitsForADependencyItsAmendmentsAdded(t *testing.
 
 func TestWhereADependencyStandsIsReadOnTheCommitTheRoutingSheetGives(t *testing.T) {
 	t.Parallel()
-	p, n, tickets := taken(t, map[string]Step{}, map[string][]string{"SLICE-004": {}}, "SLICE-004")
+	p, n, tickets := amdTaken(t, map[string]Step{}, map[string][]string{"SLICE-004": {}}, "SLICE-004")
 	// SLICE-004's merge landed on the remote's main only: the local main does not hold it.
 	local := strings.TrimSpace(p.Git("rev-parse", "HEAD"))
 	p.Git("checkout", "-q", "-b", "remote-main")
@@ -243,7 +243,7 @@ func TestWhereADependencyStandsIsReadOnTheCommitTheRoutingSheetGives(t *testing.
 // slice.
 func TestDispatchRecordsTheSlicesThisOneDependsOn(t *testing.T) {
 	t.Parallel()
-	p, _, tickets := taken(t, map[string]Step{}, map[string][]string{"SLICE-001": {}, "SLICE-002": {"SLICE-001"}}, "SLICE-001")
+	p, _, tickets := amdTaken(t, map[string]Step{}, map[string][]string{"SLICE-001": {}, "SLICE-002": {"SLICE-001"}}, "SLICE-001")
 	productOf := func(ticket string) []string {
 		var cell struct {
 			Product struct {
