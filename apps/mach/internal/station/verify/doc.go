@@ -5,7 +5,8 @@
 //
 //	mach verify start <ticket>          the gates, the suite (or the build's run of it), the contracts, what to prove
 //	mach verify capture <ticket> <ID>... | all     MACH starts the app, runs each check's driver, always stops the app
-//	mach verify capture <ticket> <driver.py> --out FILE [--input FILE] [-- ARG...]
+//	mach verify capture <ticket> <driver.sh> --out FILE [--input FILE] [-- ARG...]
+//	mach verify do <helper> ...          what a driver calls: http, screenshot, run, expect, save, note, wait-for, ...
 //	mach verify record <ticket> <ID> --result pass|fail --note TEXT [--evidence FILE]   or   --from FILE
 //	mach verify save-run <ticket> --start CMD --ready URL|PORT|LINE [...]   keep a way to run the app as verify.run
 //	mach verify kit <ticket> [--add FILE --as NAME | --rename NAME --as NAME]
@@ -24,9 +25,12 @@
 // (.factory/verify-kit/) and the verify.run setting it saves. cell.json is changed only through work.Ticket.Update: its
 // stage, and the fields this station owns there ("verification", "proven_after_release").
 //
-// Drivers stay Python files the verifier writes (evidence/checks/<ID>/driver.py), run with python3 from the ticket's
-// checkout. The helper module they import (mach_verify) is carried inside this program and written, when a driver
-// runs, into .factory/cache/mach-verify/.
+// A driver is a shell script the verifier writes (evidence/checks/<ID>/driver.sh), run with sh from the ticket's
+// checkout, with this program first on its PATH as mach. It drives the app through the helper commands
+// `mach verify do http|screenshot|run|expect|save|note|wait-for|port-open|discover|path` (do.go; DRIVERS.md is the
+// reference a verifier writes from), which read the driver's context from the environment under 0.38.1's names. A
+// driver.py that MACH 0.38.1 wrote, and a Python file in the kit, are never run: the station says they were written for
+// an earlier version, and the check is one with no driver yet.
 //
 // What this station reads of the Factory's current-behaviour view (the shipped specs, for the neighbouring scenarios)
 // is a function value in Needs; what it asks of the machine (which programs are installed, starting a browser for a

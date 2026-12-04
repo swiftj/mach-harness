@@ -65,6 +65,9 @@ type fx struct {
 	needs  *Needs
 }
 
+// driver writes a check's driver, a shell script.
+func (f *fx) driver(check, text string) { f.write(f.ev(checksDir, check, driverFile), text) }
+
 // built is the 0.38.1 "built" fixture: LOCAL-001 built and not yet verified. By default a browser "starts" through a
 // Playwright on PATH, as in 0.38.1's tests.
 func built(t *testing.T) *fx { return from(t, "built") }
@@ -82,6 +85,8 @@ func fromSerial(t *testing.T, fixture string) *fx {
 	f := &fx{t: t, p: p, screen: &screen{tools: []string{"node", "playwright", "python3"}, out: "A headless browser started and closed."}}
 	f.needs = &Needs{}
 	f.needs.System = f.screen.system()
+	mach := machStandIn(t)
+	f.needs.System.Self = func() (string, error) { return mach, nil }
 	p.Root = &cli.Command{Name: "mach", Sub: Commands(*f.needs)}
 	return f
 }

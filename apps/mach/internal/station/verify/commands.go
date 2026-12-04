@@ -46,7 +46,7 @@ func (s *station) commands() []*cli.Command {
 	for _, v := range verbs {
 		out = append(out, s.command(v))
 	}
-	return out
+	return append(out, s.doCommand())
 }
 
 // command makes a *cli.Command of a verb. Every verify command takes --holder (the holder its step was claimed for) and

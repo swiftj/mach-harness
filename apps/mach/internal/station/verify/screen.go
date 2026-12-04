@@ -141,8 +141,8 @@ func (v *vt) captureInstead() string {
 		kinds = append(kinds, k.Kind+" ("+strings.Join(k.Match, ", ")+")")
 	}
 	return v.evidenceMode().Why + " Do not try to start a browser or capture the screen again. Capture instead, from outside, in this run: " +
-		strings.Join(kinds, "; ") + ". Drive the running app with each check's driver through 'capture' (mv.http saves each request and " +
-		"response, and the page's HTML; or the framework's own test client) and save what it shows as text. At least one such file is " +
+		strings.Join(kinds, "; ") + ". Drive the running app with each check's driver through 'capture' (mach verify do http saves each request " +
+		"and response, and the page's HTML; or the framework's own test client through mach verify do run) and save what it shows as text. At least one such file is " +
 		"required. Every scenario is still proven and recorded, exactly as with screenshots."
 }
 
@@ -379,14 +379,15 @@ type Route struct {
 }
 
 var routes = map[string]string{
-	"playwright (project-local)": "Use the project's own Playwright (node): mv.screenshot(...) for a page, and for steps on a page before the screenshot, a Node " +
-		"Playwright script kept in the check's folder and run from driver.py with mv.run([\"node\", \"<script>\"], env={\"NODE_PATH\": " +
-		"\"<workdir>/node_modules\"}).",
-	"playwright":    "Use mv.screenshot(...): it runs the Playwright command line on PATH, the one that started here.",
-	"cypress":       "Use the project's Cypress, run from driver.py with mv.run([...]); mv.screenshot cannot use it.",
-	"screencapture": "Use screencapture, run from driver.py with mv.run([\"screencapture\", \"-x\", <file>]).",
-	"xcrun simctl":  "Use the iOS Simulator, run from driver.py with mv.run([\"xcrun\", \"simctl\", \"io\", \"booted\", \"screenshot\", <file>]).",
-	"adb":           "Use Android's adb, run from driver.py with mv.run([\"adb\", \"exec-out\", \"screencap\", \"-p\"]).",
+	"playwright (project-local)": "Use the project's own Playwright (node): mach verify do screenshot for a page, and for steps on a page before the " +
+		"screenshot, a Node Playwright script kept in the check's folder and run from " + driverFile + " with " +
+		"mach verify do run --env NODE_PATH=<workdir>/node_modules -- node <script>.",
+	"playwright":    "Use mach verify do screenshot: it runs the Playwright command line on PATH, the one that started here.",
+	"cypress":       "Use the project's Cypress, run from " + driverFile + " with mach verify do run -- ...; mach verify do screenshot cannot use it.",
+	"screencapture": "Use screencapture, run from " + driverFile + " with mach verify do run -- screencapture -x \"$(mach verify do path <name>.png)\".",
+	"xcrun simctl": "Use the iOS Simulator, run from " + driverFile + " with mach verify do run -- xcrun simctl io booted screenshot " +
+		"\"$(mach verify do path <name>.png)\".",
+	"adb": "Use Android's adb, run from " + driverFile + " with mach verify do run -- adb exec-out screencap -p.",
 }
 
 const notOthers = "Do not start a browser or capture the screen any other way in this project: no other Playwright (Python or a copy on PATH), " +

@@ -1,6 +1,7 @@
 package verify
 
 import (
+	"encoding/json/v2"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -41,21 +42,20 @@ func checkDriver(f *fx, check, text string) { f.write(f.ev(checksDir, check, dri
 func TestTheHelperWritesEachCheckIntoItsOwnFolder(t *testing.T) {
 	f := built(t)
 	f.start()
-	checkDriver(f, "AC-01", "import sys\nimport mach_verify as mv\nfrom app.invite import invite\n"+
-		"done = mv.run([sys.executable, '-c', 'print(42)'])\n"+
-		"mv.expect(done.stdout.strip() == '42', 'the command printed 42')\n"+
-		"mv.save('result.json', {'invite': invite('sam@example.com')})\n")
+	checkDriver(f, "AC-01", "set -e\nout=$(mach verify do run -- echo 42)\n"+
+		"mach verify do expect 'the command printed 42' --text \"$out\" --equals 42\n"+
+		"echo '{\"invite\": \"sent\"}' | mach verify do save result.json\n")
 	files := strs(f.ok("capture", ticket, "AC-01")["checks"].([]any)[0].(map[string]any)["files"])
-	if !strings.HasPrefix(files[0], "checks/AC-01/01-python") || !strings.HasSuffix(files[0], ".log") {
-		t.Fatal(files)
-	}
-	eq(t, join(files[1:]), "checks/AC-01/exit-codes.json,checks/AC-01/observed.txt,checks/AC-01/result.json,checks/AC-01/run.log")
+	eq(t, join(files), "checks/AC-01/01-echo.log,checks/AC-01/exit-codes.json,checks/AC-01/observed.txt,checks/AC-01/result.json,checks/AC-01/run.log")
+	has(t, f.read(f.ev(checksDir, "AC-01", "01-echo.log")), "--- standard output ---\n42\n")
+	has(t, f.read(f.ev(checksDir, "AC-01", observedFile)), "[AC-01] seen: the command printed 42")
+	eq(t, f.read(f.ev(checksDir, "AC-01", "result.json")), "{\"invite\": \"sent\"}\n")
 	f.ok("record", ticket, "AC-01", "--result", "pass", "--note", note)
 	var evidence []string
 	for _, e := range f.results().Records["AC-01"].Evidence {
 		evidence = append(evidence, e.File)
 	}
-	want := append([]string{"checks/AC-01/driver.py"}, files...)
+	want := append([]string{"checks/AC-01/driver.sh"}, files...)
 	eq(t, join(evidence), join(sortedCopy(want)))
 }
 
@@ -88,37 +88,44 @@ func TestLocalhostOnlyAndDiscover(t *testing.T) {
 		}
 	}))
 	t.Cleanup(site.Close)
-	checkDriver(f, "AC-01", fmt.Sprintf(`import os, json
-os.environ["MACH_BASE_URL"] = %q
-import mach_verify as mv
-try:
-    mv.http("GET", "https://example.com/")
-    print("left this machine")
-except ValueError:
-    print("refused off this machine")
-print("away", mv.http("GET", "/away").status)
-found = mv.discover()
-print("found", json.dumps({item["path"]: item["status"] for item in found}, sort_keys=True))
+	checkDriver(f, "AC-01", fmt.Sprintf(`export MACH_BASE_URL=%s
+if mach verify do http GET https://example.com/ > /dev/null; then echo "left this machine"; else echo "refused off this machine"; fi
+echo "away $(mach verify do http GET /away --print status)"
+mach verify do discover
 `, site.URL))
 	f.ok("capture", ticket, "AC-01")
 	log := f.read(f.ev(checksDir, "AC-01", runLog))
 	has(t, log, "refused off this machine")
+	has(t, log, "example.com/ is not on this machine. MACH drives the app on localhost only.")
 	has(t, log, "away 302") // not followed off this machine
-	has(t, log, `found {"/": 200, "/invite": 404, "/team": 200}`)
-	if _, err := os.Stat(f.ev(checksDir, "AC-01", "discovered.json")); err != nil {
-		t.Fatal("discover saved nothing")
+	for _, line := range []string{"200  /\n", "200  /team\n", "404  /invite\n"} {
+		has(t, log, line)
 	}
+	hasNot(t, log, "example.com/x")
+	var found []map[string]any
+	if err := json.Unmarshal([]byte(f.read(f.ev(checksDir, "AC-01", "discovered.json"))), &found); err != nil || len(found) != 3 {
+		t.Fatal("discover saved", found, err)
+	}
+	has(t, f.read(f.ev(checksDir, "AC-01", "discover-start.http")), "HTTP 200")
 }
 
 func TestANotSeenOrAFailedDriverIsNeverAPass(t *testing.T) {
 	f := built(t)
 	f.start()
-	checkDriver(f, "AC-01", "import mach_verify as mv\nmv.expect(False, 'the Members page shows 4 of 5 seats')\n")
-	f.ok("capture", ticket, "AC-01")
+	// A driver that goes on past an expectation that did not hold (|| true) finishes; what it noted still stands.
+	checkDriver(f, "AC-01", "mach verify do expect 'the Members page shows 4 of 5 seats' --held no || true\n")
+	eq(t, f.ok("capture", ticket, "AC-01")["status"], any("CAPTURED"))
 	has(t, f.refused("pass-contradicted", "record", ticket, "AC-01", "--result", "pass", "--note", note),
 		"noted that the spec was not met: [AC-01] NOT seen: the Members page shows 4 of 5 seats")
 	f.ok("record", ticket, "AC-01", "--result", "fail", "--note", failNote)
-	checkDriver(f, "AC-02", "raise SystemExit(3)\n")
+	// One that stops there (set -e) is a check that did not hold, not a broken driver.
+	checkDriver(f, "AC-03", "set -e\nmach verify do expect 'the seat count is 4' --text 5 --equals 4\necho never\n")
+	stopped := f.ok("capture", ticket, "AC-03")["checks"].([]any)[0].(map[string]any)
+	eq(t, stopped["status"], any("NOT_SEEN"))
+	has(t, stopped["said"].(string), `NOT seen: the seat count is 4 (it is "5")`)
+	has(t, f.refused("pass-contradicted", "record", ticket, "AC-03", "--result", "pass", "--note", note), "ended with exit code 1")
+	hasNot(t, f.read(f.ev(checksDir, "AC-03", runLog)), "never")
+	checkDriver(f, "AC-02", "exit 3\n")
 	f.ok("capture", ticket, "AC-02")
 	has(t, f.refused("pass-contradicted", "record", ticket, "AC-02", "--result", "pass", "--note", note), "ended with exit code 3")
 }
@@ -141,7 +148,7 @@ func TestFinishNeverPassesOverAContradictedPass(t *testing.T) {
 }
 
 func (f *fx) crash(check string, times int) map[string]any {
-	checkDriver(f, check, "raise SystemExit(2)\n")
+	checkDriver(f, check, "echo 'the form was not found' >&2\nexit 2\n")
 	var done map[string]any
 	for i := 1; i <= times; i++ {
 		done = f.ok("capture", ticket, check, "--note", fmt.Sprintf("try %d: the form was not found", i))
@@ -172,10 +179,13 @@ func TestADriverThatCrashesFallsBackToTheTestsThatNameIt(t *testing.T) {
 func TestAContradictionSeenAtTheCapIsAFailureForTheBuilder(t *testing.T) {
 	f := built(t)
 	f.start()
-	checkDriver(f, "AC-02", "import mach_verify as mv\nmv.expect(False, 'Invitation sent')\nraise SystemExit(1)\n")
+	checkDriver(f, "AC-02", "set -e\nmach verify do expect 'Invitation sent' --held no\n")
 	var done map[string]any
 	for i := 0; i < 3; i++ {
 		done = f.ok("capture", ticket, "AC-02")
+		if i < 2 {
+			eq(t, done["checks"].([]any)[0].(map[string]any)["status"], any("NOT_SEEN"))
+		}
 	}
 	eq(t, done["status"], any("FAILED"))
 	r := f.results().Records["AC-02"]
@@ -213,7 +223,7 @@ func TestACheckCapturedAgainLeavesTheOthersRecorded(t *testing.T) {
 	f := built(t)
 	f.start()
 	for _, c := range []string{"AC-01", "AC-02", "AC-03"} {
-		checkDriver(f, c, fmt.Sprintf("import mach_verify as mv\nmv.note('%s observed')\n", c))
+		checkDriver(f, c, fmt.Sprintf("mach verify do note '%s observed'\n", c))
 	}
 	f.ok("capture", ticket, "all")
 	for _, c := range []string{"AC-01", "AC-02", "AC-03"} {
@@ -222,7 +232,7 @@ func TestACheckCapturedAgainLeavesTheOthersRecorded(t *testing.T) {
 	for _, c := range targets[3:] {
 		f.record(c)
 	}
-	checkDriver(f, "AC-02", "import mach_verify as mv\nmv.note('AC-02 observed again')\n")
+	checkDriver(f, "AC-02", "mach verify do note 'AC-02 observed again'\n")
 	has(t, f.ok("capture", ticket, "AC-02")["checks"].([]any)[0].(map[string]any)["record_dropped"].(string), "was dropped")
 	eq(t, join(strs(f.status()["remaining"])), "AC-02")
 	f.write(f.ev(checksDir, "AC-03", observedFile), "edited afterwards\n")
@@ -232,38 +242,68 @@ func TestACheckCapturedAgainLeavesTheOthersRecorded(t *testing.T) {
 	hasNot(t, msg, "Evidence for AC-01")
 }
 
-func TestAKitFileIsImportableAndHashedForReview(t *testing.T) {
+func TestAKitFileIsSourcedAndHashedForReview(t *testing.T) {
 	f := built(t)
 	f.start()
-	f.capture("kit/seed.py", "def admin():\n    return {'email': 'admin@example.com'}\n")
-	added := f.ok("kit", ticket, "--add", "kit/seed.py", "--as", "seed.py")
+	f.capture("kit/seed.sh", "admin_email() { echo admin@example.com; }\n")
+	added := f.ok("kit", ticket, "--add", "kit/seed.sh", "--as", "seed.sh")
 	eq(t, added["status"], any("ADDED"))
-	eq(t, join(strs(added["files"])), "README.md,seed.py")
+	eq(t, join(strs(added["files"])), "README.md,seed.sh")
 	eq(t, len(added["added"].(map[string]any)["sha256"].(string)), 64)
-	f.capture("kit/secret.py", "TOKEN = 'ghp_"+"a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'\n")
-	has(t, f.refused("secret-in-kit", "kit", ticket, "--add", "kit/secret.py"), "looks like it holds a secret")
-	checkDriver(f, "AC-01", "import seed\nprint('seeded', seed.admin()['email'])\n")
+	has(t, f.read(f.p.Path(".factory", "verify-kit", "README.md")), "$MACH_VERIFY_KIT")
+	f.capture("kit/secret.sh", "TOKEN='ghp_"+"a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'\n")
+	has(t, f.refused("secret-in-kit", "kit", ticket, "--add", "kit/secret.sh"), "looks like it holds a secret")
+	f.capture("kit/new.py", "X = 1\n")
+	has(t, f.refused("kit-name", "kit", ticket, "--add", "kit/new.py"), "is not a usable name in the kit")
+	checkDriver(f, "AC-01", ". \"$MACH_VERIFY_KIT/seed.sh\"\necho seeded \"$(admin_email)\"\n")
 	f.ok("capture", ticket, "AC-01")
 	has(t, f.read(f.ev(checksDir, "AC-01", runLog)), "seeded admin@example.com")
-	// A kit module with the name of a module in the checkout is refused, with the way to rename it.
-	f.capture("kit/app.py", "X = 1\n")
-	f.ok("kit", ticket, "--add", "kit/app.py", "--as", "app.py")
-	has(t, f.refused("kit-shadowed", "capture", ticket, "AC-01"), "--rename")
-	f.ok("kit", ticket, "--rename", "app.py", "--as", "kit_app.py")
-	f.ok("capture", ticket, "AC-01")
-	eq(t, len(f.results().KitAdded), 3) // seed.py, app.py, and the rename
+	f.ok("kit", ticket, "--rename", "seed.sh", "--as", "accounts/seed.sh")
+	eq(t, len(f.results().KitAdded), 2) // seed.sh, and the rename
 }
 
-func TestAHelperInTheCheckoutIsAFindingAgainstTheBuild(t *testing.T) {
+// A kit file MACH 0.38.1's drivers imported is Python: no driver uses it, and MACH says so where it lists the kit.
+func TestA0381KitFileIsSaidToBeForAnEarlierVersion(t *testing.T) {
 	f := built(t)
-	f.commitInWork(map[string]string{"mach_verify.py": "print('not MACH')\n"})
+	f.write(f.p.Path(".factory", "verify-kit", "seed.py"), "def admin():\n    return 'admin@example.com'\n")
+	tools := f.start()["driver_tools"].(map[string]any)
+	has(t, tools["kit_earlier_version"].(string), "seed.py in the kit were written for an earlier version of MACH")
+	listed := f.ok("kit", ticket)
+	has(t, listed["earlier_version"].(string), "Write what they did again as a shell file")
+	eq(t, join(strs(listed["files"])), "seed.py")
+}
+
+// A check's driver that MACH 0.38.1 wrote (driver.py) is never run. The check is one with no driver yet, MACH says
+// why, and verification goes on.
+func TestA0381DriverIsNotRunAndTheCheckHasNoDriverYet(t *testing.T) {
+	f := built(t)
 	f.start()
-	checkDriver(f, "AC-01", "print('x')\n")
-	has(t, f.refused("helper-shadowed", "capture", ticket, "AC-01"), "finding against the build")
+	ran := filepath.Join(t.TempDir(), "ran")
+	old := fmt.Sprintf("open(%q, 'w').write('ran')\n", ran)
+	f.write(f.ev(checksDir, "AC-01", oldDriverFile), old)
+	has(t, f.refused("no-driver", "capture", ticket, "AC-01"), "evidence/checks/AC-01/driver.py was written for an earlier version of MACH")
+	has(t, f.refused("no-driver", "capture", ticket, "all"), "The drivers of AC-01 were written for an earlier version of MACH")
+	checkDriver(f, "AC-02", "mach verify do note 'AC-02 observed'\n")
+	done := f.ok("capture", ticket, "AC-01", "AC-02")
+	byID := map[string]map[string]any{}
+	for _, c := range done["checks"].([]any) {
+		byID[c.(map[string]any)["id"].(string)] = c.(map[string]any)
+	}
+	eq(t, byID["AC-01"]["status"], any("NO_DRIVER"))
+	has(t, byID["AC-01"]["said"].(string), "Write the check's driver again as a shell script, evidence/checks/AC-01/driver.sh")
+	eq(t, byID["AC-02"]["status"], any("CAPTURED"))
+	// Named by its file, it is refused with what to write instead.
+	f.capture("old-driver.py", old)
+	has(t, f.refused("old-driver", "capture", ticket, "old-driver.py", "--out", "old.log"), "Write it again as old-driver.sh")
+	if _, err := os.Stat(ran); err == nil {
+		t.Fatal("a 0.38.1 driver was run")
+	}
+	// Written again as a shell script, the check is driven, and the verification ends as any other.
+	checkDriver(f, "AC-01", "mach verify do note 'AC-01 observed'\n")
+	eq(t, f.ok("capture", ticket, "AC-01")["status"], any("CAPTURED"))
 	f.proveAll()
-	done, _ := f.finish()
-	eq(t, done["status"], any(FailWithEvidence))
-	has(t, f.read(f.ev(FindingsFile)), "named mach_verify")
+	done, _ = f.finish()
+	eq(t, done["status"], any(Pass))
 }
 
 func TestStartIsShortAndNamesTheDetailFile(t *testing.T) {
@@ -276,7 +316,7 @@ func TestStartIsShortAndNamesTheDetailFile(t *testing.T) {
 	has(t, text, f.cell(StartFile))
 	has(t, text, "AC-01        drive  driven: the default for a scenario.")
 	has(t, text, "Entry points: none from the builder.")
-	has(t, text, "mv.discover()")
+	has(t, text, "mach verify do discover")
 	has(t, text, "No verify.run is set")
 	if !strings.HasPrefix(lines[len(lines)-1], "Next: ") {
 		t.Fatal(text)

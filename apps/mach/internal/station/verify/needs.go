@@ -3,6 +3,7 @@ package verify
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"time"
 
@@ -31,6 +32,8 @@ type System struct {
 	// Launch runs one program for the screen check and returns its exit code and everything it printed; timedOut when
 	// it was stopped at the time limit (0.38.1 browser.launch, verify.BROWSER_LAUNCH).
 	Launch func(ctx context.Context, argv []string, dir string, env []string, timeout time.Duration) (code int, timedOut bool, output string)
+	// Self is the path of this program, which a check's driver calls as mach (os.Executable).
+	Self func() (string, error)
 }
 
 // ShippedView is what the current-behaviour view gives for choosing neighbours.
@@ -60,6 +63,13 @@ func (s System) which(name string) string {
 		return ""
 	}
 	return path
+}
+
+func (s System) self() (string, error) {
+	if s.Self != nil {
+		return s.Self()
+	}
+	return os.Executable()
 }
 
 func (s System) launch(ctx context.Context, argv []string, dir string, env []string, timeout time.Duration) (int, bool, string) {

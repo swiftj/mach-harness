@@ -40,7 +40,7 @@ func TestStartRerunsTheSuiteAndListsWhatToProve(t *testing.T) {
 	}
 	eq(t, r1["proof_why"], any("driven: no test names this decision matrix rule"))
 	has(t, r1["prove"].(string), "with data you choose yourself")
-	eq(t, prove[0].(map[string]any)["driver"], any("evidence/checks/AC-01/driver.py"))
+	eq(t, prove[0].(map[string]any)["driver"], any("evidence/checks/AC-01/driver.sh"))
 	has(t, strs(started["required_evidence"])[0], "transcript of calling the library")
 	has(t, f.read(f.ev(suiteLog)), "exit code: 0")
 	has(t, f.read(f.ev(contractLog)), "no contract files")
@@ -91,36 +91,34 @@ func TestRecordNeedsStartAndRealFreshEvidence(t *testing.T) {
 	has(t, f.read(f.cell("lifecycle.jsonl")), `"verify.check_recorded"`)
 }
 
-const driverText = `import os, sys
-from app.invite import invite
-print("argv", sys.argv[1:])
-print("cwd is workdir", os.getcwd() == os.environ["MACH_VERIFY_WORKDIR"])
-for check in ("AC-01", "AC-02", "AC-03", "R1", "R2", "R3", "R4", "R5"):
-    print(check, "invite('sam@example.com') returned", repr(invite("sam@example.com")))
-if not sys.stdin.isatty():
-    print("stdin", sys.stdin.read().strip() or "(empty)")
-print("to stderr", file=sys.stderr)
-sys.exit(int(os.environ.get("DRIVER_EXIT", "0")))
+const driverText = `echo "args $*"
+if [ "$(pwd -P)" = "$(cd "$MACH_VERIFY_WORKDIR" && pwd -P)" ]; then echo "cwd is workdir"; fi
+for check in AC-01 AC-02 AC-03 R1 R2 R3 R4 R5; do
+  echo "$check invite sam@example.com: sent"
+done
+echo "stdin $(cat)"
+echo "to stderr" >&2
+exit "${DRIVER_EXIT:-0}"
 `
 
 func TestCaptureRunsTheDriverAsAConsumerAndSavesItsTranscript(t *testing.T) {
 	f := built(t)
-	has(t, f.refused("not-started", "capture", ticket, "driver.py", "--out", "consumer-run.log"), "has not started")
+	has(t, f.refused("not-started", "capture", ticket, "driver.sh", "--out", "consumer-run.log"), "has not started")
 	f.start()
-	f.capture("driver.py", driverText)
+	f.capture("driver.sh", driverText)
 	f.capture("answers.txt", "yes\n")
-	done := f.exact("verify", "capture", ticket, "driver.py", "--out", "consumer-run.log", "--input", "answers.txt", "--json", "--", "--seats", "5")
+	done := f.exact("verify", "capture", ticket, "driver.sh", "--out", "consumer-run.log", "--input", "answers.txt", "--json", "--", "--seats", "5")
 	eq(t, done["status"], any("CAPTURED"))
 	eq(t, done["file"], any("consumer-run.log"))
 	eq(t, done["exit_code"], any(float64(0)))
 	log := f.read(f.ev("consumer-run.log"))
-	if !strings.HasPrefix(log, "$ python3 -B evidence/driver.py --seats 5 < evidence/answers.txt\n(in ") {
+	if !strings.HasPrefix(log, "$ sh evidence/driver.sh --seats 5 < evidence/answers.txt\n(in ") {
 		t.Fatal(log)
 	}
-	for _, line := range []string{"argv ['--seats', '5']", "cwd is workdir True", "stdin yes", "--- standard error ---\nto stderr", "exit code: 0"} {
+	for _, line := range []string{"args --seats 5", "cwd is workdir", "stdin yes", "--- standard error ---\nto stderr", "exit code: 0"} {
 		has(t, log, line)
 	}
-	// The verifier never changes the ticket: nothing is left in the checkout, not even byte code.
+	// The verifier never changes the ticket: nothing is left in the checkout.
 	eq(t, f.p.GitIn(f.work(), "status", "--porcelain", "--ignored"), "")
 	for _, target := range targets {
 		f.ok("record", ticket, target, "--result", "pass", "--evidence", "consumer-run.log", "--note", note)
@@ -132,12 +130,12 @@ func TestCaptureRunsTheDriverAsAConsumerAndSavesItsTranscript(t *testing.T) {
 func TestAFailingDriverIsCapturedNotHidden(t *testing.T) {
 	f := built(t)
 	f.start()
-	f.capture("driver.py", strings.Replace(driverText, `int(os.environ.get("DRIVER_EXIT", "0"))`, "3", 1))
-	done := f.ok("capture", ticket, "driver.py", "--out", "run.log")
+	f.capture("driver.sh", strings.Replace(driverText, `"${DRIVER_EXIT:-0}"`, "3", 1))
+	done := f.ok("capture", ticket, "driver.sh", "--out", "run.log")
 	eq(t, done["exit_code"], any(float64(3)))
 	has(t, f.read(f.ev("run.log")), "exit code: 3")
-	f.capture("slow.py", "import time\ntime.sleep(30)\n")
-	done = f.ok("capture", ticket, "slow.py", "--out", "slow.log", "--timeout", "1")
+	f.capture("slow.sh", "sleep 30\n")
+	done = f.ok("capture", ticket, "slow.sh", "--out", "slow.log", "--timeout", "1")
 	eq(t, done["exit_code"], any(float64(124)))
 	has(t, f.read(f.ev("slow.log")), "Still running after 1 seconds; stopped.")
 }
@@ -145,19 +143,19 @@ func TestAFailingDriverIsCapturedNotHidden(t *testing.T) {
 func TestCaptureRunsOnlyAScriptInTheEvidenceFolderAndWritesOnlyThere(t *testing.T) {
 	f := built(t)
 	f.start()
-	f.capture("driver.py", driverText)
+	f.capture("driver.sh", driverText)
 	c := func(extra ...string) []string { return append([]string{"capture", ticket}, extra...) }
-	has(t, f.refused("no-driver", c("missing.py", "--out", "a.log")...), "not a Python script in the evidence folder")
-	has(t, f.refused("no-driver", c(f.capture("notes.txt", "x"), "--out", "a.log")...), "not a Python script in the evidence folder")
+	has(t, f.refused("no-driver", c("missing.sh", "--out", "a.log")...), "not a shell script (.sh) in the evidence folder")
+	has(t, f.refused("no-driver", c(f.capture("notes.txt", "x"), "--out", "a.log")...), "not a shell script (.sh) in the evidence folder")
 	has(t, f.refused("outside-evidence", c("../repo/app/invite.py", "--out", "a.log")...), "outside the evidence folder")
 	has(t, f.refused("outside-evidence", c(f.work()+"/app/invite.py", "--out", "a.log")...), "relative to the evidence folder")
-	has(t, f.refused("outside-evidence", c("driver.py", "--out", "../plan.md")...), "outside the evidence folder")
-	has(t, f.refused("outside-evidence", c("driver.py", "--out", "../repo/app/invite.py")...), "outside the evidence folder")
-	for _, reserved := range []string{"test-suite.log", "results.json", "summary.json", "contract-check.log", "driver.py", "other.py", "previous-1/x.log"} {
-		has(t, f.refused("reserved-file", c("driver.py", "--out", reserved)...), "cannot be written by capture")
+	has(t, f.refused("outside-evidence", c("driver.sh", "--out", "../plan.md")...), "outside the evidence folder")
+	has(t, f.refused("outside-evidence", c("driver.sh", "--out", "../repo/app/invite.py")...), "outside the evidence folder")
+	for _, reserved := range []string{"test-suite.log", "results.json", "summary.json", "contract-check.log", "driver.sh", "other.sh", "other.py", "previous-1/x.log"} {
+		has(t, f.refused("reserved-file", c("driver.sh", "--out", reserved)...), "cannot be written by capture")
 	}
-	has(t, f.refused("no-input", c("driver.py", "--out", "a.log", "--input", "nothing.txt")...), "does not exist in the evidence folder")
-	has(t, f.refused("refused", c("driver.py", "--out", "a.log", "--timeout", "0")...), "from 1 to 3600")
+	has(t, f.refused("no-input", c("driver.sh", "--out", "a.log", "--input", "nothing.txt")...), "does not exist in the evidence folder")
+	has(t, f.refused("refused", c("driver.sh", "--out", "a.log", "--timeout", "0")...), "from 1 to 3600")
 	has(t, f.read(f.ev(suiteLog)), "exit code: 0")
 	if _, err := os.Stat(f.ev("a.log")); err == nil {
 		t.Fatal("a refused capture wrote its output")
@@ -371,7 +369,7 @@ func TestFailingSuiteOrBadContractFailsVerification(t *testing.T) {
 		t.Fatal(err)
 	}
 	tests := report["tests"].(map[string]any)
-	tests["command"] = "python3 -c 'raise SystemExit(4)'"
+	tests["command"] = "sh -c 'exit 4'"
 	delete(tests, "ran_on") // no record of a run on this commit, so the suite is run again
 	f.write(f.cell("build-report.json"), report)
 	f.setCell(map[string]any{"contracts": []string{"app/__init__.py", "proto/missing.schema.json"}})

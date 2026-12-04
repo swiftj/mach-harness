@@ -17,40 +17,13 @@ import (
 )
 
 // From tests/test_verify_faster.py (AppRunTest, RecipeTest): MACH runs the app, never another program, and always
-// stops it. The apps are stand-ins: small scripts that serve a folder on a local port.
+// stops it. The apps are stand-ins: this test binary serving a small cart on a local port (see TestMain).
 
-// A small web app: a child web server, both process IDs written down, and the MAIL_URL it was started with printed.
-const wrapperApp = `import os, subprocess, sys
-child = subprocess.Popen([sys.executable, "-m", "http.server", sys.argv[2], "--bind", "127.0.0.1"],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-with open(sys.argv[1], "w") as handle:
-    handle.write(f"{os.getpid()} {child.pid}")
-print("serving, MAIL_URL=" + str(os.environ.get("MAIL_URL")), flush=True)
-child.wait()
-`
-
-// A background start, as docker compose up -d is: it starts a server in its own session and ends at once.
-const backgroundApp = `import os, subprocess, sys
-child = subprocess.Popen([sys.executable, "-m", "http.server", sys.argv[2], "--bind", "127.0.0.1"],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-with open(sys.argv[1], "w") as handle:
-    handle.write(str(child.pid))
-`
-
-// Its stop command: ends that server and leaves a mark that it ran.
-const backgroundStop = `import os, signal, sys
-os.kill(int(open(sys.argv[1]).read()), signal.SIGTERM)
-with open(sys.argv[2], "a") as handle:
-    handle.write("stopped\n")
-`
-
-const httpDriver = `import os, sys
-import mach_verify as mv
-print("argv", sys.argv[1:])
-print("env", os.environ.get("MACH_BASE_URL"))
-print("helper", mv.__file__)
-page = mv.http("GET", "/")
-mv.expect(page.status == 200, "the app answers")
+const httpDriver = `set -e
+echo "args $#"
+echo "env $MACH_BASE_URL"
+echo "mach $(command -v mach)"
+mach verify do http GET / --expect-status 200 --what "the app answers" > /dev/null
 `
 
 func freeTestPort(t *testing.T) int {
@@ -76,8 +49,13 @@ func gone(pid int) bool {
 	return false
 }
 
+// outside is a file beside the project, in a folder that exists, for a stand-in to write.
 func (f *fx) outside(name string) string {
-	return filepath.Join(filepath.Dir(f.p.Dir), "outside", name)
+	dir := filepath.Join(filepath.Dir(f.p.Dir), "outside")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		f.t.Fatal(err)
+	}
+	return filepath.Join(dir, name)
 }
 
 func (f *fx) pids(path string) []int {
@@ -93,13 +71,10 @@ func (f *fx) servedRecipe(timeout, port int) (map[string]any, string, int) {
 	if port == 0 {
 		port = freeTestPort(f.t)
 	}
-	wrapper, pids := f.outside("wrapper.py"), f.outside("pids.txt")
-	f.write(wrapper, wrapperApp)
-	return map[string]any{"start": fmt.Sprintf("python3 %s %s %d", wrapper, pids, port), "ready": map[string]any{"url": fmt.Sprintf("http://127.0.0.1:%d/", port)},
-		"timeout": timeout}, pids, port
+	pids := f.outside("pids.txt")
+	return map[string]any{"start": fmt.Sprintf("%s standin wrapper %s %d", testBinary(f.t), pids, port),
+		"ready": map[string]any{"url": fmt.Sprintf("http://127.0.0.1:%d/", port)}, "timeout": timeout}, pids, port
 }
-
-func (f *fx) driver(check, text string) { f.write(f.ev(checksDir, check, driverFile), text) }
 
 func apiTicket(t *testing.T) *fx {
 	f := built(t)
@@ -118,18 +93,19 @@ func TestMACHStartsTheAppPassesItsAddressAndAlwaysStopsIt(t *testing.T) {
 	eq(t, done["status"], any("CAPTURED"))
 	eq(t, done["checks"].([]any)[0].(map[string]any)["exit_code"], any(float64(0)))
 	log := f.read(f.ev(checksDir, "AC-01", runLog))
-	has(t, log, fmt.Sprintf("argv ['--base-url', 'http://127.0.0.1:%d']", port))
+	has(t, log, "args 0")
 	has(t, log, fmt.Sprintf("env http://127.0.0.1:%d", port))
-	helper, _ := helperPath(f.p.Dir)
-	has(t, log, "helper "+helper) // MACH's helper, first on the path
+	mach, _ := f.needs.System.Self()
+	has(t, log, "mach "+mach) // this program, first on the driver's PATH
 	has(t, f.read(f.ev(checksDir, "AC-01", "01-get.http")), "HTTP 200")
+	has(t, f.read(f.ev(checksDir, "AC-01", observedFile)), "[AC-01] seen: the app answers")
 	for _, pid := range f.pids(pids) {
 		if !gone(pid) {
 			t.Fatalf("process %d was left running", pid)
 		}
 	}
 	os.Remove(pids)
-	f.driver("AC-02", "raise SystemExit('the driver broke')\n")
+	f.driver("AC-02", "echo 'the driver broke' >&2\nexit 1\n")
 	eq(t, f.ok("capture", ticket, "AC-02")["status"], any("DRIVER_FAILED"))
 	for _, pid := range f.pids(pids) {
 		if !gone(pid) {
@@ -145,7 +121,7 @@ func TestAHungStartHitsTheTimeLimitAndTheFallbackLastsOneRun(t *testing.T) {
 	f.write(f.outside("hung.sh"), "echo $$ > "+pidfile+"\nexec sleep 120\n")
 	f.configure(map[string]any{"run": map[string]any{"start": "sh " + f.outside("hung.sh"), "ready": map[string]any{"port": freeTestPort(t)}, "timeout": 2}})
 	f.start()
-	f.driver("AC-01", "print('never runs')\n")
+	f.driver("AC-01", "echo never runs\n")
 	for attempt := 1; attempt <= 2; attempt++ {
 		began := time.Now()
 		done := f.ok("capture", ticket, "AC-01")
@@ -179,7 +155,7 @@ func TestSaveRunGuessesNeverCountAndAWorkingRecipeOverridesAFallback(t *testing.
 	eq(t, f.status()["proof"], any("drive"))
 	// The recipe in force cannot start the app: after the cap, this run is proven by tests ...
 	f.configure(map[string]any{"run": map[string]any{"start": "sh -c 'exit 2'", "ready": map[string]any{"port": freeTestPort(t)}}})
-	f.driver("AC-01", "print('x')\n")
+	f.driver("AC-01", "echo x\n")
 	var done map[string]any
 	for i := 0; i < 3; i++ {
 		done = f.ok("capture", ticket, "AC-01")
@@ -255,14 +231,12 @@ func TestADriversOwnChildrenAreEnded(t *testing.T) {
 	f.start()
 	child := f.outside("child.txt")
 	f.write(child, "")
-	f.driver("AC-01", fmt.Sprintf("import subprocess, sys\np = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"+
-		"open(%q, 'w').write(str(p.pid))\nprint('left a child behind')\n", child))
+	f.driver("AC-01", fmt.Sprintf("sleep 60 &\necho $! > %s\necho left a child behind\n", shellQuote(child)))
 	f.ok("capture", ticket, "AC-01", "--no-app")
 	if !gone(f.pids(child)[0]) {
 		t.Fatal("the driver's child was left running")
 	}
-	f.driver("AC-02", fmt.Sprintf("import subprocess, sys, time\np = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"+
-		"open(%q, 'w').write(str(p.pid))\ntime.sleep(60)\n", child))
+	f.driver("AC-02", fmt.Sprintf("sleep 60 &\necho $! > %s\nsleep 60\n", shellQuote(child)))
 	done := f.ok("capture", ticket, "AC-02", "--no-app", "--timeout", "2")
 	eq(t, done["checks"].([]any)[0].(map[string]any)["exit_code"], any(float64(124)))
 	if !gone(f.pids(child)[0]) {
@@ -277,9 +251,7 @@ type background struct {
 
 func (f *fx) background(n int, stop bool, detached *bool, timeout int) background {
 	port := freeTestPort(f.t)
-	start, halt := f.outside("background.py"), f.outside("background_stop.py")
-	f.write(start, backgroundApp)
-	f.write(halt, backgroundStop)
+	self := testBinary(f.t)
 	pid, mark := f.outside(fmt.Sprintf("background-%d.pid", n)), f.outside(fmt.Sprintf("stopped-%d.txt", n))
 	f.t.Cleanup(func() {
 		if data, err := os.ReadFile(pid); err == nil {
@@ -288,9 +260,9 @@ func (f *fx) background(n int, stop bool, detached *bool, timeout int) backgroun
 			}
 		}
 	})
-	r := map[string]any{"start": fmt.Sprintf("python3 %s %s %d", start, pid, port), "ready": fmt.Sprintf("http://127.0.0.1:%d/", port), "timeout": timeout}
+	r := map[string]any{"start": fmt.Sprintf("%s standin background %s %d", self, pid, port), "ready": fmt.Sprintf("http://127.0.0.1:%d/", port), "timeout": timeout}
 	if stop {
-		r["stop"] = fmt.Sprintf("python3 %s %s %s", halt, pid, mark)
+		r["stop"] = fmt.Sprintf("%s standin stop %s %s", self, pid, mark)
 	}
 	if detached != nil {
 		r["detached"] = *detached
@@ -313,7 +285,7 @@ func TestADetachedStartIsDrivenAndItsStopCommandAlwaysRuns(t *testing.T) {
 	if !gone(f.pids(b.pid)[0]) {
 		t.Fatal("the background app was left running")
 	}
-	f.driver("AC-02", "raise SystemExit('the driver broke')\n")
+	f.driver("AC-02", "echo 'the driver broke' >&2\nexit 1\n")
 	eq(t, f.ok("capture", ticket, "AC-02")["status"], any("DRIVER_FAILED"))
 	eq(t, f.read(b.mark), "stopped\nstopped\n")
 }
