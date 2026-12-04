@@ -1,5 +1,5 @@
 // Unit tests for the one place the app reads what moving a project answered (src/features/move/model.ts), against the
-// real engine runs in web/fixtures (move_memory.py). Run: pnpm --filter @mach/product-studio test
+// real engine runs in web/fixtures (scenarios/move.mjs). Run: pnpm --filter @mach/product-studio test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

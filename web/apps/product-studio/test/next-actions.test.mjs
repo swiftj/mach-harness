@@ -1,5 +1,6 @@
 // Unit tests for where the engine's next steps and refusal hints lead (src/api/nextActions.ts).
-// Every hint kind the engine can give (studio.HINT_KINDS) has a route; the M13 and M14 commands give
+// Every next action MACH can give (brief.NextActionKinds in apps/mach) and every refusal hint the host
+// builds from a refusal's code (hinted in apps/studio/internal/engine/result.go) has a route; the M13 and M14 commands give
 // reopen_slice (a ready slice must be reopened first) and reconcile with the target "principles".
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,8 +23,12 @@ test("a ready slice refused by a new command leads to the slice, to reopen it", 
 });
 
 test("every hint kind the engine names has a route of its own", () => {
-  const source = readFileSync(new URL("../../../../skills/studio/scripts/studio.py", import.meta.url), "utf8");
-  const kinds = [...source.matchAll(/^(NEXT_ACTION_KINDS|HINT_KINDS) = (?:NEXT_ACTION_KINDS \+ )?\(([^)]*)\)/gm)].flatMap((m) => [...m[2].matchAll(/"([a-z_]+)"/g)].map((k) => k[1]));
+  const read = (path) => readFileSync(new URL(`../../../../${path}`, import.meta.url), "utf8");
+  const nextActions = /var NextActionKinds = \[\]string\{([^}]*)\}/.exec(read("apps/mach/internal/studio/brief/status.go"))[1];
+  const hinted = /var hinted = map\[string\]bool\{([^}]*)\}/.exec(read("apps/studio/internal/engine/result.go"))[1];
+  const kinds = [...new Set([...nextActions.matchAll(/"([a-z_]+)"/g)].map((k) => k[1])
+    .concat([...hinted.matchAll(/"([a-z-]+)": true/g)].map((k) => k[1].replaceAll("-", "_"))))];
+  assert.ok(kinds.includes("reconcile") && kinds.includes("reopen_slice") && kinds.includes("ready_without_mocks"), kinds.join(","));
   assert.ok(kinds.includes("reconcile") && kinds.includes("reopen_slice"), kinds.join(","));
   for (const kind of kinds) {
     // Not an act (M20): AppHint shows the project issues it names as links, and never asks for a route.

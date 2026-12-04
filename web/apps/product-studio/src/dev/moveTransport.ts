@@ -1,6 +1,6 @@
 /**
  * DEVELOPMENT ONLY. Moving the whole project (M21 F), used by fixtureTransport under `vite --mode fixtures` when the
- * address has `?move=`. Every answer is a real engine run from web/fixtures (written by web/fixtures/move_memory.py),
+ * address has `?move=`. Every answer is a real engine run from web/fixtures (written by web/fixtures/scenarios/move.mjs),
  * plus what the host adds: `downloads` after an export (here a short text, since the fixture has no file to serve) and
  * `kept` after a plan (the archive's own SHA-256, as the host keeps the file under it). It remembers what the person did
  * in this page, so the whole way can be walked: look at the file, bring it in, look an ID up.

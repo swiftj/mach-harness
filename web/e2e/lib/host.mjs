@@ -1,11 +1,11 @@
-// Starts the real host for a project and speaks HTTP to it with full control of every header.
+// Starts the real host for a project, with MACH's program (--mach), and speaks HTTP to it with full control of every header.
 import { spawn } from "node:child_process";
 import { request as httpRequest } from "node:http";
-import { engine } from "./env.mjs";
+import { buildMach } from "./build.mjs";
 
 export function startHost(binary, project, env, extraArgs = []) {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(binary, ["--no-open", "--project", project, "--engine", engine, ...extraArgs], { env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(binary, ["--no-open", "--project", project, "--mach", buildMach(), ...extraArgs], { env, stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
     let settled = false;
     const timer = setTimeout(() => {

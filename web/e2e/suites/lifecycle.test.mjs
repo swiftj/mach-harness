@@ -1,12 +1,12 @@
 // The acceptance path: a product manager takes a product from nothing to a slice marked ready to
-// build and saved as a GitHub issue, through the real app in Chromium, the real host, the real
-// engine and the stand-in gh. After each step the engine's own state on disk is read back
-// (studio.py run directly) and compared with the screen.
+// build and saved as a GitHub issue, through the real app in Chromium, the real host, MACH's
+// program (the engine) and the stand-in gh. After each step the engine's own state on disk is read
+// back (`mach studio ... --json` run directly) and compared with the screen.
 //
 //   node --test web/e2e/suites/lifecycle.test.mjs
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { buildHost } from "../lib/build.mjs";
 import { createWorld } from "../lib/world.mjs";
@@ -16,7 +16,12 @@ import { openBrowser, settle, shoot, stepper, watchedPage } from "../lib/app.mjs
 const FOLDER = "lifecycle";
 const IDEA = "An admin invites one teammate by email so the team can work together.";
 let binary, world, host, browser, session, page, before0, factory0;
-const factoryEntries = () => readdirSync(join(world.pm, ".factory"), { recursive: true }).filter((p) => !String(p).startsWith("studio")).map(String).sort();
+// Outside Product Studio's own: .factory/studio, and the running host's record of itself in .factory/local/studio.
+const factoryEntries = () =>
+  readdirSync(join(world.pm, ".factory"), { recursive: true })
+    .map(String)
+    .filter((p) => !p.startsWith("studio") && p !== "local" && !p.startsWith("local/studio"))
+    .sort();
 
 before(async () => {
   ({ binary } = buildHost());
@@ -57,7 +62,7 @@ test("lifecycle: from nothing to a slice ready to build, through the UI only", a
   await step("01 open the app from the one-time URL", async () => {
     await page.goto(host.url, { waitUntil: "networkidle" });
     assert.ok(!page.url().includes("?t="), `the token stays in the address bar: ${page.url()}`);
-    await main().getByRole("heading", { level: 1, name: "Start with what the product is for" }).waitFor();
+    await main().getByRole("heading", { level: 1, name: "How do you want to start?" }).waitFor();
     const status = engineStatus();
     assert.equal(status.project, null, "the engine has no project yet");
     assert.equal(status.factory_authorized, false);
@@ -65,7 +70,7 @@ test("lifecycle: from nothing to a slice ready to build, through the UI only", a
   });
 
   await step("02 set the vision and outcomes", async () => {
-    await main().getByRole("link", { name: "Define the project" }).click();
+    await main().getByRole("link", { name: "Describe the product" }).click();
     await main().getByRole("textbox", { name: "Name" }).fill("Team Space");
     await main().getByRole("textbox", { name: "Vision" }).fill("Teams work together without friction.");
     await main().getByRole("textbox", { name: "Outcome 1" }).fill("Teams can work together");
@@ -138,7 +143,7 @@ test("lifecycle: from nothing to a slice ready to build, through the UI only", a
     for (const flag of ["--restricted", "--strict-mcp-config", "--permission-prompts"]) assert.ok(call.argv.includes(flag), `missing ${flag}`);
     assert.equal(call.argv[call.argv.indexOf("--permission-mode") + 1], "default");
     assert.ok(!call.argv.some((a) => /dangerously|bypassPermissions/.test(a)), "no permission-skipping flag");
-    const kept = new Set(["HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "TMPDIR", "SHELL", "TERM", "GIT_TERMINAL_PROMPT", "PWD", "SHLVL", "_", "OLDPWD", "__CF_USER_TEXT_ENCODING", "LC_CTYPE"]); // the last four are set by the shell or by Python itself
+    const kept = new Set(["HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "TMPDIR", "SHELL", "TERM", "GIT_TERMINAL_PROMPT", "PWD", "SHLVL", "_", "OLDPWD", "__CF_USER_TEXT_ENCODING", "LC_CTYPE"]); // the last four are set by the shell or by the system
     assert.deepEqual(call.env_names.filter((n) => !kept.has(n)), [], "the interviewer inherits only the documented environment");
     await shoot(page, FOLDER, "05-first-question");
   });
@@ -247,6 +252,10 @@ test("lifecycle: from nothing to a slice ready to build, through the UI only", a
 
   let reconcileExchange = null;
   await step("10 someone else saves a newer version; the PM takes theirs in Decisions", async () => {
+    // The reopened copy is changed here first (as the interviewer would write it): a copy left unchanged simply takes
+    // the newer version in at the next refresh, and there would be nothing to choose.
+    const spec = join(world.pm, ".factory/studio/draft/specs/slices/SLICE-001-invite-teammate.md");
+    appendFileSync(spec, "\nAda's own words.\n");
     world.newerVersion(issue, "\nChanged by Ben.\n");
     await go("/github");
     await main().getByRole("button", { name: "Refresh" }).click();
@@ -268,35 +277,36 @@ test("lifecycle: from nothing to a slice ready to build, through the UI only", a
     await settle(page, 800);
     const [slice] = engineStatus().slices;
     assert.equal(slice.github.newer_elsewhere, false);
-    assert.equal(slice.status, "ready_for_approval");
-    assert.match(world.draftTree()["specs/slices/SLICE-001-invite-teammate.md"], /Changed by Ben\./);
+    // Ben's version carries his approval, so it is taken as approved (MACH's program; 0.38's engine took it as a draft).
+    assert.equal(slice.status, "approved_for_engineering");
+    assert.equal(slice.github.approved_by, "ben-pm");
+    // The spec taken from GitHub is named after the slice's title.
+    const draft = world.draftTree();
+    const specs = Object.keys(draft).filter((p) => /^specs\/slices\/SLICE-001-.*\.md$/.test(p));
+    assert.equal(specs.length, 1, specs.join(", "));
+    assert.match(draft[specs[0]], /Changed by Ben\./);
     assert.equal(await main().getByRole("article", { name: /SLICE-001\s*Invite a teammate/ }).count(), 0, "the settled choice is gone from Decisions");
     await shoot(page, FOLDER, "10c-taken");
   });
 
-  await step("11 mark it ready again: the same issue, the next version", async () => {
+  await step("11 the version taken is the approved one: the same issue, the next version, read-only here", async () => {
+    // MACH's program takes Ben's approved version as approved: there is nothing to mark ready again (0.38's engine
+    // took it as a draft, which the PM then marked ready as version 2).
     await go("/slices/SLICE-001");
-    await main().getByRole("button", { name: "Mark ready to build" }).click();
-    const confirm = page.getByRole("dialog", { name: "Mark SLICE-001 ready to build?" });
-    const marked = page.waitForResponse((r) => r.url().endsWith("/api/ops/slice.ready"));
-    await confirm.getByRole("button", { name: "Mark ready to build" }).click();
-    const report = (await (await marked).json()).data;
-    const done = page.getByRole("dialog", { name: "SLICE-001 is ready to build" });
-    await done.waitFor({ timeout: 60000 });
-    assert.equal(report.issue, issue);
-    assert.equal(report.revision, 2);
+    await main().getByRole("button", { name: "Reopen SLICE-001" }).waitFor();
+    assert.equal(await main().getByRole("button", { name: "Mark ready to build" }).count(), 0);
+    await main().getByRole("link", { name: new RegExp(`^#${issue}`) }).first().waitFor();
+    const [slice] = engineStatus().slices;
+    assert.equal(slice.status, "approved_for_engineering");
+    assert.equal(slice.github.issue, issue);
+    assert.equal(slice.github.revision, 2);
     assert.equal(world.issues("mach:slice").length, 1, "still exactly one slice issue");
-    assert.equal(engineStatus().slices[0].status, "approved_for_engineering");
-    await done.getByRole("button", { name: "Done" }).click();
-    await shoot(page, FOLDER, "11-ready-again");
+    await shoot(page, FOLDER, "11-version-taken");
   });
 
   const QUESTION = "FR-02 holds a seat for a pending invitation, but INV-03 counts only accepted members. Which one wins?";
   await step("11b the builders ask a question: quoted in Decisions; Answer it reopens the slice and its interview starts from it", async () => {
-    world.onGithub(`issue = state["issues"][str(args[0])]
-body = issue_rules.comment("question", ["SLICE-001@r2"], "0" * 32, question=args[1])["body"]
-issue["comments"].append({"login": "erin-eng", "body": body, "created_at": "2026-11-17T12:00:00Z", "updated_at": "2026-11-17T12:00:00Z"})
-issue["labels"] = [l for l in issue["labels"] if l["name"] not in issue_rules.SLICE_STATE_LABELS] + [{"name": "mach:question"}]`, issue, QUESTION);
+    world.buildersAsk(issue, QUESTION);
     await go("/github");
     await main().getByRole("button", { name: "Refresh" }).click();
     await settle(page, 800);

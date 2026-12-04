@@ -1,7 +1,7 @@
 /**
  * DEVELOPMENT ONLY. The fixture answers for Shape's operations (M16), used by fixtureTransport under
  * `vite --mode fixtures`. Every answer is a real engine run from web/fixtures (see shapeFixtures.ts and the shape_*
- * scenarios in web/fixtures/product_memory.py). Query parameters before the hash choose a scenario:
+ * scenarios in web/fixtures/scenarios/product.mjs). Query parameters before the hash choose a scenario:
  *
  *   ?fixture=status.ideas            the board on the project home and in Shape (any status.ideas-* name works:
  *                                     -stale-verdict, -routes, -settle, -apply, -shaped, -look-back, -changed,

@@ -3,7 +3,7 @@
 //
 // Each scenario drives `mach studio --app` on two product managers' clones (Ada's `a`, Ben's `b`) of one repository,
 // with the same stand-in for gh and the same way of standing in for "at the same moment" as 0.38.1's
-// tests/test_team_studio.py (TwoProductManagers), and saves exactly what it printed. Every file is named
+// TwoProductManagers, the test class it replaces, and saves exactly what it printed. Every file is named
 // `<operation>.team-<state>.json`.
 //
 // The states, with the address that reaches each in fixture mode, are listed in src/dev/teamTransport.ts.
@@ -97,7 +97,7 @@ const SEVERAL_MAP = {
     depends_on: ["S1"], outcomes: ["O-2"], cites: ["11-12"] }],
 };
 
-// ---- two product managers, one repository (TwoProductManagers in tests/test_team_studio.py) ----
+// ---- two product managers, one repository (0.38.1's TwoProductManagers) ----
 
 const ada = (s) => {
   s.setGh({ me: "ada-pm" });

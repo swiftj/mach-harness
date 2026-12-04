@@ -1,4 +1,4 @@
-// Shared set-up for the Product Studio captures: the e2e world (real Go host, real engine, stand-in gh,
+// Shared set-up for the Product Studio captures: the e2e world (real Go host, MACH's program mach, stand-in gh,
 // scripted stand-in claude) with a seed of our own, and a recorder that gives crisp 1920x1080 footage.
 //
 // Nothing under web/e2e is edited; its libraries are imported read-only. Everything runs on 127.0.0.1.
@@ -58,7 +58,7 @@ export const turns = [
   { kind: "write_spec" },
 ];
 
-/** A project that reads like a real one: three epics, slices in every state. Built through the real engine. */
+/** A project that reads like a real one: three epics, slices in every state. Built through MACH's program (mach studio). */
 function seed(world) {
   const pm = world.pm;
   const ok = (...argv) => {

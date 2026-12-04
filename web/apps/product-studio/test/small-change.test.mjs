@@ -1,5 +1,5 @@
 // Unit tests for a small change in the app (M18, src/features/small-change/): the start's arguments, the rules a fix may
-// name, the label and the line on a slice that became a full slice, on the real fixtures (web/fixtures/small_memory.py);
+// name, the label and the line on a slice that became a full slice, on the real fixtures (web/fixtures/scenarios/small.mjs);
 // that every place a slice is started offers a small change and every listing carries the label; and the wording.
 // Run: pnpm --filter @mach/product-studio test
 import { test } from "node:test";

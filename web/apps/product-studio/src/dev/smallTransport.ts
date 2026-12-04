@@ -1,6 +1,6 @@
 /**
  * DEVELOPMENT ONLY. The fixture answers for a small change (M18), used by fixtureTransport under `vite --mode fixtures`.
- * Every answer is a real engine run from web/fixtures (see smallFixtures.ts and web/fixtures/small_memory.py). Query
+ * Every answer is a real engine run from web/fixtures (see smallFixtures.ts and web/fixtures/scenarios/small.mjs). Query
  * parameters before the hash choose a scenario:
  *
  *   ?fixture=status.small-drafting | status.small-changes | status.small-ready     which status the app sees

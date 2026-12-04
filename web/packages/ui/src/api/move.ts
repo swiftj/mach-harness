@@ -1,7 +1,7 @@
 /**
  * M21 F: moving the whole project to another repository (docs/mach-next/M21_EXPORT_IMPORT.md). The shapes are the
  * engine's own (skills/studio/scripts/project_export.py and project_import.py), from the real runs in web/fixtures
- * (move_memory.py), plus what the host adds (apps/studio/internal/engine/ops_move.go): `downloads` and
+ * (scenarios/move.mjs), plus what the host adds (apps/studio/internal/engine/ops_move.go): `downloads` and
  * `download_problem` after an export, `kept` after a plan.
  *
  * Fields an older engine does not print are optional. The app reads every one of these results in one place only

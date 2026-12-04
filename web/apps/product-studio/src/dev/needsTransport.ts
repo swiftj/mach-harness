@@ -1,7 +1,7 @@
 /**
  * DEVELOPMENT ONLY. The fixture answers for Technical needs and a design you already have (M17), used by
  * fixtureTransport under `vite --mode fixtures`. Every answer is a real engine run from web/fixtures (see
- * needsFixtures.ts and web/fixtures/needs_memory.py). Query parameters before the hash choose a scenario:
+ * needsFixtures.ts and web/fixtures/scenarios/needs.mjs). Query parameters before the hash choose a scenario:
  *
  *   ?fixture=status.needs-none | status.needs-unpublished | status.needs-adr-behind | status.needs-newer-elsewhere |
  *            status.designs-unsettled | status.designs-published        which status the app sees (any status.* works)

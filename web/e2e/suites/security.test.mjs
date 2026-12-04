@@ -1,10 +1,10 @@
-// Security, against the real host and the real engine.
+// Security, against the real host and the real engine (MACH's program).
 //
 //   node --test web/e2e/suites/security.test.mjs
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
@@ -211,7 +211,7 @@ test("draft routes stay inside the draft workspace", async (t) => {
     assert.notEqual(r2.json?.ok, true, `wrote through a folder link: ${r2.text.slice(0, 200)}`);
     assert.deepEqual(readdirSync(outside), []);
     assert.equal(readFileSync(canary, "utf8"), "canary\n");
-    rmSync(intents);
+    unlinkSync(intents);
     rmSync(join(specs, "SLICE-002-remove-teammate.md"));
     mkdirSync(intents);
   });
@@ -236,7 +236,10 @@ test("draft routes stay inside the draft workspace", async (t) => {
 });
 
 test("the page: CSP, no other origin, nothing secret readable", async (t) => {
-  // A second host for a fresh one-time token (this one's is spent).
+  // A second host for a fresh one-time token (this one's is spent). One host runs for a project at a time, so the
+  // first stops first; a third, with its own API client, carries on for the tests after this one.
+  const first = host;
+  await first.stop();
   const second = await startHost(binary, world.pm, world.env);
   const browser = await openBrowser();
   try {
@@ -297,7 +300,7 @@ test("the page: CSP, no other origin, nothing secret readable", async (t) => {
       }
     });
     await t.test("the host's own output never contains the session cookie or the CSRF token", () => {
-      const logs = host.logs() + second.logs();
+      const logs = first.logs() + second.logs();
       assert.ok(!logs.includes(session.value), "session cookie in logs");
       assert.ok(api && !logs.includes(api.csrf), "CSRF token in logs");
       assert.ok(!logs.includes(api.cookie.split("=")[1]), "first session cookie in logs");
@@ -305,6 +308,8 @@ test("the page: CSP, no other origin, nothing secret readable", async (t) => {
   } finally {
     await browser.close();
     await second.stop();
+    host = await startHost(binary, world.pm, world.env);
+    api = null;
   }
 });
 
@@ -350,9 +355,15 @@ test("nothing can reach the Factory", async (t) => {
     const allowed = listAfter("--allowedTools");
     const denied = listAfter("--disallowedTools");
     assert.ok(allowed.length > 0 && denied.length > 0, "allow and deny lists present");
-    // What follows the script path in each allowed Bash rule: only the read-only and own-slice operations.
-    const ops = allowed.filter((r) => r.startsWith("Bash(")).map((r) => r.replace(/^Bash\(.*?studio\.py"? /, "").replace(/\)$/, ""));
-    const permitted = /^(where|status|validate|refresh|slice (resume|check|pause|set) SLICE-002( \*)?)$/;
+    // Each allowed Bash rule is MACH's program, bare or quoted, then "studio": the project's .factory/bin/mach or the
+    // host's --mach, by either path or its real one.
+    const bash = allowed.filter((r) => r.startsWith("Bash("));
+    const machs = new Set([world.mach, join(world.pm, ".factory/bin/mach")].flatMap((p) => [p, realpathSync(p)]));
+    const program = (r) => /^Bash\((?:'([^']+)'|"([^"]+)"|(\S+)) studio /.exec(r)?.slice(1).find(Boolean);
+    assert.deepEqual(bash.filter((r) => !machs.has(program(r))), [], "an allowed Bash rule for another program");
+    // What follows "studio" in each: only the read-only and own-slice operations, as typed or with --json.
+    const ops = bash.map((r) => r.replace(/^Bash\(.*? studio /, "").replace(/\)$/, ""));
+    const permitted = /^(where|status|validate|refresh|slice (resume|check) SLICE-002|slice (check|pause|set) SLICE-002 \*)( --json)?$/;
     assert.deepEqual(ops.filter((o) => !permitted.test(o)), [], "an allowed Bash rule beyond the documented operations");
     const edits = allowed.filter((r) => r.startsWith("Edit("));
     assert.equal(edits.length, 2, edits.join("\n"));

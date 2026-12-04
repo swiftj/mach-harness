@@ -1,11 +1,10 @@
-// A complete, valid slice spec and why: the repository's own fixture, adapted the same way
-// tests/test_mach_product_collab.py adapts it (and the stand-in claude writes it).
+// A complete, valid slice spec and why: the repository's test fixture (kept beside this file), adapted the same way
+// MACH's own tests adapt it (and the stand-in claude writes it).
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { repo } from "./env.mjs";
+import { specFixture } from "./env.mjs";
 
 export function specFor(sliceId) {
-  const lines = readFileSync(join(repo, "tests/fixtures/SLICE-001-invite-teammate.md"), "utf8")
+  const lines = readFileSync(specFixture, "utf8")
     .split("\n")
     .filter((line) => !line.includes("(Deferred to"));
   const at = lines.indexOf("### Out of scope") + 2;

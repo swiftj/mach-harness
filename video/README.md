@@ -7,7 +7,7 @@ Audio, screen footage and renders are git-ignored; this folder holds what makes 
 | Part | Where | How it is made |
 |------|-------|----------------|
 | Scenes | `src/` | React components in MACH's own colours and typefaces. `src/script.ts`, `src/factory/script.ts` and `src/shape/script.ts` cut each scene to its narration line. |
-| Product Studio footage | `capture/studio/capture.mjs` | Testreel, against the end-to-end suite's world: the real host and engine with a stand-in GitHub and a scripted interviewer. |
+| Product Studio footage | `capture/studio/capture.mjs` | Testreel, against the end-to-end suite's world: the real host and MACH's program (`mach`, built from `apps/mach`) with a stand-in GitHub and a scripted interviewer. |
 | Factory Floor footage | `capture/floor/shots.mjs` (dark), `shots-light.mjs` (light) | Chromium's own screen capture of the page's built-in sample factory, which labels itself "Simulation". |
 | Voice and music | `public/audio/` | ElevenLabs: `narration.mp3` and `music.mp3` for the introduction, `narration-factory.mp3` and `music-factory.mp3` for the second film, `narration-shape.mp3` and `music-shape.mp3` for the third (its narration text is `src/shape/narration.ts`), each narration with the `.cues.json` its generator wrote (one line per scene). |
 
