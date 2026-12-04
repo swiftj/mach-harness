@@ -22,21 +22,21 @@
       "revision": 2,
       "sha256": "6bcfb8f15e124d4531d753ba8b2f4d2801f4b7cd31dc690683c4d70d55f26128",
       "approved_by": "ada-pm",
-      "published_at": "2026-11-24T13:28:41Z",
+      "published_at": "2026-12-04T23:25:20Z",
       "issue": 1,
       "url": "https://github.com/acme/team-space/issues/1",
       "github": {
         "revision": 2,
         "approved": false,
         "approved_by": null,
-        "read_at": "2026-11-24T13:28:41Z"
+        "read_at": "2026-12-04T23:25:20Z"
       },
       "newer_elsewhere": false,
       "changed_on_github": true
     },
     "slices_answered_under_older": [],
     "next": null,
-    "note": "A principle is one sentence that must hold in every slice. Each slice's spec answers every active one; a principle added or changed binds slices marked ready afterwards.",
+    "note": "A principle is one sentence that must hold in every slice. A principle added or changed binds slices marked ready afterwards; slices answered under an older revision are named here, and work the builders already took is never restarted.",
     "factory_authorized": false
   },
   "refused": null,

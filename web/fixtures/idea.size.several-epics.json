@@ -33,22 +33,22 @@
       "basis": "Applied to the files each shipped rule's slice changed when it was merged, as this computer has them. The rule is the security scan's (sign-in or permissions, billing, a database schema or migration, an existing contract).",
       "areas": [
         {
-          "area": "The finding is in code for billing or payments, which is High risk.",
-          "rules": [
-            "SLICE-002/FR-01"
-          ],
-          "files": [
-            "src/billing/invoice.py"
-          ],
-          "file_count": 1
-        },
-        {
-          "area": "The finding is in code for sign-in or permissions, which is High risk.",
+          "area": "src/auth/login.py is server code for sign-in, sessions or permissions: where that rule is enforced, so it is High risk.",
           "rules": [
             "SLICE-002/FR-01"
           ],
           "files": [
             "src/auth/login.py"
+          ],
+          "file_count": 1
+        },
+        {
+          "area": "src/billing/invoice.py is server code that moves money, which is High risk.",
+          "rules": [
+            "SLICE-002/FR-01"
+          ],
+          "files": [
+            "src/billing/invoice.py"
           ],
           "file_count": 1
         }

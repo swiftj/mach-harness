@@ -3,7 +3,7 @@
   "data": {
     "epic_id": "EPIC-001",
     "branch": "main",
-    "commit": "ed77418656445638a3bd1226f278d8a09182825f",
+    "commit": "8e180d433940331302110bd0abbb997db4039e50",
     "note": "This shows the work merged on this computer, which may be behind GitHub. The slices are the authority.",
     "epic": {
       "epic_id": "EPIC-001",

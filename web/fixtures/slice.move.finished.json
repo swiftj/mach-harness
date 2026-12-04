@@ -34,14 +34,14 @@
           "title": "Rename a teammate",
           "in_workspace": true,
           "issue": 6,
-          "state_label": null
+          "state_label": "mach:ready"
         },
         {
           "slice_id": "SLICE-006",
           "title": "Invite by link",
           "in_workspace": true,
-          "issue": null,
-          "state_label": null
+          "issue": 7,
+          "state_label": "mach:ready"
         },
         {
           "slice_id": "SLICE-007",
@@ -56,9 +56,10 @@
         "SLICE-003",
         "SLICE-001",
         "SLICE-002",
-        "SLICE-004"
+        "SLICE-004",
+        "SLICE-006"
       ],
-      "github_read_at": "2026-11-24T13:28:24Z",
+      "github_read_at": "2026-12-04T23:24:26Z",
       "matches_github": true,
       "unfinished": false,
       "taken_from_github": false,

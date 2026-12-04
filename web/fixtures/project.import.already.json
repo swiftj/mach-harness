@@ -5,8 +5,8 @@
     "already": true,
     "imported": false,
     "archive": {
-      "file": "mach-project-lending-20261125T024109Z.zip",
-      "sha256": "30609135f3dd740a2d7794adf5c8f7edaa6938f44d77765021555ef18103bf38"
+      "file": "mach-project-lending-20261204T232748Z.zip",
+      "sha256": "f36dc1ca89c7ceb8b7f90d15ffed0df72dd13cb5ed31db0a534c20c4757c7047"
     },
     "mode": "new",
     "into_project": "lending",
@@ -47,10 +47,10 @@
       "PRD": [],
       "DES": []
     },
-    "finished_at": "2026-11-25T02:41:11Z",
+    "finished_at": "2026-12-04T23:27:51Z",
     "writes": "nothing",
     "factory_authorized": false,
-    "note": "Already brought in on 2026-11-25. Nothing was changed."
+    "note": "Already brought in on 2026-12-04. Nothing was changed."
   },
   "refused": null,
   "hint": null

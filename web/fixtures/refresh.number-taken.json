@@ -6,7 +6,7 @@
     "requests": {
       "repository": "acme/team-space",
       "refreshed": true,
-      "refreshed_at": "2026-11-25T15:45:46Z",
+      "refreshed_at": "2026-12-04T23:24:15Z",
       "problem": null,
       "truncated": false,
       "truncated_note": null,
@@ -20,7 +20,7 @@
       "repository": "acme/team-space",
       "refreshed": true,
       "problem": null,
-      "refreshed_at": "2026-11-25T15:45:46Z",
+      "refreshed_at": "2026-12-04T23:24:15Z",
       "form": "sub_issues",
       "project_issue": 1,
       "project_url": "https://github.com/acme/team-space/issues/1",
@@ -67,7 +67,9 @@
               "question": null
             }
           ],
-          "title": "Invite a teammate"
+          "title": "Invite a teammate",
+          "approved_by": "ada-pm",
+          "approved_by_you": true
         },
         {
           "slice_id": "SLICE-002",
@@ -105,7 +107,9 @@
               "question": "FR-02 says a pending invitation holds a seat, but INV-03 says only accepted members count against the seat limit. Which one wins?"
             }
           ],
-          "title": "Remove a teammate"
+          "title": "Remove a teammate",
+          "approved_by": "ada-pm",
+          "approved_by_you": true
         },
         {
           "slice_id": "SLICE-003",
@@ -143,7 +147,9 @@
               "question": null
             }
           ],
-          "title": "Resend an invitation"
+          "title": "Resend an invitation",
+          "approved_by": "ada-pm",
+          "approved_by_you": true
         },
         {
           "slice_id": "SLICE-004",
@@ -181,7 +187,9 @@
               "question": null
             }
           ],
-          "title": "Rename a teammate"
+          "title": "Rename a teammate",
+          "approved_by": "ada-pm",
+          "approved_by_you": true
         },
         {
           "slice_id": "SLICE-005",
@@ -219,7 +227,9 @@
               "question": null
             }
           ],
-          "title": "Someone else's slice"
+          "title": "Someone else's slice",
+          "approved_by": null,
+          "approved_by_you": false
         }
       ],
       "order": [
@@ -270,7 +280,7 @@
             "SLICE-003",
             "SLICE-004"
           ],
-          "github_read_at": "2026-11-25T15:45:46Z",
+          "github_read_at": "2026-12-04T23:24:15Z",
           "matches_github": true,
           "unfinished": false,
           "taken_from_github": false,
@@ -291,7 +301,7 @@
           "revision": null,
           "approved": null,
           "approved_by": null,
-          "read_at": "2026-11-25T15:45:46Z"
+          "read_at": "2026-12-04T23:24:15Z"
         },
         "newer_elsewhere": false,
         "changed_on_github": false
@@ -300,7 +310,64 @@
       "changed_elsewhere": [],
       "text_taken": []
     },
-    "factory_authorized": false
+    "factory_authorized": false,
+    "joined": {
+      "already_here": {
+        "epics": [
+          "EPIC-001"
+        ],
+        "project": true,
+        "slices": [
+          "SLICE-001",
+          "SLICE-002",
+          "SLICE-003",
+          "SLICE-004"
+        ]
+      },
+      "factory_authorized": false,
+      "github": {
+        "checked": true,
+        "connected": true,
+        "problem": null,
+        "repository": "acme/team-space"
+      },
+      "in_words": [
+        "#77 holds the marker of SLICE-005, but no approval Product Studio wrote for SLICE-005, so it is not a slice MACH brings in. It was left out."
+      ],
+      "joined": true,
+      "kept_changed": [],
+      "not_taken": [
+        {
+          "id": "SLICE-005",
+          "issue": 77,
+          "reason": "#77 holds the marker of SLICE-005, but no approval Product Studio wrote for SLICE-005, so it is not a slice MACH brings in. It was left out.",
+          "what": "slice"
+        }
+      ],
+      "note": "#77 holds the marker of SLICE-005, but no approval Product Studio wrote for SLICE-005, so it is not a slice MACH brings in. It was left out.",
+      "only_on_their_computer": "Drafts never marked ready, PRDs, designs, ideas' working files and interview notes exist only on the computer where they were written.",
+      "project": {
+        "issue": 1,
+        "name": "Team Space",
+        "project_id": "team-space",
+        "url": "https://github.com/acme/team-space/issues/1"
+      },
+      "project_words": "This repository's project is Team Space. MACH brought it in from GitHub: 1 epic and 4 slices, 1 ready, 1 being built, 1 with a question from the builders and 1 shipped.",
+      "remaining": 0,
+      "renumbered": [],
+      "taken": {
+        "epics": [],
+        "ideas": [],
+        "needs": false,
+        "principles": false,
+        "project": false,
+        "slices": []
+      },
+      "undecided": [],
+      "updated": [],
+      "waiting_for_import": [],
+      "warned": []
+    }
   },
   "refused": null,
   "hint": null

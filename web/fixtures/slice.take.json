@@ -1,8 +1,8 @@
 {
   "exit_code": 0,
   "data": {
-    "taken": true,
-    "already_in_workspace": false,
+    "taken": false,
+    "already_in_workspace": true,
     "slice": {
       "dependencies": [],
       "epic_id": "EPIC-001",
@@ -18,23 +18,8 @@
     },
     "issue": 3,
     "url": "https://github.com/acme/team-space/issues/3",
-    "revision": 1,
-    "approved_by": "ada-pm",
-    "approved_here": true,
-    "linked": true,
-    "state_label": "mach:ready",
-    "epic": {
-      "epic_id": "EPIC-001",
-      "issue": 2,
-      "created_here": true
-    },
-    "dependencies": [],
-    "opened_first": [],
-    "spec": "specs/slices/SLICE-001-invite-a-teammate.md",
-    "why": "product/intents/SLICE-001.md",
-    "editable": false,
     "factory_authorized": false,
-    "note": "SLICE-001 is now in your workspace exactly as #3 holds it (version 1, approved by ada-pm). To change it, reopen it; marking it ready again saves a new version of the same issue."
+    "note": "SLICE-001 is already in your workspace from #3. Nothing was changed."
   },
   "refused": null,
   "hint": null

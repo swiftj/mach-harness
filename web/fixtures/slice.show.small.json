@@ -228,7 +228,7 @@
       },
       "title": "Clearer expired invitation message",
       "shipped": {
-        "commit": "ed77418656445638a3bd1226f278d8a09182825f",
+        "commit": "8e180d433940331302110bd0abbb997db4039e50",
         "branch": "main",
         "rules": 5,
         "notes": []
@@ -272,7 +272,10 @@
         "question": null,
         "shipped": null
       },
-      "progress": "ready_for_approval"
+      "progress": "ready_for_approval",
+      "approved_by": null,
+      "approved_by_you": false,
+      "not_approved": null
     },
     "factory_authorized": false
   },

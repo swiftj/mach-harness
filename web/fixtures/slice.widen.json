@@ -20,7 +20,7 @@
       "status": "draft",
       "title": "Shorter reminder wording",
       "widened": {
-        "at": "2026-11-24T13:29:21Z",
+        "at": "2026-12-04T23:26:21Z",
         "reason": "It should also change the reminder email, which is a second message.",
         "rule": null
       }
@@ -31,7 +31,7 @@
       "shipped_rule": null,
       "light_path": false,
       "widened": {
-        "at": "2026-11-24T13:29:21Z",
+        "at": "2026-12-04T23:26:21Z",
         "reason": "It should also change the reminder email, which is a second message.",
         "rule": null
       },
@@ -42,7 +42,7 @@
         "questions": 5,
         "changed_shipped_rules": 1
       },
-      "method": "/mach/skills/intent/references/interview-method.md"
+      "method": ""
     },
     "factory_authorized": false,
     "note": "It is a full slice now: the interview carries on in full, with every answer kept. Nothing in its spec or why was changed."

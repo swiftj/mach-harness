@@ -6,7 +6,7 @@
     "requests": {
       "repository": "acme/team-space",
       "refreshed": true,
-      "refreshed_at": "2026-11-24T13:28:35Z",
+      "refreshed_at": "2026-12-04T23:25:09Z",
       "problem": null,
       "truncated": false,
       "truncated_note": null,
@@ -20,7 +20,7 @@
       "repository": "acme/team-space",
       "refreshed": true,
       "problem": null,
-      "refreshed_at": "2026-11-24T13:28:35Z",
+      "refreshed_at": "2026-12-04T23:25:09Z",
       "form": null,
       "project_issue": null,
       "project_url": null,
@@ -77,7 +77,7 @@
           "revision": null,
           "approved": null,
           "approved_by": null,
-          "read_at": "2026-11-24T13:28:35Z"
+          "read_at": "2026-12-04T23:25:09Z"
         },
         "newer_elsewhere": false,
         "changed_on_github": false
@@ -88,8 +88,8 @@
     },
     "shipped_moved": {
       "SLICE-004": {
-        "checked_at": "62634a1bc62655718a7c88b4bc4f0c8571c0f034",
-        "now": "de33238bbddb202608c72980b2eb7736a1414a63",
+        "checked_at": "5386a3059b3d7f37b4d972704f11c64c3da68443",
+        "now": "f4c3a290a0bf02054e8f3abc5ccd7fabd5ffa486",
         "problems": [
           {
             "line": 87,
@@ -100,7 +100,48 @@
         "note": "The shipped rules have moved since this spec was checked: a row now names a rule that is no longer in force. The spec must be settled again before it is planned."
       }
     },
-    "factory_authorized": false
+    "factory_authorized": false,
+    "joined": {
+      "already_here": {
+        "epics": [],
+        "project": true,
+        "slices": []
+      },
+      "factory_authorized": false,
+      "github": {
+        "checked": true,
+        "connected": true,
+        "problem": null,
+        "repository": "acme/team-space"
+      },
+      "in_words": [],
+      "joined": true,
+      "kept_changed": [],
+      "not_taken": [],
+      "note": "",
+      "only_on_their_computer": "Drafts never marked ready, PRDs, designs, ideas' working files and interview notes exist only on the computer where they were written.",
+      "project": {
+        "issue": null,
+        "name": "Team Space",
+        "project_id": "team-space",
+        "url": null
+      },
+      "project_words": "This repository's project is Team Space. MACH brought it in from GitHub, with no epics or slices yet.",
+      "remaining": 0,
+      "renumbered": [],
+      "taken": {
+        "epics": [],
+        "ideas": [],
+        "needs": false,
+        "principles": false,
+        "project": false,
+        "slices": []
+      },
+      "undecided": [],
+      "updated": [],
+      "waiting_for_import": [],
+      "warned": []
+    }
   },
   "refused": null,
   "hint": null

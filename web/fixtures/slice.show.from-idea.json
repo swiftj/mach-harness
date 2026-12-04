@@ -689,7 +689,7 @@
       },
       "title": "Invite a teammate by email",
       "shipped": {
-        "commit": "042fe5cb47d6b30efaf569ae73884892990fe4cd",
+        "commit": "41f8697310de7e0b13aac29c7bd2dcdc5dc30101",
         "branch": "main",
         "rules": 18,
         "notes": []
@@ -722,7 +722,10 @@
         "question": null,
         "shipped": null
       },
-      "progress": "draft"
+      "progress": "draft",
+      "approved_by": null,
+      "approved_by_you": false,
+      "not_approved": null
     },
     "idea": {
       "idea_id": "IDEA-001",

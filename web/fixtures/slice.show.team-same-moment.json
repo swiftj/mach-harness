@@ -683,7 +683,7 @@
       },
       "title": "Invite a teammate by email",
       "shipped": {
-        "commit": "b0a379a7bc5980a585a8e3713a87bbb70d1260a5",
+        "commit": "3c6e5f153fdec139616dc0f24d3cd1d4fc40f416",
         "branch": "main",
         "rules": 0,
         "notes": [
@@ -717,7 +717,8 @@
         "question": null,
         "shipped": null
       },
-      "progress": "ready_to_build"
+      "progress": "ready_to_build",
+      "approved_by_you": true
     },
     "factory_authorized": false
   },

@@ -5,8 +5,10 @@
     "took": "theirs",
     "github_version": 2,
     "approvals_withdrawn": [],
-    "note": "Your draft now holds the version from GitHub. Mark it ready to approve it yourself. Your own draft is kept at .factory/studio/replaced/SLICE-004-yours-20261125T154545737327Z/.",
-    "kept_yours": ".factory/studio/replaced/SLICE-004-yours-20261125T154545737327Z/"
+    "note": "#6's text was changed on GitHub after it was approved, or has no approval; it is taken as it is, as a draft. SLICE-004 now holds the version GitHub holds (version 2). Your own copy is kept at .factory/studio/replaced/SLICE-004-yours-20261204T232412893469Z/.",
+    "kept_yours": ".factory/studio/replaced/SLICE-004-yours-20261204T232412893469Z/",
+    "approved_here": false,
+    "factory_authorized": false
   },
   "refused": null,
   "hint": null

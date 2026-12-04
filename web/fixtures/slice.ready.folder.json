@@ -34,7 +34,7 @@
     "warnings": [],
     "ways_on": [
       "Add this folder to the project's repository; the builders take it from there.",
-      "Or hand the folder to the engineer, who brings it in with MACH."
+      "Or hand the folder to the engineer, who brings it in with MACH. On this computer, the builders' next pull takes it in by itself."
     ],
     "factory_authorized": false,
     "note": "Approved and written to the folder. Nothing was sent to GitHub and no work has started."

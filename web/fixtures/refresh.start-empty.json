@@ -6,7 +6,7 @@
     "requests": {
       "repository": "acme/team-space",
       "refreshed": true,
-      "refreshed_at": "2026-11-24T13:29:24Z",
+      "refreshed_at": "2026-12-04T23:26:27Z",
       "problem": null,
       "truncated": false,
       "truncated_note": null,
@@ -20,7 +20,7 @@
       "repository": "acme/team-space",
       "refreshed": true,
       "problem": null,
-      "refreshed_at": "2026-11-24T13:29:24Z",
+      "refreshed_at": "2026-12-04T23:26:27Z",
       "form": null,
       "project_issue": null,
       "project_url": null,
@@ -41,7 +41,7 @@
           "revision": null,
           "approved": null,
           "approved_by": null,
-          "read_at": "2026-11-24T13:29:24Z"
+          "read_at": "2026-12-04T23:26:27Z"
         },
         "newer_elsewhere": false,
         "changed_on_github": false
@@ -50,7 +50,41 @@
       "changed_elsewhere": [],
       "text_taken": []
     },
-    "factory_authorized": false
+    "factory_authorized": false,
+    "joined": {
+      "already_here": {
+        "epics": [],
+        "project": false,
+        "slices": []
+      },
+      "factory_authorized": false,
+      "github": {
+        "checked": true,
+        "connected": true,
+        "problem": null,
+        "repository": "acme/team-space"
+      },
+      "joined": false,
+      "kept_changed": [],
+      "not_taken": [],
+      "note": "GitHub holds no project for this repository yet, so there is nothing to bring in.",
+      "project": null,
+      "project_on_github": null,
+      "remaining": 0,
+      "renumbered": [],
+      "taken": {
+        "epics": [],
+        "ideas": [],
+        "needs": false,
+        "principles": false,
+        "project": false,
+        "slices": []
+      },
+      "undecided": [],
+      "updated": [],
+      "waiting_for_import": [],
+      "warned": []
+    }
   },
   "refused": null,
   "hint": null

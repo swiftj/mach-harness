@@ -1,6 +1,6 @@
 {
   "exit_code": 1,
   "data": null,
-  "refused": "IDEA-001 was already started from #57.",
+  "refused": "IDEA-001 was already started from #57. Carry on with IDEA-001.",
   "hint": null
 }

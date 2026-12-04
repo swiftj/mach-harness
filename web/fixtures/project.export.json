@@ -2,9 +2,9 @@
   "exit_code": 0,
   "data": {
     "exported": true,
-    "file": "/project/.factory/studio/export/mach-project-lending-20261125T024109Z.zip",
-    "bytes": 8217,
-    "sha256": "30609135f3dd740a2d7794adf5c8f7edaa6938f44d77765021555ef18103bf38",
+    "file": "/project/.factory/studio/export/mach-project-lending-20261204T232748Z.zip",
+    "bytes": 8274,
+    "sha256": "f36dc1ca89c7ceb8b7f90d15ffed0df72dd13cb5ed31db0a534c20c4757c7047",
     "counts": {
       "epics": 2,
       "slices": 3,
@@ -34,7 +34,7 @@
     "github": {
       "checked": true,
       "problem": null,
-      "read_at": "2026-11-25T02:41:09Z"
+      "read_at": "2026-12-04T23:27:48Z"
     },
     "not_included": [],
     "chosen": [],

@@ -683,7 +683,7 @@
       },
       "title": "Invite a teammate by email",
       "shipped": {
-        "commit": "ed241c18f972fb0ce833dda72be8f6e9ff300f26",
+        "commit": "bbda4190ce7cf92947c8443965f8e74962de6841",
         "branch": "main",
         "rules": 0,
         "notes": [
@@ -710,12 +710,15 @@
       "question_note": null,
       "shipped_issues": [],
       "times": {
-        "marked_ready": "2026-11-24T13:28:19Z",
+        "marked_ready": "2026-12-04T23:23:50Z",
         "building": null,
         "question": null,
         "shipped": null
       },
-      "progress": "ready_to_build"
+      "progress": "ready_to_build",
+      "approved_by": "ada-pm",
+      "approved_by_you": true,
+      "not_approved": null
     },
     "factory_authorized": false
   },

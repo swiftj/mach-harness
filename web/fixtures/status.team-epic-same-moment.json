@@ -68,12 +68,13 @@
           "shipped_issues": [],
           "not_approved": null,
           "times": {
-            "marked_ready": "2026-11-26T01:31:49Z",
+            "marked_ready": "2026-12-04T23:26:54Z",
             "building": null,
             "question": null,
             "shipped": null
           },
-          "progress": "ready_to_build"
+          "progress": "ready_to_build",
+          "approved_by_you": true
         }
       }
     ],
