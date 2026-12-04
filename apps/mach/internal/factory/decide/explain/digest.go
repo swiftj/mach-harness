@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -179,11 +180,11 @@ type DigestInput struct {
 }
 
 // TimedStages are the stages a ticket's time lines are shown for.
-var TimedStages = []string{"building", "built"}
+var TimedStages = []string{"planned", "building", "built"}
 
-// TimeLines is a building or built ticket's time lines; none for another stage.
+// TimeLines is a planned, building or built ticket's time lines; none for another stage.
 func TimeLines(ticketDir, stage string) []string {
-	if stage != "building" && stage != "built" {
+	if !slices.Contains(TimedStages, stage) {
 		return nil
 	}
 	return timing.Of(ticketDir).Lines
