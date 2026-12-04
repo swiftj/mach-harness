@@ -67,7 +67,7 @@ tests/test_lifecycle.py::ConcurrencyTest -> internal/work TestLifecycleConcurren
 tests/test_lifecycle.py::FailureTest -> internal/work TestLifecycleTornLineAndNoTicket
 tests/test_lifecycle.py::HistoryTest -> internal/work TestLifecycleVisitsAndRounds, TestLifecycleExecutionIDAndSafeData, TestLifecycleClosingExitsOpenVisits
 tests/test_lifecycle.py::ModuleTest -> internal/work TestLifecycleTornLineAndNoTicket, TestLifecycleExecutionIDAndSafeData
-tests/test_lifecycle.py::WholeBeltTest -> internal/work TestFixtureRecordsSurviveARoundTrip
+tests/test_lifecycle.py::WholeBeltTest -> internal/work TestFixtureRecordsSurviveARoundTrip; internal/joined TestTheWholeBeltInOneHistory
 tests/test_mach_claim.py::Base -> dropped: a fixture base class, no tests of its own
 tests/test_mach_claim.py::CellClaimTest -> internal/work TestClaimCommand
 tests/test_mach_claim.py::FreshnessTest -> internal/work TestClaimFreshnessAndTakeOver, TestClaimMinutesFromSettings
