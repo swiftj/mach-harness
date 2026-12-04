@@ -110,6 +110,14 @@ func TestEveryFixtureLoads(t *testing.T) {
 				if branch := strings.TrimPrefix(w.Branch, "refs/heads/"); branch != "" && repo.Branch(ctx) != branch {
 					t.Errorf("%s: on %q, not %q", w.Path, repo.Branch(ctx), branch)
 				}
+				// The working copy belongs to this project's repository, and the repository knows it here.
+				if common := p.GitIn(repo.Dir, "rev-parse", "--path-format=absolute", "--git-common-dir"); common != p.Path(".git") {
+					t.Errorf("%s: its repository is %s, not this project's", w.Path, common)
+				}
+			}
+			listed := p.Git("worktree", "list", "--porcelain")
+			if strings.Contains(listed, "prunable") || strings.Count(listed, "worktree "+p.Dir) != len(record.Worktrees)+1 {
+				t.Errorf("the repository's working copies are not this project's:\n%s", listed)
 			}
 			for ref, id := range record.Refs {
 				if got := p.Git("rev-parse", ref); got != id {
