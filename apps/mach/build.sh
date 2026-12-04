@@ -1,7 +1,9 @@
 #!/bin/sh
 # Build mach, MACH as one program. Released for macOS on Apple silicon only:
 #   CGO_ENABLED=1, GOARM64=v8.5,lse,crypto, profile-guided (cmd/mach/default.pgo), symbols stripped.
-# Usage: VERSION=0.50.0 sh build.sh [output]      (default output: bin/mach)
+# Usage: VERSION=release sh build.sh [output]      (default output: bin/mach)
+#   VERSION=release stamps the release named in the repository's VERSION file; VERSION=<x.y.z> or any other value
+#   stamps that value; without VERSION it is "dev", a local build.
 # On any other machine it builds a plain binary for that machine; `make mach-linux` and `make mach-windows` cross-build.
 #
 # First it fills internal/setup/files from the repository's root with what `mach install` writes (the skill files,
@@ -9,6 +11,10 @@
 # GOARCH say, since it is run here, not shipped.
 set -eu
 cd "$(dirname "$0")"
+if [ "${VERSION:-}" = "release" ]; then
+  VERSION="$(tr -d '[:space:]' < ../../VERSION)"
+  [ -n "$VERSION" ] || { echo "the repository's VERSION file is empty" >&2; exit 1; }
+fi
 OUT="${1:-bin/mach}"
 GOOS= GOARCH= GOARM64= CGO_ENABLED= go run ./internal/setup/fill ../..
 PGO="cmd/mach/default.pgo"

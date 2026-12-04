@@ -13,12 +13,14 @@ test-changed: ## Run only the test classes this branch's changes can affect (say
 test-serial: ## Run every test suite in one process
 	python3 -m unittest discover -s tests
 
-validate: ## Validate the plugin and marketplace manifests
-	claude plugin validate .
+validate: ## Check every skill's and agent's front matter, and that the texts name only commands mach has
+	cd apps/mach && go test -count=1 -run '^TestTheTexts' ./internal/tree/
 
 check: test validate
 
-# mach, MACH's one program. VERSION=<release> is stamped into it (its `mach version`); without it, it says "dev".
+# mach, MACH's one program. VERSION=release stamps the release named in the VERSION file at the repository's root
+# (its `mach version`); VERSION=<x.y.z> stamps that; without it, it says "dev".
+RELEASE := $(shell tr -d '[:space:]' < VERSION)
 mach: ## Build mach for this machine into apps/mach/bin/mach (on macOS on Apple silicon, the released build)
 	sh apps/mach/build.sh
 
@@ -28,13 +30,15 @@ mach-files: ## Fill apps/mach/internal/setup/files with what `mach install` writ
 # Not released: plain builds for machines MACH publishes no program for. Each carries the files it installs.
 mach-linux: mach-files ## Build mach for Linux (amd64 and arm64) into apps/mach/bin/; never released
 	@cd apps/mach && for arch in amd64 arm64; do \
-	  CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags "-s -w -X main.version=$${VERSION:-dev}" -o bin/mach-linux-$$arch ./cmd/mach || exit 1; \
+	  v=$${VERSION:-dev}; [ "$$v" = release ] && v=$(RELEASE); \
+	  CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags "-s -w -X main.version=$$v" -o bin/mach-linux-$$arch ./cmd/mach || exit 1; \
 	  echo "built apps/mach/bin/mach-linux-$$arch (not a released build)"; \
 	done
 
 mach-windows: mach-files ## Build mach for Windows (amd64 and arm64) into apps/mach/bin/; never released
 	@cd apps/mach && for arch in amd64 arm64; do \
-	  CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build -trimpath -ldflags "-s -w -X main.version=$${VERSION:-dev}" -o bin/mach-windows-$$arch.exe ./cmd/mach || exit 1; \
+	  v=$${VERSION:-dev}; [ "$$v" = release ] && v=$(RELEASE); \
+	  CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build -trimpath -ldflags "-s -w -X main.version=$$v" -o bin/mach-windows-$$arch.exe ./cmd/mach || exit 1; \
 	  echo "built apps/mach/bin/mach-windows-$$arch.exe (not a released build)"; \
 	done
 
