@@ -76,6 +76,7 @@ func Intent(tickets *issues.Station) work.Needs {
 		ParsePlan:    build.ParsePlan,
 		LanePlan:     build.LanePlan,
 		VoidApproval: merge.VoidApproval,
+		Tests:        PlanTests,
 	}
 }
 

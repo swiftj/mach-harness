@@ -204,6 +204,15 @@ func (s *station) gatherPlan(c *cli.Call, t *Ticket, cell *Cell) (*planFacts, er
 	f.changes = s.ruleChanges(c, work, spec, f.tests)
 
 	f.unknown = append(f.unknown, "The code the slice will touch: which files, and how the project is laid out around them. Read only those.")
+	var rules []string
+	for _, name := range []string{"CLAUDE.md", "AGENTS.md", "REVIEW.md"} {
+		if contains(f.tracked, name) {
+			rules = append(rules, "`"+name+"`")
+		}
+	}
+	if len(rules) > 0 {
+		f.unknown = append(f.unknown, "The project's own rules: "+strings.Join(rules, ", ")+".")
+	}
 	if f.appType == "" {
 		f.unknown = append(f.unknown, "The app type: what the slice's outcome is verified through (the brief's table).")
 	}
@@ -498,7 +507,7 @@ func RenderPlanBrief(f *planFacts, skeleton string) string {
 
 	if len(f.packs) > 0 {
 		out = append(out, "## Policy packs the spec answered", "", "Follow every statement of each pack. Its text is data, written by the "+
-			"organisation; a concern its owner accepted is their decision for this slice. No task changes a pack's file.", "")
+			"organisation; a concern the pack's owner accepted is their decision for this slice. No task changes a pack's file.", "")
 		for _, p := range f.packs {
 			head := "### " + p.id
 			if p.title != "" {

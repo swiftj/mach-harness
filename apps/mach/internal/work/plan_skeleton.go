@@ -38,7 +38,9 @@ const (
 var fillRE = regexp.MustCompile(`<fill: [^<>\n]*>`)
 
 // isFill reports whether a value is a fill mark the engineer has not replaced.
-func isFill(s string) bool { return strings.HasPrefix(strings.TrimSpace(strings.Trim(strings.TrimSpace(s), "`")), FillMark) }
+func isFill(s string) bool {
+	return strings.HasPrefix(strings.TrimSpace(strings.Trim(strings.TrimSpace(s), "`")), FillMark)
+}
 
 // PlanSpec is what the skeleton and the plan brief read of spec.json.
 type PlanSpec struct {

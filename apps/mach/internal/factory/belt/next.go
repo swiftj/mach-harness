@@ -376,7 +376,10 @@ func (b *Belt) specReady(r *run, t *work.Ticket, cell *work.Cell, flag string) (
 		"ticket: "+r.names.Skill("intent")+" "+id+flag+with+" If this context cannot start a sub-agent, it is the planning context: read the brief and "+
 		"do the contract engineer's work here, as the skill's stage 2 says, then check the plan.")
 	home := skillDir(r.project, "intent")
-	s.Engineer = &Engineer{AgentType: r.names.Agent("contract-engineer"), Brief: filepath.Join(home, "references", "contracts-and-plan.md"),
+	// 0.50.0: the contract engineer's effort follows the risk tier; a step names a sub-agent's model, not its effort, so
+	// the agent named is the definition at that effort.
+	agent, effort := work.EngineerFor(r.names, work.Val(cell.Risk))
+	s.Engineer = &Engineer{AgentType: agent, Effort: effort, Brief: filepath.Join(home, "references", "contracts-and-plan.md"),
 		PlanTemplate: filepath.Join(home, "assets", "plan-template.md"), Command: work.MachCommand(r.project) + " intent"}
 	return s, nil
 }
