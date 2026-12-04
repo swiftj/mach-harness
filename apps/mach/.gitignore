@@ -1,1 +1,4 @@
 bin/
+# Filled before each build from the repository root (internal/setup/files.go); only its README is committed.
+internal/setup/files/*
+!internal/setup/files/README.md
