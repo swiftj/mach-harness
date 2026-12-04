@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -309,6 +310,10 @@ type IdeaLedger struct {
 	Ideas         map[string]*IdeaEntry `json:"ideas"`
 	Seen          IdeasSeen             `json:"seen"`
 	Rest          store.Rest            `json:"-"`
+
+	// SetAside names the parts that could not be read ("seen", "ideas/IDEA-004"); unread holds them as they were.
+	SetAside []string                  `json:"-"`
+	unread   map[string]jsontext.Value `json:"-"`
 }
 
 // IdeaEntry is one idea's place outside the workspace.
@@ -551,26 +556,112 @@ func (i *Ideas) BriefText(id string) (*string, error) { return readText(i.BriefP
 // CaseText is the idea's case, nil when there is none.
 func (i *Ideas) CaseText(id string) (*string, error) { return readText(i.CasePath(id)) }
 
-// LoadLedger is ideas.json, cleaned.
+// LoadLedger is ideas.json, cleaned, read part by part as the hand-off's issues.json is: what can be read is kept, and
+// a part that cannot (one idea's entry, the seen block) is set aside: left out of what is read, named in SetAside,
+// and written back as it was when the ledger is saved, so nothing is lost for one wrong field. A file that is not a
+// JSON object of this schema reads as empty, as 0.38.1 read it.
 func (i *Ideas) LoadLedger() *IdeaLedger {
-	var raw IdeaLedger
-	if err := store.Read(i.ledger, &raw); err != nil || raw.SchemaVersion != 1 {
-		raw = IdeaLedger{}
+	l := &IdeaLedger{SchemaVersion: 1, Ideas: map[string]*IdeaEntry{}}
+	data, err := os.ReadFile(i.ledger)
+	var top map[string]jsontext.Value
+	if err != nil || json.Unmarshal(data, &top) != nil {
+		return l
 	}
-	l := &IdeaLedger{SchemaVersion: 1, Ideas: map[string]*IdeaEntry{}, Seen: raw.Seen, Rest: raw.Rest}
-	if raw.Repository != nil && rules.IsRepository(*raw.Repository) {
-		l.Repository = raw.Repository
+	var version int
+	if json.Unmarshal(top["schema_version"], &version) != nil || version != 1 {
+		return l
 	}
-	for id, e := range raw.Ideas {
-		if IdeaIDRE.MatchString(id) && e != nil {
-			l.Ideas[id] = e
+	var repository string
+	if json.Unmarshal(top["repository"], &repository) == nil && rules.IsRepository(repository) {
+		l.Repository = &repository
+	}
+	if raw, ok := top["seen"]; ok && store.Unmarshal(raw, &l.Seen) != nil {
+		l.Seen = IdeasSeen{}
+		l.setAside("seen", raw)
+	}
+	var entries map[string]jsontext.Value
+	if raw, ok := top["ideas"]; ok && json.Unmarshal(raw, &entries) != nil {
+		l.setAside("ideas", raw)
+	}
+	for id, raw := range entries {
+		var e IdeaEntry
+		switch {
+		case !IdeaIDRE.MatchString(id):
+			// not an idea's ID: dropped, as 0.38.1 dropped it
+		case store.Unmarshal(raw, &e) != nil || string(raw) == "null":
+			l.setAside("ideas/"+id, raw)
+		default:
+			l.Ideas[id] = &e
+		}
+	}
+	for key, raw := range top {
+		if !slices.Contains([]string{"schema_version", "repository", "seen", "ideas"}, key) {
+			if l.Rest == nil {
+				l.Rest = store.Rest{}
+			}
+			l.Rest[key] = raw
 		}
 	}
 	return l
 }
 
-// SaveLedger writes ideas.json.
-func (i *Ideas) SaveLedger(l *IdeaLedger) error { return store.Write(i.ledger, l) }
+func (l *IdeaLedger) setAside(part string, raw jsontext.Value) {
+	if l.unread == nil {
+		l.unread = map[string]jsontext.Value{}
+	}
+	l.unread[part] = raw
+	l.SetAside = append(l.SetAside, part)
+	sort.Strings(l.SetAside)
+}
+
+// SetAsideNote says which parts of ideas.json could not be read, "" when every part could.
+func (l *IdeaLedger) SetAsideNote() string {
+	if len(l.SetAside) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Part of Product Studio's record of ideas saved to GitHub (.factory/studio/ideas.json) is not in the form it writes, "+
+		"so it was set aside and kept as it was: %s. Saving those ideas again writes them afresh.", strings.Join(l.SetAside, ", "))
+}
+
+// SaveLedger writes ideas.json, with every part set aside when it was read put back as it was (an idea's entry the
+// ledger now holds again is written afresh).
+func (i *Ideas) SaveLedger(l *IdeaLedger) error {
+	if len(l.unread) == 0 {
+		return store.Write(i.ledger, l)
+	}
+	data, err := store.Marshal(l)
+	if err != nil {
+		return err
+	}
+	var top map[string]jsontext.Value
+	if err := json.Unmarshal(data, &top); err != nil {
+		return err
+	}
+	var ideas map[string]jsontext.Value
+	_ = json.Unmarshal(top["ideas"], &ideas)
+	for part, raw := range l.unread {
+		switch {
+		case part == "seen":
+			if len(l.Seen.Issues) == 0 && l.Seen.RefreshedAt == "" {
+				top["seen"] = raw
+			}
+		case part == "ideas":
+			if len(l.Ideas) == 0 {
+				top["ideas"] = raw
+			}
+		case strings.HasPrefix(part, "ideas/"):
+			if id := strings.TrimPrefix(part, "ideas/"); ideas != nil && l.Ideas[id] == nil {
+				ideas[id] = raw
+			}
+		}
+	}
+	if ideas != nil {
+		if top["ideas"], err = json.Marshal(ideas); err != nil {
+			return err
+		}
+	}
+	return store.Write(i.ledger, top)
+}
 
 func (i *Ideas) ledgerHeld(do func() error) error {
 	return held(i.ledger+".lock", "Another Product Studio command is saving an idea to GitHub; try again.", do)

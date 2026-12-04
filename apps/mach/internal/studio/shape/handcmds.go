@@ -697,6 +697,8 @@ func (s *Studio) Reconcile(ctx context.Context, artifact, take string) (Answer, 
 	switch {
 	case artifact == "principles":
 		return s.reconcilePrinciples(h, take)
+	case artifact == "needs":
+		return s.reconcileNeeds(h, take)
 	case artifact == "project" || epicIDRE.MatchString(artifact):
 		return s.reconcileText(h, artifact, take)
 	case sliceIDRE.MatchString(artifact):

@@ -112,36 +112,14 @@ func (e *env) smallStart(small bool, change, rule text) (*product.Small, error) 
 		}
 		return nil, nil
 	}
-	switch change.v {
-	case "adjustment":
-		if strings.TrimSpace(rule.v) != "" {
-			return nil, refusal.New(CodeSmallChange, e.say("An adjustment names no shipped rule (--rule is only for a fix).", "An adjustment names no shipped rule; only a fix does."))
+	return StartFields(e.app, change.v, rule.v, func(rule string) bool {
+		for _, r := range e.shipped().InForce {
+			if r.Rule == rule {
+				return true
+			}
 		}
-		return &product.Small{Change: "adjustment"}, nil
-	case "fix":
-	default:
-		return nil, refusal.New(CodeSmallChange, e.say("Say which kind of small change this is: --change fix (a shipped rule is not holding) or --change adjustment "+
-			"(wording, presentation, a default or a limit).", "Say which kind of small change this is: a fix (a shipped rule is not holding) or an adjustment "+
-			"(wording, presentation, a default or a limit)."))
-	}
-	named := strings.TrimSpace(rule.v)
-	if named == "" {
-		return nil, refusal.New(CodeSmallChange, e.say("A fix names the shipped rule that is not holding: --rule SLICE-NNN/FR-NN. Look it up in shipped_rules (slice resume).",
-			"A fix names the shipped rule that is not holding, such as SLICE-003/FR-02."))
-	}
-	if !work.IsShippedRule(named) {
-		return nil, refusal.Newf(CodeSmallChange, "'%s' is not a shipped rule. Write it as SLICE-NNN/ and an INV-NN, FR-NN or RN, such as SLICE-003/FR-02.", cutText(named, 60))
-	}
-	inForce := false
-	for _, r := range e.shipped().InForce {
-		inForce = inForce || r.Rule == named
-	}
-	if !inForce {
-		return nil, refusal.New(CodeSmallChange, e.say(fmt.Sprintf("%s is not a shipped rule in force on this computer's copy of the main branch, so there is nothing to fix there. "+
-			"Look the rule up in shipped_rules (slice resume), or start an adjustment.", named),
-			fmt.Sprintf("%s is not a shipped rule in force, so there is nothing to fix there. Look the rule up, or start an adjustment.", named)))
-	}
-	return &product.Small{Change: "fix", ShippedRule: &named}, nil
+		return false
+	})
 }
 
 // widenIfNeeded: at `slice check` and `slice ready`, a slice on the light path that a rule says is not small is widened

@@ -167,6 +167,9 @@ func (s *Studio) Board(ctx context.Context) (Answer, error) {
 	if len(unreadable) > 0 {
 		out["unreadable"] = unreadable
 	}
+	if note := l.SetAsideNote(); note != "" {
+		out["ledger_set_aside"], out["ledger_note"] = l.SetAside, note
+	}
 	return out, nil
 }
 

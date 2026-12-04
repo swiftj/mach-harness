@@ -147,6 +147,7 @@ func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 		byID("size", "count what the brief and lookups touch and name the route by the fixed rule (needs a Go for the brief as it is)",
 			func(s *Studio, c *cli.Call, id string) (any, error) { return s.IdeaSize(c, id) }),
 	}}
+	idea.Sub = append(idea.Sub, routeCommands(verbKit{cmd, open, extra})...)
 	brief := &cli.Command{Name: "brief", Summary: "Shape: an idea's brief, checked against its grammar", Sub: []*cli.Command{
 		byID("check", "check the brief; a text not checked before is its next revision", func(s *Studio, c *cli.Call, id string) (any, error) { return s.BriefCheckCmd(c, id) }),
 		byID("show", "the brief, its model and its check; changes nothing", func(s *Studio, c *cli.Call, id string) (any, error) { return s.BriefShow(c, id) }),

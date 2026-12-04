@@ -528,9 +528,7 @@ func (s *Studio) laterStep(ctx context.Context, ideas *Ideas, r *Idea) *Step {
 	if view == nil || view["holds"] != true {
 		return &Step{"size", s.say(fmt.Sprintf("%s has a Go verdict: size it to find its route (idea size %s).", id, id), id+" has a Go verdict: size it to find its route.")}
 	}
-	words := RouteWords[r.Route.Route]
-	return &Step{"map", s.say(fmt.Sprintf("%s's route is %s: propose a map of slices and record it (idea map %s --from <file>).", id, words, id),
-		fmt.Sprintf("%s's route is %s: propose a map of slices.", id, words))}
+	return s.afterRoute(ctx, ideas, r)
 }
 
 func capitalize(s string) string {
