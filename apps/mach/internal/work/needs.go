@@ -45,8 +45,9 @@ type Needs struct {
 	// (before true) and after one command, and before it a working copy that is gone is made again (restoring).
 	Settle func(ctx context.Context, project string, t workspace.Ticket, before, restoring bool, now time.Time) error
 
-	// RiskFor is the ticket station's rule (issues.Station.RiskFor; 0.38.1 scans.risk_for): the risk tier of a file in
-	// the project, and why. A small change touching a High one is no longer small.
+	// RiskFor is the ticket station's rule (issues.Station.RiskFor): the risk tier of a file in the project, and why.
+	// The intent station no longer reads it: its small-change and plan rules call the risk package, the one
+	// definition, directly. Kept so the areas that set it still build.
 	RiskFor func(ctx context.Context, project, file string) (tier, why string)
 
 	// ParsePlan is the build station's parse_plan: the plan's tasks and its file touch map (file -> task IDs).

@@ -15,6 +15,16 @@ One native program on macOS.
 
 Also in this release:
 
+Fewer tickets are marked High risk, and every High tier says why.
+
+- **Risk follows where a rule is enforced, not what a file is called.** A file was High when its path held a word such as `auth`, `login`, `session`, `roles`, `checkout`, `pricing` or `schema`. High now means the change touches the place a rule is enforced or something that cannot be undone: server-side sign-in and permission checks, code that moves money, a database schema or migration, an existing published contract, deleting stored data. A screen, component, hook or form check that shows or collects those things is Medium.
+- **Single-page apps are judged as client code.** In a single-page app, and in the client folder of a project that also has a server, High is kept for where tokens are stored and handled, the OAuth client settings, security headers and the content-security policy, and the API contract.
+- **Contracts are what others build against.** A `.d.ts` file is a contract only when its package publishes it as its types. A validation schema (`login.schema.ts`, a zod or yup file) is not a database schema.
+- **Every High says why.** A ticket's record holds the rule that made it High, as a code and in words (`risk_reason` in `cell.json`). `mach intent status` and the plan check show it.
+- **A person can lower a tier.** `mach intent risk <ticket> <tier> --by "<name>" --why "<reason>"` records who, when and why. It is refused inside a supervised Factory execution; the Factory's own agents may raise a tier and never lower it. A person's tier holds over grooming's tier and a security scan's floor, and the plan check accepts a tier below grooming's only then.
+- **A project can tune the rule.** Under `risk` in `.factory/config.json`, `enforcement_points` names folders or patterns that are always High, and `not_enforcement_points` names those that never count.
+- **The trade.** Some changes that needed a person's approval before, such as a login screen or a checkout page, now get the ordinary Medium review: two of three reviewers approve, and no person's approval is required. What High asks once a ticket is High is unchanged.
+
 Slow tests run less often, and MACH shows which tests are slow.
 
 - **A heavy tier of tests.** List your slowest tests under `build.heavy_tests` in `.factory/config.json`: each entry a test file glob such as `"scripts/**/*.test.ts"`, or `{"tests": [<globs>], "guards": [<globs>]}` naming the files those tests protect (the Makefile, the scripts, the linter's settings). The build's checkpoint runs of the whole suite leave them out. A task that changes what an entry guards, or its test files, brings that entry back into the next checkpoint. The build's finish, the join of its lanes, verification, the merge's re-test and release qualification still run everything, so nothing reaches main without them. Without the setting, nothing changes.

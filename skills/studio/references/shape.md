@@ -201,7 +201,7 @@ Only after a Go for the brief as it is now: `STUDIO idea size <IDEA>`. A script,
 | **An epic** | Otherwise, outcomes inside one capability |
 | **Several epics** | Otherwise, outcomes in different capabilities |
 
-High-risk areas are the security scan's rule (sign-in or permissions, billing, a database schema or migration, an existing contract) applied to the files the brief's shipped rules' slices changed, as this computer's copy of the main branch records them; where nothing here says which files a slice changed, it is "not determined", never guessed, and never read as none. Concerns are counted and reported and never change the route; a high-risk area (or one not determined) only rules out a small change.
+High-risk areas are the security scan's rule (a place a rule is enforced: server-side sign-in or permission checks, code that moves money, a database schema or migration, an existing published contract; in client code, where tokens are kept, the OAuth client settings or security headers) applied to the files the brief's shipped rules' slices changed, as this computer's copy of the main branch records them; where nothing here says which files a slice changed, it is "not determined", never guessed, and never read as none. Concerns are counted and reported and never change the route; a high-risk area (or one not determined) only rules out a small change.
 
 Report exactly what it returns: each count (`counted`), the route (`route_words`), and its one sentence of why (`why`). Add nothing of your own (rule 3). The route is saved with the brief it was sized on: a brief changed afterwards, or a verdict changed, makes the route stale exactly as it makes the verdict stale, and the idea is sized again after a new Go.
 

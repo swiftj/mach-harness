@@ -14,6 +14,7 @@ import (
 	"mach/internal/config"
 	"mach/internal/gitx"
 	"mach/internal/refusal"
+	"mach/internal/risk"
 	"mach/internal/store"
 	"mach/internal/workspace"
 )
@@ -433,7 +434,7 @@ func (s *station) runCheckPlan(c *cli.Call) (any, error) {
 	if risk != "" && !contains(riskTiers, risk) {
 		problems = append(problems, "'Risk tier' must be High, Medium or Low")
 	} else if risk != "" && cell.Risk != nil && index(riskTiers, risk) > index(riskTiers, *cell.Risk) {
-		problems = append(problems, fmt.Sprintf("'Risk tier' is %s but intent.md says %s; a plan may raise the tier, never lower it", risk, *cell.Risk))
+		problems = append(problems, planLowerProblem(cell, risk))
 	}
 	contracts := []string{}
 	raw := header["Contracts"]
@@ -450,9 +451,10 @@ func (s *station) runCheckPlan(c *cli.Call) (any, error) {
 				problems = append(problems, fmt.Sprintf("contract '%s' must be a path inside the ticket's working folder", item))
 			} else if !isFile(target) {
 				problems = append(problems, fmt.Sprintf("contract '%s' is listed but does not exist under %s", item, work))
-			} else if cell.Isolation == "worktree" && contains(riskTiers, risk) && risk != "High" && mainHead != "" &&
-				gitx.At(work).Has(c, "cat-file", "-e", mainHead+":"+item) {
-				// A contract already in the project's own folder is something other work depends on.
+			} else if cell.Isolation == "worktree" && contains(riskTiers, risk) && risk != "High" && mainHead != "" && cell.PersonTier() == nil &&
+				gitx.At(work).Has(c, "cat-file", "-e", mainHead+":"+item) && t.riskContract(c, cell, item) {
+				// A contract already in the project's own folder is something other work depends on. A person who lowered
+				// the tier has judged that already; a .d.ts its package does not publish is nobody's contract.
 				problems = append(problems, fmt.Sprintf("contract '%s' already exists in the project's own folder; changing an existing contract makes the ticket High risk, so 'Risk tier' must be High", item))
 			}
 		}
@@ -556,17 +558,24 @@ func (s *station) runCheckPlan(c *cli.Call) (any, error) {
 	for _, p := range decisions.record.Proposed {
 		proposed = append(proposed, p.File)
 	}
+	planned := risk
+	risk = planTier(cell, planned) // a person's tier holds where the plan asks for no more than they lowered it from
 	if cell.OnLightPath() {
-		if stopped, err := s.smallAfterPlan(c, t, cell, text, contracts, risk, proposed, files); stopped != nil || err != nil {
+		if stopped, err := s.smallAfterPlan(c, t, cell, text, contracts, risk, appType, proposed, files); stopped != nil || err != nil {
 			return stopped, err
 		}
 	}
 	if err := keepADRCopies(t, decisions.copies); err != nil {
 		return nil, err
 	}
+	var high []HighRiskFile
+	if risk == "High" {
+		high = t.highFiles(c, appType, append(append([]string{}, files...), contracts...))
+	}
 	var unused *Decision
 	cell, err = t.Update(func(fresh *Cell) error {
-		fresh.AppType, fresh.Risk, fresh.Contracts, fresh.Stage, fresh.ADRs = Str(appType), Str(risk), contracts, Planned, decisions.record
+		fresh.AppType, fresh.Contracts, fresh.Stage, fresh.ADRs = Str(appType), contracts, Planned, decisions.record
+		t.recordPlanRisk(fresh, planned, risk, high)
 		fresh.ADRConflict = nil
 		// A person's decision the contract engineer did not need to amend the spec for: the plan carries it.
 		unused, fresh.AmendmentOpen = fresh.AmendmentOpen, nil
@@ -605,6 +614,13 @@ func (s *station) runCheckPlan(c *cli.Call) (any, error) {
 	}
 	out := map[string]any{"status": "PLANNED", "app_type": appType, "risk": risk, "contracts": contracts, "tasks": len(taskLines),
 		"adrs": map[string]any{"named": decisions.record.Named, "applied": decisions.record.Applied, "proposed": orEmpty(proposedIDs), "exceptions": orEmpty(excepted)}}
+	if cell.RiskReason != nil {
+		out["risk_reason"] = cell.RiskReason
+		say = append(say, cell.RiskWords())
+	}
+	if planned != risk {
+		out["risk_held"] = fmt.Sprintf("plan.md says %s; a person set the tier to %s, and that holds.", planned, risk)
+	}
 	if risk == "High" && len(proposedIDs) > 0 {
 		out["waits_for_acceptance"] = proposedIDs
 		out["next"] = "This High-risk ticket proposes a new ADR: the build waits until an engineer accepts it (mach intent adr-accept, on their word)."
@@ -684,25 +700,23 @@ func (s *station) planLanes(c cliContext, t *Ticket, text string, problems *[]st
 // smallAfterPlan is what only a plan can show of a small change. A ticket a rule says is no longer small: an engineer's
 // own goes back to the interview in full, a Product Studio slice stops with the product manager's question. Returns
 // the answer when it stopped, nil when it is still small.
-func (s *station) smallAfterPlan(c cliContext, t *Ticket, cell *Cell, text string, contracts []string, risk string, proposed, files []string) (any, error) {
+func (s *station) smallAfterPlan(c cliContext, t *Ticket, cell *Cell, text string, contracts []string, tier, appType string, proposed, files []string) (any, error) {
 	cfg, err := t.Config()
 	if err != nil {
 		return nil, err
 	}
 	limits, _ := SmallLimits(cfg)
+	rule := risk.For(c, t.Project, appType, cfg)
 	var existing []string
 	if mainHead := gitx.At(t.Project).Head(c); cell.Isolation == "worktree" && mainHead != "" {
 		for _, item := range contracts {
-			if gitx.At(t.Work(cell)).Has(c, "cat-file", "-e", mainHead+":"+item) {
+			if gitx.At(t.Work(cell)).Has(c, "cat-file", "-e", mainHead+":"+item) && risk.Contract(item, rule.Facts.PublishedTypes) {
 				existing = append(existing, item)
 			}
 		}
 	}
-	if s.n.RiskFor == nil {
-		return nil, refusal.New("small-unjudged", "Whether this small change is still small after its plan cannot be judged: the ticket station's risk rules are not joined.")
-	}
-	found := JudgePlan(files, existing, proposed, func(file string) (string, string) { return s.n.RiskFor(c, t.Project, file) }, limits)
-	if found.Small && risk == "High" {
+	found := JudgePlanBy(files, existing, proposed, rule.File, limits)
+	if found.Small && tier == risk.High {
 		found = VerdictOf([]string{"risk"}, limits)
 		found.HighRisk = []HighRiskFile{}
 	}

@@ -8,6 +8,7 @@ import (
 	"encoding/json/jsontext"
 
 	"mach/internal/config"
+	"mach/internal/risk"
 	"mach/internal/slice"
 	"mach/internal/store"
 )
@@ -127,6 +128,7 @@ type Verdict struct {
 type HighRiskFile struct {
 	File string `json:"file"`
 	Why  string `json:"why"`
+	Code string `json:"code,omitzero"` // the risk rule's code (0.50.0)
 }
 
 // VerdictOf is the verdict for the rules that failed, in order.
@@ -326,7 +328,7 @@ func JudgeSpec(m *SpecModel, text string, f SmallFacts, l Limits) Verdict {
 	fail("unshipped-dependency", unshipped)
 	high := false
 	for _, r := range f.Risks {
-		high = high || strings.TrimSpace(r) == "High"
+		high = high || strings.TrimSpace(r) == risk.High
 	}
 	fail("risk", high)
 	return VerdictOf(failed, l)
@@ -344,17 +346,16 @@ func truthy(v jsontext.Value) bool {
 // JudgePlan is the plan's rules of a small change, once there is a plan: no existing contract changed, no file in a
 // high-risk area (riskFor), no decision record proposed.
 func JudgePlan(files, changedContracts, proposedADRs []string, riskFor func(file string) (string, string), l Limits) Verdict {
-	var high []HighRiskFile
-	seen := map[string]bool{}
-	for _, name := range append(append([]string{}, files...), changedContracts...) {
-		if name == "" || seen[name] {
-			continue
-		}
-		seen[name] = true
-		if tier, why := riskFor(name); tier == "High" {
-			high = append(high, HighRiskFile{File: name, Why: why})
-		}
-	}
+	return JudgePlanBy(files, changedContracts, proposedADRs, func(file string) risk.Judgement {
+		tier, why := riskFor(file)
+		return risk.Judgement{Tier: tier, Reason: why}
+	}, l)
+}
+
+// JudgePlanBy is JudgePlan with the risk rule's whole judgement of each file (risk.Project.File), so each High file
+// carries its code.
+func JudgePlanBy(files, changedContracts, proposedADRs []string, judge func(file string) risk.Judgement, l Limits) Verdict {
+	high := JudgeFiles(append(append([]string{}, files...), changedContracts...), judge)
 	var failed []string
 	if len(nonEmpty(changedContracts)) > 0 {
 		failed = append(failed, "contract")

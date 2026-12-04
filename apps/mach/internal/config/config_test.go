@@ -64,6 +64,26 @@ func TestLoadKeepsDefaultsAndUnknownSettings(t *testing.T) {
 	}
 }
 
+// The risk section: empty lists by default, a project's own enforcement points read as given, a wrong type kept at
+// its default and reported.
+func TestRiskSettings(t *testing.T) {
+	if d := Default().Risk; d.EnforcementPoints == nil || len(d.EnforcementPoints) != 0 || d.NotEnforcementPoints == nil {
+		t.Fatalf("%+v", d)
+	}
+	project := t.TempDir()
+	_ = store.WriteFile(store.In(project).Config(), []byte(`{"risk": {"enforcement_points": ["src/policies/", "*.guard.ts"], "not_enforcement_points": "src/ui/"}}`), 0o644)
+	c, problems, err := Read(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(c.Risk.EnforcementPoints, []string{"src/policies/", "*.guard.ts"}) || len(c.Risk.NotEnforcementPoints) != 0 {
+		t.Errorf("%+v", c.Risk)
+	}
+	if len(problems) != 1 {
+		t.Errorf("a list given as text is reported: %v", problems)
+	}
+}
+
 func TestNoFileIsTheDefaults(t *testing.T) {
 	c, err := Load(t.TempDir())
 	if err != nil || c.Build.Suite != "checkpoints" {

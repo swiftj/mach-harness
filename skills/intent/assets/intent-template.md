@@ -37,9 +37,19 @@ requirements here, point to their IDs.
 
 ## Risk
 
-<!-- High: sign-in or permissions, money, personal data, deleting data, or anything other teams build
-     against. Medium: ordinary product behavior. Low: wording, documentation, or a setting switched
-     off by default. -->
+<!-- Risk follows where a rule is enforced, not what a file is called.
+     High: the change touches the place a rule is enforced, or something that cannot be undone:
+     server-side sign-in and permission checks, code that moves money, a database schema or
+     migration, an existing published contract, or deleting stored data.
+     Medium: ordinary product behavior, including a screen, component, hook or form check that
+     shows or collects those things. A login page or a checkout form is Medium.
+     A single-page app (and any client-only code) is High only where tokens are stored and handled,
+     in the OAuth client settings, in security headers and the content-security policy, and in the
+     API contract.
+     Low: wording, documentation, or a setting switched off by default.
+     For High, add a line '- **Rule:** <code>' naming one of: server-auth, money, database-schema,
+     published-contract, data-deletion, client-token, oauth-client, security-headers,
+     project-enforcement-point. Only a person lowers a tier, with a reason. -->
 - **Tier:** <High | Medium | Low>
 - **Reason:** <Why, in one sentence>
 

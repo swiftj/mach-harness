@@ -159,6 +159,41 @@ func TestAnExistingContractIsJudgedByTheProjectsOwnFolder(t *testing.T) {
 	eq(t, risk, "Medium", "not committed")
 }
 
+// In a single-page app a finding in a login screen starts at Medium; one where tokens are kept, or at a place the
+// project names as an enforcement point, starts at High. Each says which rule decided.
+func TestScanRiskFollowsWhereTheRuleIsEnforced(t *testing.T) {
+	p, s := setup(t, "local")
+	configure(p, map[string]any{"tickets": map[string]any{"provider": "local"}, "app_type": "web",
+		"risk": map[string]any{"enforcement_points": []string{"src/gates/"}, "not_enforcement_points": []string{"src/legacy/"}}})
+	p.Write("package.json", `{"dependencies": {"react": "19", "vite": "6"}}`)
+	p.Write("src/types/api.d.ts", "export type Id = string;\n")
+	p.Commit("A single-page app")
+	tr, err := s.Open(t.Context(), p.Dir, func(string) string { return "" }, p.Now, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string][2]string{
+		"src/pages/Login.tsx":            {"Medium", "client-screen"},
+		"src/hooks/useSession.ts":        {"Medium", "client-screen"},
+		"src/checkout/Checkout.tsx":      {"Medium", "client-screen"},
+		"src/validation/login.schema.ts": {"Medium", "client-screen"},
+		"src/types/api.d.ts":             {"Medium", "ordinary"},
+		"src/auth/tokenStorage.ts":       {"High", "client-token"},
+		"src/gates/canInvite.ts":         {"High", "project-enforcement-point"},
+		"src/legacy/authStore.ts":        {"Medium", "project-ignored"},
+	} {
+		j := tr.judge(file)
+		eq(t, j.Tier, want[0], file)
+		eq(t, j.Code, want[1], file)
+		if j.Reason == "" {
+			t.Errorf("%s: no reason", file)
+		}
+	}
+	if tier, why := s.RiskFor(t.Context(), p.Dir, "src/auth/tokenStorage.ts"); tier != "High" || why == "" {
+		t.Errorf("RiskFor: %s %q", tier, why)
+	}
+}
+
 func TestSarifLevelDefaults(t *testing.T) {
 	ruleList := []any{map[string]any{"id": "A", "defaultConfiguration": map[string]any{"level": "error"}}, map[string]any{"id": "B"}}
 	log := sarifLog([]any{plain("A"), plain("B"), result("B", "src/app.py", 10, "x", map[string]any{"level": "note"}),

@@ -40,6 +40,8 @@ type Cell struct {
 	SpecCommit         *string          `json:"spec_commit,omitzero"`
 	Shipped            *ShippedCheck    `json:"shipped,omitzero"`
 	RiskFloor          *RiskFloor       `json:"risk_floor,omitzero"`
+	RiskReason         *RiskReason      `json:"risk_reason,omitzero"`    // why the tier is what it is (0.50.0)
+	RiskByPerson       []PersonRisk     `json:"risk_by_person,omitzero"` // a person's tiers, latest last (0.50.0)
 	PolicyConcernsOpen *int             `json:"policy_concerns_open,omitzero"`
 	Replans            int              `json:"replans,omitzero"`
 	SpecQuestion       *SpecQuestion    `json:"spec_question,omitzero"`
@@ -121,6 +123,41 @@ type RiskFloor struct {
 	To   string     `json:"to"`
 	Why  string     `json:"why"`
 	Rest store.Rest `json:"-"`
+}
+
+// RiskReason is why a ticket's tier is what it is: the rule's stable code (the risk package's codes), its reason in
+// words, and what set it: "grooming" (intent.md), "plan" (plan.md), "scan-floor" (a security scan's label) or
+// "person" (mach intent risk). File is the file whose rule decided, when one did.
+type RiskReason struct {
+	Tier   string     `json:"tier"`
+	Code   string     `json:"code"`
+	Reason string     `json:"reason"`
+	SetBy  string     `json:"set_by"`
+	File   string     `json:"file,omitzero"`
+	At     string     `json:"at"`
+	Rest   store.Rest `json:"-"`
+}
+
+// PersonRisk is a person's decision on a ticket's tier, made with mach intent risk: from and to, who, when, why and
+// where. It holds over grooming's tier and a security scan's floor, and the plan may not go below it. Lapsed is set when
+// the plan later raised the tier above what the person lowered it from: new information the person has not seen.
+type PersonRisk struct {
+	From   string     `json:"from"`
+	To     string     `json:"to"`
+	By     string     `json:"by"`
+	At     string     `json:"at"`
+	Why    string     `json:"why"`
+	Via    string     `json:"via"`
+	Lapsed string     `json:"lapsed,omitzero"`
+	Rest   store.Rest `json:"-"`
+}
+
+// PersonTier is the person's decision on the tier in force, or nil.
+func (c *Cell) PersonTier() *PersonRisk {
+	if n := len(c.RiskByPerson); n > 0 && c.RiskByPerson[n-1].Lapsed == "" {
+		return &c.RiskByPerson[n-1]
+	}
+	return nil
 }
 
 // SpecQuestion is the contract engineer's question about a spec Product Studio handed over.
