@@ -202,12 +202,7 @@ func (l *Line) Work(ticket, ref string, earlierRuns int, step bool) WorkState {
 		}
 		if c.Product != nil {
 			w.HasCellProduct = true
-			if raw, ok := c.Product.Rest["digest"]; ok {
-				var d string
-				if json.Unmarshal(raw, &d) == nil {
-					w.CellDigest = &d
-				}
-			}
+			w.CellDigest = c.Product.Digest
 		}
 		if q := c.SpecQuestion; q != nil {
 			w.Question, w.QuestionSent = q.Text, q.Ask != nil

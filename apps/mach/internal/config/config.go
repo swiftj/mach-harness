@@ -40,6 +40,8 @@ type Config struct {
 	Commands  Commands  `json:"commands"`
 	Cleanup   Cleanup   `json:"cleanup"`
 	Risk      Risk      `json:"risk"`
+	Intake    Intake    `json:"intake"`
+	Release   Release   `json:"release"`
 
 	Rest store.Rest `json:"-"`
 }
@@ -79,9 +81,15 @@ type GitHubTickets struct {
 }
 
 type Telemetry struct {
-	Provider *string    `json:"provider"`
-	Rest     store.Rest `json:"-"`
+	Provider *string `json:"provider"`
+	// MaxGroomedPerPass is how many monitoring requests an unattended pass moves to grooming: 1 to 3 (GroomedPerPass).
+	// 0.38.1: issue_rules.groomed_per_pass, default 3.
+	MaxGroomedPerPass int        `json:"max_groomed_per_pass"`
+	Rest              store.Rest `json:"-"`
 }
+
+// GroomedPerPass is telemetry.max_groomed_per_pass as it is used: a larger value reads as 3, a smaller one as 1.
+func (t Telemetry) GroomedPerPass() int { return max(1, min(3, t.MaxGroomedPerPass)) }
 
 // Models names the model each kind of work runs on.
 type Models struct {
@@ -91,7 +99,11 @@ type Models struct {
 	Utility   string `json:"utility"`
 	// Review is the model of a Low or Medium risk review seat (High risk seats are Opus); never models.build, which is
 	// the builder's. Blank means the default.
-	Review string     `json:"review"`
+	Review string `json:"review"`
+	// Verify is the verifier's model and Audit the readiness audit's: each keeps its own, so moving the builder to
+	// another model changes neither. Blank means the default.
+	Verify string     `json:"verify"`
+	Audit  string     `json:"audit"`
 	Rest   store.Rest `json:"-"`
 }
 
@@ -373,8 +385,75 @@ type Factory struct {
 	ClaimMinutes int `json:"claim_minutes"`
 	// MaxBuilders is how many builders may run on this machine across tickets; less than 1 means max_parallel +
 	// build.max_lanes - 1, so one ticket can open all its lanes while the others build.
-	MaxBuilders int        `json:"max_builders,omitzero"`
+	MaxBuilders int `json:"max_builders,omitzero"`
+	// IntegrationBranch is the branch the Factory reads slices from and lands on; "" means merge.into (and then
+	// origin's default branch).
+	IntegrationBranch string `json:"integration_branch,omitzero"`
+
+	// What the project allows the Factory to do unattended. These only narrow what a person granted on one machine
+	// (.factory/local/runner.json); nothing tracked in Git can widen it. By default they narrow nothing: 0.38.1 read
+	// only an explicit false, an "observe", a lower tier or a lower limit as a restriction.
+
+	// Supervisor: false means this project allows no supervisor; its tickets run in the conversation.
+	Supervisor bool `json:"supervisor"`
+	// AutonomyCeiling: "observe" keeps the Factory to observing (it starts no work); anything else leaves the machine's
+	// own autonomy as it is.
+	AutonomyCeiling string `json:"autonomy_ceiling"`
+	// AllowMerge: false means the Factory never merges unattended, whatever the machine allows.
+	AllowMerge bool `json:"allow_merge"`
+	// MaxRisk is the highest risk tier the Factory runs unattended: "Low", "Medium" or "High". Anything else limits
+	// nothing.
+	MaxRisk string `json:"max_risk"`
+	// MonitoringRequests: false means issues from monitoring accounts are never taken in unattended. true grants
+	// nothing by itself: only a person's grant on a machine does.
+	MonitoringRequests bool `json:"monitoring_requests"`
+	// Notifications: false means the Factory sends no notification from this project (no webhook, no banner).
+	Notifications bool `json:"notifications"`
+	// The project's own limits on unattended executions, each applied only when above 0 (Limits). nil sets none, and
+	// the machine's own limit, if any, is in force. Fractions are allowed, as 0.38.1 allowed them.
+	MaxExecutionMinutes *float64 `json:"max_execution_minutes,omitzero"` // one execution is stopped after this long
+	MaxRunsPerDay       *float64 `json:"max_runs_per_day,omitzero"`      // executions started in any 24 hours
+	MaxBudgetUSDPerRun  *float64 `json:"max_budget_usd_per_run,omitzero"`
+	MaxBudgetUSDPerDay  *float64 `json:"max_budget_usd_per_day,omitzero"`
+	// MaxAttempts is how many executions may end without moving a ticket before a person is asked.
+	MaxAttempts *float64   `json:"max_attempts,omitzero"`
 	Rest        store.Rest `json:"-"`
+}
+
+// Parallel is factory.max_parallel as it is used: at least 1, else the default.
+func (f Factory) Parallel() int {
+	if f.MaxParallel >= 1 {
+		return f.MaxParallel
+	}
+	return Default().Factory.MaxParallel
+}
+
+// ParallelHigh is factory.max_parallel_high as it is used: at least 1, else the default. Keeping it at or below
+// Parallel is the line's rule, not this one's: the settings are reported as given.
+func (f Factory) ParallelHigh() int {
+	if f.MaxParallelHigh >= 1 {
+		return f.MaxParallelHigh
+	}
+	return Default().Factory.MaxParallelHigh
+}
+
+// LimitNames are the factory settings that limit unattended executions, in the order they are said.
+var LimitNames = []string{"max_parallel", "max_execution_minutes", "max_runs_per_day", "max_budget_usd_per_run", "max_budget_usd_per_day", "max_attempts"}
+
+// Limits are the project's limits on unattended executions that are above 0, by setting name (LimitNames).
+// max_parallel is always one of them, as it always has a value.
+func (f Factory) Limits() map[string]float64 {
+	out := map[string]float64{}
+	for name, v := range map[string]*float64{"max_execution_minutes": f.MaxExecutionMinutes, "max_runs_per_day": f.MaxRunsPerDay,
+		"max_budget_usd_per_run": f.MaxBudgetUSDPerRun, "max_budget_usd_per_day": f.MaxBudgetUSDPerDay, "max_attempts": f.MaxAttempts} {
+		if v != nil && *v > 0 {
+			out[name] = *v
+		}
+	}
+	if f.MaxParallel > 0 {
+		out["max_parallel"] = float64(f.MaxParallel)
+	}
+	return out
 }
 
 type Product struct {
@@ -419,12 +498,38 @@ type Risk struct {
 	Rest                 store.Rest `json:"-"`
 }
 
+// Intake is how the Factory takes work in.
+type Intake struct {
+	// ClaimStaleDays is how many whole days a person's claim on a slice issue may show no activity before it holds
+	// nothing: 1 to 365 (StaleDays).
+	ClaimStaleDays int        `json:"claim_stale_days"`
+	Rest           store.Rest `json:"-"`
+}
+
+// StaleDays is intake.claim_stale_days as it is used: from 1 to 365, else the default.
+func (i Intake) StaleDays() int {
+	if i.ClaimStaleDays >= 1 && i.ClaimStaleDays <= 365 {
+		return i.ClaimStaleDays
+	}
+	return Default().Intake.ClaimStaleDays
+}
+
+// Release is what a release qualification (release qualify) runs besides the test suite.
+type Release struct {
+	// IntegrationCommand and PerformanceCommand are the project's integration-test and performance commands, run at the
+	// release's commit; blank means none is declared, and that check is not configured.
+	IntegrationCommand string     `json:"integration_command,omitzero"`
+	PerformanceCommand string     `json:"performance_command,omitzero"`
+	Rest               store.Rest `json:"-"`
+}
+
 // Default is MACH's settings before a project changes any.
 func Default() *Config {
 	c := &Config{Version: 1}
 	c.Tickets = Tickets{Provider: "local", LocalPrefix: "LOCAL", Commands: map[string][]string{}, StateNames: map[string]string{},
 		GitHub: GitHubTickets{StatusComments: true, MonitorAccounts: []jsontext.Value{}}}
-	c.Models = Models{Planning: "fable", Contracts: "opus", Build: "opus", Utility: "haiku", Review: "sonnet"}
+	c.Models = Models{Planning: "fable", Contracts: "opus", Build: "opus", Utility: "haiku", Review: "sonnet", Verify: "sonnet", Audit: "sonnet"}
+	c.Telemetry.MaxGroomedPerPass = 3 // 0.38.1: issue_rules.MAX_GROOMED_PER_PASS
 	c.Review = Review{MaxLoops: 3, NitCap: 5, SecurityExceptionBy: []string{}, SecurityVeto: true,
 		High:   ReviewLevel{Approvals: 3, Reviewers: 3, HumanApproval: true},
 		Medium: ReviewLevel{Approvals: 2, Reviewers: 3},
@@ -451,7 +556,9 @@ func Default() *Config {
 		RequiredTopics: []string{"language", "framework", "storage", "testing", "deployment", "coding-standards"},
 		Overview:       "docs/architecture/overview.md"}
 	c.Policies = Policies{Dir: "policies", AcceptBy: []string{}}
-	c.Factory = Factory{MaxParallel: 4, MaxParallelHigh: 3, ClaimMinutes: 90}
+	c.Factory = Factory{MaxParallel: 4, MaxParallelHigh: 3, ClaimMinutes: 90,
+		Supervisor: true, AutonomyCeiling: "supervised", AllowMerge: true, MaxRisk: "High", MonitoringRequests: true, Notifications: true}
+	c.Intake.ClaimStaleDays = 3 // 0.38.1: intake.py DEFAULT_CLAIM_STALE_DAYS
 	c.Product.OperatorDecisions = "notify"
 	c.Git.AutoCommit = true
 	c.Cleanup.Archive = "none"

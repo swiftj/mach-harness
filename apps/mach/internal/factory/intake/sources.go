@@ -30,7 +30,6 @@ const (
 	ideasFolder      = "IDEAS"
 	needsFolder      = "NEEDS"
 	designFolder     = "DESIGN"
-	defaultStaleDays = 3
 	aliveRetry       = time.Hour
 )
 
@@ -72,23 +71,9 @@ func Open(ctx context.Context, project string, now func() time.Time, getenv func
 		return nil, refused("bad-config", "The project's settings cannot be read: %v.", err).Then("Fix .factory/config.json and run it again.")
 	}
 	l.cfg = cfg
-	l.maxPar, l.maxHigh = cfg.Factory.MaxParallel, cfg.Factory.MaxParallelHigh
-	if l.maxPar < 1 {
-		l.maxPar = config.Default().Factory.MaxParallel
-	}
-	if l.maxHigh < 1 {
-		l.maxHigh = config.Default().Factory.MaxParallelHigh
-	}
+	l.maxPar, l.maxHigh = cfg.Factory.Parallel(), cfg.Factory.ParallelHigh()
 	l.named = specs.NamedBranch(cfg)
-	l.cfgStale = defaultStaleDays
-	if raw, ok := cfg.Rest["intake"]; ok {
-		var section struct {
-			Days *int `json:"claim_stale_days"`
-		}
-		if json.Unmarshal(raw, &section) == nil && section.Days != nil && *section.Days >= 1 && *section.Days <= 365 {
-			l.cfgStale = *section.Days
-		}
-	}
+	l.cfgStale = cfg.Intake.StaleDays()
 	return l, nil
 }
 

@@ -145,11 +145,17 @@ func (f *Factory) readPolicy() policy.Policy { return policy.Read(f.ctx(), f.Sys
 // Policy is the policy in force right now, read from disk every time it is needed, after the project's own settings
 // as they are on disk now.
 func (f *Factory) Policy() policy.Policy {
+	return policy.Effective(f.readPolicy(), f.settings())
+}
+
+// settings are the project's settings as they are on disk now, so a change made after the Factory started is seen;
+// the settings it started with when the file cannot be read now.
+func (f *Factory) settings() *config.Config {
 	cfg, err := config.Load(f.Project)
-	if err != nil {
-		cfg = f.Config
+	if err != nil || cfg == nil {
+		return f.Config
 	}
-	return policy.Effective(f.readPolicy(), cfg)
+	return cfg
 }
 
 // requireLine is the intake line, or the refusal that says why there is none.

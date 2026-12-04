@@ -79,8 +79,7 @@ func (f *Factory) newMonitor() *Monitor {
 		}
 	}
 	m.accounts = rules.MonitorAccounts(raw)
-	n, set := rules.Int(f.Config.Telemetry.Rest["max_groomed_per_pass"])
-	m.cap = rules.GroomedPerPass(n, set)
+	m.cap = f.Config.Telemetry.GroomedPerPass()
 	if f.Needs.Tracker != nil {
 		m.tracker, _ = f.Needs.Tracker(f.Call, m.provider)
 	}

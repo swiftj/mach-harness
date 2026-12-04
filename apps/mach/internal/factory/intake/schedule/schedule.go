@@ -381,14 +381,7 @@ type Ceiling struct {
 // Ceilings is the ceiling in force. A lower limit is taken; a higher one is clamped to the settings, unless a person
 // raised it for this run (byPerson), and never above MaxByPerson. limit 0 means none was given.
 func Ceilings(f config.Factory, limit int, limitGiven, sequential, byPerson bool) (Ceiling, error) {
-	settings := f.MaxParallel
-	if settings < 1 {
-		settings = config.Default().Factory.MaxParallel
-	}
-	high := f.MaxParallelHigh
-	if high < 1 {
-		high = config.Default().Factory.MaxParallelHigh
-	}
+	settings, high := f.Parallel(), f.ParallelHigh()
 	if limitGiven && limit < 1 {
 		return Ceiling{}, refusal.Newf("bad-limit", "--limit must be a whole number of at least 1, not %d.", limit).Then("Give --limit a number from 1.")
 	}
