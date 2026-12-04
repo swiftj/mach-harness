@@ -157,7 +157,12 @@ type Intent struct {
 		ChangedShippedRules int        `json:"changed_shipped_rules"`
 		Rest                store.Rest `json:"-"`
 	} `json:"small_change"`
-	Rest store.Rest `json:"-"`
+	// LanesFromTasks is the fewest tasks a plan skeleton holds before the plan brief asks the contract engineer to
+	// look for parts to build at the same time. Two lanes need two test-then-code pairs (four tasks) and nothing to
+	// share; below six there is at most one pair to overlap with another, which seldom pays for a second checkout, a
+	// second builder and the join. Less than 1 means the default.
+	LanesFromTasks int        `json:"lanes_from_tasks"`
+	Rest           store.Rest `json:"-"`
 }
 
 type Verify struct {
@@ -540,6 +545,17 @@ func (s Studio) HandoffTo() string {
 	return "auto"
 }
 
+// DefaultLanesFromTasks is intent.lanes_from_tasks when a project sets none.
+const DefaultLanesFromTasks = 6
+
+// LanesFrom is intent.lanes_from_tasks: a whole number of at least 1, else the default.
+func (c *Config) LanesFrom() int {
+	if c.Intent.LanesFromTasks >= 1 {
+		return c.Intent.LanesFromTasks
+	}
+	return DefaultLanesFromTasks
+}
+
 // Default is MACH's settings before a project changes any.
 func Default() *Config {
 	c := &Config{Version: 1}
@@ -554,6 +570,7 @@ func Default() *Config {
 	c.Security.Scan.Enabled = true
 	c.Intent.SmallChange.Requirements, c.Intent.SmallChange.Scenarios = 3, 4
 	c.Intent.SmallChange.Questions, c.Intent.SmallChange.ChangedShippedRules = 5, 1
+	c.Intent.LanesFromTasks = DefaultLanesFromTasks
 	c.Verify.ScreenEvidence, c.Verify.MaxTries = "prefer", 3
 	c.Audit = Audit{Gold: 90, Silver: 70, MaxAgeDays: 30}
 	c.Build = Build{UpdateFromMain: true, Suite: "checkpoints", MaxLanes: 3, RequireAudit: true, FetchMain: true}

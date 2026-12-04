@@ -426,11 +426,15 @@ func (s *station) runCheckPlan(c *cli.Call) (any, error) {
 			problems = append(problems, fmt.Sprintf("'## %s' is empty; write '- None.' if nothing applies", name))
 		}
 	}
+	// A field the skeleton left as a fill mark is named once, by the leftover check above, and checked once filled.
 	appType := strings.ToLower(strings.Trim(header["App type"], "`"))
-	if header["App type"] != "" && !contains(appTypes, appType) {
+	if header["App type"] != "" && !isFill(header["App type"]) && !contains(appTypes, appType) {
 		problems = append(problems, "'App type' must be one of: "+strings.Join(appTypes, ", "))
 	}
 	risk := header["Risk tier"]
+	if isFill(risk) {
+		risk = ""
+	}
 	if risk != "" && !contains(riskTiers, risk) {
 		problems = append(problems, "'Risk tier' must be High, Medium or Low")
 	} else if risk != "" && cell.Risk != nil && index(riskTiers, risk) > index(riskTiers, *cell.Risk) {
@@ -439,7 +443,7 @@ func (s *station) runCheckPlan(c *cli.Call) (any, error) {
 	contracts := []string{}
 	raw := header["Contracts"]
 	mainHead := gitx.At(c.Project).Head(c)
-	if raw != "" && !strings.HasPrefix(strings.ToLower(raw), "none") {
+	if raw != "" && !isFill(raw) && !strings.HasPrefix(strings.ToLower(raw), "none") {
 		for _, item := range strings.Split(raw, ",") {
 			if item = strings.Trim(strings.TrimSpace(item), "`"); item != "" {
 				contracts = append(contracts, item)

@@ -102,9 +102,11 @@ type LaneView struct {
 	Of     int      `json:"of"`
 }
 
-// Engineer is what starting the contract engineer directly takes: its agent and the three files its prompt names.
+// Engineer is what starting the contract engineer directly takes: its agent, the effort that agent's definition runs
+// at (high for a High-risk ticket, medium otherwise), and the three files its prompt names.
 type Engineer struct {
 	AgentType    string `json:"agent_type"`
+	Effort       string `json:"effort"`
 	Brief        string `json:"brief"`
 	PlanTemplate string `json:"plan_template"`
 	Command      string `json:"command"`

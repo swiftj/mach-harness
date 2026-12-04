@@ -1,5 +1,8 @@
 // Package timing says where a ticket's time went, from its own records (0.36.0): the lines `mach decide` and the
-// Factory's status show for a ticket that is building or built.
+// Factory's status show for a ticket that is planned, building or built.
+//
+// Planning's time is its latest visit of the plan station in lifecycle.jsonl, from entry (the plan brief written, or
+// the first plan check) to exit, with the plan checks that refused in it (0.50.0).
 //
 // The tests' time comes from build.json (whole_suite, test_time, estimate, each task's attempts), else from
 // build-report.json's timing. The heavy tier's line and the slowest test files come from build.json's whole_suite.heavy
@@ -54,6 +57,7 @@ type Facts struct {
 	ElapsedSeconds *float64     `json:"elapsed_seconds"`
 	WaitingSeconds *float64     `json:"waiting_seconds"`
 	LanesWaiting   *string      `json:"lanes_waiting"`
+	Planning       *Planning    `json:"planning,omitzero"`
 	Lines          []string     `json:"lines"`
 }
 
@@ -377,6 +381,85 @@ func strugglingWords(found []Struggling) string {
 	return fmt.Sprintf("Struggling: %s. The plan can be sent back to be planned again (replan), or a person can look at %s.", strings.Join(each, "; "), them)
 }
 
+// Planning is how long a ticket's planning took and how many times the plan check refused in it (0.50.0): the latest
+// visit of the plan station in the lifecycle log, from its entry (the plan brief written, or the first plan check) to
+// its exit.
+type Planning struct {
+	Seconds  *float64 `json:"seconds"`  // nil when the visit's times cannot be read
+	Refusals int      `json:"refusals"` // plan checks that refused before the one that passed
+	Done     bool     `json:"done"`     // the visit ended with the plan accepted; false while it is open
+}
+
+// PlanningOf is the ticket's latest planning, or nil when it has none on record.
+func PlanningOf(ticketDir string) *Planning {
+	records := loose.Lines(filepath.Join(ticketDir, "lifecycle.jsonl"))
+	visit := ""
+	for _, r := range records {
+		if r.S("station") == "plan" && r.S("type") == "station.entered" {
+			visit = r.S("visit")
+		}
+	}
+	if visit == "" {
+		return nil
+	}
+	p := &Planning{}
+	var start, end time.Time
+	var previous loose.Obj
+	for _, r := range records {
+		if r.S("station") != "plan" || r.S("visit") != visit {
+			previous = r
+			continue
+		}
+		at, ok := store.Time(r.S("at"))
+		switch data := r.Obj("data"); r.S("type") {
+		case "station.entered":
+			if ok {
+				start = at
+			}
+		case "station.exited":
+			if ok {
+				end = at
+			}
+			p.Done = data.S("outcome") == "planned"
+		case "gate.evaluated":
+			if data.S("gate") != "plan.check" || data.S("outcome") != "refuse" {
+				break
+			}
+			// check-plan records its own refusal with the count of errors, and the station records the same refusal
+			// again without it: one check, counted once.
+			before := previous.Obj("data")
+			if !data.Has("errors") && previous.S("type") == "gate.evaluated" && before.S("gate") == "plan.check" && before.S("outcome") == "refuse" &&
+				before.S("reason_code") == data.S("reason_code") && before.Has("errors") {
+				break
+			}
+			p.Refusals++
+		}
+		previous = r
+	}
+	if !start.IsZero() && !end.IsZero() && !end.Before(start) {
+		seconds := end.Sub(start).Seconds()
+		p.Seconds = &seconds
+	}
+	return p
+}
+
+func planningWords(p *Planning) string {
+	if p == nil {
+		return ""
+	}
+	refused := fmt.Sprintf("the plan check refused %d %s before it passed", p.Refusals, plural(p.Refusals, "time", "times"))
+	if p.Refusals == 0 {
+		refused = "the plan check passed the first time"
+	}
+	if !p.Done {
+		if p.Refusals == 0 {
+			return ""
+		}
+		return fmt.Sprintf("Planning is under way: the plan check has refused %d %s so far.", p.Refusals, plural(p.Refusals, "time", "times"))
+	}
+	return fmt.Sprintf("Planning took %s; %s.", Span(p.Seconds), refused)
+}
+
 // LanesWaiting is the build station's one sentence on why a ticket's lanes wait for a builder's place (build.json's
 // lanes.waiting, while the lanes are open), or "".
 func LanesWaiting(build loose.Obj) string {
@@ -400,7 +483,8 @@ func Of(ticketDir string) Facts {
 	if lanes := LanesWaiting(build); lanes != "" {
 		f.LanesWaiting = &lanes
 	}
-	lines := []string{Val(f.LanesWaiting), testsWords(f.Tests)}
+	f.Planning = PlanningOf(ticketDir)
+	lines := []string{planningWords(f.Planning), Val(f.LanesWaiting), testsWords(f.Tests)}
 	lines = append(lines, heavyWords(build)...)
 	lines = append(lines, slowestWords(slowest(build, report)), Val(f.Estimate), strugglingWords(f.Struggling), waitingWords(w))
 	for _, l := range lines {

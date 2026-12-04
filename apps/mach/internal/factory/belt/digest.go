@@ -28,8 +28,8 @@ type Digest struct {
 	Faults         string   `json:"faults,omitzero"`
 }
 
-// timedStages are the stages whose time on tests and waiting is shown.
-var timedStages = []string{"building", "built"}
+// timedStages are the stages whose time (planning, tests, waiting) is shown.
+var timedStages = []string{"planned", "building", "built"}
 
 func (b *Belt) digest(r *run, s *Step) *Digest {
 	id, stage := s.TicketID, s.StageOf()

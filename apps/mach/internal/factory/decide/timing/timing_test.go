@@ -61,3 +61,44 @@ func TestSpan(t *testing.T) {
 		t.Error("seconds")
 	}
 }
+
+// 0.50.0: planning's time is its latest plan visit, entry to exit, and the plan checks that refused in it; check-plan's
+// own refusal and the station's record of the same refusal count once.
+func TestPlanningTookAndRefusals(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "lifecycle.jsonl", `{"seq":1,"at":"2026-12-04T09:00:00Z","type":"station.entered","station":"groom","visit":"groom#1","data":{}}
+{"seq":2,"at":"2026-12-04T09:10:00Z","type":"station.exited","station":"groom","visit":"groom#1","data":{"outcome":"spec-ready"}}
+{"seq":3,"at":"2026-12-04T10:00:00Z","type":"station.entered","station":"plan","visit":"plan#1","data":{"stage":"spec-ready","brief":true}}
+{"seq":4,"at":"2026-12-04T10:05:00Z","type":"gate.evaluated","station":"plan","visit":"plan#1","data":{"gate":"plan.check","outcome":"refuse","reason_code":"plan-invalid","errors":3}}
+{"seq":5,"at":"2026-12-04T10:05:00Z","type":"gate.evaluated","station":"plan","visit":"plan#1","data":{"gate":"plan.check","outcome":"refuse","reason_code":"plan-invalid"}}
+{"seq":6,"at":"2026-12-04T10:08:00Z","type":"gate.evaluated","station":"plan","visit":"plan#1","data":{"gate":"plan.check","outcome":"refuse","reason_code":"plan-invalid","errors":1}}
+{"seq":7,"at":"2026-12-04T10:08:00Z","type":"gate.evaluated","station":"plan","visit":"plan#1","data":{"gate":"plan.check","outcome":"refuse","reason_code":"plan-invalid"}}
+{"seq":8,"at":"2026-12-04T10:12:30Z","type":"gate.evaluated","station":"plan","visit":"plan#1","data":{"gate":"plan.check","outcome":"pass","reason_code":null}}
+{"seq":9,"at":"2026-12-04T10:12:30Z","type":"station.exited","station":"plan","visit":"plan#1","data":{"outcome":"planned"}}
+`)
+	f := Of(dir)
+	if f.Planning == nil || *f.Planning.Seconds != 750 || f.Planning.Refusals != 2 || !f.Planning.Done {
+		t.Fatalf("%+v", f.Planning)
+	}
+	if !slices.Contains(f.Lines, "Planning took 12 min; the plan check refused 2 times before it passed.") {
+		t.Errorf("%q", f.Lines)
+	}
+	// A plan passed the first time, and planning under way.
+	write(t, dir, "lifecycle.jsonl", `{"at":"2026-12-04T10:00:00Z","type":"station.entered","station":"plan","visit":"plan#1","data":{}}
+{"at":"2026-12-04T10:00:45Z","type":"station.exited","station":"plan","visit":"plan#1","data":{"outcome":"planned"}}
+`)
+	if lines := Of(dir).Lines; !slices.Contains(lines, "Planning took 45 s; the plan check passed the first time.") {
+		t.Errorf("%q", lines)
+	}
+	write(t, dir, "lifecycle.jsonl", `{"at":"2026-12-04T10:00:00Z","type":"station.entered","station":"plan","visit":"plan#2","data":{}}
+{"at":"2026-12-04T10:01:00Z","type":"gate.evaluated","station":"plan","visit":"plan#2","data":{"gate":"plan.check","outcome":"refuse","reason_code":"plan-missing"}}
+`)
+	if p := PlanningOf(dir); p == nil || p.Done || p.Seconds != nil || p.Refusals != 1 {
+		t.Errorf("%+v", p)
+	} else if lines := Of(dir).Lines; !slices.Contains(lines, "Planning is under way: the plan check has refused 1 time so far.") {
+		t.Errorf("%q", lines)
+	}
+	if PlanningOf(t.TempDir()) != nil {
+		t.Error("no log, no planning")
+	}
+}

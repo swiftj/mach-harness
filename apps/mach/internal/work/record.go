@@ -59,6 +59,10 @@ type Cell struct {
 	ADRExceptions      []adr.Exception  `json:"adr_exceptions,omitzero"`
 	ADRAcceptances     []adr.Acceptance `json:"adr_acceptances,omitzero"`
 	ADRReplans         []ADRReplan      `json:"adr_replans,omitzero"`
+	// The plan brief and the plan skeleton (0.50.0): each file as last written, with its digest. Written by the intent
+	// station's plan-brief and plan-skeleton.
+	PlanBrief    *PlanFile `json:"plan_brief,omitzero"`
+	PlanSkeleton *PlanFile `json:"plan_skeleton,omitzero"`
 
 	// The records the policy and principle packages describe; kept here as they were written, because their shape is
 	// theirs (policies.py, cell.py principles), not this package's.
@@ -70,6 +74,15 @@ type Cell struct {
 	StationFields
 
 	Rest store.Rest `json:"-"`
+}
+
+// PlanFile is a file the intent station wrote for planning: its name in the ticket's folder, its SHA-256, and when it
+// was written. It is written again only when what it says changes, so At is when its content last changed.
+type PlanFile struct {
+	Path   string     `json:"path"`
+	SHA256 string     `json:"sha256"`
+	At     string     `json:"at"`
+	Rest   store.Rest `json:"-"`
 }
 
 // Small is cell.json's "small": where a small change came from.

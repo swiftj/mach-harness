@@ -377,6 +377,11 @@ func Leftover(text string) []string {
 		case strings.Contains(line, "<!--"):
 			problems = append(problems, fmt.Sprintf("line %d: remove the template comment", number))
 		case drawn[number]:
+		case fillRE.MatchString(bare):
+			// The plan skeleton's marks: every one is named, so the engineer sees each place still to fill.
+			for _, m := range fillRE.FindAllString(bare, -1) {
+				problems = append(problems, fmt.Sprintf("line %d: fill in what the plan skeleton left for you: %s", number, m))
+			}
 		default:
 			if m := PlaceholderRE.FindString(bare); m != "" && !strings.HasPrefix(m, "<http://") && !strings.HasPrefix(m, "<https://") {
 				problems = append(problems, fmt.Sprintf("line %d: replace the placeholder %s", number, m))

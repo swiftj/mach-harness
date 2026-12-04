@@ -256,6 +256,9 @@ func TestBeltJSKnowsEveryShippedAgentAndItsLimits(t *testing.T) {
 		shipped = append(shipped, strings.TrimSuffix(filepath.Base(a), ".md"))
 	}
 	slices.Sort(shipped)
+	// contract-engineer-medium is the contract engineer at medium effort (0.50.0). belt.js never names it: a plan step
+	// names no agent type, and the intent skill starts the engineer the step's "engineer" names.
+	shipped = slices.DeleteFunc(shipped, func(name string) bool { return name == "contract-engineer-medium" })
 	if !slices.Equal(shipped, []string{"builder", "contract-engineer", "reviewer", "verifier"}) {
 		t.Errorf("AGENT_TYPES lists every shipped agent: %v", shipped)
 	}

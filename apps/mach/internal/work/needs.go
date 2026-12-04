@@ -77,9 +77,23 @@ type Needs struct {
 	// through it, and next-id reads the slice IDs held on GitHub.
 	Tracker func(c *cli.Call, provider string) (*issues.Tracker, error)
 
+	// Tests is what MACH already knows of a project's tests, for the plan brief: the test command the build station
+	// would run and where it comes from, and which of the files given are test files as the build station's suite
+	// recognises them. nil: the brief says the tests are not known and the engineer looks.
+	Tests func(ctx context.Context, t *Ticket, cell *Cell, files []string) TestFacts
+
 	// VoidApproval is merge.py void_approval: a reviewed ticket that gets a new commit (an ADR accepted on its branch)
 	// is sent back to be verified and reviewed again. Not joined until the merge station is written.
 	VoidApproval func(ctx context.Context, project, ticket, reason string, accepted []string) error
+}
+
+// TestFacts is what Needs.Tests found.
+type TestFacts struct {
+	Command string // "" when none is known
+	Source  string // where the command comes from, in words: "build.commands.test", "the readiness audit", ...
+	// Files are the test files among those given, each with the runner the build station would run it alone with
+	// ("python", "go", "javascript", ..., "unknown").
+	Files map[string]string
 }
 
 // ADRNeeds is what the intent station reads of decision records from Git, each the adr package's function with the

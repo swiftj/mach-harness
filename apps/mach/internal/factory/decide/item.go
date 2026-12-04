@@ -393,8 +393,8 @@ func (l *lister) record(id, state string, step explain.Step, report *explain.Rep
 			runAgain(id, "The line reads the architecture decisions again and, once every required topic is covered, the contract engineer plans the ticket.",
 				"Check again"))
 	}
-	// Where a building or built ticket's time went, as data, never a choice.
-	if stage == "building" || stage == "built" {
+	// Where a planned, building or built ticket's time went, as data, never a choice.
+	if stage == "planned" || stage == "building" || stage == "built" {
 		if timed := timing.Of(t.Dir); len(timed.Lines) > 0 {
 			facts.Time = &timed
 		}
