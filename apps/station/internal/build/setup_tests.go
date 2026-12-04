@@ -28,7 +28,8 @@ var (
 // PythonExecutable is what build.py's sys.executable would be when the station runs as `python3 build.py` here, worked
 // out without starting Python (the native program must not use Python where it is in use): "" when there is no python3.
 //
-// The shell finds python3 on PATH (Which), and CPython records that path, made absolute, symlinks kept; then:
+// The shell finds python3 on PATH (Which), and CPython on macOS records that path made absolute, with its folder's
+// symlinks resolved and its own name kept; then:
 //   - PYTHONEXECUTABLE, when set, is what CPython takes as its executable instead (searched on PATH when it has no "/");
 //   - Apple's /usr/bin/python3 is xcode-select's shim, which runs <developer dir>/usr/bin/python3 by that path;
 //   - a Homebrew Python's sitecustomize.py sets sys.executable to its opt path when the interpreter's real path is under
@@ -53,19 +54,30 @@ func pythonExecutable() string {
 	}
 	found = absPath(found)
 	if found == "/usr/bin/python3" && isXcodeShim(found) {
-		return developerDir() + "/usr/bin/python3"
+		found = developerDir() + "/usr/bin/python3"
 	}
+	recorded := realDir(found)
 	if venv(found) {
-		return found
+		return recorded
 	}
 	real, err := filepath.EvalSymlinks(found)
 	if err != nil {
-		return found
+		return recorded
 	}
 	if value := homebrewExecutable(real); value != "" {
 		return value
 	}
-	return found
+	return recorded
+}
+
+// realDir is the path with its folder's symlinks resolved and its own name kept: what CPython on macOS records as
+// sys.executable for an interpreter found at path.
+func realDir(path string) string {
+	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return path
+	}
+	return filepath.Join(dir, filepath.Base(path))
 }
 
 func absPath(path string) string {
@@ -268,42 +280,29 @@ func CalibrateTestFile(cell *Cell) (*pyjson.Map, error) {
 	return pyjson.M("trusted", false, "why", why), nil
 }
 
-// testsInScript is tests_in's body, run by the python3 PythonExecutable names: Python's own parser and ast.dump are the only
-// exact way to tell whether a test's code changed.
-const testsInScript = `import ast, json, sys
-source = sys.stdin.buffer.read().decode("utf-8")
-try:
-    tree = ast.parse(source)
-except (SyntaxError, ValueError):
-    print("null")
-else:
-    found = {}
-    for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
-            found[node.name] = ast.dump(node)
-        elif isinstance(node, ast.ClassDef):
-            for item in node.body:
-                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test"):
-                    found[f"{node.name}.{item.name}"] = ast.dump(item)
-    print(json.dumps(found))
-`
-
 // TestsIn is tests_in(source): each test in a Python test file, as "Class.test_name" (or "test_name" at module level),
-// with a fingerprint of its code; nil (None) when the source does not parse, or when no python3 is here to parse it.
+// with a fingerprint of its code; nil (None) when the source does not parse. Python's ast module is not used: the source is
+// read by this package's own reading of Python (pysource_*.go), whose fingerprint of a test is equal for two versions of
+// it exactly when ast.dump's would be.
 func TestsIn(source string) *pyjson.Map {
-	python := PythonExecutable()
-	if python == "" {
-		return nil
-	}
-	done, err := Run([]string{python, "-I", "-c", testsInScript}, "", RunOpts{Input: &source, Replace: true})
-	if err != nil || done.ReturnCode != 0 {
-		return nil
-	}
-	value, err := pyjson.Loads([]byte(done.Stdout))
+	body, err := pyParseModule(source)
 	if err != nil {
 		return nil
 	}
-	return pyjson.Dict(value)
+	found := pyjson.NewMap()
+	isFunc := func(n *pyNode) bool { return n.kind == "FunctionDef" || n.kind == "AsyncFunctionDef" }
+	for _, node := range body {
+		if isFunc(node) && strings.HasPrefix(node.s, "test") {
+			found.Set(node.s, node.Dump())
+		} else if node.kind == "ClassDef" {
+			for _, item := range node.kids[2].kids {
+				if isFunc(item) && strings.HasPrefix(item.s, "test") {
+					found.Set(node.s+"."+item.s, item.Dump())
+				}
+			}
+		}
+	}
+	return found
 }
 
 // FileTest is a (file, test) pair of tests_of_this_task.
