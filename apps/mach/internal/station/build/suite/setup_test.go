@@ -46,7 +46,7 @@ func TestSetupRunsOnceWhileTheDependencyFilesAreUnchanged(t *testing.T) {
 	if ran, err := s.EnsureSetup(SetupOptions{}); ran != nil || err != nil {
 		t.Fatalf("no setup command, nothing runs: %v %v", ran, err)
 	}
-	if _, found := s.B.Record.Rest["setup_runs"]; found {
+	if s.B.Record.SetupRuns != nil {
 		t.Error("a build without a setup command records nothing new")
 	}
 	s.B.Record.SetupCmd = ptr(tool.command())
@@ -99,7 +99,7 @@ func TestAFailingSetupIsSaidAsTheSetup(t *testing.T) {
 	if strings.Contains(words, "—") {
 		t.Error("an em dash")
 	}
-	if _, found := disk(t, p).Rest["setup_runs"]; found {
+	if disk(t, p).SetupRuns != nil {
 		t.Error("a failed setup records no run")
 	}
 	_, err = s.EnsureSetup(SetupOptions{})

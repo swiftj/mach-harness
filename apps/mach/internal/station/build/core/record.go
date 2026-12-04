@@ -46,6 +46,16 @@ type Record struct {
 	LintCmd   *string `json:"lint_cmd"`
 	FormatCmd *string `json:"format_cmd,omitzero"`
 	SetupCmd  *string `json:"setup_cmd,omitzero"`
+
+	// What the start ran before any change, and how long it expects the build's tests to take.
+	BaselineRun *BaselineRun `json:"baseline_run,omitzero"`
+	Estimate    *Estimate    `json:"estimate,omitzero"`
+	// Where the setup command last ran, by working copy; and how lint did before any change.
+	SetupRuns   map[string]SetupRun `json:"setup_runs,omitzero"`
+	LintAtStart *LintAtStart        `json:"lint_at_start,omitzero"`
+	// The whole-suite runs that failed outside the ticket and passed when run once more.
+	SuspectedFlaky []FlakyEntry `json:"suspected_flaky,omitzero"`
+
 	// Suite is how the whole suite stood after the last step: "green", "red" or "unknown".
 	Suite      string      `json:"suite,omitzero"`
 	Tasks      []Task      `json:"tasks"`

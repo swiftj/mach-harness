@@ -185,9 +185,7 @@ func TestFlakyReportReadsTheLanesTasks(t *testing.T) {
 	t.Parallel()
 	entry := FlakyEntry{Step: "green", Task: ptr("T01"), At: "x", Command: "c", Tests: []FailingTest{{Name: "n", File: "f"}}}
 	rec := &core.Record{Tasks: []core.Task{{ID: "T01", SuspectFlaky: core.Raw([]FlakyEntry{entry})}}}
-	if err := rec.SetExtra("suspected_flaky", []FlakyEntry{entry}); err != nil {
-		t.Fatal(err)
-	}
+	rec.SuspectedFlaky = []FlakyEntry{entry}
 	if got := FlakyReport(rec); len(got) != 1 || got[0].Step != "green" {
 		t.Fatalf("%+v", got)
 	}

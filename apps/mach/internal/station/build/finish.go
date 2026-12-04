@@ -212,9 +212,9 @@ func (s *station) writeReport(b *core.Build, final *report.Tests, ran *suite.Run
 		f := formatting.Reported()
 		r.Format = &f
 	}
-	var atStart report.LintAtStart
-	if found, _ := b.Record.Extra("lint_at_start", &atStart); found {
-		r.LintAtStart = &atStart
+	if atStart := b.Record.LintAtStart; atStart != nil {
+		copied := *atStart
+		r.LintAtStart = &copied
 	}
 	if entryPoints != "" {
 		r.EntryPoints = checks.KeepEntryPoints(b, entryPoints, dir)

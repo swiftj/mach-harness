@@ -1,6 +1,7 @@
 package core
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -124,14 +125,10 @@ func MergeLane(mine, disk *Record) *Record {
 	slices.Sort(files)
 	merged.TestFiles = slices.Compact(files)
 	// Where the setup command last ran in the lane's working copy: this command's own run wins.
-	var mineRuns, diskRuns map[string]any
-	_, _ = mine.Extra("setup_runs", &mineRuns)
-	if found, _ := disk.Extra("setup_runs", &diskRuns); found && diskRuns != nil {
-		for k, v := range mineRuns {
-			diskRuns[k] = v
-		}
-		merged.Rest = cloneRest(mine.Rest)
-		_ = merged.SetExtra("setup_runs", diskRuns)
+	if disk.SetupRuns != nil {
+		runs := maps.Clone(disk.SetupRuns)
+		maps.Copy(runs, mine.SetupRuns)
+		merged.SetupRuns = runs
 	}
 	if disk.LastStepAt > merged.LastStepAt {
 		merged.LastStepAt = disk.LastStepAt
@@ -140,14 +137,6 @@ func MergeLane(mine, disk *Record) *Record {
 		merged.StartedAt = disk.StartedAt
 	}
 	return &merged
-}
-
-func cloneRest(r store.Rest) store.Rest {
-	out := store.Rest{}
-	for k, v := range r {
-		out[k] = v
-	}
-	return out
 }
 
 // TickPlan marks a task done in the plan file at path; a ticket with no plan.md is left as it is.

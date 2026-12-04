@@ -328,25 +328,16 @@ func (s *Suite) hardening() bool {
 	return p != nil && p.Hardening
 }
 
-// BaselineRecord is build.json's baseline_run: the start's whole run, as the start recorded it.
-type BaselineRecord struct {
-	Command  string     `json:"command"`
-	ExitCode int        `json:"exit_code"`
-	Passed   bool       `json:"passed"`
-	Seconds  float64    `json:"seconds"`
-	Rest     store.Rest `json:"-"`
-}
+// BaselineRecord is build.json's baseline_run, core's type.
+type BaselineRecord = core.BaselineRun
 
 // baselinePassed reports whether the start's baseline run passed (a lane reads the ticket's).
 func (s *Suite) baselinePassed() bool {
-	var base BaselineRecord
-	if found, err := s.B.Record.Extra("baseline_run", &base); found && err == nil {
-		return base.Passed
+	if base := s.B.Record.BaselineRun; base != nil {
+		return base.Pass()
 	}
 	if p := s.parentRecord(); p != nil {
-		if found, err := p.Extra("baseline_run", &base); found && err == nil {
-			return base.Passed
-		}
+		return p.BaselineRun.Pass()
 	}
 	return false
 }

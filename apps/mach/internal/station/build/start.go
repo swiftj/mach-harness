@@ -226,9 +226,9 @@ func (s *station) Start(b *core.Build, o *Options) (any, error) {
 	if planned != nil {
 		b.Record.Lanes = planned
 	}
-	_ = b.Record.SetExtra("baseline_run", baseline.kept)
+	b.Record.BaselineRun = baseline.kept
 	if estimate := tests.EstimateAtStart(runners != nil && runners.Fast); estimate != nil {
-		_ = b.Record.SetExtra("estimate", estimate)
+		b.Record.Estimate = estimate
 	}
 	review := gate.HumanReviewRequired || work.Val(b.Info.Risk) == "High"
 	if err := b.UpdateInfo(func(c *work.Cell) error {
@@ -272,8 +272,8 @@ func freshRecord(b *core.Build, earlier *core.Record, tasks []plan.Task, merges 
 
 // startBaseline is what the start ran (or did not) before any change.
 type startBaseline struct {
-	ran  *suite.Run     // the run, when there was one
-	kept map[string]any // build.json's baseline_run
+	ran  *suite.Run        // the run, when there was one
+	kept *core.BaselineRun // build.json's baseline_run
 }
 
 // baseline is the start's baseline run (0.38.1 cmd_start): a hardening ticket records what it started from; --no-baseline
@@ -285,22 +285,23 @@ func (s *station) baseline(b *core.Build, tests *suite.Suite, gate *core.Audit, 
 		ran, err := tests.RunTests(nil)
 		if err != nil {
 			if r, ok := refusal.As(err); ok {
-				return startBaseline{kept: map[string]any{"skipped": "Hardening ticket: the test command could not run at the start (" + r.Message + ")."}}, nil
+				return startBaseline{kept: &core.BaselineRun{Skipped: "Hardening ticket: the test command could not run at the start (" + r.Message + ")."}}, nil
 			}
 			return startBaseline{}, err
 		}
 		kept := runKept(ran)
 		if ran.Passed {
 			b.Record.Suite = "green"
-			kept["note"] = "Hardening ticket: started from a passing suite."
-			kept["failing_at_start"] = ""
+			kept.Note = "Hardening ticket: started from a passing suite."
+			kept.FailingAtStart = new(string)
 		} else {
 			b.Record.Suite = "red"
-			kept["note"] = "Hardening ticket: the suite was already failing at the start."
+			kept.Note = "Hardening ticket: the suite was already failing at the start."
 			if ran.TimedOut() {
-				kept["note"] = "Hardening ticket: " + tests.LimitWords(ran, "carry on", "the whole suite")
+				kept.Note = "Hardening ticket: " + tests.LimitWords(ran, "carry on", "the whole suite")
 			}
-			kept["failing_at_start"] = ran.OutputTail
+			tail := ran.OutputTail
+			kept.FailingAtStart = &tail
 		}
 		return startBaseline{ran: ran, kept: kept}, nil
 	case o.NoBaseline != "":
@@ -309,9 +310,9 @@ func (s *station) baseline(b *core.Build, tests *suite.Suite, gate *core.Audit, 
 				"repository passed its audit, so its tests must pass on the ticket's branch.")
 		}
 		b.Deviation("", "no-baseline", o.NoBaseline)
-		return startBaseline{kept: map[string]any{"skipped": o.NoBaseline}}, nil
+		return startBaseline{kept: &core.BaselineRun{Skipped: o.NoBaseline}}, nil
 	case hardening:
-		return startBaseline{kept: map[string]any{"skipped": "Hardening ticket with no test command yet."}}, nil
+		return startBaseline{kept: &core.BaselineRun{Skipped: "Hardening ticket with no test command yet."}}, nil
 	}
 	ran, err := tests.BaselineRun()
 	if err != nil {
@@ -350,16 +351,14 @@ func (s *station) baseline(b *core.Build, tests *suite.Suite, gate *core.Audit, 
 }
 
 // runKept is a run as build.json's baseline_run keeps it: without its output and its limit.
-func runKept(run *suite.Run) map[string]any {
-	var kept map[string]any
+// The run's other fields (its scope, say) are kept as it wrote them.
+func runKept(run *suite.Run) *core.BaselineRun {
+	kept := &core.BaselineRun{}
 	if data, err := store.Marshal(run); err == nil {
-		_ = store.Unmarshal(data, &kept)
+		_ = store.Unmarshal(data, kept)
 	}
-	if kept == nil {
-		kept = map[string]any{}
-	}
-	delete(kept, "output_tail")
-	delete(kept, "limit_seconds")
+	delete(kept.Rest, "output_tail")
+	delete(kept.Rest, "limit_seconds")
 	return kept
 }
 
@@ -374,9 +373,8 @@ func (s *station) startSetup(b *core.Build, o *Options, earlier *core.Record) (*
 		return nil, refusal.Newf("command-unparsable", "The setup command cannot be read as a command (%v): check its quotes. Nothing was recorded.", err)
 	}
 	b.Record.SetupCmd = &command
-	var runs map[string]suite.SetupRun
-	if found, _ := earlier.Extra("setup_runs", &runs); found && runs != nil {
-		_ = b.Record.SetExtra("setup_runs", runs)
+	if earlier.SetupRuns != nil {
+		b.Record.SetupRuns = earlier.SetupRuns
 	}
 	ran, err := s.suite(b).EnsureSetup(suite.SetupOptions{NoSave: true, AtStart: true})
 	if err != nil {
@@ -390,9 +388,7 @@ func (s *station) startSetup(b *core.Build, o *Options, earlier *core.Record) (*
 	if err != nil {
 		return nil, err
 	}
-	var now map[string]suite.SetupRun
-	_, _ = b.Record.Extra("setup_runs", &now)
-	_ = kept.SetExtra("setup_runs", now)
+	kept.SetupRuns = b.Record.SetupRuns
 	if err := store.Write(b.Path, kept); err != nil {
 		return nil, err
 	}
@@ -439,9 +435,8 @@ func (s *station) startAnswer(b *core.Build, gate *core.Audit, synced *core.Main
 				"its last run has passed since it last ran.", suite.CheckpointShare)
 		}
 	}
-	var estimate suite.Estimate
-	if found, _ := b.Record.Extra("estimate", &estimate); found {
-		a.Estimate = estimate.Says
+	if b.Record.Estimate != nil {
+		a.Estimate = b.Record.Estimate.Says
 	}
 	if planned != nil {
 		l := &StartLanes{Count: len(planned.Lanes), Before: nonNil(planned.Plan.Before), After: nonNil(planned.Plan.After),

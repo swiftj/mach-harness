@@ -82,9 +82,8 @@ func FormatCmd(b *core.Build) string {
 // LintAtStart is build.json's lint_at_start (a lane reads the ticket's), or nil when the start did not record one.
 func LintAtStart(b *core.Build) *report.LintAtStart {
 	for _, rec := range []*core.Record{b.Record, ticket(b).Record} {
-		var l report.LintAtStart
-		if found, err := rec.Extra("lint_at_start", &l); found && err == nil {
-			return &l
+		if rec.LintAtStart != nil {
+			return rec.LintAtStart
 		}
 	}
 	return nil
@@ -196,9 +195,7 @@ func RecordChecksAtStart(b *core.Build, givenFormat string) (AtStart, error) {
 		}
 		record.ExitCode, record.Seconds = ptr(ran.ExitCode), ptr(ran.Seconds)
 	}
-	if err := b.Record.SetExtra("lint_at_start", record); err != nil {
-		return out, err
-	}
+	b.Record.LintAtStart = &record
 	out.LintAtStart = &StartSaid{Status: record.Status, Note: startWords[record.Status]}
 	return out, nil
 }

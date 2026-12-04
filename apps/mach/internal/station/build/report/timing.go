@@ -166,10 +166,10 @@ func TimingOf(b *core.Build, final Tests, lanesTiming jsontext.Value) Timing {
 		steps = []Step{}
 	}
 
-	var baseline struct {
-		Seconds *float64 `json:"seconds"`
+	var baseline core.BaselineRun
+	if rec.BaselineRun != nil {
+		baseline = *rec.BaselineRun
 	}
-	_, _ = rec.Extra("baseline_run", &baseline)
 	var measured []float64
 	for _, s := range steps {
 		if s.TestSeconds != nil {

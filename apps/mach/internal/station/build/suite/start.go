@@ -66,17 +66,8 @@ func (s *Suite) RunnersAtStart(tasks []core.Task) (RunnersSaid, error) {
 	return said, nil
 }
 
-// Estimate is build.json's estimate: how long this build should spend on tests, and what the whole suite at every task
-// would have cost.
-type Estimate struct {
-	At                  string  `json:"at"`
-	Tasks               int     `json:"tasks"`
-	WholeSuiteSeconds   float64 `json:"whole_suite_seconds"`
-	ExpectedWholeRuns   int     `json:"expected_whole_runs"`
-	ExpectedTestSeconds float64 `json:"expected_test_seconds"`
-	OldWaySeconds       float64 `json:"old_way_seconds"`
-	Says                string  `json:"says"`
-}
+// Estimate is core's: build.json names it.
+type Estimate = core.Estimate
 
 // EstimateAtStart is the start's estimate, or nil before a whole run has finished or with no tasks. fast: every runner
 // the plan needs is trusted (RunnersSaid.Fast). 0.38.1: build.py estimate_at_start.

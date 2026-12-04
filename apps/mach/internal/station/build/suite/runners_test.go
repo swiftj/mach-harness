@@ -123,9 +123,7 @@ func TestATaskWithATestNoRunnerKnowsRunsTheWholeSuite(t *testing.T) {
 	dir := t.TempDir()
 	put(t, dir, map[string]string{"spec/invite_spec.rb": "", "tests/test_x.py": ""})
 	rec := &core.Record{TestFileCmd: ptr("python -m unittest {files}"), Focused: core.Raw(map[string]RunnerCheck{"python": {Trusted: true}})}
-	if err := rec.SetExtra("baseline_run", BaselineRecord{Passed: true}); err != nil {
-		t.Fatal(err)
-	}
+	rec.BaselineRun = &BaselineRecord{Passed: ptr(true)}
 	s := fakeIn(t, dir, rec)
 	plan, why, _ := s.FocusedPlan([]string{"spec/invite_spec.rb", "tests/test_x.py"}, false)
 	if plan != nil || !strings.Contains(why, "build.commands.test_file") {
@@ -154,9 +152,7 @@ func TestCalibratingARunner(t *testing.T) {
 	calibrate := func(body string) (RunnerCheck, *Suite) {
 		p.Program("go", body)
 		rec := &core.Record{}
-		if err := rec.SetExtra("baseline_run", BaselineRecord{Passed: true}); err != nil {
-			t.Fatal(err)
-		}
+		rec.BaselineRun = &BaselineRecord{Passed: ptr(true)}
 		s := fakeIn(t, p.Dir, rec)
 		check, err := s.RunnerCheck("go")
 		if err != nil {
