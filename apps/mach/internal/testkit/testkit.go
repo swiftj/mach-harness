@@ -66,6 +66,15 @@ func bare(t testing.TB) *Project {
 	// Git reads nothing of the machine's own: no user or system settings, a fixed author. The same for every test, so
 	// it is set once for the process and tests stay free to run in parallel.
 	gitEnv.Do(func() {
+		// No test may reach the real claude or gh: a refusing stand-in for each is first on PATH for the whole test
+		// process. A test that needs one that answers puts its own in front with Program.
+		if guard, err := os.MkdirTemp("", "mach-test-guard-"); err == nil {
+			for _, name := range []string{"claude", "gh"} {
+				body := "#!/bin/sh\necho \"testkit: a test tried to start the real " + name + "; give it a stand-in with Program\" >&2\nexit 97\n"
+				_ = os.WriteFile(filepath.Join(guard, name), []byte(body), 0o755)
+			}
+			os.Setenv("PATH", guard+string(os.PathListSeparator)+os.Getenv("PATH"))
+		}
 		for k, v := range map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_SYSTEM": os.DevNull,
 			"GIT_AUTHOR_NAME": "Dana Test", "GIT_AUTHOR_EMAIL": "dana@example.test", "GIT_COMMITTER_NAME": "Dana Test",
 			"GIT_COMMITTER_EMAIL": "dana@example.test"} {

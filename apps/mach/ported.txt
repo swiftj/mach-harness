@@ -544,8 +544,8 @@ tests/test_run_lanes.py::RoutingTest -> internal/factory/belt TestWhatNextAtEver
 tests/test_run_lanes.py::LanesStartTest -> internal/factory/belt TestLanesAreStartedThroughTheBuildStation
 tests/test_run_lanes.py::StationRefusalTest -> internal/factory/belt TestLanesAreStartedThroughTheBuildStation
 tests/test_models.py::Project -> dropped: a fixture base class, no tests of its own
-tests/test_models.py::LadderTest -> internal/factory/belt TestAModelThatCannotBeUsedStepsDown
-tests/test_models.py::StepModelTest -> internal/factory/belt TestAModelThatCannotBeUsedStepsDown
+tests/test_models.py::LadderTest -> internal/factory/belt TestAModelThatCannotBeUsedStepsDown; internal/factory/supervise/models TestFamilyAndStepDown, TestClassifyTellsARefusedModelFromAnyOtherError, TestARememberedRefusalMovesTheTierUntilItExpires, TestProbeReadsTheAnswerAndNeverGuesses
+tests/test_models.py::StepModelTest -> internal/factory/belt TestAModelThatCannotBeUsedStepsDown; internal/factory/supervise TestModelUsedRecordsTheChangeAndRefusesWhatIsNotOne
 tests/test_picked_up_again.py::Base -> dropped: a fixture base class, no tests of its own
 tests/test_picked_up_again.py::RecognisingTest -> internal/factory/belt TestAnInterruptedStepIsStartedAgainThenStops
 tests/test_picked_up_again.py::RecordTest -> internal/factory/belt TestAnInterruptedStepIsStartedAgainThenStops, TestThePickupRecordAndACarryOn
@@ -556,7 +556,7 @@ tests/test_doctor.py::SessionCheckTest -> internal/factory/doctor TestTheSession
 tests/test_doctor.py::WorktreeCountTest -> internal/factory/doctor TestWorktreesGitLists
 tests/test_doctor.py::WorkspaceCheckoutTest -> internal/factory/doctor TestTicketWorkspaces
 tests/test_native_program_doctor.py::NativeDoctorTest -> internal/factory/doctor TestTheOneProgram, TestTheRunningProgramIsNotStartedAgain
-tests/test_native_unattended.py::SayItTest -> dropped: the native program in the Factory's runs (native.factory); 0.50.0 has no Python, so every run uses the one program
+tests/test_native_unattended.py::SayItTest -> internal/factory/supervise TestAnOutdatedConsentIsSaidAndNeverWidened; internal/factory/supervise/policy TestTheOutdatedConsentReadsAsNotUsable
 tests/test_slow_tests.py::DoctorTest -> internal/factory/doctor TestTheSlowestTestFilesFromTheRecords
 tests/test_slow_tests.py::DoctorRecordsTest -> internal/factory/doctor TestTheSlowestTestFilesFromTheRecords, TestThe0381ProjectsAreReadAndLeftAsTheyWere
 tests/test_adr_baseline.py::ListAuditDoctorTest -> internal/factory/doctor TestTheADRBaselineWarnsWhileATopicIsMissing
@@ -621,14 +621,10 @@ tests/test_mach_monitoring.py::IsolationTest -> dropped: monitoring takes the gr
 tests/test_mach_provenance.py::SnapshotTest -> internal/factory/supervise/provenance TestTheSnapshotHoldsDigestsVersionsAndIdentifiersOnly, TestAnyFailureIsRecordedAsSuchAndNeverRaised, TestAbsentSettingsAreNotRecordedNeverDefaulted
 tests/test_mach_provenance.py::ReviewFixesTest -> internal/factory/supervise/provenance TestCanonicalIsTheJSONZeroThreeEightHashed, TestTheSnapshotHoldsDigestsVersionsAndIdentifiersOnly, TestAnyFailureIsRecordedAsSuchAndNeverRaised
 tests/test_mach_provenance.py::SupervisorTest -> internal/factory/supervise TestSupervisedRunsApprovedEligibleWorkAndStopsAtTheGate
-tests/test_models.py::Project -> dropped: a fixture base class, no tests of its own
-tests/test_models.py::LadderTest -> internal/factory/supervise/models TestFamilyAndStepDown, TestClassifyTellsARefusedModelFromAnyOtherError, TestARememberedRefusalMovesTheTierUntilItExpires, TestProbeReadsTheAnswerAndNeverGuesses
-tests/test_models.py::StepModelTest -> internal/factory/supervise TestModelUsedRecordsTheChangeAndRefusesWhatIsNotOne
 tests/test_models.py::ExecutorRefusalTest -> internal/factory/supervise/executor TestEndingsThatAreNotAboutTheWorkOrAModel
 tests/test_models.py::SupervisorRetryTest -> internal/factory/supervise TestTheStepRunsAgainOnTheNextModelAndItIsRecorded
 tests/test_native_unattended.py::NativeBase -> dropped: a fixture base class, no tests of its own
 tests/test_native_unattended.py::DefaultToolsTest -> internal/factory/supervise/policy TestAValidLocalGrantIsTheBaseline; internal/factory/supervise/executor TestTheMachRuleIsTheCommandAsAShellIsGivenIt
 tests/test_native_unattended.py::SpacedFolderTest -> internal/factory/supervise/executor TestTheMachRuleIsTheCommandAsAShellIsGivenIt
 tests/test_native_unattended.py::ExecutionTest -> dropped: 0.50.0 has no Python station, so no execution keeps one in Python (MACH_STATION_PYTHON); one rule for the one program replaces the per-station rules, and a grant without it is said and given again (TestAnOutdatedConsentIsSaidAndNeverWidened)
-tests/test_native_unattended.py::SayItTest -> internal/factory/supervise TestAnOutdatedConsentIsSaidAndNeverWidened; internal/factory/supervise/policy TestTheOutdatedConsentReadsAsNotUsable
 tests/test_picked_up_again.py::SupervisorTest -> internal/factory/supervise TestARunThatEndedOnSomethingNotAboutTheWorkStartsAgainLater
