@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -275,5 +276,41 @@ func TestRecordAlongsidePython(t *testing.T) {
 			t.Errorf("seq %d twice", seq)
 		}
 		seen[seq] = true
+	}
+}
+
+// TestAFullDiskAndAnInterruption: test_lifecycle.FailureTest patches lifecycle._write_all in Python's own process; here
+// the same two failures of the one write call. A full disk records nothing, changes nothing and says so once, as Python
+// does (its OSError named); an interruption between the station's write and the log write ends the step there, and the
+// visit's lost exit is never invented afterwards.
+func TestAFullDiskAndAnInterruption(t *testing.T) {
+	cell := newCell(t, "T-1")
+	path := filepath.Join(cell, File)
+	Record(cell, "station.entered", "build", pyjson.M("stage", "building"), Auto, false)
+	before, _ := os.ReadFile(path)
+	saved, savedErr, savedWarned := writeAll, Stderr, warned
+	defer func() { writeAll, Stderr, warned = saved, savedErr, savedWarned }()
+	var said strings.Builder
+	Stderr, warned = &said, false
+	writeAll = func(fd int, data []byte) error { return syscall.ENOSPC }
+	Record(cell, "gate.evaluated", "build", pyjson.M("gate", "build.red"), Auto, false)
+	Record(cell, "station.exited", "build", pyjson.M("outcome", "built"), Auto, false)
+	if after, _ := os.ReadFile(path); string(after) != string(before) || said.String() != "mach lifecycle: not recorded (OSError)\n" {
+		t.Fatalf("full disk: %q, said %q", after, said.String())
+	}
+	writeAll = func(fd int, data []byte) error { panic("interrupted") }
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("the interruption did not end the step")
+			}
+		}()
+		Record(cell, "station.exited", "build", pyjson.M("outcome", "built"), Auto, false)
+	}()
+	writeAll = saved
+	Record(cell, "station.entered", "verify", pyjson.M("stage", "built"), Auto, false)
+	after, _ := os.ReadFile(path)
+	if strings.Contains(string(after), `"station.exited"`) || !strings.HasSuffix(strings.TrimRight(string(after), "\n"), `"stage":"built"}}`) {
+		t.Fatalf("after the interruption: %s", after)
 	}
 }

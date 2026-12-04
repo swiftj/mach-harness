@@ -432,7 +432,7 @@ func existing(path string) ([]byte, error) {
 }
 
 // writeAll is one write call for one whole line (os.write, retried only on EINTR as Python does).
-func writeAll(fd int, data []byte) error {
+var writeAll = func(fd int, data []byte) error {
 	for {
 		_, err := syscall.Write(fd, data)
 		if err != syscall.EINTR {

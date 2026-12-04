@@ -120,6 +120,14 @@ func TestFreshestMainIsPythons(t *testing.T) {
 			_, other := remoteProject(t, dir, `{"main_fetch": {"at": "`+agoISO(5*time.Minute)+`", "ok": false, "remote": "origin/main", "said": true}}`)
 			push(t, other, 1)
 		}},
+		{"unreachable, failed and said 29 minutes ago", []string{"between tasks"}, func(t *testing.T, dir string) {
+			project, _ := remoteProject(t, dir, `{"main_fetch": {"at": "`+agoISO(29*time.Minute)+`", "ok": false, "remote": "origin/main", "said": true}}`)
+			gitT(t, project, "remote", "set-url", "origin", filepath.Join(dir, "missing.git"))
+		}},
+		{"unreachable, failed and said 31 minutes ago", []string{"between tasks", "between tasks"}, func(t *testing.T, dir string) {
+			project, _ := remoteProject(t, dir, `{"main_fetch": {"at": "`+agoISO(31*time.Minute)+`", "ok": false, "remote": "origin/main", "said": true}}`)
+			gitT(t, project, "remote", "set-url", "origin", filepath.Join(dir, "missing.git"))
+		}},
 		{"failed long ago, unreadable moment", []string{"between tasks"}, func(t *testing.T, dir string) {
 			_, other := remoteProject(t, dir, `{"main_fetch": {"at": "yesterday", "ok": false}}`)
 			push(t, other, 1)
