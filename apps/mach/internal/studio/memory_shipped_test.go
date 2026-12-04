@@ -11,7 +11,6 @@ import (
 	"mach/internal/cli"
 	"mach/internal/gitx"
 	"mach/internal/slice"
-	"mach/internal/studio/brief"
 	"mach/internal/studio/product"
 	"mach/internal/studio/shape/tracker"
 	"mach/internal/testkit"
@@ -128,7 +127,7 @@ func TestShippedCheckRequiresTheSectionAndRecordsWhatItWasCheckedAgainst(t *test
 	ok(t, p, "validate")
 	path := ".factory/studio/draft/specs/slices/" + id + "-invite-again.md"
 	p.Write(path, strings.Replace(p.Read(path), "## Effects on shipped behaviour\n\nNone.\n\n", "", 1))
-	if msg, _ := p.Mach("studio", "slice", "check", id, "--ready").Refused(brief.CodeSliceNotReady); !strings.Contains(msg, "effects-missing") {
+	if msg := notReady(t, p, id, "--ready"); !strings.Contains(msg, "effects-missing") {
 		t.Fatalf("the section is required: %s", msg)
 	}
 	if msg, next := p.Mach("studio", "slice", "ready", id).Refused("not-ready"); !strings.Contains(msg+next, "effects-missing") {

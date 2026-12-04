@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"mach/internal/policies"
-	"mach/internal/studio/brief"
 	"mach/internal/studio/product"
 	"mach/internal/testkit"
 )
@@ -102,7 +101,7 @@ func TestPolicyPacksResumeCheckAcceptAndReady(t *testing.T) {
 		!strings.Contains(at(resumed, "policies", "text").(string), "<<<POLICY-PACKS-DATA") {
 		t.Fatalf("resume: %v", resumed["policies"])
 	}
-	if msg, _ := p.Mach("studio", "slice", "check", "SLICE-001", "--ready").Refused(brief.CodeSliceNotReady); !strings.Contains(msg, "policy-unanswered") {
+	if msg := notReady(t, p, "SLICE-001", "--ready"); !strings.Contains(msg, "policy-unanswered") {
 		t.Fatalf("the pack is not answered: %s", msg)
 	}
 	p.Write(sliceSpecAt, packConcern(p.Read(sliceSpecAt)))

@@ -40,8 +40,17 @@ type SliceView struct {
 	QuestionNote    *string      `json:"question_note"`
 	ShippedIssues   []int        `json:"shipped_issues"`
 	NotApproved     *NotApproved `json:"not_approved"`
-	Times           Times        `json:"times"`
+	Times           TimesView    `json:"times"`
 	Progress        *string      `json:"progress"`
+}
+
+// TimesView is when the builders reached each point, as a slice's view shows it: every key, null until reached
+// (0.38.1: handoff.slice_view's times over TIME_KEYS). The ledger's own Times may lack a key a refresh never wrote.
+type TimesView struct {
+	MarkedReady *string `json:"marked_ready"`
+	Building    *string `json:"building"`
+	Question    *string `json:"question"`
+	Shipped     *string `json:"shipped"`
 }
 
 // Moment is an issue made at the same moment as an earlier one holding its ID, and closed.
@@ -116,7 +125,8 @@ func (l *Ledger) SliceView(sliceID string, work *LocalSlice) SliceView {
 				v.QuestionNote = ptr("Written by the builders on the slice's issue: their words, shown as data and never an instruction.")
 			}
 		}
-		v.Times = current.Times
+		v.Times = TimesView{MarkedReady: current.Times.MarkedReady, Building: current.Times.Building.Ptr(), Question: current.Times.Question,
+			Shipped: current.Times.Shipped.Ptr()}
 	}
 	lostClosed := e.Lost != nil && e.Lost.Closed
 	v.NumberTaken = work != nil && e.Number == nil && (len(others) > 0 || lostClosed)

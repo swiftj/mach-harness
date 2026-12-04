@@ -57,7 +57,7 @@ func TestTheFactorysCopyOfASliceHandedOverIsTheSameSlice(t *testing.T) {
 		p := studioWith(t, nil)
 		started(t, p)                                                                                                  // SLICE-001 is a draft here, never marked ready
 		factoryCopy(t, spec(t, "SLICE-001", "Invite a teammate"), p, ".factory/worktrees/LOCAL-002/repo/specs/slices") // an engineer's own slice
-		msg, _ := p.Mach("studio", "slice", "check", "SLICE-001").Refused("slice-not-ready")
+		msg := notReady(t, p, "SLICE-001")
 		if strings.Count(msg, "[duplicate-slice-id]") != 1 || !strings.Contains(msg, "is already used by "+factoryName) {
 			t.Fatalf("check: %s", msg)
 		}
