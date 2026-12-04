@@ -159,7 +159,7 @@ class Base(unittest.TestCase):
         (self.root / ".claude-plugin").mkdir(parents=True)
         (self.root / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "mach", "version": "0.26.0"}))
         self.world = World(self, self.project, self.root)
-        replaced = {"mach_root": lambda: self.root, "installer": lambda root, project: root / "bin" / "mach"}
+        replaced = {"mach_root": lambda: self.root, "installer": lambda root, project: root / "bin" / "mach-installer"}
         for name in ("program_version", "start_detached", "process_alive", "command_line", "all_processes", "signal_process",
                      "lock_held", "open_in_browser", "run_installer", "program_name", "lock_holders"):
             replaced[name] = getattr(self.world, name)

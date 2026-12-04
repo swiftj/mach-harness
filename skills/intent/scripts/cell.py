@@ -1609,7 +1609,7 @@ def plan_untested(project: Path, cell: Dict[str, Any], text: str, wanted: Sequen
     stricter than finish: a hardening ticket, which finish does not hold to the IDs, is not held to them here either."""
     if HARDENING_LABEL in ticket_labels(project, cell["ticket_id"]):
         return []
-    tasks, _ = plan_tasks(text)
+    tasks, _ = plan_tasks(text, project)
     tested = {identifier for task in tasks if task.get("kind") == "test" for identifier in task.get("ids") or []}
     return [identifier for identifier in wanted if identifier not in tested]
 
@@ -1699,7 +1699,7 @@ def cmd_check_plan(project: Path, args: argparse.Namespace) -> int:
     stranded = unreachable_green(task_lines)
     problems.extend(stranded)
     lane_plan = plan_lanes(project, text, plan_task_lines(text), problems, check_lanes=not stranded)
-    problems.extend(claude_config_problems(plan_files(text) + contracts))
+    problems.extend(claude_config_problems(plan_files(text, project) + contracts))
     import dependencies  # the plan's '## Dependencies': each one pinned to an exact version, on a task the plan has (build.py install)
     problems.extend(dependencies.problems(text))
     decisions = plan_adrs(project, root, cell, header, text, app_type, problems)
@@ -1753,7 +1753,7 @@ def plan_lanes(project: Path, text: str, task_section: Sequence[str], problems: 
     parts = lane_parts(task_section)
     if not parts["used"]:
         return None
-    tasks, touch = plan_tasks(text)
+    tasks, touch = plan_tasks(text, project)
     own = lane_problems(parts, {task["id"]: task.get("files") or [] for task in tasks})
     problems.extend(own)
     module = lanes_module() if not own else None
@@ -1803,8 +1803,16 @@ def build_script(name: str) -> Path:
     return here.parent / ("mach-build" if here.name.startswith("mach-") else "build") / "scripts" / name
 
 
-def plan_tasks(text: str) -> Tuple[List[Dict[str, Any]], Dict[str, List[str]]]:
-    """The plan's tasks and file touch map, as the build station reads them (its own parse_plan, loaded, never copied)."""
+def plan_tasks(text: str, project: Optional[Path] = None) -> Tuple[List[Dict[str, Any]], Dict[str, List[str]]]:
+    """The plan's tasks and file touch map, as the build station reads them (its own parse_plan, loaded, never copied). With the
+    project, the build station is the one it uses (native_station.py): where it runs natively, build.py is not loaded."""
+    if project is not None:
+        import native_station
+        if native_station.native(project, "build") is not None:
+            try:
+                return native_station.station(project, build_script("build.py")).parse_plan(text)
+            except (native_station.Refusal, native_station.StationError) as exc:
+                raise CellError(f"The build station could not read the plan's files: {exc}", code="build-station-missing")
     if not _PARSE_PLAN:
         import importlib.util
         script = build_script("build.py")
@@ -1835,9 +1843,9 @@ def lanes_module() -> Optional[Any]:
     return _LANES[0]
 
 
-def plan_files(text: str) -> List[str]:
+def plan_files(text: str, project: Optional[Path] = None) -> List[str]:
     """Every file the plan says it touches, as the build station reads the plan (its own parse_plan, loaded, never copied)."""
-    tasks, touch = plan_tasks(text)
+    tasks, touch = plan_tasks(text, project)
     names = set(touch) | {name for task in tasks for name in task.get("files") or []}
     return sorted(name[2:] if name.startswith("./") else name for name in names if isinstance(name, str) and name)
 
@@ -1866,7 +1874,7 @@ def small_after_plan(project: Path, root: Path, cell: Dict[str, Any], work: Path
     main_head = git(["rev-parse", "HEAD"], project).stdout.strip() if cell.get("isolation") == "worktree" else ""
     existing = [item for item in contracts if main_head and git(["cat-file", "-e", f"{main_head}:{item}"], work).returncode == 0]
     try:
-        found = small.judge_plan(project, plan_files(text), existing, [item["file"] for item in decisions["record"]["proposed"]], limits=limits)
+        found = small.judge_plan(project, plan_files(text, project), existing, [item["file"] for item in decisions["record"]["proposed"]], limits=limits)
     except RuntimeError as exc:
         raise CellError(f"Whether this small change is still small after its plan cannot be judged: {exc}", code="small-unjudged")
     if found["small"] and risk == "High":
@@ -1933,7 +1941,7 @@ def plan_adrs(project: Path, root: Path, cell: Dict[str, Any], header: Dict[str,
         if leftovers:
             problems.append(f"{record['file']}: " + "; ".join(leftovers[:3]))
         problems.extend(diagrams.problems(record.get("text") or "", record["file"]))
-    files = plan_files(text)
+    files = plan_files(text, project)
     touching = [name for name in files if adr.in_folder(name, folder)]
     if touching:
         problems.append(f"the plan's tasks change ADR files ({', '.join(touching[:3])}): an ADR is never built. A ticket proposes one while it is "
@@ -2527,7 +2535,7 @@ def cmd_adrs(project: Path, args: argparse.Namespace) -> int:
     files = list(args.path or [])
     plan = root / "plan.md"
     if plan.is_file():
-        files += plan_files(plan.read_text(encoding="utf-8"))
+        files += plan_files(plan.read_text(encoding="utf-8"), project)
     topics = sorted(set(adr.cell_topics(root)) | set(adr.words(" ".join(args.topic or []))))
     records = adr.by_id(view["adrs"])
     chosen = adr.select([record for record in view["adrs"] if record["binding"]], files=files, app_type=app_type or None, topics=topics)

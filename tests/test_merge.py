@@ -1,7 +1,7 @@
 """Tests for merge.py: approvals bound to a commit, revalidation against main, local and pull-request merges."""
 
 import io
-from native_build import build_main  # the build station: build.py, or the Go program when MACH_BUILD_NATIVE names it
+from native_build import build_main  # the build station: build.py, or the native program when MACH_STATION_NATIVE names it
 import json
 import os
 import re

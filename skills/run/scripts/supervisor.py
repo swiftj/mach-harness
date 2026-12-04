@@ -911,7 +911,7 @@ class Supervisor:
         High-risk work in the line beyond the High-risk ceiling, or a file in common with a ticket in the line. None
         when neither holds it. The ceiling on places is checked separately, as before; dependencies are M3's."""
         import schedule
-        parse = schedule.plan_parser(self.sibling)
+        parse = schedule.plan_parser(self.sibling, self.root)
         running = [schedule.ticket_facts(self.root, record["ticket_id"], parse) for record in live if record["ticket_id"] != ticket]
         mine = schedule.ticket_facts(self.root, ticket, parse)
         high = min(int(getattr(self.line, "max_parallel_high", 1) or 1), int(self.line.max_parallel))

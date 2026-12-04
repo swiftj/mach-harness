@@ -95,7 +95,7 @@ To share the project's settings with a team, install with `--share-settings` (`.
 
 A project that already keeps `.factory/config.json` in Git keeps its settings shared; the installer says so.
 
-Each install brings all of MACH's own files to the new version: its skills, agents and workflow in `.claude/`, and its files in `.factory/bin/`. MACH's scripts depend on each other, so they must all come from one version. If you or a Claude session changed one of those files, MACH saves your version in `.factory/mach-backup-<time>/` first and says so at the end. Your tickets, specs, settings and Product Studio drafts are never touched. `python3 .factory/bin/mach status` tells you if MACH's files do not match the installed version; running the installer again fixes that.
+Each install brings all of MACH's own files to the new version: its skills, agents and workflow in `.claude/`, and its files in `.factory/bin/`. MACH's scripts depend on each other, so they must all come from one version. If you or a Claude session changed one of those files, MACH saves your version in `.factory/mach-backup-<time>/` first and says so at the end. Your tickets, specs, settings and Product Studio drafts are never touched. `python3 .factory/bin/mach-installer status` tells you if MACH's files do not match the installed version; running the installer again fixes that.
 
 **Where MACH's own tickets go.** The first install chooses, and says which in a `tickets` line. In a Git repository whose `origin` remote is on GitHub, tickets MACH files itself, such as the hardening ticket a weak first audit asks for, are GitHub issues in that repository, named by their numbers (`/mach 12`). Anywhere else they are Markdown files in `.factory/tickets/`. To change it, set `"tickets.provider"` in `.factory/config.json` to `"local"` or `"github"`; an install never changes that setting once the file exists. If GitHub cannot take a ticket (no `gh`, not signed in, no network), MACH keeps it in `.factory/tickets/` and says why.
 
@@ -115,7 +115,7 @@ To install what is on the `main` branch ahead of the next release, use `MACH_REF
 
 It checks Git, Python, Claude Code, your ticket tracker's sign-in and the MACH files, and lists what to do about anything missing. It changes nothing.
 
-Both installs also fetch two small programs for the browser views (Product Studio's app and the Factory Floor), for Apple silicon Macs and Linux. On an Apple silicon Mac they also fetch `mach-build`, the build station as a native program; everywhere else the build station runs in Python. Skip them with `--no-studio`, `--no-floor` and `--no-native` (or `MACH_STUDIO=skip`, `MACH_FLOOR=skip`, `MACH_NATIVE=skip`). What is downloaded, how it is verified, and the options to skip or pin a version are in [Installing](docs/guides/INSTALLING.md).
+Both installs also fetch two small programs for the browser views (Product Studio's app and the Factory Floor), for Apple silicon Macs and Linux. On an Apple silicon Mac they also fetch `mach`, MACH's native program, which runs the stations it has ported (today the build station); everywhere else every station runs in Python. Skip them with `--no-studio`, `--no-floor` and `--no-native` (or `MACH_STUDIO=skip`, `MACH_FLOOR=skip`, `MACH_NATIVE=skip`). What is downloaded, how it is verified, and the options to skip or pin a version are in [Installing](docs/guides/INSTALLING.md).
 
 ## The two commands
 
@@ -491,7 +491,7 @@ A cost appears only where one was recorded, which today means work the superviso
 | `/mach-ticket list\|view\|create\|update\|comment\|ingest-telemetry` | The ticket queue, and crash reports turned into tickets |
 | `/mach:init` | Plugin only: create the factory files in a project |
 
-Outside Claude Code: `python3 .factory/bin/mach status` (what is installed, whether Git is kept out, and the open cells), `git worktree list` (the worktrees behind them), `python3 .factory/bin/mach uninstall`. MACH needs no Makefile and adds nothing to yours.
+Outside Claude Code: `python3 .factory/bin/mach-installer status` (what is installed, whether Git is kept out, and the open cells), `git worktree list` (the worktrees behind them), `python3 .factory/bin/mach-installer uninstall`. MACH needs no Makefile and adds nothing to yours.
 
 What each station checks and refuses is in the [Station Reference](docs/guides/STATION_REFERENCE.md).
 
@@ -545,7 +545,7 @@ A high-risk change always needs a person's approval in review unless you change 
 Script install or scaffold, from the project's root:
 
 ```bash
-python3 .factory/bin/mach uninstall
+python3 .factory/bin/mach-installer uninstall
 ```
 
 Plugin:
@@ -578,13 +578,13 @@ To try the plugin from a clone without installing it: `claude --plugin-dir /path
 | `skills/run/` | The orchestrator: `SKILL.md` and `run.py` (what happens next to a ticket). |
 | `workflows/belt.js` | The Dynamic Workflow that runs several tickets in parallel. |
 | `skills/intent/` | The grooming skill: `SKILL.md`, templates, grammar references, `validate_slice.py`, `cell.py`. |
-| `skills/init/` | Plugin-only wrapper around `bin/mach scaffold`. |
+| `skills/init/` | Plugin-only wrapper around `bin/mach-installer scaffold`. |
 | `agents/contract-engineer.md` | Stage 2 of grooming, pinned to the `opus` tier. |
 | `agents/builder.md` | The build station, pinned to the `sonnet` tier. |
 | `agents/verifier.md` | The verify station, pinned to the `sonnet` tier, always a fresh context. |
 | `agents/reviewer.md` | One seat on the review panel; the review station sets its model per seat. |
 | `apps/studio/`, `apps/observer/` | The Product Studio host and the Factory Floor's observer (Go), each with `build.sh` (embeds its web app) and `smoke.sh`. |
-| `bin/mach`, `install.sh` | The installer. |
+| `bin/mach-installer`, `install.sh` | The installer. |
 | `templates/` | What gets scaffolded into a project. |
 | `docs/` | The guides (`docs/guides/`), the original design notes for each station, and the prd-slice skill the interview is adapted from. |
 

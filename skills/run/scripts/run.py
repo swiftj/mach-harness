@@ -952,16 +952,57 @@ def lanes_step(project: Project, ticket_id: str, root: Path, state: Dict[str, An
 _BUILD: List[Any] = []
 
 
+def build_script() -> Path:
+    """build.py's path, whichever way MACH is installed (read only where the Python build station is in use)."""
+    return sibling("build") / "scripts" / "build.py"
+
+
 def build_station() -> Any:
     """The build station's script, loaded once, whichever way MACH is installed: lanes-start and lanes-join ask it in this
-    process, so that its refusal codes (not only its words) decide what the line does next."""
+    process, so that its refusal codes (not only its words) decide what the line does next. Only where the Python build station
+    is in use (station(project) says which); where the native one is, build.py is never loaded."""
     if not _BUILD:
         import importlib.util
-        spec = importlib.util.spec_from_file_location("mach_build_station", sibling("build") / "scripts" / "build.py")
+        spec = importlib.util.spec_from_file_location("mach_build_station", build_script())
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         _BUILD.append(module)
     return _BUILD[0]
+
+
+def native_rule() -> Any:
+    """The intent station's native_station.py: the one rule for which stations run as the native program. One copy per process,
+    shared under its own name, so what it remembers is remembered once."""
+    found = sys.modules.get("native_station")
+    if found is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("native_station", sibling("intent") / "scripts" / "native_station.py")
+        found = importlib.util.module_from_spec(spec)
+        sys.modules["native_station"] = found
+        try:
+            spec.loader.exec_module(found)
+        except BaseException:
+            sys.modules.pop("native_station", None)
+            raise
+    return found
+
+
+def station(project: Project) -> Any:
+    """The build station for this project (native_station.station): the native program where the build station runs natively,
+    else build.py, loaded by build_station() above."""
+    return native_rule().station(project.root, build_script(), load=build_station)
+
+
+def build_command(project: Project) -> str:
+    """The build station's command for a worker's prompt, as one line for a shell (native_station.shell_command)."""
+    return native_rule().shell_command(project.root, "build", build_script())
+
+
+def native_words(command: str) -> str:
+    """The sentence a builder's prompt ends with where the build station runs natively. The belt builds the same sentence for a
+    lane's prompt (workflows/belt.js, cleanLanes): change both together."""
+    return (f"\nThe build station's command in this project is {command}. Run it wherever the build skill says BUILD, and in place of "
+            "build.py wherever this prompt or the station's answers name it.")
 
 
 def lanes_held(project: Project, ticket_id: str, holder: Optional[str], own: Sequence[str] = ()) -> Optional[Dict[str, Any]]:
@@ -972,7 +1013,7 @@ def lanes_held(project: Project, ticket_id: str, holder: Optional[str], own: Seq
         return None
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import schedule
-    return schedule.lanes_held(project.cell_dir(ticket_id), holder, claims().minutes(project.config), build_station(), claims(), own)
+    return schedule.lanes_held(project.cell_dir(ticket_id), holder, claims().minutes(project.config), station(project), claims(), own)
 
 
 def execution_holder(execution_id: str) -> str:
@@ -1043,16 +1084,10 @@ def fresher_main(project: Project, ticket_id: str) -> Optional[str]:
     as new as any, or the remote could not be asked. A ticket that waits has no build yet, so the pace is kept beside the ledger."""
     pace = project.root / ".factory" / "intake" / "main-fetch.json"
     try:
-        B = build_station()
-        cell = B.Cell(project.root, ticket_id)
-        if not isinstance(getattr(cell, "state", None), dict):
-            cell.state = {}
         kept = load_json(pace, {}) or {}
-        if isinstance(kept, dict) and kept.get("at"):
-            cell.state["main_fetch"] = kept
-        fresh = B.freshest_main(cell, "between tasks")
-        record = cell.state.get("main_fetch")
-        if isinstance(record, dict) and record != kept and not pace.parent.is_symlink():
+        record = dict(kept) if isinstance(kept, dict) else {}
+        fresh = station(project).freshest_main(ticket_id, "between tasks", record)  # record: the pace kept, then the one to keep
+        if record and record != kept and not pace.parent.is_symlink():
             pace.parent.mkdir(parents=True, exist_ok=True)
             pace.write_text(json.dumps(record) + "\n", encoding="utf-8")
         return fresh["commit"] if fresh.get("source") else None
@@ -1742,6 +1777,9 @@ def cmd_next(project: Project, args: argparse.Namespace) -> int:
     found = claim_step(project, found, holder, named, person=person, named=named)
     if made:
         found["holder"] = holder
+    if found.get("agent_type") == agent_type("builder") and found.get("prompt") and not found.get("stop") and station(project).native:
+        # The native build station is in use here: the builder is given its exact command, so it never works the rule out itself.
+        found["prompt"] += native_words(build_command(project))
     if found.get("agent_type") and not found.get("model") and not found.get("stop"):
         # A builder starts on the project's build model, a verifier on its own (models.verify), with the same substitution as every
         # other step.
@@ -1987,10 +2025,8 @@ def claim_step(project: Project, found: Dict[str, Any], holder: Optional[str], t
         warnings.append(f"Another worker's builders were building lane{'s' if len(lanes) > 1 else ''} {', '.join(lanes)} of this ticket, last at "
                         f"{C.clock(shown['renewed_at'])}. You have taken {'them' if len(lanes) > 1 else 'it'} over; "
                         f"{'they stop' if len(lanes) > 1 else 'it stops'} at the next step, and each lane carries on where it stopped.")
-        B = build_station()
-        if B is not None:
-            mine = {holder, *succeeded}
-            displaced += [str(lane.get("holder")) for lane in B.lanes_at_work(root, limit) if lane.get("holder") and lane.get("holder") not in mine]
+        mine = {holder, *succeeded}
+        displaced += [str(lane.get("holder")) for lane in station(project).lanes_at_work(root, limit) if lane.get("holder") and lane.get("holder") not in mine]
     if displaced:
         try:
             C.displace(root, displaced, found["action"], head=C.head_of(root / "repo"), taker=holder)
@@ -2004,7 +2040,7 @@ def claim_step(project: Project, found: Dict[str, Any], holder: Optional[str], t
         found["warnings"] = list(dict.fromkeys(warnings))
     if found.get("prompt"):
         found["prompt"] += (f"\nThis step is claimed for holder {holder}: pass --holder {holder} to every MACH station command you run for this ticket "
-                            "(build.py, verify.py, review.py, merge.py, cleanup.py and cell.py). If a station answers that the ticket was taken over, "
+                            "(the build station, verify.py, review.py, merge.py, cleanup.py and cell.py). If a station answers that the ticket was taken over, "
                             "stop at once and report that; do nothing more on it.")
         if found.get("action") == "plan":
             found["prompt"] += f" When the skill claims the plan step, pass --holder {holder}."
@@ -2574,7 +2610,11 @@ LANE_THEN = {
 
 def station_answer(project: Project, ticket_id: str, *argv: str) -> Tuple[Optional[Dict[str, Any]], Optional[Any]]:
     """Run one build station command in this process: (what it printed, as JSON, or None; its refusal, or None). A refusal is
-    recorded in the cell's lifecycle log as the station's own command line records it."""
+    recorded in the cell's lifecycle log as the station's own command line records it. Where the native build station is in use,
+    the command runs there exactly as from its command line (which records the refusal itself), and build.py is not loaded."""
+    S = station(project)
+    if S.native:
+        return native_station_answer(project, ticket_id, S, list(argv))
     B = build_station()
     args = B.build_parser().parse_args(["--project", str(project.root), *argv])
     out = io.StringIO()
@@ -2596,6 +2636,30 @@ def station_answer(project: Project, ticket_id: str, *argv: str) -> Tuple[Option
         answer = json.loads(out.getvalue())
     except ValueError:
         raise RunError(f"The build station printed no answer to {args.command} for {ticket_id}.")
+    return (answer if isinstance(answer, dict) else None), None
+
+
+def native_station_answer(project: Project, ticket_id: str, S: Any, argv: List[str]) -> Tuple[Optional[Dict[str, Any]], Optional[Any]]:
+    """station_answer, from the native build station: what it printed and its refusal (code and words), as build.py's would be."""
+    cell_dir = project.cell_dir(ticket_id)
+    said = claims().watch(cell_dir, ticket_id)  # after a take-over: commits made outside the stations are said, never reset
+    if said:
+        print(f"warning: {said}", file=sys.stderr)
+    try:
+        done = S.run(argv)
+    except native_rule().StationError as exc:
+        raise RunError(str(exc))
+    finally:
+        claims().record(cell_dir)  # the commits this station made (a lanes join) are a station's
+    for line in done["stderr"].splitlines():  # what the station warned about; its refusal is answered below, not repeated
+        if line.strip() and not line.startswith("refused: "):
+            print(line, file=sys.stderr)
+    if done["refusal"] is not None:
+        return None, S.BuildError(done["refusal"]["message"], code=done["refusal"]["code"])
+    try:
+        answer = json.loads(done["stdout"])
+    except ValueError:
+        raise RunError(f"The build station printed no answer to {argv[0]} for {ticket_id}.")
     return (answer if isinstance(answer, dict) else None), None
 
 
@@ -2662,17 +2726,18 @@ def cmd_lanes_start(project: Project, args: argparse.Namespace) -> int:
     # carried on by whoever holds the step now. A supervised run, and a routine call, never take a live driver's lanes.
     take_lanes = named and person_driving(project, holder)
     if answer is None:
-        B = build_station()
+        S = station(project)
         try:
-            cell = B.Cell(project.root, args.ticket_id)
-        except B.BuildError as exc:
+            places = S.room(args.ticket_id)  # the build station's own count: claim_limit, others_using, max_builders, max_lanes
+        except S.BuildError as exc:
             raise RunError(str(exc))
-        minutes = B.claim_limit(project.config)
-        used, others = B.others_using(cell, minutes)
-        free = B.max_builders(project.config) - used
-        # The ticket's own place counts: with every other place taken, its lanes still get one builder, never none (build.py lanes-open).
-        grant = max(1, min(B.max_lanes(project.config), free))
-        room = {"grant": grant, "free_places": max(free, 0), "max_lanes": B.max_lanes(project.config), "max_builders": B.max_builders(project.config),
+        except native_rule().StationError as exc:
+            raise RunError(str(exc))
+        used, others = places["used"], places["others"]
+        free = places["max_builders"] - used
+        # The ticket's own place counts: with every other place taken, its lanes still get one builder, never none (lanes-open).
+        grant = max(1, min(places["max_lanes"], free))
+        room = {"grant": grant, "free_places": max(free, 0), "max_lanes": places["max_lanes"], "max_builders": places["max_builders"],
                 "other_tickets": others, "own_place_only": free < 1}
         argv = ["lanes-open", args.ticket_id, "--holder", holder, "--grant", str(grant)] + (["--take-over"] if take_lanes else [])
         for earlier in ended_executions_holders(project, args.ticket_id):  # an ended execution's lanes: this execution carries them on
@@ -2699,11 +2764,14 @@ def lanes_opened(project: Project, ticket_id: str, said: Dict[str, Any], room: D
     status = said.get("status")
     root = project.cell_dir(ticket_id)
     if status == "OPEN":
+        native = build_command(project) if station(project).native else None
         lanes = []
         for lane in said.get("lanes") or []:
             own = load_json(root / "lanes" / str(lane.get("lane")) / "lane.json", {}) or {}
             tasks = [task for task in own.get("tasks") or [] if isinstance(task, dict)] if isinstance(own, dict) else []
             lanes.append({**lane, "done": sum(1 for task in tasks if task.get("status") == "done"), "of": len(lane.get("tasks") or [])})
+            if native and isinstance(lane.get("prompt"), str):  # the station's own prompt, and the native command its builder runs
+                lanes[-1]["prompt"] = lane["prompt"] + native_words(native)
         then = "lanes-start"
         nxt = ("Start every lane listed at once, each a fresh sub-agent of its agent_type on its model with exactly its prompt, and wait for all. "
                "Then run lanes-start again: more lanes may follow, or a lane that stopped part way is handed back. When it answers NONE_LEFT, run lanes-join.")
@@ -3895,8 +3963,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--new", action="store_true", help="a new issue even when an open one has the same fingerprint")
     p.add_argument("--confirm", metavar="CODE", help="file exactly the text the preview showed; only on the person's yes")
     p.set_defaults(func=cmd_report)
-    p = sub.add_parser("doctor", help="check the machine and the project; --fix only creates missing MACH folders")
-    p.add_argument("--fix", action="store_true", help="create missing MACH folders; never edits settings or enables anything")
+    p = sub.add_parser("doctor", help="check the machine and the project; --fix creates missing MACH folders and switches the native build station off or back on")
+    p.add_argument("--fix", action="store_true", help="create missing MACH folders, and switch the native build station off when it does not answer as the installed release, or back on when it does again; never edits settings or enables anything else")
     p.add_argument("--json", action="store_true")
     p.add_argument("--models", action="store_true", help="ask each model one short question now, to see which this account can use")
     p.add_argument("--no-models", action="store_true", help="do not ask any model, even when it has not been checked yet")

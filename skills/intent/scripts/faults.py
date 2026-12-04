@@ -10,7 +10,7 @@ Every MACH script with an entry point ends with the same two lines before `sys.e
 
 The second line finds this file beside the script's own skill folder (`intent` in the plugin, `mach-intent` in a
 project install) and calls install(). If the file is missing or cannot be loaded, the line does nothing and the script
-runs exactly as before. bin/mach uses the same two lines with its own two places to look.
+runs exactly as before. bin/mach-installer uses the same two lines with its own two places to look.
 
 install() puts a hook in front of Python's own handler for an uncaught exception (sys.excepthook). The hook records an
 internal error and then hands the exception, unchanged, to the handler that was there before, so the traceback on
@@ -185,7 +185,7 @@ def skill_folder(skill: str) -> str:
 
 
 def mach_path(filename: str) -> Optional[str]:
-    """A file's path inside MACH (`run/scripts/run.py`, `bin/mach`), or None when it is not one of MACH's scripts."""
+    """A file's path inside MACH (`run/scripts/run.py`, `bin/mach-installer`), or None when it is not one of MACH's scripts."""
     try:
         real = os.path.realpath(filename)
     except (OSError, ValueError, TypeError):
@@ -197,8 +197,8 @@ def mach_path(filename: str) -> Optional[str]:
             if skill:
                 return "/".join((skill, "scripts", parts[2]))
         return None
-    if os.path.basename(real) == "mach" and os.path.basename(os.path.dirname(real)) == "bin":
-        return "bin/mach"
+    if os.path.basename(real) == "mach-installer" and os.path.basename(os.path.dirname(real)) == "bin":
+        return "bin/mach-installer"
     return None
 
 
@@ -531,7 +531,7 @@ def record(value: Any, tb: Any, script: str, argv: Sequence[str], env: Dict[str,
             raw = str(value)
         except Exception:  # noqa: BLE001
             raw = ""
-        sources = {os.path.join(SKILLS, skill_folder(frame["file"].split("/")[0]), *frame["file"].split("/")[1:]) for frame in kept if frame["file"] != "bin/mach"}
+        sources = {os.path.join(SKILLS, skill_folder(frame["file"].split("/")[0]), *frame["file"].split("/")[1:]) for frame in kept if frame["file"] != "bin/mach-installer"}
         sources.add(script)
         message: Optional[str] = scrub(raw, known_values(root, argv, env, names), vocabulary(sorted(sources)), rules, scan)
     except Exception:  # noqa: BLE001  without the shared redaction the message is left out

@@ -8,9 +8,10 @@ manager the project uses, to see whether it can be written from here (check_cach
 or mobile apps it starts a headless browser (or the screen capture) for a moment, with a time limit, through the verify
 station's browser.py, to say whether verification will have screenshots (check_screen). It measures and reports; a check that could not be performed is
 "not_checked", never "ok". With --fix it creates only the installer's standard data folders that
-are missing, and only when .factory/ already exists; and on macOS on Apple silicon it switches the native build station
-off (writes .factory/bin/mach-build.off) when that program does not answer as the installed release, or back on (removes
-that file) when it does again (check_native_build, which runs `mach-build --version` with a time limit). It never writes .factory/config.json, never enables
+are missing, and only when .factory/ already exists; and on macOS on Apple silicon it switches MACH's native program
+off (writes .factory/bin/mach.off) when that program does not answer as the installed release, or back on (removes
+mach.off and every mach.<station>.off) when it does again (check_native, which runs `mach --version` and `mach stations`
+with a time limit; an older installer left at that path is never run). It never writes .factory/config.json, never enables
 or installs anything, and starts no MACH station or agent. In the machine-local Factory folder (.factory/local/) it
 reads executions-cannot-start.json (check_executions_start) and reads and writes only models.json (check_models: which models this account can use; with --models, or when this machine
 has not checked yet, it asks each model one short question through `claude -p`, at once, each with a time limit; with
@@ -36,26 +37,28 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-# Mirrors MIN_PYTHON in bin/mach, the installer (tests/test_doctor.py holds the two equal).
+# Mirrors MIN_PYTHON in bin/mach-installer, the installer (tests/test_doctor.py holds the two equal).
 MIN_PYTHON = (3, 8)
-# Mirrors DATA_DIRS in bin/mach: the folders the installer scaffolds (tests hold the two equal).
+# Mirrors DATA_DIRS in bin/mach-installer: the folders the installer scaffolds (tests hold the two equal).
 DATA_DIRS = (".factory/tickets", ".factory/inbox", ".factory/worktrees", ".factory/archive", "specs/slices")
 MANIFEST = ".factory/.mach-manifest.json"
-# MACH's own files in a project, which the installer always brings to the installed version: bin/mach's
+# MACH's own files in a project, which the installer always brings to the installed version: bin/mach-installer's
 # OWN_PREFIXES and OWN_FILES (.factory/bin/ holds only MACH's programs). tests/test_doctor.py holds the two the same.
 OWN_PREFIXES = (".claude/skills/mach/", ".claude/skills/mach-", ".claude/agents/mach-", ".claude/workflows/mach-", ".factory/bin/", ".factory/mach.mk")
 CONFIG = ".factory/config.json"
 AUDIT_REPORT = ".factory/audit-report.json"
 RULE_FILES = ("CLAUDE.md", "AGENTS.md", "REVIEW.md")
 # Only the Studio host: the Factory Floor's program is deliberately not named by any script
-# (tests/test_mach_floor.py), so its presence is left to `mach status`.
+# (tests/test_mach_floor.py), so its presence is left to `mach-installer status`.
 HOSTS = ((".factory/bin/mach-studio", "Product Studio's visual app"),)
-# The build station as a native program (bin/mach's NATIVE, apps/build): installed on macOS on Apple silicon only. A
-# mach-build.off file beside it switches it off, so the build station runs in Python; only check_native_build writes or removes it.
-NATIVE_DEST = ".factory/bin/mach-build"
+# MACH's native program (bin/mach-installer's NATIVE, apps/station): one program for every ported station, installed on
+# macOS on Apple silicon only. mach.off beside it switches the whole program off (every station runs in Python), and
+# mach.<station>.off one station; only check_native writes or removes them. Before 0.50.0 the installer was at this path.
+NATIVE_DEST = ".factory/bin/mach"
 NATIVE_OFF = NATIVE_DEST + ".off"
 NATIVE_TIMEOUT = 10
-NATIVE_LOCAL = "this MACH checkout's own build"  # bin/mach's record for a copy built in a MACH checkout ('mach-build dev')
+NATIVE_LOCAL = "this MACH checkout's own build"  # bin/mach-installer's record for a copy built in a MACH checkout ('mach dev')
+NATIVE_STATIONS = ("build",)  # the stations this release of MACH expects the native program to list
 # Mirrors PROVIDERS and the default programs in skills/ticket/scripts/ticket.py.
 PROVIDER_PROGRAMS = {"local": None, "github": "gh", "gitea-cli": "gt", "jira": "jira", "fossil": "fossil"}
 STATUSES = ("ok", "warn", "fail", "not_checked")
@@ -435,7 +438,7 @@ def check_tracker(project: Path, config: Any, gh_state: Optional[Dict[str, Any]]
 
 def check_own_files(project: Path, manifest: Dict[str, Any]) -> Dict[str, str]:
     """Whether MACH's own files match the install record for the installed version. MACH's scripts import each
-    other across skills, so files from two versions can stop MACH from running. Same rule as bin/mach's own_code."""
+    other across skills, so files from two versions can stop MACH from running. Same rule as bin/mach-installer's own_code."""
     files = manifest.get("files") if isinstance(manifest.get("files"), dict) else {}
     own = sorted(dest for dest in files if isinstance(dest, str) and isinstance(files[dest], str) and dest.startswith(OWN_PREFIXES))
     changed, missing = [], []
@@ -515,7 +518,7 @@ def check_install(project: Path, fix: bool, created: List[str]) -> Tuple[List[Di
                 results.append(kept_out)
     else:
         results.append(check("install.manifest", "Install record", "warn",
-                             f"{MANIFEST} is missing, so 'mach status' and 'mach uninstall' cannot tell what was installed.",
+                             f"{MANIFEST} is missing, so 'mach-installer status' and 'mach-installer uninstall' cannot tell what was installed.",
                              "Run the installer (or /mach:init with the plugin) again; it writes the record and changes nothing you made."))
     missing = [folder for folder in DATA_DIRS if not (project / folder).is_dir()]
     if missing and fix:
@@ -777,7 +780,7 @@ def check_hosts(project: Path) -> List[Dict[str, str]]:
 
 
 def native_machine() -> bool:
-    """Whether MACH publishes the native build station for this machine: macOS on Apple silicon (bin/mach's NATIVE.builds)."""
+    """Whether MACH publishes its native program for this machine: macOS on Apple silicon (bin/mach-installer's NATIVE.builds)."""
     return platform.system() == "Darwin" and platform.machine().lower() in ("arm64", "aarch64")
 
 
@@ -792,85 +795,141 @@ def installed_release(project: Path) -> Optional[str]:
     return manifest.get("version") if isinstance(manifest, dict) else None
 
 
-def native_problem(project: Path, release: str) -> Optional[str]:
-    """What is wrong with the native build station, as the end of a sentence that starts with its path; None when
-    `mach-build --version` exits 0 and prints 'mach-build <release>' (or 'mach-build dev' for a copy the install record
-    says was built in a MACH checkout)."""
-    path = project / NATIVE_DEST
+def is_script(path: Path) -> bool:
+    """Whether a file starts with '#!', as the installer from before 0.50.0 does (bin/mach-installer's is_script)."""
     try:
-        done = subprocess.run([str(path), "--version"], capture_output=True, text=True, timeout=NATIVE_TIMEOUT, check=False)
+        with open(str(path), "rb") as handle:
+            return handle.read(2) == b"#!"
+    except OSError:
+        return False
+
+
+def native_ask(path: Path, *argv: str) -> Tuple[Optional[str], str]:
+    """Run the native program with `argv` and a time limit: (what went wrong, as the end of a sentence that starts with
+    its path, or None; what it printed)."""
+    asked = " ".join(argv)
+    try:
+        done = subprocess.run([str(path), *argv], capture_output=True, text=True, timeout=NATIVE_TIMEOUT, check=False)
     except subprocess.TimeoutExpired:
-        return f"did not answer within {NATIVE_TIMEOUT} seconds when asked for its version"
+        return f"did not answer within {NATIVE_TIMEOUT:g} seconds when asked `{asked}`", ""
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
-        return f"could not be run ({getattr(exc, 'strerror', None) or exc.__class__.__name__})"
+        return f"could not be run ({getattr(exc, 'strerror', None) or exc.__class__.__name__})", ""
     if done.returncode < 0:
         import signal
         try:
             name = signal.Signals(-done.returncode).name
         except ValueError:
             name = f"signal {-done.returncode}"
-        return f"was stopped by the system ({name}) when asked for its version"
+        return f"was stopped by the system ({name}) when asked `{asked}`", ""
     if done.returncode != 0:
-        return f"exited with status {done.returncode} when asked for its version"
-    words = done.stdout.split()
-    if words == ["mach-build", release]:
-        return None
-    if words == ["mach-build", "dev"]:
+        return f"exited with status {done.returncode} when asked `{asked}`", ""
+    return None, done.stdout
+
+
+def native_answer(project: Path, release: str) -> Tuple[Optional[str], List[str]]:
+    """What is wrong with the native program as a whole, as the end of a sentence that starts with its path (None when
+    `mach --version` prints 'mach <release>' on its first line, or 'mach dev' for a copy the install record says was built
+    in a MACH checkout, and `mach stations` prints a JSON list of station names), and the stations it lists."""
+    path = project / NATIVE_DEST
+    problem, said = native_ask(path, "--version")
+    if problem:
+        return problem, []
+    words = (said.splitlines() or [""])[0].split()
+    if words != ["mach", release]:
         manifest, _ = read_json(project / MANIFEST)
         record = manifest.get("programs", {}).get(NATIVE_DEST, {}) if isinstance(manifest, dict) else {}
-        if isinstance(record, dict) and record.get("source") == NATIVE_LOCAL:
-            return None
-    if len(words) == 2 and words[0] == "mach-build":
-        return f"is the program for MACH {words[1][:40]}, not for MACH {release}"
-    return f"did not answer as mach-build {release} when asked for its version"
+        local = words == ["mach", "dev"] and isinstance(record, dict) and record.get("source") == NATIVE_LOCAL
+        if not local:
+            if len(words) == 2 and words[0] == "mach":
+                return f"is the program for MACH {words[1][:40]}, not for MACH {release}", []
+            return f"did not answer as mach {release} when asked `--version`", []
+    problem, said = native_ask(path, "stations")
+    if problem:
+        return problem, []
+    try:
+        stations = json.loads(said)
+    except ValueError:
+        stations = None
+    if not isinstance(stations, list) or not all(isinstance(name, str) for name in stations):
+        return "did not answer `stations` with a list of station names", []
+    return None, stations
 
 
-def check_native_build(project: Path, fix: bool) -> List[Dict[str, str]]:
-    """The build station as a native program, on macOS on Apple silicon where it is installed: it must answer as the
-    installed release. With --fix, a problem switches it off (NATIVE_OFF, one plain sentence saying what was found and
-    when), so the build station runs in Python; a program that answers correctly again is switched back on."""
+def off_reason(path: Path) -> str:
+    """The sentence /mach doctor wrote in a switch file, ending with a full stop."""
+    try:
+        said = " ".join(path.read_text(encoding="utf-8", errors="replace").split())[:300]
+    except OSError:
+        said = ""
+    return (said if said.endswith(".") else f"{said}.") if said else f".factory/bin/{path.name} gives no reason."
+
+
+def check_native(project: Path, fix: bool) -> List[Dict[str, str]]:
+    """MACH's native program, on macOS on Apple silicon where it is installed: it must answer as the installed release
+    and list its stations. With --fix, a problem with the program switches it off (NATIVE_OFF, one plain sentence saying
+    what was found and when), so every station runs in Python; a program that answers correctly again is switched back on
+    (NATIVE_OFF and every mach.<station>.off are removed). A station MACH expects natively that the program does not list
+    is said plainly. The installer from before 0.50.0, left at the same path, is never run."""
     path = project / NATIVE_DEST
     if not native_machine() or not path.is_file():
         return []
-    title = "Native build station"
+    title = "Native program"
+    if is_script(path):
+        return [check("native", title, "warn", f"{NATIVE_DEST} is MACH's installer from before 0.50.0, not the native program, so every "
+                      "station runs in Python here.", "Run MACH's installer again: it is now .factory/bin/mach-installer, and the "
+                      "install puts this release's native program in the old one's place.")]
     release = installed_release(project)
     if not release:
-        return [check("native_build", title, "not_checked", f"MACH's installed version could not be read, so {NATIVE_DEST} could not be checked.",
+        return [check("native", title, "not_checked", f"MACH's installed version could not be read, so {NATIVE_DEST} could not be checked.",
                       "Run MACH's installer again; it records the installed version.")]
     off = project / NATIVE_OFF
-    problem = native_problem(project, release)
+    station_offs = sorted(path.parent.glob("mach.*.off"))
+    problem, stations = native_answer(project, release)
     refetch = "Run MACH's installer again to fetch the native program for this release"
+    back_on = ""
+    if problem is None and fix and (off.exists() or station_offs):
+        gone = [item for item in [off, *station_offs] if item.exists()]
+        for item in gone:
+            item.unlink()
+        back_on = (f"{NATIVE_DEST} answers as MACH {release} again, so it is switched back on: "
+                   f"{', '.join(item.name for item in gone)} {'was' if len(gone) == 1 else 'were'} removed. ")
+        station_offs = []
     if off.exists():
-        if problem is None and fix:
-            off.unlink()
-            return [check("native_build", title, "ok", f"{NATIVE_DEST} answers as MACH {release} again, so it is switched back on "
-                          f"({NATIVE_OFF} was removed) and the build station runs natively here.")]
-        try:
-            said = " ".join(off.read_text(encoding="utf-8", errors="replace").split())[:300]
-        except OSError:
-            said = ""
-        why = (said if said.endswith(".") else f"{said}.") if said else f"{NATIVE_OFF} gives no reason."
-        detail = f"The build station runs in Python here because the native program is switched off. {why}"
+        detail = f"Every station runs in Python here because the native program is switched off. {off_reason(off)}"
         if problem is None:
-            return [check("native_build", title, "warn", f"{detail} {NATIVE_DEST} now answers as MACH {release}.",
+            return [check("native", title, "warn", f"{detail} {NATIVE_DEST} now answers as MACH {release}.",
                           "Run this check again with --fix to switch the native program back on.")]
-        return [check("native_build", title, "warn", f"{detail} {NATIVE_DEST} still {problem}.",
-                      f"{refetch}, then run this check again with --fix to switch it back on. Until then the build station works in Python.")]
-    if problem is None:
-        return [check("native_build", title, "ok", f"The build station runs natively here ({NATIVE_DEST}, MACH {release}).")]
-    found = f"{NATIVE_DEST} {problem}"
-    if not fix:
-        return [check("native_build", title, "warn", f"{found}, so the build station may fail here.",
-                      f"Run this check again with --fix to switch it off, so the build station runs in Python here. {refetch}.")]
-    from datetime import datetime, timezone
-    when = datetime.now(timezone.utc).strftime("%Y-%m-%d at %H:%M UTC")
-    try:
-        off.write_text(f"On {when}, /mach doctor found that {found}, so it switched the native program off.\n", encoding="utf-8")
-    except OSError as exc:
-        return [check("native_build", title, "warn", f"{found}, and it could not be switched off ({exc.strerror or exc.__class__.__name__}).",
-                      f"Check that {path.parent} can be written, then run this check again with --fix. {refetch}.")]
-    return [check("native_build", title, "warn", f"{found}. It is switched off now ({NATIVE_OFF}), so the build station runs in Python here.",
-                  f"{refetch}, then run this check again with --fix to switch it back on.")]
+        return [check("native", title, "warn", f"{detail} {NATIVE_DEST} still {problem}.",
+                      f"{refetch}, then run this check again with --fix to switch it back on. Until then every station works in Python.")]
+    if problem is not None:
+        found = f"{NATIVE_DEST} {problem}"
+        if not fix:
+            return [check("native", title, "warn", f"{found}, so the stations it runs may fail here.",
+                          f"Run this check again with --fix to switch it off, so every station runs in Python here. {refetch}.")]
+        from datetime import datetime, timezone
+        when = datetime.now(timezone.utc).strftime("%Y-%m-%d at %H:%M UTC")
+        try:
+            off.write_text(f"On {when}, /mach doctor found that {found}, so it switched the native program off.\n", encoding="utf-8")
+        except OSError as exc:
+            return [check("native", title, "warn", f"{found}, and it could not be switched off ({exc.strerror or exc.__class__.__name__}).",
+                          f"Check that {path.parent} can be written, then run this check again with --fix. {refetch}.")]
+        return [check("native", title, "warn", f"{found}. It is switched off now ({NATIVE_OFF}), so every station runs in Python here.",
+                      f"{refetch}, then run this check again with --fix to switch it back on.")]
+    off_names = {item.name[len("mach."):-len(".off")]: item for item in station_offs}
+    native = [name for name in stations if name not in off_names]
+    runs = f"it runs the {', '.join(native)} station{'s' if len(native) != 1 else ''}; every other station runs in Python" if native \
+        else "it runs no station here; every station runs in Python"
+    rows = [check("native", title, "ok", f"{back_on}The native program is in use here ({NATIVE_DEST}, MACH {release}): {runs}.")]
+    for name, item in sorted(off_names.items()):
+        rows.append(check(f"native.{name}", f"Native program: {name}", "warn",
+                          f"The {name} station runs in Python here because it is switched off for the native program. {off_reason(item)}",
+                          f"The native program answers correctly now: run this check again with --fix to switch the {name} station back on."))
+    for name in NATIVE_STATIONS:
+        if name not in stations:
+            rows.append(check(f"native.{name}", f"Native program: {name}", "warn",
+                              f"{NATIVE_DEST} does not list the {name} station, so the {name} station runs in Python here; there is nothing to switch off.",
+                              f"Nothing needs doing: the {name} station works in Python. {refetch} if it should list it."))
+    return rows
 
 
 def check_remote(project: Path) -> List[Dict[str, str]]:
@@ -1416,7 +1475,7 @@ def diagnose(project: Path, fix: bool = False, models: Optional[str] = None) -> 
     checks += check_slow_commands(project, config)
     checks += check_screen(project, config)
     checks += check_hosts(project)
-    checks += guarded("native_build", "Native build station", lambda: check_native_build(project, fix))
+    checks += guarded("native", "Native program", lambda: check_native(project, fix))
     checks += check_remote(project)
     checks += check_requests(project, config, gh_state)
     checks += check_merge_protection(project, config, gh_state)
@@ -1448,7 +1507,7 @@ def render(result: Dict[str, Any]) -> str:
 def main(argv: Optional[Sequence[str]] = None, project: Optional[Path] = None, extra_checks: Sequence[Dict[str, str]] = (),
          notes: Sequence[str] = ()) -> int:
     parser = argparse.ArgumentParser(prog="doctor", description="Check that this workstation and project are ready for MACH. Read-only unless --fix.")
-    parser.add_argument("--fix", action="store_true", help="create the installer's standard folders that are missing, and switch the native build station "
+    parser.add_argument("--fix", action="store_true", help="create the installer's standard folders that are missing, and switch MACH's native program "
                         "off or back on (macOS on Apple silicon); nothing else")
     parser.add_argument("--json", action="store_true", help="print the result as JSON")
     parser.add_argument("--models", action="store_true", help="ask each model one short question now, to see which this account can use")

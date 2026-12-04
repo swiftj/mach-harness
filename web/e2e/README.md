@@ -8,7 +8,7 @@ committed placeholder in `apps/studio/internal/webui/dist` are never touched), t
 creates a throwaway world and removes it afterwards:
 
 - a local bare repository as the shared remote, an engineer's clone with MACH scaffolded
-  (`bin/mach scaffold`, committed and pushed), and the product manager's clone, which reaches the
+  (`bin/mach-installer scaffold`, committed and pushed), and the product manager's clone, which reaches the
   remote through a `github.com` address (`url.<remote>.insteadOf`), as the engine's own tests do;
 - a stand-in `gh` first on `PATH`: the Python suite's stand-in for GitHub issues (`FAKE_GH` in
   `tests/test_mach_product_issues.py`, copied out at run time as `gh-issues`, never edited here),

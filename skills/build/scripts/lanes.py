@@ -22,7 +22,7 @@ inside `## Tasks`. With none, the whole list is the lanes part. That is the calc
 mark (uses_additions), and a plan with neither one task at a time.
 
 This module takes the build station's parse_plan output and never imports build.py; its command line loads parse_plan
-from build.py beside it by path, as schedule.py does. `measure` reads a ticket's plan.md and build-report.json from a
+from build.py beside it by path, as schedule.py does, or asks the native build station where the project uses it. `measure` reads a ticket's plan.md and build-report.json from a
 live cell (.factory/worktrees/<ticket>/) or from cleanup's archive (.factory/archive/<ticket>.tar.gz, read in memory,
 never extracted), and prints what the build took and what lanes would have given, as estimates from recorded numbers.
 A finished ticket whose archive cleanup did not keep (cleanup.archive; its run record names none) cannot be read: it is
@@ -828,11 +828,39 @@ def table(records: Sequence[Dict[str, Any]], failures: Sequence[Tuple[str, str]]
 
 # ---------------------------------------------------------------- command line
 
-def load_parse_plan() -> Callable[[str], Any]:
+def load_parse_plan(project: Optional[Path] = None) -> Callable[[str], Any]:
     """The build station's own parse_plan, loaded from build.py beside this script, as schedule.py loads it. No
-    bytecode is written, so reading a project leaves nothing in it."""
+    bytecode is written, so reading a project leaves nothing in it. Where the build station runs natively (the intent
+    station's native_station.py says, for `project` or the project this is run in), it is the program's, and build.py is not loaded."""
     import importlib.util
     script = Path(__file__).resolve().parent / "build.py"
+    skill = Path(__file__).resolve().parent.parent
+    rule = skill.parent / ("mach-intent" if skill.name.startswith("mach-") else "intent") / "scripts" / "native_station.py"
+    if rule.is_file():
+        helper = sys.modules.get("native_station")
+        if helper is None:
+            previous = sys.dont_write_bytecode
+            sys.dont_write_bytecode = True
+            try:
+                spec = importlib.util.spec_from_file_location("native_station", rule)
+                helper = importlib.util.module_from_spec(spec)
+                sys.modules["native_station"] = helper
+                spec.loader.exec_module(helper)  # type: ignore[union-attr]
+            except BaseException:
+                sys.modules.pop("native_station", None)
+                raise
+            finally:
+                sys.dont_write_bytecode = previous
+        found = project if project is not None else helper.find_project(Path.cwd())
+        if helper.native(found, "build") is not None:
+            native = helper.station(found, script)
+
+            def parse(text: str) -> Any:
+                try:
+                    return native.parse_plan(text)
+                except (helper.Refusal, helper.StationError) as exc:
+                    raise MeasureError(str(exc))
+            return parse
     if not script.is_file():
         raise MeasureError(f"The build station's script is not beside this one ({script}), so plans cannot be read.")
     previous = sys.dont_write_bytecode
@@ -863,7 +891,7 @@ def main(argv: Optional[Sequence[str]] = None, parse_plan: Optional[Callable[[st
         parser.print_help()
         return 2
     try:
-        parse = parse_plan or load_parse_plan()
+        parse = parse_plan or load_parse_plan(Path(args.project) if getattr(args, "project", None) else None)
     except MeasureError as exc:
         print(f"REFUSED: {exc}")
         return 1
@@ -874,7 +902,11 @@ def main(argv: Optional[Sequence[str]] = None, parse_plan: Optional[Callable[[st
             print(f"REFUSED: {path} is not a file.")
             return 1
         text = path.read_text(encoding="utf-8", errors="replace")
-        tasks, touch = parse(text)
+        try:
+            tasks, touch = parse(text)
+        except MeasureError as exc:
+            print(f"REFUSED: {exc}")
+            return 1
         lane_plan = plan(text, tasks, touch)
         found = problems(text, tasks, touch)
         if args.json:

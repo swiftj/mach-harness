@@ -1,15 +1,17 @@
 # Publishes a MACH release when a version tag is pushed: two prebuilt programs for each supported
-# machine, the native build station for macOS on Apple silicon, the installer's source archive, and
+# machine, MACH's native program for macOS on Apple silicon, the installer's source archive, and
 # SHA256SUMS covering all of them, each attested:
 #   mach-studio-<os>-<arch>    the visual Product Studio's host, with the Product Studio web app embedded
 #   mach-observer-<os>-<arch>  the Factory Floor's read-only observer, with the Factory Floor embedded
-#   mach-build-darwin-arm64    the build station as a native program (apps/build). It needs cgo for macOS,
-#                              so it is built on a macOS arm64 runner (the native job), not cross-built here
+#   mach-darwin-arm64          MACH's native program (apps/station), which runs the stations it has ported. It needs
+#                              cgo for macOS, so it is built on a macOS arm64 runner (the native job), not cross-built here
 #   mach-<version>-source.tar.gz  the repository at the tag (git archive), which install.sh installs
-# The installer (bin/mach) downloads the files for the person's machine from this release and checks
-# them against SHA256SUMS, so the file names here and in bin/mach must stay the same. Releases made
-# before the observer shipped have no mach-observer-* file, and releases before 0.39.0 no mach-build-*
-# file; the installer treats both as normal.
+# The installer (bin/mach-installer) downloads the files for the person's machine from this release and
+# checks them against SHA256SUMS, so the file names here and in bin/mach-installer must stay the same.
+# Releases made before the observer shipped have no mach-observer-* file, and releases before 0.50.0 no
+# mach-darwin-arm64; the installer treats both as normal. Every list of files below names each kind of
+# file by its own pattern: "mach-*" alone would match the native program, the other programs and the
+# source archive alike.
 #
 # Run by hand (workflow_dispatch) it builds and smoke-tests everything and publishes nothing.
 #
@@ -27,7 +29,7 @@ permissions:
   contents: read
 
 jobs:
-  # The native build station, built where it runs: macOS on Apple silicon, with cgo. Its file goes to the
+  # MACH's native program, built where it runs: macOS on Apple silicon, with cgo. Its file goes to the
   # build job, which lists it in SHA256SUMS with the others.
   native:
     runs-on: macos-latest
@@ -36,10 +38,10 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: "1.27.3"
-          cache-dependency-path: apps/build/go.mod
+          cache-dependency-path: apps/station/go.mod
 
-      - name: Test the native build station
-        run: cd apps/build && go vet ./... && go test ./...
+      - name: Test the native program
+        run: cd apps/station && go vet ./... && go test ./...
 
       # The same VERSION as the other programs: the plugin's version on a tag, plus the commit on a run by hand.
       - name: Build it for macOS on Apple silicon and check that it answers as this release
@@ -48,14 +50,15 @@ jobs:
           if [ "$GITHUB_REF_TYPE" != "tag" ]; then VERSION="$VERSION-dev+${GITHUB_SHA::12}"; fi
           export VERSION
           mkdir -p dist
-          sh apps/build/build.sh "$PWD/dist/mach-build-darwin-arm64"
-          lipo -archs dist/mach-build-darwin-arm64 | grep -qx arm64
-          test "$(dist/mach-build-darwin-arm64 --version)" = "mach-build $VERSION"
+          sh apps/station/build.sh "$PWD/dist/mach-darwin-arm64"
+          lipo -archs dist/mach-darwin-arm64 | grep -qx arm64
+          test "$(dist/mach-darwin-arm64 --version)" = "mach $VERSION"
+          test "$(dist/mach-darwin-arm64 stations)" = '["build"]'
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native
-          path: dist/mach-build-darwin-arm64
+          path: dist/mach-darwin-arm64
           if-no-files-found: error
 
   build:
@@ -132,10 +135,10 @@ jobs:
           work=$(mktemp -d)
           mkdir "$work/src" "$work/project"
           tar -xzf "dist/mach-$PLUGIN_VERSION-source.tar.gz" -C "$work/src" --strip-components=1
-          MACH_STUDIO=skip MACH_FLOOR=skip MACH_NATIVE=skip python3 "$work/src/bin/mach" install --project "$work/project"
+          MACH_STUDIO=skip MACH_FLOOR=skip MACH_NATIVE=skip python3 "$work/src/bin/mach-installer" install --project "$work/project"
           test -f "$work/project/.claude/skills/mach-intent/SKILL.md"
-          test -f dist/mach-build-darwin-arm64
-          (cd dist && sha256sum mach-studio-* mach-observer-* mach-build-* mach-*-source.tar.gz > SHA256SUMS && cat SHA256SUMS)
+          test -f dist/mach-darwin-arm64
+          (cd dist && sha256sum mach-studio-* mach-observer-* mach-darwin-arm64 "mach-$PLUGIN_VERSION-source.tar.gz" > SHA256SUMS && cat SHA256SUMS)
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -152,7 +155,7 @@ jobs:
         include:
           - { runner: ubuntu-latest, file: mach-studio-linux-amd64, observer: mach-observer-linux-amd64 }
           - { runner: ubuntu-24.04-arm, file: mach-studio-linux-arm64, observer: mach-observer-linux-arm64 }
-          - { runner: macos-latest, file: mach-studio-darwin-arm64, observer: mach-observer-darwin-arm64, native: mach-build-darwin-arm64 }
+          - { runner: macos-latest, file: mach-studio-darwin-arm64, observer: mach-observer-darwin-arm64, native: mach-darwin-arm64 }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -177,7 +180,7 @@ jobs:
             exit 1
           fi
       # The file published is the one listed in SHA256SUMS, and it answers as this release.
-      - name: The native build station answers as this release
+      - name: The native program answers as this release and lists its stations
         if: matrix.native
         run: |
           VERSION=$(python3 -c "import json; print(json.load(open('.claude-plugin/plugin.json'))['version'])")
@@ -185,8 +188,13 @@ jobs:
           (cd dist && grep " ${{ matrix.native }}\$" SHA256SUMS | shasum -a 256 -c -)
           chmod +x "dist/${{ matrix.native }}"
           said=$("dist/${{ matrix.native }}" --version)
-          if [ "$said" != "mach-build $VERSION" ]; then
-            echo "dist/${{ matrix.native }} --version printed '$said', not 'mach-build $VERSION'" >&2
+          if [ "$said" != "mach $VERSION" ]; then
+            echo "dist/${{ matrix.native }} --version printed '$said', not 'mach $VERSION'" >&2
+            exit 1
+          fi
+          stations=$("dist/${{ matrix.native }}" stations)
+          if [ "$stations" != '["build"]' ]; then
+            echo "dist/${{ matrix.native }} stations printed '$stations', not '[\"build\"]'" >&2
             exit 1
           fi
 
@@ -209,7 +217,7 @@ jobs:
           subject-path: |
             dist/mach-studio-*
             dist/mach-observer-*
-            dist/mach-build-*
+            dist/mach-darwin-arm64
             dist/mach-*-source.tar.gz
             dist/SHA256SUMS
       # One SPDX SBOM per program, attached beside SHA256SUMS. Made after the attestation so the
@@ -220,7 +228,7 @@ jobs:
           syft-version: v1.55.0
       - name: Write an SBOM for each program
         run: |
-          for file in dist/mach-studio-* dist/mach-observer-* dist/mach-build-*; do
+          for file in dist/mach-studio-* dist/mach-observer-* dist/mach-darwin-arm64; do
             "${{ steps.syft.outputs.cmd }}" scan "file:$file" -o "spdx-json=$file.spdx.json"
           done
           ls -l dist

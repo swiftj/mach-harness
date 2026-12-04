@@ -8,7 +8,7 @@ the branch back exactly. Only when the builder says it cannot (`--cannot`) does 
 "Let the builder try again" is offered first and recommended, with the person's guidance. Real git repositories in temporary folders."""
 
 import io
-from native_build import build_main  # the build station: build.py, or the Go program when MACH_BUILD_NATIVE names it
+from native_build import build_main  # the build station: build.py, or the native program when MACH_STATION_NATIVE names it
 import json
 import re
 import sys

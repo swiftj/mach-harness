@@ -1,7 +1,7 @@
 """Tests for build.py: start gates, task order, red/green enforcement, finish and revision rounds."""
 
 import io
-from native_build import build_main  # the build station: build.py, or the Go program when MACH_BUILD_NATIVE names it
+from native_build import build_main  # the build station: build.py, or the native program when MACH_STATION_NATIVE names it
 import json
 import os
 import subprocess

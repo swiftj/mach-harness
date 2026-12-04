@@ -50,7 +50,7 @@ Paths are relative to the cell's working folder ("workdir").
 ## Dependencies
 
 <!-- Every package this plan adds to the project, one line each, given to the task that first needs it and pinned to one exact
-     version: no range (^, ~, >=), wildcard (1.x, *) or tag (latest). The builder installs exactly these with 'build.py install'
+     version: no range (^, ~, >=), wildcard (1.x, *) or tag (latest). The builder installs exactly these with the build station's 'install'
      and nothing else. In brackets after it, when needed: dev (only the tests or tooling use it), a package manager's name (when
      the folder holds the manifests of more than one), in <folder> (when the manifest is not at the top). Name the manifest and
      lockfile in that task's files and the file touch map. Write "- None." when the plan adds none. -->

@@ -1,6 +1,6 @@
 // A throwaway world for one run: a local bare repository as the shared remote, reached by the
 // product managers' clones through a github.com address (url.insteadOf), an engineer's clone with
-// MACH scaffolded (bin/mach scaffold, committed and pushed), the stand-in gh for GitHub issues the
+// MACH scaffolded (bin/mach-installer scaffold, committed and pushed), the stand-in gh for GitHub issues the
 // Python suite uses, (optionally) a scripted stand-in claude first on PATH, and Git configuration
 // isolated from the person's own. Nothing reaches the network.
 import { execFileSync, spawnSync } from "node:child_process";

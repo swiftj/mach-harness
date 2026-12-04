@@ -140,7 +140,7 @@ class ReaderTest(unittest.TestCase):
         record = policies.parse(template.read_text(), "policies/security/policy.md", "security")
         self.assertEqual(record["problems"], [])
         self.assertEqual(policies.seats(record), ["security"])
-        installer = (ROOT / "bin" / "mach").read_text()
+        installer = (ROOT / "bin" / "mach-installer").read_text()
         self.assertNotIn("policies/", installer, "scaffolding never installs a pack; a team copies one in by pull request")
         self.assertEqual(json.loads((ROOT / "templates" / "config.json").read_text())["policies"], {"dir": "policies", "accept_by": []})
 

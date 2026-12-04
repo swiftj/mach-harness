@@ -1857,7 +1857,7 @@ class BoundaryTest(Base):
                          {"PATH": "/bin", "HTTPS_PROXY": "http://proxy.test:3128", **executor.ENV})
 
     def test_a_script_install_gets_a_stable_generated_plugin_in_ignored_local_state(self):
-        installed = subprocess.run([sys.executable, str(ROOT / "bin" / "mach"), "install", "--project", str(self.eng)], capture_output=True, text=True)
+        installed = subprocess.run([sys.executable, str(ROOT / "bin" / "mach-installer"), "install", "--project", str(self.eng)], capture_output=True, text=True)
         self.assertEqual(installed.returncode, 0, installed.stderr + installed.stdout)
         run_script = self.eng / ".claude/skills/mach/scripts/run.py"
         folder = self.eng / ".factory/local/claude-plugin"
