@@ -115,7 +115,7 @@ To install what is on the `main` branch ahead of the next release, use `MACH_REF
 
 It checks Git, Python, Claude Code, your ticket tracker's sign-in and the MACH files, and lists what to do about anything missing. It changes nothing.
 
-Both installs also fetch two small programs for the browser views (Product Studio's app and the Factory Floor), for Apple silicon Macs and Linux. What is downloaded, how it is verified, and the options to skip or pin a version are in [Installing](docs/guides/INSTALLING.md).
+Both installs also fetch two small programs for the browser views (Product Studio's app and the Factory Floor), for Apple silicon Macs and Linux. On an Apple silicon Mac they also fetch `mach-build`, the build station as a native program; everywhere else the build station runs in Python. Skip them with `--no-studio`, `--no-floor` and `--no-native` (or `MACH_STUDIO=skip`, `MACH_FLOOR=skip`, `MACH_NATIVE=skip`). What is downloaded, how it is verified, and the options to skip or pin a version are in [Installing](docs/guides/INSTALLING.md).
 
 ## The two commands
 

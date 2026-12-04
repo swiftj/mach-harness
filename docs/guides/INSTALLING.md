@@ -29,6 +29,10 @@ The Factory Floor is a live view of the Factory in your browser: slices and cell
 
 Ask the run skill to "open the Factory Floor" (or "watch the factory"). It starts the observer for the session, which prints a one-time link to `127.0.0.1`; the link for a second browser is kept in `.factory/local/observer/link`. There is no new command. The observer reads the Factory's files. A person can decide there what waits for them and stop a running Factory; it never starts, enables, pauses or dispatches anything, holds no MACH lock, and stopping it never affects the line. With no Factory state on the machine, it shows a clearly labelled Simulation instead of Live Factory.
 
+## The native build station (macOS on Apple silicon)
+
+On a Mac with Apple silicon the installer also fetches `mach-build`, the build station as a native program, from the same release, checked the same way, and puts it at `.factory/bin/mach-build` (git-ignored). The build station then runs as that program; on every other machine it runs in Python, as before, and nothing about the program is downloaded or said. It is never kept from an earlier release: when the installer, an update or `mach programs` cannot put this release's copy in place, it removes the one already there and says the build station runs in Python here. Pass `--no-native` (or set `MACH_NATIVE=skip`) to skip it; that removes a copy already there too. `MACH_NATIVE_URL` fetches it from a mirror or a local folder, like `MACH_STUDIO_URL`. When `/mach doctor` finds that the program cannot run or answers for another release, `/mach doctor --fix` switches it off (`.factory/bin/mach-build.off`), so the build station runs in Python; once the program answers correctly again, `/mach doctor --fix` switches it back on.
+
 ## How each ticket's work is kept apart
 
 Each ticket is built in a checkout of its own under `.factory/worktrees/`. The first install writes `workspace.isolation` in `.factory/config.json`:

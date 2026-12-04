@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | bash
 #   curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | bash -s -- uninstall
 #
-# Arguments are passed to 'mach' (install, uninstall, status, scaffold; --dry-run, --force, --no-studio, --no-floor, --share-settings).
+# Arguments are passed to 'mach' (install, uninstall, status, scaffold; --dry-run, --force, --no-studio, --no-floor, --no-native, --share-settings).
 #
 # What it installs: the newest MACH release, or MACH_VERSION=<x.y.z>. It downloads that release's
 # source archive (mach-<version>-source.tar.gz) and SHA256SUMS, checks the archive against the
@@ -19,7 +19,8 @@
 # Unverified sources, only by explicit choice: MACH_REF=<branch> (e.g. main) downloads a branch;
 # MACH_SOURCE=/path/to/mach-harness uses a local copy. The note then says the source was not verified.
 # MACH_REQUIRE_PROVENANCE=1 refuses any source (and any prebuilt program) whose provenance cannot be verified.
-# MACH_REPO=owner/name chooses the repository. MACH_STUDIO=skip and MACH_FLOOR=skip skip the prebuilt programs.
+# MACH_REPO=owner/name chooses the repository. MACH_STUDIO=skip, MACH_FLOOR=skip and MACH_NATIVE=skip skip the prebuilt programs
+# (mach-build, the native build station, is fetched on macOS on Apple silicon only).
 set -euo pipefail
 
 REPO="${MACH_REPO:-swiftj/mach-harness}"

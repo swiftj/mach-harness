@@ -41,9 +41,9 @@ class Base(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.project = Path(self.tmp.name).resolve() / "project"
         self.project.mkdir()
-        # The visual app's host and the Factory Floor are downloads; these tests never touch the network.
-        # StudioTest and FloorTest cover them.
-        for name in ("MACH_STUDIO", "MACH_FLOOR"):
+        # The visual app's host, the Factory Floor and (on macOS on Apple silicon) the native build station are downloads;
+        # these tests never touch the network. StudioTest and FloorTest cover the first two, test_native_program_install the third.
+        for name in ("MACH_STUDIO", "MACH_FLOOR", "MACH_NATIVE"):
             self.setenv(name, "skip")
 
     def setenv(self, name, value):
@@ -1667,7 +1667,7 @@ class SourceArchiveTest(Base):
         gh.chmod(0o755)
 
     def sh(self, *args, **env):
-        base = {key: value for key, value in os.environ.items() if not key.startswith("MACH_") or key in ("MACH_STUDIO", "MACH_FLOOR")}
+        base = {key: value for key, value in os.environ.items() if not key.startswith("MACH_") or key in ("MACH_STUDIO", "MACH_FLOOR", "MACH_NATIVE")}
         base.update(PATH=str(self.bin), FAKE_WEB=str(self.web), TMPDIR=str(self.temp))
         return subprocess.run([shutil.which("bash"), str(ROOT / "install.sh"), *args], cwd=self.project, capture_output=True, text=True,
                               env={**base, **env})
@@ -1817,10 +1817,14 @@ class SourceArchiveTest(Base):
         self.assert_refused(self.sh(MACH_REF="main", MACH_VERSION=NEW), "set only one of MACH_SOURCE, MACH_REF and MACH_VERSION")
 
     def test_flags_and_upgrade_still_work(self):
-        done = self.sh("install", "--no-studio", "--no-floor", MACH_STUDIO="", MACH_FLOOR="")
+        done = self.sh("install", "--no-studio", "--no-floor", "--no-native", MACH_STUDIO="", MACH_FLOOR="", MACH_NATIVE="")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("The visual Product Studio app was not installed (skipped).", done.stdout)
         self.assertIn("The Factory Floor was not installed (skipped).", done.stdout)
+        if mach.program_asset(mach.NATIVE):  # said on macOS on Apple silicon only
+            self.assertIn("The native build station was not installed (skipped).", done.stdout)
+        else:
+            self.assertNotIn("native build station", done.stdout)
         self.write(f"codeload.github.com/{REPO}/tar.gz/refs/tags/v{OLD}", self.old)
         shutil.rmtree(self.project)
         self.project.mkdir()
@@ -1852,9 +1856,9 @@ class PackagingTest(unittest.TestCase):
     def test_the_release_workflow_builds_smokes_and_attests_the_observer(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         self.assertIn('OUT="$PWD/dist/mach-observer-${target%/*}-${target#*/}" sh apps/observer/build.sh', workflow)
-        self.assertIn("sha256sum mach-studio-* mach-observer-* mach-*-source.tar.gz > SHA256SUMS", workflow)
+        self.assertIn("sha256sum mach-studio-* mach-observer-* mach-build-* mach-*-source.tar.gz > SHA256SUMS", workflow)
         self.assertIn("sh apps/observer/smoke.sh", workflow)
-        smoked = set(re.findall(r"observer: (mach-observer-[a-z0-9-]+) \}", workflow))
+        smoked = set(re.findall(r"observer: (mach-observer-[a-z0-9-]+)(?: \}|, native: )", workflow))
         self.assertEqual(smoked, {f"mach-observer-{build}" for build in mach.STUDIO_BUILDS})
         self.assertRegex(workflow, r"subject-path: \|\n\s+dist/mach-studio-\*\n\s+dist/mach-observer-\*")
         self.assertNotIn("windows", workflow.lower())
@@ -1863,7 +1867,7 @@ class PackagingTest(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         script = (ROOT / "install.sh").read_text(encoding="utf-8")
         self.assertIn('git archive --format=tar --prefix="mach-$PLUGIN_VERSION/" HEAD | gzip -9n > "dist/mach-$PLUGIN_VERSION-source.tar.gz"', workflow)
-        self.assertRegex(workflow, r"dist/mach-observer-\*\n\s+dist/mach-\*-source\.tar\.gz\n\s+dist/SHA256SUMS")
+        self.assertRegex(workflow, r"dist/mach-observer-\*\n\s+dist/mach-build-\*\n\s+dist/mach-\*-source\.tar\.gz\n\s+dist/SHA256SUMS")
         self.assertLess(workflow.index("-source.tar.gz > SHA256SUMS"), workflow.index("attest-build-provenance"))
         self.assertIn('ARCHIVE="mach-$VERSION-source.tar.gz"', script)
         # install.sh verifies the archive itself (the downloaded bin/mach cannot vouch for its own archive),
@@ -1890,7 +1894,7 @@ class PackagingTest(unittest.TestCase):
         self.assertNotIn("go-version-file", workflow)
         self.assertRegex(workflow, r"syft-version: v\d+\.\d+\.\d+")
         self.assertIn('-o "spdx-json=$file.spdx.json"', workflow)
-        self.assertRegex(workflow, r"subject-path: \|\n\s+dist/mach-studio-\*\n\s+dist/mach-observer-\*\n\s+dist/mach-\*-source\.tar\.gz\n\s+dist/SHA256SUMS")
+        self.assertRegex(workflow, r"subject-path: \|\n\s+dist/mach-studio-\*\n\s+dist/mach-observer-\*\n\s+dist/mach-build-\*\n\s+dist/mach-\*-source\.tar\.gz\n\s+dist/SHA256SUMS")
         self.assertLess(workflow.index("attest-build-provenance"), workflow.index("download-syft"))  # SBOMs are not attested subjects
         self.assertIn("export VERSION", workflow)
         for app in ("studio", "observer"):

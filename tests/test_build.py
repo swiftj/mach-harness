@@ -1,6 +1,7 @@
 """Tests for build.py: start gates, task order, red/green enforcement, finish and revision rounds."""
 
 import io
+from native_build import build_main  # the build station: build.py, or the Go program when MACH_BUILD_NATIVE names it
 import json
 import os
 import subprocess
@@ -164,7 +165,7 @@ class Base(unittest.TestCase):
     def run_build(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            code = build.main(["--project", str(self.project), *argv])
+            code = build_main(build, ["--project", str(self.project), *argv])
         return code, out.getvalue(), err.getvalue()
 
     def ok(self, *argv):
@@ -615,7 +616,7 @@ class AlreadyDoneTest(Base):
     def test_not_available_to_other_steps(self):
         for step, task in (("red", "T01"), ("done", "T05")):
             with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-                build.main(["--project", str(self.project), step, "LOCAL-001", task, "--already-done", "x"])
+                build_main(build, ["--project", str(self.project), step, "LOCAL-001", task, "--already-done", "x"])
         self.assertIn("complete it with 'red', not 'green'", self.refused("green", "LOCAL-001", "T01", "--already-done", "x"))
 
 
