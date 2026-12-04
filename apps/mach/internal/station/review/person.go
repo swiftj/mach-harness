@@ -275,8 +275,7 @@ func (s *Station) Status(_ context.Context, t *work.Ticket) (*Status, error) {
 		return nil, err
 	}
 	var outcome *string
-	var o string
-	if found, _ := r.cell.Extra("review", &o); found && o != "" {
+	if o := r.cell.Review; o != "" {
 		outcome = &o
 	}
 	out := &Status{TicketID: t.ID, Stage: r.cell.Stage, Review: outcome, Round: r.loop + 1, Panel: []string{}, Voted: map[string]string{}, WaitingFor: []string{}}

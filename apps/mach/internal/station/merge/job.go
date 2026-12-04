@@ -114,12 +114,6 @@ func (j *job) head() string         { return gitx.At(j.work).Head(j.c) }
 func (j *job) approved() string     { return j.decision.Get("head").S() }
 func (j *job) log() *work.Log       { return j.t.Log() }
 
-// extra reads one of cell.json's fields this package owns.
-func (j *job) extra(key string, v any) bool {
-	ok, err := j.cell.Extra(key, v)
-	return ok && err == nil
-}
-
 func jiraSettings(info record.V, cfg *config.Config) (key, url, problem string) {
 	if k := info.Get("product").Get("jira").S(); rules.IsJiraKey(k) {
 		key = k

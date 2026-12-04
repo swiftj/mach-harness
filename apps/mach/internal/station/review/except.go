@@ -153,17 +153,17 @@ func (s *Station) exceptionState(ctx context.Context, r *round) (*ExceptionOffer
 		}
 		return &ExceptionOffer{Mode: "new", Label: lbl, Vetoing: vetoing, Open: open, BySeat: bySeat, Decision: &d, votes: votes}, nil
 	case (d.Outcome == "APPROVED" || d.Outcome == "AWAITING_HUMAN") && len(d.Exceptions) > 0:
-		var revalidated struct {
-			Head string `json:"head"`
+		revalidated := ""
+		if r.cell.Revalidated != nil {
+			revalidated = r.cell.Revalidated.Head
 		}
-		_, _ = r.cell.Extra("revalidated", &revalidated)
-		held := head == d.Head || (revalidated.Head != "" && head == revalidated.Head)
+		held := head == d.Head || (revalidated != "" && head == revalidated)
 		if !held && s.n.ChangeRecordHolds != nil {
 			var record jsontext.Value
-			if raw, ok := r.cell.Rest["change_record"]; ok {
-				record = raw
+			if r.cell.ChangeRecord != nil {
+				record, _ = store.Marshal(r.cell.ChangeRecord) // the need reads the record as written
 			}
-			held = s.n.ChangeRecordHolds(ctx, r.work, record, head, []string{d.Head, revalidated.Head})
+			held = s.n.ChangeRecordHolds(ctx, r.work, record, head, []string{d.Head, revalidated})
 		}
 		if !slices.Contains([]work.Stage{work.Approved, work.AwaitingHuman}, stage) || !held {
 			return nil, refusal.Newf("code-changed", "The branch is no longer the commit the panel reviewed (%s). An exception is bound to that commit.", cut(d.Head, 12))

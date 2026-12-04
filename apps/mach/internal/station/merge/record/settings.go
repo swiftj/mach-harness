@@ -8,6 +8,7 @@ import (
 
 	"mach/internal/config"
 	"mach/internal/gitx"
+	"mach/internal/work"
 )
 
 // Version is the record's version: 2 ends the record with the facts release qualification reads.
@@ -96,14 +97,7 @@ func PathFor(dir, ticket string, taken func(string) bool, earlier string) (strin
 }
 
 // Entry is cell.json's "change_record": where the record is and the commit that added it.
-type Entry struct {
-	Version int     `json:"version,omitzero"`
-	Path    string  `json:"path"`
-	SHA256  string  `json:"sha256"`
-	Parent  string  `json:"parent"`
-	At      string  `json:"at,omitzero"`
-	Commit  *string `json:"commit"` // null when the same text was already on the branch
-}
+type Entry = work.ChangeRecord
 
 // Holds is the one rule for the record commit: head is the station's record commit on top of one of bases (the
 // approved commit, or the brought-up-to-date one), a commit whose only parent is that base and which adds or changes

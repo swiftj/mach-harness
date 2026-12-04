@@ -542,11 +542,7 @@ func SandboxNamesIn(repo string) []string {
 }
 
 // Removal is cell.json's "cleanup_removal": Git began removing the checkout and was refused part of the way.
-type Removal struct {
-	At           string   `json:"at"`
-	GitSaid      string   `json:"git_said"`
-	SandboxNames []string `json:"sandbox_names"`
-}
+type Removal = work.CleanupRemoval
 
 var notPermittedRE = regexp.MustCompile(`(?i)not permitted`)
 
@@ -556,7 +552,8 @@ var notPermittedRE = regexp.MustCompile(`(?i)not permitted`)
 func removalRefused(c *cell, t *work.Ticket, gitSaid, kept string, now time.Time) error {
 	held := SandboxNamesIn(c.repo)
 	_, _ = t.Update(func(cell *work.Cell) error {
-		return cell.SetExtra("cleanup_removal", Removal{At: store.Stamp(now), GitSaid: gitSaid[:min(600, len(gitSaid))], SandboxNames: held})
+		cell.CleanupRemoval = &Removal{At: store.Stamp(now), GitSaid: gitSaid[:min(600, len(gitSaid))], SandboxNames: held}
+		return nil
 	})
 	why := ""
 	switch {

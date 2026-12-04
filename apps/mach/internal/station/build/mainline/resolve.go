@@ -578,18 +578,13 @@ func RecordResolution(b *core.Build, conflict *Conflict, record core.MainMerge) 
 		}
 	}
 	return b.UpdateInfo(func(c *work.Cell) error {
-		if err := c.SetExtra(conflictKey, nil); err != nil {
-			return err
-		}
-		if err := setRecord(c, resolutionKey, resolution); err != nil {
-			return err
-		}
+		c.MainConflict, c.MainResolution = nil, &resolution
 		if record.When == AtStart || record.When == AtRevise {
 			// The start or the revision that found the conflict runs next and takes this merge as its own (BringUpToDate).
 			resolved := record
 			resolved.Rest = cloneRest(record.Rest)
 			setRest(&resolved, mergeFindings, conflict.Findings)
-			return setRecord(c, resolvedKey, resolved)
+			c.MainResolved = &resolved
 		}
 		return nil
 	})

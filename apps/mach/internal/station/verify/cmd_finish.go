@@ -123,8 +123,7 @@ func notProvenLine(id, kind string, u Unproven) string {
 // deferredChecks is the unproven checks (none failed) owed after release: by a person's decision first, then the
 // project's setting, never for an app that could not be driven at all.
 func (v *vt) deferredChecks(unproven map[string]Unproven) map[string]Deferred {
-	decided := map[string]AfterReleaseMark{}
-	v.cell.Extra(cellAfterRelease, &decided)
+	decided := v.cell.ProvenAfterRelease
 	out := map[string]Deferred{}
 	for _, id := range sortedKeys(unproven) {
 		if e, ok := decided[id]; ok && e.By != "" && e.Reason != "" {

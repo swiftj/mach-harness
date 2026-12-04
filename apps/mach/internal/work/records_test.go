@@ -181,7 +181,7 @@ func TestParkedFixtureIsUnparked(t *testing.T) {
 func TestCellKeepsFieldsItDoesNotName(t *testing.T) {
 	p := project(t)
 	tk := ticket(t, p, "LOCAL-009")
-	p.Write(".factory/worktrees/LOCAL-009/cell.json", `{"ticket_id": "LOCAL-009", "stage": "built", "contracts": [], "verification": {"status": "PASS"}, "main_conflict": null}`)
+	p.Write(".factory/worktrees/LOCAL-009/cell.json", `{"ticket_id": "LOCAL-009", "stage": "built", "contracts": [], "later": {"status": "PASS"}, "from_the_future": null, "verification": "PASS"}`)
 	if _, err := tk.Update(func(c *Cell) error { c.Stage = Verified; return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -189,17 +189,17 @@ func TestCellKeepsFieldsItDoesNotName(t *testing.T) {
 	if err := store.Read(tk.Path("cell.json"), &m); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := m["verification"].(map[string]any); v["status"] != "PASS" {
-		t.Errorf("verification lost: %v", m)
+	if v, _ := m["later"].(map[string]any); v["status"] != "PASS" || m["verification"] != "PASS" {
+		t.Errorf("a field lost: %v", m)
 	}
-	if _, ok := m["main_conflict"]; !ok || m["stage"] != "verified" || m["updated_at"] == "" {
+	if _, ok := m["from_the_future"]; !ok || m["stage"] != "verified" || m["updated_at"] == "" {
 		t.Errorf("%v", m)
 	}
 	var verification struct {
 		Status string `json:"status"`
 	}
 	cell := cellOf(t, tk)
-	if found, err := cell.Extra("verification", &verification); !found || err != nil || verification.Status != "PASS" {
+	if found, err := cell.Extra("later", &verification); !found || err != nil || verification.Status != "PASS" || cell.Verification.Value != "PASS" {
 		t.Errorf("Extra: %v %v %+v", found, err, verification)
 	}
 	if _, ok := m["parked"]; ok {

@@ -12,8 +12,9 @@
 //
 // This package is the one writer of cell.json, rounds.json, claim.json, displaced.json, takeover.json and
 // lifecycle.jsonl. A change to cell.json goes through Ticket.Update, which holds the record's lock from the read to the
-// write. Fields of cell.json this package does not name (each station's own, such as "verification") survive in
-// Cell.Rest; Cell.Extra and Cell.SetExtra read and write them.
+// write. The fields each other station owns (such as "verification" or "merged") are typed in stations.go and named on
+// the Cell, so a station reads and writes them as fields; any other field of cell.json survives in Cell.Rest, which
+// Cell.Extra and Cell.SetExtra read and write.
 //
 // The records of decision records it holds are the adr package's types, and the pure rules of the packages beside it
 // (adr, policies, slice, scan, workspace, the issue rules) are called directly. What reads Git, a tracker or another

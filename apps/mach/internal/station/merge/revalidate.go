@@ -272,14 +272,13 @@ func (j *job) stopForRetry(main, mainHead, before string, places []string, s sui
 	if err := writeText(path, text); err != nil {
 		return err
 	}
-	var earlier Retry
 	stops := 1
-	if j.extra("merge_retry", &earlier) && earlier.Approved == j.approved() {
+	if earlier := j.cell.MergeRetry; earlier != nil && earlier.Approved == j.approved() {
 		stops = earlier.Stops + 1
 	}
 	retry := Retry{Head: j.head(), BranchCommit: before, Approved: j.approved(), Onto: mainHead, Tests: places, Command: s.Command,
 		ExitCode: s.ExitCode, At: j.now(), OutputTail: s.OutputTail, Stops: stops, Findings: path}
-	if err := j.update(func(c *work.Cell) error { return c.SetExtra("merge_retry", retry) }); err != nil {
+	if err := j.update(func(c *work.Cell) error { c.MergeRetry = &retry; return nil }); err != nil {
 		return err
 	}
 	return refusal.Newf(codeOutside, "With the current %s merged in, the tests failed twice, and every failing test is outside the files this "+
@@ -352,8 +351,8 @@ func (j *job) revalidate(main, mainHead string) (*Revalidated, error) {
 	}
 	r := Revalidated{Head: j.head(), Onto: mainHead, At: j.now(), Tests: s.Command, SuspectedFlaky: flaky}
 	return &r, j.update(func(c *work.Cell) error {
-		_ = c.SetExtra("merge_retry", nil)
-		return c.SetExtra("revalidated", r)
+		c.MergeRetry, c.Revalidated = nil, &r
+		return nil
 	})
 }
 

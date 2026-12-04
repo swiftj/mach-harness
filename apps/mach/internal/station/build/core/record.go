@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"mach/internal/store"
+	"mach/internal/work"
 )
 
 // Record is build.json, a ticket's build, and lane.json, one lane's: the two have one shape, since a lane is the
@@ -160,23 +161,8 @@ type Deviation struct {
 }
 
 // MainMerge is the main branch brought into the ticket's branch: by this station, by the builder resolving a
-// conflict, or by a person.
-type MainMerge struct {
-	When         string     `json:"when"` // "start", "revise", "between tasks", "update"
-	Loop         int        `json:"loop"`
-	By           string     `json:"by,omitzero"` // "build station", "builder", "person"
-	Main         string     `json:"main,omitzero"`
-	MainCommit   *string    `json:"main_commit"`
-	BranchCommit *string    `json:"branch_commit"` // null in a person's record
-	MergeCommit  string     `json:"merge_commit,omitzero"`
-	Behind       *int       `json:"behind,omitzero"`
-	At           string     `json:"at,omitzero"`
-	Source       string     `json:"source,omitzero"` // the remote-tracking branch when its commit was the one brought in
-	LocalMain    string     `json:"local_main,omitzero"`
-	LocalBehind  *int       `json:"local_behind,omitzero"`
-	Note         string     `json:"note,omitzero"`
-	Rest         store.Rest `json:"-"`
-}
+// conflict, or by a person. It is also cell.json's main_resolved, so its type is the work package's.
+type MainMerge = work.MainMerge
 
 // MainFetch is when the main branch's upstream was last fetched, and whether it could be reached.
 type MainFetch struct {

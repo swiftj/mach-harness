@@ -207,7 +207,8 @@ func voteOf(votes []castVote, role string) *Vote {
 func (r *round) stageTo(stage work.Stage, outcome string) error {
 	cell, err := r.t.Update(func(c *work.Cell) error {
 		c.Stage = stage
-		return c.SetExtra("review", outcome)
+		c.Review = outcome
+		return nil
 	})
 	if err == nil {
 		r.cell = cell

@@ -143,7 +143,8 @@ func (v *vt) requireStarted() error {
 func (v *vt) setCell(stage work.Stage, verification string) error {
 	cell, err := v.t.Update(func(c *work.Cell) error {
 		c.Stage = stage
-		return c.SetExtra(cellVerification, verification)
+		c.Verification = work.VerifiedAs(verification)
+		return nil
 	})
 	if err == nil {
 		v.cell = cell

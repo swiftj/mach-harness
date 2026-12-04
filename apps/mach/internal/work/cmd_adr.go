@@ -676,7 +676,8 @@ func (s *station) runADRAccept(c *cli.Call) (any, error) {
 		}
 		if _, err := t.Update(func(fresh *Cell) error {
 			fresh.Stage = Built
-			return fresh.SetExtra("verification", nullValue{})
+			fresh.Verification = Cleared
+			return nil
 		}); err != nil {
 			return nil, err
 		}
@@ -689,11 +690,6 @@ func (s *station) runADRAccept(c *cli.Call) (any, error) {
 	}
 	return answer(out), nil
 }
-
-// nullValue is JSON null, for a field 0.38.1 sets to null rather than removes.
-type nullValue struct{}
-
-func (nullValue) MarshalJSON() ([]byte, error) { return []byte("null"), nil }
 
 // PendingAcceptance is the decision records this ticket's plan proposes that a person has not accepted yet
 // (adr.PendingAcceptance). The build of a High-risk ticket waits for them (BuildWaitsFor).

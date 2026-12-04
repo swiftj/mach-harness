@@ -130,13 +130,12 @@ func (j *job) writeRecord(reval *Revalidated) (*RecordShown, error) {
 		return &RecordShown{Path: earlier.Path, SHA256: earlier.SHA256, Commit: earlier.Commit, Reason: "Already on the branch from an earlier run of this station."}, nil
 	}
 	var earlier record.Entry
-	j.extra("change_record", &earlier)
+	if j.cell.ChangeRecord != nil {
+		earlier = *j.cell.ChangeRecord
+	}
 	base := j.head()
-	if reval == nil {
-		var known Revalidated
-		if j.extra("revalidated", &known) && known.Head == base {
-			reval = &known
-		}
+	if known := j.cell.Revalidated; reval == nil && known != nil && known.Head == base {
+		reval = known
 	}
 	refused := func(msg string) error { return refusal.New("record-refused", msg) }
 	path, err := record.PathFor(j.records.Dir, j.t.ID, func(p string) bool { return has(j.c, j.work, "cat-file", "-e", base+":"+p) }, earlier.Path)
@@ -177,7 +176,7 @@ func (j *job) writeRecord(reval *Revalidated) (*RecordShown, error) {
 		head := j.head()
 		entry.Commit = &head
 	}
-	if err := j.update(func(c *work.Cell) error { return c.SetExtra("change_record", entry) }); err != nil {
+	if err := j.update(func(c *work.Cell) error { c.ChangeRecord = &entry; return nil }); err != nil {
 		return nil, err
 	}
 	if entry.Commit != nil && !record.Holds(j.c, j.work, &entry, *entry.Commit, base) {
@@ -299,7 +298,8 @@ func (j *job) land(p *Plan, byPerson bool) (*Result, error) {
 	merged := Merged{Commit: res.MergeCommit, At: j.now(), Method: j.method, LandedCommit: head, ByPerson: byPerson}
 	if err := j.update(func(c *work.Cell) error {
 		c.Stage = work.Merged
-		return c.SetExtra("merged", merged)
+		c.Merged = &merged
+		return nil
 	}); err != nil {
 		return nil, err
 	}

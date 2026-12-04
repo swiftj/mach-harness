@@ -321,9 +321,8 @@ func (s *station) reportOf(b *core.Build, final report.Tests, lint report.Check,
 
 // humanReview is cell.json's human_review_required, or a High-risk ticket.
 func humanReview(b *core.Build) bool {
-	var required bool
-	_, _ = b.Info.Extra("human_review_required", &required)
-	return required || work.Val(b.Info.Risk) == "High"
+	required := b.Info.HumanReviewRequired
+	return required != nil && *required || work.Val(b.Info.Risk) == "High"
 }
 
 // focusedOnlySince are the tasks that ran only the ticket's tests since the last whole run.

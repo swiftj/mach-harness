@@ -2,7 +2,6 @@ package merge
 
 import (
 	"context"
-	"encoding/json/jsontext"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,68 +14,20 @@ import (
 	"mach/internal/work"
 )
 
-// The fields of cell.json this station writes, kept in work.Cell's Rest and written only here.
+// The fields of cell.json this station writes, typed in the work package (work.StationFields) and written only here
+// (main_conflict is also the build station's).
 type (
 	// MainConflict is "main_conflict": a conflict with main the merge found, for the builder to resolve (the build
 	// station's resolve-main reads it).
-	MainConflict struct {
-		During       string   `json:"during"` // "revalidate", "renumber" or "meeting"
-		Main         string   `json:"main"`
-		MainCommit   string   `json:"main_commit"`
-		MergeWith    string   `json:"merge_with"`
-		BranchCommit string   `json:"branch_commit"`
-		Behind       *int     `json:"behind"`
-		Files        []string `json:"files"`
-		Folder       string   `json:"folder"`
-		Findings     *string  `json:"findings"`
-		At           string   `json:"at"`
-	}
-
+	MainConflict = work.MainConflict
 	// Retry is "merge_retry": the merge stopped for a person after tests outside the ticket failed twice.
-	Retry struct {
-		Head         string     `json:"head"`
-		BranchCommit string     `json:"branch_commit"`
-		Approved     string     `json:"approved"`
-		Onto         string     `json:"onto"`
-		Tests        []string   `json:"tests"`
-		Command      string     `json:"command"`
-		ExitCode     int        `json:"exit_code"`
-		At           string     `json:"at"`
-		OutputTail   string     `json:"output_tail"`
-		Stops        int        `json:"stops"`
-		Findings     string     `json:"findings"`
-		Rest         store.Rest `json:"-"`
-	}
-
+	Retry = work.MergeRetry
 	// Revalidated is "revalidated": the branch brought up to date with main and tested again.
-	Revalidated struct {
-		Head           string     `json:"head"`
-		Onto           string     `json:"onto"`
-		At             string     `json:"at"`
-		Tests          string     `json:"tests"`
-		SuspectedFlaky *Flaky     `json:"suspected_flaky,omitzero"`
-		Rest           store.Rest `json:"-"`
-	}
-
+	Revalidated = work.Revalidated
 	// Flaky is tests that failed once with main merged in, outside the ticket's files, and passed on a second run.
-	Flaky struct {
-		Tests                []string `json:"tests"`
-		FirstExitCode        int      `json:"first_exit_code"`
-		At                   string   `json:"at"`
-		Said                 string   `json:"said"`
-		AlsoSuspectedByBuild []string `json:"also_suspected_by_build,omitzero"`
-	}
-
+	Flaky = work.Flaky
 	// Merged is "merged": how the ticket landed.
-	Merged struct {
-		Commit        *string    `json:"commit"`
-		At            string     `json:"at"`
-		Method        string     `json:"method"`
-		LandedCommit  string     `json:"landed_commit"`
-		AlreadyOnMain string     `json:"already_on_main,omitzero"`
-		ByPerson      bool       `json:"by_person,omitzero"`
-		Rest          store.Rest `json:"-"`
-	}
+	Merged = work.MergedRecord
 )
 
 // builderResolves is what happens to a conflict with main the merge finds, said the same way wherever it is found.
@@ -156,9 +107,7 @@ func voidApproval(ctx context.Context, t *work.Ticket, void Void, more func(*wor
 	}
 	_, err := t.Update(func(c *work.Cell) error {
 		c.Stage = work.Built
-		_ = c.SetExtra("review", "VOID")
-		_ = c.SetExtra("verification", jsontext.Value("null"))
-		_ = c.SetExtra("merge_retry", nil)
+		c.Review, c.Verification, c.MergeRetry = "VOID", work.Cleared, nil
 		if more != nil {
 			return more(c)
 		}
@@ -170,8 +119,9 @@ func voidApproval(ctx context.Context, t *work.Ticket, void Void, more func(*wor
 // conflictWith records a conflict with main for the builder to resolve, voiding the approval.
 func (j *job) conflictWith(during, main, mainCommit, with, before, reason string, files []string) error {
 	err := voidApproval(j.c, j.t, Void{Reason: reason}, func(c *work.Cell) error {
-		return c.SetExtra("main_conflict", MainConflict{During: during, Main: main, MainCommit: mainCommit, MergeWith: with, BranchCommit: before,
-			Files: nonNil(first(files, 50)), Folder: j.work, At: j.now()})
+		c.MainConflict = &MainConflict{During: during, Main: main, MainCommit: mainCommit, MergeWith: with, BranchCommit: before,
+			Files: nonNil(first(files, 50)), Folder: j.work, At: j.now()}
+		return nil
 	})
 	if err != nil {
 		return err
@@ -200,19 +150,19 @@ func (j *job) sendBack(title, detail string) (string, error) {
 	}
 	return path, j.update(func(c *work.Cell) error {
 		c.Stage = work.Built
-		_ = c.SetExtra("review", "REJECTED")
-		return c.SetExtra("merge_retry", nil)
+		c.Review, c.MergeRetry = "REJECTED", nil
+		return nil
 	})
 }
 
 // retryPending is the merge's stop for a person after a second failure outside the ticket, while it still stands:
 // the branch is where the merge left it, and the approval is the same.
 func (j *job) retryPending() *Retry {
-	var r Retry
-	if !j.extra("merge_retry", &r) || r.Head != j.head() || r.Approved != j.approved() {
+	r := j.cell.MergeRetry
+	if r == nil || r.Head != j.head() || r.Approved != j.approved() {
 		return nil
 	}
-	return &r
+	return r
 }
 
 func nonNil[T any](items []T) []T {

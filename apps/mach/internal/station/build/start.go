@@ -232,8 +232,8 @@ func (s *station) Start(b *core.Build, o *Options) (any, error) {
 	}
 	review := gate.HumanReviewRequired || work.Val(b.Info.Risk) == "High"
 	if err := b.UpdateInfo(func(c *work.Cell) error {
-		c.Stage = work.Building
-		return c.SetExtra("human_review_required", review)
+		c.Stage, c.HumanReviewRequired = work.Building, &review
+		return nil
 	}); err != nil {
 		return nil, err
 	}

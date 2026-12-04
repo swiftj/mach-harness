@@ -495,21 +495,9 @@ type SetAsideBy struct {
 	Rest store.Rest `json:"-"`
 }
 
-// AfterReleaseMark is one check a person marked proven after release, in cell.json's "proven_after_release".
-type AfterReleaseMark struct {
-	By     string     `json:"by"`
-	Reason string     `json:"reason"`
-	Via    string     `json:"via"`
-	At     string     `json:"at"`
-	Head   string     `json:"head"`
-	Rest   store.Rest `json:"-"`
-}
-
-// cell.json fields this station owns (kept in work.Cell's Rest).
-const (
-	cellVerification = "verification"
-	cellAfterRelease = "proven_after_release"
-)
+// AfterReleaseMark is one check a person marked proven after release, in cell.json's "proven_after_release" (typed in
+// the work package with the other stations' fields of cell.json, written only by this station).
+type AfterReleaseMark = work.AfterReleaseMark
 
 // ReadResults is a ticket's evidence/results.json; found is false when no verification has started.
 func ReadResults(t *work.Ticket) (r *Results, found bool, err error) {

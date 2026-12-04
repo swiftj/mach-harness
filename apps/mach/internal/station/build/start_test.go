@@ -135,8 +135,7 @@ func TestHighRiskAlwaysNeedsAPerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Mach("build", "start", ticket).OK()
-	var required bool
-	if _, err := f.cell().Extra("human_review_required", &required); err != nil || !required {
+	if required := f.cell().HumanReviewRequired; required == nil || !*required {
 		t.Fatal("a High-risk ticket's build does not need a person's review")
 	}
 }

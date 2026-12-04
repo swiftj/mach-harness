@@ -115,22 +115,23 @@ func (j *job) expiredExceptions() (ids []string, firstExpiry string) {
 // recordHolds reports whether the branch's tip is this station's change record commit on top of the approved or
 // brought-up-to-date commit.
 func (j *job) recordHolds(head string) bool {
-	var e record.Entry
-	var r Revalidated
-	if !j.extra("change_record", &e) {
+	if j.cell.ChangeRecord == nil {
 		return false
 	}
-	j.extra("revalidated", &r)
-	return record.Holds(j.c, j.work, &e, head, j.approved(), r.Head)
+	revalidated := ""
+	if r := j.cell.Revalidated; r != nil {
+		revalidated = r.Head
+	}
+	return record.Holds(j.c, j.work, j.cell.ChangeRecord, head, j.approved(), revalidated)
 }
 
 // recordOnBranch reports whether a record commit this station made is already in the branch's history.
 func (j *job) recordOnBranch() (*record.Entry, bool) {
-	var e record.Entry
-	if !j.extra("change_record", &e) || e.Commit == nil || !commitRE.MatchString(*e.Commit) {
+	e := j.cell.ChangeRecord
+	if e == nil || e.Commit == nil || !commitRE.MatchString(*e.Commit) {
 		return nil, false
 	}
-	return &e, has(j.c, j.work, "merge-base", "--is-ancestor", *e.Commit, "HEAD")
+	return e, has(j.c, j.work, "merge-base", "--is-ancestor", *e.Commit, "HEAD")
 }
 
 func (j *job) survey(byPerson, retry bool) *Plan {
@@ -170,7 +171,9 @@ func (j *job) survey(byPerson, retry bool) *Plan {
 			"record a new exception (except), or carry it on so the builder fixes the finding (mach decide do %s carry-on).", strings.Join(lapsed, ", "), expiry, j.t.ID))
 	}
 	var revalidated Revalidated
-	j.extra("revalidated", &revalidated)
+	if j.cell.Revalidated != nil {
+		revalidated = *j.cell.Revalidated
+	}
 	p.RecordCommit = j.recordHolds(head)
 	pending := j.retryPending()
 	if pending != nil {
