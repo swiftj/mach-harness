@@ -30,14 +30,14 @@ import (
 )
 
 // A record kind of the product memory: the files it is (a pattern on the path inside the memory, or inside an export
-// archive), the Go type that owns it, and how the owner reads and writes it. A kind with no Go type has no roundTrip
-// and says why.
+// archive), the Go type that owns it, and how the owner reads and writes it. A log of JSON lines (lines) is read and
+// written back a line at a time.
 type recordKind struct {
 	name      string
 	pattern   *regexp.Regexp
 	owner     string
 	roundTrip func(t *testing.T, data []byte) []byte
-	noType    string
+	lines     bool
 }
 
 // typed is the round trip of a record its owner reads with store.Read and writes with store.Write.
@@ -109,8 +109,7 @@ func kinds() []recordKind {
 		{name: "idea", pattern: tail(`product/ideas/` + id("IDEA") + `\.json`), owner: "shape.Idea",
 			roundTrip: typed[shape.Idea](func(i *shape.Idea) []string { return i.Problems() })},
 		{name: "idea lookups", pattern: tail(`product/ideas/` + id("IDEA") + `\.lookups\.json`), owner: "shape.Lookups", roundTrip: typed[shape.Lookups]()},
-		{name: "idea map", pattern: tail(`product/ideas/` + id("IDEA") + `\.map\.json`),
-			noType: "Shape's idea map/settle/apply (0.38.1 shape_route.py) are not written in Go yet; nothing reads or writes the map"},
+		{name: "idea map", pattern: tail(`product/ideas/` + id("IDEA") + `\.map\.json`), owner: "shape.IdeaMap", roundTrip: typed[shape.IdeaMap]()},
 		{name: "idea ledger", pattern: tail(`\.factory/studio/ideas\.json`), owner: "shape.IdeaLedger", roundTrip: typed[shape.IdeaLedger]()},
 		{name: "request cache", pattern: tail(`\.factory/studio/requests\.json`), owner: "requests.Cache (Requests.Load, Save)",
 			roundTrip: inHome("requests.json", func(t *testing.T, project string) func() error {
@@ -121,29 +120,28 @@ func kinds() []recordKind {
 				c := r.Load()
 				return func() error { return r.Save(c) }
 			})},
-		{name: "shipped checks", pattern: tail(`\.factory/studio/shipped\.json`),
-			noType: "brief/check.go recordShipped and shippedChecked declare its shape inside the functions; no type outside them"},
+		{name: "shipped checks", pattern: tail(`\.factory/studio/shipped\.json`), owner: "brief.ShippedChecks", roundTrip: typed[brief.ShippedChecks]()},
 		{name: "PRD", pattern: tail(`product/prds/` + id("PRD") + `/prd\.json`), owner: "brief.Document", roundTrip: typed[brief.Document]()},
 		{name: "PRD map", pattern: tail(`product/prds/` + id("PRD") + `/map\.json`), owner: "brief.PRDMap", roundTrip: typed[brief.PRDMap]()},
 		{name: "PRD answers", pattern: tail(`product/prds/` + id("PRD") + `/answers/[^/]+\.json`), owner: "brief.PRDAnswers", roundTrip: typed[brief.PRDAnswers]()},
 		{name: "design", pattern: tail(`product/designs/` + id("DES") + `/import\.json`), owner: "brief.Document", roundTrip: typed[brief.Document]()},
 		{name: "design map", pattern: tail(`product/designs/` + id("DES") + `/map\.json`), owner: "brief.DesignMap", roundTrip: typed[brief.DesignMap]()},
-		{name: "published design", pattern: tail(`product/ready/DESIGN/` + id("DES") + `/design\.json`),
-			noType: "brief/design.go publishedRecord builds it from types declared inside the function; written only, never read"},
+		{name: "published design", pattern: tail(`product/ready/DESIGN/` + id("DES") + `/design\.json`), owner: "brief.ReadyDesign",
+			roundTrip: typed[brief.ReadyDesign]()},
 		{name: "idea in the ready folder", pattern: tail(`product/ready/IDEAS/` + id("IDEA") + `/idea\.json`), owner: "shape.IdeaFolder",
 			roundTrip: typed[shape.IdeaFolder]()},
 		{name: "slice in the ready folder", pattern: tail(`product/ready/` + id("SLICE") + `/slice\.json`), owner: "handoff.FolderSlice",
 			roundTrip: typed[handoff.FolderSlice]()},
-		{name: "published set in the ready folder", pattern: tail(`product/ready/(PRINCIPLES/principles|NEEDS/needs)\.json`),
-			noType: "handoff/sets.go setFile writes it from a map; no type reads it"},
-		{name: "kept published set", pattern: tail(`replaced/(principles|needs)-[^/]+/(principles|needs)\.json`),
-			noType: "handoff/sets.go setFile writes it from a map (with issue and published_by); replaced reads it only as text"},
+		{name: "published set in the ready folder", pattern: tail(`product/ready/(PRINCIPLES/principles|NEEDS/needs)\.json`), owner: "handoff.SetFile",
+			roundTrip: typed[handoff.SetFile]()},
+		{name: "kept published set", pattern: tail(`replaced/(principles|needs)-[^/]+/(principles|needs)\.json`), owner: "handoff.SetFile",
+			roundTrip: typed[handoff.SetFile]()},
 		{name: "kept version", pattern: tail(`\.factory/studio/replaced/[^/]+/kept\.json`), owner: "replaced.Record", roundTrip: typed[replaced.Record]()},
 		{name: "import record", pattern: tail(`\.factory/studio/imports/[0-9a-f]{16}(\.set-aside-[0-9]{8}T[0-9]{6}Z)?\.json`), owner: "projects.ImportRecord",
 			roundTrip: typed[projects.ImportRecord]()},
 		{name: "import plan", pattern: tail(`\.factory/studio/imports/[0-9a-f]{16}\.plan\.json`), owner: "projects.PlanRecord", roundTrip: typed[projects.PlanRecord]()},
-		{name: "import's placed log", pattern: tail(`\.factory/studio/imports/[0-9a-f]{16}\.placed`),
-			noType: "JSON lines read by a struct declared inside projects/records.go placedSoFar"},
+		{name: "import's placed log", pattern: tail(`\.factory/studio/imports/[0-9a-f]{16}\.placed`), owner: "projects.PlacedLine", lines: true,
+			roundTrip: typed[projects.PlacedLine]()},
 		// An export archive's own records.
 		{name: "archive manifest", pattern: regexp.MustCompile(`^mach-project\.json$`), owner: "archive.Manifest", roundTrip: typed[archive.Manifest]()},
 		{name: "archive facts", pattern: regexp.MustCompile(`^facts\.json$`), owner: "projects.Facts", roundTrip: typed[projects.Facts]()},
@@ -202,9 +200,14 @@ func TestProductMemoriesRoundTrip(t *testing.T) {
 		case seen[k.name] == 0:
 			t.Errorf("no memory holds a %s record; the memories should hold every kind", k.name)
 		case k.roundTrip == nil:
-			t.Logf("%s (%d files): no Go type: %s", k.name, seen[k.name], k.noType)
+			t.Errorf("%s (%d files): no Go type reads and writes it", k.name, seen[k.name])
 		default:
 			t.Logf("%s (%d files): %s", k.name, seen[k.name], k.owner)
+		}
+	}
+	for _, n := range notLosses {
+		if !n.met {
+			t.Errorf("the named difference %q was not found: take it off the list", n.why)
 		}
 	}
 }
@@ -230,17 +233,31 @@ func check(t *testing.T, all []recordKind, seen map[string]int, label, rel strin
 		return
 	}
 	t.Run(label, func(t *testing.T) {
-		out := k.roundTrip(t, data)
-		if out == nil || t.Failed() {
-			return
+		records := [][]byte{data}
+		if k.lines {
+			records = nil
+			for line := range bytes.Lines(data) {
+				if len(bytes.TrimSpace(line)) > 0 {
+					records = append(records, line)
+				}
+			}
 		}
 		var lost []string
-		for _, c := range differences(t, data, out) {
-			if why := tolerated(k, c); why != "" {
-				t.Logf("%s: %s (%s)", label, c, why)
-				continue
+		for i, record := range records {
+			out := k.roundTrip(t, record)
+			if out == nil || t.Failed() {
+				return
 			}
-			lost = append(lost, c.String())
+			for _, c := range differences(t, record, out) {
+				if k.lines {
+					c.path = fmt.Sprintf("line %d: %s", i+1, c.path)
+				}
+				if why := notALoss(label, c); why != "" {
+					t.Logf("%s: %s (%s)", label, c, why)
+					continue
+				}
+				lost = append(lost, c.String())
+			}
 		}
 		if len(lost) > 0 {
 			t.Errorf("%s (%s) changed on a read and a write:\n  %s", label, k.owner, strings.Join(lost, "\n  "))
@@ -248,22 +265,32 @@ func check(t *testing.T, all []recordKind, seen map[string]int, label, rel strin
 	})
 }
 
-// tolerated says why a change on the round trip is not a loss, or "" when it is one. Each reason is a finding of the
-// round trip, reported; none changes what a reader of the record finds.
-func tolerated(k recordKind, c change) string {
-	switch {
-	case c.what == "lost" && c.before == nil:
-		// 0.38.1 wrote the key as null; the owner's pointer field is omitempty, so a nil is written as no key. Every
-		// reader treats a missing key and null alike.
-		return "null written as no key"
-	case c.what == "added" && empty(c.after):
-		// 0.38.1 left the key out of this record (a seen slice read before its comments were, or one a test of 0.38.1
-		// wrote by hand); the owner writes its zero value.
-		return "zero value written where 0.38.1 had no key"
-	case k.name == "request cache" && strings.HasSuffix(c.path, ".decision.reason") && c.before == nil && c.after == "":
-		// rules.RequestDecision.Reason is a string (internal/issues/rules, not Product Studio's to change): a null reason
-		// is written as "". The cache's readers take both as no reason.
-		return `null reason written as "" by rules.RequestDecision`
+// A difference a read and a write may make that is not a loss, and why. Each must be met by some file, so the list
+// cannot outlive the memories.
+type notLoss struct {
+	file, path string // a prefix of the file's label (<memory>/<path>) and of the change's path
+	why        string
+	met        bool
+}
+
+var notLosses = []*notLoss{
+	{
+		// tests/test_mach_shape_route.py ship() wrote this seen row by hand (see the memories' README) with four of a seen
+		// row's keys; the engine never writes a row without the others. The owner writes their zero values: nothing the
+		// row held is lost or changed.
+		file: "lookback/.factory/studio/issues.json", path: "$.seen.slices.SLICE-005[0].",
+		why: "zero values added to a seen row a 0.38.1 test wrote by hand",
+	},
+}
+
+// notALoss is why a change on the round trip is not a loss, or "" when it is one: a key added with an empty value
+// where notLosses names it.
+func notALoss(label string, c change) string {
+	for _, n := range notLosses {
+		if strings.HasPrefix(label, n.file) && strings.HasPrefix(c.path, n.path) && c.what == "added" && empty(c.after) {
+			n.met = true
+			return n.why
+		}
 	}
 	return ""
 }

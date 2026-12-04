@@ -383,7 +383,7 @@ func (s *Studio) principlesUnpublished() bool {
 		return false
 	}
 	record := s.ledger().Principles
-	return record == nil || record.Run != nil || deref2(record.SHA256) != rules.PrinciplesSHA256(product.PrinciplesForRules(items))
+	return record == nil || record.Run.Ptr() != nil || deref2(record.SHA256) != rules.PrinciplesSHA256(product.PrinciplesForRules(items))
 }
 
 // needsUnpublished reports whether the draft needs (or the kinds with nothing to say) differ from what was last
@@ -398,7 +398,7 @@ func (s *Studio) needsUnpublished() bool {
 		return false
 	}
 	record := s.ledger().Needs
-	if record == nil || record.Run != nil {
+	if record == nil || record.Run.Ptr() != nil {
 		return true
 	}
 	return deref2(record.SHA256) != rules.NeedsSHA256(product.NeedsForRules(items)) || !slices.Equal(nonNil(record.None), nonNil(none))

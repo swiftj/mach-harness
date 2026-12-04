@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	"mach/internal/issues/rules"
+	"mach/internal/studio/product"
 	"mach/internal/studio/shape/tracker"
 )
 
@@ -89,7 +90,7 @@ func (h *Handoff) refreshed(ctx context.Context, local Local, project *Project, 
 			rows[item.Marker.SliceID] = append(rows[item.Marker.SliceID], h.describe(item, found, f))
 		}
 		now := h.utcNow()
-		l.Seen.RefreshedAt, l.Seen.Problem, l.Seen.ProblemAt, l.Seen.Slices = now, "", "", rows
+		l.Seen.RefreshedAt, l.Seen.Problem, l.Seen.ProblemAt, l.Seen.Slices = now, product.Keep[string](nil), product.Keep[string](nil), rows
 		l.Seen.Project = []SeenProject{}
 		for _, p := range s.Projects {
 			sp := SeenProject{Number: p.Number, ProjectID: p.ID, State: p.State}
@@ -346,7 +347,7 @@ func (h *Handoff) TextKept(key string) error {
 func (h *Handoff) failed(ctx context.Context, repository, problem string, local Local) Block {
 	_ = h.Exclusive(func() error { // another command holding the record: the block still says what went wrong
 		l := h.Load()
-		l.Seen.Problem, l.Seen.ProblemAt = problem, h.utcNow()
+		l.Seen.Problem, l.Seen.ProblemAt = product.KeepValue(problem), product.KeepValue(h.utcNow())
 		return h.Save(l)
 	})
 	return h.block(ctx, repository, problem, local, false)
@@ -375,7 +376,7 @@ func (h *Handoff) describe(item SliceItem, found []tracker.Comment, f *tracker.F
 		}
 	}
 	row := SeenSlice{Issue: item.Number, State: item.State, StateLabel: label, Revision: m.Revision, Title: rules.ListTitle(item.Title),
-		EpicIssue: m.Epic, CommentsRead: f == nil, Times: h.times(m, found)}
+		EpicIssue: m.Epic, CommentsRead: product.KeepValue(f == nil), Times: h.times(m, found)}
 	if f == nil {
 		row.MatchesApproval = ptr(matches)
 	}
@@ -420,7 +421,8 @@ func (h *Handoff) times(m *rules.SliceBody, found []tracker.Comment) Times {
 			return false
 		}
 	}
-	return Times{MarkedReady: latest(approval), Building: latest(moment("building")), Question: latest(moment("question")), Shipped: latest(moment("shipped"))}
+	return Times{MarkedReady: latest(approval), Building: product.Keep(latest(moment("building"))), Question: latest(moment("question")),
+		Shipped: product.Keep(latest(moment("shipped")))}
 }
 
 func (h *Handoff) block(ctx context.Context, repository, problem string, local Local, refreshed bool) Block {

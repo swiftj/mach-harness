@@ -180,7 +180,7 @@ func (e *env) github() (*GitHubView, error) {
 	// away again; nor does one the person chose to start anyway (project init --anyway).
 	foundNone := l.Seen.RefreshedAt != "" && !slices.ContainsFunc(l.Seen.Project, func(p handoff.SeenProject) bool { return p.State == "open" })
 	view.Joinable = !e.m.HasProject() && view.Connected && !foundNone &&
-		(l.Seen.RefreshedAt == "" || l.Seen.Problem != "" || (view.OnGitHub != nil && view.OnGitHub.Readable))
+		(l.Seen.RefreshedAt == "" || l.Seen.Problem.Value() != "" || (view.OnGitHub != nil && view.OnGitHub.Readable))
 	return view, nil
 }
 
@@ -205,7 +205,7 @@ func nonNilStrings(s []string) []string {
 // setView is a set's published view and the ledger's record of it.
 func setView(l *handoff.Ledger, k handoff.SetKind) SetView {
 	record := k.Record(l)
-	out := SetView{View: k.View(l), Run: record.Run != nil, SHA256: deref(record.SHA256), None: record.None, Saved: record.Saved != nil && *record.Saved != ""}
+	out := SetView{View: k.View(l), Run: record.Run.Ptr() != nil, SHA256: deref(record.SHA256), None: record.None, Saved: record.Saved != nil && *record.Saved != ""}
 	type item struct {
 		ID       string `json:"id"`
 		NeedID   string `json:"need_id"`
@@ -376,17 +376,17 @@ func (e *env) slicesNotSaved(l *handoff.Ledger) []NotSaved {
 // did, so it is said on its own and never counted as something not saved.
 func gitHubCheck(l *handoff.Ledger) *GitHubCheck {
 	seen := l.Seen
-	if seen.Problem == "" {
+	if seen.Problem.Value() == "" {
 		return nil
 	}
 	shown := "MACH has not yet read this project from GitHub on this computer."
 	if seen.RefreshedAt != "" {
 		shown = fmt.Sprintf("What you see is from the last check that worked, at %s.", clock(seen.RefreshedAt))
 	}
-	out := &GitHubCheck{Problem: seen.Problem, Text: fmt.Sprintf("MACH could not check GitHub at %s: %s %s Nothing of yours is lost; MACH checks again when you refresh.",
-		clock(seen.ProblemAt), seen.Problem, shown)}
-	if seen.ProblemAt != "" {
-		out.FailedAt = &seen.ProblemAt
+	out := &GitHubCheck{Problem: seen.Problem.Value(), Text: fmt.Sprintf("MACH could not check GitHub at %s: %s %s Nothing of yours is lost; MACH checks again when you refresh.",
+		clock(seen.ProblemAt.Value()), seen.Problem.Value(), shown)}
+	if seen.ProblemAt.Value() != "" {
+		out.FailedAt = seen.ProblemAt.Ptr()
 	}
 	if seen.RefreshedAt != "" {
 		out.LastWorkedAt = &seen.RefreshedAt

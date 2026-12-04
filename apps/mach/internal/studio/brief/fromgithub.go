@@ -123,7 +123,7 @@ func TakeNeeds(m *product.Memory, h *handoff.Handoff) (*NeedsTaken, error) {
 	record := handoff.Needs.Record(l)
 	same := record.SHA256 != nil && *record.SHA256 == rules.NeedsSHA256(product.NeedsForRules(mine)) &&
 		slices.Equal(nonEmpty(record.None), nonEmpty(mineNone))
-	if len(mine) > 0 && (record.Run != nil || !same) {
+	if len(mine) > 0 && (record.Run.Ptr() != nil || !same) {
 		return nil, nil
 	}
 	var theirs []rules.Need

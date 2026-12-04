@@ -146,31 +146,42 @@ func unsettledConflicts(record *DesignMap) []int {
 }
 
 // publishedRecord is design.json, the shape the architecture baseline reads.
-func publishedRecord(doc *Document, record *DesignMap) any {
-	type conflict struct {
-		Against string   `json:"against"`
-		At      *string  `json:"at"`
-		By      *string  `json:"by"`
-		Lines   [][2]int `json:"lines"`
-		N       int      `json:"n"`
-		Note    string   `json:"note"`
-		Reason  *string  `json:"reason"`
-		Settled *string  `json:"settled"`
-	}
-	conflicts := []conflict{}
+func publishedRecord(doc *Document, record *DesignMap) *ReadyDesign {
+	conflicts := []ReadyConflict{}
 	for _, c := range record.Conflicts {
-		conflicts = append(conflicts, conflict{Against: c.Against, At: c.At, By: c.By, Lines: c.Lines, N: c.N, Note: c.Note, Reason: c.Reason, Settled: c.Settled})
+		conflicts = append(conflicts, ReadyConflict{Against: c.Against, At: c.At, By: c.By, Lines: c.Lines, N: c.N, Note: c.Note, Reason: c.Reason,
+			Settled: c.Settled})
 	}
-	return struct {
-		Conflicts     []conflict       `json:"conflicts"`
-		DesignID      string           `json:"design_id"`
-		File          string           `json:"file"`
-		Lines         int              `json:"lines"`
-		Other         []OtherDecision  `json:"other"`
-		SchemaVersion int              `json:"schema_version"`
-		SHA256        string           `json:"sha256"`
-		Topics        map[string]Topic `json:"topics"`
-	}{conflicts, doc.ID(), doc.File, doc.LineCount, record.Other, 1, doc.SHA256, record.Topics}
+	return &ReadyDesign{Conflicts: conflicts, DesignID: doc.ID(), File: doc.File, Lines: doc.LineCount, Other: record.Other, SchemaVersion: 1,
+		SHA256: doc.SHA256, Topics: record.Topics}
+}
+
+// ReadyDesign is product/ready/DESIGN/DES-NN/design.json: a settled design as the builders read it. brief builds it
+// (publishedRecord) and shape/handoff, the one writer of the ready folder, writes it. Its fields are in sorted order,
+// as 0.38.1 wrote them, because the design's published SHA-256 is of these bytes. 0.38.1: design.py published_record.
+type ReadyDesign struct {
+	Conflicts     []ReadyConflict  `json:"conflicts"`
+	DesignID      string           `json:"design_id"`
+	File          string           `json:"file"`
+	Lines         int              `json:"lines"`
+	Other         []OtherDecision  `json:"other"`
+	SchemaVersion int              `json:"schema_version"`
+	SHA256        string           `json:"sha256"`
+	Topics        map[string]Topic `json:"topics"`
+	Rest          store.Rest       `json:"-"`
+}
+
+// ReadyConflict is one of the design's conflicts as published: the map's conflict without its working fields.
+type ReadyConflict struct {
+	Against string     `json:"against"`
+	At      *string    `json:"at"`
+	By      *string    `json:"by"`
+	Lines   [][2]int   `json:"lines"`
+	N       int        `json:"n"`
+	Note    string     `json:"note"`
+	Reason  *string    `json:"reason"`
+	Settled *string    `json:"settled"`
+	Rest    store.Rest `json:"-"`
 }
 
 func publishedBody(doc *Document, record *DesignMap) ([]byte, string, error) {

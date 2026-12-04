@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+
+	"mach/internal/studio/product"
 )
 
 // What moving a project (internal/studio/projects: project import, export and join) reads and writes of the hand-off
@@ -54,7 +56,7 @@ func (h *Handoff) PlaceOrder(orders, before map[string][]string) (there, placed 
 func (h *Handoff) KeepFailed(problem string) {
 	_ = h.Exclusive(func() error {
 		l := h.Load()
-		l.Seen.Problem, l.Seen.ProblemAt = problem, h.utcNow()
+		l.Seen.Problem, l.Seen.ProblemAt = product.KeepValue(problem), product.KeepValue(h.utcNow())
 		return h.Save(l)
 	})
 }
@@ -72,7 +74,7 @@ func clock(moment string) string {
 // CheckFailed is, when the last check of GitHub failed, what happened and when and how old what is shown is; "" while
 // it worked (or none was made). A failed read loses nothing a person did. 0.38.1: studio.py github_check's text.
 func (l *Ledger) CheckFailed() string {
-	if l.Seen.Problem == "" {
+	if l.Seen.Problem.Value() == "" {
 		return ""
 	}
 	shown := "MACH has not yet read this project from GitHub on this computer."
@@ -80,7 +82,7 @@ func (l *Ledger) CheckFailed() string {
 		shown = "What you see is from the last check that worked, at " + clock(l.Seen.RefreshedAt) + "."
 	}
 	return fmt.Sprintf("MACH could not check GitHub at %s: %s %s Nothing of yours is lost; MACH checks again when you refresh.",
-		clock(l.Seen.ProblemAt), l.Seen.Problem, shown)
+		clock(l.Seen.ProblemAt.Value()), l.Seen.Problem.Value(), shown)
 }
 
 // NeverSaved reports whether this workspace never saved anything to GitHub: no project issue, and no epic or slice

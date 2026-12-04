@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"mach/internal/store"
+	"mach/internal/studio/product"
 )
 
 // Folder is the folder under .factory/studio that holds the kept versions.
@@ -34,35 +35,35 @@ var nameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$`)
 // Meta is what a kept version is: kept.json's own fields beside the name, the files and the time. Rest keeps what
 // another version wrote.
 type Meta struct {
-	What      string            `json:"what"`
-	From      string            `json:"from,omitempty"`       // "yours": the product manager's own text, kept by a restore
-	ProjectID string            `json:"project_id,omitempty"` // a project record kept (joining took the repository's over it)
-	SliceID   string            `json:"slice_id,omitempty"`
-	Issue     int               `json:"issue,omitzero"`
-	Revision  int               `json:"revision,omitzero"`
-	By        string            `json:"by,omitempty"`
-	At        string            `json:"at,omitempty"`
-	About     string            `json:"about,omitempty"`
-	To        map[string]string `json:"to,omitempty"` // "files": each file's place in the draft workspace
+	What      string               `json:"what"`
+	From      string               `json:"from,omitempty"`       // "yours": the product manager's own text, kept by a restore
+	ProjectID string               `json:"project_id,omitempty"` // a project record kept (joining took the repository's over it)
+	SliceID   string               `json:"slice_id,omitempty"`
+	Issue     int                  `json:"issue,omitzero"`
+	Revision  int                  `json:"revision,omitzero"`
+	By        product.Kept[string] `json:"by,omitzero"` // who saved it, null when not known; no key for your own
+	At        product.Kept[string] `json:"at,omitzero"`
+	About     string               `json:"about,omitempty"`
+	To        map[string]string    `json:"to,omitempty"` // "files": each file's place in the draft workspace
 }
 
 // Record is kept.json: Meta's fields, the name, the files and the time.
 type Record struct {
-	SchemaVersion int               `json:"schema_version"`
-	Name          string            `json:"name"`
-	What          string            `json:"what"`
-	From          string            `json:"from,omitempty"`
-	ProjectID     string            `json:"project_id,omitempty"`
-	SliceID       string            `json:"slice_id,omitempty"`
-	Issue         int               `json:"issue,omitzero"`
-	Revision      int               `json:"revision,omitzero"`
-	By            string            `json:"by,omitempty"`
-	At            string            `json:"at,omitempty"`
-	About         string            `json:"about,omitempty"`
-	To            map[string]string `json:"to,omitempty"`
-	Files         []string          `json:"files"`
-	KeptAt        string            `json:"kept_at"`
-	Rest          store.Rest        `json:"-"`
+	SchemaVersion int                  `json:"schema_version"`
+	Name          string               `json:"name"`
+	What          string               `json:"what"`
+	From          string               `json:"from,omitempty"`
+	ProjectID     string               `json:"project_id,omitempty"`
+	SliceID       string               `json:"slice_id,omitempty"`
+	Issue         int                  `json:"issue,omitzero"`
+	Revision      int                  `json:"revision,omitzero"`
+	By            product.Kept[string] `json:"by,omitzero"`
+	At            product.Kept[string] `json:"at,omitzero"`
+	About         string               `json:"about,omitempty"`
+	To            map[string]string    `json:"to,omitempty"`
+	Files         []string             `json:"files"`
+	KeptAt        string               `json:"kept_at"`
+	Rest          store.Rest           `json:"-"`
 }
 
 // Row is one kept version as listed.
@@ -156,8 +157,8 @@ func Find(home, project, name string) (Row, bool) {
 // Words is one line a person reads about a kept version.
 func Words(row Row) string {
 	who, version, issue := "", "", ""
-	if row.By != "" {
-		who = "@" + row.By + "'s "
+	if row.By.Value() != "" {
+		who = "@" + row.By.Value() + "'s "
 	}
 	if row.Revision != 0 {
 		version = fmt.Sprintf("version %d of ", row.Revision)

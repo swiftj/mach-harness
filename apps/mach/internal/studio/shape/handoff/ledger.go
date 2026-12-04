@@ -29,6 +29,7 @@ import (
 	"mach/internal/issues/rules"
 	"mach/internal/refusal"
 	"mach/internal/store"
+	"mach/internal/studio/product"
 )
 
 // SchemaVersion is issues.json's schema.
@@ -79,24 +80,24 @@ type EpicLink struct {
 // Entry is one slice's record: its issue, the run that is saving it, and the version this workspace and GitHub last
 // agreed on (Base).
 type Entry struct {
-	Number       *int         `json:"number"`
-	ID           *int64       `json:"id"` // GitHub's id for the issue, which the sub-issue calls take
-	BaseRevision int          `json:"base_revision"`
-	Shipped      []int        `json:"shipped"`
-	Run          *Run         `json:"run"`
-	Saved        *string      `json:"saved"` // "github", "folder", "withdrawn", or null
-	Revision     *int         `json:"revision,omitempty"`
-	SpecSHA256   *string      `json:"spec_sha256,omitempty"`
-	WhySHA256    *string      `json:"why_sha256,omitempty"`
-	Jira         *string      `json:"jira,omitempty"`
-	ApprovedBy   *string      `json:"approved_by,omitempty"`
-	ReadyAt      *string      `json:"ready_at,omitempty"`
-	TakenAt      *string      `json:"taken_at,omitempty"`
-	MocksSHA256  *string      `json:"mocks_sha256,omitempty"`
-	Small        *rules.Small `json:"small,omitempty"`
-	Lost         *Lost        `json:"lost,omitempty"`
-	NotApproved  *NotApproved `json:"not_approved,omitempty"`
-	Base         *Base        `json:"base,omitempty"`
+	Number       *int                 `json:"number"`
+	ID           *int64               `json:"id"` // GitHub's id for the issue, which the sub-issue calls take
+	BaseRevision int                  `json:"base_revision"`
+	Shipped      []int                `json:"shipped"`
+	Run          *Run                 `json:"run"`
+	Saved        *string              `json:"saved"` // "github", "folder", "withdrawn", or null
+	Revision     *int                 `json:"revision,omitempty"`
+	SpecSHA256   *string              `json:"spec_sha256,omitempty"`
+	WhySHA256    *string              `json:"why_sha256,omitempty"`
+	Jira         product.Kept[string] `json:"jira,omitzero"` // written (a key or null) by every version agreed; none before
+	ApprovedBy   *string              `json:"approved_by,omitempty"`
+	ReadyAt      *string              `json:"ready_at,omitempty"`
+	TakenAt      *string              `json:"taken_at,omitempty"`
+	MocksSHA256  *string              `json:"mocks_sha256,omitempty"`
+	Small        *rules.Small         `json:"small,omitempty"`
+	Lost         *Lost                `json:"lost,omitempty"`
+	NotApproved  *NotApproved         `json:"not_approved,omitempty"`
+	Base         *Base                `json:"base,omitempty"`
 	// Undecided is joining's record of a workspace from before the base (0.38.1 join.py): read and cleared here,
 	// written by joining.
 	Undecided jsontext.Value `json:"undecided,omitempty"`
@@ -184,47 +185,48 @@ type Move struct {
 
 // Seen is what GitHub held at the last read.
 type Seen struct {
-	Taken        []string                `json:"taken,omitzero"` // the slice IDs GitHub's issues hold
-	Slices       map[string][]SeenSlice  `json:"slices,omitzero"`
-	Epics        []SeenEpic              `json:"epics,omitzero"`
-	Project      []SeenProject           `json:"project,omitzero"`
-	Principles   *SeenSet                `json:"principles,omitempty"`
-	Needs        *SeenSet                `json:"needs,omitempty"`
-	TextChanged  map[string]*TextWaiting `json:"text_changed,omitzero"`
-	EpicLost     map[string]*Lost        `json:"epic_lost,omitzero"`
-	Clashes      []Clash                 `json:"clashes,omitzero"`
-	RefreshedAt  string                  `json:"refreshed_at,omitempty"`
-	Problem      string                  `json:"problem,omitempty"`
-	ProblemAt    string                  `json:"problem_at,omitempty"`
-	OrderTaken   []string                `json:"order_taken,omitzero"`
-	OrderNotRead []string                `json:"order_not_read,omitzero"`
-	Rest         store.Rest              `json:"-"`
+	Taken       []string                `json:"taken,omitzero"` // the slice IDs GitHub's issues hold
+	Slices      map[string][]SeenSlice  `json:"slices,omitzero"`
+	Epics       []SeenEpic              `json:"epics,omitzero"`
+	Project     []SeenProject           `json:"project,omitzero"`
+	Principles  *SeenSet                `json:"principles,omitempty"`
+	Needs       *SeenSet                `json:"needs,omitempty"`
+	TextChanged map[string]*TextWaiting `json:"text_changed,omitzero"`
+	EpicLost    map[string]*Lost        `json:"epic_lost,omitzero"`
+	Clashes     []Clash                 `json:"clashes,omitzero"`
+	RefreshedAt string                  `json:"refreshed_at,omitempty"`
+	// Why the last refresh could not read GitHub, and when: null once a refresh has read it, no key before any refresh.
+	Problem      product.Kept[string] `json:"problem,omitzero"`
+	ProblemAt    product.Kept[string] `json:"problem_at,omitzero"`
+	OrderTaken   []string             `json:"order_taken,omitzero"`
+	OrderNotRead []string             `json:"order_not_read,omitzero"`
+	Rest         store.Rest           `json:"-"`
 }
 
 // SeenSlice is one issue holding a slice ID, as last read.
 type SeenSlice struct {
-	Issue           int        `json:"issue"`
-	State           string     `json:"state"`
-	StateLabel      *string    `json:"state_label"`
-	Revision        int        `json:"revision"`
-	Title           string     `json:"title"`
-	EpicIssue       int        `json:"epic_issue"`
-	MatchesApproval *bool      `json:"matches_approval"`
-	ApprovedBy      *string    `json:"approved_by"`
-	CommentsRead    bool       `json:"comments_read"`
-	Question        *string    `json:"question"`
-	Times           Times      `json:"times"`
-	Rest            store.Rest `json:"-"`
+	Issue           int                `json:"issue"`
+	State           string             `json:"state"`
+	StateLabel      *string            `json:"state_label"`
+	Revision        int                `json:"revision"`
+	Title           string             `json:"title"`
+	EpicIssue       int                `json:"epic_issue"`
+	MatchesApproval *bool              `json:"matches_approval"`
+	ApprovedBy      *string            `json:"approved_by"`
+	CommentsRead    product.Kept[bool] `json:"comments_read,omitzero"` // written by a refresh; a row marking ready writes has none
+	Question        *string            `json:"question"`
+	Times           Times              `json:"times"`
+	Rest            store.Rest         `json:"-"`
 }
 
 // Times are when a slice's version was marked ready, and when the builders took it, asked their question and
 // shipped it, as GitHub dated the comments.
 type Times struct {
-	MarkedReady *string    `json:"marked_ready"`
-	Building    *string    `json:"building"`
-	Question    *string    `json:"question"`
-	Shipped     *string    `json:"shipped"`
-	Rest        store.Rest `json:"-"`
+	MarkedReady *string              `json:"marked_ready"`
+	Building    product.Kept[string] `json:"building,omitzero"` // as comments_read: written by a refresh
+	Question    *string              `json:"question"`
+	Shipped     product.Kept[string] `json:"shipped,omitzero"`
+	Rest        store.Rest           `json:"-"`
 }
 
 // SeenEpic is an epic issue as last read.
@@ -293,12 +295,14 @@ type SetRecord struct {
 	BaseRevision int            `json:"base_revision,omitzero"`
 	SHA256       *string        `json:"sha256,omitempty"`
 	Published    jsontext.Value `json:"published,omitempty"` // the items: principles or needs, as each kind writes them
-	ApprovedBy   *string        `json:"approved_by,omitempty"`
-	PublishedAt  *string        `json:"published_at,omitempty"`
-	Issue        *int           `json:"issue,omitempty"`
-	Run          *SetRun        `json:"run,omitempty"`
-	None         []string       `json:"none,omitzero"` // the needs' kinds with nothing to say
-	Rest         store.Rest     `json:"-"`
+	// Written by every publish and take (null where it has none: a folder publish has no issue, a take no publish time,
+	// a finished publish no run); none before the first. take_set leaves the issue as it was.
+	ApprovedBy  product.Kept[string] `json:"approved_by,omitzero"`
+	PublishedAt product.Kept[string] `json:"published_at,omitzero"`
+	Issue       product.Kept[int]    `json:"issue,omitzero"`
+	Run         product.Kept[SetRun] `json:"run,omitzero"`
+	None        []string             `json:"none,omitzero"` // the needs' kinds with nothing to say
+	Rest        store.Rest           `json:"-"`
 }
 
 // SetRun is a publish in progress.

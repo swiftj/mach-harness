@@ -13,8 +13,8 @@ type Failure struct {
 	Kind     string `json:"kind"`
 	Reason   string `json:"reason"`
 	Link     string `json:"link"`
-	Tries    int    `json:"tries,omitempty"` // a read tried more than once
-	NotFound bool   `json:"not_found,omitempty"`
+	Tries    int    `json:"tries,omitzero"` // a read tried more than once
+	NotFound bool   `json:"not_found,omitzero"`
 }
 
 func (f *Failure) Error() string { return Explain(f) }

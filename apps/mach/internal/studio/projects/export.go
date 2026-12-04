@@ -38,6 +38,10 @@ var staysBehind = []string{"approvals", "GitHub issues and their numbers", "Jira
 
 // Facts is facts.json: what the source knew that is not a workspace file, identifiers and words only. Fields are in
 // the order 0.38.1 writes them (sorted).
+//
+// No Rest: export builds it fresh and only writes it; the importer never reads it into this type, but part by part
+// (content.readFacts), taking the parts it knows and leaving others aside, as 0.38.1 did (project_import.py facts). Nothing
+// reads it and writes it back, so a later version's field has nothing here to be lost from.
 type Facts struct {
 	Epics            map[string]EpicFact  `json:"epics"`
 	Ideas            map[string]IdeaFact  `json:"ideas"`

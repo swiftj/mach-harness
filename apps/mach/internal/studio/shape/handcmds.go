@@ -456,11 +456,11 @@ func (s *Studio) SliceReopen(ctx context.Context, id string) (Answer, error) {
 	case "github":
 		note = fmt.Sprintf("It is no longer marked ready on GitHub (#%d). ", taken.Issue) + note
 		switch {
-		case taken.Question:
+		case deref(taken.Question):
 			note += " Answer the builders' question in the interview; when you mark it ready again, the builders take the new version and plan again."
-		case taken.Shipped:
+		case deref(taken.Shipped):
 			note += fmt.Sprintf(" It has already shipped, so marking it ready again makes a new issue that links to #%d.", taken.Issue)
-		case taken.Building:
+		case deref(taken.Building):
 			note += " The builders have already started on it; when you mark it ready again they will be told it changed."
 		}
 	case "folder":

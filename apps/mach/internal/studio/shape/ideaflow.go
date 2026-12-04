@@ -61,8 +61,8 @@ func (s *Studio) ResolveSource(ideas *Ideas, fromRequest, fromIssue, fromFault s
 		return Source{}, refusal.Newf("request-for-factory", "Request #%d was filed by a monitoring account and is handled by the Factory.", number).Then("Leave it to the Factory.")
 	case rec.Decision == nil || rec.Decision.State != "accepted":
 		reason := "It is not accepted."
-		if rec.Decision != nil && rec.Decision.Reason != "" {
-			reason = rec.Decision.Reason
+		if rec.Decision != nil && deref(rec.Decision.Reason) != "" {
+			reason = *rec.Decision.Reason
 		}
 		return Source{}, refusal.Newf("request-not-accepted", "Request #%d cannot be used. %s", number, reason).Then("Choose a request that counts.")
 	}
@@ -87,7 +87,7 @@ type SourceView struct {
 	Kind      string           `json:"kind"`
 	Words     string           `json:"words"`
 	Rule      string           `json:"rule,omitempty"`
-	Number    int              `json:"number,omitempty"`
+	Number    int              `json:"number,omitzero"`
 	URL       *string          `json:"url,omitempty"`
 	Ticket    string           `json:"ticket,omitempty"`
 	Fenced    *string          `json:"fenced,omitempty"`
@@ -474,7 +474,7 @@ type IdeaSaved struct {
 	SavedTo       string   `json:"saved_to"`
 	Folder        string   `json:"folder,omitempty"`
 	WhyFolder     string   `json:"why_folder,omitempty"`
-	Issue         int      `json:"issue,omitempty"`
+	Issue         int      `json:"issue,omitzero"`
 	URL           string   `json:"url,omitempty"`
 	Revision      int      `json:"revision"`
 	StateLabel    string   `json:"state_label"`

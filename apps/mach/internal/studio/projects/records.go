@@ -688,10 +688,7 @@ func (s *Studio) placedSoFar(r *ImportRecord) map[string]string {
 	lines := bufio.NewScanner(f)
 	lines.Buffer(make([]byte, 64*1024), 1024*1024)
 	for lines.Scan() {
-		var entry struct {
-			Placed string `json:"placed"`
-			SHA256 string `json:"sha256"`
-		}
+		var entry PlacedLine
 		if json.Unmarshal(lines.Bytes(), &entry) != nil || entry.Placed == "" || entry.SHA256 == "" {
 			continue // a line cut short by a stop: the file it names is checked by its bytes
 		}
@@ -702,8 +699,14 @@ func (s *Studio) placedSoFar(r *ImportRecord) map[string]string {
 
 // notePlaced adds one line to the log, on disk before the next file is placed.
 func (s *Studio) notePlaced(digest, key, sum string) error {
-	return store.Append(s.placedLogPath(digest), struct {
-		Placed string `json:"placed"`
-		SHA256 string `json:"sha256"`
-	}{key, sum})
+	return store.Append(s.placedLogPath(digest), PlacedLine{Placed: key, SHA256: sum})
+}
+
+// PlacedLine is one line of .factory/studio/imports/<id>.placed, the log an import writes as it places each file
+// (draft-relative path) or merged item (`<path>#<ID>`), with the SHA-256 it placed. Only ever appended; read whole by
+// placedSoFar. 0.38.1: project_import.py note_placed.
+type PlacedLine struct {
+	Placed string     `json:"placed"`
+	SHA256 string     `json:"sha256"`
+	Rest   store.Rest `json:"-"`
 }

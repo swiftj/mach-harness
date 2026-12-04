@@ -601,5 +601,5 @@ func principlesUnpublished(l *handoff.Ledger, items []rules.Principle) bool {
 	if record == nil {
 		return true
 	}
-	return record.Run != nil || deref(record.SHA256) != rules.PrinciplesSHA256(items)
+	return record.Run.Ptr() != nil || deref(record.SHA256) != rules.PrinciplesSHA256(items)
 }

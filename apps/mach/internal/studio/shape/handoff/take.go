@@ -9,6 +9,7 @@ import (
 
 	"mach/internal/issues/rules"
 	"mach/internal/refusal"
+	"mach/internal/studio/product"
 	"mach/internal/studio/shape/tracker"
 )
 
@@ -160,7 +161,7 @@ func (h *Handoff) RecordTaken(l *Ledger, r *TakeReading, sliceID, saved, epicID,
 		if approved {
 			e.SpecSHA256, e.WhySHA256, e.ApprovedBy = ptr(m.SpecSHA256), ptr(m.WhySHA256), nilIfEmpty(r.Check.ApprovedBy)
 		}
-		e.Jira, e.Saved, e.Run, e.TakenAt, e.Shipped = m.Jira, ptr(saved), nil, &takenAt, shipped
+		e.Jira, e.Saved, e.Run, e.TakenAt, e.Shipped = product.Keep(m.Jira), ptr(saved), nil, &takenAt, shipped
 	})
 	if approved {
 		e.NotApproved = nil

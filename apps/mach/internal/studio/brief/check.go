@@ -510,34 +510,36 @@ func checkIntent(path string, header []string) ([]string, string) {
 // draft so the product records stay the same whatever repository they were made in.
 func (e *env) recordShipped(sliceID string) error {
 	found := e.shipped()
-	type checked struct {
-		Commit *string    `json:"commit"`
-		Rules  int        `json:"rules"`
-		Rest   store.Rest `json:"-"`
-	}
-	type file struct {
-		SchemaVersion int                `json:"schema_version"`
-		Slices        map[string]checked `json:"slices"`
-		Rest          store.Rest         `json:"-"`
-	}
-	var f file
-	return store.Update(e.m.ShippedPath(), &f, func(f *file) error {
+	var f ShippedChecks
+	return store.Update(e.m.ShippedPath(), &f, func(f *ShippedChecks) error {
 		f.SchemaVersion = 1
 		if f.Slices == nil {
-			f.Slices = map[string]checked{}
+			f.Slices = map[string]ShippedCheck{}
 		}
-		f.Slices[sliceID] = checked{Commit: found.Commit, Rules: len(found.Rules)}
+		f.Slices[sliceID] = ShippedCheck{Commit: found.Commit, Rules: len(found.Rules)}
 		return nil
 	})
 }
 
+// ShippedChecks is .factory/studio/shipped.json: what each slice's spec was last checked against. brief is its one
+// writer (recordShipped). 0.38.1: studio.py record_shipped.
+type ShippedChecks struct {
+	SchemaVersion int                     `json:"schema_version"`
+	Slices        map[string]ShippedCheck `json:"slices"`
+	Rest          store.Rest              `json:"-"`
+}
+
+// ShippedCheck is the integration commit (null when there was none) and how many shipped rules a slice's spec was
+// checked against.
+type ShippedCheck struct {
+	Commit *string    `json:"commit"`
+	Rules  int        `json:"rules"`
+	Rest   store.Rest `json:"-"`
+}
+
 // shippedChecked is what each slice's spec was last checked against.
 func (e *env) shippedChecked(sliceID string) (string, bool) {
-	var f struct {
-		Slices map[string]struct {
-			Commit *string `json:"commit"`
-		} `json:"slices"`
-	}
+	var f ShippedChecks
 	if _, err := store.ReadOr(e.m.ShippedPath(), &f); err != nil {
 		return "", false
 	}

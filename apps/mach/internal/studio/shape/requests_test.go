@@ -100,7 +100,7 @@ func TestAKeptVersionIsListedAndPutBackWithWhatIsThereNowKeptFirst(t *testing.T)
 	p.mem.slice("SLICE-001", "EPIC-001", "Sign in", true)
 	home := p.Path(".factory", "studio")
 	if _, err := replaced.Keep(home, p.Now(), "SLICE-001-issue-4-version-2", map[string]string{"spec.md": "# SLICE-001: theirs\n", "why.md": "their why\n"},
-		replaced.Meta{What: "slice", SliceID: "SLICE-001", Issue: 4, Revision: 2, By: "pm-two"}); err != nil {
+		replaced.Meta{What: "slice", SliceID: "SLICE-001", Issue: 4, Revision: 2, By: product.KeepValue("pm-two")}); err != nil {
 		t.Fatal(err)
 	}
 	listed := p.answer("replaced", "list")
