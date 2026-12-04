@@ -44,7 +44,7 @@ func main() {
 		fmt.Println("mach " + version)
 		return
 	}
-	if len(args) > 0 && (args[0] == "version" || args[0] == "slice") {
+	if len(args) > 0 && (args[0] == "version" || args[0] == "slice" || args[0] == "intent" || args[0] == "ticket") {
 		os.Exit(next(args))
 	}
 	if len(args) == 1 && args[0] == "stations" {

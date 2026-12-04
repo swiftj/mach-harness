@@ -40,14 +40,13 @@ const KeepRecordsMessage = "MACH records: Product Studio drafts, tickets and the
 
 var busyStates = []string{"MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG"}
 
-// keepRecordsOn is git.keep_records; anything but true, or settings that cannot be read, is off.
+// keepRecordsOn is git.keep_records; settings that cannot be read are off.
 func keepRecordsOn(project string) bool {
 	cfg, err := config.Load(project)
 	if err != nil {
 		return false
 	}
-	on, set := rules.Raw(cfg.Git.Rest).Bool("keep_records")
-	return set && on
+	return cfg.Git.KeepRecords
 }
 
 // KeepRecords commits MACH's records if the setting is on and they changed. It answers "" when there was nothing to

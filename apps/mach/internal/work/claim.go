@@ -34,9 +34,7 @@ const (
 	claimFile     = "claim.json"
 	displacedFile = "displaced.json"
 	takeoverFile  = "takeover.json"
-	// DefaultClaimMinutes is factory.claim_minutes when a project does not set it.
-	DefaultClaimMinutes = 90
-	skew                = time.Minute // a time further ahead than this is not believed
+	skew          = time.Minute // a time further ahead than this is not believed
 )
 
 // Steps are the steps a claim can be made for.
@@ -68,10 +66,10 @@ func ValidHolder(s string) bool { return holderRE.MatchString(s) }
 
 // ClaimMinutes is factory.claim_minutes: a whole number of at least 1, else the default.
 func ClaimMinutes(cfg *config.Config) int {
-	if n, ok := restInt(cfg.Factory.Rest, "claim_minutes"); ok && n >= 1 {
+	if n := cfg.Factory.ClaimMinutes; n >= 1 {
 		return n
 	}
-	return DefaultClaimMinutes
+	return config.Default().Factory.ClaimMinutes
 }
 
 // ReadClaim is the ticket's claim if it is well formed, else nil (a malformed file counts for nothing).

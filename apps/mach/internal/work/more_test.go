@@ -4,6 +4,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"mach/internal/config"
 )
 
 // From tests/test_cell.py (HandOffTest): the product manager's draft of a handed-over slice is the same slice.
@@ -36,7 +38,7 @@ func TestCheckPlanClearsAnUnusedDecision(t *testing.T) {
 func TestMaxLanes(t *testing.T) {
 	p := project(t)
 	tk := ticket(t, p, "LOCAL-001")
-	if MaxLanes(tk) != DefaultMaxLanes {
+	if MaxLanes(tk) != config.Default().Build.MaxLanes {
 		t.Error("default")
 	}
 	p.Write(".factory/config.json", `{"build": {"max_lanes": 1}}`)
@@ -44,7 +46,7 @@ func TestMaxLanes(t *testing.T) {
 		t.Error("1")
 	}
 	p.Write(".factory/config.json", `{"build": {"max_lanes": true}}`)
-	if MaxLanes(tk) != DefaultMaxLanes {
+	if MaxLanes(tk) != config.Default().Build.MaxLanes {
 		t.Error("true is not a number")
 	}
 }

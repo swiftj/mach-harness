@@ -242,9 +242,10 @@ func (s *station) runOpen(c *cli.Call) (any, error) {
 			return nil, err
 		}
 		if s.n.CreateCheckout == nil {
-			return nil, NotJoined
+			return nil, NotJoinedIn("the working copies")
 		}
-		checkout, notice, err = s.n.CreateCheckout(c, c.Project, t.Path("repo"), branch)
+		made, err := s.n.CreateCheckout(c, c.Project, t.Path("repo"), branch, c.Now())
+		checkout, notice = made.Checkout, made.Notice
 		if err != nil {
 			if fresh {
 				os.RemoveAll(t.Dir)

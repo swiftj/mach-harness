@@ -1,6 +1,7 @@
 package issues
 
 import (
+	"context"
 	"encoding/csv"
 	"encoding/json/jsontext"
 	"errors"
@@ -510,6 +511,13 @@ func (s *Station) prepare(f finding, source string) scanFinding {
 		Confidence: s.scrub(f.confidence, values, rawPath, 40, true), File: path, Line: f.line,
 		Description: s.scrub(f.description, values, rawPath, scanDescLimit, false), SecretKinds: kinds,
 		Fingerprint: rules.PyListDigest(source, rule, path, region)[:16]}
+}
+
+// RiskFor is the tier a security finding at a file of the project starts from, and why: riskFor without a tracker.
+// The intent station's small-change rules use it to tell a High-risk file (0.38.1: small.py loads scans.py risk_for).
+func (s *Station) RiskFor(ctx context.Context, project, path string) (string, string) {
+	t := &Tracker{ctx: ctx, Project: project, st: s}
+	return t.riskFor(path)
 }
 
 // riskFor is the tier a finding at this file starts from, and why. Security findings are never below Medium; a file

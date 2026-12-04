@@ -6,7 +6,11 @@
 // does in a comment on the field.
 package config
 
-import "mach/internal/store"
+import (
+	"encoding/json/jsontext"
+
+	"mach/internal/store"
+)
 
 type Config struct {
 	Version   int       `json:"version"`
@@ -30,14 +34,33 @@ type Config struct {
 	Factory   Factory   `json:"factory"`
 	Product   Product   `json:"product"`
 	Git       Git       `json:"git"`
+	Commands  Commands  `json:"commands"`
 
 	Rest store.Rest `json:"-"`
 }
 
 type Tickets struct {
-	Provider    string     `json:"provider"` // "local", "github" or "jira"
-	LocalPrefix string     `json:"local_prefix"`
-	Rest        store.Rest `json:"-"`
+	Provider    string `json:"provider"` // "local", "github" or "jira"
+	LocalPrefix string `json:"local_prefix"`
+	// Commands replaces a tracker's command for one action ("create", "view", "add_label", ...): the argv, with {field}
+	// placeholders. An action not named (or named with null) keeps the provider's own command.
+	Commands map[string][]string `json:"commands"`
+	// StateNames names MACH's five states ("open", "in_progress", ...) as the tracker calls them.
+	StateNames map[string]string `json:"state_names"`
+	GitHub     GitHubTickets     `json:"github"`
+	Rest       store.Rest        `json:"-"`
+}
+
+// GitHubTickets is the GitHub tracker's settings.
+type GitHubTickets struct {
+	// StatusComments: the Factory comments on a slice issue as its work moves (picked, building, shipped...).
+	StatusComments bool `json:"status_comments"`
+	// RequestLabel is the label a person applies to ask the Factory to look at a reported fault; blank means the default.
+	RequestLabel string `json:"request_label"`
+	// MonitorAccounts are the monitoring accounts whose issues count as reports, each {"login", "kind"}. Kept as
+	// written: the issue rules read each entry and leave out one they cannot use.
+	MonitorAccounts []jsontext.Value `json:"monitor_accounts"`
+	Rest            store.Rest       `json:"-"`
 }
 
 type Telemetry struct {
@@ -109,9 +132,11 @@ type Verify struct {
 }
 
 type Audit struct {
-	Gold   int        `json:"gold"`
-	Silver int        `json:"silver"`
-	Rest   store.Rest `json:"-"`
+	Gold   int `json:"gold"`
+	Silver int `json:"silver"`
+	// MaxAgeDays is how many days a readiness audit stays good while the main branch moves on.
+	MaxAgeDays float64    `json:"max_age_days"`
+	Rest       store.Rest `json:"-"`
 }
 
 type Build struct {
@@ -122,7 +147,11 @@ type Build struct {
 	HeavyTests []string `json:"heavy_tests"`
 	// Commands are the project's own commands, by name: "test", "test_file", "test_checkpoint", "build", "lint", ...
 	Commands map[string]string `json:"commands"`
-	Rest     store.Rest        `json:"-"`
+	// MaxLanes is how many lanes a plan's tasks may run in at once; less than 1 means the default.
+	MaxLanes int `json:"max_lanes"`
+	// RequireAudit: building starts only after a readiness audit that is still good. false turns the gate off.
+	RequireAudit bool       `json:"require_audit"`
+	Rest         store.Rest `json:"-"`
 }
 
 type Workspace struct {
@@ -142,8 +171,10 @@ type Merge struct {
 		InlineFindings bool       `json:"inline_findings"`
 		Rest           store.Rest `json:"-"`
 	} `json:"pr"`
-	RevalidateOverlap bool       `json:"revalidate_overlap"`
-	Rest              store.Rest `json:"-"`
+	RevalidateOverlap bool `json:"revalidate_overlap"`
+	// Into is the integration branch a ticket lands on; "" means origin's default branch, else main or master.
+	Into string     `json:"into"`
+	Rest store.Rest `json:"-"`
 }
 
 type Records struct {
@@ -174,10 +205,12 @@ type Report struct {
 }
 
 type ADR struct {
-	Dir            string     `json:"dir"`
-	Landing        string     `json:"landing"`
-	RequiredTopics []string   `json:"required_topics"`
-	Rest           store.Rest `json:"-"`
+	Dir            string   `json:"dir"`
+	Landing        string   `json:"landing"`
+	RequiredTopics []string `json:"required_topics"`
+	// Overview is the architecture overview's file, relative to the repository root (adr.OverviewOf checks it).
+	Overview string     `json:"overview"`
+	Rest     store.Rest `json:"-"`
 }
 
 type Policies struct {
@@ -188,9 +221,12 @@ type Policies struct {
 
 type Factory struct {
 	// MaxParallel is how many tickets the Factory works on at once; MaxParallelHigh, how many of them may be High risk.
-	MaxParallel     int        `json:"max_parallel"`
-	MaxParallelHigh int        `json:"max_parallel_high"`
-	Rest            store.Rest `json:"-"`
+	MaxParallel     int `json:"max_parallel"`
+	MaxParallelHigh int `json:"max_parallel_high"`
+	// ClaimMinutes is how long a claim on a ticket's next step holds without a sign of life; less than 1 means the
+	// default.
+	ClaimMinutes int        `json:"claim_minutes"`
+	Rest         store.Rest `json:"-"`
 }
 
 type Product struct {
@@ -199,14 +235,25 @@ type Product struct {
 }
 
 type Git struct {
-	AutoCommit bool       `json:"auto_commit"`
-	Rest       store.Rest `json:"-"`
+	AutoCommit bool `json:"auto_commit"`
+	// KeepRecords commits MACH's shared records (.factory's tracked files) on the main branch when they change.
+	KeepRecords bool       `json:"keep_records"`
+	Rest        store.Rest `json:"-"`
+}
+
+// Commands is the settings of the project's own commands (tests, builds) as MACH runs them.
+type Commands struct {
+	// Env is extra environment for every project command: names to values, {project} and {cache} filled in. Kept as
+	// written, whatever its shape: commandenv says what it cannot use rather than refusing the settings.
+	Env  jsontext.Value `json:"env,omitzero"`
+	Rest store.Rest     `json:"-"`
 }
 
 // Default is MACH's settings before a project changes any.
 func Default() *Config {
 	c := &Config{Version: 1}
-	c.Tickets = Tickets{Provider: "local", LocalPrefix: "LOCAL"}
+	c.Tickets = Tickets{Provider: "local", LocalPrefix: "LOCAL", Commands: map[string][]string{}, StateNames: map[string]string{},
+		GitHub: GitHubTickets{StatusComments: true, MonitorAccounts: []jsontext.Value{}}}
 	c.Models = Models{Planning: "fable", Contracts: "opus", Build: "opus", Utility: "haiku"}
 	c.Review = Review{MaxLoops: 3, NitCap: 5, SecurityExceptionBy: []string{},
 		High:   ReviewLevel{Approvals: 3, Reviewers: 3, HumanApproval: true},
@@ -216,8 +263,8 @@ func Default() *Config {
 	c.Intent.SmallChange.Requirements, c.Intent.SmallChange.Scenarios = 3, 4
 	c.Intent.SmallChange.Questions, c.Intent.SmallChange.ChangedShippedRules = 5, 1
 	c.Verify.ScreenEvidence = "prefer"
-	c.Audit = Audit{Gold: 90, Silver: 70}
-	c.Build = Build{UpdateFromMain: true, Suite: "checkpoints"}
+	c.Audit = Audit{Gold: 90, Silver: 70, MaxAgeDays: 30}
+	c.Build = Build{UpdateFromMain: true, Suite: "checkpoints", MaxLanes: 3, RequireAudit: true}
 	c.Workspace.Isolation = "auto"
 	c.Merge.Mode, c.Merge.Method = "auto", "local"
 	c.Merge.Auto.Low, c.Merge.Auto.Medium, c.Merge.Auto.High = true, true, true
@@ -231,9 +278,10 @@ func Default() *Config {
 	b.Tiers = map[string][]string{"1": {"record"}, "2": {"record", "say"}, "3": {"record", "say", "observe-pass"}}
 	c.Report = Report{Enabled: true, Repository: "swiftj/mach-harness"}
 	c.ADR = ADR{Dir: "docs/adr", Landing: "pull-request",
-		RequiredTopics: []string{"language", "framework", "storage", "testing", "deployment", "coding-standards"}}
+		RequiredTopics: []string{"language", "framework", "storage", "testing", "deployment", "coding-standards"},
+		Overview:       "docs/architecture/overview.md"}
 	c.Policies = Policies{Dir: "policies", AcceptBy: []string{}}
-	c.Factory = Factory{MaxParallel: 4, MaxParallelHigh: 3}
+	c.Factory = Factory{MaxParallel: 4, MaxParallelHigh: 3, ClaimMinutes: 90}
 	c.Product.OperatorDecisions = "notify"
 	c.Git.AutoCommit = true
 	return c

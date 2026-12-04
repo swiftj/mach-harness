@@ -1,11 +1,13 @@
 package work
 
 import (
+	"errors"
 	"flag"
 	"slices"
 
 	"mach/internal/cli"
 	"mach/internal/refusal"
+	"mach/internal/workspace"
 )
 
 // station is the intent station: its commands, with what it needs from the packages beside it.
@@ -78,12 +80,8 @@ func (s *station) command(v verb) *cli.Command {
 			}
 			var value any
 			var err error
-			if around && s.n.AroundStation != nil {
-				var ran error
-				err = s.n.AroundStation(c, c.Project, id, func() error { value, ran = v.run(c); return ran })
-				if ran != nil {
-					err = ran
-				}
+			if around && s.n.Settle != nil {
+				value, err = s.around(c, t, func() (any, error) { return v.run(c) })
 			} else {
 				value, err = v.run(c)
 			}
@@ -103,6 +101,47 @@ func (s *station) command(v verb) *cli.Command {
 			}
 			return value, err
 		}}
+}
+
+// around runs one command on a ticket with its clone kept in line (0.38.1 workspace.around): before it the project and
+// the clone take each other's refs, and a working copy that is gone is made again; after it the project takes what it
+// committed. A failed sync before stops the command, one after a command that went through fails it, both under
+// workspace.SyncFailed; one after a command that itself failed is said as a warning. The ticket's record is read again
+// after the command, so a ticket the command opened is settled too.
+func (s *station) around(c *cli.Call, t *Ticket, run func() (any, error)) (any, error) {
+	if err := s.n.Settle(c, t.Project, t.workspaceTicket(), true, true, c.Now()); err != nil {
+		return nil, syncRefusal(err)
+	}
+	value, err := run()
+	if after := s.n.Settle(c, t.Project, t.workspaceTicket(), false, false, c.Now()); after != nil {
+		if err == nil {
+			return value, syncRefusal(after)
+		}
+		c.Out.Note("warning: %s", after.Error())
+	}
+	return value, err
+}
+
+// workspaceTicket is what the workspace package needs of this ticket, from its record; a ticket with no readable
+// record has no working copy to keep in line.
+func (t *Ticket) workspaceTicket() workspace.Ticket {
+	cell, err := t.Cell()
+	if err != nil {
+		return workspace.Ticket{}
+	}
+	return workspace.Ticket{ID: t.ID, Branch: Val(cell.Branch), Checkout: workspace.CheckoutOf(cell.Isolation, cell.Checkout), Merged: cell.Stage == Merged,
+		Recheckout: func(checkout string) error {
+			_, err := t.Update(func(fresh *Cell) error { fresh.Checkout = checkout; return nil })
+			return err
+		}}
+}
+
+func syncRefusal(err error) error {
+	var e *workspace.Error
+	if errors.As(err, &e) {
+		return refusal.New(workspace.SyncFailed, e.Message)
+	}
+	return err
 }
 
 func anyList(v any) []any {

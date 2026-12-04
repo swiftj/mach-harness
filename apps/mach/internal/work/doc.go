@@ -15,6 +15,8 @@
 // write. Fields of cell.json this package does not name (each station's own, such as "verification") survive in
 // Cell.Rest; Cell.Extra and Cell.SetExtra read and write them.
 //
-// What it needs from the packages written beside it (spec checking, decision records, policy packs, working copies,
-// the issue tracker, the build station's plan reader) is declared in needs.go; nothing here imports them.
+// The records of decision records it holds are the adr package's types, and the pure rules of the packages beside it
+// (adr, policies, slice, scan, workspace, the issue rules) are called directly. What reads Git, a tracker or another
+// station is a function value in needs.go, which internal/joined fills from the real packages and a test fills with
+// stand-ins.
 package work

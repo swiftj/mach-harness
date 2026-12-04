@@ -2,7 +2,6 @@ package work
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -12,51 +11,7 @@ import (
 
 	"mach/internal/gitx"
 	"mach/internal/proc"
-	"mach/internal/store"
 )
-
-// restInt is a whole-number setting the config package does not name (yet), read from a section's Rest.
-func restInt(rest store.Rest, key string) (int, bool) {
-	raw, ok := rest[key]
-	if !ok {
-		return 0, false
-	}
-	var f float64
-	if json.Unmarshal(raw, &f) != nil || f != float64(int(f)) {
-		return 0, false
-	}
-	// true and false are not numbers here, as in 0.38.1
-	return int(f), true
-}
-
-func restFloat(rest store.Rest, key string) (float64, bool) {
-	raw, ok := rest[key]
-	if !ok {
-		return 0, false
-	}
-	var f float64
-	return f, json.Unmarshal(raw, &f) == nil
-}
-
-func restBool(rest store.Rest, key string) (value, found bool) {
-	raw, ok := rest[key]
-	if !ok {
-		return false, false
-	}
-	var b bool
-	if json.Unmarshal(raw, &b) != nil {
-		return false, false
-	}
-	return b, true
-}
-
-func restString(rest store.Rest, key string) string {
-	var s string
-	if raw, ok := rest[key]; ok && json.Unmarshal(raw, &s) == nil {
-		return s
-	}
-	return ""
-}
 
 // gitWith runs git in dir with extra environment settings (a separate index for a save).
 func gitWith(ctx context.Context, dir string, env []string, args ...string) (proc.Result, error) {

@@ -7,8 +7,10 @@ import (
 	"sort"
 	"strings"
 
+	"mach/internal/adr"
 	"mach/internal/cli"
 	"mach/internal/gitx"
+	"mach/internal/policies"
 	"mach/internal/refusal"
 	"mach/internal/store"
 )
@@ -23,17 +25,37 @@ var (
 )
 
 type planDecisions struct {
-	record *PlanADRs
+	record *adr.Planned
 	copies map[string]string
 }
 
 func bounded(s string, n int) string { return cut(words(s), n) }
 
-func (s *station) adrView(c cliContext, t *Ticket, cell *Cell) (ADRView, error) {
-	if s.n.ADR.View == nil {
-		return ADRView{}, NotJoined
+// adrTicket is what the adr package needs to know of this ticket.
+func (t *Ticket) adrTicket(c *Cell) adr.Ticket {
+	at := adr.Ticket{Folder: t.Dir, Isolation: c.Isolation, Stage: string(c.Stage), AppType: Val(c.AppType), Acceptances: c.ADRAcceptances}
+	if c.ADRs != nil {
+		at.Planned = *c.ADRs
 	}
-	return s.n.ADR.View(c, t.Project, t, cell)
+	return at
+}
+
+func (s *station) adrView(c cliContext, t *Ticket, cell *Cell) (adr.View, error) {
+	if s.n.ADR.View == nil {
+		return adr.View{}, NotJoinedIn("the decision records' reader")
+	}
+	return s.n.ADR.View(c, t.Project, t.adrTicket(cell))
+}
+
+// statusWords is a record's status as a problem says it: "superseded by ADR-0009", "unreadable" for none.
+func statusWords(r *adr.Record) string {
+	switch {
+	case r.SupersededByText() != "":
+		return "superseded by " + r.SupersededByText()
+	case r.StatusText() == "":
+		return "unreadable"
+	}
+	return r.StatusText()
 }
 
 // planADRs is check-plan's decision record rules. A plan names under 'ADRs' every record it relied on and every one
@@ -44,10 +66,7 @@ func (s *station) planADRs(c cliContext, t *Ticket, cell *Cell, header map[strin
 	if err != nil {
 		return nil, err
 	}
-	byID := map[string]*ADR{}
-	for i := range view.ADRs {
-		byID[view.ADRs[i].ID] = &view.ADRs[i]
-	}
+	byID := adr.ByID(view.ADRs)
 	var named []string
 	if raw := header["ADRs"]; raw != "" && !strings.HasPrefix(strings.ToLower(raw), "none") {
 		var wrong []string
@@ -68,10 +87,10 @@ func (s *station) planADRs(c cliContext, t *Ticket, cell *Cell, header map[strin
 			*problems = append(*problems, "'ADRs' lists ADR IDs such as ADR-0007, separated by commas, or says 'None.'; it cannot read: "+strings.Join(wrong[:min(5, len(wrong))], ", "))
 		}
 	}
-	for _, p := range view.Problems["main"] {
+	for _, p := range view.Problems.Main {
 		*problems = append(*problems, "an ADR on the main branch cannot be read, and an engineer fixes it by pull request: "+p)
 	}
-	for _, p := range view.Problems["cell"] {
+	for _, p := range view.Problems.Ticket {
 		*problems = append(*problems, "ADR: "+p)
 	}
 	for _, id := range named {
@@ -79,35 +98,21 @@ func (s *station) planADRs(c cliContext, t *Ticket, cell *Cell, header map[strin
 		if r == nil {
 			*problems = append(*problems, fmt.Sprintf("'ADRs' names %s, which does not exist in %s", id, view.Dir))
 		} else if r.Origin == "main" && !r.Binding {
-			status := r.Status
-			if r.SupersededBy != "" {
-				status = "superseded by " + r.SupersededBy
-			} else if status == "" {
-				status = "unreadable"
-			}
-			*problems = append(*problems, fmt.Sprintf("'ADRs' names %s, which is %s, not accepted: a plan relies only on accepted ADRs, and only an engineer accepts one, by pull request", id, status))
+			*problems = append(*problems, fmt.Sprintf("'ADRs' names %s, which is %s, not accepted: a plan relies only on accepted ADRs, and only an engineer accepts one, by pull request", id, statusWords(r)))
 		}
 	}
 	for _, r := range view.Own {
-		if r.ID != "" && !contains(named, r.ID) {
-			*problems = append(*problems, fmt.Sprintf("this ticket proposes %s (%s), but 'ADRs' does not list it: the plan lists every ADR it proposes", r.ID, r.File))
+		if r.IDText() != "" && !contains(named, r.IDText()) {
+			*problems = append(*problems, fmt.Sprintf("this ticket proposes %s (%s), but 'ADRs' does not list it: the plan lists every ADR it proposes", r.IDText(), r.File))
 		}
-		if left := s.leftover(r.Text); len(left) > 0 {
+		if left := leftover(r.Text); len(left) > 0 {
 			*problems = append(*problems, r.File+": "+strings.Join(left[:min(3, len(left))], "; "))
 		}
-		if s.n.DiagramProblems != nil {
-			*problems = append(*problems, s.n.DiagramProblems(r.Text, r.File)...)
-		}
-	}
-	inFolder := func(name, folder string) bool {
-		if s.n.ADR.InFolder != nil {
-			return s.n.ADR.InFolder(name, folder)
-		}
-		return folder != "" && strings.HasPrefix(name, strings.TrimSuffix(folder, "/")+"/")
+		*problems = append(*problems, adr.DiagramProblems(r.Text, r.File)...)
 	}
 	var touching []string
 	for _, f := range files {
-		if inFolder(f, view.Dir) {
+		if adr.InFolder(f, view.Dir) {
 			touching = append(touching, f)
 		}
 	}
@@ -116,10 +121,10 @@ func (s *station) planADRs(c cliContext, t *Ticket, cell *Cell, header map[strin
 			"(mach intent adr-draft); only people change an existing ADR", strings.Join(touching[:min(3, len(touching))], ", ")))
 	}
 	var packs []string
-	if s.n.Policies.Folder != nil {
-		folder := s.n.Policies.Folder(t.Project)
+	if cfg, err := t.Config(); err == nil {
+		folder, _ := policies.FolderOf(cfg.Policies)
 		for _, f := range files {
-			if inFolder(f, folder) {
+			if adr.InFolder(f, folder) {
 				packs = append(packs, f)
 			}
 		}
@@ -131,22 +136,22 @@ func (s *station) planADRs(c cliContext, t *Ticket, cell *Cell, header map[strin
 	for _, e := range cell.ADRExceptions {
 		excepted = append(excepted, e.ADR)
 	}
-	var binding []ADR
+	var binding []*adr.Record
 	for _, r := range view.ADRs {
 		if !r.Binding {
 			continue
 		}
 		binding = append(binding, r)
-		if contains(named, r.ID) || contains(excepted, r.ID) || r.PathMatches == nil {
+		if contains(named, r.IDText()) || contains(excepted, r.IDText()) {
 			continue
 		}
-		if matched := r.PathMatches(files); len(matched) > 0 {
+		if matched := adr.PathMatches(r, files); len(matched) > 0 {
 			more := ""
 			if len(matched) > 3 {
 				more = " and more"
 			}
 			*problems = append(*problems, fmt.Sprintf("%s%s fall under %s (%s) by its path globs, but 'ADRs' does not name it. Name it and follow it, or, if the plan "+
-				"cannot follow it, report that (mach intent adr-conflict)", strings.Join(matched[:min(3, len(matched))], ", "), more, r.ID, bounded(r.Title, 80)))
+				"cannot follow it, report that (mach intent adr-conflict)", strings.Join(matched[:min(3, len(matched))], ", "), more, r.IDText(), bounded(r.TitleText(), 80)))
 		}
 	}
 	if contains(Labels(t.Project, t.ID), tuningLabel) && (len(view.Own) > 0 || len(touching) > 0) {
@@ -156,29 +161,24 @@ func (s *station) planADRs(c cliContext, t *Ticket, cell *Cell, header map[strin
 		*problems = append(*problems, fmt.Sprintf("the plan cannot follow %s, as recorded; an engineer decides first (an exception, or a superseded ADR and a new plan)", cell.ADRConflict.ADR))
 	}
 	applied := []string{}
-	if s.n.ADR.Select != nil {
-		topics := []string(nil)
-		if s.n.ADR.Topics != nil {
-			topics = s.n.ADR.Topics(t.Dir, nil)
-		}
-		for _, choice := range s.n.ADR.Select(binding, files, appType, topics, named) {
-			applied = append(applied, choice.ID)
-		}
+	for _, chosen := range adr.Select(binding, adr.Selection{Files: files, AppType: appType, Topics: adr.TicketTopics(t.Dir), Named: named}) {
+		applied = append(applied, chosen.IDText())
 	}
-	record := &PlanADRs{PlannedAt: t.Env.stamp(), Dir: view.Dir, MainCommit: view.MainCommit, Named: orEmpty(named), Applied: applied,
-		PlannedUnder: []ADRRef{}, Proposed: []ADRRef{}, Files: files[:min(500, len(files))]}
+	record := &adr.Planned{PlannedAt: t.Env.stamp(), Dir: view.Dir, MainCommit: view.MainCommit, Named: orEmpty(named), Applied: applied,
+		PlannedUnder: []adr.PlannedADR{}, Proposed: []adr.PlannedADR{}, Files: files[:min(500, len(files))]}
 	if record.Files == nil {
 		record.Files = []string{}
 	}
 	copies := map[string]string{}
 	for _, r := range binding {
-		record.PlannedUnder = append(record.PlannedUnder, ADRRef{ID: r.ID, Digest: r.Digest, Title: bounded(r.Title, 200), File: r.File, Origin: r.Origin, Copy: "adrs/" + r.ID + ".md"})
-		copies[r.ID+".md"] = r.Text
+		id := r.IDText()
+		record.PlannedUnder = append(record.PlannedUnder, adr.PlannedADR{ID: id, Digest: r.Digest, Title: bounded(r.TitleText(), 200), File: r.File, Origin: r.Origin, Copy: "adrs/" + id + ".md"})
+		copies[id+".md"] = r.Text
 	}
 	for _, r := range view.Own {
-		if r.Status == "proposed" {
-			record.Proposed = append(record.Proposed, ADRRef{ID: r.ID, Digest: r.Digest, Title: bounded(r.Title, 200), File: r.File, Copy: "adrs/" + r.ID + ".md"})
-			copies[r.ID+".md"] = r.Text
+		if id := r.IDText(); r.StatusText() == "proposed" {
+			record.Proposed = append(record.Proposed, adr.PlannedADR{ID: id, Digest: r.Digest, Title: bounded(r.TitleText(), 200), File: r.File, Copy: "adrs/" + id + ".md"})
+			copies[id+".md"] = r.Text
 		}
 	}
 	return &planDecisions{record: record, copies: copies}, nil
@@ -202,7 +202,7 @@ func keepADRCopies(t *Ticket, copies map[string]string) error {
 	return os.MkdirAll(folder, 0o755)
 }
 
-func (s *station) bindingRecord(c cliContext, t *Ticket, cell *Cell, id string) (*ADR, error) {
+func (s *station) bindingRecord(c cliContext, t *Ticket, cell *Cell, id string) (*adr.Record, error) {
 	if !adrIDRE.MatchString(id) {
 		return nil, refusal.Newf("adr-id-invalid", "'%s' is not an ADR ID such as ADR-0007.", id)
 	}
@@ -210,23 +210,16 @@ func (s *station) bindingRecord(c cliContext, t *Ticket, cell *Cell, id string) 
 	if err != nil {
 		return nil, err
 	}
-	for i := range view.ADRs {
-		r := &view.ADRs[i]
-		if r.ID != id {
+	for _, r := range view.ADRs {
+		if r.IDText() != id {
 			continue
 		}
 		if !r.Binding {
-			status := r.Status
-			if r.SupersededBy != "" {
-				status = "superseded by " + r.SupersededBy
-			} else if status == "" {
-				status = "unreadable"
-			}
 			why := ""
 			if len(r.Problems) > 0 {
 				why = " (" + strings.Join(r.Problems[:min(2, len(r.Problems))], "; ") + ")"
 			}
-			return nil, refusal.Newf("adr-not-binding", "%s is %s, not accepted, so it binds nothing%s.", id, status, why)
+			return nil, refusal.Newf("adr-not-binding", "%s is %s, not accepted, so it binds nothing%s.", id, statusWords(r), why)
 		}
 		return r, nil
 	}
@@ -263,8 +256,8 @@ func (s *station) adrs() verb {
 			if appType == "" {
 				appType = Val(cfg.AppType)
 			}
-			if appType != "" && len(s.n.ADR.AppTypes) > 0 && !contains(s.n.ADR.AppTypes, appType) {
-				return nil, refusal.New("app-type-invalid", "--app-type must be one of: "+strings.Join(s.n.ADR.AppTypes, ", "))
+			if appType != "" && !contains(adr.AppTypes, appType) {
+				return nil, refusal.New("app-type-invalid", "--app-type must be one of: "+strings.Join(adr.AppTypes, ", "))
 			}
 			files := f.list("path")
 			if text, err := readText(t.Path("plan.md")); err == nil {
@@ -274,40 +267,27 @@ func (s *station) adrs() verb {
 				}
 				files = append(files, more...)
 			}
-			var topics []string
-			if s.n.ADR.Topics != nil {
-				topics = s.n.ADR.Topics(t.Dir, f.list("topic"))
-			}
-			var binding []ADR
-			for _, r := range view.ADRs {
-				if r.Binding {
-					binding = append(binding, r)
-				}
-			}
-			var chosen []ADRChoice
-			if s.n.ADR.Select != nil {
-				chosen = s.n.ADR.Select(binding, files, appType, topics, nil)
-			}
+			topics := unique(append(adr.TicketTopics(t.Dir), adr.Words(strings.Join(f.list("topic"), " "))...))
+			sort.Strings(topics)
+			chosen := adr.Select(view.ADRs, adr.Selection{Files: files, AppType: appType, Topics: topics, BindingOnly: true})
 			sort.SliceStable(chosen, func(i, j int) bool {
 				ai, aj := contains(chosen[i].Because, "all"), contains(chosen[j].Because, "all")
 				if ai != aj {
 					return ai
 				}
-				return chosen[i].ID < chosen[j].ID
+				return chosen[i].IDText() < chosen[j].IDText()
 			})
-			index, apply, own := []any{}, []any{}, []any{}
-			for _, r := range view.ADRs {
-				index = append(index, r.Public)
+			index, own := view.ADRs, view.Own
+			if index == nil {
+				index = []*adr.Record{}
 			}
-			for _, ch := range chosen {
-				apply = append(apply, ch.Shown)
+			if own == nil {
+				own = []*adr.Record{}
 			}
-			for _, r := range view.Own {
-				own = append(own, r.Public)
-			}
+			apply := adr.Shown(chosen, adr.ShownLimit)
 			paths := unique(files)
 			sort.Strings(paths)
-			return answer(map[string]any{"ticket_id": t.ID, "dir": view.Dir, "main_commit": view.MainCommit, "data_note": s.n.ADR.DataNote, "index": index,
+			return answer(map[string]any{"ticket_id": t.ID, "dir": view.Dir, "main_commit": view.MainCommit, "data_note": adr.DataNote, "index": index,
 				"apply": apply, "selected_by": map[string]any{"app_type": Str(appType), "paths": orEmpty(paths[:min(200, len(paths))]),
 					"topics_from": "the spec, the plan's engineering decisions and --topic"},
 				"proposed_by_this_ticket": own, "exceptions": orEmptyExceptions(cell.ADRExceptions), "conflict": cell.ADRConflict, "problems": view.Problems,
@@ -321,9 +301,9 @@ func (s *station) adrs() verb {
 		}}
 }
 
-func orEmptyExceptions(l []ADRException) []ADRException {
+func orEmptyExceptions(l []adr.Exception) []adr.Exception {
 	if l == nil {
-		return []ADRException{}
+		return []adr.Exception{}
 	}
 	return l
 }
@@ -358,13 +338,31 @@ func (s *station) adrDraft() verb {
 			if len([]rune(title)) < 8 {
 				return nil, refusal.New("title-missing", "--title must state the decision in a few words, such as 'Use PostgreSQL for the billing service'.")
 			}
-			if s.n.ADR.Draft == nil {
-				return nil, NotJoined
+			var applies []string
+			if given := f.list("applies-to"); len(given) > 0 {
+				var problems []string
+				if applies, problems = adr.CheckApplies(adr.Field{List: given, IsList: true}); len(problems) > 0 {
+					return nil, refusal.New("applies-to-invalid", strings.Join(problems, "; "))
+				}
 			}
-			id, name, text, err := s.n.ADR.Draft(c, t.Project, title, f.list("applies-to"))
+			cfg, err := t.Config()
 			if err != nil {
-				return nil, refusal.New("applies-to-invalid", err.Error())
+				return nil, err
 			}
+			folder, setting := adr.FolderOf(cfg.ADR)
+			if setting != "" {
+				return nil, refusal.New("adr-folder-setting", setting)
+			}
+			if s.n.ADR.NextNumber == nil {
+				return nil, NotJoinedIn("the decision records' reader")
+			}
+			number, err := s.n.ADR.NextNumber(c, t.Project)
+			if err != nil {
+				return nil, err
+			}
+			id := fmt.Sprintf("ADR-%04d", number)
+			name := fmt.Sprintf("%s/%04d-%s.md", folder, number, adr.Slug(title))
+			text := adr.Render(adr.Draft{Title: title, AppliesTo: applies, Date: t.Env.now()})
 			path := filepath.Join(t.Work(cell), name)
 			if exists(path) {
 				return nil, refusal.Newf("adr-exists", "%s already exists.", name)
@@ -407,16 +405,16 @@ func (s *station) adrConflict() verb {
 				return nil, refusal.New("reason-missing", "--reason must say which part of the ADR the slice cannot follow, and why, in a sentence or two.")
 			}
 			if _, err := t.Update(func(fresh *Cell) error {
-				fresh.ADRConflict = &ADRConflict{ADR: record.ID, Digest: record.Digest, Title: bounded(record.Title, 200), File: record.File, Reason: cut(reason, 2000), At: t.Env.stamp()}
+				fresh.ADRConflict = &ADRConflict{ADR: record.IDText(), Digest: record.Digest, Title: bounded(record.TitleText(), 200), File: record.File, Reason: cut(reason, 2000), At: t.Env.stamp()}
 				return nil
 			}); err != nil {
 				return nil, err
 			}
 			code := "adr-conflict"
-			t.Log().Gate("plan", "plan.adr", "refuse", &code, false, map[string]any{"item": record.ID})
-			return answer(map[string]any{"status": "STOPPED", "ticket_id": t.ID, "adr": record.ID,
+			t.Log().Gate("plan", "plan.adr", "refuse", &code, false, map[string]any{"item": record.IDText()})
+			return answer(map[string]any{"status": "STOPPED", "ticket_id": t.ID, "adr": record.IDText(),
 				"next": fmt.Sprintf("Stop: do not write the plan around %s. An engineer decides: record an exception for this ticket, or supersede the ADR by pull "+
-					"request and have the ticket planned again.", record.ID)}), nil
+					"request and have the ticket planned again.", record.IDText())}), nil
 		}}
 }
 
@@ -462,15 +460,16 @@ func (s *station) adrException() verb {
 				return nil, err
 			}
 			cleared := false
+			id := record.IDText()
 			_, err = t.Update(func(fresh *Cell) error {
 				for _, e := range fresh.ADRExceptions {
-					if e.ADR == record.ID {
-						return refusal.Newf("exception-exists", "An exception to %s is already recorded for %s.", record.ID, t.ID)
+					if e.ADR == id {
+						return refusal.Newf("exception-exists", "An exception to %s is already recorded for %s.", id, t.ID)
 					}
 				}
-				fresh.ADRExceptions = append(fresh.ADRExceptions, ADRException{ADR: record.ID, Digest: record.Digest, Title: bounded(record.Title, 200), By: name,
+				fresh.ADRExceptions = append(fresh.ADRExceptions, adr.Exception{ADR: id, Digest: record.Digest, Title: bounded(record.TitleText(), 200), By: name,
 					Reason: cut(reason, 2000), At: t.Env.stamp(), RecordedBy: recordedVia[where]})
-				if fresh.ADRConflict != nil && fresh.ADRConflict.ADR == record.ID {
+				if fresh.ADRConflict != nil && fresh.ADRConflict.ADR == id {
 					fresh.ADRConflict, cleared = nil, true
 				}
 				return nil
@@ -479,18 +478,13 @@ func (s *station) adrException() verb {
 				return nil, err
 			}
 			code := "adr-exception"
-			t.Log().Gate("plan", "plan.adr", "override", &code, true, map[string]any{"item": record.ID})
-			return answer(map[string]any{"status": "RECORDED", "ticket_id": t.ID, "adr": record.ID, "by": name, "conflict_cleared": cleared,
+			t.Log().Gate("plan", "plan.adr", "override", &code, true, map[string]any{"item": id})
+			return answer(map[string]any{"status": "RECORDED", "ticket_id": t.ID, "adr": id, "by": name, "conflict_cleared": cleared,
 				"next": "The contract engineer plans the ticket with this exception; the builder and the reviewers are shown it."}), nil
 		}}
 }
 
-func (s *station) unattendedADR() string {
-	if s.n.ADR.Unattended != "" {
-		return s.n.ADR.Unattended
-	}
-	return "Inside a supervised Factory execution nobody is here to decide about an architecture decision: a person does, with /mach decide or in the Factory Floor."
-}
+func (s *station) unattendedADR() string { return adr.Unattended }
 
 func acceptStageRefusal(id string, stage Stage, proposed []string) error {
 	if stage.In(acceptBeforeBuild...) || stage.In(acceptAfterBuild...) || stage.In(acceptAfterReview...) {
@@ -545,7 +539,7 @@ func (s *station) runADRAccept(c *cli.Call) (any, error) {
 		return nil, err
 	}
 	stage := cell.Stage
-	proposed := map[string]ADRRef{}
+	proposed := map[string]adr.PlannedADR{}
 	var proposedIDs []string
 	if cell.ADRs != nil {
 		for _, p := range cell.ADRs.Proposed {
@@ -564,11 +558,8 @@ func (s *station) runADRAccept(c *cli.Call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	own := map[string]ADR{}
-	for _, r := range view.Own {
-		own[r.ID] = r
-	}
-	var targets []ADR
+	own := adr.ByID(view.Own)
+	var targets []*adr.Record
 	for _, id := range unique(f.list("adr")) {
 		r, isOwn := own[id]
 		planned, isPlanned := proposed[id]
@@ -580,8 +571,8 @@ func (s *station) runADRAccept(c *cli.Call) (any, error) {
 			}
 			return nil, refusal.Newf("adr-not-proposed", "%s is not an ADR this ticket's plan proposes%s.", id, also)
 		}
-		if r.Status != "proposed" || len(r.Problems) > 0 {
-			return nil, refusal.Newf("adr-not-proposed", "%s is %s; only a readable proposed ADR is accepted.", id, r.Status)
+		if r.StatusText() != "proposed" || len(r.Problems) > 0 {
+			return nil, refusal.Newf("adr-not-proposed", "%s is %s; only a readable proposed ADR is accepted.", id, r.StatusText())
 		}
 		if r.Digest != planned.Digest {
 			return nil, refusal.Newf("adr-changed", "%s changed after the plan was checked; check the plan again before it is accepted.", id)
@@ -602,9 +593,6 @@ func (s *station) runADRAccept(c *cli.Call) (any, error) {
 		return nil, refusal.Newf("merge-station-missing", "%s is '%s', and a reviewed ticket that gets a new commit is sent back by the merge station's rules, but the merge "+
 			"station is not joined. Nothing was accepted.", t.ID, stage).Then("Once it is merged, accept the ADR on the main branch: mach adr accept.")
 	}
-	if s.n.ADR.SetStatus == nil {
-		return nil, NotJoined
-	}
 	repo := gitx.At(work)
 	before := ""
 	if later {
@@ -612,46 +600,48 @@ func (s *station) runADRAccept(c *cli.Call) (any, error) {
 	}
 	var accepted []string
 	for _, r := range targets {
-		text, digest, err := s.n.ADR.SetStatus(r.Text, "accepted")
+		id := r.IDText()
+		text, err := adr.SetStatus(r.Text, "accepted")
 		if err != nil {
-			return nil, refusal.Newf("adr-accept-failed", "%s: %v", r.ID, err)
+			return nil, refusal.Newf("adr-accept-failed", "%s: %v", id, err)
 		}
+		digest := adr.Digest(text)
 		if err := os.WriteFile(filepath.Join(work, r.File), []byte(text), 0o644); err != nil {
 			return nil, err
 		}
-		said := t.commitPaths(c, cell, []string{r.File}, fmt.Sprintf("adr(%s): accepted by %s [%s]", r.ID, name, t.ID), false)
+		said := t.commitPaths(c, cell, []string{r.File}, fmt.Sprintf("adr(%s): accepted by %s [%s]", id, name, t.ID), false)
 		if said == "" || strings.HasPrefix(said, "warning") {
 			why := " (git.auto_commit is false); commit it on the branch yourself"
 			if said != "" {
 				why = ": " + said
 			}
-			return nil, refusal.Newf("adr-not-committed", "%s was set to accepted but not committed on the ticket's branch%s.", r.ID, why)
+			return nil, refusal.Newf("adr-not-committed", "%s was set to accepted but not committed on the ticket's branch%s.", id, why)
 		}
-		item := ADRAccepted{ID: r.ID, Digest: digest, By: name, Note: Str(strings.TrimSpace(f.str("note"))), At: t.Env.stamp(), RecordedBy: recordedVia[where],
-			Stage: stage, Commit: Str(repo.Head(c))}
-		if err := store.WriteFile(t.Path("adrs", r.ID+".md"), []byte(text), 0o644); err != nil {
+		item := adr.Acceptance{ID: id, Digest: digest, By: name, Note: Str(strings.TrimSpace(f.str("note"))), At: t.Env.stamp(), RecordedBy: recordedVia[where],
+			Stage: string(stage), Commit: Str(repo.Head(c))}
+		if err := store.WriteFile(t.Path("adrs", id+".md"), []byte(text), 0o644); err != nil {
 			return nil, err
 		}
 		if _, err := t.Update(func(fresh *Cell) error {
 			fresh.ADRAcceptances = append(fresh.ADRAcceptances, item)
 			if fresh.ADRs == nil {
-				fresh.ADRs = &PlanADRs{}
+				fresh.ADRs = &adr.Planned{}
 			}
-			fresh.ADRs.PlannedUnder = append(fresh.ADRs.PlannedUnder, ADRRef{ID: r.ID, Digest: digest, Title: bounded(r.Title, 200), File: r.File, Origin: "ticket",
-				Copy: "adrs/" + r.ID + ".md"})
+			fresh.ADRs.PlannedUnder = append(fresh.ADRs.PlannedUnder, adr.PlannedADR{ID: id, Digest: digest, Title: bounded(r.TitleText(), 200), File: r.File, Origin: "ticket",
+				Copy: "adrs/" + id + ".md"})
 			return nil
 		}); err != nil {
 			return nil, err
 		}
-		accepted = append(accepted, r.ID)
+		accepted = append(accepted, id)
 		code := "adr-accepted"
-		t.Log().Gate("plan", "plan.adr", "pass", &code, false, map[string]any{"item": r.ID})
+		t.Log().Gate("plan", "plan.adr", "pass", &code, false, map[string]any{"item": id})
 	}
 	cell, err = t.Cell()
 	if err != nil {
 		return nil, err
 	}
-	waiting := cell.PendingAcceptance()
+	waiting := cell.PendingAcceptance() // 0.38.1 cell.py: every proposal not accepted, whatever the risk
 	lands := "The accepted ADR lands on the main branch with this ticket's change."
 	out := map[string]any{"status": "ACCEPTED", "ticket_id": t.ID, "accepted": accepted, "by": name, "stage": stage, "waiting": waiting}
 	if !later {
@@ -705,21 +695,20 @@ type nullValue struct{}
 
 func (nullValue) MarshalJSON() ([]byte, error) { return []byte("null"), nil }
 
-// PendingAcceptance is the decision records this High-risk ticket proposes that a person has not accepted yet: the build
-// waits for them.
+// PendingAcceptance is the decision records this ticket's plan proposes that a person has not accepted yet
+// (adr.PendingAcceptance). The build of a High-risk ticket waits for them (BuildWaitsFor).
 func (c *Cell) PendingAcceptance() []string {
-	if c.ADRs == nil || Val(c.Risk) != "High" {
+	if c.ADRs == nil {
 		return []string{}
 	}
-	accepted := map[string]bool{}
-	for _, a := range c.ADRAcceptances {
-		accepted[a.ID] = true
+	return adr.PendingAcceptance(*c.ADRs, c.ADRAcceptances)
+}
+
+// BuildWaitsFor is what the build of this ticket waits for: the decision records it proposes that no person has
+// accepted, when it is High risk; nothing otherwise (0.38.1 build.py start).
+func (c *Cell) BuildWaitsFor() []string {
+	if Val(c.Risk) != "High" {
+		return []string{}
 	}
-	waiting := []string{}
-	for _, p := range c.ADRs.Proposed {
-		if !accepted[p.ID] {
-			waiting = append(waiting, p.ID)
-		}
-	}
-	return waiting
+	return c.PendingAcceptance()
 }

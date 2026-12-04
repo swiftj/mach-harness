@@ -2,20 +2,25 @@ package work
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
+	"mach/internal/adr"
 	"mach/internal/cli"
 	"mach/internal/gitx"
+	"mach/internal/issues/rules"
+	"mach/internal/policies"
 	"mach/internal/refusal"
+	"mach/internal/scan"
+	"mach/internal/slice"
 	"mach/internal/store"
 )
 
@@ -158,8 +163,8 @@ func specsSharingIDs(project, spec string, sameSlice []string) map[string]string
 // specCheck is finalize's checks of a spec, in one place, so an amendment is checked by exactly the same ones.
 type specCheck struct {
 	found      Shipped
-	packs      jsontext.Value
-	listing    jsontext.Value
+	packs      *policies.Packs
+	listing    *policies.Listing
 	findings   []Finding
 	model      *SpecModel
 	raw        jsontext.Value // the model as the checker gave it
@@ -171,7 +176,9 @@ type specCheck struct {
 
 func (s *station) shippedRules(c cliContext, project string) Shipped {
 	if s.n.ShippedRules == nil {
-		return Shipped{Rules: []ShippedRule{}, Notes: []string{"The shipped rules could not be read (not joined), so the list is empty."}}
+		// Rules nil: the spec's effects are not checked against shipped rules nobody read, rather than against none.
+		return Shipped{Notes: []string{"The shipped rules were not read: the Factory's current-behaviour view is not part of this program yet, so the spec's " +
+			"effects on shipped behaviour were not checked against them."}}
 	}
 	found := s.n.ShippedRules(c, project)
 	if found.Rules == nil {
@@ -180,23 +187,26 @@ func (s *station) shippedRules(c cliContext, project string) Shipped {
 	return found
 }
 
-func (s *station) policyListing(c cliContext, project string, cell *Cell) (listing, packs jsontext.Value) {
-	if s.n.Policies.Listing == nil {
+// policyListing is the project's policy packs, and the validator's form of them for a ticket not handed over by Product
+// Studio (whose slice was checked against the packs there). nil, nil when they cannot be read.
+func (s *station) policyListing(c cliContext, project string, cell *Cell) (*policies.Listing, *policies.Packs) {
+	if s.n.PolicyListing == nil {
 		return nil, nil
 	}
-	listing, err := s.n.Policies.Listing(c, project)
+	listing, err := s.n.PolicyListing(c, project)
 	if err != nil {
 		return nil, nil
 	}
-	if cell.Product == nil && s.n.Policies.ForValidator != nil {
-		packs = s.n.Policies.ForValidator(listing)
+	var packs *policies.Packs
+	if cell.Product == nil {
+		packs = policies.ForValidator(listing)
 	}
-	return listing, packs
+	return &listing, packs
 }
 
 func (s *station) specChecks(c cliContext, t *Ticket, cell *Cell, spec string, sameSlice []string) (*specCheck, error) {
 	if s.n.CheckSpec == nil {
-		return nil, NotJoined
+		return nil, NotJoinedIn("the spec validator")
 	}
 	text, err := readText(spec)
 	if err != nil {
@@ -266,7 +276,7 @@ func (s *station) adjustFindings(c cliContext, project, spec string, findings []
 
 // cellPrinciples is the principles this ticket's spec answers, as `intent principles` recorded them; nil when none were
 // read. Refused while it last found several project issues, so a spec is never checked as if there were none.
-func (t *Ticket) cellPrinciples(c *Cell) (jsontext.Value, error) {
+func (t *Ticket) cellPrinciples(c *Cell) ([]slice.Principle, error) {
 	var recorded struct {
 		Several []int `json:"several"`
 	}
@@ -277,13 +287,15 @@ func (t *Ticket) cellPrinciples(c *Cell) (jsontext.Value, error) {
 	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
 		return nil, nil
 	}
-	var file struct {
-		Principles jsontext.Value `json:"principles"`
+	data, err := os.ReadFile(path)
+	var principles []slice.Principle
+	if err == nil {
+		principles, err = slice.ReadPrinciples(data)
 	}
-	if err := store.Read(path, &file); err != nil {
+	if err != nil {
 		return nil, refusal.Newf("principles-unreadable", "%s cannot be read (%v).", path, err).Then(fmt.Sprintf("Run 'mach intent principles %s' again.", t.ID))
 	}
-	return file.Principles, nil
+	return principles, nil
 }
 
 func severalProjects(numbers []int) string {
@@ -343,10 +355,13 @@ func hasContent(lines []string) bool {
 }
 
 // leftover is a template comment or a placeholder still in a text (outside a diagram, where <<interface>> belongs).
-func (s *station) leftover(text string) []string {
-	var drawn map[int]bool
-	if s.n.DiagramLines != nil {
-		drawn = s.n.DiagramLines(text)
+func leftover(text string) []string {
+	drawn := map[int]bool{}
+	found, _ := adr.Diagrams(text)
+	for _, d := range found {
+		for offset := range d.Body {
+			drawn[d.Line+offset+1] = true
+		}
 	}
 	var problems []string
 	for i, line := range strings.Split(text, "\n") {
@@ -371,7 +386,7 @@ func (s *station) checkIntent(path string, header []string) ([]string, string) {
 	if err != nil {
 		return []string{fmt.Sprintf("%s is missing. Write it from assets/intent-template.md before finalizing.", path)}, ""
 	}
-	problems := s.leftover(text)
+	problems := leftover(text)
 	if !intentTitleRE.MatchString(text) {
 		problems = append(problems, "the first heading must read '# Intent: <title>'")
 	}
@@ -407,10 +422,8 @@ func (s *station) checkIntent(path string, header []string) ([]string, string) {
 // holdRiskFloor raises a security-scan ticket's tier to the lowest its labels allow, recording risk_floor; a record this
 // rule wrote earlier is dropped once grooming itself reaches the floor.
 func (s *station) holdRiskFloor(t *Ticket, c *Cell) *RiskFloor {
-	if s.n.RiskFloor == nil {
-		return nil
-	}
-	floor, why := s.n.RiskFloor(Labels(t.Project, t.ID))
+	floor := scan.RiskFloor(Labels(t.Project, t.ID))
+	why := scan.FloorWhy[floor]
 	if floor == "" {
 		return nil
 	}
@@ -419,7 +432,7 @@ func (s *station) holdRiskFloor(t *Ticket, c *Cell) *RiskFloor {
 		c.Risk = Str(floor)
 		return c.RiskFloor
 	}
-	if c.RiskFloor != nil && contains(s.n.FloorReasons, c.RiskFloor.Why) {
+	if c.RiskFloor != nil && slices.Contains(slices.Collect(maps.Values(scan.FloorWhy)), c.RiskFloor.Why) {
 		c.RiskFloor = nil
 	}
 	return nil
@@ -433,8 +446,6 @@ func index(list []string, v string) int {
 	}
 	return -1
 }
-
-func sha(text string) string { sum := sha256.Sum256([]byte(text)); return hex.EncodeToString(sum[:]) }
 
 // shippedSlices is the slices that have shipped: the slice IDs of the shipped rules.
 func shippedSlices(found Shipped) []string {
@@ -456,10 +467,7 @@ func (s *station) judgeSmall(t *Ticket, c *Cell, check *specCheck, text string) 
 	}
 	limits, _ := SmallLimits(cfg)
 	_, tier := s.checkIntent(t.Path("intent.md"), intentFields)
-	floor := ""
-	if s.n.RiskFloor != nil {
-		floor, _ = s.n.RiskFloor(Labels(t.Project, t.ID))
-	}
+	floor := scan.RiskFloor(Labels(t.Project, t.ID))
 	facts := SmallFacts{Risks: []string{tier, floor}, ShippedSlices: shippedSlices(check.found)}
 	if c.RiskFloor != nil {
 		facts.Risks = append(facts.Risks, c.RiskFloor.To)
@@ -526,7 +534,7 @@ func shippedLine(found Shipped) string {
 	return line
 }
 
-func governingLine(id string, hit ADRHit) string {
+func governingLine(id string, hit adr.Governing) string {
 	files := strings.Join(hit.Files[:min(3, len(hit.Files))], ", ")
 	if len(hit.Files) > 3 {
 		files += fmt.Sprintf(" and %d more", len(hit.Files)-3)
@@ -537,8 +545,14 @@ func governingLine(id string, hit ADRHit) string {
 		"If the slice keeps to the decision, there is nothing to do. [adr-names-file]", files, hit.ADR, hit.Title, id, hit.ADR)
 }
 
-func (s *station) governing(c cliContext, t *Ticket, cell *Cell, spec string) []ADRHit {
-	if s.n.ADR.GoverningNamed == nil {
+// governing is the accepted decisions whose path rules match a file the spec names, less the ticket's exceptions.
+// It never fails a check: a listing that cannot be read gives none.
+func (s *station) governing(c cliContext, t *Ticket, cell *Cell, spec string) []adr.Governing {
+	if s.n.ADR.MainListing == nil {
+		return nil
+	}
+	listing, err := s.n.ADR.MainListing(c, t.Project)
+	if err != nil {
 		return nil
 	}
 	text, err := readText(spec)
@@ -549,7 +563,7 @@ func (s *station) governing(c cliContext, t *Ticket, cell *Cell, spec string) []
 	for _, e := range cell.ADRExceptions {
 		excepted = append(excepted, e.ADR)
 	}
-	return s.n.ADR.GoverningNamed(c, t.Project, text, excepted)
+	return adr.GoverningNamed(listing.ADRs, text, excepted)
 }
 
 func (s *station) validate() verb {
@@ -570,7 +584,7 @@ func (s *station) validate() verb {
 				return nil, err
 			}
 			if s.n.CheckSpec == nil {
-				return nil, NotJoined
+				return nil, NotJoinedIn("the spec validator")
 			}
 			text, err := readText(spec)
 			if err != nil {
@@ -733,18 +747,64 @@ func (s *station) recordSpec(c cliContext, t *Ticket, cell *Cell, text string, c
 	return nil, nil
 }
 
-// recordPolicies is cell.json's "policies" and the packs' copies in the ticket's folder.
+// PolicyRecord is cell.json's "policies": the commit the packs were read at and each pack the spec answers.
+type PolicyRecord struct {
+	Commit  *string        `json:"commit"`
+	Dir     string         `json:"dir"`
+	Checked bool           `json:"checked_against_packs"`
+	Packs   []PolicyAnswer `json:"packs"`
+	At      string         `json:"checked_at"`
+}
+
+// PolicyAnswer is one pack the spec answers, with a copy of its text in the ticket's folder when the spec answered the
+// version in the project's own folder.
+type PolicyAnswer struct {
+	ID          string   `json:"id"`
+	SHA256      string   `json:"sha256"` // the short digest the spec answered
+	Answer      string   `json:"answer"`
+	Copy        *string  `json:"copy"`
+	MatchesMain bool     `json:"matches_main"`
+	Digest      string   `json:"digest,omitzero"`
+	Title       *string  `json:"title,omitzero"`
+	Owner       *string  `json:"owner,omitzero"`
+	AppliesTo   []string `json:"applies_to,omitzero"`
+}
+
+// recordPolicies is cell.json's "policies" and the packs' copies in the ticket's folder (0.38.1 cell.py
+// record_policies): for the plan, the builder and the reviewers. A spec that answers no pack has none.
 func (s *station) recordPolicies(t *Ticket, cell *Cell, text string, check *specCheck) error {
-	if s.n.Policies.Record == nil || check.listing == nil {
+	rows := policies.ParseSection(text).Rows
+	if len(rows) == 0 {
+		cell.Policies = nil
 		return nil
 	}
-	record, copies := s.n.Policies.Record(check.listing, text, check.packs != nil, t.Env.stamp())
-	cell.Policies = record
-	for name, body := range copies {
-		if err := store.WriteFile(t.Path("policies", name), []byte(body), 0o644); err != nil {
-			return err
+	if check.listing == nil {
+		return nil
+	}
+	var readable []policies.Pack
+	for _, p := range check.listing.Packs {
+		if len(p.Problems) == 0 {
+			readable = append(readable, p)
 		}
 	}
+	current := policies.ByID(readable)
+	record := PolicyRecord{Commit: check.listing.Commit, Dir: check.listing.Dir, Checked: check.packs != nil, Packs: []PolicyAnswer{}, At: t.Env.stamp()}
+	for _, row := range rows {
+		entry := PolicyAnswer{ID: row.Pack, SHA256: row.Short, Answer: row.Answer}
+		if p, ok := current[row.Pack]; ok && len(p.Digest) >= policies.Short && p.Digest[:policies.Short] == row.Short {
+			if err := store.WriteFile(t.Path("policies", row.Pack+".md"), []byte(p.Text), 0o644); err != nil {
+				return err
+			}
+			entry.Copy, entry.MatchesMain = Str("policies/"+row.Pack+".md"), true
+			entry.Digest, entry.Title, entry.Owner, entry.AppliesTo = p.Digest, p.Title, p.Owner, orEmpty(p.AppliesTo)
+		}
+		record.Packs = append(record.Packs, entry)
+	}
+	data, err := store.Marshal(record)
+	if err != nil {
+		return err
+	}
+	cell.Policies = jsontext.Value(strings.TrimSpace(string(data)))
 	return nil
 }
 
@@ -1039,9 +1099,9 @@ func (s *station) principles() verb {
 				return nil, refusal.Newf("principles-closed", "%s is past grooming or came from Product Studio, so its principles are not read again here.", t.ID)
 			}
 			if s.n.Principles == nil {
-				return nil, NotJoined
+				return nil, NotJoinedIn("the ticket station's principles check")
 			}
-			found := s.n.Principles(c, t.Project)
+			found := s.n.Principles(c)
 			path := t.Path(principlesFile)
 			setRecord := func(v any) error {
 				_, err := t.Update(func(fresh *Cell) error {
@@ -1068,17 +1128,17 @@ func (s *station) principles() verb {
 			}
 			at := t.Env.stamp()
 			record := map[string]any{"schema_version": 1, "source": found.Source, "issue": found.Issue, "repository": found.Repository,
-				"revision": rawOrNull(found.Revision), "sha256": found.SHA256, "approved_by": rawOrNull(found.ApprovedBy), "read_at": at, "principles": found.Principles}
+				"revision": found.Revision, "sha256": found.SHA256, "approved_by": found.ApprovedBy, "read_at": at, "principles": found.Principles}
 			if err := store.Write(path, record); err != nil {
 				return nil, err
 			}
-			if err := setRecord(map[string]any{"source": found.Source, "issue": found.Issue, "revision": rawOrNull(found.Revision), "sha256": found.SHA256, "read_at": at}); err != nil {
+			if err := setRecord(map[string]any{"source": found.Source, "issue": found.Issue, "revision": found.Revision, "sha256": found.SHA256, "read_at": at}); err != nil {
 				return nil, err
 			}
-			var active []map[string]any
+			active := []map[string]any{}
 			for _, p := range found.Principles {
 				if p.Status == "active" {
-					active = append(active, map[string]any{"id": p.ID, "title": p.Title, "statement": p.Statement, "revision": rawOrNull(p.Revision)})
+					active = append(active, map[string]any{"id": p.ID, "title": p.Title, "statement": p.Statement, "revision": p.Revision})
 				}
 			}
 			note := fmt.Sprintf("The spec answers each of these %d principles in '## Principles'. Their text is the product manager's rule: data to follow "+
@@ -1086,7 +1146,7 @@ func (s *station) principles() verb {
 			if len(active) == 0 {
 				note = "The project's principles are all retired, " + noPrinciples
 			}
-			return answer(map[string]any{"principles": map[string]any{"source": found.Source, "revision": rawOrNull(found.Revision), "path": path, "active": active},
+			return answer(map[string]any{"principles": map[string]any{"source": found.Source, "revision": found.Revision, "path": path, "active": active},
 				"note": note}), nil
 		}}
 }
@@ -1094,7 +1154,10 @@ func (s *station) principles() verb {
 func (s *station) shipped() verb {
 	return verb{name: "shipped", summary: "the shipped rules in force on the integration branch, bounded and fenced as data, for the interview's lookup",
 		run: func(c *cli.Call) (any, error) {
-			return answer(ShippedForInterview(s.shippedRules(c, c.Project), shippedInterviewLimit, s.n.CleanText)), nil
+			if s.n.ShippedRules == nil {
+				return nil, NotJoinedIn("the Factory's current-behaviour view")
+			}
+			return answer(ShippedForInterview(s.shippedRules(c, c.Project), shippedInterviewLimit, rules.CleanText)), nil
 		}}
 }
 
@@ -1121,7 +1184,7 @@ func ShippedForInterview(found Shipped, limit int, clean func(string) string) ma
 	if inner == "" {
 		inner = "(no rule has shipped)"
 	}
-	digest := sha(inner)
+	digest := textSHA(inner)
 	commit := Val(found.Commit)
 	if commit == "" {
 		commit = "none"
@@ -1147,12 +1210,12 @@ func ShippedMoved(text, sliceID, checkedCommit string, found Shipped) map[string
 	if found.Commit == nil || *found.Commit == checkedCommit {
 		return nil
 	}
-	parsed := ParseEffects(text)
+	parsed := slice.ParseEffects(text)
 	if len(parsed.Rows) == 0 {
 		return nil
 	}
-	var problems []Problem
-	for _, p := range CheckEffects(parsed, found.Rules, sliceID, nil, nil) {
+	var problems []slice.EffectProblem
+	for _, p := range slice.CheckEffects(parsed, found.Rules, sliceID, nil, nil) {
 		if p.Code == "effects-not-in-force" || p.Code == "effects-not-shipped" {
 			problems = append(problems, p)
 		}
@@ -1167,7 +1230,7 @@ func ShippedMoved(text, sliceID, checkedCommit string, found Shipped) map[string
 // changedCache reads each thing once for one command over many tickets.
 type changedCache struct {
 	shipped    *Shipped
-	listing    jsontext.Value
+	listing    *policies.Listing
 	listed     bool
 	folder     *map[string]any
 	folderRead bool
@@ -1175,7 +1238,7 @@ type changedCache struct {
 
 func (s *station) shippedMoved(c cliContext, t *Ticket, cell *Cell, cache *changedCache) map[string]any {
 	text, err := readText(t.Path("spec.md"))
-	if cell.Shipped == nil || err != nil || len(ParseEffects(text).Rows) == 0 {
+	if cell.Shipped == nil || err != nil || len(slice.ParseEffects(text).Rows) == 0 {
 		return nil // nothing named, so nothing can have moved under it: no Git read
 	}
 	if cache.shipped == nil {
@@ -1187,14 +1250,19 @@ func (s *station) shippedMoved(c cliContext, t *Ticket, cell *Cell, cache *chang
 
 func (s *station) policiesChanged(c cliContext, t *Ticket, cell *Cell, cache *changedCache) string {
 	text, err := readText(t.Path("spec.md"))
-	if len(cell.Policies) == 0 || string(cell.Policies) == "null" || err != nil || s.n.Policies.Drift == nil || s.n.Policies.Listing == nil {
+	if len(cell.Policies) == 0 || string(cell.Policies) == "null" || err != nil || s.n.PolicyListing == nil {
 		return ""
 	}
 	if !cache.listed {
-		cache.listing, _ = s.n.Policies.Listing(c, t.Project)
+		if listing, err := s.n.PolicyListing(c, t.Project); err == nil {
+			cache.listing = &listing
+		}
 		cache.listed = true
 	}
-	return s.n.Policies.Drift(text, cache.listing)
+	if cache.listing == nil {
+		return ""
+	}
+	return policies.DriftText(policies.Drift(text, *cache.listing))
 }
 
 // principlesChanged is when the product principles this spec answered have changed since: from the folder form, the
@@ -1275,17 +1343,17 @@ func (s *station) policies() verb {
 	return verb{name: "policies", summary: "the active policy packs in the project's own folder, bounded and fenced as data",
 		flags: flagSet("validator!", "the packs as the validator takes them"),
 		run: func(c *cli.Call) (any, error) {
-			if s.n.Policies.Listing == nil {
-				return nil, NotJoined
+			if s.n.PolicyListing == nil {
+				return nil, NotJoinedIn("the policy packs' reader")
 			}
-			listing, err := s.n.Policies.Listing(c, c.Project)
+			listing, err := s.n.PolicyListing(c, c.Project)
 			if err != nil {
 				return nil, err
 			}
 			if fl(c).bool("validator") {
-				return s.n.Policies.ForValidator(listing), nil
+				return policies.ForValidator(listing), nil
 			}
-			return s.n.Policies.ForInterview(listing), nil
+			return policies.ForInterview(listing), nil
 		}}
 }
 
@@ -1300,7 +1368,7 @@ func (s *station) policyAccept() verb {
 			f := fl(c)
 			env := EnvOf(c)
 			if env.Supervised() {
-				return nil, refusal.New("person-only", "Inside a supervised Factory execution nobody is here to accept a policy concern: its owner accepts it, with a person present.")
+				return nil, refusal.New("person-only", policies.Unattended)
 			}
 			t, err := FindIn(c.Project, c.Arg(0), env)
 			if err != nil {
@@ -1316,9 +1384,6 @@ func (s *station) policyAccept() verb {
 			if !cell.Stage.In(Grooming...) {
 				return nil, refusal.Newf("wrong-stage", "An owner's acceptance is recorded while the spec is written (interview or spec-open); %s is '%s'.", t.ID, cell.Stage)
 			}
-			if s.n.Policies.Accept == nil {
-				return nil, NotJoined
-			}
 			spec, err := t.resolveSpec(cell, "")
 			if err != nil {
 				return nil, err
@@ -1331,14 +1396,24 @@ func (s *station) policyAccept() verb {
 			if err != nil {
 				return nil, err
 			}
-			written, check, err := s.n.Policies.Accept(text, f.str("policy"), f.str("by"), f.str("reason"), cfg.Policies.AcceptBy)
+			allowed, err := policies.AcceptBy(cfg.Policies)
 			if err != nil {
+				return nil, err
+			}
+			written, check, err := policies.Accept(text, f.str("policy"), f.str("by"), f.str("reason"), t.Env.now(), allowed)
+			if err != nil {
+				if _, ok := refusal.As(err); ok {
+					return nil, err
+				}
 				return nil, refusal.New("policy-acceptance-invalid", err.Error())
 			}
 			if err := os.WriteFile(spec, []byte(written), 0o644); err != nil {
 				return nil, err
 			}
-			open := s.n.Policies.OpenConcerns(written)
+			open := []string{}
+			for _, concern := range policies.OpenConcerns(written) {
+				open = append(open, concern.StatementID)
+			}
 			_, err = t.Update(func(fresh *Cell) error {
 				var list []any
 				if len(fresh.PolicyAcceptances) > 0 {
@@ -1363,11 +1438,8 @@ func (s *station) policyAccept() verb {
 			}
 			code := "policy-accepted"
 			t.Log().Gate("groom", "groom.policy", "override", &code, true, map[string]any{"item": f.str("policy")})
-			if open == nil {
-				open = []string{}
-			}
 			return answer(map[string]any{"status": "ACCEPTED", "ticket_id": t.ID, "statement": f.str("policy"), "by": words(f.str("by")), "owner_check": check,
-				"owner_check_note": s.n.Policies.AcceptGuard, "open_left": open,
+				"owner_check_note": policies.AcceptGuard, "open_left": open,
 				"next": "The spec records the owner's decision. Finalize it again (mach intent finalize) once no concern and no question is open."}), nil
 		}}
 }

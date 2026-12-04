@@ -1,7 +1,6 @@
 package adr
 
 import (
-	"encoding/json/v2"
 	"fmt"
 	"regexp"
 	"slices"
@@ -15,6 +14,8 @@ import (
 // overview and no plan is checked against it. It is written with a marker naming the ADRs (ID and digest) it was
 // written from, so a later run can say whether it is behind.
 
+// DefaultOverview is where the overview goes when adr.overview cannot be used; config.Default gives the setting the same
+// path.
 const (
 	DefaultOverview   = "docs/architecture/overview.md"
 	overviewAuthority = "The accepted architecture decisions (ADRs) in %s are the authority. This document is a map of them: " +
@@ -30,30 +31,19 @@ var (
 var markerRE = regexp.MustCompile(`(?m)^<!-- mach:overview written-from:((?: ADR-\d{4}@[0-9a-f]{16})*) -->$`)
 
 // OverviewOf is where the overview goes, relative to the repository root, and a problem when adr.overview cannot be
-// used: like adr.dir, a path inside the repository, outside .factory and the ADR folder, ending in .md. The setting
-// is not one config knows by name, so it is read from what config keeps of the adr section.
+// used: like adr.dir, a path inside the repository, outside .factory and the ADR folder, ending in .md.
 func OverviewOf(c config.ADR) (string, string) {
-	raw, ok := c.Rest["overview"]
-	if !ok {
-		return DefaultOverview, ""
-	}
-	var value string
-	isText := json.Unmarshal(raw, &value) == nil
-	text := strings.TrimSpace(value)
+	text := strings.TrimSpace(c.Overview)
 	var parts []string
 	if text != "" {
 		parts = strings.Split(text, "/")
 	}
 	folder, _ := FolderOf(c)
-	if !isText || text == "" || strings.HasPrefix(text, "/") || strings.HasPrefix(text, "~") || strings.ContainsAny(text, `\:`) ||
+	if text == "" || strings.HasPrefix(text, "/") || strings.HasPrefix(text, "~") || strings.ContainsAny(text, `\:`) ||
 		slices.ContainsFunc(parts, func(p string) bool { return p == "" || p == "." || p == ".." }) || parts[0] == ".factory" ||
 		!strings.HasSuffix(text, ".md") || InFolder(text, folder) {
-		shown := string(raw)
-		if isText {
-			shown = fmt.Sprintf("%q", value)
-		}
 		return DefaultOverview, fmt.Sprintf("adr.overview in .factory/config.json (%s) is not a Markdown file inside the repository "+
-			"and outside the ADR folder, such as %s; nothing is written until it is fixed.", cut(shown, 80), DefaultOverview)
+			"and outside the ADR folder, such as %s; nothing is written until it is fixed.", cut(fmt.Sprintf("%q", c.Overview), 80), DefaultOverview)
 	}
 	return text, ""
 }

@@ -438,13 +438,13 @@ func (s *Station) runRequestCheck(c *cli.Call, t *Tracker, f *flags) (any, error
 // reports. It writes nothing to GitHub or to the project; the issue's text is not given, only its redacted, bounded
 // title and the fault key computed from it.
 func (t *Tracker) RequestCheck(number int64) RequestCheck {
-	gh := t.github()
-	label := gh.S("request_label")
+	gh := t.cfg.Tickets.GitHub
+	label := gh.RequestLabel
 	if rules.OneLine(label) == "" {
 		label = rules.DefaultRequestLabel
 	}
 	var entries []rules.Raw
-	for _, v := range gh.Arr("monitor_accounts") {
+	for _, v := range gh.MonitorAccounts {
 		if o := rules.Object(v); o != nil {
 			entries = append(entries, o)
 		}
