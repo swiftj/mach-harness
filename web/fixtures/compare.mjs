@@ -11,7 +11,7 @@
 //   [--volatile] [name ...]
 //
 // --volatile also lists what differs from run to run by nature (times, SHA-256 digests of texts with a time in them,
-// commit hashes); without it those are left out. Names are fixture names without .json; none means every fixture.
+// commit hashes, an import record's name, an archive's size); without it those are left out. Names are fixture names without .json; none means every fixture.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,7 +35,7 @@ for (let i = 0; i < args.length; i++) {
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const STAMP = /\d{8}T\d{6}Z/;
 // Two times are the same kind of value when they are written the same way (Z or an offset); only the moment differs.
-const zone = (t) => /UTC|^\d{8}T/.test(t) ? t.replace(/\d/g, "9") : /Z$/.test(t) ? "Z" : t.slice(-6);
+const zone = (t) => /UTC|^\d{8}T/.test(t) ? t.replace(/-\d+$/, "").replace(/\d/g, "9") : /Z$/.test(t) ? "Z" : t.slice(-6);
 const isVolatile = (a, b) =>
   typeof a === "string" && typeof b === "string" &&
   ((TIME.test(a) && TIME.test(b) && zone(a) === zone(b)) || (/^[0-9a-f]{64}$/.test(a) && /^[0-9a-f]{64}$/.test(b)) ||
@@ -44,8 +44,9 @@ const isVolatile = (a, b) =>
     // A sentence or a file name with a time, a commit or a digest in it (an export's name, a refusal naming when
     // something happened, data fenced with the commit it was read at).
     (plain(a) === plain(b) && sameZones(a, b)));
-const plain = (s) => s.replace(TIMES, "T").replace(/\b[0-9a-f]{40}\b|\b[0-9a-f]{64}\b/g, "H");
-const TIMES = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})|\d{8}T\d{6}(\d{6})?Z|(\d{4}-\d{2}-\d{2} )?\d{2}:\d{2} UTC( on \d{4}-\d{2}-\d{2})?/g;
+// An import's record is named by the start of the archive's digest (16 hex digits).
+const plain = (s) => s.replace(TIMES, "T").replace(/\b[0-9a-f]{40}\b|\b[0-9a-f]{64}\b|\b[0-9a-f]{16}\b/g, "H");
+const TIMES = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})|\d{8}T\d{6}(\d{6})?Z(-\d+)?|(\d{4}-\d{2}-\d{2} )?\d{2}:\d{2} UTC( on \d{4}-\d{2}-\d{2})?/g;
 const sameZones = (a, b) => JSON.stringify((a.match(TIMES) ?? []).map(zone)) === JSON.stringify((b.match(TIMES) ?? []).map(zone));
 
 function diff(path, before, after, out) {
@@ -57,6 +58,9 @@ function diff(path, before, after, out) {
       const p = `${path}${Array.isArray(before) ? `[${k}]` : `.${k}`}`;
       if (!(k in before)) out.push(`+ ${p} = ${JSON.stringify(after[k])}`);
       else if (!(k in after)) out.push(`- ${p} (was ${JSON.stringify(before[k])})`);
+      // An archive's size: the zip holds the moment it was written, which compresses to a few bytes more or less.
+      else if (!volatile && k === "bytes" && typeof after.file === "string" && after.file.endsWith(".zip") &&
+        typeof before[k] === "number" && typeof after[k] === "number") continue;
       else diff(p, before[k], after[k], out);
     }
     return;
