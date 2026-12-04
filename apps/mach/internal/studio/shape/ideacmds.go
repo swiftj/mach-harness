@@ -29,22 +29,22 @@ func (a Answer) Words() string {
 
 // IdeaRow is one idea on the board.
 type IdeaRow struct {
-	IdeaID       string         `json:"idea_id"`
-	Title        string         `json:"title"`
-	Stage        string         `json:"stage"`
-	StageWords   string         `json:"stage_words"`
-	Source       map[string]any `json:"source"`
-	Created      string         `json:"created"`
-	Revision     int            `json:"revision"`
-	HasBrief     bool           `json:"has_brief"`
-	BriefChecked bool           `json:"brief_checked"`
-	BriefPasses  bool           `json:"brief_passes"`
-	HasCase      bool           `json:"has_case"`
-	Verdict      map[string]any `json:"verdict"`
-	Route        *string        `json:"route"`
-	Made         *Made          `json:"made"`
-	GitHub       IdeaGitHub     `json:"github"`
-	Next         Step           `json:"next"`
+	IdeaID       string          `json:"idea_id"`
+	Title        string          `json:"title"`
+	Stage        string          `json:"stage"`
+	StageWords   string          `json:"stage_words"`
+	Source       map[string]any  `json:"source"`
+	Created      string          `json:"created"`
+	Revision     int             `json:"revision"`
+	HasBrief     bool            `json:"has_brief"`
+	BriefChecked bool            `json:"brief_checked"`
+	BriefPasses  bool            `json:"brief_passes"`
+	HasCase      bool            `json:"has_case"`
+	Verdict      *map[string]any `json:"verdict"` // null when the idea has no verdict, as 0.38.1 printed
+	Route        *string         `json:"route"`
+	Made         *Made           `json:"made"`
+	GitHub       IdeaGitHub      `json:"github"`
+	Next         Step            `json:"next"`
 }
 
 // Step is what an idea needs next: one sentence, and its kind for the app.
@@ -72,7 +72,7 @@ func (s *Studio) row(ctx context.Context, ideas *Ideas, l *IdeaLedger, r *Idea) 
 		row.Source["rule"] = r.Source.Rule
 	}
 	if v := ViewVerdict(r, briefSHA); v != nil {
-		row.Verdict = map[string]any{"decision": v.Decision, "by": v.By, "at": v.At, "revision": v.Revision, "holds": v.Holds, "stale": v.Stale,
+		row.Verdict = &map[string]any{"decision": v.Decision, "by": v.By, "at": v.At, "revision": v.Revision, "holds": v.Holds, "stale": v.Stale,
 			"reason": rules.Bounded(v.Reason, reasonChars, true)}
 	}
 	if r.Route != nil {
@@ -167,6 +167,9 @@ func (s *Studio) Board(ctx context.Context) (Answer, error) {
 	if len(unreadable) > 0 {
 		out["unreadable"] = unreadable
 	}
+	if note := l.SetAsideNote(); note != "" {
+		out["ledger_set_aside"], out["ledger_note"] = l.SetAside, note
+	}
 	return out, nil
 }
 
@@ -259,9 +262,9 @@ func (s *Studio) IdeaShow(ctx context.Context, id string) (Answer, error) {
 	}
 	caseText, _ := ideas.CaseText(id)
 	caseView := map[string]any{"exists": caseText != nil, "path": ideas.CasePath(id)}
-	if caseText != nil && s.Needs.CaseCheck != nil {
-		c := s.Needs.CaseCheck(*caseText, check.Model)
-		caseView["passes"], caseView["answered"], caseView["not_answered"], caseView["open"] = c.Passes, c.Answered, c.NotAnswered, c.Open
+	if caseText != nil {
+		c := caseCheck(*caseText, check.Model, false)
+		caseView["passes"], caseView["answered"], caseView["not_answered"], caseView["open"] = c.Passes, c.Model.Answered, c.Model.NotAnswered, c.Model.Open
 	}
 	return Answer{"idea": s.row(ctx, ideas, ideas.LoadLedger(), r), "source": s.sourceView(r.Source), "lookups": s.lookupsView(ideas, id),
 		"brief": map[string]any{"exists": check.Exists, "passes": check.Passes, "errors": nonNil(check.Errors), "warnings": nonNil(check.Warnings),
@@ -428,14 +431,11 @@ func (s *Studio) CaseReport(ctx context.Context, id string, withText bool) (Answ
 	if text == nil {
 		return nil, refusal.Newf("no-case", "%s has no case yet.", id).Then(s.say("Write it to "+ideas.CasePath(id)+".", "Write it first."))
 	}
-	if s.Needs.CaseCheck == nil {
-		return nil, notJoined("the case's checker (validate_brief.py)")
-	}
 	c, err := ideas.BriefCheck(ctx, r)
 	if err != nil {
 		return nil, err
 	}
-	res := s.Needs.CaseCheck(*text, c.Model)
+	res := caseCheck(*text, c.Model, false)
 	out := Answer{"idea_id": id, "model": res.Model, "passes": res.Passes, "errors": nonNil(res.Errors), "warnings": nonNil(res.Warnings),
 		"findings": res.Findings, "verdict_note": VerdictNote, "factory_authorized": false}
 	if withText {

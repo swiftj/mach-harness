@@ -153,6 +153,10 @@ type Entry struct {
 
 // Manifest is mach-project.json. Its fields are declared in the order 0.38.1 writes them (sorted), so the
 // manifest's bytes are the same as 0.38.1's for the same archive.
+//
+// No Rest, on purpose: the format is strict. readManifest refuses a manifest with a key it does not know as not an
+// archive from MACH, as 0.38.1 did (project_archive.py _manifest); a later format that adds a field raises
+// format_version and is refused by name as from a newer MACH.
 type Manifest struct {
 	Counts        map[string]int `json:"counts"`
 	ExportedAt    string         `json:"exported_at"`

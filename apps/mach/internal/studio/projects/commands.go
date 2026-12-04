@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"mach/internal/cli"
+	"mach/internal/studio/product"
 )
 
 // The verbs of moving and sharing a project: `mach studio project export|import|imports|join`. 0.38.1: studio.py
@@ -55,7 +56,7 @@ func Commands(needs Needs) []*cli.Command {
 					if len(c.Args) > 0 {
 						return nil, cli.Usagef("project export takes no arguments")
 					}
-					s, err := newStudio(c, *f.app)
+					s, err := newStudio(c, *f.app, needs.GitHub)
 					if err != nil {
 						return nil, err
 					}
@@ -76,7 +77,7 @@ func Commands(needs Needs) []*cli.Command {
 					if len(c.Args) > 1 {
 						return nil, cli.Usagef("project import takes one archive")
 					}
-					s, err := newStudio(c, *f.app)
+					s, err := newStudio(c, *f.app, needs.GitHub)
 					if err != nil {
 						return nil, err
 					}
@@ -90,7 +91,7 @@ func Commands(needs Needs) []*cli.Command {
 				Flags:   func(fs *flag.FlagSet) any { return &appFlag{app: addApp(fs)} },
 				Run: func(c *cli.Call) (any, error) {
 					f := c.Flags.(*appFlag)
-					s, err := newStudio(c, *f.app)
+					s, err := newStudio(c, *f.app, needs.GitHub)
 					if err != nil {
 						return nil, err
 					}
@@ -117,7 +118,7 @@ func Commands(needs Needs) []*cli.Command {
 					if len(c.Args) > 0 {
 						return nil, cli.Usagef("project join takes no arguments")
 					}
-					s, err := newStudio(c, *f.app)
+					s, err := newStudio(c, *f.app, needs.GitHub)
 					if err != nil {
 						return nil, err
 					}
@@ -132,33 +133,71 @@ func Commands(needs Needs) []*cli.Command {
 }
 
 // JoinProject is `project join`: the join, then (once nothing more waits to be taken) the rest of a refresh, so
-// principles, technical needs, the builders' progress and the requests come too (studio.join_project).
+// principles, technical needs, the builders' progress and the requests come too; the join's own answer, with what the
+// refresh took (studio.join_project).
 func (s *Studio) JoinProject(c *cli.Call, needs Needs, batch int) (*Joined, error) {
-	if err := s.joinNeeds(needs); err != nil {
-		return nil, err
-	}
-	read := needs.Hand.Read(c)
-	joined, err := s.join(c, needs, &read, batch)
+	found, err := s.readGitHub(c)
 	if err != nil {
 		return nil, err
 	}
-	if (joined.Remaining != nil && *joined.Remaining > 0) || !read.Checked {
+	joined, err := s.join(c, needs, found, batch)
+	if err != nil {
+		return nil, err
+	}
+	if (joined.Remaining != nil && *joined.Remaining > 0) || !found.Checked {
 		return joined, nil
 	}
 	if needs.Join.Refresh == nil {
 		return nil, notJoined("refreshing the project from GitHub")
 	}
-	return needs.Join.Refresh(c, read, joined)
-}
-
-// Join is join.join for refresh and `project init`: the project as GitHub holds it, read once by the caller, taken
-// into this workspace where it lacks it.
-func Join(c *cli.Call, needs Needs, read GitHubRead, app bool) (*Joined, error) {
-	s, err := newStudio(c, app)
+	refreshed, err := needs.Join.Refresh(c, s.App, found, toValue(joined))
 	if err != nil {
 		return nil, err
 	}
-	return s.join(c, needs, &read, 0)
+	return joined, s.afterRefresh(joined, refreshed)
+}
+
+// afterRefresh is what a refresh that followed a join says of it (studio.refreshed's part for `joined`): where each
+// slice stands with the builders, said again from what the refresh read; the one note status carries, written whole
+// now that everything has come; and whether the principles and technical needs came with it.
+func (s *Studio) afterRefresh(joined *Joined, refreshed map[string]any) error {
+	if !joined.Joined {
+		return nil
+	}
+	name := "this project"
+	if project, ok := s.projectRecord(); ok {
+		if clean := hostClean(str(project, "name")); clean != nil && *clean != "" {
+			name = *clean
+		}
+	}
+	joined.ProjectWords = s.projectWords(name, false)
+	if joined.Taken.Project && len(joined.InWords) > 0 {
+		joined.InWords[0] = joined.ProjectWords
+		joined.Note = strings.Join(append(append([]string{}, joined.Warned...), joined.InWords...), " ")
+	}
+	m, err := s.memory()
+	if err != nil {
+		return err
+	}
+	if err := m.UpdateSession(func(session *product.Session) error {
+		var note JoinedNote
+		if len(session.JoinedNote) == 0 || jsonUnmarshal(session.JoinedNote, &note) != nil || note.Text != nil {
+			return nil
+		}
+		text := joined.ProjectWords + " " + onlyThere
+		note.Text = &text
+		session.JoinedNote = toValue(note)
+		return nil
+	}); err != nil {
+		return err
+	}
+	if refreshed["principles_taken"] != nil {
+		joined.Taken.Principles = true
+	}
+	if taken, ok := refreshed["needs_taken"]; ok && taken != nil {
+		joined.Taken.Needs = true
+	}
+	return nil
 }
 
 func (s *Studio) importCommand(c *cli.Call, needs Needs, archive string, plan, abandon, ready bool) (any, error) {

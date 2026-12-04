@@ -1,0 +1,13 @@
+{
+  "created": "2026-12-04T16:54:13Z",
+  "idea_id": "IDEA-001",
+  "revision": 0,
+  "schema_version": 1,
+  "source": {
+    "kind": "request",
+    "number": 57,
+    "repository": "acme/team-space"
+  },
+  "stage": "new",
+  "title": "Email a reminder two days before a loan is due"
+}

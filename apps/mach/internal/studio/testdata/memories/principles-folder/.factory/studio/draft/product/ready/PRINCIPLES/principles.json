@@ -1,0 +1,15 @@
+{
+  "principles": [
+    {
+      "id": "PP-01",
+      "reason": "Readers rely on what they saw.",
+      "revision": 1,
+      "statement": "A published version MUST NOT be edited in place.",
+      "status": "active",
+      "title": "Versions stay as published"
+    }
+  ],
+  "revision": 1,
+  "schema_version": 1,
+  "sha256": "4b3eb5956520dd8c3bbfba31f2514f637ffa076ae7e7b234387bdb686b6d73c3"
+}

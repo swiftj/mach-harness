@@ -11,7 +11,46 @@ import (
 	"mach/internal/studio/shape/tracker"
 )
 
-const goodBrief = "# Brief: Faster sign-in\n\n- O-1: A person signs in with one step.\n- A-1: People have a phone.\n- capability: sign-in\n"
+// goodBrief passes the brief's checker: one outcome, one capability, no shipped rules.
+const goodBrief = `# Brief: Faster sign-in
+
+## Problem
+
+People wait a long time to sign in.
+
+## Who has it
+
+Everyone who signs in on a phone.
+
+## Outcomes
+
+- **O-1:** A person signs in with one step.
+  - How we would know: nine in ten people sign in within ten seconds by the end of the month.
+
+## Not doing
+
+Changing how passwords work.
+
+## Assumptions
+
+- **A-1:** Most people have their phone with them. (assumed, not confirmed)
+
+## Open questions
+
+None.
+
+## Risks
+
+People without a phone cannot use it.
+
+## What it touches
+
+- Capabilities: Sign-in
+- Shipped rules: None.
+`
+
+// secondOutcome is goodBrief with a second outcome.
+var secondOutcome = strings.Replace(goodBrief, "## Not doing", "- **O-2:** It works offline.\n  - How we would know: sign-in works with no network for nine in ten people within a month.\n\n## Not doing", 1)
 
 func (p *studioProject) writeBrief(id, text string) {
 	p.T.Helper()
@@ -47,7 +86,7 @@ func TestAnIdeaGoesFromNewToDecidedAndIsSavedToTheFolder(t *testing.T) {
 		t.Fatalf("verdict %v", out)
 	}
 	// A changed brief makes the verdict stale: the stage goes back.
-	p.writeBrief("IDEA-001", goodBrief+"- O-2: It works offline.\n")
+	p.writeBrief("IDEA-001", secondOutcome)
 	again := p.answer("brief", "check", "IDEA-001")
 	if again["stage"] != "brief" || again["revision"].(float64) != 2 || again["verdict"].(map[string]any)["stale"] != true {
 		t.Fatalf("after change %v", again)

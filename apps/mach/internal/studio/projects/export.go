@@ -1,10 +1,10 @@
 package projects
 
 import (
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"mach/internal/studio/brief"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,6 +15,8 @@ import (
 	"mach/internal/issues/rules"
 	"mach/internal/slice"
 	"mach/internal/studio/projects/archive"
+	"mach/internal/studio/shape"
+	"mach/internal/studio/shape/handoff"
 )
 
 // `project export`: the whole Product Studio project in one archive that names no repository (M21 sections 1, 2.1,
@@ -37,6 +39,10 @@ var staysBehind = []string{"approvals", "GitHub issues and their numbers", "Jira
 
 // Facts is facts.json: what the source knew that is not a workspace file, identifiers and words only. Fields are in
 // the order 0.38.1 writes them (sorted).
+//
+// No Rest: export builds it fresh and only writes it; the importer never reads it into this type, but part by part
+// (content.readFacts), taking the parts it knows and leaving others aside, as 0.38.1 did (project_import.py facts). Nothing
+// reads it and writes it back, so a later version's field has nothing here to be lost from.
 type Facts struct {
 	Epics            map[string]EpicFact  `json:"epics"`
 	Ideas            map[string]IdeaFact  `json:"ideas"`
@@ -55,7 +61,8 @@ type EpicFact struct {
 
 // IdeaFact is what an idea's source was, when it named an issue or ticket elsewhere.
 type IdeaFact struct {
-	WasSource map[string]any `json:"was_source"`
+	// nil (null) when the idea was typed here, as 0.38.1 writes it: a nil map would be written {}, which no import reads.
+	WasSource *map[string]any `json:"was_source"`
 }
 
 // SliceFact is what the source knew of a slice.
@@ -196,7 +203,7 @@ type collected struct {
 	notIn    []NotIncluded
 	leftOut  []string
 	chosen   []Chosen
-	read     GitHubRead
+	found    *shape.Found
 }
 
 func exportRefusal(sentence string) error { return refuseUnchanged(sentence) }
@@ -280,24 +287,22 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 	if err := s.noLinks(); err != nil {
 		return nil, err
 	}
-	if needs.Structural == nil {
-		return nil, notJoined("the product memory's structural check")
-	}
 	if here {
-		if errs := needs.Structural(s.Draft); len(errs) > 0 {
+		if errs := structural(s.Draft); len(errs) > 0 {
 			return nil, exportRefusal("The project's files are not consistent, so they were not exported: " + strings.Join(first(errs, 5), "; ") +
 				s.say(". Run status to see what needs fixing.", ". The project home shows what needs fixing."))
 		}
 	}
-	if needs.Hand.Read == nil || needs.Hand.Ledger == nil {
-		return nil, notJoined("reading the project as GitHub holds it")
-	}
-	read := needs.Hand.Read(c)
-	ledger, err := needs.Hand.Ledger(s.Project)
+	read, err := s.readGitHub(c)
 	if err != nil {
-		return nil, fmt.Errorf("reading the hand-off ledger: %w", err)
+		return nil, err
 	}
-	out := &collected{files: map[string][]byte{}, read: read}
+	h, err := s.hand()
+	if err != nil {
+		return nil, err
+	}
+	ledger := h.Load()
+	out := &collected{files: map[string][]byte{}, found: read}
 	addJSON := func(member, kind string, record obj) obj {
 		r := stripped(kind, record)
 		out.files[member] = canonical(r)
@@ -425,9 +430,6 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 	ideaFacts := map[string]IdeaFact{}
 	lookupsRemoved := map[string]int{}
 	ideaIDs := s.ideaIDs()
-	if len(ideaIDs) > 0 && needs.CheckIdea == nil {
-		return nil, notJoined("Shape's check of an idea's record")
-	}
 	for _, id := range ideaIDs {
 		member := "workspace/product/ideas/" + id + ".json"
 		data, err := s.readMember(s.draftPath("product/ideas/"+id+".json"), member)
@@ -438,7 +440,7 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 		if err != nil {
 			return nil, err
 		}
-		problems := needs.CheckIdea(toValue(record))
+		problems := checkIdea(toValue(record))
 		if len(problems) == 0 && str(record, "idea_id") != id {
 			problems = []string{"its ID does not match its file"}
 		}
@@ -446,13 +448,13 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 			return nil, exportRefusal(id + "'s record is not in the form Product Studio writes, so the project was not exported: " + strings.Join(first(problems, 3), "; ") + ".")
 		}
 		addJSON(member, "idea", record)
-		var was map[string]any
+		var was *map[string]any
 		if source := child(record, "source"); source != nil {
 			switch str(source, "kind") {
 			case "idea", "request":
-				was = map[string]any{"kind": str(source, "kind"), "number": source["number"]}
+				was = &map[string]any{"kind": str(source, "kind"), "number": source["number"]}
 			case "fault":
-				was = map[string]any{"kind": "fault", "ticket": source["ticket"]}
+				was = &map[string]any{"kind": "fault", "ticket": source["ticket"]}
 			}
 		}
 		ideaFacts[id] = IdeaFact{WasSource: was}
@@ -592,13 +594,17 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 			continue
 		}
 		entry := ledger.Slices[id]
+		if entry == nil {
+			entry = &handoff.Entry{}
+		}
 		specSum, whySum := sliceNow(id)
 		mocks := mocksOf(local[id])
 		mocksSum := ""
 		if len(mocks) > 0 {
 			mocksSum = rules.MocksSHA256(mocks)
 		}
-		if entry.SpecSHA256 == "" || entry.WhySHA256 == "" || specSum != entry.SpecSHA256 || whySum != entry.WhySHA256 || mocksSum != entry.MocksSHA256 {
+		if deref2(entry.SpecSHA256) == "" || deref2(entry.WhySHA256) == "" || specSum != *entry.SpecSHA256 || whySum != *entry.WhySHA256 ||
+			mocksSum != deref2(entry.MocksSHA256) {
 			changedHere = append(changedHere, id)
 			draft := clone(local[id])
 			draft["status"] = "interviewing"
@@ -608,25 +614,26 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 	}
 
 	// What GitHub holds that this workspace does not (read now; recorded nowhere).
-	var done *Completed
+	var done *completed
 	if read.Checked && takenProblem == "" {
-		if onlyMine {
-			done = s.onlyMineCompletion(read, local, ideaFacts)
-		} else {
-			if needs.Hand.Complete == nil {
-				return nil, notJoined("reading what GitHub holds of the project for the archive")
-			}
-			got, err := needs.Hand.Complete(c, Completion{Project: project, ProjectIssue: projectIssue, HaveSets: setsHere, Local: local,
-				LocalEpics: epics, SpecNames: specNames, ChangedHere: changedHere, LocalIdeas: keys(ideaFacts)})
-			if err != nil {
-				return nil, err
-			}
-			done = &got
-		}
+		g := s.newFromGitHub(c, h, read, ledger, project, projectIssue)
 		if !here {
-			done.IDs = append([]string{"project"}, done.IDs...)
+			g.ids = append(g.ids, "project")
 		}
-		for _, id := range done.Replaced { // the newer version from GitHub stands in for the approved one here
+		if onlyMine {
+			g.onlyMine(local, ideaFacts)
+		} else {
+			sets := g.sets(setsHere)
+			for _, key := range keys(sets) {
+				member := "workspace/product/" + key + ".json"
+				g.files[member] = canonical(stripped(key, sets[key]))
+				g.ids = append(g.ids, key)
+			}
+			g.complete(local, epics, sliceNow, specNames, changedHere)
+			g.ideas(ideaFacts)
+		}
+		done = g.completed
+		for _, id := range done.replaced { // the newer version from GitHub stands in for the approved one here
 			for member := range out.files {
 				if member == "workspace/product/slices/"+id+".json" || member == "workspace/product/intents/"+id+".md" ||
 					strings.HasPrefix(member, "workspace/product/mocks/"+id+"/") || (specNames[id] != "" && member == "workspace/specs/slices/"+specNames[id]) {
@@ -638,19 +645,19 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 			}
 			delete(local, id)
 		}
-		for member, data := range done.Files {
+		for member, data := range done.files {
 			out.files[member] = data
 		}
 		for _, kind := range []string{"principles", "needs"} {
-			if containsString(done.IDs, kind) {
-				if o, err := decode(done.Files["workspace/product/"+kind+".json"]); err == nil {
+			if containsString(done.ids, kind) {
+				if o, err := decode(done.files["workspace/product/"+kind+".json"]); err == nil {
 					counts[kind] = len(list(o, kind))
 				}
 			}
 		}
-		counts["epics"] += len(done.Epics)
-		counts["slices"] = len(local) + len(done.Slices)
-		counts["mocks"] = mockCount + done.Mocks
+		counts["epics"] += len(done.epics)
+		counts["slices"] = len(local) + len(done.slices)
+		counts["mocks"] = mockCount + done.mocks
 	}
 	if takenProblem != "" {
 		out.warnings = append(out.warnings, takenProblem)
@@ -659,7 +666,7 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 	// Not read now: what the last refresh knew that this workspace lacks, said as what the archive may be missing.
 	var maybeMissing []string
 	if !read.Checked {
-		for id := range ledger.SeenSlices {
+		for id := range ledger.Seen.Slices {
 			if _, ok := local[id]; !ok && sliceIDRE.MatchString(id) {
 				maybeMissing = append(maybeMissing, id)
 			}
@@ -669,14 +676,14 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 
 	out.fromHere = ordered(append(append(append(append(out.fromHere, keys(epics)...), keys(local)...), keys(ideaFacts)...), documentsHere...))
 	if done != nil {
-		out.fromHub = ordered(done.IDs)
-		out.notIn = append(out.notIn, done.NotIncluded...)
-		out.chosen = done.Chosen
+		out.fromHub = ordered(done.ids)
+		out.notIn = append(out.notIn, done.notIncluded...)
+		out.chosen = done.chosen
 	}
 	out.notIn = append(unreadRows(read), out.notIn...)
 	if !read.Checked && read.Connected {
 		for _, id := range maybeMissing {
-			issue := ledger.SeenSlices[id]
+			issue := ledger.IssueOf(id)
 			named := id
 			if issue > 0 {
 				named = sprintf("%s (#%d)", id, issue)
@@ -686,7 +693,7 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 				at = &issue
 			}
 			out.notIn = append(out.notIn, NotIncluded{ID: id, What: "slice", Issue: at,
-				Reason: named + " was on GitHub at the last refresh (" + clock(ledger.SeenRefreshed) + ") and is not in your workspace; GitHub could not be read now, so it is not in the archive."})
+				Reason: named + " was on GitHub at the last refresh (" + clock(ledger.Seen.RefreshedAt) + ") and is not in your workspace; GitHub could not be read now, so it is not in the archive."})
 		}
 	}
 	left := map[string]bool{}
@@ -707,20 +714,16 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 			plural(len(named), "slice"), strings.Join(named, ", ")))
 	}
 
-	notes := map[string]string{}
-	if needs.Join.SessionRead != nil {
-		notes = s.resumeNotes()
-	} else {
-		notes = s.resumeNotes()
-	}
+	notes := s.resumeNotes()
 	sliceFacts := map[string]SliceFact{}
 	for _, id := range keys(local) {
 		data := local[id]
-		view := SliceView{Progress: str(data, "status")}
-		if needs.Hand.SliceView != nil {
-			view = needs.Hand.SliceView(s.Project, id, toValue(data))
+		view := ledger.SliceView(id, &handoff.LocalSlice{EpicID: str(data, "epic_id"), Title: str(data, "title"), Status: str(data, "status")})
+		was := str(data, "status")
+		if view.Progress != nil {
+			was = *view.Progress
 		}
-		fact := SliceFact{Was: view.Progress, Revision: view.Revision, WasReady: str(data, "status") == "approved_for_engineering" && !containsString(changedHere, id)}
+		fact := SliceFact{Was: was, Revision: view.Revision, WasReady: str(data, "status") == "approved_for_engineering" && !containsString(changedHere, id)}
 		if t := child(data, "tracking"); t != nil && str(t, "jira") != "" {
 			jira := str(t, "jira")
 			fact.Jira = &jira
@@ -737,9 +740,9 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 			fact.Was = "interviewing"
 			out.warnings = append(out.warnings, id+" was changed here after it was approved, so it comes as a draft, not as ready.")
 		}
-		if entry := ledger.Slices[id]; editableStatus(str(data, "status")) && entry.SpecSHA256 != "" {
+		if entry := ledger.Slices[id]; entry != nil && editableStatus(str(data, "status")) && deref2(entry.SpecSHA256) != "" {
 			specSum, whySum := sliceNow(id)
-			if specSum != entry.SpecSHA256 || whySum != entry.WhySHA256 {
+			if specSum != *entry.SpecSHA256 || whySum != deref2(entry.WhySHA256) {
 				out.warnings = append(out.warnings, id+" changed since it was marked ready; the archive holds your draft.")
 			}
 		}
@@ -758,22 +761,22 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 	}
 	epicJira := map[string]string{}
 	if done != nil {
-		for id, e := range done.Epics {
+		for id, e := range done.epics {
 			allEpics[id] = e
 		}
-		for id, w := range done.Slices {
+		for id, w := range done.slices {
 			allSlices[id] = w
 		}
-		for id, f := range done.SliceFacts {
+		for id, f := range done.sliceFacts {
 			sliceFacts[id] = f
 		}
-		out.warnings = append(out.warnings, done.Notes...)
+		out.warnings = append(out.warnings, done.notes...)
 		// GitHub carries one key per slice, the slice's own or else its epic's. A key two or more slices of one epic
 		// carry, or the key this workspace's epic has, is the epic's: reported against the epic.
 		byEpic := map[[2]string][]string{}
-		for _, id := range keys(done.SliceFacts) {
-			if f := done.SliceFacts[id]; f.Jira != nil {
-				key := [2]string{str(done.Slices[id], "epic_id"), *f.Jira}
+		for _, id := range keys(done.sliceFacts) {
+			if f := done.sliceFacts[id]; f.Jira != nil {
+				key := [2]string{str(done.slices[id], "epic_id"), *f.Jira}
 				byEpic[key] = append(byEpic[key], id)
 			}
 		}
@@ -788,24 +791,22 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 					f.Jira = nil
 					sliceFacts[id] = f
 				}
-				if _, ok := done.Epics[key[0]]; ok {
+				if _, ok := done.epics[key[0]]; ok {
 					epicJira[key[0]] = key[1]
 				}
 			}
 		}
 	}
 	order := map[string][]string{}
-	localValues := map[string]jsontext.Value{}
+	localSlices := handoff.Local{}
 	for id, w := range local {
-		localValues[id] = toValue(w)
+		localSlices[id] = handoff.LocalSlice{EpicID: str(w, "epic_id"), Title: str(w, "title"), Status: str(w, "status")}
 	}
 	for _, epicID := range keys(allEpics) {
 		var listed []string
-		if needs.Hand.EffectiveOrder != nil {
-			for _, id := range needs.Hand.EffectiveOrder(s.Project, epicID, localValues) {
-				if _, ok := allSlices[id]; ok && !containsString(listed, id) {
-					listed = append(listed, id)
-				}
+		for _, id := range ledger.EffectiveOrder(localSlices, epicID) {
+			if _, ok := allSlices[id]; ok && !containsString(listed, id) {
+				listed = append(listed, id)
 			}
 		}
 		var rest []string
@@ -820,8 +821,8 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 		}
 	}
 	facts := Facts{SchemaVersion: FactsVersion, Order: order, Slices: sliceFacts, Epics: map[string]EpicFact{}, Ideas: ideaFacts, LookupsRemoved: lookupsRemoved}
-	if ledger.SeenRefreshed != "" {
-		facts.LastReadGitHubAt = optional(ledger.SeenRefreshed)
+	if ledger.Seen.RefreshedAt != "" {
+		facts.LastReadGitHubAt = optional(ledger.Seen.RefreshedAt)
 	} else {
 		facts.LastReadGitHubAt = optional(read.ReadAt)
 	}
@@ -839,7 +840,7 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 	facts.NotAssessed = travelling
 	noRecords := len(readRecords(s.Project)) == 0
 	for _, pair := range unvouched {
-		fromGitHub := done != nil && done.Slices[pair[0]] != nil
+		fromGitHub := done != nil && done.slices[pair[0]] != nil
 		if noRecords || fromGitHub {
 			out.warnings = append(out.warnings, pair[0]+"'s spec says "+pair[1]+" is 'Not assessed'. This computer has no record of the project that was brought "+
 				"in, so it cannot vouch for the row. Export on the computer where that project was brought in to carry it; otherwise it has to be answered in the new place.")
@@ -861,12 +862,12 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 	out.files[archive.FactsName] = canonical(facts)
 
 	if len(out.fromHub) > 0 { // what came from GitHub must fit what is here: the structural check the workspace passes
-		if errs, err := s.combinedErrors(needs, out.files); err != nil {
+		if errs, err := s.combinedErrors(out.files); err != nil {
 			return nil, err
 		} else if len(errs) > 0 {
 			numbers := map[string]int{}
 			if done != nil {
-				numbers = done.Numbers
+				numbers = done.numbers
 			}
 			return nil, exportRefusal(s.misfit(errs[0], numbers))
 		}
@@ -879,7 +880,7 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 		moreRepos = []string{read.Repository}
 	}
 	if done != nil {
-		moreLogins = done.Logins
+		moreLogins = keys(done.logins)
 	}
 	sc := s.scanner(c, moreRepos, moreLogins)
 	for _, id := range keys(sliceFacts) {
@@ -892,7 +893,7 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 	}
 	fromGitHubMembers := map[string]bool{}
 	if done != nil {
-		for member := range done.Files {
+		for member := range done.files {
 			fromGitHubMembers[member] = true
 		}
 		if !here {
@@ -1064,7 +1065,7 @@ func ordered(ids []string) []string {
 
 // noProjectHere: no project in this workspace. The project as its issue on GitHub holds it, read as `project init`
 // reads it, or a refusal that says why there is none to take and what to do.
-func (s *Studio) noProjectHere(read GitHubRead) (obj, int, error) {
+func (s *Studio) noProjectHere(read *shape.Found) (obj, int, error) {
 	define := s.say("Define the project first (project init).", "Define the project first.")
 	if !read.Checked {
 		if read.Connected {
@@ -1077,8 +1078,9 @@ func (s *Studio) noProjectHere(read GitHubRead) (obj, int, error) {
 	if len(open) == 0 {
 		return nil, 0, exportRefusal("There is no project here yet, and GitHub holds none for this repository, so there is nothing to export. " + define)
 	}
+	// Never blocked by a second project issue: the oldest one MACH can read is exported, and the warning says so.
 	for _, item := range open {
-		if readable(item) {
+		if shape.Readable(item) {
 			return projectRecordOf(item), item.Number, nil
 		}
 	}
@@ -1086,38 +1088,11 @@ func (s *Studio) noProjectHere(read GitHubRead) (obj, int, error) {
 		"cannot read a name, vision and outcomes from it, and nothing was exported. %s Then export again.", open[0].Number, define))
 }
 
-// onlyMineCompletion: --only-mine; what GitHub holds that this workspace does not, left out as asked.
-func (s *Studio) onlyMineCompletion(read GitHubRead, local map[string]obj, localIdeas map[string]IdeaFact) *Completed {
-	done := &Completed{Files: map[string][]byte{}, Epics: map[string]obj{}, Slices: map[string]obj{}, Numbers: map[string]int{}, SliceFacts: map[string]SliceFact{}}
-	byID := map[string]int{}
-	for _, item := range read.Slices {
-		if item.Number > byID[item.SliceID] {
-			byID[item.SliceID] = item.Number
-		}
-	}
-	for _, id := range byNumber(keys(byID)) {
-		if _, ok := local[id]; !ok {
-			n := byID[id]
-			done.NotIncluded = append(done.NotIncluded, NotIncluded{ID: id, What: "slice", Issue: &n,
-				Reason: sprintf("%s (#%d) is on GitHub but not in your workspace; it was left out, as you asked.", id, n)})
-		}
-	}
-	for _, idea := range read.Ideas {
-		if _, ok := localIdeas[idea.IdeaID]; !ok {
-			n := idea.Issue
-			done.NotIncluded = append(done.NotIncluded, NotIncluded{ID: idea.IdeaID, What: "idea", Issue: &n,
-				Reason: sprintf("%s (#%d) is on GitHub, but an idea's record, lookups and working files are kept only on the computer where it was written "+
-					"(its issue holds the brief alone), so it is not in the archive. Export there to include it.", idea.IdeaID, n)})
-		}
-	}
-	return done
-}
-
 var listedWhat = map[string][3]string{"mach:project": {"project", "project issues", "the project"}, "mach:epic": {"epics", "epic issues", "epics"},
 	"mach:slice": {"slices", "slice issues", "slices"}, "mach:idea": {"ideas", "idea issues", "ideas"}}
 
 // unreadRows is a row for each kind of issue GitHub held more of than MACH could read.
-func unreadRows(read GitHubRead) []NotIncluded {
+func unreadRows(read *shape.Found) []NotIncluded {
 	var rows []NotIncluded
 	for _, label := range read.Incomplete {
 		what, ok := listedWhat[label]
@@ -1158,10 +1133,10 @@ func (s *Studio) notAssessedThatTravel(files map[string][]byte, local map[string
 		answered[sliceID] = map[string]bool{}
 		for _, line := range lines(string(files[member])) {
 			line = strings.TrimSpace(line)
-			if p := principleRowRE.FindStringSubmatch(line); p != nil {
+			if p := brief.PrincipleRowRE.FindStringSubmatch(line); p != nil {
 				answered[sliceID][p[1]] = true
 			}
-			row := notAssessedRowRE.FindStringSubmatch(line)
+			row := brief.NotAssessedRowRE.FindStringSubmatch(line)
 			if row == nil {
 				continue
 			}
@@ -1278,7 +1253,7 @@ func principlesHeldBack(files map[string][]byte, facts map[string]SliceFact, car
 
 // combinedErrors is the structural check of the workspace the archive holds, written to a temporary folder that is
 // removed again.
-func (s *Studio) combinedErrors(needs Needs, files map[string][]byte) ([]string, error) {
+func (s *Studio) combinedErrors(files map[string][]byte) ([]string, error) {
 	folder, err := os.MkdirTemp("", "mach-export-")
 	if err != nil {
 		return nil, fmt.Errorf("making a folder to check the archive's workspace: %w", err)
@@ -1291,7 +1266,7 @@ func (s *Studio) combinedErrors(needs Needs, files map[string][]byte) ([]string,
 			}
 		}
 	}
-	return needs.Structural(folder), nil
+	return structural(folder), nil
 }
 
 var (
@@ -1361,8 +1336,8 @@ func (s *Studio) inWords(counts map[string]int, out *collected) []string {
 	for _, row := range out.notIn {
 		said = append(said, row.Reason)
 	}
-	if !out.read.Checked && out.read.Connected {
-		said = append(said, "MACH could not read GitHub just now, so it did not check what GitHub holds: "+out.read.Problem+" The archive holds what "+
+	if !out.found.Checked && out.found.Connected {
+		said = append(said, "MACH could not read GitHub just now, so it did not check what GitHub holds: "+out.found.Problem+" The archive holds what "+
 			"is in this workspace; slices, epics or ideas saved on GitHub from another computer may be missing. Export again when GitHub can be reached to include them.")
 	}
 	if len(out.fromHub) > 0 {
@@ -1465,16 +1440,16 @@ func (s *Studio) export(c *cli.Call, needs Needs, out string, onlyMine bool) (*E
 	if len(got.fromHub) > 0 {
 		note += " " + fromGitHubTo
 	}
-	if !got.read.Checked && got.read.Connected {
+	if !got.found.Checked && got.found.Connected {
 		note += " MACH could not read GitHub just now, so slices, epics or ideas saved there from another computer may be missing."
 	}
 	var problem *string
-	if got.read.Connected && got.read.Problem != "" {
-		problem = &got.read.Problem
+	if got.found.Connected && got.found.Problem != "" {
+		problem = &got.found.Problem
 	}
 	result := &Exported{Exported: true, File: target, Bytes: len(data), SHA256: sha(data), Counts: got.counts,
 		FromHere: IDCount{len(got.fromHere), nonNil(got.fromHere)}, FromGitHub: IDCount{len(got.fromHub), nonNil(got.fromHub)},
-		GitHub:      ExportGitHub{Checked: got.read.Checked, Problem: problem, ReadAt: optional(got.read.ReadAt)},
+		GitHub:      ExportGitHub{Checked: got.found.Checked, Problem: problem, ReadAt: optional(got.found.ReadAt)},
 		NotIncluded: nonNilRows(got.notIn), Chosen: nonNilChosen(got.chosen), LeftOut: nonNil(got.leftOut), Warnings: nonNil(got.warnings),
 		StaysBehind: staysBehind, Note: note, InWords: append(said, got.warnings...)}
 	return result, nil

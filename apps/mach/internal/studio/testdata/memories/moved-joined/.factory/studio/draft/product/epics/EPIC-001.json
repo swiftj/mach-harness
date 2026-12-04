@@ -1,0 +1,11 @@
+{
+  "acceptance_criteria": [
+    "Every room has a calendar"
+  ],
+  "epic_id": "EPIC-001",
+  "project_id": "workbench",
+  "revision": 1,
+  "schema_version": 1,
+  "status": "open",
+  "title": "Rooms"
+}

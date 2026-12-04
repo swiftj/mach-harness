@@ -13,6 +13,7 @@ import (
 	"mach/internal/issues/rules"
 	"mach/internal/refusal"
 	"mach/internal/store"
+	"mach/internal/studio/product"
 	"mach/internal/studio/shape/replaced"
 	"mach/internal/studio/shape/tracker"
 )
@@ -190,7 +191,7 @@ type Published struct {
 	SHA256     string `json:"sha256"`
 	Folder     string `json:"folder,omitempty"`
 	WhyFolder  string `json:"why_folder,omitempty"`
-	Issue      int    `json:"issue,omitempty"`
+	Issue      int    `json:"issue,omitzero"`
 	URL        string `json:"url,omitempty"`
 	ApprovedBy string `json:"approved_by,omitempty"`
 	Warned
@@ -212,7 +213,7 @@ func (h *Handoff) PublishSet(ctx context.Context, k SetKind, project Project, it
 		}
 		record := k.Record(l)
 		if channel.Kind == "folder" {
-			if savedIn(record, "github") || record.Run != nil {
+			if savedIn(record, "github") || record.Run.Ptr() != nil {
 				return refusal.Newf("saved-on-github", "%s are already saved on GitHub, and GitHub cannot be used from here: %s Nothing was saved.",
 					capitalize(k.Words), channel.Why).Then("Publish them on a computer signed in to GitHub.")
 			}
@@ -224,7 +225,8 @@ func (h *Handoff) PublishSet(ctx context.Context, k SetKind, project Project, it
 				return err
 			}
 			*record = SetRecord{Saved: ptr("folder"), Revision: ptr(revision), BaseRevision: revision, SHA256: ptr(sha), Published: items,
-				PublishedAt: ptr(h.utcNow()), None: extra, Rest: record.Rest}
+				ApprovedBy: product.Keep[string](nil), PublishedAt: product.KeepValue(h.utcNow()), Issue: product.Keep[int](nil), Run: product.Keep[SetRun](nil),
+				None: extra, Rest: record.Rest}
 			result = &Published{SavedTo: "folder", Revision: revision, SHA256: sha, Folder: h.SetFolder(k), WhyFolder: channel.Why}
 			return h.Save(l)
 		}
@@ -242,7 +244,7 @@ func (h *Handoff) PublishSet(ctx context.Context, k SetKind, project Project, it
 		}
 		bodyNow := projectBody(snapshot, number)
 		theirs := k.parse(bodyNow)
-		run := record.Run
+		run := record.Run.Ptr()
 		base := record.BaseRevision
 		var revision int
 		switch {
@@ -311,7 +313,7 @@ func (h *Handoff) PublishSet(ctx context.Context, k SetKind, project Project, it
 			}
 			started = run.StartedAt
 		}
-		record.Run = &SetRun{Revision: revision, SHA256: sha, Login: channel.Login, Steps: steps, StartedAt: started, None: extra}
+		record.Run = product.KeepValue(SetRun{Revision: revision, SHA256: sha, Login: channel.Login, Steps: steps, StartedAt: started, None: extra})
 		if err := h.Save(l); err != nil {
 			return err
 		}
@@ -378,7 +380,8 @@ func (h *Handoff) PublishSet(ctx context.Context, k SetKind, project Project, it
 			steps["approval"] = "done"
 		}
 		*record = SetRecord{Saved: ptr("github"), Revision: ptr(revision), BaseRevision: revision, SHA256: ptr(sha), Published: items,
-			ApprovedBy: ptr(channel.Login), PublishedAt: ptr(h.utcNow()), Issue: ptr(number), None: extra, Rest: record.Rest}
+			ApprovedBy: product.KeepValue(channel.Login), PublishedAt: product.KeepValue(h.utcNow()), Issue: product.KeepValue(number),
+			Run: product.Keep[SetRun](nil), None: extra, Rest: record.Rest}
 		seen := &SeenSet{Issue: ptr(number), Revision: ptr(revision), SHA256: sha, Intact: true, Approved: true, ApprovedBy: channel.Login,
 			None: extra, ReadAt: h.utcNow()}
 		k.setSeenItems(seen, items)
@@ -427,15 +430,38 @@ func projectBody(s *Snapshot, number int) string {
 
 // setFile is product/ready/<FOLDER>/<name>.json and a kept set: the revision, the digest, the items and the extra
 // part. The items' key is the set's name, so it is written by hand around the typed parts.
-func setFile(k SetKind, revision int, sha string, items jsontext.Value, extra []string, more map[string]any) ([]byte, error) {
-	record := map[string]any{"schema_version": 1, "revision": revision, "sha256": sha, k.Name: k.canonical(items)}
-	if k.HasExtra {
-		record["none"] = nonNil(extra)
+func setFile(k SetKind, revision int, sha string, items jsontext.Value, extra []string, kept func(*SetFile)) ([]byte, error) {
+	record := &SetFile{Revision: revision, SchemaVersion: 1, SHA256: sha}
+	switch k.Name {
+	case "needs":
+		record.Needs = k.canonical(items)
+	default:
+		record.Principles = k.canonical(items)
 	}
-	for key, v := range more {
-		record[key] = v
+	if k.HasExtra {
+		record.None = nonNil(extra)
+	}
+	if kept != nil {
+		kept(record)
 	}
 	return store.Marshal(record)
+}
+
+// SetFile is a published set in the form the builders read: product/ready/PRINCIPLES/principles.json or
+// product/ready/NEEDS/needs.json, and a newer version someone else published, kept whole
+// (replaced/<name>-version-N-<time>/<name>.json, with who published it and on which issue, each null when not known).
+// handoff is its one writer (setFile). Fields in sorted order, as 0.38.1 wrote them. 0.38.1: handoff.py
+// write_set_folder and keep_newer_set.
+type SetFile struct {
+	Issue         product.Kept[int]    `json:"issue,omitzero"` // a kept version only
+	Needs         jsontext.Value       `json:"needs,omitzero"`
+	None          []string             `json:"none,omitzero"` // the needs' kinds with nothing to say; the needs only
+	Principles    jsontext.Value       `json:"principles,omitzero"`
+	PublishedBy   product.Kept[string] `json:"published_by,omitzero"` // a kept version only
+	Revision      int                  `json:"revision"`
+	SchemaVersion int                  `json:"schema_version"`
+	SHA256        string               `json:"sha256"`
+	Rest          store.Rest           `json:"-"`
 }
 
 // writeSetFolder writes product/ready/<FOLDER>/<name>.json, in a temporary folder first and then renamed.
@@ -495,16 +521,22 @@ func (h *Handoff) keepNewerSet(ctx context.Context, k SetKind, l *Ledger, reposi
 			}
 		}
 	}
-	data, err := setFile(k, theirs.Revision, theirs.SHA256, theirs.Items, theirs.Extra, map[string]any{"published_by": by, "issue": number})
+	data, err := setFile(k, theirs.Revision, theirs.SHA256, theirs.Items, theirs.Extra, func(f *SetFile) {
+		f.PublishedBy, f.Issue = product.Keep(by), product.Keep[int](nil)
+		if number != 0 {
+			f.Issue = product.KeepValue(number)
+		}
+	})
 	if err != nil {
 		return err
 	}
 	where, err := h.KeepReplaced(fmt.Sprintf("%s-version-%d", k.Name, theirs.Revision), map[string]string{k.Name + ".json": string(data)},
-		replaced.Meta{What: k.Name, Issue: number, Revision: theirs.Revision, By: deref(by), At: deref(at)})
+		replaced.Meta{What: k.Name, Issue: number, Revision: theirs.Revision, By: product.Keep(by), At: product.Keep(at)})
 	if err != nil {
 		return err
 	}
-	h.Replaced = append(h.Replaced, ReplacedRow{What: k.Name, Issue: number, Revision: theirs.Revision, By: by, At: at, Kept: where, ReplacedByRevision: revision})
+	h.Replaced = append(h.Replaced, ReplacedRow{What: k.Name, Issue: number, Revision: theirs.Revision, By: product.Keep(by), At: product.Keep(at), Kept: where,
+		ReplacedByRevision: revision})
 	who := "Someone else"
 	if by != nil {
 		who = "@" + *by
@@ -534,7 +566,8 @@ func (h *Handoff) TakeSet(k SetKind, revision int, sha string, items jsontext.Va
 		l := h.Load()
 		record := k.Record(l)
 		*record = SetRecord{Saved: ptr("github"), Revision: ptr(revision), BaseRevision: revision, SHA256: ptr(sha), Published: items,
-			ApprovedBy: nilIfEmpty(approvedBy), None: k.extra(extra), Rest: record.Rest}
+			ApprovedBy: product.Keep(nilIfEmpty(approvedBy)), PublishedAt: product.Keep[string](nil), Issue: record.Issue, Run: product.Keep[SetRun](nil),
+			None: k.extra(extra), Rest: record.Rest} // the issue as it was: 0.38.1 take_set updated the record without it
 		return h.Save(l)
 	})
 }
@@ -639,9 +672,9 @@ func (k SetKind) View(l *Ledger) PublishedView {
 		record = &SetRecord{}
 	}
 	seen := *k.seen(l)
-	v := PublishedView{Unfinished: record.Run != nil, Revision: record.Revision, SHA256: record.SHA256, ApprovedBy: record.ApprovedBy,
-		PublishedAt: record.PublishedAt, Issue: record.Issue}
-	if record.Run == nil {
+	v := PublishedView{Unfinished: record.Run.Ptr() != nil, Revision: record.Revision, SHA256: record.SHA256, ApprovedBy: record.ApprovedBy.Ptr(),
+		PublishedAt: record.PublishedAt.Ptr(), Issue: record.Issue.Ptr()}
+	if record.Run.Ptr() == nil {
 		v.Saved = record.Saved
 	}
 	if v.Issue == nil && seen != nil {
@@ -659,8 +692,8 @@ func (k SetKind) View(l *Ledger) PublishedView {
 	onGitHub := seen.Revision != nil
 	differs := !k.same(seen.SHA256, seen.None, deref(record.SHA256), record.None)
 	runRevision := 0
-	if record.Run != nil {
-		runRevision = record.Run.Revision
+	if record.Run.Ptr() != nil {
+		runRevision = record.Run.Ptr().Revision
 	}
 	v.NewerElsewhere = onGitHub && seen.Approved && *seen.Revision > record.BaseRevision && differs && *seen.Revision != runRevision
 	v.ChangedOnGitHub = onGitHub && !v.NewerElsewhere && (!seen.Intact || (savedIn(record, "github") && differs && *seen.Revision >= deref(record.Revision)))

@@ -208,7 +208,7 @@ type OrderRow struct {
 	Issue           *int           `json:"issue"`
 	Slices          []OrderedSlice `json:"slices"`
 	OnGitHub        bool           `json:"on_github"`
-	GitHubOrder     []string       `json:"github_order"`
+	GitHubOrder     *[]string      `json:"github_order"` // null until GitHub's order was read, as 0.38.1 printed
 	GitHubReadAt    *string        `json:"github_read_at"`
 	MatchesGitHub   *bool          `json:"matches_github"`
 	Unfinished      bool           `json:"unfinished"`
@@ -220,7 +220,7 @@ type OrderRow struct {
 // OrderedSlice is one slice in an epic's order.
 type OrderedSlice struct {
 	SliceID     string  `json:"slice_id"`
-	Title       string  `json:"title"`
+	Title       *string `json:"title"` // null when neither this workspace nor GitHub gives one
 	InWorkspace bool    `json:"in_workspace"`
 	Issue       *int    `json:"issue"`
 	StateLabel  *string `json:"state_label"`
@@ -252,10 +252,12 @@ func (l *Ledger) OrderRows(local Local, epicIDs []string) []OrderRow {
 		order := Rank(record.Slices).Sorted(l.EpicMembers(local, epicID))
 		var there []string
 		var readAt *string
+		var shown *[]string
 		if record.GitHub != nil && record.GitHub.Repository == l.Repo() {
 			there, readAt = nonNil(record.GitHub.Slices), ptr(record.GitHub.ReadAt)
+			shown = &there
 		}
-		row := OrderRow{EpicID: epicID, Issue: optional(l.EpicNumber(epicID)), Slices: []OrderedSlice{}, GitHubOrder: there, GitHubReadAt: readAt,
+		row := OrderRow{EpicID: epicID, Issue: optional(l.EpicNumber(epicID)), Slices: []OrderedSlice{}, GitHubOrder: shown, GitHubReadAt: readAt,
 			Unfinished: record.Move != nil && record.Move.State == "trying", TakenFromGitHub: slices.Contains(l.Seen.OrderTaken, epicID),
 			CouldNotRead: slices.Contains(l.Seen.OrderNotRead, epicID)}
 		var onGitHub []string
@@ -263,15 +265,17 @@ func (l *Ledger) OrderRows(local Local, epicIDs []string) []OrderRow {
 			n := l.IssueOf(id)
 			item := OrderedSlice{SliceID: id, Issue: optional(n)}
 			local, here := local[id]
-			item.InWorkspace, item.Title = here, local.Title
+			title := local.Title
+			item.InWorkspace = here
 			for _, seen := range l.Seen.Slices[id] {
 				if seen.Issue == n && n != 0 {
 					item.StateLabel = seen.StateLabel
-					if item.Title == "" {
-						item.Title = seen.Title
+					if title == "" {
+						title = seen.Title
 					}
 				}
 			}
+			item.Title = nilIfEmpty(title)
 			if n != 0 {
 				onGitHub = append(onGitHub, id)
 			}

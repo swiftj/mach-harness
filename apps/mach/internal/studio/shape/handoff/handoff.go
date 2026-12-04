@@ -15,6 +15,7 @@ import (
 	"mach/internal/issues/rules"
 	"mach/internal/refusal"
 	"mach/internal/store"
+	"mach/internal/studio/product"
 	"mach/internal/studio/shape/replaced"
 	"mach/internal/studio/shape/tracker"
 )
@@ -85,19 +86,19 @@ type TextNote struct {
 	Kind    string `json:"kind"`
 	Target  string `json:"target"`
 	Issue   int    `json:"issue"`
-	Taken   bool   `json:"taken,omitempty"`
-	Changed bool   `json:"changed,omitempty"`
+	Taken   bool   `json:"taken,omitzero"`
+	Changed bool   `json:"changed,omitzero"`
 }
 
 // ReplacedRow is one version of someone else's this command replaced.
 type ReplacedRow struct {
-	What               string  `json:"what"`
-	Issue              int     `json:"issue,omitempty"`
-	Revision           int     `json:"revision,omitempty"`
-	By                 *string `json:"by,omitempty"`
-	At                 *string `json:"at,omitempty"`
-	Kept               string  `json:"kept"`
-	ReplacedByRevision int     `json:"replaced_by_revision,omitempty"`
+	What               string               `json:"what"`
+	Issue              int                  `json:"issue,omitzero"`
+	Revision           int                  `json:"revision,omitzero"`
+	By                 product.Kept[string] `json:"by,omitzero"` // null when not known; no key for the project issue
+	At                 product.Kept[string] `json:"at,omitzero"`
+	Kept               string               `json:"kept"`
+	ReplacedByRevision int                  `json:"replaced_by_revision,omitzero"`
 }
 
 // Building is a Factory building an earlier version of the slice being marked ready.

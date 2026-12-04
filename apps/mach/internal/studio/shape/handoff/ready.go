@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -12,6 +13,7 @@ import (
 	"mach/internal/issues/rules"
 	"mach/internal/refusal"
 	"mach/internal/store"
+	"mach/internal/studio/product"
 	"mach/internal/studio/shape/replaced"
 	"mach/internal/studio/shape/tracker"
 )
@@ -158,7 +160,7 @@ func (h *Handoff) Prepare(ctx context.Context, l *Ledger, channel Channel, in Re
 			// issue, which is how the builders are told.
 			var at *string
 			if found, f := h.GitHub.Comments(ctx, channel.Repository, own.Number); f == nil {
-				at = h.times(own.Marker, found).Building
+				at = h.times(own.Marker, found).Building.Ptr()
 			}
 			h.Building = &Building{Revision: m.Revision, At: at, ReplacedByRevision: revision}
 			h.Warnings = append([]string{fmt.Sprintf("The builders started on version %d%s. Marking this ready tells them it changed; they pick "+
@@ -271,7 +273,7 @@ func (h *Handoff) keepNewerSlice(ctx context.Context, l *Ledger, repository, sli
 		files["issue.md"] = ""
 	}
 	where, err := h.KeepReplaced(fmt.Sprintf("%s-issue-%d-version-%d", sliceID, own.Number, m.Revision), files,
-		replaced.Meta{What: "slice", SliceID: sliceID, Issue: own.Number, Revision: m.Revision, By: deref(by), At: deref(at)})
+		replaced.Meta{What: "slice", SliceID: sliceID, Issue: own.Number, Revision: m.Revision, By: product.Keep(by), At: product.Keep(at)})
 	if err != nil {
 		return err
 	}
@@ -279,7 +281,7 @@ func (h *Handoff) keepNewerSlice(ctx context.Context, l *Ledger, repository, sli
 	if by != nil {
 		who = "@" + *by
 	}
-	h.Replaced = append(h.Replaced, ReplacedRow{What: sliceID, Issue: own.Number, Revision: m.Revision, By: by, At: at, Kept: where})
+	h.Replaced = append(h.Replaced, ReplacedRow{What: sliceID, Issue: own.Number, Revision: m.Revision, By: product.Keep(by), At: product.Keep(at), Kept: where})
 	h.pending = fmt.Sprintf("%s saved version %d of %s on GitHub%s. Yours is now version {revision} and replaces it. Theirs is kept in the "+
 		"edit history of #%d on GitHub and at %s", who, m.Revision, sliceID, when(at), own.Number, where)
 	return nil
@@ -523,7 +525,7 @@ func (p *Plan) Run(ctx context.Context) (*Saved, error) {
 	readyAt := h.utcNow()
 	RecordVersion(e, AgreedBase(run.Revision, ptr(run.SpecSHA256), ptr(run.WhySHA256), nilIfEmpty(run.MocksSHA256), ""), func(e *Entry) {
 		e.Saved, e.Revision, e.BaseRevision = ptr("github"), ptr(run.Revision), run.Revision
-		e.SpecSHA256, e.WhySHA256, e.Jira, e.ApprovedBy, e.ReadyAt = ptr(run.SpecSHA256), ptr(run.WhySHA256), run.Jira, ptr(run.Login), &readyAt
+		e.SpecSHA256, e.WhySHA256, e.Jira, e.ApprovedBy, e.ReadyAt = ptr(run.SpecSHA256), ptr(run.WhySHA256), product.Keep(run.Jira), ptr(run.Login), &readyAt
 	})
 	e.Run, e.NotApproved = nil, nil // approved now, for exactly this text
 	if run.MocksSHA256 != "" || e.MocksSHA256 != nil {
@@ -747,7 +749,7 @@ func (h *Handoff) WriteFolder(l *Ledger, in Ready) (folder string, revision int,
 			return "", 0, refusal.Newf("not-in-form", "%s's small-change record is not in its form: %s.", in.SliceID, err).Then("Check the slice.")
 		}
 	}
-	same := deref(e.SpecSHA256) == specSHA && deref(e.WhySHA256) == whySHA && deref(e.Jira) == in.Jira && deref(e.MocksSHA256) == mSHA &&
+	same := deref(e.SpecSHA256) == specSHA && deref(e.WhySHA256) == whySHA && e.Jira.Value() == in.Jira && deref(e.MocksSHA256) == mSHA &&
 		sameSmall(e.Small, in.Small) && e.Saved != nil && *e.Saved == "folder" && e.Revision != nil
 	revision = e.BaseRevision + 1
 	if same {
@@ -772,7 +774,7 @@ func (h *Handoff) WriteFolder(l *Ledger, in Ready) (folder string, revision int,
 	readyAt := h.utcNow()
 	RecordVersion(e, AgreedBase(revision, &specSHA, &whySHA, nilIfEmpty(mSHA), ""), func(e *Entry) {
 		e.Saved, e.Revision, e.BaseRevision, e.SpecSHA256, e.WhySHA256 = ptr("folder"), ptr(revision), revision, &specSHA, &whySHA
-		e.Jira, e.ReadyAt, e.Run = nilIfEmpty(in.Jira), &readyAt, nil
+		e.Jira, e.ReadyAt, e.Run = product.Keep(nilIfEmpty(in.Jira)), &readyAt, nil
 	})
 	if mSHA != "" || e.MocksSHA256 != nil {
 		e.MocksSHA256 = nilIfEmpty(mSHA)
@@ -791,4 +793,38 @@ func (h *Handoff) FolderPublished(l *Ledger, sliceID string) bool {
 	}
 	var record FolderSlice
 	return store.Read(filepath.Join(h.ReadyFolder(sliceID), "slice.json"), &record) == nil
+}
+
+// DeliverMocks writes a slice's design mock pictures, for a slice saved as an issue, to product/ready/SLICE-NNN/mocks/
+// in the draft (draft is .factory/studio/draft), for the product manager to commit to the main branch. Pictures there
+// that are not among files are removed; with no files, the emptied folders go too and folder is "". This package is
+// the one writer of the ready folder. 0.38.1: mocks.py deliver's writing.
+func DeliverMocks(draft, sliceID string, files map[string][]byte) (folder string, err error) {
+	target := filepath.Join(draft, "product", "ready", sliceID, "mocks")
+	for _, p := range []string{target, filepath.Dir(target)} {
+		if info, err := os.Lstat(p); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return "", refusal.Newf("studio-folder-link", "%s is a symbolic link. Product Studio only writes into real folders.", p).
+				Then("Replace the link with a real folder.")
+		}
+	}
+	if entries, err := os.ReadDir(target); err == nil {
+		for _, e := range entries {
+			if _, keep := files[e.Name()]; !keep && e.Type().IsRegular() {
+				if err := os.Remove(filepath.Join(target, e.Name())); err != nil {
+					return "", err
+				}
+			}
+		}
+	}
+	if len(files) == 0 {
+		_ = os.Remove(target)               // only when empty
+		_ = os.Remove(filepath.Dir(target)) // likewise
+		return "", nil
+	}
+	for name, data := range files {
+		if err := store.WriteFile(filepath.Join(target, name), data, 0o644); err != nil {
+			return "", fmt.Errorf("writing the design mocks of %s: %w", sliceID, err)
+		}
+	}
+	return target, nil
 }

@@ -1,0 +1,86 @@
+{
+  "conflicts": [
+    {
+      "against": "TN-01",
+      "at": "2026-12-04T16:55:15Z",
+      "by": "the product manager",
+      "lines": [
+        [
+          22,
+          22
+        ]
+      ],
+      "n": 1,
+      "note": "Kept forever, against keeping invitations at most a year.",
+      "reason": "Let the engineer weigh the privacy review against the design.",
+      "settled": "ask-engineer"
+    }
+  ],
+  "design_id": "DES-01",
+  "design_sha256": "f2b9dbe5d56e4e573ebe1d492c6643a0a533138348aba180da50e37b5c7779a7",
+  "mapped_at": "2026-12-04T16:55:15Z",
+  "other": [
+    {
+      "applies_to": [
+        "topic:search"
+      ],
+      "lines": [
+        [
+          18,
+          18
+        ]
+      ],
+      "summary": "A separate search index, rebuilt hourly."
+    }
+  ],
+  "published": {
+    "at": "2026-12-04T16:55:15Z",
+    "revision": 1,
+    "sha256": "eda3bacae6d97188693b48faa06a49caa2b18c6b424ad5ca528936cf3d8017b9"
+  },
+  "required_topics": [
+    "language",
+    "framework",
+    "storage",
+    "testing",
+    "deployment",
+    "coding-standards"
+  ],
+  "revision": 1,
+  "schema_version": 1,
+  "topics": {
+    "coding-standards": {
+      "state": "silent"
+    },
+    "deployment": {
+      "state": "silent"
+    },
+    "framework": {
+      "state": "silent"
+    },
+    "language": {
+      "state": "silent"
+    },
+    "storage": {
+      "lines": [
+        [
+          7,
+          9
+        ]
+      ],
+      "state": "decided",
+      "summary": "One relational store for workspaces, members and invitations."
+    },
+    "testing": {
+      "lines": [
+        [
+          13,
+          13
+        ]
+      ],
+      "missing": "No word on end-to-end tests.",
+      "state": "partly",
+      "summary": "Unit tests beside the code."
+    }
+  }
+}

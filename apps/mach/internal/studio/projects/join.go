@@ -1,11 +1,19 @@
 package projects
 
 import (
-	"sort"
+	"encoding/json/jsontext"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"mach/internal/cli"
 	"mach/internal/issues/rules"
+	"mach/internal/refusal"
+	"mach/internal/studio/product"
+	"mach/internal/studio/shape"
+	"mach/internal/studio/shape/handoff"
+	"mach/internal/studio/shape/replaced"
 )
 
 // Taking the project from GitHub (join.py): everything GitHub holds for this repository's project, written into this
@@ -43,15 +51,15 @@ type Joined struct {
 	GitHub             JoinGitHub       `json:"github"`
 	Project            *JoinedProject   `json:"project"`
 	ProjectOnGitHub    *ProjectOnGitHub `json:"project_on_github,omitzero"`
-	Taken              Taken2           `json:"taken"`
+	Taken              Taken            `json:"taken"`
 	Updated            []JoinedSlice    `json:"updated,omitzero"`
 	AlreadyHere        *AlreadyHere     `json:"already_here,omitzero"`
 	NotTaken           []NotIncluded    `json:"not_taken,omitzero"`
 	Renumbered         []JoinRenumbered `json:"renumbered,omitzero"`
 	Warned             []string         `json:"warned,omitzero"`
-	KeptChanged        []map[string]any `json:"kept_changed,omitzero"`
+	KeptChanged        []LastingRow     `json:"kept_changed,omitzero"`
 	WaitingForImport   []string         `json:"waiting_for_import,omitzero"`
-	Undecided          []map[string]any `json:"undecided,omitzero"`
+	Undecided          []LastingRow     `json:"undecided,omitzero"`
 	ExtraIssues        []int            `json:"extra_issues,omitzero"`
 	ReplacedProject    *ReplacedProject `json:"replaced_project,omitzero"`
 	MocksBrought       []string         `json:"mocks_brought,omitzero"`
@@ -90,8 +98,8 @@ type ProjectOnGitHub struct {
 	URL      *string `json:"url"`
 }
 
-// Taken2 is what was taken.
-type Taken2 struct {
+// Taken is what was taken.
+type Taken struct {
 	Project    bool          `json:"project"`
 	Principles bool          `json:"principles"`
 	Needs      bool          `json:"needs"`
@@ -109,24 +117,24 @@ type TakenEpic struct {
 
 // TakenIdea is a published idea listed to read.
 type TakenIdea struct {
-	IdeaItem
+	shape.IdeaOnGitHub
 	Lacks string `json:"lacks"`
 }
 
 // JoinedSlice is a slice taken from GitHub, and where it stands.
 type JoinedSlice struct {
-	SliceID      string   `json:"slice_id"`
-	Issue        *int     `json:"issue"`
-	Title        *string  `json:"title,omitzero"`
-	State        string   `json:"state"`
-	ApprovedBy   *string  `json:"approved_by,omitzero"`
-	EpicID       string   `json:"epic_id,omitzero"`
-	DependencyOf string   `json:"dependency_of,omitzero"`
-	NotApproved  any      `json:"not_approved,omitzero"`
-	Warned       []string `json:"warned,omitzero"`
-	WasVersion   *int     `json:"was_version,omitzero"`
-	Why          string   `json:"why,omitzero"`
-	KeptYours    *string  `json:"kept_yours,omitzero"`
+	SliceID      string               `json:"slice_id"`
+	Issue        *int                 `json:"issue"`
+	Title        *string              `json:"title,omitzero"`
+	State        string               `json:"state"`
+	ApprovedBy   *string              `json:"approved_by,omitzero"`
+	EpicID       string               `json:"epic_id,omitzero"`
+	DependencyOf string               `json:"dependency_of,omitzero"`
+	NotApproved  *handoff.NotApproved `json:"not_approved,omitzero"`
+	Warned       []string             `json:"warned,omitzero"`
+	WasVersion   *int                 `json:"was_version,omitzero"`
+	Why          string               `json:"why,omitzero"`
+	KeptYours    *string              `json:"kept_yours,omitzero"`
 }
 
 // AlreadyHere is what this workspace already held.
@@ -143,8 +151,33 @@ type JoinRenumbered struct {
 	To   string `json:"to"`
 }
 
-func emptyTaken() Taken2 {
-	return Taken2{Epics: []TakenEpic{}, Slices: []JoinedSlice{}, Ideas: []TakenIdea{}}
+// LastingRow is a slice here that a join left as it is, and why: changed here without being reopened, or one MACH
+// cannot tell apart from GitHub's version.
+type LastingRow struct {
+	SliceID string `json:"slice_id"`
+	Issue   int    `json:"issue"`
+	Words   string `json:"words"`
+}
+
+// ReplacedProject is what taking GitHub's project over this workspace's own did.
+type ReplacedProject struct {
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Issue int    `json:"issue"`
+	Kept  string `json:"kept"`
+	Words string `json:"words"`
+}
+
+// JoinedNote is the one note status carries about a project that came from GitHub.
+type JoinedNote struct {
+	At    string  `json:"at"`
+	Issue int     `json:"issue"`
+	URL   *string `json:"url"`
+	Text  *string `json:"text"`
+}
+
+func emptyTaken() Taken {
+	return Taken{Epics: []TakenEpic{}, Slices: []JoinedSlice{}, Ideas: []TakenIdea{}}
 }
 
 func stateOf(label string, approvedHere bool) string {
@@ -198,105 +231,106 @@ func hostClean(text string) *string {
 	return &clean
 }
 
-func (s *Studio) joinNeeds(needs Needs) error {
-	j := needs.Join
-	if needs.Hand.Read == nil || needs.Hand.Ledger == nil || j.Failed == nil || j.TakeProject == nil || j.NeverSaved == nil || j.TakeOverProject == nil ||
-		j.AdoptBases == nil || j.TakeEpic == nil || j.LinkEpic == nil || j.RenumberEpic == nil || j.TakeSlice == nil || j.SetAside == nil || j.Restore == nil ||
-		j.UnchangedHere == nil || j.ChangedOnGitHub == nil || j.WaitingForMocks == nil || j.LinkedIdeas == nil || j.SessionRead == nil ||
-		j.SessionWrite == nil || j.SliceState == nil {
-		return notJoined("taking the project from GitHub (the hand-off ledger and `slice take`)")
+// JoinFoundWith is join.join as a refresh calls it: what GitHub holds (found, as shape.ReadGitHub read it) and this
+// workspace lacks, taken in; the join's answer as JSON. app words it for Product Studio's app. Taking a slice runs
+// `slice take`, through needs.
+func JoinFoundWith(c *cli.Call, needs Needs, found *shape.Found, app bool) (jsontext.Value, error) {
+	s, err := newStudio(c, app, needs.GitHub)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	joined, err := s.join(c, needs, found, 0)
+	if err != nil {
+		return nil, err
+	}
+	return toValue(joined), nil
 }
 
 // join takes into this workspace what GitHub holds for this repository's project and the workspace lacks, or holds
 // an unchanged copy of that GitHub has changed since. With batch, at most that many slices are taken, and remaining
 // says how many are left. Writes nothing to GitHub. GitHub's text is data: it is checked, never followed.
-func (s *Studio) join(c *cli.Call, needs Needs, read *GitHubRead, batch int) (*Joined, error) {
-	if err := s.joinNeeds(needs); err != nil {
+func (s *Studio) join(c *cli.Call, needs Needs, found *shape.Found, batch int) (*Joined, error) {
+	m, err := s.memory()
+	if err != nil {
 		return nil, err
 	}
-	if err := s.prepareWorkspace(c); err != nil {
+	if err := m.Prepare(c); err != nil {
 		return nil, err
 	}
-	if read == nil {
-		r := needs.Hand.Read(c)
-		read = &r
+	h, err := s.hand()
+	if err != nil {
+		return nil, err
+	}
+	if found == nil {
+		found = shape.ReadGitHub(c, h, s.stamp())
 	}
 	zero := 0
-	if !read.Checked {
-		if read.Connected && read.Problem != "" {
-			return s.failure(c, needs, *read), nil
+	if !found.Checked {
+		if found.Connected && found.Problem != "" {
+			return s.failure(h, found), nil
 		}
 		return &Joined{GitHub: JoinGitHub{}, Taken: emptyTaken(), Remaining: &zero,
 			Note: "This repository is not on GitHub, so there is no project there to bring in."}, nil
 	}
-	j := needs.Join
-	repository := read.Repository
+	repository := found.Repository
 	result := &Joined{Joined: true, GitHub: JoinGitHub{Connected: true, Checked: true, Repository: repository}, Taken: emptyTaken(),
 		Updated: []JoinedSlice{}, AlreadyHere: &AlreadyHere{Epics: []string{}, Slices: []string{}}, NotTaken: []NotIncluded{},
-		Renumbered: []JoinRenumbered{}, Warned: []string{}, KeptChanged: []map[string]any{}, WaitingForImport: []string{}, Undecided: []map[string]any{},
+		Renumbered: []JoinRenumbered{}, Warned: []string{}, KeptChanged: []LastingRow{}, WaitingForImport: []string{}, Undecided: []LastingRow{},
 		Remaining: &zero}
 	remaining := 0
-	ledger, err := needs.Hand.Ledger(s.Project)
-	if err != nil {
-		return nil, err
-	}
 	// ---- the project ----
 	if !s.hasProject() {
+		ledger := h.Load()
 		following := 0
-		if ledger.Repository == repository {
-			following = ledger.ProjectIssue
+		if ledger.Repo() == repository && ledger.Project != nil {
+			following = ledger.Project.Number
 		}
-		chosen, numbers := projectToTake(*read, following)
+		chosen, numbers := found.ProjectToTake(following)
 		if chosen == nil {
 			result.Joined = false
 			result.Note = "GitHub holds no project for this repository yet, so there is nothing to bring in."
 			return result, nil
 		}
 		s.several(result, numbers, *chosen, following)
-		if !readable(*chosen) {
+		if !shape.Readable(*chosen) {
 			result.Joined = false
 			result.ProjectOnGitHub = &ProjectOnGitHub{Issue: chosen.Number, Readable: false, URL: issueURL(repository, chosen.Number)}
 			result.Note = sprintf("This repository has a project issue on GitHub (#%d), but its text is not in the form MACH writes, so MACH cannot bring the "+
 				"project in from it. Define the product here with your own words: the first slice you mark ready writes them to #%d.", chosen.Number, chosen.Number)
 			return result, nil
 		}
-		if err := j.TakeProject(c, repository, *chosen, toValue(projectRecordOf(*chosen))); err != nil {
+		if err := s.commitProject(m, *chosen, "Taking the project from GitHub"); err != nil {
+			return nil, err
+		}
+		if err := h.LinkProject(repository, *chosen, false); err != nil {
 			return nil, err
 		}
 		result.Taken.Project = true
-		if err := s.noteJoined(c, needs, chosen.Number, issueURL(repository, chosen.Number)); err != nil {
+		if err := s.noteJoined(m, chosen.Number, issueURL(repository, chosen.Number)); err != nil {
 			return nil, err
 		}
 	} else {
 		result.AlreadyHere.Project = true
 	}
 	project, _ := s.projectRecord()
-	if ledger, err = needs.Hand.Ledger(s.Project); err != nil {
-		return nil, err
-	}
-	number, whyNot := projectIssueOf(*read, ledger, str(project, "project_id"))
-	if whyNot != "" && j.NeverSaved(c) && UnfinishedImport(s.Project) == nil { // never over a project an unfinished import placed
+	number, whyNot := projectIssueOf(found, h.Load(), str(project, "project_id"))
+	if whyNot != "" && h.Load().NeverSaved() && UnfinishedImport(s.Project) == nil { // never over a project an unfinished import placed
 		// This workspace's own project was never saved to GitHub, and the repository holds another: one project per
 		// repository, so GitHub's is taken; this one's record is kept whole, its epics and drafts stay as drafts.
-		replaced, err := j.TakeOverProject(c, *read)
+		took, err := s.takeOverProject(c, m, h, found, project)
 		if err != nil {
 			return nil, err
 		}
-		if replaced != nil {
-			if err := s.noteJoined(c, needs, replaced.Issue, issueURL(repository, replaced.Issue)); err != nil {
+		if took != nil {
+			if err := s.noteJoined(m, took.Issue, issueURL(repository, took.Issue)); err != nil {
 				return nil, err
 			}
-			result.Warned = append(result.Warned, replaced.Words)
-			result.ReplacedProject = replaced
+			result.Warned = append(result.Warned, took.Words)
+			result.ReplacedProject = took
 			result.Taken.Project = true
 			result.AlreadyHere.Project = false
 			project, _ = s.projectRecord()
-			if ledger, err = needs.Hand.Ledger(s.Project); err != nil {
-				return nil, err
-			}
-			number, whyNot = projectIssueOf(*read, ledger, str(project, "project_id"))
+			number, whyNot = projectIssueOf(found, h.Load(), str(project, "project_id"))
 		}
 	}
 	result.Project = &JoinedProject{ProjectID: str(project, "project_id"), Name: hostClean(str(project, "name")), Issue: number}
@@ -308,19 +342,21 @@ func (s *Studio) join(c *cli.Call, needs Needs, read *GitHubRead, batch int) (*J
 		result.Note = whyNot
 		return result, nil
 	}
-	j.AdoptBases(c, *read) // a workspace from before the base gets one, never guessed
+	if _, err := s.adoptBases(h, found); err != nil { // a workspace from before the base gets one, never guessed
+		return nil, err
+	}
 	waiting := s.importWaiting()
 
 	// ---- the epics ----
 	elsewhere := map[string]string{} // epic IDs here that are a different epic from GitHub's: their slices are not taken
-	chosenE := chosenEpics(*read)
+	chosenE := found.ChosenEpics()
 	for _, epicID := range keys(chosenE) {
 		item := chosenE[epicID]
 		localEpics := s.epics()
-		if ledger, err = needs.Hand.Ledger(s.Project); err != nil {
-			return nil, err
+		linked := 0
+		if link := h.Load().Epics[epicID]; link != nil {
+			linked = link.Number
 		}
-		linked := ledger.Epics[epicID]
 		if _, here := localEpics[epicID]; here && linked == item.Number {
 			result.AlreadyHere.Epics = append(result.AlreadyHere.Epics, epicID)
 			continue
@@ -333,7 +369,7 @@ func (s *Studio) join(c *cli.Call, needs Needs, read *GitHubRead, batch int) (*J
 		if local, here := localEpics[epicID]; here {
 			sameTitle := rules.IssueTitle(str(local, "title")) == rules.IssueTitle(item.Title)
 			if linked == 0 && sameTitle {
-				if err := j.LinkEpic(c, epicID, item.Number); err != nil {
+				if err := h.LinkEpic(epicID, item.Number); err != nil {
 					return nil, err
 				}
 				result.AlreadyHere.Epics = append(result.AlreadyHere.Epics, epicID)
@@ -346,32 +382,32 @@ func (s *Studio) join(c *cli.Call, needs Needs, read *GitHubRead, batch int) (*J
 				result.NotTaken = append(result.NotTaken, NotIncluded{ID: epicID, What: "epic", Issue: &n, Reason: elsewhere[epicID]})
 				continue
 			}
-			moved, err := j.RenumberEpic(c, epicID)
+			if needs.Join.RenumberEpic == nil {
+				return nil, notJoined("giving an epic a new number (epic renumber)")
+			}
+			moved, err := needs.Join.RenumberEpic(c, epicID)
 			if err != nil {
 				return nil, err
 			}
 			result.Renumbered = append(result.Renumbered, JoinRenumbered{From: epicID, To: moved, What: "epic"})
 			result.Warned = append(result.Warned, sprintf("Your epic %s is now %s, so GitHub's %s (#%d) could come in under its own number.", epicID, moved, epicID, item.Number))
 		}
-		title := rules.IssueTitle(item.Title)
-		if title == "" {
-			title = epicID
-		}
-		criteria := []any{}
-		for _, line := range item.Criteria {
-			criteria = append(criteria, line)
-		}
-		record := obj{"schema_version": 1, "epic_id": epicID, "project_id": str(project, "project_id"), "revision": 1, "title": title, "status": "open",
-			"acceptance_criteria": criteria}
-		if err := j.TakeEpic(c, epicID, item.Number, toValue(record)); err != nil {
+		record := epicRecordOf(epicID, str(project, "project_id"), item)
+		if err := s.commitEpic(m, record, "Taking "+epicID+" from GitHub"); err != nil {
+			if _, ok := refusal.As(err); !ok {
+				return nil, err
+			}
 			n := item.Number
 			result.NotTaken = append(result.NotTaken, NotIncluded{ID: epicID, What: "epic", Issue: &n, Reason: err.Error()})
 			continue
 		}
-		result.Taken.Epics = append(result.Taken.Epics, TakenEpic{EpicID: epicID, Issue: item.Number, Title: title})
+		if err := h.LinkEpic(epicID, item.Number); err != nil {
+			return nil, err
+		}
+		result.Taken.Epics = append(result.Taken.Epics, TakenEpic{EpicID: epicID, Issue: item.Number, Title: str(record, "title")})
 	}
 	// ---- issues labelled as slices that Product Studio did not write ----
-	for _, n := range read.Unmarked {
+	for _, n := range found.Unmarked {
 		issue := n
 		result.NotTaken = append(result.NotTaken, NotIncluded{ID: sprintf("#%d", n), What: "issue", Issue: &issue,
 			Reason: sprintf("#%d is labelled as a slice, but Product Studio did not write it, so it was not brought in.", n)})
@@ -380,18 +416,18 @@ func (s *Studio) join(c *cli.Call, needs Needs, read *GitHubRead, batch int) (*J
 	done := map[string]*JoinedSlice{}
 	var doneOrder []string
 	count := 0
-	chosenS := chosenSlices(*read)
+	chosenS := found.ChosenSlices()
 	for _, sliceID := range byNumber(keys(chosenS)) {
 		item := chosenS[sliceID]
 		if done[sliceID] != nil {
 			continue
 		}
 		local := s.slices()
-		if ledger, err = needs.Hand.Ledger(s.Project); err != nil {
-			return nil, err
+		entry := h.Load().Slices[sliceID]
+		if entry == nil {
+			entry = &handoff.Entry{}
 		}
-		entry := ledger.Slices[sliceID]
-		shipped := containsString(item.Labels, "mach:shipped")
+		shipped := item.HasLabel("mach:shipped")
 		issue := item.Number
 		_, here := local[sliceID]
 		if item.State != "open" && !shipped {
@@ -401,11 +437,11 @@ func (s *Studio) join(c *cli.Call, needs Needs, read *GitHubRead, batch int) (*J
 			}
 			continue
 		}
-		var epicIssue *EpicIssue
-		for _, e := range read.Epics {
-			if item.Epic != nil && e.Number == *item.Epic {
-				e := e
-				epicIssue = &e
+		var epicIssue *handoff.ProductItem
+		for i := range found.Snapshot.Epics {
+			if found.Snapshot.Epics[i].Number == item.Marker.Epic {
+				epicIssue = &found.Snapshot.Epics[i]
+				break
 			}
 		}
 		if epicIssue != nil {
@@ -418,14 +454,18 @@ func (s *Studio) join(c *cli.Call, needs Needs, read *GitHubRead, batch int) (*J
 				continue
 			}
 		}
-		if waiting != nil && !here && (waiting["SLICE"][number2(sliceID)] || dependsOnWaiting(*read, item, waiting["SLICE"])) {
+		if waiting != nil && !here && (waiting["SLICE"][number2(sliceID)] || dependsOnWaiting(found, item, waiting["SLICE"])) {
 			result.WaitingForImport = append(result.WaitingForImport, sliceID)
 			continue
 		}
 		var update *JoinedSlice
 		if here {
-			if entry.Number != item.Number {
-				if entry.Number != 0 || entry.TakenAt != "" || entry.Saved == "folder" {
+			own := 0
+			if entry.Number != nil {
+				own = *entry.Number
+			}
+			if own != item.Number {
+				if own != 0 || entry.TakenAt != nil || (entry.Saved != nil && *entry.Saved == "folder") {
 					continue // this workspace's own slice under that number; refresh reports the same number held twice
 				}
 				if waiting != nil && waiting["SLICE"][number2(sliceID)] {
@@ -434,42 +474,55 @@ func (s *Studio) join(c *cli.Call, needs Needs, read *GitHubRead, batch int) (*J
 				}
 				// A draft of this person's under that number, never saved: the next free number (`slice take` does it, and says so).
 			} else {
-				base := entry.Revision
-				if base == 0 {
-					base = entry.BaseRevision
+				base := entry.BaseRevision
+				if entry.Revision != nil && *entry.Revision != 0 {
+					base = *entry.Revision
 				}
-				newer := item.Revision != nil && *item.Revision > base
-				if words := j.WaitingForMocks(c, sliceID, item, *read); words != "" {
-					result.MocksBrought = append(result.MocksBrought, sliceID)
-					result.Warned = append(result.Warned, words)
-					if ledger, err = needs.Hand.Ledger(s.Project); err != nil {
-						return nil, err
+				newer := item.Marker.Revision > base
+				if needs.Join.TakeSlice != nil && s.waitingForMocks(c, local[sliceID], item) {
+					// The issue carries design pictures this workspace lacks, and this copy's main branch has them as
+					// approved: brought, whatever the copy's state (the pictures are not the person's text), as `slice take`
+					// brings them.
+					brought, err := needs.Join.TakeSlice(c, s.App, issue, found, false)
+					if err == nil && brought["mocks_brought"] == true {
+						result.MocksBrought = append(result.MocksBrought, sliceID)
+						if note, ok := brought["note"].(string); ok {
+							result.Warned = append(result.Warned, note)
+						}
+						local = s.slices()
+						if entry = h.Load().Slices[sliceID]; entry == nil {
+							entry = &handoff.Entry{}
+						}
+					} else if err != nil {
+						if _, ok := refusal.As(err); !ok {
+							return nil, err
+						}
 					}
-					entry = ledger.Slices[sliceID]
 				}
-				changedOnGitHub := j.ChangedOnGitHub(c, sliceID, item)
-				if entry.Undecided != nil {
+				changedOnGitHub := entry.Base != nil && entry.Base.GitHub != "" && handoff.GitHubSig(item.Marker, item.BodySHA256) != entry.Base.GitHub
+				if len(entry.Undecided) > 0 && string(entry.Undecided) != "null" {
 					result.AlreadyHere.Slices = append(result.AlreadyHere.Slices, sliceID)
-					result.Undecided = append(result.Undecided, map[string]any{"slice_id": sliceID, "issue": issue, "words": s.undecidedWords(sliceID, issue)})
+					result.Undecided = append(result.Undecided, LastingRow{SliceID: sliceID, Issue: issue, Words: s.undecidedWords(sliceID, issue)})
 					continue
 				}
-				if entry.Run {
+				if entry.Run != nil {
 					result.AlreadyHere.Slices = append(result.AlreadyHere.Slices, sliceID) // marking it ready stopped part way here: its retry finishes it
 					continue
 				}
-				approved := str(local[sliceID], "status") == "approved_for_engineering"
-				if !j.UnchangedHere(c, sliceID) {
+				approved := str(local[sliceID], "status") == product.Approved
+				if !s.unchangedHere(sliceID, entry, local[sliceID]) {
 					result.AlreadyHere.Slices = append(result.AlreadyHere.Slices, sliceID)
 					if approved {
-						result.KeptChanged = append(result.KeptChanged, map[string]any{"slice_id": sliceID, "issue": issue,
-							"words": sprintf("%s was changed here without being reopened, so it is not the version approved on GitHub (#%d). Your copy is kept as it "+
+						result.KeptChanged = append(result.KeptChanged, LastingRow{SliceID: sliceID, Issue: issue,
+							Words: sprintf("%s was changed here without being reopened, so it is not the version approved on GitHub (#%d). Your copy is kept as it "+
 								"is and nothing was taken over it. ", sliceID, issue) + s.say("Reopen it to make your change a new version (slice reopen "+sliceID+").",
 								"Reopen it to make your change a new version.")})
 					}
-					continue // changed here: yours stays
+					continue // changed here: yours stays; a newer version on GitHub is said by refresh (newer_elsewhere)
 				}
-				if !newer && changedOnGitHub && approved {
-					// Text changed on GitHub after its approval never replaces an approved copy here.
+				if !newer && changedOnGitHub && approved && !item.Marker.Intact {
+					// Text changed on GitHub after its approval never replaces an approved copy here: refresh says
+					// changed_on_github, and marking it ready again puts the approved version back.
 					result.AlreadyHere.Slices = append(result.AlreadyHere.Slices, sliceID)
 					continue
 				}
@@ -489,48 +542,58 @@ func (s *Studio) join(c *cli.Call, needs Needs, read *GitHubRead, batch int) (*J
 			remaining++
 			continue
 		}
-		var kept *KeptSlice
+		var kept *keptSlice
 		if update != nil {
-			if kept, err = j.SetAside(c, sliceID); err != nil {
+			if kept, err = s.setSliceAside(h, sliceID); err != nil {
 				return nil, err
 			}
 		}
-		opened, err := j.TakeSlice(c, issue, *read)
+		if needs.Join.TakeSlice == nil {
+			if kept != nil {
+				_ = kept.restore()
+			}
+			return nil, notJoined("opening a slice from GitHub (slice take)")
+		}
+		opened, err := needs.Join.TakeSlice(c, s.App, issue, found, true)
 		if err != nil {
 			if kept != nil {
-				if err := j.Restore(c, kept); err != nil {
-					return nil, err
+				if rerr := kept.restore(); rerr != nil {
+					return nil, rerr
 				}
+			}
+			if _, ok := refusal.As(err); !ok {
+				return nil, err
 			}
 			result.NotTaken = append(result.NotTaken, NotIncluded{ID: sliceID, What: "slice", Issue: &issue, Reason: err.Error()})
 			continue
 		}
-		if ledger, err = needs.Hand.Ledger(s.Project); err != nil {
-			return nil, err
-		}
-		for _, firstID := range opened.OpenedFirst {
+		taken := readTaken(opened)
+		ledger := h.Load()
+		for _, firstID := range taken.openedFirst {
 			if done[firstID] != nil {
 				continue
 			}
-			label, approvedHere := j.SliceState(c, firstID)
 			var n *int
-			if e, ok := ledger.Slices[firstID]; ok && e.Number != 0 {
-				number := e.Number
+			if e := ledger.Slices[firstID]; e != nil && e.Number != nil {
+				number := *e.Number
 				n = &number
 			}
+			label, approvedHere := s.dependencyView(ledger, firstID)
 			done[firstID] = &JoinedSlice{SliceID: firstID, Issue: n, State: stateOf(label, approvedHere), DependencyOf: sliceID}
 			doneOrder = append(doneOrder, firstID)
 			count++
 		}
-		row := &JoinedSlice{SliceID: opened.SliceID, Issue: &issue, Title: hostClean(opened.Title), State: stateOf(opened.StateLabel, opened.ApprovedHere),
-			ApprovedBy: opened.ApprovedBy, EpicID: opened.EpicID}
-		if !opened.ApprovedHere {
-			row.NotApproved = opened.NotApproved
+		row := &JoinedSlice{SliceID: taken.sliceID, Issue: &issue, Title: hostClean(taken.title), State: stateOf(taken.stateLabel, taken.approvedHere),
+			ApprovedBy: taken.approvedBy, EpicID: taken.epicID}
+		if !taken.approvedHere {
+			if e := ledger.Slices[row.SliceID]; e != nil {
+				row.NotApproved = e.NotApproved
+			}
 		}
-		if len(opened.Warned) > 0 {
-			row.Warned = opened.Warned
-			for _, line := range opened.Warned {
-				if containsString(result.Warned, line) || strings.HasSuffix(line, "so MACH opened it here first.") || strings.HasSuffix(line, "so MACH opened them here first.") {
+		if len(taken.warned) > 0 {
+			row.Warned = taken.warned
+			for _, line := range taken.warned {
+				if slices.Contains(result.Warned, line) || strings.HasSuffix(line, "so MACH opened it here first.") || strings.HasSuffix(line, "so MACH opened them here first.") {
 					continue
 				}
 				if strings.HasPrefix(line, severalPrefix) && anyPrefix(result.Warned, severalPrefix) {
@@ -542,7 +605,7 @@ func (s *Studio) join(c *cli.Call, needs Needs, read *GitHubRead, batch int) (*J
 		if update != nil {
 			row.WasVersion, row.Why = update.WasVersion, update.Why
 			if kept != nil {
-				row.KeptYours = &kept.Where
+				row.KeptYours = &kept.where
 			}
 			result.Updated = append(result.Updated, *row)
 		}
@@ -567,22 +630,17 @@ func (s *Studio) join(c *cli.Call, needs Needs, read *GitHubRead, batch int) (*J
 	result.Remaining = &remaining
 	result.Warned = renumberedOnce(result.Warned, &result.Renumbered)
 	// ---- the ideas ----
-	linkedIdeas := j.LinkedIdeas(c)
-	for _, item := range read.Ideas {
-		if n, ok := linkedIdeas[item.IdeaID]; ok && n == item.Issue {
+	linked := s.linkedIdeas()
+	for _, item := range found.Ideas {
+		if linked[item.IdeaID] == item.Issue && item.Issue != 0 {
 			continue
 		}
-		result.Taken.Ideas = append(result.Taken.Ideas, TakenIdea{IdeaItem: item, Lacks: ideaLacks})
+		result.Taken.Ideas = append(result.Taken.Ideas, TakenIdea{IdeaOnGitHub: item, Lacks: ideaLacks})
 	}
-	session := j.SessionRead(c)
-	session.Ideas = nil
-	for _, idea := range result.Taken.Ideas {
-		session.Ideas = append(session.Ideas, idea.IdeaItem)
-	}
-	if session.Ideas == nil {
-		session.Ideas = []IdeaItem{}
-	}
-	if err := j.SessionWrite(c, session); err != nil {
+	if err := m.UpdateSession(func(session *product.Session) error {
+		session.GitHubIdeas = toValue(result.Taken.Ideas)
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	result.OnlyOnTheirMachine = onlyThere
@@ -590,8 +648,8 @@ func (s *Studio) join(c *cli.Call, needs Needs, read *GitHubRead, batch int) (*J
 	if clean := hostClean(str(project, "name")); clean != nil && *clean != "" {
 		name = *clean
 	}
-	result.ProjectWords = s.projectWords(c, needs, name, remaining > 0)
-	said, err := s.inWords2(c, needs, result)
+	result.ProjectWords = s.projectWords(name, remaining > 0)
+	said, err := s.inWords2(m, result)
 	if err != nil {
 		return nil, err
 	}
@@ -611,12 +669,13 @@ func anyPrefix(items []string, p string) bool {
 
 func number2(id string) int { return number(id) }
 
-func dependsOnWaiting(read GitHubRead, item SliceIssue, waiting map[int]bool) bool {
+// dependsOnWaiting: a slice issue that depends on a slice an unfinished import holds the number of.
+func dependsOnWaiting(found *shape.Found, item handoff.SliceItem, waiting map[int]bool) bool {
 	byIssue := map[int]string{}
-	for _, other := range read.Slices {
-		byIssue[other.Number] = other.SliceID
+	for _, other := range found.Snapshot.Slices {
+		byIssue[other.Number] = other.Marker.SliceID
 	}
-	for _, dep := range item.Depends {
+	for _, dep := range item.Marker.Depends {
 		if id, ok := byIssue[dep]; ok && waiting[number(id)] {
 			return true
 		}
@@ -638,13 +697,16 @@ func (s *Studio) importWaiting() map[string]map[int]bool {
 	return out
 }
 
-func (s *Studio) failure(c *cli.Call, needs Needs, read GitHubRead) *Joined {
-	text := needs.Join.Failed(c, read.Repository, read.Problem)
+// failure: GitHub could not be read, so nothing here changes. Said with the tool's own words, as a failed check is,
+// and kept, so status says it and the app tries again by itself.
+func (s *Studio) failure(h *handoff.Handoff, found *shape.Found) *Joined {
+	h.KeepFailed(found.Problem)
+	text := h.Load().CheckFailed()
 	if text == "" {
-		text = "MACH could not check GitHub: " + read.Problem + " Nothing of yours is lost; MACH checks again when you refresh."
+		text = "MACH could not check GitHub: " + found.Problem + " Nothing of yours is lost; MACH checks again when you refresh."
 	}
 	var advice *string
-	if words, ok := whatToDo[read.Kind]; ok {
+	if words, ok := whatToDo[found.Kind]; ok {
 		said := s.say(words[0], words[1])
 		advice = &said
 	}
@@ -652,12 +714,12 @@ func (s *Studio) failure(c *cli.Call, needs Needs, read GitHubRead) *Joined {
 	if advice != nil {
 		parts = append(parts, *advice)
 	}
-	problem := read.Problem
-	return &Joined{GitHub: JoinGitHub{Connected: true, Problem: &problem, Kind: optional(read.Kind), Advice: advice}, Taken: emptyTaken(),
+	problem := found.Problem
+	return &Joined{GitHub: JoinGitHub{Connected: true, Problem: &problem, Kind: optional(found.Kind), Advice: advice}, Taken: emptyTaken(),
 		Note: strings.Join(parts, " ")}
 }
 
-func (s *Studio) several(result *Joined, numbers []int, chosen ProjectIssue, following int) {
+func (s *Studio) several(result *Joined, numbers []int, chosen handoff.ProductItem, following int) {
 	if len(numbers) <= 1 {
 		return
 	}
@@ -665,7 +727,7 @@ func (s *Studio) several(result *Joined, numbers []int, chosen ProjectIssue, fol
 	switch {
 	case chosen.Number == following:
 		why = "the one this workspace already follows"
-	case readable(chosen):
+	case shape.Readable(chosen):
 		why = "the oldest one MACH can read"
 	}
 	for _, n := range numbers {
@@ -673,39 +735,12 @@ func (s *Studio) several(result *Joined, numbers []int, chosen ProjectIssue, fol
 			result.ExtraIssues = append(result.ExtraIssues, n)
 		}
 	}
-	result.Warned = append(result.Warned, s.severalProjects(numbers, chosen.Number, why))
-}
-
-// severalProjects is handoff.several_projects: more than one open project issue is a warning, never a stop.
-func (s *Studio) severalProjects(numbers []int, chosen int, why string) string {
-	var all, others []string
-	for _, n := range numbers {
-		all = append(all, sprintf("#%d", n))
-		if n != chosen {
-			others = append(others, sprintf("#%d", n))
-		}
-	}
-	named := strings.Join(all[:len(all)-1], ", ") + " and " + all[len(all)-1]
-	listed := strings.Join(others, ", ")
-	first := strings.TrimPrefix(others[0], "#")
-	close := s.say("MACH can close them for you, one at a time (project close-issue "+first+").", "MACH can close them for you, one at a time.")
-	if len(others) == 1 {
-		close = s.say("MACH can close "+listed+" for you (project close-issue "+first+").", "MACH can close it for you.")
-	}
-	return sprintf("%s (%s). A repository holds one project, so MACH used #%d, %s. Closing %s changes nothing in your work: it leaves one project "+
-		"issue, and its text stays in its history. %s", severalPrefix, named, chosen, why, listed, close)
+	result.Warned = append(result.Warned, handoff.SeveralProjects(numbers, chosen.Number, why, s.App))
 }
 
 func (s *Studio) undecidedWords(sliceID string, issue int) string {
 	return sprintf("%s here differs from GitHub (#%d), and MACH cannot tell whether you changed it. Keep yours, or take GitHub's", sliceID, issue) +
 		s.say(" (reconcile "+sliceID+" --take mine, or --take theirs; yours is kept first).", " (yours is kept first).")
-}
-
-// noteJoined: the project came from GitHub; status carries one note about it, written whole once everything has come.
-func (s *Studio) noteJoined(c *cli.Call, needs Needs, issue int, url *string) error {
-	session := needs.Join.SessionRead(c)
-	session.JoinedNote = &JoinedNote{At: s.stamp(), Issue: issue, URL: url}
-	return needs.Join.SessionWrite(c, session)
 }
 
 var (
@@ -774,20 +809,21 @@ func matchesBack(re *regexpT, line string) bool {
 	return m != nil && m[1] == m[3]
 }
 
-// projectWords is the project as it now is in this workspace, in one sentence.
-func (s *Studio) projectWords(c *cli.Call, needs Needs, name string, soFar bool) string {
-	ledger, _ := needs.Hand.Ledger(s.Project)
+// projectWords is the project as it now is in this workspace, in one sentence: its epics and slices linked to their
+// issues (drafts of this person's are theirs, not counted), and where each slice stands.
+func (s *Studio) projectWords(name string, soFar bool) string {
+	ledger := s.ledger()
 	var epics, slices []string
 	for id := range s.epics() {
-		if ledger.Epics[id] != 0 {
+		if link := ledger.Epics[id]; link != nil && link.Number != 0 {
 			epics = append(epics, id)
 		}
 	}
 	var states []string
 	for _, id := range keys(s.slices()) {
-		if ledger.Slices[id].Number != 0 {
+		if e := ledger.Slices[id]; e != nil && e.Number != nil && *e.Number != 0 {
 			slices = append(slices, id)
-			label, approved := needs.Join.SliceState(c, id)
+			label, approved := s.dependencyView(ledger, id)
 			states = append(states, stateOf(label, approved))
 		}
 	}
@@ -816,7 +852,7 @@ func (s *Studio) projectWords(c *cli.Call, needs Needs, name string, soFar bool)
 }
 
 // inWords2 is what joining did, in plain sentences; lasting facts are said the first time only, and kept for status.
-func (s *Studio) inWords2(c *cli.Call, needs Needs, result *Joined) ([]string, error) {
+func (s *Studio) inWords2(m *product.Memory, result *Joined) ([]string, error) {
 	taken := result.Taken
 	var said []string
 	var states []string
@@ -857,8 +893,8 @@ func (s *Studio) inWords2(c *cli.Call, needs Needs, result *Joined) ([]string, e
 		}
 	}
 	var lasting []string
-	for _, row := range append(append([]map[string]any{}, result.KeptChanged...), result.Undecided...) {
-		lasting = append(lasting, row["words"].(string))
+	for _, row := range append(append([]LastingRow{}, result.KeptChanged...), result.Undecided...) {
+		lasting = append(lasting, row.Words)
 	}
 	if len(taken.Ideas) > 0 {
 		var named []string
@@ -882,44 +918,620 @@ func (s *Studio) inWords2(c *cli.Call, needs Needs, result *Joined) ([]string, e
 		}
 		lasting = append(lasting, listing(w)+" on GitHub "+verb+" while bringing in a project file is unfinished here: finish bringing it in, or set it aside, and "+comes+" in.")
 	}
-	session := needs.Join.SessionRead(c)
+	// said_once and remember_lasting: the sentences about lasting facts the first time only, and the facts kept for
+	// status as the last join found them.
 	var fresh []string
-	for _, line := range lasting {
-		if !containsString(session.Said, line) {
-			fresh = append(fresh, line)
+	err := m.UpdateSession(func(session *product.Session) error {
+		var already []string
+		if len(session.JoinSaid) > 0 {
+			_ = jsonUnmarshal(session.JoinSaid, &already)
 		}
-	}
-	if len(fresh) > 0 {
-		session.Said = append(session.Said, fresh...)
-		if len(session.Said) > 500 {
-			session.Said = session.Said[len(session.Said)-500:]
+		for _, line := range lasting {
+			if !slices.Contains(already, line) && !slices.Contains(fresh, line) {
+				fresh = append(fresh, line)
+			}
 		}
-	}
-	said = append(said, fresh...)
-	session.NotTaken = orEmpty(result.NotTaken)
-	session.Waiting = nonNil(result.WaitingForImport)
-	session.KeptChanged = orEmpty(result.KeptChanged)
-	session.Undecided = orEmpty(result.Undecided)
-	if err := needs.Join.SessionWrite(c, session); err != nil {
+		if len(fresh) > 0 {
+			all := append(already, fresh...)
+			if len(all) > 500 {
+				all = all[len(all)-500:]
+			}
+			session.JoinSaid = toValue(all)
+		}
+		session.GitHubNotTaken = toValue(orEmpty(result.NotTaken))
+		session.GitHubWaiting = nonNil(result.WaitingForImport)
+		session.GitHubKeptChanged = toValue(orEmpty(result.KeptChanged))
+		session.GitHubUndecided = toValue(orEmpty(result.Undecided))
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
+	said = append(said, fresh...)
 	if *result.Remaining > 0 {
 		said = append(said, plural(*result.Remaining, "slice")+" still to bring in; MACH carries on.")
 	}
 	if taken.Project {
 		said = append(said, onlyThere)
 	}
+	if said == nil {
+		said = []string{}
+	}
 	return said, nil
 }
 
-// prepareWorkspace: the workspace's folders exist and are kept out of `git status` (Studio.prepare).
-func (s *Studio) prepareWorkspace(c *cli.Call) error {
-	for _, rel := range []string{"specs/slices", "product/intents"} {
-		if err := mkdirAll(s.draftPath(rel)); err != nil {
+// noteJoined: the project came from GitHub; status carries one note about it, written whole once everything has come,
+// which the app shows once per browser until it is closed.
+func (s *Studio) noteJoined(m *product.Memory, issue int, url *string) error {
+	return m.UpdateSession(func(session *product.Session) error {
+		session.JoinedNote = toValue(JoinedNote{At: s.stamp(), Issue: issue, URL: url})
+		return nil
+	})
+}
+
+// commitProject writes the project's record from its issue (studio.commit_or_restore).
+func (s *Studio) commitProject(m *product.Memory, item handoff.ProductItem, what string) error {
+	var p product.Project
+	if err := jsonUnmarshal(canonical(projectRecordOf(item)), &p); err != nil {
+		return err
+	}
+	return m.Commit(what, func(tx *product.Tx) error {
+		tx.PutProject(&p)
+		return nil
+	})
+}
+
+// commitEpic writes an epic's record from its issue (studio.commit_or_restore).
+func (s *Studio) commitEpic(m *product.Memory, record obj, what string) error {
+	var e product.Epic
+	if err := jsonUnmarshal(canonical(record), &e); err != nil {
+		return err
+	}
+	return m.Commit(what, func(tx *product.Tx) error { return tx.PutEpic(&e) })
+}
+
+// takeOverProject: the repository's project on GitHub replaces this workspace's own, which was never saved there. Its
+// record is kept whole under .factory/studio/replaced/ first; the epics and drafts here stay, moved to GitHub's
+// project. nil when GitHub holds none MACH can read. 0.38.1: join.take_over_project.
+func (s *Studio) takeOverProject(c *cli.Call, m *product.Memory, h *handoff.Handoff, found *shape.Found, project obj) (*ReplacedProject, error) {
+	chosen, _ := found.ProjectToTake(0)
+	if chosen == nil || !shape.Readable(*chosen) {
+		return nil, nil
+	}
+	path := m.ProjectPath()
+	mine, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	kept, err := h.KeepReplaced("project-yours", map[string]string{"project.json": string(mine)},
+		replaced.Meta{What: "project", ProjectID: str(project, "project_id"), From: "yours"})
+	if err != nil {
+		return nil, err
+	}
+	record := projectRecordOf(*chosen)
+	newID := str(record, "project_id")
+	// The sets name the project too; they are rewritten in place first (0.38.1 wrote them before the change).
+	for _, set := range []string{m.PrinciplesPath(), m.NeedsPath()} {
+		if !isFile(set) || isLink(set) {
+			continue
+		}
+		data, ok := readObj(set)
+		if !ok {
+			continue
+		}
+		if id, has := data["project_id"]; has && id != nil && id != newID {
+			data["project_id"] = newID
+			if err := writeWhole(set, canonical(data)); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := os.Remove(path); err != nil {
+		return nil, err
+	}
+	var p product.Project
+	if err := jsonUnmarshal(canonical(record), &p); err != nil {
+		return nil, err
+	}
+	err = m.Commit("Taking the project from GitHub", func(tx *product.Tx) error {
+		tx.PutProject(&p)
+		for _, e := range m.Epics() {
+			if e.ProjectID != newID {
+				e.ProjectID = newID
+				if err := tx.PutEpic(e); err != nil {
+					return err
+				}
+			}
+		}
+		for _, sl := range m.Slices() {
+			if sl.ProjectID != newID {
+				sl.ProjectID = newID
+				if err := tx.PutSlice(sl); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		_ = writeWhole(path, mine)
+		return nil, err
+	}
+	if err := h.LinkProject(found.Repository, *chosen, false); err != nil {
+		return nil, err
+	}
+	setsWords, err := s.takePublishedSets(c, m, h, found, chosen.Number)
+	if err != nil {
+		return nil, err
+	}
+	old := str(project, "project_id")
+	if clean := hostClean(str(project, "name")); clean != nil && *clean != "" {
+		old = *clean
+	}
+	now := newID
+	if clean := hostClean(str(record, "name")); clean != nil && *clean != "" {
+		now = *clean
+	}
+	words := sprintf("This workspace had its own project, %s, which was never saved to GitHub, and this repository's project on GitHub is %s (#%d). "+
+		"A repository holds one project, so MACH brought %s in. Your project's own words are kept at %s; your epics and drafts stay here as drafts.",
+		old, now, chosen.Number, now, kept)
+	for _, line := range setsWords {
+		words += " " + line
+	}
+	return &ReplacedProject{From: str(project, "project_id"), To: newID, Issue: chosen.Number, Kept: kept, Words: words}, nil
+}
+
+// takePublishedSets: with GitHub's project taken over this workspace's own (never published), the principles and
+// technical needs published on its issue come in under their own IDs and versions. The person's own, never
+// published, are drafts: one that says the same as a published one (after normalising) becomes it; the others are
+// renumbered after GitHub's and stay drafts. What to say. 0.38.1: join.take_published_sets.
+func (s *Studio) takePublishedSets(c *cli.Call, m *product.Memory, h *handoff.Handoff, found *shape.Found, issue int) ([]string, error) {
+	published, _, err := h.PublishedSets(c, found.Repository, found.Snapshot, issue)
+	if err != nil {
+		return nil, nil // GitHub could not be read: the sets come at the next refresh
+	}
+	same := func(text string) string { return strings.Join(strings.Fields(strings.ToLower(text)), " ") }
+	var said []string
+	if theirs, ok := published["principles"]; ok && theirs.Approved {
+		var items []rules.Principle
+		if err := jsonUnmarshal(theirs.Items, &items); err == nil {
+			mine, err := m.ReadPrinciples()
+			if err != nil {
+				return nil, err
+			}
+			statements := map[string]string{}
+			top := 0
+			for _, p := range items {
+				statements[same(p.Statement)] = p.ID
+				top = max(top, number(p.ID))
+			}
+			var moved []string
+			renamed := map[string]string{}
+			for _, p := range mine {
+				if id, ok := statements[same(p.Statement)]; ok {
+					renamed[p.ID] = id
+					moved = append(moved, p.ID+" is now "+id+", which says the same")
+					continue
+				}
+				top++
+				id := sprintf("PP-%02d", top)
+				renamed[p.ID] = id
+				moved = append(moved, p.ID+" is now "+id)
+				r := p.Rules()
+				r.ID, r.Revision = id, 1
+				items = append(items, r)
+			}
+			if changed, err := s.rewriteOwnDrafts(h, "PP", renamed); err != nil {
+				return nil, err
+			} else if changed {
+				moved = append(moved, "your drafts' answers name them by their new numbers")
+			}
+			all := make([]product.Principle, 0, len(items))
+			for _, p := range items {
+				all = append(all, product.PrincipleFromRules(p))
+			}
+			if err := m.Commit("Taking the principles from GitHub", func(tx *product.Tx) error { return tx.PutPrinciples(all) }); err != nil {
+				return nil, err
+			}
+			var originals []rules.Principle
+			_ = jsonUnmarshal(theirs.Items, &originals)
+			if err := h.TakeSet(handoff.Principles, theirs.Revision, rules.PrinciplesSHA256(originals), jsontext.Value(theirs.Items), nil, theirs.ApprovedBy); err != nil {
+				return nil, err
+			}
+			if len(mine) > 0 {
+				said = append(said, "The principles published on GitHub came in under their own numbers. Yours were never published, so they stay drafts: "+
+					strings.Join(moved, "; ")+".")
+			}
+		}
+	}
+	if theirs, ok := published["needs"]; ok && theirs.Approved {
+		var items []rules.Need
+		if err := jsonUnmarshal(theirs.Items, &items); err == nil {
+			mine, none, err := m.ReadNeeds()
+			if err != nil {
+				return nil, err
+			}
+			statements := map[string]string{}
+			top := 0
+			for _, n := range items {
+				statements[same(n.Statement)] = n.NeedID
+				top = max(top, number(n.NeedID))
+			}
+			var moved []string
+			renamed := map[string]string{}
+			for _, n := range mine {
+				if id, ok := statements[same(n.Statement)]; ok {
+					renamed[n.NeedID] = id
+					moved = append(moved, n.NeedID+" is now "+id+", which says the same")
+					continue
+				}
+				top++
+				id := sprintf("TN-%02d", top)
+				renamed[n.NeedID] = id
+				moved = append(moved, n.NeedID+" is now "+id)
+				r := n.Rules()
+				r.NeedID, r.Revision = id, 1
+				items = append(items, r)
+			}
+			if changed, err := s.rewriteOwnDrafts(h, "TN", renamed); err != nil {
+				return nil, err
+			} else if changed {
+				moved = append(moved, "your drafts' answers name them by their new numbers")
+			}
+			all := make([]product.Need, 0, len(items))
+			for _, n := range items {
+				all = append(all, product.NeedFromRules(n))
+			}
+			kinds := append(append([]string{}, none...), theirs.Extra...)
+			slices.Sort(kinds)
+			kinds = slices.Compact(kinds)
+			if err := m.Commit("Taking the technical needs from GitHub", func(tx *product.Tx) error { return tx.PutNeeds(all, kinds) }); err != nil {
+				return nil, err
+			}
+			var originals []rules.Need
+			_ = jsonUnmarshal(theirs.Items, &originals)
+			if err := h.TakeSet(handoff.Needs, theirs.Revision, rules.NeedsSHA256(originals), jsontext.Value(theirs.Items), theirs.Extra, theirs.ApprovedBy); err != nil {
+				return nil, err
+			}
+			if len(mine) > 0 {
+				said = append(said, "The technical needs published on GitHub came in under their own numbers. Yours were never published, so they stay drafts: "+
+					strings.Join(moved, "; ")+".")
+			}
+		}
+	}
+	return said, nil
+}
+
+// rewriteOwnDrafts: the person's own drafts (never saved to GitHub) answer their principles or needs by ID; each ID
+// that moved is rewritten in their specs and whys, all at once. True when any text changed. 0.38.1:
+// join.rewrite_own_drafts.
+func (s *Studio) rewriteOwnDrafts(h *handoff.Handoff, prefix string, renamed map[string]string) (bool, error) {
+	moving := map[string]string{}
+	for old, now := range renamed {
+		if old != now {
+			moving[old] = now
+		}
+	}
+	if len(moving) == 0 {
+		return false, nil
+	}
+	pattern := regexpOf(`\b` + prefix + `-\d+\b`)
+	ledger := h.Load()
+	changed := false
+	for _, id := range keys(s.slices()) {
+		if e := ledger.Slices[id]; e != nil && e.Number != nil && *e.Number != 0 {
+			continue // saved to GitHub: answered under the published set already
+		}
+		spec, _ := s.specOf(id)
+		for _, path := range []string{spec, s.intentPath(id)} {
+			if path == "" || !isFile(path) {
+				continue
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return false, err
+			}
+			text := string(data)
+			now := pattern.ReplaceAllStringFunc(text, func(found string) string {
+				if to, ok := moving[found]; ok {
+					return to
+				}
+				return found
+			})
+			if now != text {
+				if err := writeWhole(path, []byte(now)); err != nil {
+					return false, err
+				}
+				changed = true
+			}
+		}
+	}
+	return changed, nil
+}
+
+// localDigests are the SHA-256 of the spec and why as they are here now, and the digest of the design mocks the work
+// order lists; ok false when they cannot be read. 0.38.1: join.local_digests.
+func (s *Studio) localDigests(sliceID string, work obj) (spec, why, mocks *string, ok bool) {
+	path, err := s.specOf(sliceID)
+	if err != nil {
+		return nil, nil, nil, false
+	}
+	if path != "" {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, nil, nil, false
+		}
+		sum := rules.SHA256Hex(string(data))
+		spec = &sum
+	}
+	if intent := s.intentPath(sliceID); isFile(intent) {
+		data, err := os.ReadFile(intent)
+		if err != nil {
+			return nil, nil, nil, false
+		}
+		sum := rules.SHA256Hex(string(data))
+		why = &sum
+	}
+	if items := mocksOf(work); len(items) > 0 {
+		sum := rules.MocksSHA256(items)
+		mocks = &sum
+	}
+	return spec, why, mocks, true
+}
+
+func sameText(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+// unchangedHere reports whether this workspace still holds exactly the version it last agreed on with GitHub (its
+// base): taken, marked ready here, or settled. Its approval state does not decide it. 0.38.1: join.unchanged_here.
+func (s *Studio) unchangedHere(sliceID string, entry *handoff.Entry, work obj) bool {
+	spec, why, mocks, ok := s.localDigests(sliceID, work)
+	base := entry.Base
+	return base != nil && ok && sameText(spec, base.Spec) && sameText(why, base.Why) && sameText(mocks, base.Mocks)
+}
+
+// githubText is the SHA-256 of the spec and why a slice issue holds now, approved or not (from the listing; nothing is
+// read). 0.38.1: join.github_text.
+func githubText(item handoff.SliceItem) (spec, why *string) {
+	if item.Marker.Intact {
+		return &item.Marker.SpecSHA256, &item.Marker.WhySHA256
+	}
+	held, heldWhy := heldText(item.Body)
+	if held == nil || heldWhy == nil {
+		return nil, nil
+	}
+	a, b := rules.SHA256Hex(*held), rules.SHA256Hex(*heldWhy)
+	return &a, &b
+}
+
+// heldText is the spec and why an issue's body holds now, approved or not; nil when none is found. 0.38.1:
+// studio.held_text's text (the same reading as shape's).
+func heldText(body string) (spec, why *string) {
+	body = strings.ReplaceAll(body, "\r\n", "\n")
+	if parsed := rules.ParseSliceBody(body); parsed != nil && parsed.Intact {
+		return parsed.Spec, parsed.Why
+	}
+	start := strings.Index(body, rules.WhyHeading)
+	if start < 0 {
+		return nil, nil
+	}
+	rest := body[start+len(rules.WhyHeading):]
+	at := strings.Index(rest, rules.SpecHeading)
+	if at < 0 {
+		return nil, nil
+	}
+	w, sp := rest[:at], rest[at+len(rules.SpecHeading):]
+	if !strings.HasSuffix(sp, "\n") {
+		sp += "\n"
+	}
+	return &sp, &w
+}
+
+// approvedMocks is the design mocks' digest an approved slice's base records, for a ledger written before the base:
+// the work order's own mocks when the approval names them or names none; otherwise the approval's. 0.38.1:
+// join.approved_mocks.
+func approvedMocks(entry *handoff.Entry, item *handoff.SliceItem, here *string) *string {
+	var named []string
+	if entry.MocksSHA256 != nil && *entry.MocksSHA256 != "" {
+		named = append(named, *entry.MocksSHA256)
+	}
+	if item != nil && item.Marker.MocksSHA256 != "" {
+		named = append(named, item.Marker.MocksSHA256)
+	}
+	if here != nil && (len(named) == 0 || slices.Contains(named, *here)) {
+		return here
+	}
+	if len(named) > 0 {
+		return &named[0]
+	}
+	return here
+}
+
+// adoptBases: a workspace from before the base (0.26.0 to 0.27.x) gets one for every slice linked to an issue, without
+// guessing. An approved slice whose files match its approval has that as its base; one whose files match what GitHub
+// holds now has GitHub's version; one that matches neither and is not approved cannot be told apart, so it is marked
+// undecided and the person chooses. The undecided slice IDs. 0.38.1: join.adopt_bases.
+func (s *Studio) adoptBases(h *handoff.Handoff, found *shape.Found) ([]string, error) {
+	byNumber := map[int]*handoff.SliceItem{}
+	for i := range found.Snapshot.Slices {
+		byNumber[found.Snapshot.Slices[i].Number] = &found.Snapshot.Slices[i]
+	}
+	local := s.slices()
+	var undecided []string
+	err := h.Exclusive(func() error {
+		l := h.Load()
+		changed := false
+		for _, id := range keys(l.Slices) {
+			entry := l.Slices[id]
+			work, here := local[id]
+			if entry == nil || entry.Base != nil || entry.Number == nil || !here {
+				continue
+			}
+			item := byNumber[*entry.Number]
+			spec, why, mocks, ok := s.localDigests(id, work)
+			if !ok {
+				continue
+			}
+			var agreed *handoff.Base
+			switch {
+			case str(work, "status") == product.Approved && entry.SpecSHA256 != nil && *entry.SpecSHA256 != "":
+				revision := 0
+				if entry.Revision != nil {
+					revision = *entry.Revision
+				}
+				agreed = handoff.AgreedBase(revision, entry.SpecSHA256, entry.WhySHA256, approvedMocks(entry, item, mocks), "")
+			case item != nil:
+				theirSpec, theirWhy := githubText(*item)
+				if theirSpec != nil && sameText(theirSpec, spec) && sameText(theirWhy, why) {
+					agreed = handoff.AgreedBase(item.Marker.Revision, spec, why, mocks, handoff.GitHubSig(item.Marker, item.BodySHA256))
+				}
+			}
+			if agreed == nil {
+				if len(entry.Undecided) == 0 || string(entry.Undecided) == "null" {
+					entry.Undecided = toValue(map[string]any{"issue": *entry.Number, "since": s.stamp()})
+					changed = true
+				}
+				undecided = append(undecided, id)
+				continue
+			}
+			handoff.RecordVersion(entry, agreed, nil)
+			changed = true
+		}
+		if changed {
+			return h.Save(l)
+		}
+		return nil
+	})
+	return undecided, err
+}
+
+// waitingForMocks: a slice opened here without its design mocks whose approved pictures are all on the main branch of
+// this copy now. Read from Git alone, so a refresh reads GitHub for it only when there is something to bring. 0.38.1:
+// join.waiting_for_mocks.
+func (s *Studio) waitingForMocks(c *cli.Call, work obj, item handoff.SliceItem) bool {
+	if len(item.Marker.Mocks) == 0 || len(mocksOf(work)) > 0 {
+		return false
+	}
+	return s.mocksOnMain(c, str(work, "slice_id"), item.Marker.Mocks)
+}
+
+// keptSlice is a copy set aside before a newer version replaced it, and how to put it back.
+type keptSlice struct {
+	files map[string][]byte
+	where string
+}
+
+func (k *keptSlice) restore() error {
+	for path, data := range k.files {
+		if err := writeWhole(path, data); err != nil {
 			return err
 		}
 	}
-	return ensureIgnored(c, s.Project)
+	return nil
 }
 
-var _ = sort.Strings
+// setAside: an unchanged copy here of a slice someone else saved a newer version of is kept whole first, then taken
+// off so the newer version opens in its place. 0.38.1: join.set_aside.
+func (s *Studio) setSliceAside(h *handoff.Handoff, sliceID string) (*keptSlice, error) {
+	spec, _ := s.specOf(sliceID)
+	files := map[string][]byte{}
+	texts := map[string]string{}
+	for _, path := range []string{spec, s.intentPath(sliceID), s.draftPath(relSlice(sliceID))} {
+		if path == "" || !isFile(path) {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		files[path] = data
+		texts[filepath.Base(path)] = strings.ToValidUTF8(string(data), "\uFFFD")
+	}
+	if len(files) == 0 {
+		return &keptSlice{files: files}, nil
+	}
+	where, err := h.KeepReplaced(sliceID+"-yours", texts, replaced.Meta{What: "slice", SliceID: sliceID, From: "yours"})
+	if err != nil {
+		return nil, err
+	}
+	for path := range files {
+		if err := os.Remove(path); err != nil {
+			return nil, err
+		}
+	}
+	return &keptSlice{files: files, where: where}, nil
+}
+
+// dependencyView is where a slice stands for state_of: the state label GitHub held at the last refresh, and whether
+// it is approved here. 0.38.1: join.dependency_view.
+func (s *Studio) dependencyView(ledger *handoff.Ledger, sliceID string) (label string, approvedHere bool) {
+	if rows := ledger.Seen.Slices[sliceID]; len(rows) > 0 && rows[len(rows)-1].StateLabel != nil {
+		label = *rows[len(rows)-1].StateLabel
+	}
+	work, _ := readObj(s.draftPath(relSlice(sliceID)))
+	return label, str(work, "status") == product.Approved
+}
+
+// linkedIdeas is, for every idea here saved as an issue, its issue: a published idea is in the workspace only when it
+// is that issue. 0.38.1: join.linked_ideas.
+func (s *Studio) linkedIdeas() map[string]int {
+	out := map[string]int{}
+	ideas, err := s.shaping().Ideas()
+	if err != nil {
+		return out
+	}
+	for id, e := range ideas.LoadLedger().Ideas {
+		if e != nil && e.Number != nil && *e.Number != 0 {
+			out[id] = *e.Number
+		}
+	}
+	return out
+}
+
+// taken is what `slice take` answered, as joining reads it.
+type takenSlice struct {
+	sliceID, title, epicID, stateLabel string
+	approvedHere                       bool
+	approvedBy                         *string
+	openedFirst, warned                []string
+}
+
+func readTaken(a shape.Answer) takenSlice {
+	var t takenSlice
+	var work obj
+	switch v := a["slice"].(type) {
+	case jsontext.Value:
+		work, _ = decode(v)
+	case map[string]any:
+		work = v
+	}
+	t.sliceID, t.title = str(work, "slice_id"), str(work, "title")
+	if t.sliceID == "" {
+		t.sliceID, _ = a["slice_id"].(string)
+	}
+	if epic, ok := a["epic"].(map[string]any); ok {
+		t.epicID, _ = epic["epic_id"].(string)
+	}
+	if t.epicID == "" {
+		t.epicID = str(work, "epic_id")
+	}
+	switch v := a["state_label"].(type) {
+	case *string:
+		if v != nil {
+			t.stateLabel = *v
+		}
+	case string:
+		t.stateLabel = v
+	}
+	t.approvedHere, _ = a["approved_here"].(bool)
+	if by, ok := a["approved_by"].(string); ok && by != "" {
+		t.approvedBy = &by
+	}
+	t.openedFirst, _ = a["opened_first"].([]string)
+	t.warned, _ = a["warned"].([]string)
+	return t
+}

@@ -1,0 +1,105 @@
+{
+  "epics": {},
+  "form": null,
+  "order": {},
+  "principles": {
+    "approved_by": "ada-pm",
+    "base_revision": 4,
+    "issue": 1,
+    "published": [
+      {
+        "id": "PP-01",
+        "reason": "Readers rely on what they saw, and so do auditors.",
+        "revision": 1,
+        "statement": "A published version MUST NOT be edited in place.",
+        "status": "active",
+        "title": "Versions stay as published"
+      },
+      {
+        "id": "PP-02",
+        "reason": "People trust a name.",
+        "revision": 1,
+        "statement": "An invitation MUST name the person who sent it.",
+        "status": "active",
+        "title": "Senders are named"
+      },
+      {
+        "id": "PP-03",
+        "reason": "Billing.",
+        "revision": 1,
+        "statement": "A pending invitation MUST hold a seat.",
+        "status": "active",
+        "title": "Seats are counted"
+      }
+    ],
+    "published_at": "2026-12-04T16:53:48Z",
+    "revision": 4,
+    "run": null,
+    "saved": "github",
+    "sha256": "9f0743220f04a843d973021b5559987df096e7f508124c3554720c42871a56ab"
+  },
+  "project": {
+    "number": 1,
+    "pin_tried": true,
+    "pinned": true,
+    "text_sha256": "fc93777c1fce8e03a75f061304d554f19387926f9719fa6508abd4851bb1e7e4"
+  },
+  "repository": "acme/team-space",
+  "schema_version": 1,
+  "seen": {
+    "clashes": [],
+    "epics": [],
+    "order_not_read": [],
+    "order_taken": [],
+    "principles": {
+      "approved": true,
+      "approved_by": "ada-pm",
+      "intact": true,
+      "issue": 1,
+      "principles": [
+        {
+          "id": "PP-01",
+          "reason": "Readers rely on what they saw, and so do auditors.",
+          "revision": 1,
+          "statement": "A published version MUST NOT be edited in place.",
+          "status": "active",
+          "title": "Versions stay as published"
+        },
+        {
+          "id": "PP-02",
+          "reason": "People trust a name.",
+          "revision": 1,
+          "statement": "An invitation MUST name the person who sent it.",
+          "status": "active",
+          "title": "Senders are named"
+        },
+        {
+          "id": "PP-03",
+          "reason": "Billing.",
+          "revision": 1,
+          "statement": "A pending invitation MUST hold a seat.",
+          "status": "active",
+          "title": "Seats are counted"
+        }
+      ],
+      "read_at": "2026-12-04T16:53:48Z",
+      "revision": 4,
+      "sha256": "9f0743220f04a843d973021b5559987df096e7f508124c3554720c42871a56ab"
+    },
+    "problem": null,
+    "problem_at": null,
+    "project": [
+      {
+        "name": "Team Space",
+        "number": 1,
+        "project_id": "team-space",
+        "state": "open"
+      }
+    ],
+    "refreshed_at": "2026-12-04T16:53:47Z",
+    "slices": {},
+    "taken": [],
+    "text_changed": {}
+  },
+  "slices": {}
+}

@@ -61,8 +61,8 @@ func (s *Studio) ResolveSource(ideas *Ideas, fromRequest, fromIssue, fromFault s
 		return Source{}, refusal.Newf("request-for-factory", "Request #%d was filed by a monitoring account and is handled by the Factory.", number).Then("Leave it to the Factory.")
 	case rec.Decision == nil || rec.Decision.State != "accepted":
 		reason := "It is not accepted."
-		if rec.Decision != nil && rec.Decision.Reason != "" {
-			reason = rec.Decision.Reason
+		if rec.Decision != nil && deref(rec.Decision.Reason) != "" {
+			reason = *rec.Decision.Reason
 		}
 		return Source{}, refusal.Newf("request-not-accepted", "Request #%d cannot be used. %s", number, reason).Then("Choose a request that counts.")
 	}
@@ -87,7 +87,7 @@ type SourceView struct {
 	Kind      string           `json:"kind"`
 	Words     string           `json:"words"`
 	Rule      string           `json:"rule,omitempty"`
-	Number    int              `json:"number,omitempty"`
+	Number    int              `json:"number,omitzero"`
 	URL       *string          `json:"url,omitempty"`
 	Ticket    string           `json:"ticket,omitempty"`
 	Fenced    *string          `json:"fenced,omitempty"`
@@ -178,7 +178,7 @@ type LookupRule struct {
 // LookupSimilar is a similar idea or request.
 type LookupSimilar struct {
 	Idea    string  `json:"idea,omitempty"`
-	Request int     `json:"request,omitempty"`
+	Request int     `json:"request,omitzero"`
 	Note    *string `json:"note"`
 }
 
@@ -288,11 +288,9 @@ func (s *Studio) CheckLookups(ctx context.Context, ideas *Ideas, raw jsontext.Va
 		}
 	}
 	principles := map[string]string{}
-	if s.Needs.Principles != nil {
-		if list, err := s.Needs.Principles(s.Project); err == nil {
-			for _, p := range list {
-				principles[p.ID] = p.Status
-			}
+	if list, err := s.principles(); err == nil {
+		for _, p := range list {
+			principles[p.ID] = p.Status
 		}
 	}
 	for _, item := range top["principles"] {
@@ -306,10 +304,7 @@ func (s *Studio) CheckLookups(ctx context.Context, ideas *Ideas, raw jsontext.Va
 			out.Principles = append(out.Principles, LookupID{ID: id, Status: principles[id], Note: note(item, id)})
 		}
 	}
-	owners := map[string]*string{}
-	if s.Needs.PolicyOwners != nil {
-		owners = s.Needs.PolicyOwners(ctx, s.Project)
-	}
+	owners := s.policyOwners(ctx)
 	for _, item := range top["policies"] {
 		id, ok := str(item, "id")
 		owner, known := owners[id]
@@ -333,7 +328,15 @@ type LookupsView struct {
 	IDs           map[string][]any `json:"ids"`
 	Fenced        string           `json:"fenced"`
 	SHA256        string           `json:"sha256"`
-	Items         *Lookups         `json:"items,omitempty"` // the app shows each entry in its group
+	Items         *LookupItems     `json:"items,omitempty"` // the app shows each entry in its group
+}
+
+// LookupItems are the lookups' entries as the app shows them, group by group.
+type LookupItems struct {
+	ShippedRules []LookupRule    `json:"shipped_rules"`
+	Similar      []LookupSimilar `json:"similar"`
+	Principles   []LookupID      `json:"principles"`
+	Policies     []LookupPolicy  `json:"policies"`
 }
 
 func (s *Studio) lookupsView(ideas *Ideas, id string) *LookupsView {
@@ -382,9 +385,38 @@ func (s *Studio) lookupsView(ideas *Ideas, id string) *LookupsView {
 	v := &LookupsView{RecordedAt: l.RecordedAt, ShippedCommit: l.ShippedCommit, IDs: ids, Fenced: fenced, SHA256: digest,
 		Counts: map[string]int{"shipped_rules": len(l.ShippedRules), "similar": len(l.Similar), "principles": len(l.Principles), "policies": len(l.Policies)}}
 	if s.App {
-		v.Items = &l
+		v.Items = s.withEpicsAndOwners(&LookupItems{ShippedRules: nonNilList(l.ShippedRules), Similar: nonNilList(l.Similar), Principles: nonNilList(l.Principles),
+			Policies: nonNilList(l.Policies)})
 	}
 	return v
+}
+
+// withEpicsAndOwners fills in, for the app, a shipped rule's epic from the shipped rules and a policy's owner from its
+// pack where the recorded lookups do not carry them (recorded before the rule's spec named its epic, or before owners
+// were recorded). Only when one is missing, so lookups that carry both read no Git and no policy pack; the record is
+// not changed. 0.38.1: shape.py with_epics_and_owners.
+func (s *Studio) withEpicsAndOwners(items *LookupItems) *LookupItems {
+	if slices.ContainsFunc(items.ShippedRules, func(r LookupRule) bool { return deref(r.EpicID) == "" }) {
+		_, shipped := s.shipped(s.call)
+		epics := map[string]*string{}
+		for _, r := range shipped {
+			epics[r.Rule] = r.EpicID
+		}
+		for i, r := range items.ShippedRules {
+			if deref(r.EpicID) == "" {
+				items.ShippedRules[i].EpicID = epics[r.Rule]
+			}
+		}
+	}
+	if slices.ContainsFunc(items.Policies, func(p LookupPolicy) bool { return p.Owner == nil }) {
+		owners := s.policyOwners(s.call)
+		for i, p := range items.Policies {
+			if p.Owner == nil {
+				items.Policies[i].Owner = owners[p.ID]
+			}
+		}
+	}
+	return items
 }
 
 // ---- GitHub: the idea's issue ----
@@ -479,7 +511,7 @@ type IdeaSaved struct {
 	SavedTo       string   `json:"saved_to"`
 	Folder        string   `json:"folder,omitempty"`
 	WhyFolder     string   `json:"why_folder,omitempty"`
-	Issue         int      `json:"issue,omitempty"`
+	Issue         int      `json:"issue,omitzero"`
 	URL           string   `json:"url,omitempty"`
 	Revision      int      `json:"revision"`
 	StateLabel    string   `json:"state_label"`
@@ -886,13 +918,14 @@ func (s *Studio) CommentOnce(ctx context.Context, ideas *Ideas, id, text string,
 	return posted, why, issue, by, err
 }
 
-// IdeasRefreshed is what a refresh read of the idea issues.
+// IdeasRefreshed is what a refresh read of the idea issues: refreshed with the repository, the count and the list of
+// those changed on GitHub (empty when none), or not, with the problem.
 type IdeasRefreshed struct {
 	Refreshed       bool             `json:"refreshed"`
 	Problem         *string          `json:"problem,omitempty"`
 	Repository      string           `json:"repository,omitempty"`
-	Issues          int              `json:"issues,omitempty"`
-	ChangedOnGitHub []map[string]any `json:"changed_on_github,omitempty"`
+	Issues          *int             `json:"issues,omitempty"`
+	ChangedOnGitHub []map[string]any `json:"changed_on_github,omitzero"`
 }
 
 // RefreshIdeas reads the idea issues back (read only) and flags one changed on GitHub after it was saved, or after
@@ -961,12 +994,13 @@ func (s *Studio) RefreshIdeas(ctx context.Context) *IdeasRefreshed {
 	if err != nil {
 		return &IdeasRefreshed{Problem: ptr(err.Error())}
 	}
-	out := &IdeasRefreshed{Refreshed: true, Repository: channel.Repository}
+	count := 0
 	for _, item := range listed {
 		if rules.ParseShapeBody(item.Body) != nil {
-			out.Issues++
+			count++
 		}
 	}
+	out := &IdeasRefreshed{Refreshed: true, Repository: channel.Repository, Issues: &count, ChangedOnGitHub: []map[string]any{}}
 	for _, id := range sortedKeys(ideas.All()) {
 		r, _ := ideas.Load(id)
 		v := s.ideaGitHub(ideas, ledger, r)
@@ -1108,8 +1142,12 @@ func (s *Studio) RenumberIdea(ideas *Ideas, old string) (string, []string, error
 		delete(fresh.Ideas, old)
 		return ideas.SaveLedger(fresh)
 	})
-	if s.Needs.RenamedHere != nil {
-		others = append(others, s.Needs.RenamedHere(s.Project, old, new)...)
+	if s.Needs.RenamedHere != nil { // M21: the records of projects brought in here follow the new number
+		records, err := s.Needs.RenamedHere(s.Project, old, new, s.utcNow())
+		if err != nil {
+			return "", nil, err
+		}
+		others = append(others, records...)
 	}
 	return new, others, nil
 }

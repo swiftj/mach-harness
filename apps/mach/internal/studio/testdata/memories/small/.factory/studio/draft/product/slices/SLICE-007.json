@@ -1,0 +1,23 @@
+{
+  "dependencies": [],
+  "epic_id": "EPIC-001",
+  "kind": "small",
+  "open_questions": [],
+  "project_id": "team-space",
+  "revision": 1,
+  "schema_version": 1,
+  "slice_id": "SLICE-007",
+  "small": {
+    "change": "adjustment",
+    "shipped_rule": null
+  },
+  "spec_path": null,
+  "spec_sha256": null,
+  "status": "draft",
+  "title": "Invitation link for a single sign-on workspace",
+  "widened": {
+    "at": "2026-12-04T16:55:22Z",
+    "reason": "This is not a small change: a small change is Low or Medium risk, and this one is High.",
+    "rule": "risk"
+  }
+}

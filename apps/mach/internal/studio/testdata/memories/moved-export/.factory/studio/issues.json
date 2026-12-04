@@ -1,0 +1,144 @@
+{
+  "epics": {
+    "EPIC-001": {
+      "number": 2,
+      "text_sha256": "fe2a242c0cb4375f440faf3ec9c06729a1b8ff33da8dbfd78c90407caa748b0f"
+    }
+  },
+  "form": "sub_issues",
+  "order": {},
+  "principles": {
+    "approved_by": "ada-pm",
+    "base_revision": 1,
+    "issue": 1,
+    "published": [
+      {
+        "id": "PP-01",
+        "reason": "Readers rely on it.",
+        "revision": 1,
+        "statement": "A published version MUST NOT be changed in place.",
+        "status": "active",
+        "title": "Versions stay as published"
+      }
+    ],
+    "published_at": "2026-12-04T16:56:30Z",
+    "revision": 1,
+    "run": null,
+    "saved": "github",
+    "sha256": "66388b1b50faa776c4863489fc820cc62c9b45a48ecdc27c2ec88eb79907758f"
+  },
+  "project": {
+    "number": 1,
+    "pin_tried": true,
+    "pinned": true,
+    "text_sha256": "3c2beb6365c743db452f6b2e1efb75735c2d80c75b7e733ee1d7a3b56bc97d48"
+  },
+  "repository": "acme/team-space",
+  "schema_version": 1,
+  "seen": {
+    "principles": {
+      "approved": true,
+      "approved_by": "ada-pm",
+      "intact": true,
+      "issue": 1,
+      "principles": [
+        {
+          "id": "PP-01",
+          "reason": "Readers rely on it.",
+          "revision": 1,
+          "statement": "A published version MUST NOT be changed in place.",
+          "status": "active",
+          "title": "Versions stay as published"
+        }
+      ],
+      "read_at": "2026-12-04T16:56:30Z",
+      "revision": 1,
+      "sha256": "66388b1b50faa776c4863489fc820cc62c9b45a48ecdc27c2ec88eb79907758f"
+    },
+    "slices": {
+      "SLICE-001": [
+        {
+          "approved_by": "ada-pm",
+          "epic_issue": 2,
+          "issue": 3,
+          "matches_approval": true,
+          "question": null,
+          "revision": 1,
+          "state": "open",
+          "state_label": "mach:ready",
+          "times": {
+            "marked_ready": "2026-12-04T16:56:29Z",
+            "question": null
+          },
+          "title": "Borrow a book"
+        }
+      ],
+      "SLICE-002": [
+        {
+          "approved_by": "ada-pm",
+          "epic_issue": 2,
+          "issue": 4,
+          "matches_approval": true,
+          "question": null,
+          "revision": 1,
+          "state": "open",
+          "state_label": "mach:ready",
+          "times": {
+            "marked_ready": "2026-12-04T16:56:29Z",
+            "question": null
+          },
+          "title": "Return a book"
+        }
+      ]
+    },
+    "taken": [
+      "SLICE-001",
+      "SLICE-002"
+    ],
+    "text_changed": {}
+  },
+  "slices": {
+    "SLICE-001": {
+      "approved_by": "ada-pm",
+      "base": {
+        "github": "1:9e25acf6b16c84bd3bbf1cd58a36f7a1883b90f7a7305dd72a8f32fdc8dc6ba7:1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803:-:intact",
+        "mocks": null,
+        "revision": 1,
+        "spec": "9e25acf6b16c84bd3bbf1cd58a36f7a1883b90f7a7305dd72a8f32fdc8dc6ba7",
+        "why": "1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803"
+      },
+      "base_revision": 1,
+      "id": 9003,
+      "jira": null,
+      "number": 3,
+      "ready_at": "2026-12-04T16:56:29Z",
+      "revision": 1,
+      "run": null,
+      "saved": "github",
+      "shipped": [],
+      "spec_sha256": "9e25acf6b16c84bd3bbf1cd58a36f7a1883b90f7a7305dd72a8f32fdc8dc6ba7",
+      "why_sha256": "1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803"
+    },
+    "SLICE-002": {
+      "approved_by": "ada-pm",
+      "base": {
+        "github": "1:c3d3b270393bc111fafce4279b3677f3453d58ec2025c330885bd7ae7b6f8888:a537b66136ab5b2ec6abd8a7b1a44e800e6c1bbf86639e341022a657b1658206:-:intact",
+        "mocks": null,
+        "revision": 1,
+        "spec": "c3d3b270393bc111fafce4279b3677f3453d58ec2025c330885bd7ae7b6f8888",
+        "why": "a537b66136ab5b2ec6abd8a7b1a44e800e6c1bbf86639e341022a657b1658206"
+      },
+      "base_revision": 1,
+      "id": 9004,
+      "jira": null,
+      "number": 4,
+      "ready_at": "2026-12-04T16:56:29Z",
+      "revision": 1,
+      "run": null,
+      "saved": "github",
+      "shipped": [],
+      "spec_sha256": "c3d3b270393bc111fafce4279b3677f3453d58ec2025c330885bd7ae7b6f8888",
+      "why_sha256": "a537b66136ab5b2ec6abd8a7b1a44e800e6c1bbf86639e341022a657b1658206"
+    }
+  }
+}

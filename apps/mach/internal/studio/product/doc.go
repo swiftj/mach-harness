@@ -15,7 +15,7 @@
 //	.factory/studio/draft/product/mocks/SLICE-NNN/<sha256>.<png|jpg>
 //	.factory/studio/draft/product/briefs/IDEA-NNN.md, IDEA-NNN.case.md
 //	.factory/studio/draft/product/prds/PRD-NN/, designs/DES-NN/
-//	.factory/studio/draft/product/ready/          what is handed to the builders without GitHub
+//	.factory/studio/draft/product/ready/          what is handed to the builders without GitHub (written by shape/handoff)
 //
 // Open finds it; Memory's methods read each record and change it under the memory's lock (Memory.Update...), then
 // check the whole memory and put everything back if a change would leave it inconsistent (0.38.1:
@@ -23,8 +23,8 @@
 // written here and one written by 0.38.1 for the same act are the same file.
 //
 // Also here, because every part needs them: the IDs (ProjectIDFrom, the allocators and the ID rewriter a project
-// moved between repositories goes through), the structural validator (Validate), one writer at a time for a cache
-// file (Hold), and Product Studio's calls to GitHub through gh with the reason a call failed (GitHub, Classify).
+// moved between repositories goes through), the structural validator (Validate), and one writer at a time for a cache
+// file (Hold). Product Studio's GitHub is shape/tracker.
 //
-// 0.38.1: skills/studio/scripts/product.py, project_ids.py, one_writer.py, collab.py and studio.py's Studio class.
+// 0.38.1: skills/studio/scripts/product.py, project_ids.py, one_writer.py and studio.py's Studio class.
 package product

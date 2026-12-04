@@ -1,0 +1,13 @@
+{
+  "dependencies": [],
+  "epic_id": "EPIC-001",
+  "open_questions": [],
+  "project_id": "team-space",
+  "revision": 2,
+  "schema_version": 1,
+  "slice_id": "SLICE-004",
+  "spec_path": "specs/slices/SLICE-004-rename-a-teammate.md",
+  "spec_sha256": "0a24d6a8b435fb0f8e7a75da4024c81bd6bd61679a2e4bf70da1b149e44ea638",
+  "status": "approved_for_engineering",
+  "title": "Rename a teammate"
+}

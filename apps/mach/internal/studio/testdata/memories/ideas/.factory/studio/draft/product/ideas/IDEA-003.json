@@ -1,0 +1,22 @@
+{
+  "brief": {
+    "checked_at": "2026-12-04T16:54:14Z",
+    "ids": {
+      "A-1": "present",
+      "A-2": "present",
+      "O-1": "present",
+      "O-2": "present"
+    },
+    "passes": true,
+    "sha256": "378c355708d7b6a8a6416fc05c8cf47a5497513146162dff4fe20769da8fe6f8"
+  },
+  "created": "2026-12-04T16:54:14Z",
+  "idea_id": "IDEA-003",
+  "revision": 1,
+  "schema_version": 1,
+  "source": {
+    "kind": "typed"
+  },
+  "stage": "brief",
+  "title": "Reserve a study room online"
+}

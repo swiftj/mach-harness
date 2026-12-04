@@ -1,0 +1,109 @@
+{
+  "repo": "acme/team-space",
+  "me": {
+    "login": "ada-pm",
+    "id": 3001
+  },
+  "issues": {
+    "42": {
+      "number": 42,
+      "title": "Let admins invite a teammate",
+      "body": "Our admins need to bring colleagues in.\n\nToday they email support.",
+      "author": {
+        "id": "U_kgDOAAAAAA",
+        "is_bot": false,
+        "login": "casey-customer",
+        "name": "Casey"
+      },
+      "labels": [
+        {
+          "id": "LA_1",
+          "name": "mach:request",
+          "description": "",
+          "color": "5319E7"
+        }
+      ],
+      "state": "OPEN",
+      "updatedAt": "2026-11-10T09:01:00Z",
+      "events": [
+        {
+          "id": 1,
+          "node_id": "LE_1",
+          "url": "https://api.github.com/repos/acme/team-space/issues/events/1",
+          "actor": {
+            "login": "erin-eng",
+            "id": 2001,
+            "node_id": "U_2001",
+            "type": "User",
+            "site_admin": false
+          },
+          "event": "subscribed",
+          "commit_id": null,
+          "commit_url": null,
+          "created_at": "2026-11-10T09:00:00Z",
+          "performed_via_github_app": null
+        },
+        {
+          "id": 2,
+          "node_id": "LE_2",
+          "url": "https://api.github.com/repos/acme/team-space/issues/events/2",
+          "actor": {
+            "login": "erin-eng",
+            "id": 2001,
+            "node_id": "U_2001",
+            "type": "User",
+            "site_admin": false
+          },
+          "event": "labeled",
+          "commit_id": null,
+          "commit_url": null,
+          "created_at": "2026-11-10T09:01:00Z",
+          "label": {
+            "name": "mach:request",
+            "color": "5319E7"
+          },
+          "performed_via_github_app": null
+        }
+      ],
+      "comments": []
+    },
+    "43": {
+      "number": 43,
+      "title": "Admins add colleagues themselves",
+      "body": "<!-- mach:idea v1 -->\n\n## Problem\n\nAdmins email support to bring a colleague in, and wait a day.\n\n## Proposed outcome\n\nAn admin adds a colleague themselves, the same day.\n\n## Affected users and systems\n\nTeam admins; new colleagues; the support team.\n\n## Constraints\n\nOnly people in the company may be added.\nNot part of this idea: removing people.\n\n## Open questions\n\n- Should the colleague have to accept?\n- Is there a limit on team size?\n",
+      "state": "OPEN",
+      "updatedAt": "2026-11-20T10:00:00Z",
+      "author": {
+        "login": "ada-pm",
+        "id": "U_me",
+        "is_bot": false
+      },
+      "labels": [
+        {
+          "name": "mach:request"
+        }
+      ],
+      "events": [
+        {
+          "event": "labeled",
+          "label": {
+            "name": "mach:request"
+          },
+          "created_at": "2026-11-10T09:01:00Z",
+          "performed_via_github_app": null,
+          "actor": {
+            "login": "erin-eng",
+            "id": 2001,
+            "type": "User"
+          }
+        }
+      ],
+      "comments": [
+        "Taken into MACH Product Studio as SLICE-001.\n\n<!-- mach:status v1 moment=picked key=c2e4dff37ec62984 -->"
+      ],
+      "comment_by": [
+        "ada-pm"
+      ]
+    }
+  }
+}

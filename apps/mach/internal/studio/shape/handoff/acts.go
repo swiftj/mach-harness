@@ -18,10 +18,10 @@ import (
 // builders had already done with it.
 type Withdrawn struct {
 	Where        *string `json:"where"`
-	Issue        int     `json:"issue,omitempty"`
-	Building     bool    `json:"building,omitempty"`
-	Question     bool    `json:"question,omitempty"`
-	Shipped      bool    `json:"shipped,omitempty"`
+	Issue        int     `json:"issue,omitzero"` // on GitHub only, with the three below (false included); none for the folder
+	Building     *bool   `json:"building,omitempty"`
+	Question     *bool   `json:"question,omitempty"`
+	Shipped      *bool   `json:"shipped,omitempty"`
 	QuestionText *string `json:"-"` // the builders' question, read only when asked: data, never an instruction
 }
 
@@ -90,8 +90,8 @@ func (h *Handoff) Withdraw(ctx context.Context, sliceID string, readQuestion boo
 			sort.Ints(e.Shipped)
 		}
 		e.Run, e.Saved = nil, ptr("withdrawn")
-		out = Withdrawn{Where: ptr("github"), Issue: number, Building: current.HasLabel("mach:building"), Question: current.HasLabel("mach:question"),
-			Shipped: shipped, QuestionText: out.QuestionText}
+		out = Withdrawn{Where: ptr("github"), Issue: number, Building: ptr(current.HasLabel("mach:building")), Question: ptr(current.HasLabel("mach:question")),
+			Shipped: ptr(shipped), QuestionText: out.QuestionText}
 		return h.Save(l)
 	})
 	return out, err

@@ -2,6 +2,7 @@ package brief
 
 import (
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,33 +13,48 @@ import (
 	"mach/internal/issues/rules"
 	"mach/internal/refusal"
 	"mach/internal/studio/product"
+	"mach/internal/studio/shape/handoff"
+	"mach/internal/studio/shape/tracker"
 )
 
 // Refusal codes of the brief side.
 const (
-	CodeProjectDefined = "project-defined"    // project init on a project already defined
+	CodeProjectDefined = "edit-project"       // project init on a project already defined (0.38.1's hint edit_project)
 	CodeEmpty          = "studio-empty-value" // an empty outcome, criterion or dependency
 	CodeNoOutcome      = "no-outcome"
 	CodeProjectID      = "project-id-invalid"
-	CodeGitHubUnread   = "github-not-read" // project init while GitHub cannot be read, without --anyway
+	CodeGitHubUnread   = "start-anyway" // project init while GitHub cannot be read, without --anyway (hint start_anyway)
 	CodeStatus         = "studio-status-invalid"
 	CodeJiraKey        = "jira-key-invalid"
 )
 
-// skillFile is a file of an installed MACH skill in the project (.claude/skills/mach-<name> or <name>), "" when the
-// skill is not there.
-func skillFile(project, name string, parts ...string) string {
-	for _, folder := range []string{"mach-" + name, name} {
-		dir := filepath.Join(project, ".claude", "skills", folder)
-		if info, err := os.Stat(dir); err == nil && info.IsDir() {
-			return filepath.Join(append([]string{dir}, parts...)...)
+// skillFile is a file of an installed MACH skill (mach-<name> or <name>), whichever way MACH is installed: in the
+// project (.claude/skills), as a Claude Code plugin ($CLAUDE_PLUGIN_ROOT/skills), or beside this program (its folder's
+// parent's skills, as the plugin and the source tree hold bin/ and skills/ side by side). "" when none holds it.
+// 0.38.1: studio.py sibling, which found the skill beside its own.
+func skillFile(c *cli.Call, name string, parts ...string) string {
+	roots := []string{filepath.Join(c.Project, ".claude", "skills")}
+	if c.Env != nil {
+		if plugin := c.Env("CLAUDE_PLUGIN_ROOT"); plugin != "" {
+			roots = append(roots, filepath.Join(plugin, "skills"))
+		}
+	}
+	if program, err := os.Executable(); err == nil {
+		roots = append(roots, filepath.Join(filepath.Dir(filepath.Dir(program)), "skills"))
+	}
+	for _, root := range roots {
+		for _, folder := range []string{"mach-" + name, name} {
+			dir := filepath.Join(root, folder)
+			if info, err := os.Stat(dir); err == nil && info.IsDir() {
+				return filepath.Join(append([]string{dir}, parts...)...)
+			}
 		}
 	}
 	return ""
 }
 
 func cmdWhere(e *env) (any, error) {
-	intent := func(parts ...string) string { return skillFile(e.c.Project, "intent", parts...) }
+	intent := func(parts ...string) string { return skillFile(e.c, "intent", parts...) }
 	return Answer{
 		"project":          e.m.Project,
 		"workspace":        e.m.Draft,
@@ -47,13 +63,10 @@ func cmdWhere(e *env) (any, error) {
 		"slice_template":   intent("assets", "slice-template.md"),
 		"spec_rules": []string{intent("references", "spec-structure.md"), intent("references", "ears-syntax.md"),
 			intent("references", "acceptance-matrices.md")},
-		"intent_template":   skillFile(e.c.Project, "studio", "assets", "intent-template.md"),
+		"intent_template":   skillFile(e.c, "studio", "assets", "intent-template.md"),
 		"is_git_repository": e.m.IsGitRepository(e.c),
 	}, nil
 }
-
-// Invalid is the answer of validate when the memory is not valid: the report, refused.
-type Invalid struct{ product.Report }
 
 func cmdValidate(e *env) (any, error) {
 	if err := e.m.Prepare(e.c); err != nil {
@@ -64,10 +77,8 @@ func cmdValidate(e *env) (any, error) {
 		p := product.ReadLocalPolicy(e.m.Project)
 		report.LocalPolicy = &p
 	}
-	if !report.Valid {
-		return nil, refusal.Newf("studio-invalid", "The product records have %d structural problem(s): %s", len(report.Errors), strings.Join(report.Errors, "; ")).
-			Then("Fix each in the file it names; mach studio status shows them too.")
-	}
+	// The report is what was asked for, valid or not: an invalid memory is answered with valid false and every problem,
+	// not refused. (0.38.1 printed the same report and ended with exit code 1.)
 	return report, nil
 }
 
@@ -118,18 +129,18 @@ func cmdProjectInit(e *env) (any, error) {
 		Status: product.ProjectDraft, Vision: strings.TrimSpace(o.Vision.v), Outcomes: outcomes}
 	// M20: one project per repository. The project already on GitHub is taken, never a second one started beside it.
 	read := &ProjectRead{}
-	if product.RemoteRepository(e.c, e.m.Project) != "" {
+	if tracker.RemoteOnGitHub(e.c, e.m.Project) != "" {
 		if e.n.ProjectOnGitHub == nil {
 			return nil, notJoined("reading this repository's project on GitHub")
 		}
-		read, err = e.n.ProjectOnGitHub(e.c, e.m)
+		read, err = e.n.ProjectOnGitHub(e.c, e.app)
 		if err != nil {
 			return nil, err
 		}
 		read.Connected = true
 	}
 	if len(read.Taken) > 0 {
-		return read.Taken, nil // the whole project was brought in from GitHub; the words given were not used
+		return e.takenFromGitHub(read) // the whole project was brought in from GitHub; the words given were not used
 	}
 	if !read.Checked && read.Connected && !read.NoGH && !o.Anyway {
 		return nil, refusal.Newf(CodeGitHubUnread, "MACH could not read GitHub, so it cannot tell whether this repository already has a project. %s "+
@@ -144,11 +155,12 @@ func cmdProjectInit(e *env) (any, error) {
 	}
 	var warned []string
 	answer := Answer{}
-	var chosen *ProjectIssue
+	var chosen *handoff.ProductItem
+	var chosenText *handoff.Text
 	if read.Checked && len(read.Projects) > 0 {
-		var readable []ProjectIssue
+		var readable []handoff.ProductItem
 		for _, p := range read.Projects {
-			if product.ProjectRE.MatchString(p.ID) && p.Text != nil {
+			if product.ProjectRE.MatchString(p.ID) && handoff.ParseProjectText(p.Title, p.Body) != nil {
 				readable = append(readable, p)
 			}
 		}
@@ -157,7 +169,7 @@ func cmdProjectInit(e *env) (any, error) {
 		if len(readable) > 0 {
 			pick, how = readable[0], "the oldest one MACH can read"
 		}
-		chosen = &pick
+		chosen, chosenText = &pick, handoff.ParseProjectText(pick.Title, pick.Body)
 		if len(read.Projects) > 1 {
 			var numbers, extra []int
 			for _, p := range read.Projects {
@@ -166,19 +178,19 @@ func cmdProjectInit(e *env) (any, error) {
 					extra = append(extra, p.Number)
 				}
 			}
-			warned = append(warned, severalProjects(numbers, pick.Number, how))
+			warned = append(warned, severalProjects(numbers, pick.Number, how)) // never a stop: the oldest is taken and said
 			answer["extra_issues"] = extra
 		}
 	}
 	adopted := 0
 	if chosen != nil && product.ProjectRE.MatchString(chosen.ID) {
 		data.ProjectID = chosen.ID
-		if chosen.Text == nil {
+		if chosenText == nil {
 			warned = append(warned, fmt.Sprintf("This repository already has a project issue on GitHub (#%d), but its text is not in the form MACH writes, "+
 				"so MACH could not take its name, vision and outcomes. Your project is defined here with your own words. When you mark "+
 				"a slice ready, MACH writes them to #%d; what it holds now stays in its edit history on GitHub.", chosen.Number, chosen.Number))
 		} else {
-			data.Name, data.Vision, data.Outcomes = chosen.Text.Name, chosen.Text.Vision, append([]string{}, chosen.Text.Outcomes...)
+			data.Name, data.Vision, data.Outcomes = chosenText.Name, chosenText.Vision, append([]string{}, chosenText.Outcomes...)
 		}
 		adopted = chosen.Number
 	} else if chosen != nil {
@@ -197,10 +209,11 @@ func cmdProjectInit(e *env) (any, error) {
 	}
 	answer["project"], answer["path"] = data, e.m.ProjectPath()
 	if adopted != 0 {
-		if e.n.LinkProject == nil {
-			return nil, notJoined("linking the project to its issue on GitHub")
+		h, err := e.handoff()
+		if err != nil {
+			return nil, err
 		}
-		if err := e.n.LinkProject(e.c, e.m, read.Repository, *chosen, chosen.Text == nil); err != nil {
+		if err := h.LinkProject(read.Repository, *chosen, chosenText == nil); err != nil {
 			return nil, err
 		}
 		answer["taken_from_github"] = adopted
@@ -211,7 +224,7 @@ func cmdProjectInit(e *env) (any, error) {
 			answer["warned"] = warned
 		}
 		note := append([]string{}, warned...)
-		if chosen.Text != nil {
+		if chosenText != nil {
 			note = append(note, fmt.Sprintf("This repository already has a project on GitHub (#%d), so MACH took its name, vision and outcomes from there. "+
 				"Your own words were not used. A repository holds one project.", adopted))
 		}
@@ -227,6 +240,35 @@ func cmdProjectInit(e *env) (any, error) {
 		answer["note"] = fmt.Sprintf("MACH could not check GitHub for a project already there. %s It checks again when you mark a slice ready.", read.Problem)
 	}
 	return answer, nil
+}
+
+// takenFromGitHub is project init's answer when the project GitHub holds was brought in whole instead: joining's answer
+// with the project now here, the issue it came from, and a note that says first what joining said.
+func (e *env) takenFromGitHub(read *ProjectRead) (any, error) {
+	var joined map[string]jsontext.Value
+	if err := json.Unmarshal(read.Taken, &joined); err != nil {
+		return nil, fmt.Errorf("reading what joining took: %w", err)
+	}
+	out := Answer{}
+	for k, v := range joined {
+		out[k] = v
+	}
+	project, err := e.m.ReadProject()
+	if err != nil {
+		return nil, err
+	}
+	out["project"], out["path"], out["taken_from_github"] = project, e.m.ProjectPath(), read.TakenIssue
+	out["url"] = nil
+	if url, err := rules.IssueURL(read.Repository, read.TakenIssue); err == nil {
+		out["url"] = url
+	}
+	var warned, inWords []string
+	_ = json.Unmarshal(joined["warned"], &warned)
+	_ = json.Unmarshal(joined["in_words"], &inWords)
+	note := append(warned, fmt.Sprintf("This repository already has a project on GitHub (#%d), so MACH brought it in from there. "+
+		"The words you gave were not used: a repository holds one project.", read.TakenIssue))
+	out["note"] = strings.Join(append(note, inWords...), " ")
+	return out, nil
 }
 
 // severalProjects is the warning when the repository has more than one project issue (handoff.several_projects).
@@ -384,23 +426,9 @@ func cmdEpicLink(e *env) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var data *product.Epic
-	err = e.m.Commit("Linking the epic to Jira", func(tx *product.Tx) error {
-		ep, err := e.m.ReadEpic(e.c.Arg(0))
-		if err != nil {
-			return err
-		}
-		ep.Tracking, data = tracking(key), ep
-		return tx.PutEpic(ep)
-	})
+	data, ready, err := LinkEpic(e.m, e.c.Arg(0), key)
 	if err != nil {
 		return nil, err
-	}
-	ready := []string{}
-	for _, s := range e.m.Slices() {
-		if s.EpicID == data.EpicID && s.Status == product.Approved && (s.Tracking == nil || s.Tracking.Jira == "") {
-			ready = append(ready, s.SliceID)
-		}
 	}
 	note := "No Jira key"
 	if key != "" {

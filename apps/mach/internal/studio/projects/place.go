@@ -10,6 +10,7 @@ import (
 	"mach/internal/cli"
 	"mach/internal/issues/rules"
 	"mach/internal/studio/projects/archive"
+	"mach/internal/studio/shape/replaced"
 	"mach/internal/work"
 )
 
@@ -49,10 +50,7 @@ func (s *Studio) checkDestination(needs Needs, in *incoming) error {
 		}
 		return refuseUnchanged("Bringing in " + name + " stopped part way. Finish it first: run the import again with that file, or set it aside.")
 	}
-	if needs.Structural == nil {
-		return notJoined("the product memory's structural check")
-	}
-	if errs := s.destinationErrors(needs); len(errs) > 0 {
+	if errs := s.destinationErrors(); len(errs) > 0 {
 		return refuseUnchanged("Your own workspace has problems that must be fixed first: " + strings.Join(first(errs, 5), "; ") + ".")
 	}
 	return nil
@@ -60,8 +58,8 @@ func (s *Studio) checkDestination(needs Needs, in *incoming) error {
 
 // destinationErrors is the destination's own structural problems. A workspace with no project yet is not a
 // problem here: it is the new-project case.
-func (s *Studio) destinationErrors(needs Needs) []string {
-	errs := needs.Structural(s.Draft)
+func (s *Studio) destinationErrors() []string {
+	errs := structural(s.Draft)
 	if s.hasProject() || isLink(s.draftPath(projectRel)) {
 		return errs
 	}
@@ -84,22 +82,23 @@ func (s *Studio) chooseMode(c *cli.Call, needs Needs, in *incoming) (string, str
 		}
 		return "join", into, nil, nil
 	}
-	if needs.Hand.Project == nil {
-		return "", "", nil, notJoined("reading the project issues GitHub holds")
+	h, err := s.hand()
+	if err != nil {
+		return "", "", nil, err
 	}
-	seen := needs.Hand.Project(c)
+	seen := h.GitHubProject(c)
 	var notes []string
 	if seen.Reachable {
 		if len(seen.Projects) > 1 {
 			var named []string
-			for _, n := range seen.Projects {
-				named = append(named, sprintf("#%d", n))
+			for _, p := range seen.Projects {
+				named = append(named, sprintf("#%d", p.Number))
 			}
 			return "", "", nil, refuseUnchanged("This repository has several project issues on GitHub (" + strings.Join(named, ", ") + "). One repository holds one project. " +
 				"Close the one that should not be there, then try again.")
 		}
 		if len(seen.Projects) == 1 {
-			n := seen.Projects[0]
+			n := seen.Projects[0].Number
 			return "", "", nil, refuseUnchanged(s.say(
 				sprintf("This repository already has a project on GitHub (#%d), and your workspace does not have it yet. Define the project first, which takes it "+
 					"from GitHub (project init), then bring the archive in; its epics join that project.", n),
@@ -201,7 +200,7 @@ func (s *Studio) prepare(c *cli.Call, needs Needs, path string) (*prepared, erro
 	for old, m := range matched {
 		fixed[old] = m.Here
 	}
-	mapping, why, err := numbering(needs, mode, ids, used, fixed)
+	mapping, why, err := numbering(mode, ids, used, fixed)
 	if err != nil {
 		return nil, err
 	}
@@ -223,10 +222,8 @@ func (s *Studio) prepare(c *cli.Call, needs Needs, path string) (*prepared, erro
 func (s *Studio) settleClashes(c *cli.Call, needs Needs, mapping map[string]string, firstBuilt *built, earlier map[string]string) (map[string]string, []RenumberedOnResume, []string, error) {
 	other := s.elsewhere()
 	handed := map[string]bool{}
-	if needs.Hand.HandedOver != nil {
-		for _, id := range needs.Hand.HandedOver(s.Project) {
-			handed[id] = true
-		}
+	for _, id := range s.ledger().HandedOver() {
+		handed[id] = true
 	}
 	type clash struct{ old, now string }
 	var clashes []clash
@@ -255,13 +252,14 @@ func (s *Studio) settleClashes(c *cli.Call, needs Needs, mapping map[string]stri
 			if wasPlaced && here != placed {
 				// Never blocked: a person changed this file, and the number is now another slice's. Their file is kept
 				// whole, aside, before it is removed; the import's file comes in under the new number.
-				if needs.KeepReplaced == nil {
-					return nil, nil, nil, notJoined("keeping a replaced version")
+				h, err := s.hand()
+				if err != nil {
+					return nil, nil, nil, err
 				}
 				data, _ := os.ReadFile(target)
 				name := filepath.Base(rel)
-				where, err := needs.KeepReplaced(c, "import-"+cl.now, map[string]string{name: string(data)},
-					map[string]string{"what": "files", "about": "the file you changed under " + cl.now + " while a project was brought in"})
+				where, err := h.KeepReplaced("import-"+cl.now, map[string]string{name: string(data)},
+					replaced.Meta{What: "files", About: "the file you changed under " + cl.now + " while a project was brought in"})
 				if err != nil {
 					return nil, nil, nil, err
 				}
@@ -370,10 +368,7 @@ func valuesSet(mapping map[string]string) map[string]bool {
 }
 
 func (s *Studio) shippedNow(c *cli.Call, needs Needs) ([]string, []string, bool) {
-	if needs.Hand.Shipped == nil {
-		return nil, nil, false
-	}
-	return needs.Hand.Shipped(c)
+	return s.shipped(c, needs)
 }
 
 // plan is the same computation as run, then it stops. It writes nothing to the project; the map is kept beside the
@@ -684,14 +679,11 @@ func (s *Studio) mergeSets(c *cli.Call, needs Needs, in *incoming, b *built, mod
 			}
 			data = obj{"schema_version": 1, "project_id": into, "needs": canonicalNeeds(merged), "none": ordered}
 		}
-		if needs.SaveSet == nil {
-			return there, notJoined("writing the project's principles and technical needs")
-		}
 		kind, what := "needs", "Bringing in the project's technical needs"
 		if set.kind == "PP" {
 			kind, what = "principles", "Bringing in the project's principles"
 		}
-		if err := needs.SaveSet(c, kind, toValue(data), what); err != nil {
+		if err := s.saveSet(kind, data, what); err != nil {
 			return there, err
 		}
 		for _, item := range added {
@@ -758,7 +750,7 @@ func (s *Studio) run(c *cli.Call, needs Needs, path string, readyStep bool) (any
 		targets[rel] = sha(data)
 	}
 	before := map[string]bool{}
-	for _, e := range s.destinationErrors(needs) {
+	for _, e := range s.destinationErrors() {
 		before[e] = true
 	}
 	resuming := p.record != nil
@@ -868,10 +860,11 @@ func (s *Studio) run(c *cli.Call, needs Needs, path string, readyStep bool) (any
 		there += n
 	}
 	if len(b.order) > 0 {
-		if needs.Hand.PlaceOrder == nil {
-			return nil, notJoined("the hand-off ledger's order of each epic")
+		h, err := s.hand()
+		if err != nil {
+			return nil, err
 		}
-		n, written, err := needs.Hand.PlaceOrder(s.Project, b.order, p.first.order)
+		n, written, err := h.PlaceOrder(b.order, p.first.order)
 		if err != nil {
 			return nil, refuse(stoppedOS(err))
 		}
@@ -896,7 +889,7 @@ func (s *Studio) run(c *cli.Call, needs Needs, path string, readyStep bool) (any
 
 	// 4. Finished: the check once more, the record kept (with everything it placed), staging and the log removed.
 	var introduced []string
-	for _, e := range needs.Structural(s.Draft) {
+	for _, e := range structural(s.Draft) {
 		if !before[e] {
 			introduced = append(introduced, e)
 		}

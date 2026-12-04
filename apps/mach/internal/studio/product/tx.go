@@ -170,6 +170,18 @@ func sameAsFile(path string, v any) (bool, error) {
 	return string(before) == string(data), nil
 }
 
+// Locked runs do under the memory's lock, for a change that moves records between files rather than staging them
+// (renumbering a draft: a record written under its new ID and the old file removed). Nothing is checked afterwards;
+// the caller reports the memory's structural state. 0.38.1: studio.py renumber wrote its files directly.
+func (m *Memory) Locked(do func() error) error {
+	unlock, err := m.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return do()
+}
+
 // Record writes a record as bookkeeping: no new revision and no structural check (a slice check's result, a resumed
 // slice's state, a widening found by a check). 0.38.1: studio.py save(..., bump=False).
 func (m *Memory) Record(s *Slice) error {

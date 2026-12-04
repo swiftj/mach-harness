@@ -1,301 +1,187 @@
 package projects
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"os"
 	"path/filepath"
-	"regexp"
-	"sort"
-	"strings"
 	"testing"
 
 	"mach/internal/cli"
+	"mach/internal/issues/rules"
+	"mach/internal/studio/shape"
+	"mach/internal/studio/shape/handoff"
+	"mach/internal/studio/shape/tracker"
 	"mach/internal/testkit"
+	"mach/internal/work"
 )
 
-// A small stand-in for the areas this package reaches through Needs: it reads and writes the same files 0.38.1 does
-// (.factory/studio/draft/..., issues.json's order, session.json), checks only what the tests here rely on, and
-// rewrites IDs by the token rule. It is not the product memory's model, the hand-off ledger or the rewriter: those
-// are other packages' and are joined in the command tree.
+// What this package's tests give for the needs that are other parts' whole commands (`slice ready`, `slice take`,
+// a refresh, publishing): small stand-ins that write the same files 0.38.1 does. Everything else is the real thing:
+// the product memory, the hand-off record, and GitHub as an in-memory tracker.Fake whose issues are written with the
+// issue rules' own templates. The whole commands themselves are joined, and tested, in internal/studio.
 
 type standIn struct {
-	t        testing.TB
-	project  string
-	read     GitHubRead
-	complete func(Completion) Completed
-	numbers  GitHubNumbers
-	projects GitHubProjects
-	marked   []string
-	orderErr error
-	refuse   map[string]string // slice ID -> the refusal marking it ready answers
+	t       testing.TB
+	project string
+	hub     *tracker.Fake
+	marked  []string
+	refuse  map[string]string // slice ID -> the refusal marking it ready answers
+	takes   map[int]takeAs    // issue -> what `slice take` opens
+}
+
+// takeAs is what the `slice take` stand-in opens for an issue.
+type takeAs struct {
+	SliceID, Title, EpicID, StateLabel string
+	ApprovedHere                       bool
 }
 
 func newStandIn(t testing.TB, project string) *standIn {
-	return &standIn{t: t, project: project, refuse: map[string]string{}}
-}
-
-var tokenRE = regexp.MustCompile(`(SLICE|EPIC|IDEA|PP|TN|PRD|DES)-[0-9]+`)
-
-func rewriteText(text string, mapping map[string]string) (string, []IDNote) {
-	var notes []IDNote
-	var out strings.Builder
-	last := 0
-	for _, span := range tokenRE.FindAllStringIndex(text, -1) {
-		if span[0] > 0 {
-			b := text[span[0]-1]
-			if isAlnum(b) || b == '-' {
-				continue
-			}
-		}
-		if span[1] < len(text) && isAlnum(text[span[1]]) {
-			continue
-		}
-		token := text[span[0]:span[1]]
-		out.WriteString(text[last:span[0]])
-		if now, ok := mapping[token]; ok {
-			out.WriteString(now)
-		} else {
-			out.WriteString(token)
-			line := strings.Count(text[:span[0]], "\n") + 1
-			notes = append(notes, IDNote{Line: &line, ID: token, Why: "not_in_archive"})
-		}
-		last = span[1]
-	}
-	out.WriteString(text[last:])
-	return out.String(), notes
-}
-
-func rewriteValue(v any, mapping map[string]string) any {
-	switch x := v.(type) {
-	case string:
-		if now, ok := mapping[x]; ok {
-			return now
-		}
-		now, _ := rewriteText(x, mapping)
-		return now
-	case []any:
-		out := make([]any, len(x))
-		for i, item := range x {
-			out[i] = rewriteValue(item, mapping)
-		}
-		return out
-	case map[string]any:
-		out := map[string]any{}
-		for k, item := range x {
-			out[k] = rewriteValue(item, mapping)
-		}
-		return out
-	}
-	return v
+	return &standIn{t: t, project: project, hub: tracker.NewFake("", "pm"), refuse: map[string]string{}, takes: map[int]takeAs{}}
 }
 
 func (s *standIn) needs() Needs {
 	return Needs{
-		Structural: s.structural,
-		CheckRecord: func(kind string, record jsontext.Value, projectID string) []string {
-			o, err := decode(record)
-			if err != nil {
-				return []string{"x: not an object"}
-			}
-			switch kind {
-			case "project":
-				if !projectIDRE.MatchString(str(o, "project_id")) {
-					return []string{"product/project.json: project_id is not a project ID"}
-				}
-			case "epic":
-				if !epicIDRE.MatchString(str(o, "epic_id")) || str(o, "title") == "" {
-					return []string{"epic: not an epic"}
-				}
-			case "slice":
-				if !sliceIDRE.MatchString(str(o, "slice_id")) || str(o, "status") == "" {
-					return []string{"slice: status is missing"}
-				}
-			case "principles", "needs":
-				if str(o, "project_id") != projectID {
-					return []string{kind + ": project_id is another project's"}
-				}
-			}
-			return nil
-		},
-		SaveSet: func(c *cli.Call, kind string, record jsontext.Value, what string) error {
-			o, _ := decode(record)
-			return writeWhole(filepath.Join(s.project, ".factory/studio/draft/product", kind+".json"), canonical(o))
-		},
-		KeepReplaced: func(c *cli.Call, name string, files map[string]string, about map[string]string) (string, error) {
-			for file, text := range files {
-				if err := writeWhole(filepath.Join(s.project, ".factory/studio/replaced", name, file), []byte(text)); err != nil {
-					return "", err
-				}
-			}
-			return ".factory/studio/replaced/" + name, nil
-		},
-		IDs: IDNeeds{
-			Numbering: func(incoming map[string][]string, firstFree map[string]*int) map[string]string {
-				out := map[string]string{}
-				for kind, ids := range incoming {
-					ids = byNumber(ids)
-					for i, id := range ids {
-						if firstFree[kind] == nil {
-							out[id] = id
-						} else {
-							out[id] = formatID(kind, *firstFree[kind]+i)
-						}
-					}
-				}
-				return out
-			},
-			RewriteText: rewriteText,
-			RewriteRecord: func(kind string, record jsontext.Value, mapping map[string]string, projectID *string) (jsontext.Value, []IDNote, error) {
-				o, err := decode(record)
-				if err != nil {
-					return nil, nil, err
-				}
-				out := rewriteValue(o, mapping).(map[string]any)
-				if projectID != nil {
-					if _, has := out["project_id"]; has {
-						out["project_id"] = *projectID
-					}
-				}
-				return toValue(out), nil, nil
-			},
-		},
-		CheckIdea: func(record jsontext.Value) []string { return nil },
-		Document: func(kind string, raw []byte, suffix string) (int, jsontext.Value, string) {
-			return len(lines(string(raw))), jsontext.Value("[]"), ""
-		},
-		CheckMap: func(kind string, epics, slices jsontext.Value, lineCount int) []string { return nil },
-		Hand: HandNeeds{
-			Ledger: s.ledger,
-			SliceView: func(project, sliceID string, work jsontext.Value) SliceView {
-				o, _ := decode(work)
-				status := str(o, "status")
-				progress := map[string]string{"approved_for_engineering": "ready_to_build"}[status]
-				if progress == "" {
-					progress = status
-				}
-				var revision *int // the revision handed over, as the ledger holds it
-				ledger, _ := readObj(filepath.Join(project, ".factory/studio/issues.json"))
-				if n, ok := whole(child(child(ledger, "slices"), sliceID)["revision"]); ok {
-					revision = &n
-				}
-				return SliceView{Progress: progress, Revision: revision, Saved: status == "approved_for_engineering"}
-			},
-			EffectiveOrder: func(project, epicID string, local map[string]jsontext.Value) []string {
-				ledger, _ := readObj(filepath.Join(project, ".factory/studio/issues.json"))
-				return strs(child(child(ledger, "order"), epicID)["slices"])
-			},
-			PlaceOrder: func(project string, orders map[string][]string, before map[string][]string) (int, int, error) {
-				if s.orderErr != nil {
-					return 0, 0, s.orderErr
-				}
-				path := filepath.Join(project, ".factory/studio/issues.json")
-				ledger, ok := readObj(path)
-				if !ok {
-					ledger = obj{"schema_version": 1, "slices": obj{}, "epics": obj{}}
-				}
-				order := child(ledger, "order")
-				if order == nil {
-					order = obj{}
-					ledger["order"] = order
-				}
-				there, placed := 0, 0
-				for epic, slices := range orders {
-					if have := strs(child(order, epic)["slices"]); len(have) > 0 {
-						there++
-						continue
-					}
-					items := []any{}
-					for _, id := range slices {
-						items = append(items, id)
-					}
-					order[epic] = obj{"slices": items}
-					placed++
-				}
-				return there, placed, writeWhole(path, canonical(ledger))
-			},
-			HandedOver: func(project string) []string { return nil },
-			Numbers:    func(c *cli.Call) GitHubNumbers { return s.numbers },
-			SharedSliceIDs: func(c *cli.Call) ([]int, []string, bool) {
-				return nil, nil, false
-			},
-			Project: func(c *cli.Call) GitHubProjects { return s.projects },
-			Shipped: func(c *cli.Call) ([]string, []string, bool) { return []string{}, []string{}, true },
-			Read:    func(c *cli.Call) GitHubRead { return s.read },
-			Complete: func(c *cli.Call, in Completion) (Completed, error) {
-				if s.complete != nil {
-					return s.complete(in), nil
-				}
-				return Completed{Files: map[string][]byte{}, Epics: map[string]obj{}, Slices: map[string]obj{}, Numbers: map[string]int{},
-					SliceFacts: map[string]SliceFact{}}, nil
-			},
+		GitHub: s.hub,
+		Shipped: func(ctx context.Context, project string) work.Shipped {
+			commit := "0000000000000000000000000000000000000000"
+			return work.Shipped{Commit: &commit}
 		},
 		Ready: ReadyNeeds{
-			PrinciplesUnpublished: func(c *cli.Call) bool { return false },
-			NeedsUnpublished:      func(c *cli.Call) bool { return false },
-			PublishPrinciples:     func(c *cli.Call) error { return nil },
-			PublishNeeds:          func(c *cli.Call) error { return nil },
-			MarkReady: func(c *cli.Call, sliceID string) (MarkedReady, error) {
+			PublishPrinciples: func(c *cli.Call, app bool) error { return nil },
+			PublishNeeds:      func(c *cli.Call, app bool) error { return nil },
+			MarkReady: func(c *cli.Call, app bool, sliceID string) (shape.Answer, error) {
 				if why, ok := s.refuse[sliceID]; ok {
-					return MarkedReady{}, refuse(why)
+					return nil, refuse(why)
 				}
 				path := filepath.Join(s.project, ".factory/studio/draft/product/slices", sliceID+".json")
 				o, _ := readObj(path)
 				o["status"] = "approved_for_engineering"
 				s.marked = append(s.marked, sliceID)
-				folder := "product/ready/" + sliceID
-				return MarkedReady{Ready: true, Folder: &folder, Note: sliceID + " is ready."}, writeWhole(path, canonical(o))
+				if err := writeWhole(path, canonical(o)); err != nil {
+					return nil, err
+				}
+				h, err := s.handoff(c)
+				if err != nil {
+					return nil, err
+				}
+				err = h.Exclusive(func() error { // written to the ready folder, as `slice ready` records it
+					l := h.Load()
+					saved := "folder"
+					l.Entry(sliceID).Saved = &saved
+					return h.Save(l)
+				})
+				return shape.Answer{"ready": true, "saved_to": "folder", "folder": "product/ready/" + sliceID, "note": sliceID + " is ready."}, err
+			},
+		},
+		Join: JoinNeeds{
+			TakeSlice: func(c *cli.Call, app bool, issue int, found *shape.Found, oursOnly bool) (shape.Answer, error) {
+				taken, ok := s.takes[issue]
+				if !ok {
+					return nil, refuse(sprintf("#%d is not a slice", issue))
+				}
+				status := "interviewing"
+				if taken.ApprovedHere {
+					status = "approved_for_engineering"
+				}
+				d := draft{p: &testkit.Project{Dir: s.project, T: s.t}}
+				d.slice("lending", taken.SliceID, taken.EpicID, taken.Title, status)
+				h, err := s.handoff(c)
+				if err != nil {
+					return nil, err
+				}
+				err = h.Exclusive(func() error {
+					l := h.Load()
+					l.ForRepository(found.Repository)
+					n := issue
+					l.Entry(taken.SliceID).Number = &n
+					return h.Save(l)
+				})
+				var label any
+				if taken.StateLabel != "" {
+					label = &taken.StateLabel
+				}
+				work, _ := readObj(filepath.Join(s.project, ".factory/studio/draft/product/slices", taken.SliceID+".json"))
+				return shape.Answer{"taken": true, "slice": toValue(work), "slice_id": taken.SliceID, "approved_here": taken.ApprovedHere,
+					"state_label": label, "epic": map[string]any{"epic_id": taken.EpicID}, "opened_first": []string{}}, err
+			},
+			Refresh: func(c *cli.Call, app bool, found *shape.Found, joined jsontext.Value) (shape.Answer, error) {
+				return shape.Answer{"refreshed": true}, nil
 			},
 		},
 	}
 }
 
-// structural is a small part of product.validate_workspace: every slice's epic and dependencies are known, and a
-// slice names a spec that is there.
-func (s *standIn) structural(draft string) []string {
-	var errs []string
-	epics := map[string]bool{}
-	for _, path := range listFiles(filepath.Join(draft, "product/epics"), func(n string) bool { return strings.HasSuffix(n, ".json") }) {
-		epics[strings.TrimSuffix(filepath.Base(path), ".json")] = true
+func (s *standIn) handoff(c *cli.Call) (*handoff.Handoff, error) {
+	st, err := newStudio(c, false, s.hub)
+	if err != nil {
+		return nil, err
 	}
-	slices := map[string]obj{}
-	for _, path := range listFiles(filepath.Join(draft, "product/slices"), func(n string) bool { return strings.HasSuffix(n, ".json") }) {
-		o, _ := readObj(path)
-		slices[strings.TrimSuffix(filepath.Base(path), ".json")] = o
-	}
-	if (len(epics) > 0 || len(slices) > 0) && !isFile(filepath.Join(draft, "product/project.json")) {
-		errs = append(errs, "product/project.json: the project is missing")
-	}
-	for _, id := range keys(slices) {
-		o := slices[id]
-		if !epics[str(o, "epic_id")] {
-			errs = append(errs, "product/slices/"+id+".json: epic_id is unknown")
-		}
-		for _, d := range strs(o["dependencies"]) {
-			if slices[d] == nil {
-				errs = append(errs, "product/slices/"+id+".json: unknown dependency '"+d+"'")
-			}
-		}
-		if path := str(o, "spec_path"); path != "" && !isFile(filepath.Join(draft, path)) {
-			errs = append(errs, "product/slices/"+id+".json: spec_path names no spec")
-		}
-	}
-	sort.Strings(errs)
-	return errs
+	return st.hand()
 }
 
-func (s *standIn) ledger(project string) (Ledger, error) {
-	l := Ledger{Slices: map[string]LedgerSlice{}, Epics: map[string]int{}, SeenSlices: map[string]int{}}
-	o, ok := readObj(filepath.Join(project, ".factory/studio/issues.json"))
-	if !ok {
-		return l, nil
+// ---- GitHub as another product manager left it, written with the issue rules' templates ----
+
+// onGitHub makes the Fake GitHub a repository's, holding nothing yet.
+func (s *standIn) onGitHub(repository string) *tracker.Fake {
+	s.hub.Repo = repository
+	return s.hub
+}
+
+func projectIssue(t testing.TB, hub *tracker.Fake, id, name, vision string, outcomes ...string) int {
+	body, err := rules.ProjectIssueBody(id, vision, outcomes, nil, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	l.Repository = str(o, "repository")
-	for id, entry := range child(o, "slices") {
-		e, _ := entry.(map[string]any)
-		n, _ := whole(e["number"])
-		l.Slices[id] = LedgerSlice{Number: n, SpecSHA256: str(e, "spec_sha256"), WhySHA256: str(e, "why_sha256"), MocksSHA256: str(e, "mocks_sha256")}
+	return hub.Add(name, body, "open", "mach:project")
+}
+
+func epicIssue(t testing.TB, hub *tracker.Fake, id, title string, criteria ...string) int {
+	body, err := rules.EpicIssueBody(id, criteria, nil, false)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return l, nil
+	return hub.Add(title, body, "open", "mach:epic")
+}
+
+// sliceIssue is a slice marked ready by login on GitHub: its issue with the spec and why, and the approval comment.
+func sliceIssue(t testing.TB, hub *tracker.Fake, id, title string, epic int, spec, why, state, login string, labels ...string) int {
+	body, err := rules.SliceIssueBody(rules.SliceBodyFields{SliceID: id, Revision: 1, Epic: epic, Why: why, Spec: spec})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := hub.Add(title, body, state, append([]string{"mach:slice"}, labels...)...)
+	approval, err := rules.ApprovalComment(rules.ApprovalFields{SliceID: id, Revision: 1, Login: login, SpecSHA256: rules.SHA256Hex(spec),
+		WhySHA256: rules.SHA256Hex(why)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub.AddComment(n, login, approval)
+	return n
+}
+
+func ideaIssue(t testing.TB, hub *tracker.Fake, id, title, brief string) int {
+	body, err := rules.ShapeIssueBody(id, 1, &brief, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hub.Add(title, body, "open", rules.ShapeIdeaLabel)
+}
+
+// breakLedger makes writing the hand-off record fail (its file is a folder), as a full disk would; mend undoes it.
+func breakLedger(t testing.TB, project string) (mend func()) {
+	path := filepath.Join(project, ".factory/studio/issues.json")
+	saved, had := os.ReadFile(path)
+	_ = os.Remove(path)
+	if err := os.MkdirAll(filepath.Join(path, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		_ = os.RemoveAll(path)
+		if had == nil {
+			_ = os.WriteFile(path, saved, 0o644)
+		}
+	}
 }
 
 // ---- building a project's draft workspace for the tests, in 0.38.1's files ----

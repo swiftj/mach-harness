@@ -14,6 +14,8 @@ import (
 
 	"mach/internal/issues/rules"
 	"mach/internal/refusal"
+	"mach/internal/studio/brief"
+	"mach/internal/studio/product"
 	"mach/internal/studio/shape/handoff"
 	"mach/internal/studio/shape/replaced"
 	"mach/internal/studio/shape/requests"
@@ -23,53 +25,8 @@ import (
 // publish to GitHub (principles, acceptance, closing a second project issue), reconcile with it, and refresh from it.
 //
 // 0.38.1: studio.py's cmd_slice_ready (mark_ready), cmd_slice_reopen, cmd_slice_move, cmd_slice_take (take_slice),
-// cmd_slice_link, cmd_epic_link, cmd_acceptance_record, publish_principles, cmd_reconcile, refreshed and
-// cmd_project_close_issue.
-
-func (s *Studio) project() (handoff.Project, error) {
-	if s.Needs.Project == nil {
-		return handoff.Project{}, notJoined("the product memory (product.py)")
-	}
-	p, ok, err := s.Needs.Project(s.Project)
-	if err != nil {
-		return p, err
-	}
-	if !ok {
-		return p, refusal.New("no-project", s.say("No project yet.", "No project yet. Define the project first.")).
-			Then(s.say("Define it: project init.", "Define the project first."))
-	}
-	return p, nil
-}
-
-func (s *Studio) epic(id string) (Epic, error) {
-	if s.Needs.Epics == nil {
-		return Epic{}, notJoined("the product memory (product.py)")
-	}
-	all, err := s.Needs.Epics(s.Project)
-	if err != nil {
-		return Epic{}, err
-	}
-	e, ok := all[id]
-	if !ok {
-		return Epic{}, refusal.Newf("no-epic", "No epic %s.", id).Then("Name one of the workspace's epics.")
-	}
-	return e, nil
-}
-
-func (s *Studio) slice(id string) (Slice, error) {
-	_, all, err := s.local()
-	if err != nil {
-		return Slice{}, err
-	}
-	if s.Needs.Slices == nil {
-		return Slice{}, notJoined("the product memory (product.py)")
-	}
-	sl, ok := all[id]
-	if !ok {
-		return Slice{}, refusal.Newf("no-slice", "No slice %s.", id).Then("Name one of the workspace's slices.")
-	}
-	return sl, nil
-}
+// cmd_renumber, cmd_acceptance_record, cmd_reconcile, refreshed and cmd_project_close_issue. (slice link, epic link and
+// principle publish are the brief side's verbs.)
 
 func readFile(path string) (string, bool) {
 	if path == "" {
@@ -82,14 +39,6 @@ func readFile(path string) (string, bool) {
 	return string(data), true
 }
 
-func (s *Studio) sliceJSON(id string) jsontext.Value {
-	if s.Needs.SliceJSON == nil {
-		return nil
-	}
-	v, _ := s.Needs.SliceJSON(s.Project, id)
-	return v
-}
-
 // ---- slice ready ----
 
 // SliceReady approves a slice and hands it to the builders: its GitHub issue under its epic, or the ready folder.
@@ -99,7 +48,7 @@ func (s *Studio) SliceReady(ctx context.Context, id string, withoutMocks bool) (
 	first := ""
 	if s.Needs.BeforeReady != nil {
 		var err error
-		if first, err = s.Needs.BeforeReady(ctx, s.Project, id, withoutMocks); err != nil {
+		if first, err = s.Needs.BeforeReady(s.call, id, withoutMocks, s.App); err != nil {
 			return nil, err
 		}
 	}
@@ -161,90 +110,96 @@ func carried(err error, done []string) error {
 }
 
 func (s *Studio) renumberTaken(ctx context.Context, id string, taken *handoff.NumberTaken) (string, string, map[string]string, error) {
-	if s.Needs.Renumber == nil {
-		return "", "", nil, notJoined("renumbering drafts (studio.py renumber)")
-	}
 	sl, err := s.slice(id)
 	if err != nil {
 		return "", "", nil, err
 	}
 	if taken.Kind == "epic" {
-		if taken.Lost && s.Needs.UndoApproval != nil {
-			_ = s.Needs.UndoApproval(ctx, s.Project, id, fmt.Sprintf("Someone else saved a different epic as %s at the same moment, so the epic was given a new number.", sl.EpicID))
+		if taken.Lost {
+			_ = s.undoApproval(id, fmt.Sprintf("Someone else saved a different epic as %s at the same moment, so the epic was given a new number.", sl.EpicID))
 		}
-		to, err := s.Needs.Renumber(ctx, s.Project, "epic", sl.EpicID)
+		moved, err := s.renumber(ctx, "epic", sl.EpicID)
 		if err != nil {
 			return "", "", nil, err
-		}
-		if h, err := s.Handoff(); err == nil {
-			_ = h.ForgetEpicLost(sl.EpicID)
 		}
 		lead := fmt.Sprintf("%s was already used on GitHub by another epic (#%d), so ", sl.EpicID, taken.Holder)
 		if taken.Lost {
 			lead = taken.Message + " "
 		}
-		return id, fmt.Sprintf("%sMACH gave your epic the next free number: %s is now %s.", lead, sl.EpicID, to), map[string]string{"from": sl.EpicID, "to": to}, nil
+		return id, fmt.Sprintf("%sMACH gave your epic the next free number: %s is now %s.", lead, sl.EpicID, moved.To), map[string]string{"from": sl.EpicID, "to": moved.To}, nil
 	}
-	if taken.Lost && s.Needs.UndoApproval != nil {
-		_ = s.Needs.UndoApproval(ctx, s.Project, id, "Someone else marked a slice ready with the same number at the same moment, so it was given a new number.")
+	if taken.Lost {
+		_ = s.undoApproval(id, "Someone else marked a slice ready with the same number at the same moment, so it was given a new number.")
 	}
-	to, err := s.Needs.Renumber(ctx, s.Project, "slice", id)
+	moved, err := s.renumber(ctx, "slice", id)
 	if err != nil {
 		return "", "", nil, err
 	}
-	if h, err := s.Handoff(); err == nil {
-		_ = h.RenameInOrder(id, to)
+	if w, err := s.brief(); err == nil {
+		_ = w.ClearWithdrawn(id)
 	}
-	sentence := fmt.Sprintf("%s was already used on GitHub by another slice (#%d), so MACH gave your draft the next free number: %s is now %s.", id, taken.Holder, id, to)
+	sentence := fmt.Sprintf("%s was already used on GitHub by another slice (#%d), so MACH gave your draft the next free number: %s is now %s.", id, taken.Holder, id, moved.To)
 	if taken.Lost {
-		sentence = fmt.Sprintf("%s MACH gave your draft the next free number: %s is now %s.", taken.Message, id, to)
+		sentence = fmt.Sprintf("%s MACH gave your draft the next free number: %s is now %s.", taken.Message, id, moved.To)
 	}
-	return to, sentence, map[string]string{"from": id, "to": to}, nil
+	return moved.To, sentence, map[string]string{"from": id, "to": moved.To}, nil
 }
 
 func (s *Studio) markReadyOnce(ctx context.Context, id string) (Answer, error) {
-	if s.Needs.ApprovalProblems == nil || s.Needs.CheckSlice == nil || s.Needs.Approve == nil || s.Needs.SpecPath == nil || s.Needs.IntentPath == nil {
-		return nil, notJoined("the product memory and the spec check (studio.py check_slice)")
+	w, err := s.brief()
+	if err != nil {
+		return nil, err
+	}
+	m := w.Memory()
+	if err := m.Prepare(ctx); err != nil {
+		return nil, err
 	}
 	sl, err := s.slice(id)
 	if err != nil {
 		return nil, err
 	}
-	var check *SliceCheck
+	var check *brief.Check
 	switch {
-	case sl.Editable:
+	case sl.Editable():
 		var problems []string
-		check, problems, err = s.Needs.ApprovalProblems(ctx, s.Project, id)
+		check, problems, err = w.ApprovalProblems(id)
 		if err != nil {
 			return nil, err
+		}
+		if h, err := s.Handoff(); err == nil {
+			if items, err := s.principles(); err == nil && principlesUnpublished(h.Load(), items) {
+				problems = append(problems, s.say("the product principles have changes that are not published; publish them first (principle publish), "+
+					"so the builders get the principles this slice answers",
+					"the product principles have changes that are not published; publish them first, so the builders get the principles this slice answers"))
+			}
 		}
 		if len(problems) > 0 {
 			// The app titles the refusal itself, so its wording is the reasons alone.
 			return nil, refusal.New("not-ready", s.say(id+" cannot be marked ready yet:\n  "+strings.Join(problems, "\n  "), strings.Join(problems, "\n"))).
 				Then(s.say(fmt.Sprintf("Answer what is left in the interview (slice resume %s).", id), "Answer what is left in the interview."))
 		}
-		if check.WidenedNow {
+		if v := check.SmallChange; v != nil && v.WidenedNow && v.Widened != nil {
 			// This check has just taken a small change off the light path; the interview carries on in full first.
-			return Answer{"ready": false, "widened": true, "slice": s.sliceJSON(id), "small_change": check.SmallChange, "risk": check.Risk,
+			return Answer{"ready": false, "widened": true, "slice": s.sliceJSON(id), "small_change": v, "risk": check.Risk,
 				"counts": check.Counts, "warnings": nonNil(check.Warnings), "factory_authorized": false,
-				"note": check.WidenedReason + " It was not marked ready: it is a full slice now, and the interview carries on in full, with every " +
+				"note": v.Widened.Reason + " It was not marked ready: it is a full slice now, and the interview carries on in full, with every " +
 					"answer kept. Mark it ready again once the interview is done."}, nil
 		}
-	case sl.Status == handoff.Approved:
-		spec, _ := s.Needs.SpecPath(s.Project, id)
-		if text, ok := readFile(spec); !ok || sha(text) != sl.SpecSHA256 {
-			return nil, refusal.Newf("reopen-slice", "%s's spec changed after you approved it.", id).
+	case sl.Status == product.Approved:
+		spec, _ := m.SpecOf(id)
+		if text, ok := readFile(spec); !ok || sl.SpecSHA256 == nil || sha(text) != *sl.SpecSHA256 {
+			return nil, refusal.Newf(brief.CodeReopenSlice, "%s's spec changed after you approved it.", id).
 				Then(s.say(fmt.Sprintf("Reopen it to change it (slice reopen %s).", id), "Reopen it to change it."))
 		}
-		if check, err = s.Needs.CheckSlice(ctx, s.Project, id, true); err != nil {
+		if check, err = w.CheckSlice(id, true); err != nil {
 			return nil, err
 		}
 	default:
 		return nil, refusal.Newf("not-markable", "%s is %s; it cannot be marked ready.", id, s.state(sl.Status)).Then("Reopen it or carry on its interview.")
 	}
-	specPath, _ := s.Needs.SpecPath(s.Project, id)
+	specPath, _ := m.SpecOf(id)
 	spec, ok1 := readFile(specPath)
-	why, ok2 := readFile(s.Needs.IntentPath(s.Project, id))
+	why, ok2 := readFile(m.IntentPath(id))
 	if !ok1 || !ok2 {
 		return nil, refusal.Newf("unreadable", "%s's spec or why could not be read as text.", id).Then("Save them as text (UTF-8).")
 	}
@@ -256,25 +211,18 @@ func (s *Studio) markReadyOnce(ctx context.Context, id string) (Answer, error) {
 	if err != nil {
 		return nil, err
 	}
-	jira := sl.Jira
-	if jira == "" {
-		jira = epic.Jira
+	jira, err := brief.EffectiveJira(sl, epic)
+	if err != nil {
+		return nil, err
 	}
-	var mocks []rules.Mock
-	var files map[string][]byte
-	if s.Needs.MocksForReady != nil {
-		if mocks, files, err = s.Needs.MocksForReady(ctx, s.Project, id); err != nil {
-			return nil, err
-		}
+	mockList, files, err := w.MocksForReady(sl)
+	if err != nil {
+		return nil, err
 	}
-	var small *rules.Small
-	if s.Needs.SmallRecord != nil {
-		if small, err = s.Needs.SmallRecord(s.Project, id); err != nil {
-			return nil, err
-		}
-	}
-	in := handoff.Ready{SliceID: id, Title: sl.Title, Epic: handoff.Epic{EpicID: epic.EpicID, Title: epic.Title, AcceptanceCriteria: epic.AcceptanceCriteria},
-		Project: project, Dependencies: sl.Dependencies, Why: why, Spec: spec, Jira: jira, Mocks: mocks, MockFiles: files, Small: small}
+	mocks := product.MocksForRules(mockList)
+	small := brief.SmallRecord(sl)
+	in := handoff.Ready{SliceID: id, Title: firstNonEmpty(sl.Title, id), Epic: handoffEpic(epic), Project: handoffProject(project), Dependencies: sl.Dependencies,
+		Why: why, Spec: spec, Jira: deref(jira), Mocks: mocks, MockFiles: files, Small: small}
 	h, err := s.Handoff()
 	if err != nil {
 		return nil, err
@@ -311,11 +259,11 @@ func (s *Studio) markReadyOnce(ctx context.Context, id string) (Answer, error) {
 				depends[i] = 999999999
 			}
 			if body, err := rules.SliceIssueBody(rules.SliceBodyFields{SliceID: id, Revision: 999999, Epic: 999999999, Depends: depends, Why: why, Spec: spec,
-				Jira: jira, Mocks: mocks, Small: small}); err == nil && rules.Runes(body) > rules.IssueBodyLimit {
+				Jira: in.Jira, Mocks: mocks, Small: small}); err == nil && rules.Runes(body) > rules.IssueBodyLimit {
 				return refusal.New("too-large", handoff.TooLarge(id, rules.Runes(body), rules.IssueBodyLimit)).Then("Split it into smaller slices.")
 			}
-			if sl.Status != handoff.Approved {
-				if err := s.Needs.Approve(ctx, s.Project, id); err != nil {
+			if sl.Status != product.Approved {
+				if err := w.Approve(id); err != nil {
 					return err
 				}
 			}
@@ -347,8 +295,8 @@ func (s *Studio) markReadyOnce(ctx context.Context, id string) (Answer, error) {
 		if err != nil {
 			return err
 		}
-		if sl.Status != handoff.Approved {
-			if err := s.Needs.Approve(ctx, s.Project, id); err != nil {
+		if sl.Status != product.Approved {
+			if err := w.Approve(id); err != nil {
 				return err
 			}
 		}
@@ -361,16 +309,19 @@ func (s *Studio) markReadyOnce(ctx context.Context, id string) (Answer, error) {
 	if out != nil {
 		return out, nil
 	}
-	var delivery jsontext.Value
+	delivery, err := w.MocksDeliver(id, files) // M14 C: the pictures, for the product manager to commit
+	if err != nil {
+		return nil, err
+	}
 	deliveryNote := ""
-	if s.Needs.MocksDeliver != nil && len(mocks) > 0 {
-		delivery, deliveryNote, _ = s.Needs.MocksDeliver(ctx, s.Project, id, mocks, files)
+	if delivery != nil {
+		deliveryNote = delivery.Note
 	}
 	var request any
-	if sl.Origin != nil {
+	if o := originOf(sl.Origin); o != nil {
 		if reqs, err := s.Requests(); err == nil {
-			w, _ := reqs.QueueReady(ctx, *sl.Origin, id, saved.Issue)
-			request = w
+			queued, _ := reqs.QueueReady(ctx, *o, id, saved.Issue)
+			request = queued
 		}
 	}
 	after := "The builders take it from there; nothing has started yet."
@@ -456,45 +407,60 @@ func (s *Studio) sharedText(h *handoff.Handoff) []map[string]any {
 
 // SliceReopen takes an approved slice back to change it: off GitHub first (nothing local changes if that fails).
 func (s *Studio) SliceReopen(ctx context.Context, id string) (Answer, error) {
-	if s.Needs.Reopen == nil {
-		return nil, notJoined("the product memory (studio.py cmd_slice_reopen)")
+	w, err := s.brief()
+	if err != nil {
+		return nil, err
+	}
+	if err := w.Memory().Prepare(ctx); err != nil {
+		return nil, err
 	}
 	sl, err := s.slice(id)
 	if err != nil {
 		return nil, err
 	}
-	if sl.Status != handoff.Approved {
+	if sl.Status != product.Approved {
 		return nil, refusal.Newf("not-approved", "%s is %s; only an approved slice can be reopened.", id, s.state(sl.Status)).Then("Change it in the interview instead.")
 	}
 	h, err := s.Handoff()
 	if err != nil {
 		return nil, err
 	}
-	taken, err := h.Withdraw(ctx, id, sl.Light)
+	light := onLightPath(sl)
+	taken, err := h.Withdraw(ctx, id, light) // off GitHub first; nothing local changes if that fails
 	if err != nil {
 		return nil, err
 	}
-	if err := s.Needs.Reopen(ctx, s.Project, id, "You reopened it to change it."); err != nil {
+	// M18: a small change the Factory stopped because a rule says it is not small comes back widened, with its sentence.
+	var widened *product.Widened
+	if light && taken.QuestionText != nil {
+		widened = w.WidenedByQuestion(sl, *taken.QuestionText)
+	}
+	reopened, err := w.Reopen(id, "You reopened it to change it.", widened)
+	if err != nil {
 		return nil, err
 	}
 	var unassessed []string
+	var rows jsontext.Value
 	if s.Needs.RowsOnReopen != nil {
-		unassessed, _ = s.Needs.RowsOnReopen(ctx, s.Project, id)
+		unassessed, rows, _ = s.Needs.RowsOnReopen(s.Project, id)
 	}
 	note := "You can change it now. Mark it ready again when it is done."
 	if len(unassessed) > 0 {
 		note += fmt.Sprintf(" %s came with a project brought in after it was marked ready; its spec now says so ('Not assessed'). Answer them in the interview.",
 			strings.Join(unassessed, ", "))
 	}
+	if widened != nil {
+		note = "The builders said: " + widened.Reason + " So it is a full slice now, and the interview carries on in full, with every answer kept. " + note
+	}
 	switch deref(taken.Where) {
 	case "github":
 		note = fmt.Sprintf("It is no longer marked ready on GitHub (#%d). ", taken.Issue) + note
 		switch {
-		case taken.Question:
+		case deref(taken.Question):
 			note += " Answer the builders' question in the interview; when you mark it ready again, the builders take the new version and plan again."
-		case taken.Shipped:
+		case deref(taken.Shipped):
 			note += fmt.Sprintf(" It has already shipped, so marking it ready again makes a new issue that links to #%d.", taken.Issue)
-		case taken.Building:
+		case deref(taken.Building):
 			note += " The builders have already started on it; when you mark it ready again they will be told it changed."
 		}
 	case "folder":
@@ -502,7 +468,12 @@ func (s *Studio) SliceReopen(ctx context.Context, id string) (Answer, error) {
 	}
 	out := Answer{"reopened": true, "slice": s.sliceJSON(id), "github": taken, "note": note, "factory_authorized": false}
 	if len(unassessed) > 0 {
-		out["principles_not_assessed"] = unassessed
+		out["principles_not_assessed"] = rows
+	}
+	if widened != nil {
+		view := brief.SmallChangeView(reopened)
+		view.WidenedNow = true
+		out["small_change"] = view
 	}
 	return out, nil
 }
@@ -525,11 +496,9 @@ func (s *Studio) SliceMove(ctx context.Context, id, before, after string, first,
 	if err != nil {
 		return nil, err
 	}
-	epics := map[string]Epic{}
-	if s.Needs.Epics != nil {
-		if epics, err = s.Needs.Epics(s.Project); err != nil {
-			return nil, err
-		}
+	epics, err := s.epicMap()
+	if err != nil {
+		return nil, err
 	}
 	h, err := s.Handoff()
 	if err != nil {
@@ -647,75 +616,6 @@ func sliceEpic(l *handoff.Ledger, local handoff.Local, id string) string {
 	return ""
 }
 
-// ---- Jira keys: identifiers only; nothing calls Jira ----
-
-func jiraKey(value string, drop bool) (string, error) {
-	if drop {
-		return "", nil
-	}
-	key := strings.TrimSpace(value)
-	if !rules.IsJiraKey(key) {
-		return "", refusal.Newf("not-a-jira-key", "'%s' is not a Jira issue key.", cut(key, 60)).
-			Then("Write it as Jira does: the project key in capitals, a hyphen and the number, such as ABC-123.")
-	}
-	return key, nil
-}
-
-// SliceLink records (or removes) the Jira issue a slice belongs to. A ready slice is reopened first, like any change.
-func (s *Studio) SliceLink(ctx context.Context, id, key string, drop bool) (Answer, error) {
-	if s.Needs.SetJira == nil {
-		return nil, notJoined("the product memory (studio.py link_slice)")
-	}
-	key, err := jiraKey(key, drop)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.Needs.SetJira(ctx, s.Project, "slice", id, key); err != nil {
-		return nil, err
-	}
-	sl, err := s.slice(id)
-	if err != nil {
-		return nil, err
-	}
-	effective := sl.Jira
-	if effective == "" {
-		if e, err := s.epic(sl.EpicID); err == nil {
-			effective = e.Jira
-		}
-	}
-	lead := "No Jira key of its own"
-	if key != "" {
-		lead = "Linked to " + key
-	}
-	return Answer{"slice": s.sliceJSON(id), "jira": nilIfEmpty(effective), "factory_authorized": false,
-		"note": lead + ". It is handed over with the key when you mark it ready."}, nil
-}
-
-// EpicLink records (or removes) the Jira issue an epic belongs to.
-func (s *Studio) EpicLink(ctx context.Context, id, key string, drop bool) (Answer, error) {
-	if s.Needs.SetJira == nil {
-		return nil, notJoined("the product memory (studio.py link_epic)")
-	}
-	key, err := jiraKey(key, drop)
-	if err != nil {
-		return nil, err
-	}
-	ready, err := s.Needs.SetJira(ctx, s.Project, "epic", id, key)
-	if err != nil {
-		return nil, err
-	}
-	note := "No Jira key"
-	if key != "" {
-		note = "Linked to " + key
-	}
-	note += ". Slices of this epic without a key of their own carry it when they are marked ready."
-	if len(ready) > 0 {
-		note += fmt.Sprintf(" Already marked ready with the old key: %s; reopen and mark each ready again to carry the new one.", strings.Join(ready, ", "))
-	}
-	epic, _ := s.epic(id)
-	return Answer{"epic": epic, "already_ready": nonNil(ready), "factory_authorized": false, "note": note}, nil
-}
-
 // ---- acceptance ----
 
 // AcceptanceRecord records product's decision on one release of an epic: a comment from a fixed template on the
@@ -782,59 +682,6 @@ func (s *Studio) AcceptanceRecord(ctx context.Context, epicID, release, commit, 
 		"note": "Product's decision only, on the epic's issue. It releases and deploys nothing."}, nil
 }
 
-// ---- principles published ----
-
-// PrinciplePublish saves the principles where the builders read them: the project's GitHub issue, or the ready
-// folder. On the product manager's word.
-func (s *Studio) PrinciplePublish(ctx context.Context) (Answer, error) {
-	if s.Needs.Principles == nil {
-		return nil, notJoined("the product memory (studio.py principles)")
-	}
-	project, err := s.project()
-	if err != nil {
-		return nil, err
-	}
-	items, err := s.Needs.Principles(s.Project)
-	if err != nil {
-		return nil, err
-	}
-	if len(items) == 0 {
-		return nil, refusal.New("no-principles", "There are no principles to publish.").Then(s.say("Add one first (principle add).", "Add one first."))
-	}
-	h, err := s.Handoff()
-	if err != nil {
-		return nil, err
-	}
-	data, _ := json.Marshal(items)
-	saved, err := h.PublishSet(ctx, handoff.Principles, project, data, nil)
-	if err != nil {
-		return nil, err
-	}
-	active := 0
-	for _, p := range items {
-		if p.Status == "active" {
-			active++
-		}
-	}
-	out := Answer{"published": true, "saved_to": saved.SavedTo, "revision": saved.Revision, "sha256": saved.SHA256, "active": active, "factory_authorized": false}
-	if saved.SavedTo == "folder" {
-		rel, _ := filepath.Rel(s.Draft, saved.Folder)
-		out["folder"], out["why_folder"], out["files"] = saved.Folder, saved.WhyFolder, []string{filepath.Join(saved.Folder, "principles.json")}
-		out["ways_on"] = []string{s.say(fmt.Sprintf("Commit the folder %s to the repository; the builders read it from the main branch.", rel),
-			"Add this folder to the project's repository; the builders read it from there."), "Slices marked ready from now on answer these principles."}
-		out["note"] = "Published to the folder. Nothing was sent to GitHub and no work has started."
-		return out, nil
-	}
-	out["issue"], out["url"], out["approved_by"] = saved.Issue, saved.URL, saved.ApprovedBy
-	note := fmt.Sprintf("Published on the project's issue (#%d) as version %d. Slices marked ready from now on answer these principles.", saved.Issue, saved.Revision)
-	if len(saved.Warned.Warned) > 0 {
-		out["warned"], out["replaced"] = saved.Warned.Warned, saved.Warned.Replaced
-		note = strings.Join(append(append([]string{}, saved.Warned.Warned...), note), " ")
-	}
-	out["note"] = note
-	return out, nil
-}
-
 // ---- reconcile ----
 
 // Reconcile keeps mine or takes theirs for something someone else changed on GitHub: a slice, the project's or an
@@ -850,6 +697,8 @@ func (s *Studio) Reconcile(ctx context.Context, artifact, take string) (Answer, 
 	switch {
 	case artifact == "principles":
 		return s.reconcilePrinciples(h, take)
+	case artifact == "needs":
+		return s.reconcileNeeds(h, take)
 	case artifact == "project" || epicIDRE.MatchString(artifact):
 		return s.reconcileText(h, artifact, take)
 	case sliceIDRE.MatchString(artifact):
@@ -872,14 +721,11 @@ func (s *Studio) reconcilePrinciples(h *handoff.Handoff, take string) (Answer, e
 	}
 	note := "Your principles stay as they are. Publishing them replaces the version on GitHub."
 	if take == "theirs" {
-		if s.Needs.SavePrinciples == nil {
-			return nil, notJoined("the product memory (studio.py save_principles)")
-		}
 		var theirs []rules.Principle
 		if err := json.Unmarshal(items, &theirs); err != nil {
 			return nil, err
 		}
-		if err := s.Needs.SavePrinciples(s.Project, theirs, "Taking the principles from GitHub"); err != nil {
+		if err := s.savePrinciples(theirs, "Taking the principles from GitHub"); err != nil {
 			return nil, err
 		}
 		if err := h.TakeSet(handoff.Principles, revision, sha, items, nil, by); err != nil {
@@ -923,10 +769,7 @@ func (s *Studio) reconcileText(h *handoff.Handoff, target, take string) (Answer,
 				Then(s.say(fmt.Sprintf("Read it there and change your copy to match, then keep yours (reconcile %s --take mine): MACH writes it to GitHub the next time you mark a slice ready.", target),
 					"Read it there and change your copy to match, then keep yours: MACH writes it to GitHub the next time you mark a slice ready."))
 		}
-		if s.Needs.AdoptText == nil {
-			return nil, notJoined("the product memory (studio.py adopt_text)")
-		}
-		if err := s.Needs.AdoptText(s.Project, kind, epicID, *row.Theirs); err != nil {
+		if err := s.adoptText(kind, epicID, *row.Theirs); err != nil {
 			return nil, err
 		}
 		if err := h.TextTaken(kind, epicID, *row.Theirs); err != nil {
@@ -983,14 +826,14 @@ func (s *Studio) reconcileSlice(ctx context.Context, h *handoff.Handoff, id, tak
 	if s.Needs.SetAside == nil {
 		return nil, notJoined("joining (join.py set_aside)")
 	}
-	kept, err := s.Needs.SetAside(ctx, s.Project, id)
+	restore, kept, err := s.Needs.SetAside(s.call, id)
 	if err != nil {
 		return nil, err
 	}
 	taken, err := s.TakeSlice(ctx, strconv.Itoa(*e.Number), nil, "", nil, true, false)
 	if err != nil {
-		if s.Needs.Restore != nil && kept != "" {
-			_ = s.Needs.Restore(ctx, s.Project, kept)
+		if restore != nil {
+			_ = restore()
 		}
 		return nil, err
 	}
@@ -1061,8 +904,8 @@ func (s *Studio) origins() requests.Origins {
 		return out
 	}
 	for id, sl := range all {
-		if sl.Origin != nil {
-			out[id] = *sl.Origin
+		if o := originOf(sl.Origin); o != nil {
+			out[id] = *o
 		}
 	}
 	return out
@@ -1093,12 +936,18 @@ func (s *Studio) RequestShow(number string) (Answer, error) {
 }
 
 // RequestPick starts a slice from a request: the local act completes before any GitHub write. Someone else having
-// picked it up is a warning, never a refusal.
-func (s *Studio) RequestPick(ctx context.Context, number, epicID, title, id string, small jsontext.Value) (Answer, error) {
-	if s.Needs.StartSlice == nil {
-		return nil, notJoined("the product memory (studio.py start_slice)")
-	}
+// picked it up is a warning, never a refusal. small, change and rule ask for a small change (M18), checked before
+// anything is written. 0.38.1: studio.py cmd_request_pick.
+func (s *Studio) RequestPick(ctx context.Context, number, epicID, title, id string, small bool, change, rule string) (Answer, error) {
 	n, err := requestNumber(number)
+	if err != nil {
+		return nil, err
+	}
+	w, err := s.brief()
+	if err != nil {
+		return nil, err
+	}
+	record, err := w.SmallStart(small, change, rule)
 	if err != nil {
 		return nil, err
 	}
@@ -1112,9 +961,14 @@ func (s *Studio) RequestPick(ctx context.Context, number, epicID, title, id stri
 	}
 	also := requests.AlsoNote(rec)
 	origin := requests.Origin{Kind: "github_issue", Repository: reqs.Repository(), Number: n}
-	slice, sliceID, err := s.Needs.StartSlice(ctx, s.Project, NewSlice{EpicID: epicID, Title: title, ID: id, Origin: &origin, Small: small})
+	started, err := w.StartSlice(brief.Start{Epic: epicID, Title: title, ID: id, Small: record,
+		Origin: &product.Origin{Kind: origin.Kind, Repository: origin.Repository, Number: origin.Number}})
 	if err != nil {
 		return nil, err
+	}
+	sliceID := ""
+	if sl, ok := started["slice"].(*product.Slice); ok {
+		sliceID = sl.SliceID
 	}
 	writes, err := reqs.RecordPick(ctx, n, rec, sliceID)
 	if err != nil {
@@ -1129,8 +983,12 @@ func (s *Studio) RequestPick(ctx context.Context, number, epicID, title, id stri
 		updates["note"] = "Some updates to GitHub could not be made yet; they will be sent on the next refresh. Your slice is saved."
 	}
 	note := "A draft slice was started from the request. The interview still asks you every question; nothing is approved or sent."
-	out := Answer{"slice": slice, "picked": true, "request": reqs.FencedFor(sliceID, origin), "github_updates": updates,
-		"used_cached_request": nilIfEmpty(offline), "factory_authorized": false, "note": note}
+	out := Answer{}
+	for k, v := range started {
+		out[k] = v
+	}
+	out["picked"], out["request"], out["github_updates"] = true, reqs.FencedFor(sliceID, origin), updates
+	out["used_cached_request"], out["factory_authorized"], out["note"] = nilIfEmpty(offline), false, note
 	if also != "" {
 		out["warned"], out["note"] = []string{also}, also+" "+note
 	}
@@ -1139,11 +997,15 @@ func (s *Studio) RequestPick(ctx context.Context, number, epicID, title, id stri
 
 // RequestLink records that a draft slice also serves a request. Only the draft changes; nothing is written to GitHub.
 func (s *Studio) RequestLink(ctx context.Context, number, sliceID string) (Answer, error) {
-	if s.Needs.SetOrigin == nil {
-		return nil, notJoined("the product memory (studio.py cmd_request_link)")
-	}
 	n, err := requestNumber(number)
 	if err != nil {
+		return nil, err
+	}
+	m, err := s.Memory()
+	if err != nil {
+		return nil, err
+	}
+	if err := m.Prepare(ctx); err != nil {
 		return nil, err
 	}
 	reqs, err := s.Requests()
@@ -1154,22 +1016,14 @@ func (s *Studio) RequestLink(ctx context.Context, number, sliceID string) (Answe
 	if err != nil {
 		return nil, err
 	}
-	sl, err := s.slice(sliceID)
+	sl, err := brief.SetOrigin(m, sliceID, product.Origin{Kind: "github_issue", Repository: repository, Number: n})
 	if err != nil {
-		return nil, err
-	}
-	origin := requests.Origin{Kind: "github_issue", Repository: repository, Number: n}
-	if sl.Origin != nil && (sl.Origin.Number != n || sl.Origin.Repository != repository) {
-		return nil, refusal.Newf("other-request", "%s already came from another request (#%d). A slice records one request.", sliceID, sl.Origin.Number).
-			Then("Start a new slice for this request.")
-	}
-	if err := s.Needs.SetOrigin(ctx, s.Project, sliceID, origin); err != nil {
 		return nil, err
 	}
 	if err := reqs.RecordLink(n, sliceID); err != nil {
 		return nil, err
 	}
-	return Answer{"linked": true, "slice": s.sliceJSON(sliceID), "request": n, "note": "Only the draft work order changed. Nothing was written to GitHub.",
+	return Answer{"linked": true, "slice": sl, "request": n, "note": "Only the draft work order changed. Nothing was written to GitHub.",
 		"factory_authorized": false}, nil
 }
 
@@ -1190,7 +1044,7 @@ func (s *Studio) RequestMet(ctx context.Context, number string) (Answer, error) 
 	}
 	var approved []string
 	for id, sl := range all {
-		if sl.Status == handoff.Approved && sl.Origin != nil && sl.Origin.NumberIn(repository) == n {
+		if o := originOf(sl.Origin); sl.Status == product.Approved && o != nil && o.NumberIn(repository) == n {
 			approved = append(approved, id)
 		}
 	}
@@ -1260,11 +1114,16 @@ func (s *Studio) ReplacedRestore(ctx context.Context, name string) (Answer, erro
 			return nil, refusal.Newf("not-restorable", "This kept version of %s holds only the issue as GitHub had it, not a why and a specification MACH can put back. Nothing was changed.", id).
 				Then("Read it at " + row.Where + "issue.md.")
 		}
-		if s.Needs.SpecPath == nil || s.Needs.IntentPath == nil || s.Needs.CheckSlice == nil {
-			return nil, notJoined("the product memory (studio.py check_slice)")
+		w, err := s.brief()
+		if err != nil {
+			return nil, err
 		}
-		spec, _ := s.Needs.SpecPath(s.Project, id)
-		intent := s.Needs.IntentPath(s.Project, id)
+		mem := w.Memory()
+		spec, err := mem.SpecOf(id)
+		if err != nil {
+			return nil, err
+		}
+		intent := mem.IntentPath(id)
 		now := map[string]string{}
 		if t, ok := readFile(spec); ok {
 			now["spec.md"] = t
@@ -1276,7 +1135,7 @@ func (s *Studio) ReplacedRestore(ctx context.Context, name string) (Answer, erro
 			return nil, err
 		}
 		if spec == "" {
-			spec = filepath.Join(s.Draft, "specs", "slices", id+"-"+kebab(sl.Title)+".md")
+			spec = filepath.Join(mem.SpecsDir(), id+"-"+kebab(firstNonEmpty(sl.Title, "slice"))+".md")
 		}
 		if err := writeText(spec, files["spec.md"]); err != nil {
 			return nil, err
@@ -1284,24 +1143,18 @@ func (s *Studio) ReplacedRestore(ctx context.Context, name string) (Answer, erro
 		if err := writeText(intent, files["why.md"]); err != nil {
 			return nil, err
 		}
-		if sl.Status == handoff.Approved && s.Needs.UndoApproval != nil {
-			_ = s.Needs.UndoApproval(ctx, s.Project, id, "You put a kept version back, which replaces the text you approved.")
-		}
-		if _, err := s.Needs.CheckSlice(ctx, s.Project, id, true); err != nil {
+		if err := w.PutBack(id); err != nil {
 			return nil, err
 		}
 		note = fmt.Sprintf("%s's draft now holds the kept version from %s. It is a draft, not approved: read it, then mark it ready to approve it.", id, row.Where)
 	case "principles":
-		if s.Needs.Principles == nil || s.Needs.SavePrinciples == nil {
-			return nil, notJoined("the product memory (studio.py save_principles)")
-		}
 		var kept struct {
 			Principles []rules.Principle `json:"principles"`
 		}
 		if json.Unmarshal([]byte(files["principles.json"]), &kept) != nil || kept.Principles == nil {
 			return nil, refusal.Newf("unreadable", "The kept principles at %s cannot be read. Nothing was changed.", row.Where).Then("Read them there.")
 		}
-		current, err := s.Needs.Principles(s.Project)
+		current, err := s.principles()
 		if err != nil {
 			return nil, err
 		}
@@ -1309,7 +1162,7 @@ func (s *Studio) ReplacedRestore(ctx context.Context, name string) (Answer, erro
 		if err := keep("principles-yours", map[string]string{"principles.json": string(data) + "\n"}, replaced.Meta{What: "principles", From: "yours"}); err != nil {
 			return nil, err
 		}
-		if err := s.Needs.SavePrinciples(s.Project, kept.Principles, "Putting kept principles back"); err != nil {
+		if err := s.savePrinciples(kept.Principles, "Putting kept principles back"); err != nil {
 			return nil, err
 		}
 		note = fmt.Sprintf("Your principles now are the kept version from %s. They are not published: publish them to give them to the builders.", row.Where)
@@ -1339,7 +1192,33 @@ func (s *Studio) ReplacedRestore(ctx context.Context, name string) (Answer, erro
 		}
 		note = fmt.Sprintf("The kept files from %s are back in your workspace: %s.", row.Where, strings.Join(places, ", "))
 	case "needs":
-		return nil, notJoined("the technical needs (needs.py)")
+		var kept struct {
+			Needs []rules.Need `json:"needs"`
+			None  []string     `json:"none"`
+		}
+		if json.Unmarshal([]byte(files["needs.json"]), &kept) != nil || kept.Needs == nil {
+			return nil, refusal.Newf("unreadable", "The kept technical needs at %s cannot be read. Nothing was changed.", row.Where).Then("Read them there.")
+		}
+		mem, err := s.Memory()
+		if err != nil {
+			return nil, err
+		}
+		current, none, err := mem.ReadNeeds()
+		if err != nil {
+			return nil, err
+		}
+		data, _ := json.Marshal(map[string]any{"needs": nonNilList(product.NeedsForRules(current)), "none": nonNil(none)})
+		if err := keep("needs-yours", map[string]string{"needs.json": string(data) + "\n"}, replaced.Meta{What: "needs", From: "yours"}); err != nil {
+			return nil, err
+		}
+		list := make([]product.Need, len(kept.Needs))
+		for i, item := range kept.Needs {
+			list[i] = product.NeedFromRules(item)
+		}
+		if err := brief.SaveNeeds(mem, list, kept.None, "Putting kept technical needs back"); err != nil {
+			return nil, err
+		}
+		note = fmt.Sprintf("Your technical needs now are the kept version from %s. They are not published: publish them to give them to the engineer.", row.Where)
 	default:
 		return nil, refusal.Newf("not-restorable", "The version kept at %s is text MACH cannot put back by itself (the project's issue as GitHub had it). Nothing was changed.", row.Where).
 			Then("Read it there, and change your project to match if you want it.")

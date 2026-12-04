@@ -1,8 +1,11 @@
 package brief
 
 import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -13,6 +16,7 @@ import (
 	"mach/internal/refusal"
 	"mach/internal/slice"
 	"mach/internal/studio/product"
+	"mach/internal/studio/shape/handoff"
 )
 
 // Product principles (M13): one sentence each that must hold in every slice. 0.38.1: studio.py principle_*.
@@ -263,10 +267,11 @@ func principlesUnpublished(items []product.Principle, set SetView) bool {
 	return len(items) > 0 && (set.Run || set.SHA256 != rules.PrinciplesSHA256(product.PrinciplesForRules(items)))
 }
 
-// The principle rows of a spec, read without judging the spec (the validator's own row forms).
+// PrincipleRowRE and NotAssessedRowRE are the two forms of a row of a spec's Principles section, read without judging
+// the spec (the validator's own row forms, unexported in internal/slice principles.go).
 var (
-	principleRowRE   = regexp.MustCompile(`^[-*+]\s+\*\*(PP-\d{2,})\*\*\s+\(revision (\d{1,6})\):\s+"(.*)"\s+\*\*(Applies|Does not apply|Exception):\*\*\s*(.*)$`)
-	notAssessedRowRE = regexp.MustCompile(`^[-*+]\s+\*\*(PP-\d{2,})\*\*\s+\(revision (\d{1,6})\):\s+"(.*)"\s+\*\*Not assessed:\*\*\s*(.*)$`)
+	PrincipleRowRE   = regexp.MustCompile(`^[-*+]\s+\*\*(PP-\d{2,})\*\*\s+\(revision (\d{1,6})\):\s+"(.*)"\s+\*\*(Applies|Does not apply|Exception):\*\*\s*(.*)$`)
+	NotAssessedRowRE = regexp.MustCompile(`^[-*+]\s+\*\*(PP-\d{2,})\*\*\s+\(revision (\d{1,6})\):\s+"(.*)"\s+\*\*Not assessed:\*\*\s*(.*)$`)
 )
 
 // PrincipleFlags is how a slice's spec stands against the principles now: rows answered under an older revision,
@@ -297,9 +302,9 @@ func (e *env) principleFlags(s *product.Slice, current []product.Principle) *Pri
 	var notAssessed []string
 	for _, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
 		line = strings.TrimSpace(line)
-		m := principleRowRE.FindStringSubmatch(line)
+		m := PrincipleRowRE.FindStringSubmatch(line)
 		if m == nil {
-			if un := notAssessedRowRE.FindStringSubmatch(line); un != nil {
+			if un := NotAssessedRowRE.FindStringSubmatch(line); un != nil {
 				m = un
 				notAssessed = append(notAssessed, un[1])
 			}
@@ -330,7 +335,7 @@ func (e *env) principleFlags(s *product.Slice, current []product.Principle) *Pri
 	}
 	if len(f.Unanswered) > 0 && !s.Editable() && e.n.Import.NotAssessedReady != nil {
 		// M21: a principle that came with a project brought in after this slice was marked ready is not assessed for it.
-		listed := e.n.Import.NotAssessedReady(e.m)
+		listed := e.n.Import.NotAssessedReady(e.m.Project)
 		var still []string
 		for _, id := range f.Unanswered {
 			if listed[[2]string{s.SliceID, id}] {
@@ -375,11 +380,11 @@ func (e *env) principlesStatus(items []product.Principle, set SetView, stale []s
 	unpublished := principlesUnpublished(items, set)
 	var next any
 	switch {
-	case set.NewerElsewhere:
+	case set.View.NewerElsewhere:
 		next = e.say("Someone else published a newer version of the principles on GitHub. Publishing yours replaces it, and theirs is kept; "+
 			"to use theirs instead, take it (reconcile principles --take theirs).",
 			"Someone else published a newer version of the principles on GitHub. Publishing yours replaces it, and theirs is kept; you can take theirs instead.")
-	case set.Unfinished:
+	case set.View.Unfinished:
 		next = e.say("Publishing the principles to GitHub stopped part way: publish them again to finish (principle publish).",
 			"Publishing the principles to GitHub stopped part way: publish them again to finish.")
 	case unpublished:
@@ -399,7 +404,7 @@ func (e *env) principlesStatus(items []product.Principle, set SetView, stale []s
 	if stale == nil {
 		stale = []string{}
 	}
-	return Answer{"active": active, "retired": retired, "unpublished_changes": unpublished, "published": raw(set.View),
+	return Answer{"active": active, "retired": retired, "unpublished_changes": unpublished, "published": set.View,
 		"slices_answered_under_older": stale, "next": next}
 }
 
@@ -454,10 +459,7 @@ func PublishPrinciples(c *cli.Call, m *product.Memory, n Needs, app bool) (Answe
 			}
 		}
 	}
-	if n.Publish == nil {
-		return nil, notJoined("publishing to the project's issue or the ready folder")
-	}
-	saved, err := n.Publish(c, m, PublishSet{Kind: "principles", Project: project, Principles: items})
+	saved, err := e.publishSet(handoff.Principles, project, product.PrinciplesForRules(items), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -467,25 +469,29 @@ func PublishPrinciples(c *cli.Call, m *product.Memory, n Needs, app bool) (Answe
 			active++
 		}
 	}
-	out := publishedAnswer(saved)
+	out, err := publishedAnswer(saved)
+	if err != nil {
+		return nil, err
+	}
 	out["published"], out["active"], out["factory_authorized"] = true, active, false
 	if saved.SavedTo == "folder" {
-		out["files"] = []string{saved.Folder + "/principles.json"}
+		out["files"] = []string{filepath.Join(saved.Folder, "principles.json")}
 		out["ways_on"] = []string{e.say(fmt.Sprintf("Commit the folder %s to the repository; the builders read it from the main branch.", m.Relative(saved.Folder)),
 			"Add this folder to the project's repository; the builders read it from there."), "Slices marked ready from now on answer these principles."}
 		out["note"] = "Published to the folder. Nothing was sent to GitHub and no work has started."
 		return out, nil
 	}
-	out["note"] = firstWarned(saved.Warned, fmt.Sprintf("Published on the project's issue (#%d) as version %d. Slices marked ready from now on answer these principles.",
-		deref(saved.Issue), deref(saved.Revision)))
+	out["note"] = firstWarned(saved.Warned.Warned, fmt.Sprintf("Published on the project's issue (#%d) as version %d. Slices marked ready from now on answer these principles.",
+		saved.Issue, saved.Revision))
 	return out, nil
 }
 
 func cmdPrinciplePublish(e *env) (any, error) { return PublishPrinciples(e.c, e.m, e.n, e.app) }
 
-func deref(p *int) int {
+func deref[T any](p *T) T {
+	var zero T
 	if p == nil {
-		return 0
+		return zero
 	}
 	return *p
 }
@@ -501,20 +507,19 @@ func firstWarned(warned []string, note string) string {
 	return strings.Join(append(lines, note), " ")
 }
 
-// publishedAnswer is publish_set's result as an answer's members.
-func publishedAnswer(p *Published) Answer {
-	out := Answer{"saved_to": p.SavedTo, "folder": p.Folder}
-	if p.Issue != nil {
-		out["issue"] = *p.Issue
+// publishedAnswer is publish_set's result as an answer's members, each as the hand-off wrote it.
+func publishedAnswer(p *handoff.Published) (Answer, error) {
+	data, err := json.Marshal(p)
+	if err != nil {
+		return nil, err
 	}
-	if p.Revision != nil {
-		out["revision"] = *p.Revision
+	var members map[string]jsontext.Value
+	if err := json.Unmarshal(data, &members); err != nil {
+		return nil, err
 	}
-	if len(p.Warned) > 0 {
-		out["warned"] = p.Warned
-	}
-	for k, v := range p.Rest {
+	out := Answer{}
+	for k, v := range members {
 		out[k] = v
 	}
-	return out
+	return out, nil
 }

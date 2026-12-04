@@ -39,11 +39,23 @@ type SmallView struct {
 	Note        string           `json:"note,omitzero"`
 	WidenedNow  bool             `json:"widened_now,omitzero"`
 	// For the interview (slice resume) only.
-	Limits         *work.Limits      `json:"limits,omitzero"`
+	Limits         *SmallLimits      `json:"limits,omitzero"`
 	SettingsNotes  []string          `json:"settings_notes,omitzero"`
 	Method         string            `json:"method,omitzero"`
 	QuestionsWords string            `json:"questions_sentence,omitzero"`
 	Rules          map[string]string `json:"rules,omitzero"`
+}
+
+// SmallLimits are intent.small_change under 0.38.1's names (work.Limits has no JSON names of its own).
+type SmallLimits struct {
+	Requirements        int `json:"requirements"`
+	Scenarios           int `json:"scenarios"`
+	Questions           int `json:"questions"`
+	ChangedShippedRules int `json:"changed_shipped_rules"`
+}
+
+func limitsOf(l work.Limits) *SmallLimits {
+	return &SmallLimits{Requirements: l.Requirements, Scenarios: l.Scenarios, Questions: l.Questions, ChangedShippedRules: l.ChangedShippedRules}
 }
 
 func smallBase(s *product.Slice) *SmallView {
@@ -86,7 +98,7 @@ func (e *env) judgeSmall(s *product.Slice, model *slice.Model, text, risk string
 	depends := append([]string{}, s.Dependencies...)
 	if len(depends) > 0 && e.n.Import.WaitingOn != nil {
 		// M21: a small change brought in waits for the slices that came with it and had shipped there; they ship here first.
-		waiting := e.n.Import.WaitingOn(e.m, s.SliceID)
+		waiting := e.n.Import.WaitingOn(e.m.Project, s.SliceID, e.shippedIDs())
 		depends = slices.DeleteFunc(depends, func(d string) bool { return slices.Contains(waiting, d) })
 	}
 	var shippedSlices []string
@@ -102,43 +114,24 @@ func (e *env) judgeSmall(s *product.Slice, model *slice.Model, text, risk string
 // startSmall is the fields a slice starts with when the product manager asked for a small change. A fix names the
 // shipped rule that is not holding, which must be in force on this computer's copy of the main branch.
 func (e *env) startSmall() (*product.Small, error) {
-	o := e.o
-	if !o.Small {
-		if o.Change.set || o.Rule.set {
+	return e.smallStart(e.o.Small, e.o.Change, e.o.Rule)
+}
+
+func (e *env) smallStart(small bool, change, rule text) (*product.Small, error) {
+	if !small {
+		if change.set || rule.set {
 			return nil, refusal.New(CodeSmallChange, e.say("--change and --rule describe a small change; add --small.", "Only a small change has a kind and a shipped rule."))
 		}
 		return nil, nil
 	}
-	switch o.Change.v {
-	case "adjustment":
-		if strings.TrimSpace(o.Rule.v) != "" {
-			return nil, refusal.New(CodeSmallChange, e.say("An adjustment names no shipped rule (--rule is only for a fix).", "An adjustment names no shipped rule; only a fix does."))
+	return StartFields(e.app, change.v, rule.v, func(rule string) bool {
+		for _, r := range e.shipped().InForce {
+			if r.Rule == rule {
+				return true
+			}
 		}
-		return &product.Small{Change: "adjustment"}, nil
-	case "fix":
-	default:
-		return nil, refusal.New(CodeSmallChange, e.say("Say which kind of small change this is: --change fix (a shipped rule is not holding) or --change adjustment "+
-			"(wording, presentation, a default or a limit).", "Say which kind of small change this is: a fix (a shipped rule is not holding) or an adjustment "+
-			"(wording, presentation, a default or a limit)."))
-	}
-	rule := strings.TrimSpace(o.Rule.v)
-	if rule == "" {
-		return nil, refusal.New(CodeSmallChange, e.say("A fix names the shipped rule that is not holding: --rule SLICE-NNN/FR-NN. Look it up in shipped_rules (slice resume).",
-			"A fix names the shipped rule that is not holding, such as SLICE-003/FR-02."))
-	}
-	if !work.IsShippedRule(rule) {
-		return nil, refusal.Newf(CodeSmallChange, "'%s' is not a shipped rule. Write it as SLICE-NNN/ and an INV-NN, FR-NN or RN, such as SLICE-003/FR-02.", cutText(rule, 60))
-	}
-	inForce := false
-	for _, r := range e.shipped().InForce {
-		inForce = inForce || r.Rule == rule
-	}
-	if !inForce {
-		return nil, refusal.New(CodeSmallChange, e.say(fmt.Sprintf("%s is not a shipped rule in force on this computer's copy of the main branch, so there is nothing to fix there. "+
-			"Look the rule up in shipped_rules (slice resume), or start an adjustment.", rule),
-			fmt.Sprintf("%s is not a shipped rule in force, so there is nothing to fix there. Look the rule up, or start an adjustment.", rule)))
-	}
-	return &product.Small{Change: "fix", ShippedRule: &rule}, nil
+		return false
+	})
 }
 
 // widenIfNeeded: at `slice check` and `slice ready`, a slice on the light path that a rule says is not small is widened
@@ -164,9 +157,9 @@ func (e *env) smallResume(s *product.Slice, check *Check) *SmallView {
 	if check != nil && check.SmallChange != nil && s.Widened == nil {
 		v.Verdict = check.SmallChange.Verdict
 	}
-	v.Limits, v.SettingsNotes = &limits, notes
+	v.Limits, v.SettingsNotes = limitsOf(limits), notes
 	if s.Widened == nil {
-		v.Method = skillFile(e.c.Project, "intent", "references", "small-change.md")
+		v.Method = skillFile(e.c, "intent", "references", "small-change.md")
 		v.QuestionsWords = work.SmallSentenceOf("questions", limits)
 		v.Rules = map[string]string{}
 		for _, rule := range append(append([]string{}, work.SpecRules...), "questions") {
@@ -175,7 +168,7 @@ func (e *env) smallResume(s *product.Slice, check *Check) *SmallView {
 		v.Note = fmt.Sprintf("A small change: follow the short interview in small-change.md. Ask at most %d yes-or-no questions. "+
 			"When an answer or a check shows it is not small, it becomes a full slice: never trim the change to keep it small.", limits.Questions)
 	} else {
-		v.Method = skillFile(e.c.Project, "intent", "references", "interview-method.md")
+		v.Method = skillFile(e.c, "intent", "references", "interview-method.md")
 	}
 	return v
 }

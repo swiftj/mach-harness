@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"mach/internal/issues/rules"
+	"mach/internal/studio/brief"
+	"mach/internal/studio/product"
 	"mach/internal/studio/projects/archive"
 )
 
@@ -204,10 +206,7 @@ func (c *content) text(data []byte, what, where string) (string, error) {
 }
 
 func (c *content) shape(kind string, record obj, what, where, projectID string) error {
-	if c.needs.CheckRecord == nil {
-		return notJoined("the product memory's record shapes")
-	}
-	if problems := c.needs.CheckRecord(kind, toValue(record), projectID); len(problems) > 0 {
+	if problems := product.CheckRecord(kind, toValue(record), projectID); len(problems) > 0 {
 		p := problems[0]
 		if _, after, ok := strings.Cut(p, ": "); ok {
 			p = after
@@ -238,9 +237,6 @@ func (c *content) read(files map[string][]byte) error {
 	}
 	if len(parsed["project"]) == 0 {
 		return c.bad("a project", "product/project.json", "the archive holds no project")
-	}
-	if (len(parsed["idea_map"]) > 0 || len(parsed["prd_map"]) > 0) && c.needs.CheckMap == nil {
-		return notJoined("the PRD on-ramp's check of a map")
 	}
 	project, err := c.json(parsed["project"][0].data, "the project", "product/project.json")
 	if err != nil {
@@ -449,9 +445,6 @@ func (c *content) moved(id string, record obj) obj {
 
 func (c *content) readIdeas(parsed map[string][]part) error {
 	in := c.in
-	if len(parsed["idea"]) > 0 && c.needs.CheckIdea == nil {
-		return notJoined("Shape's check of an idea's record")
-	}
 	for _, p := range parsed["idea"] {
 		id := p.groups[0]
 		record, err := c.json(p.data, "an idea", id)
@@ -459,7 +452,7 @@ func (c *content) readIdeas(parsed map[string][]part) error {
 			return err
 		}
 		record = c.moved(id, record)
-		if problems := c.needs.CheckIdea(toValue(record)); len(problems) > 0 {
+		if problems := checkIdea(toValue(record)); len(problems) > 0 {
 			return c.bad("an idea", id, problems[0])
 		}
 		if str(record, "idea_id") != id {
@@ -573,9 +566,6 @@ func (c *content) readDocuments(parsed map[string][]part, kind string) error {
 		every[id] = true
 	}
 	ids := keys(every)
-	if len(ids) > 0 && c.needs.Document == nil {
-		return notJoined("the PRD on-ramp's check of a document")
-	}
 	for _, id := range ids {
 		raw, ok := metas[id]
 		if !ok {
@@ -610,7 +600,7 @@ func (c *content) readDocuments(parsed map[string][]part, kind string) error {
 		if sha(doc) != str(meta, "sha256") {
 			return c.bad(what, id, "its document no longer matches what was imported")
 		}
-		count, sections, problem := c.needs.Document(kind, doc, filepath.Ext(file))
+		count, sections, problem := brief.ReadDocument(doc, filepath.Ext(file), what)
 		if problem != "" {
 			return c.bad(what, id, strings.TrimRight(problem, "."))
 		}
@@ -621,7 +611,7 @@ func (c *content) readDocuments(parsed map[string][]part, kind string) error {
 		// Its sections are made from the document again, as when it was imported, so what status and show read is
 		// never a section an archive made up.
 		meta = clone(meta)
-		if sectionList, err := decodeAny(sections); err == nil {
+		if sectionList, err := decodeAny(canonical(sections)); err == nil {
 			meta["sections"] = sectionList
 		}
 		entry := &document{meta: meta, name: file, raw: doc, answers: map[string]obj{}}
@@ -875,9 +865,6 @@ func (c *content) readFacts(data []byte) (incomingFacts, error) {
 // records as parsed (paths built here from IDs), checked with the product memory's structural check, and removed.
 func (c *content) consistent() error {
 	in := c.in
-	if c.needs.Structural == nil {
-		return notJoined("the product memory's structural check")
-	}
 	folder, err := os.MkdirTemp("", "mach-import-check-")
 	if err != nil {
 		return err
@@ -904,7 +891,7 @@ func (c *content) consistent() error {
 			return err
 		}
 	}
-	errs := c.needs.Structural(folder)
+	errs := structural(folder)
 	if len(errs) == 0 {
 		return nil
 	}
@@ -1152,21 +1139,14 @@ func (c *content) mapProblem(record obj, key, id string, lineCount *int) string 
 		raw = append(raw, copy)
 		sliceKeys[str(item, "key")] = true
 	}
-	if c.needs.CheckMap == nil {
-		return "" // checked by the reader's shape alone; reported as not joined by the caller that needs it
-	}
 	count := 1_000_000
 	if lineCount != nil {
 		count = *lineCount
 	}
-	kind := "PRD"
-	if key == "idea_id" {
-		kind = "IDEA"
-	}
 	if raw == nil {
 		raw = []any{}
 	}
-	if problems := c.needs.CheckMap(kind, toValue(epics), toValue(raw), count); len(problems) > 0 {
+	if problems := brief.CheckMapRecord(epics, raw, count, key == "idea_id"); len(problems) > 0 {
 		return "its map is not in the form Product Studio writes: " + strings.TrimRight(problems[0], ".")
 	}
 	keyRule := outcomeRE

@@ -1,0 +1,13 @@
+{
+  "dependencies": [],
+  "epic_id": "EPIC-001",
+  "open_questions": [],
+  "project_id": "team-space",
+  "revision": 2,
+  "schema_version": 1,
+  "slice_id": "SLICE-003",
+  "spec_path": "specs/slices/SLICE-003-invite-teammate.md",
+  "spec_sha256": "0e1c287b6dac20ab73e16ec79907be5d246399bc3defa31c13a58b424ee38cee",
+  "status": "approved_for_engineering",
+  "title": "Resend an invitation"
+}

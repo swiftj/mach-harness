@@ -11,6 +11,7 @@ import (
 	"mach/internal/cli"
 	"mach/internal/policies"
 	"mach/internal/slice"
+	"mach/internal/studio/product"
 	"mach/internal/work"
 )
 
@@ -63,10 +64,10 @@ func (s *Studio) counted(c *cli.Call, needs Needs) (map[string]map[int]bool, map
 		used[kind] = map[int]bool{}
 		how[kind] = map[string]any{}
 	}
-	if needs.Hand.Numbers == nil || needs.Hand.SharedSliceIDs == nil {
-		return nil, nil, GitHubNumbers{}, notJoined("reading the numbers GitHub holds")
+	numbers, err := s.githubNumbers(c)
+	if err != nil {
+		return nil, nil, GitHubNumbers{}, err
 	}
-	numbers := needs.Hand.Numbers(c)
 	inUse, pointers := work.SliceIDs(s.Project)
 	for n := range inUse {
 		used["SLICE"][n] = true
@@ -77,7 +78,7 @@ func (s *Studio) counted(c *cli.Call, needs Needs) (map[string]map[int]bool, map
 	for _, n := range numbers.Slices {
 		used["SLICE"][n] = true
 	}
-	shared, notes, originRead := needs.Hand.SharedSliceIDs(c)
+	shared, notes, originRead := sharedSliceIDs(c, needs)
 	for _, n := range shared {
 		used["SLICE"][n] = true
 	}
@@ -153,10 +154,7 @@ func highest(set map[int]bool) int {
 
 // numbering is the map and, for a new project, why a kind was numbered after all. fixed: incoming IDs that take
 // an ID already here (a principle that says the same as one of this project's), given no number of their own.
-func numbering(needs Needs, mode string, incoming map[string][]string, used map[string]map[int]bool, fixed map[string]string) (map[string]string, []string, error) {
-	if needs.IDs.Numbering == nil {
-		return nil, nil, notJoined("the reference rewriter (project IDs)")
-	}
+func numbering(mode string, incoming map[string][]string, used map[string]map[int]bool, fixed map[string]string) (map[string]string, []string, error) {
 	rest := map[string][]string{}
 	for kind, ids := range incoming {
 		for _, id := range ids {
@@ -199,7 +197,10 @@ func numbering(needs Needs, mode string, incoming map[string][]string, used map[
 		why = append(why, listing(first(clash, 5))+others+" "+verb+" already used in this repository, so every "+nouns[kind]+
 			" that comes in takes the next free number, from "+formatID(kind, free)+".")
 	}
-	mapping := needs.IDs.Numbering(rest, firstFree)
+	mapping, err := product.Numbering(rest, firstFree)
+	if err != nil {
+		return nil, nil, err
+	}
 	for old, now := range fixed {
 		mapping[old] = now
 	}
@@ -545,13 +546,10 @@ func linksThatCannotGo(in *incoming, incoming map[string][]string) error {
 
 // build is every file the import writes, rewritten in memory.
 func (s *Studio) build(needs Needs, in *incoming, mapping map[string]string, mode, into string, j joined) (*built, error) {
-	if needs.IDs.RewriteText == nil || needs.IDs.RewriteRecord == nil {
-		return nil, notJoined("the reference rewriter (project IDs)")
-	}
 	out := &built{files: map[string][]byte{}, owners: map[string]string{}, order: map[string][]string{}, notes: map[string]string{}}
-	var pid *string
+	pid := "" // a new project keeps the archive's project ID; joining writes this project's
 	if mode == "join" {
-		pid = &into
+		pid = into
 	}
 	renumbered := map[string]bool{}
 	for old, now := range mapping {
@@ -569,7 +567,7 @@ func (s *Studio) build(needs Needs, in *incoming, mapping map[string]string, mod
 		known[id] = true
 	}
 	l := &links{in: in, known: known, renumbered: renumbered, out: out}
-	noted := func(file string, notes []IDNote) {
+	noted := func(file string, notes []idNote) {
 		for _, n := range notes {
 			row := Note{File: file, Line: n.Line, ID: n.ID, Field: n.Field}
 			switch n.Why {
@@ -591,12 +589,12 @@ func (s *Studio) build(needs Needs, in *incoming, mapping map[string]string, mod
 		if data == nil || failed != nil {
 			return nil
 		}
-		value, notes, err := needs.IDs.RewriteRecord(kind, toValue(data), mapping, pid)
+		value, notes, err := product.RewriteRecord(kind, toValue(data), mapping, pid)
 		if err != nil {
 			failed = err
 			return nil
 		}
-		noted(file, notes)
+		noted(file, recordNotes(notes))
 		o, err := fromValue(value)
 		if err != nil {
 			failed = err
@@ -605,8 +603,14 @@ func (s *Studio) build(needs Needs, in *incoming, mapping map[string]string, mod
 		return o
 	}
 	text := func(value, file string) string {
-		now, notes := needs.IDs.RewriteText(value, mapping)
-		noted(file, notes)
+		now, notes, err := product.RewriteText(value, mapping)
+		if err != nil {
+			if failed == nil {
+				failed = err
+			}
+			return value
+		}
+		noted(file, textNotes(notes))
 		return now
 	}
 
@@ -969,7 +973,7 @@ func carriedRows(out *built, rel, now, old, spec string, mapping map[string]stri
 		if n, ok := mapping[id]; ok {
 			id = n
 		}
-		statement, _ := needs.IDs.RewriteText(str(p, "statement"), mapping)
+		statement := rewritten(str(p, "statement"), mapping)
 		revision, _ := whole(p["revision"])
 		info[id] = principleItem{ID: id, Revision: revision, Statement: statement, Status: str(p, "status")}
 	}
@@ -1034,8 +1038,7 @@ func shipsFirst(out *built, in *incoming, mapping map[string]string, works map[s
 		}
 		var named [][2]string
 		if spec, ok := in.specs[back[now]]; ok {
-			rewritten, _ := needs.IDs.RewriteText(spec[1], mapping)
-			for _, row := range slice.ParseEffects(rewritten).Rows {
+			for _, row := range slice.ParseEffects(rewritten(spec[1], mapping)).Rows {
 				named = append(named, [2]string{row.SliceID, row.ShippedRule})
 			}
 		}
@@ -1110,4 +1113,40 @@ func (s *Studio) whereWords(path string) string {
 		return filepath.ToSlash(rel) + " in this repository"
 	}
 	return filepath.Base(path)
+}
+
+// idNote is one note of the reference rewriter: an ID it left as written, and why ("in_code", "not_in_archive",
+// "near_miss"), and the field of a record it was in.
+type idNote struct {
+	Line  *int
+	ID    string
+	Why   string
+	Field string
+}
+
+func textNotes(notes []product.TextNote) []idNote {
+	out := make([]idNote, 0, len(notes))
+	for _, n := range notes {
+		line := n.Line
+		out = append(out, idNote{Line: &line, ID: n.ID, Why: n.Why})
+	}
+	return out
+}
+
+func recordNotes(notes []product.RecordNote) []idNote {
+	out := make([]idNote, 0, len(notes))
+	for _, n := range notes {
+		out = append(out, idNote{Line: n.Line, ID: n.ID, Why: n.Why, Field: n.Field})
+	}
+	return out
+}
+
+// rewritten is text with every ID the map holds replaced, the notes left aside; text the rewriter cannot read stays
+// as it is.
+func rewritten(text string, mapping map[string]string) string {
+	now, _, err := product.RewriteText(text, mapping)
+	if err != nil {
+		return text
+	}
+	return now
 }

@@ -12,6 +12,7 @@ import (
 	"mach/internal/issues/rules"
 	"mach/internal/refusal"
 	"mach/internal/store"
+	"mach/internal/studio/brief"
 )
 
 // Sizing and routing an idea with a Go, and looking back once its work has shipped (M16 part B). A script counts and
@@ -73,7 +74,7 @@ func RouteRule(smallRules int) string {
 		"capabilities is several epics. Concerns are counted, never part of the rule; high-risk areas are part of it only for a small change."
 }
 
-func capabilityCount(m *BriefModel) int {
+func capabilityCount(m *brief.BriefModel) int {
 	seen := map[string]bool{}
 	for _, c := range m.Touches.Capabilities {
 		key := deref(c.EpicID)
@@ -228,8 +229,10 @@ func (s *Studio) IdeaSize(ctx context.Context, id string) (Answer, error) {
 		return nil, err
 	}
 	smallRules := 1
-	if s.Needs.SmallLimit != nil {
-		smallRules = s.Needs.SmallLimit(s.Project)
+	var settingsNotes []string
+	if w, err := s.brief(); err == nil {
+		limits, notes := w.SmallLimits()
+		smallRules, settingsNotes = limits.ChangedShippedRules, notes
 	}
 	var out Answer
 	err = ideas.Held(id, func() error {
@@ -286,6 +289,9 @@ func (s *Studio) IdeaSize(ctx context.Context, id string) (Answer, error) {
 			"high_risk": risk, "concerns": concerns, "rule": RouteRule(smallRules), "factory_authorized": false,
 			"note": s.say(fmt.Sprintf("MACH counted and named the route; nothing was created. Propose a map next (idea map %s --from <file>).", id),
 				"MACH counted and named the route; nothing was created. A map of slices is proposed next.")}
+		if len(settingsNotes) > 0 { // a setting out of range, read as its default
+			out["settings_notes"] = settingsNotes
+		}
 		return nil
 	})
 	return out, err
@@ -317,7 +323,7 @@ func (s *Studio) madeSlicesShipped(r *Idea) []string {
 	return found
 }
 
-func lookbackWaiting(r *Idea, m *BriefModel) []string {
+func lookbackWaiting(r *Idea, m *brief.BriefModel) []string {
 	waiting := []string{}
 	if m == nil {
 		return waiting
@@ -392,7 +398,7 @@ func (s *Studio) LookbackRecord(ctx context.Context, id, outcome, assumption, re
 		by = &channel.Login
 	}
 	var shipped []string
-	var model *BriefModel
+	var model *brief.BriefModel
 	err = ideas.Held(id, func() error {
 		r, err := ideas.Load(id)
 		if err != nil {
@@ -408,12 +414,12 @@ func (s *Studio) LookbackRecord(ctx context.Context, id, outcome, assumption, re
 		}
 		model = c.Model
 		var held []string
-		if model != nil {
-			items := model.Outcomes
-			if kind == "assumptions" {
-				items = model.Assumptions
+		if model != nil && kind == "assumptions" {
+			for _, it := range model.Assumptions {
+				held = append(held, it.ID)
 			}
-			for _, it := range items {
+		} else if model != nil {
+			for _, it := range model.Outcomes {
 				held = append(held, it.ID)
 			}
 		}
@@ -444,17 +450,23 @@ func (s *Studio) LookbackRecord(ctx context.Context, id, outcome, assumption, re
 		return nil, err
 	}
 	comment := LookbackComment{Why: "not_signed_in"}
-	problem := ""
+	problem, poster := "", ""
 	if by != nil {
 		text, err := rules.ShapeLookbackComment(id, ident, result, *by, note)
 		if err != nil {
 			return nil, err
 		}
 		marker := text[strings.LastIndex(text, "\n")+1:]
-		posted, why, issue, _, err := s.CommentOnce(ctx, ideas, id, text, func(bodies []string) bool {
+		posted, why, issue, login, err := s.CommentOnce(ctx, ideas, id, text, func(bodies []string) bool {
 			return slices.ContainsFunc(bodies, func(b string) bool { return strings.Contains(b, marker) })
 		})
+		if !posted && why != "already_there" {
+			issue = 0 // 0.38.1 named the issue only where the comment is (posted, or already there)
+		}
 		comment = LookbackComment{Posted: posted, Why: why, Issue: issue}
+		if posted {
+			poster = login
+		}
 		if err != nil {
 			comment, problem = LookbackComment{Why: "github_failed"}, err.Error()
 		}
@@ -489,7 +501,22 @@ func (s *Studio) LookbackRecord(ctx context.Context, id, outcome, assumption, re
 	if comment.Posted {
 		tail = fmt.Sprintf("Posted on the idea's issue #%d.", comment.Issue)
 	}
-	out := Answer{"idea_id": id, "item": ident, "result": result, "by": by, "shipped_slices": nonNil(shipped), "comment": comment,
+	// The answer's comment says who posted it and why posting failed; the record keeps only posted, why and issue.
+	// 0.38.1: shape_route.py cmd_lookback_record with shape.py comment_once.
+	shownComment := Answer{"posted": comment.Posted}
+	if comment.Why != "" {
+		shownComment["why"] = comment.Why
+	}
+	if comment.Issue != 0 {
+		shownComment["issue"] = comment.Issue
+	}
+	if poster != "" {
+		shownComment["by"] = poster
+	}
+	if problem != "" {
+		shownComment["problem"] = problem
+	}
+	out := Answer{"idea_id": id, "item": ident, "result": result, "by": by, "shipped_slices": nonNil(shipped), "comment": shownComment,
 		"waiting": lookbackWaiting(record, model), "factory_authorized": false,
 		"note": "Recorded in the product manager's words. MACH never proposes a result. " + tail}
 	if problem != "" {
@@ -526,9 +553,7 @@ func (s *Studio) laterStep(ctx context.Context, ideas *Ideas, r *Idea) *Step {
 	if view == nil || view["holds"] != true {
 		return &Step{"size", s.say(fmt.Sprintf("%s has a Go verdict: size it to find its route (idea size %s).", id, id), id+" has a Go verdict: size it to find its route.")}
 	}
-	words := RouteWords[r.Route.Route]
-	return &Step{"map", s.say(fmt.Sprintf("%s's route is %s: propose a map of slices and record it (idea map %s --from <file>).", id, words, id),
-		fmt.Sprintf("%s's route is %s: propose a map of slices.", id, words))}
+	return s.afterRoute(ctx, ideas, r)
 }
 
 func capitalize(s string) string {

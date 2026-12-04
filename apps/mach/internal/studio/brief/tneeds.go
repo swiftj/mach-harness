@@ -2,6 +2,7 @@ package brief
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"mach/internal/refusal"
 	"mach/internal/slice"
 	"mach/internal/studio/product"
+	"mach/internal/studio/shape/handoff"
 )
 
 // Technical needs (M17 A): what the product requires of whatever is built, said without technology. Evidence for the
@@ -432,11 +434,11 @@ func (e *env) needsBlock(items []product.Need, none []string, set SetView) Answe
 	behind := e.adrsBehind(set)
 	var next any
 	switch {
-	case set.NewerElsewhere:
+	case set.View.NewerElsewhere:
 		next = e.say("Someone else published a newer version of the technical needs on GitHub. Publishing yours replaces it, and theirs is kept; "+
 			"to use theirs instead, take it (reconcile needs --take theirs).",
 			"Someone else published a newer version of the technical needs on GitHub. Publishing yours replaces it, and theirs is kept; you can take theirs instead.")
-	case set.Unfinished:
+	case set.View.Unfinished:
 		next = e.say("Publishing the technical needs to GitHub stopped part way: publish them again to finish (need publish).",
 			"Publishing the technical needs to GitHub stopped part way: publish them again to finish.")
 	case changed:
@@ -470,7 +472,7 @@ func (e *env) needsBlock(items []product.Need, none []string, set SetView) Answe
 		none = []string{}
 	}
 	return Answer{"active": active, "retired": retired, "nothing_to_say": none, "unanswered": open, "unpublished_changes": changed,
-		"published": raw(set.View), "adrs_behind": behind, "next": next}
+		"published": set.View, "adrs_behind": behind, "next": next}
 }
 
 func cmdNeedList(e *env) (any, error) {
@@ -527,16 +529,16 @@ func cmdNeedPublish(e *env) (any, error) {
 			}
 		}
 	}
-	if e.n.Publish == nil {
-		return nil, notJoined("publishing to the project's issue or the ready folder")
-	}
-	saved, err := e.n.Publish(e.c, e.m, PublishSet{Kind: "needs", Project: project, Needs: items, None: none})
+	saved, err := e.publishSet(handoff.Needs, project, product.NeedsForRules(items), none)
 	if err != nil {
 		return nil, err
 	}
-	out := publishedAnswer(saved)
+	out, err := publishedAnswer(saved)
+	if err != nil {
+		return nil, err
+	}
 	out["published"], out["active"], out["unanswered"], out["factory_authorized"] = true, active, unansweredKinds(items, none), false
-	out["files"] = []string{saved.Folder + "/needs.json"}
+	out["files"] = []string{filepath.Join(saved.Folder, "needs.json")}
 	where := e.m.Relative(saved.Folder)
 	if saved.SavedTo == "folder" {
 		out["ways_on"] = []string{e.say(fmt.Sprintf("Commit the folder %s to the repository; the engineer reads it from the main branch.", where),
@@ -547,7 +549,7 @@ func cmdNeedPublish(e *env) (any, error) {
 	// The architecture baseline reads the needs only from files committed on the main branch, so the folder is written too.
 	out["ways_on"] = []string{e.say(fmt.Sprintf("Commit the folder %s to the repository's main branch; the engineers read the needs from there when they record their decisions.", where),
 		"Add this folder to the project's repository; the engineers read the needs from there when they record their decisions.")}
-	out["note"] = firstWarned(saved.Warned, fmt.Sprintf("Published on the project's issue (#%d) as version %d, and to the folder with the same version. "+
-		"No decision was taken and no work has started.", deref(saved.Issue), deref(saved.Revision)))
+	out["note"] = firstWarned(saved.Warned.Warned, fmt.Sprintf("Published on the project's issue (#%d) as version %d, and to the folder with the same version. "+
+		"No decision was taken and no work has started.", saved.Issue, saved.Revision))
 	return out, nil
 }

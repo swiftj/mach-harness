@@ -1,0 +1,15 @@
+{
+  "needs": [
+    {
+      "kind": "data",
+      "need_id": "TN-01",
+      "revision": 1,
+      "statement": "Invitations are kept at most one year.",
+      "status": "active",
+      "why": "Privacy."
+    }
+  ],
+  "none": [],
+  "project_id": "team-space",
+  "schema_version": 1
+}

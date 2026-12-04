@@ -1,0 +1,1 @@
+{"dependencies": [], "epic_id": "EPIC-002", "open_questions": [], "project_id": "team-space", "revision": 1, "schema_version": 1, "serves": {"idea": "IDEA-001", "outcomes": ["O-1"]}, "slice_id": "SLICE-005", "spec_path": null, "spec_sha256": null, "status": "approved_for_engineering", "title": "Renew a loan from my loans"}

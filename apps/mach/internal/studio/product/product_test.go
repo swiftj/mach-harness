@@ -262,45 +262,6 @@ func TestHold(t *testing.T) {
 	again()
 }
 
-// TestClassify: why a push or a gh call failed (0.38.1 collab.classify).
-func TestClassify(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct{ stderr, kind string }{
-		{"error: SAML enforcement: https://github.com/orgs/acme/sso?x=1 to authorize", "sso"},
-		{"To get started with GitHub CLI, please run:  gh auth login", "auth"},
-		{"HTTP 403: API rate limit exceeded", "rate_limit"},
-		{"HTTP 502: Bad Gateway", "unavailable"},
-		{"remote: error: GH006: Protected branch update failed", "rule"},
-		{"fatal: unable to access 'https://github.com/a/b/': Could not resolve host: github.com", "network"},
-		{"GraphQL: Could not resolve to an issue or pull request with the number of 9.", "not_found"},
-		{"something else", "other"},
-	} {
-		f := Classify(1, "", c.stderr)
-		if f.Kind != c.kind {
-			t.Errorf("%q: %s, want %s", c.stderr, f.Kind, c.kind)
-		}
-	}
-	f := Classify(1, "", "remote: Push rejected for https://user:secret@github.com/x\nTo github.com:a/b\n ! [remote rejected] main -> main (hook declined)")
-	if f.Kind != "rule" || strings.Contains(f.Reason, "secret") || !strings.Contains(f.Reason, "[remote rejected]") {
-		t.Fatalf("the remote's own words, without credentials: %+v", f)
-	}
-	if sso := Classify(1, "", "SAML: visit https://github.com/orgs/acme/sso?authorization_request=1."); sso.Link == "" || strings.HasSuffix(sso.Link, ".") {
-		t.Fatalf("the single sign-on address: %+v", sso)
-	}
-	if got := Bounded("a\x00b   c"+strings.Repeat("x", 400), 20); len([]rune(got)) != 20 || !strings.HasSuffix(got, "…") {
-		t.Fatalf("bounded: %q", got)
-	}
-	if waits := RetryWaits("", true); len(waits) != 0 {
-		t.Fatalf("an empty setting: no further try: %v", waits)
-	}
-	if waits := RetryWaits("1,99", true); waits[1] != 30*time.Second {
-		t.Fatalf("each wait at most 30 seconds: %v", waits)
-	}
-	if waits := RetryWaits("x", true); len(waits) != 2 {
-		t.Fatalf("a setting that cannot be read is the default: %v", waits)
-	}
-}
-
 // TestLocalPolicy: the Factory's local policy reads fail closed (0.38.1 LocalPolicyTests).
 func TestLocalPolicy(t *testing.T) {
 	t.Parallel()

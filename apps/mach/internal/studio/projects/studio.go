@@ -4,9 +4,10 @@
 // here (project join). 0.38.1: skills/studio/scripts/project_export.py, project_import.py, project_archive.py
 // (now the archive sub-package) and join.py, and studio.py's verbs on these topics.
 //
-// The product memory itself (the draft workspace's records, their shapes and the one-writer rule), the reference
-// rewriter (project_ids.py), the hand-off ledger and GitHub belong to other areas: this package reaches them only
-// through Needs. What it owns and writes: the archive file, the import records under .factory/studio/imports/,
+// The product memory itself (the draft workspace's records, their shapes and the one-writer rule, the reference
+// rewriter: internal/studio/product), the hand-off record and GitHub (shape/handoff, shape/tracker) belong to the
+// parts below this one, which it calls directly; another part's whole command (`slice ready`, `slice take`, a
+// refresh, publishing) it runs through Needs. What it owns and writes: the archive file, the import records under .factory/studio/imports/,
 // and the files an import places in the draft workspace, each placed once, recorded first.
 package projects
 
@@ -30,7 +31,10 @@ import (
 	"mach/internal/gitx"
 	"mach/internal/refusal"
 	"mach/internal/store"
+	"mach/internal/studio/product"
 	"mach/internal/studio/projects/archive"
+	"mach/internal/studio/shape/handoff"
+	"mach/internal/studio/shape/tracker"
 )
 
 // Refusal codes this package answers under.
@@ -55,11 +59,15 @@ type Studio struct {
 	Now     func() time.Time
 	Env     func(string) string
 	call    *cli.Call
+	github  tracker.GitHub
+	handoff *handoff.Handoff
+	mem     *product.Memory
 }
 
-func newStudio(c *cli.Call, app bool) (*Studio, error) {
+// newStudio is one command's run; gh is Product Studio's GitHub (nil: the real one, through gh).
+func newStudio(c *cli.Call, app bool, gh tracker.GitHub) (*Studio, error) {
 	home := filepath.Join(c.Project, ".factory", "studio")
-	s := &Studio{Project: c.Project, Home: home, Draft: filepath.Join(home, "draft"), App: app, Now: c.Now, Env: c.Env, call: c}
+	s := &Studio{Project: c.Project, Home: home, Draft: filepath.Join(home, "draft"), App: app, Now: c.Now, Env: c.Env, call: c, github: gh}
 	for _, folder := range []string{filepath.Join(c.Project, ".factory"), s.Home, s.Draft} {
 		if info, err := os.Lstat(folder); err == nil && info.Mode()&os.ModeSymlink != 0 {
 			return nil, refuse(folder + " is a symbolic link. Product Studio only works in a real folder inside the project.")

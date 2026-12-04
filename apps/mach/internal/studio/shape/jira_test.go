@@ -70,8 +70,8 @@ func TestJiraExportWritesTheCSVAndTheKeysComeBack(t *testing.T) {
 		t.Fatalf("dry run %v", dry)
 	}
 	p.answer("jira", "keys", keys)
-	epics, _ := p.mem.needs().Epics(p.Dir)
-	if epics["EPIC-001"].Jira != "ABC-2" {
+	epics, _ := p.studio().epicMap()
+	if jiraOf(epics["EPIC-001"].Tracking) != "ABC-2" {
 		t.Fatalf("epic %+v", epics["EPIC-001"])
 	}
 }

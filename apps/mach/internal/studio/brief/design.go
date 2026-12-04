@@ -14,6 +14,7 @@ import (
 	"mach/internal/cli"
 	"mach/internal/store"
 	"mach/internal/studio/product"
+	"mach/internal/studio/shape/handoff"
 )
 
 // Bringing in a design (M17 B). A team that already has an architecture or high-level design document brings it in as
@@ -145,31 +146,42 @@ func unsettledConflicts(record *DesignMap) []int {
 }
 
 // publishedRecord is design.json, the shape the architecture baseline reads.
-func publishedRecord(doc *Document, record *DesignMap) any {
-	type conflict struct {
-		Against string   `json:"against"`
-		At      *string  `json:"at"`
-		By      *string  `json:"by"`
-		Lines   [][2]int `json:"lines"`
-		N       int      `json:"n"`
-		Note    string   `json:"note"`
-		Reason  *string  `json:"reason"`
-		Settled *string  `json:"settled"`
-	}
-	conflicts := []conflict{}
+func publishedRecord(doc *Document, record *DesignMap) *ReadyDesign {
+	conflicts := []ReadyConflict{}
 	for _, c := range record.Conflicts {
-		conflicts = append(conflicts, conflict{Against: c.Against, At: c.At, By: c.By, Lines: c.Lines, N: c.N, Note: c.Note, Reason: c.Reason, Settled: c.Settled})
+		conflicts = append(conflicts, ReadyConflict{Against: c.Against, At: c.At, By: c.By, Lines: c.Lines, N: c.N, Note: c.Note, Reason: c.Reason,
+			Settled: c.Settled})
 	}
-	return struct {
-		Conflicts     []conflict       `json:"conflicts"`
-		DesignID      string           `json:"design_id"`
-		File          string           `json:"file"`
-		Lines         int              `json:"lines"`
-		Other         []OtherDecision  `json:"other"`
-		SchemaVersion int              `json:"schema_version"`
-		SHA256        string           `json:"sha256"`
-		Topics        map[string]Topic `json:"topics"`
-	}{conflicts, doc.ID(), doc.File, doc.LineCount, record.Other, 1, doc.SHA256, record.Topics}
+	return &ReadyDesign{Conflicts: conflicts, DesignID: doc.ID(), File: doc.File, Lines: doc.LineCount, Other: record.Other, SchemaVersion: 1,
+		SHA256: doc.SHA256, Topics: record.Topics}
+}
+
+// ReadyDesign is product/ready/DESIGN/DES-NN/design.json: a settled design as the builders read it. brief builds it
+// (publishedRecord) and shape/handoff, the one writer of the ready folder, writes it. Its fields are in sorted order,
+// as 0.38.1 wrote them, because the design's published SHA-256 is of these bytes. 0.38.1: design.py published_record.
+type ReadyDesign struct {
+	Conflicts     []ReadyConflict  `json:"conflicts"`
+	DesignID      string           `json:"design_id"`
+	File          string           `json:"file"`
+	Lines         int              `json:"lines"`
+	Other         []OtherDecision  `json:"other"`
+	SchemaVersion int              `json:"schema_version"`
+	SHA256        string           `json:"sha256"`
+	Topics        map[string]Topic `json:"topics"`
+	Rest          store.Rest       `json:"-"`
+}
+
+// ReadyConflict is one of the design's conflicts as published: the map's conflict without its working fields.
+type ReadyConflict struct {
+	Against string     `json:"against"`
+	At      *string    `json:"at"`
+	By      *string    `json:"by"`
+	Lines   [][2]int   `json:"lines"`
+	N       int        `json:"n"`
+	Note    string     `json:"note"`
+	Reason  *string    `json:"reason"`
+	Settled *string    `json:"settled"`
+	Rest    store.Rest `json:"-"`
 }
 
 func publishedBody(doc *Document, record *DesignMap) ([]byte, string, error) {
@@ -274,7 +286,7 @@ func cited(value any, lineCount int, where string, problems *[]string) [][2]int 
 		}
 		ranges = append(ranges, r)
 	}
-	return mergeRanges(ranges)
+	return MergeRanges(ranges)
 }
 
 func boundedField(value any, limit int, what string, problems *[]string) string {
@@ -716,10 +728,11 @@ func cmdDesignPublish(e *env) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	target := e.m.Ready(DesignFolder, id)
-	same := sameFolder(target, map[string][]byte{"design.json": body, doc.File: raw})
+	files := map[string][]byte{"design.json": body, doc.File: raw}
+	target := handoff.ReadyPath(e.m.Project, DesignFolder, id)
+	same := sameFolder(target, files)
 	if !same {
-		if err := writeReady(target, map[string][]byte{"design.json": body, doc.File: raw}); err != nil {
+		if target, err = handoff.WriteReady(e.m.Project, files, DesignFolder, id); err != nil { // the hand-off is the ready folder's one writer
 			return nil, err
 		}
 	}
@@ -758,32 +771,6 @@ func sameFolder(folder string, files map[string][]byte) bool {
 		}
 	}
 	return true
-}
-
-// writeReady writes a ready folder whole: into a temporary folder beside it first, then renamed over it.
-func writeReady(target string, files map[string][]byte) error {
-	parent := filepath.Dir(target)
-	if err := os.MkdirAll(parent, 0o755); err != nil {
-		return err
-	}
-	staging, err := os.MkdirTemp(parent, "."+filepath.Base(target)+".")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(staging)
-	for name, data := range files {
-		if err := os.WriteFile(filepath.Join(staging, name), data, 0o644); err != nil {
-			return err
-		}
-	}
-	if product.IsLink(target) {
-		if err := os.Remove(target); err != nil {
-			return err
-		}
-	} else if err := os.RemoveAll(target); err != nil {
-		return err
-	}
-	return os.Rename(staging, target)
 }
 
 // designStatusField is the brought-in designs, for status; nil when there are none.

@@ -1,0 +1,15 @@
+{
+  "dependencies": [
+    "SLICE-002"
+  ],
+  "epic_id": "EPIC-002",
+  "open_questions": [],
+  "project_id": "workbench",
+  "revision": 2,
+  "schema_version": 1,
+  "slice_id": "SLICE-003",
+  "spec_path": "specs/slices/SLICE-003-invite-teammate.md",
+  "spec_sha256": null,
+  "status": "draft",
+  "title": "Return a book"
+}

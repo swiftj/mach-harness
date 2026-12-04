@@ -11,6 +11,7 @@ import (
 
 	"mach/internal/issues/rules"
 	"mach/internal/studio/projects/archive"
+	"mach/internal/studio/shape/tracker"
 	"mach/internal/testkit"
 )
 
@@ -32,7 +33,8 @@ func sourceFrom0381(t *testing.T, p *testkit.Project) map[string][]byte {
 	for _, id := range []string{"SLICE-001", "SLICE-002"} {
 		spec := string(members["workspace/specs/slices/"+id+"-invite-teammate.md"])
 		why := string(members["workspace/product/intents/"+id+".md"])
-		slices[id] = obj{"number": float64(number(id) + 10), "revision": 1.0, "spec_sha256": rules.SHA256Hex(spec), "why_sha256": rules.SHA256Hex(why)}
+		slices[id] = obj{"number": float64(number(id) + 10), "revision": 1.0, "spec_sha256": rules.SHA256Hex(spec), "why_sha256": rules.SHA256Hex(why),
+			"saved": "github", "base_revision": 1.0}
 	}
 	p.Write(".factory/studio/issues.json", string(canonical(obj{"schema_version": 1, "slices": slices, "epics": obj{},
 		"order": obj{"EPIC-001": obj{"slices": []any{"SLICE-001", "SLICE-002"}}}})))
@@ -101,13 +103,14 @@ func TestTheSameProjectExportsAs0381ExportedIt(t *testing.T) {
 	}
 }
 
-// A slice changed here after it was approved comes as a draft, and the export says so.
+// A slice changed here after it was approved comes as a draft, and the export says so. The approval covers the spec,
+// the why and the mocks; the structural check sees only the spec, so it is the why that changed.
 func TestASliceChangedAfterItWasApprovedComesAsADraft(t *testing.T) {
 	t.Parallel()
 	p, _ := setup(t)
 	sourceFrom0381(t, p)
-	spec := ".factory/studio/draft/specs/slices/SLICE-002-invite-teammate.md"
-	p.Write(spec, p.Read(spec)+"\nOne more line.\n")
+	why := ".factory/studio/draft/product/intents/SLICE-002.md"
+	p.Write(why, p.Read(why)+"\nOne more line.\n")
 	var done Exported
 	p.Mach("studio", "project", "export").OK().Into(&done)
 	_, got, _, _ := archive.Default().Read(done.File)
@@ -128,20 +131,21 @@ func TestNothingNamedLeavesInTheArchive(t *testing.T) {
 	p, _ := setup(t)
 	sourceFrom0381(t, p)
 	p.Git("remote", "add", "origin", "https://github.com/acme/team-space.git")
-	spec := ".factory/studio/draft/specs/slices/SLICE-001-invite-teammate.md"
+	// The why, not the spec: a spec changed after its approval no longer passes the structural check at all.
+	spec := ".factory/studio/draft/product/intents/SLICE-001.md"
 	original := p.Read(spec)
 	p.Write(spec, original+"\nSee https://github.com/acme/team-space/issues/3.\n")
 	message, _ := p.Mach("studio", "project", "export").Refused(Refused)
 	line := len(lines(original)) + 2
-	if message != sprintf("SLICE-001's spec names this repository (acme/team-space) on line %d. The archive must not name the repository, so nothing "+
-		"was exported. Take it out of the spec, then export again. Nothing was changed.", line) {
+	if message != sprintf("SLICE-001's why names this repository (acme/team-space) on line %d. The archive must not name the repository, so nothing "+
+		"was exported. Take it out of the why, then export again. Nothing was changed.", line) {
 		t.Fatalf("repository: %q", message)
 	}
 	noLeftovers(t, p.Path(".factory/studio/export"))
 
 	p.Write(spec, original+"\nAsk "+p.Dir+"/notes.txt first.\n")
 	message, _ = p.Mach("studio", "project", "export").Refused(Refused)
-	if !strings.Contains(message, "SLICE-001's spec names a folder on this computer") {
+	if !strings.Contains(message, "SLICE-001's why names a folder on this computer") {
 		t.Fatalf("path: %q", message)
 	}
 	p.Write(spec, original)
@@ -183,7 +187,8 @@ func TestGitHubNotReadIsSaid(t *testing.T) {
 	t.Parallel()
 	p, s := setup(t)
 	sourceFrom0381(t, p)
-	s.read = GitHubRead{Connected: true, Problem: "gh: could not resolve host."}
+	hub := s.onGitHub("acme/team-space")
+	hub.Fail["List"] = append(hub.Fail["List"], &tracker.Failure{Kind: "network", Reason: "gh: could not resolve host."})
 	var done Exported
 	p.Mach("studio", "project", "export").OK().Into(&done)
 	if done.GitHub.Checked || !strings.Contains(done.Note, "MACH could not read GitHub just now") {
@@ -197,23 +202,13 @@ func TestWhatGitHubHoldsCompletesTheArchive(t *testing.T) {
 	t.Parallel()
 	p, s := setup(t)
 	members := sourceFrom0381(t, p)
-	s.read = GitHubRead{Checked: true, Connected: true, Repository: "acme/team-space", ReadAt: "2026-12-04T10:00:00Z",
-		Projects: []ProjectIssue{{Number: 1, State: "open", ID: "lending", Text: &ProjectText{Name: "Lending"}}}}
-	epic := obj{"schema_version": 1, "epic_id": "EPIC-003", "project_id": "lending", "revision": 1, "title": "Fines", "status": "open", "acceptance_criteria": []any{"x"}}
-	work := obj{"schema_version": 1, "slice_id": "SLICE-004", "project_id": "lending", "epic_id": "EPIC-003", "revision": 1, "title": "Pay a fine",
-		"status": "approved_for_engineering", "dependencies": []any{}, "open_questions": []any{}, "spec_path": "specs/slices/SLICE-004-pay-a-fine.md", "spec_sha256": "x"}
-	s.complete = func(in Completion) Completed {
-		if in.ProjectIssue == nil || *in.ProjectIssue != 1 {
-			t.Errorf("project issue: %v", in.ProjectIssue)
-		}
-		return Completed{
-			Files: map[string][]byte{"workspace/product/epics/EPIC-003.json": canonical(epic), "workspace/product/slices/SLICE-004.json": canonical(work),
-				"workspace/specs/slices/SLICE-004-pay-a-fine.md": []byte("# SLICE-004: Pay a fine\n"), "workspace/product/intents/SLICE-004.md": []byte("# Intent\n")},
-			IDs: []string{"EPIC-003", "SLICE-004"}, Epics: map[string]obj{"EPIC-003": epic}, Slices: map[string]obj{"SLICE-004": work},
-			Numbers:    map[string]int{"EPIC-003": 7, "SLICE-004": 8},
-			SliceFacts: map[string]SliceFact{"SLICE-004": {Was: "ready_to_build", WasReady: true, FromGitHub: true}},
-		}
-	}
+	// Another product manager marked SLICE-004 ready on GitHub under an epic this workspace does not have.
+	hub := s.onGitHub("acme/team-space")
+	projectIssue(t, hub, "lending", "Lending", "Members borrow what they need.", "Members can borrow books")
+	epic := epicIssue(t, hub, "EPIC-003", "Fines", "x")
+	spec := strings.ReplaceAll(string(members["workspace/specs/slices/SLICE-001-invite-teammate.md"]), "SLICE-001", "SLICE-004")
+	why := strings.ReplaceAll(string(members["workspace/product/intents/SLICE-001.md"]), "SLICE-001", "SLICE-004")
+	sliceIssue(t, hub, "SLICE-004", "Pay a fine", epic, spec, why, "open", "ada", "mach:ready")
 	var done Exported
 	p.Mach("studio", "project", "export").OK().Into(&done)
 	_, got, _, _ := archive.Default().Read(done.File)
@@ -280,4 +275,33 @@ func TestTheScanner(t *testing.T) {
 		}
 	}
 	_ = os.Getenv
+}
+
+// A slice issue whose text was changed on GitHub after it was approved is not taken into the archive, and says why;
+// the slices here still are.
+func TestAnIssueChangedAfterApprovalIsLeftOutWithWhy(t *testing.T) {
+	t.Parallel()
+	p, s := setup(t)
+	members := sourceFrom0381(t, p)
+	hub := s.onGitHub("acme/team-space")
+	projectIssue(t, hub, "lending", "Lending", "Members borrow what they need.", "Members can borrow books")
+	epic := epicIssue(t, hub, "EPIC-003", "Fines", "x")
+	spec := strings.ReplaceAll(string(members["workspace/specs/slices/SLICE-001-invite-teammate.md"]), "SLICE-001", "SLICE-004")
+	why := strings.ReplaceAll(string(members["workspace/product/intents/SLICE-001.md"]), "SLICE-001", "SLICE-004")
+	n := sliceIssue(t, hub, "SLICE-004", "Pay a fine", epic, spec, why, "open", "ada", "mach:ready")
+	hub.Issue(n).Body += "\nAn edit on GitHub.\n"
+	var done Exported
+	p.Mach("studio", "project", "export").OK().Into(&done)
+	var row *NotIncluded
+	for i := range done.NotIncluded {
+		if done.NotIncluded[i].ID == "SLICE-004" {
+			row = &done.NotIncluded[i]
+		}
+	}
+	if row == nil || row.Issue == nil || *row.Issue != n || !strings.Contains(row.Reason, "was changed on GitHub after it was approved") {
+		t.Fatalf("not included: %+v", done.NotIncluded)
+	}
+	if strings.Join(done.LeftOut, ",") != "SLICE-004" || done.Counts["slices"] != 3 {
+		t.Fatalf("left out %v; counts %v", done.LeftOut, done.Counts)
+	}
 }

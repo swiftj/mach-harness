@@ -1,0 +1,11 @@
+{
+  "acceptance_criteria": [
+    "A member can renew once"
+  ],
+  "epic_id": "EPIC-003",
+  "project_id": "workbench",
+  "revision": 1,
+  "schema_version": 1,
+  "status": "open",
+  "title": "Renewals"
+}

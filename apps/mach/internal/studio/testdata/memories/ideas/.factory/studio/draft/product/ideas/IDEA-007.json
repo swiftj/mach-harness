@@ -1,0 +1,18 @@
+{
+  "brief": {
+    "checked_at": "2026-12-04T16:54:16Z",
+    "ids": {},
+    "passes": false,
+    "sha256": "8ca3a9244b1f2f3ab3e29b7c14d79caea84f2a2059b89283ffe2cda304d79c38"
+  },
+  "created": "2026-12-04T16:54:15Z",
+  "idea_id": "IDEA-007",
+  "revision": 1,
+  "schema_version": 1,
+  "source": {
+    "kind": "change",
+    "rule": "SLICE-001/INV-02"
+  },
+  "stage": "exploring",
+  "title": "Let one address hold two memberships"
+}

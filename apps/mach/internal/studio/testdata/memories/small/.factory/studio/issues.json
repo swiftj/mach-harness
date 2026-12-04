@@ -1,0 +1,72 @@
+{
+  "epics": {
+    "EPIC-001": {
+      "number": 2,
+      "text_sha256": "0815aacbf545f13249ede24d3be6fac5facde701e54b8e4eaae412a422cd370d"
+    }
+  },
+  "form": "sub_issues",
+  "form_decided_at": "2026-12-04T16:55:21Z",
+  "order": {},
+  "principles": {},
+  "project": {
+    "number": 1,
+    "pin_tried": true,
+    "pinned": true,
+    "text_sha256": "fc93777c1fce8e03a75f061304d554f19387926f9719fa6508abd4851bb1e7e4"
+  },
+  "repository": "acme/team-space",
+  "schema_version": 1,
+  "seen": {
+    "slices": {
+      "SLICE-002": [
+        {
+          "approved_by": "ada-pm",
+          "epic_issue": 2,
+          "issue": 3,
+          "matches_approval": true,
+          "question": null,
+          "revision": 1,
+          "state": "open",
+          "state_label": "mach:ready",
+          "times": {
+            "marked_ready": "2026-12-04T16:55:21Z",
+            "question": null
+          },
+          "title": "Clearer expired invitation message"
+        }
+      ]
+    },
+    "taken": [],
+    "text_changed": {}
+  },
+  "slices": {
+    "SLICE-002": {
+      "approved_by": "ada-pm",
+      "base": {
+        "github": "1:e891d94b9bad92900fd638366d0a4edd30d13f636955e01a702502bc15023660:a25fe6361dc9786c539c1b74cf5cfd354a803f85083169edb6bc76dc652e7356:-:intact",
+        "mocks": null,
+        "revision": 1,
+        "spec": "e891d94b9bad92900fd638366d0a4edd30d13f636955e01a702502bc15023660",
+        "why": "a25fe6361dc9786c539c1b74cf5cfd354a803f85083169edb6bc76dc652e7356"
+      },
+      "base_revision": 1,
+      "id": 9003,
+      "jira": null,
+      "number": 3,
+      "ready_at": "2026-12-04T16:55:21Z",
+      "revision": 1,
+      "run": null,
+      "saved": "github",
+      "shipped": [],
+      "small": {
+        "change": "adjustment",
+        "kind": "small",
+        "shipped_rule": null,
+        "widened": null
+      },
+      "spec_sha256": "e891d94b9bad92900fd638366d0a4edd30d13f636955e01a702502bc15023660",
+      "why_sha256": "a25fe6361dc9786c539c1b74cf5cfd354a803f85083169edb6bc76dc652e7356"
+    }
+  }
+}

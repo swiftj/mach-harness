@@ -1,0 +1,53 @@
+{
+  "bytes": 487,
+  "file": "document.md",
+  "format": "markdown",
+  "imported_at": "2026-12-04T16:55:25Z",
+  "line_count": 22,
+  "name": "team-space.md",
+  "prd_id": "PRD-01",
+  "schema_version": 1,
+  "sections": [
+    {
+      "end": 4,
+      "heading_only": false,
+      "level": 1,
+      "n": 1,
+      "start": 1,
+      "title": "Team Space PRD"
+    },
+    {
+      "end": 10,
+      "heading_only": false,
+      "level": 2,
+      "n": 2,
+      "start": 5,
+      "title": "Inviting"
+    },
+    {
+      "end": 15,
+      "heading_only": false,
+      "level": 2,
+      "n": 3,
+      "start": 11,
+      "title": "Removing"
+    },
+    {
+      "end": 19,
+      "heading_only": false,
+      "level": 2,
+      "n": 4,
+      "start": 16,
+      "title": "Billing"
+    },
+    {
+      "end": 22,
+      "heading_only": false,
+      "level": 2,
+      "n": 5,
+      "start": 20,
+      "title": "Later ideas"
+    }
+  ],
+  "sha256": "583db8b59444029ca677edf8770e7166b67e64dadd0c177a3863a820c11d667f"
+}

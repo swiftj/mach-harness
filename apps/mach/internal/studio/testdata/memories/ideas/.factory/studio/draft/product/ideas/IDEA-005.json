@@ -1,0 +1,19 @@
+{
+  "created": "2026-12-04T16:54:15Z",
+  "idea_id": "IDEA-005",
+  "revision": 0,
+  "schema_version": 1,
+  "source": {
+    "kind": "typed"
+  },
+  "stage": "decided",
+  "title": "Reading challenges for children",
+  "verdict": {
+    "at": "2026-12-04T16:54:15Z",
+    "brief_sha256": null,
+    "by": "ada-pm",
+    "decision": "not-now",
+    "reason": "Worth doing after the summer. The branches have nobody to run it before then.",
+    "revision": 0
+  }
+}

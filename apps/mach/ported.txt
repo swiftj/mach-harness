@@ -99,7 +99,7 @@ tests/test_small_change.py::DocumentsTest -> dropped: reads the skill and refere
 tests/test_small_change.py::NeverSmallTest -> internal/studio/brief TestFullSession
 tests/test_small_change.py::PlanTest -> internal/work TestSmallPlanRules
 tests/test_small_change.py::RecordTest -> internal/work TestSmallPlanRules
-tests/test_small_change.py::RequestPickTest -> dropped: Product Studio's request pick; the studio area ports it
+tests/test_small_change.py::RequestPickTest -> internal/studio TestARequestIsPickedUpAsASmallChange
 tests/test_small_change.py::RulesTest -> internal/work TestSmallRules
 tests/test_small_change.py::SettingsTest -> internal/work TestSmallSettings
 tests/test_small_change.py::StructureTest -> internal/studio/product TestValidate; internal/studio/brief TestSmallChange
@@ -432,14 +432,14 @@ tests/test_mach_product_contracts.py::ProductValidationTests -> internal/studio/
 tests/test_mach_product_contracts.py::SchemaParityTests -> dropped: the JSON Schema files against the Python validator; the validator is now the one Go reader of the records (TestRecordsRead0381AndLoseNothing)
 tests/test_mach_product_contracts.py::LocalPolicyTests -> internal/studio/product TestLocalPolicy
 tests/test_mach_product_studio.py::Base -> dropped: a fixture base class, no tests of its own
-tests/test_mach_product_studio.py::FullSessionTest -> internal/studio/brief TestFullSession, TestACheckThatFindsProblemsRefusesAndRecords
+tests/test_mach_product_studio.py::FullSessionTest -> internal/studio/brief TestFullSession, TestACheckThatFindsProblemsAnswersAndRecords; internal/studio TestSliceCheckAnswersItsProblems
 tests/test_mach_product_studio.py::SliceIdTest -> internal/studio/brief TestSliceIDs
 tests/test_mach_product_studio.py::WorkspaceTest -> internal/studio/brief TestWorkspace; internal/studio/product TestOpenRefusesALinkedFolder
 tests/test_mach_product_studio.py::SliceShowTest -> internal/studio/brief TestFullSession, TestASliceMarkedReadyIsNotChanged
 tests/test_mach_product_studio.py::NextActionsTest -> internal/studio/brief TestStatus
 tests/test_mach_product_studio.py::StatusFactsTest -> internal/studio/brief TestStatus
 tests/test_mach_product_studio.py::AppWordingTest -> internal/studio/brief TestAppWording
-tests/test_mach_product_studio.py::HintKindsTest -> dropped: the refusal's structured hint for the app; a refusal carries a code, a message and a next step
+tests/test_mach_product_studio.py::HintKindsTest -> internal/studio TestBriefJoinRefusalCodesAreTheAppsHints, TestBriefJoinProjectInitFollowsGitHub
 tests/test_mach_product_studio.py::IntentTemplateTest -> dropped: the skill's intent template text, which step 5 rewrites; the why's check is internal/studio/brief TestFullSession
 tests/test_mach_product_prd.py::PrdBase -> dropped: a fixture base class, no tests of its own
 tests/test_mach_product_prd.py::ImportTest -> internal/studio/brief TestPRD
@@ -447,15 +447,15 @@ tests/test_mach_product_prd.py::ShowTest -> internal/studio/brief TestPRD
 tests/test_mach_product_prd.py::MapTest -> internal/studio/brief TestPRD
 tests/test_mach_product_prd.py::ConfirmTest -> internal/studio/brief TestPRD
 tests/test_mach_product_prd.py::NeverReachesGitHubTest -> internal/studio/brief TestPRD
-tests/test_mach_technical_needs.py::StudioTest -> internal/studio/brief TestTechnicalNeeds
+tests/test_mach_technical_needs.py::StudioTest -> internal/studio/brief TestTechnicalNeeds; internal/studio TestBriefJoinPublishToGitHub, TestBriefJoinPublishToFolder, TestReconcileNeedsTakesTheirsOrKeepsMine
 tests/test_mach_product_design.py::DesignBase -> dropped: a fixture base class, no tests of its own
 tests/test_mach_product_design.py::ImportTest -> internal/studio/brief TestDesign
 tests/test_mach_product_design.py::ShowTest -> internal/studio/brief TestDesign
 tests/test_mach_product_design.py::MapTest -> internal/studio/brief TestDesign
-tests/test_mach_product_design.py::SettleAndPublishTest -> internal/studio/brief TestDesign
+tests/test_mach_product_design.py::SettleAndPublishTest -> internal/studio/brief TestDesign; internal/studio TestBriefJoinDesignPublishWritesTheReadyFolder
 tests/test_mach_product_design.py::StatusTest -> internal/studio/brief TestDesign
 tests/test_design_mocks.py::StudioTest -> internal/studio/brief TestMocks
-tests/test_mach_product_principles.py::StudioTest -> internal/studio/brief TestPrinciples, TestStatus
+tests/test_mach_product_principles.py::StudioTest -> internal/studio/brief TestPrinciples, TestStatus; internal/studio TestBriefJoinPublishToGitHub, TestBriefJoinPublishToFolder
 tests/test_mach_studio_m15_engine.py::PackBase -> dropped: a fixture base class, no tests of its own
 tests/test_mach_studio_m15_engine.py::PolicyListTest -> internal/studio/brief TestPolicyAcceptIsAPersonsAct
 tests/test_mach_studio_m15_engine.py::StatusTest -> internal/studio/brief TestStatus
@@ -484,7 +484,7 @@ tests/test_project_import.py::HalfWayTest -> internal/studio/projects TestAnImpo
 tests/test_project_import.py::RefusalTest -> internal/studio/projects TestATamperedArchiveChangesNothing, TestImportRefusals
 tests/test_project_import_seamless.py::PrinciplesTest -> internal/studio/projects TestAn0381ArchiveJoinsAProjectAs0381Did, TestPrincipleRows, TestRenamedHere
 tests/test_project_import_seamless.py::NumbersTest -> internal/studio/projects TestANumberTakenMeanwhileIsGivenAnother, TestAnImportThatStopsIsFinishedOrSetAside
-tests/test_project_import_seamless.py::ReadyTest -> internal/studio/projects TestReadyInOneStep
+tests/test_project_import_seamless.py::ReadyTest -> internal/studio/projects TestReadyInOneStep; internal/studio TestReadyInTheOldRepositoryIsMarkedReadyHere, TestA0381MemoryIsCarriedOnFromStartToASecondProject
 tests/test_project_import_seamless.py::SecondMoveTest -> internal/studio/projects TestNotAssessedRowsTravel
 tests/test_project_commands.py::ParserTest -> dropped: argparse's parser of studio.py; the verbs are cli.Command values every test here runs through cli.Run
 tests/test_project_commands.py::ExportCommandTest -> internal/studio/projects TestTheSameProjectExportsAs0381ExportedIt, TestExportRefusals
@@ -528,7 +528,7 @@ tests/test_never_blocked_studio.py::Done -> dropped: a mixin of assertions, no t
 tests/test_never_blocked_studio.py::KeptVersionsTest -> internal/studio/shape TestAKeptVersionIsListedAndPutBackWithWhatIsThereNowKeptFirst
 tests/test_never_blocked_studio.py::NumberAndVersionTest -> internal/studio/shape TestSomeoneElsesSliceWithTheSameNumberGivesYoursTheNextNumber; internal/studio/shape/handoff TestSeveralProjectsIsAWarningThatOffersToClose
 tests/test_shape_small_change.py::SmallRouteRuleTest -> internal/studio/shape TestSizingNamesTheRouteByTheFixedRule
-tests/test_team_studio.py::SliceNumberTest -> internal/studio/shape TestSomeoneElsesSliceWithTheSameNumberGivesYoursTheNextNumber
+tests/test_team_studio.py::SliceNumberTest -> internal/studio/shape TestSomeoneElsesSliceWithTheSameNumberGivesYoursTheNextNumber; internal/studio TestTwoProductManagersOnOneGitHub
 tests/test_team_studio.py::TextPlanTest -> internal/studio/shape/handoff TestTextPlan, TestProjectAndEpicTextAreReadOnlyInMACHsForm, TestTheTextDigestsAreThe0381Ones
 tests/test_team_studio.py::TwoProductManagers -> dropped: a fixture base class, no tests of its own
 tests/test_run.py::Base -> dropped: a fixture base class, no tests of its own
@@ -721,3 +721,76 @@ tests/test_install_cloud.py::ProgramProvenanceTest -> internal/setup TestTheApps
 tests/test_install_cloud.py::SourceProvenanceTest -> internal/setup TestInstallShRefusesWhatItCannotCheck, TestInstallShNamesWhatGHVerified
 tests/test_install_cloud.py::NextStepsTest -> dropped: names the run skill's Python script for a session that cannot restart; there is no script, and the install's next steps name .factory/bin/mach
 tests/test_sibling_skills.py::SiblingSkillsTest -> dropped: reads the Python scripts' lookups of one another's folders; the scripts are gone, and installing renames sibling references in SKILL.md (TestInstallIntoAnEmptyProject)
+tests/test_epic_view.py::StudioEpicCurrentTest -> internal/studio TestBriefJoinEpicCurrent
+tests/test_mach_requests.py::TextTest -> internal/studio TestBriefJoinResumeFromARequest; internal/issues/rules TestLongTokens
+tests/test_studio_join.py::OwnProjectTest -> internal/studio TestBriefJoinProjectInitFollowsGitHub, TestBriefJoinProjectInitBringsGitHubsProjectIn; internal/studio/projects TestAProjectNeverSavedGivesWayToGitHubs
+tests/test_project_export_github.py::PartialWorkspaceTest -> internal/studio/projects TestWhatGitHubHoldsCompletesTheArchive, TestGitHubNotReadIsSaid; internal/studio TestAProjectMovesThroughAnArchive, TestAProjectOnGitHubIsExportedAndJoined
+tests/test_project_export_github.py::CheckedAsTakenTest -> internal/studio/projects TestAnIssueChangedAfterApprovalIsLeftOutWithWhy
+tests/test_project_export_github.py::ReadyOnlyWhenApprovedTest -> internal/studio/projects TestASliceChangedAfterItWasApprovedComesAsADraft, TestWhatGitHubHoldsCompletesTheArchive
+tests/test_project_export_github.py::ProjectIssueTextTest -> internal/studio/projects TestAnEmptyWorkspaceExportsTheProjectFromGitHub
+tests/test_studio_join.py::NotOursTest -> internal/studio/projects TestIssuesNotOursAreNamedOnce
+tests/test_studio_join.py::CameWithoutApprovalTest -> internal/studio/projects TestBeforeReady, TestASliceSetAsideComesBack; internal/studio TestReadyWithoutMocksIsTheRefusalCode
+tests/test_studio_join.py::BaseTest -> internal/studio/projects TestAWorkspaceFromBeforeTheBaseGetsOneWithoutGuessing
+tests/test_studio_join.py::ReadsTest -> internal/studio/projects TestWhenThereIsNothingToTake; internal/studio TestAFreshCloneTakesTheProjectOnGitHub
+tests/test_project_import.py::SetsTest -> internal/studio TestAProjectMovesThroughAnArchive
+tests/test_mach_product_studio.py::ApprovalGateTest -> internal/studio TestApprovalGates, TestASliceGoesToTheFolderAndBackAndIsRenumbered
+tests/test_team_studio.py::EpicNumberTest -> internal/studio TestTwoProductManagersOnOneGitHub
+tests/test_mach_shape.py::RefreshTest -> internal/studio TestRefreshReadsTheIdeasBack
+tests/test_mach_shape.py::AppWordingTest -> internal/studio TestShapeSpeaksTheAppsWords
+tests/test_mach_shape_brief.py::IssueTemplateTest -> internal/studio TestAnIdeasIssueReadsBackExactly
+tests/test_mach_shape_cleanup.py::BoardAndBriefTest -> internal/studio TestTheBoardCarriesTheVerdictsReason
+tests/test_mach_shape_cleanup.py::ActsTest -> internal/studio TestWhatMayBeDoneNowIsSaidBeforeTheClick
+tests/test_mach_shape_cleanup.py::LookupsTest -> internal/studio TestLookupsCarryAPolicysOwnerAndARulesEpic
+tests/test_mach_shape_cleanup.py::RouteDetailsTest -> internal/studio TestTheRouteKeepsTheDetailsBehindItsCounts
+tests/test_mach_shape_cleanup.py::FaultsTest -> internal/studio TestTheOpenFaultsAreListedAsData
+tests/test_mach_shape_cleanup.py::SettleTest -> internal/studio TestOutOfScopeAndLaterNeedAReason
+tests/test_mach_shape_route.py::HighRiskTest -> internal/studio TestHighRiskAreasAreTheScanRuleOnWhatTheRulesSlicesChanged, TestARuleWhoseSliceChangedAHighRiskFileIsNotASmallChange
+tests/test_mach_shape_route.py::MapTest -> internal/studio TestAMapIsRecordedSettledAndAppliedWithItsRefusals, TestTheRouteDecidesTheShapeOfTheMap, TestAnApplyCutShortIsFinishedByTheNext
+tests/test_mach_shape_route.py::ServesTest -> internal/studio TestASliceMadeFromAnIdeaNamesItInItsWhy
+tests/test_mach_shape_route.py::ChangeTest -> internal/studio TestAChangeStartsFromAShippedRuleWithItsDependents, TestAFilledInChangeIsSizedAndPublishedWithItsRule, TestAChangeLooksUpWhat0381LookedUp
+tests/test_mach_shape_route.py::ChainTest -> internal/studio TestTheChainReadsOnlyAndSaysWhatIsMissing, TestTheChainIsWhat0381Showed
+tests/test_mach_shape_route.py::AppAndInstructionsTest -> internal/studio TestTheRouteSpeaksTheAppsWords, TestEveryCommandTheInstructionsNameExists
+tests/test_shape_small_change.py::SmallRouteTest -> internal/studio TestSizingASmallChange, TestASmallChangeIsAppliedOnTheProductManagersWord, TestARuleWhoseSliceChangedAHighRiskFileIsNotASmallChange
+tests/test_mach_product_issues.py::BuildersQuestionTest -> internal/studio TestTheBuildersQuestionIsShownAndAnsweredByMarkingReadyAgain
+tests/test_mach_product_issues.py::FinishingTest -> internal/studio TestTheBuildersQuestionSeedsTheInterviewAsData, TestWhenItWasMarkedReadyTakenAndShipped, TestCountsPerEpicSayHowManyAreReadyOrFurther, TestEverythingIsSavedOrItSaysWhatIsNot
+tests/test_mach_product_order.py::MoveDraftsTest -> internal/studio TestDraftsAreOrderedHereAndTakeTheirPlaceWhenReady, TestTheTaskListFollowsTheOrder, TestRenumberingADraftKeepsItsPlace
+tests/test_mach_product_order.py::MoveRefusalTest -> internal/studio TestAMoveAcrossEpicsAndOtherMistakesAreRefusedAndChangeNothing, TestAMoveOnGitHubWithGitHubUnusableIsRefusedBeforeAnythingChanges
+tests/test_mach_product_order.py::TakeRefusalTest -> internal/studio TestSliceTakeRefusesWhatItCannotOpenAndChangesNothing, TestSliceTakeOpensAsADraftWhatItCannotTrust, TestSliceTakeMakesRoomForTheSliceItOpens, TestSliceTakeRefusesAnotherProjectAndAGitHubItCannotUse
+tests/test_mach_product_order.py::TakeRulesTest -> internal/studio TestSliceTakeCheckAndEpicCriteria
+tests/test_never_blocked_studio.py::TakeOverTest -> internal/studio TestTakingOverAlwaysOpensTheSlice
+tests/test_never_blocked_studio.py::NotApprovedRecordTest -> internal/studio TestASliceOpenedWithoutAnApprovalIsRecordedAsNotApproved
+tests/test_never_blocked_studio.py::PublishOverTest -> internal/studio TestPublishingOverANewerSetCarriesOn
+tests/test_never_blocked_studio.py::RequestTakenTest -> internal/studio TestARequestSomeoneElsePickedUpIsPickedUpAsWell
+tests/test_never_blocked_studio.py::NoSendingAwayTest -> internal/studio TestNoSentenceSendsTheProductManagerToAnotherPerson
+tests/test_product_log_fixes.py::RefusedGitHubTest -> internal/studio TestAGitHubThatRefusesSendsTheSliceToTheFolderWithItsWords
+tests/test_product_log_fixes.py::SliceMentionTest -> internal/studio TestASpecNamingASliceItDoesNotDependOnIsWarned; internal/slice TestSliceMentions
+tests/test_mach_requests.py::SecurityReviewTest -> internal/studio TestARequestsTextIsNeverListedOnlyShownFenced, TestTheFenceCannotBeEscapedOrHidden, TestALargeBodyIsBoundedQuickly, TestARequestNotCountedIsDecidedAgainOnlyWhenItChangesOrAnHourPasses, TestCommonCredentialsAreMaskedAndTheWordingIsModest, TestAForgedMarkerWithThePredictableKeyDoesNotStopTheComment, TestADeletedIssueIsNotPickedFromACachedDecision, TestASecondWriterIsToldToTryAgain, TestADamagedCacheIsResetNeverTrusted, TestAWriteThatCannotBeMadeIsGivenUpAndReportedOnce, TestLinkingNeedsADecisionUnderADayOld, TestATransferredIssueIsNeverWritten, TestAnOwnerStartsWithALetterOrDigit
+tests/test_studio_join.py::KeepingInStepTest -> internal/studio TestAnUnchangedCopyHereIsBroughtToTheNewerVersion, TestADraftChangedHereIsKept, TestASliceTheOtherProductManagerPublishesArrivesAtTheNextRefresh, TestADifferentDraftHereUnderTheSameNumberIsRenumbered
+tests/test_team_studio.py::SharedProjectAndEpicTest -> internal/studio TestASecondProductManagersProjectAndEpicTextAreTakenNotWritten, TestAProjectChangedOnBothSidesWaitsForAChoice, TestAnEpicChangedOnBothSidesTakesTheirsOnRequest
+tests/test_team_studio.py::OneProjectTest -> internal/studio TestProjectInitTakesTheProjectAlreadyOnGitHub, TestStatusSaysAProjectIsOnGitHubBeforeTheProductIsNamed, TestSeveralProjectIssuesAreAWarningAndClosingOneIsOffered, TestTwoFirstReadiesAtOnceLeaveOneProjectAndOneEpic
+tests/test_team_studio.py::PrdNumbersTest -> internal/studio TestPrdApplyReadsTheNumbersOnGitHubFirst
+tests/test_mach_product_studio.py::HandOffOnOneComputerTest -> internal/studio TestTheFactorysCopyOfASliceHandedOverIsTheSameSlice
+tests/test_mach_product_studio.py::WithoutGitTest -> internal/studio TestProductStudioWorksInAFolderThatIsNotARepository
+tests/test_project_export_github.py::AuthorsWorkspaceTest -> internal/studio TestTheAuthorsExportTakesNothingFromGitHub, TestANewerVersionOnGitHubIsUsedUnlessYouChangedYours
+tests/test_project_export_github.py::MocksTest -> internal/studio TestDesignMocksComeFromTheMainBranch
+tests/test_project_export_github.py::ListingTest -> internal/studio TestGitHubsListsAreReadToTheirEnd
+tests/test_project_export_github.py::MockWordsTest -> internal/studio TestDesignMocksComeFromTheMainBranch
+tests/test_project_import.py::ReadersTest -> internal/studio TestEveryReaderReadsWhatAnImportBroughtIn, TestARecordNoReaderCouldReadIsRefusedBeforeAnythingIsPlaced
+tests/test_project_import.py::LinksTest -> internal/studio TestLinksToWhatDidNotComeWithTheProject
+tests/test_project_import_seamless.py::NotAssessedRowTest -> internal/studio TestANotAssessedRowIsOneOfTwoSentences, TestNotAssessedRowsStandOnlyWhereAnImportWroteThem
+tests/test_project_import_seamless.py::EffectsPendingTest -> internal/studio TestARuleOfASliceThatShipsFirstIsAWarning
+tests/test_design_mocks.py::RulesTest -> internal/studio TestMixedDesignMockRules
+tests/test_design_mocks.py::TakeTest -> internal/studio TestMocksASliceOpensWithoutItsPicturesThenTakingItAgainBringsThem, TestMocksTheNextRefreshBringsThePictures
+tests/test_jira.py::RulesTest -> internal/studio TestMixedJiraKeyRules
+tests/test_jira.py::StudioTest -> internal/studio TestJiraSliceLinkChecksTheFormAndCallsNothing, TestJiraTheIssueAndApprovalCarryTheSlicesKeyElseTheEpics, TestJiraTheReadyFolderCarriesTheKey
+tests/test_jira.py::TakeTest -> internal/studio TestJiraAnotherProductManagersSliceKeepsItsKey
+tests/test_jira.py::NoNetworkTest -> internal/studio TestStudioReachesNoNetworkAndNoStation
+tests/test_mach_loose_ends.py::StudioTest -> internal/studio TestPolicyAcceptTakesTheProjectsListAndStatusFlagsAnOlderPack
+tests/test_mach_policy_packs.py::StudioTest -> internal/studio TestPolicyPacksResumeCheckAcceptAndReady, TestPolicyPacksAProjectWithoutPacksIsAsBefore
+tests/test_mach_shipped_effects.py::StudioTest -> internal/studio TestShippedCheckRequiresTheSectionAndRecordsWhatItWasCheckedAgainst, TestShippedResumeGivesTheInterviewerTheRulesFenced, TestShippedAReadySlicesNamedRuleReplacedIsFlaggedNeverChanged
+tests/test_mach_studio_m15_engine.py::AppWordingOfPoliciesTest -> internal/studio TestPolicyConcernInTheAppsWords
+tests/test_mach_studio_m15_engine.py::EffectsLineTest -> internal/studio TestShippedEachEffectsRowCarriesItsLine; internal/slice TestEffectsGrammar
+tests/test_mach_technical_needs.py::RulesTest -> internal/studio TestMixedTechnicalNeedsRules; internal/slice TestStatementAndNeedFindings
+tests/test_small_change_factory.py::HandoffRulesTest -> internal/studio TestMixedSmallChangeHandoffRules; internal/work TestSmallRules
+tests/test_mach_product_host.py::HostConformanceTest -> internal/studio TestEveryHostOperationIsAVerbWithItsFlags
+tests/test_mach_product_isolation.py::NothingIsWiredInTest -> internal/studio TestStudioReachesNoNetworkAndNoStation, TestTheIssueRulesArePure, TestStudioReadsGitAndWritesGitHubOnlyAsItMay, TestStudioNeverAuthorizesTheFactory

@@ -592,8 +592,11 @@ func (s *Studio) summary(x summaryIn) *Shared {
 		}
 	}
 	var numbersNote *string
-	if x.numbers != nil && x.numbers.NumbersAsRead != "" {
-		numbersNote = &x.numbers.NumbersAsRead
+	if x.numbers != nil && !x.numbers.Checked && x.numbers.Problem != "" && len(mapping) > 0 {
+		// 0.38.1: prd.numbers_note, said only when something was numbered without GitHub's numbers read first.
+		note := "MACH could not read GitHub before numbering them (" + strings.TrimRight(x.numbers.Problem, ".") + "), so a number may already be " +
+			"in use there; marking a slice ready checks again."
+		numbersNote = &note
 	}
 	var ready, heldBack []string
 	for _, id := range readyInSource(in) {

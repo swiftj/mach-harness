@@ -1,0 +1,18 @@
+{
+  "dependencies": [],
+  "epic_id": "EPIC-001",
+  "kind": "small",
+  "open_questions": [],
+  "project_id": "team-space",
+  "revision": 2,
+  "schema_version": 1,
+  "slice_id": "SLICE-002",
+  "small": {
+    "change": "adjustment",
+    "shipped_rule": null
+  },
+  "spec_path": "specs/slices/SLICE-002-expired-invitation-message.md",
+  "spec_sha256": "e891d94b9bad92900fd638366d0a4edd30d13f636955e01a702502bc15023660",
+  "status": "approved_for_engineering",
+  "title": "Clearer expired invitation message"
+}

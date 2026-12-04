@@ -279,7 +279,7 @@ func CheckMap(raw any, lineCount int, epicsHere, slicesHere []string, document s
 		if checkExtra != nil {
 			kept = checkExtra(item, key, &problems)
 		}
-		out.Slices = append(out.Slices, MapSlice{Key: key, Title: title, Scope: scope, Epic: epic, DependsOn: depends, Cites: mergeRanges(cites), Rest: kept})
+		out.Slices = append(out.Slices, MapSlice{Key: key, Title: title, Scope: scope, Epic: epic, DependsOn: depends, Cites: MergeRanges(cites), Rest: kept})
 	}
 	order := map[string]int{}
 	for i, s := range out.Slices {
@@ -395,7 +395,7 @@ func effectiveCites(record *PRDMap, sections []Section, key string) [][2]int {
 			}
 		}
 	}
-	return mergeRanges(ranges)
+	return MergeRanges(ranges)
 }
 
 // CoverageRow is one section: cited by which map slices, settled how, or not covered.
@@ -660,14 +660,14 @@ func answersView(answers []DraftedAnswer) []Answer {
 	out := []Answer{}
 	for _, a := range answers {
 		out = append(out, Answer{"n": a.N, "kind": a.Kind, "kind_words": kindWord[a.Kind], "question": a.Question, "answer": a.Answer,
-			"cites": rangesText(a.Cites), "state": a.State})
+			"cites": RangesText(a.Cites), "state": a.State})
 	}
 	return out
 }
 
 // WhyLine is the line a slice's why carries when it was made from a PRD.
 func WhyLine(prdID, digest string, ranges [][2]int) string {
-	return fmt.Sprintf("- **PRD:** %s (sha256 %s), lines %s", prdID, digest, rangesText(ranges))
+	return fmt.Sprintf("- **PRD:** %s (sha256 %s), lines %s", prdID, digest, RangesText(ranges))
 }
 
 // whyMissing is what the why's PRD line leaves out: the PRD's ID, its hash, or a line range used.
@@ -869,7 +869,7 @@ func (e *env) prdStatus(d *imported, doc *Document) (Answer, error) {
 			epic = made
 		}
 		row := Answer{"key": item.Key, "title": item.Title, "scope": item.Scope, "epic": epic, "depends_on": item.DependsOn,
-			"cites": rangesText(item.Cites), "lines": rangesText(effectiveCites(record, doc.Sections, item.Key)), "slice_id": nilIfEmpty(sliceID)}
+			"cites": RangesText(item.Cites), "lines": RangesText(effectiveCites(record, doc.Sections, item.Key)), "slice_id": nilIfEmpty(sliceID)}
 		if s, ok := slicesHere[sliceID]; ok && sliceID != "" {
 			row["status"] = s.Status
 			path, _ := d.answersPath(doc.ID(), item.Key)
@@ -1259,12 +1259,9 @@ func cmdPRDApply(e *env) (any, error) {
 		return nil, mapRefused("Nothing was made: %d section%s of %s no slice cites and %s not settled (%s).", len(waiting), plural, id,
 			e.say("the product manager has", "you have"), joinInts(waiting)).Then(e.say("Settle each first (prd settle).", "Settle each first."))
 	}
-	numbers := Numbers{}
-	if e.n.NumbersInUse != nil {
-		numbers = e.n.NumbersInUse(e.c, e.m)
-	} else {
-		problem := "this program does not read GitHub's numbers here yet."
-		numbers.Problem = &problem
+	numbers, err := e.numbersInUse()
+	if err != nil {
+		return nil, err
 	}
 	save := func() error { _, err := product.WriteRecord(path, record); return err }
 	result, err := ApplyMap(e.m, record.Epics, record.Slices, &record.Applied, save,
@@ -1500,7 +1497,7 @@ func (d *imported) requiredRanges(source *product.Source) ([][2]int, *PRDAnswers
 			}
 		}
 	}
-	return mergeRanges(ranges), record
+	return MergeRanges(ranges), record
 }
 
 // prdSliceProblems is, for a slice made from a PRD, drafted answers neither accepted nor set aside to discuss, and a why
@@ -1553,7 +1550,7 @@ func (e *env) prdResume(s *product.Slice) (Answer, error) {
 	if err != nil {
 		return nil, err
 	}
-	found := Answer{"prd_id": source.PRDID, "sha256": source.SHA256, "map_slice": source.MapSlice, "lines": rangesText(source.Lines)}
+	found := Answer{"prd_id": source.PRDID, "sha256": source.SHA256, "map_slice": source.MapSlice, "lines": RangesText(source.Lines)}
 	doc, err := d.meta(source.PRDID)
 	if err != nil {
 		found["kept_here"], found["note"] = false, refusalMessage(err)

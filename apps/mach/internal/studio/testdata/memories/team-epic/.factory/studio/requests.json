@@ -1,0 +1,11 @@
+{
+  "items": {},
+  "nonce": "38fb1849c5a5fe141c7a8104be13bca2",
+  "outbox": [],
+  "picked": {},
+  "problem": null,
+  "refreshed_at": "2026-12-04T16:55:47Z",
+  "repository": "acme/team-space",
+  "schema_version": 1,
+  "truncated": false
+}

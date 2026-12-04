@@ -7,6 +7,7 @@ import (
 
 	"mach/internal/issues/rules"
 	"mach/internal/store"
+	"mach/internal/studio/product"
 	"mach/internal/studio/shape/replaced"
 	"mach/internal/studio/shape/tracker"
 )
@@ -46,7 +47,7 @@ func TestARequestIsPickedUpAndTheIssueToldOnce(t *testing.T) {
 		t.Fatalf("comments %+v", c)
 	}
 	// The slice records identifiers only, and the text the interview starts from is kept as it was.
-	var slice pmSlice
+	var slice product.Slice
 	if err := store.Read(p.Path(".factory/studio/draft/product/slices/SLICE-001.json"), &slice); err != nil || slice.Origin == nil || slice.Origin.Number != 1 {
 		t.Fatalf("slice %+v %v", slice, err)
 	}
@@ -99,7 +100,7 @@ func TestAKeptVersionIsListedAndPutBackWithWhatIsThereNowKeptFirst(t *testing.T)
 	p.mem.slice("SLICE-001", "EPIC-001", "Sign in", true)
 	home := p.Path(".factory", "studio")
 	if _, err := replaced.Keep(home, p.Now(), "SLICE-001-issue-4-version-2", map[string]string{"spec.md": "# SLICE-001: theirs\n", "why.md": "their why\n"},
-		replaced.Meta{What: "slice", SliceID: "SLICE-001", Issue: 4, Revision: 2, By: "pm-two"}); err != nil {
+		replaced.Meta{What: "slice", SliceID: "SLICE-001", Issue: 4, Revision: 2, By: product.KeepValue("pm-two")}); err != nil {
 		t.Fatal(err)
 	}
 	listed := p.answer("replaced", "list")

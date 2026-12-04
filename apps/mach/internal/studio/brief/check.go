@@ -14,6 +14,7 @@ import (
 	"mach/internal/slice"
 	"mach/internal/store"
 	"mach/internal/studio/product"
+	"mach/internal/studio/shape/handoff"
 	"mach/internal/work"
 )
 
@@ -33,6 +34,15 @@ func (e *env) shipped() work.Shipped {
 		found.Notes = []string{}
 	}
 	return found
+}
+
+// shippedIDs are the shipped rules' IDs (SLICE-NNN/ID).
+func (e *env) shippedIDs() []string {
+	var ids []string
+	for _, r := range e.shipped().Rules {
+		ids = append(ids, r.Rule)
+	}
+	return ids
 }
 
 // policyListing is the policy packs on the product manager's checkout (committed files). Reads only; a listing that
@@ -58,23 +68,55 @@ func (e *env) principlesForCheck() ([]slice.Principle, error) {
 	return out, nil
 }
 
-// others are the other specs sharing the slice ID space: the project's own, every ticket's, and the draft's. A ticket's
-// copy of a slice this workspace handed over is that same slice, whatever its file is called there, and never a
-// duplicate of the draft, so a ticket's spec under the draft's own ID is left out.
-func (e *env) others(spec, sliceID string) map[string]string {
-	registries := []string{filepath.Join(e.m.Project, "specs", "slices")}
-	tickets, _ := filepath.Glob(filepath.Join(e.m.Project, ".factory", "worktrees", "*", "specs", "slices"))
-	registries = append(registries, tickets...)
-	found := slice.SiblingSpecs(spec, registries)
-	for name := range found {
-		if m := product.SpecNameRE.FindStringSubmatch(name); m != nil && m[1] == sliceID && name != filepath.Base(spec) {
-			inDraft := product.IsFile(filepath.Join(e.m.SpecsDir(), name))
-			if !inDraft {
-				delete(found, name)
+// others are the other specs sharing the slice ID space: the project's own, every ticket's working copy's, and the
+// draft's. A slice this workspace handed over (marked ready or taken, reopened or not) is one slice on both sides of the
+// hand-off, whatever its file is called on each: a spec across the hand-off under a handed-over ID is that same slice,
+// never a duplicate. Every other file with the spec's ID is another slice, and so a duplicate (0.38.1:
+// cell.specs_sharing_ids with handoff.handed_over).
+func (e *env) others(spec string) map[string]string {
+	twins := handoff.LoadLedger(e.m.Home).HandedOver()
+	draft := e.m.SpecsDir()
+	inDraft := samePath(filepath.Dir(spec), draft)
+	folders := []string{filepath.Join(e.m.Project, "specs", "slices"), draft}
+	tickets, _ := filepath.Glob(filepath.Join(store.In(e.m.Project).Tickets(), "*", "repo", "specs", "slices")) // a ticket's working copy is its folder's repo
+	slices.Sort(tickets)
+	var near, across []string
+	for _, folder := range append(folders, tickets...) {
+		if info, err := os.Stat(folder); err != nil || !info.IsDir() || samePath(folder, filepath.Dir(spec)) {
+			continue
+		}
+		if samePath(folder, draft) != inDraft {
+			across = append(across, folder)
+		} else {
+			near = append(near, folder)
+		}
+	}
+	found := slice.SiblingSpecs(spec, near)
+	for _, folder := range across {
+		paths, _ := filepath.Glob(filepath.Join(folder, "SLICE-*.md"))
+		slices.Sort(paths)
+		for _, path := range paths {
+			name := filepath.Base(path)
+			if _, seen := found[name]; seen || name == filepath.Base(spec) {
+				continue
 			}
+			if m := product.SpecNameRE.FindStringSubmatch(name); m != nil && slices.Contains(twins, m[1]) {
+				continue
+			}
+			data, _ := os.ReadFile(path)
+			found[name] = strings.TrimPrefix(string(data), "\ufeff")
 		}
 	}
 	return found
+}
+
+func samePath(a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && ra == rb
 }
 
 // analyze is the spec validator with every folder that shares the slice ID space, the project's principles, the shipped
@@ -91,15 +133,17 @@ func (e *env) analyze(spec string, ready bool) ([]slice.Finding, *slice.Model, s
 		return nil, nil, "", err
 	}
 	name := filepath.Base(spec)
-	o := slice.Options{Others: e.others(spec, ""), Ready: ready, Principles: principles, Shipped: e.shipped().Rules,
+	o := slice.Options{Others: e.others(spec), Ready: ready, Principles: principles, Shipped: e.shipped().Rules,
 		Policies: policies.ForValidator(e.policyListing())}
 	if m := product.SpecNameRE.FindStringSubmatch(name); m != nil && filepath.Dir(spec) == e.m.SpecsDir() {
-		o.Others = e.others(spec, m[1])
 		if s, err := e.m.ReadSlice(m[1]); err == nil {
 			o.Dependencies = append([]string{}, s.Dependencies...)
 		}
 		if e.n.Import.Pending != nil {
-			o.Pending = e.n.Import.Pending(e.m, m[1])
+			for _, rule := range e.n.Import.Pending(e.m.Project, m[1], e.shippedIDs()) {
+				head, _, _ := strings.Cut(rule, "/")
+				o.Pending = append(o.Pending, slice.ShippedRule{Rule: rule, SliceID: head})
+			}
 		}
 	}
 	findings, model := slice.Analyze(text, name, o)
@@ -274,7 +318,11 @@ func (e *env) checkSlice(s *product.Slice, ready bool) (*Check, error) {
 		if len(model.NotAssessed) > 0 { // M21: a Not assessed row stands only when bringing in a project wrote it
 			var problems []string
 			if e.n.Import.NotAssessedProblems != nil {
-				problems = e.n.Import.NotAssessedProblems(e.m, id, model.NotAssessed)
+				var rows []NotAssessedRow
+				for _, row := range model.NotAssessed {
+					rows = append(rows, NotAssessedRow{ID: row.ID, How: row.How, Project: row.Project, Day: row.Day})
+				}
+				problems = e.n.Import.NotAssessedProblems(e.m.Project, id, rows)
 			} else {
 				for _, row := range model.NotAssessed {
 					problems = append(problems, fmt.Sprintf("%s's 'Not assessed' row was not written by bringing in a project, so it does not stand. Answer the principle.", row.ID))
@@ -340,7 +388,7 @@ func (e *env) checkSlice(s *product.Slice, ready bool) (*Check, error) {
 		if e.n.IdeaProblems == nil {
 			return nil, notJoined("shaping (a slice made from an idea)")
 		}
-		problems, err := e.n.IdeaProblems(e.c, e.m, s)
+		problems, err := e.n.IdeaProblems(e.c, s)
 		if err != nil {
 			return nil, err
 		}
@@ -494,34 +542,36 @@ func checkIntent(path string, header []string) ([]string, string) {
 // draft so the product records stay the same whatever repository they were made in.
 func (e *env) recordShipped(sliceID string) error {
 	found := e.shipped()
-	type checked struct {
-		Commit *string    `json:"commit"`
-		Rules  int        `json:"rules"`
-		Rest   store.Rest `json:"-"`
-	}
-	type file struct {
-		SchemaVersion int                `json:"schema_version"`
-		Slices        map[string]checked `json:"slices"`
-		Rest          store.Rest         `json:"-"`
-	}
-	var f file
-	return store.Update(e.m.ShippedPath(), &f, func(f *file) error {
+	var f ShippedChecks
+	return store.Update(e.m.ShippedPath(), &f, func(f *ShippedChecks) error {
 		f.SchemaVersion = 1
 		if f.Slices == nil {
-			f.Slices = map[string]checked{}
+			f.Slices = map[string]ShippedCheck{}
 		}
-		f.Slices[sliceID] = checked{Commit: found.Commit, Rules: len(found.Rules)}
+		f.Slices[sliceID] = ShippedCheck{Commit: found.Commit, Rules: len(found.Rules)}
 		return nil
 	})
 }
 
+// ShippedChecks is .factory/studio/shipped.json: what each slice's spec was last checked against. brief is its one
+// writer (recordShipped). 0.38.1: studio.py record_shipped.
+type ShippedChecks struct {
+	SchemaVersion int                     `json:"schema_version"`
+	Slices        map[string]ShippedCheck `json:"slices"`
+	Rest          store.Rest              `json:"-"`
+}
+
+// ShippedCheck is the integration commit (null when there was none) and how many shipped rules a slice's spec was
+// checked against.
+type ShippedCheck struct {
+	Commit *string    `json:"commit"`
+	Rules  int        `json:"rules"`
+	Rest   store.Rest `json:"-"`
+}
+
 // shippedChecked is what each slice's spec was last checked against.
 func (e *env) shippedChecked(sliceID string) (string, bool) {
-	var f struct {
-		Slices map[string]struct {
-			Commit *string `json:"commit"`
-		} `json:"slices"`
-	}
+	var f ShippedChecks
 	if _, err := store.ReadOr(e.m.ShippedPath(), &f); err != nil {
 		return "", false
 	}

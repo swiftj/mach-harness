@@ -1,0 +1,41 @@
+{
+  "issue": 1,
+  "principles": [
+    {
+      "id": "PP-01",
+      "reason": "Readers rely on what they saw.",
+      "revision": 1,
+      "statement": "A published version MUST NOT be edited in place.",
+      "status": "active",
+      "title": "Versions stay as published"
+    },
+    {
+      "id": "PP-02",
+      "reason": "People trust a name.",
+      "revision": 1,
+      "statement": "An invitation MUST name the person who sent it.",
+      "status": "active",
+      "title": "Senders are named"
+    },
+    {
+      "id": "PP-03",
+      "reason": "Billing.",
+      "revision": 1,
+      "statement": "A pending invitation MUST hold a seat.",
+      "status": "active",
+      "title": "Seats are counted"
+    },
+    {
+      "id": "PP-04",
+      "reason": "Billing.",
+      "revision": 1,
+      "statement": "A declined invitation MUST release its seat.",
+      "status": "active",
+      "title": "Seats are released"
+    }
+  ],
+  "published_by": "ben-pm",
+  "revision": 3,
+  "schema_version": 1,
+  "sha256": "f91d45772fde4d5eb75026d278e3d742a702864eff7a77b392e9808ea437e82e"
+}

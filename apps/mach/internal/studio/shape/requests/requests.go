@@ -72,20 +72,48 @@ type Cache struct {
 
 // Record is one request as last decided.
 type Record struct {
-	Number     int                    `json:"number"`
-	UpdatedAt  *string                `json:"updated_at"`
-	DecidedAt  string                 `json:"decided_at"`
-	Title      string                 `json:"title"`
-	Body       string                 `json:"body"`
-	Truncated  bool                   `json:"truncated"`
-	Labels     []string               `json:"labels"`
-	IssueState *string                `json:"issue_state,omitempty"`
-	Author     *string                `json:"author"`
-	PickedUpBy []string               `json:"picked_up_by"`
-	Routing    string                 `json:"routing"` // "product" or "factory"
-	Decision   *rules.RequestDecision `json:"decision"`
-	Transient  bool                   `json:"transient"`
-	Rest       store.Rest             `json:"-"`
+	Number     int        `json:"number"`
+	UpdatedAt  *string    `json:"updated_at"`
+	DecidedAt  string     `json:"decided_at"`
+	Title      string     `json:"title"`
+	Body       string     `json:"body"`
+	Truncated  bool       `json:"truncated"`
+	Labels     []string   `json:"labels"`
+	IssueState *string    `json:"issue_state,omitempty"`
+	Author     *string    `json:"author"`
+	PickedUpBy []string   `json:"picked_up_by"`
+	Routing    string     `json:"routing"` // "product" or "factory"
+	Decision   *Decision  `json:"decision"`
+	Transient  bool       `json:"transient"`
+	Rest       store.Rest `json:"-"`
+}
+
+// Decision is whether a request counts, as the cache holds it. rules.Acceptance decides it; this is the cache's own
+// form of it because 0.38.1 (issue_rules.acceptance) wrote a missing reason, labeller and event login as null, which
+// rules.RequestDecision's strings cannot hold, and a later version's fields must survive in a Rest.
+type Decision struct {
+	State      string         `json:"state"` // "accepted" or "not_accepted"
+	Reason     *string        `json:"reason"`
+	LabelledBy *string        `json:"labelled_by"`
+	Event      *DecisionEvent `json:"event"`
+	Rest       store.Rest     `json:"-"`
+}
+
+// DecisionEvent is the label event a decision was based on.
+type DecisionEvent struct {
+	Login *string    `json:"login"`
+	ID    *int64     `json:"id"`
+	At    *string    `json:"at"`
+	Rest  store.Rest `json:"-"`
+}
+
+// decisionOf is rules.Acceptance's decision in the cache's form: what 0.38.1 had no value for is null.
+func decisionOf(d rules.RequestDecision) *Decision {
+	out := &Decision{State: d.State, Reason: nilIfEmpty(d.Reason), LabelledBy: nilIfEmpty(d.LabelledBy)}
+	if d.Event != nil {
+		out.Event = &DecisionEvent{Login: nilIfEmpty(d.Event.Login), ID: d.Event.ID, At: nilIfEmpty(d.Event.At)}
+	}
+	return out
 }
 
 // Picked is a request picked up here.
@@ -119,7 +147,7 @@ type Write struct {
 	DoneAt     string     `json:"done_at,omitempty"`
 	GaveUpKind string     `json:"gave_up_kind,omitempty"`
 	GaveUpAt   string     `json:"gave_up_at,omitempty"`
-	Reported   bool       `json:"reported,omitempty"`
+	Reported   bool       `json:"reported,omitzero"`
 	Rest       store.Rest `json:"-"`
 }
 
@@ -373,7 +401,7 @@ func (r *Requests) decide(ctx context.Context, number int, repository string, it
 	}
 	if f != nil {
 		d := rules.Acceptance(event, nil, &rules.Failure{Kind: f.Kind, Reason: f.Reason})
-		rec.Decision, rec.Transient = &d, f.Kind == "network" // a passing failure is never kept as a refusal
+		rec.Decision, rec.Transient = decisionOf(d), f.Kind == "network" // a passing failure is never kept as a refusal
 		return rec
 	}
 	var perm *rules.Permission
@@ -396,7 +424,7 @@ func (r *Requests) decide(ctx context.Context, number int, repository string, it
 		rf = &rules.Failure{Kind: pf.Kind, Reason: pf.Reason}
 	}
 	d := rules.Acceptance(event, perm, rf)
-	rec.Decision, rec.Transient = &d, pf != nil && pf.Kind == "network"
+	rec.Decision, rec.Transient = decisionOf(d), pf != nil && pf.Kind == "network"
 	return rec
 }
 
@@ -502,7 +530,7 @@ func (o Origin) NumberIn(repository string) int {
 type Item struct {
 	Number             int      `json:"number"`
 	URL                *string  `json:"url"`
-	Title              string   `json:"title,omitempty"`
+	Title              *string  `json:"title"` // null when the issue has no title to list, as 0.38.1 printed
 	Truncated          bool     `json:"truncated"`
 	State              string   `json:"state"`
 	NotAcceptedReason  *string  `json:"not_accepted_reason"`
@@ -530,16 +558,16 @@ func (r *Requests) item(c *Cache, key string, origins Origins) Item {
 	case rec.Decision != nil && rec.Decision.State == "accepted":
 		state = "accepted"
 	}
-	it := Item{Number: number, Title: rules.ListTitle(rec.Title), Truncated: rec.Truncated, State: state, PickedUpBy: nonNil(rec.PickedUpBy),
+	it := Item{Number: number, Title: listTitle(rec.Title), Truncated: rec.Truncated, State: state, PickedUpBy: nonNil(rec.PickedUpBy),
 		Slices: []string{}, TextIsData: TextIsData}
 	if url, err := rules.IssueURL(repository, number); err == nil {
 		it.URL = &url
 	}
 	if rec.Decision != nil {
 		if state == "not_accepted" {
-			it.NotAcceptedReason = nilIfEmpty(rec.Decision.Reason)
+			it.NotAcceptedReason = rec.Decision.Reason
 		}
-		it.LabelledBy = nilIfEmpty(rec.Decision.LabelledBy)
+		it.LabelledBy = rec.Decision.LabelledBy
 	}
 	picked := c.Picked[key]
 	it.PickedUpHere = picked != nil
@@ -657,6 +685,9 @@ func (r *Requests) Waiting() (waiting, givenUp int) {
 // that does not count carries no issue text at all.
 type Shown struct {
 	Item
+	// Title hides the item's: a request shown in full gives its text only fenced, never the plain title. Always nil,
+	// so left out.
+	Title     *string    `json:"title,omitzero"`
 	Fenced    *string    `json:"fenced,omitempty"`
 	SHA256    *string    `json:"sha256,omitempty"`
 	TextShown bool       `json:"text_shown"`
@@ -679,6 +710,14 @@ type IdeaPart struct {
 	SHA256  string `json:"sha256"`
 }
 
+// listTitle is the bounded one-line title a list shows, null when there is none.
+func listTitle(title string) *string {
+	if t := rules.ListTitle(title); t != "" {
+		return &t
+	}
+	return nil
+}
+
 // Known reports whether the cache holds request number.
 func (r *Requests) Known(number int) bool { return r.Load().Items[strconv.Itoa(number)] != nil }
 
@@ -686,7 +725,6 @@ func (r *Requests) Known(number int) bool { return r.Load().Items[strconv.Itoa(n
 func (r *Requests) Show(number int, origins Origins) Shown {
 	c := r.Load()
 	it := r.item(c, strconv.Itoa(number), origins)
-	it.Title = ""
 	s := Shown{Item: it}
 	if it.State == "not_accepted" {
 		s.TextNote = ptr(notAcceptedNote)
@@ -731,8 +769,8 @@ func (r *Requests) CheckPick(ctx context.Context, number int) (rec *Record, note
 	}
 	if rec.Decision == nil || rec.Decision.State != "accepted" {
 		reason := "Not accepted."
-		if rec.Decision != nil && rec.Decision.Reason != "" {
-			reason = rec.Decision.Reason
+		if rec.Decision != nil && deref(rec.Decision.Reason) != "" {
+			reason = *rec.Decision.Reason
 		}
 		return nil, "", refusal.Newf("request-not-accepted", "Request #%d cannot be picked up. %s", number, reason).
 			Then("Someone with write access on the repository labels it again for it to count.")
@@ -761,8 +799,13 @@ func (r *Requests) live(ctx context.Context, number int) (*Record, string, error
 		}
 	}
 	cached := c.Items[strconv.Itoa(number)]
-	if f != nil && f.Kind == "network" && cached != nil {
+	if f != nil && (f.Kind == "network" || f.Kind == "moved") && cached != nil {
 		if decided, ok := parseTime(cached.DecidedAt); ok && r.now().Sub(decided) <= offlinePickAge {
+			if f.Kind == "moved" {
+				// 0.38.1 read a transferred issue at its new address and picked it up; nothing is ever written there (the
+				// status writes give up as moved). Here the answer is a Moved failure, so the last refresh's decision stands.
+				return cached, "The issue has moved to another repository, so this used what the last refresh found; MACH writes nothing to it.", nil
+			}
 			return cached, "GitHub could not be reached, so this used what the last refresh found.", nil
 		}
 	}
@@ -859,8 +902,8 @@ func (r *Requests) Accepted(number int) (*Record, string, error) {
 		return nil, "", refusal.Newf("request-for-factory", "Request #%d was filed by a monitoring account and is handled by the Factory.", number).Then("Leave it to the Factory.")
 	case rec.Decision == nil || rec.Decision.State != "accepted":
 		reason := "Not accepted."
-		if rec.Decision != nil && rec.Decision.Reason != "" {
-			reason = rec.Decision.Reason
+		if rec.Decision != nil && deref(rec.Decision.Reason) != "" {
+			reason = *rec.Decision.Reason
 		}
 		return nil, "", refusal.Newf("request-not-accepted", "Request #%d cannot be used. %s", number, reason).
 			Then("Someone with write access on the repository labels it again for it to count.")
