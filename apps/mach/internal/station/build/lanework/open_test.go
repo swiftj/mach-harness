@@ -52,7 +52,7 @@ func TestTheFirstLanesOpenMakesEachLaneFromTheForkPoint(t *testing.T) {
 		t.Fatalf("answer: %+v", a)
 	}
 	l := a.Lanes[0]
-	if l.AgentType != AgentType || l.Model == "" || l.Workdir != laneWork(p, "L1") || l.Branch != "mach-lane/"+ticket+"/L1" {
+	if l.AgentType != "mach-builder" || l.Model == "" || l.Workdir != laneWork(p, "L1") || l.Branch != "mach-lane/"+ticket+"/L1" {
 		t.Errorf("lane: %+v", l)
 	}
 	contains(t, l.Prompt, "mach build next "+ticket+" --lane L1 --holder "+holder)

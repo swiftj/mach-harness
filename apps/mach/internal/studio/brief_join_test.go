@@ -233,9 +233,9 @@ func TestBriefJoinProjectInitBringsGitHubsProjectIn(t *testing.T) {
 func TestBriefJoinEpicCurrent(t *testing.T) {
 	t.Parallel()
 	var asked []string
-	n := Needs{EpicCurrent: func(c *cli.Call, epic string) (any, error) {
+	n := Needs{EpicCurrent: func(c *cli.Call, epic string) (brief.EpicNow, error) {
 		asked = append(asked, epic)
-		return briefObj{"epic_id": epic, "branch": "main", "factory_authorized": false}, nil
+		return brief.EpicNow{Branch: "main", Commit: "0123456789abcdef0123456789abcdef01234567"}, nil
 	}}
 	p := briefJoined(t, tracker.NewFake("", "pm"), n)
 	got := briefAnswer(t, p.Mach("studio", "epic", "current", "epic-001"))

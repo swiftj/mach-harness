@@ -32,12 +32,27 @@ func TestWhereAndAFolderThatIsNotAMACHProject(t *testing.T) {
 
 	q := fixture(t, "planned")
 	audit(q)
-	if got := answer(q.Mach("next", ticketID)); s(got, "agent_type") != belt.Builder || belt.Builder != "mach-builder" {
+	if got := answer(q.Mach("next", ticketID)); s(got, "agent_type") != "mach-builder" {
 		t.Fatalf("the builder: %v", got)
 	}
 	if got := answer(q.Mach("next", "LOCAL-005")); s(got, "prompt") != "Use the MACH intent skill: /mach-intent LOCAL-005" {
 		t.Fatalf("grooming: %v", got)
 	}
+	// Inside a supervised execution MACH is the generated plugin, so its agents and skills have the plugin's names.
+	executing := func(ticket string) {
+		q.Env["MACH_EXECUTION_ID"] = "x0123456789ab"
+		q.Record(".factory/intake/ledger.json", map[string]any{"schema_version": 2, "slices": map[string]any{},
+			"supervisor": map[string]any{"executions": map[string]any{"x0123456789ab": map[string]any{"ticket_id": ticket, "state": "started"}}}})
+	}
+	executing(ticketID)
+	if got := answer(q.Mach("next", ticketID)); s(got, "agent_type") != "mach:builder" {
+		t.Fatalf("the builder in an execution: %v", got)
+	}
+	executing("LOCAL-005")
+	if got := answer(q.Mach("next", "LOCAL-005")); s(got, "prompt") != "Use the MACH intent skill: /mach:intent LOCAL-005" {
+		t.Fatalf("grooming in an execution: %v", got)
+	}
+	delete(q.Env, "MACH_EXECUTION_ID")
 }
 
 // A ticket's next step carries a digest: where it is, what a person must decide, and time and cost as recorded. The

@@ -36,7 +36,7 @@ const (
 var (
 	movedRE      = regexp.MustCompile(`^\s*([^=]+?)\s*=\s*(\S+)\s*$`)
 	movableIDRE  = regexp.MustCompile(`^(?:(?:FR|INV|AC)-\d{2,}|R\d+)$`)
-	fieldRE      = regexp.MustCompile(`^[-*+]\s+\*\*([A-Za-z ]+):\*\*\s*(.*)$`)
+	FieldRE      = regexp.MustCompile(`^[-*+]\s+\*\*([A-Za-z ]+):\*\*\s*(.*)$`)
 	sliceAnyRE   = regexp.MustCompile(`\bSLICE-\d{3,}\b`)
 	amendStages  = []Stage{SpecReady, Planned, Building}
 	replanStages = []Stage{Planned, Building}
@@ -109,9 +109,9 @@ func openAmendment(t *Ticket, c *Cell, name, said, where string, question *strin
 		}
 	}
 	if question != nil {
-		question = Str(cut(*question, amendmentWordsMax))
+		question = Str(Cut(*question, amendmentWordsMax))
 	}
-	c.AmendmentOpen = &Decision{By: name, At: t.Env.stamp(), Words: cut(said, amendmentWordsMax), RecordedBy: recordedVia[where], Question: question}
+	c.AmendmentOpen = &Decision{By: name, At: t.Env.stamp(), Words: Cut(said, amendmentWordsMax), RecordedBy: recordedVia[where], Question: question}
 	return c.AmendmentOpen
 }
 
@@ -138,7 +138,7 @@ func (s *station) specQuestion() verb {
 				if len([]rune(question)) < 20 {
 					return refusal.New("question-missing", "--question must say what in the spec contradicts itself or cannot be built, and what needs deciding.")
 				}
-				cell.SpecQuestion = &SpecQuestion{Text: cut(question, 4000), At: t.Env.stamp(), Revision: cell.revision()}
+				cell.SpecQuestion = &SpecQuestion{Text: Cut(question, 4000), At: t.Env.stamp(), Revision: cell.revision()}
 				return nil
 			})
 			if err != nil {
@@ -201,7 +201,7 @@ func (s *station) specAnswer() verb {
 				if len([]rune(answer)) < 10 {
 					return refusal.New("answer-missing", "--answer must say, in the person's own words, what the contract engineer should plan.")
 				}
-				cell.SpecAnswers = append(cell.SpecAnswers, SpecAnswer{Question: q.Text, AskedAt: q.At, Revision: rawOrNull(q.Revision), Answer: cut(answer, 4000),
+				cell.SpecAnswers = append(cell.SpecAnswers, SpecAnswer{Question: q.Text, AskedAt: q.At, Revision: rawOrNull(q.Revision), Answer: Cut(answer, 4000),
 					By: name, At: t.Env.stamp(), RecordedBy: recordedVia[where], AskedOnIssue: q.Ask})
 				cell.SpecQuestion = nil
 				// The person's answer is a decision about the slice, so the contract engineer may amend the spec to carry it
@@ -323,7 +323,7 @@ func (s *station) amendOpen() verb {
 			if len([]rune(said)) < 10 {
 				return nil, refusal.New("words-missing", "--words must say, in the person's own words, what they decided about the slice.")
 			}
-			replanned, err := s.planAgain(c, t, cell, name+" decided to change the slice: "+cut(words(said), 300), "amend-open",
+			replanned, err := s.planAgain(c, t, cell, name+" decided to change the slice: "+Cut(words(said), 300), "amend-open",
 				map[string]any{"by": name, "recorded_by": recordedVia[where]})
 			if err != nil {
 				return nil, err
@@ -359,18 +359,18 @@ func withDependencyLines(text string, ids []string) string {
 	fenced, section := false, ""
 	for i, line := range lines {
 		bare := strings.TrimSuffix(line, "\n")
-		if fenceRE.MatchString(line) {
+		if FenceRE.MatchString(line) {
 			fenced = !fenced
 			continue
 		}
 		if fenced {
 			continue
 		}
-		if m := sectionRE.FindStringSubmatch(bare); m != nil {
+		if m := SectionRE.FindStringSubmatch(bare); m != nil {
 			section = strings.TrimSpace(m[1])
 			continue
 		}
-		m := fieldRE.FindStringSubmatchIndex(bare)
+		m := FieldRE.FindStringSubmatchIndex(bare)
 		if section != "Dependencies and permissions" || m == nil || bare[m[2]:m[3]] != "External dependencies" {
 			continue
 		}
@@ -405,11 +405,11 @@ func stripAmendments(text string) string {
 	var kept []string
 	skipping, fenced := false, false
 	for _, line := range strings.SplitAfter(text, "\n") {
-		if fenceRE.MatchString(line) {
+		if FenceRE.MatchString(line) {
 			fenced = !fenced
 		}
 		if !fenced {
-			if m := sectionRE.FindStringSubmatch(strings.TrimSuffix(line, "\n")); m != nil {
+			if m := SectionRE.FindStringSubmatch(strings.TrimSuffix(line, "\n")); m != nil {
 				skipping = strings.EqualFold(strings.TrimSpace(m[1]), amendmentsHeading)
 			}
 		}
@@ -433,7 +433,7 @@ func amendmentsSection(entries []Amendment) string {
 		if rev == "null" {
 			rev = "None"
 		}
-		lines = append(lines, fmt.Sprintf("| %d (r%s) | %s | %s | %s | %s |", e.N, rev, cut(when, 10), tableText(e.By, 120),
+		lines = append(lines, fmt.Sprintf("| %d (r%s) | %s | %s | %s | %s |", e.N, rev, Cut(when, 10), tableText(e.By, 120),
 			tableText(e.Words, tableWordsMax), tableText(e.Summary, tableSummaryMax)))
 	}
 	return strings.Join(lines, "\n") + "\n"
@@ -464,10 +464,10 @@ func parseMoved(values []string, sliceID string) ([]Move, error) {
 			ok = ok && movableIDRE.MatchString(id)
 		}
 		if !ok {
-			return nil, refusal.Newf("moved-invalid", "--moved '%s' must name the IDs and the slice they moved to, such as 'FR-07,FR-08=SLICE-008'.", cut(value, 80))
+			return nil, refusal.Newf("moved-invalid", "--moved '%s' must name the IDs and the slice they moved to, such as 'FR-07,FR-08=SLICE-008'.", Cut(value, 80))
 		}
 		if !sliceIDRE.MatchString(m[2]) {
-			return nil, refusal.Newf("moved-invalid", "--moved: '%s' is not a slice ID, such as SLICE-008.", cut(m[2], 40))
+			return nil, refusal.Newf("moved-invalid", "--moved: '%s' is not a slice ID, such as SLICE-008.", Cut(m[2], 40))
 		}
 		if m[2] == sliceID {
 			return nil, refusal.Newf("moved-invalid", "--moved: %s is this slice. IDs move to another slice; an ID dropped from this one is just removed.", m[2])
@@ -484,7 +484,7 @@ func parseDependsOn(values []string, c *Cell) ([]string, error) {
 		id := strings.ToUpper(strings.TrimSpace(value))
 		switch {
 		case !sliceIDRE.MatchString(id):
-			return nil, refusal.Newf("depends-invalid", "--depends-on: '%s' is not a slice ID, such as SLICE-004. Nothing was recorded.", cut(value, 40))
+			return nil, refusal.Newf("depends-invalid", "--depends-on: '%s' is not a slice ID, such as SLICE-004. Nothing was recorded.", Cut(value, 40))
 		case id == own:
 			return nil, refusal.Newf("depends-invalid", "--depends-on: %s is this slice; a slice cannot depend on itself. Nothing was recorded.", id)
 		case contains(record, id):
@@ -681,7 +681,7 @@ func (s *station) runSpecAmend(c *cli.Call) (any, error) {
 	for _, a := range cell.Amendments {
 		n = max(n, a.N+1)
 	}
-	entry := Amendment{N: n, By: decision.By, At: t.Env.stamp(), DecidedAt: decision.At, Words: decision.Words, Summary: cut(summary, 1000),
+	entry := Amendment{N: n, By: decision.By, At: t.Env.stamp(), DecidedAt: decision.At, Words: decision.Words, Summary: Cut(summary, 1000),
 		DraftedBy: "the contract engineer", BaseRevision: cell.revision(), RecordedBy: decision.RecordedBy, Question: decision.Question,
 		DependsAdded: depends, Told: jsontext.Value("null")}
 	after := withAmendments(edited, append(cell.AmendmentsInForce(), entry))
@@ -741,7 +741,7 @@ func (s *station) runSpecAmend(c *cli.Call) (any, error) {
 	if err := store.WriteFile(filepath.Join(keep, "after.md"), []byte(after), 0o644); err != nil {
 		return nil, err
 	}
-	commit, err := s.recordSpec(c, t, cell, after, checked, fmt.Sprintf("%s + amendment %d: %s", cell.SpecBase(), n, cut(summary, 200)), f.bool("no-commit"))
+	commit, err := s.recordSpec(c, t, cell, after, checked, fmt.Sprintf("%s + amendment %d: %s", cell.SpecBase(), n, Cut(summary, 200)), f.bool("no-commit"))
 	if err != nil {
 		return nil, err
 	}
@@ -855,10 +855,10 @@ func (s *station) amendUndo() verb {
 			if err := os.WriteFile(spec, []byte(current), 0o644); err != nil {
 				return nil, err
 			}
-			said := cut(words(f.str("words")), amendmentWordsMax)
+			said := Cut(words(f.str("words")), amendmentWordsMax)
 			reason := fmt.Sprintf("%s undid amendment %d of the spec.", name, n)
 			if said != "" {
-				reason = fmt.Sprintf("%s undid amendment %d of the spec: %s", name, n, cut(said, 300))
+				reason = fmt.Sprintf("%s undid amendment %d of the spec: %s", name, n, Cut(said, 300))
 			}
 			replanned, err := s.planAgain(c, t, cell, reason, "amend-undo", map[string]any{"by": name, "recorded_by": recordedVia[where]})
 			if err != nil {

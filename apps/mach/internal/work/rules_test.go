@@ -24,6 +24,7 @@ func startedTicket(t *testing.T, stage Stage) (*Ticket, func(time.Duration)) {
 }
 
 func TestLifecycleVisitsAndRounds(t *testing.T) {
+	t.Parallel()
 	tk, _ := startedTicket(t, Interview)
 	log := tk.Log()
 	log.Enter("groom", map[string]any{"stage": Interview})
@@ -58,6 +59,7 @@ func TestLifecycleVisitsAndRounds(t *testing.T) {
 }
 
 func TestLifecycleExecutionIDAndSafeData(t *testing.T) {
+	t.Parallel()
 	tk, _ := startedTicket(t, Building)
 	tk.Env.Getenv = func(string) string { return "not-an-id" }
 	tk.Log().Record(GateEvaluated, "build", map[string]any{"path": "/etc/passwd", "text": "two\nlines", "Bad Key": 1, "long": strings.Repeat("x", 200),
@@ -81,6 +83,7 @@ func TestLifecycleExecutionIDAndSafeData(t *testing.T) {
 }
 
 func TestLifecycleTornLineAndNoTicket(t *testing.T) {
+	t.Parallel()
 	tk, _ := startedTicket(t, Building)
 	tk.Log().Record(Entered, "build", nil)
 	f, _ := os.OpenFile(tk.Path(LogFile), os.O_APPEND|os.O_WRONLY, 0o644)
@@ -108,6 +111,7 @@ func TestLifecycleTornLineAndNoTicket(t *testing.T) {
 }
 
 func TestLifecycleConcurrentAppendsGetUniqueSeq(t *testing.T) {
+	t.Parallel()
 	tk, _ := startedTicket(t, Building)
 	var wg sync.WaitGroup
 	for i := 0; i < 20; i++ {
@@ -130,6 +134,7 @@ func TestLifecycleConcurrentAppendsGetUniqueSeq(t *testing.T) {
 }
 
 func TestLifecycleClosingExitsOpenVisits(t *testing.T) {
+	t.Parallel()
 	tk, _ := startedTicket(t, Building)
 	tk.Log().Enter("build", nil)
 	out := tk.Log().Closing("abandoned", []ClosingEvent{{"cleanup.completed", "cleanup", map[string]any{"outcome": "abandoned"}}})
@@ -145,6 +150,7 @@ func TestLifecycleClosingExitsOpenVisits(t *testing.T) {
 // From tests/test_mach_claim.py.
 
 func TestClaimFreshnessAndTakeOver(t *testing.T) {
+	t.Parallel()
 	tk, advance := startedTicket(t, SpecReady)
 	a, b := NewHolder(), NewHolder()
 	if !ValidHolder(a) || len(a) != 32 || a == b {
@@ -211,6 +217,7 @@ func TestClaimFreshnessAndTakeOver(t *testing.T) {
 }
 
 func TestClaimMinutesFromSettings(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	if ClaimMinutes(cfg) != 90 {
 		t.Error("default")
@@ -226,6 +233,7 @@ func TestClaimMinutesFromSettings(t *testing.T) {
 }
 
 func TestClaimWatchRecordsCommitsOutsideTheStations(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	groom(t, p)
 	tk := ticket(t, p, "LOCAL-001")
@@ -259,6 +267,7 @@ func TestClaimWatchRecordsCommitsOutsideTheStations(t *testing.T) {
 }
 
 func TestSetAsideKeepsUncommittedFiles(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	p.Write("notes.txt", "draft\n")
 	p.Write("README.md", "changed\n")
@@ -293,6 +302,7 @@ func carryOnTicket(t *testing.T, stage Stage, loop int) (*Ticket, *config.Config
 }
 
 func TestCarryOnGivesOneMoreRoundEveryTime(t *testing.T) {
+	t.Parallel()
 	tk, cfg := carryOnTicket(t, Blocked, 2)
 	done, err := tk.CarryOn(cfg, CarryOnArgs{By: "Dana Smith"})
 	if err != nil {
@@ -314,6 +324,7 @@ func TestCarryOnGivesOneMoreRoundEveryTime(t *testing.T) {
 }
 
 func TestCarryOnIsRefusedWhereNothingStoppedOrUnattended(t *testing.T) {
+	t.Parallel()
 	tk, cfg := carryOnTicket(t, Building, 1)
 	if _, err := tk.CarryOn(cfg, CarryOnArgs{By: "Dana Smith"}); err == nil || !strings.Contains(err.Error(), "has not stopped") {
 		t.Errorf("%v", err)
@@ -331,6 +342,7 @@ func TestCarryOnIsRefusedWhereNothingStoppedOrUnattended(t *testing.T) {
 }
 
 func TestStartAfreshResetsTheCount(t *testing.T) {
+	t.Parallel()
 	// Mid-rounds: the count starts again from the round under way; the stage is not touched.
 	tk, cfg := carryOnTicket(t, Building, 2)
 	os.Remove(tk.Path("review", "decision.json"))
@@ -361,6 +373,7 @@ func TestStartAfreshResetsTheCount(t *testing.T) {
 }
 
 func TestAllowanceFromBeforeRoundsJSON(t *testing.T) {
+	t.Parallel()
 	tk, _ := startedTicket(t, Built)
 	tk.Update(func(c *Cell) error { return c.SetExtra("rounds_base", 2) })
 	if tk.Allowance().RoundsBase != 2 {
@@ -374,6 +387,7 @@ func TestAllowanceFromBeforeRoundsJSON(t *testing.T) {
 }
 
 func TestGrantMarksASendBack(t *testing.T) {
+	t.Parallel()
 	tk, cfg := carryOnTicket(t, Verified, 2)
 	done, err := tk.Grant(cfg, "Dana Smith", "floor", "Fix the queue.", "person", "", 3)
 	if err != nil || done.Granted != 1 || cellOf(t, tk).Stage != Verified {
@@ -387,6 +401,7 @@ func TestGrantMarksASendBack(t *testing.T) {
 // From tests/test_audit_state.py (JudgeTest).
 
 func TestAuditJudge(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
 	gold := &AuditReport{Timestamp: "2026-12-01T00:00:00+00:00", Head: Str("aaa"), ReadinessTier: Str("Gold")}
 	if s := JudgeAudit(gold, "bbb", nil, 30, now); s.State != "ok" || s.Note == "" {

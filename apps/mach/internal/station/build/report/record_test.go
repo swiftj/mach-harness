@@ -14,6 +14,7 @@ import (
 // Every build-report.json 0.38.1 wrote reads into Report and writes back with nothing lost or added, and the typed
 // fields hold what was written (not only Rest).
 func TestReportsOf0381RoundTrip(t *testing.T) {
+	t.Parallel()
 	seen := 0
 	for _, name := range testkit.Fixtures() {
 		t.Run(name, func(t *testing.T) {
@@ -62,6 +63,7 @@ func TestReportsOf0381RoundTrip(t *testing.T) {
 
 // A report with every field a later step writes (lanes, installs, format, a reopening) keeps them all.
 func TestReportKeepsEveryOptionalField(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	text := `{"ticket_id":"T-1","slice_id":null,"status":"REOPENED","finished_at":"2026-12-04T10:00:00+00:00","branch":null,"baseline":"a","head":"b",
 "review_loop":1,"risk":null,"human_review_required":true,"tests":{"command":"x","exit_code":0,"passed":true,"seconds":1.5,"limit_seconds":300,"slowest":{"files":[]}},

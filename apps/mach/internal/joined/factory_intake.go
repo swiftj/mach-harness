@@ -51,8 +51,6 @@ func (f *Factory) intakeNeeds() *intake.Needs {
 		BeltPlace:      f.Belt.Place,
 		PersonDriving:  f.Belt.PersonDriving,
 		OutdatedApps:   f.outdatedApps,
-		Workflow:       "mach:belt",
-		RunSkill:       belt.Skill("run"),
 	}
 }
 

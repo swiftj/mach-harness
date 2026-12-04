@@ -603,10 +603,10 @@ func (w *Workspace) Renumber(kind, old string) (*Renumbered, error) {
 	case "epic":
 		pattern, prefix = product.EpicRE, "EPIC"
 	default:
-		return nil, refusal.Newf(product.CodeIDInvalid, "Only a slice or an epic is renumbered, not '%s'.", cutText(kind, 20))
+		return nil, refusal.Newf(product.CodeIDInvalid, "Only a slice or an epic is renumbered, not '%s'.", work.Cut(kind, 20))
 	}
 	if !pattern.MatchString(old) {
-		message := fmt.Sprintf("'%s' is not a usable %s ID, such as %s-001.", cutText(old, 60), kind, prefix)
+		message := fmt.Sprintf("'%s' is not a usable %s ID, such as %s-001.", work.Cut(old, 60), kind, prefix)
 		if named := renumberNamedRE[kind].FindString(old); named != "" {
 			message += " Renumbering takes the ID, not the file: use " + named + "."
 		}

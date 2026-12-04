@@ -92,7 +92,7 @@ func TestTheBuilderResolvesAConflictAtStartEndToEnd(t *testing.T) {
 	}
 	contains(t, strings.Join(entry.MainChanged, " "), "main work")
 	contains(t, strings.Join(entry.TicketChanged, " "), "cell work")
-	eq(t, started.Finish, "mach build resolve-main LOCAL-001 --done", "finish")
+	eq(t, started.Finish, f.open().Command()+" resolve-main LOCAL-001 --done", "finish")
 	eq(t, f.merging(), true, "merging")
 	contains(t, f.read("app/greet.py"), "<<<<<<<")
 	r := ConflictOf(f.cell()).Resolving

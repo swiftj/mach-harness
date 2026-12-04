@@ -49,7 +49,6 @@ type world struct {
 	commandLine           func(pid int) string
 	start                 func(argv []string, dir, log string) (int, error)
 	execution             string
-	plugin                bool
 }
 
 func newWorld(t *testing.T) *world {
@@ -58,7 +57,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	return &world{t: t, project: p.Dir, checkout: t.TempDir(), versions: map[string]string{}, running: map[string]*fakeProc{},
-		nextPID: 5000, stopsOnSignal: true, onKill: true, plugin: true}
+		nextPID: 5000, stopsOnSignal: true, onKill: true}
 }
 
 func (w *world) folder(a App) string { return filepath.Join(w.project, filepath.FromSlash(a.Folder)) }
@@ -230,7 +229,6 @@ func (w *world) system() *System {
 func (w *world) needs() Needs {
 	return Needs{
 		Version: "0.26.0", Mach: "/opt/mach/bin/mach", Checkout: w.checkout,
-		Plugin: func(string) bool { return w.plugin },
 		Programs: func(_ context.Context, project, program, release string, newer bool) (ProgramsResult, error) {
 			call := []string{program, release}
 			if newer {
@@ -292,6 +290,7 @@ func (w *world) refused(code string, args ...string) string {
 func said(r Result) string { return strings.Join(r.InWords, "\n") }
 
 func TestTheInstalledReleaseIsStartedAndOpened(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	program := w.install(Studio, "0.26.0", true)
 	r := w.open()
@@ -318,6 +317,7 @@ func TestTheInstalledReleaseIsStartedAndOpened(t *testing.T) {
 }
 
 func TestTheTextAnswerIsOnlyTheSentences(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.install(Studio, "0.26.0", true)
 	r := w.open()
@@ -328,6 +328,7 @@ func TestTheTextAnswerIsOnlyTheSentences(t *testing.T) {
 }
 
 func TestACheckoutBuildOfThisReleaseIsUsedBeforeTheProjectCopy(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.install(Studio, "0.24.0", true)
 	built := w.install(Studio, "dev", false)
@@ -347,6 +348,7 @@ func TestACheckoutBuildOfThisReleaseIsUsedBeforeTheProjectCopy(t *testing.T) {
 }
 
 func TestTheProgramsAreAskedForThisRelease(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.install(Studio, "0.26.0", true)
 	w.open()
@@ -356,6 +358,7 @@ func TestTheProgramsAreAskedForThisRelease(t *testing.T) {
 }
 
 func TestBringingItUpToDate(t *testing.T) {
+	t.Parallel()
 	here := func(w *world) string { return filepath.Join(w.project, ".factory/bin/mach-studio") }
 	t.Run("an older program is replaced after a verified download", func(t *testing.T) {
 		w := newWorld(t)
@@ -401,7 +404,7 @@ func TestBringingItUpToDate(t *testing.T) {
 		}
 		message := w.refused("app-not-installed")
 		if !strings.Contains(message, "Product Studio is not installed on this computer (MACH could not fetch it: no build is published for Darwin x86_64). "+
-			"Running .factory/bin/mach programs in this project fetches it; then /mach:studio again.") || len(w.started) != 0 {
+			"Running .factory/bin/mach programs in this project fetches it; then /mach-studio again.") || len(w.started) != 0 {
 			t.Fatal(message, w.started)
 		}
 	})
@@ -427,6 +430,7 @@ func TestBringingItUpToDate(t *testing.T) {
 }
 
 func TestRunningOne(t *testing.T) {
+	t.Parallel()
 	t.Run("the running current release is reused", func(t *testing.T) {
 		w := newWorld(t)
 		w.install(Studio, "0.26.0", true)
@@ -540,6 +544,7 @@ func TestRunningOne(t *testing.T) {
 }
 
 func TestBrowserAndWords(t *testing.T) {
+	t.Parallel()
 	t.Run("a browser that cannot open still gives the link and succeeds", func(t *testing.T) {
 		w := newWorld(t)
 		w.install(Studio, "0.26.0", true)
@@ -647,8 +652,8 @@ func TestBrowserAndWords(t *testing.T) {
 	t.Run("unknown words say the forms", func(t *testing.T) {
 		w := newWorld(t)
 		code, _, errs := w.mach("", "app", "please", "dance")
-		if code != 2 || !strings.Contains(errs, "MACH did not understand 'please dance'. /mach:studio opens Product Studio; /mach:studio link gives its "+
-			"link without a browser; /mach:studio stop stops it. /mach:run floor, /mach:run floor link and /mach:run floor stop do the same for the Factory Floor.") {
+		if code != 2 || !strings.Contains(errs, "MACH did not understand 'please dance'. /mach-studio opens Product Studio; /mach-studio link gives its "+
+			"link without a browser; /mach-studio stop stops it. /mach floor, /mach floor link and /mach floor stop do the same for the Factory Floor.") {
 			t.Fatal(code, errs)
 		}
 	})
@@ -669,17 +674,13 @@ func TestBrowserAndWords(t *testing.T) {
 			t.Fatal(err)
 		}
 		message := w.refused("no-factory")
-		if !strings.Contains(message, "has no .factory folder") || !strings.Contains(message, "then /mach:studio again.") {
+		if !strings.Contains(message, "has no .factory folder") || !strings.Contains(message, "then /mach-studio again.") {
 			t.Fatal(message)
 		}
 	})
 	t.Run("the commands are named as this install types them", func(t *testing.T) {
 		w := newWorld(t)
 		wk := &worker{project: w.project, n: w.needs()}
-		if wk.commandName(Studio) != "/mach:studio" || wk.commandName(Floor) != "/mach:run floor" {
-			t.Fatal(wk.commandName(Studio), wk.commandName(Floor))
-		}
-		wk.n.Plugin = nil
 		if wk.commandName(Studio) != "/mach-studio" || wk.commandName(Floor) != "/mach floor" {
 			t.Fatal(wk.commandName(Studio), wk.commandName(Floor))
 		}
@@ -687,6 +688,7 @@ func TestBrowserAndWords(t *testing.T) {
 }
 
 func TestAPersonsStartStopsAnOlderAppAndNeverInsideAnExecution(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	pid := w.runAlready(Floor, "0.24.0", true, true, 4100)
 	w.runAlready(Studio, "0.26.0", true, true, 4101)
@@ -696,12 +698,13 @@ func TestAPersonsStartStopsAnOlderAppAndNeverInsideAnExecution(t *testing.T) {
 	}
 	said := ReplaceOutdated(context.Background(), w.project, func(string) string { return "" }, w.needs())
 	if !slices.Equal(w.signalled, []int{pid}) ||
-		!slices.Equal(said, []string{"An older Factory Floor (0.24.0) was running for this project, so MACH stopped it; /mach:run floor opens the new one."}) {
+		!slices.Equal(said, []string{"An older Factory Floor (0.24.0) was running for this project, so MACH stopped it; /mach floor opens the new one."}) {
 		t.Fatal(said, w.signalled)
 	}
 }
 
 func TestTheFloorOpensTheSameWayWithItsOwnOptions(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	program := w.install(Floor, "0.26.0", true)
 	code, out, errs := w.mach("", "floor")
@@ -764,12 +767,13 @@ func answerLines(t *testing.T, printed string) []string {
 }
 
 func TestForSkill(t *testing.T) {
+	t.Parallel()
 	t.Run("nothing typed opens Product Studio with one line about the terminal", func(t *testing.T) {
 		w := newWorld(t)
 		w.install(Studio, "0.26.0", true)
 		said := answerLines(t, w.forSkill("studio", "\n"))
 		if said[0] != "Product Studio 0.26.0 is open in your browser." ||
-			said[len(said)-1] != "To work here in the terminal instead, type /mach:studio status, or say what you want after /mach:studio." ||
+			said[len(said)-1] != "To work here in the terminal instead, type /mach-studio status, or say what you want after /mach-studio." ||
 			!slices.Equal(w.opened, []string{link(4201, 0)}) {
 			t.Fatal(said)
 		}
@@ -783,7 +787,7 @@ func TestForSkill(t *testing.T) {
 			t.Fatal(said)
 		}
 		said = answerLines(t, w.forSkill("run", "  Studio \n"))
-		if said[0] != "Product Studio 0.26.0 is open in your browser." || !strings.Contains(said[len(said)-1], "/mach:studio status") || len(w.opened) != 2 {
+		if said[0] != "Product Studio 0.26.0 is open in your browser." || !strings.Contains(said[len(said)-1], "/mach-studio status") || len(w.opened) != 2 {
 			t.Fatal(said)
 		}
 	})
@@ -854,13 +858,14 @@ func TestForSkill(t *testing.T) {
 			t.Fatal(err)
 		}
 		said := answerLines(t, w.forSkill("run", "floor\n"))
-		if !strings.Contains(said[0], "has no .factory folder") || !strings.Contains(said[0], "then /mach:run floor again.") {
+		if !strings.Contains(said[0], "has no .factory folder") || !strings.Contains(said[0], "then /mach floor again.") {
 			t.Fatal(said)
 		}
 	})
 }
 
 func TestNothingStartsSignalsOrOpensWithTheSwitchSet(t *testing.T) {
+	t.Parallel()
 	sys := RealSystem(func(name string) string {
 		if name == NoStartEnv {
 			return "1"
@@ -883,6 +888,7 @@ func TestNothingStartsSignalsOrOpensWithTheSwitchSet(t *testing.T) {
 }
 
 func TestOnlyALoopbackOneTimeLinkIsEverOpened(t *testing.T) {
+	t.Parallel()
 	sys := RealSystem(func(string) string { return "" })
 	for _, bad := range []string{"https://example.com/?t=" + token, "http://127.0.0.1:80/", "http://localhost:4100/?t=" + token,
 		link(4100, 0) + " --x", "file:///etc/passwd"} {
@@ -893,6 +899,7 @@ func TestOnlyALoopbackOneTimeLinkIsEverOpened(t *testing.T) {
 }
 
 func TestAPlantedLinkFileIsNotFollowed(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "elsewhere"), link(4100, 0)+"\n")
 	if err := os.Symlink(filepath.Join(dir, "elsewhere"), filepath.Join(dir, "link")); err != nil {
@@ -909,6 +916,7 @@ func TestAPlantedLinkFileIsNotFollowed(t *testing.T) {
 }
 
 func TestIsOursReadsTheProgramNameAndTheProject(t *testing.T) {
+	t.Parallel()
 	lines := map[int]string{11: "/p/.factory/bin/mach-studio --project /proj --mach /m/mach --no-open",
 		12: "/usr/bin/env mach-studio --project /proj", 13: "/p/mach-studio --project /proj2"}
 	sys := System{

@@ -54,7 +54,7 @@ func auditShort(commit *string) string {
 	if commit == nil || *commit == "" {
 		return "no commit"
 	}
-	return cut(*commit, 10)
+	return Cut(*commit, 10)
 }
 
 func auditWhen(value string) (time.Time, bool) {

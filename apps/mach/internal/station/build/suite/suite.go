@@ -110,7 +110,7 @@ func (s *Suite) RunTests(light *Light) (*Run, error) {
 				"Give it one, and the build carries on from where it is, with nothing done undone.").Then(core.SetCommandsHint(b.ID))
 		}
 		return nil, refusal.New("no-test-command", "No test command is known.").
-			Then(fmt.Sprintf(`Pass one to the start: %s start %s --test-cmd "<command>", or set build.commands.test in .factory/config.json.`, core.Cmd, b.ID))
+			Then(fmt.Sprintf(`Pass one to the start: %s start %s --test-cmd "<command>", or set build.commands.test in .factory/config.json.`, b.Command(), b.ID))
 	}
 	if _, err := s.EnsureSetup(SetupOptions{}); err != nil {
 		return nil, err

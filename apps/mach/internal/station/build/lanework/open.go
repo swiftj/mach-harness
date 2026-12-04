@@ -2,6 +2,7 @@ package lanework
 
 import (
 	"fmt"
+	workpkg "mach/internal/work"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"mach/internal/config"
 	"mach/internal/refusal"
 	"mach/internal/station/build/core"
 	"mach/internal/station/build/landing"
@@ -95,7 +97,7 @@ func LanesOpen(b *core.Build, f LanesOpenFlags, h Hooks) (*LanesOpenAnswer, erro
 
 func lanesOpen(b *core.Build, f LanesOpenFlags, h Hooks) (*LanesOpenAnswer, map[string]any, error) {
 	l := Record(b)
-	next := fmt.Sprintf("%s next %s", core.Cmd, b.ID)
+	next := fmt.Sprintf("%s next %s", b.Command(), b.ID)
 	switch {
 	case l == nil:
 		return &LanesOpenAnswer{Status: "NONE_LEFT", Lanes: []OpenedLane{}, Why: "This build has no lanes: its plan is built one task at a time.", Next: next}, nil, nil
@@ -212,7 +214,7 @@ func lanesOpen(b *core.Build, f LanesOpenFlags, h Hooks) (*LanesOpenAnswer, map[
 			return nil, nil, err
 		}
 		return &LanesOpenAnswer{Status: "NONE_LEFT", Lanes: []OpenedLane{}, Why: fmt.Sprintf("Every lane is done (%s).", strings.Join(done, ", ")),
-			Next: fmt.Sprintf("%s join %s", core.Cmd, b.ID)}, nil, nil
+			Next: fmt.Sprintf("%s join %s", b.Command(), b.ID)}, nil, nil
 	}
 	// Counting the places other tickets use and recording this ticket's grant (its lanes handed out, which is what other
 	// tickets count) are one step under one lock for the whole project, so two tickets opening lanes at once never
@@ -306,7 +308,7 @@ func handOut(b *core.Build, l *core.Lanes, f LanesOpenFlags, h Hooks, first bool
 				undo()
 				return nil, nil, refusal.Newf("lane-folder-unknown", "%s exists but is not this lane's working copy on %s. Nothing was changed.", lane.Work(), branch).
 					Then(fmt.Sprintf("Move that folder aside (nothing in it is touched by the station), then run %s lanes-open %s again: the lane's "+
-						"working copy is made again on its committed work.", core.Cmd, b.ID))
+						"working copy is made again on its committed work.", b.Command(), b.ID))
 			}
 		} else {
 			var newBranch bool
@@ -381,18 +383,18 @@ func handOut(b *core.Build, l *core.Lanes, f LanesOpenFlags, h Hooks, first bool
 	}
 	model := b.Config.Models.Build
 	if model == "" {
-		model = "opus"
+		model = config.Default().Models.Build
 	}
 	a := &LanesOpenAnswer{Status: "OPEN", Lanes: []OpenedLane{}, Fork: fork, MadeFresh: madeFresh}
 	for _, g := range given {
-		a.Lanes = append(a.Lanes, OpenedLane{Lane: g.entry.Lane, Tasks: g.entry.Tasks, Workdir: g.lane.Work(), Branch: g.branch, AgentType: AgentType,
+		a.Lanes = append(a.Lanes, OpenedLane{Lane: g.entry.Lane, Tasks: g.entry.Tasks, Workdir: g.lane.Work(), Branch: g.branch, AgentType: AgentType(b),
 			Model: model, Prompt: lanePrompt(b, g.entry.Lane, g.lane.Work(), f.Holder)})
 	}
 	a.Why = fmt.Sprintf("%d lane(s) to start now, at once; ", len(given))
 	if len(candidates) > len(given) {
 		a.Why += fmt.Sprintf("%d more after them. ", len(candidates)-len(given)) + fewerWords(len(given), len(candidates), limitedBy, ownPlace)
 	}
-	a.Why += fmt.Sprintf("Each builder stops at LANE_DONE. When every lane is done: %s join %s.", core.Cmd, b.ID)
+	a.Why += fmt.Sprintf("Each builder stops at LANE_DONE. When every lane is done: %s join %s.", b.Command(), b.ID)
 	return a, map[string]any{"lanes": handedNames, "granted": room, "first": first}, nil
 }
 
@@ -430,11 +432,16 @@ func laneWholeSuite(b *core.Build) *core.WholeSuite {
 	return &w
 }
 
-// lanePrompt is what a lane's builder is told. 0.38.1: build.py lane_prompt.
-func lanePrompt(b *core.Build, name, work, holder string) string {
-	return fmt.Sprintf("Build lane %[1]s of MACH ticket %[2]s. Follow the build skill's section 'Building one lane': run %[3]s next %[2]s --lane %[1]s "+
+// AgentType is the agent a lane's builder runs as (AGENT_TYPE): the builder, named as the belt names the ticket's own,
+// by where the command runs (work.Names). 0.38.1 chose by where build.py was installed.
+func AgentType(b *core.Build) string { return workpkg.NamesFor(b.Getenv).Agent("builder") }
+
+// lanePrompt is what a lane's builder is told: the project's own program by its path, which an unattended run is
+// allowed. 0.38.1: build.py lane_prompt.
+func lanePrompt(b *core.Build, name, folder, holder string) string {
+	return fmt.Sprintf("Build lane %[1]s of MACH ticket %[2]s. Follow the build skill's section 'Building one lane': run %[3]s build next %[2]s --lane %[1]s "+
 		"--holder %[4]s, give the same --holder %[4]s to red, green, done and hand-back, work only in %[5]s, and stop when it answers LANE_DONE.",
-		name, b.ID, core.Cmd, holder, work)
+		name, b.ID, workpkg.MachCommand(b.Project), holder, folder)
 }
 
 // registeredWorktree reports whether repo is a working copy Git knows, on branch. 0.38.1: build.py registered_worktree.
@@ -606,7 +613,7 @@ func makeLaneFresh(b *core.Build, lane *core.Build, entry *core.LaneEntry, branc
 		if !b.GitOK(b.GitHome(), "update-ref", r, tip) {
 			return refusal.Newf("lane-not-kept", "Lane %s's branch %s belongs to another build, and the station could not keep its tip %s under %s, so "+
 				"nothing was changed.", name, branch, short(tip, 10), r).Then(fmt.Sprintf("Run %s lanes-open %s again; if it fails the same way, "+
-				"the Git error is in the project's repository.", core.Cmd, b.ID))
+				"the Git error is in the project's repository.", b.Command(), b.ID))
 		}
 		ref = &r
 	}
@@ -629,7 +636,7 @@ func makeLaneFresh(b *core.Build, lane *core.Build, entry *core.LaneEntry, branc
 			kept = " under " + *ref
 		}
 		return refusal.Newf("lane-not-cleared", "Lane %s belongs to another build and could not be cleared for this one: %s. Its work is kept%s.",
-			name, strings.Join(left, "; "), kept).Then(fmt.Sprintf("Run %s lanes-open %s again once that is put right.", core.Cmd, b.ID))
+			name, strings.Join(left, "; "), kept).Then(fmt.Sprintf("Run %s lanes-open %s again once that is put right.", b.Command(), b.ID))
 	}
 	var stateFile *string
 	if info, err := os.Stat(lane.Path); err == nil && info.Mode().IsRegular() {
@@ -707,7 +714,7 @@ func remakeWorktree(b *core.Build, lane *core.Build, entry *core.LaneEntry, bran
 		branch = fmt.Sprintf("%s-%d", base, n)
 		if !b.GitOK(b.GitHome(), "branch", branch, start) {
 			return "", false, refusal.Newf("lane-branch-failed", "Lane %s's branch %s is checked out in %s, and Git could not make a new branch for the "+
-				"lane, so nothing was changed.", name, old, elsewhere).Then(fmt.Sprintf("Run %s lanes-open %s again.", core.Cmd, b.ID))
+				"lane, so nothing was changed.", name, old, elsewhere).Then(fmt.Sprintf("Run %s lanes-open %s again.", b.Command(), b.ID))
 		}
 		entry.Branch = branch
 		lane.Record.Branch = branch

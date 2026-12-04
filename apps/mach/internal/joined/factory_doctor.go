@@ -13,6 +13,7 @@ import (
 	"mach/internal/factory/models"
 	"mach/internal/factory/supervise/executor"
 	"mach/internal/issues"
+	"mach/internal/setup"
 	"mach/internal/station/audit"
 	"mach/internal/station/verify"
 	"mach/internal/store"
@@ -21,9 +22,9 @@ import (
 // doctorNeeds is the doctor's needs, joined: the organization's managed settings, the executor's record and the
 // session as the supervisor reads them (on f.System, so a test's stand-in machine is the one asked), the models check
 // of internal/factory/models, the verify station's browser check, release qualification's intake, ticket and audit
-// readings, and the apps' program and checkout.
+// readings, and the apps' program, checkout and `mach programs`.
 func (f *Factory) doctorNeeds() doctor.Needs {
-	checkout := apps.CheckoutOf(f.opts.Self)
+	setupNeeds := Setup(f.opts)
 	return doctor.Needs{
 		Version: f.opts.Version,
 		Self:    f.opts.Self,
@@ -61,12 +62,12 @@ func (f *Factory) doctorNeeds() doctor.Needs {
 		Apps: apps.Needs{
 			Version:  f.opts.Version,
 			Mach:     f.opts.Self,
-			Checkout: checkout,
-			// MACH used as a plugin: a checkout is one (it carries .claude-plugin). Where mach lives in an installed
-			// plugin is the setup area's (step 5: mach install), which says so here when it is written.
-			Plugin: func(string) bool { return apps.PluginForm(checkout) },
-			// Programs is the setup area's `mach programs` (step 5), not written yet: left nil, an app says it could
-			// not fetch its program and uses the one in the project.
+			Checkout: setupNeeds.Checkout,
+			// `mach programs` for one app, in the environment of the command that asked.
+			Programs: func(ctx context.Context, project, name, release string, newer bool) (apps.ProgramsResult, error) {
+				c := callAt(ctx, project)
+				return setup.AppsPrograms(setupNeeds, c.Env, c.Environ)(ctx, project, name, release, newer)
+			},
 		},
 	}
 }

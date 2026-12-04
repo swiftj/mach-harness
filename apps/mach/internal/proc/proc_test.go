@@ -25,6 +25,10 @@ func TestRun(t *testing.T) {
 	if res.Stdout != "a�b" {
 		t.Fatalf("%q", res.Stdout)
 	}
+	res, _ = Run(ctx, Cmd{Argv: []string{"sh", "-c", `printf 'a\377b'; printf '\377' >&2`}, Bytes: true})
+	if res.Stdout != "a\xffb" || res.Stderr != "�" {
+		t.Fatalf("output's bytes kept, errors as text: %q %q", res.Stdout, res.Stderr)
+	}
 	res, _ = Run(ctx, Cmd{Argv: []string{"sh", "-c", "cat; echo $MACH_X"}, Stdin: strings.NewReader("in "), Env: Env("MACH_X=1")})
 	if res.Stdout != "in 1\n" {
 		t.Fatalf("%q", res.Stdout)

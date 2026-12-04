@@ -52,7 +52,7 @@ func RulesChanged(ctx context.Context, n Needs, t *Ticket, cell *Cell, cache map
 			plural = ""
 		}
 		lines = append(lines, fmt.Sprintf("A shipped rule this spec names is no longer in force on the main branch (%d row%s; checked at %s, now %s). "+
-			"This work goes on as it was answered; it is flagged, not restarted.", len(problems), plural, cut(checked, 12), cut(now, 12)))
+			"This work goes on as it was answered; it is flagged, not restarted.", len(problems), plural, Cut(checked, 12), Cut(now, 12)))
 	}
 	return lines
 }

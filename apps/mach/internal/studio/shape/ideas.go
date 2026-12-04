@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"mach/internal/work"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -404,7 +405,7 @@ func (s *Studio) Ideas() (*Ideas, error) {
 
 func checkIdeaID(id string) error {
 	if !IdeaIDRE.MatchString(id) {
-		return refusal.Newf("not-an-idea", "'%s' is not an idea's ID, such as IDEA-001.", cut(id, 40)).Then("Name the idea as IDEA-NNN.")
+		return refusal.Newf("not-an-idea", "'%s' is not an idea's ID, such as IDEA-001.", work.Cut(id, 40)).Then("Name the idea as IDEA-NNN.")
 	}
 	return nil
 }
@@ -863,13 +864,6 @@ func (i *Ideas) NewRecord(title string, source Source, id string) (*Idea, error)
 }
 
 func utf8Valid(b []byte) bool { return utf8.Valid(b) }
-
-func cut(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
-}
 
 func first(list []string, n int) []string {
 	if len(list) > n {

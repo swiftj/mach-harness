@@ -263,11 +263,13 @@ func clip(s string) string {
 }
 
 func TestTestsInReadsAwkwardSources(t *testing.T) {
+	t.Parallel()
 	g := readGolden(t)
 	sameTestsIn(t, awkwardSources, g.Awkward, func(i int) string { return fmt.Sprintf("awkward source %d", i) })
 }
 
 func TestTestsInFingerprintsAgreeWithAstDump(t *testing.T) {
+	t.Parallel()
 	g := readGolden(t)
 	sources := pairSources()
 	answers := sameTestsIn(t, sources, g.Pairs, func(i int) string { return fmt.Sprintf("pair %d side %d", i/2, i%2) })
@@ -293,6 +295,7 @@ func TestTestsInFingerprintsAgreeWithAstDump(t *testing.T) {
 }
 
 func TestChangedNamesNewAndAlteredTests(t *testing.T) {
+	t.Parallel()
 	before := TestsIn("class T:\n    def test_a(self):\n        pass\n    def test_b(self):\n        return 1\n")
 	now := TestsIn("class T:\n    def test_a(self):\n        pass  # a comment changes nothing\n    def test_b(self):\n        return 2\n    def test_c(self):\n        pass\n")
 	if got := Changed(now, before); !slices.Equal(got, []string{"T.test_b", "T.test_c"}) {
@@ -343,6 +346,7 @@ var breakings = []func(string) string{
 }
 
 func TestTestsInReadsTheRepositorysPython(t *testing.T) {
+	t.Parallel()
 	files := corpus(t)
 	var sources, names []string
 	for _, path := range files {
@@ -389,6 +393,7 @@ func TestTestsInReadsTheRepositorysPython(t *testing.T) {
 // TestTestsInAgreesOnRandomDamage deletes, doubles or swaps single characters of test files at random places (a fixed
 // seed): Python decides each time whether the file still parses and which tests it holds, and the Go reader must agree.
 func TestTestsInAgreesOnRandomDamage(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("thousands of sources")
 	}

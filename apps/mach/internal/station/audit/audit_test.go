@@ -89,6 +89,7 @@ func audit(t *testing.T, p *testkit.Project, args ...string) got {
 }
 
 func TestAHardenedRepositoryIsGold(t *testing.T) {
+	t.Parallel()
 	needPython(t)
 	p := project(t, hardened())
 	r := audit(t, p)
@@ -113,6 +114,7 @@ func TestAHardenedRepositoryIsGold(t *testing.T) {
 }
 
 func TestFailingTestsBlockWhateverTheScore(t *testing.T) {
+	t.Parallel()
 	needPython(t)
 	r := audit(t, project(t, hardened(), "tests/test_core.py", failingTest))
 	if r.ReadinessTier != "Bronze" || r.PipelineStatus != "BLOCKED" || r.code != 1 || r.refusal != CodeBronze || r.ReadinessScore < 80 {
@@ -127,6 +129,7 @@ func TestFailingTestsBlockWhateverTheScore(t *testing.T) {
 }
 
 func TestNoTestsAndABrokenBuildAreBlockers(t *testing.T) {
+	t.Parallel()
 	needPython(t)
 	files := hardened()
 	delete(files, "tests/test_core.py")
@@ -141,6 +144,7 @@ func TestNoTestsAndABrokenBuildAreBlockers(t *testing.T) {
 }
 
 func TestSilverNeedsAPersonAndStrictRefusesIt(t *testing.T) {
+	t.Parallel()
 	needPython(t)
 	files := hardened()
 	for _, k := range []string{"Makefile", "mypy.ini", ".pre-commit-config.yaml", "proto/app/v1/app.proto"} {
@@ -160,6 +164,7 @@ func TestSilverNeedsAPersonAndStrictRefusesIt(t *testing.T) {
 }
 
 func TestThresholdsComeFromTheSettings(t *testing.T) {
+	t.Parallel()
 	needPython(t)
 	p := project(t, hardened())
 	p.Write(".factory/config.json", `{"audit": {"gold": 99}}`)
@@ -169,6 +174,7 @@ func TestThresholdsComeFromTheSettings(t *testing.T) {
 }
 
 func TestADirtyTreeConflictMarkersAndAThinReadme(t *testing.T) {
+	t.Parallel()
 	needPython(t)
 	p := project(t, hardened(), "README.md", "# x\n")
 	p.Write(".factory/tickets/LOCAL-001.md", "ticket\n")
@@ -188,6 +194,7 @@ func TestADirtyTreeConflictMarkersAndAThinReadme(t *testing.T) {
 }
 
 func TestWithoutGitAndFixMakesAGitignore(t *testing.T) {
+	t.Parallel()
 	needPython(t)
 	p := testkit.New(t)
 	p.Root = &cli.Command{Name: "mach", Sub: Commands()}
@@ -212,6 +219,7 @@ func TestWithoutGitAndFixMakesAGitignore(t *testing.T) {
 }
 
 func TestNoRunMarksTheChecksUnknown(t *testing.T) {
+	t.Parallel()
 	needPython(t)
 	r := audit(t, project(t, hardened()), "--no-run")
 	if r.Commands["test"].Status != "skipped" || r.byCheck["Every test passes"].Status != "unknown" || r.byCheck["Build runs cleanly"].Status != "pass" {
@@ -223,6 +231,7 @@ func TestNoRunMarksTheChecksUnknown(t *testing.T) {
 }
 
 func TestCommandsGivenAndToolsMissing(t *testing.T) {
+	t.Parallel()
 	needPython(t)
 	p := project(t, hardened())
 	p.Write(".factory/config.json", `{"audit": {"commands": {"lint": "no-such-linter-xyz ."}}}`)
@@ -237,6 +246,7 @@ func TestCommandsGivenAndToolsMissing(t *testing.T) {
 }
 
 func TestATestTimeoutIsABlocker(t *testing.T) {
+	t.Parallel()
 	needPython(t)
 	p := project(t, hardened())
 	p.Write(".factory/config.json", `{"audit": {"timeouts": {"test": 1}}}`)
@@ -247,6 +257,7 @@ func TestATestTimeoutIsABlocker(t *testing.T) {
 }
 
 func TestUnreadableSettingsAreRefused(t *testing.T) {
+	t.Parallel()
 	p := project(t, hardened())
 	p.Write(".factory/config.json", "{nope")
 	p.Mach("audit", "run").Refused(CodeBadSettings)
@@ -270,6 +281,7 @@ func commandsOf(t *testing.T, files map[string]string) (map[string]string, got) 
 }
 
 func TestDetection(t *testing.T) {
+	t.Parallel()
 	t.Run("node", func(t *testing.T) {
 		pkg := `{"scripts": {"build": "tsc", "test": "vitest run", "lint": "eslint ."}, "dependencies": {"left-pad": "1.0.0"}}`
 		found, r := commandsOf(t, map[string]string{"package.json": pkg, "tsconfig.json": "{}", "src/a.test.ts": "", "pnpm-workspace.yaml": ""})
@@ -331,6 +343,7 @@ func TestDetection(t *testing.T) {
 }
 
 func TestAnEmptyFolder(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	p.Root = &cli.Command{Name: "mach", Sub: Commands()}
 	if err := os.RemoveAll(p.Path(".git")); err != nil {
@@ -344,6 +357,7 @@ func TestAnEmptyFolder(t *testing.T) {
 }
 
 func TestTheGateFollowsTheReport(t *testing.T) {
+	t.Parallel()
 	needPython(t)
 	p := project(t, hardened())
 	p.Mach("audit", "gate").Refused(CodeMissing)
@@ -365,6 +379,7 @@ func TestTheGateFollowsTheReport(t *testing.T) {
 }
 
 func TestTheGateRefusesBronzeAndFlagsSilver(t *testing.T) {
+	t.Parallel()
 	needPython(t)
 	p := project(t, hardened(), "tests/test_core.py", failingTest)
 	audit(t, p)
@@ -383,6 +398,7 @@ func TestTheGateRefusesBronzeAndFlagsSilver(t *testing.T) {
 }
 
 func TestTheScorecard(t *testing.T) {
+	t.Parallel()
 	needPython(t)
 	total := 0
 	for _, p := range Pillars {
@@ -413,6 +429,7 @@ func TestTheScorecard(t *testing.T) {
 }
 
 func TestASlowCommandIsANoteAndMovesNeitherScoreNorTier(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"README.md": "# Sample\n\n" + strings.Repeat("A sample project for the audit. ", 10) + "\n",
 		"app/core.py": "def add(a, b):\n    return a + b\n", "tests/test_core.py": "import unittest\n"}
 	needPython(t)
@@ -440,6 +457,7 @@ func TestASlowCommandIsANoteAndMovesNeitherScoreNorTier(t *testing.T) {
 }
 
 func TestASuiteOverAMinuteSaysWhatABuildDoesWithIt(t *testing.T) {
+	t.Parallel()
 	sec := func(f float64) *float64 { return &f }
 	if SuiteTimeNote(sec(60)) != "" || SuiteTimeNote(nil) != "" {
 		t.Fatal("no sentence at a minute or less")
@@ -471,6 +489,7 @@ func TestASuiteOverAMinuteSaysWhatABuildDoesWithIt(t *testing.T) {
 // The planned fixture (0.38.1) carried on: the audit is recorded in the waiting ticket's lifecycle, and the build's start
 // rule (work.Audit) then reads the report this package wrote.
 func TestFixturePlannedTicketIsAuditedAndMayBuild(t *testing.T) {
+	t.Parallel()
 	needPython(t)
 	p := testkit.Fixture(t, "planned")
 	p.Root = &cli.Command{Name: "mach", Sub: Commands()}
@@ -502,6 +521,7 @@ func TestFixturePlannedTicketIsAuditedAndMayBuild(t *testing.T) {
 
 // 0.38.1's report (building fixture) is read, and written back without losing a field.
 func TestFixtureReportReadsAndWritesBack(t *testing.T) {
+	t.Parallel()
 	p := testkit.Fixture(t, "building")
 	before := p.Read(".factory/audit-report.json")
 	r := ReadReport(p.Dir)

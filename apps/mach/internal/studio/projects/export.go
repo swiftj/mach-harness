@@ -4,7 +4,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"mach/internal/studio/brief"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1133,10 +1132,10 @@ func (s *Studio) notAssessedThatTravel(files map[string][]byte, local map[string
 		answered[sliceID] = map[string]bool{}
 		for _, line := range lines(string(files[member])) {
 			line = strings.TrimSpace(line)
-			if p := brief.PrincipleRowRE.FindStringSubmatch(line); p != nil {
+			if p := slice.PrincipleRowRE.FindStringSubmatch(line); p != nil {
 				answered[sliceID][p[1]] = true
 			}
-			row := brief.NotAssessedRowRE.FindStringSubmatch(line)
+			row := slice.NotAssessedRowRE.FindStringSubmatch(line)
 			if row == nil {
 				continue
 			}

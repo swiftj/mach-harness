@@ -98,7 +98,7 @@ func TestTheScheduleReportAndWhatToHandTheBelt(t *testing.T) {
 	if len(rep.Batches) != 2 || !slices.Equal(rep.Batches[0], []string{"LOCAL-001", "LOCAL-003", "LOCAL-004"}) || !slices.Equal(rep.Batches[1], []string{"LOCAL-002"}) {
 		t.Fatalf("batches %v", rep.Batches)
 	}
-	if rep.Started || rep.Workflow != "mach:belt" || rep.DependenciesKnown {
+	if rep.Started || rep.Workflow != "mach-belt" || rep.DependenciesKnown {
 		t.Fatalf("%+v", rep)
 	}
 	if got := runArgs(rep.WorkflowArgs); fmt.Sprint(got) != fmt.Sprint(map[string]any{"tickets": []any{"LOCAL-001", "LOCAL-002", "LOCAL-003", "LOCAL-004"}}) {

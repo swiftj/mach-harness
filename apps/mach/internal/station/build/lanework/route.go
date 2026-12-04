@@ -52,7 +52,7 @@ func LanesOpenRefusal(b *core.Build) *refusal.Refusal {
 	names := strings.Join(Record(b).Names(), ", ")
 	return refusal.Newf("lanes-open", "The lanes of %s are open (%s), so nothing is built in the ticket's own working copy until they are joined.",
 		b.ID, names).Then(fmt.Sprintf(`A lane's builder runs: %[1]s next %[2]s --lane <L>. A lane that cannot finish is handed back to the ticket's `+
-		`builder: %[1]s hand-back %[2]s --lane <L> --reason "<why>". When every lane is done or handed back, the line runs: %[1]s join %[2]s.`, core.Cmd, b.ID))
+		`builder: %[1]s hand-back %[2]s --lane <L> --reason "<why>". When every lane is done or handed back, the line runs: %[1]s join %[2]s.`, b.Command(), b.ID))
 }
 
 // CheckHolder lets a lane's command given a holder run only for the holder the lane is handed to now (lane-taken-over).
@@ -79,7 +79,7 @@ func OpenLane(b *core.Build, name, holder, step string, h Hooks) (*core.Build, e
 	b = ticketOf(b)
 	l := Record(b)
 	if l == nil {
-		return nil, refusal.Newf("no-lanes", "%s is not built in lanes; there is no lane %s.", b.ID, name).Then(fmt.Sprintf("Run: %s next %s", core.Cmd, b.ID))
+		return nil, refusal.Newf("no-lanes", "%s is not built in lanes; there is no lane %s.", b.ID, name).Then(fmt.Sprintf("Run: %s next %s", b.Command(), b.ID))
 	}
 	entry := l.Entry(name)
 	if entry == nil {
@@ -87,7 +87,7 @@ func OpenLane(b *core.Build, name, holder, step string, h Hooks) (*core.Build, e
 	}
 	if l.State == "joined" || entry.Status == "joined" || entry.Status == "set-aside" {
 		return nil, refusal.Newf("lane-joined", "Lane %s of %s has been joined; nothing more is built in it.", name, b.ID).
-			Then(fmt.Sprintf("Run: %s next %s", core.Cmd, b.ID))
+			Then(fmt.Sprintf("Run: %s next %s", b.Command(), b.ID))
 	}
 	if entry.Status == "handed-back" {
 		why := "it could not finish"
@@ -99,7 +99,7 @@ func OpenLane(b *core.Build, name, holder, step string, h Hooks) (*core.Build, e
 	}
 	if l.State != "open" || entry.Status == "planned" {
 		return nil, refusal.Newf("lane-not-open", "Lane %s of %s is not open yet; the line opens it.", name, b.ID).
-			Then(fmt.Sprintf("%s lanes-open %s --holder <holder>", core.Cmd, b.ID))
+			Then(fmt.Sprintf("%s lanes-open %s --holder <holder>", b.Command(), b.ID))
 	}
 	lane, err := b.Lane(name)
 	if err != nil {
@@ -107,7 +107,7 @@ func OpenLane(b *core.Build, name, holder, step string, h Hooks) (*core.Build, e
 	}
 	if len(lane.Record.Tasks) == 0 || !isDir(lane.Work()) {
 		return nil, refusal.Newf("lane-not-open", "Lane %s of %s has no working copy; the line makes it again.", name, b.ID).
-			Then(fmt.Sprintf("%s lanes-open %s --holder <holder>", core.Cmd, b.ID))
+			Then(fmt.Sprintf("%s lanes-open %s --holder <holder>", b.Command(), b.ID))
 	}
 	if err := CheckHolder(lane, holder); err != nil {
 		return nil, err

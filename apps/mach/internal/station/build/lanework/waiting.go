@@ -218,5 +218,5 @@ func goSequential(b *core.Build, l *core.Lanes, why string, granted int, d Decid
 	}
 	b.Gate("build.lanes-open", "refuse", "sequential", false, map[string]any{"lanes": len(l.Lanes), "granted": granted})
 	return &LanesOpenAnswer{Status: "SEQUENTIAL", Lanes: []OpenedLane{}, Why: why, Recorded: "A deviation for the reviewers, with this reason.",
-		Next: fmt.Sprintf("%s next %s", core.Cmd, b.ID)}, nil
+		Next: fmt.Sprintf("%s next %s", b.Command(), b.ID)}, nil
 }

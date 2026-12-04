@@ -32,14 +32,12 @@ const forceHelp = "also replace files outside MACH's own folders that you change
 	"(MACH's own files, in .claude/skills/mach*/, .claude/agents/mach-*, .claude/workflows/mach-* and .factory/bin/, are always " +
 	"brought to this version, and a changed one is backed up first)"
 
-func installFlagSet(scaffold bool) func(fs *flag.FlagSet) any {
+func installFlagSet() func(fs *flag.FlagSet) any {
 	return func(fs *flag.FlagSet) any {
 		f := &installFlags{}
 		fs.BoolVar(&f.dryRun, "dry-run", false, "show what would change without changing anything")
 		fs.BoolVar(&f.force, "force", false, forceHelp)
-		if !scaffold {
-			fs.BoolVar(&f.noScaffold, "no-scaffold", false, "install only the skills, agents and workflow")
-		}
+		fs.BoolVar(&f.noScaffold, "no-scaffold", false, "install only the skills, agents and workflow")
 		fs.BoolVar(&f.noStudio, "no-studio", false, "do not fetch the visual Product Studio app (or set MACH_STUDIO=skip)")
 		fs.BoolVar(&f.noFloor, "no-floor", false, "do not fetch the Factory Floor (or set MACH_FLOOR=skip)")
 		fs.StringVar(&f.isolation, "isolation", "", "how each ticket's work is kept apart: auto, worktree or clone (workspace.isolation; "+
@@ -65,17 +63,14 @@ type upgradeFlags struct {
 	back    bool
 }
 
-// Commands are `mach install`, `mach scaffold`, `mach uninstall`, `mach upgrade`, `mach installed` and `mach programs`.
+// Commands are `mach install`, `mach uninstall`, `mach upgrade`, `mach installed` and `mach programs`.
 // `mach installed` is what 0.38.1's installer called status: `mach status` is the Factory's, each ticket's next step.
 func Commands(n Needs) []*cli.Command {
 	return []*cli.Command{
-		{Name: "install", NoProject: true, Flags: installFlagSet(false),
+		{Name: "install", NoProject: true, Flags: installFlagSet(),
 			Summary: "install or update MACH in a project, for you alone: everything is kept out of Git, and what an earlier MACH " +
 				"left is removed first; a changed file of MACH's own is backed up before it is replaced",
-			Run: func(c *cli.Call) (any, error) { return install(c, n, c.Flags.(*installFlags), true) }},
-		{Name: "scaffold", NoProject: true, Flags: installFlagSet(true),
-			Summary: "put in only the Factory's files and programs, for a project that uses MACH as a Claude Code plugin",
-			Run:     func(c *cli.Call) (any, error) { return install(c, n, c.Flags.(*installFlags), false) }},
+			Run: func(c *cli.Call) (any, error) { return install(c, n, c.Flags.(*installFlags)) }},
 		{Name: "uninstall", Summary: "remove what MACH installed; your tickets, specs and records are kept",
 			Flags: func(fs *flag.FlagSet) any {
 				f := &changeFlags{}

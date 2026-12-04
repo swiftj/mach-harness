@@ -23,9 +23,7 @@ import (
 )
 
 // What each station needs from the others, joined to the real packages, the Factory's among them (its intake's
-// current-behaviour view and landed-slice check, its baseline's migration folders). A need left nil is named where it
-// is left, with why: it belongs to the setup area (step 5: mach install, upgrade, programs), and the station goes on
-// with the project install's default.
+// current-behaviour view and landed-slice check, its baseline's migration folders).
 
 // Tickets is the ticket station the program runs, with the audit station's rule for which files are contracts (the
 // audit station imports issues, so issues cannot call it itself) and the Factory baseline's migration folders.
@@ -43,11 +41,7 @@ func Build() build.Needs { return build.Needs{} }
 // shipped.read with current.read_specs), from which neighbouring scenarios are chosen. System is the real machine.
 func Verify() verify.Needs { return verify.Needs{ShippedSpecs: current.ForVerify} }
 
-// Review is the review station's needs. SkillDir and Mach are left nil, so they keep the project install's paths:
-// .claude/skills/mach-review for the reviewers' brief and checklists, and the project's .factory/bin/mach for the
-// command a reviewer submits with. Both are where install.sh puts them in a project. MACH used as a plugin (or from a
-// checkout) keeps the review skill in its own skills/review instead: the setup area (step 5: mach install) gives
-// SkillDir for that form when it is written; Mach holds in both.
+// Review is the review station's needs: the observe station's eval packet and the merge station's change record.
 func Review() review.Needs {
 	return review.Needs{
 		Evals: func(_ context.Context, project, ticket, head string) jsontext.Value {

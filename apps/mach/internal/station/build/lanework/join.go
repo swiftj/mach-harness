@@ -120,7 +120,7 @@ func Join(b *core.Build, h Hooks) (*JoinAnswer, error) {
 
 func join(b *core.Build, h Hooks) (*JoinAnswer, error, error) {
 	l := Record(b)
-	next := fmt.Sprintf("%s next %s", core.Cmd, b.ID)
+	next := fmt.Sprintf("%s next %s", b.Command(), b.ID)
 	if l == nil || l.State != "open" {
 		if l != nil && l.State == "joined" {
 			return nil, nil, refusal.Newf("already-joined", "The lanes of %s are already joined.", b.ID).Then("The build continues on the ticket's branch: " + next)
@@ -149,7 +149,7 @@ func join(b *core.Build, h Hooks) (*JoinAnswer, error, error) {
 	if len(unfinished) > 0 {
 		return nil, nil, refusal.Newf("lanes-not-done", "Not every lane is done (%s still open), so the lanes cannot be joined yet.", strings.Join(unfinished, ", ")).
 			Then(fmt.Sprintf(`The line starts a builder for each again: %[1]s lanes-open %[2]s --holder <holder>. A lane that cannot finish is handed back `+
-				`to the ticket's builder instead: %[1]s hand-back %[2]s --lane <L> --reason "<why>".`, core.Cmd, b.ID))
+				`to the ticket's builder instead: %[1]s hand-back %[2]s --lane <L> --reason "<why>".`, b.Command(), b.ID))
 	}
 	var edited []string
 	for _, name := range strings.Split(b.Git(b.Work(), "diff", "--name-only", "HEAD").Stdout, "\n") {
@@ -165,7 +165,7 @@ func join(b *core.Build, h Hooks) (*JoinAnswer, error, error) {
 		return nil, nil, refusal.Newf("cell-dirty", "The ticket's own working copy has uncommitted changes to tracked files (%s), so the ticket's branch "+
 			"cannot be moved to the landed work. Nothing was landed, and every lane's work is kept.", strings.Join(edited[:min(5, len(edited))], ", ")).
 			Then(fmt.Sprintf("A person either commits them on %s in %s (the join then lands the lanes on top of that commit, and sets aside any lane "+
-				"that changed the same file) or %s; then run %s join %s again.", branch, b.Work(), core.SetAsideHint(b.Work(), b.ID, "before the join"), core.Cmd, b.ID))
+				"that changed the same file) or %s; then run %s join %s again.", branch, b.Work(), core.SetAsideHint(b.Work(), b.ID, "before the join"), b.Command(), b.ID))
 	}
 	// The join starts here: every lane is done or handed back. The moment is recorded first, then said (design 13.2), so a
 	// reader can tell a join under way from one that is stuck. join_running names the process doing it; it is removed
@@ -259,7 +259,7 @@ func runJoinSuite(b *core.Build, h Hooks, folder string) (*core.Result, error) {
 		return nil, err
 	}
 	if ran.TimedOut() {
-		return nil, &landing.Error{Code: LimitCode, Message: s.LimitWords(ran, fmt.Sprintf("run %s join %s again", core.Cmd, b.ID), "")}
+		return nil, &landing.Error{Code: LimitCode, Message: s.LimitWords(ran, fmt.Sprintf("run %s join %s again", b.Command(), b.ID), "")}
 	}
 	return &core.Result{Command: ran.Command, ExitCode: ran.ExitCode, Passed: ran.Passed, Seconds: ran.Seconds, OutputTail: ran.OutputTail, Output: ran.Output}, nil
 }
@@ -285,7 +285,7 @@ func setAsideLaneFiles(b *core.Build, name string, lane *core.Build, stray []str
 	if err != nil {
 		return KeptFiles{}, refusal.Newf("lane-files-not-saved", "Lane %s has uncommitted files no task holds (%s), and the station could not save them, so "+
 			"the join did not go on and nothing was changed: %v.", name, strings.Join(stray[:min(5, len(stray))], ", "), err).
-			Then(fmt.Sprintf("Run %s join %s again; if it fails the same way, the Git error is in the lane's working copy at %s.", core.Cmd, b.ID, lane.Work()))
+			Then(fmt.Sprintf("Run %s join %s again; if it fails the same way, the Git error is in the lane's working copy at %s.", b.Command(), b.ID, lane.Work()))
 	}
 	where := fmt.Sprintf(`git -C "%s"`, b.Work())
 	item := KeptFiles{Lane: name, Ref: saved.Ref, Commit: saved.Commit, Paths: saved.Paths,
@@ -320,7 +320,7 @@ func joinRefused(b *core.Build, l *core.Lanes, result *landing.Result, straySave
 	}
 	b.Gate("build.join", "refuse", r.Code, false, nil)
 	next := fmt.Sprintf("Nothing was landed: the ticket's branch is where it was, and every lane and its work is kept. Put right what the reason "+
-		"names, then run %s join %s again; the join starts over from the fork point.", core.Cmd, b.ID)
+		"names, then run %s join %s again; the join starts over from the fork point.", b.Command(), b.ID)
 	a := &JoinAnswer{Status: landing.Refused, SetAside: []SetAsideSaid{}, Suite: joinedSuite(result.Suite), Refused: r, Left: orEmpty(result.Left),
 		FilesSetAside: orEmptyKept(straySaved), Next: next}
 	return a, refusal.New(r.Code, r.Reason).Then(next), nil
@@ -566,7 +566,7 @@ func joinRecord(b *core.Build, l *core.Lanes, order []string, views map[string]*
 		if len(waiting) > 0 {
 			detail += fmt.Sprintf("Tasks handed back to the ticket's builder (%s) come before %s and may be what is missing; if %s has nothing left "+
 				`to change when it is reached, complete it with %s green %s %s --already-done "<which task made the suite pass>". `,
-				strings.Join(waiting, ", "), JoinTask, JoinTask, core.Cmd, b.ID, JoinTask)
+				strings.Join(waiting, ", "), JoinTask, JoinTask, b.Command(), b.ID, JoinTask)
 		}
 		detail += JoinTask + " makes them pass together; every test is committed and frozen."
 		d := b.Deviation(JoinTask, "lanes-interaction", detail)
@@ -650,9 +650,9 @@ func joinRecord(b *core.Build, l *core.Lanes, order []string, views map[string]*
 		a.Interaction = &InteractionSaid{Task: JoinTask}
 	}
 	if b.Record.NextTask() != nil {
-		a.Next = fmt.Sprintf("The ticket's build continues on its branch: %s next %s", core.Cmd, b.ID)
+		a.Next = fmt.Sprintf("The ticket's build continues on its branch: %s next %s", b.Command(), b.ID)
 	} else {
-		a.Next = fmt.Sprintf("%s finish %s", core.Cmd, b.ID)
+		a.Next = fmt.Sprintf("%s finish %s", b.Command(), b.ID)
 	}
 	return a, nil
 }

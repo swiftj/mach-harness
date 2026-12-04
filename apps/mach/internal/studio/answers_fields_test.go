@@ -130,9 +130,9 @@ func TestAnIdeaWithoutAVerdictHasNull(t *testing.T) {
 	}
 }
 
-// TestTheSkillsFilesAreFoundAsAPluginInstalls: where and a small change's interview name absolute paths to the
-// intent skill's files when MACH is a plugin (not under the project's .claude/skills); the limits carry 0.38.1's names.
-func TestTheSkillsFilesAreFoundAsAPluginInstalls(t *testing.T) {
+// TestTheSkillsFilesAreFoundWhereMachInstallPutsThem: where and a small change's interview name absolute paths to the
+// intent skill's files in the project's .claude/skills; the limits carry 0.38.1's names.
+func TestTheSkillsFilesAreFoundWhereMachInstallPutsThem(t *testing.T) {
 	t.Parallel()
 	p := onMemory(t, "small")
 	where := answer(t, p, "where")

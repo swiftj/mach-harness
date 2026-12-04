@@ -241,7 +241,7 @@ func (b *Belt) nextFor(c *cli.Call, given string, headless bool, holder string, 
 	if found.AgentType != nil && found.Model == nil && !found.Stop {
 		// A builder starts on the project's build model, a verifier on its own (models.verify), with the same substitution as
 		// every other step.
-		if *found.AgentType == Verifier {
+		if strings.HasSuffix(*found.AgentType, "verifier") {
 			found.setModel(r.roleModel("verify"))
 		} else {
 			found.setModel(r.model("build"))

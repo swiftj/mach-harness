@@ -75,10 +75,6 @@ type Needs struct {
 
 	// Tickets is the ticket station the intake files and reads slices through. Nil: issues.New().
 	Tickets *issues.Station
-
-	// Workflow is the belt workflow's name ("mach:belt"); RunSkill is how a person types the run skill ("/mach").
-	Workflow string
-	RunSkill string
 }
 
 // HandOver is the Factory on this machine, as pull hands a batch to it (activation.HandOver).
@@ -134,19 +130,13 @@ func (n *Needs) tickets() *issues.Station {
 	return issues.New()
 }
 
-func (n *Needs) runSkill() string {
-	if n.RunSkill != "" {
-		return n.RunSkill
-	}
-	return "/mach"
+// runSkill is how the run skill is invoked, and workflow the belt workflow's name, where the command runs: mach-belt
+// in a person's conversation, mach:belt inside a supervised execution (work.Names).
+func (n *Needs) runSkill(getenv func(string) string) string {
+	return work.NamesFor(getenv).Skill("run")
 }
 
-func (n *Needs) workflow() string {
-	if n.Workflow != "" {
-		return n.Workflow
-	}
-	return "mach:belt"
-}
+func (n *Needs) workflow(getenv func(string) string) string { return work.NamesFor(getenv).Workflow() }
 
 // scope is the ticket a supervised execution runs for, and whether this runs inside one; err refuses an execution the
 // intake ledger does not record.

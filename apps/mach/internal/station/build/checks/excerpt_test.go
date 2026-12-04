@@ -29,6 +29,7 @@ func noisyOutput(middle string) string {
 
 // From tests/test_build_checks.py ExcerptTest: what every failing step shows of a command's output.
 func TestTheFailureExcerpt(t *testing.T) {
+	t.Parallel()
 	if got := core.Excerpt("  one\ntwo error\n", core.ExcerptLimit); got != "one\ntwo error" {
 		t.Errorf("short output is shown whole: %q", got)
 	}

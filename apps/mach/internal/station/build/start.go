@@ -477,7 +477,7 @@ func noTestCommandAtStart(b *core.Build) string {
 		".factory/config.json (neither set), and found %s. Either pass one to the start: %s start %s --test-cmd \"<command>\", or set "+
 		"build.commands.test in .factory/config.json and start again. Use the command the plan or the project documents, or choose one. For a "+
 		"hardening ticket that installs the test tool itself, name the command it will use once installed: it need not run yet. It can be "+
-		"changed later while the build carries on: %s", b.ID, audit, core.Cmd, b.ID, core.SetCommandsHint(b.ID))
+		"changed later while the build carries on: %s", b.ID, audit, b.Command(), b.ID, core.SetCommandsHint(b.ID))
 }
 
 // baselineRedAfterMain is the start's refusal when the tests fail on the branch once main is merged into it.

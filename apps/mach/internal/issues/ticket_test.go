@@ -33,6 +33,7 @@ func withIssue(change map[string]any) map[string]any {
 // tests/test_ticket.py::LocalTest
 
 func TestLocalCreateViewAndInbox(t *testing.T) {
+	t.Parallel()
 	p, _ := setup(t, "local")
 	made := ok(t, p, "create", "--title", "Invite teammates", "--label", "feature", "--body",
 		"Admins cannot add people.\n\n- [ ] An admin can invite by email\n- [x] A full workspace is refused")
@@ -55,6 +56,7 @@ func TestLocalCreateViewAndInbox(t *testing.T) {
 }
 
 func TestLocalUpdateCommentAndList(t *testing.T) {
+	t.Parallel()
 	p, _ := setup(t, "local")
 	ok(t, p, "create", "--title", "One")
 	ok(t, p, "create", "--title", "Two", "--label", "bug")
@@ -81,6 +83,7 @@ func TestLocalUpdateCommentAndList(t *testing.T) {
 }
 
 func TestNewTicketNumbersNeverReuseAFinishedOrGroomedTicketOrABranch(t *testing.T) {
+	t.Parallel()
 	p, _ := setup(t, "local")
 	p.Write(".factory/archive/runs.jsonl", `{"ticket_id": "LOCAL-004"}`+"\nnot json\n")
 	if err := os.MkdirAll(p.Path(".factory/worktrees/LOCAL-006"), 0o755); err != nil {
@@ -95,6 +98,7 @@ func TestNewTicketNumbersNeverReuseAFinishedOrGroomedTicketOrABranch(t *testing.
 }
 
 func TestFrontMatterExtrasAndTitleWithQuotes(t *testing.T) {
+	t.Parallel()
 	p, _ := setup(t, "local")
 	ok(t, p, "create", "--title", `Fix "pause" button`)
 	path := ".factory/tickets/LOCAL-001.md"
@@ -105,6 +109,7 @@ func TestFrontMatterExtrasAndTitleWithQuotes(t *testing.T) {
 }
 
 func TestWorksWithTicketsTheIntentStationWrote(t *testing.T) {
+	t.Parallel()
 	p, _ := setup(t, "local")
 	// The form the intent station's ticket-new writes.
 	p.Write(".factory/tickets/LOCAL-001.md", "---\nid: LOCAL-001\ntitle: \"From intent\"\nstate: open\nlabels: [\"a\"]\ncreated: 2026-12-04T09:00:00+00:00\n---\n\n"+
@@ -432,6 +437,7 @@ const pytestLog = "build\tRun tests\t2026-11-09T10:00:00Z ##[group]Run pytest -q
 	"##[error]Process completed with exit code 1.\n"
 
 func TestSentryBecomesARedactedAutoTicket(t *testing.T) {
+	t.Parallel()
 	p, _ := setup(t, "local")
 	made := ok(t, p, "ingest-telemetry", "sentry", payload(t, p, "sentry.json", sentry))
 	id := str(made["ticket_id"])
@@ -472,6 +478,7 @@ func TestSentryBecomesARedactedAutoTicket(t *testing.T) {
 }
 
 func TestTheSameFaultIsNotTicketedTwice(t *testing.T) {
+	t.Parallel()
 	p, _ := setup(t, "local")
 	path := payload(t, p, "sentry.json", sentry)
 	first := ok(t, p, "ingest-telemetry", "sentry", path)
@@ -487,6 +494,7 @@ func TestTheSameFaultIsNotTicketedTwice(t *testing.T) {
 // A fault, a finding or a request 0.38.1 recorded is recognised: each digest is taken over the same text. The values
 // were computed by Python's json.dumps and hashlib, as 0.38.1 computes them.
 func TestDigestsAre0381s(t *testing.T) {
+	t.Parallel()
 	eq(t, rules.PyASCIISortedSHA1("sentry", "KeyError", "billing/plans.py", 23, nil, nil)[:16], "00298ceaa8df2423", "telemetry")
 	eq(t, rules.PyASCIISortedSHA1("sentry", "Ключ", "x", nil, nil, "é\U0001F600")[:16], "9f09bd0c6f2d0225", "telemetry, not ASCII")
 	eq(t, rules.PyListDigest("src", "r é", "a.py", "line:1")[:16], "0fb77c5ff0c324eb", "scan finding")
@@ -494,6 +502,7 @@ func TestDigestsAre0381s(t *testing.T) {
 }
 
 func TestPosthog(t *testing.T) {
+	t.Parallel()
 	p, _ := setup(t, "local")
 	event := map[string]any{"event": "$exception", "distinct_id": "user-77", "properties": map[string]any{
 		"$exception_type": "TypeError", "$exception_message": "x is undefined",
@@ -510,6 +519,7 @@ func TestPosthog(t *testing.T) {
 }
 
 func TestDatadog(t *testing.T) {
+	t.Parallel()
 	p, _ := setup(t, "local")
 	alert := map[string]any{"alert_title": "p95 latency above 2s", "tags": "service:checkout,env:prod", "hostname": "web-3", "alert_metric": "http.latency.p95", "text_only_msg": "Latency is high."}
 	made := ok(t, p, "ingest-telemetry", "datadog", payload(t, p, "dd.json", alert))
@@ -518,6 +528,7 @@ func TestDatadog(t *testing.T) {
 }
 
 func TestCILog(t *testing.T) {
+	t.Parallel()
 	p, _ := setup(t, "local")
 	made := ok(t, p, "ingest-telemetry", "github-actions", payload(t, p, "run.log", pytestLog), "--commit", "abc1234")
 	eq(t, str(made["title"]), "[CI/Failure] Build Failed in Run tests: tests/test_pause.py::test_pause_twice", "title")
@@ -532,6 +543,7 @@ func TestCILog(t *testing.T) {
 }
 
 func TestPythonTracebackLog(t *testing.T) {
+	t.Parallel()
 	p, _ := setup(t, "local")
 	log := "Traceback (most recent call last):\n  File \"app/main.py\", line 10, in run\n    go()\n  File \"app/jobs.py\", line 44, in go\n    raise ValueError(\"bad plan\")\nValueError: bad plan\n"
 	made := ok(t, p, "ingest-telemetry", "local-log", payload(t, p, "app.log", log))
@@ -543,6 +555,7 @@ func TestPythonTracebackLog(t *testing.T) {
 }
 
 func TestSourceDefaultsFromSettingsAndBadPayloadsAreRefused(t *testing.T) {
+	t.Parallel()
 	p, _ := setup(t, "local")
 	configure(p, map[string]any{"tickets": map[string]any{"provider": "local"}, "telemetry": map[string]any{"provider": "sentry"}})
 	eq(t, str(ok(t, p, "ingest-telemetry", payload(t, p, "s.json", sentry))["status"]), "CREATED", "from the setting")
@@ -586,6 +599,7 @@ func TestRemoteTrackerIDIsRemembered(t *testing.T) {
 // tests/test_ticket.py::HelperTest
 
 func TestRedactAndAcceptanceCriteria(t *testing.T) {
+	t.Parallel()
 	text := rules.Redact(`user bob@corp.io sent Authorization: Bearer abc.def password="hunter2" id 0123456789abcdef0123456789abcdef01 ok`)
 	for _, secret := range []string{"bob@corp.io", "abc.def", "hunter2", "0123456789abcdef"} {
 		if strings.Contains(text, secret) {

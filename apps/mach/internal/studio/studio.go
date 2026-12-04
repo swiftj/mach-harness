@@ -43,7 +43,7 @@ type Needs struct {
 	// EpicCurrent is how an epic works today, compiled from the slices merged on this computer's copy of the
 	// integration branch (0.38.1: skills/run/scripts/current.py integration and report, through studio.py
 	// cmd_epic_current). epic is "EPIC-NNN" or an issue number. Nil refuses not-joined.
-	EpicCurrent func(c *cli.Call, epic string) (any, error)
+	EpicCurrent func(c *cli.Call, epic string) (brief.EpicNow, error)
 
 	// RiskFor is the ticket station's risk tier of a file in the project, and why (0.38.1: scans.risk_for).
 	RiskFor func(ctx context.Context, project, file string) (tier, why string)

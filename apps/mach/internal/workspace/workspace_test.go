@@ -168,6 +168,7 @@ func TestVersionProblem(t *testing.T) {
 // tests/test_cell_workspace.py::OpenTest
 
 func TestCreateLeavesOutClaudeConfigAndTheBranchKeepsIt(t *testing.T) {
+	t.Parallel()
 	p := withClaudeFiles(t)
 	work := repoOf(p, "LOCAL-001")
 	if err := Create(ctx, p.Dir, work, "feature/LOCAL-001", ""); err != nil {
@@ -210,6 +211,7 @@ func TestCreateLeavesOutClaudeConfigAndTheBranchKeepsIt(t *testing.T) {
 }
 
 func TestGitInACheckoutNeverWritesClaudeConfig(t *testing.T) {
+	t.Parallel()
 	p := withClaudeFiles(t)
 	cutBefore := p.Git("rev-parse", "HEAD")
 	work := repoOf(p, "LOCAL-001")
@@ -258,6 +260,7 @@ func TestGitInACheckoutNeverWritesClaudeConfig(t *testing.T) {
 }
 
 func TestAConflictIsAbortedWithoutWritingClaudeConfig(t *testing.T) {
+	t.Parallel()
 	p := withClaudeFiles(t)
 	work := repoOf(p, "LOCAL-001")
 	if err := Create(ctx, p.Dir, work, "feature/LOCAL-001", ""); err != nil {
@@ -281,6 +284,7 @@ func TestAConflictIsAbortedWithoutWritingClaudeConfig(t *testing.T) {
 }
 
 func TestTheGuardRefusesGitInAFullCheckout(t *testing.T) {
+	t.Parallel()
 	p := withClaudeFiles(t)
 	old := repoOf(p, "OLD-1")
 	p.Git("worktree", "add", "-q", "-b", "feature/OLD-1", old)
@@ -326,6 +330,7 @@ exit $code`)
 }
 
 func TestACheckoutMadeBeforeKeepsItsFullCheckout(t *testing.T) {
+	t.Parallel()
 	p := withClaudeFiles(t)
 	old := repoOf(p, "OLD-1")
 	p.Git("worktree", "add", "-q", "-b", "feature/OLD-1", old)
@@ -356,6 +361,7 @@ func leftovers(p *testkit.Project, ticket string) [3]bool {
 }
 
 func TestGitRefusingStopsAndLeavesNothing(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	p.Git("branch", "feature/LOCAL-001")
 	p.Git("worktree", "add", "-q", filepath.Join(filepath.Dir(p.Dir), "elsewhere"), "feature/LOCAL-001")
@@ -423,6 +429,7 @@ echo "error: could not lock config file .git/config: Operation not permitted" >&
 }
 
 func TestACheckoutTurnsTheSettingOnWhenItCan(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	if refused := TurnOnSetting(ctx, p.Dir); refused != "" || !SettingOn(ctx, p.Dir) {
 		t.Errorf("refused %q", refused)
@@ -498,6 +505,7 @@ func open(t *testing.T, p *testkit.Project, ticket string) Made {
 // tests/test_workspace_clone.py::FallbackTest
 
 func TestAutoFallsBackToACloneSaysSoOnceAndRemembers(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	protect(t, p)
 	first := open(t, p, "LOCAL-001")
@@ -533,6 +541,7 @@ func TestAutoFallsBackToACloneSaysSoOnceAndRemembers(t *testing.T) {
 }
 
 func TestALockedConfigFallsBackToAClone(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	put(t, p.Dir, map[string]string{".git/config.lock": ""})
 	made := open(t, p, "LOCAL-001")
@@ -542,6 +551,7 @@ func TestALockedConfigFallsBackToAClone(t *testing.T) {
 }
 
 func TestTheCloneLeavesOutClaudeConfigAndTheBranchKeepsIt(t *testing.T) {
+	t.Parallel()
 	p := withClaudeFiles(t)
 	protect(t, p)
 	open(t, p, "LOCAL-001")
@@ -564,6 +574,7 @@ func TestTheCloneLeavesOutClaudeConfigAndTheBranchKeepsIt(t *testing.T) {
 }
 
 func TestTheCloneHasOriginAsTheProjectDoes(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	p.Git("remote", "add", "origin", "https://example.invalid/team/app.git")
 	setting(t, p, "clone")
@@ -578,6 +589,7 @@ func TestTheCloneHasOriginAsTheProjectDoes(t *testing.T) {
 }
 
 func TestAnOriginWithAPasswordIsNotCopied(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	p.Git("remote", "add", "origin", "https://someone:s3cret@example.invalid/team/app.git")
 	setting(t, p, "clone")
@@ -592,6 +604,7 @@ func TestAnOriginWithAPasswordIsNotCopied(t *testing.T) {
 }
 
 func TestWorktreeForcedKeepsTheErrorAndNamesTheSetting(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	setting(t, p, "worktree")
 	protect(t, p)
@@ -606,6 +619,7 @@ func TestWorktreeForcedKeepsTheErrorAndNamesTheSetting(t *testing.T) {
 }
 
 func TestCloneForcedMakesACloneWhereAWorktreeWouldWork(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	setting(t, p, "clone")
 	if made := open(t, p, "LOCAL-001"); made.Checkout != Clone || made.Notice != "" {
@@ -620,6 +634,7 @@ func TestCloneForcedMakesACloneWhereAWorktreeWouldWork(t *testing.T) {
 }
 
 func TestAnUnknownSettingIsAuto(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	setting(t, p, "both")
 	if IsolationSetting(p.Dir) != Auto {
@@ -631,6 +646,7 @@ func TestAnUnknownSettingIsAuto(t *testing.T) {
 }
 
 func TestTheListingFindsBothKindsAndRemovingLeavesNothing(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	if open(t, p, "LOCAL-001").Checkout != Worktree {
 		t.Fatal("a worktree first")
@@ -661,6 +677,7 @@ func TestTheListingFindsBothKindsAndRemovingLeavesNothing(t *testing.T) {
 }
 
 func TestATicketOpenedBeforeHasNoCheckoutFieldAndIsAWorktree(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	open(t, p, "LOCAL-001")
 	if CheckoutOf("worktree", "") != Worktree || CheckoutOf("none", "") != "" || CheckoutOf("worktree", "clone") != Clone {
@@ -672,6 +689,7 @@ func TestATicketOpenedBeforeHasNoCheckoutFieldAndIsAWorktree(t *testing.T) {
 }
 
 func TestSyncMovesTheBranchOutAndMainIn(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	protect(t, p)
 	open(t, p, "LOCAL-001")
@@ -698,6 +716,7 @@ func TestSyncMovesTheBranchOutAndMainIn(t *testing.T) {
 }
 
 func TestAFailedSyncIsSaidPlainly(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	protect(t, p)
 	open(t, p, "LOCAL-001")
@@ -831,6 +850,7 @@ func lostCheckout(t *testing.T, p *testkit.Project) (Ticket, string) {
 }
 
 func TestAStationStepMakesTheCheckoutAgain(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	ticket, head := lostCheckout(t, p)
 	r, err := Restore(ctx, p.Dir, ticket, now)
@@ -846,6 +866,7 @@ func TestAStationStepMakesTheCheckoutAgain(t *testing.T) {
 }
 
 func TestUnderTheSandboxItComesBackAsACloneAndTheRecordIsTold(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	ticket, head := lostCheckout(t, p)
 	protect(t, p) // Git can neither drop its stale record of the old worktree nor make a new one
@@ -863,6 +884,7 @@ func TestUnderTheSandboxItComesBackAsACloneAndTheRecordIsTold(t *testing.T) {
 }
 
 func TestWithoutTheBranchNothingIsMade(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	ticket, _ := lostCheckout(t, p)
 	p.Git("worktree", "prune")

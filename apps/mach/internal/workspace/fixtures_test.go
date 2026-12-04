@@ -42,6 +42,7 @@ func listed(t *testing.T, p *testkit.Project) map[string]Checkout {
 }
 
 func TestFixtureBuildingCheckoutIsA0381SparseWorktree(t *testing.T) {
+	t.Parallel()
 	p := testkit.Fixture(t, "building")
 	found := listed(t, p)
 	repo := found[".factory/worktrees/LOCAL-001/repo"]
@@ -62,6 +63,7 @@ func TestFixtureBuildingCheckoutIsA0381SparseWorktree(t *testing.T) {
 }
 
 func TestFixtureLanesOpenListsTheTicketsCopyAndBothLanes(t *testing.T) {
+	t.Parallel()
 	p := testkit.Fixture(t, "lanes-open")
 	found := listed(t, p)
 	want := map[string]string{
@@ -81,6 +83,7 @@ func TestFixtureLanesOpenListsTheTicketsCopyAndBothLanes(t *testing.T) {
 }
 
 func TestFixtureRestoreAndAroundLeaveAnExistingCopyAlone(t *testing.T) {
+	t.Parallel()
 	p := testkit.Fixture(t, "building")
 	ticket := fixtureTicket(t, p)
 	work := repoOf(p, "LOCAL-001")
@@ -98,6 +101,7 @@ func TestFixtureRestoreAndAroundLeaveAnExistingCopyAlone(t *testing.T) {
 }
 
 func TestFixtureRestoreMakesTheCopyAgainOnTheSameBranch(t *testing.T) {
+	t.Parallel()
 	p := testkit.Fixture(t, "building")
 	ticket := fixtureTicket(t, p)
 	work := repoOf(p, "LOCAL-001")
@@ -120,6 +124,7 @@ func TestFixtureRestoreMakesTheCopyAgainOnTheSameBranch(t *testing.T) {
 }
 
 func TestFixtureMergedCopyIsRemovedCleanly(t *testing.T) {
+	t.Parallel()
 	p := testkit.Fixture(t, "merged")
 	ticket := fixtureTicket(t, p)
 	if !ticket.Merged {

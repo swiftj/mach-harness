@@ -96,6 +96,7 @@ func program() string { return proc.Quote(executor.MachProgram(project)) }
 // tests/test_unattended_commands.py::MatcherTest: the matcher refuses every shape the restricted runs refused, and
 // allows the plain forms.
 func TestTheRefusedShapesAreRefused(t *testing.T) {
+	t.Parallel()
 	rules := policy.DefaultTools(project)
 	mach := program()
 	for _, command := range []string{
@@ -128,6 +129,7 @@ func TestTheRefusedShapesAreRefused(t *testing.T) {
 }
 
 func TestThePlainFormsAreAllowed(t *testing.T) {
+	t.Parallel()
 	rules := policy.DefaultTools(project)
 	mach := program()
 	for _, command := range []string{
@@ -157,6 +159,7 @@ func TestThePlainFormsAreAllowed(t *testing.T) {
 // natively, under a rule for `mach build`; every station is now the one program, so the rule is the program's (the
 // owner's change), and nothing else at that path, or chained after it, is allowed.
 func TestMACHsOneProgramIsAllowedByItsRuleAndNothingElseIs(t *testing.T) {
+	t.Parallel()
 	for _, root := range []string{"/tmp/x/proj", "/tmp/x/my project"} {
 		rules := policy.DefaultTools(root)
 		bin := executor.MachProgram(root)
@@ -323,6 +326,7 @@ func TestEveryStationsCommandNameIsDefinedAsTheProgram(t *testing.T) {
 }
 
 func TestEveryPrescribedCommandIsOnePlainAllowedCommand(t *testing.T) {
+	t.Parallel()
 	rules := policy.DefaultTools(project)
 	found := prescribed(t)
 	if len(found) < 60 {
@@ -386,6 +390,7 @@ func parses(root *cli.Command, argv []string) string {
 }
 
 func TestVerifyAndReviewCommandsParseWithTheProgram(t *testing.T) {
+	t.Parallel()
 	root := tree.Root("test")
 	checked := 0
 	for _, p := range prescribed(t) {
@@ -410,6 +415,7 @@ func TestVerifyAndReviewCommandsParseWithTheProgram(t *testing.T) {
 }
 
 func TestTheNewFormsAreWhatVerifyAndReviewPrescribe(t *testing.T) {
+	t.Parallel()
 	var commands []string
 	for _, p := range prescribed(t) {
 		commands = append(commands, p.command)
@@ -425,6 +431,7 @@ func TestTheNewFormsAreWhatVerifyAndReviewPrescribe(t *testing.T) {
 // A person's exception to a security blocker is never among the commands an unattended run is told to use; the review
 // station refuses it inside an execution as well.
 func TestNoUnattendedInstructionPrescribesASecurityException(t *testing.T) {
+	t.Parallel()
 	except := regexp.MustCompile(`\breview\s+except\b`)
 	for _, p := range prescribed(t) {
 		if except.MatchString(p.expanded) || regexp.MustCompile(`\bREVIEW\s+except\b`).MatchString(p.command) {
@@ -441,6 +448,7 @@ func TestNoUnattendedInstructionPrescribesASecurityException(t *testing.T) {
 }
 
 func TestEachUnattendedInstructionFileSaysOnePlainCommandPerCall(t *testing.T) {
+	t.Parallel()
 	for _, name := range carriesTheRule {
 		data, err := os.ReadFile(repo(name))
 		if err != nil {

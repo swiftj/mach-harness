@@ -63,6 +63,19 @@ func (r Repo) Raw(ctx context.Context, args ...string) (string, error) {
 	return res.Stdout, nil
 }
 
+// Bytes is a Git command's standard output exactly as written, bytes and all (a picture's blob, an archive); a
+// *Failed error if the command does not succeed. Raw and Out give text, in which bytes that are not UTF-8 become U+FFFD.
+func (r Repo) Bytes(ctx context.Context, args ...string) ([]byte, error) {
+	res, err := proc.Run(ctx, proc.Cmd{Argv: append([]string{"git"}, args...), Dir: r.Dir, Env: proc.Env(env...), Timeout: Timeout, Bytes: true})
+	if err != nil {
+		return nil, err
+	}
+	if !res.OK() {
+		return nil, &Failed{Args: args, Code: res.Code, Stderr: res.Stderr}
+	}
+	return []byte(res.Stdout), nil
+}
+
 // Do is Out for a command whose output does not matter.
 func (r Repo) Do(ctx context.Context, args ...string) error {
 	_, err := r.Out(ctx, args...)

@@ -1,13 +1,10 @@
 // mach is MACH as one native program: every command of every area in one tree (internal/tree), run through
 // fault.Guard so an error that is the program's own failure, and a panic, leave a fault record in the project.
-//
-// Two answers stay for the Python scripts still on this branch: `mach --version` prints `mach <version>`, and
-// `mach stations` prints `[]`, so every Python script runs its own station and none is handed to this program.
+// `mach --version` is `mach version`.
 package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime/pprof"
@@ -23,13 +20,8 @@ var version = "dev"
 
 func main() {
 	args := os.Args[1:]
-	switch {
-	case len(args) == 1 && args[0] == "--version":
-		fmt.Println("mach " + version)
-		return
-	case len(args) == 1 && args[0] == "stations":
-		fmt.Println("[]")
-		return
+	if len(args) == 1 && args[0] == "--version" {
+		args = []string{"version"}
 	}
 	os.Exit(profiled(func() int { return run(args) }))
 }

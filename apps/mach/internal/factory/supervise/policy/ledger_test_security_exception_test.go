@@ -13,6 +13,7 @@ import (
 // The consented tool list is the base list and MACH's one program; 0.38.1's "Bash(python3 *)" became that program's
 // rule when the stations became one program (the owner's change).
 func TestTheConsentedToolListIsUnchanged(t *testing.T) {
+	t.Parallel()
 	base := []string{"Workflow", "Skill", "Agent", "Read", "Write", "Edit", "Glob", "Grep",
 		"Bash(git status *)", "Bash(git log *)", "Bash(git diff *)", "Bash(git show *)"}
 	if got := DefaultTools(""); !slices.Equal(got, base) {
@@ -24,6 +25,7 @@ func TestTheConsentedToolListIsUnchanged(t *testing.T) {
 }
 
 func TestTheSupervisorStillRefusesWeakenedReviewSettings(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	weakened := settings(t, p, `{"review": {"security_veto": false, "security_exception_by": ["Dana Smith"]}}`)
 	if problems := SecurityReviewProblems(weakened); len(problems) != 1 {

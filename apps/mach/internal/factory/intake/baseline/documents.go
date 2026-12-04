@@ -6,6 +6,8 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"io"
+	"mach/internal/docread"
+	"mach/internal/work"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -54,19 +56,19 @@ var (
 
 // DocItem is one named document.
 type DocItem struct {
-	ID               string     `json:"id"`
-	Path             string     `json:"path"`
-	Shown            string     `json:"shown"`
-	Name             string     `json:"name"`
-	Format           string     `json:"format"`
-	Bytes            int        `json:"bytes"`
-	SHA256           string     `json:"sha256"`
-	Lines            int        `json:"lines"`
-	NamedAt          string     `json:"named_at"`
-	InsideRepository bool       `json:"inside_repository"`
-	Sections         []Section  `json:"sections"`
-	SectionsCut      int        `json:"sections_cut,omitzero"`
-	Rest             store.Rest `json:"-"`
+	ID               string            `json:"id"`
+	Path             string            `json:"path"`
+	Shown            string            `json:"shown"`
+	Name             string            `json:"name"`
+	Format           string            `json:"format"`
+	Bytes            int               `json:"bytes"`
+	SHA256           string            `json:"sha256"`
+	Lines            int               `json:"lines"`
+	NamedAt          string            `json:"named_at"`
+	InsideRepository bool              `json:"inside_repository"`
+	Sections         []docread.Section `json:"sections"`
+	SectionsCut      int               `json:"sections_cut,omitzero"`
+	Rest             store.Rest        `json:"-"`
 }
 
 // Cite is lines of one document a claim rests on.
@@ -166,7 +168,7 @@ func digestOf(p string) (string, []byte) {
 		return "", nil
 	}
 	defer f.Close()
-	raw, err := io.ReadAll(io.LimitReader(f, maxDocumentBytes+1))
+	raw, err := io.ReadAll(io.LimitReader(f, docread.MaxBytes+1))
 	if err != nil {
 		return "", nil
 	}
@@ -242,7 +244,7 @@ func walk(folder, root string, skipped *[]string) ([]string, error) {
 		switch {
 		case e.Type()&os.ModeSymlink != 0:
 			*skipped = append(*skipped, shownPath(p, root)+": a symbolic link, not read")
-		case formats[ext] != "":
+		case docread.Format(ext) != "":
 			found = append(found, p)
 		case ext == ".pdf":
 			*skipped = append(*skipped, shownPath(p, root)+": a PDF; MACH reads Markdown and plain text only")
@@ -307,7 +309,7 @@ func Name(root string, r *Record, given []string, now time.Time) (*Named, error)
 			switch {
 			case ext == ".pdf":
 				refused = append(refused, value+": a PDF. MACH reads Markdown and plain text only; save it as one of those and name that")
-			case formats[ext] == "":
+			case docread.Format(ext) == "":
 				refused = append(refused, value+": not Markdown (.md, .markdown) or plain text (.txt, .text)")
 			default:
 				cands = append(cands, cand{p, true})
@@ -332,7 +334,7 @@ func Name(root string, r *Record, given []string, now time.Time) (*Named, error)
 		}
 		seen[c.path] = true
 		_, raw := digestOf(c.path)
-		format, lines, err := checkDocument(raw, filepath.Ext(c.path))
+		format, lines, err := docread.Check(raw, filepath.Ext(c.path), docWords)
 		if raw == nil {
 			err = docError("it could not be read")
 		}
@@ -368,9 +370,9 @@ func Name(root string, r *Record, given []string, now time.Time) (*Named, error)
 		sum := sha256.Sum256(x.raw)
 		sha := hex.EncodeToString(sum[:])
 		rel, err := filepath.Rel(root, x.path)
-		entry := &DocItem{Path: x.path, Shown: shownPath(x.path, root), Name: oneLine(filepath.Base(x.path), 120), Format: x.format, Bytes: len(x.raw),
+		entry := &DocItem{Path: x.path, Shown: shownPath(x.path, root), Name: docread.OneLine(filepath.Base(x.path), 120), Format: x.format, Bytes: len(x.raw),
 			SHA256: sha, Lines: len(x.lines), NamedAt: store.Stamp(now), InsideRepository: err == nil && !strings.HasPrefix(rel, "..")}
-		sections := sectionsOf(x.lines)
+		sections := docread.Sections(x.lines)
 		entry.Sections = sections[:min(len(sections), maxSections)]
 		if len(sections) > maxSections {
 			entry.SectionsCut = len(sections)
@@ -466,16 +468,17 @@ func Show(r *Record, ident, lines string, topics []string, describe func(string)
 		}
 		return nil, docError("%s (%s) %s, so it is not shown. Name it again (or forget it) first.", ident, it.Shown, what)
 	}
-	text := documentLines(raw)
+	text := docread.LinesOf(raw)
 	span := [][2]int{{1, len(text)}}
 	if lines != "" {
-		x, err := parseRange(lines, len(text), ident)
+		x, err := docread.ParseRange(lines, len(text), ident)
 		if err != nil {
 			return nil, err
 		}
 		span = [][2]int{x}
 	}
-	fenced, shown := fenceLines(text, span, docFence, docFenceWhat, ident, it.SHA256)
+	fenced := docread.FenceLines(text, span, docFence, docFenceWhat, ident, it.SHA256)
+	shown := fenced.Count
 	if fenced.Truncated {
 		fenced.TruncatedNote = fmt.Sprintf("Only the first %d lines are shown. Show the rest with --lines, from line %d.", shown, span[0][0]+shown)
 	}
@@ -512,7 +515,7 @@ func cites(value any, sizes map[string]int, where string, problems *[]string) []
 				ids = append(ids, k)
 			}
 			slices.Sort(ids)
-			*problems = append(*problems, fmt.Sprintf("%s: %s is not a technical document named for this baseline (%s).", where, cutRunes(fmt.Sprint(m["document"]), 20), orDefault(strings.Join(ids, ", "), "none")))
+			*problems = append(*problems, fmt.Sprintf("%s: %s is not a technical document named for this baseline (%s).", where, work.Cut(fmt.Sprint(m["document"]), 20), orDefault(strings.Join(ids, ", "), "none")))
 			continue
 		}
 		lines, ok := m["lines"].([]any)
@@ -522,7 +525,7 @@ func cites(value any, sizes map[string]int, where string, problems *[]string) []
 		}
 		for _, l := range lines {
 			s, _ := l.(string)
-			x, err := parseRange(s, size, ident)
+			x, err := docread.ParseRange(s, size, ident)
 			if err != nil {
 				*problems = append(*problems, where+": "+err.Error())
 				continue
@@ -532,24 +535,17 @@ func cites(value any, sizes map[string]int, where string, problems *[]string) []
 	}
 	out := []Cite{}
 	for _, k := range sortedKeys(joined) {
-		out = append(out, Cite{Document: k, Lines: mergeRanges(joined[k])})
+		out = append(out, Cite{Document: k, Lines: docread.MergeRanges(joined[k])})
 	}
 	return out
 }
 
-func cutRunes(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
-}
-
 func words(value any, limit int, what string, problems *[]string) string {
-	found := oneLineField(value, limit, what, problems)
+	found := docread.OneLineField(value, limit, what, problems)
 	if found == "" {
 		return ""
 	}
-	return oneLine(found, limit)
+	return docread.OneLine(found, limit)
 }
 
 // MapCheck is what a map may name: the active needs and designs published without a problem, whether a file is
@@ -597,7 +593,7 @@ func CheckMap(raw any, sizes map[string]int, topics []string, k MapCheck) (*DocM
 	}
 	for _, t := range sortedKeys(given) {
 		if !slices.Contains(topics, t) {
-			unknown = append(unknown, cutRunes(t, 40))
+			unknown = append(unknown, work.Cut(t, 40))
 		}
 	}
 	if len(unknown) > 0 {
@@ -698,9 +694,9 @@ func CheckMap(raw any, sizes map[string]int, topics []string, k MapCheck) (*DocM
 		if hasTopic {
 			t, _ := e["topic"].(string)
 			if !slices.Contains(topics, t) {
-				problems = append(problems, fmt.Sprintf("%s: %s is not a required topic of this project.", where, cutRunes(fmt.Sprint(e["topic"]), 40)))
+				problems = append(problems, fmt.Sprintf("%s: %s is not a required topic of this project.", where, work.Cut(fmt.Sprint(e["topic"]), 40)))
 			}
-			c.Topic = cutRunes(fmt.Sprint(e["topic"]), 40)
+			c.Topic = work.Cut(fmt.Sprint(e["topic"]), 40)
 		} else {
 			num, isNum := e["decision"].(float64)
 			if !isNum || num != float64(int(num)) || int(num) < 1 || int(num) > len(otherIn) {
@@ -730,12 +726,12 @@ func CheckMap(raw any, sizes map[string]int, topics []string, k MapCheck) (*DocM
 				}
 			case strings.HasPrefix(against, "file:") && len(against) > 5:
 				if k.Committed == nil || !k.Committed(against[5:]) {
-					problems = append(problems, fmt.Sprintf("%s: %s is not a file committed on the main branch.", where, cutRunes(against[5:], 195)))
+					problems = append(problems, fmt.Sprintf("%s: %s is not a file committed on the main branch.", where, work.Cut(against[5:], 195)))
 				}
 			default:
 				problems = append(problems, where+": 'against' must be a technical need (TN-NN), a design (DES-NN) or a committed file (file:<path>).")
 			}
-			c.Against = cutRunes(against, 200)
+			c.Against = work.Cut(against, 200)
 		default:
 			problems = append(problems, where+": 'against' must be a technical need (TN-NN), a design (DES-NN) or a committed file (file:<path>).")
 		}

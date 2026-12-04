@@ -212,7 +212,7 @@ func (w *f1Worker) builder(prompt string) {
 	w.ok(f1With(h, "build", "finish", ticketID)...)
 }
 
-var f1LaneRE = regexp.MustCompile(`^Build lane (L\d+) of MACH ticket (\S+)\. .*run mach build next (\S+) --lane (L\d+) --holder ([0-9a-f]{32}), .*work only in (\S+), and stop when it answers LANE_DONE\.$`)
+var f1LaneRE = regexp.MustCompile(`^Build lane (L\d+) of MACH ticket (\S+)\. .*run \S+/\.factory/bin/mach build next (\S+) --lane (L\d+) --holder ([0-9a-f]{32}), .*work only in (\S+), and stop when it answers LANE_DONE\.$`)
 
 // f1Lane is one lane lanes-start hands out.
 type f1Lane struct {

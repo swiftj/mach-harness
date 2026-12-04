@@ -234,7 +234,7 @@ var (
 func matrixTables(text string) int {
 	count, inside, previous, fenced := 0, false, false, false
 	for _, line := range strings.Split(text, "\n") {
-		if fenceRE.MatchString(line) {
+		if FenceRE.MatchString(line) {
 			fenced = !fenced
 			continue
 		}

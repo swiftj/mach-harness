@@ -102,7 +102,7 @@ func StartSlice(c *cli.Call, m *product.Memory, st Start) (Answer, error) {
 		id := st.ID
 		if id != "" {
 			if !product.SliceRE.MatchString(id) {
-				return refusal.Newf(product.CodeIDInvalid, "'%s' is not a usable slice ID, such as SLICE-004.", cutText(id, 40))
+				return refusal.Newf(product.CodeIDInvalid, "'%s' is not a usable slice ID, such as SLICE-004.", work.Cut(id, 40))
 			}
 			var n int
 			fmt.Sscanf(id[len("SLICE-"):], "%d", &n)
@@ -425,7 +425,7 @@ func whySections(text *string) Answer {
 	if text == nil {
 		return Answer{"exists": false, "markdown": nil, "title": nil, "header": map[string]string{}, "sections": []any{}}
 	}
-	secs := markdownSections(*text)
+	secs := work.MarkdownSections(*text)
 	var title any
 	if m := intentTitleLineRE.FindStringSubmatch(*text); m != nil {
 		title = m[1]
@@ -438,12 +438,12 @@ func whySections(text *string) Answer {
 	}
 	var list []Answer
 	for _, heading := range orderedHeadings(*text) {
-		list = append(list, Answer{"heading": heading, "text": strings.Trim(strings.Join(secs[heading], "\n"), "\n"), "fields": fields(secs[heading])})
+		list = append(list, Answer{"heading": heading, "text": strings.Trim(strings.Join(secs[heading], "\n"), "\n"), "fields": work.Fields(secs[heading])})
 	}
 	if list == nil {
 		list = []Answer{}
 	}
-	return Answer{"exists": true, "markdown": *text, "title": title, "header": fields(preamble), "sections": list}
+	return Answer{"exists": true, "markdown": *text, "title": title, "header": work.Fields(preamble), "sections": list}
 }
 
 // orderedHeadings is the '## ' headings of a text in the order they first appear.
@@ -453,10 +453,10 @@ func orderedHeadings(text string) []string {
 	fenced := false
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSuffix(line, "\r")
-		if specFenceRE.MatchString(line) {
+		if work.FenceRE.MatchString(line) {
 			fenced = !fenced
 		}
-		if m := specSectionRE.FindStringSubmatch(line); m != nil && !fenced && !seen[m[1]] {
+		if m := work.SectionRE.FindStringSubmatch(line); m != nil && !fenced && !seen[m[1]] {
 			seen[m[1]] = true
 			out = append(out, m[1])
 		}

@@ -161,7 +161,7 @@ func parseEvents(raw []byte) []Event {
 // cellDir is the ticket's folder when it is a real, started ticket's; the log never makes one.
 func (l *Log) cellDir() (string, bool) {
 	root := filepath.Clean(l.Dir)
-	if !ticketIDRE.MatchString(filepath.Base(root)) || filepath.Base(filepath.Dir(root)) != "worktrees" {
+	if !TicketIDRE.MatchString(filepath.Base(root)) || filepath.Base(filepath.Dir(root)) != "worktrees" {
 		return "", false
 	}
 	if info, err := os.Lstat(root); err != nil || info.Mode()&os.ModeSymlink != 0 {
@@ -301,7 +301,7 @@ func safe(value any, depth int) any {
 		if absoluteRE.MatchString(x) || strings.Contains(x, "\n") {
 			return nil
 		}
-		return cut(x, maxText)
+		return Cut(x, maxText)
 	case *string:
 		if x == nil {
 			return nil
@@ -362,7 +362,7 @@ func Short(commit string) any {
 	if !commitRE.MatchString(commit) {
 		return nil
 	}
-	return cut(commit, 12)
+	return Cut(commit, 12)
 }
 
 // RuleIDs are the spec and matrix IDs named in a text (a reviewer's rule field): the IDs only, never the prose.

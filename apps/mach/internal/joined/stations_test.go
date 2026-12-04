@@ -10,6 +10,7 @@ import (
 
 // The ticket station the program runs judges contract files by the audit station's rule.
 func TestTicketsUseTheAuditStationsContractRule(t *testing.T) {
+	t.Parallel()
 	s := joined.Tickets()
 	for path, want := range map[string]bool{"api.proto": true, "docs/openapi.yaml": true, "types/index.d.ts": true, "app/main.py": false} {
 		if got := s.Needs.IsContract != nil && s.Needs.IsContract(path); got != want {
@@ -20,6 +21,7 @@ func TestTicketsUseTheAuditStationsContractRule(t *testing.T) {
 
 // Every station is in the one tree, each name once at every level.
 func TestTheTreeHoldsEveryStationOnce(t *testing.T) {
+	t.Parallel()
 	root := tree.Root("0.50.0")
 	have := map[string]bool{}
 	for _, c := range root.Sub {

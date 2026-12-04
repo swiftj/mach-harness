@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"mach/internal/proc"
 )
 
 // tests/test_sibling_skills.py::SiblingSkillsTest: a skill's files are looked up under the folder name MACH installs
@@ -19,6 +21,10 @@ func TestTheContractEngineersBriefIsInTheInstalledIntentSkill(t *testing.T) {
 	engineer, _ := got["engineer"].(map[string]any)
 	if engineer == nil {
 		t.Fatalf("no engineer in the plan step: %v", got)
+	}
+	// The engineer runs the project's own program by its path, as an unattended run's one rule for MACH allows it.
+	if want := proc.Quote(p.Path(".factory", "bin", "mach")) + " intent"; s(engineer, "command") != want || s(engineer, "agent_type") != "mach-contract-engineer" {
+		t.Errorf("the engineer's command and agent: %v", engineer)
 	}
 	installed := p.Path(".claude", "skills", "mach-intent")
 	for _, key := range []string{"brief", "plan_template"} {

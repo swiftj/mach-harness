@@ -80,7 +80,7 @@ func TestTheSlicesIssuesAreToldOncePerStageForWorkAPersonDrove(t *testing.T) {
 	if synced, _, _ := l.SyncStatus(); !synced {
 		t.Fatal("a merged slice not told")
 	}
-	// The fixture has no GitHub remote, so the write waits in the ledger for the next pull, as one that failed would.
+	// The fixture has no GitHub remote: the write is queued once, tried, and given up (no retry can fix that).
 	if found := shippedWrites(); len(found) != 1 || found[0].Issue != 4 {
 		t.Fatalf("shipped writes: %+v", found)
 	}
@@ -88,6 +88,52 @@ func TestTheSlicesIssuesAreToldOncePerStageForWorkAPersonDrove(t *testing.T) {
 	if found := shippedWrites(); len(found) != 1 {
 		t.Fatalf("told twice: %+v", found)
 	}
+
+	// 0.38.1 as it is (intake.py status_due and sync_status): once the slice is recorded on the main branch, its ticket
+	// is never due again, so status_synced never needs to hold it. A write still waiting is due under "" until it is
+	// sent or given up, and each step that syncs tries it once more: it never stays waiting unnoticed.
+	led := l.Read()
+	if _, held := led.StatusSynced["4"]; held || led.Slices[sliceOfTicket(led, "4")].Integrated == nil {
+		t.Fatalf("ticket 4 integrated and not in status_synced: %v", led.StatusSynced)
+	}
+	// Here GitHub is not set up, which no retry fixes: the write was given up at once. One that failed for a reason a
+	// retry can fix (the network) waits instead; put it back to waiting, as such a failure leaves it.
+	if w := shippedWrites()[0]; w.State != "gave_up" || l.StatusDue(led)[""] != "" {
+		t.Fatalf("given up, nothing due: %+v %v", w, l.StatusDue(led))
+	}
+	if err := l.Locked("test", func() error {
+		led := l.Read()
+		for _, w := range led.Status {
+			if w.Moment == "shipped" {
+				w.State, w.GaveUpAt, w.Kind = "pending", "", ptr("network")
+			}
+		}
+		return l.Save(led)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if due := l.StatusDue(l.Read()); len(due) != 1 || due[""] != "pending" {
+		t.Fatalf("only the waiting write is due: %v", due)
+	}
+	before := shippedWrites()[0].Attempts
+	if synced, _, _ := l.SyncStatus(); !synced {
+		t.Fatal("the waiting write was not tried again")
+	}
+	if w := shippedWrites()[0]; w.Attempts != before+1 || w.State == "pending" && l.StatusDue(l.Read())[""] != "pending" {
+		t.Fatalf("tried once more: %+v", w)
+	}
+	if _, held := l.Read().StatusSynced["4"]; held {
+		t.Fatal("an integrated slice's ticket is not recorded as looked at")
+	}
+}
+
+func sliceOfTicket(led *Ledger, ticket string) string {
+	for id, e := range led.Slices {
+		if e.TicketID != nil && *e.TicketID == ticket {
+			return id
+		}
+	}
+	return ""
 }
 
 func setStage(t *testing.T, p *testkit.Project, ticket, stage string, merged ...map[string]any) {

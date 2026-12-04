@@ -14,6 +14,7 @@ import (
 
 // Every build.json, lane.json and build-report.json 0.38.1 wrote is read and written back with nothing lost or added.
 func TestRecordsOf0381RoundTrip(t *testing.T) {
+	t.Parallel()
 	for _, name := range testkit.Fixtures() {
 		t.Run(name, func(t *testing.T) {
 			p := testkit.Fixture(t, name)
@@ -44,6 +45,7 @@ func TestRecordsOf0381RoundTrip(t *testing.T) {
 }
 
 func TestParsePlan(t *testing.T) {
+	t.Parallel()
 	text := "# Plan\n\n## Tasks\n\n- [ ] T01 [test] Table test — `tests/test_a.py` (FR-01, INV-02)\n" +
 		"- [x] T02 [impl] Service `x@y` — `app/a.py` (FR-01)\n\n## File touch map\n\n| File | Why | Tasks |\n|---|---|---|\n" +
 		"| `app/b.py` | x | T02 |\n"
@@ -63,6 +65,7 @@ func TestParsePlan(t *testing.T) {
 }
 
 func TestExcerptKeepsErrorsAndEnds(t *testing.T) {
+	t.Parallel()
 	var lines string
 	for i := 0; i < 500; i++ {
 		if i == 250 {
@@ -129,6 +132,7 @@ func indexOf(s, sub string) int {
 // The station's own fields of build.json, in every shape 0.38.1 writes them, are read and written back as they were,
 // and a record without them is written without them.
 func TestStationFieldsRoundTrip(t *testing.T) {
+	t.Parallel()
 	records := []string{
 		`{"loop":1,"hardening":false,"test_cmd":null,"lint_cmd":null,"tasks":[],"test_files":[],"deviations":[]}`,
 		`{"loop":1,"hardening":true,"test_cmd":"t","lint_cmd":"l","tasks":[],"test_files":[],"deviations":[],` +
@@ -161,6 +165,7 @@ func TestStationFieldsRoundTrip(t *testing.T) {
 
 // A lane's record merged with disk's keeps both sides' setup runs; this command's own run of a working copy wins.
 func TestMergeLaneKeepsBothSetupRuns(t *testing.T) {
+	t.Parallel()
 	mine := &Record{MadeAt: "m", SetupRuns: map[string]SetupRun{"/a": {Command: "mine"}}}
 	disk := &Record{MadeAt: "m", SetupRuns: map[string]SetupRun{"/a": {Command: "disk"}, "/b": {Command: "disk"}}}
 	merged := MergeLane(mine, disk)

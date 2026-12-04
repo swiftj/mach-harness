@@ -38,7 +38,7 @@ func StartFields(app bool, change, rule string, inForce func(rule string) bool) 
 			"A fix names the shipped rule that is not holding, such as SLICE-003/FR-02."))
 	}
 	if !work.IsShippedRule(rule) {
-		return nil, refusal.Newf(CodeSmallChange, "'%s' is not a shipped rule. Write it as SLICE-NNN/ and an INV-NN, FR-NN or RN, such as SLICE-003/FR-02.", cutText(rule, 60))
+		return nil, refusal.Newf(CodeSmallChange, "'%s' is not a shipped rule. Write it as SLICE-NNN/ and an INV-NN, FR-NN or RN, such as SLICE-003/FR-02.", work.Cut(rule, 60))
 	}
 	if inForce == nil || !inForce(rule) {
 		return nil, refusal.New(CodeSmallChange, say(fmt.Sprintf("%s is not a shipped rule in force on this computer's copy of the main branch, so there is nothing to fix there. "+

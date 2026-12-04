@@ -1,17 +1,14 @@
 package projects
 
 import (
-	"os"
-	"path/filepath"
+	"mach/internal/work"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 
 	"mach/internal/cli"
 	"mach/internal/issues/rules"
 	"mach/internal/slice"
-	"mach/internal/store"
 	"mach/internal/studio/projects/archive"
 	"mach/internal/studio/shape"
 	"mach/internal/studio/shape/handoff"
@@ -262,7 +259,7 @@ func (g *fromGitHub) vet(read *handoff.TakeReading, sliceID, specName string) (s
 		name = sliceID + "-" + kebabOf(title) + ".md"
 	}
 	specPath := g.s.draftPath("specs/slices/" + name)
-	others := specsSharingIDs(g.s.Project, specPath, append(g.ledger.HandedOver(), sliceID))
+	others := work.SpecsSharingIDs(g.s.Project, specPath, append(g.ledger.HandedOver(), sliceID))
 	findings, model := slice.Analyze(spec, name, slice.Options{Others: others, Ready: true})
 	var errs []string
 	for _, f := range findings {
@@ -652,81 +649,4 @@ func unitFinding(sc *scanner, unit map[string][]byte) (string, string) {
 		}
 	}
 	return "", ""
-}
-
-// ---- the specs a spec's ID is checked against (copied from internal/work cmd_spec.go specsSharingIDs and
-// registries: unexported there, and this package may not change it) ----
-
-var sliceNumberRE = regexp.MustCompile(`^SLICE-[0-9]+`)
-
-func samePath(a, b string) bool {
-	ra, err1 := filepath.EvalSymlinks(a)
-	rb, err2 := filepath.EvalSymlinks(b)
-	return err1 == nil && err2 == nil && ra == rb
-}
-
-// registries are every specs/slices folder that shares the slice ID space: the project's own, every ticket's working
-// copy, and the Product Studio draft workspace.
-func registries(project string) []string {
-	folders := []string{filepath.Join(project, "specs", "slices"), filepath.Join(project, ".factory", "studio", "draft", "specs", "slices")}
-	entries, _ := os.ReadDir(store.In(project).Tickets())
-	var tickets []string
-	for _, e := range entries {
-		if e.IsDir() {
-			tickets = append(tickets, filepath.Join(store.In(project).Tickets(), e.Name(), "repo", "specs", "slices"))
-		}
-	}
-	sort.Strings(tickets)
-	var found []string
-	for _, f := range append(folders, tickets...) {
-		if isDir(f) {
-			found = append(found, f)
-		}
-	}
-	return found
-}
-
-func readSpecText(path string) string {
-	data, _ := os.ReadFile(path)
-	return strings.TrimPrefix(string(data), "\uFEFF")
-}
-
-// specsSharingIDs is the other specs a spec's ID is checked against. A slice Product Studio handed over is one slice
-// on both sides of the hand-off: a file on the other side with an ID in sameSlice is that same slice, not a duplicate.
-func specsSharingIDs(project, spec string, sameSlice []string) map[string]string {
-	draft := filepath.Join(project, ".factory", "studio", "draft", "specs", "slices")
-	inDraft := samePath(filepath.Dir(spec), draft)
-	others := map[string]string{}
-	for _, folder := range registries(project) {
-		if samePath(folder, filepath.Dir(spec)) {
-			continue
-		}
-		across := samePath(folder, draft) != inDraft
-		names, _ := filepath.Glob(filepath.Join(folder, "SLICE-*.md"))
-		sort.Strings(names)
-		for _, path := range names {
-			name := filepath.Base(path)
-			if name == filepath.Base(spec) {
-				continue
-			}
-			if _, seen := others[name]; seen {
-				continue
-			}
-			if across {
-				if m := sliceNumberRE.FindString(name); m != "" && slices.Contains(sameSlice, m) {
-					continue
-				}
-			}
-			others[name] = readSpecText(path)
-		}
-	}
-	names, _ := filepath.Glob(filepath.Join(filepath.Dir(spec), "SLICE-*.md"))
-	for _, path := range names {
-		if name := filepath.Base(path); name != filepath.Base(spec) {
-			if _, seen := others[name]; !seen {
-				others[name] = readSpecText(path)
-			}
-		}
-	}
-	return others
 }

@@ -210,7 +210,7 @@ func cmdSliceWiden(e *env) (any, error) {
 		}
 		if o.ByRule.set {
 			if !slices.Contains(work.SmallRules, o.ByRule.v) {
-				return refusal.Newf(CodeSmallChange, "'%s' is not a rule for a small change. The rules are: %s.", cutText(o.ByRule.v, 40), strings.Join(work.SmallRules, ", "))
+				return refusal.Newf(CodeSmallChange, "'%s' is not a rule for a small change. The rules are: %s.", work.Cut(o.ByRule.v, 40), strings.Join(work.SmallRules, ", "))
 			}
 			limits, _ := work.SmallLimits(e.config())
 			v := work.VerdictOf([]string{o.ByRule.v}, limits)

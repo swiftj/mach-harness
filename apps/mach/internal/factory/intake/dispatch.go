@@ -280,7 +280,7 @@ func cellIntent(productIntent, ticket, title, actor, provider string) string {
 	var out []string
 	section, headerDone := "", false
 	for _, line := range lines {
-		if m := headingRE.FindStringSubmatch(line); m != nil {
+		if m := work.SectionRE.FindStringSubmatch(line); m != nil {
 			section = m[1]
 		}
 		switch {
@@ -312,7 +312,6 @@ func cellIntent(productIntent, ticket, title, actor, provider string) string {
 
 var (
 	tagRE     = regexp.MustCompile(`<[^>]*>`)
-	headingRE = regexp.MustCompile(`^##\s+(.+?)\s*$`)
 	lowTierRE = regexp.MustCompile(`^- \*\*Tier:\*\*\s*Low\s*$`)
 )
 
@@ -452,7 +451,7 @@ func (l *Line) writeCellSpec(e *Entry, ticket string) (*work.Cell, error) {
 		if r, ok := refusal.As(err); ok {
 			said = r.Error()
 		}
-		said = cut(said, 1200)
+		said = work.Cut(said, 1200)
 		if strings.Contains(said, "[duplicate-slice-id]") {
 			said += fmt.Sprintf("\nA different slice already uses %s. One of the two needs a new number: the product manager renumbers this one in Product Studio "+
 				"and marks it ready again, or the other spec is renumbered. Then pull again.", e.SliceID)
@@ -537,7 +536,7 @@ func (l *Line) ownBranch(e *Entry) string {
 	if e.Claim != nil {
 		login = strings.Trim(loginRE.ReplaceAllString(strings.ToLower(deref(e.Claim.Login)), "-"), "-")
 	}
-	login = cut(login, 30)
+	login = work.Cut(login, 30)
 	branch := fmt.Sprintf("feature/%s-%s", e.Ticket(), orDefault(login, mine))
 	if login != "" && gitx.At(l.Project).Has(l.Ctx, "rev-parse", "--verify", "-q", "refs/remotes/origin/"+branch) {
 		branch += "-" + mine

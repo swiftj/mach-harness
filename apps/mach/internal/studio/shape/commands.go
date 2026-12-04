@@ -344,7 +344,7 @@ func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 	}}
 	return []*cli.Command{
 		idea, brief, caseCmd, verdict, lookback, slice, epic, acceptance, project, request, replacedCmd, jira,
-		cmd("reconcile", "<SLICE-ID|EPIC-ID|project|principles>", "choose yours or theirs for something someone else changed on GitHub",
+		cmd("reconcile", "<SLICE-ID|EPIC-ID|project|principles|needs>", "choose yours or theirs for something someone else changed on GitHub",
 			func(fs *flag.FlagSet) any { return takeFlags{str(fs, "take", "mine or theirs")} },
 			func(c *cli.Call) (any, error) {
 				if err := need(c, 1); err != nil {

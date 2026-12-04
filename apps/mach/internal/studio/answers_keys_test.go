@@ -35,20 +35,27 @@ func fixture(t *testing.T, name string) (code int, data any) {
 	return f.ExitCode, f.Data
 }
 
-// onMemory is a project holding the named 0.38.1 memory and its GitHub, with the whole `mach studio` tree. MACH is
-// installed as a plugin whose root is this repository, so its skills' files are found as they were for 0.38.1.
+// onMemory is a project holding the named 0.38.1 memory and its GitHub, with the whole `mach studio` tree. The skills
+// whose files Product Studio names are this repository's, where mach install puts them (.claude/skills/mach-<name>).
 func onMemory(t *testing.T, name string) *testkit.Project {
 	t.Helper()
 	p := testkit.New(t)
 	gh := studiotest.GitHub(t, name)
 	p.Root = &cli.Command{Name: "mach", Sub: Commands(Needs{GitHub: gh})}
-	p.Env["CLAUDE_PLUGIN_ROOT"] = pluginRoot(t)
+	for _, skill := range []string{"intent", "studio"} {
+		if err := os.MkdirAll(p.Path(".claude", "skills"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(repositoryRoot(t), "skills", skill), p.Path(".claude", "skills", "mach-"+skill)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	studiotest.Memory(p, name)
 	return p
 }
 
-// pluginRoot is this repository's root, which holds skills/ as a plugin does.
-func pluginRoot(t *testing.T) string {
+// repositoryRoot is this repository's root, which holds skills/.
+func repositoryRoot(t *testing.T) string {
 	t.Helper()
 	root, err := filepath.Abs(filepath.Join("..", "..", "..", ".."))
 	if err != nil {

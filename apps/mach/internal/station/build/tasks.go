@@ -74,7 +74,7 @@ func (s *station) AddTask(b *core.Build, kind, text string, files []string) (any
 	}
 	id := fmt.Sprintf("%sT%02d", prefix, count+1)
 	text = strings.Join(strings.Fields(text), " ")
-	if err := checkTaskIDs(b, id, text, fmt.Sprintf(`%s add-task %s --kind %s --text "<text>"`, core.Cmd, b.ID, kind)); err != nil {
+	if err := checkTaskIDs(b, id, text, fmt.Sprintf(`%s add-task %s --kind %s --text "<text>"`, b.Command(), b.ID, kind)); err != nil {
 		return nil, err
 	}
 	b.Record.Tasks = append(b.Record.Tasks, core.Task{ID: id, Kind: kind, Text: text, IDs: plan.IDs(text), Files: sortedSet(files), Status: "pending"})
@@ -203,7 +203,7 @@ func (s *station) EditTask(b *core.Build, taskID, text string, given []string) (
 			what = "done"
 		}
 		return nil, refusal.Newf("task-started", "%s has been worked on already (%s), so its record stays as it is. Add a task for what is still "+
-			"needed: %s add-task %s --kind %s --text \"<text>\".", task.ID, what, core.Cmd, b.ID, task.Kind)
+			"needed: %s add-task %s --kind %s --text \"<text>\".", task.ID, what, b.Command(), b.ID, task.Kind)
 	}
 	files := task.Files
 	if len(given) > 0 {
@@ -217,7 +217,7 @@ func (s *station) EditTask(b *core.Build, taskID, text string, given []string) (
 	if text == "" {
 		return nil, refusal.Newf("text-empty", "--text is empty. Give %s the text it should have.", task.ID)
 	}
-	if err := checkTaskIDs(b, task.ID, text, fmt.Sprintf(`%s edit-task %s %s --text "<text>"`, core.Cmd, b.ID, task.ID)); err != nil {
+	if err := checkTaskIDs(b, task.ID, text, fmt.Sprintf(`%s edit-task %s %s --text "<text>"`, b.Command(), b.ID, task.ID)); err != nil {
 		return nil, err
 	}
 	beforeText, beforeFiles := task.Text, slices.Clone(task.Files)

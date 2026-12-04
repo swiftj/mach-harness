@@ -12,11 +12,11 @@ import (
 
 var (
 	principleIDRE  = regexp.MustCompile(`^PP-\d{2,}$`)
-	principleRowRE = regexp.MustCompile(`^[-*+]\s+\*\*(PP-\d{2,})\*\*\s+\(revision (\d{1,6})\):\s+"(.*)"\s+\*\*(Applies|Does not apply|Exception):\*\*\s*(.*)$`)
+	PrincipleRowRE = regexp.MustCompile(`^[-*+]\s+\*\*(PP-\d{2,})\*\*\s+\(revision (\d{1,6})\):\s+"(.*)"\s+\*\*(Applies|Does not apply|Exception):\*\*\s*(.*)$`)
 	// A principle a slice predates because one of them came into the project when another project was brought in. It
 	// claims neither that the principle applies nor that it does not. Only bringing in a project writes it, in one of
 	// two fixed sentences.
-	notAssessedRowRE = regexp.MustCompile(`^[-*+]\s+\*\*(PP-\d{2,})\*\*\s+\(revision (\d{1,6})\):\s+"(.*)"\s+\*\*Not assessed:\*\*\s*(.*)$`)
+	NotAssessedRowRE = regexp.MustCompile(`^[-*+]\s+\*\*(PP-\d{2,})\*\*\s+\(revision (\d{1,6})\):\s+"(.*)"\s+\*\*Not assessed:\*\*\s*(.*)$`)
 	notAssessedWhy   = []struct {
 		how string
 		re  *regexp.Regexp
@@ -156,15 +156,15 @@ func checkPrinciples(s *section, principles []Principle, requirements map[string
 	given := principles != nil
 	nothing := false
 	for _, c := range contentLines(s) {
-		match := principleRowRE.FindStringSubmatch(c.text)
+		match := PrincipleRowRE.FindStringSubmatch(c.text)
 		if match == nil {
-			if unassessed := notAssessedRowRE.FindStringSubmatch(c.text); unassessed != nil {
+			if unassessed := NotAssessedRowRE.FindStringSubmatch(c.text); unassessed != nil {
 				if na, ok := checkNotAssessed(c.n, unassessed, known, given, define, r); ok {
 					notAssessed = append(notAssessed, na)
 				}
 				continue
 			}
-			if b := bulletRE.FindStringSubmatch(c.text); b != nil && isNone(b[1]) {
+			if b := BulletRE.FindStringSubmatch(c.text); b != nil && IsNone(b[1]) {
 				nothing = true
 				continue
 			}
@@ -198,7 +198,7 @@ func checkPrinciples(s *section, principles []Principle, requirements map[string
 				}
 			}
 		} else {
-			if strings.TrimSpace(strings.TrimRight(value, ".")) == "" || isNone(value) {
+			if strings.TrimSpace(strings.TrimRight(value, ".")) == "" || IsNone(value) {
 				kind := "the product manager's reason, in their words"
 				if row.Answer == "does_not_apply" {
 					kind = "why it does not apply, in one sentence"

@@ -12,10 +12,12 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"mach/internal/gitx"
@@ -78,48 +80,35 @@ func Fixtures() []string {
 // Fixture makes a scratch project from the fixture name: a real Git repository holding the very commits, branches and
 // working copies 0.38.1 left, with the fixture's files (.factory and the rest) laid over it and its placeholders
 // replaced by this project's paths. The clock and PATH are as New sets them.
+//
+// The repository is built once per fixture, in a cache folder named by the fixture's content (fixtureRepository), and
+// each project is a copy of it whose working copies are joined to it again with git worktree repair.
 func Fixture(t testing.TB, name string) *Project {
 	t.Helper()
-	var record fixtureGit
 	data, err := fixtureFiles.ReadFile(path.Join("fixtures", name, "git.json"))
 	if err != nil {
 		t.Fatalf("testkit: no fixture %q (have %v)", name, Fixtures())
 	}
+	var record fixtureGit
 	if err := json.Unmarshal(data, &record); err != nil {
 		t.Fatalf("testkit: fixture %s: git.json: %v", name, err)
+	}
+	built, err := fixtureRepository(name, data, record)
+	if err != nil {
+		t.Fatalf("testkit: fixture %s: %v", name, err)
 	}
 
 	p := bare(t) // as New, but without New's first commit: the repository is the fixture's
 	scratch := filepath.Dir(p.Dir)
-
-	p.Git("init", "--quiet", "--initial-branch=main")
-	for key, value := range record.Config {
-		p.Git("config", key, value)
+	if err := copyTree(built, p.Dir); err != nil {
+		t.Fatalf("testkit: fixture %s: %v", name, err)
 	}
-	for id, object := range record.Objects {
-		if err := writeObject(p.Path(".git", "objects"), id, object); err != nil {
-			t.Fatalf("testkit: fixture %s: %v", name, err)
+	if len(record.Worktrees) > 0 {
+		args := []string{"worktree", "repair"}
+		for _, w := range record.Worktrees {
+			args = append(args, p.Path(filepath.FromSlash(w.Path)))
 		}
-	}
-	for _, ref := range slices.Sorted(maps.Keys(record.Refs)) {
-		p.Git("update-ref", ref, record.Refs[ref])
-	}
-	if strings.HasPrefix(record.Head, "refs/") {
-		p.Git("symbolic-ref", "HEAD", record.Head)
-	} else {
-		p.Git("update-ref", "--no-deref", "HEAD", record.Head)
-	}
-	p.Git("reset", "--quiet", "--hard")
-	for _, w := range record.Worktrees {
-		dir := p.Path(filepath.FromSlash(w.Path))
-		if branch, ok := strings.CutPrefix(w.Branch, "refs/heads/"); ok {
-			p.Git("worktree", "add", "--quiet", dir, branch)
-		} else {
-			p.Git("worktree", "add", "--quiet", "--detach", dir, w.Head)
-		}
-		if len(w.Sparse) > 0 {
-			p.GitIn(dir, append([]string{"sparse-checkout", "set", "--no-cone"}, w.Sparse...)...)
-		}
+		p.Git(args...)
 	}
 
 	swaps := map[string]string{placeholderProject: p.Dir, placeholderScratch: scratch,
@@ -140,6 +129,142 @@ func Fixture(t testing.TB, name string) *Project {
 		t.Fatalf("testkit: fixture %s: %v", name, err)
 	}
 	return p
+}
+
+// built is the fixtures this test process has made or found, by name.
+var built sync.Map // name -> *builtFixture
+
+type builtFixture struct {
+	once sync.Once
+	dir  string
+	err  error
+}
+
+// fixtureRepository is the folder holding fixture name's repository and working copies, as Fixture builds them, made
+// once: in the system's temporary folder, under the digest of the fixture's git.json, so test processes share it and a
+// changed fixture gets a new one. It is made beside its final place and renamed into it whole, so a process that finds
+// it finds it finished.
+func fixtureRepository(name string, data []byte, record fixtureGit) (string, error) {
+	v, _ := built.LoadOrStore(name, &builtFixture{})
+	b := v.(*builtFixture)
+	b.once.Do(func() {
+		sum := sha1.Sum(append(append([]byte(name), 0), data...))
+		root := filepath.Join(os.TempDir(), "mach-testkit-fixtures")
+		final := filepath.Join(root, name+"-"+hex.EncodeToString(sum[:8]))
+		b.dir = filepath.Join(final, "project")
+		if _, err := os.Stat(filepath.Join(final, "ready")); err == nil {
+			return
+		}
+		if b.err = os.MkdirAll(root, 0o755); b.err != nil {
+			return
+		}
+		fresh, err := os.MkdirTemp(root, name+"-making-")
+		if err != nil {
+			b.err = err
+			return
+		}
+		defer os.RemoveAll(fresh) // left only when it could not be renamed into place
+		if b.err = buildRepository(filepath.Join(fresh, "project"), record); b.err != nil {
+			return
+		}
+		if b.err = os.WriteFile(filepath.Join(fresh, "ready"), nil, 0o644); b.err != nil {
+			return
+		}
+		if err := os.Rename(fresh, final); err != nil {
+			if _, statErr := os.Stat(filepath.Join(final, "ready")); statErr != nil {
+				b.err = err // not made by another process either
+			}
+		}
+	})
+	return b.dir, b.err
+}
+
+// buildRepository makes the fixture's repository in dir: every object, its refs and HEAD, the project's own folder
+// checked out, and its working copies with their sparse patterns.
+func buildRepository(dir string, record fixtureGit) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	git := func(in string, args ...string) error {
+		_, err := gitx.At(in).Out(ctx, args...)
+		return err
+	}
+	if err := git(dir, "init", "--quiet", "--initial-branch=main"); err != nil {
+		return err
+	}
+	for _, key := range slices.Sorted(maps.Keys(record.Config)) {
+		if err := git(dir, "config", key, record.Config[key]); err != nil {
+			return err
+		}
+	}
+	for id, object := range record.Objects {
+		if err := writeObject(filepath.Join(dir, ".git", "objects"), id, object); err != nil {
+			return err
+		}
+	}
+	for _, ref := range slices.Sorted(maps.Keys(record.Refs)) {
+		if err := git(dir, "update-ref", ref, record.Refs[ref]); err != nil {
+			return err
+		}
+	}
+	var err error
+	if strings.HasPrefix(record.Head, "refs/") {
+		err = git(dir, "symbolic-ref", "HEAD", record.Head)
+	} else {
+		err = git(dir, "update-ref", "--no-deref", "HEAD", record.Head)
+	}
+	if err == nil {
+		err = git(dir, "reset", "--quiet", "--hard")
+	}
+	if err != nil {
+		return err
+	}
+	for _, w := range record.Worktrees {
+		where := filepath.Join(dir, filepath.FromSlash(w.Path))
+		if branch, ok := strings.CutPrefix(w.Branch, "refs/heads/"); ok {
+			err = git(dir, "worktree", "add", "--quiet", where, branch)
+		} else {
+			err = git(dir, "worktree", "add", "--quiet", "--detach", where, w.Head)
+		}
+		if err == nil && len(w.Sparse) > 0 {
+			err = git(where, append([]string{"sparse-checkout", "set", "--no-cone"}, w.Sparse...)...)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// copyTree copies the folder from into to, which exists: files with their modes, links as links.
+func copyTree(from, to string) error {
+	return filepath.WalkDir(from, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(from, path)
+		target := filepath.Join(to, rel)
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		switch {
+		case d.IsDir():
+			return os.MkdirAll(target, info.Mode().Perm()|0o700)
+		case d.Type()&fs.ModeSymlink != 0:
+			link, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(link, target)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, info.Mode().Perm())
+	})
 }
 
 // FixtureCommits is every commit ID the fixture's repository holds, for tests that check a record's commit is real.

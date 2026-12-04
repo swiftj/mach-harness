@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"mach/internal/work"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,27 +29,12 @@ const (
 	CodeJiraKey        = "jira-key-invalid"
 )
 
-// skillFile is a file of an installed MACH skill (mach-<name> or <name>), whichever way MACH is installed: in the
-// project (.claude/skills), as a Claude Code plugin ($CLAUDE_PLUGIN_ROOT/skills), or beside this program (its folder's
-// parent's skills, as the plugin and the source tree hold bin/ and skills/ side by side). "" when none holds it.
-// 0.38.1: studio.py sibling, which found the skill beside its own.
+// skillFile is a file of an installed MACH skill, where mach install puts it: .claude/skills/mach-<name> in the
+// project. "" when it is not installed. 0.38.1: studio.py sibling, which found the skill beside its own.
 func skillFile(c *cli.Call, name string, parts ...string) string {
-	roots := []string{filepath.Join(c.Project, ".claude", "skills")}
-	if c.Env != nil {
-		if plugin := c.Env("CLAUDE_PLUGIN_ROOT"); plugin != "" {
-			roots = append(roots, filepath.Join(plugin, "skills"))
-		}
-	}
-	if program, err := os.Executable(); err == nil {
-		roots = append(roots, filepath.Join(filepath.Dir(filepath.Dir(program)), "skills"))
-	}
-	for _, root := range roots {
-		for _, folder := range []string{"mach-" + name, name} {
-			dir := filepath.Join(root, folder)
-			if info, err := os.Stat(dir); err == nil && info.IsDir() {
-				return filepath.Join(append([]string{dir}, parts...)...)
-			}
-		}
+	dir := filepath.Join(c.Project, ".claude", "skills", "mach-"+name)
+	if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		return filepath.Join(append([]string{dir}, parts...)...)
 	}
 	return ""
 }
@@ -405,7 +391,7 @@ func (e *env) jiraKey() (string, error) {
 	}
 	key := strings.TrimSpace(e.o.Jira.v)
 	if !rules.IsJiraKey(key) {
-		return "", refusal.Newf(CodeJiraKey, "'%s' is not a Jira issue key.", cutText(key, 60)).
+		return "", refusal.Newf(CodeJiraKey, "'%s' is not a Jira issue key.", work.Cut(key, 60)).
 			Then("Write it as Jira does: the project key in capitals, a hyphen and the number, such as ABC-123.")
 	}
 	return key, nil
@@ -470,14 +456,6 @@ func epicTracking(e *product.Epic) *product.Tracking {
 		return nil
 	}
 	return e.Tracking
-}
-
-func cutText(s string, n int) string {
-	r := []rune(s)
-	if len(r) > n {
-		return string(r[:n])
-	}
-	return s
 }
 
 // raw is a value as JSON, for answers that carry another area's JSON.

@@ -38,6 +38,7 @@ func keepSetting(p *testkit.Project, on bool) {
 }
 
 func TestKeepRecordsOffByDefault(t *testing.T) {
+	t.Parallel()
 	p := keepRecordsProject(t)
 	eq(t, KeepRecords(context.Background(), p.Dir), "", "no setting")
 	keepSetting(p, false)
@@ -46,6 +47,7 @@ func TestKeepRecordsOffByDefault(t *testing.T) {
 }
 
 func TestKeepRecordsCommitsExactlyTheRecordsAndNothingAPersonStaged(t *testing.T) {
+	t.Parallel()
 	p := keepRecordsProject(t)
 	keepSetting(p, true)
 	p.Write("app.py", "print(2)\n")
@@ -69,6 +71,7 @@ func TestKeepRecordsCommitsExactlyTheRecordsAndNothingAPersonStaged(t *testing.T
 }
 
 func TestKeepRecordsNotOnABranch(t *testing.T) {
+	t.Parallel()
 	p := keepRecordsProject(t)
 	keepSetting(p, true)
 	p.Git("checkout", "-q", "--detach")
@@ -79,6 +82,7 @@ func TestKeepRecordsNotOnABranch(t *testing.T) {
 }
 
 func TestATicketCommandCommitsTheLocalTicket(t *testing.T) {
+	t.Parallel()
 	p := keepRecordsProject(t)
 	s := testStation()
 	p.Root = &cli.Command{Name: "mach", Sub: s.Commands()}
@@ -93,6 +97,7 @@ func TestATicketCommandCommitsTheLocalTicket(t *testing.T) {
 
 // A project 0.38.1's Factory left: its intake ledger and what it received are committed as they are.
 func TestKeepRecordsOnA0381Project(t *testing.T) {
+	t.Parallel()
 	p := testkit.Fixture(t, "factory-enabled")
 	ledger := p.Read(".factory/intake/ledger.json")
 	var cfg map[string]any
@@ -118,6 +123,7 @@ func TestKeepRecordsOnA0381Project(t *testing.T) {
 
 // What a record holds that this version does not know survives a write: the inbox record a duplicate fault updates.
 func TestAnInboxRecordKeepsWhatItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	p, _ := setup(t, "local")
 	path := payload(t, p, "sentry.json", sentry)
 	made := ok(t, p, "ingest-telemetry", "sentry", path, "--no-sync")
@@ -136,6 +142,7 @@ func TestAnInboxRecordKeepsWhatItDoesNotKnow(t *testing.T) {
 
 // A long comment is read from standard input with "-".
 func TestACommentFromStandardInput(t *testing.T) {
+	t.Parallel()
 	p, s := setup(t, "local")
 	ok(t, p, "create", "--title", "One")
 	var stdout, stderr bytes.Buffer

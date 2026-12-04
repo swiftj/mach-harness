@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"io"
+	"mach/internal/work"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -177,8 +178,6 @@ func sortedKeys(entries map[string]*Entry) []string {
 	return keys
 }
 
-var ticketNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$`)
-
 // dependsInForce is a slice's dependencies: those Product Studio handed over, then those its ticket's amendments added.
 func (l *Line) dependsInForce(key string, e *Entry, entries map[string]*Entry) []depName {
 	var out []depName
@@ -193,7 +192,7 @@ func (l *Line) dependsInForce(key string, e *Entry, entries map[string]*Entry) [
 		}
 	}
 	ticket := e.Ticket()
-	if ticket == "" || !ticketNameRE.MatchString(ticket) {
+	if ticket == "" || !work.TicketIDRE.MatchString(ticket) {
 		return out
 	}
 	c := l.readCell(ticket)
@@ -453,7 +452,7 @@ func (l *Line) PlanFor(led *Ledger, record bool, first []string) (*Plan, error) 
 			r.Reasons = append(r.Reasons, "Another Factory built it: its approved spec is on the integration branch.")
 		case w.Status == "integrated":
 			r.State, r.IntegratedCommit = "completed", nilIfEmpty(w.Commit)
-			r.Reasons = append(r.Reasons, fmt.Sprintf("Its work is on the integration branch (%s).", cut(w.Commit, 12)))
+			r.Reasons = append(r.Reasons, fmt.Sprintf("Its work is on the integration branch (%s).", work.Cut(w.Commit, 12)))
 			if e.ProductPending != nil {
 				r.Stale = append(r.Stale, "A newer revision is waiting; run intake to take it.")
 			}
@@ -666,24 +665,17 @@ func sortedMapKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-func cut(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
-}
-
 // parkedWords is the sentence a person reads about a parked ticket (0.38.1 parking.words).
 func parkedWords(by, at, why string) string {
-	who := cut(strings.Join(strings.Fields(by), " "), 80)
+	who := work.Cut(strings.Join(strings.Fields(by), " "), 80)
 	if who == "" {
 		who = "A person"
 	}
 	said := "Parked by " + who
-	if when := cut(at, 10); when != "" {
+	if when := work.Cut(at, 10); when != "" {
 		said += " on " + when
 	}
-	if w := cut(strings.Join(strings.Fields(why), " "), 300); w != "" {
+	if w := work.Cut(strings.Join(strings.Fields(why), " "), 300); w != "" {
 		return said + ": " + w
 	}
 	return said + "."

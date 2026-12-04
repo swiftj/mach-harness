@@ -44,6 +44,7 @@ func grant(t *testing.T, p *testkit.Project, change func(map[string]any)) {
 }
 
 func TestAValidLocalGrantIsTheBaseline(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	grant(t, p, nil)
 	pol := Read(context.Background(), here, p.Dir)
@@ -59,6 +60,7 @@ func TestAValidLocalGrantIsTheBaseline(t *testing.T) {
 }
 
 func TestARunnerFileThatCannotBeAGrantIsRefused(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		change func(map[string]any)
@@ -85,6 +87,7 @@ func TestARunnerFileThatCannotBeAGrantIsRefused(t *testing.T) {
 }
 
 func TestAbsentOrNullOptionalLimitsAreNoLimit(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	grant(t, p, func(r map[string]any) {
 		r["limits"].(map[string]any)["max_budget_usd_per_run"] = nil
@@ -100,6 +103,7 @@ func TestAbsentOrNullOptionalLimitsAreNoLimit(t *testing.T) {
 }
 
 func TestAWritableLinkedOrTrackedFileIsRefused(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	grant(t, p, nil)
 	_ = os.Chmod(Path(p.Dir), 0o666)
@@ -133,6 +137,7 @@ func settings(t *testing.T, p *testkit.Project, text string) *config.Config {
 }
 
 func TestTrackedSettingsCanOnlyNarrow(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	grant(t, p, func(r map[string]any) {
 		r["limits"].(map[string]any)["max_runs_per_day"] = 10
@@ -159,6 +164,7 @@ func TestTrackedSettingsCanOnlyNarrow(t *testing.T) {
 }
 
 func TestTrackedSettingsAloneNeverEnable(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	cfg := settings(t, p, `{"factory": {"supervisor": true, "autonomy_ceiling": "supervised"}}`)
 	if pol := Effective(Read(context.Background(), here, p.Dir), cfg); pol.Running() {
@@ -167,6 +173,7 @@ func TestTrackedSettingsAloneNeverEnable(t *testing.T) {
 }
 
 func TestReviewSettingsThatRemoveTheSecurityCheckHoldUnattendedWork(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	grant(t, p, nil)
 	cfg := settings(t, p, `{"review": {"security_veto": false, "medium": {"reviewers": 1}, "high": {"human_approval": false}}, "security": {"scan": {"enabled": false}}}`)
@@ -180,6 +187,7 @@ func TestReviewSettingsThatRemoveTheSecurityCheckHoldUnattendedWork(t *testing.T
 }
 
 func TestTheStatementFollowsTheToolList(t *testing.T) {
+	t.Parallel()
 	plain := ExecutionRisk(DefaultTools("/p"))
 	if len(plain.UnrestrictedTools) != 0 || !strings.Contains(plain.Statement[0], "Bash(/p/.factory/bin/mach *)") {
 		t.Errorf("%+v", plain)
@@ -198,6 +206,7 @@ func TestTheStatementFollowsTheToolList(t *testing.T) {
 }
 
 func TestBuildRefusesABadLimitBeforeAnythingIsWritten(t *testing.T) {
+	t.Parallel()
 	v := 0.5
 	if _, err := Build(here, "/p", Request{Limits: map[string]*float64{"max_budget_usd_per_run": &v}}, "x", "claude", "main", "", time.Now()); err == nil {
 		t.Error("below the range")
@@ -222,6 +231,7 @@ func TestMissingFlagsAreReadFromHelp(t *testing.T) {
 }
 
 func TestTheOutdatedConsentReadsAsNotUsable(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	grant(t, p, func(r map[string]any) {
 		r["allowed_tools"] = []any{"Read", "Bash(python3 *)", "Bash(" + p.Dir + "/.factory/bin/mach build *)"}
@@ -238,6 +248,7 @@ func TestTheOutdatedConsentReadsAsNotUsable(t *testing.T) {
 }
 
 func TestRecordsWrittenBack(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	grant(t, p, func(r map[string]any) { r["execution_risk_accepted"] = map[string]any{"by": "Dana"} })
 	pol := Read(context.Background(), here, p.Dir)

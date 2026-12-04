@@ -13,6 +13,7 @@ import (
 )
 
 func TestDispatchOpensTheTicketAtSpecReadyAndSaysWorkScheduled(t *testing.T) {
+	t.Parallel()
 	p := testkit.New(t)
 	readyFolder(t, p, "SLICE-001", []string{})
 	p.Commit("Ready")

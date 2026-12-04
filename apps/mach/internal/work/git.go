@@ -81,7 +81,7 @@ func saveUncommitted(ctx context.Context, work, tip, message string) (*Saved, er
 			return "", err
 		}
 		if !res.OK() {
-			return "", errors.New(cut(strings.TrimSpace(res.Stderr+res.Stdout), 300))
+			return "", errors.New(Cut(strings.TrimSpace(res.Stderr+res.Stdout), 300))
 		}
 		return strings.TrimSpace(res.Stdout), nil
 	}

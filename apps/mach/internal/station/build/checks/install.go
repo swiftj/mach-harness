@@ -83,7 +83,7 @@ func ChooseManager(b *core.Build, folder, named string) (string, error) {
 	if len(found) > 1 {
 		return "", refusal.Newf("package-manager-unclear", "%s holds the manifests of more than one package manager (%s), so MACH cannot tell "+
 			"which one this package belongs to. Nothing was installed.", strings.ToUpper(where[:1])+where[1:], strings.Join(found, ", ")).
-			Then(fmt.Sprintf("Run this again naming one: %s install %s <task> --manager %s.", core.Cmd, b.ID, found[0]))
+			Then(fmt.Sprintf("Run this again naming one: %s install %s <task> --manager %s.", b.Command(), b.ID, found[0]))
 	}
 	return found[0], nil
 }

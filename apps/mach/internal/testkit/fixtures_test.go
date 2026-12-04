@@ -21,6 +21,7 @@ var commitLike = regexp.MustCompile(`\b[0-9a-f]{40}\b`)
 // working copy is on the commit and branch 0.38.1 left it on, with its tracked files as committed; and no placeholder
 // is left behind.
 func TestEveryFixtureLoads(t *testing.T) {
+	t.Parallel()
 	names := Fixtures()
 	if len(names) < 10 {
 		t.Fatalf("only %d fixtures: %v", len(names), names)
@@ -110,6 +111,14 @@ func TestEveryFixtureLoads(t *testing.T) {
 				if branch := strings.TrimPrefix(w.Branch, "refs/heads/"); branch != "" && repo.Branch(ctx) != branch {
 					t.Errorf("%s: on %q, not %q", w.Path, repo.Branch(ctx), branch)
 				}
+				// The working copy belongs to this project's repository, and the repository knows it here.
+				if common := p.GitIn(repo.Dir, "rev-parse", "--path-format=absolute", "--git-common-dir"); common != p.Path(".git") {
+					t.Errorf("%s: its repository is %s, not this project's", w.Path, common)
+				}
+			}
+			listed := p.Git("worktree", "list", "--porcelain")
+			if strings.Contains(listed, "prunable") || strings.Count(listed, "worktree "+p.Dir) != len(record.Worktrees)+1 {
+				t.Errorf("the repository's working copies are not this project's:\n%s", listed)
 			}
 			for ref, id := range record.Refs {
 				if got := p.Git("rev-parse", ref); got != id {
@@ -122,6 +131,7 @@ func TestEveryFixtureLoads(t *testing.T) {
 }
 
 func TestFixturesAreSorted(t *testing.T) {
+	t.Parallel()
 	if names := Fixtures(); !slices.IsSorted(names) || slices.Contains(names, "") {
 		t.Fatal(names)
 	}

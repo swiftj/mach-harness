@@ -102,22 +102,22 @@ func Lanes(b *core.Build) (*LanesAnswer, error) {
 	}
 	ready := l.State == "planned" && beforeDone
 	a.Ready = &ready
-	open := fmt.Sprintf("%s lanes-open %s --holder <holder>", core.Cmd, b.ID)
+	open := fmt.Sprintf("%s lanes-open %s --holder <holder>", b.Command(), b.ID)
 	switch l.State {
 	case "planned":
-		a.Next = fmt.Sprintf("%s next %s", core.Cmd, b.ID)
+		a.Next = fmt.Sprintf("%s next %s", b.Command(), b.ID)
 		if beforeDone {
 			a.Next = open
 		}
 	case "open":
-		a.Next = fmt.Sprintf("%s join %s", core.Cmd, b.ID)
+		a.Next = fmt.Sprintf("%s join %s", b.Command(), b.ID)
 		for _, s := range a.Lanes {
 			if s.Status != "done" && s.Status != "handed-back" {
 				a.Next = open
 			}
 		}
 	default:
-		a.Next = fmt.Sprintf("%s next %s", core.Cmd, b.ID)
+		a.Next = fmt.Sprintf("%s next %s", b.Command(), b.ID)
 	}
 	return a, nil
 }

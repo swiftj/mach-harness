@@ -39,7 +39,7 @@ type Needs struct {
 	// EpicCurrent is how an epic works today, compiled from the slices merged on this computer's copy of the
 	// integration branch (0.38.1: skills/run/scripts/current.py, through studio.py cmd_epic_current). epic is
 	// "EPIC-NNN" or an issue number, already checked. Nil refuses not-joined.
-	EpicCurrent func(c *cli.Call, epic string) (any, error)
+	EpicCurrent func(c *cli.Call, epic string) (EpicNow, error)
 
 	// GitHub is Product Studio's GitHub. Nil: the real one, through gh.
 	GitHub tracker.GitHub

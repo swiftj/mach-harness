@@ -1,6 +1,7 @@
 package work
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -71,7 +72,7 @@ func scanIDs(folders []string) (map[int]string, map[int][]Reserved) {
 // allocator for the whole factory (specs in the project's own folder, in every ticket and in the Product Studio draft
 // workspace, product work orders, and the numbers a project being brought in holds).
 func SliceIDs(project string) (map[int]string, map[int][]Reserved) {
-	used, reserved := scanIDs(registries(project))
+	used, reserved := scanIDs(Registries(project))
 	for _, folder := range []string{filepath.Join(project, "product", "slices"), filepath.Join(project, ".factory", "studio", "draft", "product", "slices")} {
 		names, _ := filepath.Glob(filepath.Join(folder, "SLICE-*.json"))
 		sort.Strings(names)
@@ -145,26 +146,7 @@ func (s *station) sharedSliceIDs(c *cli.Call, project string) (map[int]string, [
 	var notes []string
 	repo := gitx.At(project)
 	cfg, _ := loadConfig(project)
-	named := ""
-	if cfg != nil {
-		named = strings.TrimSpace(cfg.Merge.Into)
-	}
-	var branches []string
-	if named != "" {
-		branches = []string{named}
-	} else if head, _ := repo.Out(c, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"); head != "" {
-		_, b, _ := strings.Cut(head, "/")
-		branches = []string{b}
-	} else {
-		branches = []string{"main", "master"}
-	}
-	ref := ""
-	for _, b := range branches {
-		if repo.Has(c, "rev-parse", "--verify", "-q", "refs/remotes/origin/"+b) {
-			ref = "refs/remotes/origin/" + b
-			break
-		}
-	}
+	ref := SharedMainRef(c, project)
 	if ref != "" {
 		lines, _ := repo.Lines(c, "ls-tree", "--name-only", ref, "--", "specs/slices/")
 		for _, path := range lines {
@@ -209,6 +191,32 @@ func (s *station) sharedSliceIDs(c *cli.Call, project string) (map[int]string, [
 		}
 	}
 	return used, notes
+}
+
+// SharedMainRef is origin's main branch as this checkout last fetched it (refs/remotes/origin/<main>), "" when there is
+// none: merge.into when the settings name it, else origin's HEAD, else main or master. 0.38.1: cell.py shared_main_ref.
+func SharedMainRef(ctx context.Context, project string) string {
+	repo := gitx.At(project)
+	cfg, _ := loadConfig(project)
+	named := ""
+	if cfg != nil {
+		named = strings.TrimSpace(cfg.Merge.Into)
+	}
+	var branches []string
+	if named != "" {
+		branches = []string{named}
+	} else if head, _ := repo.Out(ctx, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"); head != "" {
+		_, b, _ := strings.Cut(head, "/")
+		branches = []string{b}
+	} else {
+		branches = []string{"main", "master"}
+	}
+	for _, b := range branches {
+		if repo.Has(ctx, "rev-parse", "--verify", "-q", "refs/remotes/origin/"+b) {
+			return "refs/remotes/origin/" + b
+		}
+	}
+	return ""
 }
 
 // SharedSliceIDs is 0.38.1 cell.py shared_slice_ids for another station (the merge station renumbering a person's

@@ -66,7 +66,7 @@ func Lint(b *core.Build) (*LintAnswer, error) {
 	lint, command := LintCmd(b), FormatCmd(b)
 	if lint == "" && command == "" {
 		return &LintAnswer{Status: "NONE", TicketID: b.ID, Note: fmt.Sprintf("No lint or format command is recorded for this build, so there is "+
-			`nothing to run. Give it one with %s set-commands %s --lint-cmd "<command>" --reason "<why>" (or --format-cmd), then run this again.`, core.Cmd, b.ID)}, nil
+			`nothing to run. Give it one with %s set-commands %s --lint-cmd "<command>" --reason "<why>" (or --format-cmd), then run this again.`, b.Command(), b.ID)}, nil
 	}
 	answer := &LintAnswer{Status: "PASS", TicketID: b.ID, Workdir: b.Work()}
 	failed := false
@@ -112,7 +112,7 @@ func openTask(b *core.Build, taskID, verb, nothing, how string) (*core.Task, err
 	}
 	if b.Info.Stage != work.Building {
 		return nil, refusal.Newf("wrong-stage", "%s is not building (stage: %s), so it has no open task to %s.", b.ID, b.Info.Stage, nothing).
-			Then(fmt.Sprintf("A revision round opens tasks again: %s revise %s --findings <file>.", core.Cmd, b.ID))
+			Then(fmt.Sprintf("A revision round opens tasks again: %s revise %s --findings <file>.", b.Command(), b.ID))
 	}
 	task, err := b.Task(taskID)
 	if err != nil {
@@ -120,7 +120,7 @@ func openTask(b *core.Build, taskID, verb, nothing, how string) (*core.Task, err
 	}
 	first := b.Record.NextTask()
 	if task.Done() || first != nil && first.ID != task.ID {
-		next := fmt.Sprintf("Every task is done: %s finish %s.", core.Cmd, b.ID)
+		next := fmt.Sprintf("Every task is done: %s finish %s.", b.Command(), b.ID)
 		if first != nil {
 			next = fmt.Sprintf("The open task is %s: %s %s %s %s%s.", first.ID, core.Cmd, verb, b.ID, first.ID, how)
 		}
@@ -175,7 +175,7 @@ func Format(b *core.Build, taskID string) (*FormatAnswer, error) {
 	if command == "" {
 		return nil, refusal.New("no-format-command", "No format command is recorded for this build.").
 			Then(fmt.Sprintf(`Give it one, and run this again: %s set-commands %s --format-cmd "<command>" --reason "<why>". A command with {files} `+
-				"in it is run on exactly the task's changed files.", core.Cmd, b.ID))
+				"in it is run on exactly the task's changed files.", b.Command(), b.ID))
 	}
 	files := b.ChangedFiles()
 	if len(files) == 0 {

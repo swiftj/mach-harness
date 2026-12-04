@@ -30,10 +30,10 @@ type cliContext = context.Context
 var (
 	specFileRE       = regexp.MustCompile(`^SLICE-(\d{3,})-.*\.md$`)
 	sliceNumberRE    = regexp.MustCompile(`SLICE-(\d{3,})`)
-	placeholderSpot  = regexp.MustCompile(`<(?:[A-Za-z][^<>\n]*)>`)
-	inlineCodeRE     = regexp.MustCompile("`[^`]*`")
-	quotedRE         = regexp.MustCompile(`"[^"\n]*"`)
-	intentTitleRE    = regexp.MustCompile(`(?m)^# Intent: \S`)
+	PlaceholderRE    = regexp.MustCompile(`<(?:[A-Za-z][^<>\n]*)>`)
+	InlineCodeRE     = regexp.MustCompile("`[^`]*`")
+	QuotedRE         = regexp.MustCompile(`"[^"\n]*"`)
+	IntentTitleRE    = regexp.MustCompile(`(?m)^# Intent: \S`)
 	riskTiers        = []string{"High", "Medium", "Low"}
 	intentSections   = []string{"Why", "Goal ancestry", "Constraints", "Risk", "Deferred work"}
 	intentFields     = []string{"Ticket", "Slice", "Mode", "Status"}
@@ -91,9 +91,9 @@ func relInside(root, path string) (string, error) {
 	return rel, nil
 }
 
-// registries are every specs/slices folder that shares the slice ID space: the project's own, every ticket's working
+// Registries are every specs/slices folder that shares the slice ID space: the project's own, every ticket's working
 // copy, and the Product Studio draft workspace.
-func registries(project string) []string {
+func Registries(project string) []string {
 	folders := []string{filepath.Join(project, "specs", "slices"), filepath.Join(project, studioDraftSpecs)}
 	entries, _ := os.ReadDir(store.In(project).Tickets())
 	var tickets []string
@@ -112,23 +112,27 @@ func registries(project string) []string {
 	return found
 }
 
-func samePath(a, b string) bool {
+// SamePath reports whether two paths name the same file or folder: the same path, or the same once links are followed.
+func SamePath(a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
 	ra, err1 := filepath.EvalSymlinks(a)
 	rb, err2 := filepath.EvalSymlinks(b)
 	return err1 == nil && err2 == nil && ra == rb
 }
 
-// specsSharingIDs is the other specs a spec's ID is checked against. A slice Product Studio handed over is one slice on
+// SpecsSharingIDs is the other specs a spec's ID is checked against. A slice Product Studio handed over is one slice on
 // both sides of the hand-off: a file on the other side with an ID in sameSlice is that same slice, not a duplicate.
-func specsSharingIDs(project, spec string, sameSlice []string) map[string]string {
+func SpecsSharingIDs(project, spec string, sameSlice []string) map[string]string {
 	draft := filepath.Join(project, studioDraftSpecs)
-	inDraft := samePath(filepath.Dir(spec), draft)
+	inDraft := SamePath(filepath.Dir(spec), draft)
 	others := map[string]string{}
-	for _, folder := range registries(project) {
-		if samePath(folder, filepath.Dir(spec)) {
+	for _, folder := range Registries(project) {
+		if SamePath(folder, filepath.Dir(spec)) {
 			continue
 		}
-		across := samePath(folder, draft) != inDraft
+		across := SamePath(folder, draft) != inDraft
 		names, _ := filepath.Glob(filepath.Join(folder, "SLICE-*.md"))
 		sort.Strings(names)
 		for _, path := range names {
@@ -219,7 +223,7 @@ func (s *station) specChecks(c cliContext, t *Ticket, cell *Cell, spec string, s
 	}
 	out := &specCheck{found: s.shippedRules(c, t.Project)}
 	out.listing, out.packs = s.policyListing(c, t.Project, cell)
-	findings, raw, err := s.n.CheckSpec(c, SpecInput{Text: text, Name: filepath.Base(spec), Others: specsSharingIDs(t.Project, spec, sameSlice),
+	findings, raw, err := s.n.CheckSpec(c, SpecInput{Text: text, Name: filepath.Base(spec), Others: SpecsSharingIDs(t.Project, spec, sameSlice),
 		Ready: true, Principles: principles, Shipped: out.found.Rules, Packs: out.packs})
 	if err != nil {
 		return nil, err
@@ -312,16 +316,16 @@ func severalProjects(numbers []int) string {
 		"grooming stops here rather than go on without them: a person closes the one that should not be there, then grooming carries on.", list)
 }
 
-// markdownSections is a Markdown text's '## ' sections, by title; "" is the text before the first.
-func markdownSections(text string) map[string][]string {
+// MarkdownSections is a Markdown text's '## ' sections, by title; "" is the text before the first.
+func MarkdownSections(text string) map[string][]string {
 	sections := map[string][]string{"": nil}
 	current, fenced := "", false
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSuffix(line, "\r")
-		if fenceRE.MatchString(line) {
+		if FenceRE.MatchString(line) {
 			fenced = !fenced
 		}
-		if m := sectionRE.FindStringSubmatch(line); m != nil && !fenced {
+		if m := SectionRE.FindStringSubmatch(line); m != nil && !fenced {
 			current = m[1]
 			if _, ok := sections[current]; !ok {
 				sections[current] = []string{}
@@ -333,11 +337,11 @@ func markdownSections(text string) map[string][]string {
 	return sections
 }
 
-// fields is the '- **Name:** value' lines, the first of each name.
-func fields(lines []string) map[string]string {
+// Fields is the '- **Name:** value' lines, the first of each name.
+func Fields(lines []string) map[string]string {
 	found := map[string]string{}
 	for _, line := range lines {
-		if m := fieldRE.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+		if m := FieldRE.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
 			if _, ok := found[m[1]]; !ok {
 				found[m[1]] = strings.TrimSpace(m[2])
 			}
@@ -346,7 +350,8 @@ func fields(lines []string) map[string]string {
 	return found
 }
 
-func hasContent(lines []string) bool {
+// HasContent reports whether any of the lines holds more than spaces.
+func HasContent(lines []string) bool {
 	for _, l := range lines {
 		if strings.TrimSpace(l) != "" {
 			return true
@@ -355,8 +360,8 @@ func hasContent(lines []string) bool {
 	return false
 }
 
-// leftover is a template comment or a placeholder still in a text (outside a diagram, where <<interface>> belongs).
-func leftover(text string) []string {
+// Leftover is a template comment or a placeholder still in a text (outside a diagram, where <<interface>> belongs).
+func Leftover(text string) []string {
 	drawn := map[int]bool{}
 	found, _ := adr.Diagrams(text)
 	for _, d := range found {
@@ -367,13 +372,13 @@ func leftover(text string) []string {
 	var problems []string
 	for i, line := range strings.Split(text, "\n") {
 		number := i + 1
-		bare := quotedRE.ReplaceAllString(inlineCodeRE.ReplaceAllString(line, ""), `""`)
+		bare := QuotedRE.ReplaceAllString(InlineCodeRE.ReplaceAllString(line, ""), `""`)
 		switch {
 		case strings.Contains(line, "<!--"):
 			problems = append(problems, fmt.Sprintf("line %d: remove the template comment", number))
 		case drawn[number]:
 		default:
-			if m := placeholderSpot.FindString(bare); m != "" && !strings.HasPrefix(m, "<http://") && !strings.HasPrefix(m, "<https://") {
+			if m := PlaceholderRE.FindString(bare); m != "" && !strings.HasPrefix(m, "<http://") && !strings.HasPrefix(m, "<https://") {
 				problems = append(problems, fmt.Sprintf("line %d: replace the placeholder %s", number, m))
 			}
 		}
@@ -388,32 +393,62 @@ func CheckIntent(path string, header []string) []string {
 	return problems
 }
 
-// checkIntent checks an intent.md; Product Studio passes fewer header fields. Returns the problems and the risk tier.
+// CheckIntentFile is 0.38.1 cell.py check_intent: an intent.md's problems, one line each and named by the file, and its
+// risk tier as written. Product Studio checks a slice's why with it, with fewer header fields (its why has no ticket).
+func CheckIntentFile(path string, header []string) ([]string, string) {
+	problems, tier, risk := intentProblems(path, header)
+	if risk == nil {
+		return problems, tier // the file is missing: said as it is
+	}
+	for i, p := range problems {
+		problems[i] = filepath.Base(path) + ": " + p
+	}
+	return problems, tier
+}
+
+// checkIntent checks a ticket's intent.md: CheckIntentFile, and the grooming rule its '## Risk' may name. Returns the
+// problems and the risk tier.
 func (s *station) checkIntent(path string, header []string) ([]string, string) {
+	problems, tier, risk := intentProblems(path, header)
+	if rule := strings.Trim(risk["Rule"], "` "); rule != "" && !groomingRule(rule) {
+		problems = append(problems, "'## Risk' Rule must be one of: "+strings.Join(groomingRules, ", "))
+	}
+	if risk == nil {
+		return problems, tier // the file is missing: said as it is
+	}
+	for i, p := range problems {
+		problems[i] = filepath.Base(path) + ": " + p
+	}
+	return problems, tier
+}
+
+// intentProblems is an intent.md's problems, not yet named by the file, its tier and its '## Risk' fields; nil fields
+// when the file is missing.
+func intentProblems(path string, header []string) ([]string, string, map[string]string) {
 	text, err := readText(path)
 	if err != nil {
-		return []string{fmt.Sprintf("%s is missing. Write it from assets/intent-template.md before finalizing.", path)}, ""
+		return []string{fmt.Sprintf("%s is missing. Write it from assets/intent-template.md before finalizing.", path)}, "", nil
 	}
-	problems := leftover(text)
-	if !intentTitleRE.MatchString(text) {
+	problems := Leftover(text)
+	if !IntentTitleRE.MatchString(text) {
 		problems = append(problems, "the first heading must read '# Intent: <title>'")
 	}
-	sections := markdownSections(text)
+	sections := MarkdownSections(text)
 	for _, name := range intentSections {
 		lines, ok := sections[name]
 		if !ok {
 			problems = append(problems, fmt.Sprintf("missing section '## %s'", name))
-		} else if !hasContent(lines) {
+		} else if !HasContent(lines) {
 			problems = append(problems, fmt.Sprintf("'## %s' is empty; write '- None.' if nothing applies", name))
 		}
 	}
-	head := fields(sections[""])
+	head := Fields(sections[""])
 	for _, name := range header {
 		if head[name] == "" {
 			problems = append(problems, fmt.Sprintf("missing header line '- **%s:** ...'", name))
 		}
 	}
-	risk := fields(sections["Risk"])
+	risk := Fields(sections["Risk"])
 	tier := risk["Tier"]
 	if !contains(riskTiers, tier) {
 		problems = append(problems, "'## Risk' needs '- **Tier:** High', 'Medium' or 'Low'")
@@ -421,13 +456,7 @@ func (s *station) checkIntent(path string, header []string) ([]string, string) {
 	if risk["Reason"] == "" {
 		problems = append(problems, "'## Risk' needs '- **Reason:** ...'")
 	}
-	if rule := strings.Trim(risk["Rule"], "` "); rule != "" && !groomingRule(rule) {
-		problems = append(problems, "'## Risk' Rule must be one of: "+strings.Join(groomingRules, ", "))
-	}
-	for i, p := range problems {
-		problems[i] = filepath.Base(path) + ": " + p
-	}
-	return problems, tier
+	return problems, tier, risk
 }
 
 // holdRiskFloor raises a security-scan ticket's tier to the lowest its labels allow, recording risk_floor; a record this
@@ -539,7 +568,7 @@ func errorsIn(findings []Finding) int {
 func shippedLine(found Shipped) string {
 	where := "(none could be read)"
 	if found.Commit != nil {
-		where = fmt.Sprintf("at %s on '%s'", cut(*found.Commit, 12), Val(found.Branch))
+		where = fmt.Sprintf("at %s on '%s'", Cut(*found.Commit, 12), Val(found.Branch))
 	}
 	line := fmt.Sprintf("shipped rules: %d %s.", len(found.Rules), where)
 	if len(found.Notes) > 0 {
@@ -610,7 +639,7 @@ func (s *station) validate() verb {
 			}
 			found := s.shippedRules(c, t.Project)
 			_, packs := s.policyListing(c, t.Project, cell)
-			findings, raw, err := s.n.CheckSpec(c, SpecInput{Text: text, Name: filepath.Base(spec), Others: specsSharingIDs(t.Project, spec, cell.HandedOver()),
+			findings, raw, err := s.n.CheckSpec(c, SpecInput{Text: text, Name: filepath.Base(spec), Others: SpecsSharingIDs(t.Project, spec, cell.HandedOver()),
 				Ready: f.bool("ready"), Principles: principles, Shipped: found.Rules, Packs: packs})
 			if err != nil {
 				return nil, err
@@ -1327,7 +1356,7 @@ func (s *station) principlesChanged(c cliContext, t *Ticket, cell *Cell, cache *
 		}
 		return fmt.Sprintf("The product principles changed after this spec answered them (revision %s answered; revision %s was read from GitHub on %s for "+
 			"%s, the newest copy on this machine). They bind slices marked ready from now on; this work goes on as it was answered, and is not restarted.",
-			revision, strings.Trim(string(rawOrNull(newest.Revision)), `"`), cut(newest.ReadAt, 10), newest.ticket)
+			revision, strings.Trim(string(rawOrNull(newest.Revision)), `"`), Cut(newest.ReadAt, 10), newest.ticket)
 	}
 	return ""
 }
@@ -1441,7 +1470,7 @@ func (s *station) policyAccept() verb {
 					_ = store.Unmarshal(fresh.PolicyAcceptances, &list)
 				}
 				list = append(list, map[string]any{"statement": f.str("policy"), "by": words(f.str("by")), "owner_check": check,
-					"reason": cut(words(f.str("reason")), 2000), "at": t.Env.stamp(), "recorded_by": recordedVia["terminal"]})
+					"reason": Cut(words(f.str("reason")), 2000), "at": t.Env.stamp(), "recorded_by": recordedVia["terminal"]})
 				data, err := store.Marshal(list)
 				fresh.PolicyAcceptances = jsontext.Value(strings.TrimSpace(string(data)))
 				if fresh.PolicyConcernsOpen != nil {

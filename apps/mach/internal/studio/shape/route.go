@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"mach/internal/work"
 	"slices"
 	"strings"
 
@@ -376,7 +377,7 @@ func (s *Studio) LookbackRecord(ctx context.Context, id, outcome, assumption, re
 		return nil, refusal.New("usage", "Name one outcome (--outcome O-N) or one assumption (--assumption A-N).").Then("Name one.")
 	}
 	if !pattern.MatchString(ident) {
-		return nil, refusal.Newf("not-an-id", "'%s' is not %s's ID, such as %s.", cut(ident, 12), what, example).Then("Name it by its ID.")
+		return nil, refusal.Newf("not-an-id", "'%s' is not %s's ID, such as %s.", work.Cut(ident, 12), what, example).Then("Name it by its ID.")
 	}
 	if !slices.Contains(results, result) {
 		return nil, refusal.Newf("not-a-result", "%s is looked back on as %s or %s.", capitalize(what), strings.Join(results[:len(results)-1], ", "), results[len(results)-1]).

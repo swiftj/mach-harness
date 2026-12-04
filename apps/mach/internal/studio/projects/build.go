@@ -807,13 +807,6 @@ func (s *Studio) build(needs Needs, in *incoming, mapping map[string]string, mod
 	return out, failed
 }
 
-var (
-	packRowRE = regexp.MustCompile(`^[-*+]\s+\*\*(POL-[A-Za-z0-9-]+)\*\*\s+\(sha256 ([0-9a-f]{12})\):\s+(Followed|Concerns)\.?\s*$`)
-	concernRE = regexp.MustCompile(`^[-*+]\s+\*\*(POL-[A-Za-z0-9-]+)\*\*:\s+"(.*)"\s+\*\*Cannot be met:\*\*\s*(.*?)\s*\*\*Owner:\*\*\s*(.*?)\s*\*\*Resolution:\*\*\s*(.*?)\s*$`)
-)
-
-var _ = policies.Read
-
 // specNotes is what rewriting cannot fix in one spec: rows naming shipped rules, policy rows and accepted concerns.
 func specNotes(out *built, rel, now, spec string) {
 	for _, row := range slice.ParseEffects(spec).Rows {
@@ -822,11 +815,11 @@ func specNotes(out *built, rel, now, spec string) {
 	}
 	for n, line := range lines(spec) {
 		trimmed := strings.TrimSpace(line)
-		if packRowRE.MatchString(trimmed) && !containsString(out.policyRows, now) {
+		if policies.PackRowRE.MatchString(trimmed) && !containsString(out.policyRows, now) {
 			out.policyRows = append(out.policyRows, now)
 		}
-		if m := concernRE.FindStringSubmatch(trimmed); m != nil && strings.HasPrefix(m[5], "accepted by") {
-			out.acceptedConcerns = append(out.acceptedConcerns, Concern{Slice: now, File: rel, Line: n + 1, Policy: m[1], Resolution: cut(m[5], 300),
+		if m := policies.ConcernRE.FindStringSubmatch(trimmed); m != nil && strings.HasPrefix(m[5], "accepted by") {
+			out.acceptedConcerns = append(out.acceptedConcerns, Concern{Slice: now, File: rel, Line: n + 1, Policy: m[1], Resolution: work.Cut(m[5], 300),
 				Words: "accepted in the old repository under its policy packs; check it against this organisation's"})
 		}
 	}

@@ -62,7 +62,7 @@ var (
 	issueURLRE   = regexp.MustCompile(`^https://github\.com/([^/\s]+)/([^/\s]+)/issues/(\d+)(?:#issuecomment-\d+)?$`)
 	faultIDRE    = regexp.MustCompile(`^[0-9a-f]{12}$`)
 	networkWords = []string{"error connecting", "could not resolve", "dial tcp", "timeout", "timed out", "no such host", "network is unreachable", "connection refused"}
-	installWords = map[string]string{"plugin": "the Claude Code plugin", "project": "copied into the project by the installer"}
+	installWords = map[string]string{"project": "copied into the project by the installer"}
 )
 
 func marker(fingerprint string) string {

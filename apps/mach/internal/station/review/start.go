@@ -338,14 +338,9 @@ func out0(folder string) string { return filepath.Join(folder, "packet.json") }
 // prompts are each seat's whole prompt, with the absolute path of everything it names, so no chair composes one by hand
 // and leaves a path out.
 func (s *Station) prompts(t *work.Ticket, panel []Seat, packet string) map[string]string {
+	// The review skill and the program, where mach install puts them in the project.
 	home := filepath.Join(t.Project, ".claude", "skills", "mach-review")
-	if s.n.SkillDir != nil {
-		home = s.n.SkillDir(t.Project)
-	}
-	mach := filepath.Join(store.In(t.Project).Bin(), "mach")
-	if s.n.Mach != nil {
-		mach = s.n.Mach(t.Project)
-	}
+	mach := work.MachCommand(t.Project)
 	out := map[string]string{}
 	for _, seat := range panel {
 		roles := []string{seat.Role}

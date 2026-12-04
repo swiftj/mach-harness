@@ -2,8 +2,6 @@ package handoff
 
 import (
 	"context"
-	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -182,25 +180,8 @@ const ForcedFolder = `This project's settings send Product Studio's hand-off to 
 // ForcedToFolder reports whether studio.handoff is "folder": the hand-off always uses the ready folder and GitHub is
 // not asked. An unreadable or unknown value means "auto".
 func (h *Handoff) ForcedToFolder() bool {
-	return StudioSetting(h.Project, "handoff") == "folder"
-}
-
-// StudioSetting is one setting of the "studio" section of .factory/config.json as text, "" when it is not there or
-// not text. The config package has no studio section yet, so it is read from the settings' kept fields.
-func StudioSetting(project, name string) string {
-	settings, err := config.Load(project)
-	if err != nil {
-		return ""
-	}
-	var section map[string]jsontext.Value
-	if raw, ok := settings.Rest["studio"]; !ok || json.Unmarshal(raw, &section) != nil {
-		return ""
-	}
-	var value string
-	if raw, ok := section[name]; !ok || json.Unmarshal(raw, &value) != nil {
-		return ""
-	}
-	return value
+	settings, err := config.Load(h.Project)
+	return err == nil && settings.Studio.HandoffTo() == "folder"
 }
 
 // Channel decides GitHub or the folder before anything is written. A GitHub tool that is installed but cannot be

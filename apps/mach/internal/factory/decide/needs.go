@@ -90,10 +90,6 @@ type Needs struct {
 
 	// Version is mach's own version, for a report of a problem with no internal error recorded.
 	Version string
-
-	// RunSkill and IntentSkill are the run and intent skills' commands as installed: "/mach" and "/mach-intent" (or
-	// "/mach:run" and "/mach:intent" as a plugin). "" for those defaults.
-	RunSkill, IntentSkill string
 }
 
 // TookOver is what a take-over did (0.38.1 decide_take_over's answer).
@@ -141,19 +137,10 @@ type AnswersEntry struct {
 	At     string `json:"at"`
 }
 
-func (n *Needs) runSkill() string {
-	if n.RunSkill == "" {
-		return "/mach"
-	}
-	return n.RunSkill
-}
+// runSkill and intentSkill are the run and intent skills' commands as mach install puts them in the project.
+func (n *Needs) runSkill() string { return "/mach" }
 
-func (n *Needs) intentSkill() string {
-	if n.IntentSkill == "" {
-		return "/mach-intent"
-	}
-	return n.IntentSkill
-}
+func (n *Needs) intentSkill() string { return "/mach-intent" }
 
 func (n *Needs) machine() notify.Machine {
 	m := notify.System()

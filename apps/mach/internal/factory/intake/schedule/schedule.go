@@ -26,7 +26,6 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -46,7 +45,6 @@ const (
 
 var (
 	prepareStages = []string{"", "interview", "spec-open", "spec-ready"}
-	safeNameRE    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$`)
 )
 
 // Parked is who parked a ticket, when and why.
@@ -140,24 +138,17 @@ func Number(ticket string) string {
 
 func waitingParked(ticket string) string { return Number(ticket) + ", parked" }
 
-func cut(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
-}
-
 // ParkedWords is why a parked ticket is held, in one sentence: who parked it, when, why, and how it comes back.
 func ParkedWords(p Parked, ticket string) string {
-	by := cut(strings.Join(strings.Fields(p.By), " "), 80)
+	by := work.Cut(strings.Join(strings.Fields(p.By), " "), 80)
 	if by == "" {
 		by = "a person"
 	}
 	said := by + " parked it"
-	if when := cut(p.At, 10); when != "" {
+	if when := work.Cut(p.At, 10); when != "" {
 		said += " on " + when
 	}
-	if why := cut(strings.Join(strings.Fields(p.Why), " "), 300); why != "" {
+	if why := work.Cut(strings.Join(strings.Fields(p.Why), " "), 300); why != "" {
 		said += " (" + why + ")"
 	}
 	return said + fmt.Sprintf("; it takes no place and starts only once a person names it (/mach %s) or unparks it", ticket)
@@ -487,7 +478,7 @@ func TicketFacts(ctx context.Context, project, ticket string, waitsFor []string)
 		f.Files = PlanFiles(ctx, project, ticket)
 	}
 	for _, name := range waitsFor {
-		if safeNameRE.MatchString(name) && parkedOf(readCell(project, name)) != nil {
+		if work.TicketIDRE.MatchString(name) && parkedOf(readCell(project, name)) != nil {
 			f.WaitsParked = append(f.WaitsParked, name)
 		}
 	}

@@ -224,5 +224,5 @@ func (s *session) removeCaches(scripts []string) []Change {
 
 func refuseNotInstalled(project string) error {
 	return refusal.Newf("not-installed", "MACH is not installed in %s, so it keeps no programs there.", project).
-		Then("Install MACH in this project with install.sh (or /mach:init with the plugin), then run this again.")
+		Then("Install MACH in this project with install.sh, then run this again.")
 }

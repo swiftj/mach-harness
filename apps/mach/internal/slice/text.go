@@ -114,7 +114,7 @@ func asciiLower(s string) string {
 	return string(b)
 }
 
-// isNone reports whether a bullet says there is nothing ("None", "None.").
-func isNone(text string) bool {
+// IsNone reports whether a bullet says there is nothing ("None", "None.").
+func IsNone(text string) bool {
 	return strings.ToLower(strings.TrimSpace(strings.TrimRight(text, "."))) == "none"
 }

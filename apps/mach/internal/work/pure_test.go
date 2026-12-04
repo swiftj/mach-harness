@@ -12,6 +12,7 @@ import (
 // From tests/test_small_change.py (RulesTest, SettingsTest, PlanTest, RecordTest).
 
 func TestSmallRules(t *testing.T) {
+	t.Parallel()
 	l := defaultLimits
 	small := func(m *SpecModel, text string, f SmallFacts) Verdict { return JudgeSpec(m, text, f, l) }
 	base := func() *SpecModel {
@@ -79,6 +80,7 @@ func TestSmallRules(t *testing.T) {
 }
 
 func TestSmallSettings(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	if l, notes := SmallLimits(cfg); l != defaultLimits || notes != nil {
 		t.Errorf("%+v %v", l, notes)
@@ -95,6 +97,7 @@ func TestSmallSettings(t *testing.T) {
 }
 
 func TestSmallPlanRules(t *testing.T) {
+	t.Parallel()
 	riskFor := func(f string) (string, string) {
 		if strings.HasPrefix(f, "auth/") {
 			return "High", "authentication"
@@ -119,6 +122,7 @@ func TestSmallPlanRules(t *testing.T) {
 // From the dependency tests (tests/test_build_install.py's plan part).
 
 func TestPlanDependencies(t *testing.T) {
+	t.Parallel()
 	plan := "## Tasks\n\n- [ ] T02 [impl] x\n- [ ] T03 [impl] y\n\n## Dependencies\n\n<!-- a hint -->\n" +
 		"- T02: `zod@3.23.8`\n- T02: `@scope/pkg@1.0.0` (dev)\n- T03: `httpx==0.27.2` (uv, in services/api)\n"
 	deps, problems := ParseDependencies(plan)
@@ -145,6 +149,7 @@ func TestPlanDependencies(t *testing.T) {
 // From tests/test_cell.py (CheckPlanTest's unreachable green) and tests/test_cell_lanes.py.
 
 func TestUnreachableGreen(t *testing.T) {
+	t.Parallel()
 	stuck := []string{
 		"- [ ] T01 [test] Table (FR-01, FR-02)",
 		"- [ ] T02 [test] Scenarios (AC-01, FR-06, FR-08, INV-03)",
@@ -162,6 +167,7 @@ func TestUnreachableGreen(t *testing.T) {
 }
 
 func TestLaneParts(t *testing.T) {
+	t.Parallel()
 	plan := "## Tasks\n\n### Before the lanes\n\n- [ ] T01 [test] a (FR-01)\n- [ ] T02 [impl] b (FR-01)\n\n### Lanes\n\n" +
 		"- [ ] T03 [test] c (FR-02)\n- [ ] T04 [impl] d (FR-02) (after T03)\n\n```\n### not a heading\n```\n\n### After the lanes\n\n- [ ] T05 [docs] e\n\n## Next\n"
 	r := readLaneParts(planTaskLines(plan))
@@ -186,6 +192,7 @@ func TestLaneParts(t *testing.T) {
 }
 
 func TestMarkdownAndAmendmentText(t *testing.T) {
+	t.Parallel()
 	spec := "# S\n\n## Dependencies and permissions\n\n- **External dependencies:** None.\n\n## Amendments\n\nold\n"
 	got := withDependencyLines(spec, []string{"SLICE-004"})
 	if !strings.Contains(got, "- **External dependencies:** SLICE-004 (built and merged first)") {

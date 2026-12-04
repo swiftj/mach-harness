@@ -8,7 +8,7 @@
 // exactly as it would have without it.
 //
 //	{"schema": 1,
-//	 "mach":   {"version", "install": "plugin" | "project", "commit"},
+//	 "mach":   {"version", "install": "project", "commit": null},
 //	 "line":   {"digest", "count", "files": {"skill:<name>" | "agent:<name>" | "workflow:<name>" | "plugin:manifest": sha256}},
 //	 "config": {"recorded", "digest", "models", "review": {"max_loops", "security_veto", "tiers"}, "max_parallel"},
 //	 "policy": {"autonomy", "max_risk", "allow_merge", "max_parallel", "allowed_tools_digest", "allowed_tools_count"},
@@ -40,7 +40,6 @@ import (
 	"strings"
 	"time"
 
-	"mach/internal/gitx"
 	"mach/internal/store"
 )
 
@@ -383,17 +382,11 @@ func machOf(ctx context.Context, pluginDir, kind string) Mach {
 	if v, ok := strOf(smallJSON(filepath.Join(pluginDir, ".claude-plugin", "plugin.json"))["version"]); ok && versionRE.MatchString(v) {
 		m.Version = &v
 	}
-	if kind == "plugin" || kind == "project" {
+	// MACH is installed in the project and loaded for the run as a plugin generated from it ("project"). The other kind
+	// 0.38.1 recorded, "plugin" with the plugin checkout's commit, was MACH installed by a person as a plugin, which
+	// 0.50.0 dropped.
+	if kind == "project" {
 		m.Install = &kind
-	}
-	if kind == "plugin" {
-		if _, err := os.Stat(filepath.Join(pluginDir, ".git")); err == nil {
-			ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			defer cancel()
-			if head := gitx.At(pluginDir).Head(ctx); hexRE.MatchString(head) {
-				m.Commit = &head
-			}
-		}
 	}
 	return m
 }

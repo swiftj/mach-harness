@@ -18,6 +18,7 @@ func project(t *testing.T) *testkit.Project {
 
 // From tests/test_validate_slice.py RegistryTest and CommandLineTest.
 func TestCheckCommand(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	good := fixture(t)
 	p.Write("cell/specs/slices/"+fixtureName, good)
@@ -53,6 +54,7 @@ func TestCheckCommand(t *testing.T) {
 // From tests/test_mach_shipped_effects.py, test_mach_product_principles.py and test_mach_policy_packs.py: the
 // command takes the shipped rules, the principles and the packs as files.
 func TestCheckCommandInputs(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	spec := fixture(t)
 	without := strings.Replace(spec, "## Effects on shipped behaviour\n\nNone.\n\n", "", 1)

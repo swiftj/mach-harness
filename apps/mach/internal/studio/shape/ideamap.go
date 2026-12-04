@@ -5,6 +5,8 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"mach/internal/docread"
+	"mach/internal/work"
 	"os"
 	"slices"
 	"sort"
@@ -136,7 +138,7 @@ func outcomeCheck(present []string) func(item map[string]any, key string, proble
 			if slices.Contains(present, o) {
 				known = append(known, o)
 			} else {
-				unknown = append(unknown, cut(o, 12))
+				unknown = append(unknown, work.Cut(o, 12))
 			}
 		}
 		if len(unknown) > 0 {
@@ -297,7 +299,7 @@ func (s *Studio) mapReport(ctx context.Context, ideas *Ideas, r *Idea) (Answer, 
 	mapSlices := []Answer{}
 	for _, item := range data.Slices {
 		row := Answer{"key": item.Key, "title": item.Title, "scope": item.Scope, "epic": item.Epic, "depends_on": nonNil(item.DependsOn),
-			"outcomes": carriedBy(data, item.Key), "cites": brief.RangesText(item.Cites), "slice_id": nil, "status": nil}
+			"outcomes": carriedBy(data, item.Key), "cites": docread.RangesText(item.Cites), "slice_id": nil, "status": nil}
 		if made, ok := data.Applied.Epics[item.Epic]; ok {
 			row["epic"] = made
 		}

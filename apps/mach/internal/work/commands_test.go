@@ -14,6 +14,7 @@ import (
 // From tests/test_cell.py.
 
 func TestOpen(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	info := answerOf(p.Mach("intent", "open", "LOCAL-001"))
 	if info["isolation"] != "worktree" || info["branch"] != "feature/LOCAL-001" || info["workdir"] != p.Path(".factory/worktrees/LOCAL-001/repo") {
@@ -37,6 +38,7 @@ func TestOpen(t *testing.T) {
 }
 
 func TestOpenWithoutGit(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	os.RemoveAll(p.Path(".git"))
 	info := answerOf(p.Mach("intent", "open", "LOCAL-001"))
@@ -53,6 +55,7 @@ func TestOpenWithoutGit(t *testing.T) {
 }
 
 func TestOpenSmall(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	p.Mach("intent", "open", "AUTO-001", "--small").Refused("small-not-allowed")
 	info := answerOf(p.Mach("intent", "open", "LOCAL-001", "--small"))
@@ -75,6 +78,7 @@ func finalized(t *testing.T, p *testkit.Project) {
 }
 
 func TestFinalize(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	info := groom(t, p)
 	got := answerOf(p.Mach("intent", "finalize", "LOCAL-001", "--spec", "specs/slices/SLICE-001-invite-teammate.md"))
@@ -104,6 +108,7 @@ func TestFinalize(t *testing.T) {
 }
 
 func TestFinalizeOpenQuestionsAndErrors(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	info := groom(t, p)
 	spec := filepath.Join(info["specs_dir"].(string), "SLICE-001-invite-teammate.md")
@@ -132,6 +137,7 @@ func TestFinalizeOpenQuestionsAndErrors(t *testing.T) {
 }
 
 func TestIntentChecks(t *testing.T) {
+	t.Parallel()
 	s := &station{}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "intent.md")
@@ -148,6 +154,7 @@ func TestIntentChecks(t *testing.T) {
 }
 
 func TestSliceIDs(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	spec := strings.Replace(testSpec, "## Open questions", "## Out of scope\n\n- Many at once (Deferred to SLICE-002).\n\n## Open questions", 1)
 	info := groom(t, p)
@@ -183,6 +190,7 @@ func checkPlanReady(t *testing.T, p *testkit.Project, plan string) *Ticket {
 }
 
 func TestCheckPlan(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	tk := checkPlanReady(t, p, testPlan)
 	got := answerOf(p.Mach("intent", "check-plan", "LOCAL-001"))
@@ -201,6 +209,7 @@ func TestCheckPlan(t *testing.T) {
 }
 
 func TestCheckPlanProblems(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	tk := checkPlanReady(t, p, testPlan)
 	cases := map[string]string{
@@ -231,6 +240,7 @@ func TestCheckPlanProblems(t *testing.T) {
 }
 
 func TestReplan(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	tk := checkPlanReady(t, p, testPlan)
 	answerOf(p.Mach("intent", "check-plan", "LOCAL-001"))
@@ -282,6 +292,7 @@ func TestReplan(t *testing.T) {
 }
 
 func TestReplanSetsLanesAside(t *testing.T) {
+	t.Parallel()
 	p := fixture(t, "lanes-open")
 	tk := ticket(t, p, "LOCAL-001")
 	lane := tk.Path("lanes", "L2", "repo")
@@ -306,6 +317,7 @@ func TestReplanSetsLanesAside(t *testing.T) {
 }
 
 func TestStatus(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	finalized(t, p)
 	var rows []map[string]any
@@ -320,6 +332,7 @@ func TestStatus(t *testing.T) {
 }
 
 func TestLocalTickets(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	os.RemoveAll(p.Path(".git"))
 	first := answerOf(p.Mach("intent", "ticket-new", "--title", "Invite teammates", "--body", "Admins want this.", "--label", "feature"))
@@ -359,6 +372,7 @@ func TestLocalTickets(t *testing.T) {
 // From tests/test_park.py (CommandsTest).
 
 func TestParkCommands(t *testing.T) {
+	t.Parallel()
 	p := fixture(t, "building")
 	tk := ticket(t, p, "LOCAL-001")
 	before := p.GitIn(tk.Path("repo"), "rev-parse", "HEAD")
@@ -403,6 +417,7 @@ func TestParkCommands(t *testing.T) {
 // From tests/test_mach_claim.py (CellClaimTest).
 
 func TestClaimCommand(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	finalized(t, p)
 	first := answerOf(p.Mach("intent", "claim", "LOCAL-001", "plan"))
@@ -443,6 +458,7 @@ func studioTicket(t *testing.T, p *testkit.Project) *Ticket {
 }
 
 func TestSpecQuestionAndAnswer(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	finalized(t, p)
 	p.Mach("intent", "spec-question", "LOCAL-001", "--question", "FR-01 and FR-02 contradict each other.").Refused("not-from-studio")
@@ -469,6 +485,7 @@ func TestSpecQuestionAndAnswer(t *testing.T) {
 }
 
 func TestSpecAmendAndUndo(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	tk := studioTicket(t, p)
 	p.Mach("intent", "spec-amend", "LOCAL-001", "--summary", "Dropped FR-02.").Refused("no-decision")
@@ -513,6 +530,7 @@ func TestSpecAmendAndUndo(t *testing.T) {
 }
 
 func TestDependencyWaive(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	finalized(t, p)
 	p.Mach("intent", "dependency-waive", "LOCAL-001", "--slice", "nope", "--by", "Dana", "--why", "now").Refused("slice-id-invalid")
@@ -530,6 +548,7 @@ func TestDependencyWaive(t *testing.T) {
 // From tests/test_cell.py (RefusalReasonCodeTest, StageRecordedTest): a refusal at a gate is recorded with its code.
 
 func TestRefusalsAreRecordedWithTheirCodes(t *testing.T) {
+	t.Parallel()
 	p := project(t)
 	finalized(t, p)
 	tk := ticket(t, p, "LOCAL-001")

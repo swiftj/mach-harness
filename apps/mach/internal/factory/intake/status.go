@@ -55,7 +55,7 @@ func (l *Line) queueStatus(led *Ledger, e *Entry, moment string, refs []string, 
 	}
 	w := &StatusWrite{Moment: moment, Repository: *e.Repository, Issue: *e.Issue, Refs: slices.Clone(refs), SliceID: ptr(e.SliceID), State: "pending", QueuedAt: l.now()}
 	if question != nil {
-		q := cut(*question, 8000)
+		q := work.Cut(*question, 8000)
 		w.Question = &q
 	}
 	led.Status[key] = w
@@ -477,7 +477,7 @@ func toldDue(raw jsontext.Value) bool {
 func (l *Line) toldProblem(raw jsontext.Value, problem string) jsontext.Value {
 	var t told
 	_ = json.Unmarshal(raw, &t)
-	out := map[string]any{"problem": cut(problem, 300), "attempts": t.Attempts + 1, "at": l.now()}
+	out := map[string]any{"problem": work.Cut(problem, 300), "attempts": t.Attempts + 1, "at": l.now()}
 	if t.Attempts+1 >= statusTries {
 		out["gave_up"] = true
 	}
@@ -810,7 +810,7 @@ func (l *Line) tellTicket(led *Ledger, ticket string, counts map[string]int) {
 					value = l.toldProblem(m.Told, problem)
 				}
 			} else {
-				title := cut(strings.Join(strings.Fields(fmt.Sprintf("%s: requirements moved from %s (%s)", oneLine(m.To, 40), sliceID, movedText(m))), " "), 200)
+				title := work.Cut(strings.Join(strings.Fields(fmt.Sprintf("%s: requirements moved from %s (%s)", oneLine(m.To, 40), sliceID, movedText(m))), " "), 200)
 				var problem, made string
 				ok, problem, made = l.post("", "", nil, movedComment(sliceID, &a, m, true), title)
 				if ok && made != "" {

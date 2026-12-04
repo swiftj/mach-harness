@@ -3,6 +3,7 @@ package baseline
 import (
 	"context"
 	"fmt"
+	"mach/internal/work"
 	"slices"
 	"strings"
 	"time"
@@ -107,7 +108,7 @@ func topicEvidence(ctx context.Context, project string, c config.ADR, topic, hea
 		return nil, err
 	}
 	if !slices.Contains(found.Required, topic) {
-		return nil, refusal.Newf("adr-baseline-draft", "'%s' is not one of the required topics (%s).", cutRunes(topic, 40), orDefault(strings.Join(found.Required, ", "), "none"))
+		return nil, refusal.Newf("adr-baseline-draft", "'%s' is not one of the required topics (%s).", work.Cut(topic, 40), orDefault(strings.Join(found.Required, ", "), "none"))
 	}
 	if !slices.Contains(found.Missing, topic) {
 		return nil, refusal.Newf("adr-baseline-draft", "'%s' is already covered by an accepted ADR on the main branch; nothing was written.", topic)

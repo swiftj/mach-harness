@@ -2,6 +2,7 @@ package projects
 
 import (
 	"encoding/json/v2"
+	"mach/internal/work"
 	"os"
 	"path/filepath"
 	"sort"
@@ -212,7 +213,7 @@ func (s *Studio) hereTitle(id string) string {
 		}
 	}
 	if title != "" {
-		return id + " in this repository is \"" + cut(title, 120) + "\""
+		return id + " in this repository is \"" + work.Cut(title, 120) + "\""
 	}
 	return id + " is not used in this repository"
 }

@@ -64,12 +64,12 @@ const (
 var (
 	filenameRE     = regexp.MustCompile(`^(SLICE-\d{3,})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$`)
 	titleRE        = regexp.MustCompile(`^(SLICE-\d{3,}): (\S.*)$`)
-	headingRE      = regexp.MustCompile(`^(#{1,6})\s+(.+?)\s*$`)
-	fenceRE        = regexp.MustCompile("^\\s*(```|~~~)")
-	bulletRE       = regexp.MustCompile(`^[-*+]\s+(.*)$`)
+	HeadingRE      = regexp.MustCompile(`^(#{1,6})\s+(.+?)\s*$`)
+	FenceRE        = regexp.MustCompile("^\\s*(```|~~~)")
+	BulletRE       = regexp.MustCompile(`^[-*+]\s+(.*)$`)
 	invRE          = regexp.MustCompile(`^[-*+]\s+\*\*(INV-\d{2,}):\*\*\s+(\S.*)$`)
 	frRE           = regexp.MustCompile(`^[-*+]\s+\*\*(FR-\d{2,}):\*\*\s+(\S.*)$`)
-	fieldRE        = regexp.MustCompile(`^[-*+]\s+\*\*([A-Za-z ]+):\*\*\s*(.*)$`)
+	FieldRE        = regexp.MustCompile(`^[-*+]\s+\*\*([A-Za-z ]+):\*\*\s*(.*)$`)
 	labelRE        = regexp.MustCompile(`^\[([^\]]+)\]\s+(\S.*)$`)
 	deferredRE     = regexp.MustCompile(`\(Deferred to (SLICE-\d{3,})\)\.?$`)
 	pointerLineRE  = regexp.MustCompile(`^\s*[-*+]\s+(.*?)\s*\(Deferred to (SLICE-\d{3,})\)\.?\s*$`)
@@ -483,13 +483,13 @@ func parse(all []string, r *report) (*section, []numbered) {
 			continue
 		}
 		top := stack[len(stack)-1]
-		if fenceRE.MatchString(line) {
+		if FenceRE.MatchString(line) {
 			inFence = !inFence
 			top.body = append(top.body, numbered{n, line})
 			continue
 		}
 		if !inFence {
-			if heading := headingRE.FindStringSubmatch(line); heading != nil {
+			if heading := HeadingRE.FindStringSubmatch(line); heading != nil {
 				level := len(heading[1])
 				for stack[len(stack)-1].level >= level {
 					stack = stack[:len(stack)-1]
@@ -532,7 +532,7 @@ func contentLines(s *section) []numbered {
 func bullets(s *section) []numbered {
 	var out []numbered
 	for _, c := range contentLines(s) {
-		if match := bulletRE.FindStringSubmatch(c.text); match != nil {
+		if match := BulletRE.FindStringSubmatch(c.text); match != nil {
 			out = append(out, numbered{c.n, strings.TrimSpace(match[1])})
 		}
 	}
@@ -542,7 +542,7 @@ func bullets(s *section) []numbered {
 func bulletTexts(s *section) []string {
 	out := []string{}
 	for _, b := range bullets(s) {
-		if !isNone(b.text) {
+		if !IsNone(b.text) {
 			out = append(out, b.text)
 		}
 	}
@@ -777,7 +777,7 @@ func checkFields(s *section, fields []string, rule string, r *report) map[string
 		known[f] = true
 	}
 	for _, c := range contentLines(s) {
-		match := fieldRE.FindStringSubmatch(c.text)
+		match := FieldRE.FindStringSubmatch(c.text)
 		switch {
 		case match == nil || !known[match[1]]:
 			r.error(c.n, rule, fmt.Sprintf("%s lines must be one of: %s.", s.title, expected))
@@ -824,7 +824,7 @@ func collectReservations(others map[string]string, names []string) map[string][]
 func checkOutOfScope(s *section, sliceID string, otherIDs map[string]string, reserved map[string][]reservation, r *report) []Deferred {
 	deferred := []Deferred{}
 	for _, b := range bullets(s) {
-		if isNone(b.text) {
+		if IsNone(b.text) {
 			continue
 		}
 		match := deferredRE.FindStringSubmatchIndex(b.text)
@@ -1220,7 +1220,7 @@ func checkAcceptedDefaults(s *section, requirements map[string]int, r *report) [
 		return found
 	}
 	for _, b := range items {
-		if isNone(b.text) {
+		if IsNone(b.text) {
 			continue
 		}
 		match := defaultIDsRE.FindStringSubmatchIndex(b.text)
@@ -1255,7 +1255,7 @@ func checkOpenQuestions(s *section, ready bool, r *report) []OpenQuestion {
 	}
 	var open []numbered
 	for _, b := range items {
-		if !isNone(b.text) {
+		if !IsNone(b.text) {
 			open = append(open, b)
 		}
 	}
@@ -1343,14 +1343,14 @@ func checkSliceMentions(all []string, sliceID string, dependencies []string, r *
 	fenced, skipSection, skipPart, titled := false, false, false, false
 	for i, raw := range all {
 		n := i + 1
-		if fenceRE.MatchString(raw) {
+		if FenceRE.MatchString(raw) {
 			fenced = !fenced
 			continue
 		}
 		if fenced {
 			continue
 		}
-		if heading := headingRE.FindStringSubmatch(raw); heading != nil {
+		if heading := HeadingRE.FindStringSubmatch(raw); heading != nil {
 			level, name := len(heading[1]), strings.TrimSpace(heading[2])
 			if level == 1 && !titled {
 				titled = true

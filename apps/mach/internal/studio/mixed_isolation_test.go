@@ -92,7 +92,7 @@ func stringLit2(n ast.Node) (string, bool) {
 // machine-local policy in one place, to show it. (NoNetworkTest; NothingIsWiredInTest)
 func TestStudioReachesNoNetworkAndNoStation(t *testing.T) {
 	t.Parallel()
-	allowed := []string{"mach/internal/adr", "mach/internal/cli", "mach/internal/config", "mach/internal/gitx", "mach/internal/issues",
+	allowed := []string{"mach/internal/adr", "mach/internal/cli", "mach/internal/config", "mach/internal/docread", "mach/internal/gitx", "mach/internal/issues",
 		"mach/internal/issues/rules", "mach/internal/policies", "mach/internal/proc", "mach/internal/refusal", "mach/internal/scan",
 		"mach/internal/slice", "mach/internal/store", "mach/internal/work"}
 	for _, f := range parsedSources(t, "studio", "issues/rules") {

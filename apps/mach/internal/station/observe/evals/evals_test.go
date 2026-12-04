@@ -269,6 +269,7 @@ func TestAnEscapedDefectAndACaseByHand(t *testing.T) {
 }
 
 func TestEvalWorkIsAPersons(t *testing.T) {
+	t.Parallel()
 	s := newSuite(t)
 	s.Env[work.ExecutionEnv] = "x000000000001"
 	for _, args := range [][]string{{"collect"}, {"add", "--case", "LOCAL-001", "--must-pass"}, {"run", "--plan", "--budget", "5"},

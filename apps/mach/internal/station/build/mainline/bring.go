@@ -127,10 +127,10 @@ func BringUpToDate(b *core.Build, when string, loop int, findings, fetchAs strin
 	if len(dirty) > 0 && waiting != nil && waiting.Resolving != nil {
 		return nil, refusal.Newf("main-conflict", "The builder's resolution of the conflict with %s is under way in %s, so the branch is not brought up to "+
 			"date again here.", main, b.Work()).Then(fmt.Sprintf("The builder finishes it (%s resolve-main %s --done) or backs it out (%s resolve-main %s --abort).",
-			core.Cmd, b.ID, core.Cmd, b.ID))
+			b.Command(), b.ID, b.Command(), b.ID))
 	}
 	if len(dirty) > 0 {
-		then := fmt.Sprintf("run %s update %s again", core.Cmd, b.ID)
+		then := fmt.Sprintf("run %s update %s again", b.Command(), b.ID)
 		switch when {
 		case AtStart:
 			then = "start the build again"
@@ -162,7 +162,7 @@ func BringUpToDate(b *core.Build, when string, loop int, findings, fetchAs strin
 		if err := setConflict(b, conflict); err != nil {
 			return nil, err
 		}
-		then := fmt.Sprintf("then the build carries on from %s next %s", core.Cmd, b.ID)
+		then := fmt.Sprintf("then the build carries on from %s next %s", b.Command(), b.ID)
 		switch when {
 		case AtStart:
 			then = "then the build starts"
@@ -180,7 +180,7 @@ func BringUpToDate(b *core.Build, when string, loop int, findings, fetchAs strin
 		return nil, refusal.Newf("main-conflict", "%s%s has moved on since this ticket's branch was last brought up to date, and bringing the branch up to "+
 			"date conflicts in %s%s. Nothing was changed.", lead, source, strings.Join(head(conflicts, 10), ", "), more).Then(fmt.Sprintf(
 			"The builder resolves it next: %s resolve-main %s merges %s in and leaves the conflict for the builder, who keeps both sides' changes "+
-				"and finishes with %s resolve-main %s --done; %s. Resolving it uses no round.", core.Cmd, b.ID, source, core.Cmd, b.ID, then))
+				"and finishes with %s resolve-main %s --done; %s. Resolving it uses no round.", b.Command(), b.ID, source, b.Command(), b.ID, then))
 	}
 	if !SpecUnchanged(b) {
 		b.Git(b.Work(), "merge", "--abort")

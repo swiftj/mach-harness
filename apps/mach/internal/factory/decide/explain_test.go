@@ -136,6 +136,7 @@ func TestARefusedBuildGateAndOverridesAreReported(t *testing.T) {
 }
 
 func TestCleanStripsControlAndFormatCharacters(t *testing.T) {
+	t.Parallel()
 	got := explain.Clean("a\x1b[31mb‮c​d\te\n"+strings.Repeat("x", 10), 12)
 	if got != "a[31mbcd e …" {
 		t.Errorf("%q", got)
