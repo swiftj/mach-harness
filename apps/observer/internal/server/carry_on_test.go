@@ -50,9 +50,9 @@ func TestCarryOnWithGuidance(t *testing.T) {
 	for name, c := range map[string]struct{ path, body string }{
 		"guidance on park":       {"/api/v1/needs/6/park", `{"reason": "x", "guidance": "y"}`},
 		"abandon, never offered": {"/api/v1/needs/6/abandon", `{"reason": "x"}`},
-		"guidance with ESC":   {"/api/v1/needs/6/carry-on", `{"guidance": "a\u001b[2Jb"}`},
-		"guidance too long":   {"/api/v1/needs/6/carry-on", `{"guidance": "` + strings.Repeat("g", act.MaxGuidance+1) + `"}`},
-		"guidance not text":   {"/api/v1/needs/6/carry-on", `{"guidance": ["a"]}`},
+		"guidance with ESC":      {"/api/v1/needs/6/carry-on", `{"guidance": "a\u001b[2Jb"}`},
+		"guidance too long":      {"/api/v1/needs/6/carry-on", `{"guidance": "` + strings.Repeat("g", act.MaxGuidance+1) + `"}`},
+		"guidance not text":      {"/api/v1/needs/6/carry-on", `{"guidance": ["a"]}`},
 	} {
 		if resp, env, body := h.write(t, c.path, c.body, nil); resp.StatusCode != 400 || env.Error.Kind != KindInvalid {
 			t.Errorf("%s: %d %s", name, resp.StatusCode, body)
