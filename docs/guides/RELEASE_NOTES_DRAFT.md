@@ -4,14 +4,19 @@ What is new in each release, newest first, followed by supported platforms, what
 
 ## What changed in 0.50.0
 
-One native program on macOS.
+MACH is one program.
 
-- **The build station is a native program on a Mac.** On macOS on Apple silicon the installer also puts one program, `mach`, at `.factory/bin/mach`. It runs MACH's stations as its first argument (`mach build ...`); in this release it runs the build station, with the same commands, answers, messages and files as the Python. `mach stations` lists what it runs. Everywhere else, and for every other station, MACH is the Python it has always been, and the Python stays installed on every machine.
-- **One or the other, never both.** Where a station runs natively its Python script is not run or loaded at all. A station is native only when the machine is macOS, the program is there and lists the station, and nothing switches it off.
-- **Switching back to Python.** `/mach doctor` checks the program. With `--fix` it writes `.factory/bin/mach.off` when the program does not answer correctly, so every station runs in Python, and takes the file away when the program answers correctly again. `.factory/bin/mach.<station>.off` keeps one station in Python.
-- **The installer is `mach-installer`.** The installer was `.factory/bin/mach`; that path is now the native program, and the installer is `.factory/bin/mach-installer` (`bin/mach-installer` in the repository). An upgrade writes the new installer first, so an interrupted upgrade leaves a working installer. On a Mac, `mach status` and the installer's other commands answer with one line naming `mach-installer`.
-- **A background Factory builds natively only where a person's consent covers it.** Enabling the Factory stores one narrow rule for each native station. A Factory enabled before this release keeps building in Python in the background; `/mach doctor` and `/mach factory status` say that enabling it again lets it use the native program.
-- **0.38.1 is the last all-Python release**, also tagged `python-final`.
+- **One program is the whole of MACH.** `mach`, at `.factory/bin/mach`, does everything MACH does: every station, the orchestrator behind `/mach`, the Factory, Product Studio's commands, and installing MACH. It carries the skills, agents, templates and the belt workflow it installs, so one file is a whole install and what it writes always matches its version. MACH needs nothing else on your computer: no Python, no other runtime. A project written in Python is still built and tested with the project's own `python3`, as any project's own tools are.
+- **0.38.1 was the last version with Python.** It is also tagged `python-final`.
+- **It installs, updates and removes itself.** `install.sh` fetches `mach`, checks it and runs `.factory/bin/mach install`. After that: `mach install` brings MACH's files back to the program's version, `mach upgrade` fetches the newest release (or `--release <version>`), checks it, has it answer `mach version` and only then puts it in place, keeping the one before as `.factory/bin/mach.previous` for `mach upgrade --back`; `mach uninstall` removes what MACH installed; `mach installed` says what is installed and what you changed; `mach programs` brings Product Studio's app and the Factory Floor to the installed release.
+- **Released for Macs with Apple silicon.** Each release carries `mach-darwin-arm64`, with its checksum, build attestation and SBOM. On Linux or Windows, build `mach` from a checkout of MACH's repository with Go (`make mach-linux`, `make mach-windows`) and install it with `MACH_SOURCE=<the checkout>`; those builds are not published or verified. Product Studio's app and the Factory Floor are still published for Macs with Apple silicon and Linux.
+- **One way to install.** MACH is installed in each project; the Claude Code plugin is gone, and with it `/mach:init` and every `/mach:<name>` command. You type `/mach ...`, and the other commands are `/mach-<name>` (`/mach-studio`, `/mach-intent` and the rest).
+- **What you type, and what MACH records, are the same.** Your commands, the records under `.factory/` and in each ticket's folder, and what Product Studio and the Factory Floor read are as they were in 0.38.1, and 0.50.0 carries on a ticket that 0.38 started. Wording, the layout of MACH's JSON answers and the commands its skills run are new.
+- **Updating from 0.38.** Run the installer again in the project. It removes the files 0.38 installed (a file of MACH's own that you changed is saved in `.factory/mach-backup-<time>/` first), leaves every record alone, and adds any missing setting at its default. If you ran the Factory in the background, start it again with `/mach factory start`: the tools an unattended run may use now name MACH's own program, so it asks for your consent again.
+- **Exit codes say how a command ended.** 0: done. 1: refused, with a code and what to do next. 2: the command line was not understood. 3: the program itself failed, and a fault record is written. Several commands that answered and then exited non-zero, such as a check that found problems, now exit 0 and say how it went in their answer (a `status`, `done`, `valid`, `ready` or `complete` field). `/mach doctor` always exits 0.
+- **Verify drivers are shell scripts.** A check's driver is a short shell script that calls `mach verify do` to drive the app and keep what it saw. A driver 0.38 saved is written again the first time its check is verified.
+- **Abandoning is never offered.** When a ticket stops, the choices are ways to carry it on; MACH never proposes abandoning it or starting over. You can still abandon a ticket on your own word with `/mach abandon`, which deletes its work from this machine.
+- **More tickets at once.** `factory.max_parallel` is 4 and `factory.max_parallel_high` is 3 by default, as in 0.38.1.
 
 Also in this release:
 
@@ -23,6 +28,7 @@ Fewer tickets are marked High risk, and every High tier says why.
 - **Every High says why.** A ticket's record holds the rule that made it High, as a code and in words (`risk_reason` in `cell.json`). `mach intent status` and the plan check show it.
 - **A person can lower a tier.** `mach intent risk <ticket> <tier> --by "<name>" --why "<reason>"` records who, when and why. It is refused inside a supervised Factory execution; the Factory's own agents may raise a tier and never lower it. A person's tier holds over grooming's tier and a security scan's floor, and the plan check accepts a tier below grooming's only then.
 - **A project can tune the rule.** Under `risk` in `.factory/config.json`, `enforcement_points` names folders or patterns that are always High, and `not_enforcement_points` names those that never count.
+- **A ticket with no tier yet takes an ordinary place.** When several tickets are scheduled, one whose risk has not been judged yet counts as an ordinary ticket, not a High-risk one, so it does not hold a High place it may never need.
 - **The trade.** Some changes that needed a person's approval before, such as a login screen or a checkout page, now get the ordinary Medium review: two of three reviewers approve, and no person's approval is required. What High asks once a ticket is High is unchanged.
 
 Slow tests run less often, and MACH shows which tests are slow.
@@ -949,17 +955,19 @@ Product memory, policy and design inputs, and the screens to go with them.
 
 ## Supported platforms
 
-Each release builds Product Studio's app (`mach-studio`) and the Factory Floor (`mach-observer`) for:
+Each release builds MACH's program, `mach`, for macOS on Apple silicon (`mach-darwin-arm64`), and Product Studio's app (`mach-studio`) and the Factory Floor (`mach-observer`) for:
 
 - macOS on Apple silicon
 - Linux arm64
 - Linux amd64
 
+On Linux and Windows, `mach` is built from a checkout of MACH's repository with Go (`make mach-linux`, `make mach-windows`); those builds are not published.
+
 Every program is smoke-tested on a native machine of its kind before a release is published, and ships with a software bill of materials, a checksum and a build attestation. Install with the one-line installer: it verifies what it downloads before anything runs.
 
 ## What you need
 
-Claude Code, `git` 2.36 or later, and `python3` 3.8 or later. The GitHub CLI (`gh`) is needed to save slices as GitHub issues and to verify build provenance. A missing Git or Python stops the installer with a plain message and, on a Mac, the `xcode-select --install` step.
+Claude Code and `git` 2.36 or later, on a Mac with Apple silicon. The GitHub CLI (`gh`) is needed to save slices as GitHub issues and to verify build provenance. A missing Git stops the installer with a plain message and, on a Mac, the `xcode-select --install` step. Elsewhere, Go to build `mach` from a checkout.
 
 ## What MACH includes
 
@@ -968,17 +976,18 @@ Claude Code, `git` 2.36 or later, and `python3` 3.8 or later. The GitHub CLI (`g
 | The stations: ticket, audit, intent, build, verify, review, merge, cleanup, observe | The factory's conveyor belt. MACH's fixed rules, not the agents, decide gates, order, commits and verdicts. |
 | `/mach` | The one command for engineers: take work in, schedule it, run several tickets side by side, and stop wherever a person is needed. |
 | Product Studio | The product manager's workspace, in the conversation or in a browser on your own machine: Shape, the project, principles, epics, slices by interview, and marking a slice ready as a GitHub issue. |
-| Factory Floor | A read-only live view of the factory: the Line, the Floor and Analytics. |
-| Factory supervisor | Unattended running, off until a person enables it on that machine. It stops at every point a person is needed. |
+| Factory Floor | A live view of the factory: the Line, the Floor, Analytics and Decisions. A person can decide there what waits for them and stop a running Factory. |
+| Factory supervisor | Keeps approved work moving: for as long as Claude Code is open after `/mach pull`, or in the background after `/mach factory start`. It stops at every point a person is needed. |
 | Release qualification | One commit, a clear outcome, and a readiness record that names every check. |
-| Installer | Installs a release and verifies its source archive and programs against published checksums and, with `gh`, their build attestation. |
+| `mach` | MACH's one program: every station and the orchestrator, and installing, updating and removing MACH. `install.sh` fetches it and verifies it against the release's checksum and, with `gh`, its build attestation. |
 
 ## Upgrading
 
-- Run the installer again. It installs the newest full release; choose a specific one with `MACH_VERSION=<x.y.z>`.
+- Run `.factory/bin/mach upgrade`, or the installer again. It installs the newest full release; choose a specific one with `--release <x.y.z>` (`MACH_VERSION=<x.y.z>` for the installer). `mach upgrade --back` puts back the program the last upgrade replaced.
 - Your work is kept: Product Studio drafts, tickets in progress, the archive and run records, `.factory/config.json` and a customised `REVIEW.md` are not touched.
+- From 0.38: run the installer again in the project, then start a background Factory again with `/mach factory start` (it asks for your consent again). See "What changed in 0.50.0".
 - After upgrading to 0.22.0, release qualification reads the change records merged from then on. Keep `records.enabled` on (the default) for a slice to qualify.
-- From 0.23.1 Product Studio's command is `/mach-studio` (plugin: `/mach:studio`); `/mach-product-studio` no longer exists after an update.
+- From 0.23.1 Product Studio's command is `/mach-studio`; `/mach-product-studio` no longer exists after an update.
 - A draft made by 0.13.0 with an epic marked `proposed` needs `epic set <EPIC-ID> --status open` once.
 - If you enabled supervised running before 0.13.0, enable it again after upgrading.
 - Back up `.factory/` before moving to an older version.
@@ -986,8 +995,8 @@ Claude Code, `git` 2.36 or later, and `python3` 3.8 or later. The GitHub CLI (`g
 ## Security notes
 
 - MACH runs locally. Its services listen on `127.0.0.1` only and need a one-time link. It sends no telemetry.
-- Unattended running is off by default and limited to an explicit tool list when on. That list includes running Python and there is no operating-system sandbox, so enable it only on a machine and account you are prepared to expose. Enabling it asks you to accept this in writing.
-- The installer checks a release's archive and programs against the release's checksums, and verifies build provenance when the GitHub CLI is installed and signed in. `MACH_REQUIRE_PROVENANCE=1` refuses to install without that verification.
+- An unattended run is limited to an explicit tool list. That list includes MACH's own program, which runs the project's tests and commands, and there is no operating-system sandbox, so run the Factory only on a machine and account you are prepared to expose. Starting it asks you to accept this.
+- The installer checks a release's programs against the release's checksums, and verifies build provenance when the GitHub CLI is installed and signed in. `MACH_REQUIRE_PROVENANCE=1` refuses to install without that verification.
 - MACH relies on your repository host's rules (branch protection, reviews, signed commits, single sign-on). It does not replace them.
 - The build station refuses a commit that looks like it holds a credential, and the security reviewer answers for every secret candidate and new dependency. This is not a vulnerability database or static analysis; run your own scanner in CI if your team wants one.
 - Personal names in free text are shown in the Factory Floor.
