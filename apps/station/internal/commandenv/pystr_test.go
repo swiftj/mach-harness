@@ -1,17 +1,17 @@
 package commandenv
 
 import (
-	"encoding/json"
 	"fmt"
 	"math/rand"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"mach/station/internal/pyjson"
 )
 
 // Characters Python's str.isspace and re's \w say yes to, as ranges, against isSpace and isWord over every code point.
@@ -104,7 +104,7 @@ func TestDecodeReplaceAsPython(t *testing.T) {
 		for j, c := range in {
 			b[j] = byte(c)
 		}
-		if got := decodeReplace(b); got != want[i] {
+		if got := pyjson.DecodeReplace(b); got != want[i] {
 			t.Errorf("% x: %q, want %q", b, got, want[i])
 		}
 	}
@@ -211,37 +211,4 @@ json.dump([ce.network_hint(x) for x in json.load(sys.stdin)], sys.stdout, ensure
 		t.Error("cut inside a character")
 	}
 	_ = fmt.Sprint
-}
-
-// Python's locale coercion at start-up, which the commands it runs inherit: a real python3 started (without -I, so that
-// PYTHONCOERCECLOCALE counts) with each environment, against coerceLocale.
-func TestLocaleCoercionAsPython(t *testing.T) {
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 is not here")
-	}
-	cases := [][]string{{}, {"LANG=en_US.UTF-8"}, {"LC_ALL=C"}, {"LC_CTYPE=POSIX"}, {"PYTHONCOERCECLOCALE=0"}, {"LANG=C"},
-		{"LC_CTYPE=en_US.UTF-8", "LANG=C"}, {"LANG=xx_YY.bogus"}, {"LC_CTYPE=C", "LANG=en_US.UTF-8"}, {"PYTHONCOERCECLOCALE=warn"},
-		{"LC_ALL=en_US.UTF-8", "LANG=C"}, {"LC_CTYPE=UTF-8"}, {"LANG=en_US"}, {"LC_CTYPE=bogus", "LANG=en_US.UTF-8"}, {"LC_ALL=", "LANG=en_US.UTF-8"},
-		{"LC_ALL=", "LANG=C"}, {"LC_CTYPE=../x"}}
-	python3, _ := exec.LookPath("python3")
-	for _, c := range cases {
-		cmd := exec.Command(python3, "-B", "-c", `import os, json; print(json.dumps(os.environ.get("LC_CTYPE")))`)
-		cmd.Env = append([]string{"PATH=/usr/bin:/bin"}, c...)
-		out, err := cmd.Output()
-		if err != nil {
-			t.Fatal(err)
-		}
-		var want *string
-		must(t, json.Unmarshal(out, &want))
-		env := Env{"PATH": "/usr/bin:/bin"}
-		for _, item := range c {
-			k, v, _ := strings.Cut(item, "=")
-			env[k] = v
-		}
-		coerceLocale(env)
-		got, ok := env["LC_CTYPE"]
-		if (want == nil) != !ok || (want != nil && *want != got) {
-			t.Errorf("%v: LC_CTYPE %q (%v), Python %v", c, got, ok, out)
-		}
-	}
 }

@@ -7,6 +7,7 @@ package lifecycle
 import (
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -50,7 +51,7 @@ var (
 var Now = func() time.Time { return time.Now().UTC() }
 
 // Stderr is where the one warning per process goes.
-var Stderr = os.Stderr
+var Stderr io.Writer = os.Stderr
 
 var (
 	warnOnce sync.Mutex

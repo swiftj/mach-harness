@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"mach/station/internal/pyjson"
 )
 
 // Env is an environment as Python's dict of str to str: os.environ, or the `base` a caller gives.
@@ -25,46 +27,17 @@ func (e Env) List() []string {
 // get is env.get(name) or "".
 func (e Env) get(name string) string { return e[name] }
 
-// osEnviron is dict(os.environ) as the Python station sees it, coerced locale included (coerceLocale).
+// osEnviron is dict(os.environ) as the Python station sees it, coerced locale included: pyjson.Environ.
 func osEnviron() Env {
 	env := Env{}
-	for _, item := range os.Environ() {
+	for _, item := range pyjson.Environ() {
 		if i := strings.Index(item, "="); i >= 0 {
 			if _, ok := env[item[:i]]; !ok {
 				env[item[:i]] = item[i+1:]
 			}
 		}
 	}
-	coerceLocale(env)
 	return env
-}
-
-// coerceLocale is what Python does to its own environment at start-up (PEP 538), which every command it runs then
-// receives: where LC_ALL is empty and the locale LC_CTYPE (or else LANG) names is C, POSIX, none, or one the C library
-// does not have, it sets LC_CTYPE=C.UTF-8, unless PYTHONCOERCECLOCALE is 0.
-func coerceLocale(env Env) {
-	if isWindows || env["LC_ALL"] != "" || env["PYTHONCOERCECLOCALE"] == "0" {
-		return
-	}
-	ctype := env["LC_CTYPE"]
-	if ctype == "" {
-		ctype = env["LANG"]
-	}
-	if ctype == "" || ctype == "C" || ctype == "POSIX" || !localeKnown(ctype) {
-		env["LC_CTYPE"] = "C.UTF-8"
-	}
-}
-
-// localeKnown is whether setlocale(LC_CTYPE, name) succeeds: on macOS, whether the system has the locale's folder;
-// elsewhere it is taken to succeed.
-func localeKnown(name string) bool {
-	if !isDarwin {
-		return true
-	}
-	if strings.Contains(name, "/") || name == "." || name == ".." {
-		return false
-	}
-	return isDir("/usr/share/locale/" + name)
 }
 
 func copyEnv(base Env) Env {
