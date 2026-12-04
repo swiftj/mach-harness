@@ -1,11 +1,11 @@
 """The real native program through native_station.station(...): every name of the build station's lib bridge (parse-plan,
-lanes-at-work, freshest-main with and without the caller's pace, room, run) answered by apps/station/bin/mach, against Python
+lanes-at-work, freshest-main with and without the caller's pace, room, run) answered by apps/mach/bin/mach, against Python
 mode (build.py loaded in this process) on the same prepared ticket.
 
 test_native_station.py checks the rule and every caller with a stand-in program; this checks the program itself. Each case
 prepares a ticket with the Python station, keeps a copy of the project, asks Python mode, puts the copy back at the same path,
 installs the real program and asks again: the answers must be equal, and build.py must be neither loaded nor run the second
-time. Skipped where the program is not built (sh apps/station/build.sh) or does not list the build station.
+time. Skipped where the program is not built (sh apps/mach/build.sh) or does not list the build station.
 """
 
 import json

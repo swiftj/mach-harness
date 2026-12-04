@@ -53,9 +53,9 @@ class NativeBase(ti.Base):
         self.setenv("MACH_NATIVE_URL", self.release.as_uri())
         self.setenv("MACH_STUDIO_URL", None)
         self.setenv("MACH_FLOOR_URL", None)
-        # A copy built in this checkout (apps/station/bin/mach) would be used instead; these tests are about the download.
+        # A copy built in this checkout (apps/mach/bin/mach) would be used instead; these tests are about the download.
         previous = mach.NATIVE_LOCAL_BUILD
-        mach.NATIVE_LOCAL_BUILD = "apps/station/bin/no-such-build"
+        mach.NATIVE_LOCAL_BUILD = "apps/mach/bin/no-such-build"
         self.addCleanup(setattr, mach, "NATIVE_LOCAL_BUILD", previous)
         previous_version = mach.native_version
         mach.native_version = answers
@@ -112,7 +112,7 @@ class WhereItIsPublishedTest(NativeBase):
 
     def test_the_local_build_is_the_station_programs(self):
         source = (ti.ROOT / "bin" / "mach-installer").read_text(encoding="utf-8")
-        self.assertIn('NATIVE_LOCAL_BUILD = "apps/station/bin/mach"', source)
+        self.assertIn('NATIVE_LOCAL_BUILD = "apps/mach/bin/mach"', source)
 
 
 class InstallOnAppleSiliconTest(NativeBase):
@@ -563,8 +563,8 @@ class ReleaseWorkflowTest(unittest.TestCase):
         workflow = (ti.ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         native = workflow[workflow.index("\n  native:\n"):workflow.index("\n  build:\n")]
         self.assertIn("runs-on: macos-latest", native)
-        self.assertIn("cd apps/station && go vet ./... && go test ./...", native)
-        self.assertIn(f'sh apps/station/build.sh "$PWD/dist/{ASSET}"', native)
+        self.assertIn("cd apps/mach && go vet ./... && go test ./...", native)
+        self.assertIn(f'sh apps/mach/build.sh "$PWD/dist/{ASSET}"', native)
         self.assertIn(f'test "$(dist/{ASSET} --version)" = "mach $VERSION"', native)
         self.assertIn(f"test \"$(dist/{ASSET} stations)\" = '[\"build\"]'", native)
         self.assertIn("name: native", native)

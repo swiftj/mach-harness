@@ -101,7 +101,7 @@ STUDIO_MAX_BYTES = 200 * 1024 * 1024
 # the same SHA256SUMS. Releases before it have no such file; that is never an error.
 FLOOR_DEST = ".factory/bin/mach-observer"
 FLOOR_LOCAL_BUILD = "apps/observer/bin/mach-observer"
-# MACH's native program (apps/station): one program for every station that is ported (`mach stations` lists them),
+# MACH's native program (apps/mach): one program for every station that is ported (`mach stations` lists them),
 # published for macOS on Apple silicon only. Elsewhere MACH is Python only, and nothing about this program is fetched or
 # said. It is never kept from an earlier release: when this release's copy cannot be put in place, the one already here
 # is removed, so an older native program never runs beside newer Python. Its path was the installer's until 0.50.0, so
@@ -109,7 +109,7 @@ FLOOR_LOCAL_BUILD = "apps/observer/bin/mach-observer"
 # `--version` as `mach <version>`); an older installer left there is never run. mach.off and mach.<station>.off beside it
 # are /mach doctor's (they switch the program, or one station, off); the installer never writes them.
 NATIVE_DEST = ".factory/bin/mach"
-NATIVE_LOCAL_BUILD = "apps/station/bin/mach"
+NATIVE_LOCAL_BUILD = "apps/mach/bin/mach"
 NATIVE_OFF = NATIVE_DEST + ".off"
 SKIP_WORDS = ("skip", "off", "0", "no")
 # The oldest Python the scripts are written for (the skills' "compatibility: python3 >= 3.8").

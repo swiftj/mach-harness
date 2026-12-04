@@ -1,0 +1,183 @@
+// Package testkit is what MACH's own tests stand on: a scratch project with a real Git repository, a way to run a mach
+// command in it and read the answer, and stand-in programs for the ones MACH calls (claude, gh).
+package testkit
+
+import (
+	"bytes"
+	"context"
+	"encoding/json/v2"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"mach/internal/cli"
+	"mach/internal/gitx"
+	"mach/internal/store"
+)
+
+// Project is a scratch project in a temporary folder, removed when the test ends.
+type Project struct {
+	T    testing.TB
+	Dir  string
+	Root *cli.Command     // the command tree Mach runs; set by the test (or by its package's helper)
+	Now  func() time.Time // the clock commands see; a fixed, advancing clock by default
+	Env  map[string]string
+	bin  string
+	tick time.Time
+}
+
+// New makes a project: a Git repository on branch main with one commit, and an empty .factory folder.
+func New(t testing.TB) *Project {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &Project{T: t, Dir: filepath.Join(dir, "project"), Env: map[string]string{}, bin: filepath.Join(dir, "bin"),
+		tick: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)}
+	p.Now = func() time.Time { p.tick = p.tick.Add(time.Second); return p.tick }
+	for _, d := range []string{p.Dir, p.bin, store.In(p.Dir).Factory()} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Git reads nothing of the machine's own: no user or system settings, a fixed author, fixed dates.
+	for k, v := range map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_SYSTEM": os.DevNull,
+		"GIT_AUTHOR_NAME": "Dana Test", "GIT_AUTHOR_EMAIL": "dana@example.test", "GIT_COMMITTER_NAME": "Dana Test",
+		"GIT_COMMITTER_EMAIL": "dana@example.test", "PATH": p.bin + string(os.PathListSeparator) + os.Getenv("PATH")} {
+		t.Setenv(k, v)
+	}
+	p.Git("init", "--quiet", "--initial-branch=main")
+	p.Write("README.md", "# A scratch project\n")
+	p.Commit("Start")
+	return p
+}
+
+// Path is a path inside the project.
+func (p *Project) Path(name ...string) string {
+	return filepath.Join(append([]string{p.Dir}, name...)...)
+}
+
+// Write writes a file in the project, creating its folders.
+func (p *Project) Write(name, text string) {
+	p.T.Helper()
+	if err := store.WriteFile(p.Path(name), []byte(text), 0o644); err != nil {
+		p.T.Fatal(err)
+	}
+}
+
+// Read is a file's text; the test fails if it is not there.
+func (p *Project) Read(name string) string {
+	p.T.Helper()
+	data, err := os.ReadFile(p.Path(name))
+	if err != nil {
+		p.T.Fatal(err)
+	}
+	return string(data)
+}
+
+// Exists reports whether a file or folder is in the project.
+func (p *Project) Exists(name string) bool { _, err := os.Lstat(p.Path(name)); return err == nil }
+
+// Record writes a JSON record in the project.
+func (p *Project) Record(name string, v any) {
+	p.T.Helper()
+	if err := store.Write(p.Path(name), v); err != nil {
+		p.T.Fatal(err)
+	}
+}
+
+// Git runs a Git command in the project's own folder and returns its output; the test fails if Git does.
+func (p *Project) Git(args ...string) string { p.T.Helper(); return p.GitIn(p.Dir, args...) }
+
+// GitIn is Git in another folder (a ticket's working copy).
+func (p *Project) GitIn(dir string, args ...string) string {
+	p.T.Helper()
+	out, err := gitx.At(dir).Out(context.Background(), args...)
+	if err != nil {
+		p.T.Fatal(err)
+	}
+	return out
+}
+
+// Commit commits everything in the project's own folder and returns the commit.
+func (p *Project) Commit(message string) string {
+	p.T.Helper()
+	p.Git("add", "--all")
+	p.Git("commit", "--quiet", "--allow-empty", "-m", message)
+	return p.Git("rev-parse", "HEAD")
+}
+
+// Program puts a stand-in program named name first on PATH: a shell script with the given body. Use it for claude, gh
+// and anything else MACH would start.
+func (p *Project) Program(name, body string) {
+	p.T.Helper()
+	if err := store.WriteFile(filepath.Join(p.bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+		p.T.Fatal(err)
+	}
+}
+
+// Ran is how one mach command ended.
+type Ran struct {
+	T      testing.TB
+	Code   int
+	Stdout string
+	Stderr string
+}
+
+// Mach runs one mach command in the project with --json, in this process, and returns how it ended.
+func (p *Project) Mach(args ...string) *Ran { p.T.Helper(); return p.MachIn(p.Dir, args...) }
+
+// MachIn is Mach run from another folder.
+func (p *Project) MachIn(dir string, args ...string) *Ran {
+	p.T.Helper()
+	if p.Root == nil {
+		p.T.Fatal("testkit: set Project.Root to the command tree before calling Mach")
+	}
+	var stdout, stderr bytes.Buffer
+	env := func(name string) string {
+		if v, ok := p.Env[name]; ok {
+			return v
+		}
+		return os.Getenv(name)
+	}
+	code := cli.Run(context.Background(), p.Root, append(args, "--json"),
+		cli.IO{Stdout: &stdout, Stderr: &stderr, Stdin: strings.NewReader(""), Env: env, Now: p.Now, Dir: dir})
+	return &Ran{T: p.T, Code: code, Stdout: stdout.String(), Stderr: stderr.String()}
+}
+
+// OK fails the test unless the command was done, and returns r for chaining.
+func (r *Ran) OK() *Ran {
+	r.T.Helper()
+	if r.Code != 0 {
+		r.T.Fatalf("the command ended with %d\nstdout: %s\nstderr: %s", r.Code, r.Stdout, r.Stderr)
+	}
+	return r
+}
+
+// Into reads the answer into v.
+func (r *Ran) Into(v any) *Ran {
+	r.T.Helper()
+	if err := json.Unmarshal([]byte(r.Stdout), v); err != nil {
+		r.T.Fatalf("the answer is not JSON: %v\n%s", err, r.Stdout)
+	}
+	return r
+}
+
+// Refused fails the test unless the command was refused under code, and returns the refusal's message and next step.
+func (r *Ran) Refused(code string) (message, next string) {
+	r.T.Helper()
+	var got struct {
+		Refused struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+			Next    string `json:"next"`
+		} `json:"refused"`
+	}
+	if r.Code != 1 || json.Unmarshal([]byte(r.Stdout), &got) != nil || got.Refused.Code != code {
+		r.T.Fatalf("wanted a refusal under %q; the command ended with %d\nstdout: %s\nstderr: %s", code, r.Code, r.Stdout, r.Stderr)
+	}
+	return got.Refused.Message, got.Refused.Next
+}

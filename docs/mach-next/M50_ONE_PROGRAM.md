@@ -137,9 +137,9 @@ The build station is already in Go. Its logic is kept; the parts that existed on
 
 | Step | What | Python replaced | How |
 |---|---|---|---|
-| 0 | Foundations: rename to `apps/mach`; `cli`, `answer`, `refusal`, `store`, `gitx`, `proc`, `config`, `testkit`; the conventions every later step follows; the build station moved onto them | (shared code) | the lead, alone |
-| 1 | `work` and `issues` | intent 12,900 lines, ticket 4,800 | 3 agents |
-| 2 | Stations: verify, review, merge, cleanup, audit, observe, idea | 14,600 | 6 agents, at once |
+| 0 | Foundations: rename to `apps/mach`; `cli`, `answer`, `refusal`, `store`, `gitx`, `proc`, `config`, `testkit`, `tree`; the conventions every later step follows (`apps/mach/CONVENTIONS.md`). Done. | (shared code) | the lead, alone |
+| 1 | `work` (a ticket's record), the packages beside it (decision records, policies, scans, slices, working copies, command environment, faults), `issues`, and the 0.38.1 record fixtures | intent 12,900 lines, ticket 4,800 | 4 agents, at once |
+| 2 | Stations: verify, review, merge, cleanup, audit, observe, idea; and the build station moved off its Python-shaped code onto `work` and the core | 14,600 | 7 agents, at once |
 | 3 | `factory` in four parts: intake and pull; supervisor, executor and consent; decide, act and explain; doctor, qualify and the apps' service | run 23,100 | 4 agents, at once |
 | 4 | `studio` in three parts: briefs and shaping; handoff and issues; projects and joining | studio 20,600 | 3 agents, at once with step 3 |
 | 5 | `setup` with the embedded files; `install.sh`; the release workflow; skill, agent and belt texts; the observer and Studio hosts; web stand-ins and fixtures; the Makefile | installer 1,650 and 14 other files | 3 agents |
@@ -150,7 +150,9 @@ copy cut from `feature/native-go`, owns its packages and their tests, and runs o
 each step and runs everything once.
 
 Until step 6 the branch still runs on Python, so it stays usable throughout. No new bridge between
-Python and Go is written.
+Python and Go is written. The hybrid build station (`mach build`, `mach stations`, `internal/pyjson`) keeps
+working as it is until step 2 moves the build station; from then on `mach stations` lists nothing and
+Python runs every station on the branch.
 
 ## 6. Risks
 

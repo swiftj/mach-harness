@@ -52,7 +52,7 @@ RULE_FILES = ("CLAUDE.md", "AGENTS.md", "REVIEW.md")
 # Only the Studio host: the Factory Floor's program is deliberately not named by any script
 # (tests/test_mach_floor.py), so its presence is left to `mach-installer status`.
 HOSTS = ((".factory/bin/mach-studio", "Product Studio's visual app"),)
-# MACH's native program (bin/mach-installer's NATIVE, apps/station): one program for every ported station, installed on
+# MACH's native program (bin/mach-installer's NATIVE, apps/mach): one program for every ported station, installed on
 # macOS on Apple silicon only. mach.off beside it switches the whole program off (every station runs in Python), and
 # mach.<station>.off one station; only check_native writes or removes them. Before 0.50.0 the installer was at this path.
 NATIVE_DEST = ".factory/bin/mach"

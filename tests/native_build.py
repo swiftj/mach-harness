@@ -1,5 +1,5 @@
 """The one way the tests call the build station's entry point. Normally that is build.py's `main`, in this process. With
-MACH_STATION_NATIVE set to the path of the native program (apps/station, `mach`), the same arguments go to its build station and its
+MACH_STATION_NATIVE set to the path of the native program (apps/mach, `mach`), the same arguments go to its build station and its
 output and exit code come back the same way, so every test that drives the station through its commands checks both. A test
 that replaces something inside build.py (a mock) says nothing about the Go program and is expected to differ there."""
 import os

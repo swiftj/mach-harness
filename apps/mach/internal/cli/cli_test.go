@@ -1,0 +1,137 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"flag"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"mach/internal/refusal"
+)
+
+type startFlags struct {
+	Task string
+	ADR  List
+	Dry  bool
+}
+
+type started struct {
+	Ticket string   `json:"ticket"`
+	Task   string   `json:"task"`
+	ADR    []string `json:"adr"`
+	Rest   []string `json:"rest"`
+}
+
+func (s started) Words() string { return "Started " + s.Ticket + "." }
+
+func tree() *Command {
+	return &Command{Name: "mach", Summary: "an agentic software factory", Sub: []*Command{
+		{Name: "version", Summary: "say which version this is", NoProject: true, Run: func(*Call) (any, error) { return "mach test", nil }},
+		{Name: "build", Summary: "the build station", Sub: []*Command{{
+			Name: "start", Summary: "start building a ticket", Args: "<ticket>",
+			Flags: func(fs *flag.FlagSet) any {
+				f := &startFlags{}
+				fs.StringVar(&f.Task, "task", "", "the task to start at")
+				fs.Var(&f.ADR, "adr", "a decision record the build follows (may be given more than once)")
+				fs.BoolVar(&f.Dry, "dry", false, "change nothing")
+				return f
+			},
+			Run: func(c *Call) (any, error) {
+				f := c.Flags.(*startFlags)
+				switch c.Arg(0) {
+				case "":
+					return nil, Usagef("name the ticket to start")
+				case "99":
+					return nil, refusal.New("no-cell", "MACH has no work here for 99.").Then("Run /mach 99 to groom it.")
+				case "boom":
+					return nil, os.ErrPermission
+				}
+				return started{Ticket: c.Arg(0), Task: f.Task, ADR: f.ADR, Rest: c.Args[1:]}, nil
+			},
+		}}},
+	}}
+}
+
+func run(t *testing.T, dir string, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errs bytes.Buffer
+	code := Run(context.Background(), tree(), args, IO{Stdout: &out, Stderr: &errs, Stdin: strings.NewReader(""), Env: os.Getenv, Now: time.Now, Dir: dir})
+	return code, out.String(), errs.String()
+}
+
+func project(t *testing.T) string {
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	if err := os.MkdirAll(filepath.Join(dir, ".factory", "worktrees", "14", "work", "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestFlagsAndArgumentsInAnyOrder(t *testing.T) {
+	dir := project(t)
+	for _, args := range [][]string{
+		{"build", "start", "14", "--task", "T2", "--adr", "0003", "--adr=0007", "--json"},
+		{"build", "start", "--json", "--adr", "0003", "14", "--task=T2", "--adr", "0007"},
+	} {
+		code, out, errs := run(t, dir, args...)
+		if code != 0 || !strings.Contains(out, `"ticket": "14"`) || !strings.Contains(out, `"task": "T2"`) || !strings.Contains(out, "0007") {
+			t.Fatalf("%v: %d %s %s", args, code, out, errs)
+		}
+	}
+	code, out, _ := run(t, dir, "build", "start", "14", "--", "--task", "x")
+	if code != 0 || out != "Started 14.\n" {
+		t.Fatalf("words for a person without --json: %d %q", code, out)
+	}
+	if got, _ := parse(flag.NewFlagSet("", flag.ContinueOnError), []string{"a", "--", "--b", "c"}); !reflect.DeepEqual(got, []string{"a", "--b", "c"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestExitCodes(t *testing.T) {
+	dir := project(t)
+	if code, out, _ := run(t, dir, "build", "start", "99", "--json"); code != 1 || !strings.Contains(out, `"code": "no-cell"`) || !strings.Contains(out, "groom") {
+		t.Fatalf("a refusal as JSON: %d %s", code, out)
+	}
+	if code, out, errs := run(t, dir, "build", "start", "99"); code != 1 || out != "" || !strings.HasPrefix(errs, "Refused: MACH has no work here for 99.\nRun /mach 99") {
+		t.Fatalf("a refusal in words: %d %q %q", code, out, errs)
+	}
+	if code, _, errs := run(t, dir, "build", "start"); code != 2 || !strings.Contains(errs, "name the ticket") || !strings.Contains(errs, "--task") {
+		t.Fatalf("usage: %d %q", code, errs)
+	}
+	if code, _, errs := run(t, dir, "build", "start", "14", "--nope"); code != 2 || !strings.Contains(errs, "nope") {
+		t.Fatalf("an unknown flag: %d %q", code, errs)
+	}
+	if code, _, errs := run(t, dir, "build", "finish"); code != 2 || !strings.Contains(errs, "'finish' is not a command of mach build") {
+		t.Fatalf("an unknown command: %d %q", code, errs)
+	}
+	if code, _, errs := run(t, dir, "build", "start", "boom"); code != 3 || !strings.Contains(errs, "mach failed") {
+		t.Fatalf("a fault: %d %q", code, errs)
+	}
+	if code, out, _ := run(t, dir, "build", "--help"); code != 0 || !strings.Contains(out, "start building a ticket") {
+		t.Fatalf("help: %d %q", code, out)
+	}
+}
+
+func TestTheProject(t *testing.T) {
+	dir := project(t)
+	inside := filepath.Join(dir, ".factory", "worktrees", "14", "work", "src")
+	_ = os.MkdirAll(filepath.Join(dir, ".factory", "worktrees", "14", "work", ".git"), 0o755)
+	if got, ok := FindProject(inside); !ok || got != dir {
+		t.Fatalf("from inside a ticket's working copy: %q", got)
+	}
+	outside := t.TempDir()
+	if code, out, _ := run(t, outside, "build", "start", "14", "--json"); code != 1 || !strings.Contains(out, "no-project") {
+		t.Fatalf("outside any project: %d %s", code, out)
+	}
+	if code, out, _ := run(t, outside, "version"); code != 0 || out != "mach test\n" {
+		t.Fatalf("a command that needs no project: %d %q", code, out)
+	}
+	if code, _, _ := run(t, outside, "build", "start", "14", "--project", dir); code != 0 {
+		t.Fatal("--project was not used")
+	}
+}

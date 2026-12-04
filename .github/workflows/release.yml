@@ -3,7 +3,7 @@
 # SHA256SUMS covering all of them, each attested:
 #   mach-studio-<os>-<arch>    the visual Product Studio's host, with the Product Studio web app embedded
 #   mach-observer-<os>-<arch>  the Factory Floor's read-only observer, with the Factory Floor embedded
-#   mach-darwin-arm64          MACH's native program (apps/station), which runs the stations it has ported. It needs
+#   mach-darwin-arm64          MACH's native program (apps/mach), which runs the stations it has ported. It needs
 #                              cgo for macOS, so it is built on a macOS arm64 runner (the native job), not cross-built here
 #   mach-<version>-source.tar.gz  the repository at the tag (git archive), which install.sh installs
 # The installer (bin/mach-installer) downloads the files for the person's machine from this release and
@@ -38,10 +38,10 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: "1.27.3"
-          cache-dependency-path: apps/station/go.mod
+          cache-dependency-path: apps/mach/go.mod
 
       - name: Test the native program
-        run: cd apps/station && go vet ./... && go test ./...
+        run: cd apps/mach && go vet ./... && go test ./...
 
       # The same VERSION as the other programs: the plugin's version on a tag, plus the commit on a run by hand.
       - name: Build it for macOS on Apple silicon and check that it answers as this release
@@ -50,7 +50,7 @@ jobs:
           if [ "$GITHUB_REF_TYPE" != "tag" ]; then VERSION="$VERSION-dev+${GITHUB_SHA::12}"; fi
           export VERSION
           mkdir -p dist
-          sh apps/station/build.sh "$PWD/dist/mach-darwin-arm64"
+          sh apps/mach/build.sh "$PWD/dist/mach-darwin-arm64"
           lipo -archs dist/mach-darwin-arm64 | grep -qx arm64
           test "$(dist/mach-darwin-arm64 --version)" = "mach $VERSION"
           test "$(dist/mach-darwin-arm64 stations)" = '["build"]'
