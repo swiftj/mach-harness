@@ -164,7 +164,7 @@ func laneNames(v any) []string {
 	return out
 }
 
-func strs(v any) []string {
+func laneStrs(v any) []string {
 	out := []string{}
 	list, _ := v.([]any)
 	for _, item := range list {
@@ -270,7 +270,7 @@ func TestWhatAJoinThatDidNotLandEverythingSays(t *testing.T) {
 			t.Fatalf("joined: %v", joined)
 		}
 		item := aside[0].(map[string]any)
-		if s(item, "lane") != "L2" || !slices.Equal(strs(item["tasks"]), []string{"T03", "T04"}) || s(item, "kept_as") != "refs/mach/lanes-set-aside/LOCAL-001/L2/1" {
+		if s(item, "lane") != "L2" || !slices.Equal(laneStrs(item["tasks"]), []string{"T03", "T04"}) || s(item, "kept_as") != "refs/mach/lanes-set-aside/LOCAL-001/L2/1" {
 			t.Errorf("set aside: %v", item)
 		}
 		has(t, s(joined, "reason"), "lane L2 was set aside: it changed a file another lane changed, so its tasks (T03, T04) are built again on the ticket's branch")
@@ -343,8 +343,8 @@ func TestALaneHandedBackThroughTheBelt(t *testing.T) {
 	answer(p.Mach("lanes-start", ticketID, "--holder", laneHolder))
 	buildLane(t, p, "L1", laneL1)
 	handed := answer(p.Mach("lanes-hand-back", ticketID, "--lane", "L2", "--reason", "it needs a file of another lane", "--holder", laneHolder))
-	if s(handed, "status") != "HANDED_BACK" || s(handed, "lane") != "L2" || len(strs(handed["finished"])) != 0 ||
-		!slices.Equal(strs(handed["handed_back"]), []string{"T03", "T04"}) || s(handed, "then") != "lanes-start" {
+	if s(handed, "status") != "HANDED_BACK" || s(handed, "lane") != "L2" || len(laneStrs(handed["finished"])) != 0 ||
+		!slices.Equal(laneStrs(handed["handed_back"]), []string{"T03", "T04"}) || s(handed, "then") != "lanes-start" {
 		t.Fatalf("handed: %v", handed)
 	}
 	if s(handed, "reason") != "Lane L2 was handed back to the ticket's builder: its tasks T03, T04 are built one at a time after the join." {
@@ -441,7 +441,7 @@ func TestTwoDriversAndTheLanes(t *testing.T) {
 		age(t, p, 91, claimPath(p))
 		stopped := answer(p.Mach("next", ticketID, "--holder", otherDrv))
 		other, _ := stopped["other_claim"].(map[string]any)
-		if s(stopped, "action") != "stop" || s(stopped, "needs") != "worker-in-cell" || other == nil || !slices.Equal(strs(other["lanes"]), []string{"L1", "L2"}) ||
+		if s(stopped, "action") != "stop" || s(stopped, "needs") != "worker-in-cell" || other == nil || !slices.Equal(laneStrs(other["lanes"]), []string{"L1", "L2"}) ||
 			s(other, "step") != "build-lanes" {
 			t.Fatalf("stopped: %v", stopped)
 		}
@@ -464,13 +464,13 @@ func TestTwoDriversAndTheLanes(t *testing.T) {
 			t.Errorf("lanes-join: %v", got)
 		}
 		st := answer(p.Mach("status"))
-		if !slices.Contains(strs(st["being_worked_on"]), ticketID) {
+		if !slices.Contains(laneStrs(st["being_worked_on"]), ticketID) {
 			t.Errorf("status: %v", st)
 		}
 		for _, row := range st["tickets"].([]any) {
 			if r := row.(map[string]any); s(r, "ticket_id") == ticketID {
 				claim, _ := r["claim"].(map[string]any)
-				if claim == nil || !slices.Equal(strs(claim["lanes"]), []string{"L1", "L2"}) {
+				if claim == nil || !slices.Equal(laneStrs(claim["lanes"]), []string{"L1", "L2"}) {
 					t.Errorf("the status says lane builders are at work: %v", r)
 				}
 			}
@@ -486,7 +486,7 @@ func TestTwoDriversAndTheLanes(t *testing.T) {
 		t.Parallel()
 		p := opened(t)
 		taken := answer(p.Mach("next", ticketID, "--holder", otherDrv, "--by-person"))
-		said := strings.Join(strs(taken["warnings"]), "\n")
+		said := strings.Join(laneStrs(taken["warnings"]), "\n")
 		if s(taken, "action") != "build-lanes" || !strings.Contains(said, "L1, L2") || !strings.Contains(said, "taken them over") {
 			t.Fatalf("taken: %v", taken)
 		}

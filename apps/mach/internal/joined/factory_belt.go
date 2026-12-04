@@ -4,7 +4,6 @@ import (
 	"context"
 	"path/filepath"
 
-	"mach/internal/adr"
 	"mach/internal/cli"
 	"mach/internal/config"
 	"mach/internal/factory/belt"
@@ -15,7 +14,6 @@ import (
 	"mach/internal/factory/intake/baseline"
 	"mach/internal/factory/intake/specs"
 	"mach/internal/factory/supervise/executor"
-	"mach/internal/issues/rules"
 	"mach/internal/station/build"
 	"mach/internal/station/review"
 	"mach/internal/work"
@@ -120,31 +118,18 @@ func (f *Factory) beltNeeds() belt.Needs {
 				if err != nil {
 					return nil, err
 				}
-				d, err := baseline.Draft(c, c.Project, cfg, topic, decision)
+				d, err := baseline.Draft(c, c.Project, cfg.ADR, topic, decision)
 				if err != nil {
 					return nil, err
 				}
 				return &belt.Drafted{Evidence: d.Evidence, OpenPoints: d.OpenPoints, AppliesTo: d.AppliesTo}, nil
 			},
 			Recorded: func(c *cli.Call, topic string, decision int, id, file string, _ *belt.Drafted) error {
-				return baseline.RecordDraft(c.Project, topic, decision, id, file, c.Now())
+				return baseline.Recorded(c.Project, topic, decision, id, file, c.Now())
 			},
-			PublishedNeeds: func(ctx context.Context, project, commit string) ([]adr.Need, string) {
-				p := baseline.PublishedNeeds(ctx, project, commit, nil)
-				needs := make([]adr.Need, 0, len(p.Needs))
-				for _, n := range p.Needs {
-					needs = append(needs, adr.Need{NeedID: n.NeedID, Revision: n.Revision, Status: n.Status})
-				}
-				return needs, valueOf(p.Problem)
-			},
-			OverviewNeeds: func(ctx context.Context, project, commit string) []adr.OverviewNeed {
-				var needs []adr.OverviewNeed
-				for _, n := range baseline.ActiveNeeds(baseline.PublishedNeeds(ctx, project, commit, rules.Redact)) {
-					needs = append(needs, adr.OverviewNeed{NeedID: n.NeedID, Kind: n.Kind, Revision: n.Revision, Statement: n.Statement,
-						SaidBy: n.SaidBy, SaidOn: n.SaidOn})
-				}
-				return needs
-			},
+			PublishedNeeds: baseline.NeedsForADRs,
+			OverviewNeeds:  baseline.OverviewNeeds,
+			OverviewFacts:  baseline.OverviewFacts,
 		},
 	}
 }
