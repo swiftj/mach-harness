@@ -72,7 +72,9 @@ type pmSlice struct {
 	Rest          store.Rest        `json:"-"`
 }
 
-func (m *memory) path(parts ...string) string { return filepath.Join(append([]string{m.draft}, parts...)...) }
+func (m *memory) path(parts ...string) string {
+	return filepath.Join(append([]string{m.draft}, parts...)...)
+}
 
 func (m *memory) needs() Needs {
 	editable := func(status string) bool {

@@ -18,6 +18,7 @@ package handoff
 
 import (
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -318,11 +319,72 @@ func Path(home string) string { return filepath.Join(home, "issues.json") }
 
 // LoadLedger reads issues.json and cleans it. A record that is missing, unreadable or of another schema is empty.
 func LoadLedger(home string) *Ledger {
-	var raw Ledger
-	if err := store.Read(Path(home), &raw); err != nil || raw.SchemaVersion != SchemaVersion {
-		raw = Ledger{}
+	return clean(readTolerant(Path(home)))
+}
+
+// readTolerant reads issues.json part by part, so one entry not in its form is dropped and the rest kept, as 0.38.1
+// read it: a whole-record decode would lose everything for one wrong field.
+func readTolerant(path string) *Ledger {
+	raw := &Ledger{}
+	data, err := os.ReadFile(path)
+	var top map[string]jsontext.Value
+	if err != nil || json.Unmarshal(data, &top) != nil {
+		return raw
 	}
-	return clean(&raw)
+	var version int
+	if json.Unmarshal(top["schema_version"], &version) != nil || version != SchemaVersion {
+		return raw
+	}
+	raw.SchemaVersion = version
+	part := func(key string, v any) {
+		if value, ok := top[key]; ok {
+			_ = store.Unmarshal(value, v) // a part not in its form stays at its zero value
+		}
+	}
+	part("repository", &raw.Repository)
+	part("form", &raw.Form)
+	part("form_decided_at", &raw.FormDecidedAt)
+	part("project", &raw.Project)
+	part("seen", &raw.Seen)
+	part("principles", &raw.Principles)
+	part("needs", &raw.Needs)
+	entries := func(key string, each func(id string, value jsontext.Value)) {
+		var m map[string]jsontext.Value
+		if value, ok := top[key]; ok && json.Unmarshal(value, &m) == nil {
+			for id, v := range m {
+				each(id, v)
+			}
+		}
+	}
+	raw.Epics, raw.Slices, raw.Order = map[string]*EpicLink{}, map[string]*Entry{}, map[string]*Order{}
+	entries("epics", func(id string, v jsontext.Value) {
+		var e EpicLink
+		if store.Unmarshal(v, &e) == nil {
+			raw.Epics[id] = &e
+		}
+	})
+	entries("slices", func(id string, v jsontext.Value) {
+		var e Entry
+		if store.Unmarshal(v, &e) == nil {
+			raw.Slices[id] = &e
+		}
+	})
+	entries("order", func(id string, v jsontext.Value) {
+		var o Order
+		if store.Unmarshal(v, &o) == nil {
+			raw.Order[id] = &o
+		}
+	})
+	known := []string{"schema_version", "repository", "form", "form_decided_at", "project", "seen", "principles", "needs", "epics", "slices", "order"}
+	for key, value := range top {
+		if !slices.Contains(known, key) {
+			if raw.Rest == nil {
+				raw.Rest = store.Rest{}
+			}
+			raw.Rest[key] = value
+		}
+	}
+	return raw
 }
 
 func clean(raw *Ledger) *Ledger {
