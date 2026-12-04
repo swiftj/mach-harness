@@ -149,7 +149,7 @@ func (l *lister) record(id, state string, step explain.Step, report *explain.Rep
 		}
 		if cell.IsObj("product") {
 			facts.Note = "This slice came from Product Studio: its product manager records the owner's acceptance there, or changes the spec, in a new revision of the slice."
-			options = append(options, option("wait", "Wait for the slice's new revision",
+			options = append(options, option("wait", "Wait for the new revision",
 				"Nothing changes here; the next intake gives the ticket the slice's new revision from Product Studio.", "", false))
 		} else {
 			pol := "<POL-id>"
