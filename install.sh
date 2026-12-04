@@ -5,9 +5,9 @@
 #   curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | sh -s -- uninstall
 #
 # MACH is one program, mach. This script downloads it, checks it, puts it at .factory/bin/mach and runs
-# `.factory/bin/mach install`. Arguments are passed to mach: the command (install, the default; scaffold, upgrade,
+# `.factory/bin/mach install`. Arguments are passed to mach: the command (install, the default; upgrade,
 # uninstall, installed, programs) and its flags (--dry-run, --force, --no-studio, --no-floor, --share-settings,
-# --isolation ...). Once MACH is in the project, every command but install and scaffold runs the program already there.
+# --isolation ...). Once MACH is in the project, every command but install runs the program already there.
 #
 # What it installs: the newest MACH release, or MACH_VERSION=<x.y.z>. It downloads that release's mach-darwin-arm64 and
 # SHA256SUMS, checks the program against the checksum and, when the GitHub CLI is available, verifies its build
@@ -41,7 +41,7 @@ is_python() {
 
 # Removing or inspecting needs no download once MACH's program is in the project.
 case "$COMMAND" in
-  install|scaffold) ;;
+  install) ;;
   *)
     if [ -x "$PROGRAM" ] && ! is_python "$PROGRAM"; then
       exec "$PROGRAM" "$COMMAND" "$@"
@@ -210,7 +210,7 @@ fi
 chmod +x "$WORK/mach"
 
 case "$COMMAND" in
-  install|scaffold|upgrade)
+  install|upgrade)
     # Put in place by one rename. A program of MACH's own already there is kept as mach.previous
     # (`.factory/bin/mach upgrade --back` puts it back); MACH 0.38's Python installer is replaced, and the install
     # that follows removes the rest of its Python.
