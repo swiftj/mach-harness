@@ -1,7 +1,6 @@
 package work
 
 import (
-	"encoding/json/jsontext"
 	"os"
 	"strings"
 	"sync"
@@ -216,11 +215,11 @@ func TestClaimMinutesFromSettings(t *testing.T) {
 	if ClaimMinutes(cfg) != 90 {
 		t.Error("default")
 	}
-	cfg.Factory.Rest = store.Rest{"claim_minutes": jsontext.Value("15")}
+	cfg.Factory.ClaimMinutes = 15
 	if ClaimMinutes(cfg) != 15 {
 		t.Error("15")
 	}
-	cfg.Factory.Rest = store.Rest{"claim_minutes": jsontext.Value("0")}
+	cfg.Factory.ClaimMinutes = 0
 	if ClaimMinutes(cfg) != 90 {
 		t.Error("0 is not used")
 	}
@@ -413,11 +412,11 @@ func TestAuditJudge(t *testing.T) {
 		t.Errorf("%+v", s)
 	}
 	cfg := config.Default()
-	cfg.Build.Rest = store.Rest{"require_audit": jsontext.Value("false")}
+	cfg.Build.RequireAudit = false
 	if s := Audit(ctx0, t.TempDir(), cfg, now); s.State != "off" {
 		t.Errorf("%+v", s)
 	}
-	cfg.Audit.Rest = store.Rest{"max_age_days": jsontext.Value("7")}
+	cfg.Audit.MaxAgeDays = 7
 	if MaxAgeDays(cfg) != 7 {
 		t.Error("max_age_days")
 	}

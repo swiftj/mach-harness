@@ -1,8 +1,6 @@
 package work
 
 import (
-	"bufio"
-	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +11,7 @@ import (
 
 	"mach/internal/cli"
 	"mach/internal/gitx"
+	"mach/internal/issues"
 	"mach/internal/refusal"
 	"mach/internal/store"
 )
@@ -148,7 +147,7 @@ func (s *station) sharedSliceIDs(c *cli.Call, project string) (map[int]string, [
 	cfg, _ := loadConfig(project)
 	named := ""
 	if cfg != nil {
-		named = strings.TrimSpace(restString(cfg.Merge.Rest, "into"))
+		named = strings.TrimSpace(cfg.Merge.Into)
 	}
 	var branches []string
 	if named != "" {
@@ -182,10 +181,18 @@ func (s *station) sharedSliceIDs(c *cli.Call, project string) (map[int]string, [
 		provider = cfg.Tickets.Provider
 	}
 	if provider == "github" {
-		failure := "the ticket station could not read it"
+		failure := "the ticket station is not joined"
 		var ids []string
-		if s.n.SliceIDsOnTracker != nil {
-			ids, failure = s.n.SliceIDsOnTracker(c, project)
+		if s.n.Tracker != nil {
+			if tracker, err := s.n.Tracker(c, "github"); err == nil {
+				found := tracker.SliceIDs()
+				ids, failure = found.SliceIDs, ""
+				if found.Failure != nil {
+					failure = found.Failure.KindOf()
+				}
+			} else {
+				failure = err.Error()
+			}
 		}
 		if failure == "" {
 			for _, id := range ids {
@@ -268,99 +275,36 @@ func (s *station) ticketNew() verb {
 				return nil, err
 			}
 			f := fl(c)
-			cfg, err := loadConfig(c.Project)
+			if s.n.Tracker == nil {
+				return nil, NotJoinedIn("the ticket station")
+			}
+			tracker, err := s.n.Tracker(c, "") // ISSUE_PROVIDER, else tickets.provider, else local
 			if err != nil {
 				return nil, err
 			}
-			provider := c.Env("ISSUE_PROVIDER")
-			if provider == "" {
-				provider = cfg.Tickets.Provider
-			}
-			if provider == "" {
-				provider = "local"
-			}
-			if provider != "local" && s.n.FileTicket != nil {
-				filed, ok, err := s.n.FileTicket(c, c.Project, provider, f.str("title"), f.str("body"), f.list("label"))
-				if err != nil {
-					return nil, refusal.New("ticket-not-filed", "The ticket could not be filed: "+err.Error())
+			// A ticket the tracker cannot take is kept on this computer, and the answer says so (its note).
+			made, err := tracker.Create(f.str("title"), f.str("body"), f.list("label"), "")
+			if err != nil {
+				if _, ok := refusal.As(err); ok {
+					return nil, err
 				}
-				if ok {
-					out := map[string]any{}
-					for k, v := range filed {
-						if v != "" {
-							out[k] = v
-						}
-					}
-					return answer(out), nil
+				return nil, refusal.New("ticket-not-filed", "The ticket could not be filed: "+err.Error())
+			}
+			out := map[string]any{"ticket_id": made.TicketID, "provider": made.Provider}
+			for key, value := range map[string]string{"path": made.Path, "url": made.URL, "note": made.Note} {
+				if value != "" {
+					out[key] = value
 				}
 			}
-			return newLocalTicket(c, cfg.Tickets.LocalPrefix, f.str("title"), f.str("body"), f.list("label"))
+			say := "Made " + made.TicketID
+			if made.Path != "" {
+				say += ": " + made.Path
+			}
+			if made.Note != "" {
+				say = made.Note
+			}
+			return answer(out, say), nil
 		}}
-}
-
-// newLocalTicket makes .factory/tickets/<PREFIX>-NNN.md, never reusing a number: open and closed tickets, tickets'
-// folders, inbox records, finished tickets in the run log, and ticket branches here or on a remote all count.
-func newLocalTicket(c *cli.Call, prefix, title, body string, labels []string) (any, error) {
-	if prefix == "" {
-		prefix = "LOCAL"
-	}
-	factory := store.In(c.Project).Factory()
-	folder := filepath.Join(factory, "tickets")
-	pattern := regexp.MustCompile(`^` + regexp.QuoteMeta(prefix) + `-(\d+)$`)
-	var names []string
-	for _, glob := range []string{filepath.Join(folder, prefix+"-*.md"), filepath.Join(factory, "inbox", prefix+"-*.json"), filepath.Join(factory, "worktrees", prefix+"-*")} {
-		found, _ := filepath.Glob(glob)
-		for _, p := range found {
-			base := filepath.Base(p)
-			names = append(names, strings.TrimSuffix(strings.TrimSuffix(base, ".md"), ".json"))
-		}
-	}
-	if file, err := os.Open(filepath.Join(factory, "archive", "runs.jsonl")); err == nil {
-		scan := bufio.NewScanner(file)
-		scan.Buffer(nil, 16<<20)
-		for scan.Scan() {
-			var run struct {
-				TicketID any `json:"ticket_id"`
-			}
-			if json.Unmarshal(scan.Bytes(), &run) == nil && run.TicketID != nil {
-				names = append(names, fmt.Sprint(run.TicketID))
-			}
-		}
-		file.Close()
-	}
-	refs, _ := gitx.At(c.Project).Lines(c, "for-each-ref", "--format=%(refname)", "refs/heads/feature", "refs/remotes")
-	for _, r := range refs {
-		if i := strings.LastIndex(r, "/feature/"); i >= 0 {
-			names = append(names, r[i+len("/feature/"):])
-		}
-	}
-	highest := 0
-	for _, n := range names {
-		if m := pattern.FindStringSubmatch(n); m != nil {
-			v, _ := strconv.Atoi(m[1])
-			highest = max(highest, v)
-		}
-	}
-	id := fmt.Sprintf("%s-%03d", prefix, highest+1)
-	title = words(title)
-	var quoted []string
-	for _, l := range labels {
-		q, _ := json.Marshal(l)
-		quoted = append(quoted, string(q))
-	}
-	titleJSON, _ := json.Marshal(title)
-	now := store.Stamp(c.Now())
-	body = strings.TrimSpace(body)
-	if body != "" {
-		body += "\n\n"
-	}
-	text := fmt.Sprintf("---\nid: %s\ntitle: %s\nstate: open\nlabels: [%s]\ncreated: %s\n---\n\n# %s\n\n%s## Activity Log\n\n- %s Created.\n",
-		id, titleJSON, strings.Join(quoted, ", "), now, title, body, now)
-	path := filepath.Join(folder, id+".md")
-	if err := store.WriteFile(path, []byte(text), 0o644); err != nil {
-		return nil, err
-	}
-	return answer(map[string]any{"ticket_id": id, "path": path}, "Made "+id+": "+path), nil
 }
 
 func (s *station) ticketNote() verb {
@@ -371,98 +315,25 @@ func (s *station) ticketNote() verb {
 				return nil, err
 			}
 			f := fl(c)
-			path := filepath.Join(store.In(c.Project).Factory(), "tickets", c.Arg(0)+".md")
-			raw, err := os.ReadFile(path)
-			if err != nil {
+			path := issues.LocalPath(c.Project, c.Arg(0))
+			if !isFile(path) {
 				return nil, refusal.Newf("ticket-missing", "%s does not exist. This command only updates local Markdown tickets; use the ticket skill for other trackers.", path)
 			}
-			text := string(raw)
-			m := regexp.MustCompile(`(?s)^---\n(.*?)\n---\n`).FindStringSubmatchIndex(text)
-			if m == nil {
-				return nil, refusal.Newf("ticket-unreadable", "%s has no YAML front matter.", path)
-			}
-			front, rest := strings.Split(text[m[2]:m[3]], "\n"), text[m[1]:]
-			var changes []string
-			if state := f.str("state"); state != "" {
-				set := false
-				for i, line := range front {
-					if strings.HasPrefix(line, "state:") {
-						front[i], set = "state: "+state, true
-					}
-				}
-				if !set {
-					front = append(front, "state: "+state)
-				}
-				changes = append(changes, "State set to "+state+".")
-			}
-			labelsAt := func() (int, []string) {
-				for i, line := range front {
-					if strings.HasPrefix(line, "labels:") {
-						_, value, _ := strings.Cut(line, ":")
-						return i, labelWords(value)
-					}
-				}
-				return -1, nil
-			}
-			labelLine := func(labels []string) string {
-				var q []string
-				for _, l := range labels {
-					b, _ := json.Marshal(l)
-					q = append(q, string(b))
-				}
-				return "labels: [" + strings.Join(q, ", ") + "]"
-			}
-			for _, label := range f.list("label") {
-				i, labels := labelsAt()
-				if contains(labels, label) {
-					continue
-				}
-				labels = append(labels, label)
-				if i < 0 {
-					front = append(front, labelLine(labels))
-				} else {
-					front[i] = labelLine(labels)
-				}
-				changes = append(changes, "Label added: "+label+".")
-			}
-			for _, label := range f.list("remove-label") {
-				i, labels := labelsAt()
-				if i < 0 || !contains(labels, label) {
-					continue
-				}
-				var kept []string
-				removed := false
-				for _, l := range labels {
-					if l == label && !removed {
-						removed = true
-						continue
-					}
-					kept = append(kept, l)
-				}
-				front[i] = labelLine(kept)
-				changes = append(changes, "Label removed: "+label+".")
-			}
-			if comment := strings.TrimSpace(f.str("comment")); comment != "" {
-				changes = append(changes, comment)
-			}
-			if len(changes) == 0 {
+			change := issues.Change{State: f.str("state"), Add: f.list("label"), Remove: f.list("remove-label"), Comment: strings.TrimSpace(f.str("comment"))}
+			if change.State == "" && len(change.Add) == 0 && len(change.Remove) == 0 && change.Comment == "" {
 				return nil, refusal.New("nothing-to-record", "Nothing to record.").Then("Pass --state, --label, --remove-label or --comment.")
 			}
-			if !strings.Contains(rest, "## Activity Log") {
-				rest = strings.TrimRight(rest, "\n") + "\n\n## Activity Log\n"
+			if s.n.Tracker == nil {
+				return nil, NotJoinedIn("the ticket station")
 			}
-			var entry []string
-			for i, line := range strings.Split(strings.Join(changes, " "), "\n") {
-				if i == 0 {
-					entry = append(entry, "- "+store.Stamp(c.Now())+" "+line)
-				} else {
-					entry = append(entry, "  "+line)
-				}
-			}
-			rest = strings.TrimRight(rest, "\n") + "\n" + strings.Join(entry, "\n") + "\n"
-			if err := store.WriteFile(path, []byte("---\n"+strings.Join(front, "\n")+"\n---\n"+rest), 0o644); err != nil {
+			tracker, err := s.n.Tracker(c, "local")
+			if err != nil {
 				return nil, err
 			}
-			return answer(map[string]any{"ticket_id": c.Arg(0), "path": path}, "Updated "+path), nil
+			updated, err := tracker.Update(c.Arg(0), change)
+			if err != nil {
+				return nil, err
+			}
+			return answer(map[string]any{"ticket_id": c.Arg(0), "path": path, "changes": updated.Changes}, "Updated "+path), nil
 		}}
 }

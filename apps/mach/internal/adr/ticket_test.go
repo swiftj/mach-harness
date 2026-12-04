@@ -211,13 +211,13 @@ func TestTheOverview(t *testing.T) {
 	if where, problem := OverviewOf(c); where != DefaultOverview || problem != "" {
 		t.Fatal(where, problem)
 	}
-	for _, raw := range []string{`"docs/adr/map.md"`, `"/abs.md"`, `"notes.txt"`, `7`} {
-		c.Rest = store.Rest{"overview": []byte(raw)}
+	for _, given := range []string{"docs/adr/map.md", "/abs.md", "notes.txt", ""} {
+		c.Overview = given
 		if _, problem := OverviewOf(c); !strings.Contains(problem, "adr.overview") {
-			t.Errorf("%s: %s", raw, problem)
+			t.Errorf("%s: %s", given, problem)
 		}
 	}
-	c.Rest = store.Rest{"overview": []byte(`"docs/map.md"`)}
+	c.Overview = "docs/map.md"
 	if where, problem := OverviewOf(c); where != "docs/map.md" || problem != "" {
 		t.Fatal(where, problem)
 	}

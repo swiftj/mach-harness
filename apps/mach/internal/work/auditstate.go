@@ -22,8 +22,6 @@ import (
 // failed before any change since it ran (.factory/audit-due.json), or a person asks. A Bronze report is due again as
 // soon as the main branch has moved past the commit it ran at.
 
-const defaultMaxAgeDays = 30
-
 // AuditReport is the part of .factory/audit-report.json read here.
 type AuditReport struct {
 	Timestamp     string         `json:"timestamp"`
@@ -133,19 +131,12 @@ func JudgeAudit(report *AuditReport, head string, due *AuditDue, limit float64, 
 	return result
 }
 
-// MaxAgeDays is audit.max_age_days, or 30.
-func MaxAgeDays(cfg *config.Config) float64 {
-	if f, ok := restFloat(cfg.Audit.Rest, "max_age_days"); ok {
-		if _, isBool := restBool(cfg.Audit.Rest, "max_age_days"); !isBool {
-			return f
-		}
-	}
-	return defaultMaxAgeDays
-}
+// MaxAgeDays is audit.max_age_days.
+func MaxAgeDays(cfg *config.Config) float64 { return cfg.Audit.MaxAgeDays }
 
 // Audit is whether the readiness audit lets building start in this project now.
 func Audit(ctx context.Context, project string, cfg *config.Config, now time.Time) AuditState {
-	if required, found := restBool(cfg.Build.Rest, "require_audit"); found && !required {
+	if !cfg.Build.RequireAudit {
 		return AuditState{State: "off"}
 	}
 	var report *AuditReport

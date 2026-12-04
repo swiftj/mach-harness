@@ -28,10 +28,10 @@ var (
 func standInSecrets(path, line string) []Secret {
 	var found []Secret
 	for _, m := range standInAWS.FindAllString(line, -1) {
-		found = append(found, Secret{"aws-access-key-id", m})
+		found = append(found, Secret{Kind: "aws-access-key-id", Value: m})
 	}
 	for _, m := range standInGitHub.FindAllString(line, -1) {
-		found = append(found, Secret{"github-token", m})
+		found = append(found, Secret{Kind: "github-token", Value: m})
 	}
 	return found
 }

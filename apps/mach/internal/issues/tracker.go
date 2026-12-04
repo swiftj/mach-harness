@@ -22,7 +22,6 @@ import (
 
 	"mach/internal/cli"
 	"mach/internal/config"
-	"mach/internal/issues/rules"
 	"mach/internal/proc"
 	"mach/internal/refusal"
 	"mach/internal/store"
@@ -116,33 +115,15 @@ func (t *Tracker) inbox(name ...string) string {
 
 // commandOverride is tickets.commands.<action> when the settings replace it.
 func (t *Tracker) commandOverride(action string) ([]string, bool, error) {
-	commands := rules.Object(t.cfg.Tickets.Rest["commands"])
-	value, ok := commands[action]
-	if !ok || rules.Kind(value) == 'n' {
+	argv := t.cfg.Tickets.Commands[action] // a list of strings, or the settings would not have loaded
+	if argv == nil {
 		return nil, false, nil
-	}
-	var argv []string
-	for _, item := range rules.Array(value) {
-		s, ok := rules.String(item)
-		if !ok {
-			return nil, false, refusal.Newf("bad-config", "tickets.commands.%s in .factory/config.json must be a list of strings.", action).Then("Fix it and run it again.")
-		}
-		argv = append(argv, s)
-	}
-	if rules.Kind(value) != '[' {
-		return nil, false, refusal.Newf("bad-config", "tickets.commands.%s in .factory/config.json must be a list of strings.", action).Then("Fix it and run it again.")
 	}
 	return argv, true, nil
 }
 
-// github is tickets.github, the GitHub settings.
-func (t *Tracker) github() rules.Raw { return rules.Object(t.cfg.Tickets.Rest["github"]) }
-
-// statusComments is tickets.github.status_comments: on unless it is false.
-func (t *Tracker) statusComments() bool {
-	on, set := t.github().Bool("status_comments")
-	return !set || on
-}
+// statusComments is tickets.github.status_comments.
+func (t *Tracker) statusComments() bool { return t.cfg.Tickets.GitHub.StatusComments }
 
 // template is the argv template of an action: the settings' own, else the provider's default; nil when there is none.
 func (t *Tracker) template(action string) ([]string, error) {
@@ -188,10 +169,8 @@ func fill(part string, values map[string]string) string {
 }
 
 func (t *Tracker) stateName(state string) string {
-	if names := rules.Object(t.cfg.Tickets.Rest["state_names"]); names != nil {
-		if s, ok := names.Str(state); ok {
-			return s
-		}
+	if s, ok := t.cfg.Tickets.StateNames[state]; ok {
+		return s
 	}
 	if s, ok := stateNames[t.Provider][state]; ok {
 		return s

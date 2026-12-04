@@ -8,6 +8,7 @@ import (
 	"encoding/json/jsontext"
 
 	"mach/internal/config"
+	"mach/internal/slice"
 	"mach/internal/store"
 )
 
@@ -148,12 +149,12 @@ type SpecModel struct {
 		Actor *string    `json:"actor"`
 		Rest  store.Rest `json:"-"`
 	} `json:"summary,omitzero"`
-	Invariants             []SpecItem       `json:"invariants,omitzero"`
-	FunctionalRequirements []SpecItem       `json:"functional_requirements,omitzero"`
-	Scenarios              []SpecItem       `json:"scenarios,omitzero"`
-	DecisionMatrix         *Matrix          `json:"decision_matrix,omitzero"`
-	OpenQuestions          []jsontext.Value `json:"open_questions,omitzero"`
-	Effects                []EffectRow      `json:"effects,omitzero"`
+	Invariants             []SpecItem        `json:"invariants,omitzero"`
+	FunctionalRequirements []SpecItem        `json:"functional_requirements,omitzero"`
+	Scenarios              []SpecItem        `json:"scenarios,omitzero"`
+	DecisionMatrix         *Matrix           `json:"decision_matrix,omitzero"`
+	OpenQuestions          []jsontext.Value  `json:"open_questions,omitzero"`
+	Effects                []slice.EffectRow `json:"effects,omitzero"`
 	Principles             []struct {
 		Answer string     `json:"answer"`
 		Rest   store.Rest `json:"-"`
@@ -342,7 +343,7 @@ func truthy(v jsontext.Value) bool {
 
 // JudgePlan is the plan's rules of a small change, once there is a plan: no existing contract changed, no file in a
 // high-risk area (riskFor), no decision record proposed.
-func JudgePlan(project string, files, changedContracts, proposedADRs []string, riskFor func(project, file string) (string, string), l Limits) Verdict {
+func JudgePlan(files, changedContracts, proposedADRs []string, riskFor func(file string) (string, string), l Limits) Verdict {
 	var high []HighRiskFile
 	seen := map[string]bool{}
 	for _, name := range append(append([]string{}, files...), changedContracts...) {
@@ -350,7 +351,7 @@ func JudgePlan(project string, files, changedContracts, proposedADRs []string, r
 			continue
 		}
 		seen[name] = true
-		if tier, why := riskFor(project, name); tier == "High" {
+		if tier, why := riskFor(name); tier == "High" {
 			high = append(high, HighRiskFile{File: name, Why: why})
 		}
 	}

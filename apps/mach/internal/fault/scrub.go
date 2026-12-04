@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"mach/internal/issues/rules"
 	"mach/internal/scan"
 )
 
@@ -234,7 +235,7 @@ func (s *Scrubber) Scrub(text string, limit int) string {
 			text = replaceWord(text, v, heldValue)
 		}
 	}
-	text = scan.MaskText(redact(text))
+	text = scan.MaskText(rules.Redact(text))
 	text = ticketlikeRE.ReplaceAllString(text, heldID)
 	text = issueRE.ReplaceAllString(text, heldIssue)
 	text = wordRE.ReplaceAllStringFunc(text, func(w string) string {
@@ -296,59 +297,6 @@ func replaceWord(text, v, with string) string {
 		}
 		text = text[i+len(v):]
 	}
-}
-
-// The credential shapes the ticket station's redaction masks (0.38.1: issue_rules.redact), kept here so recording a
-// fault depends on nothing outside this package and scan.
-var (
-	pemRE           = regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----(?:.*?-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----|.*$)`)
-	credentialURLRE = regexp.MustCompile(`\b([A-Za-z][A-Za-z0-9+.\-]{0,20}://[^\s:/@]{1,256}:)[^\s@/]{1,256}(@)`)
-	secretRE        = regexp.MustCompile(`(?i)\b(bearer|token|api[_-]?key|secret|password|passwd|authorization|cookie|session(?:id)?)\b(\s*[=:]\s*|\s+)((?:bearer\s+|basic\s+)?(?:"[^"]*"|'[^']*'|\S+))`)
-	assignedRE      = regexp.MustCompile(`(?i)((?:secret|token|password|passwd|pwd|pass|api_key|apikey|access_key)[A-Za-z0-9_\-]{0,64}\s{0,8}[=:]\s{0,8})("[^"\n]{0,512}"|'[^'\n]{0,512}'|[^\s"',;]+)`)
-	knownTokenRE    = regexp.MustCompile(`\b(?:(?:AKIA|ASIA)[A-Z0-9]{16}|(?:sk|rk)_live_[A-Za-z0-9]{8,}|sk_test_[A-Za-z0-9]{8,}|xox[abprs]-[A-Za-z0-9\-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})`)
-	// An e-mail address and a long run of token characters. Matched leftmost and greedily, neither needs the
-	// lookaround 0.38.1 wrote: a match always starts and ends at the edge of its run.
-	emailRE     = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
-	longTokenRE = regexp.MustCompile(`[A-Za-z0-9_\-]{32,}`)
-	tokenParts  = regexp.MustCompile(`[-_]`)
-)
-
-func redact(text string) string {
-	text = pemRE.ReplaceAllString(text, "<redacted private key>")
-	text = credentialURLRE.ReplaceAllString(text, "${1}<redacted>${2}")
-	text = secretRE.ReplaceAllString(text, "${1}${2}<redacted>")
-	text = assignedRE.ReplaceAllString(text, "${1}<redacted>")
-	text = knownTokenRE.ReplaceAllString(text, "<redacted>")
-	text = emailRE.ReplaceAllString(text, "<email>")
-	return longTokenRE.ReplaceAllStringFunc(text, longToken)
-}
-
-// longToken masks a long run of token characters that holds both letters and digits, unless it reads as a name made
-// of plain words and numbers (SLICE-012-readme-running-the-tests).
-func longToken(run string) string {
-	core := strings.Trim(run, "-")
-	hasDigit := strings.ContainsAny(core, "0123456789")
-	hasLetter := strings.IndexFunc(core, unicode.IsLetter) >= 0
-	if len(core) < 32 || !hasDigit || !hasLetter {
-		return run
-	}
-	var parts []string
-	for _, p := range tokenParts.Split(core, -1) {
-		if p != "" {
-			parts = append(parts, p)
-		}
-	}
-	plain := len(parts) >= 3
-	for _, p := range parts {
-		digits := strings.Trim(p, "0123456789") == ""
-		letters := strings.IndexFunc(p, func(r rune) bool { return !unicode.IsLetter(r) }) < 0 && len(p) <= 20
-		plain = plain && (digits || letters)
-	}
-	if plain {
-		return run
-	}
-	start := strings.Index(run, core)
-	return run[:start] + "<redacted>" + run[start+len(core):]
 }
 
 // errorWords are the words program errors use, Python's (0.38.1 records) and Go's, so a scrubbed message keeps its

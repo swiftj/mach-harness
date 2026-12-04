@@ -6,114 +6,8 @@ import (
 	"testing"
 
 	"mach/internal/config"
+	"mach/internal/slice"
 )
-
-// From tests/test_effects.py.
-
-const effectsTable = `# SLICE-004: Returns
-
-## Effects on shipped behaviour
-
-| Shipped rule | Effect | In this slice | Note |
-|---|---|---|---|
-| SLICE-003/FR-02 | kept | AC-04 | A returned item is not overdue. |
-| SLICE-003/R3 | replaced | FR-05 | |
-| SLICE-002/INV-01 | retired | | The product manager's reason \| with a bar. |
-
-## Next
-`
-
-func codes(problems []Problem) []string {
-	var out []string
-	for _, p := range problems {
-		out = append(out, p.Code)
-	}
-	return out
-}
-
-func TestEffectsGrammar(t *testing.T) {
-	if e := ParseEffects("# Spec\n"); e.Present {
-		t.Error("an absent section is present")
-	}
-	if e := ParseEffects("## Effects on shipped behaviour\n\nNone.\n"); !e.None || len(e.Problems) != 0 {
-		t.Errorf("None.: %+v", e)
-	}
-	e := ParseEffects(effectsTable)
-	if len(e.Problems) != 0 || len(e.Rows) != 3 || e.Rows[1].Effect != "replaced" || e.Rows[2].InSlice != nil {
-		t.Fatalf("%+v", e)
-	}
-	if e.Rows[2].Note != "The product manager's reason | with a bar." {
-		t.Errorf("an escaped bar: %q", e.Rows[2].Note)
-	}
-	cases := map[string]string{
-		"| SLICE-3/FR-02 | kept | AC-04 | |":          "effects-rule",
-		"| SLICE-003/FR-02 | kept | | |":              "effects-kept-scenario",
-		"| SLICE-003/FR-02 | kept | FR-01 | |":        "effects-wrong-id",
-		"| SLICE-003/FR-02 | changed | | |":           "effects-replacement",
-		"| SLICE-003/FR-02 | retired | | |":           "effects-retired-note",
-		"| SLICE-003/FR-02 | moved | | |":             "effects-unknown-effect",
-		"| SLICE-003/FR-02 | kept |":                  "effects-row",
-		"| SLICE-003/FR-02 | retired | FR-01 | why |": "effects-wrong-id",
-	}
-	for row, code := range cases {
-		text := "## Effects on shipped behaviour\n\n| Shipped rule | Effect | In this slice | Note |\n|---|---|---|---|\n" + row + "\n"
-		if got := codes(ParseEffects(text).Problems); !contains(got, code) {
-			t.Errorf("%s: %v, want %s", row, got, code)
-		}
-	}
-	structure := map[string]string{
-		"## Effects on shipped behaviour\n":                                                                                 "effects-empty",
-		"## Effects on shipped behaviour\n\nNone.\nNone.\n":                                                                 "effects-none",
-		"## Effects on shipped behaviour\n\nnone\n":                                                                         "effects-none",
-		"## Effects on shipped behaviour\n\nSomething else.\n":                                                              "effects-content",
-		"## Effects on shipped behaviour\n\n| A | B |\n|---|---|\n":                                                         "effects-header",
-		"## Effects on shipped behavior\n\nNone.\n":                                                                         "effects-heading",
-		"## Effects on shipped behaviour\n\nNone.\n\n## Effects on shipped behaviour\n\nNone.\n":                            "effects-duplicate",
-		"## Effects on shipped behaviour\n\nNone.\n\n| Shipped rule | Effect | In this slice | Note |\n|---|---|---|---|\n": "effects-none-and-table",
-		"## Effects on shipped behaviour\n\n| Shipped rule | Effect | In this slice | Note |\n|---|---|---|---|\n":          "effects-no-rows",
-		"## Effects on shipped behaviour\n\n```\nNone.\n```\n":                                                              "effects-content",
-	}
-	for text, code := range structure {
-		if got := codes(ParseEffects(text).Problems); !contains(got, code) {
-			t.Errorf("%q: %v, want %s", text, got, code)
-		}
-	}
-	dup := "## Effects on shipped behaviour\n\n| Shipped rule | Effect | In this slice | Note |\n|---|---|---|---|\n" +
-		"| SLICE-003/FR-02 | kept | AC-04 | |\n| SLICE-003/FR-02 | kept | AC-05 | |\n"
-	if e := ParseEffects(dup); len(e.Rows) != 2 || !contains(codes(e.Problems), "effects-duplicate-rule") {
-		t.Errorf("%+v", e)
-	}
-	// A comment is not part of the grammar; nothing fails on any text.
-	if e := ParseEffects("## Effects on shipped behaviour\n\n<!-- hint -->\nNone.\n"); !e.None || len(e.Problems) != 0 {
-		t.Errorf("%+v", e)
-	}
-	ParseEffects("## Effects on shipped behaviour\n|")
-}
-
-func TestEffectsCheck(t *testing.T) {
-	no := false
-	shipped := []ShippedRule{{Rule: "SLICE-003/FR-02"}, {Rule: "SLICE-003/R3", InForce: &no,
-		SupersededBy: []Supersedes{{Effect: "replaced", By: "SLICE-005/FR-01", SliceID: "SLICE-005"}}}}
-	parsed := ParseEffects(effectsTable)
-	problems := CheckEffects(parsed, shipped, "SLICE-004", []string{"AC-04"}, []ShippedRule{{Rule: "SLICE-002/INV-01", SliceID: "SLICE-002"}})
-	got := codes(problems)
-	for _, want := range []string{"effects-not-in-force", "effects-not-in-this-slice", "effects-ships-first"} {
-		if !contains(got, want) {
-			t.Errorf("%v lacks %s", got, want)
-		}
-	}
-	for _, p := range problems {
-		if p.Code == "effects-not-in-force" && !strings.Contains(p.Message, "replaced by SLICE-005/FR-01") {
-			t.Error(p.Message)
-		}
-		if p.Code == "effects-ships-first" && p.Severity != "warning" {
-			t.Error("ships-first is a warning")
-		}
-	}
-	if got := codes(CheckEffects(parsed, nil, "SLICE-003", nil, nil)); !contains(got, "effects-own-slice") || !contains(got, "effects-not-shipped") {
-		t.Errorf("%v", got)
-	}
-}
 
 // From tests/test_small_change.py (RulesTest, SettingsTest, PlanTest, RecordTest).
 
@@ -154,10 +48,10 @@ func TestSmallRules(t *testing.T) {
 		{"matrix", base, "### Decision matrix\n\n| a |\n\ntext\n\n| b |\n", SmallFacts{}},
 		{"changed-rules", func() *SpecModel {
 			m := base()
-			m.Effects = []EffectRow{{Effect: "changed"}, {Effect: "replaced"}}
+			m.Effects = []slice.EffectRow{{Effect: "changed"}, {Effect: "replaced"}}
 			return m
 		}, "", SmallFacts{}},
-		{"retired-rule", func() *SpecModel { m := base(); m.Effects = []EffectRow{{Effect: "retired"}}; return m }, "", SmallFacts{}},
+		{"retired-rule", func() *SpecModel { m := base(); m.Effects = []slice.EffectRow{{Effect: "retired"}}; return m }, "", SmallFacts{}},
 		{"permission", func() *SpecModel { m := base(); m.RequiredPermissions = Str("Admin role"); return m }, "", SmallFacts{}},
 		{"unshipped-dependency", base, "", SmallFacts{DependsOn: []string{"SLICE-002"}}},
 		{"risk", base, "", SmallFacts{Risks: []string{"Medium", "High"}}},
@@ -201,19 +95,19 @@ func TestSmallSettings(t *testing.T) {
 }
 
 func TestSmallPlanRules(t *testing.T) {
-	riskFor := func(_, f string) (string, string) {
+	riskFor := func(f string) (string, string) {
 		if strings.HasPrefix(f, "auth/") {
 			return "High", "authentication"
 		}
 		return "Low", ""
 	}
-	if v := JudgePlan("", []string{"app.py"}, nil, nil, riskFor, defaultLimits); !v.Small {
+	if v := JudgePlan([]string{"app.py"}, nil, nil, riskFor, defaultLimits); !v.Small {
 		t.Error("small")
 	}
-	if v := JudgePlan("", []string{"auth/login.py"}, nil, nil, riskFor, defaultLimits); Val(v.Rule) != "high-risk-file" || v.HighRisk[0].Why != "authentication" {
+	if v := JudgePlan([]string{"auth/login.py"}, nil, nil, riskFor, defaultLimits); Val(v.Rule) != "high-risk-file" || v.HighRisk[0].Why != "authentication" {
 		t.Errorf("%+v", v)
 	}
-	if v := JudgePlan("", nil, []string{"api.yaml"}, []string{"docs/adr/0002.md"}, riskFor, defaultLimits); Val(v.Rule) != "contract" || len(v.Failed) != 2 {
+	if v := JudgePlan(nil, []string{"api.yaml"}, []string{"docs/adr/0002.md"}, riskFor, defaultLimits); Val(v.Rule) != "contract" || len(v.Failed) != 2 {
 		t.Errorf("%+v", v)
 	}
 	w := Widening(VerdictOf([]string{"adr"}, defaultLimits), "2026-12-04T09:00:00+00:00", "check-plan")

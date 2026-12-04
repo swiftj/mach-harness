@@ -12,23 +12,26 @@ import (
 	"testing"
 	"time"
 
+	"mach/internal/adr"
 	"mach/internal/cli"
+	"mach/internal/config"
 	"mach/internal/gitx"
+	"mach/internal/issues"
 	"mach/internal/store"
 	"mach/internal/testkit"
+	"mach/internal/workspace"
 )
 
-// standIns are small stand-ins for the packages written beside this one: enough of each to drive the intent station's
-// own rules in a test.
+// standIns are small stand-ins for what the intent station needs from elsewhere: enough of each to drive its own rules
+// in a test. The decision records are the real adr package's, with the default settings; the baseline never stops a plan.
 func standIns() Needs {
 	return Needs{
-		CreateCheckout: func(ctx context.Context, project, dest, branch string) (string, string, error) {
-			if err := gitx.At(project).Do(ctx, "worktree", "add", "-q", "-b", branch, dest); err != nil {
-				return "", "", err
+		CreateCheckout: func(ctx context.Context, project, repo, branch string, _ time.Time) (workspace.Made, error) {
+			if err := gitx.At(project).Do(ctx, "worktree", "add", "-q", "-b", branch, repo); err != nil {
+				return workspace.Made{}, err
 			}
-			return "worktree", "", nil
+			return workspace.Made{Checkout: "worktree"}, nil
 		},
-		Protected: func(name string) bool { return strings.HasPrefix(name, ".claude/") || name == ".mcp.json" },
 		CheckSpec: standInCheck,
 		ParsePlan: func(_ context.Context, _, text string) ([]PlanTask, map[string][]string, error) {
 			var tasks []PlanTask
@@ -48,10 +51,20 @@ func standIns() Needs {
 			return tasks, touch, nil
 		},
 		ShippedRules: func(context.Context, string) Shipped { return Shipped{Rules: []ShippedRule{}, Notes: []string{}} },
-		RiskFor:      func(string, string) (string, string) { return "Low", "" },
-		ADR: ADRNeeds{View: func(context.Context, string, *Ticket, *Cell) (ADRView, error) {
-			return ADRView{Dir: "docs/adr", Problems: map[string][]string{}}, nil
-		}},
+		RiskFor:      func(context.Context, string, string) (string, string) { return "Low", "" },
+		Tracker:      issues.New().OpenCall,
+		ADR: ADRNeeds{
+			View: func(ctx context.Context, project string, t adr.Ticket) (adr.View, error) {
+				return adr.TicketView(ctx, project, config.Default().ADR, t, "")
+			},
+			BaselineStop: func(context.Context, string, []string) (*adr.Stop, error) { return nil, nil },
+			MainListing: func(ctx context.Context, project string) (adr.Listing, error) {
+				return adr.MainListing(ctx, project, config.Default().ADR, "")
+			},
+			NextNumber: func(ctx context.Context, project string) (int, error) {
+				return adr.NextNumber(ctx, project, config.Default().ADR)
+			},
+		},
 	}
 }
 
@@ -71,7 +84,7 @@ func standInCheck(_ context.Context, in SpecInput) ([]Finding, jsontext.Value, e
 		model["slice_id"], model["title"] = m[1], m[2]
 		for name, text := range in.Others {
 			if strings.Contains(text, "# "+m[1]+":") {
-				findings = append(findings, Finding{"error", 1, "duplicate-slice-id", fmt.Sprintf("%s is already used by %s.", m[1], name)})
+				findings = append(findings, Finding{Severity: "error", Line: 1, Rule: "duplicate-slice-id", Message: fmt.Sprintf("%s is already used by %s.", m[1], name)})
 			}
 		}
 	}
@@ -88,12 +101,12 @@ func standInCheck(_ context.Context, in SpecInput) ([]Finding, jsontext.Value, e
 	if openQRE.MatchString(in.Text) {
 		questions = append(questions, "open")
 		if in.Ready {
-			findings = append(findings, Finding{"error", 0, "open-questions", "The spec has open questions."})
+			findings = append(findings, Finding{Severity: "error", Line: 0, Rule: "open-questions", Message: "The spec has open questions."})
 		}
 	}
 	model["open_questions"] = questions
 	if strings.Contains(in.Text, "shall ") {
-		findings = append(findings, Finding{"error", 3, "rfc2119-case", "Write SHALL in capitals."})
+		findings = append(findings, Finding{Severity: "error", Line: 3, Rule: "rfc2119-case", Message: "Write SHALL in capitals."})
 	}
 	data, err := json.Marshal(model)
 	return findings, data, err

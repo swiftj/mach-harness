@@ -9,10 +9,13 @@ import (
 	"strconv"
 	"strings"
 
+	"mach/internal/adr"
 	"mach/internal/cli"
+	"mach/internal/config"
 	"mach/internal/gitx"
 	"mach/internal/refusal"
 	"mach/internal/store"
+	"mach/internal/workspace"
 )
 
 // The plan: its check (gate stage 2), and setting a plan and its build aside so the ticket is planned again, losing
@@ -36,19 +39,17 @@ var (
 )
 
 const (
-	// DefaultMaxLanes is build.max_lanes when a project does not set it.
-	DefaultMaxLanes  = 3
 	laneBranchPrefix = "mach-lane/"
 )
 
-// MaxLanes is build.max_lanes: a whole number of at least 1, else DefaultMaxLanes.
+// MaxLanes is build.max_lanes: a whole number of at least 1, else the default.
 func MaxLanes(t *Ticket) int {
 	if cfg, err := t.Config(); err == nil {
-		if n, ok := restInt(cfg.Build.Rest, "max_lanes"); ok && n >= 1 {
+		if n := cfg.Build.MaxLanes; n >= 1 {
 			return n
 		}
 	}
-	return DefaultMaxLanes
+	return config.Default().Build.MaxLanes
 }
 
 type planTaskLine struct {
@@ -317,7 +318,7 @@ func laneProblems(r laneReading, files map[string][]string) []string {
 
 func (s *station) parsePlan(c cliContext, project, text string) ([]PlanTask, map[string][]string, error) {
 	if s.n.ParsePlan == nil {
-		return nil, nil, refusal.New("build-station-missing", "The build station's plan reader is not joined, so the plan's files cannot be read.")
+		return nil, nil, NotJoinedIn("the build station's plan reader")
 	}
 	tasks, touch, err := s.n.ParsePlan(c, project, text)
 	if err != nil {
@@ -353,10 +354,14 @@ func (s *station) planFiles(c cliContext, project, text string) ([]string, error
 
 func (s *station) refuseWithoutBaseline(c cliContext, t *Ticket) error {
 	if s.n.ADR.BaselineStop == nil {
-		return nil
+		return NotJoinedIn("the decision records' reader")
 	}
-	if stop := s.n.ADR.BaselineStop(c, t.Project, Labels(t.Project, t.ID)); stop != "" {
-		return refusal.New("adr-baseline-missing", stop+" Planning starts once those decisions are on the main branch; until then the contract engineer is not "+
+	stop, err := s.n.ADR.BaselineStop(c, t.Project, Labels(t.Project, t.ID))
+	if err != nil {
+		return err
+	}
+	if stop != nil {
+		return refusal.New("adr-baseline-missing", stop.Reason+" Planning starts once those decisions are on the main branch; until then the contract engineer is not "+
 			"started and nothing is planned.")
 	}
 	return nil
@@ -404,10 +409,8 @@ func (s *station) runCheckPlan(c *cli.Call) (any, error) {
 	if err != nil {
 		return nil, refusal.Newf("plan-missing", "%s is missing.", t.Path("plan.md"))
 	}
-	problems := s.leftover(text)
-	if s.n.DiagramProblems != nil {
-		problems = append(problems, s.n.DiagramProblems(text, "plan.md")...)
-	}
+	problems := leftover(text)
+	problems = append(problems, adr.DiagramProblems(text, "plan.md")...)
 	sections := markdownSections(text)
 	header := fields(sections[""])
 	for _, name := range planFields {
@@ -518,10 +521,10 @@ func (s *station) runCheckPlan(c *cli.Call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s.n.Protected != nil {
+	{
 		var named []string
 		for _, f := range append(append([]string{}, files...), contracts...) {
-			if s.n.Protected(f) && !contains(named, f) {
+			if workspace.Protected(f) && !contains(named, f) {
 				named = append(named, f)
 			}
 		}
@@ -616,12 +619,17 @@ func (s *station) runCheckPlan(c *cli.Call) (any, error) {
 	return answer(out, say...), nil
 }
 
-func orEmpty(l []string) []string {
+func orEmpty[T any](l []T) []T {
 	if l == nil {
-		return []string{}
+		return []T{}
 	}
 	return l
 }
+
+var (
+	headingRE = regexp.MustCompile(`^(#{1,6})\s+(.+?)\s*$`)
+	fenceRE   = regexp.MustCompile("^\\s*(```|~~~)")
+)
 
 // planLanes adds what the plan's parts and 'after' marks get wrong, and each lane's own unreachable green, and returns
 // the lane plan for PLANNED when build.max_lanes is above 1. A plan without the parts or marks is checked as before.
@@ -640,8 +648,11 @@ func (s *station) planLanes(c cliContext, t *Ticket, text string, problems *[]st
 	}
 	own := laneProblems(parts, files)
 	*problems = append(*problems, own...)
-	if len(own) > 0 || s.n.LanePlan == nil {
+	if len(own) > 0 {
 		return nil, nil
+	}
+	if s.n.LanePlan == nil {
+		return nil, NotJoinedIn("the build station's lane planner")
 	}
 	plan, err := s.n.LanePlan(text, tasks, touch)
 	if err != nil || plan == nil {
@@ -690,7 +701,7 @@ func (s *station) smallAfterPlan(c cliContext, t *Ticket, cell *Cell, text strin
 	if s.n.RiskFor == nil {
 		return nil, refusal.New("small-unjudged", "Whether this small change is still small after its plan cannot be judged: the ticket station's risk rules are not joined.")
 	}
-	found := JudgePlan(t.Project, files, existing, proposed, s.n.RiskFor, limits)
+	found := JudgePlan(files, existing, proposed, func(file string) (string, string) { return s.n.RiskFor(c, t.Project, file) }, limits)
 	if found.Small && risk == "High" {
 		found = VerdictOf([]string{"risk"}, limits)
 		found.HighRisk = []HighRiskFile{}
@@ -1170,17 +1181,14 @@ func (t *Ticket) restoreSpec(c cliContext, cell *Cell) map[string]any {
 
 func (s *station) replanAfterADR(c cliContext, t *Ticket, cell *Cell, reason, by, recordedBy string) (any, error) {
 	conflict := cell.ADRConflict
-	if s.n.ADR.View == nil {
-		return nil, NotJoined
-	}
-	view, err := s.n.ADR.View(c, t.Project, t, cell)
+	view, err := s.adrView(c, t, cell)
 	if err != nil {
 		return nil, err
 	}
-	var record *ADR
-	for i := range view.ADRs {
-		if view.ADRs[i].ID == conflict.ADR {
-			record = &view.ADRs[i]
+	var record *adr.Record
+	for _, r := range view.ADRs {
+		if r.IDText() == conflict.ADR {
+			record = r
 		}
 	}
 	if record != nil && record.Binding && record.Digest == conflict.Digest {
@@ -1191,8 +1199,8 @@ func (s *station) replanAfterADR(c cliContext, t *Ticket, cell *Cell, reason, by
 	if record != nil {
 		now = "changed"
 		if !record.Binding {
-			now = "now " + record.Status
-			if record.Status == "" {
+			now = "now " + record.StatusText()
+			if record.StatusText() == "" {
 				now = "now unreadable"
 			}
 		}

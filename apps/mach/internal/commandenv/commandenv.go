@@ -37,6 +37,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"mach/internal/config"
 )
 
 const (
@@ -307,16 +309,11 @@ func (e *Env) readSetting() Setting {
 // ReadSetting is commands.env of the project, read now.
 func ReadSetting(project string) Setting {
 	s := Setting{}
-	var config struct {
-		Commands struct {
-			Env jsontext.Value `json:"env"` // any shape: a person may write anything, and it is said, not refused
-		} `json:"commands"`
-	}
-	data, err := os.ReadFile(filepath.Join(project, ".factory", "config.json"))
-	if err != nil || json.Unmarshal(data, &config) != nil {
+	settings, err := config.Load(project)
+	if err != nil {
 		return s
 	}
-	raw := config.Commands.Env
+	raw := settings.Commands.Env // any shape: a person may write anything, and it is said, not refused
 	if len(raw) == 0 || raw.Kind() == 'n' {
 		return s
 	}

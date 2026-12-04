@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 
+	"mach/internal/adr"
 	"mach/internal/store"
 )
 
@@ -35,24 +36,24 @@ type Cell struct {
 	// Product is where a slice Product Studio handed over came from. Written by intake.
 	Product *Product `json:"product,omitzero"`
 
-	SpecSHA256         string         `json:"spec_sha256,omitzero"`
-	SpecCommit         *string        `json:"spec_commit,omitzero"`
-	Shipped            *ShippedCheck  `json:"shipped,omitzero"`
-	RiskFloor          *RiskFloor     `json:"risk_floor,omitzero"`
-	PolicyConcernsOpen *int           `json:"policy_concerns_open,omitzero"`
-	Replans            int            `json:"replans,omitzero"`
-	SpecQuestion       *SpecQuestion  `json:"spec_question,omitzero"`
-	SpecAnswers        []SpecAnswer   `json:"spec_answers,omitzero"`
-	AmendmentOpen      *Decision      `json:"amendment_open,omitzero"`
-	Amendments         []Amendment    `json:"amendments,omitzero"`
-	DependencyWaived   *Waiver        `json:"dependency_waived,omitzero"`
-	Parked             *Parking       `json:"parked,omitzero"`
-	Parkings           []Parking      `json:"parkings,omitzero"`
-	ADRs               *PlanADRs      `json:"adrs,omitzero"`
-	ADRConflict        *ADRConflict   `json:"adr_conflict,omitzero"`
-	ADRExceptions      []ADRException `json:"adr_exceptions,omitzero"`
-	ADRAcceptances     []ADRAccepted  `json:"adr_acceptances,omitzero"`
-	ADRReplans         []ADRReplan    `json:"adr_replans,omitzero"`
+	SpecSHA256         string           `json:"spec_sha256,omitzero"`
+	SpecCommit         *string          `json:"spec_commit,omitzero"`
+	Shipped            *ShippedCheck    `json:"shipped,omitzero"`
+	RiskFloor          *RiskFloor       `json:"risk_floor,omitzero"`
+	PolicyConcernsOpen *int             `json:"policy_concerns_open,omitzero"`
+	Replans            int              `json:"replans,omitzero"`
+	SpecQuestion       *SpecQuestion    `json:"spec_question,omitzero"`
+	SpecAnswers        []SpecAnswer     `json:"spec_answers,omitzero"`
+	AmendmentOpen      *Decision        `json:"amendment_open,omitzero"`
+	Amendments         []Amendment      `json:"amendments,omitzero"`
+	DependencyWaived   *Waiver          `json:"dependency_waived,omitzero"`
+	Parked             *Parking         `json:"parked,omitzero"`
+	Parkings           []Parking        `json:"parkings,omitzero"`
+	ADRs               *adr.Planned     `json:"adrs,omitzero"`
+	ADRConflict        *ADRConflict     `json:"adr_conflict,omitzero"`
+	ADRExceptions      []adr.Exception  `json:"adr_exceptions,omitzero"`
+	ADRAcceptances     []adr.Acceptance `json:"adr_acceptances,omitzero"`
+	ADRReplans         []ADRReplan      `json:"adr_replans,omitzero"`
 
 	// The records the policy and principle packages describe; kept here as they were written, because their shape is
 	// theirs (policies.py, cell.py principles), not this package's.
@@ -236,30 +237,6 @@ type Unparked struct {
 	Rest store.Rest `json:"-"`
 }
 
-// PlanADRs is what a plan was made under ("adrs"): the decisions it named, applied and proposed.
-type PlanADRs struct {
-	PlannedAt    string     `json:"planned_at"`
-	Dir          string     `json:"dir"`
-	MainCommit   *string    `json:"main_commit"`
-	Named        []string   `json:"named"`
-	Applied      []string   `json:"applied"`
-	PlannedUnder []ADRRef   `json:"planned_under"`
-	Proposed     []ADRRef   `json:"proposed"`
-	Files        []string   `json:"files"`
-	Rest         store.Rest `json:"-"`
-}
-
-// ADRRef is one decision record a plan was made under, with the copy of its text kept in the ticket's folder.
-type ADRRef struct {
-	ID     string     `json:"id"`
-	Digest string     `json:"digest"`
-	Title  string     `json:"title"`
-	File   string     `json:"file"`
-	Origin string     `json:"origin,omitzero"`
-	Copy   string     `json:"copy"`
-	Rest   store.Rest `json:"-"`
-}
-
 // ADRConflict is a plan that cannot follow an accepted decision.
 type ADRConflict struct {
 	ADR    string     `json:"adr"`
@@ -269,31 +246,6 @@ type ADRConflict struct {
 	Reason string     `json:"reason"`
 	At     string     `json:"at"`
 	Rest   store.Rest `json:"-"`
-}
-
-// ADRException is a person's exception to one accepted decision for this ticket.
-type ADRException struct {
-	ADR        string     `json:"adr"`
-	Digest     string     `json:"digest"`
-	Title      string     `json:"title"`
-	By         string     `json:"by"`
-	Reason     string     `json:"reason"`
-	At         string     `json:"at"`
-	RecordedBy string     `json:"recorded_by"`
-	Rest       store.Rest `json:"-"`
-}
-
-// ADRAccepted is a person's acceptance of a decision this ticket proposed, on its branch.
-type ADRAccepted struct {
-	ID         string     `json:"id"`
-	Digest     string     `json:"digest"`
-	By         string     `json:"by"`
-	Note       *string    `json:"note"`
-	At         string     `json:"at"`
-	RecordedBy string     `json:"recorded_by"`
-	Stage      Stage      `json:"stage"`
-	Commit     *string    `json:"commit"`
-	Rest       store.Rest `json:"-"`
 }
 
 // ADRReplan is a plan stopped at a decision that has since changed, planned again.

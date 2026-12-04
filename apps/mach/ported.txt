@@ -13,9 +13,9 @@ tests/test_carry_on.py::EveryStopIsCarriedOnTest -> dropped: run.py and explain.
 tests/test_carry_on.py::FakeLine -> dropped: a stand-in class, no tests of its own
 tests/test_carry_on.py::FileCells -> dropped: a fixture base class, no tests of its own
 tests/test_carry_on.py::FreshRoundsTest -> internal/work TestStartAfreshResetsTheCount, TestAllowanceFromBeforeRoundsJSON
-tests/test_carry_on.py::NotProvenTest -> internal/work TestCarryOnGivesOneMoreRoundEveryTime (verify-unproven grants a round; the builder's words are the build area's)
+tests/test_carry_on.py::NotProvenTest -> internal/work TestCarryOnGivesOneMoreRoundEveryTime
 tests/test_carry_on.py::RealRoundsTest -> dropped: review.py's tally with rounds; the review area ports it on work.Allowance
-tests/test_carry_on.py::ReviewFindingsTest -> internal/work TestGrantMarksASendBack (the review station's own part is the review area's)
+tests/test_carry_on.py::ReviewFindingsTest -> internal/work TestGrantMarksASendBack
 tests/test_carry_on.py::ReviewLiveRoundsTest -> dropped: review.py's live rounds; the review area ports it
 tests/test_cell.py::Base -> dropped: a fixture base class, no tests of its own
 tests/test_cell.py::CheckPlanTest -> internal/work TestCheckPlan, TestCheckPlanProblems, TestUnreachableGreen
@@ -24,7 +24,7 @@ tests/test_cell.py::HandOffTest -> internal/work TestHandOffIsOneSlice
 tests/test_cell.py::HandOffWithoutGitTest -> internal/work TestHandOffIsOneSlice, TestOpenWithoutGit
 tests/test_cell.py::NoGitTest -> internal/work TestOpenWithoutGit
 tests/test_cell.py::OpenTest -> internal/work TestOpen, TestLocalTickets
-tests/test_cell.py::RefusalReasonCodeTest -> internal/work TestRefusalsAreRecordedWithTheirCodes (every refusal carries a code by construction: refusal.New)
+tests/test_cell.py::RefusalReasonCodeTest -> internal/work TestRefusalsAreRecordedWithTheirCodes
 tests/test_cell.py::ReplanTest -> internal/work TestReplan
 tests/test_cell.py::SliceIdTest -> internal/work TestSliceIDs
 tests/test_cell.py::StageRecordedTest -> internal/work TestRefusalsAreRecordedWithTheirCodes, TestFinalize
@@ -40,14 +40,11 @@ tests/test_cell_lanes.py::PlanProject -> dropped: a fixture base class, no tests
 tests/test_cell_lanes.py::ReplanWithLanesTest -> internal/work TestReplanSetsLanesAside
 tests/test_cell_workspace.py::AbandonTest -> dropped: cleanup's abandon; the cleanup area ports it
 tests/test_cell_workspace.py::BuildTest -> dropped: the build station in a sparse working copy; the build area ports it
-tests/test_cell_workspace.py::CheckPlanTest -> internal/work TestCheckPlanProblems (Claude Code configuration)
+tests/test_cell_workspace.py::CheckPlanTest -> internal/work TestCheckPlanProblems
 tests/test_cell_workspace.py::DoctorTest -> dropped: doctor; the factory area ports it
 tests/test_cell_workspace.py::MergeTest -> dropped: the merge station; the merge area ports it
-tests/test_cell_workspace.py::NoFallbackTest -> internal/work TestOpenWithoutGit (git-unreadable); the working copy itself is the workspace package's
-tests/test_cell_workspace.py::NoFallbackTest -> internal/workspace TestGitRefusingStopsAndLeavesNothing, TestAFailureAfterTheWorktreeIsMadeUndoesAllOfIt, TestTheSettingIsTurnedOnOrAskedForPlainly, TestACheckoutTurnsTheSettingOnWhenItCan, TestAnOldGitIsNamed, TestAnExistingTicketFolderIsKept
-tests/test_cell_workspace.py::OpenTest -> internal/work TestOpen (the sparse working copy is the workspace package's, Needs.CreateCheckout)
-tests/test_cell_workspace.py::OpenTest -> internal/workspace TestCreateLeavesOutClaudeConfigAndTheBranchKeepsIt, TestGitInACheckoutNeverWritesClaudeConfig, TestAConflictIsAbortedWithoutWritingClaudeConfig, TestTheGuardRefusesGitInAFullCheckout, TestMakingTheCheckoutUnderTheGuard, TestACheckoutMadeBeforeKeepsItsFullCheckout, TestFixtureBuildingCheckoutIsA0381SparseWorktree, TestFixtureLanesOpenListsTheTicketsCopyAndBothLanes
-tests/test_cell_workspace.py::ProtectedPathTest -> dropped: workspace.protected, the workspace package's
+tests/test_cell_workspace.py::NoFallbackTest -> internal/work TestOpenWithoutGit; internal/workspace TestGitRefusingStopsAndLeavesNothing, TestAFailureAfterTheWorktreeIsMadeUndoesAllOfIt, TestTheSettingIsTurnedOnOrAskedForPlainly, TestACheckoutTurnsTheSettingOnWhenItCan, TestAnOldGitIsNamed, TestAnExistingTicketFolderIsKept
+tests/test_cell_workspace.py::OpenTest -> internal/work TestOpen; internal/workspace TestCreateLeavesOutClaudeConfigAndTheBranchKeepsIt, TestGitInACheckoutNeverWritesClaudeConfig, TestAConflictIsAbortedWithoutWritingClaudeConfig, TestTheGuardRefusesGitInAFullCheckout, TestMakingTheCheckoutUnderTheGuard, TestACheckoutMadeBeforeKeepsItsFullCheckout, TestFixtureBuildingCheckoutIsA0381SparseWorktree, TestFixtureLanesOpenListsTheTicketsCopyAndBothLanes
 tests/test_cell_workspace.py::ProtectedPathTest -> internal/workspace TestProtected, TestVersionProblem
 tests/test_cell_workspace.py::Sandbox -> dropped: a fixture base class, no tests of its own
 tests/test_command_env.py::GradleHomeTest -> internal/commandenv TestGradleStaysWhereItIsWhenTheFoldersItWritesCanBeWritten, TestARefusedGradleFolderMovesItAndThePersonsSettingsAreStillRead, TestWithNoSettingsOfThePersonsTheGradleNoticeIsAsBefore
@@ -60,9 +57,7 @@ tests/test_command_env.py::WritableCacheTest -> internal/commandenv TestWithAWri
 tests/test_command_env_numbers.py::NumberTest -> internal/commandenv TestCheckoutsThatExistTogetherNeverShareANumber, TestACheckoutThatIsGoneGivesItsNumberBack, TestEveryCommandGetsTheNumberAndAPortBaseAndTheSettingMaySetThem, TestWithNoPlaceToKeepThemTheNumberIsMadeFromThePath, TestAnUnwritableFirstPlaceFallsBackToTheSecond
 tests/test_diagrams.py::RulesTest -> internal/adr TestASmallDiagramOfAnAllowedKindIsInOrder, TestWhatIsRefusedAndInWhichWords
 tests/test_effects.py::CheckTest -> internal/slice TestCheckEffects, TestEffectsIsPure
-tests/test_effects.py::CheckTest -> internal/work TestEffectsCheck
 tests/test_effects.py::GrammarTest -> internal/slice TestEffectsGrammar, TestEffectsEveryProblem, TestEffectsStructure, TestEffectsHeadingsFencesAndComments, TestEffectsTotal
-tests/test_effects.py::GrammarTest -> internal/work TestEffectsGrammar
 tests/test_faults.py::MixedVersionsTest -> internal/fault TestARecordOfAMixedInstallFromAnEarlierVersionIsNotOffered
 tests/test_faults.py::RealScriptTest -> internal/fault TestReadingMarkingAndOffering
 tests/test_faults.py::RecordingTest -> internal/fault TestACrashIsRecordedAndAnsweredAsAFault, TestRefusalsUsageErrorsAndSuccessesAreNotRecorded, TestTheSameFaultAgainIsCountedNotFiledTwice, TestAtMostTheCapIsKeptAndReportedOnesGoFirst, TestNothingIsRecordedWithoutAFactoryFolder, TestAFailureToRecordIsSilent, TestARecordHoldsNothingOfThePersonTheProjectOrTheMachine, TestAnErrorIsRecordedByItsInnermostKind, TestProjectIsFoundFromAWorkingCopyAndFromTheFlag, TestScrubKeepsMeaningAndBounds
@@ -72,7 +67,7 @@ tests/test_lifecycle.py::ConcurrencyTest -> internal/work TestLifecycleConcurren
 tests/test_lifecycle.py::FailureTest -> internal/work TestLifecycleTornLineAndNoTicket
 tests/test_lifecycle.py::HistoryTest -> internal/work TestLifecycleVisitsAndRounds, TestLifecycleExecutionIDAndSafeData, TestLifecycleClosingExitsOpenVisits
 tests/test_lifecycle.py::ModuleTest -> internal/work TestLifecycleTornLineAndNoTicket, TestLifecycleExecutionIDAndSafeData
-tests/test_lifecycle.py::WholeBeltTest -> internal/work TestFixtureRecordsSurviveARoundTrip (every station's records read from 0.38.1's logs); the whole belt is the lead's whole-flow test
+tests/test_lifecycle.py::WholeBeltTest -> internal/work TestFixtureRecordsSurviveARoundTrip
 tests/test_mach_claim.py::Base -> dropped: a fixture base class, no tests of its own
 tests/test_mach_claim.py::CellClaimTest -> internal/work TestClaimCommand
 tests/test_mach_claim.py::FreshnessTest -> internal/work TestClaimFreshnessAndTakeOver, TestClaimMinutesFromSettings
@@ -84,7 +79,7 @@ tests/test_mach_claim.py::NothingElseWritesTest -> dropped: run.py's reading com
 tests/test_mach_claim.py::ScheduleTest -> dropped: run.py schedule; the factory area ports it
 tests/test_mach_claim.py::StationsIgnoreTheClaimTest -> dropped: the build station with a claim present; the build area ports it
 tests/test_mach_claim.py::StatusTest -> dropped: run.py status; the factory area ports it
-tests/test_mach_claim.py::SupervisedTest -> internal/work TestClaimCommand (supervised refusals); run.py's part is the factory area's
+tests/test_mach_claim.py::SupervisedTest -> internal/work TestClaimCommand
 tests/test_mach_claim.py::TakeOverTest -> internal/work TestClaimFreshnessAndTakeOver, TestClaimWatchRecordsCommitsOutsideTheStations, TestSetAsideKeepsUncommittedFiles
 tests/test_mach_policy_packs.py::AcceptTest -> internal/policies TestOnlyAnOpenConcernIsAcceptedInTheOwnersWords, TestTheNameIsCheckedAgainstTheOwnersLogins
 tests/test_mach_policy_packs.py::ReaderTest -> internal/policies TestAGoodPack, TestEveryProblemIsNamed, TestAFolderWithoutPolicyMDAndAMalformedPackAreProblemsNeverSkipped, TestSelectionByAllTopicAndAppNeverByPathWhileTheSpecIsWritten, TestSeats, TestTheStarterTemplateIsAGoodPack, TestReadingThePacksOfAProject, TestDrift
@@ -103,7 +98,7 @@ tests/test_security_scan.py::SecretShapesTest -> internal/scan TestEachWellKnown
 tests/test_small_change.py::DocumentsTest -> dropped: reads the skill and reference texts, which step 5 rewrites
 tests/test_small_change.py::NeverSmallTest -> dropped: Product Studio's slice new; the studio area ports it on work.JudgeSpec
 tests/test_small_change.py::PlanTest -> internal/work TestSmallPlanRules
-tests/test_small_change.py::RecordTest -> internal/work TestSmallPlanRules (Widening)
+tests/test_small_change.py::RecordTest -> internal/work TestSmallPlanRules
 tests/test_small_change.py::RequestPickTest -> dropped: Product Studio's request pick; the studio area ports it
 tests/test_small_change.py::RulesTest -> internal/work TestSmallRules
 tests/test_small_change.py::SettingsTest -> internal/work TestSmallSettings
