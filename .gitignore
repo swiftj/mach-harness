@@ -1,5 +1,3 @@
-__pycache__/
-*.pyc
 .DS_Store
 
 # Go build output for the Product Studio host

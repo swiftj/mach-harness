@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -131,11 +132,26 @@ func TestA0381ProjectLosesItsPythonAndKeepsEveryRecord(t *testing.T) {
 		}
 	}
 	// The person's settings keep every value; what was missing is added at its default.
-	after := p.Read(configDest)
-	for _, line := range strings.Split(configBefore, "\n") {
-		if strings.Contains(line, ":") && !strings.Contains(after, strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line), ","))) {
-			t.Errorf("a setting changed: %s", line)
+	var before, after map[string]any
+	if json.Unmarshal([]byte(configBefore), &before) != nil || json.Unmarshal([]byte(p.Read(configDest)), &after) != nil {
+		t.Fatal("the settings are not JSON")
+	}
+	var keeps func(path string, was, now any)
+	keeps = func(path string, was, now any) {
+		if obj, ok := was.(map[string]any); ok {
+			for k, v := range obj {
+				nowObj, _ := now.(map[string]any)
+				keeps(path+"."+k, v, nowObj[k])
+			}
+			return
 		}
+		if !reflect.DeepEqual(was, now) {
+			t.Errorf("a setting changed: %s was %v, is %v", path, was, now)
+		}
+	}
+	keeps("", before, after)
+	if _, added := after["risk"]; !added {
+		t.Error("a setting the 0.38.1 project lacked was not added")
 	}
 	// The record is 0.50.0's: no Python in it, every file it lists matches.
 	m := w.manifest()
@@ -146,7 +162,8 @@ func TestA0381ProjectLosesItsPythonAndKeepsEveryRecord(t *testing.T) {
 		if isPython(dest) {
 			t.Errorf("%s is still recorded", dest)
 		}
-		if got, _ := fileSHA(p.Dir, dest); got != sum {
+		// The settings file is the person's: the missing settings are added after the record is written, as 0.38.1 did.
+		if got, _ := fileSHA(p.Dir, dest); got != sum && dest != configDest {
 			t.Errorf("%s does not match its record", dest)
 		}
 	}

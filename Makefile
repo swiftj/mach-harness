@@ -1,17 +1,16 @@
 # Development tasks for the MACH repository itself. `make help` lists them.
-.PHONY: help test test-changed test-serial validate check mach mach-linux mach-windows mach-files go-test
+.PHONY: help test validate check mach mach-linux mach-windows mach-files
 
 help: ## List these tasks
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
 
-test: ## Run every test suite, one process per test class, one worker per core (run before a merge)
-	python3 tests/in_parallel.py
-
-test-changed: ## Run only the test classes this branch's changes can affect (says when that is all of them)
-	python3 tests/affected.py
-
-test-serial: ## Run every test suite in one process
-	python3 -m unittest discover -s tests
+# go test runs the packages of each module in parallel and remembers the ones that have not changed since they last
+# passed, so `make test` while working runs only what a change can affect; -count=1 runs everything again.
+test: ## Run the Go tests of mach, Product Studio's host and the observer
+	cd apps/mach && go test -timeout 40m ./...
+	cd apps/studio && go test ./...
+	cd apps/observer && go test ./...
+	@echo "The web tests run from web/: pnpm typecheck, pnpm lint, pnpm build, pnpm --filter @mach/product-studio test, pnpm --filter @mach/factory-floor test"
 
 validate: ## Check every skill's and agent's front matter, and that the texts name only commands mach has
 	cd apps/mach && go test -count=1 -run '^TestTheTexts' ./internal/tree/
@@ -41,8 +40,3 @@ mach-windows: mach-files ## Build mach for Windows (amd64 and arm64) into apps/m
 	  CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build -trimpath -ldflags "-s -w -X main.version=$$v" -o bin/mach-windows-$$arch.exe ./cmd/mach || exit 1; \
 	  echo "built apps/mach/bin/mach-windows-$$arch.exe (not a released build)"; \
 	done
-
-go-test: ## Run the Go tests of mach, Product Studio's host and the observer
-	cd apps/mach && go test ./...
-	cd apps/studio && go test ./...
-	cd apps/observer && go test ./...

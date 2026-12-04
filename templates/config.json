@@ -12,6 +12,9 @@
     "planning": "fable",
     "contracts": "opus",
     "build": "opus",
+    "review": "sonnet",
+    "verify": "sonnet",
+    "audit": "sonnet",
     "utility": "haiku"
   },
   "review": {
@@ -26,10 +29,12 @@
     "scan": { "enabled": true }
   },
   "intent": {
-    "small_change": { "requirements": 3, "scenarios": 4, "questions": 5, "changed_shipped_rules": 1 }
+    "small_change": { "requirements": 3, "scenarios": 4, "questions": 5, "changed_shipped_rules": 1 },
+    "lanes_from_tasks": 6
   },
   "verify": {
-    "screen_evidence": "prefer"
+    "screen_evidence": "prefer",
+    "max_tries": 3
   },
   "audit": {
     "gold": 90,
@@ -37,7 +42,10 @@
   },
   "build": {
     "update_from_main": true,
-    "suite": "checkpoints"
+    "suite": "checkpoints",
+    "max_lanes": 3,
+    "fetch_main": true,
+    "heavy_tests": []
   },
   "workspace": {
     "isolation": "auto"
@@ -87,5 +95,12 @@
   },
   "git": {
     "auto_commit": true
+  },
+  "cleanup": {
+    "archive": "none"
+  },
+  "risk": {
+    "enforcement_points": [],
+    "not_enforcement_points": []
   }
 }

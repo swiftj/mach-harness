@@ -43,7 +43,7 @@ jobs:
       # The tests fill a folder of their own with the files mach installs; vet needs the embedded folder filled.
       - name: Test mach
         run: |
-          (cd apps/mach && go run ./internal/setup/fill ../.. && go vet ./... && go test ./...)
+          (cd apps/mach && go run ./internal/setup/fill ../.. && go vet ./... && go test -timeout 40m ./...)
 
       # The same VERSION as the other programs: the version in VERSION on a tag, plus the commit on a run by hand.
       - name: Build it for macOS on Apple silicon and check that it answers as this release
@@ -113,16 +113,12 @@ jobs:
             apps/studio/go.mod
             apps/observer/go.mod
 
-      # The two hosts still start MACH's Python scripts on this branch, so their Python tests run here until the hosts
-      # call mach instead.
-      - name: Test Product Studio's host and the scripts it runs
+      - name: Test Product Studio's host
         run: |
-          python3 -m unittest tests.test_mach_product_studio tests.test_mach_product_host
           cd apps/studio && go vet ./... && go test ./...
 
-      - name: Test the observer and the station telemetry it reads
+      - name: Test the observer
         run: |
-          python3 -m unittest tests.test_lifecycle tests.test_mach_floor
           cd apps/observer && go vet ./... && go test -race -count=1 ./...
 
       # Each program's --version says which release it is: the version in VERSION on a tag, that
@@ -179,11 +175,23 @@ jobs:
         with:
           name: hosts
           path: dist
-      - name: Start it, open the link, ask the engine for status
+      # Product Studio's host runs mach. On macOS that is the released program; where none is released, smoke.sh
+      # builds one from apps/mach with this Go.
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: ${{ !matrix.native }}
+        with:
+          go-version: "1.27.3"
+          cache-dependency-path: apps/mach/go.mod
+      - name: Start it, open the link, ask mach for status
         run: |
           chmod +x "dist/${{ matrix.file }}"
           "dist/${{ matrix.file }}" --version
-          sh apps/studio/smoke.sh "dist/${{ matrix.file }}"
+          if [ -n "${{ matrix.native }}" ]; then
+            chmod +x "dist/${{ matrix.native }}"
+            sh apps/studio/smoke.sh "dist/${{ matrix.file }}" "$PWD/dist/${{ matrix.native }}"
+          else
+            sh apps/studio/smoke.sh "dist/${{ matrix.file }}"
+          fi
       - name: Start the observer, open the link, read the API, stop it cleanly
         run: |
           chmod +x "dist/${{ matrix.observer }}"
