@@ -56,7 +56,8 @@ type EpicFact struct {
 
 // IdeaFact is what an idea's source was, when it named an issue or ticket elsewhere.
 type IdeaFact struct {
-	WasSource map[string]any `json:"was_source"`
+	// nil (null) when the idea was typed here, as 0.38.1 writes it: a nil map would be written {}, which no import reads.
+	WasSource *map[string]any `json:"was_source"`
 }
 
 // SliceFact is what the source knew of a slice.
@@ -442,13 +443,13 @@ func (s *Studio) collect(c *cli.Call, needs Needs, onlyMine bool) (*collected, e
 			return nil, exportRefusal(id + "'s record is not in the form Product Studio writes, so the project was not exported: " + strings.Join(first(problems, 3), "; ") + ".")
 		}
 		addJSON(member, "idea", record)
-		var was map[string]any
+		var was *map[string]any
 		if source := child(record, "source"); source != nil {
 			switch str(source, "kind") {
 			case "idea", "request":
-				was = map[string]any{"kind": str(source, "kind"), "number": source["number"]}
+				was = &map[string]any{"kind": str(source, "kind"), "number": source["number"]}
 			case "fault":
-				was = map[string]any{"kind": "fault", "ticket": source["ticket"]}
+				was = &map[string]any{"kind": "fault", "ticket": source["ticket"]}
 			}
 		}
 		ideaFacts[id] = IdeaFact{WasSource: was}

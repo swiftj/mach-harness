@@ -5,8 +5,6 @@ import (
 	"encoding/json/jsontext"
 	"io"
 	"os"
-	"strconv"
-	"strings"
 
 	"mach/internal/cli"
 	"mach/internal/gitx"
@@ -265,20 +263,7 @@ func (s *Studio) picture(ctx context.Context, ref, sliceID, name string) []byte 
 			}
 		}
 	}
-	where := ref + ":product/ready/" + sliceID + "/mocks/" + name
-	size, err := gitx.At(s.Project).Out(ctx, "cat-file", "-s", where)
-	if err != nil {
-		return nil
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(size))
-	if err != nil || n > rules.MockMaxBytes {
-		return nil
-	}
-	data, err := gitx.At(s.Project).Raw(ctx, "cat-file", "blob", where)
-	if err != nil {
-		return nil
-	}
-	return []byte(data)
+	return product.FileAt(ctx, s.Project, ref, "product/ready/"+sliceID+"/mocks/"+name, rules.MockMaxBytes)
 }
 
 // mocksOnMain reports whether every design mock a slice issue carries is on the main branch of this copy (or in this

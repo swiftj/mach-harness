@@ -141,7 +141,13 @@ func TestAProjectMovesThroughAnArchive(t *testing.T) {
 }
 
 // What was ready in the old repository is marked ready here in one step, on the product manager's word; one that
-// stops part way still answers (exit 0) with complete false and what is left.
+// stops part way still answers (exit 0, where 0.38.1 exited 1: a Go answer that is not a refusal exits 0) with
+// complete false and what is left.
+//
+// The archive 0.38.1 exported has principle PP-01, published after its slices were marked ready, and specs with no
+// Principles section. A new project brought in writes no Not assessed rows (0.38.1 writes them only when joining a
+// project already there, and for rows the archive's facts carry), so the one step publishes PP-01 and stops at
+// SLICE-001, unanswered, as 0.38.1 does. Once the product manager answers PP-01, asked again it finishes.
 func TestReadyInTheOldRepositoryIsMarkedReadyHere(t *testing.T) {
 	t.Parallel()
 	b := studioProject(t, tracker.NewFake("", "pm"))
@@ -155,11 +161,18 @@ func TestReadyInTheOldRepositoryIsMarkedReadyHere(t *testing.T) {
 	if in.Ready == nil || in.ReadyInSource.Count != 2 {
 		t.Fatalf("ready: %+v", in.Ready)
 	}
-	if !in.Ready.Complete {
-		if in.Ready.StoppedAt == nil || len(in.Ready.Left) == 0 {
-			t.Fatalf("stopped part way without saying where: %+v", in.Ready)
-		}
-		joinedOrSkip(t, b.Mach("studio", "slice", "ready", in.Ready.Left[0]))
+	if in.Ready.Complete || in.Ready.StoppedAt == nil || in.Ready.StoppedAt.Slice == nil || *in.Ready.StoppedAt.Slice != "SLICE-001" ||
+		!strings.Contains(in.Ready.StoppedAt.Reason, "[principle-unanswered]") || strings.Join(in.Ready.Left, ",") != "SLICE-001,SLICE-002" {
+		t.Fatalf("stopped: %+v", in.Ready)
+	}
+	if strings.Join(in.Ready.PublishedFirst, ",") != "principles" {
+		t.Fatalf("published first: %v", in.Ready.PublishedFirst)
+	}
+	// The product manager answers PP-01 in each spec, as the interview would.
+	answer := "## Principles\n\n- **PP-01** (revision 1): \"A published version MUST NOT be changed in place.\" **Does not apply:** An invitation is not a published version.\n\n## Dependencies and permissions"
+	for _, id := range []string{"SLICE-001", "SLICE-002"} {
+		file := ".factory/studio/draft/specs/slices/" + id + "-invite-teammate.md"
+		b.Write(file, strings.Replace(b.Read(file), "## Dependencies and permissions", answer, 1))
 	}
 	var again projects.ReadyAll
 	b.Mach("studio", "project", "imports", "ready").OK().Into(&again)
@@ -188,7 +201,9 @@ func TestAProjectOnGitHubIsExportedAndJoined(t *testing.T) {
 	if !joined.Joined || !joined.Taken.Project || len(joined.Taken.Epics) != 1 || len(joined.Taken.Slices) != 1 || joined.Taken.Slices[0].State != "ready" {
 		t.Fatalf("joined: %+v", joined)
 	}
-	if fresh.Read(".factory/studio/draft/specs/slices/SLICE-001-invite-teammate.md") != specText(t, "SLICE-001") {
+	// A slice taken from GitHub has a spec named from the issue's title, as 0.38.1's take_slice names it
+	// (`<id>-<kebab(title)>.md`), whatever the file was called where it was written.
+	if fresh.Read(".factory/studio/draft/specs/slices/SLICE-001-invite-a-teammate.md") != specText(t, "SLICE-001") {
 		t.Fatal("the spec did not come as GitHub holds it")
 	}
 	var again projects.Exported

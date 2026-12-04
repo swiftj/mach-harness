@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 
 	"mach/internal/gitx"
 	"mach/internal/issues/rules"
@@ -72,17 +71,7 @@ func (w *Workspace) picture(ref, sliceID, name string) []byte {
 			}
 		}
 	}
-	repo := gitx.At(m.Project)
-	where := ref + ":product/ready/" + sliceID + "/mocks/" + name
-	size, err := repo.Out(w.e.c, "cat-file", "-s", where)
-	if n, convErr := strconv.Atoi(size); err != nil || convErr != nil || n > rules.MockMaxBytes {
-		return nil
-	}
-	data, err := repo.Raw(w.e.c, "cat-file", "blob", where)
-	if err != nil {
-		return nil
-	}
-	return []byte(data)
+	return product.FileAt(w.e.c, m.Project, ref, "product/ready/"+sliceID+"/mocks/"+name, rules.MockMaxBytes)
 }
 
 // MocksForTake brings the pictures of a slice taken from GitHub: each read as export reads it and checked against its
