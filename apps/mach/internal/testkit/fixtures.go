@@ -12,13 +12,11 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"mach/internal/gitx"
 	"mach/internal/store"
@@ -91,24 +89,8 @@ func Fixture(t testing.TB, name string) *Project {
 		t.Fatalf("testkit: fixture %s: git.json: %v", name, err)
 	}
 
-	scratch, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	// As New, but without New's first commit: the repository is the fixture's.
-	p := &Project{T: t, Dir: filepath.Join(scratch, "project"), Env: map[string]string{}, bin: filepath.Join(scratch, "bin"),
-		tick: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)}
-	p.Now = func() time.Time { p.tick = p.tick.Add(time.Second); return p.tick }
-	for _, d := range []string{p.Dir, p.bin} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for k, v := range map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_SYSTEM": os.DevNull,
-		"GIT_AUTHOR_NAME": "Dana Test", "GIT_AUTHOR_EMAIL": "dana@example.test", "GIT_COMMITTER_NAME": "Dana Test",
-		"GIT_COMMITTER_EMAIL": "dana@example.test", "PATH": p.bin + string(os.PathListSeparator) + os.Getenv("PATH")} {
-		t.Setenv(k, v)
-	}
+	p := bare(t) // as New, but without New's first commit: the repository is the fixture's
+	scratch := filepath.Dir(p.Dir)
 
 	p.Git("init", "--quiet", "--initial-branch=main")
 	for key, value := range record.Config {

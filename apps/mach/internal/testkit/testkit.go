@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,17 +20,34 @@ import (
 
 // Project is a scratch project in a temporary folder, removed when the test ends.
 type Project struct {
-	T    testing.TB
-	Dir  string
-	Root *cli.Command     // the command tree Mach runs; set by the test (or by its package's helper)
-	Now  func() time.Time // the clock commands see; a fixed, advancing clock by default
-	Env  map[string]string
-	bin  string
-	tick time.Time
+	T      testing.TB
+	Dir    string
+	Root   *cli.Command     // the command tree Mach runs; set by the test (or by its package's helper)
+	Now    func() time.Time // the clock commands see; a fixed, advancing clock by default
+	Env    map[string]string
+	bin    string
+	onPath bool
+	tick   time.Time
 }
 
-// New makes a project: a Git repository on branch main with one commit, and an empty .factory folder.
+// New makes a project: a Git repository on branch main with one commit, and an empty .factory folder. A test with its
+// own project may call t.Parallel, unless it uses Program.
 func New(t testing.TB) *Project {
+	t.Helper()
+	p := bare(t)
+	if err := os.MkdirAll(store.In(p.Dir).Factory(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p.Git("init", "--quiet", "--initial-branch=main")
+	p.Write("README.md", "# A scratch project\n")
+	p.Commit("Start")
+	return p
+}
+
+var gitEnv sync.Once
+
+// bare is an empty project folder with its clock and its folder for stand-in programs, and no repository yet.
+func bare(t testing.TB) *Project {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -38,20 +56,20 @@ func New(t testing.TB) *Project {
 	p := &Project{T: t, Dir: filepath.Join(dir, "project"), Env: map[string]string{}, bin: filepath.Join(dir, "bin"),
 		tick: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)}
 	p.Now = func() time.Time { p.tick = p.tick.Add(time.Second); return p.tick }
-	for _, d := range []string{p.Dir, p.bin, store.In(p.Dir).Factory()} {
+	for _, d := range []string{p.Dir, p.bin} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// Git reads nothing of the machine's own: no user or system settings, a fixed author, fixed dates.
-	for k, v := range map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_SYSTEM": os.DevNull,
-		"GIT_AUTHOR_NAME": "Dana Test", "GIT_AUTHOR_EMAIL": "dana@example.test", "GIT_COMMITTER_NAME": "Dana Test",
-		"GIT_COMMITTER_EMAIL": "dana@example.test", "PATH": p.bin + string(os.PathListSeparator) + os.Getenv("PATH")} {
-		t.Setenv(k, v)
-	}
-	p.Git("init", "--quiet", "--initial-branch=main")
-	p.Write("README.md", "# A scratch project\n")
-	p.Commit("Start")
+	// Git reads nothing of the machine's own: no user or system settings, a fixed author. The same for every test, so
+	// it is set once for the process and tests stay free to run in parallel.
+	gitEnv.Do(func() {
+		for k, v := range map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_SYSTEM": os.DevNull,
+			"GIT_AUTHOR_NAME": "Dana Test", "GIT_AUTHOR_EMAIL": "dana@example.test", "GIT_COMMITTER_NAME": "Dana Test",
+			"GIT_COMMITTER_EMAIL": "dana@example.test"} {
+			os.Setenv(k, v)
+		}
+	})
 	return p
 }
 
@@ -111,9 +129,14 @@ func (p *Project) Commit(message string) string {
 }
 
 // Program puts a stand-in program named name first on PATH: a shell script with the given body. Use it for claude, gh
-// and anything else MACH would start.
+// and anything else MACH would start. It changes the process's PATH until the test ends, so a test that calls it must
+// not call t.Parallel.
 func (p *Project) Program(name, body string) {
 	p.T.Helper()
+	if !p.onPath {
+		p.T.Setenv("PATH", p.bin+string(os.PathListSeparator)+os.Getenv("PATH")) // so this test cannot be parallel
+		p.onPath = true
+	}
 	if err := store.WriteFile(filepath.Join(p.bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
 		p.T.Fatal(err)
 	}
