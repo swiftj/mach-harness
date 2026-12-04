@@ -4,11 +4,11 @@ tests/test_adr_baseline.py::RequiredTopicsTest -> internal/adr TestRequiredTopic
 tests/test_adr_floor_parity.py::FloorParity -> internal/adr TestFloorParity, TestAProjectWithNoCommitReadsItsWorkingTree
 tests/test_adr_settle.py::SettleTextTest -> internal/adr TestAPointLeavesTheOpenListAndItsAnswerJoinsTheDecision, TestARevisedDecisionAndAPointNotDecided, TestTheMoreInformationSectionGoesWhenNothingIsLeftInIt, TestSettleRefusals, TestAcceptWaitsForTheLastPointAndNeverTakesAnEmptyDecision
 tests/test_audit_state.py::AgreeTest -> dropped: holds run.py, build.py and audit.py to one rule; work.Audit is that one rule, called by each
-tests/test_audit_state.py::BuildStartTest -> dropped: the build station's start gate; the build area ports it on work.Audit
+tests/test_audit_state.py::BuildStartTest -> internal/station/build TestStartGates, TestASilverAuditLetsTheBuildStartAfterMainMoves, TestAFailedBaselineMakesTheAuditDueUnlessTheGateIsOff
 tests/test_audit_state.py::JudgeTest -> internal/work TestAuditJudge
 tests/test_audit_state.py::ProjectBase -> dropped: a fixture base class, no tests of its own
 tests/test_audit_state.py::RoutingTest -> dropped: run.py's routing sheet; the factory area ports it on work.Audit
-tests/test_carry_on.py::CarryOnTest -> internal/work TestCarryOnGivesOneMoreRoundEveryTime, TestCarryOnIsRefusedWhereNothingStoppedOrUnattended, TestCarryOnFromTheStoppedFixture
+tests/test_carry_on.py::CarryOnTest -> internal/work TestCarryOnGivesOneMoreRoundEveryTime, TestCarryOnIsRefusedWhereNothingStoppedOrUnattended, TestCarryOnFromTheStoppedFixture; internal/station/build TestAStoppedTicketIsCarriedOnThenRevisedWithThePersonsGuidance, TestCarryOnIsRefusedWhereNothingStoppedAndInsideAnExecution
 tests/test_carry_on.py::EveryStopIsCarriedOnTest -> dropped: run.py and explain.py's words for a stop; the factory area ports it (work.CannotCarryOn is the sentence)
 tests/test_carry_on.py::FakeLine -> dropped: a stand-in class, no tests of its own
 tests/test_carry_on.py::FileCells -> dropped: a fixture base class, no tests of its own
@@ -39,7 +39,7 @@ tests/test_cell_lanes.py::PartsCheckTest -> internal/work TestLaneParts
 tests/test_cell_lanes.py::PlanProject -> dropped: a fixture base class, no tests of its own
 tests/test_cell_lanes.py::ReplanWithLanesTest -> internal/work TestReplanSetsLanesAside
 tests/test_cell_workspace.py::AbandonTest -> dropped: cleanup's abandon; the cleanup area ports it
-tests/test_cell_workspace.py::BuildTest -> dropped: the build station in a sparse working copy; the build area ports it
+tests/test_cell_workspace.py::BuildTest -> internal/station/build TestATaskThatWritesClaudeConfigurationIsRefused, TestFixtureLanesOpenIsCarriedOnToBuilt
 tests/test_cell_workspace.py::CheckPlanTest -> internal/work TestCheckPlanProblems
 tests/test_cell_workspace.py::DoctorTest -> dropped: doctor; the factory area ports it
 tests/test_cell_workspace.py::MergeTest -> dropped: the merge station; the merge area ports it
@@ -77,7 +77,7 @@ tests/test_mach_claim.py::NextWithoutHolderTest -> dropped: run.py next; the fac
 tests/test_mach_claim.py::NoStationResultChangesTest -> dropped: run.py next_step; the factory area ports it
 tests/test_mach_claim.py::NothingElseWritesTest -> dropped: run.py's reading commands; the factory area ports it
 tests/test_mach_claim.py::ScheduleTest -> dropped: run.py schedule; the factory area ports it
-tests/test_mach_claim.py::StationsIgnoreTheClaimTest -> dropped: the build station with a claim present; the build area ports it
+tests/test_mach_claim.py::StationsIgnoreTheClaimTest -> internal/station/build TestTheBuildRunsTheSameWithAClaimInTheTicket
 tests/test_mach_claim.py::StatusTest -> dropped: run.py status; the factory area ports it
 tests/test_mach_claim.py::SupervisedTest -> internal/work TestClaimCommand
 tests/test_mach_claim.py::TakeOverTest -> internal/work TestClaimFreshnessAndTakeOver, TestClaimWatchRecordsCommitsOutsideTheStations, TestSetAsideKeepsUncommittedFiles
@@ -145,3 +145,125 @@ tests/test_ticket_scans.py::LimitTest -> internal/issues TestAFileOverTheSizeLim
 tests/test_ticket_scans.py::NeverActsTest -> dropped: it read the Python source for forbidden calls; IngestScan imports no station and starts no program but the tracker's, and the supervisor's side belongs to the factory
 tests/test_ticket_scans.py::SarifTest -> internal/issues TestSarifSampleByTheSpecification, TestScanTicketsSeedsAndLabels, TestScanHighRiskWhereTheIntentStationRaisesIt, TestAnExistingContractIsJudgedByTheProjectsOwnFolder, TestSarifLevelDefaults, TestNotSarifIsRefused, TestScanTicketsGoToTheTracker
 tests/test_ticket_scans.py::SecretTest -> internal/issues TestAQuotedSecretNeverReachesATicket, TestTheFingerprintDoesNotDependOnTheSecret, TestInstructionsInAFindingAreQuotedAsData
+tests/test_lanes.py::ParserAgreementTest -> internal/station/build/lanes TestBothReadersFindTheSameTasks, TestTheAdditionsChangeNothingParseReads, TestAnnotateDoesNotChangeItsInput
+tests/test_lanes.py::RuleTest -> internal/station/build/lanes TestRule
+tests/test_lanes.py::SharedFileTest -> internal/station/build/lanes TestSharedFile
+tests/test_lanes.py::GrammarTest -> internal/station/build/lanes TestGrammar
+tests/test_lanes.py::FixturePlanTest -> internal/station/build/lanes TestFixturePlans
+tests/test_lanes.py::DeterminismTest -> internal/station/build/lanes TestDeterminism
+tests/test_lanes.py::ArithmeticTest -> internal/station/build/lanes TestTheDesignTable, TestWall, TestBatchesWhenFewerRunAtOnceThanThereAreLanes
+tests/test_lanes.py::PredictTest -> internal/station/build/lanes TestPredictHandComputed, TestPredictWithGivenCosts, TestPredictWhatIsNotRecorded
+tests/test_lanes.py::MeasureTest -> internal/station/build/lanes TestMeasureALiveTicketAndAnArchiveInOneGo, TestMeasureNamedTicketsOnlyAndAMissingOne, TestMeasureMissingTimingSaysNotRecorded, TestTheNewestArchiveOfATicketAndALiveFolderBeforeAnArchive, TestFinishedTicketsWithNoArchiveKeptAreCountedAndSaidWhy, TestMeasurePathsGivenDirectly, TestHostileArchivesAreRefusedAndNothingIsExtracted, TestAPlanThatIsALinkInALiveFolderIsNotFollowed, TestAFolderThatIsNotAProject
+tests/test_lanes.py::CommandLineTest -> internal/station/build/lanes TestShowAndMeasureAsCommands
+tests/test_landing.py::JoinTest -> internal/station/build/landing TestTwoLanesLandOneCommitPerTaskInPlanOrder, TestThreeLanes, TestPlanOrderIsKeptWhenLanesFinishOutOfOrder, TestALaneWithNoCommits, TestOneLaneIsRefusedAndChangesNothing, TestTheLandedCommitsKeepTheirAuthors
+tests/test_landing.py::SetAsideTest -> internal/station/build/landing TestASecretlySharedFileSetsTheLaterLaneAside, TestALaneThatChangedAnotherLanesTestFile, TestAnExtraTestFileBothLanesWrote, TestAnEarlierLaneTouchingALaterLanesTestSetsTheLaterAside, TestALaneClashingOnlyWithASetAsideLaneStillLands, TestATestFileInheritedFromTheForkIsNoLanesOwn, TestNamesACheckoutCannotHoldSetTheLaterLaneAside, TestUnrepresentableNames, TestOverlapsReadsOnly
+tests/test_landing.py::InteractionTest -> internal/station/build/landing TestEachLanePassesAlone, TestTheJoinedSuiteFailingLeavesTheTicketBranchWhereItWas, TestMovingOnRedAsSection83WordsIt
+tests/test_landing.py::RefusalTest -> internal/station/build/landing TestACherryPickThatDoesNotApply, TestACherryPickFailingInTheJoinSetsItsLaneAside, TestALandedCopyWhoseChangeDiffersSetsItsLaneAside, TestALaneBranchWithACommitNoTaskRecorded, TestLaneCommitsOutOfTheirOwnOrder, TestATicketBranchThatMovedLandsOnItsHead, TestAMovedBranchTouchingALanesFileSetsThatLaneAside, TestAJoinThatStoppedAfterLandingOnAMovedBranchFinishes, TestADirtyTicketCheckout, TestAJoinBranchHoldingOtherWorkIsLeftForAPerson, TestASuiteThatMovesTheCheckedOutCommit, TestASuiteThatCannotRunStopsTheJoin, TestFastForwardRefusesWhatIsNotAFastForward
+tests/test_landing.py::InterruptedTest -> internal/station/build/landing TestInterrupted
+tests/test_landing.py::RemoveTest -> internal/station/build/landing TestRemoveNeverRemovesWorkThatHasNotLanded, TestABranchWithCommitsThatDidNotLandStays, TestRemoveOnlyLaneFoldersAndLaneBranches, TestWhatIsAlreadyGoneIsNotAProblem
+tests/test_landing.py::SetAsideFilesTest -> internal/station/build/landing TestSetAsideFilesSavesUnderTheRefAndPutsTheCopyBackToItsHead, TestASaveThatFailsChangesNothing
+tests/test_landing.py::HelpersTest -> internal/station/build/landing TestFailingTestsFromUnittestAndPytest, TestATestModuleRunFromInsideItsFolderIsMatched
+tests/test_landing.py::Base -> dropped: fixture base class with no tests of its own
+tests/test_landing.py::Crash -> dropped: an exception used by InterruptedTest, not a test class
+tests/test_fast_builds.py::StartTest -> internal/station/build/suite TestLimitAtStart, TestTheTimeLimitStopsARunWithoutCallingItAFailure, TestRunnersAtStart
+tests/test_fast_builds.py::CheckpointTest -> internal/station/build/suite TestJudgeStepRunsTheTicketsTestsAndTheWholeSuiteWhenDue, TestAFailingCheckpointNamesTheTasksThatRanOnlyTheTicketsTests
+tests/test_fast_builds.py::TimeLimitTest -> internal/station/build/suite TestTheTimeLimitStopsARunWithoutCallingItAFailure
+tests/test_fast_builds.py::LaneCheckpointTest -> internal/station/build/suite TestALanesLastStepRunsTheWholeSuiteAndItsSetupIsItsOwn
+tests/test_fast_builds.py::StrugglingTest -> internal/station/build/suite TestATaskRefusedThreeTimesIsSaidToBeStrugglingOnce
+tests/test_fast_builds.py::TryTest -> internal/station/build/suite TestTryRunsTheTasksTestsAndRecordsNothing
+tests/test_fast_builds.py::RunnerTest -> internal/station/build/suite TestRunnerCommands, TestATaskWithATestNoRunnerKnowsRunsTheWholeSuite
+tests/test_fast_builds.py::CalibrationTest -> internal/station/build/suite TestCalibratingARunner, TestCalibrateTestFile
+tests/test_fast_builds.py::EstimateTest -> internal/station/build/suite TestTheEstimateAgainstTheWholeSuiteAtEveryTask
+tests/test_heavy_tests.py::CheckpointTest -> internal/station/build/suite TestACheckpointLeavesTheHeavyTestsOutUnlessATaskTouchedWhatTheyGuard, TestAChangeToAGuardedFileIsCarriedToTheNextCheckpoint
+tests/test_heavy_tests.py::AbsentTest -> internal/station/build/suite TestTheHeavySetting
+tests/test_heavy_tests.py::SettingTest -> internal/station/build/suite TestTheHeavySetting
+tests/test_heavy_tests.py::OtherRunnersTest -> internal/station/build/suite TestCheckpointCommandShapes
+tests/test_heavy_tests.py::CommandShapeTest -> internal/station/build/suite TestCheckpointCommandShapes, TestGlobs
+tests/test_heavy_tests.py::LaneTest -> internal/station/build/suite TestFoldLaneHeavy, TestALanesLastStepRunsTheWholeSuiteAndItsSetupIsItsOwn
+tests/test_slow_tests.py::RunnerReportTest -> internal/station/build/suite TestReportFlags, TestAWholeRunKeepsItsSlowestFiles, TestReportReaders
+tests/test_build_flaky.py::FlakyTest -> internal/station/build/suite TestAFailureOutsideTheTicketThatPassesAgainIsSuspectedFlaky, TestASecondFailureIsARealFailure, TestAFailureInTheTicketsOwnTestsIsNeverRunAgain, TestAFlakyTestFileTheTicketChangedIsItsOwn, TestFlakyReportReadsTheLanesTasks
+tests/test_build_flaky.py::FailingTestsTest -> internal/station/build/suite TestFailingTestsOfEachRunner
+tests/test_build_setup.py::SetupAtStartTest -> internal/station/build/suite TestSetupRunsOnceWhileTheDependencyFilesAreUnchanged, TestAFailingSetupIsSaidAsTheSetup
+tests/test_build_setup.py::NotSetUpTest -> internal/station/build/suite TestABaselineThatCannotRunIsAWorkingCopyNotSetUp, TestAMissingDependencyAfterASetupIsNamed, TestAFailingTestIsStillAFailingSuite, TestWhatCountsAsAMissingToolOrDependency, TestDependencyFiles
+tests/test_build_setup.py::LaneSetupTest -> internal/station/build/suite TestALanesLastStepRunsTheWholeSuiteAndItsSetupIsItsOwn
+tests/test_build_on_main.py::MainBase -> dropped: a fixture base class with no tests of its own
+tests/test_build_on_main.py::StartTest -> internal/station/build/mainline TestAlreadyUpToDateRecordsNothing, TestACleanMergeAtStartIsOneCommitByTheStation, TestAConflictAtStartChangesNothing, TestAPersonsResolutionIsTakenAtTheNextStart, TestTheSettingSwitchesItOff, TestUncommittedChangesAreRefusedAndChangeNothing, TestMergeNoteWords
+tests/test_build_on_main.py::ResumeTest -> internal/station/build/mainline TestNoMergeInsideARedToGreenPair
+tests/test_build_on_main.py::ReviseTest -> internal/station/build/mainline TestACleanMergeAtReviseIsRecorded, TestAConflictAtReviseKeepsTheFindings
+tests/test_build_on_main.py::SpecGuardTest -> internal/station/build/mainline TestAMergeThatWouldChangeTheSpecIsRefused
+tests/test_main_between_tasks.py::BetweenBase -> dropped: a fixture base class with no tests of its own
+tests/test_main_between_tasks.py::ReportedCaseTest -> internal/station/build/mainline TestATicketMergedOnTheRemoteIsBroughtInAtTheNextTask
+tests/test_main_between_tasks.py::NothingMovedTest -> internal/station/build/mainline TestNothingHappensWhenMainHasNotMoved, TestNothingHappensWithARemoteThatHasNotMoved
+tests/test_main_between_tasks.py::WhenNotTest -> internal/station/build/mainline TestNoMergeInsideARedToGreenPair, TestNoMergeWithUncommittedChanges, TestNoMergeWhileTheLanesAreOpen, TestTheSettingSwitchesItOffBetweenTasks
+tests/test_main_between_tasks.py::WholeSuiteTest -> internal/station/build/mainline TestTheWholeSuiteIsDueAfterAMergeBetweenTasks
+tests/test_main_between_tasks.py::ConflictTest -> internal/station/build/mainline TestAConflictBetweenTasksIsTheBuildersToResolve, TestAConflictIsTriedAgainWhenMainMovesOn, TestWhenTheBuilderCannotAPersonLetsItTryAgain
+tests/test_main_between_tasks.py::SpecGuardTest -> internal/station/build/mainline TestAMergeThatWouldChangeTheSpecIsRefused
+tests/test_main_between_tasks.py::UpdateTest -> internal/station/build/mainline TestUpdateMergesOrSaysItIsUpToDate, TestUpdateIsRefusedOutsideABuild
+tests/test_main_between_tasks.py::FreshestMainTest -> internal/station/build/mainline TestTheRemoteAheadIsUsedAtUpdate, TestLocalMainAheadIsUsedAsBefore, TestDivergedMainsUseLocalMainAndSaySo, TestAnUnreachableRemoteIsSaidOnceAndNotTriedAgainFor30Minutes, TestFetchMainFalseTurnsTheFetchOff, TestFetchDue, TestTheFactoryKeepsThePaceOfItsOwnFetches, TestAProjectWithoutUpstreamLooksAgainAtThePace
+tests/test_main_between_tasks.py::CloneTest -> internal/station/build/mainline TestACloneTakesTheRemotesCommitToo, TestACloneTakesAnUpstreamNotCalledOrigin
+tests/test_resolve_main.py::ResolveBase -> dropped: a fixture base class with no tests of its own
+tests/test_resolve_main.py::StartConflictTest -> internal/station/build/mainline TestTheBuilderResolvesAConflictAtStartEndToEnd, TestAbortRestoresTheBranchExactly, TestResolveRefusesUncommittedChangesAndATicketWithNoConflict, TestWhenTheBuilderCannotAPersonLetsItTryAgain, TestAPersonSaysTheyResolvedIt, TestTheConflictRecordsSurviveAReadAndAWrite
+tests/test_resolve_main.py::RevisionConflictTest -> internal/station/build/mainline TestAConflictAtReviseIsResolvedAndTheRevisionStartsFromIt, TestTheMergeStationsConflictOnABuiltTicketMovesTheReportsHead
+tests/test_resolve_main.py::WordsTest -> internal/station/build/mainline TestWhenTheBuilderCannotAPersonLetsItTryAgain
+tests/test_build_checks.py::ExcerptTest -> internal/station/build/checks TestTheFailureExcerpt
+tests/test_build_checks.py::FailureExcerptTest -> internal/station/build/checks TestAFailingCommandShowsItsMessageAndTheNetworkHint
+tests/test_build_checks.py::LintAtGreenTest -> internal/station/build/checks TestLintThatPassedAtTheStartHoldsAGreen, TestLintAlreadyFailingAtTheStartNeverHoldsTheTicket, TestALinterWhoseToolsAreMissingStopsTheStart
+tests/test_build_checks.py::LintCommandTest -> internal/station/build/checks TestLintReportsBothChecksAndChangesNothing, TestLintWithNothingRecordedSaysHowToRecordOne
+tests/test_build_checks.py::FormatCommandTest -> internal/station/build/checks TestFormatFormatsTheTasksFilesAndPutsBackOthers, TestFilesInTheFormatCommandAreExactlyTheTasksFiles, TestFormatRefusalsSayWhatToDoNext
+tests/test_build_checks.py::RemoveTest -> internal/station/build/checks TestAFileIsRemovedInTheOpenTask
+tests/test_build_checks.py::FinishFixTaskTest -> internal/station/build/checks TestTheFinishOpensAStyleFixTask; internal/station/build TestALintFailureOpensAFixTaskAndStylingIsReported
+tests/test_build_checks.py::LaneLintTest -> internal/station/build/checks TestALanesGreenIsHeldByLintToo
+tests/test_build_install.py::DeclarationTest -> internal/station/build/checks TestTheDependenciesSectionAsInstallReadsIt; internal/work TestPlanDependencies
+tests/test_build_install.py::CheckPlanTest -> internal/work TestPlanDependencies
+tests/test_build_install.py::InstallTest -> internal/station/build/checks TestTheDeclaredPackagesAreInstalledPinned, TestOnlyWhatThePlanDeclaresIsInstalled, TestATaskWithNothingDeclaredAndATaskNotOpenAreRefused, TestAWorkingCopyWithNoManagerOrTwoSaysWhatToDo, TestAFailedInstallSaysSoAndRecordsNothing, TestTheInstallCountsAsTheSetupForTheFilesItLeaves
+tests/test_faster_builder.py::BriefTest -> internal/station/build/brief TestTheBriefHoldsEachDecisionBoundedAndNoWholeADR, TestADRsForTaskFollowThePathGlobs, TestWrittenOnceAndAgainWhenWhatItSaysChanges, TestTheFixturesBriefHasNoADR
+tests/test_faster_builder.py::MaxBuildersTest -> internal/station/build/lanework TestTheLaneSettings
+tests/test_faster_builder.py::WaitingLanesTest -> internal/station/build/lanework TestALaneThatWaitsSaysWhyUntilItStarts, TestLanesComeInBatchesWithinTheLimits, TestTheFirstLanesOpenMakesEachLaneFromTheForkPoint, TestTheWaitingWords
+tests/test_faster_builder.py::WhereTest -> internal/station/build TestTheStartSaysTheBranchAndThatMainIsNotTouched
+tests/test_build_lanes.py::SequentialAsBeforeTest -> internal/station/build/lanework TestWhenStartPlansLanes, TestTheLaneSettings
+tests/test_build_lanes.py::LaneBase -> dropped: a fixture base class with no tests of its own
+tests/test_build_lanes.py::TwoLanesTest -> internal/station/build/lanework TestTheFirstLanesOpenMakesEachLaneFromTheForkPoint, TestABuildInTwoLanesIsJoinedInPlanOrder, TestWhenStartPlansLanes; internal/station/build TestFixtureLanesOpenIsCarriedOnToBuilt
+tests/test_build_lanes.py::ConcurrentLanesTest -> internal/station/build/lanework TestTwoDriversOpeningAtOnceNeverShareALane
+tests/test_build_lanes.py::LaneGatesTest -> internal/station/build/lanework TestRouteSendsEachTaskToWhereItIsBuilt
+tests/test_build_lanes.py::SharedFileTest -> internal/station/build/lanework TestTheLaterLaneOfASharedFileIsSetAsideAndBuiltAgainOnTheBranch
+tests/test_build_lanes.py::FrozenAcrossLanesTest -> internal/station/build/lanework TestALaneTouchingAnotherLanesTestFileIsSetAside
+tests/test_build_lanes.py::InteractionTest -> internal/station/build/lanework TestLanesThatFailTogetherGetAFixTask
+tests/test_build_lanes.py::HandBackTest -> internal/station/build/lanework TestALaneThatCannotFinishHandsItsTasksBackAndNothingIsLost, TestHandBackBeforeAnythingIsBuilt
+tests/test_build_lanes.py::TakeOverTest -> internal/station/build/lanework TestALaneHeldByAnotherHolderIsTakenOverOnlyOnAPersonsWord
+tests/test_build_lanes.py::ResumeTest -> internal/station/build/lanework TestALaneHeldByAnotherHolderIsTakenOverOnlyOnAPersonsWord, TestAStaleLaneIsHandedToTheNextHolder, TestAMissingLaneWorkingCopyIsMadeAgainOnItsCommittedWork, TestALostLaneBranchIsPutBackAtItsLastCommit, TestAFolderThatIsNotTheLanesWorkingCopyIsLeftForAPerson, TestStrayFilesInALaneAreKeptUnderARefAndTheJoinGoesOn, TestAJoinOfLanesNotDoneIsRefusedAndNeverSaysItStarted
+tests/test_build_lanes.py::JoinRefusedTest -> internal/station/build/lanework TestALaneWhoseRecordDoesNotMatchItsCommitsIsSetAside
+tests/test_build_lanes.py::Killed -> dropped: an exception class the tests raise, no tests of its own
+tests/test_build_lanes.py::NoDeadEndTest -> internal/station/build/lanework TestAStepKilledBetweenItsCommitAndItsRecordIsRecovered, TestRecoveryOnTheTicketsOwnBranch, TestAMissingLaneWorkingCopyIsMadeAgainOnItsCommittedWork, TestALaneBranchCheckedOutElsewhereGoesOnOnANewBranch, TestACommitOnTheTicketsBranchWhileTheLanesWereOpenIsKept, TestUncommittedChangesInTheTicketsCopyStopTheJoinAndNameBothWaysOn, TestALaneLeftByAnotherBuildIsMadeFreshAndKept, TestTwoDriversOpeningAtOnceNeverShareALane
+tests/test_build_lanes.py::CapTest -> internal/station/build/lanework TestFewerThanTwoPlacesBuildsThePlanOneTaskAtATime, TestAnotherTicketsLiveLanesCountOnePlaceEach, TestLanesComeInBatchesWithinTheLimits
+tests/test_build_lanes.py::NoStallTest -> internal/station/build/lanework TestNoStall
+tests/test_build_lanes.py::WhenLanesDoNotApplyTest -> internal/station/build/lanework TestWhenStartPlansLanes, TestLanesOpenRefusals
+tests/test_build_lanes.py::SettingsTest -> internal/station/build/lanework TestTheLaneSettings, TestWhenStartPlansLanes
+tests/test_build_lanes.py::WorkspaceStartTest -> internal/station/build/lanework TestTheFirstLanesOpenMakesEachLaneFromTheForkPoint, TestAMissingLaneWorkingCopyIsMadeAgainOnItsCommittedWork, TestABadStartMakesNoLaneWorkingCopy
+tests/test_fast_builds.py::JoinTimeLimitTest -> internal/station/build/lanework TestAJoinStoppedByTheTimeLimitLandsNothingAndSaysSo, TestTheJoinCountsTheLanesRunsOnce
+tests/test_build.py::Base -> dropped: the shared fixture of the classes below; testkit.Fixture "planned" is the same sample project
+tests/test_build.py::StartTest -> internal/station/build TestStartRecordsThePlanAndTheBaseline, TestStartDoesNotTrustASingleFileCommandThatFailsItsCheck, TestNextGivesTheTaskAndItsSpecText, TestStartGates, TestHighRiskAlwaysNeedsAPerson, TestStartBringsTheBranchUpToDateWithMain, TestStartWithAConflictIsTheBuildersToResolve, TestBronzeAllowsOnlyHardeningTickets, TestHardeningTicketRecordsASuiteThatWasAlreadyFailing, TestAuditGateOffAndAFailingBaseline, TestNoBaselineNeedsTheGateOffAndIsRecorded, TestAChangedSpecOrAnUngroomedTicketRefuses
+tests/test_build.py::LateIsolationTest -> internal/station/build TestATicketWithoutAWorkingCopyGetsOneAtTheStart
+tests/test_build.py::StepTest -> internal/station/build TestOrderAndStepKindAreEnforced, TestRedNeedsAChangeInsideThePlanAndAFailingTest, TestATestTaskRunsOnlyItsNewTestWhereThatIsTrusted, TestTheWholeSuiteRunsWhereASingleFileRunIsNotTrusted, TestEachNewTestIsJudgedOnItsOwn, TestCoveredGivenForTestsThatAllFailIsSaidNotRecorded, TestRedMustInvolveTheNewTest, TestGreenNeedsPassingTestsAndUntouchedCommittedTests, TestATestThatPassesTheFirstTimeNeedsAReason, TestATestCommittedByAnEarlierTaskIsRecordedNotPadded, TestDoneKeepsAGreenSuiteGreen, TestTheBuildReportSaysWhereTheTimeWent, TestTheFinalRunIsMadeAgainWhenTheCodeIsNotWhatTheLastStepRan, TestTheReportCountsNewTestsSeenFailingOneByOne
+tests/test_build.py::AlreadyDoneTest -> internal/station/build TestATaskAlreadyImplementedCompletesWithoutACommit, TestAlreadyDoneIsRefusedWhenTheTaskChangedFiles, TestAlreadyDoneIsRefusedWhenNoCommittedTestNamesAnID, TestRedRefusesATestThatLeavesOutOrRespellsAnID, TestAlreadyDoneIsRefusedWhenTheSuiteFails, TestAlreadyDoneIsForGreenAlone
+tests/test_build.py::AlreadyDoneWithoutIdsTest -> internal/station/build TestAlreadyDoneIsRefusedWhenThePlanGivesTheTaskNoIDs
+tests/test_build.py::RefusalCodeTest -> internal/station/build TestRefusalsAreLoggedWithTheirOwnCode, TestAFinishRefusedForItsStageIsLogged
+tests/test_build.py::FinishTest -> internal/station/build TestFinishRefusesUnfinishedWork, TestStepsKeepByproductsOutOfTheChange, TestFinishWritesTheReport, TestALintFailureOpensAFixTaskAndStylingIsReported, TestFinishIsRefusedWhileTheLanesAreOpen
+tests/test_build.py::RevisionTest -> internal/station/build TestTwoRevisionsThenTheThirdFailureEscalates
+tests/test_build.py::NoTestCommandTest -> internal/station/build TestTheStartWithNoTestCommandRecordsNothingAndSaysBothWaysForward, TestACommandSetInTheSettingsIsEnough, TestABuildWithNoTestCommandIsGivenOneAndFinishes
+tests/test_build.py::SetCommandsTest -> internal/station/build TestChangingTheCommandMidBuildUndoesNothing, TestSetCommandsInARevisionRound, TestOnABuiltTicketAPassingCommandLeavesTheFinishStanding, TestOnABuiltTicketAFailingCommandReopensTheBuild, TestOnABuiltTicketUncommittedFilesAreSetAsideByAPersonFirst, TestSetCommandsRefusalsSayWhatToDo, TestACommandThatCannotRunYetIsAcceptedAndSaid
+tests/test_build.py::MessagesTest -> internal/station/build TestStartGates, TestAFailingBaselineAfterMainNamesTheReplanNeverAbandoning, TestEveryVerbTheSkillNamesIsACommand
+tests/test_build.py::PlanParsingTest -> internal/station/build TestParsePlanGivesTasksAndTheTouchMap; internal/station/build/core TestParsePlan
+tests/test_build_setup.py::SetCommandsSetupTest -> internal/station/build TestSetCommandsRecordsAndRunsTheSetupCommand, TestAFailingSetupIsRecordedSaidAndTheBuildCarriesOn, TestSetupWithATestCommandSetsBoth
+tests/test_build_setup.py::RevisionTaskIdsTest -> internal/station/build TestAddTaskRefusesAnIDTheSpecDoesNotHave, TestEditTaskCorrectsAPendingRevisionTask, TestEditTaskIsOnlyForRevisionTasks
+tests/test_security_scan.py::BuildGateTest -> internal/station/build TestACommitHoldingASecretIsRefusedWithFileLineAndKind, TestNewFilesAndEveryStepAreCheckedForSecrets, TestTheNotASecretOverrideIsRecordedWithoutTheValue, TestTheSecretsGateSwitchedOffLetsItThroughAndTheReportSaysSo
+tests/test_native_station_program.py::RealProgramBase -> dropped: the Python/Go switch for the build station; with one program there is nothing to switch
+tests/test_native_station_program.py::LibBridgeTest -> dropped: the lib bridge between Python and the native build station, gone with the switch
+tests/test_native_station_program.py::FreshestMainTest -> internal/station/build/mainline TestTheFactoryKeepsThePaceOfItsOwnFetches
+tests/test_native_station.py::RuleTest -> dropped: native_station.py's rule for which stations run natively, gone with the switch
+tests/test_native_station.py::CommandTest -> dropped: native_station.py's shell command for the native station, gone with the switch
+tests/test_native_station.py::BothWaysBase -> dropped: runs the build station both as Python and as the native program; one program now
+tests/test_native_station.py::StationTest -> dropped: Python/Go parity of the build station; the station's own tests replace it
+tests/test_native_station.py::RunBase -> dropped: a fixture base class of the Python/Go switch
+tests/test_native_station.py::RunCallerTest -> dropped: run.py calling the native station through the switch; the Factory calls build's API in process
+tests/test_native_station.py::BuilderPromptTest -> dropped: the builder prompt naming the native command through the switch
+tests/test_native_station.py::OtherCallersTest -> dropped: schedule, merge and cell.py reaching the native station through the switch; they call build's API in process
