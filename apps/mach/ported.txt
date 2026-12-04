@@ -420,3 +420,36 @@ tests/test_native_station.py::RunBase -> dropped: a fixture base class of the Py
 tests/test_native_station.py::RunCallerTest -> dropped: run.py calling the native station through the switch; the Factory calls build's API in process
 tests/test_native_station.py::BuilderPromptTest -> dropped: the builder prompt naming the native command through the switch
 tests/test_native_station.py::OtherCallersTest -> dropped: schedule, merge and cell.py reaching the native station through the switch; they call build's API in process
+tests/test_project_archive.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_project_archive.py::WriteTest -> internal/studio/projects/archive TestRoundTrip, TestTheSameInputGivesTheSameBytes, TestAMemberAtItsLimitIsWrittenAndReadOneByteMoreIsRefused, TestANameNoPatternMatchesIsRefusedAndNothingIsWritten, TestTwoNamesEqualButForCaseAreRefused, TestAnArchiveOverItsSizeOrTotalIsRefusedAndLeavesNoFile, TestAMemberTheReaderWouldCallABombIsRefused, TestAStaleTemporaryFileOrLinkIsReplacedNotFollowed
+tests/test_project_archive.py::ReadFileTest -> internal/studio/projects/archive TestReadingTheFile, TestTheManifest
+tests/test_project_archive.py::ReadMembersTest -> internal/studio/projects/archive TestMemberNames, TestTwoMembersWithTheSameName, TestMemberKindsAndPacking, TestMemberSizes
+tests/test_project_archive.py::ReadManifestListTest -> internal/studio/projects/archive TestTheManifestsListMustMatch, TestAnArchive0381ExportedReadsHere
+tests/test_project_archive.py::PatternsTest -> internal/studio/projects/archive TestPatterns
+tests/test_project_export.py::ExportBase -> dropped: a fixture base class, no tests of its own
+tests/test_project_export.py::ExportTest -> internal/studio/projects TestTheSameProjectExportsAs0381ExportedIt, TestASliceChangedAfterItWasApprovedComesAsADraft
+tests/test_project_export.py::StripTest -> internal/studio/projects TestEachStrip
+tests/test_project_export.py::NothingNamedTest -> internal/studio/projects TestNothingNamedLeavesInTheArchive, TestTheScanner
+tests/test_project_export.py::RefusalTest -> internal/studio/projects TestExportRefusals, TestGitHubNotReadIsSaid, TestAnImportThatStopsIsFinishedOrSetAside, TestImportRefusals
+tests/test_project_export_github.py::GitHubBase -> dropped: a fixture base class, no tests of its own
+tests/test_project_export_github.py::EmptyWorkspaceTest -> internal/studio/projects TestAnEmptyWorkspaceExportsTheProjectFromGitHub
+tests/test_project_export_github.py::MisfitTest -> internal/studio/projects TestTheFirstThingThatDoesNotFitInPlainWords
+tests/test_project_export_github.py::OneNameEachTest -> internal/studio/projects TestTheSameProjectExportsAs0381ExportedIt
+tests/test_project_export_not_assessed.py::NotAssessedTravelsTest -> internal/studio/projects TestNotAssessedRowsTravel
+tests/test_project_import.py::ImportBase -> dropped: a fixture base class, no tests of its own
+tests/test_project_import.py::RoundTripTest -> internal/studio/projects TestAn0381ArchiveImportsIntoANewProjectAs0381Did, TestTheSameProjectExportsAs0381ExportedIt
+tests/test_project_import.py::JoinTest -> internal/studio/projects TestAn0381ArchiveJoinsAProjectAs0381Did
+tests/test_project_import.py::NewProjectTest -> internal/studio/projects TestAn0381ArchiveImportsIntoANewProjectAs0381Did
+tests/test_project_import.py::HalfWayTest -> internal/studio/projects TestAnImportThatStopsIsFinishedOrSetAside, TestANumberTakenMeanwhileIsGivenAnother
+tests/test_project_import.py::RefusalTest -> internal/studio/projects TestATamperedArchiveChangesNothing, TestImportRefusals
+tests/test_project_import_seamless.py::PrinciplesTest -> internal/studio/projects TestAn0381ArchiveJoinsAProjectAs0381Did, TestPrincipleRows, TestRenamedHere
+tests/test_project_import_seamless.py::NumbersTest -> internal/studio/projects TestANumberTakenMeanwhileIsGivenAnother, TestAnImportThatStopsIsFinishedOrSetAside
+tests/test_project_import_seamless.py::ReadyTest -> internal/studio/projects TestReadyInOneStep
+tests/test_project_import_seamless.py::SecondMoveTest -> internal/studio/projects TestNotAssessedRowsTravel
+tests/test_project_commands.py::ParserTest -> dropped: argparse's parser of studio.py; the verbs are cli.Command values every test here runs through cli.Run
+tests/test_project_commands.py::ExportCommandTest -> internal/studio/projects TestTheSameProjectExportsAs0381ExportedIt, TestExportRefusals
+tests/test_project_commands.py::ImportCommandTest -> internal/studio/projects TestAn0381ArchiveImportsIntoANewProjectAs0381Did, TestATamperedArchiveChangesNothing, TestAnImportThatStopsIsFinishedOrSetAside
+tests/test_studio_join.py::JoinBase -> dropped: a fixture base class, no tests of its own
+tests/test_studio_join.py::FreshCloneTest -> internal/studio/projects TestAFreshCloneTakesTheProjectFromGitHub
+tests/test_studio_join.py::WhenThereIsNothingToTakeTest -> internal/studio/projects TestWhenThereIsNothingToTake, TestSeveralProjectsAreAWarningNeverAStop
+tests/test_studio_join.py::ImportWaitTest -> internal/studio/projects TestSlicesWaitForAnUnfinishedImport

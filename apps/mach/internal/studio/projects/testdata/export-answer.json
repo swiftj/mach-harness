@@ -1,0 +1,53 @@
+{
+  "bytes": 8239,
+  "chosen": [],
+  "counts": {
+    "designs": 0,
+    "epics": 2,
+    "ideas": 0,
+    "mocks": 0,
+    "needs": 0,
+    "prds": 0,
+    "principles": 1,
+    "slices": 3
+  },
+  "exported": true,
+  "factory_authorized": false,
+  "file": "/private/var/folders/jz/yhr6dzgn0yb1ld_cc5hh5ddh0000gn/T/mach-class-jhmgdrm3/t0/a/.factory/studio/export/mach-project-lending-20261204T153417Z.zip",
+  "from_github": {
+    "count": 0,
+    "ids": []
+  },
+  "from_here": {
+    "count": 7,
+    "ids": [
+      "project",
+      "principles",
+      "EPIC-001",
+      "EPIC-002",
+      "SLICE-001",
+      "SLICE-002",
+      "SLICE-003"
+    ]
+  },
+  "github": {
+    "checked": true,
+    "problem": null,
+    "read_at": "2026-12-04T15:34:17Z"
+  },
+  "in_words": [
+    "The archive holds the project, 2 epics and 3 slices, all from this workspace."
+  ],
+  "left_out": [],
+  "not_included": [],
+  "note": "The project is in one file. It names no repository and no account. Nothing was sent anywhere.",
+  "sha256": "f3f2feb0dbd8f3448ce26ce00b29feb1726823d57c4d97edfa5a73cf495b36ea",
+  "stays_behind": [
+    "approvals",
+    "GitHub issues and their numbers",
+    "Jira keys (listed in the archive for the report)",
+    "requests",
+    "ready folders"
+  ],
+  "warnings": []
+}
