@@ -117,7 +117,8 @@ func (r *run) intake() *ledger {
 		}
 		x := execution{TicketID: text(e.TicketID), State: text(e.State), RunnerID: text(e.RunnerID)}
 		var cost float64
-		if store.Unmarshal(e.Cost, &cost) == nil && cost >= 0 && string(e.Cost) != "true" && string(e.Cost) != "false" {
+		// Only a JSON number is a cost: null (decoded as 0) and true are an execution with no cost recorded.
+		if e.Cost.Kind() == '0' && store.Unmarshal(e.Cost, &cost) == nil && cost >= 0 {
 			x.Cost = &cost
 		}
 		var pid int
