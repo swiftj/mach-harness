@@ -1,6 +1,6 @@
 # Shaping an idea
 
-How to run Shape with the product manager (PM): where an idea is explored, argued for, sized and turned into epics and slices, before any epic exists. `STUDIO` is the same command as in the skill (`python3 "${CLAUDE_SKILL_DIR}/scripts/studio.py"`, run from the project); every command below is `STUDIO` followed by its words, and each prints JSON. Read this whole file before the first `idea`, `brief`, `case`, `verdict` or `lookback` command of a session.
+How to run Shape with the product manager (PM): where an idea is explored, argued for, sized and turned into epics and slices, before any epic exists. `STUDIO` is the same command as in the skill (`<project>/.factory/bin/mach studio`, MACH's program by its absolute path); every command below is `STUDIO` followed by its words, and each prints JSON. Read this whole file before the first `idea`, `brief`, `case`, `verdict` or `lookback` command of a session.
 
 The steps, in order: **Ideas**, **Explore**, **The brief**, **The case** and **the verdict**, **Size and route**, **The map**, and later **Look back**. A second way in, **Change what exists**, starts from a rule that has already shipped.
 

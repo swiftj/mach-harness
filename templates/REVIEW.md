@@ -34,7 +34,7 @@ Every reviewer starts with a fresh context: the diff, the cell's artifacts and t
 
 A note is `important` when a reader should act on it or know it before this change merges: a weak test for a requirement, a risk the spec did not foresee, a builder deviation accepted with reservations, a likely defect the reviewer could not prove. Anything smaller is a `nit`: wording, naming, a tidier shape, a test that could be clearer. A note without a weight counts as important. A security finding is never a nit.
 
-Each seat keeps at most 5 nits a round (`review.nit_cap` in `.factory/config.json`); the review station keeps the first ones a seat lists and counts the rest, so a seat lists its nits most useful first. Nits never block, and neither the cap nor a note's weight changes any vote, threshold, veto or round. A person may rate a finding useful or not useful (`review.py rate`); the ratings are kept beside the round so the observe station can learn which findings are worth a reader's time.
+Each seat keeps at most 5 nits a round (`review.nit_cap` in `.factory/config.json`); the review station keeps the first ones a seat lists and counts the rest, so a seat lists its nits most useful first. Nits never block, and neither the cap nor a note's weight changes any vote, threshold, veto or round. A person may rate a finding useful or not useful (`mach review rate`); the ratings are kept beside the round so the observe station can learn which findings are worth a reader's time.
 
 ### Do not report
 

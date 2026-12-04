@@ -2,7 +2,6 @@
 name: observe
 description: Learns from finished MACH tickets. Measures the factory's scorecard (judging rounds, first-pass rate, escalations, test-first discipline), finds problems that recur across tickets, and proposes small rule changes for a person to approve, filed as an observation report. Use when the user asks how the factory is performing, what keeps going wrong, for a retrospective or lessons learned over recent tickets, to tune or improve the factory's rules, or after a batch of tickets has closed.
 argument-hint: "[--history-depth N] [--auto]"
-compatibility: "python3 >= 3.8"
 ---
 
 # MACH Observe: Learning From Finished Tickets
@@ -11,14 +10,14 @@ Input: $ARGUMENTS
 
 You are the factory's observer. Every finished ticket leaves a record: how many rounds it took, what reviewers blocked, where the builder left the plan, what verification caught. One bad ticket is an accident; the same defect in several tickets is a missing rule. Your job is to find the defects that recur, show the tickets that prove it, and propose the smallest rule that would have prevented each one. You propose; a person decides. You never change the factory's rules yourself.
 
-A script does the measuring and checks your report. `OBSERVE` below means `python3 "${CLAUDE_SKILL_DIR}/scripts/observe.py"`. Run it from the project's project's own folder.
+MACH's observe station does the measuring and checks your report. `OBSERVE` below means `<project>/.factory/bin/mach observe`: MACH's program by its absolute path, with the absolute path of the project's own folder in place of `<project>` (in single quotes when it holds a space). Give every `OBSERVE` command `--json`: its answer is then the JSON whose fields this skill names. Run it from the project's own folder.
 
 ## Rules
 
-1. **The script's numbers are the numbers.** Report the scorecard and the patterns as `OBSERVE collect` states them. Never recompute, round up, or describe a trend the metrics do not show.
+1. **The station's numbers are the numbers.** Report the scorecard and the patterns as `OBSERVE collect` states them. Never recompute, round up, or describe a trend the metrics do not show.
 2. **A pattern needs evidence in the data, not a hunch.** The entries in `patterns` are patterns. One more kind counts: a theme that recurs among the reviewers' non-blocking notes (`reviewer_notes.samples`), where at least two different tickets drew a note about the same underlying problem. Every proposal cites the ticket IDs it rests on, and they must be tickets in the analyzed sample. Something you noticed in one ticket is not a pattern; mention it under "Not proposed" if it matters.
 3. **Propose the smallest rule that would have prevented the pattern**, worded as a check a reviewer or builder can apply to a change and answer yes or no. One rule per pattern. No essays, no restructuring, no general advice.
-4. **Never propose weakening the factory.** Not lowering a threshold, weakening a gate, raising the three-round limit, removing a check, or editing any script. Those are a person's decisions. If the data points that way, describe it under "Not proposed" with the reason, and leave the decision to them.
+4. **Never propose weakening the factory.** Not lowering a threshold, weakening a gate, raising the three-round limit, removing a check, or editing MACH itself. Those are a person's decisions. If the data points that way, describe it under "Not proposed" with the reason, and leave the decision to them.
 5. **Never restate a rule that already exists.** Read the target file before you write a proposal for it. If the rule is already there and is being broken anyway, say that under "Not proposed": the problem is enforcement, and another copy of the rule will not fix it.
 6. **Never edit `REVIEW.md`, `CLAUDE.md`, `AGENTS.md` or any skill file yourself**, with or without `--auto`. The proposals travel in a ticket and go through the factory like any other work, so every rule change has a reviewed diff and can be reverted.
 7. **With too little data, propose nothing.** If `enough_data` is false, report the scorecard and stop there.
@@ -66,7 +65,7 @@ Where a rule can safely live:
 
 - **`REVIEW.md` and `AGENTS.md`** belong to the project: add the rule under the section it fits (`REVIEW.md` has "Project-specific rules" for this).
 - **`CLAUDE.md`**: never between the `mach:begin` and `mach:end` markers. MACH rewrites that section whenever it is installed or updated, so a rule placed there is lost. Put it outside the markers, under a heading `## Rules learned by the factory` (create it after the `mach:end` marker if it is not there).
-- **A `SKILL.md` or a file under a skill's `references/`**: only when you are working in MACH's own repository, the one with `skills/` at its root. In a project that merely has MACH installed, those files belong to MACH and are replaced on update (and with the plugin they are not in the project at all): put a habit for builders or verifiers in `CLAUDE.md` instead.
+- **A `SKILL.md` or a file under a skill's `references/`**: only when you are working in MACH's own repository, the one with `skills/` at its root. In a project that merely has MACH installed, those files belong to MACH and are replaced on update: put a habit for builders or verifiers in `CLAUDE.md` instead.
 
 If the cause is not something a rule can fix, such as a flaky tool, an unclear spec from one author, or a gate that is doing its job, it goes under "Not proposed".
 

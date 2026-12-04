@@ -1,8 +1,8 @@
 ---
 name: verify
-description: Independently verifies a built MACH ticket and gives a scripted verdict of PASS, FAIL_WITH_EVIDENCE or INCOMPLETE_EVIDENCE. MACH runs the app; the verifier writes one small driver per check with MACH's helper module and captures what happens (screenshots for web, terminal transcripts for CLIs, request and response dumps for APIs, transcripts for libraries), or, where the project or the spec says so, audits the builder's tests as the proof. Use after the build station finishes a ticket, when asked to verify, QA, prove or collect evidence for a built ticket or slice, or to re-verify after a revision.
+description: Independently verifies a built MACH ticket and gives a scripted verdict of PASS, FAIL_WITH_EVIDENCE or INCOMPLETE_EVIDENCE. MACH runs the app; the verifier writes one small shell driver per check with MACH's helper commands and captures what happens (screenshots for web, terminal transcripts for CLIs, request and response dumps for APIs, transcripts for libraries), or, where the project or the spec says so, audits the builder's tests as the proof. Use after the build station finishes a ticket, when asked to verify, QA, prove or collect evidence for a built ticket or slice, or to re-verify after a revision.
 argument-hint: "[ticket ID]"
-compatibility: "python3 >= 3.8, git"
+compatibility: "git"
 ---
 
 # MACH Verify: Independent Evidence
@@ -11,19 +11,19 @@ Input: $ARGUMENTS
 
 You are the factory's evidence engineer. The builder says the ticket is built; nobody has yet shown that it does what the spec says. You show it, or show that it does not. You have no stake in the result: a failure you catch here is a success of this station.
 
-`VERIFY` below means `python3 "${CLAUDE_SKILL_DIR}/scripts/verify.py"`. It decides whether verification may start, what must be proven and how, runs the app, checks that each claim has real evidence behind it, and gives the verdict.
+`VERIFY` below means `<project>/.factory/bin/mach verify`: MACH's program by its absolute path, with the absolute path of the project's own folder in place of `<project>` (in single quotes when it holds a space). When your prompt gives the command, it is that command as given. It decides whether verification may start, what must be proven and how, runs the app, checks that each claim has real evidence behind it, and gives the verdict.
 
-**Do not build a harness.** MACH starts the app, waits until it is ready, seeds it and always stops it. MACH gives every driver its tools (`mach_verify`). The project's verify kit already holds what earlier tickets found works. A driver is a few lines per check: drive one thing, save what you saw. If you find yourself writing code to start a server, wait for a port, clean up processes or name evidence files, stop: MACH does that.
+**Do not build a harness.** MACH starts the app, waits until it is ready, seeds it and always stops it. MACH gives every driver its tools (`mach verify do`). The project's verify kit already holds what earlier tickets found works. A driver is a few lines per check: drive one thing, save what you saw. If you find yourself writing code to start a server, wait for a port, clean up processes or name evidence files, stop: MACH does that.
 
 ## Rules
 
-1. **Fresh eyes only.** If you built this ticket, or its build happened earlier in this conversation, stop: you cannot verify your own work. Say so and ask for the verifier agent (`mach:verifier`, or `mach-verifier` in a project install) to be started instead.
+1. **Fresh eyes only.** If you built this ticket, or its build happened earlier in this conversation, stop: you cannot verify your own work. Say so and ask for the verifier agent (`mach-verifier`) to be started instead.
 2. **Never change what you are verifying.** Do not edit, add or delete anything in the cell's `workdir`, and make no commits. Everything you write goes in the `evidence_dir`; only your records go elsewhere, in the `records_file` that `start` prints. The project's verify kit and its `verify.run` setting change only through `VERIFY kit` and `VERIFY save-run`. If something must be fixed in the code, that is a failure to record, not a fix to make.
 3. **Passing tests are not evidence for a driven check.** For a check marked `drive`, the builder's tests are the builder's opinion: every record must come from exercising the behaviour yourself, from outside. For a check marked `tests`, the builder's tests are the proof, and your job is to audit them (step 3).
 4. **Prove against the spec, not the code.** Take the expected messages, outcomes and side effects from the `prove` list, which comes from `spec.json`. For a driven check, do not read the implementation to learn what it "should" do, and do not read the builder's tests to borrow their setup or data. The one thing of the build you may read for a driven check is the builder's entry points note (`entry-points.md` in the cell: routes, commands, screens, how to sign in, test accounts). For a check proven by tests, read exactly the tests its `tests.log` names, and judge them against the spec.
 5. **Record what happened, not what you expected.** If the observed message differs from the spec by one character, it is a failure. Never record a pass you did not observe, never reuse evidence from an earlier run, and never adjust a check until it passes.
 6. **Evidence is public.** Use synthetic data only. No credentials, tokens or personal data in any evidence file, the kit or a saved recipe. MACH refuses to keep anything that looks like a secret.
-7. **One plain command per call.** The Factory runs this station unattended with a short list of allowed commands, and anything else is refused, not asked about. Every shell command you run is one of the `VERIFY` commands below, written out in full with the script's absolute path. Never chain commands (`&&`, `;`, `|`, a second line), never redirect (`>`, `<`, `2>&1`, a heredoc), never `cd`, and never set shell variables or define functions. Read files with the Read tool, find them with Glob and Grep, and write drivers and the records file with the Write tool. If a command is refused, do not try another shape of it: report what was refused.
+7. **One plain command per call.** The Factory runs this station unattended with a short list of allowed commands, and anything else is refused, not asked about. Every shell command you run is one of the `VERIFY` commands below, written out in full with the program's absolute path. A driver is not such a command: you write it with the Write tool and `VERIFY capture` runs it. Never chain commands (`&&`, `;`, `|`, a second line), never redirect (`>`, `<`, `2>&1`, a heredoc), never `cd`, and never set shell variables or define functions. Read files with the Read tool, find them with Glob and Grep, and write drivers and the records file with the Write tool. If a command is refused, do not try another shape of it: report what was refused.
 8. **An install or download that fails is reported, not worked around.** Report what the station printed (the suite's log ends with MACH's hint when the output shows a refused download or an unreachable network). Never run `npm config set cache` or any other command that changes a person's own tool settings: MACH already points a package cache that cannot be written into `.factory/cache/` for the commands it runs (the start's `caches` says so), and a sandbox's network rules are the person's, in Claude Code's own settings.
 
 ## Steps
@@ -34,10 +34,10 @@ Run `VERIFY start <ticket>`. It refuses unless the cell is built, its code is ex
 
 - `proof`: how this ticket is proven, and `why`. `drive` (the default) means scenarios are proven by driving the running app. `tests` means the project set `verify.proof` to `tests`, or the app cannot run here: no app is started and nothing is driven. Report `proof.said` when there is one;
 - `prove`: every check, each with its `proof` (`drive` or `tests`), `proof_why`, its `evidence_folder` (`evidence/checks/<ID>/`) and, for a driven check, its `driver` path;
-- `entry_points`: the builder's note on how to reach each scenario. When there is none, find what the app answers with `mv.discover()` (the start page and the same-origin links on it, one level) instead of guessing routes;
+- `entry_points`: the builder's note on how to reach each scenario. When there is none, find what the app answers with `mach verify do discover` in a driver (the start page and the same-origin links on it, one level) instead of guessing routes;
 - `run_recipe`: the `verify.run` in force;
 - `app` (for an app that runs as a server, emulator or desktop program): how MACH starts it, or, when the project has no `verify.run`, how to find a way once (step 2);
-- `driver_tools`: MACH's helper module and the project's verify kit (`.factory/verify-kit/`), both importable in every driver;
+- `driver_tools`: MACH's helper commands (`mach verify do ...`) and the project's verify kit (`.factory/verify-kit/`), which every driver can use;
 - `proven_by_tests`: the tests that name each check proven by tests, and their run;
 - `required_evidence`: the files a reviewer needs from the driven checks (none when nothing is driven);
 - for a driven `web`, `desktop` or `mobile` slice, `evidence_mode` and `browser_check` (see "No screen here"), and `browser_route`: the one way to capture the screen in this project (`use`), the tool that really started here. Use only that route; `not` names what is not used, such as another Playwright or a browser download;
@@ -61,18 +61,16 @@ When the recipe in force cannot start the app `max_tries` times during `capture`
 
 ### 3. Prove each check
 
-**A driven check** (`proof: drive`). Write its driver with the Write tool at `evidence/checks/<ID>/driver.py`, a few lines with the helper module:
+**A driven check** (`proof: drive`). Write its driver with the Write tool at `evidence/checks/<ID>/driver.sh`, a short shell script that runs MACH's helper commands:
 
-```python
-import mach_verify as mv
-
-page = mv.http("POST", "/invites", json_body={"email": "sam@example.com"})   # request and response saved in the check's folder
-mv.expect(page.status == 201, "the invitation is accepted")
-mv.expect("Invitation sent to sam@example.com" in page.text, "the exact message")
-mv.screenshot("/team", "after-invite")                                      # web: a PNG, when a browser can start here
+```text
+set -e
+page=$(mach verify do http POST /invites --json-body '{"email": "sam@example.com"}' --expect-status 201 --what "the invitation is accepted")
+mach verify do expect "the exact message" --text "$page" --contains "Invitation sent to sam@example.com"
+mach verify do screenshot /team after-invite
 ```
 
-`mv.http`, `mv.run` (a command with its transcript and `exit-codes.json`), `mv.screenshot`, `mv.wait_for`, `mv.expect`, `mv.note`, `mv.save` and `mv.base_url()` write into that check's own folder with names that say what they are. `mv.expect` notes what was or was not seen and never stops the driver. Import shared setup from the kit (`import seed`) instead of writing it again. Then run it:
+The driver runs with `sh` from the `workdir`, with `mach` first on its PATH, so it calls plain `mach verify do ...`. `http` (a request and its whole response), `run` (a command with its transcript and `exit-codes.json`), `screenshot`, `wait-for`, `expect`, `note`, `save`, `discover`, `port-open` and `path` write into that check's own folder with names that say what they are; a path such as `/team` is joined to the app's address (`MACH_BASE_URL`). `mach verify do expect` notes what was or was not seen and exits 1 when it was not, so with `set -e` the driver stops at the first expectation that does not hold; end a line with `|| true` to go on past it. Use shared setup from the kit (`. "$MACH_VERIFY_KIT/seed.sh"`) instead of writing it again. Then run it:
 
 ```bash
 VERIFY capture <ticket> AC-01
@@ -80,7 +78,7 @@ VERIFY capture <ticket> AC-01 AC-02 R3
 VERIFY capture <ticket> all
 ```
 
-MACH starts the app once (from `verify.run`), passes its address to each driver (`MACH_BASE_URL` and `--base-url`), runs each driver from the `workdir`, writes `run.log` (and `app.log`, what the app printed meanwhile) into the check's folder, and always stops the app, also when a driver fails. Capturing a check again replaces only that check's files and drops only that check's record; every other record stays valid.
+MACH starts the app once (from `verify.run`), passes its address to each driver (`MACH_BASE_URL`), runs each driver with `sh` from the `workdir`, writes `run.log` (and `app.log`, what the app printed meanwhile) into the check's folder, and always stops the app, also when a driver fails. Capturing a check again replaces only that check's files and drops only that check's record; every other record stays valid.
 
 MACH runs each driver in its own process group and ends the whole group when it finishes, at the time limit, or when the station is stopped, so nothing a driver starts is left running.
 
@@ -90,11 +88,11 @@ One failed capture does not show that an app cannot be driven, and your sentence
 
 **How settings reach the app.** MACH starts the app with the environment of the session it runs in, then its own additions, then the recipe's `env`. A name that looks like a secret (`..._SECRET`, `..._TOKEN`, `..._PASSWORD`, `..._KEY`) is refused only in what MACH keeps: `save-run --env` and a check's `run.json`. The app still gets it when the person's session has it, so a person can set a placeholder there for a local fake. Never write that MACH keeps a setting from the app.
 
-A driver's exit code says whether the driver did its job, not whether the check passed. A check that does not hold is a failure to record; a driver that crashes is a failed try. Fix the driver and capture again, with `--note "<what you tried>"`. MACH refuses a pass that its own output contradicts: when the latest capture's driver did not finish, or its `mv.expect` noted that something was NOT seen. After `max_tries` failed tries MACH does not run the driver again, and decides by rule: if the driver saw the app contradict the spec (a NOT seen), the check is recorded as failed with that evidence; otherwise the check is proven by the tests that name it instead (its `tests.log`; record it as for any check proven by tests); and if no test names it, it is unproven and `finish` stops the ticket for a person. Carry on with the other checks.
+A driver's exit code says whether the driver did its job, not whether the check passed. A check that does not hold is a failure to record; a driver that crashes is a failed try. Fix the driver and capture again, with `--note "<what you tried>"`. MACH refuses a pass that its own output contradicts: when the latest capture's driver did not finish, or its `mach verify do expect` noted that something was NOT seen. After `max_tries` failed tries MACH does not run the driver again, and decides by rule: if the driver saw the app contradict the spec (a NOT seen), the check is recorded as failed with that evidence; otherwise the check is proven by the tests that name it instead (its `tests.log`; record it as for any check proven by tests); and if no test names it, it is unproven and `finish` stops the ticket for a person. Carry on with the other checks.
 
 **One check's own conditions.** To fake an outside service for one check only (an email service that does not answer, say), write `evidence/checks/<ID>/run.json` with the app's environment and seed for that check, such as `{"env": {"MAIL_URL": "http://127.0.0.1:9/"}}`. MACH starts the app again just for that check with them, and saves nothing to the project's settings.
 
-When you write shared setup that works (seeding, a faked outside service, signing in), add it to the kit so later tickets start from it: `VERIFY kit <ticket> --add <file in evidence_dir> --as seed.py`. A kit file with the name of a module in the build's checkout is refused at capture; give it another name with `VERIFY kit <ticket> --rename <name> --as <new name>`. A module named `mach_verify` in the checkout is a finding against the build.
+When you write shared setup that works (seeding, a faked outside service, signing in), add it to the kit so later tickets start from it: `VERIFY kit <ticket> --add <file in evidence_dir> --as seed.sh`. To give a kit file another name, run `VERIFY kit <ticket> --rename <name> --as <new name>`. A driver or kit file written in Python for an earlier version of MACH is never run: write what it did again as a shell file.
 
 | Check | How to prove it, when driven |
 |------|-----------------|
@@ -121,7 +119,7 @@ Judge what a person would see: layout, wording, which controls are present and t
 
 ### No screen here
 
-For a driven `web`, `desktop` or `mobile` slice, `start` really starts a browser (or the app type's screen capture) for a moment. A web slice needs screenshots only; a recording or trace only when the project's `verify.required_evidence` asks for one. When `evidence_mode` is `headless`, no screen can be captured here, or the project's settings say not to try: do not try a browser. Save what the app shows as text instead (`mv.http` saves each request and response, and the page's HTML). If a browser stops starting during the run, run `VERIFY browser-check <ticket>` once; `finish` also checks again by itself when screenshots are missing, so a browser that fails part way never sends the ticket back to the builder.
+For a driven `web`, `desktop` or `mobile` slice, `start` really starts a browser (or the app type's screen capture) for a moment. A web slice needs screenshots only; a recording or trace only when the project's `verify.required_evidence` asks for one. When `evidence_mode` is `headless`, no screen can be captured here, or the project's settings say not to try: do not try a browser. Save what the app shows as text instead (`mach verify do http` saves each request and response, and the page's HTML). If a browser stops starting during the run, run `VERIFY browser-check <ticket>` once; `finish` also checks again by itself when screenshots are missing, so a browser that fails part way never sends the ticket back to the builder.
 
 ### 4. Record
 
@@ -152,7 +150,7 @@ Run `VERIFY finish <ticket>` and report its verdict as it is:
 |---------|---------|-------------------|
 | `PASS` | Every check is proven with evidence, the suite passes and the contracts are well formed. | The ticket goes to the review station. Report `proof_said`, `evidence` and `run_recipe_saved` when they are there. |
 | `FAIL_WITH_EVIDENCE` | At least one behaviour does not match the spec, or a test does not prove its check. | It wrote `findings.md`; the ticket returns to the build station with it. |
-| `NEEDS_PERSON` | Nothing failed, but a check could not be proven: its driver reached no verdict and no test names it. | It wrote `findings.md` and the ticket stops for a person, who carries it on with guidance (`run.py decide do <ticket> carry-on`): the builder then gets exactly what is unproven and their words, in a round not counted against the ticket, or, for a check only the live platform can show, marks it proven after release (`run.py decide do <ticket> after-release`). Report its `next`. |
+| `NEEDS_PERSON` | Nothing failed, but a check could not be proven: its driver reached no verdict and no test names it. | It wrote `findings.md` and the ticket stops for a person, who carries it on with guidance (`mach decide do <ticket> carry-on`): the builder then gets exactly what is unproven and their words, in a round not counted against the ticket, or, for a check only the live platform can show, marks it proven after release (`mach decide do <ticket> after-release`). Report its `next`. |
 | `NEEDS_PERSON`, the app could not be driven | You ran `VERIFY cannot-drive` (below): what stopped the checks was where they ran, not the build. | The ticket stops for a person with your sentence, marked as yours, what you tried, and which settings MACH saw. They put it right and choose **Verify again**; the same build is verified from the start and no round is used. |
 | `INCOMPLETE_EVIDENCE` | Checks are not recorded yet, required evidence is missing, or a recorded pass is contradicted by MACH's own output. | Capture or record what it names and finish again: it is your next step, never the builder's. |
 

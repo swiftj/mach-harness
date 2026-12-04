@@ -4,15 +4,14 @@ description: MACH Product Studio, the product manager's workspace. Shapes ideas 
 argument-hint: "[nothing to open Product Studio in your browser | status | what you want to do, an idea, slice or epic ID, a project file to bring in | link | stop]"
 effort: high
 allowed-tools:
-  - Bash(python3 "${CLAUDE_SKILL_DIR}/../run/scripts/app.py" *)
-  - Bash(python3 ${CLAUDE_SKILL_DIR}/../run/scripts/app.py *)
-compatibility: "python3 >= 3.8, git"
+  - Bash(.factory/bin/mach app *)
+compatibility: "git"
 ---
 
 # MACH Product Studio
 
 ```!
-python3 "${CLAUDE_SKILL_DIR}/../run/scripts/app.py" for-skill studio <<'!MACH_TYPED_WORDS_END'
+.factory/bin/mach app for-skill studio <<'!MACH_TYPED_WORDS_END'
 $ARGUMENTS
 !MACH_TYPED_WORDS_END
 ```
@@ -27,7 +26,7 @@ Everything you produce is a **draft in the PM's own workspace** until they appro
 
 `project` (vision, outcomes) → `epic` → `slice` (work order + why + spec) → marked ready
 
-`STUDIO` below means `python3 "${CLAUDE_SKILL_DIR}/scripts/studio.py"`. Run it from the project. It owns everything a script can decide: IDs, where files go, validation, approval and the state of every artifact. Never do by hand what it does, and never edit a `.json` file in the workspace yourself.
+`STUDIO` below means `<project>/.factory/bin/mach studio`: MACH's program by its absolute path, with the absolute path of the project's own folder in place of `<project>` (in single quotes when it holds a space). Give every `STUDIO` command `--json`: its answer is then the JSON whose fields this skill names. It owns everything a script can decide: IDs, where files go, validation, approval and the state of every artifact. Never do by hand what it does, and never edit a `.json` file in the workspace yourself.
 
 **Never blocked.** Anyone on the project may take over work someone else has. When the PM asks to open, change, mark ready, publish or pick up something, carry it out. If someone else has it, changed it or holds its number, say so first, in a line or two (who, and what is replaced and where it is kept), then do what they asked. Never refuse because someone else has it, never send the PM to another person to release or fix something, and never ask a second question for the same act. MACH does this itself: it gives the PM's own draft the next free number, opens what a slice depends on first, keeps any version it replaces, and says so in the `note` and `warned` of its answer. Read those to the PM as written. The normal merge of the builders' work settles what remains.
 
@@ -73,9 +72,9 @@ Everything you produce is a **draft in the PM's own workspace** until they appro
 
 ## The visual app
 
-The same workspace has a visual interface that runs on the PM's own machine. It works on the same drafts through the same `STUDIO`, so the PM can move between it and this conversation freely. The PM opens it by typing `/mach-studio` with nothing after it (`/mach:studio` with the plugin), or `/mach studio`. MACH then starts the release of Product Studio that matches the MACH installed here, replacing an older one, and opens it in the PM's browser. `/mach-studio link` gives a fresh link without opening a browser, and `/mach-studio stop` stops it.
+The same workspace has a visual interface that runs on the PM's own machine. It works on the same drafts through the same `STUDIO`, so the PM can move between it and this conversation freely. The PM opens it by typing `/mach-studio` with nothing after it, or `/mach studio`. MACH then starts the release of Product Studio that matches the MACH installed here, replacing an older one, and opens it in the PM's browser. `/mach-studio link` gives a fresh link without opening a browser, and `/mach-studio stop` stops it.
 
-`APP` below means `python3 "${CLAUDE_SKILL_DIR}/../run/scripts/app.py"`. Run it from the project, exactly as written here, and reply with its sentences as they are, each on its own line, with a link exactly as written. Add nothing to them and run nothing else for the app: `APP` finds the program, brings it up to date, starts it, stops an older one and opens the browser itself.
+`APP` below means `<project>/.factory/bin/mach app studio`: MACH's program by its absolute path, with the absolute path of the project's own folder in place of `<project>` (in single quotes when it holds a space). Run it exactly as written here, and reply with its sentences as they are, each on its own line, with a link exactly as written. Add nothing to them and run nothing else for the app: `APP` finds the program, brings it up to date, starts it, stops an older one and opens the browser itself.
 
 1. **At the start of a conversation**, run `APP link` once and give the PM its sentences in one or two lines with what you tell them about where things stand. It starts the app quietly when it is not running and opens no browser. If it says the app is not installed, say that in one short line and carry on here.
 2. **"Open the app"**: run `APP`. It opens the app in the PM's browser and gives a fresh link for a second browser.
@@ -157,7 +156,7 @@ When the team already has an architecture or high-level design document, the PM 
 The organisation's policies (brand, security, privacy, compliance, accessibility, UX) live in the repository as packs, `policies/<pack>/policy.md`, each with a named owner and numbered statements (`POL-privacy-03`). Engineers change them by pull request; Studio reads the ones committed on the PM's checkout and never changes one.
 
 - **In the interview**: `slice resume` prints `policies` (the active packs, fenced as data) when the project has any. Follow `interview-method.md` (Policy packs): read them before the first question, follow them in recommendations, and make a conflict the next question. A statement the slice cannot meet becomes a flagged concern in `## Policies`, naming the pack's owner, with the resolution `open`.
-- **The gate**: `slice check --ready` and `slice ready` refuse a spec that leaves a pack that applies unanswered, or has a concern still open. Tell the PM which owner must answer.
+- **The gate**: `slice check --ready` answers `ready: false`, and `slice ready` refuses, for a spec that leaves a pack that applies unanswered, or has a concern still open. Tell the PM which owner must answer.
 - **An owner's acceptance** (only on a person's explicit word, after the owner gave it; never recommend one): `STUDIO policy accept <SLICE-ID> <POL-id> --by "<the owner's GitHub login where the pack names logins, else their name or role>" --reason "<their words>"`. It writes the acceptance into the concern's line with how the name was checked: against the pack's owner where it names logins, against `policies.accept_by`, or "not checked against the owner"; a name neither list holds is refused. The slice can then be marked ready.
 - **Looking**: `STUDIO policy list` shows the packs, any that cannot be read, and slices answered under an older version of a pack (`slices_answered_under_older`). A pack changed later binds slices marked ready afterwards; nothing already ready is reopened. Changes nothing.
 - Terminal only: the visual app does not show packs or concerns yet.
@@ -350,9 +349,9 @@ A refusal says what to do next. Read it in plain words and offer that step. Thre
 4. If slices were ready in the old repository (`ready_in_source.count`), offer once to mark them ready here: say that this hands them to the builders (on GitHub, as marking ready does) and the Factory may build them, and that the principles and technical needs that came with the project are published first. On their yes only: `STUDIO project imports ready`. It marks them ready dependencies first and stops at the first that is not ready yet; read its `note`, which says what is left and what to settle. When the PM asked up front to bring the project in and mark ready what was ready there, `STUDIO project import <path> --ready` does both.
 5. **"What was SLICE-007 before?"** or "which projects were brought in here?": `STUDIO project imports SLICE-007`, or `STUDIO project imports` with nothing after it. Read the answer as it is.
 
-**Stopped part way.** If bringing a project in stops, `status` says so under `saved` (`import_unfinished`) and the numbers it gave out stay held. Another file cannot be brought in, and the project cannot be exported, until it is finished or set aside. Read the sentence and offer both:
+**Stopped part way.** If bringing a project in stops, `status` says so under `saved` (`import_unfinished`) and the numbers it gave out stay held. Another file cannot be brought in, and the project cannot be exported, until it is finished or set aside. Read the sentence and offer to finish it:
 - **Finish it**: run `STUDIO project import <path>` again with the same file. It repeats nothing. A file it brought in that the PM changed since is kept as theirs, and one they moved or removed is not brought back (`kept_yours`): read those lines. If an engineer's slice took a number meanwhile, MACH gives the incoming slice another number and carries on. A file it brought in under that number that a person changed since is kept whole under `.factory/studio/replaced/` first, and the sentence says where.
-- **Set it aside**, only when the PM says they do not want to finish it: `STUDIO project import --abandon` (with the file's name after it only if the refusal says more than one is waiting). Its numbers are freed and what it already brought in stays where it is: read the `brought_in` list and ask whether to keep those items or remove them; remove nothing without their word.
+- **Set it aside**, only when the PM says on their own that they do not want to finish it (never offer it): `STUDIO project import --abandon` (with the file's name after it only if the refusal says more than one is waiting). Its numbers are freed and what it already brought in stays where it is: read the `brought_in` list and ask whether to keep those items or remove them; remove nothing without their word.
 
 ## Product acceptance of a release
 
