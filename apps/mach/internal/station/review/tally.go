@@ -32,11 +32,8 @@ func (t *Tallied) Words() string { return t.Outcome + ". " + t.Next }
 // stageOf is where each outcome leaves the ticket.
 var stageOf = map[string]work.Stage{"APPROVED": work.Approved, "AWAITING_HUMAN": work.AwaitingHuman, "REJECTED": work.Built, "ESCALATE": work.Blocked}
 
-// securityVetoOn is review.security_veto: anything but an explicit false is on.
-func (r *round) securityVetoOn() bool {
-	raw, ok := r.cfg.Review.Rest["security_veto"]
-	return !ok || strings.TrimSpace(string(raw)) != "false"
-}
+// securityVetoOn is review.security_veto.
+func (r *round) securityVetoOn() bool { return r.cfg.Review.SecurityVeto }
 
 // vetoingRefs are the finding references whose blockers veto the round: a security-class blocker of high or critical
 // impact, and, while review.security_veto is on, any blocker of the security seat.

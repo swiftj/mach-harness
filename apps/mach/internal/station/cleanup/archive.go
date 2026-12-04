@@ -384,12 +384,11 @@ func ArchiveMembers(archive string) ([]string, error) { return listArchive(archi
 // publishCommand is records.publish_command: a list of strings run without a shell. {archive} is the archive's path
 // and {ticket} the ticket ID; with no {archive} the path is the last argument. The problem when it is malformed.
 func publishCommand(cfg *config.Config) ([]string, string) {
-	raw, ok := cfg.Records.Rest["publish_command"]
-	if !ok || string(raw) == "null" {
+	argv := cfg.Records.PublishCommand
+	if argv == nil {
 		return nil, ""
 	}
-	var argv []string
-	if store.Unmarshal(raw, &argv) != nil || len(argv) == 0 || slices.Contains(argv, "") {
+	if len(argv) == 0 || slices.Contains(argv, "") {
 		return nil, `records.publish_command in .factory/config.json must be a list of strings, such as ["tool", "{archive}"].`
 	}
 	return argv, ""

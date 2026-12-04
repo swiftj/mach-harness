@@ -1,7 +1,6 @@
 package audit
 
 import (
-	"encoding/json/jsontext"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,7 +8,6 @@ import (
 	"testing"
 
 	"mach/internal/config"
-	"mach/internal/store"
 )
 
 func flagsOf(dir, command string) [][2]string {
@@ -159,7 +157,7 @@ func TestTheProjectCommandsAreFoundAsTheBuildStationFindsThem(t *testing.T) {
 	t.Parallel()
 	cfg := config.Default()
 	cfg.Build.Commands = map[string]string{"test": "make test"}
-	cfg.Audit.Rest = store.Rest{"commands": jsontext.Value(`{"test": "ignored", "lint": "ruff check ."}`)}
+	cfg.Audit.Commands = map[string]string{"test": "ignored", "lint": "ruff check ."}
 	b, x, y := "./gradlew assemble", "x", "y"
 	report := &Report{Commands: map[string]CommandRun{"build": {Command: &b}, "test": {Command: &x}, "lint": {Command: &y}}}
 	got := ProjectCommands(cfg, report)

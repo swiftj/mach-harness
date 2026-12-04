@@ -4,7 +4,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -105,22 +104,12 @@ type HeavyEntry struct {
 	Guards []string // globs of the files they protect
 }
 
-// heavySetting is build.heavy_tests as written. Its entries may be objects, which config.Config's []string cannot
-// hold, so it is read from the settings file itself.
+// heavySetting is build.heavy_tests as written (config keeps each entry as it was given).
 func (s *Suite) heavySetting() jsontext.Value {
-	data, err := os.ReadFile(store.In(s.B.Project).Config())
-	if err == nil {
-		var file struct {
-			Build map[string]jsontext.Value `json:"build"`
-		}
-		if json.Unmarshal(data, &file) == nil {
-			return file.Build["heavy_tests"]
-		}
+	if s.B.Config.Build.HeavyTests == nil {
+		return nil
 	}
-	if s.B.Config.Build.HeavyTests != nil {
-		return core.Raw(s.B.Config.Build.HeavyTests)
-	}
-	return nil
+	return core.Raw(s.B.Config.Build.HeavyTests)
 }
 
 // ParseHeavy reads build.heavy_tests: its usable entries, and one sentence when some of it could not be read.

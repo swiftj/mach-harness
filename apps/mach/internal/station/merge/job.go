@@ -118,16 +118,12 @@ func jiraSettings(info record.V, cfg *config.Config) (key, url, problem string) 
 	if k := info.Get("product").Get("jira").S(); rules.IsJiraKey(k) {
 		key = k
 	}
-	raw, ok := cfg.Tickets.Rest["jira"]
-	if !ok {
+	given := cfg.Tickets.Jira.BrowseURL
+	if given == nil {
 		return key, "", ""
 	}
-	given := record.Parse(raw).Get("browse_url")
-	if given.Null() {
-		return key, "", ""
-	}
-	s, isString := given.Str()
-	if !isString || len(s) > browseMax || !browseURLRE.MatchString(s) {
+	s := *given
+	if len(s) > browseMax || !browseURLRE.MatchString(s) {
 		return key, "", fmt.Sprintf("tickets.jira.browse_url in .factory/config.json must be an https address with no user name, password, query or "+
 			"fragment, ending in /, such as https://example.atlassian.net/browse/ (at most %d characters). Fix it or remove it.", browseMax)
 	}

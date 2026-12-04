@@ -1,7 +1,6 @@
 package suite
 
 import (
-	"encoding/json/jsontext"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,7 +10,6 @@ import (
 	"testing"
 
 	"mach/internal/station/build/core"
-	"mach/internal/store"
 	"mach/internal/testkit"
 )
 
@@ -110,7 +108,7 @@ func TestRunnerCommands(t *testing.T) {
 			t.Error("without the setting no runner knows it")
 		}
 		s.B.Config.Build.Commands = map[string]string{"test_file": "make test-files FILES='{files}'"}
-		s.B.Config.Build.Rest = store.Rest{"test_file_pattern": jsontext.Value(`"_spec\\.rb$"`)}
+		s.B.Config.Build.TestFilePattern = `_spec\.rb$`
 		if s.TestKind("spec/invite_spec.rb", true) != "other" {
 			t.Error("the pattern names it")
 		}

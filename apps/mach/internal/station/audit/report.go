@@ -1,7 +1,7 @@
 package audit
 
 import (
-	"encoding/json/jsontext"
+	"maps"
 	"path/filepath"
 	"regexp"
 
@@ -110,38 +110,27 @@ func ReadReport(project string) *Report {
 	return &r
 }
 
-// auditCommands is audit.commands in the settings: the project's build, test and lint commands by kind. Kept by
-// config as written (it has no field for it); a value that is not a string is not a command.
+// auditCommands is audit.commands in the settings: the project's build, test and lint commands by kind.
 func auditCommands(cfg *config.Config) map[string]string {
 	found := map[string]string{}
-	if cfg == nil {
-		return found
-	}
-	var commands map[string]jsontext.Value
-	if store.Unmarshal(cfg.Audit.Rest["commands"], &commands) != nil {
-		return found
-	}
-	for kind, raw := range commands {
-		var s string
-		if store.Unmarshal(raw, &s) == nil {
-			found[kind] = s
-		}
+	if cfg != nil {
+		maps.Copy(found, cfg.Audit.Commands)
 	}
 	return found
 }
 
-// auditTimeouts is audit.timeouts: seconds per command kind; a value that is not a whole number above 0 is left out.
-func auditTimeouts(cfg *config.Config) map[string]int {
-	found := map[string]int{}
-	var given map[string]jsontext.Value
-	if cfg == nil || store.Unmarshal(cfg.Audit.Rest["timeouts"], &given) != nil {
-		return found
-	}
-	for kind, raw := range given {
-		var n int
-		if store.Unmarshal(raw, &n) == nil && n > 0 {
-			found[kind] = n
+// commandLimits are each command's limit, in seconds: audit.timeouts where it gives a whole number above 0 (0.38.1
+// read only whole numbers there), else config.CommandLimit.
+func commandLimits(cfg *config.Config) map[string]int {
+	limits := map[string]int{}
+	for _, kind := range []string{"build", "test", "lint"} {
+		limits[kind] = config.CommandLimit(kind)
+		if cfg == nil {
+			continue
+		}
+		if n := cfg.Audit.Timeouts.Set(kind); n == float64(int(n)) && n > 0 {
+			limits[kind] = int(n)
 		}
 	}
-	return found
+	return limits
 }

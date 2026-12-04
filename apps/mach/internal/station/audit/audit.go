@@ -77,15 +77,7 @@ func Run(ctx context.Context, project string, cfg *config.Config, opts Options, 
 			}
 		}
 	}
-	limits := map[string]int{}
-	for kind, n := range timeouts {
-		limits[kind] = n
-	}
-	for kind, n := range auditTimeouts(cfg) {
-		if _, ok := limits[kind]; ok {
-			limits[kind] = n
-		}
-	}
+	limits := commandLimits(cfg)
 	commandEnv := commandenv.New(project, environ, env.Now)
 	found := r.detect(opts.Given)
 	runs := map[string]CommandRun{}

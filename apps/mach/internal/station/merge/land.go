@@ -1,7 +1,6 @@
 package merge
 
 import (
-	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"mach/internal/config"
 	"mach/internal/proc"
 	"mach/internal/refusal"
 	"mach/internal/station/merge/record"
@@ -336,8 +336,6 @@ var (
 	vendoredRE     = regexp.MustCompile(`(?:^|/)(?:node_modules|vendor|\.venv|venv)/`)
 )
 
-const defaultSetupLimit = 1800
-
 // Dependencies is what the merge did about dependency files it changed in the project's own folder.
 type Dependencies struct {
 	Files      []string `json:"files,omitzero"`
@@ -379,15 +377,16 @@ func (j *job) recordedSetup() (string, time.Duration) {
 		command = strings.TrimSpace(j.cfg.Build.Commands["setup"])
 	}
 	if command == "" {
-		command = strings.TrimSpace(record.Parse(j.cfg.Audit.Rest["commands"]).Get("setup").S())
+		command = strings.TrimSpace(j.cfg.Audit.Commands["setup"])
 	}
-	limit := defaultSetupLimit
-	for _, raw := range []jsontext.Value{j.cfg.Build.Rest["timeouts"], j.cfg.Audit.Rest["timeouts"]} {
-		if v, ok := record.Parse(raw).Get("setup").Any().(float64); ok && v > 0 && limit == defaultSetupLimit {
-			limit = int(v)
-		}
+	limit := j.cfg.Build.Timeouts.Set("setup")
+	if limit == 0 {
+		limit = j.cfg.Audit.Timeouts.Set("setup")
 	}
-	return command, time.Duration(limit) * time.Second
+	if limit == 0 {
+		limit = float64(config.CommandLimit("setup"))
+	}
+	return command, time.Duration(int(limit)) * time.Second
 }
 
 // setupAfterMerge runs the recorded setup command in the project's own folder when the merge changed its dependency

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	settingsfile "mach/internal/config"
 	"mach/internal/refusal"
 	"mach/internal/station/build/core"
 	"mach/internal/store"
@@ -62,6 +63,17 @@ func put(t *testing.T, dir string, files map[string]string) {
 func config(t *testing.T, p *testkit.Project, settings string) {
 	t.Helper()
 	put(t, p.Path(".factory"), map[string]string{"config.json": settings})
+}
+
+// configure writes the project's settings and gives them to the suite, as a command started now would read them.
+func configure(t *testing.T, p *testkit.Project, s *Suite, settings string) {
+	t.Helper()
+	config(t, p, settings)
+	c, err := settingsfile.Load(p.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.B.Config = c
 }
 
 // disk is build.json as it is on disk now.

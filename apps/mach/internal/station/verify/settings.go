@@ -7,11 +7,10 @@ import (
 	"mach/internal/config"
 )
 
-// settings is the verify section of .factory/config.json as this station reads it. config.Verify names only
-// screen_evidence; the rest are still in its Rest and are read here as 0.38.1 read them, each with its default.
+// settings is the verify section of .factory/config.json as this station uses it, from config.Verify.
 type settings struct {
 	proof             jsontext.Value // "drive" or "tests", or one per app type ({"web": "tests", "default": ...})
-	maxTries          int            // failed captures of one check before MACH stops trying it: 1 to 20, default 3
+	maxTries          int            // failed captures of one check before MACH stops trying it: 1 to 20
 	run               jsontext.Value // verify.run: one recipe, or one per app type
 	requiredEvidence  map[string][]string
 	mergeWithUnproven bool
@@ -21,45 +20,20 @@ type settings struct {
 	screen            string         // prefer, require or never
 }
 
-const defaultTries = 3
-
 func readSettings(cfg *config.Config) settings {
-	rest := cfg.Verify.Rest
-	s := settings{maxTries: defaultTries, proof: rest["proof"], run: rest["run"], screen: "prefer"}
-	var n float64
-	if raw, ok := rest["max_tries"]; ok && json.Unmarshal(raw, &n) == nil && n == float64(int(n)) && n >= 1 && n <= 20 {
-		s.maxTries = int(n)
+	v, d := cfg.Verify, config.Default().Verify
+	s := settings{maxTries: v.MaxTries, proof: v.Proof, run: v.Run, requiredEvidence: v.RequiredEvidence,
+		mergeWithUnproven: v.MergeWithUnproven, neighboursEvery: v.NeighboursEveryRisk, screen: v.ScreenEvidence}
+	if s.maxTries < 1 || s.maxTries > 20 {
+		s.maxTries = d.MaxTries
 	}
-	if raw, ok := rest["required_evidence"]; ok {
-		var m map[string]any
-		if json.Unmarshal(raw, &m) == nil {
-			s.requiredEvidence = map[string][]string{}
-			for k, val := range m {
-				if list, ok := val.([]any); ok {
-					patterns := []string{}
-					for _, item := range list {
-						if p, ok := item.(string); ok {
-							patterns = append(patterns, p)
-						}
-					}
-					s.requiredEvidence[k] = patterns
-				}
-			}
-		}
+	if len(v.Neighbours) > 0 {
+		s.neighboursSet, s.neighbours = true, v.Neighbours
 	}
-	var b bool
-	if raw, ok := rest["merge_with_unproven"]; ok && json.Unmarshal(raw, &b) == nil {
-		s.mergeWithUnproven = b
-	}
-	if raw, ok := rest["neighbours"]; ok {
-		s.neighboursSet, s.neighbours = true, raw
-	}
-	if raw, ok := rest["neighbours_every_risk"]; ok && json.Unmarshal(raw, &b) == nil {
-		s.neighboursEvery = b
-	}
-	switch cfg.Verify.ScreenEvidence {
+	switch s.screen {
 	case "prefer", "require", "never":
-		s.screen = cfg.Verify.ScreenEvidence
+	default:
+		s.screen = d.ScreenEvidence
 	}
 	return s
 }

@@ -52,7 +52,7 @@ if [ -n "$out" ]; then
 fi`)
 	s = open(t, p)
 	s.B.Record.TestCmd = ptr("pytest -q")
-	config(t, p, `{"build": {"heavy_tests": ["tests/test_base.py"]}}`)
+	configure(t, p, s, `{"build": {"heavy_tests": ["tests/test_base.py"]}}`)
 	run, err := s.RunTests(nil)
 	if err != nil {
 		t.Fatal(err)

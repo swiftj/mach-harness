@@ -240,20 +240,10 @@ func (v *vt) testCommand() string {
 }
 
 func auditCommands(cfg *config.Config) map[string]string {
-	out := map[string]string{}
-	raw, ok := cfg.Audit.Rest["commands"]
-	if !ok {
-		return out
+	if cfg.Audit.Commands == nil {
+		return map[string]string{}
 	}
-	var m map[string]any
-	if json.Unmarshal(raw, &m) == nil {
-		for k, val := range m {
-			if s, ok := val.(string); ok {
-				out[k] = s
-			}
-		}
-	}
-	return out
+	return cfg.Audit.Commands
 }
 
 func words(format string, args ...any) string { return fmt.Sprintf(format, args...) }
