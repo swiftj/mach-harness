@@ -62,7 +62,7 @@ func TestATicketStoppedAfterTheLastTryOffersCarryOnFirstAndRecommended(t *testin
 	for _, o := range item.Options {
 		all = append(all, o.Key)
 	}
-	if !slices.Equal(all, []string{"resume", "park", "abandon"}) {
+	if !slices.Equal(all, []string{"resume", "park"}) {
 		t.Errorf("options %v", all)
 	}
 	if o := item.Options[0]; o.Label != "Carry on" || !o.Recommended || !o.Do {

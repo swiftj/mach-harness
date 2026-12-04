@@ -55,7 +55,7 @@ func TestTheSecondOfTwoDecidersIsToldWhatTheFirstDecided(t *testing.T) {
 	if r.Done || !r.AlreadyDecided || explain.Val(r.State) != "merge" || !r.Same || r.Decided.Option != "approve" || r.Decided.Via != "floor" {
 		t.Fatalf("%+v", r)
 	}
-	if !strings.HasPrefix(r.Now, "Approved by Dana Smith in the Factory Floor at 09:00 UTC. It is now waiting for the merge. On offer now: merge (Merge it now); park (Park it); abandon (Abandon the ticket).") {
+	if !strings.HasPrefix(r.Now, "Approved by Dana Smith in the Factory Floor at 09:00 UTC. It is now waiting for the merge. On offer now: merge (Merge it now); park (Park it).") {
 		t.Error(r.Now)
 	}
 	if len(f.calls) != 0 {
@@ -204,7 +204,7 @@ func TestReplanAndSetTestCommand(t *testing.T) {
 	for _, o := range l.Tickets[0].Options {
 		offered = append(offered, o.Key)
 	}
-	if !slices.Equal(offered, []string{"set-test-command", "run", "replan", "park", "abandon"}) {
+	if !slices.Equal(offered, []string{"set-test-command", "run", "replan", "park"}) {
 		t.Fatal(offered)
 	}
 	f.refusedDo("needs-test-command", ticket, "set-test-command", "--by", "Dana Smith", "--reason", "The project runs unittest.")
@@ -260,9 +260,14 @@ func TestCarryOnWithGuidanceRunsTheBuildStationAndHandsItToTheFactory(t *testing
 	f.refusedDo("guidance-too-long", ticket, "carry-on", "--by", "Dana Smith", "--guidance", long)
 }
 
+// Abandon is never offered; a person who asks for it in their own words still has it carried out, where 0.38.1
+// offered it, through cleanup's plan and run.
 func TestAbandonShowsCleanupsPlanRunsItAndClosesTheTicket(t *testing.T) {
 	f := newFx(t)
 	f.escalated()
+	if item := f.one(); slices.Contains(keys(item), "abandon") {
+		t.Fatalf("abandon is offered: %v", keys(item))
+	}
 	f.answers["cleanup plan"] = map[string]any{"allowed": true, "would": []string{"remove the folder"}}
 	f.answers["cleanup run"] = map[string]any{"status": "ABANDONED"}
 	r := f.do(ticket, "abandon", "--by", "Dana Smith", "--reason", "Not needed.")
@@ -283,6 +288,14 @@ func TestAbandonShowsCleanupsPlanRunsItAndClosesTheTicket(t *testing.T) {
 	f.calls = nil
 	if r := f.do(ticket, "abandon", "--by", "Dana Smith", "--reason", "x"); r.Ticket == nil || r.Ticket.Updated || len(f.calls) != 2 {
 		t.Errorf("%+v %v", r.Ticket, f.calls)
+	}
+	// Where 0.38.1 did not offer it either (a copy whose work is already on main is closed out), it is not on offer.
+	g := newFx(t)
+	g.cell(ticket, map[string]any{"stage": "merged", "merged": map[string]any{"already_on_main": true}})
+	g.steps[ticket] = explain.Step{Stage: explain.Ptr("merged"), Action: "cleanup"}
+	g.refusedDo("not-on-offer", ticket, "abandon", "--by", "Dana Smith", "--reason", "x")
+	if len(g.calls) != 0 {
+		t.Errorf("a station ran: %v", g.calls)
 	}
 }
 

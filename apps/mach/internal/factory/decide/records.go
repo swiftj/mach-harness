@@ -13,7 +13,6 @@ import (
 
 	"mach/internal/factory/decide/explain"
 	"mach/internal/factory/decide/loose"
-	"mach/internal/gitx"
 	"mach/internal/refusal"
 	"mach/internal/store"
 	"mach/internal/work"
@@ -273,34 +272,6 @@ func lastDecided(project, ticket string, now time.Time) *Decided {
 		return nil
 	}
 	return &e
-}
-
-// workAtStake is what abandoning the ticket deletes that is nowhere else: its branch's commits the project's own
-// folder's HEAD does not have, and the uncommitted files in its working copy. Read-only Git queries; nil when they
-// cannot be counted.
-func workAtStake(ctx context.Context, t *work.Ticket) *AtStake {
-	cell := loose.Read(t.Path("cell.json"))
-	if len(cell) == 0 {
-		return nil
-	}
-	if cell.S("isolation") != "worktree" {
-		return &AtStake{}
-	}
-	stake := &AtStake{}
-	if branch := cell.S("branch"); branch != "" {
-		out, err := gitx.At(t.Project).Out(ctx, "rev-list", "--count", "refs/heads/"+branch, "^HEAD")
-		n, convErr := strconv.Atoi(out)
-		if err != nil || convErr != nil {
-			return nil
-		}
-		stake.UnmergedCommits = n
-	}
-	if info, err := os.Stat(t.Path("repo")); err == nil && info.IsDir() {
-		if lines, err := gitx.At(t.Path("repo")).Lines(ctx, "status", "--porcelain", "--untracked-files=all"); err == nil {
-			stake.UncommittedFiles = len(lines)
-		}
-	}
-	return stake
 }
 
 // deciding holds the decision lock, .factory/local/decide.lock, from reading what is on offer until the station has

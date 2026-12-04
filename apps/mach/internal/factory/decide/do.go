@@ -408,6 +408,11 @@ func (d *doer) record(ticket, key string) (*Result, *next, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if item != nil && key == "abandon" && item.abandon != nil {
+		// Never offered, carried out only on the person's own explicit request, where 0.38.1 offered it: the run skill's
+		// abandon row goes through cleanup, and this answers a person who names it here.
+		item.Options = append(slices.Clone(item.Options), *item.abandon)
+	}
 	if item == nil || !slices.ContainsFunc(item.Options, func(o Option) bool { return o.Key == key }) {
 		// Another person's decision, recorded first, may have made this one moot: say what they decided, not "refused".
 		if earlier := lastDecided(d.c.Project, ticket, d.now); earlier != nil {

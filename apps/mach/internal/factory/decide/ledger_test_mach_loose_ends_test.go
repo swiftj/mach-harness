@@ -72,7 +72,7 @@ func TestTheWalkthroughForAPolicyOwnerOffersWhatTheStationsAcceptAndRecommendsNo
 		}
 	}
 	// Abandon is listed last, never first and never recommended, as decide lists it on every state today.
-	if !slices.Equal(all, []string{"accept", "interview", "park", "abandon"}) || item.Recommendation.Basis != "judgement" {
+	if !slices.Equal(all, []string{"accept", "interview", "park"}) || item.Recommendation.Basis != "judgement" {
 		t.Fatal(all, item.Recommendation)
 	}
 	accept, interview := item.Options[0], item.Options[1]
@@ -108,7 +108,7 @@ func TestAProductStudioSliceIsNotOfferedTheAcceptanceHere(t *testing.T) {
 	for _, o := range item.Options {
 		all = append(all, o.Key)
 	}
-	if !slices.Equal(all, []string{"wait", "park", "abandon"}) || !strings.Contains(item.Situation.Note, "Product Studio") {
+	if !slices.Equal(all, []string{"wait", "park"}) || !strings.Contains(item.Situation.Note, "Product Studio") {
 		t.Fatal(all, item.Situation.Note)
 	}
 }

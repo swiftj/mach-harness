@@ -15,10 +15,10 @@ import (
 
 // From tests/test_never_blocked.py.
 
-// EveryDecisionStateTest: every waiting state offers a way forward that is not abandoning; abandoning is never first,
-// never the only option and never recommended; a state with a real way forward offers it, not only "wait"; a built
+// EveryDecisionStateTest: every waiting state offers a way forward; abandoning is never offered (the owner's rule,
+// stricter than 0.38.1, which listed it last); a state with a real way forward offers it, not only "wait"; a built
 // ticket that stopped is carried on first, and one MACH cannot carry on says why and never promises it.
-func TestEveryDecisionStateHasAWayForwardThatIsNotAbandon(t *testing.T) {
+func TestEveryDecisionStateHasAWayForwardAndNeverOffersAbandon(t *testing.T) {
 	t.Parallel()
 	stage := map[string]string{"approval": "awaiting-human", "merge": "approved", "pull-request": "pr-open", "merge-stopped": "approved",
 		"landed-elsewhere": "built", "already-on-main": "merged", "answers": "spec-open", "policy-owner": "spec-open", "product-answer": "spec-ready",
@@ -45,14 +45,14 @@ func TestEveryDecisionStateHasAWayForwardThatIsNotAbandon(t *testing.T) {
 			var keys, ahead []string
 			for _, o := range item.Options {
 				keys = append(keys, o.Key)
-				if o.Key != "abandon" && o.Key != "park" { // parking moves nothing on: it is never the way forward
+				if o.Key != "park" { // parking moves nothing on: it is never the way forward
 					ahead = append(ahead, o.Key)
 				}
-				if o.Key == "abandon" && o.Recommended {
-					t.Errorf("%s built=%v: abandon is recommended", state, built)
+				if o.Key == "abandon" {
+					t.Errorf("%s built=%v: abandon is offered", state, built)
 				}
 			}
-			if len(ahead) == 0 || keys[0] == "abandon" {
+			if len(ahead) == 0 {
 				t.Errorf("%s built=%v: %v", state, built, keys)
 				continue
 			}
@@ -67,8 +67,8 @@ func TestEveryDecisionStateHasAWayForwardThatIsNotAbandon(t *testing.T) {
 				t.Errorf("an expired exception is not carried on: %v", keys)
 			}
 			if built && (carried || state == "exception-expired") {
-				if rest := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return k == "abandon" || k == "park" }); slices.Equal(rest, []string{"run"}) {
-					t.Errorf("%s: a stop is only looked at again or abandoned: %v", state, keys)
+				if rest := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return k == "park" }); slices.Equal(rest, []string{"run"}) {
+					t.Errorf("%s: a stop is only looked at again: %v", state, keys)
 				}
 			}
 			if !built && carried {

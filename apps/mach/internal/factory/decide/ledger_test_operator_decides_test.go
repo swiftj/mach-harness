@@ -53,8 +53,7 @@ func (f *fx) stopFor(needs, stage string) {
 	f.steps[amendTicket] = explain.Step{Action: "stop", Stop: true, Needs: explain.Ptr(needs), Stage: explain.Ptr(stage), Reason: "It stopped for a person."}
 }
 
-// listed is decide on the ticket, changing no file. It is not held to checkRecord: "Send it to the product manager" has
-// six words in its label, in 0.38.1 as here, and 0.38.1's own test of these options did not hold them to that rule.
+// listed is decide on the ticket, changing no file.
 func (f *fx) listed() (*Listing, *Ticket) {
 	f.t.Helper()
 	before := snapshot(f.t, f.p.Dir)
@@ -66,6 +65,7 @@ func (f *fx) listed() (*Listing, *Ticket) {
 	if len(l.Tickets) != 1 {
 		f.t.Fatalf("want one ticket waiting: %+v", l)
 	}
+	checkRecord(f.t, l.Tickets[0])
 	return &l, l.Tickets[0]
 }
 
@@ -98,19 +98,19 @@ func TestTheContractEngineersQuestionIsRecommendedForAnsweringHereUnlessTheSetti
 		readsAs  string // the setting as decide reads it
 		answerAt int
 	}{
-		{name: "by default", want: []keyed{{"answer", true}, {"ask", false}, {"abandon", false}}, basis: "rule", why: "the work carries on at once",
+		{name: "by default", want: []keyed{{"answer", true}, {"ask", false}}, basis: "rule", why: "the work carries on at once",
 			does:    map[string][]string{"answer": {"amends the slice's spec", "issue #17 of acme/widgets", "mach:question", "The work carries on at once."}},
 			doesNot: map[string][]string{"answer": {"Nothing is written to the slice's issue"}}},
-		{name: "an unknown value reads as notify", setting: "something else", want: []keyed{{"answer", true}, {"ask", false}, {"abandon", false}}, basis: "rule"},
-		{name: "ask", setting: "ask", want: []keyed{{"ask", false}, {"answer", false}, {"abandon", false}}, basis: "judgement",
+		{name: "an unknown value reads as notify", setting: "something else", want: []keyed{{"answer", true}, {"ask", false}}, basis: "rule"},
+		{name: "ask", setting: "ask", want: []keyed{{"ask", false}, {"answer", false}}, basis: "judgement",
 			does: map[string][]string{"answer": {"amends the slice's spec"}}},
-		{name: "product-manager", setting: "product-manager", want: []keyed{{"ask", true}, {"answer", false}, {"abandon", false}}, basis: "rule",
+		{name: "product-manager", setting: "product-manager", want: []keyed{{"ask", true}, {"answer", false}}, basis: "rule",
 			why: "product manager's to settle", does: map[string][]string{"answer": {"Nothing is written to the slice's issue."}}},
-		{name: "once sent to the product manager", want: []keyed{{"wait", false}, {"answer", false}, {"abandon", false}}, basis: "judgement",
+		{name: "once sent to the product manager", want: []keyed{{"wait", false}, {"answer", false}}, basis: "judgement",
 			changes: map[string]any{"spec_question": map[string]any{"text": amendQuestion,
 				"ask": map[string]any{"by": "Erin Eng", "at": "2026-12-01T09:30:00Z", "posted_at": "2026-12-01T09:31:00Z"}}}},
 		{name: "a slice without an issue", changes: map[string]any{"product": map[string]any{"slice_id": "SLICE-009", "revision": 1}},
-			want: []keyed{{"answer", true}, {"ask", false}, {"abandon", false}}, basis: "rule",
+			want: []keyed{{"answer", true}, {"ask", false}}, basis: "rule",
 			does: map[string][]string{"answer": {"no GitHub issue, so nothing is posted"}}},
 	}
 	for _, tc := range cases {
@@ -173,7 +173,7 @@ func TestAmendmentsThatStandAreShownAsDataWithUndoOfferedAndNeverRecommended(t *
 	}
 	ks := keys(item)
 	undo := optionOf(item, "amend-undo")
-	if undo == nil || !undo.Do || ks[len(ks)-1] != "abandon" {
+	if undo == nil || !undo.Do || ks[len(ks)-1] != "amend-undo" || slices.Contains(ks, "abandon") {
 		t.Fatalf("%v", ks)
 	}
 	for _, o := range item.Options {
@@ -261,7 +261,7 @@ func TestTheQuestionOffersUndoBesideTheAnswerButNotASecondWayToChangeTheScope(t 
 	for _, o := range item.Options {
 		all = append(all, o.Key)
 	}
-	if !slices.Equal(all, []string{"answer", "ask", "amend-undo", "park", "abandon"}) || !item.Options[0].Recommended {
+	if !slices.Equal(all, []string{"answer", "ask", "amend-undo", "park"}) || !item.Options[0].Recommended {
 		t.Errorf("%v", all)
 	}
 }

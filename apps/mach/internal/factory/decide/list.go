@@ -138,6 +138,8 @@ type Ticket struct {
 	DecideCommand  string         `json:"decide_command"`
 	Warnings       []string       `json:"warnings"`
 	Questions      []Question     `json:"questions,omitzero"`
+
+	abandon *Option // never listed; decide do carries it out on the person's own explicit request, where 0.38.1 listed it
 }
 
 // Round is where a ticket is in its rounds.

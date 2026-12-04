@@ -255,8 +255,8 @@ func optionOf(item *Ticket, key string) *Option {
 }
 
 // checkRecord holds a record to decide's rules (0.38.1 test_mach_decide Base.check_record): at most three options
-// that move the ticket on, then Park, never recommended, just before abandon; abandon never first nor recommended;
-// at most one recommended; each label one to five words; each "does" one sentence.
+// that move the ticket on, then Park, last and never recommended; abandon never offered (the owner's rule); at most
+// one recommended; each label one to five words; each "does" one sentence.
 func checkRecord(t *testing.T, item *Ticket) {
 	t.Helper()
 	var ks []string
@@ -268,13 +268,8 @@ func checkRecord(t *testing.T, item *Ticket) {
 			t.Errorf("%s: a parked ticket offers Unpark first and no Park: %v", item.TicketID, ks)
 		}
 	} else {
-		at := slices.Index(ks, "park")
-		want := len(ks) - 1
-		if ks[len(ks)-1] == "abandon" {
-			want = len(ks) - 2
-		}
-		if at != want || item.Options[at].Recommended {
-			t.Errorf("%s: park comes just before abandon and is never recommended: %v", item.TicketID, ks)
+		if at := slices.Index(ks, "park"); at != len(ks)-1 || item.Options[at].Recommended {
+			t.Errorf("%s: park comes last and is never recommended: %v", item.TicketID, ks)
 		}
 	}
 	if len(ks) < 1 || len(ks) > 5 {
@@ -282,15 +277,15 @@ func checkRecord(t *testing.T, item *Ticket) {
 	}
 	moving := 0
 	recommended := 0
-	for i, o := range item.Options {
-		if o.Key != "abandon" && o.Key != "park" {
+	for _, o := range item.Options {
+		if o.Key != "park" {
 			moving++
 		}
 		if o.Recommended {
 			recommended++
 		}
-		if o.Key == "abandon" && (i != len(item.Options)-1 || i == 0 || o.Recommended) {
-			t.Errorf("%s: abandon comes last, never first nor recommended: %v", item.TicketID, ks)
+		if o.Key == "abandon" {
+			t.Errorf("%s: abandon is offered: %v", item.TicketID, ks)
 		}
 		if n := len(strings.Fields(o.Label)); n < 1 || n > 5 {
 			t.Errorf("%s: label %q", item.TicketID, o.Label)
@@ -304,9 +299,6 @@ func checkRecord(t *testing.T, item *Ticket) {
 		}
 		if o.Key == "approve" && o.Recommended {
 			t.Errorf("%s: approving is never recommended", item.TicketID)
-		}
-		if o.Key == "abandon" && (!strings.Contains(o.Does, "deletes the ticket's work from this machine for good") || !strings.Contains(o.Does, "keeps no archive")) {
-			t.Errorf("%s: abandon says what it deletes: %q", item.TicketID, o.Does)
 		}
 		wantTakes := []string{}
 		if o.Key == "carry-on" || o.Key == "resolve-main" {

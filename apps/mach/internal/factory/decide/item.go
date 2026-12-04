@@ -13,8 +13,9 @@ import (
 )
 
 // record is one waiting ticket's situation and options. At most three options that move the ticket on, then "Park
-// it" (offered for every ticket described here, never recommended, never the option dropped), and last "Abandon the
-// ticket" (never the only one, first or recommended). "Skip for now" is the skill's own and never listed here.
+// it" (offered for every ticket described here, never recommended, never the option dropped). Abandoning is never
+// listed: where 0.38.1 listed it, it is kept apart for decide do, on the person's own explicit request. "Skip for now"
+// is the skill's own and never listed here.
 func (l *lister) record(id, state string, step explain.Step, report *explain.Report) *Ticket {
 	t := l.ticket(id)
 	cell := loose.Read(t.Path("cell.json"))
@@ -436,8 +437,8 @@ func (l *lister) record(id, state string, step explain.Step, report *explain.Rep
 	if len(options) > 0 && !slices.ContainsFunc(options, func(o Option) bool { return o.Key != "abandon" }) {
 		options = append([]Option{runAgain(id, "The line reads the ticket's records again and carries it on from where they say it is.", "Check it again")}, options...)
 	}
-	// Park is offered for every ticket described here, after the choices that move it on and before abandon. At most
-	// three that move the ticket on, then Park.
+	// Park is offered for every ticket described here, after the choices that move it on. At most three that move the
+	// ticket on, then Park.
 	var ahead, givenUp []Option
 	for _, o := range options {
 		switch o.Key {
@@ -454,22 +455,19 @@ func (l *lister) record(id, state string, step explain.Step, report *explain.Rep
 		parks = []Option{parkOption(id)}
 		room = 3
 	}
-	options = append(append(first(ahead, room), parks...), first(givenUp, 1)...)
-	for i := range options {
-		if options[i].Key == "abandon" {
-			options[i].Recommended = false
-			var stake *AtStake
-			if hasCell {
-				stake = workAtStake(l.c, t)
-			}
-			options[i].Does = abandonDoes(stake, options[i].extra)
-		}
-	}
+	// Abandon is never offered (the owner's rule: a stopped ticket gets a targeted fix on its existing work). It is
+	// kept off the list; decide do carries it out only on the person's own explicit request, where 0.38.1 listed it.
+	options = append(first(ahead, room), parks...)
 	if rule != "" && len(options) > 0 && !slices.Contains([]string{"amend", "amend-undo", "park", "unpark"}, options[0].Key) {
 		options[0].Recommended = true
 	}
 	mark(options, state, claim != nil)
 	item.Options = options
+	if len(givenUp) > 0 {
+		unlisted := []Option{givenUp[0]}
+		mark(unlisted, state, claim != nil)
+		item.abandon = &unlisted[0]
+	}
 	if step.Stop && step.Needs != nil && *step.Needs != "parked" {
 		item.Needs = step.Needs
 	}
@@ -630,7 +628,7 @@ func (l *lister) productAnswer(id string, cell loose.Obj, facts *Situation) ([]O
 		if onGitHub {
 			does = "MACH posts this question as a comment on " + where + " and labels the issue mach:question, so the product manager sees it there."
 		}
-		askItem = option("ask", "Send it to the product manager", does+" They answer with a new revision of the slice; this ticket waits until a pull "+
+		askItem = option("ask", "Ask the product manager", does+" They answer with a new revision of the slice; this ticket waits until a pull "+
 			"takes it. You can still answer it here later.", "decide do "+id+" ask", false)
 	}
 	var answerItem *Option

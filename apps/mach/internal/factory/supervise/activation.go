@@ -875,7 +875,7 @@ func (f *Factory) startBackground(startedBy string) *CarryOn {
 	}
 	pid, err := f.startSupervisor("background", 0, startedBy)
 	if err != nil {
-		return none("MACH could not start the supervisor: " + err.Error() + " /mach factory start tries again.")
+		return none("MACH could not start the supervisor (" + err.Error() + "). /mach factory start tries again.")
 	}
 	return &CarryOn{Supervisor: "started", Pid: &pid, Lifetime: "background",
 		InWords: "The Factory runs in the background on this machine, also after Claude Code closes. /mach factory stop stops it."}

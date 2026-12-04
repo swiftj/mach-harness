@@ -300,7 +300,8 @@ func (r *run) finished(id string) string {
 			outcome = "closed"
 		}
 		var archive string
-		if store.Unmarshal(l.Archive, &archive) == nil {
+		// Only a string names an archive: a null (no archive kept) reads as "" without an error.
+		if l.Archive.Kind() == '"' && store.Unmarshal(l.Archive, &archive) == nil {
 			return fmt.Sprintf("This ticket is finished: it was %s and cleaned up (%s).", outcome, archive)
 		}
 		return fmt.Sprintf("This ticket is finished: it was %s and cleaned up (no archive kept, cleanup.archive).", outcome)
