@@ -121,7 +121,11 @@ func (s *Station) Start(ctx context.Context, t *work.Ticket) (*Started, error) {
 	}
 	labels := ticketLabels(t.Project, t.ID)
 	tuning := slices.Contains(labels, TuningLabel)
-	risk, floored := holdRiskFloor(labels, risk)
+	// A security scan's label sets the lowest tier a ticket may have, unless a person lowered the tier on the record.
+	var floored *floorNote
+	if r.cell.PersonTier() == nil {
+		risk, floored = holdRiskFloor(labels, risk)
+	}
 
 	// Review everything the ticket's branch adds, the spec and contracts committed before the build included.
 	fork := ""
