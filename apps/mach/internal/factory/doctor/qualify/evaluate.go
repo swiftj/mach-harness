@@ -948,7 +948,7 @@ func (q *run) acceptance(sc *scope, releaseID, commit string) Acceptance {
 	if q.needs.EpicCheck == nil {
 		return unread
 	}
-	read := q.needs.EpicCheck(q.ctx, q.project, issue, releaseID, commit)
+	read := q.needs.EpicCheck(q.ctx, q.project, q.env, q.now, issue, releaseID, commit)
 	if read == nil || read.Acceptances == nil {
 		return unread
 	}

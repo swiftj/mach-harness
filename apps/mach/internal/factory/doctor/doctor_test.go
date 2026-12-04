@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"mach/internal/cli"
-	"mach/internal/config"
 	"mach/internal/testkit"
 )
 
@@ -53,9 +52,9 @@ func newWorld(t *testing.T) *world {
 	w.needs = Needs{
 		Version:     "0.50.0",
 		Sideload:    func(func(string) string) (string, []string) { return "", nil },
-		CannotStart: func(string, func(string) string) *CannotStart { return nil },
-		Session:     func(func(string) string) SessionFound { return SessionFound{By: "environment"} },
-		Models: func(context.Context, string, *config.Config, string, bool) (ModelsFound, error) {
+		CannotStart: func(string, func(string) string, time.Time) *CannotStart { return nil },
+		Session:     func(context.Context, func(string) string) SessionFound { return SessionFound{By: "environment"} },
+		Models: func(context.Context, ModelsAsk) (ModelsFound, error) {
 			return ModelsFound{At: "2026-12-04T09:00:00Z", Answered: []string{"fable", "opus", "sonnet", "haiku"}}, nil
 		},
 	}

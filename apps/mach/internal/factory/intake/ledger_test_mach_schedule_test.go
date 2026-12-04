@@ -180,7 +180,7 @@ func supervised(p *testkit.Project, executions map[string]map[string]string) {
 	p.Record(".factory/intake/ledger.json", map[string]any{"supervisor": map[string]any{"executions": executions}})
 	p.Env["MACH_EXECUTION_ID"] = "x0123456789ab"
 	n := standIns()
-	n.ExecutionScope = func(c *cli.Call) string {
+	n.ExecutionScope = func(c *cli.Call) (string, error) {
 		var led struct {
 			Supervisor struct {
 				Executions map[string]struct {
@@ -189,7 +189,7 @@ func supervised(p *testkit.Project, executions map[string]map[string]string) {
 			} `json:"supervisor"`
 		}
 		_ = store.Read(store.In(c.Project).Factory()+"/intake/ledger.json", &led)
-		return led.Supervisor.Executions[c.Env("MACH_EXECUTION_ID")].TicketID
+		return led.Supervisor.Executions[c.Env("MACH_EXECUTION_ID")].TicketID, nil
 	}
 	p.Root = tree(n)
 }

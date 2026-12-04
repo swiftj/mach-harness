@@ -96,6 +96,14 @@ func Open(ctx context.Context, project string, now func() time.Time, getenv func
 func (l *Line) MaxParallel() int     { return l.maxPar }
 func (l *Line) MaxParallelHigh() int { return min(l.maxHigh, l.maxPar) }
 
+// SetMaxParallel holds the line to n tickets at once for every plan made after it: the supervisor's ceiling on this
+// machine, the smaller of the project's setting and the machine's policy. 0.38.1: the supervisor set line.max_parallel.
+func (l *Line) SetMaxParallel(n int) {
+	if n >= 1 {
+		l.maxPar = n
+	}
+}
+
 // Notes are what the command says on standard error (a record that could not be committed).
 func (l *Line) Notes() []string { return l.notes }
 

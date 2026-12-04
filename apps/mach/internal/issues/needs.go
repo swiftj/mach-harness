@@ -12,19 +12,19 @@ type Needs struct {
 	// finding no longer reads it: a contract for risk is the risk package's (risk.Contract), where a .d.ts counts only
 	// when its package publishes it. Kept so the areas that set it still build.
 	IsContract func(path string) bool
-	// MigrationDirs are the folders a database migration lives in, added to the risk package's own list. Stands for
-	// 0.38.1 skills/run/scripts/baseline.py MIGRATION_DIRS, which belongs to the Factory.
+	// MigrationDirs are the folders a database migration lives in, added to the risk package's own list: the
+	// Factory's (0.38.1 skills/run/scripts/baseline.py MIGRATION_DIRS), baseline.MigrationDirs, which internal/joined
+	// supplies. Nil: the risk package's list alone, which holds every one of them.
 	MigrationDirs []string
 }
 
 // Secret is one secret shape found on a line: its kind ("github-token") and the value that matched.
 type Secret = scan.Found
 
-// wired is the Needs the program runs with, but for IsContract (see Needs).
+// wired is the Needs the program runs with, but for IsContract and MigrationDirs (see Needs).
 func wired() Needs {
 	return Needs{
 		SecretsInLine: func(path, line string) []Secret { found, _ := scan.InLine(path, line); return found },
-		MigrationDirs: []string{"migrations/", "alembic/", "db/migrate/", "prisma/", "db/migrations/", "flyway/", "liquibase/", "supabase/migrations/"},
 	}
 }
 

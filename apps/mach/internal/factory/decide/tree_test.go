@@ -5,7 +5,8 @@ import (
 	"testing"
 
 	"mach/internal/cli"
-	"mach/internal/joined"
+	"mach/internal/issues"
+	"mach/internal/station/audit"
 	"mach/internal/work"
 )
 
@@ -13,10 +14,14 @@ import (
 // park and unpark commands of this area do the same directly.
 func TestAPersonParksAndUnparksThroughTheRealIntentStation(t *testing.T) {
 	f := newFx(t)
-	tickets := joined.Tickets()
+	// The ticket station and the intent station as internal/joined makes them (joined imports this package, so it cannot
+	// be imported here).
+	tickets := issues.New()
+	tickets.Needs.IsContract = audit.IsContract
 	var root *cli.Command
 	f.n.Station = InTree(func() *cli.Command { return root })
-	root = &cli.Command{Name: "mach", Sub: append(append(Commands(f.n), work.Commands(joined.Intent(tickets))...), tickets.Commands()...)}
+	root = &cli.Command{Name: "mach", Sub: append(append(Commands(f.n), work.Commands(work.Needs{Tracker: tickets.OpenCall, RiskFor: tickets.RiskFor})...),
+		tickets.Commands()...)}
 	f.p.Root = root
 	f.awaiting(1)
 	r := f.do(ticket, "park", "--by", "Dana Smith", "--reason", "Not this week.")

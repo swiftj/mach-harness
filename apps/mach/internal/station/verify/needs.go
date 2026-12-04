@@ -16,7 +16,7 @@ import (
 type Needs struct {
 	// ShippedSpecs is the Factory's current-behaviour view at the integration branch's local head (0.38.1 shipped.read
 	// with current.read_specs): every slice spec there with its header taken off, and the shipped rules no longer in
-	// force. Not joined until the Factory's current-behaviour view is written.
+	// force. Joined to the Factory intake's current.ForVerify.
 	ShippedSpecs func(ctx context.Context, project string) (ShippedView, error)
 
 	// System is what the station asks of the machine itself. Each nil field is the real thing.

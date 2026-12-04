@@ -2,6 +2,7 @@ package verify
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -160,13 +161,15 @@ func (v *vt) screenCheck(ctx context.Context) *ScreenCheck {
 		return nil
 	}
 	env, _ := v.env.For(v.work, []string{"node"})
-	return checkScreen(ctx, v.n.System, at, v.work, env, v.now())
+	return CheckScreen(ctx, v.n.System, at, v.work, env, v.now(), ScreenTimeout)
 }
 
+// ScreenTimeout is how long verification lets one tool take to start a browser or capture the screen.
+const ScreenTimeout = 30 * time.Second
+
 const (
-	screenTimeout = 30 * time.Second
-	lineLimit     = 200
-	nodeLaunch    = "let pw = null, last = null;" +
+	lineLimit  = 200
+	nodeLaunch = "let pw = null, last = null;" +
 		"for (const name of ['playwright', '@playwright/test', 'playwright-core']) { try { pw = require(name); break } catch (e) { last = e } }" +
 		"if (!pw) { console.error('Playwright is not installed in this project: ' + (last && last.message)); process.exit(3) }" +
 		"pw.chromium.launch({ headless: true }).then(b => b.close()).then(" +
@@ -239,8 +242,8 @@ func classify(code int, timedOut bool, output string) (string, string) {
 	return "failed", lineOf(output, nil)
 }
 
-// screenWords is one plain clause for a reason.
-func screenWords(reason, appType string) string {
+// screenWords is one plain clause for a reason; timeout is the time limit each tool had.
+func screenWords(reason, appType string, timeout time.Duration) string {
 	web := appType == "web"
 	thing := "a screen capture"
 	if web {
@@ -264,7 +267,7 @@ func screenWords(reason, appType string) string {
 	case "network":
 		return "the browser could not be downloaded, because the network could not be reached"
 	case "timed-out":
-		return thing + " did not start within 30 seconds"
+		return fmt.Sprintf("%s did not start within %d seconds", thing, int(timeout.Seconds()))
 	}
 	return thing + " did not start"
 }
@@ -333,8 +336,10 @@ func probes(sys System, appType, work, out string) []probe {
 	return found
 }
 
-// checkScreen is whether a screen can be captured here, found by really starting one. Never fails.
-func checkScreen(ctx context.Context, sys System, appType, work string, env []string, at string) *ScreenCheck {
+// CheckScreen is whether a screen can be captured here for appType ("web", "desktop", "mobile"), found by really
+// starting one in work, with env as the tools' whole environment, each tool for at most timeout; at stamps the check.
+// sys is the machine (the zero System is this computer). Never fails. /mach doctor uses it too. 0.38.1: browser.check.
+func CheckScreen(ctx context.Context, sys System, appType, work string, env []string, at string, timeout time.Duration) *ScreenCheck {
 	tmp, err := os.MkdirTemp("", "mach-screen-check-")
 	if err == nil {
 		defer os.RemoveAll(tmp)
@@ -345,11 +350,11 @@ func checkScreen(ctx context.Context, sys System, appType, work string, env []st
 			tried = append(tried, Tried{p.tool, "not-installed", p.missing})
 			continue
 		}
-		code, timedOut, output := sys.launch(ctx, p.argv, work, env, screenTimeout)
+		code, timedOut, output := sys.launch(ctx, p.argv, work, env, timeout)
 		if code == 0 && !timedOut {
 			why := lineOf(output, nil)
 			tried = append(tried, Tried{p.tool, "started", why})
-			return &ScreenCheck{CanCapture: true, Tried: tried, Reason: "started", Why: why, Words: screenWords("started", appType), At: at}
+			return &ScreenCheck{CanCapture: true, Tried: tried, Reason: "started", Why: why, Words: screenWords("started", appType, timeout), At: at}
 		}
 		reason, why := classify(code, timedOut, output)
 		tried = append(tried, Tried{p.tool, reason, why})
@@ -368,7 +373,7 @@ func checkScreen(ctx context.Context, sys System, appType, work string, env []st
 		}
 		why = cut(strings.Join(all, "; "), lineLimit)
 	}
-	return &ScreenCheck{CanCapture: false, Tried: tried, Reason: reason, Why: why, Words: screenWords(reason, appType), At: at}
+	return &ScreenCheck{CanCapture: false, Tried: tried, Reason: reason, Why: why, Words: screenWords(reason, appType, timeout), At: at}
 }
 
 // Route is the one way a driver captures the screen in this project: the tool that really started here.

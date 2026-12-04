@@ -46,10 +46,11 @@ type ledgerSlice struct {
 }
 
 type execution struct {
-	TicketID string
-	State    string
-	RunnerID string
-	Cost     *float64
+	TicketID   string
+	State      string
+	RunnerID   string
+	Cost       *float64
+	WrapperPid *int
 }
 
 // truthy is a JSON value as Python's truth reads it.
@@ -109,6 +110,7 @@ func (r *run) intake() *ledger {
 			State    jsontext.Value `json:"state"`
 			RunnerID jsontext.Value `json:"runner_id"`
 			Cost     jsontext.Value `json:"cost_usd"`
+			Pid      jsontext.Value `json:"wrapper_pid"`
 		}
 		if store.Unmarshal(v, &e) != nil {
 			continue
@@ -117,6 +119,10 @@ func (r *run) intake() *ledger {
 		var cost float64
 		if store.Unmarshal(e.Cost, &cost) == nil && cost >= 0 && string(e.Cost) != "true" && string(e.Cost) != "false" {
 			x.Cost = &cost
+		}
+		var pid int
+		if store.Unmarshal(e.Pid, &pid) == nil {
+			x.WrapperPid = &pid
 		}
 		l.Executions[id] = x
 	}

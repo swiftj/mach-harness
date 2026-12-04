@@ -198,7 +198,7 @@ func (s *session) checkClaude() []Row {
 }
 
 // checkSession: whether /mach pull can tie a Factory to this Claude Code session. Only inside Claude Code.
-func (s *session) checkSession() []Row {
+func (s *session) checkSession(ctx context.Context) []Row {
 	const id, title = "session", "This Claude Code session"
 	if s.env("CLAUDECODE") == "" {
 		return []Row{row(id, title, NotChecked, "It is checked when the doctor runs inside Claude Code.", "")}
@@ -206,7 +206,7 @@ func (s *session) checkSession() []Row {
 	if s.needs.Session == nil {
 		return []Row{row(id, title, NotChecked, "It could not be checked: finding the session is not joined to this program.", "")}
 	}
-	found := s.needs.Session(s.env)
+	found := s.needs.Session(ctx, s.env)
 	ps := "the process list (ps) could not be read here, as under Claude Code's sandbox"
 	if found.PSRead {
 		ps = "the process list (ps) could be read"
@@ -255,7 +255,7 @@ func (s *session) checkExecutionsStart() []Row {
 	if !s.factory || s.needs.CannotStart == nil {
 		return nil
 	}
-	found := s.needs.CannotStart(s.project, s.env)
+	found := s.needs.CannotStart(s.project, s.env, s.now())
 	if found == nil || found.Why == "" {
 		return nil
 	}

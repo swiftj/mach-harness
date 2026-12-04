@@ -114,6 +114,8 @@ type Request struct {
 	Release string   // the release ID; "" for the epic or the slices, and the commit
 	Commit  string   // a commit on the integration branch; "" for its local head
 	Environ []string // the environment the project's commands run in; nil for this process's
+	// Env is the command's environment by name (the ticket station's provider and login); nil for none.
+	Env func(string) string
 }
 
 // Result is what a qualification answers.
@@ -155,6 +157,7 @@ type run struct {
 	now     time.Time
 	git     *reader
 	environ []string
+	env     func(string) string
 	checks  map[string]*Check
 }
 
@@ -227,7 +230,10 @@ func Qualify(ctx context.Context, project string, cfg *config.Config, n Needs, r
 		return nil, err
 	}
 	q := &run{ctx: ctx, project: project, cfg: cfg, needs: n, now: now, git: &reader{ctx: ctx, root: project, repo: gitx.At(project)},
-		checks: map[string]*Check{}, environ: req.Environ}
+		checks: map[string]*Check{}, environ: req.Environ, env: req.Env}
+	if q.env == nil {
+		q.env = func(string) string { return "" }
+	}
 	source, commit, err := q.resolve(req.Commit)
 	if err != nil {
 		return nil, err

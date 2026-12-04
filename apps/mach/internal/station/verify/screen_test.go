@@ -17,7 +17,7 @@ import (
 
 func tryScreen(code int, timedOut bool, out string, tools ...string) (*ScreenCheck, *screen) {
 	s := &screen{tools: tools, code: code, timedOut: timedOut, out: out}
-	return checkScreen(context.Background(), s.system(), "web", "/nonexistent", nil, "2026-12-04T09:00:00+00:00"), s
+	return CheckScreen(context.Background(), s.system(), "web", "/nonexistent", nil, "2026-12-04T09:00:00+00:00", ScreenTimeout), s
 }
 
 func TestEachFailureIsNamed(t *testing.T) {
@@ -66,7 +66,7 @@ func TestTheProjectPlaywrightIsTriedFirstAndTheLineIsCapped(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &screen{tools: []string{"node", "playwright"}, code: 1, out: strings.Repeat("x", 900) + "\nOperation not permitted " + strings.Repeat("y", 900)}
-	found := checkScreen(context.Background(), s.system(), "web", dir, nil, "now")
+	found := CheckScreen(context.Background(), s.system(), "web", dir, nil, "now", ScreenTimeout)
 	eq(t, len(s.calls), 2)
 	eq(t, s.calls[0][0], "/fake/bin/node")
 	eq(t, s.calls[1][0], "/fake/bin/playwright")

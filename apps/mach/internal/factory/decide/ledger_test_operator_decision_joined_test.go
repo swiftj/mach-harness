@@ -11,10 +11,14 @@ import (
 	"strings"
 	"testing"
 
+	"encoding/json/jsontext"
 	"mach/internal/cli"
 	"mach/internal/factory/decide/explain"
 	"mach/internal/factory/intake"
-	"mach/internal/joined"
+
+	"mach/internal/issues"
+	"mach/internal/slice"
+	"mach/internal/station/audit"
 	"mach/internal/station/merge/record"
 	"mach/internal/testkit"
 	"mach/internal/work"
@@ -69,10 +73,21 @@ func TestOneAnswerCarriesTheSliceFromTheQuestionToTheToldIssue(t *testing.T) {
 	f.p = testkit.Fixture(t, "waiting-on-dependency")
 	f.p.Env["ISSUE_PROVIDER"] = ""
 	comments := ghCalls(t, f.p)
-	tickets := joined.Tickets()
+	// The ticket station and the intent station as internal/joined makes them (joined imports this package, so it cannot
+	// be imported here): the ticket station with the audit station's rule for contracts, the intent station filing
+	// through it.
+	tickets := issues.New()
+	tickets.Needs.IsContract = audit.IsContract
 	var root *cli.Command
 	f.n.Station = InTree(func() *cli.Command { return root })
-	root = &cli.Command{Name: "mach", Sub: append(append(Commands(f.n), work.Commands(joined.Intent(tickets))...), tickets.Commands()...)}
+	checkSpec := func(_ context.Context, in work.SpecInput) ([]work.Finding, jsontext.Value, error) { // joined.CheckSpec
+		findings, model := slice.Analyze(in.Text, in.Name, slice.Options{Others: in.Others, Ready: in.Ready, Principles: in.Principles,
+			Shipped: in.Shipped, Policies: in.Packs})
+		data, err := json.Marshal(model, json.Deterministic(true))
+		return findings, data, err
+	}
+	intent := work.Needs{Tracker: tickets.OpenCall, RiskFor: tickets.RiskFor, CheckSpec: checkSpec}
+	root = &cli.Command{Name: "mach", Sub: append(append(Commands(f.n), work.Commands(intent)...), tickets.Commands()...)}
 	f.p.Root = root
 	const id = "2"
 	f.p.Mach("intent", "spec-question", id, "--question", joinedQuestion).OK()

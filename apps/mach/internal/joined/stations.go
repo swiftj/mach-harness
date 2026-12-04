@@ -6,6 +6,9 @@ import (
 	"slices"
 
 	"mach/internal/cli"
+	"mach/internal/factory/intake/baseline"
+	"mach/internal/factory/intake/current"
+	"mach/internal/factory/intake/specs"
 	"mach/internal/issues"
 	"mach/internal/station/audit"
 	"mach/internal/station/build"
@@ -19,29 +22,32 @@ import (
 	"mach/internal/work"
 )
 
-// What each station needs from the others, joined to the real packages. A need that belongs to the Factory
-// (skills/run/scripts in 0.38.1), which this program does not have yet, stays nil: the station refuses under
-// work.NotJoined naming the Factory, or goes on without it as 0.38.1 did when the helper could not be loaded. Each is
-// named where it is left nil.
+// What each station needs from the others, joined to the real packages, the Factory's among them (its intake's
+// current-behaviour view and landed-slice check, its baseline's migration folders). A need left nil is named where it
+// is left, with why: it belongs to the setup area (step 5: mach install, upgrade, programs), and the station goes on
+// with the project install's default.
 
 // Tickets is the ticket station the program runs, with the audit station's rule for which files are contracts (the
-// audit station imports issues, so issues cannot call it itself).
+// audit station imports issues, so issues cannot call it itself) and the Factory baseline's migration folders.
 func Tickets() *issues.Station {
 	s := issues.New()
 	s.Needs.IsContract = audit.IsContract
+	s.Needs.MigrationDirs = baseline.MigrationDirs
 	return s
 }
 
 // Build is the build station's needs: none today.
 func Build() build.Needs { return build.Needs{} }
 
-// Verify is the verify station's needs. ShippedSpecs is the Factory's current-behaviour view (0.38.1 shipped.read with
-// current.read_specs) and is not joined: no neighbouring scenarios are chosen without it, as 0.38.1 did without its
-// helper. System is the real machine.
-func Verify() verify.Needs { return verify.Needs{} }
+// Verify is the verify station's needs: the Factory's current-behaviour view at the integration branch (0.38.1
+// shipped.read with current.read_specs), from which neighbouring scenarios are chosen. System is the real machine.
+func Verify() verify.Needs { return verify.Needs{ShippedSpecs: current.ForVerify} }
 
-// Review is the review station's needs. SkillDir and Mach keep their defaults (the project install's paths) until
-// the setup area writes them.
+// Review is the review station's needs. SkillDir and Mach are left nil, so they keep the project install's paths:
+// .claude/skills/mach-review for the reviewers' brief and checklists, and the project's .factory/bin/mach for the
+// command a reviewer submits with. Both are where install.sh puts them in a project. MACH used as a plugin (or from a
+// checkout) keeps the review skill in its own skills/review instead: the setup area (step 5: mach install) gives
+// SkillDir for that form when it is written; Mach holds in both.
 func Review() review.Needs {
 	return review.Needs{
 		Evals: func(_ context.Context, project, ticket, head string) jsontext.Value {
@@ -64,13 +70,20 @@ func Review() review.Needs {
 	}
 }
 
-// Merge is the merge station's needs, the ticket station's tracker reading the slice numbers on GitHub. AlreadyLanded
-// (0.38.1 intake.already_landed) and SpecSHA256 (intake.text_sha of intake.without_header) belong to the Factory's
-// intake and are not joined: a ticket from Product Studio is refused under not-joined before anything is merged, and
-// the change record's facts say null for the spec's digest.
+// Merge is the merge station's needs: the ticket station's tracker reading the slice numbers on GitHub, and the
+// Factory intake's check that a slice revision already landed (0.38.1 intake.already_landed) and its digest of a spec
+// (intake.text_sha of intake.without_header), which the change record's facts carry.
 func Merge(tickets *issues.Station) merge.Needs {
 	return merge.Needs{
 		ParsePlan: build.ParsePlan,
+		AlreadyLanded: func(ctx context.Context, project, sliceID, specSHA256 string, refs []string) (*merge.Landed, error) {
+			landed, err := specs.AlreadyLanded(ctx, project, sliceID, specSHA256, refs)
+			if landed == nil || err != nil {
+				return nil, err
+			}
+			return (*merge.Landed)(landed), nil
+		},
+		SpecSHA256: specs.SpecSHA256,
 		SharedSliceIDs: func(c *cli.Call) ([]int, error) {
 			used, _ := work.SharedSliceIDs(c, tickets.OpenCall) // 0.38.1 renumber reads the numbers and leaves the notes
 			out := make([]int, 0, len(used))
@@ -83,10 +96,10 @@ func Merge(tickets *issues.Station) merge.Needs {
 	}
 }
 
-// Observe is the observe station's needs and its evals' needs. Every need of the evals is the Factory's (the
-// supervisor's executor, its tool policy and provenance: 0.38.1 executor.project_files with provenance.line,
-// policy.default_tools, policy.execution_risk, policy.missing_flags, evals.seed through the intent station, and one
-// supervised execution) and is not joined: those commands refuse under not-joined.
+// Observe is the observe station's needs and its evals' needs. The evals' needs are the Factory's: the supervisor's
+// executor, its tool policy and provenance (0.38.1 executor.project_files with provenance.line, policy.default_tools,
+// policy.execution_risk, policy.missing_flags, one supervised execution), and evals.seed through the ticket and intent
+// stations (factory_line_evals.go).
 func Observe(tickets *issues.Station) (observe.Needs, evals.Needs) {
-	return observe.Needs{Tracker: tickets.OpenCall}, evals.Needs{}
+	return observe.Needs{Tracker: tickets.OpenCall}, evalsNeeds(tickets)
 }

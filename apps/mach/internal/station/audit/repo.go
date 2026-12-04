@@ -204,6 +204,15 @@ func (r *repo) detect(overrides map[string]string) map[string]found {
 	return out
 }
 
+// DetectCommand is the command of one kind ("build", "test" or "lint") the audit chooses in folder, and where it was
+// found ("config", "Makefile", the stack; "" for none): audit.commands in cfg, then the Makefile's target, then the
+// stack's default. Release qualification asks it for the test suite of a checked-out commit. 0.38.1:
+// audit.detect_commands(Repo(folder), ...)[kind].
+func DetectCommand(ctx context.Context, folder string, cfg *config.Config, kind string) (command, source string) {
+	f := inspect(ctx, folder, cfg).detect(nil)[kind]
+	return f.command, f.source
+}
+
 func pick(kind string, build, test, lint string) string {
 	return map[string]string{"build": build, "test": test, "lint": lint}[kind]
 }

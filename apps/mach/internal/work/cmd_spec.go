@@ -381,6 +381,13 @@ func leftover(text string) []string {
 	return problems
 }
 
+// CheckIntent is the intent station's check of an intent.md with the header fields given: its problems, one line
+// each. Intake checks a slice's why with it before taking the slice in. 0.38.1: cell.py check_intent.
+func CheckIntent(path string, header []string) []string {
+	problems, _ := (&station{}).checkIntent(path, header)
+	return problems
+}
+
 // checkIntent checks an intent.md; Product Studio passes fewer header fields. Returns the problems and the risk tier.
 func (s *station) checkIntent(path string, header []string) ([]string, string) {
 	text, err := readText(path)

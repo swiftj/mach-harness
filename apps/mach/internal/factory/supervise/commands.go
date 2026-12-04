@@ -142,10 +142,14 @@ func (c *commands) afterStart(call *cli.Call, running bool, words *string, out a
 	if c.n.AfterStart == nil {
 		return
 	}
-	said, fields := c.n.AfterStart(call, running)
-	if len(said) > 0 {
-		*words = strings.TrimSpace(strings.Join(said, " ") + " " + *words)
+	first, last, fields := c.n.AfterStart(call, running)
+	var parts []string
+	for _, part := range append(append(first, *words), last...) {
+		if part != "" {
+			parts = append(parts, part)
+		}
 	}
+	*words = strings.Join(parts, " ")
 	rest := store.Rest{}
 	for name, v := range fields {
 		if data, err := json.Marshal(v); err == nil {

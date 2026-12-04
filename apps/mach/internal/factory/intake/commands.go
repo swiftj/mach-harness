@@ -54,8 +54,9 @@ func pullCommand(n *Needs) *cli.Command {
 		},
 		Run: func(c *cli.Call) (any, error) {
 			f := c.Flags.(*flags)
-			if scope, inside := n.scope(c); inside {
-				_ = scope
+			if _, inside, err := n.scope(c); err != nil {
+				return nil, err
+			} else if inside {
 				return nil, refusal.New("supervised", "Pulling ready work is an engineer's command, in conversation; a supervised execution does not take in or dispatch work.").
 					Then("Run /mach pull from Claude Code.")
 			}
@@ -74,11 +75,19 @@ func pullCommand(n *Needs) *cli.Command {
 			}
 			if len(fresh.Reset) > 0 {
 				rep.FreshRounds = map[string][]string{"reset": fresh.Reset, "carried_on": nonNil(fresh.CarriedOn)}
-				rep.InWords = append(slices.Clone(fresh.Words), rep.InWords...)
+				if fresh.Words != nil {
+					rep.InWords = append(fresh.Words(rep.carrying(fresh.CarriedOn)), rep.InWords...)
+				}
 			}
 			if len(rep.Run) > 0 && n.BeltPlace != nil {
 				for k, v := range n.BeltPlace(c) {
 					rep.WorkflowArgs[k] = v
+				}
+			}
+			if !f.dryRun && n.OutdatedApps != nil {
+				if replaced := n.OutdatedApps(c); len(replaced) > 0 {
+					rep.AppsReplaced = replaced
+					rep.InWords = append(rep.InWords, replaced...)
 				}
 			}
 			return rep, nil
@@ -168,7 +177,11 @@ func productCommand(n *Needs) *cli.Command {
 			},
 			Run: func(c *cli.Call) (any, error) {
 				f := c.Flags.(*intakeFlags)
-				if _, inside := n.scope(c); inside && len(f.reissue) > 0 {
+				_, inside, err := n.scope(c)
+				if err != nil {
+					return nil, err
+				}
+				if inside && len(f.reissue) > 0 {
 					return nil, refusal.New("supervised", "Reissuing abandoned work is an engineer's act, in conversation; a supervised execution does not reissue.").
 						Then("Reissue it from Claude Code.")
 				}
@@ -186,7 +199,9 @@ func productCommand(n *Needs) *cli.Command {
 				return rep, err
 			}},
 		{Name: "import", Args: "<folder>", Summary: "take in a ready folder handed over outside Git; only on an engineer's explicit command", Run: func(c *cli.Call) (any, error) {
-			if _, inside := n.scope(c); inside {
+			if _, inside, err := n.scope(c); err != nil {
+				return nil, err
+			} else if inside {
 				return nil, refusal.New("supervised", "Importing a ready folder is an engineer's act, in conversation; a supervised execution does not import.").
 					Then("Import it from Claude Code.")
 			}
@@ -249,7 +264,10 @@ func productCommand(n *Needs) *cli.Command {
 			return f
 		}, Run: func(c *cli.Call) (any, error) {
 			f := c.Flags.(*dispatchFlags)
-			_, supervised := n.scope(c)
+			_, supervised, err := n.scope(c)
+			if err != nil {
+				return nil, err
+			}
 			takeOver := f.takeOver || f.byPerson
 			if takeOver && supervised {
 				return nil, refusal.New("supervised", "Taking a slice over from another Factory is an engineer's act, on their explicit word in conversation; "+
@@ -449,7 +467,10 @@ func scheduleCommand(n *Needs) *cli.Command {
 			if err != nil {
 				return nil, err
 			}
-			scope, inside := n.scope(c)
+			scope, inside, err := n.scope(c)
+			if err != nil {
+				return nil, err
+			}
 			driving := !inside
 			if n.PersonDriving != nil {
 				driving = n.PersonDriving(c, f.holder)

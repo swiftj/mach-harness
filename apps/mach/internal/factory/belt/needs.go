@@ -53,7 +53,10 @@ type Needs struct {
 	// person: the IDs it ended. nil: the station gates still stop the worker, and the person is told so.
 	StopExecution func(c *cli.Call, executionID, reason string) ([]string, error)
 	// Wake is activation.wake_note: a running supervisor looks again now. nil: it looks at its next pass.
-	Wake func(project, event string)
+	Wake func(c *cli.Call, event string)
+	// Alive is executor.alive on the supervisor's machine: whether pid is still the wrapper of this execution. For
+	// StoppedHolders. nil: an execution the ledger records as running counts as running.
+	Alive func(ctx context.Context, pid *int, executionID string) bool
 	// CannotStart is executor.read_cannot_start: why no Factory execution can start on this machine, since when, and the
 	// tickets it gave back; nil when it can. nil need: the status says nothing about it.
 	CannotStart func(project string) *CannotStart

@@ -3,6 +3,7 @@ package supervise
 import (
 	"context"
 	"encoding/json/jsontext"
+	"time"
 
 	"mach/internal/cli"
 	"mach/internal/factory/supervise/policy"
@@ -37,7 +38,8 @@ type Needs struct {
 
 	// SideloadSwitchedOff is the doctor's reading of the organization's managed settings (0.38.1
 	// doctor.sideload_switched_off): the settings file that switches --plugin-dir off and the key, or "" for none.
-	SideloadSwitchedOff func() (path, key string)
+	// getenv is the command's environment (MACH_MANAGED_SETTINGS names the one file to read instead).
+	SideloadSwitchedOff func(getenv func(string) string) (path, key string)
 
 	// NotTheWork is pickup.classify: the code for an error's words when they say the ending was not about the work
 	// ("network", "rate-limit", ...), "" otherwise.
@@ -46,8 +48,9 @@ type Needs struct {
 	// PickupWhy is pickup.CODES[code]: the end of the sentence "the step ended because ...".
 	PickupWhy func(code string) string
 
-	// SaidStopped is pickup.said_stopped: the sentence a ticket parked after its last start again says.
-	SaidStopped func(ticket, step, code, at string) string
+	// SaidStopped is pickup.said_stopped: the sentence a ticket parked after its last start again says; at is read
+	// against now.
+	SaidStopped func(ticket, step, code, at string, now time.Time) string
 
 	// HeldByWorker is run.py held_by_worker: who holds a fresh claim on this ticket's current step, in a sentence; ""
 	// when nobody does, or the holder was a Factory execution that has stopped.
@@ -55,8 +58,8 @@ type Needs struct {
 
 	// AfterStart is what run.py did after a person's start or resume really happened: every ticket's rounds count from
 	// zero again (fresh_rounds) and the apps out of date are replaced (outdated_apps). It returns the sentences to say
-	// first and the fields to add to the answer.
-	AfterStart func(c *cli.Call, supervisorRunning bool) (said []string, fields map[string]any)
+	// before the answer's own words (the rounds) and after them (the apps), and the fields to add to the answer.
+	AfterStart func(c *cli.Call, supervisorRunning bool) (first, last []string, fields map[string]any)
 
 	// Tracker opens the project's issue tracker (issues.Station.OpenCall), for monitoring requests.
 	Tracker func(c *cli.Call, provider string) (*issues.Tracker, error)

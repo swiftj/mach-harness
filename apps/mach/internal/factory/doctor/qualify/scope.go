@@ -77,7 +77,7 @@ func (q *run) scope(epic string, sliceIDs []string, specs map[string]*spec, entr
 		if q.needs.EpicCheck == nil {
 			return nil, notJoined("the ticket station's reading of an epic's issue")
 		}
-		sc.github = q.needs.EpicCheck(q.ctx, q.project, issue, "", "")
+		sc.github = q.needs.EpicCheck(q.ctx, q.project, q.env, q.now, issue, "", "")
 		if sc.github != nil && sc.github.Epic != nil && sc.github.Epic.EpicID != nil && *sc.github.Epic.EpicID != "" {
 			listed := *sc.github.Epic.EpicID
 			if epicID != "" && listed != epicID {

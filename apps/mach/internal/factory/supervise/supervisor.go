@@ -337,7 +337,7 @@ func unique(list []string) []string {
 // way (executor.SideloadSwitchedOff), unless a need gives the reading.
 func (f *Factory) managedRefusal() string {
 	if f.Needs.SideloadSwitchedOff != nil {
-		path, key := f.Needs.SideloadSwitchedOff()
+		path, key := f.Needs.SideloadSwitchedOff(f.getenv)
 		return executor.ManagedRefusal(path, key)
 	}
 	path, _ := executor.SideloadSwitchedOff(f.getenv, f.Sys.ManagedSettings)
@@ -755,7 +755,7 @@ func (f *Factory) pickedUpAgain(l Ledger, rec *Execution, step Step, facts execu
 	if tries > pickupTries {
 		said := "The " + what + " step of " + ticket + " stopped at " + stampZ(ended) + " because " + f.pickupWhy(code) + ". It waits for a person."
 		if f.Needs.SaidStopped != nil {
-			said = f.Needs.SaidStopped(ticket, what, code, stampZ(ended))
+			said = f.Needs.SaidStopped(ticket, what, code, stampZ(ended), f.now())
 		}
 		f.parkCode(l, ticket, said, base, "not-the-work", true)
 	}

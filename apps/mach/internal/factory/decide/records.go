@@ -85,6 +85,16 @@ func trustedAnswers(project, ticket, specSHA string) *Answers {
 	return &a
 }
 
+// TrustedAnswersPath is the file holding a person's answers to the open questions of the spec whose SHA-256 is specSHA,
+// when decide do recorded its hash; "" when there is none or it is not trusted. For the belt's next step.
+// 0.38.1: act.trusted_answers with act.answers_path.
+func TrustedAnswersPath(project, ticket, specSHA string) string {
+	if trustedAnswers(project, ticket, specSHA) == nil {
+		return ""
+	}
+	return answersPath(project, ticket)
+}
+
 func refuse(code, format string, args ...any) error { return refusal.Newf(code, format, args...) }
 
 // readAnswers is a person's answers file, one entry per question, exactly as written. Refused, with what to change,

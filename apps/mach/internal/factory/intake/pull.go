@@ -118,11 +118,51 @@ type PullReport struct {
 	FirstTime              bool                `json:"first_time"`
 	NeedsYou               []jsontext.Value    `json:"needs_you"`
 	FreshRounds            map[string][]string `json:"fresh_rounds,omitzero"`
+	AppsReplaced           []string            `json:"apps_replaced,omitzero"`
 	InWords                []string            `json:"in_words"`
 }
 
 // Words is the report in plain words.
 func (r *PullReport) Words() string { return strings.Join(r.InWords, "\n") }
+
+// carrying is where each of these tickets (given a fresh set of rounds after using all of them) really carries on:
+// "factory" only while an execution runs here for the batch handed over, "here" when it is in this run, else nothing
+// (the next start carries it on). 0.38.1: run.py cmd_pull, for fresh_words.
+func (r *PullReport) carrying(tickets []string) map[string]string {
+	f := r.Factory
+	handed, _ := f["handed_over"].(bool)
+	running := handed && f["supervisor"] != nil && f["supervisor"] != "none" && truthy(f["execution_running"])
+	out := map[string]string{}
+	for _, t := range tickets {
+		switch {
+		case running && slices.Contains(stringsOf(f["tickets"]), t):
+			out[t] = "factory"
+		case slices.Contains(r.Run, t):
+			out[t] = "here"
+		}
+	}
+	return out
+}
+
+// truthy is a value of the report's factory part as Python's truth reads it: the supervisor's own answers come in as
+// JSON (already_running is the running supervisor's record, not a flag).
+func truthy(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case string:
+		return x != ""
+	case map[string]any:
+		return len(x) > 0
+	case []any:
+		return len(x) > 0
+	case []string:
+		return len(x) > 0
+	}
+	return true
+}
 
 var naturalRE = regexp.MustCompile(`(\d+)`)
 
@@ -193,7 +233,7 @@ func (l *Line) Pull(req PullRequest) (*PullReport, error) {
 	}
 	var hand HandOver
 	if l.n.HandOver != nil && !req.DryRun {
-		hand = l.n.HandOver(l.call, req.Here)
+		hand = l.n.HandOver(l.call, l, req.Here)
 	}
 	var rep *PullReport
 	if req.DryRun {
@@ -661,7 +701,7 @@ func pullWords(r *PullReport) []string {
 	executing := stringsOf(f["executing"])
 	if handed, _ := f["handed_over"].(bool); handed {
 		tickets := joined(stringsOf(f["tickets"]))
-		running, _ := f["already_running"].(bool)
+		running := truthy(f["already_running"])
 		switch {
 		case f["supervisor"] == "none":
 			lines = append(lines, fmt.Sprintf("The Factory has %s, but its supervisor is not running: %v", tickets, f["why_not"]))
@@ -685,7 +725,7 @@ func pullWords(r *PullReport) []string {
 			lines = append(lines, firstTime)
 		}
 	} else {
-		if running, _ := f["already_running"].(bool); running {
+		if truthy(f["already_running"]) {
 			if s, ok := f["running_words"].(string); ok && s != "" {
 				lines = append(lines, s)
 			}

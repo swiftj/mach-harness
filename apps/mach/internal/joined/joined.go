@@ -1,10 +1,9 @@
-// Package joined is where the areas of mach written apart meet: it builds each station's Needs from the real packages,
-// the one place that knows which package answers which need. The command tree takes its Needs from here; each
-// station's own tests give stand-ins instead.
+// Package joined is where the areas of mach written apart meet: it builds each station's Needs, and each part of the
+// Factory's (factory.go), from the real packages, the one place that knows which package answers which need. The
+// command tree takes its Needs from here; each area's own tests give stand-ins instead.
 //
-// Needs that belong to the Factory (skills/run/scripts in 0.38.1), which this program does not have yet, stay nil, so
-// the station refuses under work.NotJoined naming the Factory, or goes on without as 0.38.1 did when the helper could
-// not be loaded. For the intent station that is ShippedRules (the Factory's current-behaviour view).
+// What is left nil belongs to Product Studio or to the setup area (step 5: mach install, upgrade, programs), and is
+// named where it is left, with what the station does without it.
 package joined
 
 import (
@@ -17,6 +16,7 @@ import (
 	"mach/internal/adr"
 	"mach/internal/cli"
 	"mach/internal/config"
+	"mach/internal/factory/intake/current"
 	"mach/internal/gitx"
 	"mach/internal/issues"
 	"mach/internal/issues/rules"
@@ -71,6 +71,7 @@ func Intent(tickets *issues.Station) work.Needs {
 				return adr.NextNumber(ctx, project, cfg.ADR)
 			},
 		},
+		ShippedRules: current.ForIntent,
 		Tracker:      tickets.OpenCall,
 		ParsePlan:    build.ParsePlan,
 		LanePlan:     build.LanePlan,

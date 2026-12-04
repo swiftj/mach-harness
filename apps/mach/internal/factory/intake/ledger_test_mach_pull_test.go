@@ -108,7 +108,7 @@ func newPullWorld(t *testing.T, maxParallel int) *pullWorld {
 		return Step{Action: "build", Stage: stage}
 	}
 	n.NeedsYou = func(*cli.Call) []jsontext.Value { return w.needs }
-	n.HandOver = func(_ *cli.Call, here bool) HandOver {
+	n.HandOver = func(_ *cli.Call, _ *Line, here bool) HandOver {
 		if w.hand == nil {
 			return nil
 		}
