@@ -298,7 +298,15 @@ export function toolTargetWords(target: string | null | undefined, tool?: string
   // One of MACH's skills or agents: "mach:intent 131 --headless", "mach:contract-engineer".
   const own = /^mach:([a-z][a-z-]*)(?:\s+(\S+))?/.exec(t);
   if (own) return `MACH's ${own[1]!.replace(/-/g, " ")}${tool === "Skill" ? " skill" : ""}${forTicket(own[2])}`;
-  // A MACH script with its arguments: "run.py next 132 --headless", "build.py next 131", "verify.py record 131 AC-01".
+  // MACH's program with its command words (0.50.0): "mach next 132 --headless", "mach build next 131",
+  // ".factory/bin/mach verify record 131 AC-01". A step of the whole line, or a station's step.
+  const program = /(?:^|[\s/])mach\s+([a-z][a-z-]*)(?:\s+([a-z][a-z-]*))?(?:\s+([A-Za-z0-9][\w-]*))?/.exec(t);
+  if (program) {
+    const [, word, sub, arg] = program;
+    const step = RUN_STEPS[word!] ?? (sub ? `${scriptOwner(word!)} ${sub.replace(/-/g, " ")} step` : `MACH's ${word!.replace(/-/g, " ")} step`);
+    return `${step}${forTicket(RUN_STEPS[word!] ? (arg ?? sub) : arg)}`;
+  }
+  // A 0.38.1 MACH script with its arguments: "run.py next 132 --headless", "build.py next 131", "verify.py record 131 AC-01".
   const script = /(?:^|[\s/])([a-z][a-z0-9_-]*)\.py\b\s*([a-z][a-z-]*)?(?:\s+([A-Za-z0-9][\w-]*))?/.exec(t) ?? /^()(next|status|decide|pull|doctor|where)\b(?:\s+([A-Za-z0-9][\w-]*))?/.exec(t);
   if (script) {
     const [, file, sub, arg] = script;

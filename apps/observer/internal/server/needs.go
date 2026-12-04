@@ -393,7 +393,7 @@ func (s *Server) forgetRunning() {
 var needsFreeText = []map[string]any{
 	{"route": "/api/v1/needs", "path": "tickets[].situation.title", "from": "cell.json title", "max": 120},
 	{"route": "/api/v1/needs", "path": "tickets[].situation.reason", "from": "the line's reason for the stop, quoting station records", "max": 300},
-	{"route": "/api/v1/needs", "path": "tickets[].situation.causes[]", "from": "reviewers, the verifier and test runs (explain.py)", "max": 300},
+	{"route": "/api/v1/needs", "path": "tickets[].situation.causes[]", "from": "reviewers, the verifier and test runs (mach explain)", "max": 300},
 	{"route": "/api/v1/needs", "path": "tickets[].situation.parked.reason", "from": "the supervisor's record", "max": 300},
 	{"route": "/api/v1/needs", "path": "tickets[].situation.approval_reasons[]", "from": "review decision.json", "max": 200},
 	{"route": "/api/v1/needs", "path": "tickets[].situation.adr", "from": "the ADR and the planner's conflict record", "max": 300},
@@ -405,8 +405,8 @@ var needsFreeText = []map[string]any{
 	{"route": "/api/v1/needs", "path": "tickets[].situation.merge_retry.tests[]", "from": "the test runner's names for the tests that failed twice at the merge (cell.json merge_retry)", "max": 200},
 	{"route": "/api/v1/needs", "path": "tickets[].questions[].text", "from": "the spec's Open questions", "max": 300},
 	{"route": "/api/v1/needs", "path": "tickets[].questions[].follow_up", "from": "the spec's Open questions", "max": 300},
-	{"route": "/api/v1/needs", "path": "tickets[] (every path the reply's data_fields lists)", "from": "decide.py DATA_FIELDS", "max": 300},
+	{"route": "/api/v1/needs", "path": "tickets[] (every path the reply's data_fields lists)", "from": "mach decide's data_fields", "max": 300},
 	{"route": "/api/v1/needs", "path": "parked[].situation.title", "from": "cell.json title", "max": 120},
 	{"route": "/api/v1/needs", "path": "parked[].situation.summary", "from": "the parking record's sentence: who parked the ticket, when, and their words (cell.json parked)", "max": 1000},
-	{"route": "/api/v1/needs", "path": "parked[] (every path the reply's data_fields lists)", "from": "decide.py DATA_FIELDS", "max": 2000},
+	{"route": "/api/v1/needs", "path": "parked[] (every path the reply's data_fields lists)", "from": "mach decide's data_fields", "max": 2000},
 }

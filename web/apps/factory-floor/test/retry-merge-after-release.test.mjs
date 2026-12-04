@@ -23,7 +23,7 @@ const LIST = {
       },
       options: [
         { key: "retry-merge", label: "Try the merge again", does: "The merge station runs the tests again.", needs_reason: false, recommended: true, do: true, needs: [], confirm: true },
-        { key: "abandon", label: "Abandon the ticket", does: "Deletes the work.", needs_reason: true, recommended: false, do: true, needs: [], confirm: true },
+        { key: "park", label: "Park it", does: "Sets it aside with your reason.", needs_reason: true, recommended: false, do: true, needs: [], confirm: false },
       ],
     },
     {
@@ -41,7 +41,7 @@ const LIST = {
 test("a stopped merge offers Try the merge again first, and its failing tests are others' words", () => {
   const [merge] = N.readNeeds(LIST).tickets;
   assert.equal(merge.options[0].key, "retry-merge");
-  assert.equal(merge.options.at(-1).key, "abandon", "abandoning stays last");
+  assert.equal(merge.options.at(-1).key, "park", "parking comes after the way forward");
   assert.equal(merge.mergeRetryTests.length, 2);
   assert.ok(merge.mergeRetryTests.every((t) => U.isUnchecked(t)), "test names are data, never MACH's words");
   assert.ok(merge.details.some((t) => U.uncheckedView(t).full === "tests/test_clock.py"), "shown with the words behind the stop");
