@@ -99,7 +99,7 @@ tests/test_small_change.py::DocumentsTest -> dropped: reads the skill and refere
 tests/test_small_change.py::NeverSmallTest -> internal/studio/brief TestFullSession
 tests/test_small_change.py::PlanTest -> internal/work TestSmallPlanRules
 tests/test_small_change.py::RecordTest -> internal/work TestSmallPlanRules
-tests/test_small_change.py::RequestPickTest -> dropped: Product Studio's request pick; the studio area ports it
+tests/test_small_change.py::RequestPickTest -> internal/studio TestARequestIsPickedUpAsASmallChange
 tests/test_small_change.py::RulesTest -> internal/work TestSmallRules
 tests/test_small_change.py::SettingsTest -> internal/work TestSmallSettings
 tests/test_small_change.py::StructureTest -> internal/studio/product TestValidate; internal/studio/brief TestSmallChange
@@ -442,7 +442,7 @@ tests/test_mach_product_studio.py::SliceShowTest -> internal/studio/brief TestFu
 tests/test_mach_product_studio.py::NextActionsTest -> internal/studio/brief TestStatus
 tests/test_mach_product_studio.py::StatusFactsTest -> internal/studio/brief TestStatus
 tests/test_mach_product_studio.py::AppWordingTest -> internal/studio/brief TestAppWording
-tests/test_mach_product_studio.py::HintKindsTest -> dropped: the refusal's structured hint for the app; a refusal carries a code, a message and a next step
+tests/test_mach_product_studio.py::HintKindsTest -> internal/studio TestBriefJoinRefusalCodesAreTheAppsHints, TestBriefJoinProjectInitFollowsGitHub
 tests/test_mach_product_studio.py::IntentTemplateTest -> dropped: the skill's intent template text, which step 5 rewrites; the why's check is internal/studio/brief TestFullSession
 tests/test_mach_product_prd.py::PrdBase -> dropped: a fixture base class, no tests of its own
 tests/test_mach_product_prd.py::ImportTest -> internal/studio/brief TestPRD
@@ -450,15 +450,15 @@ tests/test_mach_product_prd.py::ShowTest -> internal/studio/brief TestPRD
 tests/test_mach_product_prd.py::MapTest -> internal/studio/brief TestPRD
 tests/test_mach_product_prd.py::ConfirmTest -> internal/studio/brief TestPRD
 tests/test_mach_product_prd.py::NeverReachesGitHubTest -> internal/studio/brief TestPRD
-tests/test_mach_technical_needs.py::StudioTest -> internal/studio/brief TestTechnicalNeeds
+tests/test_mach_technical_needs.py::StudioTest -> internal/studio/brief TestTechnicalNeeds; internal/studio TestBriefJoinPublishToGitHub, TestBriefJoinPublishToFolder
 tests/test_mach_product_design.py::DesignBase -> dropped: a fixture base class, no tests of its own
 tests/test_mach_product_design.py::ImportTest -> internal/studio/brief TestDesign
 tests/test_mach_product_design.py::ShowTest -> internal/studio/brief TestDesign
 tests/test_mach_product_design.py::MapTest -> internal/studio/brief TestDesign
-tests/test_mach_product_design.py::SettleAndPublishTest -> internal/studio/brief TestDesign
+tests/test_mach_product_design.py::SettleAndPublishTest -> internal/studio/brief TestDesign; internal/studio TestBriefJoinDesignPublishWritesTheReadyFolder
 tests/test_mach_product_design.py::StatusTest -> internal/studio/brief TestDesign
 tests/test_design_mocks.py::StudioTest -> internal/studio/brief TestMocks
-tests/test_mach_product_principles.py::StudioTest -> internal/studio/brief TestPrinciples, TestStatus
+tests/test_mach_product_principles.py::StudioTest -> internal/studio/brief TestPrinciples, TestStatus; internal/studio TestBriefJoinPublishToGitHub, TestBriefJoinPublishToFolder
 tests/test_mach_studio_m15_engine.py::PackBase -> dropped: a fixture base class, no tests of its own
 tests/test_mach_studio_m15_engine.py::PolicyListTest -> internal/studio/brief TestPolicyAcceptIsAPersonsAct
 tests/test_mach_studio_m15_engine.py::StatusTest -> internal/studio/brief TestStatus
@@ -531,6 +531,20 @@ tests/test_never_blocked_studio.py::Done -> dropped: a mixin of assertions, no t
 tests/test_never_blocked_studio.py::KeptVersionsTest -> internal/studio/shape TestAKeptVersionIsListedAndPutBackWithWhatIsThereNowKeptFirst
 tests/test_never_blocked_studio.py::NumberAndVersionTest -> internal/studio/shape TestSomeoneElsesSliceWithTheSameNumberGivesYoursTheNextNumber; internal/studio/shape/handoff TestSeveralProjectsIsAWarningThatOffersToClose
 tests/test_shape_small_change.py::SmallRouteRuleTest -> internal/studio/shape TestSizingNamesTheRouteByTheFixedRule
-tests/test_team_studio.py::SliceNumberTest -> internal/studio/shape TestSomeoneElsesSliceWithTheSameNumberGivesYoursTheNextNumber
+tests/test_team_studio.py::SliceNumberTest -> internal/studio/shape TestSomeoneElsesSliceWithTheSameNumberGivesYoursTheNextNumber; internal/studio TestTwoProductManagersOnOneGitHub
 tests/test_team_studio.py::TextPlanTest -> internal/studio/shape/handoff TestTextPlan, TestProjectAndEpicTextAreReadOnlyInMACHsForm, TestTheTextDigestsAreThe0381Ones
 tests/test_team_studio.py::TwoProductManagers -> dropped: a fixture base class, no tests of its own
+tests/test_epic_view.py::StudioEpicCurrentTest -> internal/studio TestBriefJoinEpicCurrent
+tests/test_mach_requests.py::TextTest -> internal/studio TestBriefJoinResumeFromARequest; internal/issues/rules TestLongTokens
+tests/test_studio_join.py::OwnProjectTest -> internal/studio TestBriefJoinProjectInitFollowsGitHub, TestBriefJoinProjectInitBringsGitHubsProjectIn; internal/studio/projects TestAProjectNeverSavedGivesWayToGitHubs
+tests/test_project_export_github.py::PartialWorkspaceTest -> internal/studio/projects TestWhatGitHubHoldsCompletesTheArchive, TestGitHubNotReadIsSaid; internal/studio TestAProjectMovesThroughAnArchive, TestAProjectOnGitHubIsExportedAndJoined
+tests/test_project_export_github.py::CheckedAsTakenTest -> internal/studio/projects TestAnIssueChangedAfterApprovalIsLeftOutWithWhy
+tests/test_project_export_github.py::ReadyOnlyWhenApprovedTest -> internal/studio/projects TestASliceChangedAfterItWasApprovedComesAsADraft, TestWhatGitHubHoldsCompletesTheArchive
+tests/test_project_export_github.py::ProjectIssueTextTest -> internal/studio/projects TestAnEmptyWorkspaceExportsTheProjectFromGitHub
+tests/test_studio_join.py::NotOursTest -> internal/studio/projects TestIssuesNotOursAreNamedOnce
+tests/test_studio_join.py::CameWithoutApprovalTest -> internal/studio/projects TestBeforeReady, TestASliceSetAsideComesBack; internal/studio TestReadyWithoutMocksIsTheRefusalCode
+tests/test_studio_join.py::BaseTest -> internal/studio/projects TestAWorkspaceFromBeforeTheBaseGetsOneWithoutGuessing
+tests/test_studio_join.py::ReadsTest -> internal/studio/projects TestWhenThereIsNothingToTake; internal/studio TestAFreshCloneTakesTheProjectOnGitHub
+tests/test_project_import.py::SetsTest -> internal/studio TestAProjectMovesThroughAnArchive
+tests/test_mach_product_studio.py::ApprovalGateTest -> internal/studio TestApprovalGates, TestASliceGoesToTheFolderAndBackAndIsRenumbered
+tests/test_team_studio.py::EpicNumberTest -> internal/studio TestTwoProductManagersOnOneGitHub
