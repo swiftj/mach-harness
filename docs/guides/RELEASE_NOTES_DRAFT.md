@@ -1,6 +1,14 @@
-# MACH release notes: 0.37.1
+# MACH release notes: 0.37.2
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.37.2
+
+Why a ticket's cleanup can stop with "Operation not permitted" inside Claude Code's sandbox, and how to keep it from happening.
+
+- **The cause.** When a shell in your Claude Code session has worked inside a ticket's checkout (a `cd` into it), the sandbox protects that folder the way it protects the project's own `.claude` paths, whether or not the checkout holds a `.claude` folder. After that, no command inside the sandbox can remove the checkout, so cleanup's `git worktree remove` is refused part of the way.
+- **Agents are told to stay out.** The project guidance MACH installs, and the run skill, now say never to `cd` into a ticket's folder or checkout, and to use an absolute path or `git -C <path>`. The stations' own agents already never `cd`.
+- **Cleanup says so.** When Git is refused this way, cleanup explains the cause, says nothing is wrong with the ticket and nothing is lost, and gives the one command that finishes the removal from a terminal outside Claude Code.
 
 ## What changed in 0.37.1
 

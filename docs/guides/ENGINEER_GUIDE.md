@@ -203,6 +203,8 @@ Claude Code's sandbox lets a command write in the project and the temporary fold
 
 A sandbox that does not let a browser start does not stop verification. For a web, desktop or mobile change, the verify station starts a browser for a moment first. When none can start, it verifies the change from logs and saved pages instead of screenshots, and the verdict, the review and the change record say so. You can run the app yourself to look at a change. To keep screenshots required, set `"verify": {"screen_evidence": "require"}` in `.factory/config.json`: such a change then waits for you at verification. `"never"` skips the browser. `/mach doctor` says which applies here.
 
+Do not `cd` into a ticket's checkout under `.factory/worktrees/`, and ask Claude not to: look at it with an absolute path or `git -C <path>`. Once a shell in the session has worked inside one, the sandbox protects that folder, and cleanup cannot remove it from inside the sandbox. Cleanup then tells you the one command to run from a terminal outside Claude Code.
+
 Never run `npm config set cache` or anything else that changes your own tool settings to get past the sandbox: MACH does not need it. When the network is the problem, the station's failure says so: a package download was refused or the registry could not be reached. The sandbox's network rules are set in Claude Code's own settings, which MACH does not change; allow the registry there, then run the step again.
 
 ### Issues filed by a monitoring system

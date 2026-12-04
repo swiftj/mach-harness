@@ -1300,11 +1300,15 @@ def removal_refused(project: Path, cell: "Cell", git_said: str, kept: str) -> st
     except (OSError, UnicodeError, ValueError):
         pass
     why = (f" The checkout holds {', '.join(held[:4])}, which Claude Code's sandbox never lets a command write or delete, so Git "
-           "cannot remove it from inside the sandbox." if held else "")
+           "cannot remove it from inside the sandbox." if held else
+           " This is what Claude Code's sandbox does to a folder a shell in this session has worked in (a `cd` into the checkout): it "
+           "protects it the way it protects the project's own .claude paths, and then no command inside the sandbox can remove it. "
+           "Nothing is wrong with the ticket." if re.search(r"not permitted", git_said, re.IGNORECASE) else "")
     return (f"Git began removing the ticket's checkout {cell.repo} and was refused part of the way: {git_said or 'it gave no reason'}.{why} "
             f"Nothing is lost: {kept} The files Git had already removed there show as deleted in that checkout, and the commit still holds "
             f"each of them. To finish, remove the checkout from a terminal outside Claude Code: git -C \"{project}\" worktree remove --force "
-            f"\"{cell.repo}\". Then run cleanup again, and it finishes from here.")
+            f"\"{cell.repo}\". Then run cleanup again, and it finishes from here. To keep this from happening, never `cd` into a ticket's "
+            "checkout: use an absolute path or git -C.")
 
 
 def write_archive(cell: Cell, target: Path, dirty: List[str], bundle_refs: Optional[List[str]] = None, merged_as: Optional[str] = None,
