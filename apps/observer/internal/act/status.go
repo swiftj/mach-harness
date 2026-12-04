@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -201,6 +202,33 @@ func ParseDecided(data []byte) Decided {
 	return out
 }
 
+// replaceWord replaces old in s where it stands as words of its own: never inside another word, so
+// a short name (git's user.name may be one letter) leaves the rest of the sentence alone.
+func replaceWord(s, old, with string) string {
+	if old == "" {
+		return s
+	}
+	var b strings.Builder
+	for {
+		i := strings.Index(s, old)
+		if i < 0 {
+			b.WriteString(s)
+			return b.String()
+		}
+		before, _ := utf8.DecodeLastRuneInString(s[:i])
+		after, _ := utf8.DecodeRuneInString(s[i+len(old):])
+		if (i == 0 || !wordRune(before)) && (i+len(old) == len(s) || !wordRune(after)) {
+			b.WriteString(s[:i])
+			b.WriteString(with)
+		} else {
+			b.WriteString(s[:i+len(old)])
+		}
+		s = s[i+len(old):]
+	}
+}
+
+func wordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' }
+
 // sentenceOf: mach's sentence for a person, with the decider's name replaced, cut to 1,000
 // characters; nil when it is not text.
 func sentenceOf(v any, name string) *string {
@@ -209,8 +237,8 @@ func sentenceOf(v any, name string) *string {
 		return nil
 	}
 	if name != "" {
-		s = strings.ReplaceAll(s, name+"'s", "your")
-		s = strings.ReplaceAll(s, name, "you")
+		s = replaceWord(s, name+"'s", "your")
+		s = replaceWord(s, name, "you")
 		if strings.HasPrefix(s, "your") || strings.HasPrefix(s, "you ") {
 			s = "Y" + s[1:]
 		}

@@ -400,6 +400,20 @@ func TestParseDecidedTakesTheNameOut(t *testing.T) {
 	}
 }
 
+// The name is taken out only where it stands as words of its own: git's user.name may be one
+// letter ("t"), and "with" must stay "with".
+func TestParseDecidedReplacesTheNameAsAWord(t *testing.T) {
+	d := ParseDecided([]byte(`{"ticket_id": "T-1", "option": "carry-on", "done": false, "by": "t", "already_decided": true,
+		"now": "Carried on with a fix by t in the Factory Floor at 21:34 UTC. t's guidance is kept; T-1 is not waiting."}`))
+	if d.Now == nil || *d.Now != "Carried on with a fix by you in the Factory Floor at 21:34 UTC. your guidance is kept; T-1 is not waiting." {
+		t.Fatalf("%v", *d.Now)
+	}
+	d = ParseDecided([]byte(`{"done": true, "by": "Ann", "now": "Ann's approval is recorded; Annabel's is not needed."}`))
+	if *d.Now != "Your approval is recorded; Annabel's is not needed." {
+		t.Fatalf("%v", *d.Now)
+	}
+}
+
 func TestParseStatusIsDefensive(t *testing.T) {
 	now := time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC)
 	got := ParseStatus([]byte(`{"factory": "supervised", "supervisor": {"running": true, "pid": 9, "since": "2026-11-24T09:00:00Z", "lifetime": "session"}, "executions": [{}, {}]}`), now)
