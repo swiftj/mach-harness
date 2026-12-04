@@ -124,7 +124,7 @@ test("each epic says how many slices are ready or further, and each slice when i
   try {
     await home(page).waitFor();
     const epic = page.getByRole("main").getByRole("region", { name: "Team membership" });
-    await epic.getByText("2 of 6 slices ready or further", { exact: false }).waitFor();
+    await epic.getByText("4 of 6 slices ready or further", { exact: false }).waitFor();
     await epic.getByText("Ready or further means marked ready to build, being built, or shipped.", { exact: true }).waitFor();
     // The shipped slice says when, in words, with the exact time for assistive technology and on focus.
     const shipped = epic.getByRole("listitem").filter({ hasText: "Resend an invitation" });
@@ -276,35 +276,22 @@ test("On GitHub: one line says a private repository's issue opens only when sign
   }
 });
 
-test("On GitHub: a slice someone else saved offers Open it here, confirmed, then goes to the slice; a refusal keeps the engine's words and its hint", async () => {
+test("On GitHub: a slice someone else saved is brought into the workspace by the refresh, with its state and issue", async () => {
+  // MACH brings in what GitHub holds and the workspace lacks at every refresh (0.38.1), so nothing is left to open by hand.
   const watched = await open("/github", "fixture=status.elsewhere&refresh=refresh.elsewhere");
   const { page } = watched;
   try {
     const main = page.getByRole("main");
     await main.getByRole("button", { name: "Refresh" }).click();
-    const others = main.getByRole("region", { name: "Saved by others" });
-    await others.getByRole("button", { name: /^Open it here/ }).click();
-    const dialog = page.getByRole("dialog", { name: "Open SLICE-001 in your workspace?" });
-    await dialog.getByText("Nothing changes on GitHub.", { exact: false }).waitFor();
+    const row = main.getByRole("row").filter({ hasText: "Invite a teammate" });
+    await row.getByText("SLICE-001", { exact: true }).waitFor();
+    await row.getByText("Ready to build", { exact: true }).waitFor();
+    await row.getByRole("link", { name: /#3/ }).waitFor();
+    assert.equal(await main.getByRole("region", { name: "Saved by others" }).count(), 0, "nothing is left on GitHub to open here");
     assert.deepEqual(await axe(page), []);
-    await dialog.getByRole("button", { name: "Open it here" }).click();
-    await page.waitForURL(/#\/slices\/SLICE-001$/);
-    await page.getByText("is now in your workspace exactly as #3 holds it", { exact: false }).first().waitFor();
     await clean(watched);
   } finally {
     await watched.context.close();
-  }
-  const refused = await open("/github", "fixture=status.elsewhere&refresh=refresh.elsewhere&take=refused");
-  try {
-    const main = refused.page.getByRole("main");
-    await main.getByRole("button", { name: "Refresh" }).click();
-    await main.getByRole("region", { name: "Saved by others" }).getByRole("button", { name: /^Open it here/ }).click();
-    const dialog = refused.page.getByRole("dialog", { name: "Open SLICE-001 in your workspace?" });
-    await dialog.getByRole("button", { name: "Open it here" }).click();
-    await dialog.getByText("EPIC-001 here is a different epic. Give your epic a new number first", { exact: false }).waitFor();
-    await dialog.getByRole("button", { name: "Give EPIC-001 a new number" }).waitFor();
-  } finally {
-    await refused.context.close();
   }
 });
 
@@ -326,7 +313,7 @@ test("what needs the PM's answer is one notice that leads to Decisions", async (
     await home(page).waitFor();
     const main = page.getByRole("main");
     await main.getByText(/things? needs? your answer/).waitFor();
-    await main.getByText("the builders will not take it until you mark it ready again", { exact: false }).waitFor();
+    await main.getByText("the builders will not take it until it is marked ready again", { exact: false }).waitFor();
     await main.getByText("The builders have a question about", { exact: false }).waitFor();
     // The edited slice says so, in words and a shape.
     const edited = main.getByRole("listitem").filter({ hasText: "Rename a teammate" });
@@ -336,7 +323,7 @@ test("what needs the PM's answer is one notice that leads to Decisions", async (
     await main.getByRole("link", { name: "Answer them" }).click();
     await page.getByRole("heading", { level: 1, name: "Decisions" }).waitFor();
     const decisions = page.getByRole("main");
-    await decisions.getByRole("heading", { level: 2, name: /Changed on GitHub after you approved it/ }).waitFor();
+    await decisions.getByRole("heading", { level: 2, name: /Changed on GitHub after it was approved/ }).waitFor();
     await decisions.getByRole("heading", { level: 2, name: /Questions from the builders/ }).waitFor();
     assert.deepEqual(await axe(page), []);
     await clean(watched);
@@ -345,7 +332,7 @@ test("what needs the PM's answer is one notice that leads to Decisions", async (
   }
 });
 
-test("Decisions: a newer version to choose and a number already taken, each confirmed in a dialog", async () => {
+test("Decisions: a number already taken leads to marking it ready, and a newer version to choose is confirmed in a dialog", async () => {
   const watched = await open("/inbox", "fixture=status.number-taken");
   const { page } = watched;
   try {
@@ -353,11 +340,9 @@ test("Decisions: a newer version to choose and a number already taken, each conf
     await main.getByRole("heading", { level: 1, name: "Decisions" }).waitFor();
     const taken = main.getByRole("article", { name: /SLICE-005/ });
     await taken.getByText("Number already taken", { exact: true }).waitFor();
-    await taken.getByRole("button", { name: "Give SLICE-005 a new number" }).click();
-    const dialog = page.getByRole("dialog", { name: "Give SLICE-005 a new number?" });
-    await dialog.getByRole("button", { name: "Give it a new number" }).click();
-    await dialog.waitFor({ state: "detached" });
-    await page.getByText("SLICE-005 is now SLICE-006", { exact: true }).waitFor();
+    // Marking it ready gives it the next free number in the same act (0.38.1), so that is the one way on.
+    await taken.getByRole("link", { name: "Read it and mark it ready" }).click();
+    await page.waitForURL(/#\/slices\/SLICE-005$/);
     await clean(watched);
   } finally {
     await watched.context.close();
@@ -372,7 +357,7 @@ test("Decisions: a newer version to choose and a number already taken, each conf
     await dialog.getByText("It does not become ready", { exact: false }).waitFor();
     await dialog.getByRole("button", { name: "Take their version" }).click();
     await dialog.waitFor({ state: "detached" });
-    await newer.page.getByText("Your draft now holds the version from GitHub.", { exact: false }).first().waitFor();
+    await newer.page.getByText("SLICE-004 now holds the version GitHub holds", { exact: false }).first().waitFor();
     assert.deepEqual(await axe(newer.page), []);
     await clean(newer);
   } finally {
@@ -526,7 +511,8 @@ test("without GitHub, the slice is saved to a folder and the engine's two ways o
     // Saved, where, and the next step (the M16 dialog's three rows); why it went to a folder is the reference, folded.
     await done.getByText("In a folder, not on GitHub", { exact: true }).waitFor();
     await done.getByText("/project/.factory/studio/draft/product/ready/SLICE-001", { exact: true }).waitFor();
-    for (const way of ["Add this folder to the project's repository; the builders take it from there.", "Or hand the folder to the engineer, who brings it in with MACH."]) {
+    for (const way of ["Add this folder to the project's repository; the builders take it from there.",
+      "Or hand the folder to the engineer, who brings it in with MACH. On this computer, the builders' next pull takes it in by itself."]) {
       await done.getByText(way, { exact: true }).waitFor();
     }
     const why = done.getByRole("button", { name: "Why it went to a folder" });
@@ -572,10 +558,12 @@ for (const [width, height, show] of [
       const title = refusal.getByText(/^SLICE-\d+ was not marked ready$/);
       await title.waitFor();
       const words = await refusal.innerText();
-      assert.match(words, /SLICE-005 is already used on GitHub by another slice \(#77\)\. Give your draft a new number, then mark it ready\./);
+      // Saving stopped part way: the engine's words, then its way on (a number taken is no longer a refusal: marking
+      // ready gives the next free number in the same act).
+      assert.match(words, /saving it to GitHub stopped part way\..*Mark it ready again to finish; nothing will be made twice\./s);
       assert.doesNotMatch(words, /cannot be marked ready yet/, "the engine does not repeat a heading under the app's title");
       assert.doesNotMatch(words, /epic/i, "no refusal speaks of an epic");
-      const way = refusal.getByRole("button", { name: "Give SLICE-005 a new number" });
+      const way = refusal.getByText("Finish marking it ready", { exact: true });
       await way.waitFor();
       await settle(page, 300);
       assert.ok(await inView(title), "the refusal's title is in view without scrolling");
