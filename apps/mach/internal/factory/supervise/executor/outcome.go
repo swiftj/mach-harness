@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"mach/internal/factory/supervise/models"
+	"mach/internal/factory/models"
 	"mach/internal/store"
 )
 
@@ -309,7 +309,7 @@ func modelRefusal(o Outcome, errs []string, tail string) *ModelRefused {
 	}
 	texts = append(texts, tail)
 	for _, text := range texts {
-		if code, why := models.Classify(text); code != "" {
+		if code, why, ok := models.Classify(text); ok {
 			return &ModelRefused{Code: code, Why: why, Model: models.NamedIn(text)}
 		}
 	}

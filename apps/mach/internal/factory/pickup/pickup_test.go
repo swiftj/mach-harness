@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"mach/internal/refusal"
 	"mach/internal/testkit"
 )
 
@@ -30,7 +31,7 @@ func TestThreeStartsAgainThenAStopForAPerson(t *testing.T) {
 	now := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
 	for i, wait := range Waits {
 		a, err := RecordEnding(p.Dir, "LOCAL-001", "build", "network", "conversation", "/mach", now)
-		if err != nil || !a.Retry || a.Try != i+1 || a.WaitSeconds != wait {
+		if err != nil || !a.Retry || a.Try != i+1 || a.WaitSeconds != int(wait.Seconds()) {
 			t.Fatalf("try %d: %+v %v", i+1, a, err)
 		}
 	}
@@ -38,13 +39,13 @@ func TestThreeStartsAgainThenAStopForAPerson(t *testing.T) {
 	if !a.Stopped || !strings.Contains(a.Said, "/mach decide LOCAL-001") {
 		t.Fatalf("%+v", a)
 	}
-	if stop, tries := StoppedNow(p.Dir, "LOCAL-001"); stop == nil || tries != 4 {
+	if stop, tries := Stopped(p.Dir, "LOCAL-001"); stop == nil || tries != 4 {
 		t.Fatalf("stop %+v %d", stop, tries)
 	}
 	if ok, _ := CarryOn(p.Dir, "LOCAL-001", "Dana", now); !ok {
 		t.Fatal("carry on cleared nothing")
 	}
-	if stop, _ := StoppedNow(p.Dir, "LOCAL-001"); stop != nil {
+	if stop, _ := Stopped(p.Dir, "LOCAL-001"); stop != nil {
 		t.Fatal("still stopped after carry on")
 	}
 	if ok, _ := CarryOn(p.Dir, "LOCAL-001", "Dana", now); ok {
@@ -66,13 +67,11 @@ func TestAMovedTicketStartsTheCountAgainAndWaitWaits(t *testing.T) {
 	slept := time.Duration(0)
 	w := Wait(context.Background(), p.Dir, "LOCAL-002", WaitAtMost, func() time.Time { return clock },
 		func(_ context.Context, d time.Duration) { slept += d; clock = clock.Add(d) })
-	if w.Ready || slept != 60*time.Second {
-		// 60 seconds is less than the most one call waits, so the time has come.
-		if !(slept == 60*time.Second && w.Ready) {
-			t.Fatalf("%+v slept %v", w, slept)
-		}
+	// 60 seconds is less than the most one call waits, so one call waits it out and the time has come.
+	if !w.Ready || w.SecondsLeft != 0 || slept != 60*time.Second {
+		t.Fatalf("%+v slept %v", w, slept)
 	}
-	if _, err := RecordEnding(p.Dir, "LOCAL-002", "build", "nope", "belt", "/mach", now); err == nil {
-		t.Fatal("an unknown code must be refused")
+	if _, err := RecordEnding(p.Dir, "LOCAL-002", "build", "nope", "belt", "/mach", now); !refusal.Is(err, "interrupted-invalid") {
+		t.Fatalf("an unknown code must be refused: %v", err)
 	}
 }

@@ -598,41 +598,6 @@ func TestUnreportedFaultsAreOffered(t *testing.T) {
 	}
 }
 
-func TestTheHelpListWorksOutsideAProjectAndNarrowsByWord(t *testing.T) {
-	t.Parallel()
-	all := NewHelp("").Words()
-	for _, g := range HelpGroups {
-		if !strings.Contains(all, g.Title) {
-			t.Errorf("%s is not listed", g.Title)
-		}
-	}
-	if !strings.Contains(all, "Other MACH commands") || !strings.HasSuffix(all, HelpClosing) {
-		t.Error("the whole list lacks the other commands or the closing line")
-	}
-	narrow := NewHelp("adr").Words()
-	if !strings.Contains(narrow, "/mach adr baseline") || strings.Contains(narrow, "/mach pull") || strings.Contains(narrow, "Other MACH commands") {
-		t.Errorf("a word narrows the list:\n%s", narrow)
-	}
-	if NewHelp("nothing-like-this").Words() != all {
-		t.Error("an unknown word shows all of it")
-	}
-	for _, g := range HelpGroups {
-		for _, c := range g.Commands {
-			if strings.Contains(c.Command+c.Does, "abandon") || strings.Contains(c.Does, "—") {
-				t.Errorf("%q breaks the wording rules", c.Command)
-			}
-		}
-	}
-	w := newWorld(t)
-	var data struct {
-		Groups []HelpGroup `json:"groups"`
-	}
-	w.p.MachIn(t.TempDir(), "help").OK().Into(&data)
-	if len(data.Groups) != len(HelpGroups) {
-		t.Errorf("the list as data has %d groups", len(data.Groups))
-	}
-}
-
 func TestADoctorNeverWritesTheSettings(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

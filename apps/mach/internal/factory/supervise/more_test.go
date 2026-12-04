@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"mach/internal/factory/models"
 	"mach/internal/factory/supervise/executor"
-	"mach/internal/factory/supervise/models"
 	"mach/internal/factory/supervise/policy"
 	"mach/internal/station/observe/evals"
 	"mach/internal/store"
@@ -90,23 +90,9 @@ func TestTheStepRunsAgainOnTheNextModelAndItIsRecorded(t *testing.T) {
 	if w.state().Attempts["2"] != nil {
 		t.Error("no attempt is counted: the ticket's work was not at fault")
 	}
-	if used, _ := models.Effective(w.p.Dir, "fable", time.Now()); used != "opus" {
+	if models.Effective(w.p.Dir, "fable", "", time.Now()).Model != "opus" {
 		t.Error("the next run starts on the next model down")
 	}
-}
-
-func TestModelUsedRecordsTheChangeAndRefusesWhatIsNotOne(t *testing.T) {
-	w := newWorld(t)
-	var out ModelUsed
-	w.p.Mach("model-used", "--asked", "fable", "--used", "opus", "--why", "API Error: 429", "--tier", "planning", "--ticket", "14").OK().Into(&out)
-	if out.RememberedUntil == nil || out.Recorded.Asked != "fable" || !strings.Contains(out.Said, "opus ran instead of fable") {
-		t.Fatalf("%+v", out)
-	}
-	if got := models.Load(w.p.Dir).Changes; len(got) != 1 || got[0].Where != "a conversation, ticket 14" {
-		t.Errorf("%+v", got)
-	}
-	w.p.Mach("model-used", "--asked", "opus", "--used", "opus", "--why", "x").Refused("no-change")
-	w.p.Mach("model-used", "--asked", "op us;", "--used", "opus", "--why", "x").Refused("not-a-model")
 }
 
 func TestServeTicksUntilDisabledAndWakesOnANote(t *testing.T) {

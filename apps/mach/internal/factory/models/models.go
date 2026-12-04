@@ -1,7 +1,8 @@
 // Package models is which model each kind of work starts on, on this machine, and what MACH does when a model cannot be
 // used. It is the one place for the tiers, their default models and the order MACH steps down in: the belt (each step's
-// model, review seats, lanes), the doctor (which models this account can use), the supervisor (a run that died because
-// its model was refused) and a conversation that started a sub-agent on another model (`mach model-used`) all ask here.
+// model, review seats, lanes, and `mach model-used` when a conversation started a sub-agent on another model), the
+// doctor (which models this account can use: Probe, ProbeAll, Remember, Forget, StepDown, RecordChange) and the
+// supervisor (a run that died because its model was refused) all ask here.
 //
 // The project's choice stays in .factory/config.json under `models` and is never rewritten. What this machine found out
 // is kept beside it in .factory/local/models.json (State), which only this package writes:
@@ -11,18 +12,21 @@
 //	 "changes": [{"at": <time>, "tier": "planning", "asked": "fable", "used": "opus", "why": "...", "where": "..."}]}
 //
 // A model in `unusable` is skipped until its `until` passes, then tried again. Nothing is guessed: a model is marked only
-// when it was asked and refused, and `changes` lists only substitutions that were made. 0.38.1: skills/run/scripts/models.py
-// (the probe, which only the doctor uses, is the doctor's).
+// when it was asked and refused, and `changes` lists only substitutions that were made. 0.38.1: skills/run/scripts/models.py.
 package models
 
 import (
+	"context"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"mach/internal/config"
+	"mach/internal/proc"
 	"mach/internal/store"
 )
 
@@ -39,6 +43,19 @@ var roleDefaults = map[string]string{"verify": "sonnet", "audit": "sonnet", "rev
 
 // ChangesKept is how many substitutions the record keeps.
 const ChangesKept = 50
+
+// CheckDays is how long the doctor's check counts as known before it asks the models again by itself.
+const CheckDays = 7
+
+// EarlierBuildDefault is the builder's default before 0.38.0: what the doctor says when a project still sets
+// models.build to it (an existing .factory/config.json is never rewritten).
+const EarlierBuildDefault = "sonnet"
+
+// ProbePrompt is the smallest honest question a model is asked.
+const ProbePrompt = "Reply with the single word OK."
+
+// ProbeTimeout is how long one model has to answer it.
+const ProbeTimeout = 60 * time.Second
 
 // rememberHours is how long a refusal is remembered before the model is tried again: credits and limits come back, a
 // model this account cannot use at all does not soon, an overloaded model usually answers again within the hour.
@@ -93,10 +110,11 @@ type Change struct {
 	Rest  store.Rest `json:"-"`
 }
 
-// stamp is this record's time form, "2026-12-04T09:15:02Z" (0.38.1 models.stamp).
-func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }
+// Stamp is this record's time form, "2026-12-04T09:15:02Z" (0.38.1 models.stamp).
+func Stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }
 
-func parse(s string) (time.Time, bool) {
+// Parse reads a time in Stamp's form only, as 0.38.1 models.parse does; ok false for anything else.
+func Parse(s string) (time.Time, bool) {
 	t, err := time.Parse("2006-01-02T15:04:05Z", s)
 	return t, err == nil
 }
@@ -189,6 +207,21 @@ func ForRole(cfg *config.Config, role string) string {
 	return roleDefaults[role]
 }
 
+// NamedIn is the one ladder model an error names, or "" when it names none or several.
+func NamedIn(text string) string {
+	text = strings.ToLower(text)
+	found := ""
+	for _, name := range Ladder {
+		if familyREs[name].MatchString(text) {
+			if found != "" {
+				return ""
+			}
+			found = name
+		}
+	}
+	return found
+}
+
 // Classify is the code and its sentence when the text says a model was refused or is not available; ok false otherwise.
 func Classify(text string) (code, why string, ok bool) {
 	for _, r := range refusals {
@@ -203,7 +236,7 @@ func Classify(text string) (code, why string, ok bool) {
 func (s State) UnusableNow(now time.Time) map[string]Unusable {
 	found := map[string]Unusable{}
 	for name, e := range s.Unusable {
-		if until, ok := parse(e.Until); ok && slices.Contains(Ladder, name) && until.After(now) {
+		if until, ok := Parse(e.Until); ok && slices.Contains(Ladder, name) && until.After(now) {
 			found[name] = e
 		}
 	}
@@ -223,7 +256,7 @@ func (s *State) Remember(model, code, why, foundBy string, now time.Time, hours 
 			hours = 6
 		}
 	}
-	e := Unusable{Code: code, Why: why, Since: stamp(now), Until: stamp(now.Add(time.Duration(hours * float64(time.Hour)))), FoundBy: foundBy}
+	e := Unusable{Code: code, Why: why, Since: Stamp(now), Until: Stamp(now.Add(time.Duration(hours * float64(time.Hour)))), FoundBy: foundBy}
 	if s.Unusable == nil {
 		s.Unusable = map[string]Unusable{}
 	}
@@ -243,7 +276,7 @@ func (s *State) Forget(model string) bool {
 
 // RecordChange appends one substitution that was made. tier "" is none.
 func (s *State) RecordChange(tier, asked, used, why, where string, now time.Time) Change {
-	c := Change{At: stamp(now), Asked: asked, Used: used, Why: why, Where: where}
+	c := Change{At: Stamp(now), Asked: asked, Used: used, Why: why, Where: where}
 	if tier != "" {
 		c.Tier = &tier
 	}
@@ -318,4 +351,103 @@ func Summary(project string, cfg *config.Config, now time.Time) string {
 		return ""
 	}
 	return "On this machine " + strings.Join(parts, "; ") + ". .factory/config.json is unchanged; run the doctor with --models to check again sooner."
+}
+
+// ProbeCommand is the smallest honest question: one short reply, no MCP server, nothing else asked of it.
+func ProbeCommand(claude, model string) []string {
+	return []string{claude, "-p", ProbePrompt, "--model", model, "--output-format", "json", "--strict-mcp-config"}
+}
+
+// Answer is what one model said when asked: Usable true, false (with Code and Why), or nil when the answer says
+// nothing about the model (not signed in, no network, an older Claude Code): "not checked".
+type Answer struct {
+	Usable *bool  `json:"usable"`
+	Code   string `json:"code,omitzero"`
+	Why    string `json:"why,omitzero"`
+}
+
+// Probe asks one model one short question, with env as the program's whole environment.
+func Probe(ctx context.Context, claude, model, dir string, env []string) Answer {
+	res, err := proc.Run(ctx, proc.Cmd{Argv: ProbeCommand(claude, model), Dir: dir, Env: env, Timeout: ProbeTimeout})
+	if err != nil {
+		return Answer{Why: "Claude Code could not be started (" + err.Error() + ")"}
+	}
+	if res.TimedOut {
+		return Answer{Why: "it did not answer within 60 seconds"}
+	}
+	var result map[string]jsontext.Value
+	for _, line := range strings.Split(res.Stdout, "\n") {
+		var event map[string]jsontext.Value
+		if json.Unmarshal([]byte(line), &event) != nil {
+			continue
+		}
+		if _, ok := event["is_error"]; ok || string(event["type"]) == `"result"` {
+			result = event
+		}
+	}
+	yes, no := true, false
+	if result != nil && res.Code == 0 && string(result["is_error"]) != "true" {
+		return Answer{Usable: &yes}
+	}
+	if result != nil {
+		var subtype string
+		_ = json.Unmarshal(result["subtype"], &subtype)
+		if strings.HasPrefix(subtype, "error_max_budget") {
+			return Answer{Usable: &yes} // it answered; only the spending limit stopped it
+		}
+	}
+	text := tail(res.Stdout, 2000) + "\n" + tail(res.Stderr, 2000)
+	if result != nil {
+		raw, _ := json.Marshal(result)
+		text = string(raw) + "\n" + text
+	}
+	if code, why, ok := Classify(text); ok {
+		return Answer{Usable: &no, Code: code, Why: why}
+	}
+	first := "no answer"
+	source := res.Stderr
+	if strings.TrimSpace(source) == "" {
+		source = res.Stdout
+	}
+	for _, line := range strings.Split(source, "\n") {
+		if strings.TrimSpace(line) != "" {
+			first = strings.TrimSpace(line)
+			break
+		}
+	}
+	if r := []rune(first); len(r) > 120 {
+		first = string(r[:120])
+	}
+	return Answer{Why: "its answer did not say whether the model can be used (" + first + ")"}
+}
+
+// ProbeAll asks several models at once, each name once; each has its own time limit.
+func ProbeAll(names []string, ask func(name string) Answer) map[string]Answer {
+	out := map[string]Answer{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	seen := map[string]bool{}
+	for _, name := range names {
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		wg.Add(1)
+		go func(name string) {
+			defer wg.Done()
+			a := ask(name)
+			mu.Lock()
+			out[name] = a
+			mu.Unlock()
+		}(name)
+	}
+	wg.Wait()
+	return out
+}
+
+func tail(s string, n int) string {
+	if len(s) > n {
+		return s[len(s)-n:]
+	}
+	return s
 }

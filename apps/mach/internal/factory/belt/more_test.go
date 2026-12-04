@@ -9,8 +9,8 @@ import (
 
 	"mach/internal/config"
 	"mach/internal/factory/belt"
-	"mach/internal/factory/belt/models"
-	"mach/internal/factory/belt/pickup"
+	"mach/internal/factory/models"
+	"mach/internal/factory/pickup"
 	"mach/internal/testkit"
 )
 
@@ -49,6 +49,26 @@ func TestAModelThatCannotBeUsedStepsDown(t *testing.T) {
 		t.Fatalf("status says nothing of it: %v", st["digest"])
 	}
 	p.Mach("model-used", "--asked", "opus", "--used", "opus", "--why", "x").Refused("model-unchanged")
+}
+
+// model-used records the change and where it happened, remembers a refused model on the ladder, and refuses what is not
+// a change. From tests/test_models.py StepModelTest.
+func TestModelUsedRecordsTheChangeAndRefusesWhatIsNotOne(t *testing.T) {
+	t.Parallel()
+	p := fixture(t, "groomed")
+	got := answer(p.Mach("model-used", "--asked", "fable", "--used", "opus", "--why", "API Error: 429", "--tier", "planning", "--ticket", "14"))
+	recorded, _ := got["recorded"].(map[string]any)
+	if s(got, "remembered_until") == "" || s(recorded, "asked") != "fable" || s(recorded, "tier") != "planning" || !strings.Contains(s(got, "said"), "opus ran instead of fable") {
+		t.Fatalf("%v", got)
+	}
+	if changes := models.Load(p.Dir).Changes; len(changes) != 1 || changes[0].Where != "a conversation, ticket 14" {
+		t.Errorf("%+v", changes)
+	}
+	other := answer(p.Mach("model-used", "--asked", "gpt-5", "--used", "opus", "--why", "the model is not available"))
+	if other["remembered_until"] != nil || !strings.Contains(s(other, "said"), "not one of MACH's tiers' models") {
+		t.Errorf("a model not on the ladder is not remembered: %v", other)
+	}
+	p.Mach("model-used", "--asked", "op us;", "--used", "opus", "--why", "x").Refused("model-name")
 }
 
 // An agent that ended on something not about the work: the same step starts again after 1, 5 and 15 minutes, then the
@@ -128,7 +148,7 @@ func TestLanesAreStartedThroughTheBuildStation(t *testing.T) {
 // What a person can type after /mach, as words and as data; a word narrows it. From tests/test_mach_help.py HelpTest.
 func TestHelpListsWhatAPersonCanType(t *testing.T) {
 	t.Parallel()
-	words := (&belt.HelpList{Groups: belt.Groups, OtherSkills: belt.OtherSkills, Closing: belt.Closing}).Words()
+	words := belt.NewHelp("").Words()
 	for _, g := range belt.Groups {
 		if !strings.Contains(words, g.Title) {
 			t.Errorf("no %s", g.Title)
@@ -142,14 +162,27 @@ func TestHelpListsWhatAPersonCanType(t *testing.T) {
 			}
 		}
 	}
-	if !strings.HasSuffix(words, belt.Closing) || !strings.Contains(words, "/mach-intent") {
+	if !strings.HasSuffix(words, belt.Closing) || !strings.Contains(words, "Other MACH commands") || !strings.Contains(words, "/mach-intent") {
 		t.Fatal("the end of the list")
+	}
+	narrow := belt.NewHelp("adr").Words()
+	if !strings.Contains(narrow, "/mach adr baseline") || strings.Contains(narrow, "/mach pull") || strings.Contains(narrow, "Other MACH commands") {
+		t.Errorf("a word narrows the list:\n%s", narrow)
+	}
+	if belt.NewHelp("nothing-like-this").Words() != words {
+		t.Error("a word nothing holds shows the whole list")
 	}
 	p := testkit.New(t)
 	on(t, p, belt.Needs{})
 	got := answer(p.Mach("help"))
 	if len(got["groups"].([]any)) != len(belt.Groups) {
 		t.Fatalf("help --json: %v", got)
+	}
+	// It reads nothing, so it answers outside any project too.
+	outside := map[string]any{}
+	p.MachIn(t.TempDir(), "help").OK().Into(&outside)
+	if len(outside["groups"].([]any)) != len(belt.Groups) {
+		t.Fatalf("help outside a project: %v", outside)
 	}
 }
 

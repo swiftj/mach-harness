@@ -7,8 +7,9 @@
 // After the last try the ticket stops and says plainly that it stopped, why, when, and that it waits for a person; "Carry
 // on" lifts the stop.
 //
-// The belt and the conversation record each ending here (`mach interrupted`) and wait with `mach interrupted --wait`; the
-// supervisor recognises endings in its executions' output with Classify and keeps its own count. This package writes one
+// The belt and the conversation record each ending here (`mach interrupted`, the belt package's command) and wait with
+// `mach interrupted --wait`; the supervisor recognises endings in its executions' output with Classify and keeps its own
+// count in the intake ledger. This package writes one
 // file per ticket, .factory/local/interrupted/<ticket>.json, and is its only writer. Each try is recorded as it
 // happened; nothing is recorded that did not happen. 0.38.1: skills/run/scripts/pickup.py.
 package pickup
@@ -261,8 +262,9 @@ func (w *Waited) Words() string {
 	return fmt.Sprintf("%d seconds are left before the step starts again; wait again.", w.SecondsLeft)
 }
 
-// Wait waits until the recorded time to start again, at most most in one call. Ready once the time has come.
-func Wait(ctx context.Context, project, ticket string, most time.Duration, now func() time.Time) *Waited {
+// Wait waits until the recorded time to start again, at most most in one call and no longer than ctx allows. Ready once
+// the time has come. sleep is how it waits; nil waits in real time (a test passes one that moves its clock).
+func Wait(ctx context.Context, project, ticket string, most time.Duration, now func() time.Time, sleep func(context.Context, time.Duration)) *Waited {
 	r := load(project, ticket)
 	if r.RetryAt == nil {
 		return &Waited{TicketID: ticket, Ready: true}
@@ -273,12 +275,10 @@ func Wait(ctx context.Context, project, ticket string, most time.Duration, now f
 	}
 	left := due.Sub(now())
 	if left > 0 {
-		timer := time.NewTimer(min(left, most))
-		select {
-		case <-ctx.Done():
-		case <-timer.C:
+		if sleep == nil {
+			sleep = sleepFor
 		}
-		timer.Stop()
+		sleep(ctx, min(left, most))
 		left = due.Sub(now())
 	}
 	secs := 0
@@ -286,6 +286,15 @@ func Wait(ctx context.Context, project, ticket string, most time.Duration, now f
 		secs = int((left + time.Second - 1) / time.Second)
 	}
 	return &Waited{TicketID: ticket, Ready: left <= 0, SecondsLeft: secs}
+}
+
+func sleepFor(ctx context.Context, d time.Duration) {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-timer.C:
+	}
 }
 
 // Stopped is the stop after the last try while the ticket is still where it stopped, and how many tries there were; nil

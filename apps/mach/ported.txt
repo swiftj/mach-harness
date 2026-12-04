@@ -544,12 +544,12 @@ tests/test_run_lanes.py::RoutingTest -> internal/factory/belt TestWhatNextAtEver
 tests/test_run_lanes.py::LanesStartTest -> internal/factory/belt TestLanesAreStartedThroughTheBuildStation
 tests/test_run_lanes.py::StationRefusalTest -> internal/factory/belt TestLanesAreStartedThroughTheBuildStation
 tests/test_models.py::Project -> dropped: a fixture base class, no tests of its own
-tests/test_models.py::LadderTest -> internal/factory/belt TestAModelThatCannotBeUsedStepsDown; internal/factory/supervise/models TestFamilyAndStepDown, TestClassifyTellsARefusedModelFromAnyOtherError, TestARememberedRefusalMovesTheTierUntilItExpires, TestProbeReadsTheAnswerAndNeverGuesses
-tests/test_models.py::StepModelTest -> internal/factory/belt TestAModelThatCannotBeUsedStepsDown; internal/factory/supervise TestModelUsedRecordsTheChangeAndRefusesWhatIsNotOne
+tests/test_models.py::LadderTest -> internal/factory/belt TestAModelThatCannotBeUsedStepsDown; internal/factory/models TestFamilyAndStepDown, TestClassifyTellsARefusedModelFromAnyOtherError, TestARememberedRefusalMovesTheTierUntilItExpires, TestProbeReadsTheAnswerAndNeverGuesses
+tests/test_models.py::StepModelTest -> internal/factory/belt TestAModelThatCannotBeUsedStepsDown, TestModelUsedRecordsTheChangeAndRefusesWhatIsNotOne
 tests/test_picked_up_again.py::Base -> dropped: a fixture base class, no tests of its own
-tests/test_picked_up_again.py::RecognisingTest -> internal/factory/belt TestAnInterruptedStepIsStartedAgainThenStops; internal/factory/intake/pickup TestClassify
-tests/test_picked_up_again.py::RecordTest -> internal/factory/belt TestAnInterruptedStepIsStartedAgainThenStops, TestThePickupRecordAndACarryOn; internal/factory/intake/pickup TestThreeStartsAgainThenAStopForAPerson, TestAMovedTicketStartsTheCountAgainAndWaitWaits
-tests/test_mach_help.py::HelpTest -> internal/factory/belt TestHelpListsWhatAPersonCanType; internal/factory/doctor TestTheHelpListWorksOutsideAProjectAndNarrowsByWord
+tests/test_picked_up_again.py::RecognisingTest -> internal/factory/belt TestAnInterruptedStepIsStartedAgainThenStops; internal/factory/pickup TestClassify
+tests/test_picked_up_again.py::RecordTest -> internal/factory/belt TestAnInterruptedStepIsStartedAgainThenStops, TestThePickupRecordAndACarryOn; internal/factory/pickup TestThreeStartsAgainThenAStopForAPerson, TestAMovedTicketStartsTheCountAgainAndWaitWaits
+tests/test_mach_help.py::HelpTest -> internal/factory/belt TestHelpListsWhatAPersonCanType
 tests/test_doctor.py::DoctorTest -> internal/factory/doctor TestAHealthyProjectPasses, TestMACHsFilesFromDifferentVersionsWarn, TestSaysWhenMACHsFilesAreInGitOrNothingKeepsThemOut, TestAMissingFactoryIsAFailureNotACrash, TestNoCommitIsAWarning, TestAMissingFolderIsReportedAndCreatedOnlyWithFix, TestFixCreatesOnlyTheStandardFolders, TestAMalformedSettingsFileFails, TestTheGitHubTracker, TestAGHThatDoesNotAnswerIsNotChecked, TestTheProviderFromTheEnvironmentAndOtherTrackers, TestClaudeAbsentIsAWarning, TestMissingRulesAuditHostsAndRecordWarn, TestTheMachineLocalFolderIsNeverShown, TestRequests, TestTheMergeMethodForATeam, TestMergeProtection, TestTheScreenCheck, TestTheGitHubAddressForms, TestTheJSONAnswerCarriesTheRowsAndASummary, TestShellAndTestCommand, TestMergeThroughPullRequestsNeedsGH, TestUnreportedFaultsAreOffered
 tests/test_doctor.py::ManagedSettingsCheckTest -> internal/factory/doctor TestManagedSettings, TestBackground
 tests/test_doctor.py::SessionCheckTest -> internal/factory/doctor TestTheSessionCheck

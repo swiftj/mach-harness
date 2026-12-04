@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"mach/internal/cli"
-	"mach/internal/factory/belt/pickup"
+	"mach/internal/factory/pickup"
 	"mach/internal/work"
 )
 
