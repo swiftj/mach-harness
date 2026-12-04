@@ -1,0 +1,16 @@
+{
+  "dependencies": [],
+  "epic_id": "EPIC-001",
+  "open_questions": [
+    "Does a removed teammate keep access until the end of the billing period?",
+    "Can an admin remove themselves?"
+  ],
+  "project_id": "team-space",
+  "revision": 1,
+  "schema_version": 1,
+  "slice_id": "SLICE-007",
+  "spec_path": "specs/slices/SLICE-007-invite-teammate.md",
+  "spec_sha256": null,
+  "status": "interviewing",
+  "title": "Invite a teammate by email"
+}

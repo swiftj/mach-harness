@@ -1,0 +1,11 @@
+{
+  "name": "Lending",
+  "outcomes": [
+    "Members can borrow books"
+  ],
+  "project_id": "lending",
+  "revision": 1,
+  "schema_version": 1,
+  "status": "draft",
+  "vision": "Members borrow what they need."
+}

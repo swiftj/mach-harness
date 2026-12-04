@@ -1,0 +1,478 @@
+{
+  "repo": "acme/team-space",
+  "me": "ada-pm",
+  "issues": {
+    "1": {
+      "number": 1,
+      "id": 9001,
+      "title": "Team Space",
+      "body": "<!-- mach:project id=team-space -->\n## Vision\nTeams work together without friction.\n\n## Outcomes\n- Teams can work together\n- Admins stay in control of who has access\n\nWritten by MACH Product Studio.\n",
+      "state": "OPEN",
+      "labels": [
+        {
+          "name": "mach:project"
+        }
+      ],
+      "comments": [],
+      "events": [
+        {
+          "event": "labeled",
+          "label": "mach:project",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:02Z"
+        }
+      ],
+      "sub_issues": [],
+      "author": {
+        "login": "ada-pm"
+      },
+      "updatedAt": "2026-11-17T10:00:02Z",
+      "pinned": true
+    },
+    "2": {
+      "number": 2,
+      "id": 9002,
+      "title": "Team membership",
+      "body": "<!-- mach:epic id=EPIC-001 -->\n## Done when\n- Only invited people can join\n- Admins can see who is invited\n\nWritten by MACH Product Studio.\n",
+      "state": "OPEN",
+      "labels": [
+        {
+          "name": "mach:epic"
+        }
+      ],
+      "comments": [],
+      "events": [
+        {
+          "event": "labeled",
+          "label": "mach:epic",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:04Z"
+        }
+      ],
+      "sub_issues": [
+        9005,
+        9003,
+        9004,
+        9006,
+        9007,
+        9008
+      ],
+      "author": {
+        "login": "ada-pm"
+      },
+      "updatedAt": "2026-11-17T10:00:04Z"
+    },
+    "3": {
+      "number": 3,
+      "id": 9003,
+      "title": "Invite a teammate",
+      "body": "<!-- mach:slice id=SLICE-001 revision=2 epic=#2 depends=none\n     spec-sha256=f1244f4b43c8be5f31b847b2f4aa63005ca3eeb6569ca1ee17cc16bd8794d44f why-sha256=1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803 -->\n## Why\n# Intent: Invite a teammate\n\n- **Slice:** SLICE-001 at specs/slices/SLICE-001-invite-teammate.md\n- **Status:** Ready for approval\n\n## Why\n\n- **Problem:** An admin cannot bring a colleague in.\n- **Who it is for:** A workspace admin.\n- **Success looks like:** The colleague receives an invitation.\n\n## Goal ancestry\n\n- **Goal:** Teams can work together\n- **Epic:** EPIC-001: Team membership\n- **Slice:** SLICE-001: An admin invites one teammate.\n\n## Constraints\n\n- None.\n\n## Risk\n\n- **Tier:** High\n- **Reason:** It grants access.\n\n## Deferred work\n\n- None.\n\n## Specification\n# SLICE-001: Invite a teammate by email\n\n## Summary\n\n- **Actor:** Workspace admin\n- **Trigger:** The admin submits one email address on the Members page\n- **Outcome:** The invitee receives an invitation email and one seat is held for them\n\n## Scope\n\n### In scope\n\n- Inviting one teammate by email from the Members page\n- Holding a seat for the invitee as soon as the invitation is sent\n- Refusing invitations that break a seat, duplicate, or email rule\n\n### Out of scope\n\n- None.\n\n## Preconditions\n\n- The admin is signed in to a workspace with at least one purchased seat\n- The workspace's purchased seat count is known\n\n## Invariants\n\n- **INV-01:** A workspace MUST NOT have more members and pending invitations than purchased seats.\n- **INV-02:** An email address MUST NOT hold more than one membership or pending invitation in the same workspace.\n- **INV-03:** An invitation link MUST stop working 7 days after it is sent.\n- **INV-04:** An invitation MUST be sent only to an email address that has text before and after a single at sign.\n\n## Functional requirements\n\n- **FR-01:** [Event-driven] When the admin submits an invitation that passes every check, the system SHALL reserve one seat for the invitee.\n- **FR-02:** [Event-driven] When a seat is reserved for an invitee, the system SHALL send the invitation email to the invitee within 60 seconds.\n- **FR-03:** [Unwanted behavior] If the email address is not valid, then the system SHALL reject the invitation and display \"Enter a valid email address.\"\n- **FR-04:** [Unwanted behavior] If every purchased seat is in use, then the system SHALL reject the invitation and display \"All seats are in use. Add seats to invite more people.\"\n- **FR-05:** [Unwanted behavior] If the email address already belongs to a member or a pending invitation, then the system SHALL reject the invitation and display \"This person is already a member or has a pending invitation.\"\n- **FR-06:** [Unwanted behavior] If the email service does not accept the invitation email within 60 seconds, then the system SHALL display \"We couldn't send the invitation. Try again in a few minutes.\"\n- **FR-07:** [Unwanted behavior] If the admin's account is suspended, then the system SHALL reject the invitation and display \"Your account is suspended. Contact your workspace owner.\"\n- **FR-08:** [Unwanted behavior] If the invitation email cannot be sent, then the system SHALL release the reserved seat.\n- **FR-09:** [Ubiquitous] The system SHALL show the number of seats in use on the Members page.\n\n## Acceptance criteria\n\n### Decision matrix\n\n| Rule | Admin active | Email valid | Already member or invited | Seat available | Expected outcome | Side effects | Covers |\n|------|--------------|-------------|---------------------------|----------------|------------------|--------------|--------|\n| R1   | No           | -           | -                         | -              | Rejected with \"Your account is suspended. Contact your workspace owner.\" | None | FR-07 |\n| R2   | Yes          | No          | -                         | -              | Rejected with \"Enter a valid email address.\" | None | FR-03, INV-04 |\n| R3   | Yes          | Yes         | Yes                       | -              | Rejected with \"This person is already a member or has a pending invitation.\" | None | FR-05, INV-02 |\n| R4   | Yes          | Yes         | No                        | No             | Rejected with \"All seats are in use. Add seats to invite more people.\" | None | FR-04, INV-01 |\n| R5   | Yes          | Yes         | No                        | Yes            | Invitation sent | One seat reserved; invitation email sent to the invitee | FR-01, FR-02 |\n\n### Scenarios\n\n#### AC-01: Admin invites a teammate\n\n- **Covers:** FR-01, FR-02, FR-09\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 3 members\n- **When** the admin invites \"sam@example.com\"\n- **Then** an invitation email arrives for \"sam@example.com\" within 60 seconds\n- **And** the Members page shows 4 of 5 seats in use\n\n#### AC-02: Invitation link expires\n\n- **Covers:** INV-03\n- **Given** an invitation was sent to \"sam@example.com\" 7 days ago\n- **When** the invitee opens the invitation link\n- **Then** the system displays \"This invitation has expired. Ask your admin for a new one.\"\n\n#### AC-03: Email service failure releases the reserved seat\n\n- **Covers:** FR-06, FR-08\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 4 members\n- **And** the email service is not responding\n- **When** the admin invites \"sam@example.com\"\n- **Then** after 60 seconds the system displays \"We couldn't send the invitation. Try again in a few minutes.\"\n- **And** the Members page shows 4 of 5 seats in use\n\n## Effects on shipped behaviour\n\nNone.\n\n## Dependencies and permissions\n\n- **External dependencies:** Email delivery service, which sends the invitation email (failure: FR-06)\n- **Required permissions:** Workspace admin role in the invited workspace\n\n## Assumptions\n\n- The Members page already shows the seat count; found in docs/members-page.md.\n\n## Accepted defaults\n\n- Invitation links expire 7 days after they are sent (INV-03).\n\n## Open questions\n\n- None.\n\nA clarification.\n",
+      "state": "OPEN",
+      "labels": [
+        {
+          "name": "mach:slice"
+        },
+        {
+          "name": "mach:building"
+        },
+        {
+          "name": "mach:ready"
+        }
+      ],
+      "comments": [
+        {
+          "login": "ada-pm",
+          "id": 3001,
+          "cid": 70001,
+          "body": "Approved in MACH Product Studio by ada-pm: SLICE-001, revision 1.\n\n- Specification SHA-256: `9e25acf6b16c84bd3bbf1cd58a36f7a1883b90f7a7305dd72a8f32fdc8dc6ba7`\n- Why SHA-256: `1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803`\n\n<!-- mach:approval id=SLICE-001 revision=1 by=ada-pm spec-sha256=9e25acf6b16c84bd3bbf1cd58a36f7a1883b90f7a7305dd72a8f32fdc8dc6ba7 why-sha256=1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803 -->",
+          "created_at": "2026-11-17T10:00:07Z",
+          "updated_at": "2026-11-17T10:00:07Z"
+        },
+        {
+          "login": "erin-eng",
+          "body": "The MACH Factory has started building SLICE-001 revision 1.\n\n<!-- mach:status v1 moment=building key=bd1be9c6f222ca3b -->",
+          "created_at": "2026-11-17T11:00:20Z",
+          "updated_at": "2026-11-17T11:00:20Z"
+        },
+        {
+          "login": "ada-pm",
+          "id": 3001,
+          "cid": 70005,
+          "body": "Approved in MACH Product Studio by ada-pm: SLICE-001, revision 2.\n\n- Specification SHA-256: `f1244f4b43c8be5f31b847b2f4aa63005ca3eeb6569ca1ee17cc16bd8794d44f`\n- Why SHA-256: `1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803`\n\n<!-- mach:approval id=SLICE-001 revision=2 by=ada-pm spec-sha256=f1244f4b43c8be5f31b847b2f4aa63005ca3eeb6569ca1ee17cc16bd8794d44f why-sha256=1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803 -->",
+          "created_at": "2026-11-17T14:00:22Z",
+          "updated_at": "2026-11-17T14:00:22Z"
+        }
+      ],
+      "events": [
+        {
+          "event": "labeled",
+          "label": "mach:slice",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:06Z"
+        },
+        {
+          "event": "labeled",
+          "label": "mach:ready",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:08Z"
+        },
+        {
+          "event": "labeled",
+          "label": "mach:ready",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T14:00:23Z"
+        }
+      ],
+      "sub_issues": [],
+      "author": {
+        "login": "ada-pm"
+      },
+      "updatedAt": "2026-11-17T14:00:23Z"
+    },
+    "4": {
+      "number": 4,
+      "id": 9004,
+      "title": "Remove a teammate",
+      "body": "<!-- mach:slice id=SLICE-002 revision=1 epic=#2 depends=#3\n     spec-sha256=c3d3b270393bc111fafce4279b3677f3453d58ec2025c330885bd7ae7b6f8888 why-sha256=a537b66136ab5b2ec6abd8a7b1a44e800e6c1bbf86639e341022a657b1658206 -->\n## Why\n# Intent: Invite a teammate\n\n- **Slice:** SLICE-002 at specs/slices/SLICE-002-invite-teammate.md\n- **Status:** Ready for approval\n\n## Why\n\n- **Problem:** An admin cannot bring a colleague in.\n- **Who it is for:** A workspace admin.\n- **Success looks like:** The colleague receives an invitation.\n\n## Goal ancestry\n\n- **Goal:** Teams can work together\n- **Epic:** EPIC-001: Team membership\n- **Slice:** SLICE-002: An admin invites one teammate.\n\n## Constraints\n\n- None.\n\n## Risk\n\n- **Tier:** High\n- **Reason:** It grants access.\n\n## Deferred work\n\n- None.\n\n## Specification\n# SLICE-002: Invite a teammate by email\n\n## Summary\n\n- **Actor:** Workspace admin\n- **Trigger:** The admin submits one email address on the Members page\n- **Outcome:** The invitee receives an invitation email and one seat is held for them\n\n## Scope\n\n### In scope\n\n- Inviting one teammate by email from the Members page\n- Holding a seat for the invitee as soon as the invitation is sent\n- Refusing invitations that break a seat, duplicate, or email rule\n\n### Out of scope\n\n- None.\n\n## Preconditions\n\n- The admin is signed in to a workspace with at least one purchased seat\n- The workspace's purchased seat count is known\n\n## Invariants\n\n- **INV-01:** A workspace MUST NOT have more members and pending invitations than purchased seats.\n- **INV-02:** An email address MUST NOT hold more than one membership or pending invitation in the same workspace.\n- **INV-03:** An invitation link MUST stop working 7 days after it is sent.\n- **INV-04:** An invitation MUST be sent only to an email address that has text before and after a single at sign.\n\n## Functional requirements\n\n- **FR-01:** [Event-driven] When the admin submits an invitation that passes every check, the system SHALL reserve one seat for the invitee.\n- **FR-02:** [Event-driven] When a seat is reserved for an invitee, the system SHALL send the invitation email to the invitee within 60 seconds.\n- **FR-03:** [Unwanted behavior] If the email address is not valid, then the system SHALL reject the invitation and display \"Enter a valid email address.\"\n- **FR-04:** [Unwanted behavior] If every purchased seat is in use, then the system SHALL reject the invitation and display \"All seats are in use. Add seats to invite more people.\"\n- **FR-05:** [Unwanted behavior] If the email address already belongs to a member or a pending invitation, then the system SHALL reject the invitation and display \"This person is already a member or has a pending invitation.\"\n- **FR-06:** [Unwanted behavior] If the email service does not accept the invitation email within 60 seconds, then the system SHALL display \"We couldn't send the invitation. Try again in a few minutes.\"\n- **FR-07:** [Unwanted behavior] If the admin's account is suspended, then the system SHALL reject the invitation and display \"Your account is suspended. Contact your workspace owner.\"\n- **FR-08:** [Unwanted behavior] If the invitation email cannot be sent, then the system SHALL release the reserved seat.\n- **FR-09:** [Ubiquitous] The system SHALL show the number of seats in use on the Members page.\n\n## Acceptance criteria\n\n### Decision matrix\n\n| Rule | Admin active | Email valid | Already member or invited | Seat available | Expected outcome | Side effects | Covers |\n|------|--------------|-------------|---------------------------|----------------|------------------|--------------|--------|\n| R1   | No           | -           | -                         | -              | Rejected with \"Your account is suspended. Contact your workspace owner.\" | None | FR-07 |\n| R2   | Yes          | No          | -                         | -              | Rejected with \"Enter a valid email address.\" | None | FR-03, INV-04 |\n| R3   | Yes          | Yes         | Yes                       | -              | Rejected with \"This person is already a member or has a pending invitation.\" | None | FR-05, INV-02 |\n| R4   | Yes          | Yes         | No                        | No             | Rejected with \"All seats are in use. Add seats to invite more people.\" | None | FR-04, INV-01 |\n| R5   | Yes          | Yes         | No                        | Yes            | Invitation sent | One seat reserved; invitation email sent to the invitee | FR-01, FR-02 |\n\n### Scenarios\n\n#### AC-01: Admin invites a teammate\n\n- **Covers:** FR-01, FR-02, FR-09\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 3 members\n- **When** the admin invites \"sam@example.com\"\n- **Then** an invitation email arrives for \"sam@example.com\" within 60 seconds\n- **And** the Members page shows 4 of 5 seats in use\n\n#### AC-02: Invitation link expires\n\n- **Covers:** INV-03\n- **Given** an invitation was sent to \"sam@example.com\" 7 days ago\n- **When** the invitee opens the invitation link\n- **Then** the system displays \"This invitation has expired. Ask your admin for a new one.\"\n\n#### AC-03: Email service failure releases the reserved seat\n\n- **Covers:** FR-06, FR-08\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 4 members\n- **And** the email service is not responding\n- **When** the admin invites \"sam@example.com\"\n- **Then** after 60 seconds the system displays \"We couldn't send the invitation. Try again in a few minutes.\"\n- **And** the Members page shows 4 of 5 seats in use\n\n## Effects on shipped behaviour\n\nNone.\n\n## Dependencies and permissions\n\n- **External dependencies:** Email delivery service, which sends the invitation email (failure: FR-06)\n- **Required permissions:** Workspace admin role in the invited workspace\n\n## Assumptions\n\n- The Members page already shows the seat count; found in docs/members-page.md.\n\n## Accepted defaults\n\n- Invitation links expire 7 days after they are sent (INV-03).\n\n## Open questions\n\n- None.\n",
+      "state": "OPEN",
+      "labels": [
+        {
+          "name": "mach:slice"
+        },
+        {
+          "name": "mach:question"
+        }
+      ],
+      "comments": [
+        {
+          "login": "ada-pm",
+          "id": 3001,
+          "cid": 70002,
+          "body": "Approved in MACH Product Studio by ada-pm: SLICE-002, revision 1.\n\n- Specification SHA-256: `c3d3b270393bc111fafce4279b3677f3453d58ec2025c330885bd7ae7b6f8888`\n- Why SHA-256: `a537b66136ab5b2ec6abd8a7b1a44e800e6c1bbf86639e341022a657b1658206`\n\n<!-- mach:approval id=SLICE-002 revision=1 by=ada-pm spec-sha256=c3d3b270393bc111fafce4279b3677f3453d58ec2025c330885bd7ae7b6f8888 why-sha256=a537b66136ab5b2ec6abd8a7b1a44e800e6c1bbf86639e341022a657b1658206 -->",
+          "created_at": "2026-11-17T10:00:11Z",
+          "updated_at": "2026-11-17T10:00:11Z"
+        },
+        {
+          "login": "erin-eng",
+          "body": "The builders need the product manager's answer before SLICE-002 revision 1 can be planned. Answer it in MACH Product Studio and mark the slice ready again. Their question, as written:\n\n> FR-02 says a pending invitation holds a seat, but INV-03 says only accepted members count against the seat limit. Which one wins?\n\n<!-- mach:status v1 moment=question key=246e8a0d29916216 -->",
+          "created_at": "2026-11-17T12:00:20Z",
+          "updated_at": "2026-11-17T12:00:20Z"
+        }
+      ],
+      "events": [
+        {
+          "event": "labeled",
+          "label": "mach:slice",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:10Z"
+        },
+        {
+          "event": "labeled",
+          "label": "mach:ready",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:12Z"
+        }
+      ],
+      "sub_issues": [],
+      "author": {
+        "login": "ada-pm"
+      },
+      "updatedAt": "2026-11-17T10:00:12Z"
+    },
+    "5": {
+      "number": 5,
+      "id": 9005,
+      "title": "Resend an invitation",
+      "body": "<!-- mach:slice id=SLICE-003 revision=1 epic=#2 depends=none\n     spec-sha256=0e1c287b6dac20ab73e16ec79907be5d246399bc3defa31c13a58b424ee38cee why-sha256=650c27edca14bf0e7137ed6f05632a42a44d32f8e306f973e6b765a79db68cf0 -->\n## Why\n# Intent: Invite a teammate\n\n- **Slice:** SLICE-003 at specs/slices/SLICE-003-invite-teammate.md\n- **Status:** Ready for approval\n\n## Why\n\n- **Problem:** An admin cannot bring a colleague in.\n- **Who it is for:** A workspace admin.\n- **Success looks like:** The colleague receives an invitation.\n\n## Goal ancestry\n\n- **Goal:** Teams can work together\n- **Epic:** EPIC-001: Team membership\n- **Slice:** SLICE-003: An admin invites one teammate.\n\n## Constraints\n\n- None.\n\n## Risk\n\n- **Tier:** High\n- **Reason:** It grants access.\n\n## Deferred work\n\n- None.\n\n## Specification\n# SLICE-003: Invite a teammate by email\n\n## Summary\n\n- **Actor:** Workspace admin\n- **Trigger:** The admin submits one email address on the Members page\n- **Outcome:** The invitee receives an invitation email and one seat is held for them\n\n## Scope\n\n### In scope\n\n- Inviting one teammate by email from the Members page\n- Holding a seat for the invitee as soon as the invitation is sent\n- Refusing invitations that break a seat, duplicate, or email rule\n\n### Out of scope\n\n- None.\n\n## Preconditions\n\n- The admin is signed in to a workspace with at least one purchased seat\n- The workspace's purchased seat count is known\n\n## Invariants\n\n- **INV-01:** A workspace MUST NOT have more members and pending invitations than purchased seats.\n- **INV-02:** An email address MUST NOT hold more than one membership or pending invitation in the same workspace.\n- **INV-03:** An invitation link MUST stop working 7 days after it is sent.\n- **INV-04:** An invitation MUST be sent only to an email address that has text before and after a single at sign.\n\n## Functional requirements\n\n- **FR-01:** [Event-driven] When the admin submits an invitation that passes every check, the system SHALL reserve one seat for the invitee.\n- **FR-02:** [Event-driven] When a seat is reserved for an invitee, the system SHALL send the invitation email to the invitee within 60 seconds.\n- **FR-03:** [Unwanted behavior] If the email address is not valid, then the system SHALL reject the invitation and display \"Enter a valid email address.\"\n- **FR-04:** [Unwanted behavior] If every purchased seat is in use, then the system SHALL reject the invitation and display \"All seats are in use. Add seats to invite more people.\"\n- **FR-05:** [Unwanted behavior] If the email address already belongs to a member or a pending invitation, then the system SHALL reject the invitation and display \"This person is already a member or has a pending invitation.\"\n- **FR-06:** [Unwanted behavior] If the email service does not accept the invitation email within 60 seconds, then the system SHALL display \"We couldn't send the invitation. Try again in a few minutes.\"\n- **FR-07:** [Unwanted behavior] If the admin's account is suspended, then the system SHALL reject the invitation and display \"Your account is suspended. Contact your workspace owner.\"\n- **FR-08:** [Unwanted behavior] If the invitation email cannot be sent, then the system SHALL release the reserved seat.\n- **FR-09:** [Ubiquitous] The system SHALL show the number of seats in use on the Members page.\n\n## Acceptance criteria\n\n### Decision matrix\n\n| Rule | Admin active | Email valid | Already member or invited | Seat available | Expected outcome | Side effects | Covers |\n|------|--------------|-------------|---------------------------|----------------|------------------|--------------|--------|\n| R1   | No           | -           | -                         | -              | Rejected with \"Your account is suspended. Contact your workspace owner.\" | None | FR-07 |\n| R2   | Yes          | No          | -                         | -              | Rejected with \"Enter a valid email address.\" | None | FR-03, INV-04 |\n| R3   | Yes          | Yes         | Yes                       | -              | Rejected with \"This person is already a member or has a pending invitation.\" | None | FR-05, INV-02 |\n| R4   | Yes          | Yes         | No                        | No             | Rejected with \"All seats are in use. Add seats to invite more people.\" | None | FR-04, INV-01 |\n| R5   | Yes          | Yes         | No                        | Yes            | Invitation sent | One seat reserved; invitation email sent to the invitee | FR-01, FR-02 |\n\n### Scenarios\n\n#### AC-01: Admin invites a teammate\n\n- **Covers:** FR-01, FR-02, FR-09\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 3 members\n- **When** the admin invites \"sam@example.com\"\n- **Then** an invitation email arrives for \"sam@example.com\" within 60 seconds\n- **And** the Members page shows 4 of 5 seats in use\n\n#### AC-02: Invitation link expires\n\n- **Covers:** INV-03\n- **Given** an invitation was sent to \"sam@example.com\" 7 days ago\n- **When** the invitee opens the invitation link\n- **Then** the system displays \"This invitation has expired. Ask your admin for a new one.\"\n\n#### AC-03: Email service failure releases the reserved seat\n\n- **Covers:** FR-06, FR-08\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 4 members\n- **And** the email service is not responding\n- **When** the admin invites \"sam@example.com\"\n- **Then** after 60 seconds the system displays \"We couldn't send the invitation. Try again in a few minutes.\"\n- **And** the Members page shows 4 of 5 seats in use\n\n## Effects on shipped behaviour\n\nNone.\n\n## Dependencies and permissions\n\n- **External dependencies:** Email delivery service, which sends the invitation email (failure: FR-06)\n- **Required permissions:** Workspace admin role in the invited workspace\n\n## Assumptions\n\n- The Members page already shows the seat count; found in docs/members-page.md.\n\n## Accepted defaults\n\n- Invitation links expire 7 days after they are sent (INV-03).\n\n## Open questions\n\n- None.\n",
+      "state": "CLOSED",
+      "labels": [
+        {
+          "name": "mach:slice"
+        },
+        {
+          "name": "mach:shipped"
+        }
+      ],
+      "comments": [
+        {
+          "login": "ada-pm",
+          "id": 3001,
+          "cid": 70003,
+          "body": "Approved in MACH Product Studio by ada-pm: SLICE-003, revision 1.\n\n- Specification SHA-256: `0e1c287b6dac20ab73e16ec79907be5d246399bc3defa31c13a58b424ee38cee`\n- Why SHA-256: `650c27edca14bf0e7137ed6f05632a42a44d32f8e306f973e6b765a79db68cf0`\n\n<!-- mach:approval id=SLICE-003 revision=1 by=ada-pm spec-sha256=0e1c287b6dac20ab73e16ec79907be5d246399bc3defa31c13a58b424ee38cee why-sha256=650c27edca14bf0e7137ed6f05632a42a44d32f8e306f973e6b765a79db68cf0 -->",
+          "created_at": "2026-11-17T10:00:15Z",
+          "updated_at": "2026-11-17T10:00:15Z"
+        },
+        {
+          "login": "erin-eng",
+          "body": "The MACH Factory has started building SLICE-003 revision 1.\n\n<!-- mach:status v1 moment=building key=0326a46340a79c39 -->",
+          "created_at": "2026-11-17T13:00:20Z",
+          "updated_at": "2026-11-17T13:00:20Z"
+        },
+        {
+          "login": "erin-eng",
+          "body": "SLICE-003 revision 1 is merged into the integration branch. The MACH Factory closes this issue.\n\n<!-- mach:status v1 moment=shipped key=9083b10d5d6c440e -->",
+          "created_at": "2026-11-17T14:00:20Z",
+          "updated_at": "2026-11-17T14:00:20Z"
+        }
+      ],
+      "events": [
+        {
+          "event": "labeled",
+          "label": "mach:slice",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:14Z"
+        },
+        {
+          "event": "labeled",
+          "label": "mach:ready",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:16Z"
+        }
+      ],
+      "sub_issues": [],
+      "author": {
+        "login": "ada-pm"
+      },
+      "updatedAt": "2026-11-17T10:00:16Z"
+    },
+    "6": {
+      "number": 6,
+      "id": 9006,
+      "title": "Rename a teammate",
+      "body": "<!-- mach:slice id=SLICE-004 revision=4 epic=#2 depends=none\n     spec-sha256=0a24d6a8b435fb0f8e7a75da4024c81bd6bd61679a2e4bf70da1b149e44ea638 why-sha256=e1cb022a8fc3380720f21fc453123850aeab755dffd409a1223f92bba0e0b6f8 -->\n## Why\n# Intent: Invite a teammate\n\n- **Slice:** SLICE-004 at specs/slices/SLICE-004-invite-teammate.md\n- **Status:** Ready for approval\n\n## Why\n\n- **Problem:** An admin cannot bring a colleague in.\n- **Who it is for:** A workspace admin.\n- **Success looks like:** The colleague receives an invitation.\n\n## Goal ancestry\n\n- **Goal:** Teams can work together\n- **Epic:** EPIC-001: Team membership\n- **Slice:** SLICE-004: An admin invites one teammate.\n\n## Constraints\n\n- None.\n\n## Risk\n\n- **Tier:** High\n- **Reason:** It grants access.\n\n## Deferred work\n\n- None.\n\n## Specification\n# SLICE-004: Invite a teammate by email\n\n## Summary\n\n- **Actor:** Workspace admin\n- **Trigger:** The admin submits one email address on the Members page\n- **Outcome:** The invitee receives an invitation email and one seat is held for them\n\n## Scope\n\n### In scope\n\n- Inviting one teammate by email from the Members page\n- Holding a seat for the invitee as soon as the invitation is sent\n- Refusing invitations that break a seat, duplicate, or email rule\n\n### Out of scope\n\n- None.\n\n## Preconditions\n\n- The admin is signed in to a workspace with at least one purchased seat\n- The workspace's purchased seat count is known\n\n## Invariants\n\n- **INV-01:** A workspace MUST NOT have more members and pending invitations than purchased seats.\n- **INV-02:** An email address MUST NOT hold more than one membership or pending invitation in the same workspace.\n- **INV-03:** An invitation link MUST stop working 7 days after it is sent.\n- **INV-04:** An invitation MUST be sent only to an email address that has text before and after a single at sign.\n\n## Functional requirements\n\n- **FR-01:** [Event-driven] When the admin submits an invitation that passes every check, the system SHALL reserve one seat for the invitee.\n- **FR-02:** [Event-driven] When a seat is reserved for an invitee, the system SHALL send the invitation email to the invitee within 60 seconds.\n- **FR-03:** [Unwanted behavior] If the email address is not valid, then the system SHALL reject the invitation and display \"Enter a valid email address.\"\n- **FR-04:** [Unwanted behavior] If every purchased seat is in use, then the system SHALL reject the invitation and display \"All seats are in use. Add seats to invite more people.\"\n- **FR-05:** [Unwanted behavior] If the email address already belongs to a member or a pending invitation, then the system SHALL reject the invitation and display \"This person is already a member or has a pending invitation.\"\n- **FR-06:** [Unwanted behavior] If the email service does not accept the invitation email within 60 seconds, then the system SHALL display \"We couldn't send the invitation. Try again in a few minutes.\"\n- **FR-07:** [Unwanted behavior] If the admin's account is suspended, then the system SHALL reject the invitation and display \"Your account is suspended. Contact your workspace owner.\"\n- **FR-08:** [Unwanted behavior] If the invitation email cannot be sent, then the system SHALL release the reserved seat.\n- **FR-09:** [Ubiquitous] The system SHALL show the number of seats in use on the Members page.\n\n## Acceptance criteria\n\n### Decision matrix\n\n| Rule | Admin active | Email valid | Already member or invited | Seat available | Expected outcome | Side effects | Covers |\n|------|--------------|-------------|---------------------------|----------------|------------------|--------------|--------|\n| R1   | No           | -           | -                         | -              | Rejected with \"Your account is suspended. Contact your workspace owner.\" | None | FR-07 |\n| R2   | Yes          | No          | -                         | -              | Rejected with \"Enter a valid email address.\" | None | FR-03, INV-04 |\n| R3   | Yes          | Yes         | Yes                       | -              | Rejected with \"This person is already a member or has a pending invitation.\" | None | FR-05, INV-02 |\n| R4   | Yes          | Yes         | No                        | No             | Rejected with \"All seats are in use. Add seats to invite more people.\" | None | FR-04, INV-01 |\n| R5   | Yes          | Yes         | No                        | Yes            | Invitation sent | One seat reserved; invitation email sent to the invitee | FR-01, FR-02 |\n\n### Scenarios\n\n#### AC-01: Admin invites a teammate\n\n- **Covers:** FR-01, FR-02, FR-09\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 3 members\n- **When** the admin invites \"sam@example.com\"\n- **Then** an invitation email arrives for \"sam@example.com\" within 60 seconds\n- **And** the Members page shows 4 of 5 seats in use\n\n#### AC-02: Invitation link expires\n\n- **Covers:** INV-03\n- **Given** an invitation was sent to \"sam@example.com\" 7 days ago\n- **When** the invitee opens the invitation link\n- **Then** the system displays \"This invitation has expired. Ask your admin for a new one.\"\n\n#### AC-03: Email service failure releases the reserved seat\n\n- **Covers:** FR-06, FR-08\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 4 members\n- **And** the email service is not responding\n- **When** the admin invites \"sam@example.com\"\n- **Then** after 60 seconds the system displays \"We couldn't send the invitation. Try again in a few minutes.\"\n- **And** the Members page shows 4 of 5 seats in use\n\n## Effects on shipped behaviour\n\nNone.\n\n## Dependencies and permissions\n\n- **External dependencies:** Email delivery service, which sends the invitation email (failure: FR-06)\n- **Required permissions:** Workspace admin role in the invited workspace\n\n## Assumptions\n\n- The Members page already shows the seat count; found in docs/members-page.md.\n\n## Accepted defaults\n\n- Invitation links expire 7 days after they are sent (INV-03).\n\n## Open questions\n\n- None.\n\nAda's own words.\n",
+      "state": "OPEN",
+      "labels": [
+        {
+          "name": "mach:slice"
+        },
+        {
+          "name": "mach:ready"
+        }
+      ],
+      "comments": [
+        {
+          "login": "ada-pm",
+          "id": 3001,
+          "cid": 70004,
+          "body": "Approved in MACH Product Studio by ada-pm: SLICE-004, revision 1.\n\n- Specification SHA-256: `af5b4b147dd165e3f9297e47452c8df088c0e943e1df91a01b7ca19a0141a37a`\n- Why SHA-256: `e1cb022a8fc3380720f21fc453123850aeab755dffd409a1223f92bba0e0b6f8`\n\n<!-- mach:approval id=SLICE-004 revision=1 by=ada-pm spec-sha256=af5b4b147dd165e3f9297e47452c8df088c0e943e1df91a01b7ca19a0141a37a why-sha256=e1cb022a8fc3380720f21fc453123850aeab755dffd409a1223f92bba0e0b6f8 -->",
+          "created_at": "2026-11-17T10:00:19Z",
+          "updated_at": "2026-11-17T10:00:19Z"
+        },
+        {
+          "login": "ben-pm",
+          "body": "Approved in MACH Product Studio by ben-pm: SLICE-004, revision 2.\n\n- Specification SHA-256: `5b5ed32d6a980282a09ec986bc2ec45e1d7f8e1cac29151b033b5fc3b05377a7`\n- Why SHA-256: `e1cb022a8fc3380720f21fc453123850aeab755dffd409a1223f92bba0e0b6f8`\n\n<!-- mach:approval id=SLICE-004 revision=2 by=ben-pm spec-sha256=5b5ed32d6a980282a09ec986bc2ec45e1d7f8e1cac29151b033b5fc3b05377a7 why-sha256=e1cb022a8fc3380720f21fc453123850aeab755dffd409a1223f92bba0e0b6f8 -->"
+        },
+        {
+          "login": "ben-pm",
+          "body": "Approved in MACH Product Studio by ben-pm: SLICE-004, revision 3.\n\n- Specification SHA-256: `f962b320561ce600eefd79b16b18a0935bba91d9c0b38edfcefcc8d54fd66854`\n- Why SHA-256: `e1cb022a8fc3380720f21fc453123850aeab755dffd409a1223f92bba0e0b6f8`\n\n<!-- mach:approval id=SLICE-004 revision=3 by=ben-pm spec-sha256=f962b320561ce600eefd79b16b18a0935bba91d9c0b38edfcefcc8d54fd66854 why-sha256=e1cb022a8fc3380720f21fc453123850aeab755dffd409a1223f92bba0e0b6f8 -->"
+        },
+        {
+          "login": "ada-pm",
+          "id": 3001,
+          "cid": 70006,
+          "body": "Approved in MACH Product Studio by ada-pm: SLICE-004, revision 4.\n\n- Specification SHA-256: `0a24d6a8b435fb0f8e7a75da4024c81bd6bd61679a2e4bf70da1b149e44ea638`\n- Why SHA-256: `e1cb022a8fc3380720f21fc453123850aeab755dffd409a1223f92bba0e0b6f8`\n\n<!-- mach:approval id=SLICE-004 revision=4 by=ada-pm spec-sha256=0a24d6a8b435fb0f8e7a75da4024c81bd6bd61679a2e4bf70da1b149e44ea638 why-sha256=e1cb022a8fc3380720f21fc453123850aeab755dffd409a1223f92bba0e0b6f8 -->",
+          "created_at": "2026-11-17T14:00:26Z",
+          "updated_at": "2026-11-17T14:00:26Z"
+        }
+      ],
+      "events": [
+        {
+          "event": "labeled",
+          "label": "mach:slice",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:18Z"
+        },
+        {
+          "event": "labeled",
+          "label": "mach:ready",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:20Z"
+        },
+        {
+          "event": "unlabeled",
+          "label": "mach:ready",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T14:00:24Z"
+        },
+        {
+          "event": "labeled",
+          "label": "mach:ready",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T14:00:27Z"
+        }
+      ],
+      "sub_issues": [],
+      "author": {
+        "login": "ada-pm"
+      },
+      "updatedAt": "2026-11-17T14:00:27Z"
+    },
+    "77": {
+      "number": 77,
+      "id": 9077,
+      "title": "Someone else's slice",
+      "body": "<!-- mach:slice id=SLICE-005 revision=1 epic=#1 depends=none\n     spec-sha256=897b704b678f93b2af29e708b70394f365691b44e0aac4a9e8d5c6b389294149 why-sha256=83774722712f0a6fc56d5a2af46debcb15962b828c328d836bfe4a074d030488 -->\n## Why\n# Intent: Invite a teammate\n\n- **Slice:** SLICE-005 at specs/slices/SLICE-005-invite-teammate.md\n- **Status:** Ready for approval\n\n## Why\n\n- **Problem:** An admin cannot bring a colleague in.\n- **Who it is for:** A workspace admin.\n- **Success looks like:** The colleague receives an invitation.\n\n## Goal ancestry\n\n- **Goal:** Teams can work together\n- **Epic:** EPIC-001: Team membership\n- **Slice:** SLICE-005: An admin invites one teammate.\n\n## Constraints\n\n- None.\n\n## Risk\n\n- **Tier:** High\n- **Reason:** It grants access.\n\n## Deferred work\n\n- None.\n\n## Specification\n# SLICE-005: Invite a teammate by email\n\n## Summary\n\n- **Actor:** Workspace admin\n- **Trigger:** The admin submits one email address on the Members page\n- **Outcome:** The invitee receives an invitation email and one seat is held for them\n\n## Scope\n\n### In scope\n\n- Inviting one teammate by email from the Members page\n- Holding a seat for the invitee as soon as the invitation is sent\n- Refusing invitations that break a seat, duplicate, or email rule\n\n### Out of scope\n\n- None.\n\n## Preconditions\n\n- The admin is signed in to a workspace with at least one purchased seat\n- The workspace's purchased seat count is known\n\n## Invariants\n\n- **INV-01:** A workspace MUST NOT have more members and pending invitations than purchased seats.\n- **INV-02:** An email address MUST NOT hold more than one membership or pending invitation in the same workspace.\n- **INV-03:** An invitation link MUST stop working 7 days after it is sent.\n- **INV-04:** An invitation MUST be sent only to an email address that has text before and after a single at sign.\n\n## Functional requirements\n\n- **FR-01:** [Event-driven] When the admin submits an invitation that passes every check, the system SHALL reserve one seat for the invitee.\n- **FR-02:** [Event-driven] When a seat is reserved for an invitee, the system SHALL send the invitation email to the invitee within 60 seconds.\n- **FR-03:** [Unwanted behavior] If the email address is not valid, then the system SHALL reject the invitation and display \"Enter a valid email address.\"\n- **FR-04:** [Unwanted behavior] If every purchased seat is in use, then the system SHALL reject the invitation and display \"All seats are in use. Add seats to invite more people.\"\n- **FR-05:** [Unwanted behavior] If the email address already belongs to a member or a pending invitation, then the system SHALL reject the invitation and display \"This person is already a member or has a pending invitation.\"\n- **FR-06:** [Unwanted behavior] If the email service does not accept the invitation email within 60 seconds, then the system SHALL display \"We couldn't send the invitation. Try again in a few minutes.\"\n- **FR-07:** [Unwanted behavior] If the admin's account is suspended, then the system SHALL reject the invitation and display \"Your account is suspended. Contact your workspace owner.\"\n- **FR-08:** [Unwanted behavior] If the invitation email cannot be sent, then the system SHALL release the reserved seat.\n- **FR-09:** [Ubiquitous] The system SHALL show the number of seats in use on the Members page.\n\n## Acceptance criteria\n\n### Decision matrix\n\n| Rule | Admin active | Email valid | Already member or invited | Seat available | Expected outcome | Side effects | Covers |\n|------|--------------|-------------|---------------------------|----------------|------------------|--------------|--------|\n| R1   | No           | -           | -                         | -              | Rejected with \"Your account is suspended. Contact your workspace owner.\" | None | FR-07 |\n| R2   | Yes          | No          | -                         | -              | Rejected with \"Enter a valid email address.\" | None | FR-03, INV-04 |\n| R3   | Yes          | Yes         | Yes                       | -              | Rejected with \"This person is already a member or has a pending invitation.\" | None | FR-05, INV-02 |\n| R4   | Yes          | Yes         | No                        | No             | Rejected with \"All seats are in use. Add seats to invite more people.\" | None | FR-04, INV-01 |\n| R5   | Yes          | Yes         | No                        | Yes            | Invitation sent | One seat reserved; invitation email sent to the invitee | FR-01, FR-02 |\n\n### Scenarios\n\n#### AC-01: Admin invites a teammate\n\n- **Covers:** FR-01, FR-02, FR-09\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 3 members\n- **When** the admin invites \"sam@example.com\"\n- **Then** an invitation email arrives for \"sam@example.com\" within 60 seconds\n- **And** the Members page shows 4 of 5 seats in use\n\n#### AC-02: Invitation link expires\n\n- **Covers:** INV-03\n- **Given** an invitation was sent to \"sam@example.com\" 7 days ago\n- **When** the invitee opens the invitation link\n- **Then** the system displays \"This invitation has expired. Ask your admin for a new one.\"\n\n#### AC-03: Email service failure releases the reserved seat\n\n- **Covers:** FR-06, FR-08\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 4 members\n- **And** the email service is not responding\n- **When** the admin invites \"sam@example.com\"\n- **Then** after 60 seconds the system displays \"We couldn't send the invitation. Try again in a few minutes.\"\n- **And** the Members page shows 4 of 5 seats in use\n\n## Effects on shipped behaviour\n\nNone.\n\n## Dependencies and permissions\n\n- **External dependencies:** Email delivery service, which sends the invitation email (failure: FR-06)\n- **Required permissions:** Workspace admin role in the invited workspace\n\n## Assumptions\n\n- The Members page already shows the seat count; found in docs/members-page.md.\n\n## Accepted defaults\n\n- Invitation links expire 7 days after they are sent (INV-03).\n\n## Open questions\n\n- None.\n",
+      "state": "OPEN",
+      "labels": [
+        {
+          "name": "mach:slice"
+        }
+      ],
+      "comments": [],
+      "events": [],
+      "sub_issues": [],
+      "author": {
+        "login": "ben-pm"
+      },
+      "updatedAt": "2026-11-10T09:00:00Z"
+    },
+    "7": {
+      "number": 7,
+      "id": 9007,
+      "title": "Invite by link",
+      "body": "<!-- mach:slice id=SLICE-006 revision=1 epic=#2 depends=none\n     spec-sha256=25ebf751507ceab256c33a7f037385702fa3eb8c0f1f28b1de0fd010a19fde46 why-sha256=d9ecf754dbb4644bca56e94244fd5d4b2b6bcc5071ebd7b52b211de6052905d9 -->\n## Why\n# Intent: Invite a teammate\n\n- **Slice:** SLICE-006 at specs/slices/SLICE-006-invite-teammate.md\n- **Status:** Ready for approval\n\n## Why\n\n- **Problem:** An admin cannot bring a colleague in.\n- **Who it is for:** A workspace admin.\n- **Success looks like:** The colleague receives an invitation.\n\n## Goal ancestry\n\n- **Goal:** Teams can work together\n- **Epic:** EPIC-001: Team membership\n- **Slice:** SLICE-006: An admin invites one teammate.\n\n## Constraints\n\n- None.\n\n## Risk\n\n- **Tier:** High\n- **Reason:** It grants access.\n\n## Deferred work\n\n- None.\n\n## Specification\n# SLICE-006: Invite a teammate by email\n\n## Summary\n\n- **Actor:** Workspace admin\n- **Trigger:** The admin submits one email address on the Members page\n- **Outcome:** The invitee receives an invitation email and one seat is held for them\n\n## Scope\n\n### In scope\n\n- Inviting one teammate by email from the Members page\n- Holding a seat for the invitee as soon as the invitation is sent\n- Refusing invitations that break a seat, duplicate, or email rule\n\n### Out of scope\n\n- None.\n\n## Preconditions\n\n- The admin is signed in to a workspace with at least one purchased seat\n- The workspace's purchased seat count is known\n\n## Invariants\n\n- **INV-01:** A workspace MUST NOT have more members and pending invitations than purchased seats.\n- **INV-02:** An email address MUST NOT hold more than one membership or pending invitation in the same workspace.\n- **INV-03:** An invitation link MUST stop working 7 days after it is sent.\n- **INV-04:** An invitation MUST be sent only to an email address that has text before and after a single at sign.\n\n## Functional requirements\n\n- **FR-01:** [Event-driven] When the admin submits an invitation that passes every check, the system SHALL reserve one seat for the invitee.\n- **FR-02:** [Event-driven] When a seat is reserved for an invitee, the system SHALL send the invitation email to the invitee within 60 seconds.\n- **FR-03:** [Unwanted behavior] If the email address is not valid, then the system SHALL reject the invitation and display \"Enter a valid email address.\"\n- **FR-04:** [Unwanted behavior] If every purchased seat is in use, then the system SHALL reject the invitation and display \"All seats are in use. Add seats to invite more people.\"\n- **FR-05:** [Unwanted behavior] If the email address already belongs to a member or a pending invitation, then the system SHALL reject the invitation and display \"This person is already a member or has a pending invitation.\"\n- **FR-06:** [Unwanted behavior] If the email service does not accept the invitation email within 60 seconds, then the system SHALL display \"We couldn't send the invitation. Try again in a few minutes.\"\n- **FR-07:** [Unwanted behavior] If the admin's account is suspended, then the system SHALL reject the invitation and display \"Your account is suspended. Contact your workspace owner.\"\n- **FR-08:** [Unwanted behavior] If the invitation email cannot be sent, then the system SHALL release the reserved seat.\n- **FR-09:** [Ubiquitous] The system SHALL show the number of seats in use on the Members page.\n\n## Acceptance criteria\n\n### Decision matrix\n\n| Rule | Admin active | Email valid | Already member or invited | Seat available | Expected outcome | Side effects | Covers |\n|------|--------------|-------------|---------------------------|----------------|------------------|--------------|--------|\n| R1   | No           | -           | -                         | -              | Rejected with \"Your account is suspended. Contact your workspace owner.\" | None | FR-07 |\n| R2   | Yes          | No          | -                         | -              | Rejected with \"Enter a valid email address.\" | None | FR-03, INV-04 |\n| R3   | Yes          | Yes         | Yes                       | -              | Rejected with \"This person is already a member or has a pending invitation.\" | None | FR-05, INV-02 |\n| R4   | Yes          | Yes         | No                        | No             | Rejected with \"All seats are in use. Add seats to invite more people.\" | None | FR-04, INV-01 |\n| R5   | Yes          | Yes         | No                        | Yes            | Invitation sent | One seat reserved; invitation email sent to the invitee | FR-01, FR-02 |\n\n### Scenarios\n\n#### AC-01: Admin invites a teammate\n\n- **Covers:** FR-01, FR-02, FR-09\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 3 members\n- **When** the admin invites \"sam@example.com\"\n- **Then** an invitation email arrives for \"sam@example.com\" within 60 seconds\n- **And** the Members page shows 4 of 5 seats in use\n\n#### AC-02: Invitation link expires\n\n- **Covers:** INV-03\n- **Given** an invitation was sent to \"sam@example.com\" 7 days ago\n- **When** the invitee opens the invitation link\n- **Then** the system displays \"This invitation has expired. Ask your admin for a new one.\"\n\n#### AC-03: Email service failure releases the reserved seat\n\n- **Covers:** FR-06, FR-08\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 4 members\n- **And** the email service is not responding\n- **When** the admin invites \"sam@example.com\"\n- **Then** after 60 seconds the system displays \"We couldn't send the invitation. Try again in a few minutes.\"\n- **And** the Members page shows 4 of 5 seats in use\n\n## Effects on shipped behaviour\n\nNone.\n\n## Dependencies and permissions\n\n- **External dependencies:** Email delivery service, which sends the invitation email (failure: FR-06)\n- **Required permissions:** Workspace admin role in the invited workspace\n\n## Assumptions\n\n- The Members page already shows the seat count; found in docs/members-page.md.\n\n## Accepted defaults\n\n- Invitation links expire 7 days after they are sent (INV-03).\n\n## Open questions\n\n- None.\n",
+      "state": "OPEN",
+      "labels": [
+        {
+          "name": "mach:slice"
+        },
+        {
+          "name": "mach:ready"
+        }
+      ],
+      "comments": [
+        {
+          "login": "ada-pm",
+          "id": 3001,
+          "cid": 70007,
+          "body": "Approved in MACH Product Studio by ada-pm: SLICE-006, revision 1.\n\n- Specification SHA-256: `25ebf751507ceab256c33a7f037385702fa3eb8c0f1f28b1de0fd010a19fde46`\n- Why SHA-256: `d9ecf754dbb4644bca56e94244fd5d4b2b6bcc5071ebd7b52b211de6052905d9`\n\n<!-- mach:approval id=SLICE-006 revision=1 by=ada-pm spec-sha256=25ebf751507ceab256c33a7f037385702fa3eb8c0f1f28b1de0fd010a19fde46 why-sha256=d9ecf754dbb4644bca56e94244fd5d4b2b6bcc5071ebd7b52b211de6052905d9 -->",
+          "created_at": "2026-11-17T14:00:30Z",
+          "updated_at": "2026-11-17T14:00:30Z"
+        }
+      ],
+      "events": [
+        {
+          "event": "labeled",
+          "label": "mach:slice",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T14:00:29Z"
+        },
+        {
+          "event": "labeled",
+          "label": "mach:ready",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T14:00:31Z"
+        }
+      ],
+      "sub_issues": [],
+      "author": {
+        "login": "ada-pm"
+      },
+      "updatedAt": "2026-11-17T14:00:31Z"
+    },
+    "8": {
+      "number": 8,
+      "id": 9008,
+      "title": "Invite with a message",
+      "body": "<!-- mach:slice id=SLICE-009 revision=1 epic=#2 depends=none\n     spec-sha256=54efe68cdb341a714ae83e1f80e01794b5f4ec7c656c80c927c399b89a7d32a0 why-sha256=164f54e86d2e9ae7cb643ec401a9cff78d63c363110af608a8785872a0a79358 -->\n## Why\n# Intent: Invite a teammate\n\n- **Slice:** SLICE-009 at specs/slices/SLICE-009-invite-teammate.md\n- **Status:** Ready for approval\n\n## Why\n\n- **Problem:** An admin cannot bring a colleague in.\n- **Who it is for:** A workspace admin.\n- **Success looks like:** The colleague receives an invitation.\n\n## Goal ancestry\n\n- **Goal:** Teams can work together\n- **Epic:** EPIC-001: Team membership\n- **Slice:** SLICE-009: An admin invites one teammate.\n\n## Constraints\n\n- None.\n\n## Risk\n\n- **Tier:** High\n- **Reason:** It grants access.\n\n## Deferred work\n\n- None.\n\n## Specification\n# SLICE-009: Invite a teammate by email\n\n## Summary\n\n- **Actor:** Workspace admin\n- **Trigger:** The admin submits one email address on the Members page\n- **Outcome:** The invitee receives an invitation email and one seat is held for them\n\n## Scope\n\n### In scope\n\n- Inviting one teammate by email from the Members page\n- Holding a seat for the invitee as soon as the invitation is sent\n- Refusing invitations that break a seat, duplicate, or email rule\n\n### Out of scope\n\n- None.\n\n## Preconditions\n\n- The admin is signed in to a workspace with at least one purchased seat\n- The workspace's purchased seat count is known\n\n## Invariants\n\n- **INV-01:** A workspace MUST NOT have more members and pending invitations than purchased seats.\n- **INV-02:** An email address MUST NOT hold more than one membership or pending invitation in the same workspace.\n- **INV-03:** An invitation link MUST stop working 7 days after it is sent.\n- **INV-04:** An invitation MUST be sent only to an email address that has text before and after a single at sign.\n\n## Functional requirements\n\n- **FR-01:** [Event-driven] When the admin submits an invitation that passes every check, the system SHALL reserve one seat for the invitee.\n- **FR-02:** [Event-driven] When a seat is reserved for an invitee, the system SHALL send the invitation email to the invitee within 60 seconds.\n- **FR-03:** [Unwanted behavior] If the email address is not valid, then the system SHALL reject the invitation and display \"Enter a valid email address.\"\n- **FR-04:** [Unwanted behavior] If every purchased seat is in use, then the system SHALL reject the invitation and display \"All seats are in use. Add seats to invite more people.\"\n- **FR-05:** [Unwanted behavior] If the email address already belongs to a member or a pending invitation, then the system SHALL reject the invitation and display \"This person is already a member or has a pending invitation.\"\n- **FR-06:** [Unwanted behavior] If the email service does not accept the invitation email within 60 seconds, then the system SHALL display \"We couldn't send the invitation. Try again in a few minutes.\"\n- **FR-07:** [Unwanted behavior] If the admin's account is suspended, then the system SHALL reject the invitation and display \"Your account is suspended. Contact your workspace owner.\"\n- **FR-08:** [Unwanted behavior] If the invitation email cannot be sent, then the system SHALL release the reserved seat.\n- **FR-09:** [Ubiquitous] The system SHALL show the number of seats in use on the Members page.\n\n## Acceptance criteria\n\n### Decision matrix\n\n| Rule | Admin active | Email valid | Already member or invited | Seat available | Expected outcome | Side effects | Covers |\n|------|--------------|-------------|---------------------------|----------------|------------------|--------------|--------|\n| R1   | No           | -           | -                         | -              | Rejected with \"Your account is suspended. Contact your workspace owner.\" | None | FR-07 |\n| R2   | Yes          | No          | -                         | -              | Rejected with \"Enter a valid email address.\" | None | FR-03, INV-04 |\n| R3   | Yes          | Yes         | Yes                       | -              | Rejected with \"This person is already a member or has a pending invitation.\" | None | FR-05, INV-02 |\n| R4   | Yes          | Yes         | No                        | No             | Rejected with \"All seats are in use. Add seats to invite more people.\" | None | FR-04, INV-01 |\n| R5   | Yes          | Yes         | No                        | Yes            | Invitation sent | One seat reserved; invitation email sent to the invitee | FR-01, FR-02 |\n\n### Scenarios\n\n#### AC-01: Admin invites a teammate\n\n- **Covers:** FR-01, FR-02, FR-09\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 3 members\n- **When** the admin invites \"sam@example.com\"\n- **Then** an invitation email arrives for \"sam@example.com\" within 60 seconds\n- **And** the Members page shows 4 of 5 seats in use\n\n#### AC-02: Invitation link expires\n\n- **Covers:** INV-03\n- **Given** an invitation was sent to \"sam@example.com\" 7 days ago\n- **When** the invitee opens the invitation link\n- **Then** the system displays \"This invitation has expired. Ask your admin for a new one.\"\n\n#### AC-03: Email service failure releases the reserved seat\n\n- **Covers:** FR-06, FR-08\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 4 members\n- **And** the email service is not responding\n- **When** the admin invites \"sam@example.com\"\n- **Then** after 60 seconds the system displays \"We couldn't send the invitation. Try again in a few minutes.\"\n- **And** the Members page shows 4 of 5 seats in use\n\n## Effects on shipped behaviour\n\nNone.\n\n## Dependencies and permissions\n\n- **External dependencies:** Email delivery service, which sends the invitation email (failure: FR-06)\n- **Required permissions:** Workspace admin role in the invited workspace\n\n## Assumptions\n\n- The Members page already shows the seat count; found in docs/members-page.md.\n\n## Accepted defaults\n\n- Invitation links expire 7 days after they are sent (INV-03).\n\n## Open questions\n\n- None.\n",
+      "state": "OPEN",
+      "labels": [
+        {
+          "name": "mach:slice"
+        }
+      ],
+      "comments": [
+        {
+          "login": "ada-pm",
+          "id": 3001,
+          "cid": 70008,
+          "body": "Approved in MACH Product Studio by ada-pm: SLICE-009, revision 1.\n\n- Specification SHA-256: `54efe68cdb341a714ae83e1f80e01794b5f4ec7c656c80c927c399b89a7d32a0`\n- Why SHA-256: `164f54e86d2e9ae7cb643ec401a9cff78d63c363110af608a8785872a0a79358`\n\n<!-- mach:approval id=SLICE-009 revision=1 by=ada-pm spec-sha256=54efe68cdb341a714ae83e1f80e01794b5f4ec7c656c80c927c399b89a7d32a0 why-sha256=164f54e86d2e9ae7cb643ec401a9cff78d63c363110af608a8785872a0a79358 -->",
+          "created_at": "2026-11-17T14:00:34Z",
+          "updated_at": "2026-11-17T14:00:34Z"
+        }
+      ],
+      "events": [
+        {
+          "event": "labeled",
+          "label": "mach:slice",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T14:00:33Z"
+        }
+      ],
+      "sub_issues": [],
+      "author": {
+        "login": "ada-pm"
+      },
+      "updatedAt": "2026-11-17T14:00:34Z"
+    }
+  },
+  "labels": [
+    "mach:project",
+    "mach:epic",
+    "mach:slice",
+    "mach:ready"
+  ],
+  "accounts": {
+    "ada-pm": {
+      "id": 3001,
+      "role": "write"
+    },
+    "ben-pm": {
+      "id": 3002,
+      "role": "write"
+    },
+    "erin-eng": {
+      "id": 2001,
+      "role": "admin"
+    }
+  },
+  "next_number": 9
+}

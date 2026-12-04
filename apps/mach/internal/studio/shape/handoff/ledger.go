@@ -55,8 +55,8 @@ type Ledger struct {
 	Slices        map[string]*Entry    `json:"slices"`
 	Seen          Seen                 `json:"seen"`
 	Order         map[string]*Order    `json:"order"`
-	Principles    *SetRecord           `json:"principles,omitempty"` // always written once loaded (0.38.1 wrote {})
-	Needs         *SetRecord           `json:"needs,omitempty"`      // only once the project has technical needs
+	Principles    *SetRecord           `json:"principles"`     // always written once loaded (0.38.1 wrote {})
+	Needs         *SetRecord           `json:"needs,omitzero"` // only once the project has technical needs (0.38.1 wrote {} then)
 	Rest          store.Rest           `json:"-"`
 }
 
@@ -64,7 +64,7 @@ type Ledger struct {
 type ProjectLink struct {
 	Number     int        `json:"number"`
 	TextSHA256 *string    `json:"text_sha256,omitempty"` // the project's own text this workspace last saw on GitHub
-	PinTried   bool       `json:"pin_tried,omitempty"`
+	PinTried   bool       `json:"pin_tried,omitzero"`
 	Pinned     *bool      `json:"pinned,omitempty"`
 	Rest       store.Rest `json:"-"`
 }
@@ -184,20 +184,20 @@ type Move struct {
 
 // Seen is what GitHub held at the last read.
 type Seen struct {
-	Taken        []string                `json:"taken,omitempty"` // the slice IDs GitHub's issues hold
-	Slices       map[string][]SeenSlice  `json:"slices,omitempty"`
-	Epics        []SeenEpic              `json:"epics,omitempty"`
-	Project      []SeenProject           `json:"project,omitempty"`
+	Taken        []string                `json:"taken,omitzero"` // the slice IDs GitHub's issues hold
+	Slices       map[string][]SeenSlice  `json:"slices,omitzero"`
+	Epics        []SeenEpic              `json:"epics,omitzero"`
+	Project      []SeenProject           `json:"project,omitzero"`
 	Principles   *SeenSet                `json:"principles,omitempty"`
 	Needs        *SeenSet                `json:"needs,omitempty"`
-	TextChanged  map[string]*TextWaiting `json:"text_changed,omitempty"`
-	EpicLost     map[string]*Lost        `json:"epic_lost,omitempty"`
-	Clashes      []Clash                 `json:"clashes,omitempty"`
+	TextChanged  map[string]*TextWaiting `json:"text_changed,omitzero"`
+	EpicLost     map[string]*Lost        `json:"epic_lost,omitzero"`
+	Clashes      []Clash                 `json:"clashes,omitzero"`
 	RefreshedAt  string                  `json:"refreshed_at,omitempty"`
 	Problem      string                  `json:"problem,omitempty"`
 	ProblemAt    string                  `json:"problem_at,omitempty"`
-	OrderTaken   []string                `json:"order_taken,omitempty"`
-	OrderNotRead []string                `json:"order_not_read,omitempty"`
+	OrderTaken   []string                `json:"order_taken,omitzero"`
+	OrderNotRead []string                `json:"order_not_read,omitzero"`
 	Rest         store.Rest              `json:"-"`
 }
 
@@ -249,12 +249,12 @@ type SeenSet struct {
 	Issue      *int              `json:"issue"`
 	Revision   *int              `json:"revision"`
 	SHA256     string            `json:"sha256,omitempty"`
-	Intact     bool              `json:"intact,omitempty"`
-	Approved   bool              `json:"approved,omitempty"`
+	Intact     bool              `json:"intact,omitzero"`
+	Approved   bool              `json:"approved,omitzero"`
 	ApprovedBy string            `json:"approved_by,omitempty"`
 	Principles []rules.Principle `json:"principles,omitempty"`
 	Needs      []rules.Need      `json:"needs,omitempty"`
-	None       []string          `json:"none,omitempty"`
+	None       []string          `json:"none,omitzero"`
 	ReadAt     string            `json:"read_at"`
 	Rest       store.Rest        `json:"-"`
 }
@@ -290,14 +290,14 @@ type Clash struct {
 type SetRecord struct {
 	Saved        *string        `json:"saved,omitempty"` // "github" or "folder"
 	Revision     *int           `json:"revision,omitempty"`
-	BaseRevision int            `json:"base_revision,omitempty"`
+	BaseRevision int            `json:"base_revision,omitzero"`
 	SHA256       *string        `json:"sha256,omitempty"`
 	Published    jsontext.Value `json:"published,omitempty"` // the items: principles or needs, as each kind writes them
 	ApprovedBy   *string        `json:"approved_by,omitempty"`
 	PublishedAt  *string        `json:"published_at,omitempty"`
 	Issue        *int           `json:"issue,omitempty"`
 	Run          *SetRun        `json:"run,omitempty"`
-	None         []string       `json:"none,omitempty"` // the needs' kinds with nothing to say
+	None         []string       `json:"none,omitzero"` // the needs' kinds with nothing to say
 	Rest         store.Rest     `json:"-"`
 }
 
@@ -308,7 +308,7 @@ type SetRun struct {
 	Login     string            `json:"login"`
 	Steps     map[string]string `json:"steps"`
 	StartedAt string            `json:"started_at"`
-	None      []string          `json:"none,omitempty"`
+	None      []string          `json:"none,omitzero"`
 	Rest      store.Rest        `json:"-"`
 }
 

@@ -1,0 +1,12 @@
+{
+  "name": "Team Space",
+  "outcomes": [
+    "Teams can work together",
+    "Admins stay in control of who has access"
+  ],
+  "project_id": "team-space",
+  "revision": 1,
+  "schema_version": 1,
+  "status": "draft",
+  "vision": "Teams work together without friction."
+}

@@ -1,0 +1,73 @@
+{
+  "applied": {
+    "epics": {
+      "E1": "EPIC-001"
+    },
+    "slices": {
+      "M1": "SLICE-005",
+      "M2": "SLICE-006"
+    }
+  },
+  "epics": [
+    {
+      "criteria": [
+        "Only invited people join"
+      ],
+      "key": "E1",
+      "title": "Workspace members"
+    }
+  ],
+  "mapped_at": "2026-12-04T16:55:26Z",
+  "prd_id": "PRD-01",
+  "prd_sha256": "583db8b59444029ca677edf8770e7166b67e64dadd0c177a3863a820c11d667f",
+  "revision": 1,
+  "schema_version": 1,
+  "settled": {
+    "1": {
+      "as": "slice",
+      "at": "2026-12-04T16:55:26Z",
+      "reason": "The opening belongs to inviting.",
+      "slice": "M1"
+    },
+    "4": {
+      "as": "later",
+      "at": "2026-12-04T16:55:26Z",
+      "reason": "Not this quarter."
+    },
+    "5": {
+      "as": "out-of-scope",
+      "at": "2026-12-04T16:55:26Z",
+      "reason": "Billing is the finance team's."
+    }
+  },
+  "slices": [
+    {
+      "cites": [
+        [
+          5,
+          9
+        ]
+      ],
+      "depends_on": [],
+      "epic": "E1",
+      "key": "M1",
+      "scope": "An admin invites one teammate by email.",
+      "title": "Invite a teammate"
+    },
+    {
+      "cites": [
+        [
+          11,
+          14
+        ]
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "epic": "E1",
+      "key": "M2",
+      "scope": "An admin removes one member.",
+      "title": "Remove a member"
+    }
+  ]
+}

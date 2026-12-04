@@ -1,0 +1,142 @@
+{
+  "epics": {
+    "EPIC-001": {
+      "number": 2,
+      "text_sha256": "0815aacbf545f13249ede24d3be6fac5facde701e54b8e4eaae412a422cd370d"
+    }
+  },
+  "form": "sub_issues",
+  "order": {
+    "EPIC-001": {
+      "github": {
+        "read_at": "2026-12-04T16:55:38Z",
+        "repository": "acme/team-space",
+        "slices": [
+          "SLICE-001"
+        ]
+      },
+      "move": null,
+      "slices": [],
+      "taken_at": null
+    }
+  },
+  "principles": {},
+  "project": {
+    "number": 1,
+    "pin_tried": true,
+    "pinned": true,
+    "text_sha256": "fc93777c1fce8e03a75f061304d554f19387926f9719fa6508abd4851bb1e7e4"
+  },
+  "repository": "acme/team-space",
+  "schema_version": 1,
+  "seen": {
+    "clashes": [
+      {
+        "id": "SLICE-001",
+        "kept": 3,
+        "kind": "slice",
+        "note": "SLICE-001 is held by more than one open issue on GitHub: #3 was made first, then #4. Yours is #3, which keeps the number.",
+        "others": [
+          4
+        ],
+        "urls": {
+          "3": "https://github.com/acme/team-space/issues/3",
+          "4": "https://github.com/acme/team-space/issues/4"
+        },
+        "yours": "kept"
+      }
+    ],
+    "epics": [
+      {
+        "epic_id": "EPIC-001",
+        "number": 2,
+        "title": "Team membership"
+      }
+    ],
+    "order_not_read": [],
+    "order_taken": [],
+    "principles": {
+      "issue": 1,
+      "read_at": "2026-12-04T16:55:38Z",
+      "revision": null
+    },
+    "problem": null,
+    "problem_at": null,
+    "project": [
+      {
+        "name": "Team Space",
+        "number": 1,
+        "project_id": "team-space",
+        "state": "open"
+      }
+    ],
+    "refreshed_at": "2026-12-04T16:55:38Z",
+    "slices": {
+      "SLICE-001": [
+        {
+          "approved_by": "ada-pm",
+          "comments_read": true,
+          "epic_issue": 2,
+          "issue": 3,
+          "matches_approval": true,
+          "question": null,
+          "revision": 1,
+          "state": "open",
+          "state_label": "mach:ready",
+          "times": {
+            "building": null,
+            "marked_ready": "2026-11-17T10:00:07Z",
+            "question": null,
+            "shipped": null
+          },
+          "title": "Invite a teammate"
+        },
+        {
+          "approved_by": "ben-pm",
+          "comments_read": true,
+          "epic_issue": 2,
+          "issue": 4,
+          "matches_approval": true,
+          "question": null,
+          "revision": 1,
+          "state": "open",
+          "state_label": "mach:ready",
+          "times": {
+            "building": null,
+            "marked_ready": "2026-11-17T10:00:11Z",
+            "question": null,
+            "shipped": null
+          },
+          "title": "Remove a teammate"
+        }
+      ]
+    },
+    "taken": [
+      "SLICE-001"
+    ],
+    "text_changed": {}
+  },
+  "slices": {
+    "SLICE-001": {
+      "approved_by": "ada-pm",
+      "base": {
+        "github": "1:9e25acf6b16c84bd3bbf1cd58a36f7a1883b90f7a7305dd72a8f32fdc8dc6ba7:1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803:-:intact",
+        "mocks": null,
+        "revision": 1,
+        "spec": "9e25acf6b16c84bd3bbf1cd58a36f7a1883b90f7a7305dd72a8f32fdc8dc6ba7",
+        "why": "1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803"
+      },
+      "base_revision": 1,
+      "id": 9003,
+      "jira": null,
+      "number": 3,
+      "ready_at": "2026-12-04T16:55:37Z",
+      "revision": 1,
+      "run": null,
+      "saved": "github",
+      "shipped": [],
+      "spec_sha256": "9e25acf6b16c84bd3bbf1cd58a36f7a1883b90f7a7305dd72a8f32fdc8dc6ba7",
+      "why_sha256": "1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803"
+    }
+  }
+}

@@ -119,7 +119,7 @@ type Write struct {
 	DoneAt     string     `json:"done_at,omitempty"`
 	GaveUpKind string     `json:"gave_up_kind,omitempty"`
 	GaveUpAt   string     `json:"gave_up_at,omitempty"`
-	Reported   bool       `json:"reported,omitempty"`
+	Reported   bool       `json:"reported,omitzero"`
 	Rest       store.Rest `json:"-"`
 }
 

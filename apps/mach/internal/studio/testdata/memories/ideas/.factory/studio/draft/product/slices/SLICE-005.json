@@ -1,0 +1,19 @@
+{
+  "dependencies": [],
+  "epic_id": "EPIC-001",
+  "open_questions": [],
+  "project_id": "team-space",
+  "revision": 1,
+  "schema_version": 1,
+  "serves": {
+    "idea": "IDEA-008",
+    "outcomes": [
+      "O-1"
+    ]
+  },
+  "slice_id": "SLICE-005",
+  "spec_path": null,
+  "spec_sha256": null,
+  "status": "draft",
+  "title": "Show my loans"
+}

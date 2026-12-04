@@ -178,7 +178,7 @@ type LookupRule struct {
 // LookupSimilar is a similar idea or request.
 type LookupSimilar struct {
 	Idea    string  `json:"idea,omitempty"`
-	Request int     `json:"request,omitempty"`
+	Request int     `json:"request,omitzero"`
 	Note    *string `json:"note"`
 }
 

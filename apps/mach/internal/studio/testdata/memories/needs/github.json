@@ -1,0 +1,87 @@
+{
+  "repo": "acme/team-space",
+  "me": "ada-pm",
+  "issues": {
+    "1": {
+      "number": 1,
+      "id": 9001,
+      "title": "Team Space",
+      "body": "<!-- mach:project id=team-space -->\n## Vision\nTeams work together.\n\n## Outcomes\n- Teams can work together\n\n## Technical needs\n\n<!-- mach:needs revision=4 sha256=657f4940fd6e807b9f957f3e264a251947580094c64b43ee07e665b3c981a916 -->\n\n- **TN-01** (people, revision 1, active)\n  - Statement: About three hundred staff use it from two offices, busiest on Monday mornings.\n  - Why: It sets how large it must be.\n\n- **TN-02** (data, revision 1, active)\n  - Statement: Invitations are kept at most one year; member names and email addresses are personal data.\n  - Why: Privacy law.\n\n- **TN-03** (priority, revision 1, active)\n  - Statement: When safety and speed of change conflict, safety wins.\n  - Why: A mistake costs more than a delay.\n\nWritten by MACH Product Studio.\n",
+      "state": "OPEN",
+      "labels": [
+        {
+          "name": "mach:project"
+        }
+      ],
+      "comments": [
+        {
+          "login": "ada-pm",
+          "id": 3001,
+          "cid": 70001,
+          "body": "Technical needs approved in MACH Product Studio by ada-pm: revision 1.\n\n- Needs SHA-256: `452e454bd25fcfb34e5cf006e9f8bb11628d3fd88a0bcb013ef2515e9d4824d7`\n\n<!-- mach:needs-approval revision=1 by=ada-pm sha256=452e454bd25fcfb34e5cf006e9f8bb11628d3fd88a0bcb013ef2515e9d4824d7 -->",
+          "created_at": "2026-11-17T10:00:03Z",
+          "updated_at": "2026-11-17T10:00:03Z"
+        },
+        {
+          "login": "ben-pm",
+          "id": 3002,
+          "cid": 70002,
+          "body": "Technical needs approved in MACH Product Studio by ben-pm: revision 2.\n\n- Needs SHA-256: `be24daac80ebe6a5d71e12f891e0f423b6e8cf2800d5010b7af6b9059a17cd12`\n\n<!-- mach:needs-approval revision=2 by=ben-pm sha256=be24daac80ebe6a5d71e12f891e0f423b6e8cf2800d5010b7af6b9059a17cd12 -->",
+          "created_at": "2026-11-17T10:00:05Z",
+          "updated_at": "2026-11-17T10:00:05Z"
+        },
+        {
+          "login": "ben-pm",
+          "id": 3002,
+          "cid": 70003,
+          "body": "Technical needs approved in MACH Product Studio by ben-pm: revision 3.\n\n- Needs SHA-256: `e61e1864799e2ef23b487bc02df73b6ba69ab1d078e458749c36eb648d645c8e`\n\n<!-- mach:needs-approval revision=3 by=ben-pm sha256=e61e1864799e2ef23b487bc02df73b6ba69ab1d078e458749c36eb648d645c8e -->",
+          "created_at": "2026-11-17T10:00:07Z",
+          "updated_at": "2026-11-17T10:00:07Z"
+        },
+        {
+          "login": "ada-pm",
+          "id": 3001,
+          "cid": 70004,
+          "body": "Technical needs approved in MACH Product Studio by ada-pm: revision 4.\n\n- Needs SHA-256: `657f4940fd6e807b9f957f3e264a251947580094c64b43ee07e665b3c981a916`\n\n<!-- mach:needs-approval revision=4 by=ada-pm sha256=657f4940fd6e807b9f957f3e264a251947580094c64b43ee07e665b3c981a916 -->",
+          "created_at": "2026-11-17T10:00:09Z",
+          "updated_at": "2026-11-17T10:00:09Z"
+        }
+      ],
+      "events": [
+        {
+          "event": "labeled",
+          "label": "mach:project",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:02Z"
+        }
+      ],
+      "sub_issues": [],
+      "author": {
+        "login": "ada-pm"
+      },
+      "updatedAt": "2026-11-17T10:00:09Z",
+      "pinned": true
+    }
+  },
+  "labels": [
+    "mach:project"
+  ],
+  "accounts": {
+    "ada-pm": {
+      "id": 3001,
+      "role": "write"
+    },
+    "ben-pm": {
+      "id": 3002,
+      "role": "write"
+    },
+    "erin-eng": {
+      "id": 2001,
+      "role": "admin"
+    }
+  },
+  "next_number": 2
+}

@@ -1,0 +1,11 @@
+{
+  "name": "Workbench",
+  "outcomes": [
+    "Rooms are never double-booked"
+  ],
+  "project_id": "workbench",
+  "revision": 1,
+  "schema_version": 1,
+  "status": "draft",
+  "vision": "Teams book shared rooms."
+}

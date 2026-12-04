@@ -1,0 +1,138 @@
+{
+  "repo": "acme/team-space",
+  "me": "ada-pm",
+  "issues": {
+    "1": {
+      "number": 1,
+      "id": 9001,
+      "title": "Team Space",
+      "body": "<!-- mach:project id=team-space -->\n## Vision\nTeams work together.\n\n## Outcomes\n- Teams can work together\n\nWritten by MACH Product Studio.\n",
+      "state": "OPEN",
+      "labels": [
+        {
+          "name": "mach:project"
+        }
+      ],
+      "comments": [],
+      "events": [
+        {
+          "event": "labeled",
+          "label": "mach:project",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:02Z"
+        }
+      ],
+      "sub_issues": [],
+      "author": {
+        "login": "ada-pm"
+      },
+      "updatedAt": "2026-11-17T10:00:02Z",
+      "pinned": true
+    },
+    "2": {
+      "number": 2,
+      "id": 9002,
+      "title": "Team membership",
+      "body": "<!-- mach:epic id=EPIC-001 -->\n## Done when\n- Only invited people can join\n\nWritten by MACH Product Studio.\n",
+      "state": "OPEN",
+      "labels": [
+        {
+          "name": "mach:epic"
+        }
+      ],
+      "comments": [],
+      "events": [
+        {
+          "event": "labeled",
+          "label": "mach:epic",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:04Z"
+        }
+      ],
+      "sub_issues": [
+        9003
+      ],
+      "author": {
+        "login": "ada-pm"
+      },
+      "updatedAt": "2026-11-17T10:00:04Z"
+    },
+    "3": {
+      "number": 3,
+      "id": 9003,
+      "title": "Clearer expired invitation message",
+      "body": "<!-- mach:slice id=SLICE-002 revision=1 epic=#2 depends=none\n     spec-sha256=e891d94b9bad92900fd638366d0a4edd30d13f636955e01a702502bc15023660 why-sha256=a25fe6361dc9786c539c1b74cf5cfd354a803f85083169edb6bc76dc652e7356 kind=small change=adjustment -->\n## Why\n# Intent: Clearer expired invitation message\n\n- **Slice:** SLICE-002 at specs/slices/SLICE-002-expired-invitation-message.md\n- **Status:** Ready for approval\n\n## Why\n\n- **Problem:** An invitee with an expired link does not know who to ask.\n- **Who it is for:** An invitee.\n- **Success looks like:** The invitee asks the right person for a new invitation.\n\n## Goal ancestry\n\n- **Goal:** Teams can work together\n- **Epic:** EPIC-001: Team membership\n- **Slice:** SLICE-002: An expired link says who to ask.\n\n## Constraints\n\n- None.\n\n## Risk\n\n- **Tier:** Low\n- **Reason:** It changes one message.\n\n## Deferred work\n\n- None.\n\n## Specification\n# SLICE-002: Clearer expired invitation message\n\n## Summary\n\n- **Actor:** Invitee\n- **Trigger:** The invitee opens an invitation link that has expired\n- **Outcome:** The invitee is told who to ask for a new invitation\n\n## Scope\n\n### In scope\n\n- The message shown when an expired invitation link is opened\n\n### Out of scope\n\n- None.\n\n## Preconditions\n\n- The invitation link was sent more than 7 days ago\n\n## Invariants\n\n- **INV-01:** An expired invitation link MUST NOT add the invitee to the workspace.\n\n## Functional requirements\n\n- **FR-01:** [Unwanted behavior] If the invitee opens an expired invitation link, then the system SHALL display \"This invitation has expired. Ask the person who invited you for a new one.\"\n\n## Acceptance criteria\n\n### Decision matrix\n\n| Rule | Link expired (Yes / No) | Expected outcome | Side effects | Covers |\n|---|---|---|---|---|\n| R1 | Yes | Shows \"This invitation has expired. Ask the person who invited you for a new one.\" | None | FR-01, INV-01 |\n| R2 | No | Not possible: this slice covers only expired links | None | INV-01 |\n\n### Scenarios\n\n#### AC-01: An expired link says who to ask\n\n- **Covers:** FR-01, INV-01\n- **Given** an invitation was sent to \"sam@example.com\" 8 days ago\n- **When** the invitee opens the invitation link\n- **Then** the system displays \"This invitation has expired. Ask the person who invited you for a new one.\"\n- **And** \"sam@example.com\" is not a member of the workspace\n\n## Effects on shipped behaviour\n\nNone.\n\n## Dependencies and permissions\n\n- **External dependencies:** None.\n- **Required permissions:** None.\n\n## Assumptions\n\n- None.\n\n## Accepted defaults\n\n- None.\n\n## Open questions\n\n- None.\n",
+      "state": "OPEN",
+      "labels": [
+        {
+          "name": "mach:slice"
+        },
+        {
+          "name": "mach:ready"
+        }
+      ],
+      "comments": [
+        {
+          "login": "ada-pm",
+          "id": 3001,
+          "cid": 70001,
+          "body": "Approved in MACH Product Studio by ada-pm: SLICE-002, revision 1.\n\n- Specification SHA-256: `e891d94b9bad92900fd638366d0a4edd30d13f636955e01a702502bc15023660`\n- Why SHA-256: `a25fe6361dc9786c539c1b74cf5cfd354a803f85083169edb6bc76dc652e7356`\n- Small change: an adjustment\n\n<!-- mach:approval id=SLICE-002 revision=1 by=ada-pm spec-sha256=e891d94b9bad92900fd638366d0a4edd30d13f636955e01a702502bc15023660 why-sha256=a25fe6361dc9786c539c1b74cf5cfd354a803f85083169edb6bc76dc652e7356 kind=small change=adjustment -->",
+          "created_at": "2026-11-17T10:00:07Z",
+          "updated_at": "2026-11-17T10:00:07Z"
+        }
+      ],
+      "events": [
+        {
+          "event": "labeled",
+          "label": "mach:slice",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:06Z"
+        },
+        {
+          "event": "labeled",
+          "label": "mach:ready",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:08Z"
+        }
+      ],
+      "sub_issues": [],
+      "author": {
+        "login": "ada-pm"
+      },
+      "updatedAt": "2026-11-17T10:00:08Z"
+    }
+  },
+  "labels": [
+    "mach:project",
+    "mach:epic",
+    "mach:slice",
+    "mach:ready"
+  ],
+  "accounts": {
+    "ada-pm": {
+      "id": 3001,
+      "role": "write"
+    },
+    "ben-pm": {
+      "id": 3002,
+      "role": "write"
+    },
+    "erin-eng": {
+      "id": 2001,
+      "role": "admin"
+    }
+  },
+  "next_number": 4
+}

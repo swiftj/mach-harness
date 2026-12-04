@@ -1,0 +1,71 @@
+{
+  "applied": {
+    "epics": {
+      "E1": "EPIC-002",
+      "E2": "EPIC-003"
+    },
+    "slices": {
+      "S1": "SLICE-005",
+      "S2": "SLICE-006"
+    }
+  },
+  "brief_sha256": "5c0fcf8917b5ec60044fbc43068faadc6c89a54f8c485c23a941f799fae08836",
+  "epics": [
+    {
+      "criteria": [
+        "A member renews without calling"
+      ],
+      "key": "E1",
+      "title": "Renew loans yourself"
+    },
+    {
+      "criteria": [
+        "A refusal says why"
+      ],
+      "key": "E2",
+      "title": "Member notices"
+    }
+  ],
+  "idea_id": "IDEA-001",
+  "mapped_at": "2026-12-04T16:54:33Z",
+  "revision": 1,
+  "route": "several-epics",
+  "schema_version": 1,
+  "settled": {},
+  "slices": [
+    {
+      "cites": [
+        [
+          9,
+          10
+        ]
+      ],
+      "depends_on": [],
+      "epic": "E1",
+      "key": "S1",
+      "outcomes": [
+        "O-1"
+      ],
+      "scope": "One loan, from the loans page",
+      "title": "Renew a loan from my loans"
+    },
+    {
+      "cites": [
+        [
+          11,
+          12
+        ]
+      ],
+      "depends_on": [
+        "S1"
+      ],
+      "epic": "E2",
+      "key": "S2",
+      "outcomes": [
+        "O-2"
+      ],
+      "scope": "The reason, on the loans page",
+      "title": "Say why a renewal is refused"
+    }
+  ]
+}

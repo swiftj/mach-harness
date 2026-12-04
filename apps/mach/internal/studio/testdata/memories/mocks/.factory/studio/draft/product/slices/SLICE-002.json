@@ -1,0 +1,18 @@
+{
+  "dependencies": [
+    "SLICE-001"
+  ],
+  "epic_id": "EPIC-001",
+  "open_questions": [],
+  "project_id": "team-space",
+  "revision": 2,
+  "schema_version": 1,
+  "slice_id": "SLICE-002",
+  "spec_path": null,
+  "spec_sha256": null,
+  "status": "draft",
+  "title": "Remove a teammate",
+  "tracking": {
+    "jira": "TEAM-30"
+  }
+}

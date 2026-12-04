@@ -1,0 +1,14 @@
+{
+  "principles": [
+    {
+      "id": "PP-01",
+      "reason": "Readers rely on it.",
+      "revision": 1,
+      "statement": "A published version MUST NOT be changed in place.",
+      "status": "active",
+      "title": "Versions stay as published"
+    }
+  ],
+  "project_id": "workbench",
+  "schema_version": 1
+}

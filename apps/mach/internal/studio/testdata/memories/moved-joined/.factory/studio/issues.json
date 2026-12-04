@@ -1,0 +1,76 @@
+{
+  "epics": {},
+  "form": null,
+  "order": {
+    "EPIC-002": {
+      "github": null,
+      "move": null,
+      "slices": [
+        "SLICE-002",
+        "SLICE-003"
+      ],
+      "taken_at": null
+    },
+    "EPIC-003": {
+      "github": null,
+      "move": null,
+      "slices": [
+        "SLICE-004"
+      ],
+      "taken_at": null
+    }
+  },
+  "principles": {
+    "approved_by": "ada-pm",
+    "base_revision": 1,
+    "issue": 1,
+    "published": [
+      {
+        "id": "PP-01",
+        "reason": "Readers rely on it.",
+        "revision": 1,
+        "statement": "A published version MUST NOT be changed in place.",
+        "status": "active",
+        "title": "Versions stay as published"
+      }
+    ],
+    "published_at": "2026-12-04T16:56:35Z",
+    "revision": 1,
+    "run": null,
+    "saved": "github",
+    "sha256": "66388b1b50faa776c4863489fc820cc62c9b45a48ecdc27c2ec88eb79907758f"
+  },
+  "project": {
+    "number": 1,
+    "pin_tried": true,
+    "pinned": true,
+    "text_sha256": "8d91a3fcfd47b2bb53a1d9ddb3f5943bed101abda937739bca6a3c177cb1af1d"
+  },
+  "repository": "acme/team-space",
+  "schema_version": 1,
+  "seen": {
+    "epics": [],
+    "principles": {
+      "approved": true,
+      "approved_by": "ada-pm",
+      "intact": true,
+      "issue": 1,
+      "principles": [
+        {
+          "id": "PP-01",
+          "reason": "Readers rely on it.",
+          "revision": 1,
+          "statement": "A published version MUST NOT be changed in place.",
+          "status": "active",
+          "title": "Versions stay as published"
+        }
+      ],
+      "read_at": "2026-12-04T16:56:35Z",
+      "revision": 1,
+      "sha256": "66388b1b50faa776c4863489fc820cc62c9b45a48ecdc27c2ec88eb79907758f"
+    },
+    "taken": [],
+    "text_changed": {}
+  },
+  "slices": {}
+}

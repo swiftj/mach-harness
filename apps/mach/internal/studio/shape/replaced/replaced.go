@@ -38,8 +38,8 @@ type Meta struct {
 	From      string            `json:"from,omitempty"`       // "yours": the product manager's own text, kept by a restore
 	ProjectID string            `json:"project_id,omitempty"` // a project record kept (joining took the repository's over it)
 	SliceID   string            `json:"slice_id,omitempty"`
-	Issue     int               `json:"issue,omitempty"`
-	Revision  int               `json:"revision,omitempty"`
+	Issue     int               `json:"issue,omitzero"`
+	Revision  int               `json:"revision,omitzero"`
 	By        string            `json:"by,omitempty"`
 	At        string            `json:"at,omitempty"`
 	About     string            `json:"about,omitempty"`
@@ -54,8 +54,8 @@ type Record struct {
 	From          string            `json:"from,omitempty"`
 	ProjectID     string            `json:"project_id,omitempty"`
 	SliceID       string            `json:"slice_id,omitempty"`
-	Issue         int               `json:"issue,omitempty"`
-	Revision      int               `json:"revision,omitempty"`
+	Issue         int               `json:"issue,omitzero"`
+	Revision      int               `json:"revision,omitzero"`
 	By            string            `json:"by,omitempty"`
 	At            string            `json:"at,omitempty"`
 	About         string            `json:"about,omitempty"`

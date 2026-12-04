@@ -1,0 +1,19 @@
+{
+  "baseline": {},
+  "current_slice": "SLICE-001",
+  "github_ideas": [],
+  "github_kept_changed": [],
+  "github_not_taken": [],
+  "github_undecided": [],
+  "github_waiting": [],
+  "notes": {},
+  "refreshed_at": "2026-12-04T16:55:38Z",
+  "resolutions": {},
+  "schema_version": 1,
+  "withdrawn": {
+    "SLICE-001": {
+      "at": "2026-12-04T16:55:38Z",
+      "reason": "Someone else marked a slice ready with the same number at the same moment, so it needs a new number and your approval again."
+    }
+  }
+}

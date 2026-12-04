@@ -1,0 +1,44 @@
+{
+  "idea_id": "IDEA-002",
+  "policies": [
+    {
+      "id": "POL-privacy-02",
+      "note": "A renewal notice must not leave the EU region.",
+      "owner": "Data protection officer (@acme/privacy)"
+    }
+  ],
+  "principles": [
+    {
+      "id": "PP-01",
+      "note": "A renewal refused today is explained by a person; here the page must do it.",
+      "status": "active"
+    }
+  ],
+  "recorded_at": "2026-12-04T16:54:14Z",
+  "schema_version": 1,
+  "shipped_commit": "7d686de0de6f431c4c3ccda4fbaa4ef9e19f6c5a",
+  "shipped_rules": [
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "An invitation is sent by email today; a renewal would reach members the same way.",
+      "rule": "SLICE-001/FR-01"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "One address, one membership: a renewal is for the member signed in.",
+      "rule": "SLICE-001/INV-02"
+    }
+  ],
+  "similar": [
+    {
+      "idea": "IDEA-001",
+      "note": "A reminder before the due date is about the same loans."
+    },
+    {
+      "note": "Members asked for reminders by email.",
+      "request": 57
+    }
+  ]
+}

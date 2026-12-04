@@ -1,0 +1,125 @@
+{
+  "idea_id": "IDEA-007",
+  "policies": [],
+  "principles": [],
+  "recorded_at": "2026-12-04T16:54:15Z",
+  "schema_version": 1,
+  "shipped_commit": "7d686de0de6f431c4c3ccda4fbaa4ef9e19f6c5a",
+  "shipped_rules": [
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "The rule to change: An email address MUST NOT hold more than one membership or pending invitation in the same workspace.",
+      "rule": "SLICE-001/INV-02"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/INV-01"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/INV-02"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/INV-03"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/INV-04"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/FR-01"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/FR-02"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/FR-03"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/FR-04"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/FR-05"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/FR-06"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/FR-07"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/FR-08"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/FR-09"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/R1"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/R2"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/R3"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/R4"
+    },
+    {
+      "epic_id": "EPIC-001",
+      "in_force": true,
+      "note": "Its slice SLICE-002 declared SLICE-001/INV-02 kept (AC-01).",
+      "rule": "SLICE-002/R5"
+    }
+  ],
+  "similar": []
+}

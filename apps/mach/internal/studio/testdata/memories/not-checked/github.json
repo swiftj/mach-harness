@@ -1,0 +1,20 @@
+{
+  "repo": "acme/team-space",
+  "me": "ben-pm",
+  "issues": {},
+  "labels": [],
+  "accounts": {
+    "ada-pm": {
+      "id": 3001,
+      "role": "write"
+    },
+    "ben-pm": {
+      "id": 3002,
+      "role": "write"
+    },
+    "erin-eng": {
+      "id": 2001,
+      "role": "admin"
+    }
+  }
+}

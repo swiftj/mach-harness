@@ -1,0 +1,28 @@
+{
+  "epics": {},
+  "form": null,
+  "order": {},
+  "principles": {},
+  "project": null,
+  "repository": "acme/team-space",
+  "schema_version": 1,
+  "seen": {
+    "clashes": [],
+    "epics": [],
+    "order_not_read": [],
+    "order_taken": [],
+    "principles": {
+      "issue": null,
+      "read_at": "2026-12-04T16:53:57Z",
+      "revision": null
+    },
+    "problem": null,
+    "problem_at": null,
+    "project": [],
+    "refreshed_at": "2026-12-04T16:53:57Z",
+    "slices": {},
+    "taken": [],
+    "text_changed": {}
+  },
+  "slices": {}
+}

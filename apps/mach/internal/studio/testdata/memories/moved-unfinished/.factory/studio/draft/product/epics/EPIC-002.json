@@ -1,0 +1,11 @@
+{
+  "acceptance_criteria": [
+    "A member can renew once"
+  ],
+  "epic_id": "EPIC-002",
+  "project_id": "lending",
+  "revision": 1,
+  "schema_version": 1,
+  "status": "open",
+  "title": "Renewals"
+}

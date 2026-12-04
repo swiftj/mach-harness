@@ -1,0 +1,19 @@
+{
+  "brief": {
+    "checked_at": "2026-12-04T16:54:14Z",
+    "ids": {},
+    "passes": false,
+    "sha256": "15cff1cc74aafb6fa7fb44c094889195963f80baa07aa92a9b053e7a305783e6"
+  },
+  "created": "2026-12-04T16:54:13Z",
+  "idea_id": "IDEA-002",
+  "revision": 1,
+  "schema_version": 1,
+  "source": {
+    "kind": "idea",
+    "number": 58,
+    "repository": "acme/team-space"
+  },
+  "stage": "exploring",
+  "title": "Let members renew a loan themselves"
+}

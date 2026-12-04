@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "slices": {
+    "SLICE-002": {
+      "commit": "2a7bfc258de62c96853df959d27111a17a546356",
+      "rules": 0
+    }
+  }
+}

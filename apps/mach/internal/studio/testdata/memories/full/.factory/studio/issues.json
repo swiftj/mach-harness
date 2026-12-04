@@ -1,0 +1,349 @@
+{
+  "epics": {
+    "EPIC-001": {
+      "number": 2,
+      "text_sha256": "b811ea4f746f6742b9e77ef83ceddba8fd862217987d1bd37d18bb02c7548aac"
+    }
+  },
+  "form": "sub_issues",
+  "order": {
+    "EPIC-001": {
+      "github": {
+        "read_at": "2026-12-04T16:53:35Z",
+        "repository": "acme/team-space",
+        "slices": [
+          "SLICE-003",
+          "SLICE-001",
+          "SLICE-002",
+          "SLICE-004",
+          "SLICE-006"
+        ]
+      },
+      "move": {
+        "at": "2026-12-04T16:53:35Z",
+        "slices": [
+          "SLICE-003",
+          "SLICE-001",
+          "SLICE-002",
+          "SLICE-004",
+          "SLICE-006",
+          "SLICE-007"
+        ],
+        "state": "done"
+      },
+      "slices": [
+        "SLICE-003",
+        "SLICE-001",
+        "SLICE-002",
+        "SLICE-004",
+        "SLICE-006",
+        "SLICE-007"
+      ],
+      "taken_at": null
+    }
+  },
+  "principles": {},
+  "project": {
+    "number": 1,
+    "pin_tried": true,
+    "pinned": true,
+    "text_sha256": "ba20f7a1a3dd7aa0f8703734aa4deca7d7d65fa9252351eb079a05061832aa23"
+  },
+  "repository": "acme/team-space",
+  "schema_version": 1,
+  "seen": {
+    "clashes": [],
+    "epics": [
+      {
+        "epic_id": "EPIC-001",
+        "number": 2,
+        "title": "Team membership"
+      }
+    ],
+    "order_not_read": [],
+    "order_taken": [],
+    "principles": {
+      "issue": 1,
+      "read_at": "2026-12-04T16:53:35Z",
+      "revision": null
+    },
+    "problem": "GitHub could not be reached. The GitHub tool (gh) said: \"error connecting to api.github.com\".",
+    "problem_at": "2026-12-04T16:53:36Z",
+    "project": [
+      {
+        "name": "Team Space",
+        "number": 1,
+        "project_id": "team-space",
+        "state": "open"
+      }
+    ],
+    "refreshed_at": "2026-12-04T16:53:35Z",
+    "slices": {
+      "SLICE-001": [
+        {
+          "approved_by": "ada-pm",
+          "comments_read": true,
+          "epic_issue": 2,
+          "issue": 3,
+          "matches_approval": true,
+          "question": null,
+          "revision": 2,
+          "state": "open",
+          "state_label": "mach:building",
+          "times": {
+            "building": "2026-11-17T11:00:20Z",
+            "marked_ready": "2026-11-17T14:00:22Z",
+            "question": null,
+            "shipped": null
+          },
+          "title": "Invite a teammate"
+        }
+      ],
+      "SLICE-002": [
+        {
+          "approved_by": "ada-pm",
+          "comments_read": true,
+          "epic_issue": 2,
+          "issue": 4,
+          "matches_approval": true,
+          "question": "FR-02 says a pending invitation holds a seat, but INV-03 says only accepted members count against the seat limit. Which one wins?",
+          "revision": 1,
+          "state": "open",
+          "state_label": "mach:question",
+          "times": {
+            "building": null,
+            "marked_ready": "2026-11-17T10:00:11Z",
+            "question": "2026-11-17T12:00:20Z",
+            "shipped": null
+          },
+          "title": "Remove a teammate"
+        }
+      ],
+      "SLICE-003": [
+        {
+          "approved_by": "ada-pm",
+          "comments_read": true,
+          "epic_issue": 2,
+          "issue": 5,
+          "matches_approval": true,
+          "question": null,
+          "revision": 1,
+          "state": "closed",
+          "state_label": "mach:shipped",
+          "times": {
+            "building": "2026-11-17T13:00:20Z",
+            "marked_ready": "2026-11-17T10:00:15Z",
+            "question": null,
+            "shipped": "2026-11-17T14:00:20Z"
+          },
+          "title": "Resend an invitation"
+        }
+      ],
+      "SLICE-004": [
+        {
+          "approved_by": "ada-pm",
+          "comments_read": true,
+          "epic_issue": 2,
+          "issue": 6,
+          "matches_approval": true,
+          "question": null,
+          "revision": 4,
+          "state": "open",
+          "state_label": "mach:ready",
+          "times": {
+            "building": null,
+            "marked_ready": "2026-11-17T14:00:26Z",
+            "question": null,
+            "shipped": null
+          },
+          "title": "Rename a teammate"
+        }
+      ],
+      "SLICE-005": [
+        {
+          "approved_by": null,
+          "comments_read": true,
+          "epic_issue": 1,
+          "issue": 77,
+          "matches_approval": false,
+          "question": null,
+          "revision": 1,
+          "state": "open",
+          "state_label": null,
+          "times": {
+            "building": null,
+            "marked_ready": null,
+            "question": null,
+            "shipped": null
+          },
+          "title": "Someone else's slice"
+        }
+      ],
+      "SLICE-006": [
+        {
+          "approved_by": "ada-pm",
+          "comments_read": true,
+          "epic_issue": 2,
+          "issue": 7,
+          "matches_approval": true,
+          "question": null,
+          "revision": 1,
+          "state": "open",
+          "state_label": "mach:ready",
+          "times": {
+            "building": null,
+            "marked_ready": "2026-11-17T14:00:30Z",
+            "question": null,
+            "shipped": null
+          },
+          "title": "Invite by link"
+        }
+      ]
+    },
+    "taken": [
+      "SLICE-001",
+      "SLICE-002",
+      "SLICE-003",
+      "SLICE-004",
+      "SLICE-005",
+      "SLICE-006"
+    ],
+    "text_changed": {}
+  },
+  "slices": {
+    "SLICE-001": {
+      "approved_by": "ada-pm",
+      "base": {
+        "github": "2:f1244f4b43c8be5f31b847b2f4aa63005ca3eeb6569ca1ee17cc16bd8794d44f:1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803:-:intact",
+        "mocks": null,
+        "revision": 2,
+        "spec": "f1244f4b43c8be5f31b847b2f4aa63005ca3eeb6569ca1ee17cc16bd8794d44f",
+        "why": "1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803"
+      },
+      "base_revision": 2,
+      "id": 9003,
+      "jira": null,
+      "number": 3,
+      "ready_at": "2026-12-04T16:53:30Z",
+      "revision": 2,
+      "run": null,
+      "saved": "github",
+      "shipped": [],
+      "spec_sha256": "f1244f4b43c8be5f31b847b2f4aa63005ca3eeb6569ca1ee17cc16bd8794d44f",
+      "why_sha256": "1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803"
+    },
+    "SLICE-002": {
+      "approved_by": "ada-pm",
+      "base": {
+        "github": "1:c3d3b270393bc111fafce4279b3677f3453d58ec2025c330885bd7ae7b6f8888:a537b66136ab5b2ec6abd8a7b1a44e800e6c1bbf86639e341022a657b1658206:-:intact",
+        "mocks": null,
+        "revision": 1,
+        "spec": "c3d3b270393bc111fafce4279b3677f3453d58ec2025c330885bd7ae7b6f8888",
+        "why": "a537b66136ab5b2ec6abd8a7b1a44e800e6c1bbf86639e341022a657b1658206"
+      },
+      "base_revision": 1,
+      "id": 9004,
+      "jira": null,
+      "number": 4,
+      "ready_at": "2026-12-04T16:53:28Z",
+      "revision": 1,
+      "run": null,
+      "saved": "github",
+      "shipped": [],
+      "spec_sha256": "c3d3b270393bc111fafce4279b3677f3453d58ec2025c330885bd7ae7b6f8888",
+      "why_sha256": "a537b66136ab5b2ec6abd8a7b1a44e800e6c1bbf86639e341022a657b1658206"
+    },
+    "SLICE-003": {
+      "approved_by": "ada-pm",
+      "base": {
+        "github": "1:0e1c287b6dac20ab73e16ec79907be5d246399bc3defa31c13a58b424ee38cee:650c27edca14bf0e7137ed6f05632a42a44d32f8e306f973e6b765a79db68cf0:-:intact",
+        "mocks": null,
+        "revision": 1,
+        "spec": "0e1c287b6dac20ab73e16ec79907be5d246399bc3defa31c13a58b424ee38cee",
+        "why": "650c27edca14bf0e7137ed6f05632a42a44d32f8e306f973e6b765a79db68cf0"
+      },
+      "base_revision": 1,
+      "id": 9005,
+      "jira": null,
+      "number": 5,
+      "ready_at": "2026-12-04T16:53:29Z",
+      "revision": 1,
+      "run": null,
+      "saved": "github",
+      "shipped": [],
+      "spec_sha256": "0e1c287b6dac20ab73e16ec79907be5d246399bc3defa31c13a58b424ee38cee",
+      "why_sha256": "650c27edca14bf0e7137ed6f05632a42a44d32f8e306f973e6b765a79db68cf0"
+    },
+    "SLICE-004": {
+      "approved_by": "ada-pm",
+      "base": {
+        "github": "4:0a24d6a8b435fb0f8e7a75da4024c81bd6bd61679a2e4bf70da1b149e44ea638:e1cb022a8fc3380720f21fc453123850aeab755dffd409a1223f92bba0e0b6f8:-:intact",
+        "mocks": null,
+        "revision": 4,
+        "spec": "0a24d6a8b435fb0f8e7a75da4024c81bd6bd61679a2e4bf70da1b149e44ea638",
+        "why": "e1cb022a8fc3380720f21fc453123850aeab755dffd409a1223f92bba0e0b6f8"
+      },
+      "base_revision": 4,
+      "id": 9006,
+      "jira": null,
+      "number": 6,
+      "ready_at": "2026-12-04T16:53:31Z",
+      "revision": 4,
+      "run": null,
+      "saved": "github",
+      "shipped": [],
+      "spec_sha256": "0a24d6a8b435fb0f8e7a75da4024c81bd6bd61679a2e4bf70da1b149e44ea638",
+      "taken_at": "2026-12-04T16:53:31Z",
+      "why_sha256": "e1cb022a8fc3380720f21fc453123850aeab755dffd409a1223f92bba0e0b6f8"
+    },
+    "SLICE-006": {
+      "approved_by": "ada-pm",
+      "base": {
+        "github": "1:25ebf751507ceab256c33a7f037385702fa3eb8c0f1f28b1de0fd010a19fde46:d9ecf754dbb4644bca56e94244fd5d4b2b6bcc5071ebd7b52b211de6052905d9:-:intact",
+        "mocks": null,
+        "revision": 1,
+        "spec": "25ebf751507ceab256c33a7f037385702fa3eb8c0f1f28b1de0fd010a19fde46",
+        "why": "d9ecf754dbb4644bca56e94244fd5d4b2b6bcc5071ebd7b52b211de6052905d9"
+      },
+      "base_revision": 1,
+      "id": 9007,
+      "jira": null,
+      "number": 7,
+      "ready_at": "2026-12-04T16:53:33Z",
+      "revision": 1,
+      "run": null,
+      "saved": "github",
+      "shipped": [],
+      "spec_sha256": "25ebf751507ceab256c33a7f037385702fa3eb8c0f1f28b1de0fd010a19fde46",
+      "why_sha256": "d9ecf754dbb4644bca56e94244fd5d4b2b6bcc5071ebd7b52b211de6052905d9"
+    },
+    "SLICE-009": {
+      "base_revision": 0,
+      "id": 9008,
+      "number": 8,
+      "run": {
+        "depends": [],
+        "epic_id": "EPIC-001",
+        "follows": null,
+        "jira": null,
+        "login": "ada-pm",
+        "revision": 1,
+        "spec_sha256": "54efe68cdb341a714ae83e1f80e01794b5f4ec7c656c80c927c399b89a7d32a0",
+        "started_at": "2026-12-04T16:53:36Z",
+        "steps": {
+          "approval": "done",
+          "epic": "done",
+          "labels": "done",
+          "link": "trying",
+          "project": "done",
+          "slice": "done",
+          "unique": "done"
+        },
+        "title": "Invite with a message",
+        "why_sha256": "164f54e86d2e9ae7cb643ec401a9cff78d63c363110af608a8785872a0a79358"
+      },
+      "saved": null,
+      "shipped": []
+    }
+  }
+}

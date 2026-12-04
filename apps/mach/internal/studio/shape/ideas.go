@@ -98,7 +98,7 @@ type Idea struct {
 type Source struct {
 	Kind       string     `json:"kind"`
 	Repository *string    `json:"repository,omitempty"`
-	Number     int        `json:"number,omitempty"`
+	Number     int        `json:"number,omitzero"`
 	Ticket     string     `json:"ticket,omitempty"`
 	Rule       string     `json:"rule,omitempty"`
 	Rest       store.Rest `json:"-"`
@@ -164,7 +164,7 @@ type LookbackEntry struct {
 type LookbackComment struct {
 	Posted bool   `json:"posted"`
 	Why    string `json:"why,omitempty"`
-	Issue  int    `json:"issue,omitempty"`
+	Issue  int    `json:"issue,omitzero"`
 }
 
 // IdeaIssue is the idea's issue.
@@ -363,7 +363,7 @@ func (a *PublishedVerdict) equal(b *PublishedVerdict) bool {
 
 // IdeasSeen is what GitHub held of the idea issues at the last read.
 type IdeasSeen struct {
-	Issues      map[string]*SeenIdea `json:"issues,omitempty"`
+	Issues      map[string]*SeenIdea `json:"issues,omitzero"`
 	RefreshedAt string               `json:"refreshed_at,omitempty"`
 	Rest        store.Rest           `json:"-"`
 }

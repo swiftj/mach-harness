@@ -1,0 +1,18 @@
+{
+  "dependencies": [],
+  "epic_id": "EPIC-001",
+  "kind": "small",
+  "open_questions": [],
+  "project_id": "team-space",
+  "revision": 1,
+  "schema_version": 1,
+  "slice_id": "SLICE-003",
+  "small": {
+    "change": "fix",
+    "shipped_rule": "SLICE-001/FR-02"
+  },
+  "spec_path": "specs/slices/SLICE-003-expired-invitation-message.md",
+  "spec_sha256": null,
+  "status": "ready_for_approval",
+  "title": "Expire invitations after 14 days again"
+}
