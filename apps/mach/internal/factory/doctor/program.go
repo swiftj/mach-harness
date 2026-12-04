@@ -121,8 +121,8 @@ func (s *session) checkMach() []Row {
 		return []Row{row(id, title, OK, fmt.Sprintf("%s runs and is %s; the skill files installed here are MACH %s. A local build is "+
 			"not compared with a release.", machPath, shown, files), "")}
 	}
-	detail := fmt.Sprintf("%s is MACH %s, but the skill files installed here are MACH %s, so a skill may ask the program for a "+
-		"command it does not have.", machPath, version, files)
+	detail := fmt.Sprintf("%s is MACH %s, but the skill files installed here are MACH %s, so a skill may call a "+
+		"command the program does not have.", machPath, version, files)
 	if newer(version, files) {
 		return []Row{row(id, title, Warn, detail, "Run "+machPath+" install in this project: it writes the skill files of MACH "+version+
 			" and records it. Nothing you made is changed.")}

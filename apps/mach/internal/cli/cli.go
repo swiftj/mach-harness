@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -132,13 +133,21 @@ func Run(ctx context.Context, root *Command, argv []string, sys IO) int {
 	if call.Environ == nil {
 		call.Environ = os.Environ()
 	}
+	// A folder that does not exist (a ticket's checkout removed under the person, a mistyped path) is said in plain
+	// words here, never met later as an operating-system error. 0.38.1: every station's project_folder.
 	if project != "" {
 		if call.Project, err = filepath.Abs(project); err != nil {
-			return out.Fail(err)
+			return out.Refuse(folderGone())
 		}
-	} else if found, ok := FindProject(sys.Dir); ok {
+		if !cmd.NoProject && !isDir(call.Project) {
+			return out.Refuse(notAFolder(call.Project, project))
+		}
+	} else if found, ok := FindProject(sys.Dir); ok && isDir(sys.Dir) {
 		call.Project = found
 	} else if !cmd.NoProject {
+		if !isDir(sys.Dir) {
+			return out.Refuse(folderGone())
+		}
 		return out.Refuse(refusal.New("no-project", "This folder is not inside a project MACH is installed in.").
 			Then("Change to the project's folder, or name it with --project."))
 	}
@@ -168,6 +177,28 @@ func Run(ctx context.Context, root *Command, argv []string, sys IO) int {
 		return out.Fail(err)
 	}
 	return out.Say(value)
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return path != "" && err == nil && info.IsDir()
+}
+
+// slugRE is a tracker's repository name (owner/repo), given as --project in the folder's place.
+var slugRE = regexp.MustCompile(`\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z`)
+
+func folderGone() *refusal.Refusal {
+	return refusal.New("no-folder", "The folder this was run from no longer exists (it may be a ticket's checkout that was removed when the ticket was cleaned up).").
+		Then("Change to the project's own folder and run it again.")
+}
+
+func notAFolder(abs, given string) *refusal.Refusal {
+	if slugRE.MatchString(given) {
+		return refusal.Newf("no-folder", "%s is not a folder that exists, so MACH cannot work there. --project takes the project's folder on this computer, "+
+			"and '%s' reads like a repository's name.", abs, given).Then("Leave --project out to use the folder you are in.")
+	}
+	return refusal.Newf("no-folder", "%s is not a folder that exists, so MACH cannot work there (it may be a ticket's checkout that was removed when the "+
+		"ticket was cleaned up).", abs).Then("Run this from the project's own folder, or pass --project with that folder.")
 }
 
 // find walks argv down the tree as far as the names match.
