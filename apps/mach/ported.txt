@@ -72,14 +72,14 @@ tests/test_mach_claim.py::Base -> dropped: a fixture base class, no tests of its
 tests/test_mach_claim.py::CellClaimTest -> internal/work TestClaimCommand
 tests/test_mach_claim.py::FreshnessTest -> internal/work TestClaimFreshnessAndTakeOver, TestClaimMinutesFromSettings
 tests/test_mach_claim.py::HelperTest -> internal/work TestClaimFreshnessAndTakeOver, TestClaimMinutesFromSettings
-tests/test_mach_claim.py::NextWithHolderTest -> dropped: run.py next; the factory area ports it on work.Take
-tests/test_mach_claim.py::NextWithoutHolderTest -> dropped: run.py next; the factory area ports it
-tests/test_mach_claim.py::NoStationResultChangesTest -> dropped: run.py next_step; the factory area ports it
-tests/test_mach_claim.py::NothingElseWritesTest -> dropped: run.py's reading commands; the factory area ports it
+tests/test_mach_claim.py::NextWithHolderTest -> internal/factory/belt TestAPersonTakesTheStepOverAndTheOtherWorkerStops, TestAPlannedTicketDrivenToMergedThroughTheBelt
+tests/test_mach_claim.py::NextWithoutHolderTest -> internal/factory/belt TestAPersonTakesTheStepOverAndTheOtherWorkerStops
+tests/test_mach_claim.py::NoStationResultChangesTest -> internal/factory/belt TestAPlannedTicketDrivenToMergedThroughTheBelt
+tests/test_mach_claim.py::NothingElseWritesTest -> internal/factory/belt TestWhatNextAtEveryPointOfA0381Ticket
 tests/test_mach_claim.py::ScheduleTest -> dropped: run.py schedule; the factory area ports it
 tests/test_mach_claim.py::StationsIgnoreTheClaimTest -> internal/station/build TestTheBuildRunsTheSameWithAClaimInTheTicket
-tests/test_mach_claim.py::StatusTest -> dropped: run.py status; the factory area ports it
-tests/test_mach_claim.py::SupervisedTest -> internal/work TestClaimCommand
+tests/test_mach_claim.py::StatusTest -> internal/factory/belt TestTheStatusOfEveryOpenTicket
+tests/test_mach_claim.py::SupervisedTest -> internal/work TestClaimCommand; internal/factory/belt TestASupervisedExecutionNeverTakesAStepOver
 tests/test_mach_claim.py::TakeOverTest -> internal/work TestClaimFreshnessAndTakeOver, TestClaimWatchRecordsCommitsOutsideTheStations, TestSetAsideKeepsUncommittedFiles
 tests/test_mach_policy_packs.py::AcceptTest -> internal/policies TestOnlyAnOpenConcernIsAcceptedInTheOwnersWords, TestTheNameIsCheckedAgainstTheOwnersLogins
 tests/test_mach_policy_packs.py::ReaderTest -> internal/policies TestAGoodPack, TestEveryProblemIsNamed, TestAFolderWithoutPolicyMDAndAMalformedPackAreProblemsNeverSkipped, TestSelectionByAllTopicAndAppNeverByPathWhileTheSpecIsWritten, TestSeats, TestTheStarterTemplateIsAGoodPack, TestReadingThePacksOfAProject, TestDrift
@@ -531,3 +531,22 @@ tests/test_shape_small_change.py::SmallRouteRuleTest -> internal/studio/shape Te
 tests/test_team_studio.py::SliceNumberTest -> internal/studio/shape TestSomeoneElsesSliceWithTheSameNumberGivesYoursTheNextNumber
 tests/test_team_studio.py::TextPlanTest -> internal/studio/shape/handoff TestTextPlan, TestProjectAndEpicTextAreReadOnlyInMACHsForm, TestTheTextDigestsAreThe0381Ones
 tests/test_team_studio.py::TwoProductManagers -> dropped: a fixture base class, no tests of its own
+tests/test_run.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_run.py::GroomingTest -> internal/factory/belt TestWhatNextAtEveryPointOfA0381Ticket, TestATicketWithNoFolder
+tests/test_run.py::BuildGateTest -> internal/factory/belt TestTheAuditGatesTheBuild
+tests/test_run.py::BeltTest -> internal/factory/belt TestAPlannedTicketDrivenToMergedThroughTheBelt
+tests/test_run.py::BeltAnswersTest -> internal/factory/belt TestTheBeltsAnswerAndSeats
+tests/test_run.py::ReviewRelayTest -> internal/factory/belt TestTheBeltsAnswerAndSeats, TestAPlannedTicketDrivenToMergedThroughTheBelt
+tests/test_run.py::StatusTest -> internal/factory/belt TestTheStatusOfEveryOpenTicket
+tests/test_run.py::BareNumberTest -> internal/factory/belt TestABareNumberIsTheTicketWithThatNumber
+tests/test_run_lanes.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_run_lanes.py::RoutingTest -> internal/factory/belt TestWhatNextAtEveryPointOfA0381Ticket, TestLanesAreStartedThroughTheBuildStation
+tests/test_run_lanes.py::LanesStartTest -> internal/factory/belt TestLanesAreStartedThroughTheBuildStation
+tests/test_run_lanes.py::StationRefusalTest -> internal/factory/belt TestLanesAreStartedThroughTheBuildStation
+tests/test_models.py::Project -> dropped: a fixture base class, no tests of its own
+tests/test_models.py::LadderTest -> internal/factory/belt TestAModelThatCannotBeUsedStepsDown
+tests/test_models.py::StepModelTest -> internal/factory/belt TestAModelThatCannotBeUsedStepsDown
+tests/test_picked_up_again.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_picked_up_again.py::RecognisingTest -> internal/factory/belt TestAnInterruptedStepIsStartedAgainThenStops
+tests/test_picked_up_again.py::RecordTest -> internal/factory/belt TestAnInterruptedStepIsStartedAgainThenStops, TestThePickupRecordAndACarryOn
+tests/test_mach_help.py::HelpTest -> internal/factory/belt TestHelpListsWhatAPersonCanType
