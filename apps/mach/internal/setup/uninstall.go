@@ -108,15 +108,14 @@ func uninstall(c *cli.Call, n Needs, dry, force bool) (any, error) {
 		}
 		remove(dest, "")
 	}
-	// What else MACH keeps beside its program goes with it: the program before the last upgrade, an upgrade's download,
-	// and 0.38's switches and installer.
+	// What else MACH keeps beside its program goes with it: the program before the last upgrade, an upgrade's download.
 	if entries, err := os.ReadDir(s.path(".factory/bin")); err == nil {
 		for _, e := range entries {
 			dest := ".factory/bin/" + e.Name()
 			if _, listed := m.Files[dest]; listed || !e.Type().IsRegular() {
 				continue
 			}
-			if dest == PreviousDest || dest == newDest || dest == installerDest || switchFile.MatchString(e.Name()) ||
+			if dest == PreviousDest || dest == newDest ||
 				(dest == MachDest && !isPythonScript(s.path(dest))) {
 				remove(dest, "")
 			}

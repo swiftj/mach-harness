@@ -130,7 +130,7 @@ func FreshestMain(b *core.Build, when string) (core.Fresh, error) {
 
 // FreshestMainPaced is FreshestMain for a caller that keeps the fetches' pace itself (the Factory, for a ticket that
 // waits and has no build yet): pace is used when it has a time, else the build's own, and the record to keep after this
-// call is returned. 0.38.1: native_station.py PythonStation.freshest_main.
+// call is returned.
 func FreshestMainPaced(b *core.Build, when string, pace *core.MainFetch) (core.Fresh, *core.MainFetch, error) {
 	last := b.Record.MainFetch
 	if pace != nil && pace.At != "" {

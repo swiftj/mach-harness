@@ -1,6 +1,6 @@
 // Package setup is how mach puts MACH into a project and takes it out again: install, uninstall, upgrade,
 // installed (what is installed and what a person changed) and programs (the two apps' hosts). It replaces 0.38.1's
-// installer (bin/mach-installer), without anything about Python.
+// installer (bin/mach), without anything about Python.
 //
 // The program carries what it installs (files.go): the skill files, agent definitions, templates and belt workflow,
 // so one file is a whole install and the files it writes always match its own version. It copies itself to
@@ -73,8 +73,6 @@ const (
 	FloorDest    = ".factory/bin/mach-observer"
 	configDest   = ".factory/config.json"
 	machMK       = ".factory/mach.mk" // shipped before 0.33.0
-	// installerDest is where the installer was in the projects of this branch before it became one program.
-	installerDest = ".factory/bin/mach-installer"
 )
 
 // LocalBuild is the install record's source for a program built in a MACH checkout; the doctor reads it.

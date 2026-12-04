@@ -16,7 +16,6 @@
 // network access is `gh` (auth status, label list, a few api reads and one run list) when origin is on github.com or
 // the settings use GitHub; gh's output is never shown, only exit codes and parsed fields.
 //
-// 0.50.0 has no Python: the rows about Python's version, the native program (native, native.<station>,
-// native.factory, mach.off) and mixed Python and Go versions are gone. In their place the "mach" row checks the one
-// program, .factory/bin/mach: that it is there, runs, and is the version of the skill files the install record names.
+// The "mach" row checks the one program, .factory/bin/mach: that it is there, runs, and is the version of the skill
+// files the install record names.
 package doctor

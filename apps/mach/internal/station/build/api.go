@@ -39,8 +39,8 @@ func LanesAtWork(ticketFolder string, minutes int, now time.Time) []lanework.AtW
 	return lanework.LanesAtWork(ticketFolder, minutes, now)
 }
 
-// Room is the places on this machine for a ticket's lanes, as lanes-open counts them (0.38.1 native_station.py
-// PythonStation.room). Refused under no-cell for a ticket MACH has no work for here.
+// Room is the places on this machine for a ticket's lanes, as lanes-open counts them.
+// Refused under no-cell for a ticket MACH has no work for here.
 func Room(ctx context.Context, project, ticket string, o core.Options) (lanework.RoomAnswer, error) {
 	b, err := core.OpenIn(ctx, project, ticket, o)
 	if err != nil {
@@ -80,7 +80,7 @@ type Station struct{ s *station }
 func New(n Needs) *Station { return &Station{s: &station{n: n}} }
 
 // Run runs one build command as its command line would (argv after "build": "next LOCAL-001 --lane L1"), in this
-// process, and returns its answer (0.38.1 native_station.py PythonStation.run). c gives the project, clock and
+// process, and returns its answer. c gives the project, clock and
 // environment; c.Args and c.Flags are ignored.
 func (st *Station) Run(c *cli.Call, verbName string, o Options) (any, error) {
 	for _, v := range st.s.verbs() {

@@ -26,8 +26,8 @@ type OtherTicket struct {
 	Builders int    `json:"builders"`
 }
 
-// RoomAnswer is the places on this machine as lanes-open counts them, for one ticket (0.38.1: native_station.py
-// PythonStation.room). The Factory's lanes-start grants lanes from it.
+// RoomAnswer is the places on this machine as lanes-open counts them, for one ticket. The
+// Factory's lanes-start grants lanes from it.
 type RoomAnswer struct {
 	ClaimLimit  int           `json:"claim_limit"`
 	Used        int           `json:"used"`
