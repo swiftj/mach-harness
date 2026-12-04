@@ -237,7 +237,7 @@ tests/test_slow_commands.py::Folder -> dropped: a fixture base class, no tests o
 tests/test_slow_commands.py::FlagsTest -> internal/station/audit TestEachFlagIsFoundWithWhatToWriteInstead, TestWhatIsNotFlagged, TestTheSentence
 tests/test_slow_commands.py::OneLevelInTest -> internal/station/audit TestAMakeTargetIsReadOneLevelIn, TestMakeWithNoTargetReadsTheFirst, TestAPackageScriptIsReadOneLevelIn, TestTheProjectCommandsAreFoundAsTheBuildStationFindsThem, TestContracts
 tests/test_slow_commands.py::AuditTest -> internal/station/audit TestASlowCommandIsANoteAndMovesNeitherScoreNorTier, TestASuiteOverAMinuteSaysWhatABuildDoesWithIt
-tests/test_slow_commands.py::DoctorTest -> dropped: run.py doctor's rows; the factory area ports it on audit.ForProject and audit.ProjectCommands
+tests/test_slow_commands.py::DoctorTest -> internal/factory/doctor TestARowForEachCommandThatDefeatsItsCaches
 tests/test_slow_commands.py::TemplateTest -> dropped: the installed config template's text; the setup area ports it with the embedded files
 tests/test_cleanup.py::Base -> dropped: a fixture base class, no tests of its own
 tests/test_cleanup.py::PlanTest -> internal/station/cleanup TestThePlanChangesNothing, TestThePlanSaysItsRefusalsWithoutFailing
@@ -531,3 +531,43 @@ tests/test_shape_small_change.py::SmallRouteRuleTest -> internal/studio/shape Te
 tests/test_team_studio.py::SliceNumberTest -> internal/studio/shape TestSomeoneElsesSliceWithTheSameNumberGivesYoursTheNextNumber
 tests/test_team_studio.py::TextPlanTest -> internal/studio/shape/handoff TestTextPlan, TestProjectAndEpicTextAreReadOnlyInMACHsForm, TestTheTextDigestsAreThe0381Ones
 tests/test_team_studio.py::TwoProductManagers -> dropped: a fixture base class, no tests of its own
+tests/test_doctor.py::DoctorTest -> internal/factory/doctor TestAHealthyProjectPasses, TestMACHsFilesFromDifferentVersionsWarn, TestSaysWhenMACHsFilesAreInGitOrNothingKeepsThemOut, TestAMissingFactoryIsAFailureNotACrash, TestNoCommitIsAWarning, TestAMissingFolderIsReportedAndCreatedOnlyWithFix, TestFixCreatesOnlyTheStandardFolders, TestAMalformedSettingsFileFails, TestTheGitHubTracker, TestAGHThatDoesNotAnswerIsNotChecked, TestTheProviderFromTheEnvironmentAndOtherTrackers, TestClaudeAbsentIsAWarning, TestMissingRulesAuditHostsAndRecordWarn, TestTheMachineLocalFolderIsNeverShown, TestRequests, TestTheMergeMethodForATeam, TestMergeProtection, TestTheScreenCheck, TestTheGitHubAddressForms, TestTheJSONAnswerCarriesTheRowsAndASummary, TestShellAndTestCommand, TestMergeThroughPullRequestsNeedsGH, TestUnreportedFaultsAreOffered
+tests/test_doctor.py::ManagedSettingsCheckTest -> internal/factory/doctor TestManagedSettings, TestBackground
+tests/test_doctor.py::SessionCheckTest -> internal/factory/doctor TestTheSessionCheck
+tests/test_doctor.py::WorktreeCountTest -> internal/factory/doctor TestWorktreesGitLists
+tests/test_doctor.py::WorkspaceCheckoutTest -> internal/factory/doctor TestTicketWorkspaces
+tests/test_native_program_doctor.py::NativeDoctorTest -> internal/factory/doctor TestTheOneProgram, TestTheRunningProgramIsNotStartedAgain
+tests/test_native_unattended.py::SayItTest -> dropped: the native program in the Factory's runs (native.factory); 0.50.0 has no Python, so every run uses the one program
+tests/test_slow_tests.py::DoctorTest -> internal/factory/doctor TestTheSlowestTestFilesFromTheRecords
+tests/test_slow_tests.py::DoctorRecordsTest -> internal/factory/doctor TestTheSlowestTestFilesFromTheRecords, TestThe0381ProjectsAreReadAndLeftAsTheyWere
+tests/test_mach_help.py::HelpTest -> internal/factory/doctor TestTheHelpListWorksOutsideAProjectAndNarrowsByWord
+tests/test_adr_baseline.py::ListAuditDoctorTest -> internal/factory/doctor TestTheADRBaselineWarnsWhileATopicIsMissing
+tests/test_command_env.py::DoctorTest -> internal/factory/doctor TestPackageCachesAndTheExtraVariables
+tests/test_faster_builder.py::DoctorRowTest -> internal/factory/doctor TestADoctorNeverWritesTheSettings, TestAHealthyProjectPasses
+tests/test_models.py::DoctorCiTest -> internal/factory/doctor TestTheLatestCI, TestRequests
+tests/test_models.py::DoctorModelsTest -> internal/factory/doctor TestTheModelsRow
+tests/test_run.py::DoctorTest -> internal/factory/doctor TestAMissingFactoryIsAFailureNotACrash
+tests/test_release_qualify.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_release_qualify.py::OutcomeTest -> internal/factory/doctor/qualify TestQualifiedAndByteIdentical, TestAMissingCheckIsIncompleteNeverAPass, TestAScannerThatFailedOrScannedNothingIsNotRun, TestAReportWithoutTheFactsIsNotEvidence, TestAFailingSuiteBlocks, TestASuiteThatCannotRunIsNotRun, TestFailedVerificationAndOpenBlockersBlock, TestWorkNotIntegratedIsNotQualified
+tests/test_release_qualify.py::ExceptionTest -> internal/factory/doctor/qualify TestExceptionsApplyOnlyAtTheirCommit, TestReleaseRefusals
+tests/test_release_qualify.py::ReviewExceptionTest -> internal/factory/doctor/qualify TestAnExceptedBlockerMakesTheReleaseQualifiedWithExceptions, TestAnExpiredReviewExceptionBlocks, TestWithoutAnExceptionItStillBlocks
+tests/test_release_qualify.py::AcceptanceTest -> internal/factory/doctor/qualify TestAcceptanceIsRecordedOnTheEpicAndReadNeverInferred, TestAnEditedOrForgedDecisionDoesNotCount, TestAnUnreadableEpicIssueIsMissingNeverAssumed, TestAnEpicIssueListingASliceNeverTakenInIsMissing, TestAListOfSlicesHasNoProductAcceptance
+tests/test_release_qualify.py::ContractTest -> internal/factory/doctor/qualify TestALaterReviewedChangeSupersedesAnEarlierOne, TestAChangeOutsideReviewFails, TestAChangeFromOutsideTheReleaseIsIncomplete, TestTheLatestChangeIsFoundByItsChangeRecordAlone
+tests/test_release_qualify.py::RecordTest -> internal/factory/doctor/qualify TestTheSnapshotNamesTheRecordAndWhereTheEvidenceWasChecked, TestATicketBuiltHereWithNoArchiveKeptReadsTheSameAndSaysSo, TestARecordEditedAfterItLandedDoesNotCount, TestARecordPutOnTheBranchByHandDoesNotCount, TestARecordDoesNotCountForASpecChangedAfterIt, TestAFileThatIsNotARecordWithFactsIsPassedOver, TestAnEvidenceFileHeldHereThatDiffersIsNotShown, TestAPersonsApprovalThatWasRequiredAndNotGivenFails, TestTheMergedFixtureIsReadAsItsMachineLeftIt
+tests/test_release_qualify.py::AcrossMachinesTest -> internal/factory/doctor/qualify TestAnEpicBuiltElsewhereIsQualifiedFromAMachineThatBuiltNothing, TestADependencyIsJudgedByItsChangeRecord
+tests/test_release_qualify.py::GuardTest -> internal/factory/doctor/qualify TestItLandsPublishesAndStartsNothing
+tests/test_mach_apps_open.py::World -> dropped: a stand-in computer, no tests of its own (the world in internal/factory/doctor/apps's apps_test.go is its Go form)
+tests/test_mach_apps_open.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_mach_apps_open.py::ChoosingTheProgramTest -> internal/factory/doctor/apps TestTheInstalledReleaseIsStartedAndOpened, TestTheTextAnswerIsOnlyTheSentences, TestACheckoutBuildOfThisReleaseIsUsedBeforeTheProjectCopy, TestTheProgramsAreAskedForThisRelease
+tests/test_mach_apps_open.py::BringingItUpToDateTest -> internal/factory/doctor/apps TestBringingItUpToDate
+tests/test_mach_apps_open.py::RunningOneTest -> internal/factory/doctor/apps TestRunningOne
+tests/test_mach_apps_open.py::BrowserAndWordsTest -> internal/factory/doctor/apps TestBrowserAndWords, TestAPersonsStartStopsAnOlderAppAndNeverInsideAnExecution
+tests/test_mach_apps_open.py::FactoryFloorTest -> internal/factory/doctor/apps TestTheFloorOpensTheSameWayWithItsOwnOptions
+tests/test_mach_apps_open.py::NothingStartsInTestsTest -> internal/factory/doctor/apps TestNothingStartsSignalsOrOpensWithTheSwitchSet
+tests/test_mach_apps_open.py::RealPiecesTest -> internal/factory/doctor/apps TestOnlyALoopbackOneTimeLinkIsEverOpened, TestAPlantedLinkFileIsNotFollowed, TestIsOursReadsTheProgramNameAndTheProject, TestTheLockProbeSeesAHeldLockAndNeverCreatesOne, TestTheLockHolderIsFound
+tests/test_mach_apps_open.py::ForSkillTest -> internal/factory/doctor/apps TestForSkill
+tests/test_mach_apps_open.py::TheWordsNeverReachAShellTest -> dropped: the skill files' quoted here-document and Python's command line; the skill texts are step 5's, and mach only compares the words it reads (TestForSkill)
+tests/test_mach_apps_open.py::SkillTest -> dropped: the text of the studio and run skill files; step 5 rewrites them for mach
+tests/test_mach_floor.py::NothingInTheLineDependsOnTheObserverTest -> dropped: greps the Python scripts, agents and workflow for the observer's name; there is no Python in 0.50.0
+tests/test_mach_floor.py::TheObserverActsOnlyThroughRunPyTest -> dropped: the observer's Python-era run.py command list; step 5 moves the observer host onto mach --json
+tests/test_mach_floor.py::TheSkillStepTest -> dropped: the run skill's text for starting the observer; step 5 rewrites the skill files
