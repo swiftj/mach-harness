@@ -7,6 +7,7 @@ import (
 
 	"mach/internal/cli"
 	"mach/internal/joined"
+	"mach/internal/setup"
 	"mach/internal/slice"
 	"mach/internal/station/audit"
 	"mach/internal/station/build"
@@ -16,6 +17,7 @@ import (
 	"mach/internal/station/observe"
 	"mach/internal/station/review"
 	"mach/internal/station/verify"
+	"mach/internal/studio"
 	"mach/internal/work"
 )
 
@@ -51,6 +53,8 @@ func RootWith(opts joined.Options) *cli.Command {
 		observe.Commands(observeNeeds, evalsNeeds),
 		idea.Commands(),
 		factory.Commands(),
+		studio.Commands(joined.Studio(tickets)),
+		setup.Commands(joined.Setup(opts)),
 	} {
 		for _, c := range area {
 			add(root, c)

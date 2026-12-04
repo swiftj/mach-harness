@@ -40,10 +40,9 @@ Where the common flags go matters in `mach`:
   `engine/locate.go` (`LocateScript`, the `--engine <path to studio.py>` flag of `cmd/mach-studio/main.go`) and the
   interview's script paths become the path of `mach`.
 
-`studio.Commands` builds one tree with no verb twice (`TestTheWholeTreeBuilds`). `mach studio` is not reachable from the
-program yet: `apps/mach/cmd/mach/main.go:39` still lists `studio` as a station that runs in Python, and the group is not
-in `internal/tree`. When it is added there, the tree should be given the needs from outside Product Studio
-(`studio.Needs`: `Shipped`, `EpicCurrent`, `RiskFor`, `SharedSliceIDs`); section 9 says what each leaves out while nil.
+`studio.Commands` builds one tree with no verb twice (`TestTheWholeTreeBuilds`). It is in the program's tree
+(`internal/tree`), with the needs from outside Product Studio supplied by `internal/joined` (`joined.Studio`: `Shipped`,
+`EpicCurrent`, `RiskFor`, `SharedSliceIDs`); section 9 says what each gives.
 
 ## 2. Telling success from refusal
 
@@ -54,7 +53,8 @@ in `internal/tree`. When it is added there, the tree should be given the needs f
 | 2 | argparse did not accept the arguments: usage on stderr, last line `studio.py: error: <reason>`. | The command line was not understood: stderr is `mach: <reason>`, a blank line, then the command's help. Some Go verbs also answer their own argument checks this way (for example `idea stage X other`, `project import --plan --ready`, `idea lookups` without `--from`, `request pick` without `--epic`). | `Fail(invalid, ...)` with the reason taken from the FIRST stderr line after `mach: `, not the last line (`usageError` reads the last). |
 | 3 | not used (an uncaught Python error exited 1 with a traceback and no `refused: `, which the host reported as "failed unexpectedly"). | A fault: `{"fault": {"message": M}}` on stdout, and a fault record is written. | `Fail(internal, ...)`. Do not show M as a refusal. |
 
-The four `JSONOnFailure` operations:
+The four `JSONOnFailure` operations. `validate` and `slice check` do not refuse when the report finds problems: they
+answer exit 0, and the answer's own `valid` or `ready` is false.
 
 | Operation | 0.38.1 | `mach` now | Host now |
 | --- | --- | --- | --- |
@@ -164,7 +164,7 @@ No refusal without a hint in 0.38.1 uses one of these codes in Go. `reconcile` i
 | `epic.add` | `epic add --title=T --criterion=C ...` | `{epic: Epic}` (types.ts) | none | std; `define_project` |
 | `epic.set` | `epic set EPIC-NNN [--title=T] [--criterion=C ...] [--status=S]` | `{epic: Epic}` (types.ts) | none | std |
 | `epic.renumber` | `epic renumber EPIC-NNN` | `Renumber` (types.ts) | none | std |
-| `epic.current` | today `epic current <EPIC-NNN\|N> --json`; now `epic current <EPIC-NNN\|N>` (global `--json`) | `EpicCurrent` (types.ts) | none | std; refuses `not-joined` while `studio.Needs.EpicCurrent` is nil (section 9) |
+| `epic.current` | today `epic current <EPIC-NNN\|N> --json`; now `epic current <EPIC-NNN\|N>` (global `--json`) | `EpicCurrent` (types.ts) | none | std; refuses `no-integration-branch` when this computer has no integration branch (section 9) |
 | `epic.link` | `epic link EPIC-NNN --jira=KEY` or `epic link EPIC-NNN --no-jira` | `EpicLink` (types.ts) | none | std |
 | `slice.new` | `slice new --epic=E --title=T [--depends-on=S ...] [--id=S] [--small --change=fix\|adjustment [--rule=R]]` | `SliceNew` (types.ts) | none | std; `define_project` |
 | `slice.set` | `slice set S [--title=T] [--epic=E] [--depends-on=S ... \| --depends-on=none]` | `{slice: WorkOrder}` (types.ts) | none | std; `reopen_slice` |
@@ -313,25 +313,26 @@ The 38 gaps this section listed before the parts were joined were checked again 
 by the join itself; the rest were fixed in the Go answers, each with a test in `answers_fields_test.go`, and the keys
 of every verb the host and the app read are compared with 0.38.1's in `answers_keys_test.go`. What is still missing:
 
-**Needs from outside Product Studio, nil until the group is joined to the rest of `mach`**
+**Needs from outside Product Studio, joined**
 
-`studio.Commands(studio.Needs{...})` takes four functions owned by other parts of MACH. While one is nil, the fields
-made from it are missing or empty, as described; nothing is refused except `epic current`.
+`studio.Commands(joined.Studio(tickets))` supplies the four functions owned by other parts of MACH. Nothing in the
+program refuses `not-joined` for them any more; a test that builds the group with a need left nil still sees the
+fields described as missing.
 
 1. `Needs.EpicCurrent` (0.38.1: `run/scripts/current.py` `integration` and `report`, through `studio.py`
-   `cmd_epic_current`): `epic.current` refuses `not-joined`, so the whole `EpicCurrent` answer is missing. It is how an
-   epic works today, compiled from the merged slices: the Factory's side, not Product Studio's.
-2. `Needs.Shipped` (0.38.1: `intent/scripts/shipped.py` `read`): without it there are no shipped rules, noted. Then
-   `status` `slices[].shipped_moved` and `refresh` `shipped_moved` are never given; `slice.resume` `shipped_rules` is
-   empty; `slice.check` and `slice.show` find every effects row's rule not shipped; `brief.check` finds every rule the
-   brief touches not shipped; `idea.show` `lookups.items.shipped_rules[].epic_id` is not filled where the lookups lack
-   it; `idea.size` counts no shipped rule. With it supplied, each is made as 0.38.1 made it
-   (`TestRefreshSaysWhichShippedRulesMoved`, `TestLookupsAreFilledForTheApp`).
-3. `Needs.RiskFor` (0.38.1: the ticket station's `scans.risk_for`): `idea.size` `high_risk.not_determined` is true and
-   `high_risk.areas` empty.
-4. `Needs.SharedSliceIDs` (0.38.1: `cell.shared_slice_ids`, `cell.shared_main_ref`): bringing a project in
-   (`project.import`) does not see slice numbers taken on origin's main branch or by tickets, and notes that they were
-   not read.
+   `cmd_epic_current`): `joined.EpicCurrent`, intake's current report for the one epic at the integration branch (as
+   `mach current --epic` compiles it). The answer has 0.38.1's keys: `epic_id`, `branch`, `commit`, `note`, `epic`,
+   `notes`, `factory_authorized`. Without an integration branch it refuses `no-integration-branch` (with `--app`:
+   "Nothing has been merged on this computer yet, ...").
+2. `Needs.Shipped` (0.38.1: `intent/scripts/shipped.py` `read`): intake's `current.ForIntent`, the shipped rules at the
+   integration branch's local head. `status` `slices[].shipped_moved`, `refresh` `shipped_moved`, `slice.resume`
+   `shipped_rules`, the effects rows of `slice.check` and `slice.show`, `brief.check`, `idea.show` lookups and
+   `idea.size` are made as 0.38.1 made them (`TestRefreshSaysWhichShippedRulesMoved`, `TestLookupsAreFilledForTheApp`).
+3. `Needs.RiskFor` (0.38.1: the ticket station's `scans.risk_for`): the ticket station's `RiskFor`, which applies
+   `internal/risk`; `idea.size` `high_risk` is determined.
+4. `Needs.SharedSliceIDs` (0.38.1: `cell.shared_slice_ids`, `cell.shared_main_ref`): `work.SharedSliceIDs` through the
+   ticket station, and `work.SharedMainRef` for whether origin's main was read; `project.import` sees slice numbers
+   taken on origin's main branch and by tickets.
 
 **Refusal hints the host builds from the code**
 
