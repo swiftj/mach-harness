@@ -22,7 +22,7 @@ func TestADRNewBaselineDraftsFromTheRecordedEvidence(t *testing.T) {
 		"Invitations must survive a restart of the service.", "--decision", "SQLite in one file, because one process writes."}
 
 	// Before the baseline is gathered there is no evidence: refused under the baseline's own code, never not-joined.
-	if msg, _ := p.Mach(draft...).Refused("adr-baseline"); !strings.Contains(msg, "adr baseline first") {
+	if msg, _ := p.Mach(draft...).Refused("adr-baseline-draft"); !strings.Contains(msg, "adr baseline first") {
 		t.Fatalf("%s", msg)
 	}
 	p.Mach("adr", "baseline").OK()
@@ -43,7 +43,7 @@ func TestADRNewBaselineDraftsFromTheRecordedEvidence(t *testing.T) {
 	}
 	// Not a required topic: refused, nothing written.
 	p.Mach("adr", "new", "--baseline", "weather", "--title", "Keep invitations in SQLite", "--context", "Invitations must survive a restart.",
-		"--decision", "SQLite in one file, because one process writes.").Refused("adr-baseline")
+		"--decision", "SQLite in one file, because one process writes.").Refused("adr-baseline-draft")
 }
 
 // adr list reads the published technical needs, so it carries the serves flags; adr new --serves asks them too.

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json/v2"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -403,8 +404,13 @@ func TestADRNewServesWritesThePublishedRevision(t *testing.T) {
 	}
 	for _, row := range listed["adrs"].([]any) {
 		if s(blMap(row), "id") == s(written, "id") {
-			if got := flat(blMap(row)["serves"]); got != `[{"need_id":"TN-01","revision":2},{"need_id":"TN-04","revision":1}]` {
-				t.Fatalf("%s", got)
+			// Key order is free (CONVENTIONS.md): compared as values.
+			var want any
+			_ = json.Unmarshal([]byte(`[{"need_id":"TN-01","revision":2},{"need_id":"TN-04","revision":1}]`), &want)
+			var got any
+			_ = json.Unmarshal([]byte(flat(blMap(row)["serves"])), &got)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("%s", flat(blMap(row)["serves"]))
 			}
 		}
 	}
