@@ -1,0 +1,113 @@
+{
+  "ticket_id": "LOCAL-001",
+  "lane": "L2",
+  "branch": "mach-lane/LOCAL-001/L2",
+  "fork": "974556249c3356beaa0aa11ed777773d38f9d757",
+  "status": "open",
+  "opened_at": "2026-12-04T13:27:38+00:00",
+  "made_at": "2026-12-04T13:27:38+00:00",
+  "build": "2026-12-04T13:27:38+00:00",
+  "loop": 0,
+  "hardening": false,
+  "baseline": "974556249c3356beaa0aa11ed777773d38f9d757",
+  "test_cmd": "@@PYTHON@@ -m unittest discover -s tests",
+  "lint_cmd": null,
+  "test_file_cmd": "@@PYTHON@@ -m unittest {files}",
+  "test_one": "unittest",
+  "test_file_check": {
+    "trusted": true,
+    "checked_with": "tests/test_base.py",
+    "seconds": 0.0,
+    "command": "@@PYTHON@@ -m unittest {files}",
+    "one_test_at_a_time": true
+  },
+  "focused": {
+    "python": {
+      "trusted": true,
+      "command": "@@PYTHON@@ -m unittest {files}",
+      "checked_with": "tests/test_base.py",
+      "seconds": 0.0
+    }
+  },
+  "suite_mode": "checkpoints",
+  "whole_suite": {
+    "runs": 0,
+    "seconds_total": 0.0,
+    "last_at": "2026-12-04T13:27:38+00:00",
+    "last_seconds": 0.0,
+    "last_passed": true,
+    "limit_seconds": 300
+  },
+  "test_time": {
+    "focused_runs": 1,
+    "focused_seconds": 0.0
+  },
+  "suite": "red",
+  "test_files": [
+    "tests/test_release.py"
+  ],
+  "deviations": [],
+  "tasks": [
+    {
+      "id": "T03",
+      "kind": "test",
+      "text": "Scenarios — `tests/test_release.py` (AC-01, AC-02, AC-03, FR-06, FR-08, FR-09, INV-03)",
+      "ids": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "FR-06",
+        "FR-08",
+        "FR-09",
+        "INV-03"
+      ],
+      "status": "done",
+      "files": [
+        "tests/test_release.py"
+      ],
+      "tests_first_run": {
+        "failed": [
+          "S.test_release"
+        ],
+        "passed": []
+      },
+      "first_run": "fail",
+      "failure_tail": "E\n======================================================================\nERROR: test_release (unittest.loader._FailedTest.test_release)\n----------------------------------------------------------------------\nImportError: Failed to import test module: test_release\nTraceback (most recent call last):\n  File \"@@PYTHONHOME@@/lib/python3.15/unittest/loader.py\", line 141, in loadTestsFromName\n    module = __import__(module_name)\n  File \"@@PROJECT@@/.factory/worktrees/LOCAL-001/lanes/L2/repo/tests/test_release.py\", line 2, in <module>\n    from app.release import release\nModuleNotFoundError: No module named 'app.release'\n\n\n-----------------------------------",
+      "commit": "fc73a23b57466afe53fc12ae19518b43bbbd09c2",
+      "files_changed": [
+        "tests/test_release.py"
+      ],
+      "note": "Seen failing before the implementation.",
+      "at": "2026-12-04T13:27:38+00:00",
+      "loop": 0,
+      "test_run": {
+        "exit_code": 1,
+        "seconds": 0.0,
+        "scope": "new tests only",
+        "command": null
+      },
+      "lane": "L2",
+      "lane_commit": "fc73a23b57466afe53fc12ae19518b43bbbd09c2",
+      "ran_on": "fc73a23b57466afe53fc12ae19518b43bbbd09c2"
+    },
+    {
+      "id": "T04",
+      "kind": "impl",
+      "text": "Release — `app/release.py` (FR-06, FR-08)",
+      "ids": [
+        "FR-06",
+        "FR-08"
+      ],
+      "status": "pending",
+      "files": [
+        "app/release.py"
+      ]
+    }
+  ],
+  "worktree_seconds": 0.1,
+  "started_at": "2026-12-04T13:27:38+00:00",
+  "last_step_at": "2026-12-04T13:27:38+00:00",
+  "holder": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "handed_at": "2026-12-04T13:27:38+00:00",
+  "updated_at": "2026-12-04T13:27:38+00:00"
+}

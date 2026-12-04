@@ -1,0 +1,90 @@
+{
+ "about": "Two slices taken in by /mach pull (issues 2 and 3); SLICE-002 depends on SLICE-001 and waits for it to be built and merged, while SLICE-001 runs here.",
+ "config": {
+  "user.email": "eng@example.com",
+  "user.name": "Erin Engineer"
+ },
+ "head": "refs/heads/main",
+ "objects": {
+  "240cd2da48f3ba57caebefa301e0b18efacef179": {
+   "text": "tree 8ff0d6cd455ff5743d6743e82ada81e74d2b4cd9\nparent 2f5952eecc309c58e96fb13f6760503b1e0d5f34\nauthor Erin Engineer <eng@example.com> 1796390870 -0500\ncommitter Erin Engineer <eng@example.com> 1796390870 -0500\n\nspec(SLICE-001): SLICE-001: Invite a teammate [2]\n",
+   "type": "commit"
+  },
+  "2f5952eecc309c58e96fb13f6760503b1e0d5f34": {
+   "text": "tree 9e308c709a1db65322bfa58e75e893d02744a008\nparent af87b8369829e96bb09d34cbe53f8190379d1596\nauthor Erin Engineer <eng@example.com> 1796390868 -0500\ncommitter Erin Engineer <eng@example.com> 1796390868 -0500\n\nignore execution state\n",
+   "type": "commit"
+  },
+  "4b534821fc93c2ef985cfea663f599924f277f16": {
+   "text": "---\nstatus: accepted\ndate: 2026-11-18\napplies-to:\n  - topic:language\n  - topic:framework\n  - topic:storage\n  - topic:testing\n  - topic:deployment\n  - topic:coding-standards\n---\n\n# Test project: Python standard library, unittest, no storage, not deployed\n\n## Context and Problem Statement\n\nA throwaway project made by a test needs its basic technical decisions written down before it is planned.\n\n## Decision Outcome\n\nPython 3 with the standard library only and no framework; tests use unittest under tests/; the project keeps no data and is never deployed; the code follows PEP 8.\n",
+   "type": "blob"
+  },
+  "555dc58279c15ec4c6d7d4044e40cae2c1b223b2": {
+   "base64": "MTAwNjQ0IFNMSUNFLTAwMS1pbnZpdGUtYS10ZWFtbWF0ZS1ieS1lbWFpbC5tZACv8Cje74aAQ8/2wz6SULXCeuui1A==",
+   "type": "tree"
+  },
+  "8ff0d6cd455ff5743d6743e82ada81e74d2b4cd9": {
+   "base64": "MTAwNjQ0IC5naXRpZ25vcmUAm9v7g4guLLxJ9s8oLD27npefeR8xMDA2NDQgUkVBRE1FLm1kANZxt6z88FkiZxffjn9NfadwBHgOMTAwNjQ0IGFwcC5weQCzdsmUH9o2LI0sXI3bNds+CwA0AjQwMDAwIGRvY3MAoYReq5lTOjbyovTBIt07DjrrvWg0MDAwMCBzcGVjcwCwDAhIOudv5+ZzdKxi0IgcynjHVw==",
+   "type": "tree"
+  },
+  "9bdbfb83882e2cbc49f6cf282c3dbb9e979f791f": {
+   "text": ".factory/\n__pycache__/\n",
+   "type": "blob"
+  },
+  "9e308c709a1db65322bfa58e75e893d02744a008": {
+   "base64": "MTAwNjQ0IC5naXRpZ25vcmUAm9v7g4guLLxJ9s8oLD27npefeR8xMDA2NDQgUkVBRE1FLm1kANZxt6z88FkiZxffjn9NfadwBHgOMTAwNjQ0IGFwcC5weQCzdsmUH9o2LI0sXI3bNds+CwA0AjQwMDAwIGRvY3MAoYReq5lTOjbyovTBIt07DjrrvWg=",
+   "type": "tree"
+  },
+  "a1845eab99533a36f2a2f4c122dd3b0e3aebbd68": {
+   "base64": "NDAwMDAgYWRyAObPSzQ9pKsHyRweGhVs+1n0IBKA",
+   "type": "tree"
+  },
+  "af87b8369829e96bb09d34cbe53f8190379d1596": {
+   "text": "tree de20f6b641e25b6bf58e1edfb5e3a4fac81f42a5\nauthor Erin Engineer <eng@example.com> 1796390867 -0500\ncommitter Erin Engineer <eng@example.com> 1796390867 -0500\n\nstart\n",
+   "type": "commit"
+  },
+  "aff028deef868043cff6c33e9250b5c27aeba2d4": {
+   "text": "# SLICE-001: Invite a teammate by email\n\n> Epic: Team membership (EPIC-001, issue #1). Slice issue: #2.\n\n## Summary\n\n- **Actor:** Workspace admin\n- **Trigger:** The admin submits one email address on the Members page\n- **Outcome:** The invitee receives an invitation email and one seat is held for them\n\n## Scope\n\n### In scope\n\n- Inviting one teammate by email from the Members page\n- Holding a seat for the invitee as soon as the invitation is sent\n- Refusing invitations that break a seat, duplicate, or email rule\n\n### Out of scope\n\n- None.\n\n## Preconditions\n\n- The admin is signed in to a workspace with at least one purchased seat\n- The workspace's purchased seat count is known\n\n## Invariants\n\n- **INV-01:** A workspace MUST NOT have more members and pending invitations than purchased seats.\n- **INV-02:** An email address MUST NOT hold more than one membership or pending invitation in the same workspace.\n- **INV-03:** An invitation link MUST stop working 7 days after it is sent.\n- **INV-04:** An invitation MUST be sent only to an email address that has text before and after a single at sign.\n\n## Functional requirements\n\n- **FR-01:** [Event-driven] When the admin submits an invitation that passes every check, the system SHALL reserve one seat for the invitee.\n- **FR-02:** [Event-driven] When a seat is reserved for an invitee, the system SHALL send the invitation email to the invitee within 60 seconds.\n- **FR-03:** [Unwanted behavior] If the email address is not valid, then the system SHALL reject the invitation and display \"Enter a valid email address.\"\n- **FR-04:** [Unwanted behavior] If every purchased seat is in use, then the system SHALL reject the invitation and display \"All seats are in use. Add seats to invite more people.\"\n- **FR-05:** [Unwanted behavior] If the email address already belongs to a member or a pending invitation, then the system SHALL reject the invitation and display \"This person is already a member or has a pending invitation.\"\n- **FR-06:** [Unwanted behavior] If the email service does not accept the invitation email within 60 seconds, then the system SHALL display \"We couldn't send the invitation. Try again in a few minutes.\"\n- **FR-07:** [Unwanted behavior] If the admin's account is suspended, then the system SHALL reject the invitation and display \"Your account is suspended. Contact your workspace owner.\"\n- **FR-08:** [Unwanted behavior] If the invitation email cannot be sent, then the system SHALL release the reserved seat.\n- **FR-09:** [Ubiquitous] The system SHALL show the number of seats in use on the Members page.\n\n## Acceptance criteria\n\n### Decision matrix\n\n| Rule | Admin active | Email valid | Already member or invited | Seat available | Expected outcome | Side effects | Covers |\n|------|--------------|-------------|---------------------------|----------------|------------------|--------------|--------|\n| R1   | No           | -           | -                         | -              | Rejected with \"Your account is suspended. Contact your workspace owner.\" | None | FR-07 |\n| R2   | Yes          | No          | -                         | -              | Rejected with \"Enter a valid email address.\" | None | FR-03, INV-04 |\n| R3   | Yes          | Yes         | Yes                       | -              | Rejected with \"This person is already a member or has a pending invitation.\" | None | FR-05, INV-02 |\n| R4   | Yes          | Yes         | No                        | No             | Rejected with \"All seats are in use. Add seats to invite more people.\" | None | FR-04, INV-01 |\n| R5   | Yes          | Yes         | No                        | Yes            | Invitation sent | One seat reserved; invitation email sent to the invitee | FR-01, FR-02 |\n\n### Scenarios\n\n#### AC-01: Admin invites a teammate\n\n- **Covers:** FR-01, FR-02, FR-09\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 3 members\n- **When** the admin invites \"sam@example.com\"\n- **Then** an invitation email arrives for \"sam@example.com\" within 60 seconds\n- **And** the Members page shows 4 of 5 seats in use\n\n#### AC-02: Invitation link expires\n\n- **Covers:** INV-03\n- **Given** an invitation was sent to \"sam@example.com\" 7 days ago\n- **When** the invitee opens the invitation link\n- **Then** the system displays \"This invitation has expired. Ask your admin for a new one.\"\n\n#### AC-03: Email service failure releases the reserved seat\n\n- **Covers:** FR-06, FR-08\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 4 members\n- **And** the email service is not responding\n- **When** the admin invites \"sam@example.com\"\n- **Then** after 60 seconds the system displays \"We couldn't send the invitation. Try again in a few minutes.\"\n- **And** the Members page shows 4 of 5 seats in use\n\n## Effects on shipped behaviour\n\nNone.\n\n## Dependencies and permissions\n\n- **External dependencies:** Email delivery service, which sends the invitation email (failure: FR-06)\n- **Required permissions:** Workspace admin role in the invited workspace\n\n## Assumptions\n\n- The Members page already shows the seat count; found in docs/members-page.md.\n\n## Accepted defaults\n\n- Invitation links expire 7 days after they are sent (INV-03).\n\n## Open questions\n\n- None.\n",
+   "type": "blob"
+  },
+  "b00c08483ae76fe7e67374ac62d0881cca78c757": {
+   "base64": "NDAwMDAgc2xpY2VzAFVdxYJ5wV7ExtfUBE5AyuLBsiOy",
+   "type": "tree"
+  },
+  "b376c9941fda362c8d2c5c8ddb35db3e0b003402": {
+   "text": "print('hello')\n",
+   "type": "blob"
+  },
+  "d671b7acfcf059226717df8e7f4d7da77004780e": {
+   "text": "# Team Space\n",
+   "type": "blob"
+  },
+  "de20f6b641e25b6bf58e1edfb5e3a4fac81f42a5": {
+   "base64": "MTAwNjQ0IFJFQURNRS5tZADWcbes/PBZImcX345/TX2ncAR4DjEwMDY0NCBhcHAucHkAs3bJlB/aNiyNLFyN2zXbPgsANAI=",
+   "type": "tree"
+  },
+  "e6cf4b343da4ab07c91c1e1a156cfb59f4201280": {
+   "base64": "MTAwNjQ0IDAwMDAtdGVzdC1wcm9qZWN0LWJhc2VsaW5lLm1kAEtTSCH8k8LvmFz+pmP1mZJPJ38W",
+   "type": "tree"
+  }
+ },
+ "refs": {
+  "refs/heads/feature/2": "240cd2da48f3ba57caebefa301e0b18efacef179",
+  "refs/heads/main": "2f5952eecc309c58e96fb13f6760503b1e0d5f34",
+  "refs/remotes/origin/main": "2f5952eecc309c58e96fb13f6760503b1e0d5f34"
+ },
+ "remotes_not_recreated": {
+  "origin": "https://github.com/acme/team-space.git"
+ },
+ "worktrees": [
+  {
+   "branch": "refs/heads/feature/2",
+   "head": "240cd2da48f3ba57caebefa301e0b18efacef179",
+   "path": ".factory/worktrees/2/repo",
+   "sparse": [
+    "/*",
+    "!.claude/",
+    "!.mcp.json"
+   ]
+  }
+ ]
+}

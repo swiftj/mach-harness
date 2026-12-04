@@ -1,0 +1,146 @@
+{
+  "ticket_id": "LOCAL-001",
+  "slice_id": "SLICE-001",
+  "app_type": "library",
+  "status": "PASS",
+  "contract_valid": true,
+  "holdout_tests_passed": true,
+  "head": "0e66e071f8fad4799d1562c0f09df6817d3d501d",
+  "review_loop": 0,
+  "suite": {
+    "command": "@@PYTHON@@ -m unittest discover -s tests",
+    "exit_code": 0,
+    "passed": true,
+    "seconds": 0.0,
+    "log": "test-suite.log",
+    "has_output": true
+  },
+  "checks": {
+    "AC-01": {
+      "kind": "scenario",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        "consumer-run.log"
+      ],
+      "proof": "drive"
+    },
+    "AC-02": {
+      "kind": "scenario",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        "consumer-run.log"
+      ],
+      "proof": "drive"
+    },
+    "AC-03": {
+      "kind": "scenario",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        "consumer-run.log"
+      ],
+      "proof": "drive"
+    },
+    "R1": {
+      "kind": "matrix rule",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        "consumer-run.log"
+      ],
+      "proof": "drive"
+    },
+    "R2": {
+      "kind": "matrix rule",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        "consumer-run.log"
+      ],
+      "proof": "drive"
+    },
+    "R3": {
+      "kind": "matrix rule",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        "consumer-run.log"
+      ],
+      "proof": "drive"
+    },
+    "R4": {
+      "kind": "matrix rule",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        "consumer-run.log"
+      ],
+      "proof": "drive"
+    },
+    "R5": {
+      "kind": "matrix rule",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        "consumer-run.log"
+      ],
+      "proof": "drive"
+    }
+  },
+  "unproven": [],
+  "proof": {
+    "proof": "drive",
+    "source": "default",
+    "why": "Driving the running app is how MACH proves a change, unless the project sets verify.proof.",
+    "by_tests": [],
+    "driven": [
+      "AC-01",
+      "AC-02",
+      "AC-03",
+      "R1",
+      "R2",
+      "R3",
+      "R4",
+      "R5"
+    ],
+    "not_driven": {}
+  },
+  "unproven_checks": {},
+  "tries": {},
+  "run_recipe": {
+    "recipe": null,
+    "saved_by_this_ticket": false,
+    "changed_by_this_ticket": false,
+    "said": "No verify.run is set; MACH did not start the app."
+  },
+  "evidence_files": [
+    {
+      "file": "consumer-run.log",
+      "sha256": "77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124"
+    },
+    {
+      "file": "contract-check.log",
+      "sha256": "2fc71cd2a4b318492c8d2ebc20f9b273189139c3d8d3cf754faf4c83b47a7f3a"
+    },
+    {
+      "file": "test-suite.log",
+      "sha256": "dffbf3316b5cf423eb4fe5e5a38cf460fff488149d07153f63203fe552d1db17"
+    }
+  ],
+  "evidence_kinds": {
+    "transcript of calling the library as a consumer": [
+      "consumer-run.log"
+    ]
+  },
+  "tools_available": [
+    "curl",
+    "xcrun",
+    "screencapture",
+    "node",
+    "npx"
+  ],
+  "failures": [],
+  "timestamp": "2026-12-04T13:27:34+00:00"
+}

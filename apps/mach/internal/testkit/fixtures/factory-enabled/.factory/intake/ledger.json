@@ -1,0 +1,351 @@
+{
+  "checked": {
+    "2": {
+      "at": "2026-12-04T13:27:41Z",
+      "building": false,
+      "building_by": null,
+      "building_since": null,
+      "claims": [],
+      "decision": {
+        "approved_by": "ada-pm",
+        "marker": {
+          "depends": [],
+          "epic": 1,
+          "follows": null,
+          "jira": null,
+          "revision": 1,
+          "slice_id": "SLICE-001",
+          "spec_sha256": "9e25acf6b16c84bd3bbf1cd58a36f7a1883b90f7a7305dd72a8f32fdc8dc6ba7",
+          "why_sha256": "1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803"
+        },
+        "ready_at": "2026-11-17T10:00:05Z",
+        "reason": null,
+        "state": "accepted"
+      },
+      "epic": {
+        "epic_id": "EPIC-001",
+        "form": "sub_issues",
+        "number": 1,
+        "order": [
+          2,
+          3,
+          4
+        ],
+        "problem": null,
+        "title": "Team membership"
+      },
+      "title": "Invite a teammate",
+      "transient": false,
+      "updated_at": "2026-11-17T10:00:05Z"
+    },
+    "3": {
+      "at": "2026-12-04T13:27:41Z",
+      "building": false,
+      "building_by": null,
+      "building_since": null,
+      "claims": [],
+      "decision": {
+        "approved_by": "ada-pm",
+        "marker": {
+          "depends": [],
+          "epic": 1,
+          "follows": null,
+          "jira": null,
+          "revision": 1,
+          "slice_id": "SLICE-002",
+          "spec_sha256": "c3d3b270393bc111fafce4279b3677f3453d58ec2025c330885bd7ae7b6f8888",
+          "why_sha256": "a537b66136ab5b2ec6abd8a7b1a44e800e6c1bbf86639e341022a657b1658206"
+        },
+        "ready_at": "2026-11-17T10:00:09Z",
+        "reason": null,
+        "state": "accepted"
+      },
+      "epic": {
+        "epic_id": "EPIC-001",
+        "form": "sub_issues",
+        "number": 1,
+        "order": [
+          2,
+          3,
+          4
+        ],
+        "problem": null,
+        "title": "Team membership"
+      },
+      "title": "Invite a teammate",
+      "transient": false,
+      "updated_at": "2026-11-17T10:00:09Z"
+    },
+    "4": {
+      "at": "2026-12-04T13:27:41Z",
+      "building": false,
+      "building_by": null,
+      "building_since": null,
+      "claims": [],
+      "decision": {
+        "approved_by": "ada-pm",
+        "marker": {
+          "depends": [],
+          "epic": 1,
+          "follows": null,
+          "jira": null,
+          "revision": 1,
+          "slice_id": "SLICE-003",
+          "spec_sha256": "0e1c287b6dac20ab73e16ec79907be5d246399bc3defa31c13a58b424ee38cee",
+          "why_sha256": "650c27edca14bf0e7137ed6f05632a42a44d32f8e306f973e6b765a79db68cf0"
+        },
+        "ready_at": "2026-11-17T10:00:13Z",
+        "reason": null,
+        "state": "accepted"
+      },
+      "epic": {
+        "epic_id": "EPIC-001",
+        "form": "sub_issues",
+        "number": 1,
+        "order": [
+          2,
+          3,
+          4
+        ],
+        "problem": null,
+        "title": "Team membership"
+      },
+      "title": "Invite a teammate",
+      "transient": false,
+      "updated_at": "2026-11-17T10:00:13Z"
+    }
+  },
+  "intakes": {
+    "github:acme/team-space#2@r1": {
+      "at": "2026-12-04T13:27:41Z",
+      "digest": "6f9c639bba8d46841c6c06463a7b5ef2bb3f6a719646bfc74cbf1984dfe2cc6f",
+      "revision": 1,
+      "slice_id": "SLICE-001",
+      "state": "taken",
+      "ticket_id": "2"
+    },
+    "github:acme/team-space#3@r1": {
+      "at": "2026-12-04T13:27:41Z",
+      "digest": "ef4c9ccb69a2eb55155afc832089501c38b002e75ab3851f536e9781a254b9a4",
+      "revision": 1,
+      "slice_id": "SLICE-002",
+      "state": "taken",
+      "ticket_id": "3"
+    },
+    "github:acme/team-space#4@r1": {
+      "at": "2026-12-04T13:27:42Z",
+      "digest": "5466c852400f1fc754ac1893a28bbd5f4d97befe2a803368a3cd7d8a92f53033",
+      "revision": 1,
+      "slice_id": "SLICE-003",
+      "state": "taken",
+      "ticket_id": "4"
+    }
+  },
+  "next_seq": 14,
+  "pending_events": [],
+  "refused": {},
+  "repository": "acme/team-space",
+  "schema_version": 2,
+  "slices": {
+    "SLICE-001": {
+      "approved_by": "ada-pm",
+      "available": true,
+      "built_against": {},
+      "claim": {
+        "at": "2026-11-17T10:00:14Z",
+        "claimed_at": "2026-12-04T13:27:43Z",
+        "comment_id": 70001,
+        "login": "erin-eng",
+        "notes": [],
+        "revision": 1
+      },
+      "depends": [],
+      "digest": "6f9c639bba8d46841c6c06463a7b5ef2bb3f6a719646bfc74cbf1984dfe2cc6f",
+      "dispatched_at": "2026-12-04T13:27:43Z",
+      "earlier_runs": 0,
+      "epic": {
+        "epic_id": "EPIC-001",
+        "issue": 1,
+        "title": "Team membership"
+      },
+      "follows": null,
+      "history": [],
+      "intake_key": "github:acme/team-space#2@r1",
+      "integrated": null,
+      "issue": 2,
+      "jira": null,
+      "last_attention": null,
+      "last_reasons": [],
+      "last_state": "active",
+      "order": 0,
+      "owner": "supervisor",
+      "pending_ticket": false,
+      "ready_at": "2026-11-17T10:00:05Z",
+      "repository": "acme/team-space",
+      "revision": 1,
+      "slice_id": "SLICE-001",
+      "source": "github",
+      "spec_sha256": "9e25acf6b16c84bd3bbf1cd58a36f7a1883b90f7a7305dd72a8f32fdc8dc6ba7",
+      "stored": ".factory/intake/received/SLICE-001/r1-6f9c639bba8d4684",
+      "taken_at": "2026-12-04T13:27:41Z",
+      "ticket_id": "2",
+      "title": "Invite a teammate",
+      "unavailable_reason": null,
+      "why_sha256": "1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803"
+    },
+    "SLICE-002": {
+      "approved_by": "ada-pm",
+      "available": true,
+      "built_against": {},
+      "claim": {
+        "at": "2026-11-17T10:00:15Z",
+        "claimed_at": "2026-12-04T13:27:44Z",
+        "comment_id": 70002,
+        "login": "erin-eng",
+        "notes": [],
+        "revision": 1
+      },
+      "depends": [],
+      "digest": "ef4c9ccb69a2eb55155afc832089501c38b002e75ab3851f536e9781a254b9a4",
+      "dispatched_at": "2026-12-04T13:27:44Z",
+      "earlier_runs": 0,
+      "epic": {
+        "epic_id": "EPIC-001",
+        "issue": 1,
+        "title": "Team membership"
+      },
+      "follows": null,
+      "history": [],
+      "intake_key": "github:acme/team-space#3@r1",
+      "integrated": null,
+      "issue": 3,
+      "jira": null,
+      "last_attention": null,
+      "last_reasons": [],
+      "last_state": "active",
+      "order": 1,
+      "owner": "supervisor",
+      "pending_ticket": false,
+      "ready_at": "2026-11-17T10:00:09Z",
+      "repository": "acme/team-space",
+      "revision": 1,
+      "slice_id": "SLICE-002",
+      "source": "github",
+      "spec_sha256": "c3d3b270393bc111fafce4279b3677f3453d58ec2025c330885bd7ae7b6f8888",
+      "stored": ".factory/intake/received/SLICE-002/r1-ef4c9ccb69a2eb55",
+      "taken_at": "2026-12-04T13:27:42Z",
+      "ticket_id": "3",
+      "title": "Invite a teammate",
+      "unavailable_reason": null,
+      "why_sha256": "a537b66136ab5b2ec6abd8a7b1a44e800e6c1bbf86639e341022a657b1658206"
+    },
+    "SLICE-003": {
+      "approved_by": "ada-pm",
+      "available": true,
+      "built_against": {},
+      "claim": {
+        "at": "2026-11-17T10:00:16Z",
+        "claimed_at": "2026-12-04T13:27:45Z",
+        "comment_id": 70003,
+        "login": "erin-eng",
+        "notes": [],
+        "revision": 1
+      },
+      "depends": [],
+      "digest": "5466c852400f1fc754ac1893a28bbd5f4d97befe2a803368a3cd7d8a92f53033",
+      "dispatched_at": "2026-12-04T13:27:45Z",
+      "earlier_runs": 0,
+      "epic": {
+        "epic_id": "EPIC-001",
+        "issue": 1,
+        "title": "Team membership"
+      },
+      "follows": null,
+      "history": [],
+      "intake_key": "github:acme/team-space#4@r1",
+      "integrated": null,
+      "issue": 4,
+      "jira": null,
+      "last_attention": null,
+      "last_reasons": [],
+      "last_state": "active",
+      "order": 2,
+      "owner": "supervisor",
+      "pending_ticket": false,
+      "ready_at": "2026-11-17T10:00:13Z",
+      "repository": "acme/team-space",
+      "revision": 1,
+      "slice_id": "SLICE-003",
+      "source": "github",
+      "spec_sha256": "0e1c287b6dac20ab73e16ec79907be5d246399bc3defa31c13a58b424ee38cee",
+      "stored": ".factory/intake/received/SLICE-003/r1-5466c852400f1fc7",
+      "taken_at": "2026-12-04T13:27:42Z",
+      "ticket_id": "4",
+      "title": "Invite a teammate",
+      "unavailable_reason": null,
+      "why_sha256": "650c27edca14bf0e7137ed6f05632a42a44d32f8e306f973e6b765a79db68cf0"
+    }
+  },
+  "source": {
+    "at": "2026-12-04T13:27:41Z",
+    "branch": "main",
+    "commit": "00249174431459f33d8dc5a25000c0769519b6df"
+  },
+  "status": {
+    "1a449034c21baf27": {
+      "attempts": 1,
+      "done_at": "2026-12-04T13:27:46Z",
+      "issue": 3,
+      "kind": null,
+      "last_attempt_at": "2026-12-04T13:27:46Z",
+      "moment": "building",
+      "outcome": "done",
+      "queued_at": "2026-12-04T13:27:44Z",
+      "refs": [
+        "SLICE-002@r1"
+      ],
+      "repository": "acme/team-space",
+      "slice_id": "SLICE-002",
+      "state": "done"
+    },
+    "52e6763f076253ac": {
+      "attempts": 1,
+      "done_at": "2026-12-04T13:27:46Z",
+      "issue": 2,
+      "kind": null,
+      "last_attempt_at": "2026-12-04T13:27:46Z",
+      "moment": "building",
+      "outcome": "done",
+      "queued_at": "2026-12-04T13:27:43Z",
+      "refs": [
+        "SLICE-001@r1"
+      ],
+      "repository": "acme/team-space",
+      "slice_id": "SLICE-001",
+      "state": "done"
+    },
+    "a9b3e07e39f33937": {
+      "attempts": 1,
+      "done_at": "2026-12-04T13:27:46Z",
+      "issue": 4,
+      "kind": null,
+      "last_attempt_at": "2026-12-04T13:27:46Z",
+      "moment": "building",
+      "outcome": "done",
+      "queued_at": "2026-12-04T13:27:45Z",
+      "refs": [
+        "SLICE-003@r1"
+      ],
+      "repository": "acme/team-space",
+      "slice_id": "SLICE-003",
+      "state": "done"
+    }
+  },
+  "status_nonce": "a03f8ccf92914f52796047b6c59845f3",
+  "supervisor": {
+    "attempts": {},
+    "executions": {},
+    "observed": {},
+    "parked": {}
+  }
+}

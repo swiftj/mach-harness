@@ -1,0 +1,51 @@
+{
+  "ticket_id": "LOCAL-001",
+  "title": "Invite a teammate by email",
+  "mode": "interactive",
+  "stage": "building",
+  "isolation": "worktree",
+  "branch": "feature/LOCAL-001",
+  "slice_id": "SLICE-001",
+  "spec_path": "specs/slices/SLICE-001-invite-teammate.md",
+  "risk": "Medium",
+  "app_type": "library",
+  "contracts": [],
+  "created_at": "2026-12-04T13:27:22+00:00",
+  "checkout": "worktree",
+  "updated_at": "2026-12-04T13:27:27+00:00",
+  "spec_sha256": "2a6790b0ed6424e684b2364849172f643ec02b511fdae81ec9ada2468fdacaee",
+  "shipped": {
+    "commit": "753276840e17789e7ca81ee4bd6401dcadceb23c",
+    "branch": "main",
+    "rules": 0,
+    "checked_at": "2026-12-04T13:27:22+00:00"
+  },
+  "spec_commit": "c3f09371beb93ea675b8eac9177455f05b887e8c",
+  "adrs": {
+    "planned_at": "2026-12-04T13:27:23+00:00",
+    "dir": "docs/adr",
+    "main_commit": "753276840e17789e7ca81ee4bd6401dcadceb23c",
+    "named": [],
+    "applied": [],
+    "planned_under": [
+      {
+        "id": "ADR-0000",
+        "digest": "f430b9b36f20e08c505edda69d2645deb0a883beb387817ba652dd916c31f64a",
+        "title": "Test project: Python standard library, unittest, no storage, not deployed",
+        "file": "docs/adr/0000-test-project-baseline.md",
+        "origin": "main",
+        "copy": "adrs/ADR-0000.md"
+      }
+    ],
+    "proposed": [],
+    "files": [
+      "README.md",
+      "app/invite.py",
+      "tests/test_invite.py",
+      "tests/test_scenarios.py"
+    ]
+  },
+  "human_review_required": false,
+  "verification": "PASS",
+  "review": "REJECTED"
+}

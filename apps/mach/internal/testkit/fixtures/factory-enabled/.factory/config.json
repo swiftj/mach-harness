@@ -1,0 +1,1 @@
+{"tickets": {"provider": "local"}, "factory": {"max_parallel": 3}, "build": {"require_audit": false}}

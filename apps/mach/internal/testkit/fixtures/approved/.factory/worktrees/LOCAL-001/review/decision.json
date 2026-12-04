@@ -1,0 +1,47 @@
+{
+  "ticket_id": "LOCAL-001",
+  "round": 2,
+  "risk": "Medium",
+  "outcome": "APPROVED",
+  "approvals": 3,
+  "approvals_needed": 2,
+  "votes": {
+    "architecture": "APPROVE",
+    "security": "APPROVE",
+    "product": "APPROVE"
+  },
+  "blockers": 0,
+  "security_veto": false,
+  "security_blockers": 0,
+  "vetoing": [],
+  "human_approval_required": false,
+  "human_approval_reasons": [],
+  "human_approval": null,
+  "head": "fee4d7ec1ef3c4ce86eb334d743adf5cc567537f",
+  "findings": "@@PROJECT@@/.factory/worktrees/LOCAL-001/review/round-2/findings.md",
+  "decided_at": "2026-12-04T13:27:28+00:00",
+  "blockers_by_seat": {},
+  "exceptable": false,
+  "security_scan": {
+    "enabled": true,
+    "flagged": false,
+    "panel_change": [],
+    "answering_seat": "security",
+    "counts": {
+      "secret_candidates": 0,
+      "real": 0,
+      "not_a_secret": 0,
+      "overridden_by_builder": 0,
+      "dependencies": 0,
+      "dependencies_added": 0,
+      "acceptable": 0,
+      "concerns": 0,
+      "lockfile_only": 0
+    },
+    "secrets": [],
+    "dependencies": [],
+    "lockfile_only": [],
+    "scanner_reports": [],
+    "vulnerability_note": "Dependencies were not checked against a vulnerability database: a model's knowledge ends at its training date. Known-vulnerable versions it does not know of will not be caught here."
+  }
+}
