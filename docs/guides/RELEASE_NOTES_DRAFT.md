@@ -34,6 +34,14 @@ Slow tests run less often, and MACH shows which tests are slow.
 - **`/mach doctor` lists the slowest test files** and their share of a whole run, from the latest whole runs across your tickets. When a few files take more than half of a run, it suggests listing them under `build.heavy_tests` and shows the setting to write. It never changes the setting.
 - **The observe station proposes making them cheaper.** When the same test files are slow across finished tickets, the observe station can propose a ticket to make them cheaper, with the tickets and times as its evidence. It is filed as an ordinary ticket, not a rule change, and goes through the line like any other work.
 
+Planning starts from what MACH already knows.
+
+- **A plan brief.** Before the contract engineer starts, `mach intent plan-brief <ticket>` writes `plan-brief.md` in the ticket's folder: the architecture decisions that apply, with their decisions; exceptions a person granted; the project's contract files; its test command and where its tests are; what exists at the paths the spec names; the policy packs the spec answered; the shipped rules the slice changes, with the tests that name them; the risk tier and why; the settings that bear on a plan; and what the plan check holds a plan to. It is written again only when what it says changes. The engineer looks in the repository only for what the brief marks as not known.
+- **A plan skeleton.** For a ticket with no plan yet, the same command writes the frame of `plan.md` from the spec: the header with what MACH knows, the test command, one test task for the decision matrix naming every case, one per scenario, every requirement, invariant and scenario given to a test task, and implementation stubs in test-first order. The engineer fills in the places marked `<fill: ...>`: each task's files, the contracts, the file touch map, the dependencies and the engineering decisions. The plan check names each place still to fill. `mach intent plan-skeleton <ticket>` never writes over a plan someone wrote; `--fresh` keeps that plan in `plan-history/` first.
+- **Lanes only when they can matter.** The brief and the skeleton say when looking for parts to build at the same time is not wanted: `build.max_lanes` is 1, or the skeleton has fewer tasks than `intent.lanes_from_tasks` (6 by default). A plan without lanes passes the plan check, as before.
+- **Effort follows risk.** The contract engineer runs at high effort for a High-risk ticket and at medium effort otherwise. Its model is still the one the settings name.
+- **Planning's time is on record.** A planned, building or built ticket's time lines say how long its planning took and how many times the plan check refused before it passed.
+
 ## What changed in 0.38.1
 
 The Factory Floor says what is happening now.
