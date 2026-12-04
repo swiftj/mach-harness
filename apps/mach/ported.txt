@@ -227,3 +227,39 @@ tests/test_team_merge.py::SharedMainMovedTest -> internal/station/merge TestTheS
 tests/test_team_merge.py::LocalMethodTest -> internal/station/merge TestThe0381ApprovedTicketMergesAsTheMergedFixtureRecords
 tests/test_team_merge.py::LocalMethodWithRemoteTest -> internal/station/merge TestLocalMergeWithASharedMainAheadIsRefusedUntilPulled
 tests/test_team_merge.py::ShippedOnceTest -> internal/station/merge TestACopyWhoseSliceLandedElsewhereIsRefusedAndAPersonsMergeRechecksIt, TestACopyHoldingNothingMoreThanMainIsClosedOutAsAlreadyOnMain, TestASliceNumberAnotherSliceHoldsOnMainIsRefusedAndRenumberedOnAPersonsWord
+tests/test_audit.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_audit.py::TierTest -> internal/station/audit TestAHardenedRepositoryIsGold, TestFailingTestsBlockWhateverTheScore, TestNoTestsAndABrokenBuildAreBlockers, TestSilverNeedsAPersonAndStrictRefusesIt, TestThresholdsComeFromTheSettings
+tests/test_audit.py::CheckTest -> internal/station/audit TestADirtyTreeConflictMarkersAndAThinReadme, TestWithoutGitAndFixMakesAGitignore, TestNoRunMarksTheChecksUnknown, TestCommandsGivenAndToolsMissing, TestATestTimeoutIsABlocker, TestUnreadableSettingsAreRefused
+tests/test_audit.py::DetectionTest -> internal/station/audit TestDetection, TestAnEmptyFolder
+tests/test_audit.py::GateTest -> internal/station/audit TestTheGateFollowsTheReport, TestTheGateRefusesBronzeAndFlagsSilver
+tests/test_audit.py::ScorecardTest -> internal/station/audit TestTheScorecard, TestFixturePlannedTicketIsAuditedAndMayBuild, TestFixtureReportReadsAndWritesBack
+tests/test_slow_commands.py::Folder -> dropped: a fixture base class, no tests of its own
+tests/test_slow_commands.py::FlagsTest -> internal/station/audit TestEachFlagIsFoundWithWhatToWriteInstead, TestWhatIsNotFlagged, TestTheSentence
+tests/test_slow_commands.py::OneLevelInTest -> internal/station/audit TestAMakeTargetIsReadOneLevelIn, TestMakeWithNoTargetReadsTheFirst, TestAPackageScriptIsReadOneLevelIn, TestTheProjectCommandsAreFoundAsTheBuildStationFindsThem, TestContracts
+tests/test_slow_commands.py::AuditTest -> internal/station/audit TestASlowCommandIsANoteAndMovesNeitherScoreNorTier, TestASuiteOverAMinuteSaysWhatABuildDoesWithIt
+tests/test_slow_commands.py::DoctorTest -> dropped: run.py doctor's rows; the factory area ports it on audit.ForProject and audit.ProjectCommands
+tests/test_slow_commands.py::TemplateTest -> dropped: the installed config template's text; the setup area ports it with the embedded files
+tests/test_cleanup.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_cleanup.py::PlanTest -> internal/station/cleanup TestThePlanChangesNothing, TestThePlanSaysItsRefusalsWithoutFailing
+tests/test_cleanup.py::GateTest -> internal/station/cleanup TestTheGates, TestObserveIsDueAndReviewerNotesAreRecorded
+tests/test_cleanup.py::RunTest -> internal/station/cleanup TestASuccessfulRunAfterTheMerge, TestEscalationIsRecordedAndMissingRecordsCountAsZero, TestAnExistingArchiveIsNeverOverwrittenAndTheRecordIsAppended, TestATicketWithoutACheckout, TestACheckoutAlreadyGone, TestTheDefaultBranchComesFromOriginHead, TestFixtureMergedTicketIsCleanedUp
+tests/test_cleanup.py::AbandonTest -> internal/station/cleanup TestAbandonNeedsAReason, TestAbandonWithKeepArchiveSavesTheWorkAndItComesBack, TestABlockedTicketIsAbandonedAsEscalated, TestAbandoningAMergedBranchNeedsNoBundle
+tests/test_cleanup.py::MergedAsTest -> internal/station/cleanup TestASquashMergeIsCleanedWithMergedAs, TestMergedAsIsRefusedWhenNotApprovedOrWithoutABranch
+tests/test_cleanup.py::ByproductTest -> internal/station/cleanup TestTestRunLeftoversAreNotWork
+tests/test_cleanup.py::PathLockTest -> internal/station/cleanup TestPathLocks
+tests/test_cleanup.py::ListingTest -> internal/station/cleanup TestOrphansListAndPruneOnlyDropsGitsRecords, TestStatusListsEveryTicket
+tests/test_cleanup.py::RoundRepeatListingTest -> internal/station/cleanup TestRepeatedRoundsAreListedWithTheirRoundInOrder
+tests/test_cleanup.py::ReplanRefsTest -> internal/station/cleanup TestKeptRefs
+tests/test_cleanup.py::LaneRefsTest -> internal/station/cleanup TestKeptRefs, TestFixtureLanesOpenAbandoned, TestFixtureLanesKeptInGitWithNoArchive
+tests/test_cleanup_archive.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_cleanup_archive.py::SettingTest -> internal/station/cleanup TestTheDefaultKeepsNoArchiveForATicketNoPersonDecidedOn, TestTheSettingAndTheFlag, TestAnAbandonedTicketsWorkIsDeletedWhateverTheSettingUnlessAPersonKeepsIt
+tests/test_cleanup_archive.py::RaisedTest -> internal/station/cleanup TestEachWayAPersonDecidedKeepsTheArchiveUnderRaised, TestWhatIsNotAPersonsPartKeepsNothing, TestThePlanSaysWhereEachSignalIsRecordedInOrder
+tests/test_cleanup_archive.py::KeptInGitTest -> internal/station/cleanup TestWithNoArchiveARePlansRefsStayInGitWithCommandsThatBringThemBack, TestFixtureLanesKeptInGitWithNoArchive
+tests/test_cleanup_archive.py::DeletedForGoodTest -> internal/station/cleanup TestAbandoningDeletesTheWorkForGoodAndSaysSoFirst
+tests/test_cleanup_archive.py::ForgetTest -> internal/station/cleanup TestForget
+tests/test_cleanup_archive.py::PublishTest -> internal/station/cleanup TestThePublishCommand
+tests/test_cleanup_archive.py::OldArchivesTest -> internal/station/cleanup TestArchivesFromBeforeAreUntouchedAndMentionedOnce
+tests/test_missing_files.py::CleanupTest -> internal/station/cleanup TestMissingCommittedFilesAreNotWork
+tests/test_missing_files.py::RemovalRefusedTest -> internal/station/cleanup TestARefusedRemovalSaysWhatHappenedAndTheNextRunIsNotStoppedByIt, TestTheNamesTheSandboxProtectsAreFoundAtTheTopAndOneFolderDown
+tests/test_missing_files.py::DoctorTest -> dropped: run.py doctor's sandbox-paths row; the factory area ports it
+tests/test_change_record.py::CleanupTest -> internal/station/cleanup TestFixtureMergedTicketIsCleanedUp, TestThePublishCommand
