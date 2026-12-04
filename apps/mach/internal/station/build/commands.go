@@ -9,7 +9,6 @@
 package build
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"slices"
@@ -142,8 +141,9 @@ func (s *station) command(v verb) *cli.Command {
 		}}
 }
 
-// guarded is 0.38.1 main and guarded: the take-over stop, the working copy kept in line around the step, the commit it
-// ends on recorded as a station's, and a refusal recorded as gate.evaluated build.<verb>.
+// guarded runs one build command through work's station call (0.38.1 main and guarded): the take-over stop, the
+// working copy kept in line around the step, the commit it ends on recorded as a station's, and a refusal recorded as
+// gate.evaluated build.<verb>.
 func (s *station) guarded(c *cli.Call, v verb, o *Options) (any, error) {
 	if err := work.CheckID(o.Ticket); err != nil {
 		return nil, refusal.Newf("bad-ticket-id", "'%s' is not a usable ticket ID.", o.Ticket)
@@ -152,60 +152,15 @@ func (s *station) guarded(c *cli.Call, v verb, o *Options) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if cfg, err := t.Config(); err == nil {
-		if stop := t.StationStop(o.Holder, !v.reads, work.ClaimMinutes(cfg)); stop != "" {
-			return nil, refusal.New("taken-over", stop)
-		}
-	}
-	watched := ""
-	if t.Started() {
-		watched = t.Watch(c)
-		if watched != "" {
-			c.Out.Note("warning: %s", watched)
-		}
-	}
-	var value any
-	step := func() error {
-		var err error
-		value, err = v.run(c, o)
-		return err
-	}
-	if cell, cerr := t.Cell(); cerr == nil && t.Started() {
-		err = workspace.Around(c, c.Project, workspaceTicket(t, cell), true, c.Now(), func(s string) { c.Out.Note("%s", s) }, step)
-		err = syncRefusal(err)
-	} else {
-		err = step()
-	}
-	if err == nil {
-		t.AfterStation(c)
-	}
-	if r, ok := refusal.As(err); ok && !v.unlogged && !slices.Contains(v.ownGate, r.Code) && t.Started() {
+	call := work.StationCall{Holder: o.Holder, Changes: !v.reads, Station: "build", OwnGates: v.ownGate, Settle: workspace.Settle}
+	if !v.unlogged {
 		var task any
 		if o.Task != "" {
 			task = o.Task
 		}
-		code := r.Code
-		t.Log().Gate("build", "build."+v.name, "refuse", &code, false, map[string]any{"task": task})
+		call.Gate, call.GateData = "build."+v.name, map[string]any{"task": task}
 	}
-	return value, err
-}
-
-// workspaceTicket is what the workspace package needs of a ticket to keep its clone in line.
-func workspaceTicket(t *work.Ticket, cell *work.Cell) workspace.Ticket {
-	return workspace.Ticket{ID: t.ID, Branch: work.Val(cell.Branch), Checkout: workspace.CheckoutOf(cell.Isolation, cell.Checkout),
-		Merged: cell.Stage == work.Merged,
-		Recheckout: func(checkout string) error {
-			_, err := t.Update(func(fresh *work.Cell) error { fresh.Checkout = checkout; return nil })
-			return err
-		}}
-}
-
-func syncRefusal(err error) error {
-	var e *workspace.Error
-	if errors.As(err, &e) {
-		return refusal.New(workspace.SyncFailed, e.Message)
-	}
-	return err
+	return t.RunStation(c, call, func() (any, error) { return v.run(c, o) })
 }
 
 // The flags commands share.

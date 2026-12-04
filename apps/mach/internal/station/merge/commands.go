@@ -11,9 +11,10 @@
 // (--by-person) overrides those, never the approval checks.
 //
 // This package writes the merge's fields of cell.json (merged, revalidated, merge_retry, main_conflict,
-// change_record, pull_request, pull_request_findings, landed_first, renumbered, renumbered_other) and, as 0.38.1's
-// merge station did, the outcome of review/decision.json and the head of build-report.json when it voids an approval
-// or sends a ticket back.
+// change_record, pull_request, pull_request_findings, landed_first, renumbered, renumbered_other). When it voids an
+// approval or sends a ticket back, the review decision and the merge's notes in review/ are written by the review
+// station (review.Void, review.MergeSendBack, review.MergeNote) and the build report's head by the build station's
+// records package.
 //
 // 0.38.1: skills/merge/scripts/merge.py and change_record.py.
 package merge
@@ -48,7 +49,7 @@ func Commands(n Needs) []*cli.Command {
 				}
 				return f
 			},
-			Run: func(c *cli.Call) (any, error) { return start(c, n, c.Flags.(flags), changes, do) }}
+			Run: func(c *cli.Call) (any, error) { return start(c, n, c.Flags.(flags), name, changes, do) }}
 	}
 	return []*cli.Command{{Name: "merge", Summary: "land an approved ticket: check the approval, bring it up to date, merge it", Sub: []*cli.Command{
 		verb("plan", "say what run would do and whether it is allowed; changes nothing", true, false, (*job).plan),
@@ -58,7 +59,10 @@ func Commands(n Needs) []*cli.Command {
 	}}}
 }
 
-func start(c *cli.Call, n Needs, f flags, changes bool, do func(*job, flags) (any, error)) (any, error) {
+// start runs one merge command through work's station call (0.38.1 merge.main and guarded): a person's merge inside a
+// Factory execution is refused first, then a displaced holder; the ticket is opened inside the call, with its clone in
+// line with the project; a refusal of run not yet on the lifecycle log is recorded as the gate merge.run.
+func start(c *cli.Call, n Needs, f flags, name string, changes bool, do func(*job, flags) (any, error)) (any, error) {
 	if len(c.Args) != 1 {
 		return nil, cli.Usagef("name one ticket: mach merge <verb> <ticket>")
 	}
@@ -66,31 +70,21 @@ func start(c *cli.Call, n Needs, f flags, changes bool, do func(*job, flags) (an
 		return nil, refusal.New("not-a-person", "--by-person is a person's word, and this runs inside a supervised Factory execution. Nothing was merged; "+
 			"the project's merge settings decide what the Factory merges.")
 	}
-	j, err := open(c, n, c.Args[0])
+	t, err := work.At(c.Project, c.Args[0], work.EnvOf(c))
 	if err != nil {
 		return nil, err
 	}
-	if stop := j.t.StationStop(*f.holder, changes, work.ClaimMinutes(j.cfg)); stop != "" {
-		return nil, refusal.New("taken-over", stop)
+	call := work.StationCall{Holder: *f.holder, Changes: changes, Station: station, Settle: workspace.Settle}
+	if name == "run" {
+		call.Gate = "merge.run"
 	}
-	if watched := j.t.Watch(c); watched != "" {
-		c.Out.Note("warning: %s", watched)
-	}
-	var value any
-	err = workspace.Around(c, c.Project, j.wsTicket(), true, c.Now(), func(s string) { c.Out.Note("warning: %s", s) }, func() error {
-		if e := j.refresh(); e != nil {
-			return e
+	return t.RunStation(c, call, func() (any, error) {
+		j, err := open(c, n, t.ID)
+		if err != nil {
+			return nil, err
 		}
-		var e error
-		value, e = do(j, f)
-		return e
+		return do(j, f)
 	})
-	j.t.AfterStation(c)
-	var e *workspace.Error
-	if errors.As(err, &e) {
-		return nil, refusal.New(workspace.SyncFailed, e.Message)
-	}
-	return value, err
 }
 
 func (j *job) plan(f flags) (any, error) {
@@ -126,7 +120,7 @@ func (j *job) gate(p *Plan) error {
 		j.log().Enter(station, map[string]any{"stage": p.Stage, "method": j.method, "behind_main": p.BehindMain})
 		j.log().Gate(station, "merge.run", "refuse", &code, false, nil)
 		j.log().Exit(station, map[string]any{"outcome": code, "stage": string(j.cell.Stage)})
-		return recorded{refusal.New(code, joined(p.Refusals)).Then("The ticket is verified and reviewed again.")}
+		return recorded{Refusal: refusal.New(code, joined(p.Refusals)).Then("The ticket is verified and reviewed again.")}
 	}
 	if len(p.Refusals) > 0 {
 		code := "merge-refused"
@@ -138,18 +132,17 @@ func (j *job) gate(p *Plan) error {
 	return nil
 }
 
-// recorded is a refusal already in the lifecycle log.
-type recorded struct{ *refusal.Refusal }
-
-func (r recorded) Unwrap() error { return r.Refusal }
+// recorded is a refusal already in the lifecycle log, which the station call does not record again.
+type recorded = work.Recorded
 
 func (j *job) runMerge(f flags) (any, error) {
 	res, err := j.runSteps(*f.byPerson, *f.retry)
-	return j.outcome(res, err, true)
+	return j.outcome(res, err)
 }
 
-// outcome turns a stop that is not a refusal into the merge's answer, and logs a refusal not yet logged.
-func (j *job) outcome(res *Result, err error, logRefusal bool) (any, error) {
+// outcome turns a stop that is not a refusal into the merge's answer; a refusal not yet logged is logged by the station
+// call.
+func (j *job) outcome(res *Result, err error) (any, error) {
 	var carried *carriedOn
 	if errors.As(err, &carried) {
 		return &Result{TicketID: j.t.ID, Status: carried.status, Reason: carried.reason,
@@ -158,11 +151,6 @@ func (j *job) outcome(res *Result, err error, logRefusal bool) (any, error) {
 	if r, ok := refusal.As(err); ok && r.Code == codeOutside {
 		return &Result{TicketID: j.t.ID, Status: "TESTS_FAILED_OUTSIDE", Reason: r.Message + " " + r.Next,
 			Next: "A person decides: mach decide do " + j.t.ID + " retry-merge tries the merge again."}, nil
-	}
-	var rec recorded
-	if r, ok := refusal.As(err); ok && logRefusal && !errors.As(err, &rec) {
-		code := r.Code
-		j.log().Gate(station, "merge.run", "refuse", &code, false, nil)
 	}
 	if res == nil {
 		return nil, err
@@ -215,7 +203,7 @@ func (j *job) runSteps(byPerson, retry bool) (*Result, error) {
 		j.log().Gate(station, "merge.land", "refuse", &code, false, nil)
 		j.log().Exit(station, map[string]any{"outcome": code, "stage": string(j.cell.Stage)})
 		if r, ok := refusal.As(err); ok {
-			return nil, recorded{r}
+			return nil, recorded{Refusal: r}
 		}
 	}
 	return res, err
