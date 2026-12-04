@@ -116,7 +116,7 @@ class NativeDoctorTest(unittest.TestCase):
         self.assertIn("then run this check again with --fix to switch it back on", row["fix"])
         text = self.off.read_text()
         self.assertRegex(text, r"^On \d{4}-\d\d-\d\d at \d\d:\d\d UTC, /mach doctor found that \.factory/bin/mach is the program for "
-                               r"MACH 0\.38\.1, not for MACH 0\.39\.0, so it switched the native program off\.\n$")
+                               r"MACH 0\.38\.1, not for MACH 0\.50\.0, so it switched the native program off\.\n$")
         self.assertEqual(len(text.strip().splitlines()), 1)
         self.assertFalse(self.build_off.exists())
 

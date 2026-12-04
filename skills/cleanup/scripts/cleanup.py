@@ -928,7 +928,25 @@ def run_record(cell: Cell, outcome: str, reason: Optional[str], archive: str, pl
     jira = (product or {}).get("jira")
     if jira is not None and rules is not None and rules.is_jira_key(jira):  # optional, the same way: the slice's Jira key (M13), checked again
         record["jira"] = jira
+    slow = slow_tests_entry(cell)
+    if slow:  # 0.50.0, optional the same way: the last whole run's slowest test files, for the observe station's slow-tests evidence
+        record["slow_tests"] = slow
     return record
+
+
+def slow_tests_entry(cell: Cell) -> Optional[Dict[str, Any]]:
+    """The last whole run's slowest test files and its seconds: the finish's run (build-report.json's tests.slowest), else build.json's
+    whole_suite.slowest. Paths and seconds only."""
+    tests = cell.build.get("tests") if isinstance(cell.build.get("tests"), dict) else {}
+    whole = load_dict(cell.root / "build.json").get("whole_suite")
+    for found in (tests.get("slowest"), whole.get("slowest") if isinstance(whole, dict) else None):
+        if not isinstance(found, dict) or not isinstance(found.get("seconds"), (int, float)) or not isinstance(found.get("files"), list):
+            continue
+        files = [{"file": item["file"][:200], "seconds": item["seconds"]} for item in found["files"][:10]
+                 if isinstance(item, dict) and isinstance(item.get("file"), str) and isinstance(item.get("seconds"), (int, float))]
+        if files:
+            return {"seconds": found["seconds"], "files": files}
+    return None
 
 
 def change_record_entry(info: Dict[str, Any]) -> Optional[Dict[str, Any]]:

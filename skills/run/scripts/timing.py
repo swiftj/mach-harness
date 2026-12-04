@@ -8,7 +8,8 @@ is building or built.
 `lanes_waiting` (0.38.0) is the build station's sentence on lanes that wait for a builder's place (build.json's lanes.waiting).
 
 The tests' time comes from build.json (`whole_suite`, `test_time`, `estimate`, each task's `attempts`), else from build-report.json's
-`timing`. Waiting is every gap of more than GAP_SECONDS between two records in the ticket's lifecycle.jsonl: nothing was recorded
+`timing`. The heavy tier's line and the slowest test files (0.50.0) come from build.json's `whole_suite.heavy` and `whole_suite.slowest`
+(or the finish's `tests.slowest` in build-report.json). Waiting is every gap of more than GAP_SECONDS between two records in the ticket's lifecycle.jsonl: nothing was recorded
 then, so a person does not read a long elapsed time as that much building. It is data: nothing here recommends anything.
 
 Standard library only.
@@ -129,6 +130,74 @@ def tests_words(found: Optional[Dict[str, Any]]) -> Optional[str]:
     return "Time on tests so far: " + "; ".join(parts) + "."
 
 
+def seconds_text(seconds: float) -> str:
+    """Seconds as the time lines name a test file's share: 14 s, 2.5 s."""
+    return (f"{seconds:.1f}".rstrip("0").rstrip(".") if seconds < 10 else str(int(round(seconds)))) + " s"
+
+
+def slowest(build: Dict[str, Any], report: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The last whole run's slowest test files (0.50.0): the finish's run in build-report.json, else build.json's whole_suite.slowest."""
+    tests = report.get("tests") if isinstance(report.get("tests"), dict) else {}
+    whole = build.get("whole_suite") if isinstance(build.get("whole_suite"), dict) else {}
+    for found in (tests.get("slowest"), whole.get("slowest")):
+        if isinstance(found, dict) and number(found.get("seconds")) and isinstance(found.get("files"), list):
+            return found
+    return None
+
+
+def most_of_a_run(found: Optional[Dict[str, Any]], most: int = 3, least_share: float = 0.05) -> List[Dict[str, Any]]:
+    """The few files that take most of a whole run: the slowest first, at most `most`, each at least `least_share` of the run, until
+    together they take more than half of it."""
+    if not found:
+        return []
+    total = number(found.get("seconds")) or 0.0
+    chosen: List[Dict[str, Any]] = []
+    share = 0.0
+    for item in found.get("files") or []:
+        seconds = number(item.get("seconds")) if isinstance(item, dict) else None
+        if not total or seconds is None or not isinstance(item.get("file"), str) or seconds / total < least_share or len(chosen) >= most or share > 0.5:
+            break
+        chosen.append({"file": item["file"][:200], "seconds": seconds, "of": total})
+        share += seconds / total
+    return chosen
+
+
+def slowest_words(found: Optional[Dict[str, Any]]) -> Optional[str]:
+    chosen = most_of_a_run(found)
+    if not chosen:
+        return None
+    return ("Slowest test files in the last whole run: " + "; ".join(f"`{item['file']}`: {seconds_text(item['seconds'])} of {seconds_text(item['of'])}"
+                                                              for item in chosen) + ".")
+
+
+def heavy_words(build: Dict[str, Any]) -> List[str]:
+    """What the heavy tier did (0.50.0, build.json's whole_suite.heavy): how many checkpoint runs left it out, how many ran some of it
+    because a task changed what it guards, how long it took where it ran, and once why it could not be left out or what could not be read."""
+    whole = build.get("whole_suite") if isinstance(build.get("whole_suite"), dict) else {}
+    record = whole.get("heavy") if isinstance(whole.get("heavy"), dict) else {}
+    lines: List[str] = []
+    if isinstance(record.get("problem"), str):
+        lines.append(" ".join(record["problem"].split())[:400])
+    if isinstance(record.get("not_left_out"), str):
+        said = " ".join(record["not_left_out"].split())[:400]
+        lines.append(said[:1].upper() + said[1:] + ".")
+    left, ran = record.get("left_out_runs"), record.get("ran_at_checkpoints")
+    took, run = number(record.get("last_seconds")), number(record.get("last_run_seconds"))
+    light, full = number(record.get("light_seconds")), number(record.get("full_seconds"))
+    parts = []
+    if type(left) is int and left:
+        parts.append(f"{left} checkpoint run{'s' if left != 1 else ''} left them out")
+    if type(ran) is int and ran:
+        parts.append(f"{ran} checkpoint run{'s' if ran != 1 else ''} ran some of them because a task changed what they guard")
+    if took is not None and run:
+        parts.append(f"where they ran, they took {seconds_text(took)} of a {seconds_text(run)} whole run")
+    elif light is not None and full is not None and (left or ran):
+        parts.append(f"a checkpoint run without them took {seconds_text(light)}, a whole run {seconds_text(full)}")
+    if parts:
+        lines.append("Heavy tests (build.heavy_tests): " + "; ".join(parts) + ".")
+    return lines
+
+
 def struggling(build: Dict[str, Any], report: Dict[str, Any]) -> List[Dict[str, Any]]:
     found = []
     for task in build.get("tasks") if isinstance(build.get("tasks"), list) else []:
@@ -169,6 +238,8 @@ def facts(cellroot: Path) -> Dict[str, Any]:
     hard = struggling(build, report)
     gaps = waiting(cellroot)
     lanes = lanes_waiting(build)
-    lines = [line for line in (lanes, tests_words(tested), says, struggling_words(hard), waiting_words(gaps)) if line]
+    heavy = heavy_words(build)
+    slow = slowest_words(slowest(build, report))
+    lines = [line for line in (lanes, tests_words(tested), *heavy, slow, says, struggling_words(hard), waiting_words(gaps)) if line]
     return {"tests": tested, "estimate": says, "struggling": hard, "elapsed_seconds": gaps["elapsed_seconds"],
             "waiting_seconds": gaps["waiting_seconds"], "lanes_waiting": lanes, "lines": lines}
