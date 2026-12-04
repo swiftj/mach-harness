@@ -28,7 +28,7 @@ Everything you write is a private draft on your own computer until you mark a sl
 
 Get Claude Code from [claude.com/product/claude-code](https://claude.com/product/claude-code), install it and sign in.
 
-MACH's visual app works on Apple silicon Macs and on Linux. On an Intel Mac or Windows you can still do everything in this guide by typing in the conversation; only the visual app is missing.
+MACH is released for Apple silicon Macs, and needs nothing else there but Git. On another computer MACH is built from its source by an engineer; on Linux the visual app works too, and elsewhere you do everything in this guide by typing in the conversation.
 
 ### Step 2. Get the project folder
 
@@ -40,10 +40,10 @@ MACH's visual app works on Apple silicon Macs and on Linux. On an Intel Mac or W
 **If you are on your own:** open Terminal, go to your project's folder, and run this one line:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | sh
 ```
 
-If it says Git or Python is missing, it tells you what to do: run `xcode-select --install`, click Install, then run the line again. Restart Claude Code afterwards.
+If it says Git is missing, it tells you what to do: run `xcode-select --install`, click Install, then run the line again. Restart Claude Code afterwards.
 
 ### Step 3. Open the project in Claude Code
 
@@ -65,7 +65,7 @@ Type:
 
 Product Studio opens in your browser, on your own computer, always the release of MACH installed in this project. A link works once. For another browser, or if you closed the page, type `/mach-studio link` for a new one. `/mach-studio stop` stops the app.
 
-> If that command is not found, your engineer installed MACH as a plugin. Type `/mach:studio` instead. Everything else is the same.
+> If that command is not found, MACH is not installed in this folder yet: run the install line from Step 2 in it, then restart Claude Code.
 
 **Prefer a conversation to a screen?** Type `/mach-studio status`, or say "where do things stand". MACH tells you where things stand and suggests a next step. From here on you can simply type what you want in plain words after `/mach-studio`. The app and the conversation work on the same drafts, so switch between them whenever you like.
 
@@ -269,27 +269,15 @@ If your organisation keeps policies in the project (brand, security, privacy, ac
 
 ## Part 6. Getting a newer version of MACH
 
-New versions of MACH come out as numbered releases. You get one by installing MACH again: the same step that installed it updates it in place.
+New versions of MACH come out as numbered releases. You get one by installing MACH again: the same step that installed it updates it in place. Everyone on the project should be on the same version, so move to a new release when the engineers do.
 
-**If an engineer set the project up for you, ask them to update it.** Everyone on the project should be on the same version.
-
-**If you installed MACH yourself**, how you update depends on which commands you type.
-
-**You type `/mach-studio`.** Open Terminal, go to the project's folder, and run the install line again:
+Open Terminal, go to the project's folder, and run the install line again:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | sh
 ```
 
 It fetches the newest release and checks it. Then restart Claude Code.
-
-**You type `/mach:studio`.** MACH is installed as a plugin:
-
-1. In Claude Code, type `/plugin`. Refresh the `mach-harness` marketplace, then update the `mach` plugin.
-2. Restart Claude Code.
-3. In each project, run `/mach:init` again.
-
-Either way:
 
 - **Your work is kept.** Your drafts, your slices and your settings are not touched. Only MACH's own files are replaced. If someone changed one of MACH's files, MACH first saves that version in a backup folder inside `.factory`, and says so at the end.
 - **Copy the `.factory` folder first** if work is in progress, so you have a spare.
@@ -312,10 +300,10 @@ Either way:
 | You closed everything mid-interview | Open the project again and say "continue SLICE-004". Your progress was saved. |
 | "The shared repository could not be reached" | You are offline. Your drafts are unchanged. Reconnect and try again. |
 | "GitHub not checked" in the app's top bar | MACH could not check GitHub, even after trying again. Nothing of yours is lost. Open it to see why and press **Check GitHub again**; the app also checks again by itself every minute or so. |
-| "GitHub did not accept your sign-in" | Your GitHub sign-in has expired. Ask an engineer to help you sign in again. |
+| "GitHub did not accept your sign-in" | Your GitHub sign-in has expired. Sign in again: in Terminal, run `gh auth login` and follow its steps. |
 | "The shared project's rules refused this" | Do not retry. Ask an engineer or the repository's owner. |
 | Something in this guide is missing from your MACH | You may be on an older version. See Part 6. |
-| The app did not open | Carry on in the conversation; it does everything the app does. Running MACH's installer again fetches the app. |
+| The app did not open | Carry on in the conversation; it does everything the app does. Running the install line again fetches the app. |
 
 ## Your first hour, as a checklist
 
