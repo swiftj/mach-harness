@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"mach/internal/cli"
-	"mach/internal/factory/belt/pickup"
+	"mach/internal/factory/pickup"
 	"mach/internal/work"
 )
 
@@ -102,7 +102,7 @@ func (b *Belt) freshRounds(r *run, tickets []string, via, start string) Fresh {
 			b.n.ReleaseHolds(r.c, done.Reset)
 		}
 		if b.n.Wake != nil { // a running supervisor looks again now, so a ticket carried on is picked up at once
-			b.n.Wake(r.project, "fresh-rounds")
+			b.n.Wake(r.c, "fresh-rounds")
 		}
 	}
 	return done

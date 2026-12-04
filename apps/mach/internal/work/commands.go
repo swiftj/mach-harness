@@ -27,6 +27,7 @@ type verb struct {
 	quiet               bool   // reads and writes cell.json alone: the working copy is not synced or looked at (park, unpark)
 	station, gate       string // the lifecycle station and gate a refusal is recorded under; "" for none
 	ticket              bool   // its first argument is a ticket
+	mayTicket           bool   // its first argument, when given, is a ticket: a holder a take-over displaced is refused (status)
 	flags               func(fs *flag.FlagSet) any
 	run                 func(c *cli.Call) (any, error)
 }
@@ -53,6 +54,12 @@ func (s *station) command(v verb) *cli.Command {
 				f["holder"] = w.holder // claim keeps it; every other command only checks it
 			}
 			c.Flags = w.inner
+			if v.mayTicket && len(c.Args) > 0 && *w.holder != "" {
+				// 0.38.1: cell.py status with a holder a take-over displaced is refused like every other station call.
+				if t, err := FindIn(c.Project, c.Args[0], EnvOf(c)); err == nil {
+					return t.RunStation(c, StationCall{Holder: *w.holder, Station: v.station, Quiet: true}, func() (any, error) { return v.run(c) })
+				}
+			}
 			id := ""
 			if v.ticket {
 				if len(c.Args) == 0 {

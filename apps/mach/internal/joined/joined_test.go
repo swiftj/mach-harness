@@ -100,7 +100,7 @@ func TestGroomedTicketThroughTheIntentStation(t *testing.T) {
 	if !strings.Contains(msg, "given to no [test] task") {
 		t.Fatalf("the plan was not read by the build station's reader: %s", msg)
 	}
-	p.Mach("intent", "shipped").Refused(work.NotJoined)
+	p.Mach("intent", "shipped").OK() // the Factory's current-behaviour view
 
 	// The spec on the ticket's branch changed after it was finalized: the plan gate says so before anything else.
 	p.Write(".factory/worktrees/LOCAL-001/repo/specs/slices/SLICE-001-invite-teammate.md", "# changed\n")

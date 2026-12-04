@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"mach/internal/cli"
-	"mach/internal/factory/belt/models"
-	"mach/internal/factory/belt/pickup"
+	"mach/internal/factory/models"
+	"mach/internal/factory/pickup"
 	"mach/internal/refusal"
 	"mach/internal/work"
 )
@@ -80,7 +80,7 @@ func (b *Belt) Commands() []*cli.Command {
 		b.interruptedCommand(),
 		b.modelUsedCommand(),
 		{Name: "help", Summary: "what a person can type after /mach, grouped by what it is for; reads nothing", Args: "[<word>]", NoProject: true,
-			Run: func(c *cli.Call) (any, error) { return helpList(c.Arg(0)), nil }},
+			Run: func(c *cli.Call) (any, error) { return NewHelp(c.Arg(0)), nil }},
 		b.adrCommand(),
 		b.policyCommand(),
 	}
@@ -312,7 +312,7 @@ func (b *Belt) interruptedCommand() *cli.Command {
 				return nil, scopeRefusal(s, err)
 			}
 			if *f.wait {
-				return pickup.Wait(c, r.project, id, pickup.WaitAtMost, c.Now), nil
+				return pickup.Wait(c, r.project, id, pickup.WaitAtMost, c.Now, nil), nil
 			}
 			if *f.step == "" || *f.why == "" {
 				return nil, cli.Usagef("give --step (the step whose agent ended, such as build) and --why (one of %s), or --wait", strings.Join(pickup.Codes, ", "))

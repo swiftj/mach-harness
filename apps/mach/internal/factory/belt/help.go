@@ -98,10 +98,12 @@ type HelpList struct {
 	topic       string
 }
 
-func helpList(topic string) *HelpList {
+// NewHelp is the list, with the word its words narrow to ("" for all).
+func NewHelp(topic string) *HelpList {
 	return &HelpList{Groups: Groups, OtherSkills: OtherSkills, Closing: Closing, topic: topic}
 }
 
+// Words is the list a person reads.
 func (h *HelpList) Words() string {
 	word := strings.ToLower(strings.TrimSpace(h.topic))
 	var groups []Group

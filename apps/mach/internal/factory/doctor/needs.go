@@ -2,10 +2,12 @@ package doctor
 
 import (
 	"context"
+	"time"
 
 	"mach/internal/config"
 	"mach/internal/factory/doctor/apps"
 	"mach/internal/factory/doctor/qualify"
+	"mach/internal/factory/models"
 	"mach/internal/refusal"
 )
 
@@ -26,21 +28,22 @@ type Needs struct {
 	// CannotStart is the record that no Factory execution can start on this machine, nil when there is none.
 	// 0.38.1: executor.cannot_start_here (which also records the managed settings' refusal and clears a record only
 	// they made); the record, .factory/local/executions-cannot-start.json, is the executor's (factory/supervise).
-	CannotStart func(project string, env func(string) string) *CannotStart
+	// now is the time a record made from the managed settings is stamped with.
+	CannotStart func(project string, env func(string) string, now time.Time) *CannotStart
 
 	// Session is how this Claude Code session's process is found, for a Factory tied to it. 0.38.1:
 	// service.session_lookup (the supervisor area's).
-	Session func(env func(string) string) SessionFound
+	Session func(ctx context.Context, env func(string) string) SessionFound
 
 	// Models asks each model one short question (mode "ask"), or none ("skip"), or only when this machine has no
 	// recent check and automatic is true (""), records on this machine (.factory/local/models.json) what it learnt,
-	// and says what it found. 0.38.1: doctor.check_models over models.py (probe_all, remember, forget, step_down,
-	// record_change); models.json is the area's that owns models.py.
-	Models func(ctx context.Context, project string, cfg *config.Config, mode string, automatic bool) (ModelsFound, error)
+	// and says what it found. 0.38.1: doctor.check_models over models.py; the check is models.Check, and the need is
+	// here so a test asks no real model.
+	Models func(ctx context.Context, ask ModelsAsk) (ModelsFound, error)
 
-	// Browser is the verify station's check of whether a headless browser starts here, with a time limit. 0.38.1:
-	// verify/browser.py check (the verify station's screenCheck is not exported yet).
-	Browser func(ctx context.Context, project, appType string) (canCapture bool, words string, err error)
+	// Browser is the verify station's check of whether a headless browser starts here (verify.CheckScreen), run with
+	// environ for at most timeout. 0.38.1: verify/browser.py check.
+	Browser func(ctx context.Context, project, appType string, environ []string, timeout time.Duration) (canCapture bool, words string, err error)
 
 	// Qualify and Apps are the sub-packages' own needs.
 	Qualify qualify.Needs
@@ -62,20 +65,19 @@ type SessionFound struct {
 	PSRead bool
 }
 
-// ModelsFound is what the models check found, in the models' owner's words where they name a change.
-type ModelsFound struct {
-	// NotChecked says why no model was asked and nothing is on record: "skipped", "not yet", "no claude", or what
-	// the answers said when none told either way. "" when there is a check on record.
-	NotChecked string
-	At         string   // when the check on record was made
-	Answered   []string // the models that answered, best first
-	Unknown    []string // the models whose answer said neither way
-	UnknownWhy string
-	Changes    []string // "build now runs on sonnet instead of opus, because ..."
-	Stays      []string // "build stays on opus, because no other model was found that this account can use"
-	Until      string   // when MACH tries the set models again
-	Untold     []string // tiers whose model could not be told
+// ModelsAsk is one models check as the doctor asks it.
+type ModelsAsk struct {
+	Project   string
+	Config    *config.Config
+	Mode      string // "ask", "skip" or "" (only when due and Automatic)
+	Automatic bool
+	Claude    string   // the claude program on PATH, "" when there is none
+	Environ   []string // the whole environment, which the asked program gets with credentials left out
+	Now       time.Time
 }
+
+// ModelsFound is what the models check found (models.Check), in the models' owner's words where they name a change.
+type ModelsFound = models.Found
 
 // notJoined is the refusal of a need nobody supplied.
 func notJoined(what string) error {

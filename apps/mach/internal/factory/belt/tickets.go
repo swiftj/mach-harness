@@ -46,10 +46,11 @@ type ledgerSlice struct {
 }
 
 type execution struct {
-	TicketID string
-	State    string
-	RunnerID string
-	Cost     *float64
+	TicketID   string
+	State      string
+	RunnerID   string
+	Cost       *float64
+	WrapperPid *int
 }
 
 // truthy is a JSON value as Python's truth reads it.
@@ -109,14 +110,20 @@ func (r *run) intake() *ledger {
 			State    jsontext.Value `json:"state"`
 			RunnerID jsontext.Value `json:"runner_id"`
 			Cost     jsontext.Value `json:"cost_usd"`
+			Pid      jsontext.Value `json:"wrapper_pid"`
 		}
 		if store.Unmarshal(v, &e) != nil {
 			continue
 		}
 		x := execution{TicketID: text(e.TicketID), State: text(e.State), RunnerID: text(e.RunnerID)}
 		var cost float64
-		if store.Unmarshal(e.Cost, &cost) == nil && cost >= 0 && string(e.Cost) != "true" && string(e.Cost) != "false" {
+		// Only a JSON number is a cost: null (decoded as 0) and true are an execution with no cost recorded.
+		if e.Cost.Kind() == '0' && store.Unmarshal(e.Cost, &cost) == nil && cost >= 0 {
 			x.Cost = &cost
+		}
+		var pid int
+		if store.Unmarshal(e.Pid, &pid) == nil {
+			x.WrapperPid = &pid
 		}
 		l.Executions[id] = x
 	}
@@ -293,7 +300,8 @@ func (r *run) finished(id string) string {
 			outcome = "closed"
 		}
 		var archive string
-		if store.Unmarshal(l.Archive, &archive) == nil {
+		// Only a string names an archive: a null (no archive kept) reads as "" without an error.
+		if l.Archive.Kind() == '"' && store.Unmarshal(l.Archive, &archive) == nil {
 			return fmt.Sprintf("This ticket is finished: it was %s and cleaned up (%s).", outcome, archive)
 		}
 		return fmt.Sprintf("This ticket is finished: it was %s and cleaned up (no archive kept, cleanup.archive).", outcome)

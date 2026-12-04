@@ -99,8 +99,9 @@ through (T01, T02), lane L2 part way (T03 done, T04 open). Each lane is its own 
 remote), with `factory.max_parallel` 3 and the audit gate off. Three slices (SLICE-001 to 003) were marked ready as
 GitHub issues 2, 3 and 4 in the stand-in `gh`, and one `/mach pull` took them in (`.factory/intake/ledger.json`,
 `events.jsonl`, `received/`), made a ticket for each (`.factory/worktrees/2`, `3`, `4`, stage `spec-ready`) and handed
-them to the Factory: `.factory/local/runner.json` holds the authorization (supervised, enabled by pull). The
-supervisor's start was only recorded; none ran.
+them to the Factory (supervised, enabled by pull). The authorization pull wrote, `.factory/local/runner.json`, is
+bound to the machine and folder it was written on, so it is not kept here: a test that needs one writes it, or runs
+`mach factory start`. The supervisor's start was only recorded; none ran.
 
 **waiting-on-dependency.** The same kind of clone, the audit gate on. SLICE-001 (issue 2) and SLICE-002 (issue 3,
 depending on issue 2) marked ready, then one `/mach pull`: both are in the intake ledger, SLICE-001 has a ticket

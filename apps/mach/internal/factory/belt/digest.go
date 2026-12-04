@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"mach/internal/adr"
-	"mach/internal/factory/belt/models"
+	"mach/internal/factory/models"
 	"mach/internal/fault"
 	"mach/internal/store"
 	"mach/internal/work"

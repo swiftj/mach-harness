@@ -302,9 +302,10 @@ func TestAConflictAtReviseIsResolvedAndTheRevisionStartsFromIt(t *testing.T) {
 	if resolved == nil {
 		t.Fatal("main_resolved not recorded")
 	}
-	var findings string
-	core.Decode(resolved.Rest[mergeFindings], &findings)
-	eq(t, findings, "/tmp/findings.md", "findings kept for the revision")
+	if resolved.Findings == nil {
+		t.Fatal("main_resolved has no findings")
+	}
+	eq(t, *resolved.Findings, "/tmp/findings.md", "findings kept for the revision")
 	merge, err := BringUpToDate(f.open(), AtRevise, 1, "/tmp/findings.md", "")
 	if err != nil {
 		t.Fatal(err)

@@ -51,6 +51,9 @@ type System struct {
 	Launch func(project, id, program string, environ []string) (int, error)
 	// StartSupervisor starts `factory serve` detached (service.StartDetached).
 	StartSupervisor func(program, project, lifetime string, sessionPid int, startedBy string, getenv func(string) string, environ []string) (int, error)
+	// ManagedSettings are the organization's managed settings files Claude Code reads here (executor.ManagedSettingsFiles);
+	// a test leaves them out and names its own file in MACH_MANAGED_SETTINGS.
+	ManagedSettings []string
 }
 
 // Machine is this computer.
@@ -63,6 +66,7 @@ func Machine() System {
 		Home:            func() string { h, _ := os.UserHomeDir(); return h },
 		Launch:          executor.Launch,
 		StartSupervisor: service.StartDetached,
+		ManagedSettings: executor.ManagedSettingsFiles(),
 	}
 }
 
@@ -141,11 +145,17 @@ func (f *Factory) readPolicy() policy.Policy { return policy.Read(f.ctx(), f.Sys
 // Policy is the policy in force right now, read from disk every time it is needed, after the project's own settings
 // as they are on disk now.
 func (f *Factory) Policy() policy.Policy {
+	return policy.Effective(f.readPolicy(), f.settings())
+}
+
+// settings are the project's settings as they are on disk now, so a change made after the Factory started is seen;
+// the settings it started with when the file cannot be read now.
+func (f *Factory) settings() *config.Config {
 	cfg, err := config.Load(f.Project)
-	if err != nil {
-		cfg = f.Config
+	if err != nil || cfg == nil {
+		return f.Config
 	}
-	return policy.Effective(f.readPolicy(), cfg)
+	return cfg
 }
 
 // requireLine is the intake line, or the refusal that says why there is none.

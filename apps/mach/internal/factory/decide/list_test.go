@@ -22,15 +22,15 @@ func findings(f *fx, round int) {
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
-func TestWaitingForApprovalShowsTheFindingsFirstAndOffersApproveOrAbandon(t *testing.T) {
+func TestWaitingForApprovalShowsTheFindingsFirstAndOffersApproveOrSendBack(t *testing.T) {
 	f := newFx(t)
 	f.cell(ticket, map[string]any{"stage": "awaiting-human"})
 	findings(f, 1)
 	item := f.one()
-	if item.State != "approval" || !slices.Equal(keys(item), []string{"approve", "send-back", "abandon"}) {
+	if item.State != "approval" || !slices.Equal(keys(item), []string{"approve", "send-back"}) {
 		t.Fatalf("state %s, options %v", item.State, keys(item))
 	}
-	if want := []string{"approve " + ticket, `send-back ` + ticket + ` "<why>"`, `abandon ` + ticket + ` "<why>"`}; !slices.Equal(routes(item), want) {
+	if want := []string{"approve " + ticket, `send-back ` + ticket + ` "<why>"`}; !slices.Equal(routes(item), want) {
 		t.Errorf("routes %v", routes(item))
 	}
 	if !slices.Equal(item.ShowFirst, []string{".factory/worktrees/" + ticket + "/review/round-1/findings.md"}) {
@@ -61,7 +61,7 @@ func TestApproveIsNotOfferedWithoutTheFindingsFile(t *testing.T) {
 	f.cell(ticket, map[string]any{"stage": "awaiting-human"})
 	f.write(ticket, "review/decision.json", map[string]any{"outcome": "AWAITING_HUMAN", "round": 1})
 	item := f.one()
-	if !slices.Equal(keys(item), []string{"send-back", "abandon"}) || len(item.ShowFirst) != 0 {
+	if !slices.Equal(keys(item), []string{"send-back"}) || len(item.ShowFirst) != 0 {
 		t.Fatalf("sending it back stays a way forward: %v %v", keys(item), item.ShowFirst)
 	}
 	if !strings.Contains(item.Situation.Note, "the review findings for this round are missing") || !strings.Contains(item.Situation.Note, "Send it back") {
@@ -74,7 +74,7 @@ func TestAnApprovedTicketKeptForAPersonOffersTheMerge(t *testing.T) {
 	f.config(map[string]any{"merge": map[string]any{"mode": "manual"}})
 	f.cell(ticket, map[string]any{"stage": "approved", "branch": "feature/" + ticket})
 	item := f.one()
-	if item.State != "merge" || !slices.Equal(keys(item), []string{"merge", "abandon"}) {
+	if item.State != "merge" || !slices.Equal(keys(item), []string{"merge"}) {
 		t.Fatalf("%s %v", item.State, keys(item))
 	}
 }
@@ -85,7 +85,7 @@ func TestAMergeTheStationRefusedOffersAnotherTry(t *testing.T) {
 	f.cell(ticket, map[string]any{"stage": "approved", "branch": "feature/" + ticket})
 	f.lifecycle(ticket, map[string]any{"station": "merge", "type": "gate.evaluated", "data": map[string]any{"gate": "merge.land", "outcome": "refuse", "reason_code": "revalidation-conflict"}})
 	item := f.one()
-	if item.State != "merge-stopped" || !slices.Equal(keys(item), []string{"run", "abandon"}) || explain.Val(item.Situation.Causes[0].ID) != "revalidation-conflict" {
+	if item.State != "merge-stopped" || !slices.Equal(keys(item), []string{"run"}) || explain.Val(item.Situation.Causes[0].ID) != "revalidation-conflict" {
 		t.Fatalf("%s %v %+v", item.State, keys(item), item.Situation.Causes)
 	}
 }
@@ -108,15 +108,15 @@ func TestAnOpenPullRequest(t *testing.T) {
 	f.config(map[string]any{"merge": map[string]any{"mode": "manual"}})
 	f.cell(ticket, map[string]any{"stage": "pr-open", "pull_request": "https://example.invalid/o/r/pull/7"})
 	item := f.one()
-	if item.State != "pull-request" || !slices.Equal(keys(item), []string{"merge", "abandon"}) || explain.Val(item.Situation.PullRequest) != "https://example.invalid/o/r/pull/7" {
+	if item.State != "pull-request" || !slices.Equal(keys(item), []string{"merge"}) || explain.Val(item.Situation.PullRequest) != "https://example.invalid/o/r/pull/7" {
 		t.Fatalf("the settings leave merging to a person: %s %v", item.State, keys(item))
 	}
 	f.config(map[string]any{"merge": map[string]any{"mode": "auto"}})
-	if k := keys(f.one()); !slices.Equal(k, []string{"run", "abandon"}) {
+	if k := keys(f.one()); !slices.Equal(k, []string{"run"}) {
 		t.Errorf("the line merges it: check again: %v", k)
 	}
 	f.config(map[string]any{"merge": map[string]any{"mode": "auto", "auto": map[string]any{"low": true, "medium": false, "high": false}}})
-	if k := keys(f.one()); !slices.Equal(k, []string{"merge", "abandon"}) {
+	if k := keys(f.one()); !slices.Equal(k, []string{"merge"}) {
 		t.Errorf("this tier is kept for a person: %v", k)
 	}
 }
@@ -126,7 +126,7 @@ func TestOpenQuestionsRecommendTheInterviewByRule(t *testing.T) {
 	f.cell(ticket, map[string]any{"stage": "spec-open"})
 	f.write(ticket, "spec.md", "# Spec\n\n## Open questions\n- Which currency? Follow up: ask finance.\n- None.\n- How many\n  retries?\n\n## Next\n")
 	item := f.one()
-	if item.State != "answers" || !slices.Equal(keys(item), []string{"interview", "answers", "abandon"}) || item.Recommendation.Basis != "rule" || !item.Options[0].Recommended {
+	if item.State != "answers" || !slices.Equal(keys(item), []string{"interview", "answers"}) || item.Recommendation.Basis != "rule" || !item.Options[0].Recommended {
 		t.Fatalf("%s %v %+v", item.State, keys(item), item.Recommendation)
 	}
 	if routes(item)[0] != "/mach-intent "+ticket {
@@ -159,13 +159,13 @@ func TestAStepTheBuilderWasRefusedIsNoStopWhileTheBuilderHasTheTicket(t *testing
 	}
 }
 
-func TestAFinishGateRefusedWithEveryTaskDoneOffersReplanOrAbandonOnly(t *testing.T) {
+func TestAFinishGateRefusedWithEveryTaskDoneOffersReplanOnly(t *testing.T) {
 	f := newFx(t)
 	f.cell(ticket, map[string]any{"stage": "building"})
 	f.write(ticket, "build.json", map[string]any{"loop": 0, "tasks": []any{map[string]any{"id": "T01", "status": "done"}, map[string]any{"id": "T02", "status": "done"}}})
 	f.lifecycle(ticket, map[string]any{"station": "build", "type": "gate.evaluated", "data": map[string]any{"gate": "build.finish", "outcome": "refuse", "reason_code": "not-finished"}})
 	item := f.one()
-	if item.State != "build-gate" || !slices.Equal(keys(item), []string{"replan", "abandon"}) {
+	if item.State != "build-gate" || !slices.Equal(keys(item), []string{"replan"}) {
 		t.Fatalf("%s %v", item.State, keys(item))
 	}
 	if g := item.Situation.Gate; explain.Val(g.Gate) != "build.finish" || explain.Val(g.ReasonCode) != "not-finished" || g.Task != nil {
@@ -173,7 +173,7 @@ func TestAFinishGateRefusedWithEveryTaskDoneOffersReplanOrAbandonOnly(t *testing
 	}
 	// With a task left it can be run again.
 	f.write(ticket, "build.json", map[string]any{"loop": 0, "tasks": []any{map[string]any{"id": "T01", "status": "done"}, map[string]any{"id": "T02", "status": "pending"}}})
-	if k := keys(f.one()); !slices.Equal(k, []string{"run", "replan", "abandon"}) {
+	if k := keys(f.one()); !slices.Equal(k, []string{"run", "replan"}) {
 		t.Error(k)
 	}
 }
@@ -185,7 +185,7 @@ func TestATaskGateInARevisionRoundCannotBeReplanned(t *testing.T) {
 	f.write(ticket, "review/round-1/findings.md", "x")
 	f.lifecycle(ticket, map[string]any{"station": "build", "type": "gate.evaluated", "data": map[string]any{"gate": "build.green", "outcome": "refuse", "reason_code": "frozen-tests", "task": "R1-T01"}})
 	item := f.one()
-	if !slices.Equal(keys(item), []string{"run", "abandon"}) || explain.Val(item.Situation.Gate.Task) != "R1-T01" {
+	if !slices.Equal(keys(item), []string{"run"}) || explain.Val(item.Situation.Gate.Task) != "R1-T01" {
 		t.Fatalf("%v %+v", keys(item), item.Situation.Gate)
 	}
 	if r := item.Situation.Round; *r.Used != 2 || *r.Left != 1 {
@@ -198,7 +198,7 @@ func TestAFailingBaselinePointsAtTheAudit(t *testing.T) {
 	f.config(map[string]any{"build": map[string]any{"require_audit": false}})
 	f.cell(ticket, map[string]any{"stage": "planned"})
 	f.lifecycle(ticket, map[string]any{"station": "build", "type": "gate.evaluated", "data": map[string]any{"gate": "build.start", "outcome": "refuse", "reason_code": "baseline-red"}})
-	if k := keys(f.one()); !slices.Equal(k, []string{"audit", "replan", "abandon"}) {
+	if k := keys(f.one()); !slices.Equal(k, []string{"audit", "replan"}) {
 		t.Error(k)
 	}
 }
@@ -220,7 +220,7 @@ func TestAnEscalatedTicketIsCarriedOnFirstAndItsFindingsComeFirst(t *testing.T) 
 	f.write(ticket, "review/round-3/findings.md", "x")
 	f.write(ticket, "review/decision.json", map[string]any{"outcome": "ESCALATE", "round": 3, "findings": f.p.Path(".factory/worktrees/" + ticket + "/review/round-3/findings.md")})
 	item := f.one()
-	if item.State != "escalated" || !slices.Equal(keys(item), []string{"carry-on", "abandon"}) {
+	if item.State != "escalated" || !slices.Equal(keys(item), []string{"carry-on"}) {
 		t.Fatalf("%s %v", item.State, keys(item))
 	}
 	carry := item.Options[0]
@@ -260,35 +260,35 @@ func TestAnUnknownStageAndABronzeRepository(t *testing.T) {
 	f := newFx(t)
 	f.cell(ticket, map[string]any{"stage": "sideways"})
 	item := f.one()
-	if item.State != "stuck" || !slices.Equal(keys(item), []string{"run", "abandon"}) ||
+	if item.State != "stuck" || !slices.Equal(keys(item), []string{"run"}) ||
 		!strings.Contains(item.Situation.Summary, "MACH cannot carry this ticket on with a fix because") {
 		t.Errorf("never only abandon: %s %v %s", item.State, keys(item), item.Situation.Summary)
 	}
 	f.write(ticket, "build.json", map[string]any{"loop": 0, "tasks": []any{map[string]any{"id": "T01", "status": "done", "commit": "abc"}}})
-	if k := keys(f.one()); !slices.Equal(k, []string{"carry-on", "abandon"}) {
+	if k := keys(f.one()); !slices.Equal(k, []string{"carry-on"}) {
 		t.Errorf("once building started, it is carried on: %v", k)
 	}
 	g := newFx(t)
 	g.cell(ticket, map[string]any{"stage": "planned"})
 	g.steps[ticket] = explain.Step{Stage: explain.Ptr("planned"), Action: "stop", Stop: true, Needs: explain.Ptr("repository-hardening"), Reason: "Bronze."}
-	if item := g.one(); item.State != "bronze" || !slices.Equal(keys(item), []string{"audit", "abandon"}) {
+	if item := g.one(); item.State != "bronze" || !slices.Equal(keys(item), []string{"audit"}) {
 		t.Errorf("%s %v", item.State, keys(item))
 	}
 }
 
-func TestAStoppedTicketOffersRetryRunHereOrAbandon(t *testing.T) {
+func TestAStoppedTicketOffersRetryOrRunHere(t *testing.T) {
 	f := newFx(t)
 	f.cell(ticket, map[string]any{"stage": "building"})
 	f.p.Record(".factory/intake/ledger.json", map[string]any{"supervisor": map[string]any{"parked": map[string]any{ticket: map[string]any{"reason": "It made no progress.", "at": "2026-12-04T08:00:00Z"}}}})
 	item := f.one()
-	if item.State != "stopped" || !slices.Equal(keys(item), []string{"retry", "run", "abandon"}) || explain.Val(item.Situation.Parked.Reason) != "It made no progress." {
+	if item.State != "stopped" || !slices.Equal(keys(item), []string{"retry", "run"}) || explain.Val(item.Situation.Parked.Reason) != "It made no progress." {
 		t.Fatalf("%s %v %+v", item.State, keys(item), item.Situation.Parked)
 	}
 	if o := optionOf(item, "run"); o.Do {
 		t.Error("running a stopped ticket here is a conversation's")
 	}
 	f.p.Record(".factory/intake/ledger.json", map[string]any{"supervisor": map[string]any{"parked": map[string]any{ticket: map[string]any{"reason": "Its risk tier is High.", "at": "2026-12-04T08:00:00Z"}}}})
-	if k := keys(f.one()); !slices.Equal(k, []string{"run", "abandon"}) {
+	if k := keys(f.one()); !slices.Equal(k, []string{"run"}) {
 		t.Errorf("a ticket stopped for its risk tier is not offered a retry: %v", k)
 	}
 	// Listed by default with nothing else about it.
@@ -373,12 +373,12 @@ func TestATakenOverDriverIsNotInNeedsYouAndLandedCopies(t *testing.T) {
 	}
 	f.cell(ticket, map[string]any{"stage": "approved"})
 	f.steps[ticket] = explain.Step{Stage: explain.Ptr("approved"), Action: "stop", Stop: true, Needs: explain.Ptr("landed-elsewhere")}
-	if item := f.one(); item.State != "landed-elsewhere" || !slices.Equal(keys(item), []string{"merge", "abandon"}) || optionOf(item, "merge").Label != "Merge this copy as well" {
+	if item := f.one(); item.State != "landed-elsewhere" || !slices.Equal(keys(item), []string{"merge"}) || optionOf(item, "merge").Label != "Merge this copy as well" {
 		t.Errorf("%s %v", item.State, keys(item))
 	}
 	f.cell(ticket, map[string]any{"stage": "building"})
 	f.steps[ticket] = explain.Step{Stage: explain.Ptr("building"), Action: "stop", Stop: true, Needs: explain.Ptr("landed-elsewhere")}
-	if item := f.one(); !slices.Equal(keys(item), []string{"run", "abandon"}) || optionOf(item, "run").Do {
+	if item := f.one(); !slices.Equal(keys(item), []string{"run"}) || optionOf(item, "run").Do {
 		t.Errorf("a copy still being built is carried on by a person, in a conversation: %v", keys(item))
 	}
 	f.cell(ticket, map[string]any{"stage": "merged", "merged": map[string]any{"already_on_main": true}})
@@ -480,7 +480,7 @@ func TestAParkedTicketIsListedApartAndOffersUnparkFirst(t *testing.T) {
 		t.Fatalf("%+v", l)
 	}
 	item := f.one(ticket)
-	if item.State != "parked" || !slices.Equal(keys(item), []string{"unpark", "abandon"}) || item.Situation.Reason != nil {
+	if item.State != "parked" || !slices.Equal(keys(item), []string{"unpark"}) || item.Situation.Reason != nil {
 		t.Fatalf("%s %v", item.State, keys(item))
 	}
 	if w := explain.Val(item.Situation.Parking.Words); w != "Parked by Dana Smith on 2026-12-01: Not this week." {
@@ -512,14 +512,14 @@ func TestInterruptedAndMainConflict(t *testing.T) {
 	f.steps[ticket] = explain.Step{Stage: explain.Ptr("building"), Action: "stop", Stop: true, Needs: explain.Ptr("interrupted"), Reason: "Its agent kept ending on errors.",
 		StoppedAt: "2026-12-04T08:00:00Z", Why: "api"}
 	item := f.one()
-	if item.State != "interrupted" || !slices.Equal(keys(item), []string{"resume", "abandon"}) || item.Recommendation.Basis != "rule" || item.Situation.Summary != "Its agent kept ending on errors." {
+	if item.State != "interrupted" || !slices.Equal(keys(item), []string{"resume"}) || item.Recommendation.Basis != "rule" || item.Situation.Summary != "Its agent kept ending on errors." {
 		t.Errorf("%s %v", item.State, keys(item))
 	}
 	f.cell(ticket, map[string]any{"stage": "built", "main_conflict": map[string]any{"files": []string{"a.go"}, "during": "between tasks",
 		"builder_stopped": map[string]any{"reason": "Both change the same rule."}}})
 	f.steps[ticket] = explain.Step{Stage: explain.Ptr("built"), Action: "stop", Stop: true, Needs: explain.Ptr("main-conflict")}
 	item = f.one()
-	if !slices.Equal(keys(item), []string{"resolve-main", "run", "abandon"}) || !item.Options[0].Recommended || item.Options[0].Label != "Let the builder try again" ||
+	if !slices.Equal(keys(item), []string{"resolve-main", "run"}) || !item.Options[0].Recommended || item.Options[0].Label != "Let the builder try again" ||
 		explain.Val(item.Situation.Conflict.BuilderSaid) != "Both change the same rule." {
 		t.Errorf("%v %+v", keys(item), item.Options[0])
 	}

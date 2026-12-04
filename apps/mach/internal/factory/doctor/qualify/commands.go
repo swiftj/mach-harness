@@ -42,7 +42,7 @@ func Commands(n Needs) []*cli.Command {
 				if err != nil {
 					return nil, err
 				}
-				return Qualify(c, c.Project, cfg, n, Request{Slices: c.Args, Epic: *f.epic, Release: *f.release, Commit: *f.commit, Environ: c.Environ}, c.Now())
+				return Qualify(c, c.Project, cfg, n, Request{Slices: c.Args, Epic: *f.epic, Release: *f.release, Commit: *f.commit, Environ: c.Environ, Env: c.Env}, c.Now())
 			}},
 		{Name: "show", Summary: "one readiness snapshot, its exceptions and when it was taken; changes nothing", Args: "<release-id>",
 			Run: func(c *cli.Call) (any, error) {

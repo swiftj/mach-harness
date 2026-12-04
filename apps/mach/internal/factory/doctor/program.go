@@ -121,8 +121,8 @@ func (s *session) checkMach() []Row {
 		return []Row{row(id, title, OK, fmt.Sprintf("%s runs and is %s; the skill files installed here are MACH %s. A local build is "+
 			"not compared with a release.", machPath, shown, files), "")}
 	}
-	detail := fmt.Sprintf("%s is MACH %s, but the skill files installed here are MACH %s, so a skill may ask the program for a "+
-		"command it does not have.", machPath, version, files)
+	detail := fmt.Sprintf("%s is MACH %s, but the skill files installed here are MACH %s, so a skill may call a "+
+		"command the program does not have.", machPath, version, files)
 	if newer(version, files) {
 		return []Row{row(id, title, Warn, detail, "Run "+machPath+" install in this project: it writes the skill files of MACH "+version+
 			" and records it. Nothing you made is changed.")}
@@ -198,7 +198,7 @@ func (s *session) checkClaude() []Row {
 }
 
 // checkSession: whether /mach pull can tie a Factory to this Claude Code session. Only inside Claude Code.
-func (s *session) checkSession() []Row {
+func (s *session) checkSession(ctx context.Context) []Row {
 	const id, title = "session", "This Claude Code session"
 	if s.env("CLAUDECODE") == "" {
 		return []Row{row(id, title, NotChecked, "It is checked when the doctor runs inside Claude Code.", "")}
@@ -206,7 +206,7 @@ func (s *session) checkSession() []Row {
 	if s.needs.Session == nil {
 		return []Row{row(id, title, NotChecked, "It could not be checked: finding the session is not joined to this program.", "")}
 	}
-	found := s.needs.Session(s.env)
+	found := s.needs.Session(ctx, s.env)
 	ps := "the process list (ps) could not be read here, as under Claude Code's sandbox"
 	if found.PSRead {
 		ps = "the process list (ps) could be read"
@@ -255,7 +255,7 @@ func (s *session) checkExecutionsStart() []Row {
 	if !s.factory || s.needs.CannotStart == nil {
 		return nil
 	}
-	found := s.needs.CannotStart(s.project, s.env)
+	found := s.needs.CannotStart(s.project, s.env, s.now())
 	if found == nil || found.Why == "" {
 		return nil
 	}

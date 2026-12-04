@@ -10,8 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-
-	"mach/internal/config"
+	"time"
 )
 
 // githubWorld is a healthy project whose origin is on github.com, with a gh that logs what it is asked.
@@ -222,8 +221,11 @@ func TestTheGitHubAddressForms(t *testing.T) {
 
 func TestTheScreenCheck(t *testing.T) {
 	asked := 0
-	browser := func(can bool, words string) func(context.Context, string, string) (bool, string, error) {
-		return func(context.Context, string, string) (bool, string, error) { asked++; return can, words, nil }
+	browser := func(can bool, words string) func(context.Context, string, string, []string, time.Duration) (bool, string, error) {
+		return func(context.Context, string, string, []string, time.Duration) (bool, string, error) {
+			asked++
+			return can, words, nil
+		}
 	}
 	t.Run("a browser that cannot start is a note", func(t *testing.T) {
 		w := newWorld(t)
@@ -290,16 +292,16 @@ func TestTheSessionCheck(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	s := w.session(Options{})
-	if got := s.checkSession()[0]; got.Status != NotChecked {
+	if got := s.checkSession(context.Background())[0]; got.Status != NotChecked {
 		t.Errorf("outside Claude Code: %+v", got)
 	}
 	w.p.Env["CLAUDECODE"] = "1"
-	s.needs.Session = func(func(string) string) SessionFound { return SessionFound{By: "environment"} }
-	if got := s.checkSession()[0]; got.Status != OK || !strings.Contains(got.Detail, "CLAUDE_PID") || !strings.Contains(got.Detail, "could not be read") {
+	s.needs.Session = func(context.Context, func(string) string) SessionFound { return SessionFound{By: "environment"} }
+	if got := s.checkSession(context.Background())[0]; got.Status != OK || !strings.Contains(got.Detail, "CLAUDE_PID") || !strings.Contains(got.Detail, "could not be read") {
 		t.Errorf("%+v", got)
 	}
-	s.needs.Session = func(func(string) string) SessionFound { return SessionFound{} }
-	if got := s.checkSession()[0]; got.Status != Warn || !strings.Contains(got.Detail, "this conversation runs the Factory") || !strings.Contains(got.Fix, "/mach factory start") {
+	s.needs.Session = func(context.Context, func(string) string) SessionFound { return SessionFound{} }
+	if got := s.checkSession(context.Background())[0]; got.Status != Warn || !strings.Contains(got.Detail, "this conversation runs the Factory") || !strings.Contains(got.Fix, "/mach factory start") {
 		t.Errorf("%+v", got)
 	}
 }
@@ -312,7 +314,7 @@ func TestExecutionsThatCannotStart(t *testing.T) {
 	if rows := s.checkExecutionsStart(); rows != nil {
 		t.Errorf("nothing recorded: %+v", rows)
 	}
-	s.needs.CannotStart = func(string, func(string) string) *CannotStart {
+	s.needs.CannotStart = func(string, func(string) string, time.Time) *CannotStart {
 		return &CannotStart{Code: "not-signed-in", Why: "Claude Code is not signed in on this machine.", At: "2026-12-03T09:15:02+00:00"}
 	}
 	got := s.checkExecutionsStart()[0]
@@ -336,7 +338,7 @@ func TestBackground(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 	n = w.needs
-	n.CannotStart = func(string, func(string) string) *CannotStart {
+	n.CannotStart = func(string, func(string) string, time.Time) *CannotStart {
 		return &CannotStart{Code: "not-signed-in", Why: "Not signed in.", SeenIn: "check"}
 	}
 	if got, _ := Background(ctx, in, n); got.CanRun || got.Code != "not-signed-in" || got.SeenIn != "check" {
@@ -364,8 +366,8 @@ func TestTheModelsRow(t *testing.T) {
 	var gotMode string
 	var gotAuto bool
 	found := ModelsFound{}
-	w.needs.Models = func(_ context.Context, _ string, _ *config.Config, mode string, automatic bool) (ModelsFound, error) {
-		gotMode, gotAuto = mode, automatic
+	w.needs.Models = func(_ context.Context, ask ModelsAsk) (ModelsFound, error) {
+		gotMode, gotAuto = ask.Mode, ask.Automatic
 		return found, nil
 	}
 	check := func(opts Options) Row { return w.session(opts).checkModels(context.Background())[0] }
@@ -395,7 +397,7 @@ func TestTheModelsRow(t *testing.T) {
 	if got := check(Options{}); got.Status != Warn || got.Fix == "" {
 		t.Errorf("%+v", got)
 	}
-	w.needs.Models = func(context.Context, string, *config.Config, string, bool) (ModelsFound, error) {
+	w.needs.Models = func(context.Context, ModelsAsk) (ModelsFound, error) {
 		return ModelsFound{}, errors.New("broken")
 	}
 	if got := check(Options{}); got.Status != NotChecked {

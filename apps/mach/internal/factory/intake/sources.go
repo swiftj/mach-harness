@@ -30,7 +30,6 @@ const (
 	ideasFolder      = "IDEAS"
 	needsFolder      = "NEEDS"
 	designFolder     = "DESIGN"
-	defaultStaleDays = 3
 	aliveRetry       = time.Hour
 )
 
@@ -72,29 +71,23 @@ func Open(ctx context.Context, project string, now func() time.Time, getenv func
 		return nil, refused("bad-config", "The project's settings cannot be read: %v.", err).Then("Fix .factory/config.json and run it again.")
 	}
 	l.cfg = cfg
-	l.maxPar, l.maxHigh = cfg.Factory.MaxParallel, cfg.Factory.MaxParallelHigh
-	if l.maxPar < 1 {
-		l.maxPar = config.Default().Factory.MaxParallel
-	}
-	if l.maxHigh < 1 {
-		l.maxHigh = config.Default().Factory.MaxParallelHigh
-	}
+	l.maxPar, l.maxHigh = cfg.Factory.Parallel(), cfg.Factory.ParallelHigh()
 	l.named = specs.NamedBranch(cfg)
-	l.cfgStale = defaultStaleDays
-	if raw, ok := cfg.Rest["intake"]; ok {
-		var section struct {
-			Days *int `json:"claim_stale_days"`
-		}
-		if json.Unmarshal(raw, &section) == nil && section.Days != nil && *section.Days >= 1 && *section.Days <= 365 {
-			l.cfgStale = *section.Days
-		}
-	}
+	l.cfgStale = cfg.Intake.StaleDays()
 	return l, nil
 }
 
 // MaxParallel is factory.max_parallel; MaxParallelHigh factory.max_parallel_high, never above it.
 func (l *Line) MaxParallel() int     { return l.maxPar }
 func (l *Line) MaxParallelHigh() int { return min(l.maxHigh, l.maxPar) }
+
+// SetMaxParallel holds the line to n tickets at once for every plan made after it: the supervisor's ceiling on this
+// machine, the smaller of the project's setting and the machine's policy. 0.38.1: the supervisor set line.max_parallel.
+func (l *Line) SetMaxParallel(n int) {
+	if n >= 1 {
+		l.maxPar = n
+	}
+}
 
 // Notes are what the command says on standard error (a record that could not be committed).
 func (l *Line) Notes() []string { return l.notes }
@@ -427,7 +420,7 @@ func (l *Line) readFolder(files map[string][]byte, where, source string, mockFil
 			return nil, reason
 		}
 	}
-	if _, ok := raw["small"]; ok && (rec.Small == nil || !rules.IsSmallRecord(rec.Small)) {
+	if s, ok := raw["small"]; ok && (rec.Small == nil || !rules.IsSmallJSON(s)) {
 		return nil, "Not accepted: the small-change record in " + where + "/slice.json is not in the form Product Studio writes."
 	}
 	var keys []string

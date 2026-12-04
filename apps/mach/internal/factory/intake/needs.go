@@ -41,9 +41,10 @@ type Needs struct {
 	// spec written into the ticket. A refusal comes back as the error, its words as the station said them.
 	Finalize func(c *cli.Call, ticket, specRelative, fromStudio string) error
 
-	// HandOver is activation.HandOver: the Factory on this machine as pull hands a batch to it (the supervisor's area).
-	// Nil: every batch runs here, in the conversation, and pull says so.
-	HandOver func(c *cli.Call, here bool) HandOver
+	// HandOver is activation.HandOver: the Factory on this machine as pull hands a batch to it (the supervisor's area),
+	// working through pull's own line l, so what it writes while pull holds the intake lock goes through that hold. Nil,
+	// or a nil answer: every batch runs here, in the conversation, and pull says so.
+	HandOver func(c *cli.Call, l *Line, here bool) HandOver
 
 	// NeedsYou is decide's list of tickets waiting for a person (run.py needs_you), each as `decide --json` gives it.
 	// Nil: the list is empty.
@@ -53,9 +54,10 @@ type Needs struct {
 	// rounds carries on. start is "factory" for pull, "ticket" for a person naming tickets. Nil: nothing is reset.
 	FreshRounds func(c *cli.Call, tickets []string, start string) Fresh
 
-	// ExecutionScope is run.py execution_scope: the ticket a supervised Factory execution runs for, "" outside one.
-	// Nil: a set MACH_EXECUTION_ID counts as an execution for no ticket in particular.
-	ExecutionScope func(c *cli.Call) string
+	// ExecutionScope is run.py execution_scope: the ticket a supervised Factory execution runs for, "" outside one. An
+	// execution the intake ledger does not record may work on no ticket: refused. Nil: a set MACH_EXECUTION_ID counts as
+	// an execution for no ticket in particular.
+	ExecutionScope func(c *cli.Call) (string, error)
 
 	// StoppedHolders is run.py stopped_execution_holders: the claim holders of a ticket's executions known to have ended.
 	StoppedHolders func(c *cli.Call, ticket string) []string
@@ -66,6 +68,10 @@ type Needs struct {
 	// PersonDriving is run.py person_driving: whether a person drives this conversation (not a supervised execution).
 	// Nil: true unless MACH_EXECUTION_ID is set.
 	PersonDriving func(c *cli.Call, holder string) bool
+
+	// OutdatedApps is run.py outdated_apps: a person's pull stops this project's browser apps that run an older release,
+	// and says so in one line each. Nil: nothing is replaced.
+	OutdatedApps func(c *cli.Call) []string
 
 	// Tickets is the ticket station the intake files and reads slices through. Nil: issues.New().
 	Tickets *issues.Station
@@ -109,7 +115,9 @@ type Fresh struct {
 	Said      []string
 	Reset     []string
 	CarriedOn []string
-	Words     []string // the lines pull puts first in its words
+	// Words is run.py fresh_words: the lines pull puts first in its words, said once pull knows where each ticket that had
+	// used all its rounds really carries on (carrying: ticket -> "factory" or "here"). Nil: none.
+	Words func(carrying map[string]string) []string
 }
 
 func (n *Needs) nextStep(ctx context.Context, project, ticket string, headless bool) Step {
@@ -140,10 +148,12 @@ func (n *Needs) workflow() string {
 	return "mach:belt"
 }
 
-func (n *Needs) scope(c *cli.Call) (string, bool) {
+// scope is the ticket a supervised execution runs for, and whether this runs inside one; err refuses an execution the
+// intake ledger does not record.
+func (n *Needs) scope(c *cli.Call) (string, bool, error) {
 	if n.ExecutionScope != nil {
-		s := n.ExecutionScope(c)
-		return s, s != "" || c.Env(work.ExecutionEnv) != ""
+		s, err := n.ExecutionScope(c)
+		return s, s != "" || c.Env(work.ExecutionEnv) != "", err
 	}
-	return "", c.Env(work.ExecutionEnv) != ""
+	return "", c.Env(work.ExecutionEnv) != "", nil
 }

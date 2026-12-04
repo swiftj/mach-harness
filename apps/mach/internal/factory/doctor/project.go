@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"mach/internal/commandenv"
 	"mach/internal/config"
@@ -504,6 +505,9 @@ func (s *session) appTypes() []string {
 	return found
 }
 
+// screenTimeout is how long the doctor lets a browser take to start (0.38.1: browser.check(..., timeout=15)).
+const screenTimeout = 15 * time.Second
+
 // checkScreen: for a project that builds web apps, whether a headless browser can be started here, by the verify
 // station's own check. A note, never a failure. Nothing when the app type cannot be told; never for a desktop or
 // mobile app, whose check takes a real picture of this screen or a device.
@@ -524,7 +528,7 @@ func (s *session) checkScreen(ctx context.Context) []Row {
 	if s.needs.Browser == nil {
 		return []Row{row(id, title, NotChecked, "It could not be checked: the verify station's browser check is not joined to this program.", "")}
 	}
-	can, words, err := s.needs.Browser(ctx, s.project, kind)
+	can, words, err := s.needs.Browser(ctx, s.project, kind, s.environ, screenTimeout)
 	if err != nil {
 		return []Row{row(id, title, NotChecked, fmt.Sprintf("It could not be checked (%v).", err), "Run this check again.")}
 	}

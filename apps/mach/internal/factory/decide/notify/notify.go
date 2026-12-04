@@ -174,8 +174,7 @@ func IsForbidden(project string) bool {
 	if err != nil {
 		return false
 	}
-	raw, ok := cfg.Factory.Rest["notifications"]
-	return ok && string(raw) == "false"
+	return !cfg.Factory.Notifications
 }
 
 // CheckAddress is why an address may not be used, or "". https only, a host, no user name or password, bounded.

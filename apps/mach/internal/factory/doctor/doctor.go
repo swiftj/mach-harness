@@ -82,7 +82,7 @@ func Diagnose(ctx context.Context, in Input, n Needs, opts Options) *Report {
 	add("mach", "MACH's program", s.checkMach)
 	add("shell", "Shell", s.checkShell)
 	add("claude", "Claude Code", s.checkClaude)
-	add("session", "This Claude Code session", s.checkSession)
+	add("session", "This Claude Code session", func() []Row { return s.checkSession(ctx) })
 	add("managed_settings", "Organization settings", s.checkManagedSettings)
 	add("factory_executions", "Factory executions", s.checkExecutionsStart)
 	install := guarded("install", "MACH install", s.checkInstall)

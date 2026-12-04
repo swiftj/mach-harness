@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"mach/internal/cli"
 	"mach/internal/config"
@@ -66,7 +67,7 @@ func (w *world) needs() Needs {
 		},
 		Ledger:     func(string) (map[string]Slice, error) { return w.ledger, nil },
 		WorkStatus: func(context.Context, string, string, string, int) string { return "building" },
-		EpicCheck: func(_ context.Context, _ string, number int64, release, commit string) *issues.EpicCheck {
+		EpicCheck: func(_ context.Context, _ string, _ func(string) string, _ time.Time, number int64, release, commit string) *issues.EpicCheck {
 			if w.epic == nil {
 				return nil
 			}

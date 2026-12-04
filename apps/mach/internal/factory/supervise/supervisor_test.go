@@ -317,7 +317,7 @@ func TestTwoSupervisorsCannotBothOwnAProject(t *testing.T) {
 
 func TestNoExecutionCanStartHereGivesTheTicketsBack(t *testing.T) {
 	w := newWorld(t)
-	w.needs.SideloadSwitchedOff = func() (string, string) {
+	w.needs.SideloadSwitchedOff = func(func(string) string) (string, string) {
 		return "/Library/Application Support/ClaudeCode/managed-settings.json", "disableSideloadFlags"
 	}
 	w.enable(nil)

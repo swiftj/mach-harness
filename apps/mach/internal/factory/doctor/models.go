@@ -3,27 +3,10 @@ package doctor
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
+
+	"mach/internal/factory/models"
 )
-
-// ladder is the models MACH knows, strongest first (0.38.1 models.LADDER).
-var ladder = []string{"fable", "opus", "sonnet", "haiku"}
-
-// earlierBuildDefault is the builder's default before 0.38.0 (0.38.1 models.EARLIER_BUILD_DEFAULT).
-const earlierBuildDefault = "sonnet"
-
-// family is the ladder name a configured model belongs to ("opus" for "opus", "claude-opus-5" or "Opus"), "" when it
-// names none of them. 0.38.1: models.family.
-func family(model string) string {
-	text := strings.ToLower(model)
-	for _, name := range ladder {
-		if regexp.MustCompile(`(^|[^a-z])` + name + `([^a-z]|$)`).MatchString(text) {
-			return name
-		}
-	}
-	return ""
-}
 
 // checkModels: which models this account can use, and MACH's model settings on this machine set to match. Never a
 // failure; .factory/config.json is never written.
@@ -43,7 +26,12 @@ func (s *session) checkModels(ctx context.Context) []Row {
 	}
 	// Asked by itself only in an installed project, and never where the Factory may not start a program.
 	automatic := s.manifest != nil && s.env("MACH_FACTORY_NO_START") == ""
-	found, err := s.needs.Models(ctx, s.project, s.cfg, mode, automatic)
+	claude := ""
+	if mode != "skip" {
+		claude = s.which("claude")
+	}
+	found, err := s.needs.Models(ctx, ModelsAsk{Project: s.project, Config: s.cfg, Mode: mode, Automatic: automatic, Claude: claude,
+		Environ: s.environ, Now: s.now()})
 	if err != nil {
 		return []Row{row(id, title, NotChecked, fmt.Sprintf("It could not be checked (%v).", err), again)}
 	}
@@ -102,7 +90,7 @@ func (s *session) checkBuilderModel() []Row {
 		return nil
 	}
 	value := s.cfg.Models.Build
-	if family(value) != earlierBuildDefault {
+	if models.Family(value) != models.EarlierBuildDefault {
 		return nil
 	}
 	return []Row{row("models.build", "The builder's model", Warn, fmt.Sprintf("models.build is \"%s\" in .factory/config.json. MACH's default for the "+

@@ -2,6 +2,7 @@ package qualify
 
 import (
 	"context"
+	"time"
 
 	"mach/internal/config"
 	"mach/internal/issues"
@@ -38,8 +39,9 @@ type Needs struct {
 
 	// EpicCheck is the ticket station's read of an epic's issue (0.38.1 ticket.py epic-check, run through
 	// intake.Factory.ticket_json): the epic's slices in order and, with a release and its commit, product's
-	// acceptance comments for it. nil when the issue could not be read at all.
-	EpicCheck func(ctx context.Context, project string, number int64, release, commit string) *issues.EpicCheck
+	// acceptance comments for it. nil when the issue could not be read at all. env and now are the command's, which
+	// the ticket station reads its provider and GitHub's login from.
+	EpicCheck func(ctx context.Context, project string, env func(string) string, now time.Time, number int64, release, commit string) *issues.EpicCheck
 
 	// DetectTest is the audit station's detection of the project's test command in a folder (0.38.1 audit.py
 	// detect_commands(repo, ...)["test"]): the command and where it was found ("" for none). Asked only when

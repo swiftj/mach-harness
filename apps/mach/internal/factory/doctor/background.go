@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // Readiness is whether a background Factory execution can start on this machine, and when not, why, in one sentence
@@ -38,6 +39,9 @@ func Background(ctx context.Context, in Input, n Needs) (Readiness, error) {
 	if s.env == nil {
 		s.env = func(string) string { return "" }
 	}
+	if s.now == nil {
+		s.now = time.Now
+	}
 	if n.Sideload == nil {
 		return Readiness{}, notJoined("Reading the organization's managed settings")
 	}
@@ -48,7 +52,7 @@ func Background(ctx context.Context, in Input, n Needs) (Readiness, error) {
 		return Readiness{Code: PluginDirRefused, SeenIn: "managed-settings", Why: fmt.Sprintf("Your organization's managed settings switch off "+
 			"--plugin-dir (%s in %s), which the Factory uses to load MACH into each execution, so no execution can start here.", sideloadKey, path)}, nil
 	}
-	if found := n.CannotStart(in.Project, s.env); found != nil && found.Why != "" {
+	if found := n.CannotStart(in.Project, s.env, s.now()); found != nil && found.Why != "" {
 		return Readiness{Code: found.Code, SeenIn: found.SeenIn, Why: found.Why}, nil
 	}
 	if s.which("claude") == "" {

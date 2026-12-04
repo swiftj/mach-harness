@@ -12,7 +12,6 @@ import (
 
 	"mach/internal/cli"
 	"mach/internal/factory/intake/current"
-	"mach/internal/factory/intake/pickup"
 	"mach/internal/factory/intake/schedule"
 	"mach/internal/gitx"
 	"mach/internal/refusal"
@@ -26,14 +25,13 @@ import (
 //	mach product status|intake|import|plan|reconcile|dispatch|events
 //	mach schedule <ticket>... [--running T]... [--limit n] [--sequential] [--by-person] [--named] [--dry-run] [--holder H]
 //	mach current [--epic E] [--all] [--at COMMIT]
-//	mach interrupted <ticket> --step S --why CODE [--by WHO] | --wait
 //
-// `adr baseline` is the baseline package's (baseline.Commands).
+// `adr baseline` is the baseline package's (baseline.Commands). `mach interrupted` is the belt's.
 func Commands(n *Needs) []*cli.Command {
 	if n == nil {
 		n = &Needs{}
 	}
-	return []*cli.Command{pullCommand(n), productCommand(n), scheduleCommand(n), currentCommand(), interruptedCommand(n)}
+	return []*cli.Command{pullCommand(n), productCommand(n), scheduleCommand(n), currentCommand()}
 }
 
 type list = cli.List
@@ -56,8 +54,9 @@ func pullCommand(n *Needs) *cli.Command {
 		},
 		Run: func(c *cli.Call) (any, error) {
 			f := c.Flags.(*flags)
-			if scope, inside := n.scope(c); inside {
-				_ = scope
+			if _, inside, err := n.scope(c); err != nil {
+				return nil, err
+			} else if inside {
 				return nil, refusal.New("supervised", "Pulling ready work is an engineer's command, in conversation; a supervised execution does not take in or dispatch work.").
 					Then("Run /mach pull from Claude Code.")
 			}
@@ -76,11 +75,19 @@ func pullCommand(n *Needs) *cli.Command {
 			}
 			if len(fresh.Reset) > 0 {
 				rep.FreshRounds = map[string][]string{"reset": fresh.Reset, "carried_on": nonNil(fresh.CarriedOn)}
-				rep.InWords = append(slices.Clone(fresh.Words), rep.InWords...)
+				if fresh.Words != nil {
+					rep.InWords = append(fresh.Words(rep.carrying(fresh.CarriedOn)), rep.InWords...)
+				}
 			}
 			if len(rep.Run) > 0 && n.BeltPlace != nil {
 				for k, v := range n.BeltPlace(c) {
 					rep.WorkflowArgs[k] = v
+				}
+			}
+			if !f.dryRun && n.OutdatedApps != nil {
+				if replaced := n.OutdatedApps(c); len(replaced) > 0 {
+					rep.AppsReplaced = replaced
+					rep.InWords = append(rep.InWords, replaced...)
 				}
 			}
 			return rep, nil
@@ -170,7 +177,11 @@ func productCommand(n *Needs) *cli.Command {
 			},
 			Run: func(c *cli.Call) (any, error) {
 				f := c.Flags.(*intakeFlags)
-				if _, inside := n.scope(c); inside && len(f.reissue) > 0 {
+				_, inside, err := n.scope(c)
+				if err != nil {
+					return nil, err
+				}
+				if inside && len(f.reissue) > 0 {
 					return nil, refusal.New("supervised", "Reissuing abandoned work is an engineer's act, in conversation; a supervised execution does not reissue.").
 						Then("Reissue it from Claude Code.")
 				}
@@ -188,7 +199,9 @@ func productCommand(n *Needs) *cli.Command {
 				return rep, err
 			}},
 		{Name: "import", Args: "<folder>", Summary: "take in a ready folder handed over outside Git; only on an engineer's explicit command", Run: func(c *cli.Call) (any, error) {
-			if _, inside := n.scope(c); inside {
+			if _, inside, err := n.scope(c); err != nil {
+				return nil, err
+			} else if inside {
 				return nil, refusal.New("supervised", "Importing a ready folder is an engineer's act, in conversation; a supervised execution does not import.").
 					Then("Import it from Claude Code.")
 			}
@@ -251,7 +264,10 @@ func productCommand(n *Needs) *cli.Command {
 			return f
 		}, Run: func(c *cli.Call) (any, error) {
 			f := c.Flags.(*dispatchFlags)
-			_, supervised := n.scope(c)
+			_, supervised, err := n.scope(c)
+			if err != nil {
+				return nil, err
+			}
 			takeOver := f.takeOver || f.byPerson
 			if takeOver && supervised {
 				return nil, refusal.New("supervised", "Taking a slice over from another Factory is an engineer's act, on their explicit word in conversation; "+
@@ -451,7 +467,10 @@ func scheduleCommand(n *Needs) *cli.Command {
 			if err != nil {
 				return nil, err
 			}
-			scope, inside := n.scope(c)
+			scope, inside, err := n.scope(c)
+			if err != nil {
+				return nil, err
+			}
 			driving := !inside
 			if n.PersonDriving != nil {
 				driving = n.PersonDriving(c, f.holder)
@@ -572,47 +591,5 @@ func currentCommand() *cli.Command {
 				return nil, refusal.New("no-integration-branch", strings.Join(problems, " ")).Then("Name a commit with --at.")
 			}
 			return current.BuildReport(c, c.Project, commit, current.Options{Branch: source.Branch, Epic: f.epic, All: f.all, OnBranch: onBranch}), nil
-		}}
-}
-
-func interruptedCommand(n *Needs) *cli.Command {
-	type flags struct {
-		step, why, by string
-		wait          bool
-	}
-	return &cli.Command{Name: "interrupted", Args: "<ticket>",
-		Summary: "a worker agent ended on something not about the work (API, network, cut off): record it, then wait and start the same step again",
-		Flags: func(fs *flag.FlagSet) any {
-			f := &flags{}
-			fs.StringVar(&f.step, "step", "", "the step whose agent ended, such as build")
-			fs.StringVar(&f.why, "why", "", "one of "+strings.Join(pickup.Codes, ", "))
-			fs.StringVar(&f.by, "by", "conversation", "who saw it: conversation, belt or factory")
-			fs.BoolVar(&f.wait, "wait", false, "wait until the recorded time to start again (at most two minutes a call)")
-			return f
-		},
-		Run: func(c *cli.Call) (any, error) {
-			f := c.Flags.(*flags)
-			ticket := c.Arg(0)
-			if work.CheckID(ticket) != nil {
-				return nil, refusal.Newf("ticket-id-invalid", "'%s' is not a usable ticket ID.", ticket).Then("Name the ticket by its ID.")
-			}
-			if scope, inside := n.scope(c); inside && scope != "" && scope != ticket {
-				return nil, refusal.Newf("out-of-scope", "This Factory execution was started for %s only.", scope).Then("Record it for " + scope + ".")
-			}
-			if f.wait {
-				return pickup.Wait(c, c.Project, ticket, pickup.WaitAtMost, c.Now, nil), nil
-			}
-			if f.step == "" || f.why == "" {
-				return nil, cli.Usagef("give --step (the step whose agent ended, such as build) and --why (one of %s), or --wait", strings.Join(pickup.Codes, ", "))
-			}
-			by := f.by
-			if c.Env(work.ExecutionEnv) != "" {
-				by = "factory"
-			}
-			answer, err := pickup.RecordEnding(c.Project, ticket, f.step, f.why, by, n.runSkill(), c.Now())
-			if bad, ok := err.(*pickup.BadInput); ok {
-				return nil, cli.Usagef("%s", bad.Message)
-			}
-			return answer, err
 		}}
 }

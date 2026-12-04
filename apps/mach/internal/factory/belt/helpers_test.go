@@ -4,9 +4,11 @@ import (
 	"encoding/json/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"mach/internal/cli"
 	"mach/internal/factory/belt"
 	"mach/internal/joined"
 	"mach/internal/station/build"
@@ -29,11 +31,28 @@ func needs() belt.Needs {
 func on(t *testing.T, p *testkit.Project, n belt.Needs) *testkit.Project {
 	t.Helper()
 	root := tree.Root("test")
-	root.Sub = append(root.Sub, belt.Commands(n)...)
+	// The tree holds the joined belt's commands; the test's belt, with its own needs, takes their place.
+	replace(root, belt.Commands(n))
 	p.Root = root
 	p.Env["ISSUE_PROVIDER"] = ""
 	p.Env["MACH_EXECUTION_ID"] = ""
 	return p
+}
+
+// replace puts each of mine in group in place of the command of its name; a group of the same name has its verbs
+// replaced one by one, so the verbs other parts put in it stay.
+func replace(group *cli.Command, mine []*cli.Command) {
+	for _, m := range mine {
+		i := slices.IndexFunc(group.Sub, func(c *cli.Command) bool { return c.Name == m.Name })
+		switch {
+		case i < 0:
+			group.Sub = append(group.Sub, m)
+		case len(m.Sub) > 0 && len(group.Sub[i].Sub) > 0:
+			replace(group.Sub[i], m.Sub)
+		default:
+			group.Sub[i] = m
+		}
+	}
 }
 
 func fixture(t *testing.T, name string) *testkit.Project {

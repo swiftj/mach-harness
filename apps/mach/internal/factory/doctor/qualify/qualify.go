@@ -22,7 +22,6 @@ package qualify
 
 import (
 	"context"
-	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -114,6 +113,8 @@ type Request struct {
 	Release string   // the release ID; "" for the epic or the slices, and the commit
 	Commit  string   // a commit on the integration branch; "" for its local head
 	Environ []string // the environment the project's commands run in; nil for this process's
+	// Env is the command's environment by name (the ticket station's provider and login); nil for none.
+	Env func(string) string
 }
 
 // Result is what a qualification answers.
@@ -155,6 +156,7 @@ type run struct {
 	now     time.Time
 	git     *reader
 	environ []string
+	env     func(string) string
 	checks  map[string]*Check
 }
 
@@ -164,20 +166,20 @@ func (q *run) check(id, kind, status, detail string) *Check {
 	return c
 }
 
-// releaseSetting is release.<name> in the settings, when it is a command line that is not blank.
+// releaseSetting is release.<name> in the settings ("integration_command", "performance_command"), when it is a
+// command line that is not blank.
 func releaseSetting(cfg *config.Config, name string) string {
-	raw, ok := cfg.Rest["release"]
-	if !ok {
+	s := ""
+	switch name {
+	case "integration_command":
+		s = cfg.Release.IntegrationCommand
+	case "performance_command":
+		s = cfg.Release.PerformanceCommand
+	}
+	if strings.TrimSpace(s) == "" {
 		return ""
 	}
-	var section map[string]any
-	if json.Unmarshal(raw, &section) != nil {
-		return ""
-	}
-	if s, ok := section[name].(string); ok && strings.TrimSpace(s) != "" {
-		return s
-	}
-	return ""
+	return s
 }
 
 // resolve is the integration branch and the commit to evaluate.
@@ -227,7 +229,10 @@ func Qualify(ctx context.Context, project string, cfg *config.Config, n Needs, r
 		return nil, err
 	}
 	q := &run{ctx: ctx, project: project, cfg: cfg, needs: n, now: now, git: &reader{ctx: ctx, root: project, repo: gitx.At(project)},
-		checks: map[string]*Check{}, environ: req.Environ}
+		checks: map[string]*Check{}, environ: req.Environ, env: req.Env}
+	if q.env == nil {
+		q.env = func(string) string { return "" }
+	}
 	source, commit, err := q.resolve(req.Commit)
 	if err != nil {
 		return nil, err

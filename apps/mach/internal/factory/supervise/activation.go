@@ -7,9 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"mach/internal/config"
+	"mach/internal/factory/models"
 	"mach/internal/factory/supervise/executor"
-	"mach/internal/factory/supervise/models"
 	"mach/internal/factory/supervise/policy"
 	"mach/internal/factory/supervise/service"
 	"mach/internal/gitx"
@@ -133,11 +132,7 @@ func WhyNot(raw, pol policy.Policy) string {
 }
 
 func (f *Factory) effective(raw policy.Policy) policy.Policy {
-	cfg, err := config.Load(f.Project)
-	if err != nil {
-		cfg = f.Config
-	}
-	return policy.Effective(raw, cfg)
+	return policy.Effective(raw, f.settings())
 }
 
 // heldOnlyByMachineObserve: this machine's own autonomy setting (observe) is the one thing between a person and the
@@ -467,7 +462,7 @@ func (f *Factory) checks(req policy.Request, probe bool) []policy.Check {
 	if f.Line != nil {
 		integration = f.Line.Integration(f.ctx())
 	}
-	return policy.Preflight(f.ctx(), policy.Inputs{Project: f.Project, Config: f.Config, Request: req, Machine: f.Sys.Policy, Environ: f.environ(),
+	return policy.Preflight(f.ctx(), policy.Inputs{Project: f.Project, Config: f.settings(), Request: req, Machine: f.Sys.Policy, Environ: f.environ(),
 		HeadBranch: gitx.At(f.Project).Branch(f.ctx()), Audit: f.audit(), Integration: integration, IntakeProblem: f.IntakeProblem,
 		Workflow: f.workflowInstalled(), LeaseHolder: f.Lease.Holder(), Ignored: f.localStateIgnored(), Probe: probe,
 		Boundary: func() (executor.Boundary, error) { return executor.Plugin(f.Project, f.now()) },
@@ -880,7 +875,7 @@ func (f *Factory) startBackground(startedBy string) *CarryOn {
 	}
 	pid, err := f.startSupervisor("background", 0, startedBy)
 	if err != nil {
-		return none("MACH could not start the supervisor: " + err.Error() + " /mach factory start tries again.")
+		return none("MACH could not start the supervisor (" + err.Error() + "). /mach factory start tries again.")
 	}
 	return &CarryOn{Supervisor: "started", Pid: &pid, Lifetime: "background",
 		InWords: "The Factory runs in the background on this machine, also after Claude Code closes. /mach factory stop stops it."}

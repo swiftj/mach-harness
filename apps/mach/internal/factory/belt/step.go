@@ -3,7 +3,7 @@ package belt
 import (
 	"strings"
 
-	"mach/internal/factory/belt/models"
+	"mach/internal/factory/models"
 	"mach/internal/work"
 )
 

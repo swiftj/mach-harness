@@ -2,7 +2,6 @@ package doctor
 
 import (
 	"flag"
-	"strings"
 
 	"mach/internal/cli"
 	"mach/internal/factory/doctor/apps"
@@ -13,7 +12,7 @@ type doctorFlags struct {
 	fix, models, noModels, quick *bool
 }
 
-// Commands are this area's verbs: `mach doctor`, `mach help`, `mach release ...` (qualify), and `mach app ...` and
+// Commands are this area's verbs: `mach doctor`, `mach release ...` (qualify), and `mach app ...` and
 // `mach floor ...` (apps).
 func Commands(n Needs) []*cli.Command {
 	cmds := []*cli.Command{
@@ -43,11 +42,6 @@ func Commands(n Needs) []*cli.Command {
 					opts.Models = "skip"
 				}
 				return Diagnose(c, inputOf(c), n, opts), nil
-			}},
-		{Name: "help", Args: "[<word>]", NoProject: true,
-			Summary: "what a person can type after /mach, grouped by what it is for; reads nothing",
-			Run: func(c *cli.Call) (any, error) {
-				return NewHelp(strings.Join(c.Args, " ")), nil
 			}},
 	}
 	cmds = append(cmds, qualify.Commands(n.Qualify)...)

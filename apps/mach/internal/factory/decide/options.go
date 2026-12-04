@@ -22,8 +22,6 @@ type Option struct {
 	Takes       []string `json:"takes"`      // optional free text it takes: "guidance"
 	Confirm     bool     `json:"confirm"`    // a person confirms it first: it cannot be undone, or it stops another worker
 	TakesOver   bool     `json:"takes_over"` // decide do takes the step from another worker as it records this
-
-	extra string // abandon: what else it does, said at the end of its sentence
 }
 
 func option(key, label, does, route string, needsReason bool) Option {
@@ -98,28 +96,11 @@ func unparkOption(ticket, stage string) Option {
 		"that had stopped for a person is offered the choices it had.", "unpark "+ticket, false)
 }
 
-// abandonOption: never the only option, never first and never recommended. Its sentence gets what is deleted later.
+// abandonOption is never listed: decide do carries it out only on the person's own explicit request, where 0.38.1
+// offered it. Cleanup's own plan says what is deleted before it runs.
 func abandonOption(ticket, extra string) Option {
-	o := option("abandon", "Abandon the ticket", abandonDoes(nil, extra), fmt.Sprintf(`abandon %s "<why>"`, ticket), true)
-	o.extra = extra
-	return o
-}
-
-// AtStake is what abandoning a ticket deletes that is nowhere else.
-type AtStake struct {
-	UnmergedCommits  int `json:"unmerged_commits"`
-	UncommittedFiles int `json:"uncommitted_files"`
-}
-
-// abandonDoes: the work is deleted for good, how much of it is nowhere else, and that nothing is archived.
-func abandonDoes(stake *AtStake, extra string) string {
-	counted := ""
-	if stake != nil {
-		counted = fmt.Sprintf(", with its %d unmerged %s and %d uncommitted %s", stake.UnmergedCommits, explain.Plural(stake.UnmergedCommits, "commit", "commits"),
-			stake.UncommittedFiles, explain.Plural(stake.UncommittedFiles, "file", "files"))
-	}
-	return "The cleanup station deletes the ticket's work from this machine for good (its folder, worktrees, local branch and the refs MACH " +
-		"kept for it" + counted + "), keeps no archive, and closes the ticket as abandoned" + extra + "."
+	return option("abandon", "Abandon the ticket", "The cleanup station deletes the ticket's work from this machine for good (its folder, worktrees, "+
+		"local branch and the refs MACH kept for it), keeps no archive, and closes the ticket as abandoned"+extra+".", fmt.Sprintf(`abandon %s "<why>"`, ticket), true)
 }
 
 // carryOnOption: wherever carry-on is offered it is the first option and the recommended one, before a security

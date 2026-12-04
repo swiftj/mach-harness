@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"mach/internal/cli"
-	"mach/internal/config"
 	"mach/internal/testkit"
 )
 
@@ -53,9 +52,9 @@ func newWorld(t *testing.T) *world {
 	w.needs = Needs{
 		Version:     "0.50.0",
 		Sideload:    func(func(string) string) (string, []string) { return "", nil },
-		CannotStart: func(string, func(string) string) *CannotStart { return nil },
-		Session:     func(func(string) string) SessionFound { return SessionFound{By: "environment"} },
-		Models: func(context.Context, string, *config.Config, string, bool) (ModelsFound, error) {
+		CannotStart: func(string, func(string) string, time.Time) *CannotStart { return nil },
+		Session:     func(context.Context, func(string) string) SessionFound { return SessionFound{By: "environment"} },
+		Models: func(context.Context, ModelsAsk) (ModelsFound, error) {
 			return ModelsFound{At: "2026-12-04T09:00:00Z", Answered: []string{"fable", "opus", "sonnet", "haiku"}}, nil
 		},
 	}
@@ -595,41 +594,6 @@ func TestUnreportedFaultsAreOffered(t *testing.T) {
 	w.p.Env[ExecutionEnv] = "x"
 	if _, rows, _ = w.doctor("--quick"); rows["faults"].ID != "" {
 		t.Errorf("offered inside an execution: %+v", rows["faults"])
-	}
-}
-
-func TestTheHelpListWorksOutsideAProjectAndNarrowsByWord(t *testing.T) {
-	t.Parallel()
-	all := NewHelp("").Words()
-	for _, g := range HelpGroups {
-		if !strings.Contains(all, g.Title) {
-			t.Errorf("%s is not listed", g.Title)
-		}
-	}
-	if !strings.Contains(all, "Other MACH commands") || !strings.HasSuffix(all, HelpClosing) {
-		t.Error("the whole list lacks the other commands or the closing line")
-	}
-	narrow := NewHelp("adr").Words()
-	if !strings.Contains(narrow, "/mach adr baseline") || strings.Contains(narrow, "/mach pull") || strings.Contains(narrow, "Other MACH commands") {
-		t.Errorf("a word narrows the list:\n%s", narrow)
-	}
-	if NewHelp("nothing-like-this").Words() != all {
-		t.Error("an unknown word shows all of it")
-	}
-	for _, g := range HelpGroups {
-		for _, c := range g.Commands {
-			if strings.Contains(c.Command+c.Does, "abandon") || strings.Contains(c.Does, "—") {
-				t.Errorf("%q breaks the wording rules", c.Command)
-			}
-		}
-	}
-	w := newWorld(t)
-	var data struct {
-		Groups []HelpGroup `json:"groups"`
-	}
-	w.p.MachIn(t.TempDir(), "help").OK().Into(&data)
-	if len(data.Groups) != len(HelpGroups) {
-		t.Errorf("the list as data has %d groups", len(data.Groups))
 	}
 }
 

@@ -11,8 +11,8 @@ import (
 	"mach/internal/adr"
 	"mach/internal/cli"
 	"mach/internal/config"
-	"mach/internal/factory/belt/models"
-	"mach/internal/factory/belt/pickup"
+	"mach/internal/factory/models"
+	"mach/internal/factory/pickup"
 	"mach/internal/station/merge/record"
 	"mach/internal/store"
 	"mach/internal/work"
@@ -445,11 +445,7 @@ func (r *run) conflictFindings(cell *work.Cell) *string {
 	if cell.MainResolved == nil {
 		return nil
 	}
-	var findings string
-	if raw, ok := cell.MainResolved.Rest["findings"]; ok && store.Unmarshal(raw, &findings) == nil {
-		return &findings
-	}
-	return nil
+	return cell.MainResolved.Findings
 }
 
 // againWords are, for a builder trying again after it said it could not resolve a conflict, its own earlier reason and
@@ -591,8 +587,8 @@ func (b *Belt) landedElsewhere(r *run, cell *work.Cell) string {
 	if b.n.AlreadyLanded == nil || cell.Product == nil || cell.Product.SliceID == "" || cell.Stage.In(work.Interview, work.Merged, work.PROpen) {
 		return ""
 	}
-	var sha string
-	if raw, ok := cell.Product.Rest["spec_sha256"]; !ok || store.Unmarshal(raw, &sha) != nil || sha == "" {
+	sha := work.Val(cell.Product.SpecSHA256)
+	if sha == "" {
 		return ""
 	}
 	if cell.Merged != nil || r.merged(cell.Branch) {
@@ -785,15 +781,9 @@ func stoppedReason(t *work.Ticket, cfg *config.Config) string {
 // was merged (intake records it at their dispatch). 0.38.1: explain.started_before.
 func startedBefore(cell *work.Cell) string {
 	var early []string
-	if raw, ok := cell.Rest["started_before"]; ok {
-		var names []jsontext.Value
-		if store.Unmarshal(raw, &names) == nil {
-			for _, n := range names {
-				var s string
-				if store.Unmarshal(n, &s) == nil && len(early) < 5 {
-					early = append(early, cutRunes(strings.Join(strings.Fields(s), " "), 40))
-				}
-			}
+	for _, s := range cell.StartedBefore {
+		if len(early) < 5 {
+			early = append(early, cutRunes(strings.Join(strings.Fields(s), " "), 40))
 		}
 	}
 	if len(early) == 0 {

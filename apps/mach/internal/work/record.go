@@ -35,6 +35,9 @@ type Cell struct {
 
 	// Product is where a slice Product Studio handed over came from. Written by intake.
 	Product *Product `json:"product,omitzero"`
+	// StartedBefore names, at most 5, the slices this one depends on that were not merged when a person dispatched it
+	// anyway, so a failure later says so once. Written by intake.
+	StartedBefore []string `json:"started_before,omitzero"`
 
 	SpecSHA256         string           `json:"spec_sha256,omitzero"`
 	SpecCommit         *string          `json:"spec_commit,omitzero"`
@@ -89,11 +92,31 @@ type Widened struct {
 // Product is cell.json's "product", as intake writes it. Revision is kept as written: a number in every record seen,
 // compared only for equality with an amendment's base_revision.
 type Product struct {
-	SliceID   string         `json:"slice_id"`
-	Revision  jsontext.Value `json:"revision,omitzero"`
-	EpicID    *string        `json:"epic_id,omitzero"`
-	DependsOn []string       `json:"depends_on,omitzero"`
-	Rest      store.Rest     `json:"-"`
+	SliceID  string         `json:"slice_id"`
+	Revision jsontext.Value `json:"revision,omitzero"`
+	// Digest is the slice revision's digest in intake's ledger, and SpecSHA256 its spec's; 0.38.1 writes both, null
+	// when the ledger had none.
+	Digest     *string       `json:"digest"`
+	SpecSHA256 *string       `json:"spec_sha256"`
+	EpicID     *string       `json:"epic_id,omitzero"`
+	Issue      *ProductIssue `json:"issue,omitzero"` // the slice's GitHub issue, when it has one
+	DependsOn  []string      `json:"depends_on,omitzero"`
+	Rest       store.Rest    `json:"-"`
+}
+
+// ProductIssue is the GitHub issue of a slice: "product"."issue".
+type ProductIssue struct {
+	Repository string     `json:"repository"`
+	Number     *int       `json:"number"`
+	Rest       store.Rest `json:"-"`
+}
+
+// DigestText is the slice revision's digest, or "".
+func (p *Product) DigestText() string {
+	if p == nil || p.Digest == nil {
+		return ""
+	}
+	return *p.Digest
 }
 
 // RevisionText is the revision as words ("1"), or "" when there is none.
@@ -172,10 +195,14 @@ type SpecQuestion struct {
 
 // Person is who decided something, when, and where (RecordedBy says "in conversation" or "in the Factory Floor").
 type Person struct {
-	By         string     `json:"by"`
-	At         string     `json:"at"`
-	RecordedBy string     `json:"recorded_by"`
-	Rest       store.Rest `json:"-"`
+	By         string `json:"by"`
+	At         string `json:"at"`
+	RecordedBy string `json:"recorded_by"`
+	// On a spec question's ask (and the answer's asked_on_issue): when intake posted the question on the slice's issue,
+	// and, until then, why it could not. Written by intake.
+	PostedAt string     `json:"posted_at,omitzero"`
+	Problem  string     `json:"problem,omitzero"`
+	Rest     store.Rest `json:"-"`
 }
 
 // SpecAnswer is a person's answer to a question about the spec.
@@ -232,17 +259,22 @@ type Move struct {
 	IDs  []string       `json:"ids"`
 	To   string         `json:"to"`
 	Told jsontext.Value `json:"told"`
-	Rest store.Rest     `json:"-"`
+	// UndoneTold is whether the ticket or issue the IDs moved to was told the amendment was undone, in the shape of
+	// Told. Written by intake.
+	UndoneTold jsontext.Value `json:"undone_told,omitzero"`
+	Rest       store.Rest     `json:"-"`
 }
 
 // Undone is who undid an amendment.
 type Undone struct {
-	By         string     `json:"by"`
-	At         string     `json:"at"`
-	Words      *string    `json:"words"`
-	RecordedBy string     `json:"recorded_by"`
-	Commit     *string    `json:"commit"`
-	Rest       store.Rest `json:"-"`
+	By         string  `json:"by"`
+	At         string  `json:"at"`
+	Words      *string `json:"words"`
+	RecordedBy string  `json:"recorded_by"`
+	Commit     *string `json:"commit"`
+	// Told is whether the product manager was told it was undone, in the shape of Amendment.Told. Written by intake.
+	Told jsontext.Value `json:"told,omitzero"`
+	Rest store.Rest     `json:"-"`
 }
 
 // Waiver is a person's word that the build starts before the slices it depends on are merged.

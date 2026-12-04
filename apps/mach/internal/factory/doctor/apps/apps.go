@@ -408,6 +408,38 @@ func isFile(path string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
+// CheckoutOf is the MACH checkout a mach program was built in (build.sh's default place, <checkout>/apps/mach/bin/mach),
+// "" when program is not there or the folder holds neither app's source. 0.38.1: app.py mach_root, for a checkout.
+func CheckoutOf(program string) string {
+	if program == "" {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(program); err == nil {
+		program = resolved
+	}
+	bin := filepath.Dir(program)
+	if filepath.Base(bin) != "bin" || filepath.Base(filepath.Dir(bin)) != "mach" || filepath.Base(filepath.Dir(filepath.Dir(bin))) != "apps" {
+		return ""
+	}
+	root := filepath.Dir(filepath.Dir(filepath.Dir(bin)))
+	for _, app := range []string{"studio", "observer"} {
+		if info, err := os.Stat(filepath.Join(root, "apps", app)); err == nil && info.IsDir() {
+			return root
+		}
+	}
+	return ""
+}
+
+// PluginForm is whether the MACH in folder (a checkout or a plugin) is loaded as a Claude Code plugin: it has a
+// .claude-plugin folder. "" is a project install. 0.38.1: app.py plugin_form.
+func PluginForm(folder string) bool {
+	if folder == "" {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(folder, ".claude-plugin"))
+	return err == nil && info.IsDir()
+}
+
 // sentence is text cut to 300 characters and ending with one full stop.
 func sentence(text string) string {
 	text = strings.Join(strings.Fields(text), " ")

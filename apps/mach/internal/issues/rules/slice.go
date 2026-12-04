@@ -1,6 +1,8 @@
 package rules
 
 import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"regexp"
 	"strconv"
@@ -124,6 +126,36 @@ func IsSmallRecord(s *Small) bool {
 	}
 	w := s.Widened
 	return smallAtRE.MatchString(w.At) && (w.Rule == nil || *w.Rule != SmallAsked && smallWidenedRuleRE.MatchString(*w.Rule))
+}
+
+// IsSmallJSON reports whether a small change's record as JSON (a ready folder's slice.json) is in its form: exactly the
+// four fields, a widening of exactly its two, and IsSmallRecord of what they hold. 0.38.1: issue_rules.is_small_record,
+// which compares the key sets, so a record missing "widened" or carrying another field is not in the form.
+func IsSmallJSON(raw jsontext.Value) bool {
+	var fields map[string]jsontext.Value
+	if json.Unmarshal(raw, &fields) != nil || !sameKeys(fields, "kind", "change", "shipped_rule", "widened") {
+		return false
+	}
+	if w := fields["widened"]; w.Kind() != 'n' {
+		var widened map[string]jsontext.Value
+		if json.Unmarshal(w, &widened) != nil || !sameKeys(widened, "rule", "at") {
+			return false
+		}
+	}
+	var s Small
+	return json.Unmarshal(raw, &s) == nil && IsSmallRecord(&s)
+}
+
+func sameKeys(m map[string]jsontext.Value, keys ...string) bool {
+	if len(m) != len(keys) {
+		return false
+	}
+	for _, k := range keys {
+		if _, ok := m[k]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // SmallSuffix is what a small change adds to its marker and its approval; "" for a slice that is not small.

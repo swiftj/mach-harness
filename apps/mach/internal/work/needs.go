@@ -60,7 +60,7 @@ type Needs struct {
 
 	// ShippedRules is shipped.read: every shipped rule at the integration branch's local head, the rules in force with
 	// their text, and notes on what could not be read. Never fails: what cannot be read is an empty list and a note.
-	// Not joined until the Factory's current-behaviour view is written.
+	// Joined to the Factory intake's current.ForIntent.
 	ShippedRules func(ctx context.Context, project string) Shipped
 
 	// Principles is cell.py published_principles: the project's published product principles, verified, from the

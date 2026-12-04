@@ -4,21 +4,19 @@ import (
 	"encoding/json/v2"
 	"flag"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"mach/internal/cli"
 	"mach/internal/factory/supervise/executor"
-	"mach/internal/factory/supervise/models"
 	"mach/internal/refusal"
 	"mach/internal/store"
 )
 
 // Commands is this package's verbs: `mach factory status|start|enable|pause|resume|disable|stop|tick|serve`, the
-// internal `factory exec` and `factory wake`, the short forms `mach stop|pause|resume`, `mach requests monitor`, and
-// `mach model-used`.
+// internal `factory exec` and `factory wake`, the short forms `mach stop|pause|resume`, and `mach requests monitor`.
+// `mach model-used` is the belt's.
 func Commands(n Needs, sys System) []*cli.Command {
 	c := &commands{n: n, sys: sys}
 	return []*cli.Command{
@@ -44,8 +42,6 @@ func Commands(n Needs, sys System) []*cli.Command {
 			{Name: "monitor", Summary: "take in the issues the project's monitoring accounts filed and labelled; reports, starts nothing",
 				Flags: func(fs *flag.FlagSet) any { return fs.Bool("dry-run", false, "read and report only; write nothing") }, Run: c.monitor},
 		}},
-		{Name: "model-used", Summary: "record that a sub-agent ran on another model than the one named, because that one could not be used",
-			Flags: modelUsedFlags, Run: c.modelUsed},
 	}
 }
 
@@ -146,10 +142,14 @@ func (c *commands) afterStart(call *cli.Call, running bool, words *string, out a
 	if c.n.AfterStart == nil {
 		return
 	}
-	said, fields := c.n.AfterStart(call, running)
-	if len(said) > 0 {
-		*words = strings.TrimSpace(strings.Join(said, " ") + " " + *words)
+	first, last, fields := c.n.AfterStart(call, running)
+	var parts []string
+	for _, part := range append(append(first, *words), last...) {
+		if part != "" {
+			parts = append(parts, part)
+		}
 	}
+	*words = strings.Join(parts, " ")
 	rest := store.Rest{}
 	for name, v := range fields {
 		if data, err := json.Marshal(v); err == nil {
@@ -313,80 +313,4 @@ func (c *commands) monitor(call *cli.Call) (any, error) {
 		return nil, refusal.New("monitoring-not-read", *taken.Problem).Then("Set tickets.provider to github and list the monitoring accounts in tickets.github.monitor_accounts.")
 	}
 	return &taken, nil
-}
-
-type modelUsedValues struct{ asked, used, why, tier, ticket string }
-
-func modelUsedFlags(fs *flag.FlagSet) any {
-	v := &modelUsedValues{}
-	fs.StringVar(&v.asked, "asked", "", "the model the step named")
-	fs.StringVar(&v.used, "used", "", "the model the sub-agent ran on")
-	fs.StringVar(&v.why, "why", "", "what the refusal said (only its reason is kept, never the words)")
-	fs.StringVar(&v.tier, "tier", "", "the tier, when the step was for one: planning, contracts, build or utility")
-	fs.StringVar(&v.ticket, "ticket", "", "the ticket the sub-agent worked on")
-	return v
-}
-
-var modelNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:\[\]/@-]{0,99}$`)
-
-// ModelUsed is what model-used recorded.
-type ModelUsed struct {
-	Recorded        models.Change `json:"recorded"`
-	RememberedUntil *string       `json:"remembered_until"`
-	Said            string        `json:"said"`
-}
-
-// Words says it.
-func (m *ModelUsed) Words() string { return m.Said }
-
-// modelUsed: a sub-agent could not start on the model its step named and ran on another. The refused model is
-// remembered for a while, so later steps start on the one that works, and the change is recorded where status shows
-// it. Only what happened is recorded.
-func (c *commands) modelUsed(call *cli.Call) (any, error) {
-	v := call.Flags.(*modelUsedValues)
-	if v.asked == "" || v.used == "" || v.why == "" {
-		return nil, cli.Usagef("give --asked, --used and --why")
-	}
-	for _, value := range []string{v.asked, v.used} {
-		if !modelNameRE.MatchString(value) {
-			return nil, refusal.Newf("not-a-model", "'%s' is not a model name.", cutTo(value, 40)).Then("Give the names exactly as the step and the sub-agent used them.")
-		}
-	}
-	if v.asked == v.used {
-		return nil, refusal.New("no-change", "--asked and --used are the same model, so there is no change to record.").Then("Record only a sub-agent that ran on another model.")
-	}
-	if v.tier != "" && v.tier != "planning" && v.tier != "contracts" && v.tier != "build" && v.tier != "utility" {
-		return nil, cli.Usagef("--tier is planning, contracts, build or utility")
-	}
-	if v.ticket != "" && !executor.ValidTicketID(v.ticket) {
-		return nil, refusal.Newf("bad-ticket", "'%s' is not a usable ticket ID.", v.ticket).Then("Give the ticket's ID as MACH shows it.")
-	}
-	code, why := models.Classify(v.why)
-	if code == "" {
-		code, why = "refused", "a sub-agent could not start on it"
-	}
-	where := "a conversation"
-	if scope := call.Env(executor.ExecutionEnv); executor.ValidExecutionID(scope) {
-		where = "execution " + scope
-	}
-	if v.ticket != "" {
-		where += ", ticket " + v.ticket
-	}
-	state := models.Load(call.Project)
-	now := call.Now()
-	entry := state.Remember(v.asked, code, why, where, now)
-	change := state.RecordChange(v.tier, v.asked, v.used, why, where, now)
-	if err := models.Save(call.Project, state); err != nil {
-		return nil, err
-	}
-	said := v.used + " ran instead of " + v.asked + ", because " + why + "."
-	out := &ModelUsed{Recorded: change}
-	if entry != nil {
-		out.RememberedUntil = &entry.Until
-		said += " Until " + entry.Until + " MACH starts that work on the next model that can be used here, without asking " + v.asked + " first."
-	} else {
-		said += " " + v.asked + " is not one of MACH's tiers' models, so later steps still ask for it first."
-	}
-	out.Said = said
-	return out, nil
 }

@@ -195,7 +195,8 @@ func (e *trackerFailed) Unwrap() error { return e.r }
 func (t *Tracker) run(argv []string) (string, error) {
 	res, err := proc.Run(t.ctx, proc.Cmd{Argv: argv, Dir: t.Project, Timeout: trackerTimeout})
 	var nf *proc.NotFound
-	if errors.As(err, &nf) {
+	// A folder that is gone fails the start the way a missing program does; it is said as the folder (0.38.1: ticket.py run).
+	if info, serr := os.Stat(t.Project); errors.As(err, &nf) && serr == nil && info.IsDir() {
 		return "", &trackerFailed{missing: true, r: refusal.Newf("tracker-missing",
 			"'%s' is not installed or not on PATH, so the ticket tracker cannot be reached.", argv[0]).Then("Install it, or set tickets.provider to local.")}
 	}

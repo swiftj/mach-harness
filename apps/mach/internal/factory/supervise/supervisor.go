@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"mach/internal/config"
+	"mach/internal/factory/models"
 	"mach/internal/factory/supervise/executor"
-	"mach/internal/factory/supervise/models"
 	"mach/internal/factory/supervise/policy"
 	"mach/internal/factory/supervise/provenance"
 	"mach/internal/gitx"
@@ -333,13 +333,15 @@ func unique(list []string) []string {
 	return out
 }
 
-// managedRefusal is the managed settings' sentence, "" when they do not switch --plugin-dir off.
+// managedRefusal is the managed settings' sentence, "" when they do not switch --plugin-dir off. Read here, the doctor's
+// way (executor.SideloadSwitchedOff), unless a need gives the reading.
 func (f *Factory) managedRefusal() string {
-	if f.Needs.SideloadSwitchedOff == nil {
-		return ""
+	if f.Needs.SideloadSwitchedOff != nil {
+		path, key := f.Needs.SideloadSwitchedOff(f.getenv)
+		return executor.ManagedRefusal(path, key)
 	}
-	path, key := f.Needs.SideloadSwitchedOff()
-	return executor.ManagedRefusal(path, key)
+	path, _ := executor.SideloadSwitchedOff(f.getenv, f.Sys.ManagedSettings)
+	return executor.ManagedRefusal(path, executor.SideloadKey)
 }
 
 // handBack gives the supervisor's slices back to the engineer, as a person's take-over does: these tickets', or (nil)
@@ -674,11 +676,11 @@ func (f *Factory) modelRefused(l Ledger, rec *Execution, step Step, facts execut
 	if asked == "" {
 		return false // neither the error nor the step names a model: nothing honest to remember
 	}
-	state := models.Load(f.Project)
-	entry := state.Remember(asked, r.Code, r.Why, "execution "+rec.ExecutionID+", ticket "+rec.TicketID, f.now())
-	if entry != nil {
-		_ = models.Save(f.Project, state)
-	}
+	var entry *models.Unusable
+	_ = models.Update(f.Project, func(s *models.State) error {
+		entry = s.Remember(asked, r.Code, r.Why, "execution "+rec.ExecutionID+", ticket "+rec.TicketID, f.now(), 0)
+		return nil
+	})
 	note := &ModelRefusalNote{Asked: asked, Code: r.Code, Why: r.Why, Attributed: attributed}
 	if entry != nil {
 		note.Until = &entry.Until
@@ -687,11 +689,11 @@ func (f *Factory) modelRefused(l Ledger, rec *Execution, step Step, facts execut
 	if entry == nil || startedOn == "" || models.Family(startedOn) != models.Family(asked) {
 		return false
 	}
-	used, change := models.Effective(f.Project, startedOn, f.now())
-	if change == nil {
+	chosen := models.Effective(f.Project, startedOn, "", f.now())
+	if !chosen.Changed() {
 		return false
 	}
-	note.Next = &used
+	note.Next = &chosen.Model
 	var claudeError any
 	if facts.IsError != nil && *facts.IsError {
 		claudeError = orNil(facts.Subtype)
@@ -753,7 +755,7 @@ func (f *Factory) pickedUpAgain(l Ledger, rec *Execution, step Step, facts execu
 	if tries > pickupTries {
 		said := "The " + what + " step of " + ticket + " stopped at " + stampZ(ended) + " because " + f.pickupWhy(code) + ". It waits for a person."
 		if f.Needs.SaidStopped != nil {
-			said = f.Needs.SaidStopped(ticket, what, code, stampZ(ended))
+			said = f.Needs.SaidStopped(ticket, what, code, stampZ(ended), f.now())
 		}
 		f.parkCode(l, ticket, said, base, "not-the-work", true)
 	}
@@ -1272,9 +1274,11 @@ func (f *Factory) start(l Ledger, pol policy.Policy, ticket, sliceID string, bud
 	}
 	if rec.ModelChange != nil {
 		data["model_change"] = rec.ModelChange
-		state := models.Load(f.Project)
-		state.RecordChange(deref(rec.ModelChange.Tier), rec.ModelChange.Asked, rec.ModelChange.Used, rec.ModelChange.Why, "execution "+id+", ticket "+ticket, f.now())
-		_ = models.Save(f.Project, state) // the record of a change made; never stops the start
+		mc := rec.ModelChange
+		_ = models.Update(f.Project, func(s *models.State) error { // the record of a change made; never stops the start
+			s.RecordChange(deref(mc.Tier), mc.Asked, mc.Used, mc.Why, "execution "+id+", ticket "+ticket, f.now())
+			return nil
+		})
 	}
 	base.Refs = refs(ticket, id)
 	emit(l, base, "execution.started", data)
