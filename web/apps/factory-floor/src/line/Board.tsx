@@ -13,6 +13,7 @@ import { useCallback, type KeyboardEvent } from "react";
 import { cn } from "@mach/ui";
 import { FreeText } from "../shell/inspector/FreeText";
 import { duration } from "../shell/time";
+import { STRETCH_GAP_MS } from "../sim";
 import { ageWords } from "@mach/ui/datetime";
 import { LINE_STATIONS, STATE_WORDS, drawsSentBack, timesWords, type LineRow, type StationStat } from "./model";
 import { Marker, PassedNode } from "./Marks";
@@ -52,6 +53,8 @@ export function underWords(row: LineRow, now: number): string | null {
       // Nothing recorded for a while: said instead of how long it has been at work (sim/now.ts recordSilence).
       if (row.quietSince !== undefined) return `nothing recorded for ${duration(Math.max(0, now - row.quietSince))}`;
       const detail = row.activity && row.detail ? row.detail : null;
+      // 0.38.1: no agent has been at work on it for a while: no running time is shown for work that is not going on.
+      if (row.idleSince !== undefined && now - row.idleSince > STRETCH_GAP_MS) return `no agent at work for ${duration(now - row.idleSince)}${detail ? `, ${detail}` : ""}`;
       return since ? `for ${since}${detail ? `, ${detail}` : ""}` : detail;
     }
     case "held":
@@ -268,6 +271,12 @@ export function Board({ rows, stats, now, landedHidden, selectedTicket, selected
                   {row.title ? (
                     <span className="mt-0.5 line-clamp-2 text-body-sm leading-snug text-factory-ink">
                       <FreeText field="sliceTitle" text={row.title} expandable={false} />
+                    </span>
+                  ) : null}
+                  {/* 0.38.1: High risk is said on the row from the start: a person approves it before it can merge. */}
+                  {row.riskNote ? (
+                    <span data-high-risk="" title={row.riskNote} className="mt-1 self-start rounded-xs border border-factory-human px-1.5 py-px text-caption font-semibold text-factory-ink">
+                      High risk: needs a person's approval
                     </span>
                   ) : null}
                   <EpicLine row={row} className="mt-0.5 line-clamp-1 text-caption text-ink-muted max-[699px]:hidden" />

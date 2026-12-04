@@ -174,7 +174,8 @@ test("a person's answer is named where it is listed; with no name recorded, 'a p
     const scene = windowed();
     const row = L.rowOfCell(scene, scene.cells["SYN-SENDBACK1"], NOW);
     assert.match(row.why, /^Sam Rivera sent it back in round 1\. /);
-    assert.deepEqual(row.times.filter((t) => t.person).map((t) => t.who), ["Person's approval, Sam Rivera", "Person's approval"]);
+    // 0.38.1: one entry for the approval gate, its latest wait (still open here, so nobody has answered it yet).
+    assert.deepEqual(row.times.filter((t) => t.person).map((t) => [t.who, t.visits]), [["Person's approval", 2]]);
     const nameless = L.rowOfCell(scene, scene.cells["SYN-APPROVE3"], NOW);
     assert.deepEqual(nameless.times.filter((t) => t.person).map((t) => t.who), ["Person's approval, a person"]);
   } finally {

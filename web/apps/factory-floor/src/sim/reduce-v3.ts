@@ -767,7 +767,7 @@ function apply(input: Scene, e: AnyV3Event, definitions: ProductDefinitions): Sc
       return withCell(s, ticket, (cell) => ({ ...cell, parking: { at, via: e.data.via ?? null, stage: e.data.stage ?? null, reasonGiven: e.data.reason_given === true, eventId: e.id }, meta: touch(cell.meta, e) }));
     case "ticket.unparked":
       s = ensureCell(s, e, definitions);
-      return withCell(s, ticket, (cell) => ({ ...cell, parking: null, meta: touch(cell.meta, e) }));
+      return withCell(s, ticket, (cell) => ({ ...cell, parking: null, unparkedAt: at, meta: touch(cell.meta, e) }));
 
     // ------------------------------------------------ execution and run records
     case "execution.process_started":

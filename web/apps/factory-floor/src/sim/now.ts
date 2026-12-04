@@ -310,6 +310,8 @@ export interface TicketNow {
   readonly wasDoing?: string;
   /** Working, with nothing recorded for a while: since when (the last record); absent while records are recent. */
   readonly quietSince?: number;
+  /** 0.38.1: a station is open on it and its agents were recorded, but none is at work now: when the last one ended. Absent otherwise. */
+  readonly idleSince?: number;
   /** Working with nothing recorded for a while: whether a run is known live (its supervisor's heartbeat is fresh), so it may be drawn breathing. Absent: records are recent. */
   readonly live?: boolean;
 }
@@ -478,7 +480,7 @@ export function ticketNowOf(scene: Scene, ticket: string): TicketNow | null {
  * No visit is closed and nothing is made up.
  */
 function derive(scene: Scene, cell: CellState): TicketNow {
-  const out = deriveNow(scene, cell);
+  const out = latestStart(scene, cell, deriveNow(scene, cell));
   if (out.state !== "working" || silence === null || cell.meta.authority === "simulated") return out;
   if (silence.running === false && !silence.claimed.has(cell.ticketId)) {
     const at = out.word === "Working" ? "In a Factory run" : out.word;
@@ -487,6 +489,74 @@ function derive(scene: Scene, cell: CellState): TicketNow {
   }
   const live = silence.runLive && runningExecutionOf(scene, cell.ticketId) !== null;
   return { ...out, quietSince: Math.max(silence.since, out.since ?? silence.since), live };
+}
+
+/** 0.38.1: a break in a ticket's recorded work longer than this ends a stretch of work; the next record of work starts another. */
+export const STRETCH_GAP_MS = 10 * 60_000;
+
+const moment = (t: number | null | undefined): t is number => typeof t === "number" && Number.isFinite(t);
+
+/**
+ * The latest unbroken stretch of work the records hold for a ticket, from `notBefore` on: agents and
+ * executions from start to end, tasks done, a person carrying it on or unparking it. `since` is where
+ * the stretch began and `lastAt` its last record; `idle` when no agent or execution in it is still open.
+ * Null when the records hold no such work.
+ */
+function latestStretch(scene: Pick<Scene, "executions">, cell: CellState, notBefore: number): { readonly since: number; readonly lastAt: number; readonly idle: boolean } | null {
+  const spans: { from: number; to: number }[] = [];
+  const add = (from: number | null | undefined, to?: number | null) => {
+    if (moment(from)) spans.push({ from, to: moment(to) && to >= from ? to : from });
+  };
+  let lastAgent: { readonly startedAt: number; readonly finishedAt: number | null; readonly status: string } | null = null;
+  for (const a of Object.values(cell.agents)) {
+    add(a.startedAt, a.finishedAt);
+    if (moment(a.startedAt) && (!lastAgent || a.startedAt >= lastAgent.startedAt)) lastAgent = a;
+  }
+  let running = false;
+  for (const x of Object.values(scene.executions)) {
+    if (x.ticketId !== cell.ticketId) continue;
+    add(x.startedAt ?? x.claimedAt, x.endedAt ?? x.processEndedAt);
+    running ||= x.state === "running" && !executionEnded(x);
+  }
+  for (const t of cell.tasks) add(t.doneAt);
+  for (const c of carryOns(cell)) add(c.at);
+  add(cell.unparkedAt);
+  const held = spans.filter((s) => s.to >= notBefore).map((s) => ({ from: Math.max(s.from, notBefore), to: s.to }));
+  if (!held.length) return null;
+  const newest = Math.max(...held.map((s) => s.to));
+  // The agent started last and not ended is taken to be at work up to the newest record; an older one with no end is not.
+  const open = lastAgent !== null && lastAgent.finishedAt === null && lastAgent.status === "running" && lastAgent.startedAt >= notBefore;
+  if (open) held.push({ from: lastAgent!.startedAt, to: newest });
+  held.sort((a, b) => a.from - b.from);
+  let cur = { ...held[0]! };
+  for (const s of held.slice(1)) {
+    if (s.from - cur.to <= STRETCH_GAP_MS) cur.to = Math.max(cur.to, s.to);
+    else cur = { ...s };
+  }
+  return { since: cur.from, lastAt: cur.to, idle: !open && !running };
+}
+
+/**
+ * 0.38.1: a time counts from the latest start, never from an older one. Work at an open station counts from
+ * the latest unbroken stretch of it (a visit left open for hours while nothing ran is not hours of work), and
+ * says when its last agent ended if none is at work. A wait for a person counts from when a person last
+ * unparked the ticket or carried it on, or work on it last started, when that is later than what began the wait.
+ */
+function latestStart(scene: Scene, cell: CellState, out: TicketNow): TicketNow {
+  if (out.since === null || cell.meta.authority === "simulated") return out;
+  if (out.state === "working" && out.open && out.open.station !== "human-approval") {
+    const stretch = latestStretch(scene, cell, out.since);
+    if (!stretch) return out;
+    return { ...out, since: Math.max(out.since, stretch.since), ...(stretch.idle ? { idleSince: stretch.lastAt } : {}) };
+  }
+  if (out.state === "person" || out.state === "stopped") {
+    let touched = moment(cell.unparkedAt) ? cell.unparkedAt : Number.NEGATIVE_INFINITY;
+    for (const c of carryOns(cell)) touched = Math.max(touched, c.at);
+    for (const a of Object.values(cell.agents)) if (moment(a.startedAt)) touched = Math.max(touched, a.startedAt);
+    for (const x of Object.values(scene.executions)) if (x.ticketId === cell.ticketId && moment(x.startedAt)) touched = Math.max(touched, x.startedAt);
+    return touched > out.since ? { ...out, since: touched } : out;
+  }
+  return out;
 }
 
 function deriveNow(scene: Scene, cell: CellState): TicketNow {
@@ -649,7 +719,8 @@ function deriveNow(scene: Scene, cell: CellState): TicketNow {
 export function parkingOf(scene: Pick<Scene, "supervisor" | "executions">, cell: CellState): ParkingNow | null {
   const mach = machParkedOf(cell.ticketId);
   const recorded = cell.parking;
-  if (recorded === null) return null;
+  // The records say a person unparked it. MACH's own list is read from the ticket itself, so where it says parked (parked again, and that record not held here) it is.
+  if (recorded === null && !mach) return null;
   // run.py's routing sheet says so (`needs: parked`, revision 7), where no parking record is held.
   const said = recorded === undefined ? recordedNeeds(scene, cell) : null;
   const stopSays = said?.needs === "parked";

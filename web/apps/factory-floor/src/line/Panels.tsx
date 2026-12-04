@@ -55,6 +55,8 @@ function Facts({ rows }: { rows: ReadonlyArray<readonly [string, ReactNode]> }) 
 
 const BASIS_WORDS: Readonly<Record<StationTime["basis"], string>> = { measured: "", "so-far": " so far", "last-record": " to the last record", "at-most": " at most" };
 
+const ordinal = (n: number): string => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ((["th", "st", "nd", "rd"] as const)[n % 10] ?? "th")}`;
+
 /** Who answered at the approval gate, by the name MACH recorded; null when none is ("a person" adds nothing to "Person's approval"). */
 function whoOf(t: StationTime): string | null {
   const m = /^Person's approval, (.+)$/.exec(t.who ?? "");
@@ -62,7 +64,7 @@ function whoOf(t: StationTime): string | null {
   return name && name.toLowerCase() !== "a person" ? name : null;
 }
 
-/** Where the time went: one bar per station visit, rework marked in words as well as colour. */
+/** Where the time went: one bar per station, its latest visit; a station the work went back to says which visit this is. */
 function TimeBars({ times }: { times: readonly StationTime[] }) {
   if (!times.length) return <p className="text-body-sm text-ink-muted">No station visit is recorded yet.</p>;
   const max = Math.max(1, ...times.map((t) => t.ms ?? 0));
@@ -89,7 +91,7 @@ function TimeBars({ times }: { times: readonly StationTime[] }) {
           </span>
           <span className="whitespace-nowrap text-right text-caption text-ink-muted tabular">
             {/* A visit with no recorded length shows its bar empty and no words beside it. */}
-            {t.ms === null ? null : `${duration(t.ms)}${BASIS_WORDS[t.basis]}${t.rework ? ", again" : ""}`}
+            {t.ms === null ? null : `${duration(t.ms)}${BASIS_WORDS[t.basis]}${t.visits > 1 ? `, ${ordinal(t.visits)} time` : ""}`}
           </span>
         </li>
       ))}
@@ -139,6 +141,12 @@ export function TicketPanel({
         {/* A stopped ticket's panel says where it stopped, once. */}
         {(row.state === "working" && row.activity && !row.beforeMerge) || stopped ? null : <span className="text-body-sm text-ink-muted">{row.beforeMerge ? `at ${station}, before Merge` : `at ${station}`}</span>}
       </p>
+      {/* 0.38.1: what High risk means for this ticket, said first and in full. */}
+      {row.riskNote ? (
+        <p data-high-risk-note="" className="mt-3 rounded-sm border border-factory-human px-3 py-2 text-body-sm text-ink">
+          {row.riskNote}
+        </p>
+      ) : null}
       {stopped ? (
         <div className="mt-5">{stopped}</div>
       ) : (
