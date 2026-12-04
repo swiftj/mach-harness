@@ -303,8 +303,7 @@ func Preflight(ctx context.Context, in Inputs) []Check {
 		checks = append(checks, check("persistent_service", mac, map[bool]string{true: "A per-user LaunchAgent can be installed.",
 			false: "A persistent supervisor is only supported on macOS in this version."}[mac], true))
 	}
-	section := Section(in.Project)
-	allows := section.Supervisor == nil || *section.Supervisor
+	allows := in.Config == nil || in.Config.Factory.Supervisor
 	checks = append(checks, check("project_allows", allows, map[bool]string{true: "The project allows a supervisor.",
 		false: "factory.supervisor is false in this project's settings: unattended execution is not allowed here."}[allows], true))
 	return checks

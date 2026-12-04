@@ -524,7 +524,7 @@ func (l *Line) markStartedBefore(ticket string, names []string) {
 	if len(names) > 5 {
 		names = names[:5]
 	}
-	_, _ = t.Update(func(c *work.Cell) error { return c.SetExtra("started_before", names) })
+	_, _ = t.Update(func(c *work.Cell) error { c.StartedBefore = append([]string{}, names...); return nil })
 }
 
 // ownBranch is the branch of a ticket for a slice a person took over from another Factory: feature/<ticket>-<who>, so
@@ -550,11 +550,7 @@ var loginRE = regexp.MustCompile(`[^a-z0-9-]+`)
 func (l *Line) openCell(led *Ledger, e *Entry, by, authorization, branch string) (*Dispatched, error) {
 	id, ticket := e.SliceID, e.Ticket()
 	if existing := l.readCell(ticket); existing != nil && existing.Stage != work.Interview {
-		var digest string
-		if existing.Product != nil {
-			_ = json.Unmarshal(existing.Product.Rest["digest"], &digest)
-		}
-		if digest != e.Digest {
+		if existing.Product.DigestText() != e.Digest {
 			return nil, intakeError("Ticket %s already has a folder that was not opened for this revision of %s. A person needs to look at it.", ticket, id)
 		}
 		if e.DispatchedAt == nil {

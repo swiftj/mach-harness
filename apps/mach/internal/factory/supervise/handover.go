@@ -55,7 +55,7 @@ func (h *HandOver) check() string {
 	}
 	raw := f.readPolicy()
 	pol := f.effective(raw)
-	if s := policy.Section(f.Project); s.Supervisor != nil && !*s.Supervisor {
+	if !f.settings().Factory.Supervisor {
 		return "This project does not allow a supervisor: factory.supervisor is false in .factory/config.json. MACH runs the batch here instead."
 	}
 	switch raw.Source {

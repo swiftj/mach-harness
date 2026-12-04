@@ -30,7 +30,7 @@ type (
 
 // The fields of a main_merges entry core.MainMerge does not name, which this package writes into its Rest: the
 // conflicted files, the files a resolution changed that neither side had, the tests run on it, when the builder started,
-// the person's name and where they decided, whether update asked for it, and (in main_resolved) the revision's findings.
+// the person's name and where they decided, and whether update asked for it.
 const (
 	mergeFiles      = "files"
 	mergeExtraFiles = "extra_files"
@@ -39,7 +39,6 @@ const (
 	mergeName       = "name"
 	mergeVia        = "via"
 	mergeAsked      = "asked"
-	mergeFindings   = "findings"
 )
 
 // ConflictOf is cell.json's main_conflict, or nil when none is recorded: a copy, changed and saved with setConflict.

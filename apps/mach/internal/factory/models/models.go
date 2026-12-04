@@ -37,10 +37,6 @@ var Tiers = []string{"planning", "contracts", "build", "utility"}
 // down that can.
 var Ladder = []string{"fable", "opus", "sonnet", "haiku"}
 
-// roleDefaults are the models of the agents that are not a tier's: the verifier, the readiness audit and the Low and
-// Medium review seats keep their own, so moving the builder to another model changes no other agent.
-var roleDefaults = map[string]string{"verify": "sonnet", "audit": "sonnet", "review": "sonnet"}
-
 // ChangesKept is how many substitutions the record keeps.
 const ChangesKept = 50
 
@@ -188,23 +184,25 @@ func Configured(cfg *config.Config, tier string) string {
 		return pick(m.Build, d.Build)
 	case "utility":
 		return pick(m.Utility, d.Utility)
+	case "verify":
+		return pick(m.Verify, d.Verify)
+	case "audit":
+		return pick(m.Audit, d.Audit)
+	case "review":
+		return pick(m.Review, d.Review)
 	}
 	return ""
 }
 
 // ForRole is the model of an agent that is not a tier's ("verify", "audit", "review"): `models.<role>`, else its own
-// default. models.verify and models.audit are not typed in config.Models, so they are read from what it keeps.
+// default. The verifier, the readiness audit and the Low and Medium review seats keep their own, so moving the builder
+// to another model changes no other agent.
 func ForRole(cfg *config.Config, role string) string {
-	if role == "review" && strings.TrimSpace(cfg.Models.Review) != "" {
-		return cfg.Models.Review
+	switch role {
+	case "verify", "audit", "review":
+		return Configured(cfg, role)
 	}
-	if raw, ok := cfg.Models.Rest[role]; ok {
-		var s string
-		if store.Unmarshal(raw, &s) == nil && strings.TrimSpace(s) != "" {
-			return s
-		}
-	}
-	return roleDefaults[role]
+	return ""
 }
 
 // NamedIn is the one ladder model an error names, or "" when it names none or several.

@@ -383,45 +383,6 @@ func limitsOf(raw jsontext.Value) map[string]float64 {
 // Running reports whether the policy is an enabled local grant.
 func (p Policy) Running() bool { return p.Enabled && p.Source == LocalFile }
 
-// Settings is what the project's tracked settings say of the Factory, read as written in .factory/config.json's
-// "factory" object, as 0.38.1 read them. (The config package does not hold these keys as fields yet.)
-type Settings struct {
-	Supervisor         *bool
-	AutonomyCeiling    string
-	AllowMerge         *bool
-	MaxRisk            string
-	MonitoringRequests *bool
-	Limits             map[string]float64 // the limits it sets, each above 0
-}
-
-// Section reads the project's factory settings from its settings file as it is now. A key the file does not set
-// restricts nothing.
-func Section(project string) Settings {
-	var file struct {
-		Factory map[string]jsontext.Value `json:"factory"`
-	}
-	s := Settings{Limits: map[string]float64{}}
-	if project == "" || store.Read(store.In(project).Config(), &file) != nil {
-		return s
-	}
-	get := func(name string, v any) {
-		if raw, ok := file.Factory[name]; ok {
-			_ = json.Unmarshal(raw, v)
-		}
-	}
-	get("supervisor", &s.Supervisor)
-	get("autonomy_ceiling", &s.AutonomyCeiling)
-	get("allow_merge", &s.AllowMerge)
-	get("max_risk", &s.MaxRisk)
-	get("monitoring_requests", &s.MonitoringRequests)
-	for _, name := range []string{"max_parallel", "max_execution_minutes", "max_runs_per_day", "max_budget_usd_per_run", "max_budget_usd_per_day", "max_attempts"} {
-		if n, ok := number(file.Factory[name]); ok && n > 0 {
-			s.Limits[name] = n
-		}
-	}
-	return s
-}
-
 // byHand is what is still possible when unattended execution is refused.
 const byHand = "a person can still run that ticket by hand (/mach)"
 
@@ -460,13 +421,13 @@ func Effective(p Policy, cfg *config.Config) Policy {
 	if p.Source != LocalFile {
 		return out
 	}
-	section := Section(p.ProjectRoot)
-	project := section.Limits
+	section := cfg.Factory
+	project := section.Limits()
 	limits := map[string]float64{}
 	for k, v := range p.Limits {
 		limits[k] = v
 	}
-	if section.Supervisor != nil && !*section.Supervisor && p.Enabled {
+	if !section.Supervisor && p.Enabled {
 		out.Enabled = false
 		out.RestrictedByProject = append(out.RestrictedByProject, "factory.supervisor is false: this project does not allow unattended execution")
 	}
@@ -474,7 +435,7 @@ func Effective(p Policy, cfg *config.Config) Policy {
 		out.Autonomy = "observe"
 		out.RestrictedByProject = append(out.RestrictedByProject, "factory.autonomy_ceiling is observe")
 	}
-	for _, name := range []string{"max_parallel", "max_execution_minutes", "max_runs_per_day", "max_budget_usd_per_run", "max_budget_usd_per_day", "max_attempts"} {
+	for _, name := range config.LimitNames {
 		value, set := project[name]
 		if !set {
 			continue
@@ -490,7 +451,7 @@ func Effective(p Policy, cfg *config.Config) Policy {
 			out.RestrictedByProject = append(out.RestrictedByProject, "factory."+name+" is "+strconv.FormatFloat(value, 'g', -1, 64))
 		}
 	}
-	if section.AllowMerge != nil && !*section.AllowMerge && p.AllowMerge {
+	if !section.AllowMerge && p.AllowMerge {
 		out.AllowMerge = false
 		out.RestrictedByProject = append(out.RestrictedByProject, "factory.allow_merge is false")
 	}
@@ -500,7 +461,7 @@ func Effective(p Policy, cfg *config.Config) Policy {
 	}
 	out.Limits = limits
 	granted := p.MonitoringRequests != nil && *p.MonitoringRequests
-	if granted && section.MonitoringRequests != nil && !*section.MonitoringRequests {
+	if granted && !section.MonitoringRequests {
 		granted = false
 		out.RestrictedByProject = append(out.RestrictedByProject, "factory.monitoring_requests is false: issues from monitoring accounts are not taken in unattended")
 	}

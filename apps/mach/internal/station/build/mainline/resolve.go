@@ -583,7 +583,7 @@ func RecordResolution(b *core.Build, conflict *Conflict, record core.MainMerge) 
 			// The start or the revision that found the conflict runs next and takes this merge as its own (BringUpToDate).
 			resolved := record
 			resolved.Rest = cloneRest(record.Rest)
-			setRest(&resolved, mergeFindings, conflict.Findings)
+			resolved.Findings = conflict.Findings
 			c.MainResolved = &resolved
 		}
 		return nil

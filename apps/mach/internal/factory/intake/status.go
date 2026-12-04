@@ -225,16 +225,11 @@ func (l *Line) questionPosted(led *Ledger, w *StatusWrite) {
 		if c.SpecQuestion == nil || c.SpecQuestion.Ask == nil {
 			return errNoChange
 		}
-		if _, posted := c.SpecQuestion.Ask.Rest["posted_at"]; posted {
+		ask := c.SpecQuestion.Ask
+		if ask.PostedAt != "" {
 			return errNoChange
 		}
-		ask := c.SpecQuestion.Ask
-		if ask.Rest == nil {
-			ask.Rest = store.Rest{}
-		}
-		delete(ask.Rest, "problem")
-		at, _ := json.Marshal(l.now())
-		ask.Rest["posted_at"] = at
+		ask.Problem, ask.PostedAt = "", l.now()
 		return nil
 	})
 }
@@ -373,10 +368,7 @@ func (l *Line) AskProduct(ticket string) (*Asked, error) {
 					if c.SpecQuestion == nil || c.SpecQuestion.Ask == nil {
 						return errNoChange
 					}
-					if c.SpecQuestion.Ask.Rest == nil {
-						c.SpecQuestion.Ask.Rest = store.Rest{}
-					}
-					c.SpecQuestion.Ask.Rest["problem"], _ = json.Marshal(problem)
+					c.SpecQuestion.Ask.Problem = problem
 					return nil
 				})
 			}
@@ -702,14 +694,8 @@ func (l *Line) tellTicket(led *Ledger, ticket string, counts map[string]int) {
 	var repository string
 	if entry != nil && entry.Source == "github" {
 		number, repository = entry.Issue, deref(entry.Repository)
-	} else if c.Product != nil {
-		var issue struct {
-			Number     *int   `json:"number"`
-			Repository string `json:"repository"`
-		}
-		if raw, ok := c.Product.Rest["issue"]; ok && json.Unmarshal(raw, &issue) == nil {
-			number, repository = issue.Number, issue.Repository
-		}
+	} else if c.Product != nil && c.Product.Issue != nil {
+		number, repository = c.Product.Issue.Number, c.Product.Issue.Repository
 	}
 	onGitHub := number != nil && rules.IsRepository(repository)
 	url := ""
@@ -741,7 +727,7 @@ func (l *Line) tellTicket(led *Ledger, ticket string, counts map[string]int) {
 			var tt told
 			_ = json.Unmarshal(a.Told, &tt)
 			posted := tt.Issue != nil
-			undoneTold := a.Undone.Rest["told"]
+			undoneTold := a.Undone.Told
 			due := toldDue(a.Told) || toldDue(undoneTold)
 			for _, m := range a.Moved {
 				due = due || toldDue(m.Told)
@@ -751,10 +737,7 @@ func (l *Line) tellTicket(led *Ledger, ticket string, counts map[string]int) {
 				update(n, func(x *work.Amendment) {
 					x.Told = s
 					if x.Undone != nil {
-						if x.Undone.Rest == nil {
-							x.Undone.Rest = store.Rest{}
-						}
-						x.Undone.Rest["told"] = s
+						x.Undone.Told = s
 					}
 					for j := range x.Moved {
 						if toldDue(x.Moved[j].Told) {
@@ -780,10 +763,7 @@ func (l *Line) tellTicket(led *Ledger, ticket string, counts map[string]int) {
 				}
 				update(n, func(x *work.Amendment) {
 					if x.Undone != nil {
-						if x.Undone.Rest == nil {
-							x.Undone.Rest = store.Rest{}
-						}
-						x.Undone.Rest["told"] = value
+						x.Undone.Told = value
 					}
 				})
 				count(ok)
@@ -791,7 +771,7 @@ func (l *Line) tellTicket(led *Ledger, ticket string, counts map[string]int) {
 			for j, m := range a.Moved {
 				var mt told
 				_ = json.Unmarshal(m.Told, &mt)
-				undoneMoved := m.Rest["undone_told"]
+				undoneMoved := m.UndoneTold
 				if (mt.Issue == nil && mt.Ticket == "") || !toldDue(undoneMoved) {
 					continue
 				}
@@ -806,10 +786,7 @@ func (l *Line) tellTicket(led *Ledger, ticket string, counts map[string]int) {
 				}
 				update(n, func(x *work.Amendment) {
 					if j < len(x.Moved) {
-						if x.Moved[j].Rest == nil {
-							x.Moved[j].Rest = store.Rest{}
-						}
-						x.Moved[j].Rest["undone_told"] = value
+						x.Moved[j].UndoneTold = value
 					}
 				})
 				count(ok)

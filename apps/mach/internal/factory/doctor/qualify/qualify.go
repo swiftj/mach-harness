@@ -22,7 +22,6 @@ package qualify
 
 import (
 	"context"
-	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -164,20 +163,20 @@ func (q *run) check(id, kind, status, detail string) *Check {
 	return c
 }
 
-// releaseSetting is release.<name> in the settings, when it is a command line that is not blank.
+// releaseSetting is release.<name> in the settings ("integration_command", "performance_command"), when it is a
+// command line that is not blank.
 func releaseSetting(cfg *config.Config, name string) string {
-	raw, ok := cfg.Rest["release"]
-	if !ok {
+	s := ""
+	switch name {
+	case "integration_command":
+		s = cfg.Release.IntegrationCommand
+	case "performance_command":
+		s = cfg.Release.PerformanceCommand
+	}
+	if strings.TrimSpace(s) == "" {
 		return ""
 	}
-	var section map[string]any
-	if json.Unmarshal(raw, &section) != nil {
-		return ""
-	}
-	if s, ok := section[name].(string); ok && strings.TrimSpace(s) != "" {
-		return s
-	}
-	return ""
+	return s
 }
 
 // resolve is the integration branch and the commit to evaluate.

@@ -272,20 +272,23 @@ type TestsAfter struct {
 // "main_resolved" (a resolution the start or revision that found the conflict takes as its own). The build station's
 // core.MainMerge is this type.
 type MainMerge struct {
-	When         string     `json:"when"` // "start", "revise", "between tasks", "update"
-	Loop         int        `json:"loop"`
-	By           string     `json:"by,omitzero"` // "build station", "builder", "person"
-	Main         string     `json:"main,omitzero"`
-	MainCommit   *string    `json:"main_commit"`
-	BranchCommit *string    `json:"branch_commit"` // null in a person's record
-	MergeCommit  string     `json:"merge_commit,omitzero"`
-	Behind       *int       `json:"behind,omitzero"`
-	At           string     `json:"at,omitzero"`
-	Source       string     `json:"source,omitzero"` // the remote-tracking branch when its commit was the one brought in
-	LocalMain    string     `json:"local_main,omitzero"`
-	LocalBehind  *int       `json:"local_behind,omitzero"`
-	Note         string     `json:"note,omitzero"`
-	Rest         store.Rest `json:"-"`
+	When         string  `json:"when"` // "start", "revise", "between tasks", "update"
+	Loop         int     `json:"loop"`
+	By           string  `json:"by,omitzero"` // "build station", "builder", "person"
+	Main         string  `json:"main,omitzero"`
+	MainCommit   *string `json:"main_commit"`
+	BranchCommit *string `json:"branch_commit"` // null in a person's record
+	MergeCommit  string  `json:"merge_commit,omitzero"`
+	Behind       *int    `json:"behind,omitzero"`
+	At           string  `json:"at,omitzero"`
+	Source       string  `json:"source,omitzero"` // the remote-tracking branch when its commit was the one brought in
+	LocalMain    string  `json:"local_main,omitzero"`
+	LocalBehind  *int    `json:"local_behind,omitzero"`
+	Note         string  `json:"note,omitzero"`
+	// Findings are, in main_resolved only, the findings of the revision that met the conflict, carried to the
+	// revision that takes the merge as its own. 0.38.1 wrote null when there were none; that is not written back.
+	Findings *string    `json:"findings,omitzero"`
+	Rest     store.Rest `json:"-"`
 }
 
 // CleanupRemoval is "cleanup_removal": Git began removing the checkout and was refused part of the way.

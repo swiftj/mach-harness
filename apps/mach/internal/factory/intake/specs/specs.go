@@ -18,7 +18,6 @@ import (
 
 	"mach/internal/config"
 	"mach/internal/gitx"
-	"mach/internal/store"
 )
 
 const (
@@ -222,11 +221,8 @@ func NamedBranch(cfg *config.Config) string {
 	if cfg == nil {
 		return ""
 	}
-	if raw, ok := cfg.Factory.Rest["integration_branch"]; ok {
-		var name string
-		if store.Unmarshal(raw, &name) == nil && name != "" {
-			return name
-		}
+	if cfg.Factory.IntegrationBranch != "" {
+		return cfg.Factory.IntegrationBranch
 	}
 	return cfg.Merge.Into
 }
