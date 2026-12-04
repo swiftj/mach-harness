@@ -547,8 +547,8 @@ tests/test_models.py::Project -> dropped: a fixture base class, no tests of its 
 tests/test_models.py::LadderTest -> internal/factory/belt TestAModelThatCannotBeUsedStepsDown; internal/factory/supervise/models TestFamilyAndStepDown, TestClassifyTellsARefusedModelFromAnyOtherError, TestARememberedRefusalMovesTheTierUntilItExpires, TestProbeReadsTheAnswerAndNeverGuesses
 tests/test_models.py::StepModelTest -> internal/factory/belt TestAModelThatCannotBeUsedStepsDown; internal/factory/supervise TestModelUsedRecordsTheChangeAndRefusesWhatIsNotOne
 tests/test_picked_up_again.py::Base -> dropped: a fixture base class, no tests of its own
-tests/test_picked_up_again.py::RecognisingTest -> internal/factory/belt TestAnInterruptedStepIsStartedAgainThenStops
-tests/test_picked_up_again.py::RecordTest -> internal/factory/belt TestAnInterruptedStepIsStartedAgainThenStops, TestThePickupRecordAndACarryOn
+tests/test_picked_up_again.py::RecognisingTest -> internal/factory/belt TestAnInterruptedStepIsStartedAgainThenStops; internal/factory/intake/pickup TestClassify
+tests/test_picked_up_again.py::RecordTest -> internal/factory/belt TestAnInterruptedStepIsStartedAgainThenStops, TestThePickupRecordAndACarryOn; internal/factory/intake/pickup TestThreeStartsAgainThenAStopForAPerson, TestAMovedTicketStartsTheCountAgainAndWaitWaits
 tests/test_mach_help.py::HelpTest -> internal/factory/belt TestHelpListsWhatAPersonCanType; internal/factory/doctor TestTheHelpListWorksOutsideAProjectAndNarrowsByWord
 tests/test_doctor.py::DoctorTest -> internal/factory/doctor TestAHealthyProjectPasses, TestMACHsFilesFromDifferentVersionsWarn, TestSaysWhenMACHsFilesAreInGitOrNothingKeepsThemOut, TestAMissingFactoryIsAFailureNotACrash, TestNoCommitIsAWarning, TestAMissingFolderIsReportedAndCreatedOnlyWithFix, TestFixCreatesOnlyTheStandardFolders, TestAMalformedSettingsFileFails, TestTheGitHubTracker, TestAGHThatDoesNotAnswerIsNotChecked, TestTheProviderFromTheEnvironmentAndOtherTrackers, TestClaudeAbsentIsAWarning, TestMissingRulesAuditHostsAndRecordWarn, TestTheMachineLocalFolderIsNeverShown, TestRequests, TestTheMergeMethodForATeam, TestMergeProtection, TestTheScreenCheck, TestTheGitHubAddressForms, TestTheJSONAnswerCarriesTheRowsAndASummary, TestShellAndTestCommand, TestMergeThroughPullRequestsNeedsGH, TestUnreportedFaultsAreOffered
 tests/test_doctor.py::ManagedSettingsCheckTest -> internal/factory/doctor TestManagedSettings, TestBackground
@@ -665,9 +665,6 @@ tests/test_mach_schedule.py::DecideTest -> internal/factory/intake/schedule Test
 tests/test_mach_schedule.py::CeilingTest -> internal/factory/intake/schedule TestCeilings
 tests/test_mach_schedule.py::CommandBase -> dropped: a fixture base class, no tests of its own
 tests/test_mach_schedule.py::DependencyTest -> internal/factory/intake/schedule TestSimulateOrdersBatches; internal/factory/intake TestTheFixturesPlanHoldsTheDependentSlice
-tests/test_picked_up_again.py::Base -> dropped: a fixture base class, no tests of its own
-tests/test_picked_up_again.py::RecognisingTest -> internal/factory/intake/pickup TestClassify
-tests/test_picked_up_again.py::RecordTest -> internal/factory/intake/pickup TestThreeStartsAgainThenAStopForAPerson, TestAMovedTicketStartsTheCountAgainAndWaitWaits
 tests/test_current.py::Base -> dropped: a fixture base class, no tests of its own
 tests/test_current.py::CompileTest -> internal/factory/intake/current TestALaterSliceChangesARuleAcrossTheView
 tests/test_current.py::MarkdownTest -> internal/factory/intake/current TestALaterSliceChangesARuleAcrossTheView
