@@ -8,12 +8,22 @@
 // lose_comment_answer, permissions {login: answer}, can_create.
 import { readFileSync, writeFileSync } from "node:fs";
 
+// A call ends by throwing STOP with process.exitCode set, never with process.exit: Node 24 sometimes crashes in
+// process.exit (exit 139), which would read to MACH as GitHub failing.
+const STOP = Symbol("stop");
+process.on("uncaughtException", (error) => {
+  if (error === STOP) return;
+  process.stderr.write(`stand-in gh: ${error?.stack ?? error}\n`);
+  process.exitCode = 70;
+});
+
 const path = process.env.FAKE_GH_STATE;
 const state = JSON.parse(readFileSync(path, "utf8"));
 const args = process.argv.slice(2);
 function done(code = 0) {
   writeFileSync(path, JSON.stringify(state));
-  process.exit(code);
+  process.exitCode = code;
+  throw STOP;
 }
 const say = (text) => process.stdout.write(text + "\n");
 const complain = (text) => process.stderr.write(text + "\n");

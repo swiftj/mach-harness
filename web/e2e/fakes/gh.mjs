@@ -18,6 +18,10 @@
 //   sub_issues_off    sub-issues are not available (404)
 //   pulls             the open pull requests `pr list` answers
 //   clock, clock_offset  the stand-in's own clock (see tick)
+//   hidden            [numbers]: `issue list` leaves these issues out, as if they were made a moment after it read
+//                     GitHub; except the first listing of a label right after the stand-in made an issue with that
+//                     label (the look-again after making an issue). hidden_look_again: true leaves them out of that
+//                     listing too (the look-again missed them as well).
 // A call's key: "issue create:<first label>", "issue edit labels", "issue edit body", "issue comments", "issue list",
 // "issue view", "issue comment", "issue close", "issue pin", "label list", "label create", "repo view", "pr list",
 // "api user", "api issue", "api events", "api comments", "api PATCH comment", "api permission",
@@ -27,12 +31,24 @@ import { appendFileSync, mkdirSync, readFileSync, rmdirSync, statSync, writeFile
 const path = process.env.FAKE_GH_STATE;
 const args = process.argv.slice(2);
 
+// A call ends by throwing STOP with process.exitCode set, never with process.exit: Node 24 sometimes crashes in
+// process.exit (exit 139), which would read to MACH as GitHub failing.
+const STOP = Symbol("stop");
+let held = false;
+process.on("uncaughtException", (error) => {
+  if (error === STOP) return;
+  if (held) unlock();
+  process.stderr.write(`stand-in gh: ${error?.stack ?? error}\n`);
+  process.exitCode = 70;
+});
+
 // ---- the lock: a folder made atomically; one left by a stand-in that died is taken after 30 seconds ----
 const lock = path + ".lock";
 const sleeper = new Int32Array(new SharedArrayBuffer(4));
 for (let tries = 0; ; tries++) {
   try {
     mkdirSync(lock);
+    held = true;
     break;
   } catch (error) {
     if (error.code !== "EEXIST") throw error;
@@ -44,13 +60,13 @@ for (let tries = 0; ; tries++) {
     Atomics.wait(sleeper, 0, 0, tries < 50 ? 5 : 20);
   }
 }
-const unlock = () => {
+function unlock() {
   try {
     rmdirSync(lock);
   } catch {
     // already gone
   }
-};
+}
 
 appendFileSync(path + ".calls", JSON.stringify({ argv: args, cwd: process.cwd() }) + "\n");
 
@@ -60,7 +76,9 @@ const state = JSON.parse(readFileSync(path, "utf8"));
 function done(code = 0) {
   writeFileSync(path, JSON.stringify(state));
   unlock();
-  process.exit(code);
+  held = false;
+  process.exitCode = code;
+  throw STOP;
 }
 const say = (text) => process.stdout.write(text + "\n");
 const complain = (text) => process.stderr.write(text + "\n");
@@ -160,9 +178,12 @@ if (is("repo", "view")) {
 } else if (is("issue", "list")) {
   const want = value("--label");
   const st = value("--state", "open");
+  const lookingAgain = state.just_made !== undefined && state.just_made === want;
+  delete state.just_made;
+  const hidden = lookingAgain && !state.hidden_look_again ? [] : (state.hidden ?? []);
   const found = Object.values(issues)
     .sort((a, b) => a.number - b.number)
-    .filter((i) => labelNames(i).includes(want) && (st === "all" || i.state === st.toUpperCase()));
+    .filter((i) => labelNames(i).includes(want) && (st === "all" || i.state === st.toUpperCase()) && !hidden.includes(i.number));
   say(JSON.stringify(found.map((i) => issueJSON(i, value("--json"))).slice(0, Number(value("--limit")))));
 } else if (is("issue", "view")) {
   say(JSON.stringify(issueJSON(find(args[2]), value("--json"))));
@@ -179,6 +200,7 @@ if (is("repo", "view")) {
     labels: values("--label").map((name) => ({ name })), comments: [], events: [], sub_issues: [],
     author: { login: state.me }, updatedAt: tick() };
   issues[String(number)] = issue;
+  if (state.hidden) state.just_made = values("--label")[0] ?? "";
   for (const name of values("--label")) event(issue, "labeled", name);
   say(`https://github.com/${repo}/issues/${number}`);
 } else if (is("issue", "edit")) {

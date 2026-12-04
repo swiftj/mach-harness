@@ -28,19 +28,24 @@ const read = (name, fallback) => {
   }
 };
 
+// A probe ends by throwing STOP, never with process.exit: Node 24 sometimes crashes in process.exit (exit 139).
+const STOP = Symbol("stop");
+process.on("uncaughtException", (error) => {
+  if (error === STOP) return;
+  process.stderr.write(`stand-in claude: ${error?.stack ?? error}\n`);
+  process.exitCode = 70;
+});
+const answer = (text) => {
+  process.stdout.write(text);
+  throw STOP;
+};
+
 const args = process.argv.slice(2);
-if (args.length === 1 && args[0] === "--version") {
-  process.stdout.write("2.1.322 (Claude Code)\n");
-  process.exit(0);
-}
+if (args.length === 1 && args[0] === "--version") answer("2.1.322 (Claude Code)\n");
 if (args.length === 1 && args[0] === "--help") {
-  process.stdout.write("Usage: claude [options]\n  --restricted  Restricted mode\n  --permission-prompts <target>  Who answers permission prompts\n");
-  process.exit(0);
+  answer("Usage: claude [options]\n  --restricted  Restricted mode\n  --permission-prompts <target>  Who answers permission prompts\n");
 }
-if (args[0] === "auth" && args[1] === "status") {
-  process.stdout.write('{"loggedIn": true}\n');
-  process.exit(0);
-}
+if (args[0] === "auth" && args[1] === "status") answer('{"loggedIn": true}\n');
 
 const config = JSON.parse(read("config.json", "{}"));
 const calls = join(here, "calls");
