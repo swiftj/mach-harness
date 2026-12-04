@@ -152,7 +152,8 @@ func ParseDependencies(text string) ([]Dependency, []string) {
 	var problems []string
 	for _, item := range sectionLines(text, "dependencies") {
 		number, line := item.n, item.text
-		if strings.TrimSpace(line) == "" || depNoneRE.MatchString(line) {
+		// A skeleton's fill mark is named by check-plan's leftover check, not here as a declaration it cannot read.
+		if strings.TrimSpace(line) == "" || depNoneRE.MatchString(line) || isFill(strings.TrimLeft(strings.TrimSpace(line), "-*+ ")) {
 			continue
 		}
 		m := depLineRE.FindStringSubmatch(line)
