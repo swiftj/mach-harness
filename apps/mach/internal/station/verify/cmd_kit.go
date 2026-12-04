@@ -270,13 +270,13 @@ func (v *vt) saveRun(f *saveRunFlags) (any, error) {
 func saveRecipe(project, appType string, recipe jsontext.Value) (jsontext.Value, error) {
 	var replaced jsontext.Value
 	err := config.Edit(project, func(raw *config.Raw) error {
-		setting := "verify.run"
-		current, perType := members(raw.Get(setting))
-		if _, hasStart := find(current, "start"); perType && !hasStart && len(current) > 0 && !strings.Contains(appType, ".") {
-			setting += "." + appType
+		setting := []string{"verify", "run"}
+		current, perType := members(raw.Get("verify.run"))
+		if _, hasStart := find(current, "start"); perType && !hasStart && len(current) > 0 {
+			setting = append(setting, appType) // the project keeps one recipe per app type
 		}
 		var err error
-		replaced, err = raw.Set(setting, recipe)
+		replaced, err = raw.SetIn(setting, recipe)
 		return err
 	})
 	if errors.Is(err, config.ErrNotAnObject) {

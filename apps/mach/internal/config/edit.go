@@ -94,12 +94,21 @@ func (r *Raw) Set(name string, value any) (jsontext.Value, error) {
 			return nil, fmt.Errorf("%q is not a setting's name", name)
 		}
 	}
+	return r.SetIn(parts, value)
+}
+
+// SetIn is Set with the path given name by name, for a name that may hold a dot or be empty (a key a project chose,
+// such as an app type).
+func (r *Raw) SetIn(names []string, value any) (jsontext.Value, error) {
+	if len(names) == 0 {
+		return nil, errors.New("no setting was named")
+	}
 	data, err := json.Marshal(value, json.Deterministic(true))
 	if err != nil {
-		return nil, fmt.Errorf("%s cannot be written: %w", name, err)
+		return nil, fmt.Errorf("%s cannot be written: %w", strings.Join(names, "."), err)
 	}
 	var replaced jsontext.Value
-	r.top = setIn(r.top, parts, jsontext.Value(data), &replaced)
+	r.top = setIn(r.top, names, jsontext.Value(data), &replaced)
 	return replaced, nil
 }
 

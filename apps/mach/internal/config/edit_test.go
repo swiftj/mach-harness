@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"mach/internal/store"
@@ -115,6 +116,10 @@ func TestEditReadsAndRefuses(t *testing.T) {
 	}
 	if _, err := Set(project, "verify..run", 1); err == nil {
 		t.Fatal("an empty name was set")
+	}
+	err = Edit(project, func(r *Raw) error { _, err := r.SetIn([]string{"verify", "run", "a.b"}, 1); return err })
+	if err != nil || !strings.Contains(readConfig(t, project), `"a.b": 1`) {
+		t.Fatal(err, readConfig(t, project))
 	}
 	for _, bad := range []string{`[1]`, `{"a": `} {
 		project := editProject(t, bad)
