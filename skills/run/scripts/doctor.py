@@ -13,7 +13,8 @@ off (writes .factory/bin/mach.off) when that program does not answer as the inst
 mach.off and every mach.<station>.off) when it does again (check_native, which runs `mach --version` and `mach stations`
 with a time limit; an older installer left at that path is never run). It never writes .factory/config.json, never enables
 or installs anything, and starts no MACH station or agent. In the machine-local Factory folder (.factory/local/) it
-reads executions-cannot-start.json (check_executions_start) and reads and writes only models.json (check_models: which models this account can use; with --models, or when this machine
+reads executions-cannot-start.json (check_executions_start), asks the run skill's policy.py for the Factory's stored authorization
+(check_native_factory: whether its allowed tools let the background runs use the native program), and reads and writes only models.json (check_models: which models this account can use; with --models, or when this machine
 has not checked yet, it asks each model one short question through `claude -p`, at once, each with a time limit; with
 --no-models or MACH_MODEL_CHECK=skip it asks none). Its other network access is `gh` (`auth status`, `label list`, up to
 five `api` reads and one `run list` when origin is on github.com), whose output is never shown: only exit codes and parsed
@@ -1020,6 +1021,22 @@ def check_native(project: Path, fix: bool) -> List[Dict[str, str]]:
     return rows
 
 
+def check_native_factory(project: Path) -> List[Dict[str, str]]:
+    """Where the Factory is enabled here and its stored list of allowed tools lacks a native station's rule (the list a person
+    enabled holds the rules for the stations that were native then), the Factory's background runs use Python for that station.
+    Said with what changes it; nothing is changed here (the authorization is read through policy.read only)."""
+    if not (project / NATIVE_DEST).is_file():
+        return []
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import policy
+    said = policy.native_in_python(project, policy.read(project))
+    if not said:
+        return []
+    return [check("native.factory", "Native program in the Factory's runs", "warn", said["in_words"],
+                  "Run /mach factory start to enable the Factory again, so its background runs use the native program. "
+                  "Nothing else needs doing: until then they work in Python.")]
+
+
 def check_remote(project: Path) -> List[Dict[str, str]]:
     program = shutil.which("git")
     if not program:
@@ -1565,6 +1582,7 @@ def diagnose(project: Path, fix: bool = False, models: Optional[str] = None) -> 
     checks += check_screen(project, config)
     checks += check_hosts(project)
     checks += guarded("native", "Native program", lambda: check_native(project, fix))
+    checks += guarded("native.factory", "Native program in the Factory's runs", lambda: check_native_factory(project))
     checks += check_remote(project)
     checks += check_requests(project, config, gh_state)
     checks += check_merge_protection(project, config, gh_state)

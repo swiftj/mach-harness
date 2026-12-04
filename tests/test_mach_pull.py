@@ -476,7 +476,7 @@ class HandOverTest(PullBase):
         # The authorization: supervised, merging as the project allows, High at most, the default tools, no spending limit, by pull.
         pol = self.runner()
         self.assertEqual((pol["source"], pol["enabled"], pol["autonomy"], pol["allow_merge"], pol["max_risk"], pol["enabled_by"], pol["allowed_tools"]),
-                         ("local-file", True, "supervised", True, "High", "pull", policy.default_tools()))
+                         ("local-file", True, "supervised", True, "High", "pull", policy.default_tools(self.eng)))
         self.assertEqual(pol["limits"], {"max_execution_minutes": 120, "max_attempts": 2, "poll_seconds": 300})
         self.assertNotIn("execution_risk_accepted", json.loads((self.eng / ".factory/local/runner.json").read_text()))
         scheduled = [event for event in self.events() if event["type"] == "work.scheduled"]

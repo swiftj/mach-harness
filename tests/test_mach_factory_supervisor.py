@@ -793,7 +793,7 @@ class SupervisedTest(Base):
         self.assertEqual(report["started"], [])
         reason = report["parked"]["LOCAL-001"]["reason"]
         self.assertEqual(reason, "It made no progress and needed tools that are not allowed: Bash: curl, WebFetch.")
-        self.assertEqual(policy.read(self.eng)["allowed_tools"], policy.default_tools())  # the list did not grow
+        self.assertEqual(policy.read(self.eng)["allowed_tools"], policy.default_tools(self.eng))  # the list did not grow
         self.assertNotIn("SECRET123", (self.eng / ".factory/intake/events.jsonl").read_text())
         self.assertNotIn("SECRET123", (self.eng / ".factory/intake/ledger.json").read_text())
         self.assertEqual(self.tick()["started"], [])
@@ -895,7 +895,7 @@ class LimitsTest(Base):
                              "allowed_tools": ["Bash"], "enabled": True})  # tracked settings asking for more than the machine granted
         effective = policy.effective(policy.read(self.eng), json.loads((self.eng / ".factory/config.json").read_text()))
         self.assertEqual((effective["limits"]["max_parallel"], effective["allow_merge"], effective["allowed_tools"], effective["restricted_by_project"]),
-                         (2, True, policy.default_tools(), []))  # merging is on here (M23 2.3); the project could only turn it off
+                         (2, True, policy.default_tools(self.eng), []))  # merging is on here (M23 2.3); the project could only turn it off
         self.assertEqual(len(self.tick()["started"]), 2)
         self.wait()
         self.assertNotIn("Bash", self.calls()[0]["argv"][self.calls()[0]["argv"].index("--allowedTools") + 1:])

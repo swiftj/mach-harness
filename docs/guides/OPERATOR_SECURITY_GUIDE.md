@@ -33,6 +33,8 @@ On one machine, `/mach factory disable` turns the Factory off there until `/mach
 
 `Workflow`, `Skill`, `Agent`, `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Bash(python3 *)`, `Bash(git status *)`, `Bash(git log *)`, `Bash(git diff *)`, `Bash(git show *)`, and `Bash(<path of the Python that runs the stations> *)`.
 
+On a Mac where MACH's native program runs a station in this project, the list also has one rule per such station, as they stand when the Factory is enabled: `Bash(<absolute project folder>/.factory/bin/mach <station> *)`, for example `Bash(/Users/you/project/.factory/bin/mach build *)`. It lets that one station's command run, never the program as a whole. When the native program later runs a station whose rule the stored list lacks, the Factory's runs use Python for that station; the list is not widened. `/mach doctor` and `/mach factory status` say so, and `/mach factory start` stores the list again with the rules that hold then.
+
 Anything a person adds with `--allow-tool` is also on it. A list that allows every shell command (`Bash`, `Bash(*)`, `*`, or anything containing "dangerously") is refused. The file tools may not edit the MACH plugin, `.factory/local/` or `.claude/`. That is a second layer only.
 
 **Limits** (defaults; the project's tracked settings can lower them, never raise): the project's own ceiling of cells at once, 120 minutes per execution, 2 attempts that end without moving a ticket. No limit on executions a day or on spending unless one is set (`/mach factory start --budget-per-day`, `--budget-per-run`, `--max-runs-per-day`, or the project's settings above).

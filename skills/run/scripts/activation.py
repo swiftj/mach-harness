@@ -212,6 +212,8 @@ def status(ctx: Context) -> Dict[str, Any]:
         "persistent_service": service.agent_status(ctx.root),
         # 0.37.0: no Factory execution can start on this machine, and why; with the tickets a supervisor gave back for it.
         "cannot_start": executor.read_cannot_start(ctx.root),
+        # Stations MACH's native program runs here whose rule the stored tool list lacks: the background runs use Python for them.
+        "native_in_python": policy_module.native_in_python(ctx.root, raw),
         "factory_started": False,
     }
 
@@ -231,10 +233,10 @@ def person(ctx: Context) -> str:
     return ctx.git(ctx.root, "config", "user.name").stdout.strip() or getpass.getuser()
 
 
-def summarize(request: Dict[str, Any]) -> Dict[str, Any]:
-    """What the authorization lets the Factory do, in plain words."""
+def summarize(request: Dict[str, Any], root: Optional[Path] = None) -> Dict[str, Any]:
+    """What the authorization lets the Factory do, in plain words. `root`: the project, whose native stations' rules are listed."""
     supervised = request["autonomy"] == "supervised"
-    tools = list(dict.fromkeys([*policy_module.default_tools(), *request.get("extra_tools", [])]))
+    tools = list(dict.fromkeys([*policy_module.default_tools(root), *request.get("extra_tools", [])]))
     limits = {name: (request.get("limits") or {}).get(name, default) for name, (default, _, _) in policy_module.LIMITS.items()}
     return {
         "autonomy": request["autonomy"],
@@ -300,7 +302,9 @@ def enable(ctx: Context, args: Any) -> Dict[str, Any]:
                "allow_merge": False if args.no_merge else base.get("allow_merge", True),
                "auto_sync": bool(args.auto_sync or base.get("auto_sync")), "persistent": bool(args.persistent or base.get("persistent")),
                "hooks": bool(args.hooks), "max_risk": args.max_risk or base.get("max_risk") or "High",
-               "extra_tools": [tool for tool in (base.get("allowed_tools") or []) if tool not in policy_module.default_tools()] + list(args.allow_tool or [])}
+               # A native station's rule is worked out again from this machine (default_tools), never carried over from the old list.
+               "extra_tools": [tool for tool in (base.get("allowed_tools") or []) if tool not in policy_module.default_tools(ctx.root)
+                               and not policy_module.is_native_tool(ctx.root, tool)] + list(args.allow_tool or [])}
     if getattr(args, "monitoring_requests", False) or base.get("monitoring_requests") is True:  # only on the engineer's explicit request, and only for supervised work
         if request["autonomy"] != "supervised":
             raise ActivationError("--monitoring-requests needs --autonomy supervised: monitoring requests are groomed and built by executions. Nothing was changed.")
@@ -310,7 +314,7 @@ def enable(ctx: Context, args: Any) -> Dict[str, Any]:
     except policy_module.PolicyError as exc:
         raise ActivationError(str(exc) + " Nothing was changed.")
     results = checks(ctx, request, probe=True)
-    summary = summarize(request)
+    summary = summarize(request, ctx.root)
     if failed(results):
         return {"ready": False, "enabled": False, "why": failed(results)[0]["detail"], "failed": failed(results), "checks": results, "summary": summary,
                 "factory_started": False}
@@ -329,7 +333,7 @@ def enable(ctx: Context, args: Any) -> Dict[str, Any]:
     in_force = policy_module.effective(after, ctx.config)
     held = why_not(after, in_force)  # the project's own setting, said with where to change it
     if held:  # every field says what is in force: observing, held by the project's setting, and the one thing that changes it
-        summary = summarize({**request, "autonomy": in_force.get("autonomy") or "observe"})
+        summary = summarize({**request, "autonomy": in_force.get("autonomy") or "observe"}, ctx.root)
     return {"ready": True, "enabled": True, "updated": previous is not None, "factory": in_force.get("autonomy") if held else pol["autonomy"],
             "policy": describe(in_force if held else pol), "summary": summary, "checks": results,
             "git_hooks": hooks, "persistent_service": agent,

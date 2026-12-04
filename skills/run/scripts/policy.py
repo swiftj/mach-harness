@@ -144,8 +144,55 @@ def interpreter() -> str:
     return sys.executable
 
 
-def default_tools() -> List[str]:
-    return [*BASE_TOOLS, f"Bash({interpreter()} *)"]
+def default_tools(project_root: Optional[Path] = None) -> List[str]:
+    """The tools one execution may use. Given the project, one narrow rule more for each station MACH's native program runs there
+    now (native_station.native_stations): `Bash(<project>/.factory/bin/mach <station> *)`, never a rule for the program as a whole.
+    What a person enables is stored, so the rules are those that hold at that moment; an execution whose stored list lacks one runs
+    that station in Python (executor.station_python)."""
+    return [*BASE_TOOLS, f"Bash({interpreter()} *)", *native_tools(project_root)]
+
+
+def native_tools(project_root: Optional[Path]) -> List[str]:
+    """One allowed-tool rule per station the native program runs in this project now; none without a project or a native program."""
+    if project_root is None:
+        return []
+    rule = executor.native_rule()
+    if rule is None:
+        return []
+    try:
+        return [rule.allow_rule(project_root, station) for station in rule.native_stations(project_root)]
+    except Exception:  # the rule could not be asked: no native rule, so every station runs in Python in the Factory's runs
+        return []
+
+
+def is_native_tool(project_root: Path, tool: str) -> bool:
+    """Whether a stored tool is a native station's rule for this project, as native_tools writes one (worked out again at each enable)."""
+    rule = executor.native_rule()
+    if rule is None:
+        return False
+    return bool(re.fullmatch(re.escape(rule.allow_rule(project_root, "STATION")).replace("STATION", "[a-z][a-z0-9-]*"), tool.strip()))
+
+
+def native_in_python(root: Path, pol: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Where the Factory is enabled here with a stored list that lacks a native station's rule: those stations, and one sentence that
+    says the Factory's background runs use Python for them and what changes it. None when there is nothing to say."""
+    if pol.get("source") != "local-file" or not pol.get("enabled") or not isinstance(pol.get("allowed_tools"), list):
+        return None
+    rule = executor.native_rule()
+    if rule is None:
+        return None
+    try:
+        stations = list(rule.not_allowed(root, pol["allowed_tools"]))
+    except Exception:
+        return None
+    if not stations:
+        return None
+    names = ", ".join(stations)
+    one = len(stations) == 1
+    return {"stations": stations,
+            "in_words": (f"The Factory's background runs use Python for the {names} station{'' if one else 's'}, because the tools allowed when "
+                         f"the Factory was enabled here do not include {'its' if one else 'their'} native program. Enabling the Factory again "
+                         "(/mach factory start) lets them use the native program; until then they work in Python.")}
 
 
 def tracked_by_git(root: Path, path: Path) -> bool:
@@ -348,7 +395,7 @@ def build(root: Path, request: Dict[str, Any], enabled_by: str, claude: str, sou
         if type(value) not in (int, float) or isinstance(value, bool) or not low <= value <= high:
             raise PolicyError(f"'{name}' must be a number from {low} to {high}.")
         limits[name] = value
-    tools = list(dict.fromkeys([*default_tools(), *[tool.strip() for tool in request.get("extra_tools") or [] if tool.strip()]]))
+    tools = list(dict.fromkeys([*default_tools(root), *[tool.strip() for tool in request.get("extra_tools") or [] if tool.strip()]]))
     monitoring = request.get("monitoring_requests") is True
     autonomy = request.get("autonomy") or "supervised"
     if monitoring and autonomy != "supervised":

@@ -265,6 +265,20 @@ class RuleTest(unittest.TestCase):
         (self.bin / "mach.build.off").unlink()
         self.assertEqual(self.native(), self.program, "back on once the file is gone")
 
+    def test_kept_in_python_by_the_environment_for_this_process_and_its_children(self):
+        answers(self.project, stations=["build", "verify"])
+        for said, build, verify in (("build", None, self.program), (" verify , build ", None, None), ("*", None, None),
+                                    ("", self.program, self.program), (",", self.program, self.program), ("merge", self.program, self.program)):
+            with self.subTest(said=said), mock.patch.dict(os.environ, {native_station.PYTHON_ENV: said}):
+                self.assertEqual((self.native("build"), self.native("verify")), (build, verify))
+        with mock.patch.dict(os.environ, {native_station.PYTHON_ENV: "build"}), mock.patch.object(sys, "platform", "darwin"):
+            self.assertEqual(native_station.command(self.project, "build", BUILD_PY), [sys.executable, "-B", str(BUILD_PY)])
+            self.assertEqual(native_station.installed(self.project, "build"), self.program, "the rule without the environment")
+            self.assertEqual(native_station.native_stations(self.project), ["build", "verify"], "what is native here, the environment aside")
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(native_station.PYTHON_ENV, None)
+            self.assertEqual(self.native(), self.program, "unset: no effect")
+
     def test_the_answers_are_remembered_until_the_file_changes(self):
         self.assertEqual(self.native(), self.program)
         self.assertEqual(self.native(), self.program)

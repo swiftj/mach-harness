@@ -12,7 +12,11 @@ The rule, decided here and nowhere else. A station runs natively when all of the
     - that file is the native program: it does not start with "#!" (an older install keeps a Python installer script at that
       same path, which is never run to find out), and it answers `--version` with `mach <version>` on its first line;
     - `mach stations` (a JSON list on stdout) lists the station;
-    - no <project>/.factory/bin/mach.off (every station back to Python) and no <project>/.factory/bin/mach.<station>.off.
+    - no <project>/.factory/bin/mach.off (every station back to Python) and no <project>/.factory/bin/mach.<station>.off;
+    - the environment variable MACH_STATION_PYTHON does not name the station: a comma-separated list of station names, or `*`
+      for every station, kept in Python for this process and its children (unset or empty: no effect). The Factory's executor
+      sets it for an unattended execution whose allowed tools lack a native station's rule (see `allow_rule`), so a builder in
+      that execution is handed the Python command, which its tools allow, and never a command that would be refused.
 The answers to `--version` and `stations` are remembered in .factory/local/native-stations.json, by the file's path, size and
 modification time in nanoseconds, and asked again only when those change; the platform, the first two bytes and the .off files
 are checked on every call. Nothing is written when .factory/local cannot be written.
@@ -20,6 +24,11 @@ are checked on every call. Nothing is written when .factory/local cannot be writ
     native(project_root, station)                  the program when the station runs natively, else None
     command(project_root, station, script)         the argument list that starts it: [program, station], or [python, -B, script]
     shell_command(project_root, station, script)   the same, as one line for a shell, for a worker's prompt
+    native_stations(project_root)                  the stations that run natively here, leaving MACH_STATION_PYTHON aside
+    allow_rule(project_root, station)              the one allowed-tool rule that lets an unattended execution run the station
+                                                   natively: Bash(<program> <station> *), the program written as shell_command
+                                                   writes it; never a rule for the program as a whole
+    not_allowed(project_root, tools)               the stations native here whose command those allowed tools do not let run
     station(project_root, build_script)            the build station: what the other stations take from build.py, the same
                                                    names and answers either way (see BUILD_LIB)
 
@@ -45,17 +54,54 @@ ALL_OFF = BIN / "mach.off"
 REMEMBERED = Path(".factory") / "local" / "native-stations.json"
 VERSION_RE = re.compile(r"^mach \S+")
 ASK_SECONDS = 10
+STATION_RE = re.compile(r"[a-z][a-z0-9-]*")
+PYTHON_ENV = "MACH_STATION_PYTHON"  # stations kept in Python for this process and its children: names, comma-separated, or *
 
 
 # ---------------------------------------------------------------- the rule
 
 def native(project_root: Optional[PathLike], station: str) -> Optional[Path]:
     """The native program when `station` runs natively in this project, else None (the station runs in Python)."""
-    if project_root is None or sys.platform != "darwin" or not re.fullmatch(r"[a-z][a-z0-9-]*", station or ""):
+    if kept_in_python(station):
+        return None
+    return installed(project_root, station)
+
+
+def kept_in_python(station: str, environ: Optional[Dict[str, str]] = None) -> bool:
+    """Whether MACH_STATION_PYTHON (in `environ`, else this process's environment) keeps the station in Python."""
+    said = (os.environ if environ is None else environ).get(PYTHON_ENV) or ""
+    names = {name.strip() for name in said.split(",") if name.strip()}
+    return "*" in names or station in names
+
+
+def installed(project_root: Optional[PathLike], station: str) -> Optional[Path]:
+    """The rule without MACH_STATION_PYTHON: the native program when it would run the station in this project, else None."""
+    if project_root is None or not STATION_RE.fullmatch(station or ""):
+        return None
+    if os.path.lexists(os.path.join(os.path.abspath(str(project_root)), str(BIN), f"mach.{station}.off")):
+        return None  # switched off for this station: the program is not asked
+    found = program_here(project_root)
+    if found is None or station not in found[2]["stations"]:
+        return None
+    return found[1]
+
+
+def native_stations(project_root: Optional[PathLike]) -> List[str]:
+    """Every station the native program runs in this project by the rule, leaving MACH_STATION_PYTHON aside, in its own order."""
+    found = program_here(project_root)
+    if found is None:
+        return []
+    return [name for name in dict.fromkeys(found[2]["stations"])
+            if STATION_RE.fullmatch(name) and not os.path.lexists(str(found[0] / BIN / f"mach.{name}.off"))]
+
+
+def program_here(project_root: Optional[PathLike]) -> Optional[Tuple[Path, Path, Dict[str, Any]]]:
+    """(project folder, program, its answers) when the native program is installed and in use in this project, else None."""
+    if project_root is None or sys.platform != "darwin":
         return None
     root = Path(os.path.abspath(str(project_root)))
     program = root / PROGRAM
-    if os.path.lexists(str(root / ALL_OFF)) or os.path.lexists(str(root / BIN / f"mach.{station}.off")):
+    if os.path.lexists(str(root / ALL_OFF)):
         return None
     try:
         if not program.is_file() or not os.access(str(program), os.X_OK):
@@ -72,9 +118,9 @@ def native(project_root: Optional[PathLike], station: str) -> Optional[Path]:
         if answer is None:
             return None
         remember(root, program, facts, answer)
-    if not VERSION_RE.match(answer["version"]) or station not in answer["stations"]:
+    if not VERSION_RE.match(answer["version"]):
         return None
-    return program
+    return root, program, answer
 
 
 def remembered(root: Path, program: Path, facts: os.stat_result) -> Optional[Dict[str, Any]]:
@@ -143,6 +189,35 @@ def command(project_root: Optional[PathLike], station: str, script: PathLike, py
 def shell_command(project_root: Optional[PathLike], station: str, script: PathLike) -> str:
     """The station's command as one line for a shell, for a worker's prompt."""
     return " ".join(shlex.quote(word) for word in command(project_root, station, script, python="python3", flags=()))
+
+
+# ---------------------------------------------------------------- what an unattended execution may run
+#
+# An unattended execution may run only the commands its allowed tools match (`Bash(<prefix> *)`: the prefix alone, or followed by a
+# space). A person's stored list carries one rule per station that ran natively when the Factory was enabled (policy.default_tools);
+# an execution whose list lacks a station's rule runs that station in Python (MACH_STATION_PYTHON, set by the executor).
+
+def allow_rule(project_root: PathLike, station: str) -> str:
+    """The rule that lets the station's native command run: `Bash(<program> <station> *)`, the program's path written as
+    shell_command writes it (quoted for a shell only when it needs to be), so the rule's prefix is exactly that command."""
+    program = Path(os.path.abspath(str(project_root))) / PROGRAM
+    return f"Bash({shlex.quote(str(program))} {station} *)"
+
+
+def rule_allows(rule: str, command_line: str) -> bool:
+    """Whether one `Bash(<prefix> *)` rule lets this command line run: the prefix alone, or followed by a space."""
+    found = re.fullmatch(r"Bash\((.+) \*\)", rule.strip())
+    return bool(found) and (command_line == found.group(1) or command_line.startswith(found.group(1) + " "))
+
+
+def not_allowed(project_root: Optional[PathLike], tools: Sequence[str]) -> List[str]:
+    """The stations that run natively in this project (MACH_STATION_PYTHON aside) whose native command no rule in `tools` lets
+    run. An unattended execution with these tools runs them in Python."""
+    if project_root is None:
+        return []
+    program = Path(os.path.abspath(str(project_root))) / PROGRAM
+    return [name for name in native_stations(project_root)
+            if not any(rule_allows(str(tool), f"{shlex.quote(str(program))} {name}") for tool in tools)]
 
 
 # ---------------------------------------------------------------- the build station: build.py, loaded as before

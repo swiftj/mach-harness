@@ -32,6 +32,13 @@ checks.
 The run gets a minimal environment (`environment()`): it signs in with the person's own Claude Code
 login, and no API key, token or other credential in the supervisor's environment reaches it.
 
+Where MACH's native program runs a station on this machine (the intent station's native_station.py), the
+list a person consented to carries one rule per station that was native when they enabled the Factory
+(`Bash(<project>/.factory/bin/mach <station> *)`, policy.default_tools). A station that is native now but
+whose rule the list lacks runs in Python in that execution: `prepare()` names it in the spec, and the
+wrapper sets MACH_STATION_PYTHON for the run, so the station's command a worker is handed is the Python
+one, which the list allows. The list is never widened here.
+
 The wrapper exists so that an execution outlives the supervisor that started it and still leaves a
 record: it writes started.json when the process is running and result.json when it ends, whatever
 happened to the supervisor meanwhile. Its command line carries the execution ID, so a process ID
@@ -69,6 +76,8 @@ PROXY_ENV = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY
 # The execution's own ID, so the station scripts the run starts can stamp their lifecycle records with it (M6.1).
 # The same name as lifecycle.ENV in the intent station. An identifier, never a credential.
 EXECUTION_ENV = "MACH_EXECUTION_ID"
+# The stations an execution keeps in Python (native_station.PYTHON_ENV): those native here whose rule its allowed tools lack.
+STATION_PYTHON_ENV = "MACH_STATION_PYTHON"
 CREDENTIAL_NAME_RE = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|COOKIE", re.IGNORECASE)
 # The flags the boundary depends on. A Claude Code whose --help lacks any of them is refused by the preflight.
 REQUIRED_FLAGS = ("--restricted", "--strict-mcp-config", "--plugin-dir", "--permission-mode", "--permission-prompts", "--tools",
@@ -315,14 +324,57 @@ def read_json(path: Path) -> Optional[Dict[str, Any]]:
     return data if isinstance(data, dict) else None
 
 
+def native_rule() -> Any:
+    """The intent station's native_station.py, the one rule for which stations run as the native program; None where it is not
+    installed beside this skill (then no station is native as far as the Factory's tool list is concerned). One copy per process."""
+    found = sys.modules.get("native_station")
+    if found is not None:
+        return found
+    skills = Path(__file__).resolve().parent.parent.parent
+    for name in ("mach-intent", "intent"):
+        path = skills / name / "scripts" / "native_station.py"
+        if not path.is_file():
+            continue
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("native_station", str(path))
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["native_station"] = module
+        try:
+            spec.loader.exec_module(module)  # type: ignore[union-attr]
+        except Exception:
+            sys.modules.pop("native_station", None)
+            return None
+        return module
+    return None
+
+
+def allowed_tools_of(argv: Sequence[str]) -> List[str]:
+    """The allowed tools in an execution's command: every word after --allowedTools, which command() keeps last."""
+    words = list(argv)
+    return words[words.index("--allowedTools") + 1:] if "--allowedTools" in words else []
+
+
+def station_python(root: Path, tools: Sequence[str]) -> List[str]:
+    """The stations native on this machine whose rule these allowed tools lack: an execution with these tools runs them in Python."""
+    rule = native_rule()
+    if rule is None:
+        return []
+    try:
+        return list(rule.not_allowed(root, tools))
+    except Exception:  # the rule could not be asked: nothing is kept in Python by this, and the station's own rule still holds
+        return []
+
+
 def prepare(root: Path, execution_id: str, argv: Sequence[str], timeout_minutes: float, watch: Optional[Dict[str, Any]] = None) -> Path:
     """Write what the wrapper will run. Kept on disk so a restart can see exactly what was asked.
     `watch` ({"session_pid"}): started by a supervisor tied to a Claude Code session, the run ends when that session
-    process is gone, recorded as "session-ended", unless the supervisor has meanwhile become a background one."""
+    process is gone, recorded as "session-ended", unless the supervisor has meanwhile become a background one.
+    "station_python": the stations native here whose rule the command's allowed tools lack; the run keeps them in Python."""
     home = folder(root, execution_id)
     home.mkdir(parents=True, exist_ok=True)
     os.chmod(str(home), 0o700)
-    spec = {"execution_id": execution_id, "argv": list(argv), "cwd": str(root), "timeout_seconds": int(timeout_minutes * 60), "prepared_at": now()}
+    spec = {"execution_id": execution_id, "argv": list(argv), "cwd": str(root), "timeout_seconds": int(timeout_minutes * 60), "prepared_at": now(),
+            "station_python": station_python(root, allowed_tools_of(argv))}
     if watch:
         spec["watch"] = {"session_pid": watch.get("session_pid")}
     write_json(home / "spec.json", spec)
@@ -493,6 +545,9 @@ def wrapper(root: Path, execution_id: str) -> int:
         return 2  # nothing prepared, or this execution was already started once: never run it twice
     env = environment(os.environ)  # never the supervisor's whole environment: no key or token reaches the run
     env[EXECUTION_ENV] = execution_id  # inherited by the run's shell commands, so station scripts can say which execution ran them
+    kept = spec.get("station_python") if isinstance(spec.get("station_python"), list) else station_python(Path(spec["cwd"]), allowed_tools_of(spec["argv"]))
+    if kept:  # stations native here that the consented list does not let run natively: the run is handed their Python command
+        env[STATION_PYTHON_ENV] = ",".join(str(name) for name in kept)
     interrupted = {"signal": None}
 
     def stop(number: int, frame: Any) -> None:

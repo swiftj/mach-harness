@@ -756,6 +756,8 @@ class Evals:
         if share < MIN_CASE_USD:
             raise EvalError(f"A budget of {budget:g} US dollars over {len(cases)} case(s) is less than {MIN_CASE_USD:g} per case. Raise it or run fewer cases (--limit).")
         configuration = self.configuration(ticket)
+        # No project is given: each case runs in a throwaway clone, never in this folder, so no native station's rule (which names one
+        # project's own program) belongs in its list. A station native in a clone runs in Python there (executor.station_python).
         tools = self.policy.default_tools()
         risk = self.policy.execution_risk(tools)
         plan = {

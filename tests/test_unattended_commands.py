@@ -15,7 +15,10 @@ file prescribes only single, plain invocations and says so. This test holds that
   change of directory, variable or substitution, and is allowed by the consented tool list, matched the way
   Claude Code matches a `Bash(prefix *)` rule;
 - the verify and review commands parse with their scripts' own argument parsers;
-- each file the belt runs unattended carries the "one plain command per call" rule.
+- each file the belt runs unattended carries the "one plain command per call" rule;
+- where MACH's native program runs the build station, the command a builder is handed (run.native_words, built from
+  native_station.shell_command) is matched by the narrow rule policy.default_tools(<project>) adds for it, also for a project
+  folder with a space in it, and no other station's command or other program at that path is.
 
 Inline mentions of other programs (`git merge`, `gh pr merge`) are not prescriptions: the skills name them only
 to forbid them. A future instruction that prescribes a heredoc, `&&` or a redirect fails here.
@@ -24,13 +27,17 @@ to forbid them. A future instruction that prescribes a heredoc, `&&` or a redire
 import re
 import shlex
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Iterator, List, Sequence, Tuple
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-for folder in ("run", "verify", "review"):
+for folder in ("run", "verify", "review", "intent"):
     sys.path.insert(0, str(ROOT / "skills" / folder / "scripts"))
+sys.path.insert(0, str(ROOT / "tests"))
+import native_station  # noqa: E402  (first, so policy, run and this test share one copy)
 import policy  # noqa: E402
 import review  # noqa: E402
 import verify  # noqa: E402
@@ -203,6 +210,55 @@ class MatcherTest(unittest.TestCase):
             self.assertTrue(allowed_by(command, self.rules), command)
         # Nothing here depends on a broad rule: the consented list has none.
         self.assertFalse([rule for rule in self.rules if rule.strip() in ("Bash", "Bash(*)", "*")])
+
+
+class NativeCommandTest(unittest.TestCase):
+    """The build station's native command, as a builder is handed it, against the rule a person's enable stores for it."""
+
+    def project(self, name: str) -> Path:
+        from test_native_station import install_fake  # the stand-in native program; skipped where no C compiler is at hand
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name).resolve() / name
+        (root / ".factory" / "local").mkdir(parents=True)
+        install_fake(root)
+        return root
+
+    def test_the_builders_native_command_is_allowed_by_its_rule_and_nothing_else_is(self):
+        import run
+        script = ROOT / "skills" / "build" / "scripts" / "build.py"
+        for name in ("proj", "my project"):
+            with self.subTest(folder=name), mock.patch.object(sys, "platform", "darwin"):
+                root = self.project(name)
+                rules = policy.default_tools(root)
+                program = root / ".factory" / "bin" / "mach"
+                rule = native_station.allow_rule(root, "build")
+                self.assertEqual([tool for tool in rules if ".factory/bin/mach" in tool], [rule], "one rule, for the one native station")
+                if " " not in name:
+                    self.assertEqual(rule, f"Bash({program} build *)")
+                command = native_station.shell_command(root, "build", script)
+                self.assertEqual(shlex.split(command), [str(program), "build"])
+                self.assertIn(f"The build station's command in this project is {command}.", run.native_words(command))
+                for argv in ("next T --holder H", f"--project {shlex.quote(str(root))} start 14", "status T", ""):
+                    line = f"{command} {argv}".rstrip()
+                    self.assertTrue(allowed_by(line, rules), line)
+                    self.assertFalse(allowed_by(line, policy.default_tools()), f"no project, no rule: {line}")
+                quoted = shlex.quote(str(program))
+                for line in (f"{quoted} run next T", f"{quoted} verify T", f"{quoted} buildx T", f"{quoted} --version", quoted,
+                             f"{shlex.quote(str(program) + '-installer')} build T", f"{shlex.quote(str(program) + '-studio')} build T",
+                             f"{shlex.quote(str(root / '.factory' / 'bin' / 'other'))} build T", f"{command} next T; curl x",
+                             f"{command} next T && git push"):
+                    self.assertFalse(allowed_by(line, rules), line)
+                self.assertEqual(policy.execution_risk(rules)["unrestricted_tools"], policy.execution_risk(policy.default_tools())["unrestricted_tools"],
+                                 "the native rule runs no program but the one station")
+
+    def test_in_python_the_builder_is_handed_a_command_the_base_rules_allow(self):
+        script = ROOT / "skills" / "build" / "scripts" / "build.py"
+        root = self.project("my project")
+        with mock.patch.object(sys, "platform", "darwin"), mock.patch.dict("os.environ", {native_station.PYTHON_ENV: "build"}):
+            command = native_station.shell_command(root, "build", script)
+        self.assertTrue(command.startswith("python3 "), command)
+        self.assertTrue(allowed_by(f"{command} next T --holder H", policy.default_tools()))
 
 
 class InstructionsTest(unittest.TestCase):
