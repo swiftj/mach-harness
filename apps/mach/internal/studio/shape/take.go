@@ -505,7 +505,16 @@ func (s *Studio) Refresh(ctx context.Context) (Answer, error) {
 	if err != nil {
 		return nil, err
 	}
-	found := ReadGitHub(ctx, h, s.utcNow())
+	return s.RefreshFound(ctx, ReadGitHub(ctx, h, s.utcNow()))
+}
+
+// RefreshFound is Refresh from what one read of GitHub found (studio.refreshed(found)): `project join` reads GitHub
+// once for the join and the refresh after it.
+func (s *Studio) RefreshFound(ctx context.Context, found *Found) (Answer, error) {
+	h, err := s.Handoff()
+	if err != nil {
+		return nil, err
+	}
 	var joined jsontext.Value
 	if s.Needs.Join != nil {
 		if joined, err = s.Needs.Join(s.call, found, s.App); err != nil {

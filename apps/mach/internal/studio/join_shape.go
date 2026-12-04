@@ -16,7 +16,7 @@ func joinShape(n Needs, j *joined) shape.Needs {
 	return shape.Needs{
 		Brief: j.brief,
 		Join: func(c *cli.Call, found *shape.Found, app bool) (jsontext.Value, error) {
-			return projects.JoinFound(c, found, app)
+			return projects.JoinFoundWith(c, j.projects, found, app)
 		},
 		BeforeReady:     projects.BeforeReady,
 		SetAside:        projects.SetSliceAside,

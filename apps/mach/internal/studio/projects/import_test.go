@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json/v2"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -270,11 +269,11 @@ func equalJSONBytes(t *testing.T, a, b []byte) bool {
 // instead, its numbers are free and what it placed stays.
 func TestAnImportThatStopsIsFinishedOrSetAside(t *testing.T) {
 	t.Parallel()
-	p, s := setup(t)
+	p, _ := setup(t)
 	path := copyArchive(t, p)
-	s.orderErr = &os.PathError{Op: "write", Path: "issues.json", Err: errors.New("No space left on device")}
+	mend := breakLedger(t, p.Dir)
 	message, _ := p.Mach("studio", "project", "import", path).Refused(Refused)
-	if !strings.HasPrefix(message, "Bringing in stopped part way: no space left on device.") {
+	if !strings.HasPrefix(message, "Bringing in stopped part way: ") {
 		t.Fatalf("stopped with %q", message)
 	}
 	if u := UnfinishedImport(p.Dir); u == nil || u.File != "lending-0381.zip" {
@@ -287,7 +286,7 @@ func TestAnImportThatStopsIsFinishedOrSetAside(t *testing.T) {
 	if !strings.Contains(message, "Bringing in another project stopped part way here.") {
 		t.Fatalf("export: %q", message)
 	}
-	s.orderErr = nil
+	mend()
 	var done Imported
 	p.Mach("studio", "project", "import", path).OK().Into(&done)
 	if !done.Resumed || done.Placed["slices"] != 0 || done.AlreadyThere == 0 {
@@ -298,9 +297,9 @@ func TestAnImportThatStopsIsFinishedOrSetAside(t *testing.T) {
 	}
 
 	// Another project, stopped again, and set aside.
-	q, s2 := setup(t)
+	q, _ := setup(t)
 	other := copyArchive(t, q)
-	s2.orderErr = errors.New("boom")
+	breakLedger(t, q.Dir)
 	q.Mach("studio", "project", "import", other)
 	var aside SetAside
 	q.Mach("studio", "project", "import", "--abandon").OK().Into(&aside)
@@ -350,14 +349,15 @@ func TestImportRefusals(t *testing.T) {
 	}
 
 	q, s2 := setup(t)
-	s2.projects = GitHubProjects{Reachable: true, Projects: []int{12}}
+	hub := s2.onGitHub("acme/lending")
+	first := projectIssue(t, hub, "lending", "Lending", "Borrow.", "Books")
 	message, _ = q.Mach("studio", "project", "import", copyArchive(t, q)).Refused(Refused)
-	if !strings.HasPrefix(message, "This repository already has a project on GitHub (#12)") {
+	if !strings.HasPrefix(message, sprintf("This repository already has a project on GitHub (#%d)", first)) {
 		t.Fatalf("on GitHub: %q", message)
 	}
-	s2.projects = GitHubProjects{Reachable: true, Projects: []int{12, 19}}
+	second := projectIssue(t, hub, "lending", "Lending", "Borrow.", "Books")
 	message, _ = q.Mach("studio", "project", "import", copyArchive(t, q)).Refused(Refused)
-	if !strings.Contains(message, "(#12, #19)") {
+	if !strings.Contains(message, sprintf("(#%d, #%d)", first, second)) {
 		t.Fatalf("several: %q", message)
 	}
 

@@ -1,11 +1,12 @@
 package projects
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
+	"mach/internal/issues/rules"
 	"mach/internal/studio/projects/archive"
+	"mach/internal/studio/shape"
 )
 
 func TestEachStrip(t *testing.T) {
@@ -58,16 +59,15 @@ func TestTheFirstThingThatDoesNotFitInPlainWords(t *testing.T) {
 func TestAnEmptyWorkspaceExportsTheProjectFromGitHub(t *testing.T) {
 	t.Parallel()
 	p, s := setup(t)
-	s.read = GitHubRead{Checked: true, Connected: true, Repository: "acme/lending",
-		Projects:   []ProjectIssue{{Number: 1, State: "open", ID: "lending", Text: &ProjectText{Name: "Lending", Vision: "Borrow.", Outcomes: []string{"Books"}}}},
-		Incomplete: []string{"mach:slice"}}
+	hub := s.onGitHub("acme/lending")
+	issue := projectIssue(t, hub, "lending", "Lending", "Borrow.", "Books")
 	var done Exported
 	p.Mach("studio", "project", "export").OK().Into(&done)
 	if strings.Join(done.FromGitHub.IDs, ",") != "project" || p.Exists(".factory/studio/draft/product/project.json") {
 		t.Fatalf("from GitHub: %+v", done.FromGitHub)
 	}
-	if len(done.NotIncluded) != 1 || done.NotIncluded[0].What != "listing" || !strings.Contains(done.NotIncluded[0].Reason, "more slice issues") {
-		t.Fatalf("listing: %+v", done.NotIncluded)
+	if rows := unreadRows(&shape.Found{Incomplete: []string{"mach:slice"}}); len(rows) != 1 || rows[0].What != "listing" || !strings.Contains(rows[0].Reason, "more slice issues") {
+		t.Fatalf("listing: %+v", rows)
 	}
 	_, got, _, _ := archive.Default().Read(done.File)
 	project, _ := decode(got["workspace/product/project.json"])
@@ -75,7 +75,8 @@ func TestAnEmptyWorkspaceExportsTheProjectFromGitHub(t *testing.T) {
 		t.Fatalf("project: %v", project)
 	}
 	// The project's record from its issue naming an account refuses, and says where to change it.
-	s.read.Projects[0].Text.Vision = "Borrow, as @ada-pm said."
+	body, _ := rules.ProjectIssueBody("lending", "Borrow, as @ada-pm said.", []string{"Books"}, nil, nil)
+	hub.Issue(issue).Body = body
 	p.Write(".factory/studio/issues.json", `{"approved_by": "ada-pm"}`)
 	message, _ := p.Mach("studio", "project", "export").Refused(Refused)
 	if !strings.HasPrefix(message, "The project's record on GitHub (the project's issue, #1) names the GitHub account ada-pm, and the archive must not") {
@@ -107,12 +108,12 @@ func TestNotAssessedRowsTravel(t *testing.T) {
 // says so.
 func TestANumberTakenMeanwhileIsGivenAnother(t *testing.T) {
 	t.Parallel()
-	p, s := setup(t)
+	p, _ := setup(t)
 	path := copyArchive(t, p)
-	s.orderErr = errors.New("boom")
+	mend := breakLedger(t, p.Dir)
 	p.Mach("studio", "project", "import", path)
 	p.Write("specs/slices/SLICE-002-engineers-own.md", "# SLICE-002: The engineers' own\n")
-	s.orderErr = nil
+	mend()
 	var done Imported
 	p.Mach("studio", "project", "import", path).OK().Into(&done)
 	if len(done.RenumberedOnResume) != 1 || done.RenumberedOnResume[0].ID != "SLICE-002" || done.RenumberedOnResume[0].Now != "SLICE-004" {

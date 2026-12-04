@@ -34,15 +34,16 @@ var nameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$`)
 // Meta is what a kept version is: kept.json's own fields beside the name, the files and the time. Rest keeps what
 // another version wrote.
 type Meta struct {
-	What     string            `json:"what"`
-	From     string            `json:"from,omitempty"` // "yours": the product manager's own text, kept by a restore
-	SliceID  string            `json:"slice_id,omitempty"`
-	Issue    int               `json:"issue,omitempty"`
-	Revision int               `json:"revision,omitempty"`
-	By       string            `json:"by,omitempty"`
-	At       string            `json:"at,omitempty"`
-	About    string            `json:"about,omitempty"`
-	To       map[string]string `json:"to,omitempty"` // "files": each file's place in the draft workspace
+	What      string            `json:"what"`
+	From      string            `json:"from,omitempty"`       // "yours": the product manager's own text, kept by a restore
+	ProjectID string            `json:"project_id,omitempty"` // a project record kept (joining took the repository's over it)
+	SliceID   string            `json:"slice_id,omitempty"`
+	Issue     int               `json:"issue,omitempty"`
+	Revision  int               `json:"revision,omitempty"`
+	By        string            `json:"by,omitempty"`
+	At        string            `json:"at,omitempty"`
+	About     string            `json:"about,omitempty"`
+	To        map[string]string `json:"to,omitempty"` // "files": each file's place in the draft workspace
 }
 
 // Record is kept.json: Meta's fields, the name, the files and the time.
@@ -51,6 +52,7 @@ type Record struct {
 	Name          string            `json:"name"`
 	What          string            `json:"what"`
 	From          string            `json:"from,omitempty"`
+	ProjectID     string            `json:"project_id,omitempty"`
 	SliceID       string            `json:"slice_id,omitempty"`
 	Issue         int               `json:"issue,omitempty"`
 	Revision      int               `json:"revision,omitempty"`
@@ -92,7 +94,7 @@ func Keep(home string, now time.Time, name string, files map[string]string, meta
 		names = append(names, file)
 	}
 	sort.Strings(names)
-	record := Record{SchemaVersion: 1, Name: filepath.Base(target), What: meta.What, From: meta.From, SliceID: meta.SliceID, Issue: meta.Issue,
+	record := Record{SchemaVersion: 1, Name: filepath.Base(target), What: meta.What, From: meta.From, ProjectID: meta.ProjectID, SliceID: meta.SliceID, Issue: meta.Issue,
 		Revision: meta.Revision, By: meta.By, At: meta.At, About: meta.About, To: meta.To, Files: names, KeptAt: store.Stamp(now)}
 	if record.What == "" {
 		record.What = "unknown"

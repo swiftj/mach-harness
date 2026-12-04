@@ -1,10 +1,15 @@
 package projects
 
 import (
+	"encoding/json/jsontext"
+	"slices"
 	"strings"
 
 	"mach/internal/cli"
+	"mach/internal/issues/rules"
+	"mach/internal/studio/product"
 	"mach/internal/studio/projects/archive"
+	"mach/internal/studio/shape/handoff"
 )
 
 // Marking ready, in one step, the slices that were ready in the old repository (M21, "Ready in one step"): on the
@@ -104,7 +109,7 @@ func (s *Studio) readyAll(c *cli.Call, needs Needs, which string) (*ReadyAll, er
 	if err != nil {
 		return nil, err
 	}
-	if needs.Ready.MarkReady == nil || needs.Hand.SliceView == nil {
+	if needs.Ready.MarkReady == nil {
 		return nil, notJoined("marking a slice ready")
 	}
 	told := r.WasReady
@@ -150,12 +155,13 @@ func (s *Studio) readyAll(c *cli.Call, needs Needs, which string) (*ReadyAll, er
 			break
 		}
 		w, _ := readObj(s.draftPath(relSlice(id)))
-		view := needs.Hand.SliceView(s.Project, id, toValue(w))
-		if str(w, "status") == "approved_for_engineering" && view.Saved && !view.Unfinished {
+		view := s.ledger().SliceView(id, &handoff.LocalSlice{EpicID: str(w, "epic_id"), Title: str(w, "title"), Status: str(w, "status")})
+		if str(w, "status") == "approved_for_engineering" && view.Saved != nil && *view.Saved != "" && !view.Unfinished {
 			result.AlreadyReady = append(result.AlreadyReady, id)
 			continue
 		}
-		done, err := needs.Ready.MarkReady(c, id)
+		answer, err := needs.Ready.MarkReady(c, s.App, id)
+		done := markedReady(answer)
 		if err != nil {
 			slice := id
 			result.StoppedAt = &Stopped{Slice: &slice, Reason: failureWords(err)}
@@ -272,20 +278,20 @@ func (s *Studio) publishFirst(c *cli.Call, needs Needs, r *ImportRecord) ([]stri
 		act        func() error
 	}{
 		{"principles", "product principles", func() bool {
-			return len(r.Merges.Principles) > 0 && needs.Ready.PrinciplesUnpublished != nil && needs.Ready.PrinciplesUnpublished(c)
+			return len(r.Merges.Principles) > 0 && s.principlesUnpublished()
 		}, func() error {
 			if needs.Ready.PublishPrinciples == nil {
 				return notJoined("publishing the principles")
 			}
-			return needs.Ready.PublishPrinciples(c)
+			return needs.Ready.PublishPrinciples(c, s.App)
 		}},
 		{"needs", "technical needs", func() bool {
-			return len(r.Merges.Needs) > 0 && needs.Ready.NeedsUnpublished != nil && needs.Ready.NeedsUnpublished(c)
+			return len(r.Merges.Needs) > 0 && s.needsUnpublished()
 		}, func() error {
 			if needs.Ready.PublishNeeds == nil {
 				return notJoined("publishing the technical needs")
 			}
-			return needs.Ready.PublishNeeds(c)
+			return needs.Ready.PublishNeeds(c, s.App)
 		}},
 	}
 	for _, step := range steps {
@@ -309,4 +315,91 @@ func (s *Studio) publishFirst(c *cli.Call, needs Needs, r *ImportRecord) ([]stri
 		}
 	}
 	return published, nil, "Published " + listing(named) + " first, as they stand in this workspace, so the builders have what these slices answer."
+}
+
+// MarkedReady is what `slice ready` answered, as the ready step reads it.
+type MarkedReady struct {
+	Ready    bool
+	SavedTo  *string
+	Issue    *int
+	Folder   *string
+	Note     string
+	Mocks    any
+	Warnings []string
+	// MocksHeld is mocks.factory_waits with its note: the builders wait for the slice's design mocks to reach the main
+	// branch.
+	MocksHeld string
+}
+
+// markedReady reads `slice ready`'s answer.
+func markedReady(a map[string]any) MarkedReady {
+	var out MarkedReady
+	out.Ready, _ = a["ready"].(bool)
+	if v, ok := a["saved_to"].(string); ok && v != "" {
+		out.SavedTo = &v
+	}
+	switch v := a["issue"].(type) {
+	case int:
+		out.Issue = &v
+	case *int:
+		out.Issue = v
+	}
+	if v, ok := a["folder"].(string); ok && v != "" {
+		out.Folder = &v
+	}
+	out.Note, _ = a["note"].(string)
+	out.Warnings, _ = a["warnings"].([]string)
+	if raw, ok := a["mocks"]; ok && raw != nil {
+		var held struct {
+			FactoryWaits bool   `json:"factory_waits"`
+			Note         string `json:"note"`
+		}
+		var data []byte
+		switch v := raw.(type) {
+		case jsontext.Value:
+			data = v
+		default:
+			data = canonical(v)
+		}
+		if decoded, err := decodeAny(data); err == nil {
+			out.Mocks = decoded
+		}
+		if jsonUnmarshal(data, &held) == nil && held.FactoryWaits {
+			out.MocksHeld = held.Note
+		}
+	}
+	return out
+}
+
+// principlesUnpublished reports whether the draft principles differ from what was last published or taken. 0.38.1:
+// Studio.unpublished.
+func (s *Studio) principlesUnpublished() bool {
+	m, err := s.memory()
+	if err != nil {
+		return false
+	}
+	items, err := m.ReadPrinciples()
+	if err != nil || len(items) == 0 {
+		return false
+	}
+	record := s.ledger().Principles
+	return record == nil || record.Run != nil || deref2(record.SHA256) != rules.PrinciplesSHA256(product.PrinciplesForRules(items))
+}
+
+// needsUnpublished reports whether the draft needs (or the kinds with nothing to say) differ from what was last
+// published or taken. 0.38.1: needs.unpublished.
+func (s *Studio) needsUnpublished() bool {
+	m, err := s.memory()
+	if err != nil {
+		return false
+	}
+	items, none, err := m.ReadNeeds()
+	if err != nil || len(items) == 0 {
+		return false
+	}
+	record := s.ledger().Needs
+	if record == nil || record.Run != nil {
+		return true
+	}
+	return deref2(record.SHA256) != rules.NeedsSHA256(product.NeedsForRules(items)) || !slices.Equal(nonNil(record.None), nonNil(none))
 }
