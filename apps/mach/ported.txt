@@ -3,9 +3,53 @@ tests/test_adr_baseline.py::CoverageTest -> internal/adr TestCoverage
 tests/test_adr_baseline.py::RequiredTopicsTest -> internal/adr TestRequiredTopics, TestAnEmptyListInTheSettingsFileRequiresNothing
 tests/test_adr_floor_parity.py::FloorParity -> internal/adr TestFloorParity, TestAProjectWithNoCommitReadsItsWorkingTree
 tests/test_adr_settle.py::SettleTextTest -> internal/adr TestAPointLeavesTheOpenListAndItsAnswerJoinsTheDecision, TestARevisedDecisionAndAPointNotDecided, TestTheMoreInformationSectionGoesWhenNothingIsLeftInIt, TestSettleRefusals, TestAcceptWaitsForTheLastPointAndNeverTakesAnEmptyDecision
+tests/test_audit_state.py::AgreeTest -> dropped: holds run.py, build.py and audit.py to one rule; work.Audit is that one rule, called by each
+tests/test_audit_state.py::BuildStartTest -> dropped: the build station's start gate; the build area ports it on work.Audit
+tests/test_audit_state.py::JudgeTest -> internal/work TestAuditJudge
+tests/test_audit_state.py::ProjectBase -> dropped: a fixture base class, no tests of its own
+tests/test_audit_state.py::RoutingTest -> dropped: run.py's routing sheet; the factory area ports it on work.Audit
+tests/test_carry_on.py::CarryOnTest -> internal/work TestCarryOnGivesOneMoreRoundEveryTime, TestCarryOnIsRefusedWhereNothingStoppedOrUnattended, TestCarryOnFromTheStoppedFixture
+tests/test_carry_on.py::EveryStopIsCarriedOnTest -> dropped: run.py and explain.py's words for a stop; the factory area ports it (work.CannotCarryOn is the sentence)
+tests/test_carry_on.py::FakeLine -> dropped: a stand-in class, no tests of its own
+tests/test_carry_on.py::FileCells -> dropped: a fixture base class, no tests of its own
+tests/test_carry_on.py::FreshRoundsTest -> internal/work TestStartAfreshResetsTheCount, TestAllowanceFromBeforeRoundsJSON
+tests/test_carry_on.py::NotProvenTest -> internal/work TestCarryOnGivesOneMoreRoundEveryTime (verify-unproven grants a round; the builder's words are the build area's)
+tests/test_carry_on.py::RealRoundsTest -> dropped: review.py's tally with rounds; the review area ports it on work.Allowance
+tests/test_carry_on.py::ReviewFindingsTest -> internal/work TestGrantMarksASendBack (the review station's own part is the review area's)
+tests/test_carry_on.py::ReviewLiveRoundsTest -> dropped: review.py's live rounds; the review area ports it
+tests/test_cell.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_cell.py::CheckPlanTest -> internal/work TestCheckPlan, TestCheckPlanProblems, TestUnreachableGreen
+tests/test_cell.py::FinalizeTest -> internal/work TestFinalize, TestFinalizeOpenQuestionsAndErrors, TestIntentChecks
+tests/test_cell.py::HandOffTest -> internal/work TestHandOffIsOneSlice
+tests/test_cell.py::HandOffWithoutGitTest -> internal/work TestHandOffIsOneSlice, TestOpenWithoutGit
+tests/test_cell.py::NoGitTest -> internal/work TestOpenWithoutGit
+tests/test_cell.py::OpenTest -> internal/work TestOpen, TestLocalTickets
+tests/test_cell.py::RefusalReasonCodeTest -> internal/work TestRefusalsAreRecordedWithTheirCodes (every refusal carries a code by construction: refusal.New)
+tests/test_cell.py::ReplanTest -> internal/work TestReplan
+tests/test_cell.py::SliceIdTest -> internal/work TestSliceIDs
+tests/test_cell.py::StageRecordedTest -> internal/work TestRefusalsAreRecordedWithTheirCodes, TestFinalize
+tests/test_cell.py::StatusTest -> internal/work TestStatus
+tests/test_cell.py::TicketTest -> internal/work TestLocalTickets
+tests/test_cell_lanes.py::LaneUnreachableGreenTest -> internal/work TestUnreachableGreen, TestLaneParts
+tests/test_cell_lanes.py::LanesOutputTest -> dropped: needs the build station's lane calculator (Needs.LanePlan); the build area ports it when joined
+tests/test_cell_lanes.py::MaxLanesTest -> internal/work TestMaxLanes
+tests/test_cell_lanes.py::OldPlanCheckTest -> internal/work TestLaneParts, TestCheckPlan
+tests/test_cell_lanes.py::OldPlansTest -> internal/work TestLaneParts
+tests/test_cell_lanes.py::PartsCheckTest -> internal/work TestLaneParts
+tests/test_cell_lanes.py::PlanProject -> dropped: a fixture base class, no tests of its own
+tests/test_cell_lanes.py::ReplanWithLanesTest -> internal/work TestReplanSetsLanesAside
+tests/test_cell_workspace.py::AbandonTest -> dropped: cleanup's abandon; the cleanup area ports it
+tests/test_cell_workspace.py::BuildTest -> dropped: the build station in a sparse working copy; the build area ports it
+tests/test_cell_workspace.py::CheckPlanTest -> internal/work TestCheckPlanProblems (Claude Code configuration)
+tests/test_cell_workspace.py::DoctorTest -> dropped: doctor; the factory area ports it
+tests/test_cell_workspace.py::MergeTest -> dropped: the merge station; the merge area ports it
+tests/test_cell_workspace.py::NoFallbackTest -> internal/work TestOpenWithoutGit (git-unreadable); the working copy itself is the workspace package's
 tests/test_cell_workspace.py::NoFallbackTest -> internal/workspace TestGitRefusingStopsAndLeavesNothing, TestAFailureAfterTheWorktreeIsMadeUndoesAllOfIt, TestTheSettingIsTurnedOnOrAskedForPlainly, TestACheckoutTurnsTheSettingOnWhenItCan, TestAnOldGitIsNamed, TestAnExistingTicketFolderIsKept
+tests/test_cell_workspace.py::OpenTest -> internal/work TestOpen (the sparse working copy is the workspace package's, Needs.CreateCheckout)
 tests/test_cell_workspace.py::OpenTest -> internal/workspace TestCreateLeavesOutClaudeConfigAndTheBranchKeepsIt, TestGitInACheckoutNeverWritesClaudeConfig, TestAConflictIsAbortedWithoutWritingClaudeConfig, TestTheGuardRefusesGitInAFullCheckout, TestMakingTheCheckoutUnderTheGuard, TestACheckoutMadeBeforeKeepsItsFullCheckout, TestFixtureBuildingCheckoutIsA0381SparseWorktree, TestFixtureLanesOpenListsTheTicketsCopyAndBothLanes
+tests/test_cell_workspace.py::ProtectedPathTest -> dropped: workspace.protected, the workspace package's
 tests/test_cell_workspace.py::ProtectedPathTest -> internal/workspace TestProtected, TestVersionProblem
+tests/test_cell_workspace.py::Sandbox -> dropped: a fixture base class, no tests of its own
 tests/test_command_env.py::GradleHomeTest -> internal/commandenv TestGradleStaysWhereItIsWhenTheFoldersItWritesCanBeWritten, TestARefusedGradleFolderMovesItAndThePersonsSettingsAreStillRead, TestWithNoSettingsOfThePersonsTheGradleNoticeIsAsBefore
 tests/test_command_env.py::NetworkHintTest -> internal/commandenv TestNetworkHint
 tests/test_command_env.py::OneCacheForTheProjectTest -> internal/commandenv TestARelativeCacheFolderIsTakenFromTheProjectsOwnFolder, TestATicketAndALaneGetTheSameFolderWhenMACHMovesTheCache
@@ -16,19 +60,64 @@ tests/test_command_env.py::WritableCacheTest -> internal/commandenv TestWithAWri
 tests/test_command_env_numbers.py::NumberTest -> internal/commandenv TestCheckoutsThatExistTogetherNeverShareANumber, TestACheckoutThatIsGoneGivesItsNumberBack, TestEveryCommandGetsTheNumberAndAPortBaseAndTheSettingMaySetThem, TestWithNoPlaceToKeepThemTheNumberIsMadeFromThePath, TestAnUnwritableFirstPlaceFallsBackToTheSecond
 tests/test_diagrams.py::RulesTest -> internal/adr TestASmallDiagramOfAnAllowedKindIsInOrder, TestWhatIsRefusedAndInWhichWords
 tests/test_effects.py::CheckTest -> internal/slice TestCheckEffects, TestEffectsIsPure
+tests/test_effects.py::CheckTest -> internal/work TestEffectsCheck
 tests/test_effects.py::GrammarTest -> internal/slice TestEffectsGrammar, TestEffectsEveryProblem, TestEffectsStructure, TestEffectsHeadingsFencesAndComments, TestEffectsTotal
+tests/test_effects.py::GrammarTest -> internal/work TestEffectsGrammar
 tests/test_faults.py::MixedVersionsTest -> internal/fault TestARecordOfAMixedInstallFromAnEarlierVersionIsNotOffered
 tests/test_faults.py::RealScriptTest -> internal/fault TestReadingMarkingAndOffering
 tests/test_faults.py::RecordingTest -> internal/fault TestACrashIsRecordedAndAnsweredAsAFault, TestRefusalsUsageErrorsAndSuccessesAreNotRecorded, TestTheSameFaultAgainIsCountedNotFiledTwice, TestAtMostTheCapIsKeptAndReportedOnesGoFirst, TestNothingIsRecordedWithoutAFactoryFolder, TestAFailureToRecordIsSilent, TestARecordHoldsNothingOfThePersonTheProjectOrTheMachine, TestAnErrorIsRecordedByItsInnermostKind, TestProjectIsFoundFromAWorkingCopyAndFromTheFlag, TestScrubKeepsMeaningAndBounds
 tests/test_faults.py::WrapperPresenceTest -> dropped: the two-line Python wrapper in every script; mach has one entry point, wrapped by fault.Guard
+tests/test_lifecycle.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_lifecycle.py::ConcurrencyTest -> internal/work TestLifecycleConcurrentAppendsGetUniqueSeq
+tests/test_lifecycle.py::FailureTest -> internal/work TestLifecycleTornLineAndNoTicket
+tests/test_lifecycle.py::HistoryTest -> internal/work TestLifecycleVisitsAndRounds, TestLifecycleExecutionIDAndSafeData, TestLifecycleClosingExitsOpenVisits
+tests/test_lifecycle.py::ModuleTest -> internal/work TestLifecycleTornLineAndNoTicket, TestLifecycleExecutionIDAndSafeData
+tests/test_lifecycle.py::WholeBeltTest -> internal/work TestFixtureRecordsSurviveARoundTrip (every station's records read from 0.38.1's logs); the whole belt is the lead's whole-flow test
+tests/test_mach_claim.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_mach_claim.py::CellClaimTest -> internal/work TestClaimCommand
+tests/test_mach_claim.py::FreshnessTest -> internal/work TestClaimFreshnessAndTakeOver, TestClaimMinutesFromSettings
+tests/test_mach_claim.py::HelperTest -> internal/work TestClaimFreshnessAndTakeOver, TestClaimMinutesFromSettings
+tests/test_mach_claim.py::NextWithHolderTest -> dropped: run.py next; the factory area ports it on work.Take
+tests/test_mach_claim.py::NextWithoutHolderTest -> dropped: run.py next; the factory area ports it
+tests/test_mach_claim.py::NoStationResultChangesTest -> dropped: run.py next_step; the factory area ports it
+tests/test_mach_claim.py::NothingElseWritesTest -> dropped: run.py's reading commands; the factory area ports it
+tests/test_mach_claim.py::ScheduleTest -> dropped: run.py schedule; the factory area ports it
+tests/test_mach_claim.py::StationsIgnoreTheClaimTest -> dropped: the build station with a claim present; the build area ports it
+tests/test_mach_claim.py::StatusTest -> dropped: run.py status; the factory area ports it
+tests/test_mach_claim.py::SupervisedTest -> internal/work TestClaimCommand (supervised refusals); run.py's part is the factory area's
+tests/test_mach_claim.py::TakeOverTest -> internal/work TestClaimFreshnessAndTakeOver, TestClaimWatchRecordsCommitsOutsideTheStations, TestSetAsideKeepsUncommittedFiles
 tests/test_mach_policy_packs.py::AcceptTest -> internal/policies TestOnlyAnOpenConcernIsAcceptedInTheOwnersWords, TestTheNameIsCheckedAgainstTheOwnersLogins
 tests/test_mach_policy_packs.py::ReaderTest -> internal/policies TestAGoodPack, TestEveryProblemIsNamed, TestAFolderWithoutPolicyMDAndAMalformedPackAreProblemsNeverSkipped, TestSelectionByAllTopicAndAppNeverByPathWhileTheSpecIsWritten, TestSeats, TestTheStarterTemplateIsAGoodPack, TestReadingThePacksOfAProject, TestDrift
 tests/test_mach_policy_packs.py::ValidatorTest -> internal/policies TestWithoutPacksNothingChanges, TestAPackThatAppliesMustBeAnswered, TestAnOpenConcernIsAWarningWhileDraftingAndAnErrorWhenReady, TestAcceptedAndSpecChangedResolutions, TestQuoteOwnerDigestUnknownAndRetired, TestTheGrammarOnItsOwn, TestLoadPacks; internal/slice TestPoliciesSection, TestCheckCommandInputs
 tests/test_mach_product_principles.py::ValidatorTest -> internal/slice TestPrinciples, TestPrincipleNotAssessed, TestReadPrinciples, TestStatementAndNeedFindings, TestCheckCommandInputs
 tests/test_mach_scan_floor.py::RuleTest -> internal/scan TestRiskFloorComesFromTheLabels
 tests/test_mach_shipped_effects.py::ValidatorTest -> internal/slice TestShippedEffects, TestReadShipped, TestCheckCommandInputs
+tests/test_park.py::CommandsTest -> internal/work TestParkCommands, TestParkedFixtureIsUnparked
+tests/test_park.py::DecideTest -> dropped: decide's Unpark; the factory area ports it on Ticket.Unpark
+tests/test_park.py::LineTest -> dropped: run.py next and pull on a parked ticket; the factory area ports it on Cell.IsParked
+tests/test_park.py::Parked -> dropped: a fixture base class, no tests of its own
+tests/test_park.py::PlacesTest -> dropped: factory.max_parallel places; the factory area ports it
+tests/test_park.py::SeeingItTest -> dropped: the Factory Floor's view; the apps' service ports it
 tests/test_security_scan.py::DependencyTest -> internal/scan TestPackageJSONSections, TestRequirementsAndConstraints, TestPyprojectPEP621PoetryAndGroups, TestPipfileSetupCfgAndSetupPy, TestGoMod, TestCargoToml, TestGemfile, TestPomAndGradle, TestComposerAndCsproj, TestALockFileChangedAloneIsNamed, TestRemovedDependenciesAndPartialContext, TestDependenciesDeterministicAndBounded, TestAnswersKeepTheirFieldNames
 tests/test_security_scan.py::SecretShapesTest -> internal/scan TestEachWellKnownShapeIsFound, TestAPreviewNeverHoldsTheValue, TestOnlyAddedLinesCount, TestPlaceholdersAndEnvironmentReadsAreSkippedAndSayWhichRule, TestLockFilesAndTestPathsSkipOnlyTheGenericRule, TestBareAssignmentsCountInEnvAndConfigFilesOnly, TestTheSameDiffGivesTheSameAnswerSorted, TestBoundedAndSaysSo, TestFreeTextIsChecked, TestPlainDiffsAndHunksWithSeveralFiles, TestThisFileHoldsNoSecret
+tests/test_small_change.py::DocumentsTest -> dropped: reads the skill and reference texts, which step 5 rewrites
+tests/test_small_change.py::NeverSmallTest -> dropped: Product Studio's slice new; the studio area ports it on work.JudgeSpec
+tests/test_small_change.py::PlanTest -> internal/work TestSmallPlanRules
+tests/test_small_change.py::RecordTest -> internal/work TestSmallPlanRules (Widening)
+tests/test_small_change.py::RequestPickTest -> dropped: Product Studio's request pick; the studio area ports it
+tests/test_small_change.py::RulesTest -> internal/work TestSmallRules
+tests/test_small_change.py::SettingsTest -> internal/work TestSmallSettings
+tests/test_small_change.py::StructureTest -> dropped: Product Studio's slice structure; the studio area ports it
+tests/test_small_change.py::StudioBase -> dropped: a fixture base class, no tests of its own
+tests/test_small_change.py::StudioCheckTest -> dropped: Product Studio's slice check; the studio area ports it on work.JudgeSpec
+tests/test_small_change.py::StudioStartTest -> dropped: Product Studio's slice new; the studio area ports it
+tests/test_small_change.py::StudioWidenTest -> dropped: Product Studio's slice widen; the studio area ports it
+tests/test_spec_amend.py::AmendBase -> dropped: a fixture base class, no tests of its own
+tests/test_spec_amend.py::AmendOpenTest -> internal/work TestSpecAmendAndUndo
+tests/test_spec_amend.py::AmendUndoTest -> internal/work TestSpecAmendAndUndo
+tests/test_spec_amend.py::CheckPlanGateTest -> internal/work TestCheckPlanClearsAnUnusedDecision
+tests/test_spec_amend.py::SpecAmendTest -> internal/work TestSpecAmendAndUndo
+tests/test_spec_amend.py::SpecAnswerTest -> internal/work TestSpecQuestionAndAnswer
 tests/test_validate_slice.py::CommandLineTest -> internal/slice TestCheckCommand, TestCheckCommandOnFixture
 tests/test_validate_slice.py::DocumentationTest -> internal/slice TestEveryRuleCodeIsDocumented
 tests/test_validate_slice.py::FixtureTest -> internal/slice TestFixtureHasNoFindingsAndExpands, TestFixtureSpecsPass
