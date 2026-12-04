@@ -167,7 +167,7 @@ func TestRecordMatchesPythons(t *testing.T) {
 				t.Fatalf("%s: no frames: %s", name, raw)
 			}
 			last := pyjson.Dict(frames[len(frames)-1])
-			if last.Get("function") != "faults.deeper" || last.Get("file") != "apps/build/internal/faults/faults_test.go" {
+			if last.Get("function") != "faults.deeper" || last.Get("file") != "apps/station/internal/faults/faults_test.go" {
 				t.Errorf("%s: innermost frame %s", name, pyjson.Dumps(last))
 			}
 			if id := pyjson.PyStr(got.Get("id")); id != pyjson.PyStr(got.Get("fingerprint"))[:12] {

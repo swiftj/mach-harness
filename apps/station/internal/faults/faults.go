@@ -8,7 +8,7 @@
 // exits with status 1.
 //
 // What differs from a record Python writes, because there is no Python here:
-//   - "traceback" holds the Go frames of this program (outermost first), each {"file": "apps/build/<path>", "line",
+//   - "traceback" holds the Go frames of this program (outermost first), each {"file": "apps/station/<path>", "line",
 //     "function": "<package>.<function>"}; "frames_outside_mach" counts the Go standard library's frames between main and
 //     the panic. The fingerprint (and so the id) is made from these, so a Go fault never shares a record with a Python one.
 //   - "exception" is the Go type of the panic value ("runtime.boundsError", "string"), or the name a value gives through
@@ -219,13 +219,13 @@ func frames() ([]*pyjson.Map, int) {
 	return kept, outside
 }
 
-// goFile is a source file's path inside the repository: apps/build/...
+// goFile is a source file's path inside the repository: apps/station/...
 func goFile(file string) string {
-	if i := strings.LastIndex(file, "/apps/build/"); i >= 0 {
+	if i := strings.LastIndex(file, "/apps/station/"); i >= 0 {
 		return file[i+1:]
 	}
 	if rest, ok := strings.CutPrefix(file, module); ok { // built with -trimpath
-		return "apps/build/" + rest
+		return "apps/station/" + rest
 	}
 	return filepath.Base(file)
 }
