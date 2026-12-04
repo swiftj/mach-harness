@@ -22,8 +22,10 @@ import (
 // writes into a project. These tests hold them to the one program: no Python, no plugin form, and every `mach <area>
 // <verb>` they name is a command of the program with flags it declares. `make validate` runs every TestTheTexts test.
 
-// textFiles is every file of the texts, as slash paths from the repository's root. MACH's Python (skills/*/scripts)
-// is not a text: it is never installed.
+// repoRoot is the repository's root, from this package's folder.
+const repoRoot = "../../../.."
+
+// textFiles is every file of the texts, as slash paths from the repository's root.
 func textFiles(t *testing.T) []string {
 	t.Helper()
 	var files []string
@@ -31,9 +33,6 @@ func textFiles(t *testing.T) []string {
 		err := filepath.WalkDir(filepath.Join(repoRoot, top), func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
-			}
-			if d.IsDir() && (d.Name() == "scripts" || d.Name() == "__pycache__") {
-				return filepath.SkipDir
 			}
 			if !d.IsDir() {
 				rel, _ := filepath.Rel(repoRoot, path)
@@ -61,19 +60,22 @@ func readText(t *testing.T, name string) string {
 	return string(data)
 }
 
-// machScripts is the name of every Python file of MACH's own: those in the repository now, and the station scripts by
-// name, so the check still means something once the Python is gone.
+// machScripts is the name of every Python file MACH 0.38.1 had that a text could still name.
 func machScripts(t *testing.T) map[string]bool {
 	t.Helper()
 	names := map[string]bool{}
-	for _, n := range []string{"run.py", "cell.py", "build.py", "verify.py", "review.py", "merge.py", "cleanup.py", "audit.py", "observe.py",
-		"studio.py", "ticket.py", "idea.py", "app.py", "intake.py", "current.py", "shipped.py", "validate_slice.py", "driver.py",
-		"issue_rules.py", "selfreport.py", "evals.py"} {
+	for _, n := range []string{"act.py", "activation.py", "adr.py", "app.py", "app_run.py", "audit.py", "audit_state.py", "baseline.py",
+		"browser.py", "build.py", "cell.py", "change_record.py", "claim.py", "cleanup.py", "collab.py", "command_env.py", "commands.py",
+		"current.py", "decide.py", "dependencies.py", "design.py", "diagrams.py", "doctor.py", "documents.py", "driver.py", "effects.py",
+		"evals.py", "executor.py", "explain.py", "faults.py", "from_github.py", "handoff.py", "idea.py", "intake.py", "issue_rules.py",
+		"issues.py", "jira_export.py", "join.py", "keep_records.py", "landing.py", "lanes.py", "lifecycle.py", "mach_verify.py", "merge.py",
+		"mocks.py", "models.py", "monitoring.py", "needs.py", "neighbours.py", "notify.py", "observe.py", "one_writer.py", "parking.py",
+		"pickup.py", "policies.py", "policy.py", "prd.py", "product.py", "project_archive.py", "project_export.py", "project_ids.py",
+		"project_import.py", "provenance.py", "pull.py", "qualify.py", "replaced.py", "requests_in.py", "review.py", "rounds.py", "run.py",
+		"scan.py", "scans.py", "schedule.py", "selfreport.py", "service.py", "shape.py", "shape_route.py", "shipped.py", "slow_commands.py",
+		"small.py", "small_change.py", "studio.py", "supervisor.py", "ticket.py", "timing.py", "validate_brief.py", "validate_slice.py",
+		"verify.py", "workspace.py"} {
 		names[n] = true
-	}
-	found, _ := filepath.Glob(filepath.Join(repoRoot, "skills", "*", "scripts", "*.py"))
-	for _, f := range found {
-		names[filepath.Base(f)] = true
 	}
 	return names
 }

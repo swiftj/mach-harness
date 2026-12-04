@@ -44,8 +44,8 @@ before(async () => {
 
 /**
  * mach-synth writes evidence files and their lifecycle checks but no results.json, so the observer's
- * catalog (which lists what verify.py's records name) has no entry for them. For one live cell, write the
- * results.json verify.py would have written for its latest round, in the project copy only, so one text
+ * catalog (which lists what mach verify's records name) has no entry for them. For one live cell, write the
+ * results.json mach verify would have written for its latest round, in the project copy only, so one text
  * file is catalogued and served.
  */
 function catalogueOneCell(dir) {

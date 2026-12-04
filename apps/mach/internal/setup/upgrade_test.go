@@ -1,13 +1,21 @@
 package setup
 
 import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 )
+
+// python0381 is the Python a 0.38.1 install of testdata/v0381 held: its installer at .factory/bin/mach and three of
+// its station scripts.
+var python0381 = []string{MachDest, ".claude/skills/mach-idea/scripts/idea.py", ".claude/skills/mach/scripts/commands.py",
+	".claude/skills/mach/scripts/timing.py"}
 
 // fixture0381 lays the 0.38.1 project of testdata/v0381 into the world's project, with the folder names put back.
 func fixture0381(t testing.TB, w *world) {
@@ -36,6 +44,27 @@ func fixture0381(t testing.TB, w *world) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 0.38.1's Python files are made here by name rather than kept in the repository, and the install record is given
+	// their SHA-256, as 0.38.1 recorded each file it wrote.
+	var manifest map[string]any
+	if err := json.Unmarshal([]byte(w.p.Read(ManifestPath)), &manifest); err != nil {
+		t.Fatal(err)
+	}
+	files := manifest["files"].(map[string]any)
+	for _, name := range python0381 {
+		w.p.Write(name, "#!/usr/bin/env python3\n# MACH 0.38.1's "+filepath.Base(name)+", as its installer wrote it.\n")
+		sum, ok := fileSHA(w.p.Dir, name)
+		if !ok {
+			t.Fatalf("%s was not written", name)
+		}
+		files[name] = sum
+	}
+	os.Chmod(w.p.Path(MachDest), 0o755)
+	data, err := json.Marshal(manifest, jsontext.WithIndent("  "))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.p.Write(ManifestPath, string(data)+"\n")
 	exclude, err := os.ReadFile(filepath.Join("testdata", "v0381", "git-info-exclude"))
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +103,7 @@ func TestA0381ProjectLosesItsPythonAndKeepsEveryRecord(t *testing.T) {
 	a := w.install()
 
 	// Every Python file 0.38.1 installed is gone, and no skill has a scripts folder.
-	for _, gone := range []string{".claude/skills/mach-idea/scripts", ".claude/skills/mach/scripts", ".factory/bin/mach-installer"} {
+	for _, gone := range []string{".claude/skills/mach-idea/scripts", ".claude/skills/mach/scripts"} {
 		if p.Exists(gone) {
 			t.Errorf("%s is still there", gone)
 		}
@@ -103,11 +132,26 @@ func TestA0381ProjectLosesItsPythonAndKeepsEveryRecord(t *testing.T) {
 		}
 	}
 	// The person's settings keep every value; what was missing is added at its default.
-	after := p.Read(configDest)
-	for _, line := range strings.Split(configBefore, "\n") {
-		if strings.Contains(line, ":") && !strings.Contains(after, strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line), ","))) {
-			t.Errorf("a setting changed: %s", line)
+	var before, after map[string]any
+	if json.Unmarshal([]byte(configBefore), &before) != nil || json.Unmarshal([]byte(p.Read(configDest)), &after) != nil {
+		t.Fatal("the settings are not JSON")
+	}
+	var keeps func(path string, was, now any)
+	keeps = func(path string, was, now any) {
+		if obj, ok := was.(map[string]any); ok {
+			for k, v := range obj {
+				nowObj, _ := now.(map[string]any)
+				keeps(path+"."+k, v, nowObj[k])
+			}
+			return
 		}
+		if !reflect.DeepEqual(was, now) {
+			t.Errorf("a setting changed: %s was %v, is %v", path, was, now)
+		}
+	}
+	keeps("", before, after)
+	if _, added := after["risk"]; !added {
+		t.Error("a setting the 0.38.1 project lacked was not added")
 	}
 	// The record is 0.50.0's: no Python in it, every file it lists matches.
 	m := w.manifest()
@@ -118,7 +162,8 @@ func TestA0381ProjectLosesItsPythonAndKeepsEveryRecord(t *testing.T) {
 		if isPython(dest) {
 			t.Errorf("%s is still recorded", dest)
 		}
-		if got, _ := fileSHA(p.Dir, dest); got != sum {
+		// The settings file is the person's: the missing settings are added after the record is written, as 0.38.1 did.
+		if got, _ := fileSHA(p.Dir, dest); got != sum && dest != configDest {
 			t.Errorf("%s does not match its record", dest)
 		}
 	}

@@ -67,11 +67,11 @@ test("on disk, no records received: the ticket's ID and what is known, and what 
   assert.match(line.action, /^The observer reads the folder again on its own/);
 });
 
-test("on disk, no lifecycle log: no station wrote a record; the helper is named and /mach doctor", () => {
+test("on disk, no lifecycle log: no station wrote a record; MACH's program is named and /mach doctor", () => {
   const [line] = D.onDiskLines([folder("6", { lifecycleLog: false })], { cells: {} }, NOW);
   assert.equal(line.kind, "no-records");
   assert.equal(line.text, "Ticket 6 has a workspace on this computer, but no station has written a record for it: its folder holds cell.json and no lifecycle log.");
-  assert.ok(line.action.includes(D.LIFECYCLE_HELPER) && line.action.includes("/mach doctor"));
+  assert.ok(line.action.includes(D.MACH_PROGRAM) && line.action.includes("/mach doctor"));
   // The observer's own "history began from cell.json" cell is still a ticket with no records.
   const began = { cells: { 6: { ticketId: "6", archived: null, runRecord: null, historyBegan: { reason: "no-lifecycle-log", at: NOW - MIN } } } };
   assert.equal(D.onDiskLines([folder("6", { lifecycleLog: false })], began, NOW)[0].kind, "no-records");

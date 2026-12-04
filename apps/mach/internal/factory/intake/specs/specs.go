@@ -286,13 +286,14 @@ func ReadIntegration(ctx context.Context, project, named string) Integration {
 	return info
 }
 
-// Blob is a file's bytes at a revision; ok false when Git cannot give it.
+// Blob is a file's bytes at a revision, exactly as Git holds them (a design mock is a picture); ok false when Git
+// cannot give it.
 func Blob(ctx context.Context, project, rev, path string) ([]byte, bool) {
-	res, err := gitx.At(project).Run(ctx, "show", rev+":"+path)
-	if err != nil || !res.OK() {
+	data, err := gitx.At(project).Bytes(ctx, "show", rev+":"+path)
+	if err != nil {
 		return nil, false
 	}
-	return []byte(res.Stdout), true
+	return data, true
 }
 
 // Text is bytes read as UTF-8, any invalid byte replaced.

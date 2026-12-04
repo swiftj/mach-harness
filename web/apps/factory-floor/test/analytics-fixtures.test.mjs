@@ -87,7 +87,7 @@ test("every row is honest about missing values: null with a reason, never 0; cov
   assert.ok(nulls.every((c) => c.basis === "not-recorded"));
 });
 
-test("the observe scorecard (Q2, Q3, R5, R6, G1, G2) uses observe.py's formulas over the run records", () => {
+test("the observe scorecard (Q2, Q3, R5, R6, G1, G2) uses mach observe's formulas over the run records", () => {
   const s = F.simulatedSnapshot(ALL);
   const runs = s.runs;
   const merged = runs.filter((r) => r.outcome === "merged");

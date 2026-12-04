@@ -156,7 +156,7 @@ export function toolFamily(call: ToolCallState): ToolFamily {
       return "search";
     case "Bash":
       if (/^git\b|\bgit (commit|merge|worktree|push|rebase)/.test(target)) return "git";
-      if (/test|vitest|playwright|pytest|jest|verify\.py|build\.py (red|green)/.test(target)) return "test";
+      if (/test|vitest|playwright|pytest|jest|\bverify\b|\bbuild\b\S* (red|green)/.test(target)) return "test";
       return "run";
     default:
       return "run";

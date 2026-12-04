@@ -18,7 +18,7 @@ type Needs struct {
 	// builds; "" when there is none. 0.38.1: app.py mach_root, for a checkout.
 	Checkout string
 	// Programs brings one of MACH's programs in the project to a release, with the same download and checks as
-	// installing, and says whether a newer release exists when newer is set. 0.38.1: `mach-installer programs
+	// installing, and says whether a newer release exists when newer is set. 0.38.1: `bin/mach programs
 	// --project P --only <program> --release R --json [--newer]` (app.py choose_program). The setup area's
 	// `mach programs` (step 5). Nil: nothing is fetched, and the answer says so.
 	Programs func(ctx context.Context, project, program, release string, newer bool) (ProgramsResult, error)

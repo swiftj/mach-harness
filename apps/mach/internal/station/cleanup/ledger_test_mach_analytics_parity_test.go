@@ -14,7 +14,7 @@ import (
 )
 
 // Written from 0.38.1 tests/test_mach_analytics_parity.py RunRecordShapeTest: the analytics fixtures the observe
-// station and the Factory Floor's observer are checked against (tests/fixtures/analytics/medium/runs.jsonl, made by
+// station and the Factory Floor's observer are checked against (internal/station/observe/testdata/analytics/medium/runs.jsonl, made by
 // the observer's generator) have the shape of the run record cleanup writes: the same fields, and the same fields in
 // each nested record. Key order and spacing are free (CONVENTIONS.md).
 
@@ -71,7 +71,7 @@ func TestTheAnalyticsFixturesHaveTheShapeOfCleanupsRunRecord(t *testing.T) {
 	nested := map[string][]string{"integration": keysOf(t, reference["integration"]), "product": keysOf(t, reference["product"]),
 		"deviations": keysOf(t, first("deviations")), "blockers": keysOf(t, first("blockers")), "notes": keysOf(t, first("notes"))}
 
-	text, err := os.ReadFile("../../../../../tests/fixtures/analytics/medium/runs.jsonl")
+	text, err := os.ReadFile("../observe/testdata/analytics/medium/runs.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}

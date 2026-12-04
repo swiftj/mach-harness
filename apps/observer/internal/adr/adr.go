@@ -1,30 +1,27 @@
 // Package adr reads a project's architecture decisions (ADRs) for the Factory Floor's "Decisions in
 // force" page.
 //
-// skills/intent/scripts/adr.py is the authority on the ADR grammar. This is a port of only what the
-// page needs, following adr.py's rules for everything it does read: the folder setting (folder_of),
-// the file name (FILE_RE), the header (front_matter), one file as a record (parse, with check_applies
-// and check_serves, whose problems decide whether an ADR binds), the folder (read_folder: which files
-// are ADRs, two files with one number, a missing superseding ADR), the required topics
-// (required_topics) and the baseline's coverage (coverage). It never calls Python and never runs git.
-// A shared fixture (tests/fixtures/adr-parity) is parsed by adr.py in tests/test_adr_floor_parity.py
-// and by this package in adr_test.go, both against one expected.json, so the two cannot drift
-// silently. When adr.py changes a rule, change it here too.
+// mach's own reader (apps/mach/internal/adr) is the authority on the ADR grammar. This reads only what
+// the page needs, following mach's rules for everything it does read: the folder setting, the file
+// name, the header, one file as a record (with the checks of what it applies to and serves, whose
+// problems decide whether an ADR binds), the folder (which files are ADRs, two files with one number, a
+// missing superseding ADR), the required topics and the baseline's coverage. It never runs a program.
+// A shared fixture (apps/mach/internal/adr/testdata/adr-parity) is parsed by mach's reader and by this
+// package in adr_test.go, both against one expected.json, so the two cannot drift silently. When
+// mach's reader changes a rule, change it here too.
 //
-// Where it reads: adr.py reads the main checkout's committed state (git's HEAD). The observer reads
-// no git objects (it has no git dependency and runs no command), so this reads the ADR folder in the
-// main checkout's working tree, as adr.py itself does in a project with no commit yet. A file edited
-// and not committed is therefore read as it is on disk. Callers say so in the reply's basis.
+// Where it reads: mach reads the committed state of the project's own folder (git's HEAD). The
+// observer reads no git objects (it has no git dependency and runs no command), so this reads the ADR
+// folder in the project's own folder as it is on disk, as mach does in a project with no commit yet. A
+// file edited and not committed is therefore read as it is on disk. Callers say so in the reply's basis.
 //
 // Deliberate differences, each in the direction of saying more, never less:
 //   - a file that cannot be read (too large to read at all, a link, a race) is listed as unreadable
-//     with its reason; adr.py's files_on_disk skips such a file;
+//     with its reason;
 //   - a folder reached through a symbolic link is not followed, and that is reported as a problem;
 //   - at most MaxFiles Markdown files of the folder are read; more is reported as a problem.
 //
-// One narrow difference in the other direction: whether a name "starts with a digit" uses Unicode
-// decimal digits; Python's str.isdigit also counts a few other digit characters (superscripts,
-// circled digits), so a file named with one of those first is not listed here.
+// Whether a name "starts with a digit" uses Unicode decimal digits.
 package adr
 
 import (

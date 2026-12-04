@@ -6,9 +6,6 @@ package main
 import (
 	"context"
 	"os"
-	"path/filepath"
-	"runtime/pprof"
-	"strconv"
 
 	"mach/internal/cli"
 	"mach/internal/fault"
@@ -23,7 +20,7 @@ func main() {
 	if len(args) == 1 && args[0] == "--version" {
 		args = []string{"version"}
 	}
-	os.Exit(profiled(func() int { return run(args) }))
+	os.Exit(run(args))
 }
 
 // run runs one command of the tree.
@@ -37,21 +34,4 @@ func run(args []string) int {
 		}
 	}
 	return fault.Guard(in, os.Stderr, func() int { return cli.Run(context.Background(), root, args, sys) })
-}
-
-// profiled runs a command, writing this run's CPU profile into MACH_STATION_PROFILE (a folder) when that is set:
-// profiles of real use are merged into cmd/mach/default.pgo for the profile-guided build.
-func profiled(run func() int) int {
-	dir := os.Getenv("MACH_STATION_PROFILE")
-	if dir == "" {
-		return run()
-	}
-	f, err := os.Create(filepath.Join(dir, "mach-"+strconv.Itoa(os.Getpid())+".pprof"))
-	if err != nil || pprof.StartCPUProfile(f) != nil {
-		return run()
-	}
-	code := run()
-	pprof.StopCPUProfile()
-	f.Close()
-	return code
 }

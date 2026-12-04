@@ -14,7 +14,7 @@ import (
 )
 
 // ManifestPath is the install record, relative to the project: which version of MACH is installed and the SHA-256 of
-// every file the install wrote. The setup area writes it (0.38.1: bin/mach-installer); the doctor only reads it.
+// every file the install wrote. The setup area writes it (0.38.1: bin/mach); the doctor only reads it.
 const ManifestPath = ".factory/.mach-manifest.json"
 
 // Manifest is the install record as 0.38.1's installer writes it; the doctor reads version, files and programs.
@@ -35,7 +35,7 @@ type ProgramRecord struct {
 // machPath is where MACH's one program is in a project.
 const machPath = ".factory/bin/mach"
 
-// localBuild is the install record's source for a copy built in a MACH checkout (0.38.1: bin/mach-installer).
+// localBuild is the install record's source for a copy built in a MACH checkout (0.38.1: bin/mach).
 const localBuild = "this MACH checkout's own build"
 
 const programLimit = 10 * time.Second

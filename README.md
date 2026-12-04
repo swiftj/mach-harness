@@ -4,7 +4,7 @@ MACH (Multi-Agent Construction Harness) is a software factory for Claude Code. A
 
 > **Status: 0.50.0.** [`docs/BLUEPRINT.md`](docs/BLUEPRINT.md) is the full blueprint.
 
-![The Factory Floor: an isometric drawing of the factory with three tickets being built, each in its own cell](docs/images/factory-floor-isometric.jpg)
+![The Factory Floor: an isometric drawing of the factory with three tickets being built, each in its own workspace](docs/images/factory-floor-isometric.jpg)
 
 *The Factory Floor, showing its built-in sample factory. [Two short films](#what-it-looks-like) show MACH at work.*
 
@@ -59,33 +59,30 @@ Some words used below:
 
 - A **slice** is one thin, complete outcome for one kind of user, small enough to build and check in one go.
 - A slice **marked ready** is saved as a GitHub issue under its epic's issue; that issue is how it reaches the builders.
-- A **ticket** is one piece of work in the factory. A **cell** is the ticket's private workspace: its own Git worktree and branch, so all building happens on that branch and nothing touches `main`, or your project's own folder, until it is merged.
+- A **ticket** is one piece of work in the factory. Each ticket has a private workspace: its own Git worktree and branch, so all building happens on that branch and nothing touches `main`, or your project's own folder, until it is merged.
 - A **station** is one step of the line (groom, build, verify, review, merge, clean up), run by its own agent with a fresh context.
 
 ## Install
 
-You need Claude Code, `git` 2.36 or later, and `python3` 3.8 or later.
+You need Claude Code and `git` 2.36 or later, on a Mac with Apple silicon. The GitHub CLI (`gh`) is needed to save slices as GitHub issues and to verify what the installer downloads.
 
-**As a plugin, for every project.** In Claude Code:
-
-```
-/plugin marketplace add swiftj/mach-harness
-/plugin install mach@mach-harness
-```
-
-Then run `/mach:init` once in each project. It creates the factory files (`.factory/`, `REVIEW.md`, `AGENTS.md`, MACH's guidance in `CLAUDE.local.md`), keeps them out of Git on your computer, and overwrites nothing that exists.
-
-**With one command, for one project.** From the project's root:
+MACH is one program, `mach`. It carries everything MACH puts in a project (its skills, agents and workflow), so one file is the whole install, and it installs, updates and removes itself. From the project's root:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | sh
 ```
 
-This installs the newest release, after checking it, and prints one `MACH source:` line saying what it verified. Restart Claude Code afterwards. Run it again later to update.
+This downloads the newest release's `mach`, checks it against the release's checksum and, with `gh`, its build provenance, puts it at `.factory/bin/mach` and runs `.factory/bin/mach install`. It prints one `MACH program:` line saying what it verified. Restart Claude Code afterwards. To update later, run `.factory/bin/mach upgrade` (or the same command again).
+
+The install creates the factory files (`.factory/`, `REVIEW.md`, `AGENTS.md`, MACH's guidance in `CLAUDE.local.md`) and the commands `/mach` and `/mach-<name>` in `.claude/`, and overwrites nothing of yours.
+
+**Other machines.** MACH is released for macOS on Apple silicon only. On Linux or Windows, build `mach` from a checkout of this repository with Go (`make mach-linux` or `make mach-windows`), then run `install.sh` with `MACH_SOURCE=<the checkout>`, or run the program it built with `install` in your project. Such a build is not verified. The details are in [Installing](docs/guides/INSTALLING.md).
+
+**From MACH 0.38.** MACH 0.38.1 was the last version written in Python. Run the install command again in the project: it puts `mach` in place, removes the files 0.38 installed (a file of MACH's own that you changed is saved in `.factory/mach-backup-<time>/` first), and leaves your tickets, specs, records and settings as they are. If you ran the Factory in the background, start it again with `/mach factory start`: it asks for your consent again.
 
 **MACH is installed for you alone.** Everything it puts in the project is kept out of Git by that clone's own `.git/info/exclude`, which Git never commits. No file your project commits is written to: MACH's guidance for agents goes in `CLAUDE.local.md`, and it adds nothing to `CLAUDE.md`, `.gitignore` or a Makefile. So updating MACH makes no change a teammate sees and needs no pull request, each person installs the version they want, and a teammate who does not use MACH sees nothing. After a fresh clone, or `git clean` with `-x`, run the installer again.
 
-To share the project's settings with a team, install with `--share-settings` (`... | bash -s -- install --share-settings`). `.factory/config.json`, `REVIEW.md`, `AGENTS.md` and the verify kit are then left for Git to see, and you commit them yourself. MACH's own files stay out of Git either way.
+To share the project's settings with a team, install with `--share-settings` (`... | sh -s -- install --share-settings`). `.factory/config.json`, `REVIEW.md`, `AGENTS.md` and the verify kit are then left for Git to see, and you commit them yourself. MACH's own files stay out of Git either way.
 
 **If an older MACH was committed to the project.** The installer removes what the older version left: every file in MACH's own folders that is not part of the new version, its sections in `CLAUDE.md` and `.gitignore`, `.factory/mach.mk` and the Makefile line that included it. It takes MACH's files out of Git's index, leaves them on your computer, and prints the one command that commits the removal. It never commits. Three things to know while a team changes over:
 
@@ -95,17 +92,19 @@ To share the project's settings with a team, install with `--share-settings` (`.
 
 A project that already keeps `.factory/config.json` in Git keeps its settings shared; the installer says so.
 
-Each install brings all of MACH's own files to the new version: its skills, agents and workflow in `.claude/`, and its files in `.factory/bin/`. MACH's scripts depend on each other, so they must all come from one version. If you or a Claude session changed one of those files, MACH saves your version in `.factory/mach-backup-<time>/` first and says so at the end. Your tickets, specs, settings and Product Studio drafts are never touched. `python3 .factory/bin/mach-installer status` tells you if MACH's files do not match the installed version; running the installer again fixes that.
+Each install brings all of MACH's own files to the program's version: its skills, agents and workflow in `.claude/`, and its programs in `.factory/bin/`. If you or a Claude session changed one of those files, MACH saves your version in `.factory/mach-backup-<time>/` first and says so at the end. Your tickets, specs, settings and Product Studio drafts are never touched. `.factory/bin/mach installed` tells you if MACH's files do not match the installed version; `.factory/bin/mach install` fixes that.
+
+**Updating.** `.factory/bin/mach upgrade` downloads the newest release beside the program in place, checks it as the installer does, has it answer `mach version`, and only then replaces the program and installs the new release's files. `--release <version>` names a release; `--back` puts back the program the last upgrade replaced (kept as `.factory/bin/mach.previous`).
 
 **Where MACH's own tickets go.** The first install chooses, and says which in a `tickets` line. In a Git repository whose `origin` remote is on GitHub, tickets MACH files itself, such as the hardening ticket a weak first audit asks for, are GitHub issues in that repository, named by their numbers (`/mach 12`). Anywhere else they are Markdown files in `.factory/tickets/`. To change it, set `"tickets.provider"` in `.factory/config.json` to `"local"` or `"github"`; an install never changes that setting once the file exists. If GitHub cannot take a ticket (no `gh`, not signed in, no network), MACH keeps it in `.factory/tickets/` and says why.
 
 If it says the newest release could not be found, GitHub's API did not answer from your network (it allows a limited number of unsigned requests an hour). Name the release yourself:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | MACH_VERSION=0.50.0 bash
+curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | MACH_VERSION=0.50.0 sh
 ```
 
-To install what is on the `main` branch ahead of the next release, use `MACH_REF=main` in place of `MACH_VERSION`; a branch install is not checksum-verified, and the installer says so.
+To install what is on a branch ahead of the next release, build `mach` in a checkout of that branch (`make mach`) and run the installer with `MACH_SOURCE=<the checkout>`; such a build is not verified, and the installer says so.
 
 **Then check the setup:**
 
@@ -113,9 +112,9 @@ To install what is on the `main` branch ahead of the next release, use `MACH_REF
 /mach doctor
 ```
 
-It checks Git, Python, Claude Code, your ticket tracker's sign-in and the MACH files, and lists what to do about anything missing. It changes nothing.
+It checks Git, Claude Code, your ticket tracker's sign-in, the MACH program and files, and the project, and lists what to do about anything missing. It changes nothing.
 
-Both installs also fetch two small programs for the browser views (Product Studio's app and the Factory Floor), for Apple silicon Macs and Linux. On an Apple silicon Mac they also fetch `mach`, MACH's native program, which runs the stations it has ported (today the build station); everywhere else every station runs in Python. Skip them with `--no-studio`, `--no-floor` and `--no-native` (or `MACH_STUDIO=skip`, `MACH_FLOOR=skip`, `MACH_NATIVE=skip`). What is downloaded, how it is verified, and the options to skip or pin a version are in [Installing](docs/guides/INSTALLING.md).
+The install also fetches two small programs for the browser views (Product Studio's app and the Factory Floor). Skip them with `--no-studio` and `--no-floor` (or `MACH_STUDIO=skip`, `MACH_FLOOR=skip`); `.factory/bin/mach programs` fetches them later. What is downloaded, how it is verified, and the options to skip or pin a version are in [Installing](docs/guides/INSTALLING.md).
 
 ## The two commands
 
@@ -126,9 +125,9 @@ Almost everything goes through two commands.
 | `/mach-studio` | Product managers | The workspace for the project, its epics and slices, saved as GitHub issues |
 | `/mach` | Engineers | The line: move a ticket, see the status of every ticket, take in product work, check the setup |
 
-Both take plain words as well as the forms shown in this guide: "where do things stand", "what is LOCAL-004 waiting for?", "open the Factory Floor". Each also opens its web app in your browser, with nothing more to say: `/mach-studio` on its own opens Product Studio, and `/mach floor` opens the Factory Floor. Both always open the release of MACH installed in the project. With the plugin they are `/mach:studio` and `/mach:run floor`.
+Both take plain words as well as the forms shown in this guide: "where do things stand", "what is LOCAL-004 waiting for?", "open the Factory Floor". Each also opens its web app in your browser, with nothing more to say: `/mach-studio` on its own opens Product Studio, and `/mach floor` opens the Factory Floor. Both always open the release of MACH installed in the project.
 
-**Names.** With the one-command install the main command is `/mach`, and the others carry a dash: `/mach-studio`, `/mach-intent`. With the plugin every command carries the plugin's name and a colon, so the main one is `/mach:run` and the others `/mach:studio`, `/mach:intent`; Claude Code does not let a plugin's command be a bare `/mach`. This guide uses the first form. In a terminal, `mach` is a different thing: the installer (`mach install`, `mach status`, `mach uninstall`).
+**Names.** The main command is `/mach`, and the others carry a dash: `/mach-studio`, `/mach-intent`. In a terminal, `.factory/bin/mach` is the program behind them; you need it only to install, update or remove MACH (`mach install`, `mach upgrade`, `mach installed`, `mach uninstall`).
 
 ## How work flows
 
@@ -277,7 +276,7 @@ The contract engineer plans under the accepted ones and names each it relied on;
 /mach new "Let workspace admins invite a teammate by email"
 ```
 
-MACH creates a ticket and a cell and interviews you, the same way as in Product Studio. On your yes it writes the why (`intent.md`), the spec, the boundary contracts and a test-first plan into the cell. Then:
+MACH creates a ticket and its workspace and interviews you, the same way as in Product Studio. On your yes it writes the why (`intent.md`), the spec, the boundary contracts and a test-first plan into the ticket's folder. The plan starts from what MACH already knows: a plan brief (the decisions that apply, the contracts, the test command, the risk tier and why) and a skeleton of the plan written from the spec, which the contract engineer fills in. Then:
 
 ```
 /mach LOCAL-001
@@ -310,7 +309,7 @@ To look, or to do one step yourself:
 /mach product import <folder>   a ready folder handed to you outside Git
 ```
 
-Dispatch opens the cell and stops; `/mach <ticket>` then runs it. Nothing is dispatched without your command, except by the Factory once a pull has handed it work on this machine. The Factory tells the slice's issue as it goes: building, a question for the product manager, shipped (and closed once merged).
+Dispatch opens the ticket and stops; `/mach <ticket>` then runs it. Nothing is dispatched without your command, except by the Factory once a pull has handed it work on this machine. The Factory tells the slice's issue as it goes: building, a question for the product manager, shipped (and closed once merged).
 
 ### Several tickets at once
 
@@ -318,7 +317,7 @@ Dispatch opens the cell and stops; `/mach <ticket>` then runs it. Nothing is dis
 /mach 2 3 5
 ```
 
-MACH shows the schedule first, then runs the tickets with the belt workflow (`mach-belt`; `mach:belt` with the plugin). Each ticket is built, verified and reviewed in its own cell, and the run ends with what each one is waiting for.
+MACH shows the schedule first, then runs the tickets with the belt workflow (`mach-belt`, the one Claude Dynamic Workflow MACH uses). Each ticket is built, verified and reviewed in its own workspace, and the run ends with what each one is waiting for.
 
 MACH decides what may run together by fixed rules, and it only ever runs fewer than the limit, never more:
 
@@ -360,7 +359,7 @@ Issues that a production monitoring account files and labels itself can also be 
 
 ### Watching it
 
-Run `/mach floor` (`/mach:run floor` with the plugin), or say "open the Factory Floor". It opens in your browser: the Line (every ticket, station by station, and what needs you), the Floor (the factory as an isometric drawing) and Analytics (how well the factory runs). You can decide there what waits for you (approve, send back, merge, answer open questions) and stop a running Factory. It never starts the Factory, and it serves this computer only.
+Run `/mach floor`, or say "open the Factory Floor". It opens in your browser: the Line (every ticket, station by station, and what needs you), the Floor (the factory as an isometric drawing) and Analytics (how well the factory runs). You can decide there what waits for you (approve, send back, merge, answer open questions) and stop a running Factory. It never starts the Factory, and it serves this computer only.
 
 ### Releasing
 
@@ -387,19 +386,19 @@ These are the cases, and what each choice runs if you would rather type it yours
 | The spec has open questions | Finish the interview: `/mach <ticket>` continues it |
 | Waiting for a person's approval (a high-risk change, or a Silver repository) | Read the findings it shows, then `/mach approve <ticket>`. It records your approval and carries the ticket on to the merge and cleanup. To have something changed first: `/mach send-back <ticket> "<why>"`. Your reason goes to the builder as the finding to answer, and it uses one of the ticket's three rounds |
 | The review's security veto rejected a round | The builder fixes it as usual. If you have read the finding and accept it for this commit, say so: `/mach except <ticket> <round>/<seat>/<n> "<why>"`, before the builder starts again, naming every vetoing blocker you accept. A reviewer whose only blockers you excepted then counts as approving, so this works at any risk tier; a reviewer with any other blocker still rejects, and MACH refuses if the round would still fail. Only a blocker that vetoed can be excepted, never an ordinary one. It is not an approval: a high-risk change still needs yours. It holds only for the commit reviewed, and until the date you give with it |
-| A security exception has expired | Record a new one the same way, or abandon the ticket. Nothing merges past an expired exception |
+| A security exception has expired | Record a new one the same way, or carry the ticket on so the builder fixes the finding. Nothing merges past an expired exception |
 | Approved, waiting for a person to merge | `/mach merge <ticket>` |
-| Blocked: escalated after three rounds | `/mach explain <ticket>`, then fix it yourself or abandon it: `/mach abandon <ticket> "<why>"` |
+| Stopped after its rounds were used | `/mach explain <ticket>`, then carry it on with a fix: `/mach decide` offers "Carry on with a fix" first, with room for what the builder should do differently, and gives the ticket one more round on the same branch |
 | The repository is Bronze | `/mach audit` lists what to fix |
 | A build stopped at a gate before any review | Run it again, or start the plan over: `/mach replan <ticket> "<why>"` |
-| A worker is already on this ticket | Wait for it; or, if that worker is gone, tell Claude Code to take over |
+| A worker is already on this ticket | MACH says who has it and since when; name the ticket (`/mach <ticket>`) and it carries on with you, or leave it with the worker |
 | The plan cannot follow an architecture decision | Record an exception for this ticket: `/mach adr except <ticket> <ADR-NNNN> "<why>"`. Or supersede the ADR by pull request, then `/mach replan <ticket> "<why>"` |
 | A high-risk ticket proposes a new architecture decision | Read the proposal, then `/mach adr accept <ticket> <ADR-NNNN>`; it is accepted on the ticket's branch and lands with the change |
 | An ADR file cannot be read | Fix it by pull request; `/mach adr list` names the problem, and `/mach <ticket>` plans the ticket once it is fixed |
 | The project's basic technical decisions are not written down | `/mach adr baseline`: it drafts them, asks you about what the repository does not show, and accepts them on your word; put them on the main branch (it offers a pull request, or a direct commit if `adr.landing` is `main`; MACH needs no review of its own); `/mach <ticket>` plans the ticket once they are merged |
 | The audit is missing or out of date | `/mach audit` |
 
-A ticket gets three judging rounds in all, counting failed verifications and rejected reviews. On the third failure it is handed to a person; the factory does not keep trying.
+A ticket gets three judging rounds, counting failed verifications and rejected reviews. On the third failure it stops for a person; the factory does not keep trying by itself. A person's start (`/mach <ticket>`, `/mach pull`, a carry-on) gives it a fresh set of rounds, and its work so far is always kept: MACH never proposes starting over or abandoning it. Abandoning a ticket happens only on your own word (`/mach abandon <ticket> "<why>"`), and deletes its work from this machine.
 
 ### Being told when the factory is waiting
 
@@ -467,7 +466,7 @@ A cost appears only where one was recorded, which today means work the superviso
 | `/mach except <ticket> <round>/<seat>/<n> "<why>"` | Accept a security blocker that vetoed a round, for the commit reviewed, with your reason; never offered unprompted, never unattended |
 | `/mach merge <ticket>` | Merge an approved ticket yourself |
 | `/mach replan <ticket> "<why>"` | Start a ticket's plan over, before any review round; the old plan is kept |
-| `/mach abandon <ticket> "<why>"` | Drop a ticket; its work is kept first (in its archive, or in Git) |
+| `/mach abandon <ticket> "<why>"` | Drop a ticket on your own word: its work is deleted from this machine for good |
 | `/mach adr list` | Every architecture decision: ID, title, status, what it applies to, problems |
 | `/mach adr new "<decision>"` | A short interview, then a new ADR written as proposed for you to commit by pull request |
 | `/mach adr except <ticket> <ADR-NNNN> "<why>"` | Let one ticket depart from an accepted ADR, with your reason |
@@ -481,17 +480,29 @@ A cost appears only where one was recorded, which today means work the superviso
 | `/mach factory status\|start\|pause\|resume\|disable\|stop` | The Factory on this machine; `start` keeps it running after Claude Code closes; `/mach stop` stops it |
 | `/mach release status\|qualify\|show` | Is an epic, or a set of slices, ready to release, at one commit |
 | `/mach-intent <ticket or idea>` | The interview, spec, contracts and plan; `--headless` when no person can answer |
-| `/mach-build <ticket>` | Build test-first inside the cell; the separate parts of a plan written in parts are built at the same time, in lanes |
+| `/mach-build <ticket>` | Build test-first in the ticket's workspace; the separate parts of a plan written in parts are built at the same time, in lanes |
 | `/mach-verify <ticket>` | Prove the built slice with captured evidence |
 | `/mach-review <ticket>` | The review panel; `approve --by <name>` records a person's approval |
 | `/mach-merge <ticket>` | Land exactly the approved commit; `--by-person` to merge it yourself |
-| `/mach-cleanup <ticket>` | Remove a finished cell, keeping its archive when `cleanup.archive` says to; `--abandon "<why>"` to drop one; `forget` to clear what was kept |
+| `/mach-cleanup <ticket>` | Remove a finished ticket's workspace, keeping its archive when `cleanup.archive` says to; `--abandon "<why>"` to drop one; `forget` to clear what was kept |
 | `/mach-observe` | Scorecard of finished tickets and proposed rule changes |
 | `/mach-audit` | The repository's readiness tier |
 | `/mach-ticket list\|view\|create\|update\|comment\|ingest-telemetry` | The ticket queue, and crash reports turned into tickets |
-| `/mach:init` | Plugin only: create the factory files in a project |
 
-Outside Claude Code: `python3 .factory/bin/mach-installer status` (what is installed, whether Git is kept out, and the open cells), `git worktree list` (the worktrees behind them), `python3 .factory/bin/mach-installer uninstall`. MACH needs no Makefile and adds nothing to yours.
+Outside Claude Code, from the project's root:
+
+| Command | What it does |
+|---|---|
+| `.factory/bin/mach installed` | What is installed, what you changed, whether Git is kept out, the programs in `.factory/bin` and the open tickets |
+| `.factory/bin/mach install` | Install MACH again at this program's version, or bring its files back to it |
+| `.factory/bin/mach upgrade` | Bring the program to the newest release (`--release <version>`), then install that release's files; `--back` puts back the one before |
+| `.factory/bin/mach programs` | Bring Product Studio's app and the Factory Floor to the installed release |
+| `.factory/bin/mach uninstall` | Remove what MACH installed |
+| `.factory/bin/mach version` | Which release of MACH this is |
+
+`git worktree list` shows the worktrees behind the open tickets. MACH needs no Makefile and adds nothing to yours.
+
+The program answers with an exit code: 0 when it did what was asked, 1 when it refused (it says why and what to do next), 2 when the command line was not understood, and 3 when the program itself failed (it writes a fault record). A command that reports how something stands, such as a check, exits 0 and says the outcome in its answer; `/mach doctor` always exits 0.
 
 What each station checks and refuses is in the [Station Reference](docs/guides/STATION_REFERENCE.md).
 
@@ -512,7 +523,7 @@ Settings are in `.factory/config.json`. The ones people change most:
 | `factory.max_parallel_high` | `3` | How many High-risk tickets may run at once |
 | `factory.max_builders` | `factory.max_parallel` + `build.max_lanes` - 1 (6 with the defaults) | How many builders may run on this machine across every ticket, so one ticket can open all its lanes while others build. A lane that waits for a place says why, on the Line and in `/mach status` |
 | `build.max_lanes` | `3` | How many parts of one ticket's plan may be built at the same time, in lanes. Only a plan written for it (in parts, or with `after` marks) is built this way. `1` builds one task at a time |
-| `cleanup.archive` | `raised` | Whether cleanup keeps a finished ticket's archive (its records and evidence files) in `.factory/archive/`: `none`, `raised` (only for a ticket a person decided something on) or `all`. With none, what you might want back stays in Git; `cleanup.py forget` clears what was kept |
+| `cleanup.archive` | `none` | Whether cleanup keeps a finished ticket's archive (its records and evidence files) in `.factory/archive/`: `none`, `raised` (only for a ticket a person decided something on) or `all`. With none, what you might want back stays in Git; `/mach-cleanup forget` clears what was kept |
 | `factory.claim_minutes` | `90` | How long a worker's claim on a ticket holds without news of it, before another worker may take the ticket |
 | `factory.notifications` | not set | `false` forbids notifications for this project on every machine. Nothing in this file can turn them on |
 | `merge.pr.inline_findings` | `true` | With `merge.method` `pr`, post the review panel's findings on the pull request |
@@ -520,7 +531,10 @@ Settings are in `.factory/config.json`. The ones people change most:
 | `build.heavy_tests` | not set | The project's slowest tests, run less often: a list of test file globs, or of `{"tests": [<globs>], "guards": [<globs>]}` naming the files they protect. The build's checkpoint runs leave them out unless a task changed what they guard (or the tests themselves); the finish, the join, verification, the merge and release qualification run everything. `/mach doctor` suggests files to list |
 | `build.commands.test_checkpoint` | not set | With `build.heavy_tests`, a lighter test command for checkpoint runs, for a test runner that cannot leave files out by name (Gradle, Maven, `go test`, `cargo test`, or a script). vitest, jest, pytest and Python's unittest need none |
 | `commands.env` | not set | Extra environment variables for every project command MACH's stations run, as a map of names to values. `{cache}` is MACH's cache folder (`.factory/cache`) and `{project}` the project's folder, for example `"CARGO_HOME": "{cache}/cargo"`. A command's own leading `VAR=value` wins over it; it wins over your environment and over MACH's own choice. Never put a credential here |
-| `models.*` | `fable`, `opus`, `sonnet`, `haiku` | The model tier for planning, contracts, building and utility work |
+| `models.*` | `planning` `fable`, `contracts` and `build` `opus`, `review`, `verify` and `audit` `sonnet`, `utility` `haiku` | The model tier for each kind of work |
+| `risk.enforcement_points` | `[]` | Folders or patterns where this project enforces its rules (a policy folder, a gateway, a custom guard): a change to a file there is always High risk |
+| `risk.not_enforcement_points` | `[]` | Folders or patterns that never make a change High by themselves, such as screens that only show what a rule decided |
+| `intent.lanes_from_tasks` | `6` | A plan with fewer tasks than this is not divided into lanes |
 | `tickets.github.request_label` | `mach:request` | The label a person with write access applies to turn an issue into a request |
 | `tickets.github.status_comments` | `true` | `false` stops MACH's comments on request issues; its labels are still set |
 | `adr.dir` | `docs/adr` | The folder of the project's architecture decision records |
@@ -544,59 +558,45 @@ A high-risk change always needs a person's approval in review unless you change 
 
 ## Uninstall
 
-Script install or scaffold, from the project's root:
+From the project's root:
 
 ```bash
-python3 .factory/bin/mach-installer uninstall
+.factory/bin/mach uninstall
 ```
 
-Plugin:
-
-```
-/plugin uninstall mach@mach-harness
-```
-
-Uninstall removes exactly the files MACH installed and you have not changed (and Python's compiled copies of those scripts, which it lists), and takes its section back out of `CLAUDE.local.md` and the clone's `.git/info/exclude`. A file you edited is kept and reported; `--force` removes it after saving a backup in `.factory/mach-backup-<time>/`. Your tickets, specs, cells and archives are your project's data and are never touched. An untouched project is left byte-for-byte as it was.
+Uninstall removes exactly the files MACH installed and you have not changed, its programs in `.factory/bin/`, and its section in `CLAUDE.local.md` and the clone's `.git/info/exclude`. A file you edited is kept and reported; `--force` removes it after saving a backup in `.factory/mach-backup-<time>/`. `--dry-run` shows what would go. Your tickets, specs, ticket folders and archives are your project's data and are never touched. An untouched project is left byte-for-byte as it was.
 
 ## Developing MACH
 
+You need Go, and Node with pnpm for the two web apps.
+
 ```bash
-make test        # validator, cell gates, ticket adapter, audit, build, verify, review, merge, cleanup and observe gates, installer round trips
-make validate    # plugin and marketplace manifests
+make test        # the Go tests of mach, Product Studio's host and the observer
+make validate    # every skill's and agent's front matter, and that the texts name only commands mach has
+make mach        # build mach into apps/mach/bin/mach (on a Mac with Apple silicon, the released build)
 ```
 
-To try the plugin from a clone without installing it: `claude --plugin-dir /path/to/mach-harness`.
+The web apps' checks run from `web/`: `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm --filter @mach/product-studio test` and `pnpm --filter @mach/factory-floor test`. To try a build in a project, run `apps/mach/bin/mach install --project <the project>`.
 
 | Path | Purpose |
 |------|---------|
-| `skills/ticket/` | The ticket skill: `SKILL.md` and `ticket.py` (trackers and telemetry). |
-| `skills/audit/` | The audit skill: `SKILL.md` and `audit.py` (scorecard and gate). |
-| `skills/build/` | The build skill: `SKILL.md` and `build.py` (start gates, red/green enforcement, build report). |
-| `skills/verify/` | The verify skill: `SKILL.md`, `verify.py` (evidence records and verdict) and the per-app-type runner guide. |
-| `skills/review/` | The review skill: `SKILL.md`, `review.py` (panel, votes, tally), the reviewer brief and one checklist per seat. |
-| `skills/merge/` | The merge skill: `SKILL.md` and `merge.py` (commit-bound approval, revalidation, local or pull-request merge). |
-| `skills/cleanup/` | The cleanup skill: `SKILL.md` and `cleanup.py` (what is kept, teardown, run record, forget). |
-| `skills/observe/` | The observe skill: `SKILL.md` and `observe.py` (scorecard, patterns, report check). |
-| `skills/run/` | The orchestrator: `SKILL.md` and `run.py` (what happens next to a ticket). |
-| `workflows/belt.js` | The Dynamic Workflow that runs several tickets in parallel. |
-| `skills/intent/` | The grooming skill: `SKILL.md`, templates, grammar references, `validate_slice.py`, `cell.py`. |
-| `skills/init/` | Plugin-only wrapper around `bin/mach-installer scaffold`. |
-| `agents/contract-engineer.md` | Stage 2 of grooming, pinned to the `opus` tier. |
-| `agents/builder.md` | The build station, pinned to the `sonnet` tier. |
-| `agents/verifier.md` | The verify station, pinned to the `sonnet` tier, always a fresh context. |
-| `agents/reviewer.md` | One seat on the review panel; the review station sets its model per seat. |
+| `apps/mach/` | `mach`, MACH's one program (Go, standard library only): every station, the orchestrator, the Factory, Product Studio's commands, and install, upgrade and uninstall. `cmd/mach` is the command table; `internal/` holds one package per area. `CONVENTIONS.md` is how it is written. |
+| `skills/<name>/` | Each skill's `SKILL.md`, with its references and templates; installed as `.claude/skills/mach/` (the run skill, `/mach`) and `.claude/skills/mach-<name>/`. |
+| `agents/` | The contract engineer, builder, verifier and reviewer agents; installed as `.claude/agents/mach-*.md`. |
+| `workflows/belt.js` | The `mach-belt` Dynamic Workflow that runs several tickets in parallel in a conversation. |
+| `templates/` | What `mach install` puts in a project: the settings file, `REVIEW.md`, `AGENTS.md` and MACH's guidance. |
 | `apps/studio/`, `apps/observer/` | The Product Studio host and the Factory Floor's observer (Go), each with `build.sh` (embeds its web app) and `smoke.sh`. |
-| `bin/mach-installer`, `install.sh` | The installer. |
-| `templates/` | What gets scaffolded into a project. |
-| `docs/` | The guides (`docs/guides/`), the original design notes for each station, and the prd-slice skill the interview is adapted from. |
+| `web/` | The two web apps and what they share (a pnpm workspace). |
+| `install.sh` | The one-line installer: fetches `mach`, checks it and runs `mach install`. |
+| `docs/` | The guides (`docs/guides/`), the blueprint, the milestone designs (`docs/mach-next/`), and the prd-slice skill the interview is adapted from. |
 
-When you change the validator, change its references, the fixture in `tests/fixtures/`, and the tests together: a test fails if any rule code the validator can emit is missing from `skills/intent/references/`.
+The skill files, agents, templates and workflow are carried inside `mach` (`make mach` copies them in before it builds), so a change to them reaches a project with the next build of the program.
 
 ### Releasing
 
-Set the new version in `.claude-plugin/plugin.json`, merge to `main`, then push a tag `v<version>`. The `release` workflow tests, builds the Product Studio host and the Factory Floor's observer for each machine with their web apps embedded, packages the repository at the tag as `mach-<version>-source.tar.gz` (what `install.sh` installs) and installs it into an empty project as a smoke test, writes `SHA256SUMS` for all of them, attests the build provenance of the programs, the source archive and `SHA256SUMS`, writes an SBOM for each program, and publishes the GitHub release the installer downloads from. The tag must match the plugin's version or the workflow stops.
+Set the new version in `VERSION`, merge to `main`, then push a tag `v<version>`. The `release` workflow builds and tests `mach` on a macOS runner with Apple silicon (`mach-darwin-arm64`, profile-guided, checked to answer as the release and to install into and uninstall from a scratch project), compiles the Linux and Windows builds without publishing them, builds the Product Studio host and the Factory Floor's observer for each machine with their web apps embedded, writes `SHA256SUMS`, attests the build provenance of every program, `install.sh` and `SHA256SUMS`, writes an SBOM for each program, and publishes the GitHub release the installer downloads from. The tag must match `VERSION` or the workflow stops.
 
-Before publishing, each program is started on a runner of its own kind (`apps/studio/smoke.sh`: open the one-time link, load the app, ask the engine for status; `apps/observer/smoke.sh`: open the link, read the API, check that only GET is answered, stop cleanly). Running the workflow by hand from the Actions tab builds and smoke-tests everything and publishes nothing.
+Before publishing, each program is started on a runner of its own kind (`apps/studio/smoke.sh`: open the one-time link, load the app, ask `mach` for status; `apps/observer/smoke.sh`: open the link, read the API, check that only GET is answered, stop cleanly), and on the Mac `install.sh` installs the release from a copy of the release folder. Running the workflow by hand from the Actions tab builds and smoke-tests everything and publishes nothing.
 
 ## License
 

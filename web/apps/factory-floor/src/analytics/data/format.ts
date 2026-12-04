@@ -89,9 +89,9 @@ export function coverageWords(counted: number | null | undefined, eligible: numb
 }
 
 /**
- * observe.py's `round(value, 3)`: Python rounds the exact binary value half to even, so 0.5625 (exact
- * in binary) is 0.562 while 0.0005 (stored a little above) is 0.001. The observer serves this as
- * `value_rounded`; use it only where that is absent. Null stays null.
+ * The value rounded to 3 places as the observer rounds its `value_rounded`: the exact binary value,
+ * half to even, so 0.5625 (exact in binary) is 0.562 while 0.0005 (stored a little above) is 0.001.
+ * Use it only where the observer gave no `value_rounded`. Null stays null.
  */
 export function roundObserve(v: number | null | undefined): number | null {
   if (!finite(v)) return null;

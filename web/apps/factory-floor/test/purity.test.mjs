@@ -44,10 +44,10 @@ test("src/sim and src/scene use only erasable TypeScript (node strips the types)
   }
 });
 
-test("the real kinds are exactly intake.py EVENT_TYPES", () => {
-  const intake = readFileSync(join(repo, "skills", "run", "scripts", "intake.py"), "utf8");
-  const start = intake.indexOf("EVENT_TYPES = (");
-  const block = intake.slice(start, intake.indexOf("\n)\n", start));
+test("the real kinds are exactly mach's intake EventTypes", () => {
+  const intake = readFileSync(join(repo, "apps", "mach", "internal", "factory", "intake", "ledger.go"), "utf8");
+  const start = intake.indexOf("var EventTypes = []string{");
+  const block = intake.slice(start, intake.indexOf("\n}\n", start));
   const kinds = [...block.matchAll(/"([a-z]+\.[a-z_]+)"/g)].map((m) => m[1]);
   assert.equal(kinds.length, 21);
   assert.deepEqual([...sim.REAL_KINDS].sort(), kinds.sort());
@@ -70,7 +70,7 @@ test("the catalog covers every kind; only real kinds 'exist'; every entry says w
     assert.equal(entry.real, REAL_KINDS.includes(kind));
     assert.equal(entry.telemetry === "exists", entry.real, `${kind}: only intake.EVENT_TYPES kinds exist today`);
     assert.ok(entry.meaning.length > 10 && entry.payload.length > 3 && entry.source.length > 10, kind);
-    if (entry.real) assert.match(entry.source, /\.py/);
+    if (entry.real) assert.match(entry.source, /\b(intake Line|supervise Factory)\./);
   }
 });
 

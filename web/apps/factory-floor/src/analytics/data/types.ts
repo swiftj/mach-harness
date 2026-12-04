@@ -147,7 +147,7 @@ export interface Distribution {
 /** One computed value with what it stands on (a row, a group, a trend bucket). */
 export interface Figure {
   readonly value: number | null;
-  /** observe.py's round(value, 3) as the observer gives it; null when not given. */
+  /** The value rounded to 3 places, half to even, as the observer gives it; null when not given. */
   readonly value_rounded: number | null;
   readonly numerator: number | null;
   readonly denominator: number | null;

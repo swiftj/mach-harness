@@ -3,7 +3,9 @@
 # one-time link, read the session and a few endpoints through the cookie, check the CSP, that a
 # POST is refused on a read route and a write without this host's Origin and the CSRF token is
 # refused, then stop it and require a clean exit. When this binary finds MACH's program mach (built in
-# MACH's repository at apps/mach/bin/mach) "Needs you" is read through it; MACH_FACTORY_NO_START keeps any supervisor from starting.   Usage: smoke.sh <path to mach-observer>
+# MACH's repository at apps/mach/bin/mach) "Needs you" is read through it; MACH_FACTORY_NO_START keeps any
+# supervisor from starting. It needs curl and jq.
+#   Usage: smoke.sh <path to mach-observer>
 set -eu
 BIN=$1
 WORK=$(mktemp -d)
@@ -37,16 +39,18 @@ grep -qi "^content-security-policy: default-src 'none'" "$WORK/headers" || { ech
 
 # The app loads under the CSP: every script and stylesheet index.html names is same-origin,
 # served with its type and the CSP, and no source map is in the binary.
-ASSETS=$(echo "$PAGE" | python3 -c "
-import re, sys
-html = sys.stdin.read()
-assert not re.search(r'<script(?![^>]*\\bsrc=)[^>]*>\\s*\\S', html), 'an inline script'
-assert 'style=\"' not in html, 'an inline style attribute'
-refs = re.findall(r'<script[^>]+src=\"([^\"]+)\"', html) + re.findall(r'<link[^>]+rel=\"(?:stylesheet|modulepreload)\"[^>]+href=\"([^\"]+)\"', html) + re.findall(r'<link[^>]+href=\"([^\"]+)\"[^>]+rel=\"(?:stylesheet|modulepreload)\"', html)
-for r in refs:
-    assert r.startswith('/') and not r.startswith('//'), 'not same-origin: ' + r
-print(' '.join(sorted(set(refs))))
-") || { echo "smoke: index.html does not load under the CSP" >&2; exit 1; }
+printf '%s' "$PAGE" > "$WORK/page"
+if grep -oE '<script[^>]*>[^<]*' "$WORK/page" | grep -v 'src=' | grep -qE '>[[:space:]]*[^[:space:]]'; then
+    echo "smoke: index.html has an inline script" >&2; exit 1
+fi
+if grep -q 'style="' "$WORK/page"; then
+    echo "smoke: index.html has an inline style attribute" >&2; exit 1
+fi
+ASSETS=$( (grep -oE '<script[^>]+src="[^"]+"' "$WORK/page" | sed -E 's/.*src="([^"]+)"/\1/'
+    grep -oE '<link[^>]+>' "$WORK/page" | grep -E 'rel="(stylesheet|modulepreload)"' | sed -nE 's/.*href="([^"]+)".*/\1/p') | sort -u)
+for asset in $ASSETS; do
+    case "$asset" in //*|[!/]*) echo "smoke: index.html loads $asset, which is not same-origin" >&2; exit 1 ;; esac
+done
 for asset in $ASSETS; do
     curl -fsS -D "$WORK/ah" -o /dev/null -b "$JAR" "$ORIGIN$asset" || { echo "smoke: $asset was not served" >&2; exit 1; }
     case "$asset" in
@@ -58,20 +62,22 @@ for asset in $ASSETS; do
     [ "$code" = 404 ] || { echo "smoke: a source map is served for $asset ($code)" >&2; exit 1; }
 done
 
-check() { # check <path> <python assertion on d>
-    curl -fsS -b "$JAR" "$ORIGIN$1" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['ok'], d; d=d['data']; assert $2, d"
+check() { # check <path> <jq condition on the reply's data>
+    curl -fsS -b "$JAR" "$ORIGIN$1" > "$WORK/reply"
+    jq -e ".ok == true and (.data | $2)" "$WORK/reply" >/dev/null ||
+        { echo "smoke: $1 did not answer as expected ($2):" >&2; cat "$WORK/reply" >&2; exit 1; }
 }
-check /api/v1/session "'read_only' not in d and len(d['csrf_token']) > 40 and d['versions']['event']['schema'] == 3 and d['capabilities']['execution'] is False and d['capabilities']['decisions'] in (True, False)"
-check /api/v1/health "d['status'] in ('ok', 'degraded') and 'freshness' in d"
-check "/api/v1/events?schema=3&limit=5" "'events' in d and 'next' in d"
-check "/api/v1/history?limit=5" "'events' in d and 'complete' in d and 'capped' in d"
-check /api/v1/series "'buckets' in d and 'complete' in d"
-check "/api/v1/spans?limit=5" "'items' in d and 'truncated' in d"
-check /api/v1/concurrency "'buckets' in d and all('applies_to' in l for l in d['limits'])"
-check "/api/v1/marks?limit=5" "'items' in d and 'kinds' in d"
-check /api/v1/snapshot "'cursor' in d and 'state' in d"
-check /api/v1/factory/status "d['factory_present'] is True"
-check /api/v1/analytics/metrics "len(d['metrics']) > 40"
+check /api/v1/session '(has("read_only") | not) and (.csrf_token | length) > 40 and .versions.event.schema == 3 and .capabilities.execution == false and (.capabilities.decisions | type) == "boolean"'
+check /api/v1/health '(.status == "ok" or .status == "degraded") and has("freshness")'
+check "/api/v1/events?schema=3&limit=5" 'has("events") and has("next")'
+check "/api/v1/history?limit=5" 'has("events") and has("complete") and has("capped")'
+check /api/v1/series 'has("buckets") and has("complete")'
+check "/api/v1/spans?limit=5" 'has("items") and has("truncated")'
+check /api/v1/concurrency 'has("buckets") and all(.limits[]; has("applies_to"))'
+check "/api/v1/marks?limit=5" 'has("items") and has("kinds")'
+check /api/v1/snapshot 'has("cursor") and has("state")'
+check /api/v1/factory/status '.factory_present == true'
+check /api/v1/analytics/metrics '(.metrics | length) > 40'
 
 code=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X POST "$ORIGIN/api/v1/health")
 [ "$code" = 405 ] || { echo "smoke: a POST was answered $code, not 405" >&2; exit 1; }

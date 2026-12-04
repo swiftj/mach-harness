@@ -123,7 +123,7 @@ test("the scorecard rows keep the observer's rounding: observe's half-to-even re
   }
   const q2 = r.value.metrics.find((x) => x.id === "Q2");
   assert.equal(q2.value, 0.5625);
-  assert.equal(q2.value_rounded, 0.562, "half to even, as Python rounds");
+  assert.equal(q2.value_rounded, 0.562, "half to even, as the observer rounds");
   assert.deepEqual(q2.target_check, { value: 0.85, direction: "above", met: false });
 });
 
@@ -570,7 +570,7 @@ test("number words: empty denominators, one sample, huge values, nonzero cost ne
   assert.equal(D.durationWords(15_183_503_000), "175 d 17 h");
   assert.equal(D.countWords(1234567), "1,234,567");
   assert.equal(D.countWords(Number.MAX_SAFE_INTEGER), "9,007,199,254,740,991");
-  // observe.py's round(x, 3): half to even on the exact binary value (checked against python3).
+  // The observer's value_rounded: 3 places, half to even on the exact binary value.
   for (const [x, want] of [[0.5625, 0.562], [1.4375, 1.438], [0.0625, 0.062], [0.8125, 0.812], [0.0005, 0.001], [2.675, 2.675], [1 / 3, 0.333], [0.9565217391304348, 0.957], [-0.0625, -0.062], [0, 0]]) {
     assert.equal(D.roundObserve(x), want, String(x));
   }

@@ -1,4 +1,4 @@
-// 0.29.0: verify.py's NEEDS_PERSON (a check nothing could prove, and nothing failed) reads in words, is a stop for a person,
+// 0.29.0: mach verify's NEEDS_PERSON (a check nothing could prove, and nothing failed) reads in words, is a stop for a person,
 // and is never counted as a failed verification. Every verify reason code added in 0.29.0 has words.
 import { test } from "node:test";
 import assert from "node:assert/strict";

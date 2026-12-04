@@ -329,14 +329,11 @@ var (
 	mkInclude     = regexp.MustCompile(`(?m)^-?include[ \t]+\.factory/mach\.mk[ \t]*\n?`)
 	mkSeedComment = "# Created by MACH because this project had no Makefile. It is yours to edit."
 	makefiles     = []string{"Makefile", "makefile", "GNUmakefile"}
-	// switches are files of MACH 0.38's doctor beside the program, which turned its Go stations off; there is nothing
-	// left to switch.
-	switchFile = regexp.MustCompile(`^mach(\.[a-z0-9-]+)?\.off$`)
 )
 
 // isPython reports whether a path is one of MACH 0.38's Python files.
 func isPython(dest string) bool {
-	return strings.HasSuffix(dest, ".py") || dest == installerDest || strings.Contains(dest, "/__pycache__/")
+	return strings.HasSuffix(dest, ".py") || strings.Contains(dest, "/__pycache__/")
 }
 
 // apply writes the items and brings the project's MACH files to exactly this version (0.38.1: apply).
@@ -468,8 +465,8 @@ func (s *session) apply(items []item, components []string, records map[string]Pr
 		cache := strings.Contains(dest, "/__pycache__/") || strings.HasSuffix(dest, ".pyc") || filepath.Base(dest) == ".DS_Store"
 		switch {
 		case cache:
-		case switchFile.MatchString(filepath.Base(dest)) || filepath.Base(dest) == filepath.Base(newDest):
-			add("remove", dest, "a switch or download left by an earlier MACH")
+		case filepath.Base(dest) == filepath.Base(newDest):
+			add("remove", dest, "a download left by an earlier upgrade")
 		default:
 			add("remove", dest, fmt.Sprintf("not part of MACH %s; saved to %s", s.n.Version, saved(dest)))
 		}
@@ -688,8 +685,8 @@ func (s *session) leftovers(wanted map[string]bool) []string {
 	return slices.Compact(found)
 }
 
-// binLeftovers are files in .factory/bin an earlier MACH left that no record lists: its installer, the doctor's
-// switches for the Go stations of 0.38, an upgrade's download that never answered.
+// binLeftovers are files in .factory/bin an earlier MACH left that no record lists: an upgrade.s download that
+// never answered.
 func (s *session) binLeftovers(recorded map[string]string) []string {
 	entries, err := os.ReadDir(s.path(".factory/bin"))
 	if err != nil {
@@ -701,7 +698,7 @@ func (s *session) binLeftovers(recorded map[string]string) []string {
 		if _, ok := recorded[dest]; ok || !e.Type().IsRegular() {
 			continue
 		}
-		if dest == installerDest || dest == newDest || switchFile.MatchString(e.Name()) {
+		if dest == newDest {
 			found = append(found, dest)
 		}
 	}

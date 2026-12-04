@@ -15,11 +15,11 @@ import (
 )
 
 // DataDirs are the folders the installer makes, which --fix makes again when they are missing. The setup area makes
-// the same ones (0.38.1: bin/mach-installer DATA_DIRS).
+// the same ones (0.38.1: bin/mach DATA_DIRS).
 var DataDirs = []string{".factory/tickets", ".factory/inbox", ".factory/worktrees", ".factory/archive", "specs/slices"}
 
 // OwnPrefixes are MACH's own files in a project, which an install always brings to the installed version (0.38.1:
-// bin/mach-installer OWN_PREFIXES and OWN_FILES; .factory/bin holds only MACH's programs).
+// bin/mach OWN_PREFIXES and OWN_FILES; .factory/bin holds only MACH's programs).
 var OwnPrefixes = []string{".claude/skills/mach/", ".claude/skills/mach-", ".claude/agents/mach-", ".claude/workflows/mach-", ".factory/bin/", ".factory/mach.mk"}
 
 // RuleFiles are the project's rules agents read.

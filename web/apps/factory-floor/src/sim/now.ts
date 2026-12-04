@@ -106,7 +106,7 @@ export const STILL_AFTER_MS = 10 * 60_000;
  * observer's /factory/status): whether a Factory runs here (MACH's own `factory status`; null when it
  * cannot tell), whether that run is known live (its supervisor's heartbeat is fresh), and the tickets
  * a driver holds a fresh claim on (a Claude Code conversation running `/mach <ticket>`, a belt run:
- * claim.json, fresh by claim.py's rule).
+ * claim.json, fresh by mach's claim rule).
  */
 export interface RecordSilence {
   /** The last record's time. */
@@ -365,7 +365,7 @@ function sentBackFrom(cell: CellState): StationVisit | null {
   return judged.outcome !== null && PASSED.has(judged.outcome) ? null : judged;
 }
 
-/** The station a ticket waits at when nothing is open, from its recorded stage (run.py's next step). */
+/** The station a ticket waits at when nothing is open, from its recorded stage (mach next). */
 export function nextStationOf(cell: CellState): StationId {
   switch (cell.stage) {
     case "interview":
@@ -721,7 +721,7 @@ export function parkingOf(scene: Pick<Scene, "supervisor" | "executions">, cell:
   const recorded = cell.parking;
   // The records say a person unparked it. MACH's own list is read from the ticket itself, so where it says parked (parked again, and that record not held here) it is.
   if (recorded === null && !mach) return null;
-  // run.py's routing sheet says so (`needs: parked`, revision 7), where no parking record is held.
+  // mach next's routing sheet says so (`needs: parked`, revision 7), where no parking record is held.
   const said = recorded === undefined ? recordedNeeds(scene, cell) : null;
   const stopSays = said?.needs === "parked";
   if (recorded === undefined && !mach && !stopSays) return null;

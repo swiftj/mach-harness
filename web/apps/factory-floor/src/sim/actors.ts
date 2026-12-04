@@ -1,13 +1,13 @@
 /**
  * Which part of MACH wrote an event, where it is one of the two non-agent actors. Attribution is
- * by kind, from the real emitters (intake.py, supervisor.py); see ACTOR_KINDS. Intake's own kinds
+ * by kind, from the real emitters (mach's intake and supervisor); see ACTOR_KINDS. Intake's own kinds
  * (intake.validated, slice.materialized, ...) belong to intake, and the engineer's
  * commands to the engineer: neither is attributed here.
  */
 import type { AnySimEvent, EventKind } from "./events";
 import type { ActorId, ActorState } from "./model";
 
-/** Kinds the supervisor writes (supervisor.py Supervisor.once, decided, start, observe, recover, finish). */
+/** Kinds the supervisor writes (the supervisor's Factory.onePass, decided, start, observe, recover, finish). */
 const SUPERVISOR_KINDS: readonly EventKind[] = [
   "revision.discovered",
   "scheduling.decided",
@@ -18,7 +18,7 @@ const SUPERVISOR_KINDS: readonly EventKind[] = [
   "execution.completed",
   "execution.failed",
 ];
-/** Kinds the scheduler writes (intake.py Factory.record and open_cell). */
+/** Kinds the scheduler writes (intake Line.record and openCell). */
 const SCHEDULER_KINDS: readonly EventKind[] = ["dependency.resolved", "dependency.blocked", "slice.integrated", "work.scheduled"];
 
 export const ACTOR_KINDS: Readonly<Record<ActorId, readonly EventKind[]>> = {
@@ -27,8 +27,8 @@ export const ACTOR_KINDS: Readonly<Record<ActorId, readonly EventKind[]>> = {
 };
 
 export const ACTOR_INFO: Readonly<Record<ActorId, { title: string; code: string }>> = {
-  supervisor: { title: "Line supervisor", code: "skills/run/scripts/supervisor.py (Supervisor.once, observe, decided, start, recover, finish, park)" },
-  scheduler: { title: "Scheduler", code: "skills/run/scripts/intake.py (Factory.plan, record, dispatch, open_cell)" },
+  supervisor: { title: "Line supervisor", code: "apps/mach/internal/factory/supervise (Factory.onePass, observe, decided, start, recover, finish, parkCode)" },
+  scheduler: { title: "Scheduler", code: "apps/mach/internal/factory/intake (Line.Plan, record, Dispatch, openCell)" },
 };
 
 /**

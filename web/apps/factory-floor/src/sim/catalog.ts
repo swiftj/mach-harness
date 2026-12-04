@@ -3,8 +3,8 @@
  * real MACH Factory could supply it today.
  *
  * telemetry:
- * - "exists": MACH emits this event today, in .factory/intake/events.jsonl (intake.py Factory.emit).
- *   Only the 22 kinds of intake.EVENT_TYPES qualify.
+ * - "exists": MACH emits this event today, in .factory/intake/events.jsonl (mach's intake, Line.Emit).
+ *   Only the 21 kinds of intake.EventTypes qualify.
  * - "derivable": no event, but the fact is on disk today and an observer could turn it into one
  *   without changing MACH: a station's own record (cell.json, build.json, evidence/*.json,
  *   review/round-N/*), Git, or an execution's stream.jsonl (kept whole, parsed only for its result).
@@ -21,7 +21,7 @@ export type Significance = "chapter" | "major" | "minor" | "ambient";
 
 export interface CatalogEntry {
   readonly kind: EventKind;
-  /** A kind MACH emits today (intake.EVENT_TYPES). */
+  /** A kind MACH emits today (intake.EventTypes). */
   readonly real: boolean;
   readonly meaning: string;
   /** The `data` fields, briefly. */
@@ -57,43 +57,43 @@ const sim = (
 const ENTRIES: readonly CatalogEntry[] = [
   // ---------------------------------------------------------------- real: intake and scheduling
   real("intake.validated", "A slice revision marked ready (its issue, or a ready folder) passed verification and was taken in.", "digest; envelope epic_id, issue, slice_id, revision",
-    "skills/run/scripts/intake.py Factory.intake", "minor"),
-  real("intake.refused", "A slice issue or folder is not accepted, with the reason; nothing was taken in.", "problems[]", "intake.py Factory.intake", "major"),
+    "apps/mach/internal/factory/intake Line.materialize", "minor"),
+  real("intake.refused", "A slice issue or folder is not accepted, with the reason; nothing was taken in.", "problems[]", "intake Line.recordRefusals, claim", "major"),
   real("slice.materialized", "A slice revision has its ticket: its own issue, or a local ticket for a folder.", "digest, adopted, dependencies[]; envelope ticket_id, epic_id, issue",
-    "intake.py Factory.materialize / reissue", "major"),
+    "intake Line.materialize", "major"),
   real("slice.integrated", "The plan saw the slice's merge commit on the integration branch.", "commit",
-    "intake.py Factory.record (stamped when the plan noticed, not when it merged)", "major"),
+    "intake Line.record (stamped when the plan noticed, not when it merged)", "major"),
   real("dependency.resolved", "A slice became ready: everything it waits for is integrated. The slice is eligible.", "depends_on[] (IDs only)",
-    "intake.py Factory.record (cause is never set, so it does not say which integration freed it)", "major", ["cause"]),
+    "intake Line.record (cause is never set, so it does not say which integration freed it)", "major", ["cause"]),
   real("dependency.blocked", "A slice is blocked, or its reasons changed.", "reasons[] (prose)",
-    "intake.py Factory.record (capacity waits are filtered out)", "minor"),
+    "intake Line.record (capacity waits are filtered out)", "minor"),
   real("work.scheduled", "A slice was dispatched: its cell was opened and finalized to spec-ready.", "stage, risk, branch, by, authorization",
-    "intake.py Factory.open_cell", "major"),
-  real("revision.superseded", "A slice revision was replaced or withdrawn by product.", "from_revision, effect", "intake.py Factory._intake", "major"),
+    "intake Line.openCell", "major"),
+  real("revision.superseded", "A slice revision was replaced or withdrawn by product.", "from_revision, effect", "intake Line.takeRevision, applyAnswer, reissue", "major"),
   real("human.required", "A person must decide something before the slice or ticket can move (here: the human approval gate is waiting).", "reason (prose)",
-    "intake.py Factory.record / materialize; supervisor.py Supervisor.park, schedule (at the next recorded plan)", "major"),
+    "intake Line.record, takeRevision; supervise Factory.parkCode, startRunnable, learningDue (at the next recorded plan)", "major"),
   // ---------------------------------------------------------------- real: activation
   real("factory.activated", "The Factory was enabled on this machine by an engineer.", "autonomy, by, limits{...}, allow_merge, persistent, backlog, excluded_slices[]",
-    "skills/run/scripts/activation.py enable (confirm)", "chapter"),
-  real("factory.disabled", "Automatic execution was revoked on this machine.", "by, stopped", "activation.py change", "major"),
-  real("factory.paused", "Dispatch and new starts are paused.", "by, reason", "activation.py change", "major"),
-  real("factory.resumed", "The Factory resumed after a pause.", "by, retrying[]", "activation.py change", "major"),
+    "apps/mach/internal/factory/supervise Factory.writeAuthorization (mach factory start)", "chapter"),
+  real("factory.disabled", "Automatic execution was revoked on this machine.", "by, stopped", "supervise Factory.Disable (mach factory disable)", "major"),
+  real("factory.paused", "Dispatch and new starts are paused.", "by, reason", "supervise Factory.Pause (mach factory pause)", "major"),
+  real("factory.resumed", "The Factory resumed after a pause.", "by, retrying[]", "supervise Factory.Resume (mach factory resume)", "major"),
   // ---------------------------------------------------------------- real: supervisor
   real("revision.discovered", "The ledger's product source commit changed during a supervisor tick.", "from_commit, commit; refs.integration_branch",
-    "skills/run/scripts/supervisor.py Supervisor.once", "minor"),
+    "supervise Factory.onePass", "minor"),
   real("scheduling.decided", "What the supervisor dispatched, started or held this tick, once per distinct decision.", "state, dispatched[], started[], held[{slice_id|ticket_id, why}]",
-    "supervisor.py Supervisor.decided (ready slices waiting for a place are not listed)", "major"),
+    "supervise Factory.decided (ready slices waiting for a place are not listed)", "major"),
   real("work.claimed", "An execution was reserved for a ticket, durably, before any process started.", "stage, next, attempt; envelope execution_id",
-    "supervisor.py Supervisor.start", "minor"),
+    "supervise Factory.start", "minor"),
   real("execution.started", "The claude -p process for a claim is running; it launches the mach:belt workflow for the ticket.", "session_id, until, workflow, limits{minutes, budget_usd}",
-    "supervisor.py Supervisor.start (stamped after the wrapper spawned; started.json has the real start)", "major"),
+    "supervise Factory.start (stamped after the wrapper spawned; started.json has the real start)", "major"),
   real("station.observed", "A tick saw a different cell.json stage than last time.", "from_stage, stage; refs.cell",
-    "supervisor.py Supervisor.observe (sampled once per tick: stages passed between ticks are lost, and a failed verification is no stage change)", "ambient"),
-  real("recovery.started", "A claim or execution left by an earlier supervisor is being reconciled.", "kind", "supervisor.py Supervisor.recover / serve", "major"),
+    "supervise Factory.observe (sampled once per tick: stages passed between ticks are lost, and a failed verification is no stage change)", "ambient"),
+  real("recovery.started", "A claim or execution left by an earlier supervisor is being reconciled.", "kind", "supervise Factory.recover, Serve", "major"),
   real("execution.completed", "An execution ended and the line's records say where the ticket now stands.", "stage, next, waiting_for, how, seen_to_end, cost_usd, session_id, refused_tools[]",
-    "supervisor.py Supervisor.finish (at the next tick after the process ended; result.json has the real end)", "major"),
+    "supervise Factory.finish (at the next tick after the process ended; result.json has the real end)", "major"),
   real("execution.failed", "An execution ended without moving the ticket, or its outcome is unknown.", "stage, next, how, claude_error, exit_code, attempt, session_id",
-    "supervisor.py Supervisor.finish", "major"),
+    "supervise Factory.finish, modelRefused, pickedUpAgain", "major"),
 
   // ---------------------------------------------------------------- simulation: the Dynamic Workflow
   sim("workflow.started", "derivable", "The execution's claude -p session started the mach:belt Dynamic Workflow for its ticket.", "workflow, args[], until, phases[], session_id",
@@ -105,13 +105,13 @@ const ENTRIES: readonly CatalogEntry[] = [
     "The final result message in stream.jsonl; executor.outcome keeps four fields per ticket and drops stations[] and learning.", "minor", { missingFields: ["learning (dropped)"] }),
 
   // ---------------------------------------------------------------- simulation: stations and stages
-  sim("station.entered", "missing", "A cell arrived at a station: run.py next answered this action and the belt started its worker.", "station, action, stage, round, reason, agent_type, model",
-    "No stage history and no visit record exist. run.py next only reads and is never logged. Approximations: build.json started_at, results.json started_at, packet.json started_at; planning has only file mtimes.",
+  sim("station.entered", "missing", "A cell arrived at a station: mach next answered this action and the belt started its worker.", "station, action, stage, round, reason, agent_type, model",
+    "No stage history and no visit record exist. mach next only reads and is never logged. Approximations: build.json started_at, results.json started_at, packet.json started_at; planning has only file mtimes.",
     "minor", { proposedAs: "station.entered (cell-local log, gaps G2)" }),
   sim("station.left", "missing", "A cell's work at a station ended, with how it ended.", "station, action, outcome, stage, note",
     "Approximations only: build-report.json finished_at, summary.json timestamp, decision.json decided_at, cell.json merged.at, runs.jsonl closed_at.",
     "minor", { proposedAs: "station.exited (gaps G2)" }),
-  sim("cell.stage_changed", "derivable", "A station script wrote a new stage to the cell's cell.json.", "from, to, by (the script)",
+  sim("cell.stage_changed", "derivable", "A station wrote a new stage to the cell's cell.json.", "from, to, by (the station command)",
     "Watch .factory/worktrees/<t>/cell.json (stage, updated_at). station.observed is the real, sampled form.", "minor",
     { missingFields: ["exact time when two writes are close together", "history (cell.json is overwritten)"] }),
 
@@ -130,11 +130,11 @@ const ENTRIES: readonly CatalogEntry[] = [
     { missingFields: ["writer agent and tool call (stream only)", "version (files are overwritten)"] }),
 
   // ---------------------------------------------------------------- simulation: gates and the build
-  sim("gate.checked", "derivable", "A gate with no event of its own was checked: the readiness audit at build start, or cell.py check-plan.", "gate, passed, detail, tier, score",
+  sim("gate.checked", "derivable", "A gate with no event of its own was checked: the readiness audit at build start, or mach intent check-plan.", "gate, passed, detail, tier, score",
     "build.json audit{tier, human_review_required} and .factory/audit-report.json; check-plan's result is cell.json stage 'planned' with risk and contracts.", "minor",
     { missingFields: ["time of the plan check", "refused checks (printed only)"] }),
   sim("task.started", "missing", "The builder took the next task of plan.md.", "task_id, kind, text, files[], ids[], loop",
-    "build.py next prints the task and records nothing; build.json tasks[].at is the completion time.", "ambient"),
+    "mach build next prints the task and records nothing; build.json tasks[].at is the completion time.", "ambient"),
   sim("task.red", "derivable", "A [test] task was accepted because the suite failed with it, and its tests were committed.", "task_id, commit, test_file, failing, note",
     "build.json tasks[] (status, first_run, commit, at, test_run); the test(...) commit.", "minor", { missingFields: ["failing test count"], proposedAs: "build.task.completed" }),
   sim("task.green", "derivable", "An [impl] task was accepted because the whole suite passed, and its code was committed.", "task_id, commit, passed, note",
@@ -148,11 +148,11 @@ const ENTRIES: readonly CatalogEntry[] = [
 
   // ---------------------------------------------------------------- simulation: verification
   sim("verification.started", "derivable", "The verifier started: what must be proven and which kinds of evidence are required.", "round, app_type, head, targets[{id, kind, title}], required_evidence[]",
-    "evidence/results.json started_at, head; targets recomputed from spec.json as verify.py Cell.targets does.", "minor"),
+    "evidence/results.json started_at, head; targets recomputed from spec.json as mach verify start does.", "minor"),
   sim("evidence.captured", "derivable", "One scenario, matrix rule or holdout was proven or disproven, with its evidence files.", "round, target_id, target_kind, result, evidence[], note",
-    "evidence/results.json records[ID] {kind, result, note, evidence[{file, sha256}], at} (verify.py record; a re-record overwrites).", "minor",
+    "evidence/results.json records[ID] {kind, result, note, evidence[{file, sha256}], at} (mach verify record; a re-record overwrites).", "minor",
     { proposedAs: "verify.check.recorded" }),
-  sim("verification.verdict", "derivable", "verify.py finish gave its verdict.", "round, status, checks_passed, checks_failed, head, findings",
+  sim("verification.verdict", "derivable", "mach verify finish gave its verdict.", "round, status, checks_passed, checks_failed, head, findings",
     "evidence/summary.json (status, checks, head, timestamp); findings.md on failure. INCOMPLETE_EVIDENCE is not written.", "major",
     { proposedAs: "gate.decided" }),
 
@@ -164,9 +164,9 @@ const ENTRIES: readonly CatalogEntry[] = [
     { missingFields: ["time per finding (all a seat's findings share its vote time)"] }),
   sim("review.vote", "derivable", "A seat's vote, which follows from its findings: any blocker is a REJECT.", "round, seat, vote, blockers, notes, model, head",
     "review/round-N/votes/<role>.json (vote, at).", "minor", { proposedAs: "review.vote.submitted" }),
-  sim("review.decided", "derivable", "review.py tally decided the round.", "round, outcome, approvals, approvals_needed, votes, blockers, overruled_blockers_from[], security_veto, head, findings",
+  sim("review.decided", "derivable", "mach review tally decided the round.", "round, outcome, approvals, approvals_needed, votes, blockers, overruled_blockers_from[], security_veto, head, findings",
     "review/round-N/decision.json (decided_at).", "major"),
-  sim("human.approval_recorded", "derivable", "A named person approved the change after the panel (review.py approve-human).", "round, by, note, head",
+  sim("human.approval_recorded", "derivable", "A named person approved the change after the panel (mach review approve-human).", "round, by, note, head",
     "decision.json human_approval{by, note, recorded_at}. 'by' is a typed name, not an authenticated identity.", "chapter",
     { proposedAs: "approval.recorded" }),
 
