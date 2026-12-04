@@ -661,3 +661,33 @@ tests/test_mach_notify.py::TriggerTest -> internal/factory/decide TestOneMessage
 tests/test_mach_notify.py::BoundaryTest -> internal/factory/decide/notify TestPostWith; internal/factory/decide TestRefusedAddressesStoreNothingAndNeverRepeatTheAddress
 tests/test_self_report.py::ReportTest -> internal/factory/decide/report TestThePreviewShowsTheTextSendsNothingAndConfirmFilesExactlyIt, TestAnOpenIssueWithTheSameFingerprintGetsACommentInstead, TestWithoutGHThePersonGetsTheTextAndASentence, TestAWrongOrExpiredCodeFilesNothing, TestThePersonsWordsAreBoundedInertAndACredentialShapeIsRefused, TestSwitchedOffAndTheRepositoryIsChecked
 tests/test_self_report.py::WhoCallsItTest -> dropped: it read the Python sources and the skill's text for who loads selfreport.py; in mach only the report command calls report.Run, and the skill text is step 5's
+tests/test_mach_schedule.py::DecideTest -> internal/factory/intake/schedule TestTheCeilingHoldsTheRest, TestADependencyWaitsAndAParkedOneSaysSo, TestOnlyARecordedHighTakesAHighRiskPlace, TestFilesInCommonRunOneAfterTheOther, TestAPreparedTicketGoesAsFarAsTheBuild, TestParkedAndClaimedAreHeldFirst
+tests/test_mach_schedule.py::CeilingTest -> internal/factory/intake/schedule TestCeilings
+tests/test_mach_schedule.py::CommandBase -> dropped: a fixture base class, no tests of its own
+tests/test_mach_schedule.py::DependencyTest -> internal/factory/intake/schedule TestSimulateOrdersBatches; internal/factory/intake TestTheFixturesPlanHoldsTheDependentSlice
+tests/test_picked_up_again.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_picked_up_again.py::RecognisingTest -> internal/factory/intake/pickup TestClassify
+tests/test_picked_up_again.py::RecordTest -> internal/factory/intake/pickup TestThreeStartsAgainThenAStopForAPerson, TestAMovedTicketStartsTheCountAgainAndWaitWaits
+tests/test_current.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_current.py::CompileTest -> internal/factory/intake/current TestALaterSliceChangesARuleAcrossTheView
+tests/test_current.py::MarkdownTest -> internal/factory/intake/current TestALaterSliceChangesARuleAcrossTheView
+tests/test_current.py::BoundariesTest -> internal/factory/intake/current TestTheShippedViewsForTheStations; internal/factory/intake/specs TestTheHeaderGoesUnderTheTitleAndComesOffAgain
+tests/test_adr_baseline.py::Uncovered -> dropped: a fixture base class, no tests of its own
+tests/test_adr_baseline.py::Repository -> dropped: a fixture base class, no tests of its own
+tests/test_adr_baseline.py::NeedsRepository -> dropped: a fixture base class, no tests of its own
+tests/test_adr_baseline.py::DesignRepository -> dropped: a fixture base class, no tests of its own
+tests/test_adr_baseline.py::EvidenceTest -> internal/factory/intake/baseline TestTheBaselineGathersEvidenceOnceAndRecordsIt, TestReadTOML
+tests/test_adr_baseline.py::RecordTest -> internal/factory/intake/baseline TestTheBaselineGathersEvidenceOnceAndRecordsIt, TestTheBaselineIsAnEngineersWork
+tests/test_adr_baseline.py::NeedsHashTest -> internal/factory/intake/baseline TestANeedsFileEditedByHandIsUsedForNothing
+tests/test_adr_baseline_documents.py::Documents -> dropped: a fixture base class, no tests of its own
+tests/test_adr_baseline_documents.py::NamingTest -> internal/factory/intake/baseline TestTechnicalDocumentsAreNamedMappedAndCheckedWhole
+tests/test_adr_baseline_documents.py::MapTest -> internal/factory/intake/baseline TestTechnicalDocumentsAreNamedMappedAndCheckedWhole
+tests/test_mach_product_intake.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_mach_product_intake.py::FolderTest -> internal/factory/intake TestAReadyFolderIsTakenInWithALocalTicketAndPlanned, TestAFolderThatChangedAfterApprovalIsNotAccepted
+tests/test_mach_product_intake.py::SchedulerTest -> internal/factory/intake TestTheFixturesPlanHoldsTheDependentSlice, TestCyclesAndTheProductManagersOrder
+tests/test_mach_product_intake.py::DispatchTest -> internal/factory/intake TestDispatchOpensTheTicketAtSpecReadyAndSaysWorkScheduled, TestTheTicketsIntentKeepsTheRiskFloor
+tests/test_mach_product_intake.py::EventsTest -> internal/factory/intake TestAReadyFolderIsTakenInWithALocalTicketAndPlanned, TestA0381LedgerIsReadAndWrittenBackWhole, TestTheLockRefusesASecondWriterAndTakesOverAStaleOne
+tests/test_mach_pull.py::PullBase -> dropped: a fixture base class, no tests of its own
+tests/test_mach_pull.py::NothingReadyTest -> internal/factory/intake TestPullIsAPersonsCommandAndRunsHereWithoutAFactory
+tests/test_mach_pull.py::BatchTest -> internal/factory/intake TestAReadyFolderIsTakenInWithALocalTicketAndPlanned
+tests/test_mach_pull.py::RefusalTest -> internal/factory/intake TestPullIsAPersonsCommandAndRunsHereWithoutAFactory
