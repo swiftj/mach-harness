@@ -2,6 +2,7 @@ package brief
 
 import (
 	"fmt"
+	"mach/internal/work"
 	"regexp"
 	"strings"
 
@@ -22,7 +23,7 @@ func cmdEpicCurrent(e *env) (any, error) {
 	case product.EpicRE.MatchString(strings.ToUpper(wanted)):
 		wanted = strings.ToUpper(wanted)
 	default:
-		return nil, refusal.Newf(product.CodeIDInvalid, "'%s' is not an epic. Name it as EPIC-NNN or by its issue number.", cutText(given, 40))
+		return nil, refusal.Newf(product.CodeIDInvalid, "'%s' is not an epic. Name it as EPIC-NNN or by its issue number.", work.Cut(given, 40))
 	}
 	if e.n.EpicCurrent == nil {
 		return nil, notJoined("the Factory's view of merged work (run/scripts/current.py)")
@@ -40,7 +41,7 @@ func cmdEpicCurrent(e *env) (any, error) {
 			"Nothing has been merged on this computer yet, so there is no shipped work to show."))
 	}
 	note := e.say(fmt.Sprintf("This shows what is merged on this machine's copy of the integration branch (%s at %s), "+
-		"which may be behind GitHub. The slices are the authority.", now.Branch, cutText(now.Commit, 12)),
+		"which may be behind GitHub. The slices are the authority.", now.Branch, work.Cut(now.Commit, 12)),
 		"This shows the work merged on this computer, which may be behind GitHub. The slices are the authority.")
 	var epicID any
 	switch {

@@ -1,6 +1,8 @@
 package projects
 
 import (
+	"mach/internal/slice"
+	"mach/internal/work"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -914,7 +916,7 @@ func (c *content) consistent() error {
 func specHeading(text string) string {
 	fence := false
 	for _, line := range lines(strings.TrimPrefix(text, "\uFEFF")) {
-		if fenceRE.MatchString(line) {
+		if slice.FenceRE.MatchString(line) {
 			fence = !fence
 			continue
 		}
@@ -1023,7 +1025,7 @@ var lookupItemKeys = map[string]map[string]bool{
 func lookupsProblem(record obj, id string) string {
 	for _, k := range keys(record) {
 		if !lookupTopKeys[k] {
-			return "it holds " + cut(k, 40) + ", which Shape never writes"
+			return "it holds " + work.Cut(k, 40) + ", which Shape never writes"
 		}
 	}
 	if v, ok := record["schema_version"]; ok && !atLeast(v, 1) {
@@ -1055,7 +1057,7 @@ func lookupsProblem(record obj, id string) string {
 			}
 			for _, k := range keys(item) {
 				if !lookupItemKeys[group][k] {
-					return "an entry of " + group + " holds " + cut(k, 40) + ", which Shape never writes"
+					return "an entry of " + group + " holds " + work.Cut(k, 40) + ", which Shape never writes"
 				}
 			}
 			if !textOrNone(item["note"]) {
@@ -1084,13 +1086,6 @@ func lookupsProblem(record obj, id string) string {
 	return ""
 }
 
-func cut(text string, n int) string {
-	if r := []rune(text); len(r) > n {
-		return string(r[:n])
-	}
-	return text
-}
-
 var mapKeys = map[string]map[string]bool{
 	"prd_id":  {"schema_version": true, "prd_id": true, "prd_sha256": true, "revision": true, "epics": true, "slices": true, "settled": true, "applied": true, "mapped_at": true},
 	"idea_id": {"schema_version": true, "idea_id": true, "brief_sha256": true, "route": true, "revision": true, "epics": true, "slices": true, "settled": true, "applied": true, "mapped_at": true},
@@ -1106,7 +1101,7 @@ func (c *content) mapProblem(record obj, key, id string, lineCount *int) string 
 	}
 	for _, k := range keys(record) {
 		if !mapKeys[key][k] {
-			return "its map holds " + cut(k, 40) + ", which Product Studio never writes"
+			return "its map holds " + work.Cut(k, 40) + ", which Product Studio never writes"
 		}
 	}
 	if !atLeast(record["revision"], 1) {
@@ -1160,7 +1155,7 @@ func (c *content) mapProblem(record obj, key, id string, lineCount *int) string 
 		}
 		for _, name := range keys(entries) {
 			entry, ok := entries[name].(map[string]any)
-			short := cut(name, 20)
+			short := work.Cut(name, 20)
 			if !keyRule.MatchString(name) {
 				return "its map is not in the form Product Studio writes: it settles '" + short + "', which is not one of its document's parts"
 			}
@@ -1221,7 +1216,7 @@ func designMapProblem(record obj, id string, lineCount int) string {
 	}
 	for _, k := range keys(record) {
 		if !designMapKeys[k] {
-			return "its map holds " + cut(k, 40) + ", which Product Studio never writes"
+			return "its map holds " + work.Cut(k, 40) + ", which Product Studio never writes"
 		}
 	}
 	topics, topicsOK := record["topics"].(map[string]any)
@@ -1241,7 +1236,7 @@ func designMapProblem(record obj, id string, lineCount int) string {
 		state := str(entry, "state")
 		fields := map[string][]string{"silent": {"state"}, "decided": {"state", "lines", "summary"}, "partly": {"state", "lines", "summary", "missing"}}[state]
 		if fields == nil {
-			return "its map's topic " + cut(topic, 30) + " has no state Product Studio knows"
+			return "its map's topic " + work.Cut(topic, 30) + " has no state Product Studio knows"
 		}
 		same := len(entry) == len(fields)
 		for _, f := range fields {
@@ -1253,7 +1248,7 @@ func designMapProblem(record obj, id string, lineCount int) string {
 		_, missingIsText := entry["missing"].(string)
 		if !same || (state != "silent" && (!ranges(entry["lines"], count, 1) || !summaryIsText || !textOrNone(entry["summary"]))) ||
 			(state == "partly" && (!missingIsText || !textOrNone(entry["missing"]))) {
-			return "its map's topic " + cut(topic, 30) + " is not in the form Product Studio writes"
+			return "its map's topic " + work.Cut(topic, 30) + " is not in the form Product Studio writes"
 		}
 	}
 	for _, e := range other {
@@ -1304,7 +1299,7 @@ func answersProblem(record obj, id, key string, lineCount int) string {
 	}
 	for _, k := range keys(record) {
 		if !answersKeys[k] {
-			return "they hold " + cut(k, 40) + ", which Product Studio never writes"
+			return "they hold " + work.Cut(k, 40) + ", which Product Studio never writes"
 		}
 	}
 	answers, ok := record["answers"].([]any)

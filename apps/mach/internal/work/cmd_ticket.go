@@ -226,7 +226,7 @@ func (s *station) runOpen(c *cli.Call) (any, error) {
 	switch {
 	case !inside.OK() && gitAbove(c.Project):
 		// Git is here but refused to answer (an ownership rule, a broken repository): never taken for "no Git".
-		said := cut(strings.TrimSpace(inside.Stderr), 300)
+		said := Cut(strings.TrimSpace(inside.Stderr), 300)
 		if said == "" {
 			said = "it gave no reason"
 		}
@@ -347,7 +347,7 @@ func (s *station) widen() verb {
 				}
 				if rule := f.str("by-rule"); rule != "" {
 					if !contains(SmallRules, rule) {
-						return refusal.Newf("rule-unknown", "'%s' is not a rule for a small change. The rules are: %s.", cut(rule, 40), strings.Join(SmallRules, ", "))
+						return refusal.Newf("rule-unknown", "'%s' is not a rule for a small change. The rules are: %s.", Cut(rule, 40), strings.Join(SmallRules, ", "))
 					}
 					cell.Widened = Widening(VerdictOf([]string{rule}, limits), t.Env.stamp(), "interview")
 					return nil
@@ -577,12 +577,12 @@ func (s *station) dependencyWaive() verb {
 			if err != nil {
 				return nil, err
 			}
-			name = cut(name, 80)
+			name = Cut(name, 80)
 			var slicesGiven []string
 			for _, value := range f.list("slice") {
 				id := strings.ToUpper(strings.TrimSpace(value))
 				if !sliceIDRE.MatchString(id) {
-					return nil, refusal.Newf("slice-id-invalid", "--slice: '%s' is not a slice ID, such as SLICE-004. Nothing was recorded.", cut(value, 40))
+					return nil, refusal.Newf("slice-id-invalid", "--slice: '%s' is not a slice ID, such as SLICE-004. Nothing was recorded.", Cut(value, 40))
 				}
 				if !contains(slicesGiven, id) {
 					slicesGiven = append(slicesGiven, id)
@@ -605,7 +605,7 @@ func (s *station) dependencyWaive() verb {
 						all = append(all, id)
 					}
 				}
-				cell.DependencyWaived = &Waiver{Slice: all[0], Slices: all, By: name, At: t.Env.stamp(), Why: cut(why, amendmentWordsMax), Via: where}
+				cell.DependencyWaived = &Waiver{Slice: all[0], Slices: all, By: name, At: t.Env.stamp(), Why: Cut(why, amendmentWordsMax), Via: where}
 				return nil
 			})
 			if err != nil {

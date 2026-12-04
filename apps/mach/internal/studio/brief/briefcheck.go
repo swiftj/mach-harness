@@ -2,6 +2,7 @@ package brief
 
 import (
 	"fmt"
+	"mach/internal/work"
 	"regexp"
 	"slices"
 	"sort"
@@ -48,7 +49,6 @@ var (
 	capabilityRE   = regexp.MustCompile(`^([^(),]{1,80}?)(?:[ \t]*\((EPIC-[0-9]{3,})\))?$`)
 	briefRuleRE    = regexp.MustCompile(`^SLICE-[0-9]{3,}/(?:INV-[0-9]{2,}|FR-[0-9]{2,}|R[0-9]+)$`)
 	placeholderRE  = regexp.MustCompile(`<[a-z][^<>]{0,80}>`)
-	noneRE         = regexp.MustCompile(`(?i)^\**\s*none\s*\.?\s*\**$`)
 	refRE          = regexp.MustCompile(`\b([OA]-[1-9][0-9]{0,3})\b`)
 	notWrittenRE   = regexp.MustCompile(`(?i)^(?:not written(?: yet)?|tbd|todo|to do|to be decided|unknown|none|n/a|\?+|-+|…|\.\.\.)\.?$`)
 	guessWords     = []string{"we assume", "assume", "assumes", "assumed", "assuming", "presumably", "probably", "we believe", "we think", "surely", "obviously", "everyone knows"}
@@ -104,7 +104,7 @@ func (s *section) text() string {
 
 func (s *section) isNone() bool {
 	c := s.content()
-	return len(c) == 1 && noneRE.MatchString(strings.TrimSpace(c[0].text))
+	return len(c) == 1 && slice.NoneRE.MatchString(strings.TrimSpace(c[0].text))
 }
 
 func capitalize(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
@@ -146,7 +146,7 @@ func split(text string, titleRE *regexp.Regexp, known []string, kind string, f *
 				for _, s := range known {
 					names = append(names, "## "+s)
 				}
-				f.error(number, kind+"-heading", fmt.Sprintf("'%s' is not a section of the %s. Its sections are: %s.", cutRunes(strings.TrimSpace(line), 80), kind, strings.Join(names, ", ")))
+				f.error(number, kind+"-heading", fmt.Sprintf("'%s' is not a section of the %s. Its sections are: %s.", work.Cut(strings.TrimSpace(line), 80), kind, strings.Join(names, ", ")))
 				current = nil
 				continue
 			}
@@ -173,14 +173,6 @@ func split(text string, titleRE *regexp.Regexp, known []string, kind string, f *
 		f.error(0, kind+"-title", fmt.Sprintf("The %s is empty. It opens with '# %s: <title>'.", kind, capitalize(kind)))
 	}
 	return title, sections
-}
-
-func cutRunes(s string, n int) string {
-	r := []rune(s)
-	if len(r) > n {
-		return string(r[:n])
-	}
-	return s
 }
 
 type idAt struct {
@@ -279,7 +271,7 @@ func TechnologyWords(text string) []string {
 
 func secrets(text, kind string, f *findings) {
 	for i, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		if kinds := scan.InText(cutRunes(line, lineLimit)); len(kinds) > 0 { // the kinds only, never the value
+		if kinds := scan.InText(work.Cut(line, lineLimit)); len(kinds) > 0 { // the kinds only, never the value
 			f.error(i+1, kind+"-secret", fmt.Sprintf("Line %d holds text shaped like a secret (%s). Take it out; the %s is shared.", i+1, strings.Join(kinds, ", "), kind))
 		}
 	}
@@ -470,8 +462,8 @@ func parseTouches(s *section, shipped []ShippedRuleState, f *findings) Touches {
 					continue
 				}
 				m := capabilityRE.FindStringSubmatch(part)
-				if m == nil || noneRE.MatchString(part) {
-					f.error(l.n, "brief-capability", fmt.Sprintf("'%s' is not a capability's name, optionally followed by its epic, as 'Lending (EPIC-001)'.", cutRunes(part, 60)))
+				if m == nil || slice.NoneRE.MatchString(part) {
+					f.error(l.n, "brief-capability", fmt.Sprintf("'%s' is not a capability's name, optionally followed by its epic, as 'Lending (EPIC-001)'.", work.Cut(part, 60)))
 					continue
 				}
 				c := Capability{Name: strings.TrimSpace(m[1])}
@@ -488,14 +480,14 @@ func parseTouches(s *section, shipped []ShippedRuleState, f *findings) Touches {
 			}
 			rulesLine = l.n
 			value := strings.TrimSpace(rulesM[1])
-			if noneRE.MatchString(value) {
+			if slice.NoneRE.MatchString(value) {
 				continue
 			}
 			for _, rule := range strings.Split(value, ",") {
 				rule = strings.TrimSpace(rule)
 				switch {
 				case !briefRuleRE.MatchString(rule):
-					f.error(l.n, "brief-malformed-id", fmt.Sprintf("'%s' is not a shipped rule's ID, such as SLICE-004/FR-02.", cutRunes(rule, 60)))
+					f.error(l.n, "brief-malformed-id", fmt.Sprintf("'%s' is not a shipped rule's ID, such as SLICE-004/FR-02.", work.Cut(rule, 60)))
 				case slices.Contains(touches.ShippedRules, rule):
 					f.warning(l.n, "brief-duplicate-rule", rule+" is listed twice.")
 				default:
@@ -586,7 +578,7 @@ func Analyze(text string, shipped []ShippedRuleState, removed []string) ([]Findi
 	}
 	questions := listItems(sections["Open questions"], "brief", f)
 	for _, q := range questions {
-		f.warning(sections["Open questions"].line, "brief-open-question", "An open question is still open: "+cutRunes(q, 120))
+		f.warning(sections["Open questions"].line, "brief-open-question", "An open question is still open: "+work.Cut(q, 120))
 	}
 	var ids []idAt
 	for _, o := range outcomes {
@@ -719,7 +711,7 @@ func AnalyzeCase(text string, brief *BriefModel) ([]Finding, CaseModel) {
 		said = strings.Join(parts, " ")
 		sentences = sentenceEnds(said)
 		switch {
-		case said == "" || noneRE.MatchString(said):
+		case said == "" || slice.NoneRE.MatchString(said):
 			f.error(customer.line, "case-sentences", "Say the case in a few sentences, as the customer would hear it.")
 		case sentences == 0:
 			f.error(customer.line, "case-sentences", "The case as the customer would hear it is not written as sentences. End each with a full stop.")

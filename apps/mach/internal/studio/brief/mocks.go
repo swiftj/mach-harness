@@ -3,6 +3,7 @@ package brief
 import (
 	"fmt"
 	"io"
+	"mach/internal/work"
 	"os"
 	"path/filepath"
 	"sort"
@@ -139,7 +140,7 @@ func cmdMockAdd(e *env) (any, error) {
 			if len(known) > 0 {
 				next = fmt.Sprintf("Its scenarios are %s.", strings.Join(known, ", "))
 			}
-			return nil, refusal.Newf(CodeMock, "'%s' is not a scenario in %s's spec.", cutText(e.o.For.v, 20), id).Then(next)
+			return nil, refusal.Newf(CodeMock, "'%s' is not a scenario in %s's spec.", work.Cut(e.o.For.v, 20), id).Then(next)
 		}
 		v := e.o.For.v
 		scenario = &v
@@ -196,7 +197,7 @@ func (e *env) findMock(items []product.Mock, sliceID, given string) (product.Moc
 		}
 	}
 	if len(matches) != 1 {
-		return product.Mock{}, refusal.Newf(CodeMock, "No single design mock of %s starts with '%s'.", sliceID, cutText(given, 70)).
+		return product.Mock{}, refusal.Newf(CodeMock, "No single design mock of %s starts with '%s'.", sliceID, work.Cut(given, 70)).
 			Then(e.say("Name it by the start of its SHA-256 (at least 8 characters), as `slice mock list` shows it.",
 				"It may have been removed already; the slice's Design mocks page lists the ones it has."))
 	}

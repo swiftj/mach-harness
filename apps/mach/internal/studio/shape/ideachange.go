@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
+	"mach/internal/work"
 	"os"
 	"path"
 	"regexp"
@@ -250,14 +251,14 @@ func lineage(records map[string]*shippedRule, key string) []string {
 }
 
 func plainWords(text string, limit int) string {
-	return cut(strings.TrimSpace(notPlainRE.ReplaceAllString(strings.Join(strings.Fields(text), " "), "")), limit)
+	return work.Cut(strings.TrimSpace(notPlainRE.ReplaceAllString(strings.Join(strings.Fields(text), " "), "")), limit)
 }
 
 // IdeaChange starts a new idea from one shipped rule.
 func (s *Studio) IdeaChange(c *cli.Call, rule, title string) (Answer, error) {
 	rule = strings.TrimSpace(rule)
 	if !shippedRuleRE.MatchString(rule) {
-		return nil, refusal.Newf("not-a-rule", "'%s' is not a shipped rule's ID, such as SLICE-007/INV-01.", cut(rule, 40)).Then("Name the rule as SLICE-NNN/INV-NN, FR-NN or RN.")
+		return nil, refusal.Newf("not-a-rule", "'%s' is not a shipped rule's ID, such as SLICE-007/INV-01.", work.Cut(rule, 40)).Then("Name the rule as SLICE-NNN/INV-NN, FR-NN or RN.")
 	}
 	ideas, err := s.Ideas()
 	if err != nil {

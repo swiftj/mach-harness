@@ -4,6 +4,8 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"mach/internal/slice"
+	"mach/internal/work"
 	"regexp"
 	"slices"
 	"sort"
@@ -33,11 +35,8 @@ var RecordKinds = []string{"project", "epic", "slice", "principles", "needs", "i
 	"prd_meta", "design_meta", "design_map"}
 
 var (
-	idRE = regexp.MustCompile(`^(SLICE|EPIC|IDEA|PP|TN|PRD|DES)-([0-9]+)$`)
-	// The spec validator's fence and inline-code patterns, so a token reads as code exactly where the validator reads it.
-	fenceRE      = regexp.MustCompile("^\\s*(```|~~~)")
-	inlineCodeRE = regexp.MustCompile("`[^`]*`")
-	kinds        = []string{"SLICE", "EPIC", "IDEA", "PRD", "DES", "PP", "TN"}
+	idRE  = regexp.MustCompile(`^(SLICE|EPIC|IDEA|PP|TN|PRD|DES)-([0-9]+)$`)
+	kinds = []string{"SLICE", "EPIC", "IDEA", "PRD", "DES", "PP", "TN"}
 )
 
 // splitID is (prefix, digits) of an ID of one of the seven kinds with at least its kind's width of digits.
@@ -265,7 +264,7 @@ func backtickSpans(line string) [][2]int {
 
 func codeSpans(line string) [][2]int {
 	var spans [][2]int
-	for _, m := range inlineCodeRE.FindAllStringIndex(line, -1) {
+	for _, m := range work.InlineCodeRE.FindAllStringIndex(line, -1) {
 		spans = append(spans, [2]int{m[0], m[1]})
 	}
 	return append(spans, backtickSpans(line)...)
@@ -284,7 +283,7 @@ func scan(text string) ([]scanned, [][2]any) {
 	offset, inFence := 0, false
 	for index, pair := range splitLines(text) {
 		content := pair[0]
-		fenceLine := fenceRE.MatchString(strings.TrimRightFunc(content, unicode.IsSpace))
+		fenceLine := slice.FenceRE.MatchString(strings.TrimRightFunc(content, unicode.IsSpace))
 		codeLine := inFence || fenceLine
 		if fenceLine {
 			inFence = !inFence

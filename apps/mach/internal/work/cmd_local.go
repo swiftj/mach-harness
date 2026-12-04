@@ -72,7 +72,7 @@ func scanIDs(folders []string) (map[int]string, map[int][]Reserved) {
 // allocator for the whole factory (specs in the project's own folder, in every ticket and in the Product Studio draft
 // workspace, product work orders, and the numbers a project being brought in holds).
 func SliceIDs(project string) (map[int]string, map[int][]Reserved) {
-	used, reserved := scanIDs(registries(project))
+	used, reserved := scanIDs(Registries(project))
 	for _, folder := range []string{filepath.Join(project, "product", "slices"), filepath.Join(project, ".factory", "studio", "draft", "product", "slices")} {
 		names, _ := filepath.Glob(filepath.Join(folder, "SLICE-*.json"))
 		sort.Strings(names)

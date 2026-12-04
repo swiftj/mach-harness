@@ -30,7 +30,7 @@ type planDecisions struct {
 	copies map[string]string
 }
 
-func bounded(s string, n int) string { return cut(words(s), n) }
+func bounded(s string, n int) string { return Cut(words(s), n) }
 
 // adrTicket is what the adr package needs to know of this ticket.
 func (t *Ticket) adrTicket(c *Cell) adr.Ticket {
@@ -106,7 +106,7 @@ func (s *station) planADRs(c cliContext, t *Ticket, cell *Cell, header map[strin
 		if r.IDText() != "" && !contains(named, r.IDText()) {
 			*problems = append(*problems, fmt.Sprintf("this ticket proposes %s (%s), but 'ADRs' does not list it: the plan lists every ADR it proposes", r.IDText(), r.File))
 		}
-		if left := leftover(r.Text); len(left) > 0 {
+		if left := Leftover(r.Text); len(left) > 0 {
 			*problems = append(*problems, r.File+": "+strings.Join(left[:min(3, len(left))], "; "))
 		}
 		*problems = append(*problems, adr.DiagramProblems(r.Text, r.File)...)
@@ -406,7 +406,7 @@ func (s *station) adrConflict() verb {
 				return nil, refusal.New("reason-missing", "--reason must say which part of the ADR the slice cannot follow, and why, in a sentence or two.")
 			}
 			if _, err := t.Update(func(fresh *Cell) error {
-				fresh.ADRConflict = &ADRConflict{ADR: record.IDText(), Digest: record.Digest, Title: bounded(record.TitleText(), 200), File: record.File, Reason: cut(reason, 2000), At: t.Env.stamp()}
+				fresh.ADRConflict = &ADRConflict{ADR: record.IDText(), Digest: record.Digest, Title: bounded(record.TitleText(), 200), File: record.File, Reason: Cut(reason, 2000), At: t.Env.stamp()}
 				return nil
 			}); err != nil {
 				return nil, err
@@ -469,7 +469,7 @@ func (s *station) adrException() verb {
 					}
 				}
 				fresh.ADRExceptions = append(fresh.ADRExceptions, adr.Exception{ADR: id, Digest: record.Digest, Title: bounded(record.TitleText(), 200), By: name,
-					Reason: cut(reason, 2000), At: t.Env.stamp(), RecordedBy: recordedVia[where]})
+					Reason: Cut(reason, 2000), At: t.Env.stamp(), RecordedBy: recordedVia[where]})
 				if fresh.ADRConflict != nil && fresh.ADRConflict.ADR == id {
 					fresh.ADRConflict, cleared = nil, true
 				}
@@ -655,7 +655,7 @@ func (s *station) runADRAccept(c *cli.Call) (any, error) {
 	}
 	after := repo.Head(c)
 	if stage.In(acceptAfterReview...) {
-		if err := s.n.VoidApproval(c, t.Project, t.ID, fmt.Sprintf("A person accepted %s on the branch after the review (commit %s).", strings.Join(accepted, ", "), cut(after, 12)), accepted); err != nil {
+		if err := s.n.VoidApproval(c, t.Project, t.ID, fmt.Sprintf("A person accepted %s on the branch after the review (commit %s).", strings.Join(accepted, ", "), Cut(after, 12)), accepted); err != nil {
 			return nil, err
 		}
 		out["after_build"] = map[string]any{"sent_back": "verify and review", "branch_before": before, "acceptance_commit": after}
@@ -676,7 +676,7 @@ func (s *station) runADRAccept(c *cli.Call) (any, error) {
 		}
 		out["after_build"] = map[string]any{"sent_back": "verify", "branch_before": before, "acceptance_commit": after, "build_record_moved": moved}
 		out["next"] = fmt.Sprintf("%s The acceptance is a commit on top of what was built (%s), so the ticket is verified again on top of it before it is reviewed. "+
-			"Nothing else in the build changed.", lands, cut(before, 12))
+			"Nothing else in the build changed.", lands, Cut(before, 12))
 	}
 	if fresh, err := t.Cell(); err == nil {
 		out["stage"] = fresh.Stage

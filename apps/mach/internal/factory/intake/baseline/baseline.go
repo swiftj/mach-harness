@@ -17,6 +17,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"mach/internal/docread"
 	"path"
 	"regexp"
 	"slices"
@@ -1110,7 +1111,7 @@ func PublishedDesigns(ctx context.Context, dir, commit string, redact func(strin
 				sum := sha256.Sum256([]byte(body))
 				if hex.EncodeToString(sum[:]) != d.SHA256 {
 					found = append(found, "its document's SHA-256 is not the one recorded, so the document changed after the design was published")
-				} else if len(pyLines(strings.TrimPrefix(strings.ToValidUTF8(body, "�"), "\ufeff"))) != d.Lines {
+				} else if len(docread.LinesOf([]byte(body))) != d.Lines {
 					found = append(found, fmt.Sprintf("its document does not have the %d lines recorded", d.Lines))
 				}
 			}

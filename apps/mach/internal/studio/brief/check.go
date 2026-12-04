@@ -5,11 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
-	"mach/internal/adr"
 	"mach/internal/policies"
 	"mach/internal/slice"
 	"mach/internal/store"
@@ -76,16 +74,16 @@ func (e *env) principlesForCheck() ([]slice.Principle, error) {
 func (e *env) others(spec string) map[string]string {
 	twins := handoff.LoadLedger(e.m.Home).HandedOver()
 	draft := e.m.SpecsDir()
-	inDraft := samePath(filepath.Dir(spec), draft)
+	inDraft := work.SamePath(filepath.Dir(spec), draft)
 	folders := []string{filepath.Join(e.m.Project, "specs", "slices"), draft}
 	tickets, _ := filepath.Glob(filepath.Join(store.In(e.m.Project).Tickets(), "*", "repo", "specs", "slices")) // a ticket's working copy is its folder's repo
 	slices.Sort(tickets)
 	var near, across []string
 	for _, folder := range append(folders, tickets...) {
-		if info, err := os.Stat(folder); err != nil || !info.IsDir() || samePath(folder, filepath.Dir(spec)) {
+		if info, err := os.Stat(folder); err != nil || !info.IsDir() || work.SamePath(folder, filepath.Dir(spec)) {
 			continue
 		}
-		if samePath(folder, draft) != inDraft {
+		if work.SamePath(folder, draft) != inDraft {
 			across = append(across, folder)
 		} else {
 			near = append(near, folder)
@@ -108,15 +106,6 @@ func (e *env) others(spec string) map[string]string {
 		}
 	}
 	return found
-}
-
-func samePath(a, b string) bool {
-	if filepath.Clean(a) == filepath.Clean(b) {
-		return true
-	}
-	ra, errA := filepath.EvalSymlinks(a)
-	rb, errB := filepath.EvalSymlinks(b)
-	return errA == nil && errB == nil && ra == rb
 }
 
 // analyze is the spec validator with every folder that shares the slice ID space, the project's principles, the shipped
@@ -171,11 +160,6 @@ func appFinding(message string) string {
 	return message
 }
 
-var (
-	specSectionRE = regexp.MustCompile(`^##\s+(.+?)\s*$`)
-	specFenceRE   = regexp.MustCompile("^\\s*(```|~~~)")
-)
-
 type span struct {
 	line  int
 	title string
@@ -187,11 +171,11 @@ func sections(text string) []span {
 	fenced := false
 	for i, line := range strings.Split(text, "\n") {
 		line = strings.TrimRight(line, "\r")
-		if specFenceRE.MatchString(line) {
+		if work.FenceRE.MatchString(line) {
 			fenced = !fenced
 			continue
 		}
-		if m := specSectionRE.FindStringSubmatch(line); m != nil && !fenced {
+		if m := work.SectionRE.FindStringSubmatch(line); m != nil && !fenced {
 			out = append(out, span{i + 1, m[1]})
 		}
 	}
@@ -416,123 +400,11 @@ func modelJSON(model *slice.Model) any {
 
 // ---- a slice's why (0.38.1: cell.py check_intent, the intent station's rule with Product Studio's header fields) ----
 
-var (
-	intentTitleRE   = regexp.MustCompile(`(?m)^# Intent: \S`)
-	intentSections  = []string{"Why", "Goal ancestry", "Constraints", "Risk", "Deferred work"}
-	riskTiers       = []string{"High", "Medium", "Low"}
-	fieldRE         = regexp.MustCompile(`^[-*+]\s+\*\*([A-Za-z ]+):\*\*\s*(.*)$`)
-	placeholderSpot = regexp.MustCompile(`<(?:[A-Za-z][^<>\n]*)>`)
-	inlineCodeRE    = regexp.MustCompile("`[^`]*`")
-	quotedRE        = regexp.MustCompile(`"[^"\n]*"`)
-)
-
-// markdownSections is a Markdown text's '## ' sections by title; "" is the text before the first.
-func markdownSections(text string) map[string][]string {
-	out := map[string][]string{"": nil}
-	current, fenced := "", false
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSuffix(line, "\r")
-		if specFenceRE.MatchString(line) {
-			fenced = !fenced
-		}
-		if m := specSectionRE.FindStringSubmatch(line); m != nil && !fenced {
-			current = m[1]
-			if _, ok := out[current]; !ok {
-				out[current] = []string{}
-			}
-			continue
-		}
-		out[current] = append(out[current], line)
-	}
-	return out
-}
-
-// fields is the '- **Name:** value' lines, the first of each name.
-func fields(lines []string) map[string]string {
-	found := map[string]string{}
-	for _, line := range lines {
-		if m := fieldRE.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
-			if _, ok := found[m[1]]; !ok {
-				found[m[1]] = strings.TrimSpace(m[2])
-			}
-		}
-	}
-	return found
-}
-
-func hasContent(lines []string) bool {
-	for _, l := range lines {
-		if strings.TrimSpace(l) != "" {
-			return true
-		}
-	}
-	return false
-}
-
-// leftover is a template comment or a placeholder still in a text (outside a diagram, where <<interface>> belongs).
-func leftover(text string) []string {
-	drawn := map[int]bool{}
-	found, _ := adr.Diagrams(text)
-	for _, d := range found {
-		for offset := range d.Body {
-			drawn[d.Line+offset+1] = true
-		}
-	}
-	var problems []string
-	for i, line := range strings.Split(text, "\n") {
-		number := i + 1
-		bare := quotedRE.ReplaceAllString(inlineCodeRE.ReplaceAllString(line, ""), `""`)
-		switch {
-		case strings.Contains(line, "<!--"):
-			problems = append(problems, fmt.Sprintf("line %d: remove the template comment", number))
-		case drawn[number]:
-		default:
-			if m := placeholderSpot.FindString(bare); m != "" && !strings.HasPrefix(m, "<http://") && !strings.HasPrefix(m, "<https://") {
-				problems = append(problems, fmt.Sprintf("line %d: replace the placeholder %s", number, m))
-			}
-		}
-	}
-	return problems
-}
-
-// checkIntent checks a slice's why; it returns the problems and the risk tier.
+// checkIntent checks a slice's why as the intent station checks a ticket's intent.md (work.CheckIntentFile); it
+// returns the problems and the risk tier, "" when the why names none of High, Medium and Low.
 func checkIntent(path string, header []string) ([]string, string) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return []string{fmt.Sprintf("%s is missing. Write it from assets/intent-template.md before finalizing.", path)}, ""
-	}
-	text := strings.TrimPrefix(string(data), "\ufeff")
-	problems := leftover(text)
-	if !intentTitleRE.MatchString(text) {
-		problems = append(problems, "the first heading must read '# Intent: <title>'")
-	}
-	secs := markdownSections(text)
-	for _, name := range intentSections {
-		lines, ok := secs[name]
-		if !ok {
-			problems = append(problems, fmt.Sprintf("missing section '## %s'", name))
-		} else if !hasContent(lines) {
-			problems = append(problems, fmt.Sprintf("'## %s' is empty; write '- None.' if nothing applies", name))
-		}
-	}
-	head := fields(secs[""])
-	for _, name := range header {
-		if head[name] == "" {
-			problems = append(problems, fmt.Sprintf("missing header line '- **%s:** ...'", name))
-		}
-	}
-	risk := fields(secs["Risk"])
-	tier := risk["Tier"]
-	if !slices.Contains(riskTiers, tier) {
-		problems = append(problems, "'## Risk' needs '- **Tier:** High', 'Medium' or 'Low'")
-	}
-	if risk["Reason"] == "" {
-		problems = append(problems, "'## Risk' needs '- **Reason:** ...'")
-	}
-	for i, p := range problems {
-		problems[i] = filepath.Base(path) + ": " + p
-	}
-	if !slices.Contains(riskTiers, tier) {
+	problems, tier := work.CheckIntentFile(path, header)
+	if !slices.Contains([]string{"High", "Medium", "Low"}, tier) {
 		tier = ""
 	}
 	return problems, tier

@@ -2,6 +2,7 @@ package brief
 
 import (
 	"mach/internal/cli"
+	"mach/internal/docread"
 	"mach/internal/refusal"
 	"mach/internal/store"
 	"mach/internal/studio/product"
@@ -29,8 +30,8 @@ func ReadDocument(raw []byte, suffix, noun string) (lineCount int, sections []Se
 		}
 		return 0, nil, err.Error()
 	}
-	lines := documentLines(raw)
-	return len(lines), sectionsOf(lines), ""
+	lines := docread.LinesOf(raw)
+	return len(lines), docread.Sections(lines), ""
 }
 
 // CheckMapRecord is a map's epics and slices (each slice's cites as "a-b" ranges) checked as recording a map checks

@@ -29,7 +29,7 @@ var (
 	depVersionRE = regexp.MustCompile(`^v?\d+(?:\.\d+)*(?:[-+.]?[0-9A-Za-z][0-9A-Za-z.+-]*)?$`)
 	wildcardRE   = regexp.MustCompile(`(?:^|[.-])[xX*](?:[.-]|$)`)
 	folderRE     = regexp.MustCompile(`^[\w.+-]+(?:/[\w.+-]+)*$`)
-	sectionRE    = regexp.MustCompile(`^##\s+(.+?)\s*$`)
+	SectionRE    = regexp.MustCompile(`^##\s+(.+?)\s*$`)
 )
 
 // Manager is a package manager the build station runs: the files that show a folder uses it (a lockfile first, else a
@@ -100,7 +100,7 @@ func sectionLines(text, name string) []sectionLine {
 	inside, comment := false, false
 	for i, line := range strings.Split(text, "\n") {
 		line = strings.TrimSuffix(line, "\r")
-		if m := sectionRE.FindStringSubmatch(line); m != nil {
+		if m := SectionRE.FindStringSubmatch(line); m != nil {
 			inside = strings.ToLower(strings.TrimSpace(m[1])) == name
 			continue
 		}
@@ -307,7 +307,7 @@ type AddedDependency struct {
 
 // Source is where an added dependency came from, as a person reads it.
 func (d AddedDependency) Source() string {
-	who := cut(words(d.By), 80)
+	who := Cut(words(d.By), 80)
 	if who == "" {
 		who = "a person"
 	}

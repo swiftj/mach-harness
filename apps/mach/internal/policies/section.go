@@ -10,8 +10,8 @@ import (
 // The spec's answer to the packs: its '## Policies' section, parsed and checked here and nowhere else.
 
 var (
-	packRowRE  = regexp.MustCompile(`^[-*+]\s+\*\*(POL-[A-Za-z0-9-]+)\*\*\s+\(sha256 ([0-9a-f]{12})\):\s+(Followed|Concerns)\.?\s*$`)
-	concernRE  = regexp.MustCompile(`^[-*+]\s+\*\*(POL-[A-Za-z0-9-]+)\*\*:\s+"(.*)"\s+\*\*Cannot be met:\*\*\s*(.*?)\s*\*\*Owner:\*\*\s*(.*?)\s*\*\*Resolution:\*\*\s*(.*?)\s*$`)
+	PackRowRE  = regexp.MustCompile(`^[-*+]\s+\*\*(POL-[A-Za-z0-9-]+)\*\*\s+\(sha256 ([0-9a-f]{12})\):\s+(Followed|Concerns)\.?\s*$`)
+	ConcernRE  = regexp.MustCompile(`^[-*+]\s+\*\*(POL-[A-Za-z0-9-]+)\*\*:\s+"(.*)"\s+\*\*Cannot be met:\*\*\s*(.*?)\s*\*\*Owner:\*\*\s*(.*?)\s*\*\*Resolution:\*\*\s*(.*?)\s*$`)
 	acceptedRE = regexp.MustCompile(`^accepted by ([^"*]{2,200}?) on (\d{4}-\d{2}-\d{2}): "([^"]+)"\.?$`)
 	checkTail  = regexp.MustCompile(`\s\((` + regexp.QuoteMeta(CheckedOwner) + `|` + regexp.QuoteMeta(CheckedList) + `|` + regexp.QuoteMeta(NotChecked) + `)\)$`)
 	noneRE     = regexp.MustCompile(`(?i)^[-*+]\s+none\.?$`)
@@ -134,7 +134,7 @@ func ParseSection(text string) Answers {
 		if line == "" {
 			continue
 		}
-		if m := packRowRE.FindStringSubmatch(line); m != nil {
+		if m := PackRowRE.FindStringSubmatch(line); m != nil {
 			answer := "concerns"
 			if m[3] == "Followed" {
 				answer = "followed"
@@ -146,7 +146,7 @@ func ParseSection(text string) Answers {
 			current = len(a.Rows) - 1
 			continue
 		}
-		if m := concernRE.FindStringSubmatch(line); m != nil {
+		if m := ConcernRE.FindStringSubmatch(line); m != nil {
 			ident := m[1]
 			if current < 0 {
 				problem(number, "policy-format", fmt.Sprintf("The concern on %s must sit under its pack's line ('- **POL-<pack>** (sha256 ...): Concerns.').", ident))

@@ -2,6 +2,8 @@ package brief
 
 import (
 	"fmt"
+	"mach/internal/docread"
+	"mach/internal/work"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -194,7 +196,7 @@ func CheckMap(raw any, lineCount int, epicsHere, slicesHere []string, document s
 			continue
 		}
 		keys[key] = "epic"
-		title := oneLineField(item["title"], TitleChars, fmt.Sprintf("epic %s's title", key), &problems)
+		title := docread.OneLineField(item["title"], TitleChars, fmt.Sprintf("epic %s's title", key), &problems)
 		criteria := []string{}
 		if c, given := item["criteria"]; given {
 			list, ok := c.([]any)
@@ -234,8 +236,8 @@ func CheckMap(raw any, lineCount int, epicsHere, slicesHere []string, document s
 			continue
 		}
 		keys[key] = "slice"
-		title := oneLineField(item["title"], TitleChars, fmt.Sprintf("slice %s's title", key), &problems)
-		scope := oneLineField(item["scope"], ScopeChars, fmt.Sprintf("slice %s's scope", key), &problems)
+		title := docread.OneLineField(item["title"], TitleChars, fmt.Sprintf("slice %s's title", key), &problems)
+		scope := docread.OneLineField(item["scope"], ScopeChars, fmt.Sprintf("slice %s's scope", key), &problems)
 		epic, _ := item["epic"].(string)
 		if !(keys[epic] == "epic" || (product.EpicRE.MatchString(epic) && contains(epicsHere, epic))) {
 			problems = append(problems, fmt.Sprintf("slice %s: its epic '%v' is neither a new epic in this map nor an epic in the workspace.", key, item["epic"]))
@@ -267,7 +269,7 @@ func CheckMap(raw any, lineCount int, epicsHere, slicesHere []string, document s
 					problems = append(problems, fmt.Sprintf("slice %s: '%v' is not a line range such as 12-18 or 12.", key, v))
 					continue
 				}
-				r, err := parseRange(s, lineCount, document)
+				r, err := docread.ParseRange(s, lineCount, document)
 				if err != nil {
 					problems = append(problems, fmt.Sprintf("slice %s: %s", key, refusalMessage(err)))
 					continue
@@ -279,7 +281,7 @@ func CheckMap(raw any, lineCount int, epicsHere, slicesHere []string, document s
 		if checkExtra != nil {
 			kept = checkExtra(item, key, &problems)
 		}
-		out.Slices = append(out.Slices, MapSlice{Key: key, Title: title, Scope: scope, Epic: epic, DependsOn: depends, Cites: MergeRanges(cites), Rest: kept})
+		out.Slices = append(out.Slices, MapSlice{Key: key, Title: title, Scope: scope, Epic: epic, DependsOn: depends, Cites: docread.MergeRanges(cites), Rest: kept})
 	}
 	order := map[string]int{}
 	for i, s := range out.Slices {
@@ -395,7 +397,7 @@ func effectiveCites(record *PRDMap, sections []Section, key string) [][2]int {
 			}
 		}
 	}
-	return MergeRanges(ranges)
+	return docread.MergeRanges(ranges)
 }
 
 // CoverageRow is one section: cited by which map slices, settled how, or not covered.
@@ -471,7 +473,7 @@ func checkAnswers(raw any, lineCount int) ([]DraftedAnswer, []string) {
 			problems = append(problems, where+": kind must be one of drafted, not_settled, contradiction.")
 			continue
 		}
-		question := oneLineField(item["question"], QuestionChars, where+"'s question", &problems)
+		question := docread.OneLineField(item["question"], QuestionChars, where+"'s question", &problems)
 		var cites [][2]int
 		given := []any{}
 		if c, ok := item["cites"]; ok {
@@ -484,7 +486,7 @@ func checkAnswers(raw any, lineCount int) ([]DraftedAnswer, []string) {
 		}
 		for _, v := range given {
 			s, _ := v.(string)
-			r, err := parseRange(s, lineCount, "the PRD")
+			r, err := docread.ParseRange(s, lineCount, "the PRD")
 			if err != nil {
 				problems = append(problems, where+": "+refusalMessage(err))
 				continue
@@ -660,14 +662,14 @@ func answersView(answers []DraftedAnswer) []Answer {
 	out := []Answer{}
 	for _, a := range answers {
 		out = append(out, Answer{"n": a.N, "kind": a.Kind, "kind_words": kindWord[a.Kind], "question": a.Question, "answer": a.Answer,
-			"cites": RangesText(a.Cites), "state": a.State})
+			"cites": docread.RangesText(a.Cites), "state": a.State})
 	}
 	return out
 }
 
 // WhyLine is the line a slice's why carries when it was made from a PRD.
 func WhyLine(prdID, digest string, ranges [][2]int) string {
-	return fmt.Sprintf("- **PRD:** %s (sha256 %s), lines %s", prdID, digest, RangesText(ranges))
+	return fmt.Sprintf("- **PRD:** %s (sha256 %s), lines %s", prdID, digest, docread.RangesText(ranges))
 }
 
 // whyMissing is what the why's PRD line leaves out: the PRD's ID, its hash, or a line range used.
@@ -809,7 +811,7 @@ func (e *env) showRange(lineCount int, document string) ([][2]int, error) {
 	if !e.o.Lines.set {
 		return [][2]int{{1, lineCount}}, nil
 	}
-	r, err := parseRange(e.o.Lines.v, lineCount, document)
+	r, err := docread.ParseRange(e.o.Lines.v, lineCount, document)
 	if err != nil {
 		return nil, err
 	}
@@ -829,7 +831,7 @@ func cmdPRDShow(e *env) (any, error) {
 	if !ok {
 		return nil, refusal.Newf(CodeChanged, "The copy of %s in the workspace no longer matches what was imported, so it is not shown.", doc.ID()).Then("Import the document again.")
 	}
-	lines := documentLines(raw)
+	lines := docread.LinesOf(raw)
 	span, err := e.showRange(len(lines), "the PRD")
 	if err != nil {
 		return nil, err
@@ -869,7 +871,7 @@ func (e *env) prdStatus(d *imported, doc *Document) (Answer, error) {
 			epic = made
 		}
 		row := Answer{"key": item.Key, "title": item.Title, "scope": item.Scope, "epic": epic, "depends_on": item.DependsOn,
-			"cites": RangesText(item.Cites), "lines": RangesText(effectiveCites(record, doc.Sections, item.Key)), "slice_id": nilIfEmpty(sliceID)}
+			"cites": docread.RangesText(item.Cites), "lines": docread.RangesText(effectiveCites(record, doc.Sections, item.Key)), "slice_id": nilIfEmpty(sliceID)}
 		if s, ok := slicesHere[sliceID]; ok && sliceID != "" {
 			row["status"] = s.Status
 			path, _ := d.answersPath(doc.ID(), item.Key)
@@ -1083,7 +1085,7 @@ func cmdPRDSettle(e *env) (any, error) {
 		return nil, mapRefused("'%s' is not a way to settle a section. Use slice:<map slice>, out-of-scope or later.", how)
 	}
 	if e.o.Reason.set {
-		reason := oneLineBounded(e.o.Reason.v, ReasonChars)
+		reason := docread.OneLine(e.o.Reason.v, ReasonChars)
 		settled.Reason = &reason
 	}
 	record.Settled[strconv.Itoa(section)] = settled
@@ -1497,7 +1499,7 @@ func (d *imported) requiredRanges(source *product.Source) ([][2]int, *PRDAnswers
 			}
 		}
 	}
-	return MergeRanges(ranges), record
+	return docread.MergeRanges(ranges), record
 }
 
 // prdSliceProblems is, for a slice made from a PRD, drafted answers neither accepted nor set aside to discuss, and a why
@@ -1530,7 +1532,7 @@ func (e *env) prdSliceProblems(s *product.Slice) ([]string, error) {
 		}
 	}
 	if text := readMaybe(e.m.IntentPath(s.SliceID)); text != nil {
-		header := fields(markdownSections(*text)[""])
+		header := work.Fields(work.MarkdownSections(*text)[""])
 		if missing := whyMissing(header["PRD"], source.PRDID, source.SHA256, ranges); len(missing) > 0 {
 			problems = append(problems, fmt.Sprintf("the why must name the PRD it came from in its header, as '%s'; it leaves out %s",
 				WhyLine(source.PRDID, source.SHA256, ranges), strings.Join(missing, ", ")))
@@ -1550,7 +1552,7 @@ func (e *env) prdResume(s *product.Slice) (Answer, error) {
 	if err != nil {
 		return nil, err
 	}
-	found := Answer{"prd_id": source.PRDID, "sha256": source.SHA256, "map_slice": source.MapSlice, "lines": RangesText(source.Lines)}
+	found := Answer{"prd_id": source.PRDID, "sha256": source.SHA256, "map_slice": source.MapSlice, "lines": docread.RangesText(source.Lines)}
 	doc, err := d.meta(source.PRDID)
 	if err != nil {
 		found["kept_here"], found["note"] = false, refusalMessage(err)
@@ -1560,7 +1562,7 @@ func (e *env) prdResume(s *product.Slice) (Answer, error) {
 	ok = ok && doc.SHA256 == source.SHA256
 	found["document_matches"] = ok
 	if ok {
-		shown := d.fenced(e, doc, documentLines(raw), source.Lines)
+		shown := d.fenced(e, doc, docread.LinesOf(raw), source.Lines)
 		found["fenced"], found["truncated"] = shown.Fenced, shown.Truncated
 		if shown.TruncatedNote != "" {
 			found["truncated_note"] = shown.TruncatedNote

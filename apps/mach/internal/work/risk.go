@@ -30,7 +30,7 @@ func intentRisk(path string) (reason, rule string) {
 	if err != nil {
 		return "", ""
 	}
-	f := fields(markdownSections(text)["Risk"])
+	f := Fields(MarkdownSections(text)["Risk"])
 	return f["Reason"], strings.Trim(f["Rule"], "` ")
 }
 
@@ -149,7 +149,7 @@ func (s *station) runRiskSet(c *cli.Call) (any, error) {
 		case from == tier:
 			return refusal.Newf("risk-unchanged", "%s is already %s risk. Nothing was recorded.", t.ID, tier)
 		}
-		p := PersonRisk{From: from, To: tier, By: cut(name, 80), At: t.Env.stamp(), Why: cut(why, amendmentWordsMax), Via: where}
+		p := PersonRisk{From: from, To: tier, By: Cut(name, 80), At: t.Env.stamp(), Why: Cut(why, amendmentWordsMax), Via: where}
 		cell.RiskByPerson = append(cell.RiskByPerson, p)
 		cell.Risk = Str(tier)
 		cell.RiskReason = personReason(&p)

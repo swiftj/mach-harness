@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"mach/internal/work"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -267,7 +268,7 @@ func (s *Studio) JiraExport(epicFilter, state, out, flavour, dir string) (Answer
 	if epicFilter != "" {
 		epicFilter = strings.ToUpper(strings.TrimSpace(epicFilter))
 		if _, ok := epics[epicFilter]; !jiraEpicRE.MatchString(epicFilter) || !ok {
-			return nil, refusal.Newf("no-epic", "There is no epic %s in this workspace.", cut(epicFilter, 20)).Then("Name one of the workspace's epics.")
+			return nil, refusal.Newf("no-epic", "There is no epic %s in this workspace.", work.Cut(epicFilter, 20)).Then("Name one of the workspace's epics.")
 		}
 	}
 	wanted := sortedKeys(epics)
@@ -679,7 +680,7 @@ func jiraReadme(flavour string, header []string, counts map[string]int, leftOut 
 func (s *Studio) JiraKeys(ctx context.Context, file string, dryRun bool) (Answer, error) {
 	fi, err := os.Lstat(file)
 	if err != nil || !fi.Mode().IsRegular() {
-		return nil, refusal.Newf("no-file", "%s is not a file.", cut(file, 200)).Then("Give the file Jira exported.")
+		return nil, refusal.Newf("no-file", "%s is not a file.", work.Cut(file, 200)).Then("Give the file Jira exported.")
 	}
 	if fi.Size() > keysMaxBytes {
 		return nil, refusal.Newf("too-large", "The file is %d bytes; the most read is %d.", fi.Size(), keysMaxBytes).Then("Export fewer columns or fewer rows from Jira.")
@@ -698,7 +699,7 @@ func (s *Studio) JiraKeys(ctx context.Context, file string, dryRun bool) (Answer
 			if err == io.EOF {
 				break
 			}
-			return nil, refusal.Newf("not-csv", "The file is not a CSV file MACH can read (%s).", cut(err.Error(), 100)).Then("Export it from Jira again as CSV.")
+			return nil, refusal.Newf("not-csv", "The file is not a CSV file MACH can read (%s).", work.Cut(err.Error(), 100)).Then("Export it from Jira again as CSV.")
 		}
 		if len(row) > keysMaxColumns {
 			return nil, refusal.Newf("too-wide", "A row has more than %d columns.", keysMaxColumns).Then("Export fewer columns from Jira.")

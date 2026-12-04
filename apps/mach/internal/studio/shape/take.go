@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json/jsontext"
 	"fmt"
+	"mach/internal/work"
 	"os"
 	"path/filepath"
 	"slices"
@@ -32,7 +33,7 @@ import (
 // 0.38.1: studio.py take_slice and already_taken.
 func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string, preRepository string, pre *handoff.Snapshot, shippedOK, oursOnly bool) (Answer, error) {
 	if !handoff.IsIssueNumber(target) && !sliceIDRE.MatchString(target) {
-		return nil, refusal.Newf("not-a-slice", "'%s' is neither an issue number, such as 41, nor a slice ID, such as SLICE-004.", cut(target, 40)).
+		return nil, refusal.Newf("not-a-slice", "'%s' is neither an issue number, such as 41, nor a slice ID, such as SLICE-004.", work.Cut(target, 40)).
 			Then("Name the slice's issue or its ID.")
 	}
 	project, err := s.project()

@@ -15,9 +15,9 @@ var Moments = []string{"picked", "ready", "building", "question", "shipped", "bl
 const QuestionLimit = 4000
 
 var (
-	refRE    = regexp.MustCompile(`\A(?:SLICE-[0-9]{3,}(?:@r[0-9]{1,6})?|#[0-9]{1,9}|ticket:[A-Za-z0-9][A-Za-z0-9_.-]{0,79})\z`)
-	markerRE = regexp.MustCompile(`<!-- mach:status v1 moment=([a-z]+) key=([0-9a-f]{16}) -->`)
-	nonceRE  = regexp.MustCompile(`\A[0-9a-f]{32}\z`)
+	refRE          = regexp.MustCompile(`\A(?:SLICE-[0-9]{3,}(?:@r[0-9]{1,6})?|#[0-9]{1,9}|ticket:[A-Za-z0-9][A-Za-z0-9_.-]{0,79})\z`)
+	StatusMarkerRE = regexp.MustCompile(`<!-- mach:status v1 moment=([a-z]+) key=([0-9a-f]{16}) -->`)
+	nonceRE        = regexp.MustCompile(`\A[0-9a-f]{32}\z`)
 )
 
 // MomentLabels is what a status moment does to a slice's issue besides its comment.
@@ -137,7 +137,7 @@ func StatusCommentFor(moment string, refs []string, nonce string, question *stri
 // HasMarker reports whether one of the bodies already carries this write's marker.
 func HasMarker(bodies []string, key string) bool {
 	for _, body := range bodies {
-		for _, m := range markerRE.FindAllStringSubmatch(body, -1) {
+		for _, m := range StatusMarkerRE.FindAllStringSubmatch(body, -1) {
 			if m[2] == key {
 				return true
 			}
@@ -147,7 +147,7 @@ func HasMarker(bodies []string, key string) bool {
 }
 
 // HasStatusMarker reports whether body carries any status marker.
-func HasStatusMarker(body string) bool { return markerRE.MatchString(body) }
+func HasStatusMarker(body string) bool { return StatusMarkerRE.MatchString(body) }
 
 const questionLead = "Their question, as written:\n\n"
 
@@ -158,7 +158,7 @@ func BuildersQuestion(bodies []string) (string, bool) {
 	var found *string
 	for _, body := range bodies {
 		question := false
-		for _, m := range markerRE.FindAllStringSubmatch(body, -1) {
+		for _, m := range StatusMarkerRE.FindAllStringSubmatch(body, -1) {
 			if m[1] == "question" {
 				question = true
 			}
@@ -167,7 +167,7 @@ func BuildersQuestion(bodies []string) (string, bool) {
 			continue
 		}
 		_, after, _ := strings.Cut(body, questionLead)
-		quoted := strings.TrimSpace(markerRE.ReplaceAllString(after, ""))
+		quoted := strings.TrimSpace(StatusMarkerRE.ReplaceAllString(after, ""))
 		var lines []string
 		for _, line := range splitLines(quoted) {
 			if strings.HasPrefix(line, "> ") {
@@ -193,7 +193,7 @@ func Pickers(comments []Comment) []string {
 		if !IsLogin(c.Login) || contains(seen, c.Login) {
 			continue
 		}
-		for _, m := range markerRE.FindAllStringSubmatch(c.Body, -1) {
+		for _, m := range StatusMarkerRE.FindAllStringSubmatch(c.Body, -1) {
 			if m[1] == "picked" {
 				seen = append(seen, c.Login)
 				break

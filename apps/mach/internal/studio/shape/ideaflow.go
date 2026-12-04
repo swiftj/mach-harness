@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"mach/internal/work"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -32,7 +33,7 @@ func fence(kind, attributes, text string) (string, string) {
 func (s *Studio) ResolveSource(ideas *Ideas, fromRequest, fromIssue, fromFault string) (Source, error) {
 	if fromFault != "" {
 		if !faultRE.MatchString(fromFault) {
-			return Source{}, refusal.Newf("not-a-fault", "'%s' is not a fault ticket's ID, such as AUTO-20261120T101500Z.", cut(fromFault, 40)).Then("Name the fault ticket.")
+			return Source{}, refusal.Newf("not-a-fault", "'%s' is not a fault ticket's ID, such as AUTO-20261120T101500Z.", work.Cut(fromFault, 40)).Then("Name the fault ticket.")
 		}
 		return Source{Kind: "fault", Ticket: fromFault}, nil
 	}
@@ -45,7 +46,7 @@ func (s *Studio) ResolveSource(ideas *Ideas, fromRequest, fromIssue, fromFault s
 	}
 	number, err := strconv.Atoi(text)
 	if err != nil || strconv.Itoa(number) != text || !rules.IsIssueNumber(int64(number)) {
-		return Source{}, refusal.Newf("not-an-issue", "'%s' is not an issue number, such as 42.", cut(text, 20)).Then("Give the issue's number.")
+		return Source{}, refusal.Newf("not-an-issue", "'%s' is not an issue number, such as 42.", work.Cut(text, 20)).Then("Give the issue's number.")
 	}
 	reqs, err := s.Requests()
 	if err != nil {
@@ -253,7 +254,7 @@ func (s *Studio) CheckLookups(ctx context.Context, ideas *Ideas, raw jsontext.Va
 		rule, ok := str(item, "rule")
 		switch {
 		case !ok || !only(item, "rule", "note") || !shippedRuleRE.MatchString(rule):
-			problems = append(problems, fmt.Sprintf("shipped_rules: '%s' is not {rule: SLICE-NNN/FR-NN, note}.", cut(rule, 40)))
+			problems = append(problems, fmt.Sprintf("shipped_rules: '%s' is not {rule: SLICE-NNN/FR-NN, note}.", work.Cut(rule, 40)))
 		case byRule[rule].Rule == "":
 			problems = append(problems, fmt.Sprintf("shipped_rules: %s is not in any shipped spec on the integration branch.", rule))
 		default:
@@ -278,11 +279,11 @@ func (s *Studio) CheckLookups(ctx context.Context, ideas *Ideas, raw jsontext.Va
 		case !only(item, "idea", "request", "note") || isIdea == hasRequest:
 			problems = append(problems, "similar: each names one idea (IDEA-NNN) or one request (its number), and a note.")
 		case isIdea && !slices.Contains(known, idea):
-			problems = append(problems, fmt.Sprintf("similar: %s is not an idea in this workspace.", cut(idea, 20)))
+			problems = append(problems, fmt.Sprintf("similar: %s is not an idea in this workspace.", work.Cut(idea, 20)))
 		case isIdea:
 			out.Similar = append(out.Similar, LookupSimilar{Idea: idea, Note: note(item, idea)})
 		case !requestOK || !cached[strconv.Itoa(request)]:
-			problems = append(problems, fmt.Sprintf("similar: request %s is not known here.", cut(string(item["request"]), 12)))
+			problems = append(problems, fmt.Sprintf("similar: request %s is not known here.", work.Cut(string(item["request"]), 12)))
 		default:
 			out.Similar = append(out.Similar, LookupSimilar{Request: request, Note: note(item, fmt.Sprintf("#%d", request))})
 		}
@@ -297,7 +298,7 @@ func (s *Studio) CheckLookups(ctx context.Context, ideas *Ideas, raw jsontext.Va
 		id, ok := str(item, "id")
 		switch {
 		case !ok || !only(item, "id", "note") || !principleRE.MatchString(id):
-			problems = append(problems, fmt.Sprintf("principles: '%s' is not {id: PP-NN, note}.", cut(id, 20)))
+			problems = append(problems, fmt.Sprintf("principles: '%s' is not {id: PP-NN, note}.", work.Cut(id, 20)))
 		case principles[id] == "":
 			problems = append(problems, fmt.Sprintf("principles: %s is not one of this project's principles.", id))
 		default:
@@ -310,7 +311,7 @@ func (s *Studio) CheckLookups(ctx context.Context, ideas *Ideas, raw jsontext.Va
 		owner, known := owners[id]
 		switch {
 		case !ok || !only(item, "id", "note") || !policyRE.MatchString(id):
-			problems = append(problems, fmt.Sprintf("policies: '%s' is not {id: POL-pack or POL-pack-NN, note}.", cut(id, 30)))
+			problems = append(problems, fmt.Sprintf("policies: '%s' is not {id: POL-pack or POL-pack-NN, note}.", work.Cut(id, 30)))
 		case !known:
 			problems = append(problems, fmt.Sprintf("policies: %s is not in the organisation's policy packs.", id))
 		default:

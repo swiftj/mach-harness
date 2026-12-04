@@ -26,15 +26,15 @@ func (c *Cell) ParkedWords() string {
 		return ""
 	}
 	p := c.Parked
-	by := cut(words(p.By), 80)
+	by := Cut(words(p.By), 80)
 	if by == "" {
 		by = "A person"
 	}
 	said := "Parked by " + by
-	if when := cut(p.At, 10); when != "" {
+	if when := Cut(p.At, 10); when != "" {
 		said += " on " + when
 	}
-	if why := cut(words(p.Why), 300); why != "" {
+	if why := Cut(words(p.Why), 300); why != "" {
 		return said + ": " + why
 	}
 	return said + "."
@@ -63,7 +63,7 @@ func (t *Ticket) Park(by, why, where, needs string) (*ParkResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	name = cut(name, 80)
+	name = Cut(name, 80)
 	why = words(why)
 	var result *ParkResult
 	_, err = t.Update(func(c *Cell) error {
@@ -81,7 +81,7 @@ func (t *Ticket) Park(by, why, where, needs string) (*ParkResult, error) {
 				Next: fmt.Sprintf("Nothing changed: %s was already parked. /mach unpark %s, or naming it (/mach %s), unparks it.", t.ID, t.ID, t.ID)}
 			return errUnchanged
 		}
-		c.Parked = &Parking{By: name, At: t.Env.stamp(), Why: why, Via: where, Stage: Str(string(c.Stage)), Needs: Str(cut(words(needs), 40))}
+		c.Parked = &Parking{By: name, At: t.Env.stamp(), Why: why, Via: where, Stage: Str(string(c.Stage)), Needs: Str(Cut(words(needs), 40))}
 		result = &ParkResult{Status: "PARKED", TicketID: t.ID, Parked: c.Parked, Sentence: c.ParkedWords(),
 			Now: fmt.Sprintf("%s is parked. Its branch, working copy, records and rounds stay exactly as they are, it takes no place, and the "+
 				"Factory starts nothing on it. A step already running on it finishes, and nothing is started after it.", t.ID),
@@ -95,7 +95,7 @@ func (t *Ticket) Park(by, why, where, needs string) (*ParkResult, error) {
 		return nil, err
 	}
 	t.Log().Write(TicketParked, StationOf(Stage(Val(result.Parked.Stage))),
-		map[string]any{"by": name, "why": cut(why, 120), "via": where, "stage": result.Parked.Stage}, NoRound, false)
+		map[string]any{"by": name, "why": Cut(why, 120), "via": where, "stage": result.Parked.Stage}, NoRound, false)
 	return result, nil
 }
 
@@ -122,7 +122,7 @@ func (t *Ticket) Unpark(by, where, how string) (*UnparkResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	name = cut(name, 80)
+	name = Cut(name, 80)
 	if how == "" {
 		how = "command"
 	}

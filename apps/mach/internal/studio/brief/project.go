@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"mach/internal/work"
 	"os"
 	"path/filepath"
 	"slices"
@@ -390,7 +391,7 @@ func (e *env) jiraKey() (string, error) {
 	}
 	key := strings.TrimSpace(e.o.Jira.v)
 	if !rules.IsJiraKey(key) {
-		return "", refusal.Newf(CodeJiraKey, "'%s' is not a Jira issue key.", cutText(key, 60)).
+		return "", refusal.Newf(CodeJiraKey, "'%s' is not a Jira issue key.", work.Cut(key, 60)).
 			Then("Write it as Jira does: the project key in capitals, a hyphen and the number, such as ABC-123.")
 	}
 	return key, nil
@@ -455,14 +456,6 @@ func epicTracking(e *product.Epic) *product.Tracking {
 		return nil
 	}
 	return e.Tracking
-}
-
-func cutText(s string, n int) string {
-	r := []rune(s)
-	if len(r) > n {
-		return string(r[:n])
-	}
-	return s
 }
 
 // raw is a value as JSON, for answers that carry another area's JSON.

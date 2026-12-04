@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"mach/internal/docread"
+	"mach/internal/work"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -279,22 +281,22 @@ func cited(value any, lineCount int, where string, problems *[]string) [][2]int 
 	var ranges [][2]int
 	for _, item := range list {
 		s, _ := item.(string)
-		r, err := parseRange(s, lineCount, "the design")
+		r, err := docread.ParseRange(s, lineCount, "the design")
 		if err != nil {
 			*problems = append(*problems, where+": "+refusalMessage(err))
 			continue
 		}
 		ranges = append(ranges, r)
 	}
-	return MergeRanges(ranges)
+	return docread.MergeRanges(ranges)
 }
 
 func boundedField(value any, limit int, what string, problems *[]string) string {
-	found := oneLineField(value, limit, what, problems)
+	found := docread.OneLineField(value, limit, what, problems)
 	if found == "" {
 		return ""
 	}
-	return oneLineBounded(found, limit)
+	return docread.OneLine(found, limit)
 }
 
 func exactKeys(m map[string]any, keys ...string) bool {
@@ -344,7 +346,7 @@ func checkDesignMap(raw any, lineCount int, topics []string, known map[string]ma
 	}
 	for t := range given {
 		if !contains(topics, t) {
-			unknown = append(unknown, cutText(t, 40))
+			unknown = append(unknown, work.Cut(t, 40))
 		}
 	}
 	sort.Strings(unknown)
@@ -494,7 +496,7 @@ func cmdDesignShow(e *env) (any, error) {
 	if !ok {
 		return nil, docRefused("The copy of %s in the workspace no longer matches what was brought in, so it is not shown. Bring the document in again.", doc.ID())
 	}
-	lines := documentLines(raw)
+	lines := docread.LinesOf(raw)
 	span, err := e.showRange(len(lines), "the design")
 	if err != nil {
 		return nil, err
@@ -621,11 +623,11 @@ func cmdDesignSettle(e *env) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	reason := oneLineBounded(e.o.Reason.v, ReasonChars)
+	reason := docread.OneLine(e.o.Reason.v, ReasonChars)
 	if reason == "" {
 		return nil, mapRefused("%s", e.say("Give the product manager's reason, in their words (--reason).", "Give your reason, in your words."))
 	}
-	by := oneLineBounded(e.o.By.v, ByChars)
+	by := docread.OneLine(e.o.By.v, ByChars)
 	if by == "" {
 		by = "the product manager"
 	}

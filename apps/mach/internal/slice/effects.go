@@ -33,7 +33,7 @@ var (
 	effectRuleIDRE    = regexp.MustCompile(`^(?:INV-[0-9]{2,}|FR-[0-9]{2,}|R[0-9]+)$`)
 	effectScenarioRE  = regexp.MustCompile(`^AC-[0-9]{2,}$`)
 	nearEffectsRE     = regexp.MustCompile(`(?i)^effects\s+on\s+shipped\s+behaviou?r\b`)
-	nearNoneRE        = regexp.MustCompile(`(?i)^\**\s*none\s*\.?\s*\**$`)
+	NoneRE            = regexp.MustCompile(`(?i)^\**\s*none\s*\.?\s*\**$`)
 	separatorCellRE   = regexp.MustCompile(`^:?-+:?$`)
 	effectsTableWidth = len(effectColumns)
 )
@@ -99,7 +99,7 @@ func ParseEffects(text string) Effects {
 	previousTable, inFence := false, false
 	for _, item := range body {
 		stripped := strings.TrimSpace(item.text)
-		if fenceRE.MatchString(item.text) {
+		if FenceRE.MatchString(item.text) {
 			inFence = !inFence
 			e.problem(item.n, "effects-content", "The section holds only '"+noneLine+"' or one table; a code block is not read.")
 			previousTable = false
@@ -112,7 +112,7 @@ func ParseEffects(text string) Effects {
 			previousTable = false
 			continue
 		}
-		if headingRE.MatchString(stripped) {
+		if HeadingRE.MatchString(stripped) {
 			e.problem(item.n, "effects-content", "The section holds only '"+noneLine+"' or one table, with no headings inside it.")
 			previousTable = false
 			continue
@@ -129,7 +129,7 @@ func ParseEffects(text string) Effects {
 		switch {
 		case stripped == noneLine:
 			noneLines = append(noneLines, item.n)
-		case nearNoneRE.MatchString(stripped):
+		case NoneRE.MatchString(stripped):
 			e.problem(item.n, "effects-none", "Write exactly '"+noneLine+"' (the word None and a full stop) when the slice changes no shipped behaviour.")
 		default:
 			e.problem(item.n, "effects-content",
@@ -213,7 +213,7 @@ func effectsSection(all []string, e *Effects) (line int, body []numbered, found 
 	open, inFence := false, false
 	for i, raw := range all {
 		n, text := i+1, trimRight(raw)
-		if fenceRE.MatchString(text) {
+		if FenceRE.MatchString(text) {
 			inFence = !inFence
 			if open {
 				body = append(body, numbered{n, text})
@@ -222,7 +222,7 @@ func effectsSection(all []string, e *Effects) (line int, body []numbered, found 
 		}
 		var heading []string
 		if !inFence {
-			heading = headingRE.FindStringSubmatch(text)
+			heading = HeadingRE.FindStringSubmatch(text)
 		}
 		if heading == nil {
 			if open {

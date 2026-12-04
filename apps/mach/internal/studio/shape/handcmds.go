@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"mach/internal/work"
 	"os"
 	"path/filepath"
 	"slices"
@@ -489,7 +490,7 @@ func (s *Studio) SliceMove(ctx context.Context, id, before, after string, first,
 	}
 	for _, named := range []string{id, reference} {
 		if named != "" && !sliceIDRE.MatchString(named) {
-			return nil, refusal.Newf("not-a-slice", "'%s' is not a usable slice ID, such as SLICE-004.", cut(named, 40)).Then("Name the slice by its ID.")
+			return nil, refusal.Newf("not-a-slice", "'%s' is not a usable slice ID, such as SLICE-004.", work.Cut(named, 40)).Then("Name the slice by its ID.")
 		}
 	}
 	local, _, err := s.local()
@@ -624,12 +625,12 @@ func sliceEpic(l *handoff.Ledger, local handoff.Local, id string) string {
 func (s *Studio) AcceptanceRecord(ctx context.Context, epicID, release, commit, decisionWord, readiness string) (Answer, error) {
 	switch {
 	case !epicIDRE.MatchString(epicID):
-		return nil, refusal.Newf("not-an-epic", "'%s' is not an epic ID, such as EPIC-001.", cut(epicID, 40)).Then("Name the epic by its ID.")
+		return nil, refusal.Newf("not-an-epic", "'%s' is not an epic ID, such as EPIC-001.", work.Cut(epicID, 40)).Then("Name the epic by its ID.")
 	case !rules.CommitRE.MatchString(commit):
 		return nil, refusal.New("not-a-commit", s.say("--commit must be the full commit ID the release was qualified at.", "Give the full commit ID the release was checked at.")).
 			Then("Give the full commit ID.")
 	case !rules.ReleaseIDRE.MatchString(release):
-		return nil, refusal.Newf("not-a-release", "'%s' is not a release ID.", cut(release, 80)).Then("Give the release ID engineering qualified.")
+		return nil, refusal.Newf("not-a-release", "'%s' is not a release ID.", work.Cut(release, 80)).Then("Give the release ID engineering qualified.")
 	}
 	if _, err := s.epic(epicID); err != nil {
 		return nil, err
@@ -709,7 +710,7 @@ func (s *Studio) Reconcile(ctx context.Context, artifact, take string) (Answer, 
 		}
 		return s.reconcileSlice(ctx, h, artifact, take)
 	}
-	return nil, refusal.Newf("nothing-to-choose", "%s has no newer version on GitHub to choose from.", cut(artifact, 40)).Then("Refresh first if someone has just saved one.")
+	return nil, refusal.Newf("nothing-to-choose", "%s has no newer version on GitHub to choose from.", work.Cut(artifact, 40)).Then("Refresh first if someone has just saved one.")
 }
 
 func (s *Studio) reconcilePrinciples(h *handoff.Handoff, take string) (Answer, error) {
@@ -865,7 +866,7 @@ func errText(f error) string {
 func (s *Studio) ProjectCloseIssue(ctx context.Context, number string) (Answer, error) {
 	n, err := strconv.Atoi(number)
 	if err != nil || strconv.Itoa(n) != number || !rules.IsIssueNumber(int64(n)) {
-		return nil, refusal.Newf("not-an-issue", "'%s' is not an issue number, such as 9.", cut(number, 20)).Then("Give the issue's number.")
+		return nil, refusal.Newf("not-an-issue", "'%s' is not an issue number, such as 9.", work.Cut(number, 20)).Then("Give the issue's number.")
 	}
 	h, err := s.Handoff()
 	if err != nil {
@@ -889,7 +890,7 @@ func (s *Studio) ProjectCloseIssue(ctx context.Context, number string) (Answer, 
 func requestNumber(value string) (int, error) {
 	n, err := strconv.Atoi(value)
 	if err != nil || strconv.Itoa(n) != value || !rules.IsIssueNumber(int64(n)) {
-		return 0, refusal.Newf("not-a-request", "'%s' is not a request number, such as 42.", cut(value, 20)).Then("Give the request's number.")
+		return 0, refusal.Newf("not-a-request", "'%s' is not a request number, such as 42.", work.Cut(value, 20)).Then("Give the request's number.")
 	}
 	return n, nil
 }
@@ -1086,7 +1087,7 @@ func (s *Studio) ReplacedList() Answer {
 func (s *Studio) ReplacedRestore(ctx context.Context, name string) (Answer, error) {
 	row, ok := replaced.Find(s.Home, s.Project, name)
 	if !ok {
-		return nil, refusal.Newf("not-kept", "No kept version is called '%s'.", cut(name, 80)).Then(s.say("See them with: replaced list.", "The list shows every kept version."))
+		return nil, refusal.Newf("not-kept", "No kept version is called '%s'.", work.Cut(name, 80)).Then(s.say("See them with: replaced list.", "The list shows every kept version."))
 	}
 	folder := filepath.Join(s.Project, filepath.FromSlash(row.Where))
 	files := replaced.ReadFiles(folder, row.Files)

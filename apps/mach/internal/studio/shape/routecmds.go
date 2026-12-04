@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"flag"
 	"fmt"
+	"mach/internal/work"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -229,7 +230,7 @@ func (s *Studio) IdeaSettle(c *cli.Call, id, outcome, how, reasonGiven string) (
 		return nil, err
 	}
 	if !outcomeRE.MatchString(outcome) {
-		return nil, refusal.Newf(CodeNotOutcome, "'%s' is not an outcome's ID, such as O-2.", cut(outcome, 12)).Then("Name the outcome by its ID.")
+		return nil, refusal.Newf(CodeNotOutcome, "'%s' is not an outcome's ID, such as O-2.", work.Cut(outcome, 12)).Then("Name the outcome by its ID.")
 	}
 	var record *Idea
 	var settled brief.Settled
@@ -277,14 +278,14 @@ func (s *Studio) IdeaSettle(c *cli.Call, id, outcome, how, reasonGiven string) (
 					keys = append(keys, item.Key)
 				}
 				if !slices.Contains(keys, key) {
-					return refusal.Newf(CodeMapRefused, "The map of %s has no slice %s. Its slices are: %s.", id, cut(key, 32), strings.Join(keys, ", ")).
+					return refusal.Newf(CodeMapRefused, "The map of %s has no slice %s. Its slices are: %s.", id, work.Cut(key, 32), strings.Join(keys, ", ")).
 						Then("Name one of them.")
 				}
 				settled.As, settled.Slice = "slice", key
 			case how == "out-of-scope" || how == "later":
 				settled.As = how
 			default:
-				return refusal.Newf(CodeMapRefused, "'%s' is not a way to settle an outcome. Use slice:<map slice>, out-of-scope or later.", cut(how, 40)).
+				return refusal.Newf(CodeMapRefused, "'%s' is not a way to settle an outcome. Use slice:<map slice>, out-of-scope or later.", work.Cut(how, 40)).
 					Then("Use one of them.")
 			}
 			reason := ""

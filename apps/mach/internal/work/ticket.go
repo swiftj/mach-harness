@@ -15,7 +15,8 @@ import (
 )
 
 var (
-	ticketIDRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$`)
+	// TicketIDRE is the form of a ticket's ID, which is also its folder's name.
+	TicketIDRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$`)
 	sliceIDRE  = regexp.MustCompile(`^SLICE-\d{3,}$`)
 )
 
@@ -62,7 +63,7 @@ type Ticket struct {
 
 // CheckID refuses a ticket ID that cannot be a folder's name.
 func CheckID(id string) error {
-	if !ticketIDRE.MatchString(id) || strings.HasSuffix(id, ".lock") {
+	if !TicketIDRE.MatchString(id) || strings.HasSuffix(id, ".lock") {
 		return refusal.Newf("ticket-id-invalid", "'%s' is not a usable ticket ID.", id).
 			Then("Use letters, digits, '-', '_' and '.', such as LOCAL-001 or GIT-1042.")
 	}
@@ -283,7 +284,7 @@ func via(where string) (string, error) {
 
 func words(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-func cut(s string, n int) string {
+func Cut(s string, n int) string {
 	if r := []rune(s); len(r) > n {
 		return string(r[:n])
 	}

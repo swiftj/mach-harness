@@ -136,7 +136,7 @@ func planTaskLines(text string) []string {
 	var lines []string
 	inside := false
 	for _, line := range strings.Split(text, "\n") {
-		if m := sectionRE.FindStringSubmatch(line); m != nil {
+		if m := SectionRE.FindStringSubmatch(line); m != nil {
 			inside = strings.EqualFold(m[1], "tasks")
 			if inside {
 				lines = append(lines, line)
@@ -174,11 +174,11 @@ func readLaneParts(section []string) laneReading {
 	var r laneReading
 	part, fence := "", byte(0)
 	for _, line := range section {
-		if sectionRE.MatchString(line) {
+		if SectionRE.MatchString(line) {
 			fence = 0
 			continue
 		}
-		if m := fenceRE.FindStringSubmatch(line); m != nil {
+		if m := FenceRE.FindStringSubmatch(line); m != nil {
 			if fence == 0 {
 				fence = m[1][0]
 			} else if m[1][0] == fence {
@@ -410,10 +410,10 @@ func (s *station) runCheckPlan(c *cli.Call) (any, error) {
 	if err != nil {
 		return nil, refusal.Newf("plan-missing", "%s is missing.", t.Path("plan.md"))
 	}
-	problems := leftover(text)
+	problems := Leftover(text)
 	problems = append(problems, adr.DiagramProblems(text, "plan.md")...)
-	sections := markdownSections(text)
-	header := fields(sections[""])
+	sections := MarkdownSections(text)
+	header := Fields(sections[""])
 	for _, name := range planFields {
 		if header[name] == "" {
 			problems = append(problems, fmt.Sprintf("missing header line '- **%s:** ...'", name))
@@ -422,7 +422,7 @@ func (s *station) runCheckPlan(c *cli.Call) (any, error) {
 	for _, name := range planSections {
 		if lines, ok := sections[name]; !ok {
 			problems = append(problems, fmt.Sprintf("missing section '## %s'", name))
-		} else if !hasContent(lines) {
+		} else if !HasContent(lines) {
 			problems = append(problems, fmt.Sprintf("'## %s' is empty; write '- None.' if nothing applies", name))
 		}
 	}
@@ -644,7 +644,7 @@ func orEmpty[T any](l []T) []T {
 
 var (
 	headingRE = regexp.MustCompile(`^(#{1,6})\s+(.+?)\s*$`)
-	fenceRE   = regexp.MustCompile("^\\s*(```|~~~)")
+	FenceRE   = regexp.MustCompile("^\\s*(```|~~~)")
 )
 
 // planLanes adds what the plan's parts and 'after' marks get wrong, and each lane's own unreachable green, and returns
@@ -981,7 +981,7 @@ func (t *Ticket) replanCommits(c cliContext, cell *Cell) (*replanFound, error) {
 		case isSpecCommit(cell, subject):
 			kind = "spec"
 		}
-		return map[string]any{"commit": sha, "subject": cut(subject, 120), "as": kind}, task
+		return map[string]any{"commit": sha, "subject": Cut(subject, 120), "as": kind}, task
 	}
 	found := &replanFound{tip: tip, point: point, recorded: recorded, kept: []map[string]any{}, setAside: []map[string]any{}}
 	var merged []string
@@ -1075,7 +1075,7 @@ func (t *Ticket) setAsideBuild(c cliContext, cell *Cell, reason string, stage St
 				err = repo.Do(c, "clean", "-q", "-f", "-d", "-e", ".claude/", "-e", ".mcp.json")
 			}
 			if err != nil {
-				return nil, refusal.Newf("reset-failed", "The old tip is saved as %s, but the branch could not be reset to %s; the plan files were not moved.", ref, cut(point, 12)).
+				return nil, refusal.Newf("reset-failed", "The old tip is saved as %s, but the branch could not be reset to %s; the plan files were not moved.", ref, Cut(point, 12)).
 					Then("Run the re-plan again: the saved ref keeps everything, and a second re-plan saves its own.")
 			}
 			done.reset = map[string]any{"from": found.tip, "to": point, "saved_as": ref}
@@ -1130,7 +1130,7 @@ func (t *Ticket) setAsideBuild(c cliContext, cell *Cell, reason string, stage St
 			done.branch["lanes"] = lanes
 		}
 		if done.reset != nil && done.reset["from"] != done.reset["to"] {
-			done.told = append(done.told, fmt.Sprintf("Everything above %s is set aside, not lost: %s keeps it.", cut(fmt.Sprint(done.reset["to"]), 12), ref))
+			done.told = append(done.told, fmt.Sprintf("Everything above %s is set aside, not lost: %s keeps it.", Cut(fmt.Sprint(done.reset["to"]), 12), ref))
 		}
 		if len(notRecognised) > 0 {
 			var backs []string
@@ -1249,7 +1249,7 @@ type laneSurvey struct {
 // gitHome is where a ticket's lanes keep their Git: a clone's own, a worktree's the project's.
 func gitHome(c cliContext, project, work string) string {
 	if common, err := gitx.At(work).Common(c); err == nil {
-		if projectCommon, err := gitx.At(project).Common(c); err == nil && !samePath(common, projectCommon) {
+		if projectCommon, err := gitx.At(project).Common(c); err == nil && !SamePath(common, projectCommon) {
 			return work
 		}
 	}
@@ -1319,13 +1319,13 @@ func (t *Ticket) surveyLanes(c cliContext, cell *Cell) (*laneSurvey, error) {
 		}
 		var record *worktreeRecord
 		for i := range records {
-			if samePath(records[i].path, repo) {
+			if SamePath(records[i].path, repo) {
 				record = &records[i]
 			}
 		}
 		expected := laneBranchPrefix + t.ID + "/" + e.Name()
 		top, err := gitx.At(repo).Top(c)
-		if !laneNameRE.MatchString(e.Name()) || record == nil || (record.branch != "" && record.branch != expected) || err != nil || !samePath(top, repo) {
+		if !laneNameRE.MatchString(e.Name()) || record == nil || (record.branch != "" && record.branch != expected) || err != nil || !SamePath(top, repo) {
 			return nil, refusal.Newf("lanes-folder-unknown", "%s is not one of this ticket's lane worktrees, so what is in it is held nowhere else, and the build cannot be set "+
 				"aside without it. Nothing was changed.", repo).Then(fmt.Sprintf("Move that folder out of %s to keep what it holds, then re-plan again.", t.Dir))
 		}
@@ -1334,7 +1334,7 @@ func (t *Ticket) surveyLanes(c cliContext, cell *Cell) (*laneSurvey, error) {
 	for _, r := range records {
 		known := false
 		for _, tree := range survey.trees {
-			known = known || samePath(r.path, tree.repo)
+			known = known || SamePath(r.path, tree.repo)
 		}
 		if !known {
 			survey.stale = append(survey.stale, r.path)
@@ -1429,7 +1429,7 @@ func (t *Ticket) saveLanes(c cliContext, cell *Cell, state BuildState, survey *l
 		found := []map[string]any{}
 		for _, line := range lines {
 			sha, subject, _ := strings.Cut(line, " ")
-			found = append(found, map[string]any{"commit": sha, "subject": cut(subject, 120), "bring_back": where + " cherry-pick " + sha})
+			found = append(found, map[string]any{"commit": sha, "subject": Cut(subject, 120), "bring_back": where + " cherry-pick " + sha})
 		}
 		return found
 	}
@@ -1510,7 +1510,7 @@ func (t *Ticket) saveLanes(c cliContext, cell *Cell, state BuildState, survey *l
 		}
 		res, err := repo.Run(c, "worktree", "remove", "--force", "--force", tree.repo)
 		if (err != nil || !res.OK()) && exists(tree.repo) {
-			left = append(left, fmt.Sprintf("%s (%s)", tree.repo, cut(strings.TrimSpace(res.Stderr+res.Stdout), 200)))
+			left = append(left, fmt.Sprintf("%s (%s)", tree.repo, Cut(strings.TrimSpace(res.Stderr+res.Stdout), 200)))
 		} else {
 			removed = append(removed, tree.repo)
 		}

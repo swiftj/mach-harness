@@ -1,7 +1,7 @@
 package projects
 
 import (
-	"mach/internal/studio/brief"
+	"mach/internal/slice"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,10 +14,7 @@ import (
 // "Not assessed", written into '## Principles' with one of two fixed reasons (M21, "Moving a project as it was").
 
 var (
-	bulletRE  = regexp.MustCompile(`^[-*+]\s+(.*)$`)
-	fenceRE   = regexp.MustCompile(`^\s*(` + "```" + `|~~~)`)
-	headingRE = regexp.MustCompile(`^(#{1,6})\s+(.+?)\s*$`)
-	spaceRE   = regexp.MustCompile(`\s+`)
+	spaceRE = regexp.MustCompile(`\s+`)
 )
 
 // afterPrinciples is where the template puts '## Principles': before the first of these sections.
@@ -40,14 +37,14 @@ func principleSection(ls []string) (int, int, []heading) {
 	var heads []heading
 	fence := false
 	for i, line := range ls {
-		if fenceRE.MatchString(line) {
+		if slice.FenceRE.MatchString(line) {
 			fence = !fence
 			continue
 		}
 		if fence {
 			continue
 		}
-		if m := headingRE.FindStringSubmatch(line); m != nil {
+		if m := slice.HeadingRE.FindStringSubmatch(line); m != nil {
 			heads = append(heads, heading{i, len(m[1]), strings.ToLower(strings.TrimSpace(m[2]))})
 		}
 	}
@@ -90,23 +87,19 @@ func principleRows(text string) map[string]principleRow {
 	}
 	for i := start + 1; i < end; i++ {
 		line := strings.TrimSpace(ls[i])
-		if m := brief.PrincipleRowRE.FindStringSubmatch(line); m != nil {
+		if m := slice.PrincipleRowRE.FindStringSubmatch(line); m != nil {
 			if _, ok := found[m[1]]; !ok {
 				found[m[1]] = principleRow{index: i, revision: m[2], statement: m[3], answer: m[4], rest: m[5]}
 			}
 			continue
 		}
-		if m := brief.NotAssessedRowRE.FindStringSubmatch(line); m != nil {
+		if m := slice.NotAssessedRowRE.FindStringSubmatch(line); m != nil {
 			if _, ok := found[m[1]]; !ok {
 				found[m[1]] = principleRow{index: i, revision: m[2], statement: m[3], answer: "Not assessed", reason: strings.TrimSpace(m[4])}
 			}
 		}
 	}
 	return found
-}
-
-func isNone(text string) bool {
-	return strings.ToLower(strings.TrimSpace(strings.TrimRight(text, "."))) == "none"
 }
 
 func newlineOf(text string) string {
@@ -130,7 +123,7 @@ func withRows(text string, rows []string) string {
 		last := start
 		for i := start + 1; i < end; i++ {
 			trimmed := strings.TrimSpace(ls[i])
-			if m := bulletRE.FindStringSubmatch(trimmed); m != nil && isNone(m[1]) && nothing < 0 {
+			if m := slice.BulletRE.FindStringSubmatch(trimmed); m != nil && slice.IsNone(m[1]) && nothing < 0 {
 				nothing = i
 			}
 			if trimmed != "" {

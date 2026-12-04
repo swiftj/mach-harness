@@ -2,7 +2,6 @@ package handoff
 
 import (
 	"context"
-	"regexp"
 	"slices"
 	"sort"
 
@@ -353,8 +352,6 @@ func (h *Handoff) failed(ctx context.Context, repository, problem string, local 
 	return h.block(ctx, repository, problem, local, false)
 }
 
-var statusMarkerRE = regexp.MustCompile(`<!-- mach:status v1 moment=([a-z]+) key=([0-9a-f]{16}) -->`) // rules' own, which it keeps unexported
-
 // describe is one slice issue as a refresh records it: whether it still matches its approval, who approved it, the
 // builders' question, and when each moment happened.
 func (h *Handoff) describe(item SliceItem, found []tracker.Comment, f *tracker.Failure) SeenSlice {
@@ -413,7 +410,7 @@ func (h *Handoff) times(m *rules.SliceBody, found []tracker.Comment) Times {
 	}
 	moment := func(name string) func(string) bool {
 		return func(body string) bool {
-			for _, found := range statusMarkerRE.FindAllStringSubmatch(body, -1) {
+			for _, found := range rules.StatusMarkerRE.FindAllStringSubmatch(body, -1) {
 				if found[1] == name {
 					return true
 				}

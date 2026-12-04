@@ -5,6 +5,8 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"mach/internal/docread"
+	"mach/internal/work"
 	"os"
 	"regexp"
 	"strings"
@@ -49,7 +51,7 @@ func SliceProblems(intentPath, idea string, outcomes []string) []string {
 	problem := fmt.Sprintf("the why must name the idea and outcomes this slice serves in its header, once, as '%s'", wanted)
 	switch {
 	case len(header) == 1:
-		problem += fmt.Sprintf("; it says '%s'", cut(header[0], 120))
+		problem += fmt.Sprintf("; it says '%s'", work.Cut(header[0], 120))
 	case len(header) > 1:
 		problem += "; it names them more than once"
 	}
@@ -127,12 +129,12 @@ func (s *Studio) ResumeField(ctx context.Context, sliceID, idea string, outcomes
 	} else {
 		found.BriefNote = idea + "'s brief changed after the map was made, so only the outcomes this slice serves are shown, as the brief has them now."
 	}
-	merged := brief.MergeRanges(ranges)
+	merged := docread.MergeRanges(ranges)
 	shown := resumeNumbered(lines, merged)
 	if shown == "" {
 		shown = "(nothing to show)"
 	}
-	found.Fenced, found.SHA256 = fence("SHAPE-BRIEF", fmt.Sprintf("idea=%s brief=%s lines=%s", idea, sha(*text), strings.ReplaceAll(brief.RangesText(merged), " ", "")), shown)
+	found.Fenced, found.SHA256 = fence("SHAPE-BRIEF", fmt.Sprintf("idea=%s brief=%s lines=%s", idea, sha(*text), strings.ReplaceAll(docread.RangesText(merged), " ", "")), shown)
 	found.Note = resumeNote + s.say(fmt.Sprintf(" Put the why line in the why's header, under its title (slice check %s looks for it).", sliceID),
 		" The slice's why names the idea and outcomes it serves.")
 	return marshalResume(found)

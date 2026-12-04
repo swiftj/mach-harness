@@ -212,7 +212,7 @@ func checkMatrix(s *section, refs *[]ref, r *report) *Matrix {
 		checkVague(rule, outcome+" "+sideEffects, row.n, r)
 		checkImplementation(rule, outcome+" "+sideEffects, row.n, r)
 		lowerOutcome := strings.ToLower(outcome)
-		if isNone(sideEffects) && !quotedRE.MatchString(outcome) && !strings.HasPrefix(lowerOutcome, "not possible") &&
+		if IsNone(sideEffects) && !quotedRE.MatchString(outcome) && !strings.HasPrefix(lowerOutcome, "not possible") &&
 			!strings.Contains(lowerOutcome, "no message") {
 			r.warning(row.n, "message-missing", fmt.Sprintf("%s changes nothing, so it turns the action away, but its Expected outcome does not "+
 				"quote what the user sees. Quote the exact message, or write 'No message shown' if the PM decided that.", rule))

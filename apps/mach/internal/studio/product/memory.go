@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"mach/internal/work"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -110,24 +111,16 @@ func (m *Memory) Relative(path string) string {
 // EpicPath and SlicePath are an epic's and a slice's record; an ID that is not one is refused.
 func (m *Memory) EpicPath(id string) (string, error) {
 	if !EpicRE.MatchString(id) {
-		return "", refusal.Newf(CodeIDInvalid, "'%s' is not a usable epic ID, such as EPIC-001.", cut(id, 40))
+		return "", refusal.Newf(CodeIDInvalid, "'%s' is not a usable epic ID, such as EPIC-001.", work.Cut(id, 40))
 	}
 	return m.Product("epics", id+".json"), nil
 }
 
 func (m *Memory) SlicePath(id string) (string, error) {
 	if !SliceRE.MatchString(id) {
-		return "", refusal.Newf(CodeIDInvalid, "'%s' is not a usable slice ID, such as SLICE-001.", cut(id, 40))
+		return "", refusal.Newf(CodeIDInvalid, "'%s' is not a usable slice ID, such as SLICE-001.", work.Cut(id, 40))
 	}
 	return m.Product("slices", id+".json"), nil
-}
-
-func cut(s string, n int) string {
-	r := []rune(s)
-	if len(r) > n {
-		return string(r[:n])
-	}
-	return s
 }
 
 // Prepare makes the memory's folders and keeps them out of `git status`, so drafts never dirty the project's own
