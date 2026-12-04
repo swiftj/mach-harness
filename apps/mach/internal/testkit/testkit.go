@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/v2"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -166,10 +168,38 @@ func (p *Project) MachIn(dir string, args ...string) *Ran {
 		}
 		return os.Getenv(name)
 	}
-	code := cli.Run(context.Background(), p.Root, append(args, "--json"),
-		cli.IO{Stdout: &stdout, Stderr: &stderr, Stdin: strings.NewReader(""), Env: env, Now: p.Now, Dir: dir})
+	code := cli.Run(context.Background(), p.Root, withJSON(args),
+		cli.IO{Stdout: &stdout, Stderr: &stderr, Stdin: strings.NewReader(""), Env: env, Environ: p.Environ(), Now: p.Now, Dir: dir})
 	return &Ran{T: p.T, Code: code, Stdout: stdout.String(), Stderr: stderr.String()}
 }
+
+// withJSON is the arguments with --json added: before a "--", after which every word is an argument, or at the end.
+func withJSON(args []string) []string {
+	out := make([]string, 0, len(args)+1)
+	if i := slices.Index(args, "--"); i >= 0 {
+		out = append(append(append(out, args[:i]...), "--json"), args[i:]...)
+		return out
+	}
+	return append(append(out, args...), "--json")
+}
+
+// Environ is the whole environment a command run by Mach passes to the programs it starts: this process's, with
+// p.Env's settings replacing or added to it. A setting of "" stays in it as NAME= (set, and empty), as the getenv a
+// command reads gives "" for it too; delete the name from p.Env to leave the process's own value.
+func (p *Project) Environ() []string {
+	env := make([]string, 0, len(p.Env))
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); !hasKey(p.Env, name) {
+			env = append(env, kv)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.Env)) {
+		env = append(env, name+"="+p.Env[name])
+	}
+	return env
+}
+
+func hasKey(m map[string]string, name string) bool { _, ok := m[name]; return ok }
 
 // OK fails the test unless the command was done, and returns r for chaining.
 func (r *Ran) OK() *Ran {

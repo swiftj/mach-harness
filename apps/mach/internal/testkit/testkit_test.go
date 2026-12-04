@@ -2,6 +2,10 @@ package testkit
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"slices"
+	"strings"
 	"testing"
 
 	"mach/internal/cli"
@@ -54,5 +58,72 @@ func TestAScratchProject(t *testing.T) {
 	}
 	if message, _ := p.Mach("where", "no").Refused("said-no"); message != "No." {
 		t.Fatal(message)
+	}
+}
+
+// --json goes before a "--", so the words after it stay arguments; and p.Env reaches the programs a command starts.
+func TestMachPassesJSONAndTheEnvironment(t *testing.T) {
+	t.Parallel()
+	p := New(t)
+	p.Env = map[string]string{"MACH_TESTKIT_SET": "yes", "MACH_TESTKIT_EMPTY": "", "HOME": "/elsewhere"}
+	var environ []string
+	p.Root = &cli.Command{Name: "mach", Sub: []*cli.Command{{Name: "args", Run: func(c *cli.Call) (any, error) {
+		environ = c.Environ
+		return map[string]any{"args": c.Args, "home": c.Env("HOME")}, nil
+	}}}}
+	var got struct {
+		Args []string `json:"args"`
+		Home string   `json:"home"`
+	}
+	p.Mach("args", "a", "--", "--b", "c").OK().Into(&got)
+	if !slices.Equal(got.Args, []string{"a", "--b", "c"}) || got.Home != "/elsewhere" {
+		t.Fatal(got)
+	}
+	for _, want := range []string{"MACH_TESTKIT_SET=yes", "MACH_TESTKIT_EMPTY=", "HOME=/elsewhere"} {
+		if !slices.Contains(environ, want) {
+			t.Fatalf("%s is not in %v", want, environ)
+		}
+	}
+	homes := 0
+	for _, kv := range environ {
+		if strings.HasPrefix(kv, "HOME=") {
+			homes++
+		}
+	}
+	if homes != 1 || !slices.ContainsFunc(environ, func(kv string) bool { return strings.HasPrefix(kv, "PATH=") }) {
+		t.Fatal("the process's own environment was not kept, or a setting was not replaced")
+	}
+	if !slices.Equal(withJSON([]string{"x"}), []string{"x", "--json"}) {
+		t.Fatal(withJSON([]string{"x"}))
+	}
+}
+
+// Redigest records a ticket's evidence digests again, from the files as they are, and changes nothing else.
+func TestRedigest(t *testing.T) {
+	t.Parallel()
+	p := New(t)
+	p.Write(".factory/worktrees/T-1/evidence/run.log", "changed\n")
+	p.Write(".factory/worktrees/T-1/evidence/summary.json",
+		`{"evidence_files": [{"file": "run.log", "sha256": "old", "bytes": 1}, {"file": "gone.log", "sha256": "kept"}], "verdict": "PASS"}`)
+	p.Redigest("T-1")
+	p.Redigest("T-NONE") // no evidence: nothing to do
+	sum := sha256.Sum256([]byte("changed\n"))
+	want := `{
+  "evidence_files": [
+    {
+      "file": "run.log",
+      "sha256": "` + hex.EncodeToString(sum[:]) + `",
+      "bytes": 8
+    },
+    {
+      "file": "gone.log",
+      "sha256": "kept"
+    }
+  ],
+  "verdict": "PASS"
+}
+`
+	if got := p.Read(".factory/worktrees/T-1/evidence/summary.json"); got != want {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
 }

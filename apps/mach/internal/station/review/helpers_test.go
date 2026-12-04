@@ -37,24 +37,8 @@ func newRig(t *testing.T, fixture string) *rig {
 	r := &rig{Project: p, t: t, cell: p.Path(".factory", "worktrees", ticket)}
 	r.work = filepath.Join(r.cell, "repo")
 	r.round = filepath.Join(r.cell, "review", "round-1")
-	r.rehash()
+	p.Redigest(ticket) // the fixture's logs hold this machine's paths, so 0.38.1's digests of them no longer hold
 	return r
-}
-
-// rehash records the evidence files' digests again: the fixture's placeholders put this machine's paths into a log, so
-// its bytes are not the ones 0.38.1 hashed.
-func (r *rig) rehash() {
-	path := filepath.Join(r.cell, "evidence", "summary.json")
-	if _, err := os.Stat(path); err != nil {
-		return
-	}
-	m := r.readJSON(path)
-	files, _ := m["evidence_files"].([]any)
-	for _, f := range files {
-		entry := f.(map[string]any)
-		entry["sha256"] = sha256Of(filepath.Join(r.cell, "evidence", entry["file"].(string)))
-	}
-	r.writeJSON(path, m)
 }
 
 // verified is the verified fixture, ready for review.
