@@ -6,6 +6,12 @@
 #   stamps that value; without VERSION it is "dev", a local build.
 # On any other machine it builds a plain binary for that machine; `make mach-linux` and `make mach-windows` cross-build.
 #
+# The profile, cmd/mach/default.pgo, is recorded from the whole-flow tests, which run tickets through every station
+# in-process. To record it again, from apps/mach:
+#   go test -count=1 -run 'Flow|Belt|Whole' -cpuprofile /tmp/flow.pprof ./internal/joined/
+#   go test -count=1 -cpuprofile /tmp/joined.pprof ./internal/joined/
+#   go tool pprof -proto /tmp/flow.pprof /tmp/joined.pprof > cmd/mach/default.pgo
+#
 # First it fills internal/setup/files from the repository's root with what `mach install` writes (the skill files,
 # agents, templates and belt workflow), so the program carries them. That step runs for this machine whatever GOOS and
 # GOARCH say, since it is run here, not shipped.
