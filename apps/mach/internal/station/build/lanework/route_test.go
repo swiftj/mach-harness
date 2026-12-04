@@ -110,7 +110,7 @@ func TestALaneThatCannotFinishHandsItsTasksBackAndNothingIsLost(t *testing.T) {
 	if !slices.Equal(a.Finished, []string{"T03"}) || !slices.Equal(a.HandedBack, []string{"T04"}) {
 		t.Fatalf("answer: %+v", a)
 	}
-	contains(t, a.Next, "Every lane is done or handed back: mach build join "+ticket)
+	contains(t, a.Next, "Every lane is done or handed back: "+open(t, p).Command()+" join "+ticket)
 	rec := disk(t, p)
 	hb := handedBackOf(rec.Lanes.Entry("L2"))
 	if rec.Lanes.Entry("L2").Status != "handed-back" || hb == nil || hb.Reason != "It needs app/invite.py, which lane L1 owns." || *hb.SuiteThen != "red" {

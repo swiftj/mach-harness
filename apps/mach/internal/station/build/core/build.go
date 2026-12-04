@@ -30,8 +30,12 @@ import (
 	"mach/internal/work"
 )
 
-// Cmd is how a message names this station's commands for a person or an agent.
+// Cmd is how a message names this station's commands where no build is at hand.
 const Cmd = "mach build"
+
+// Command is this station's commands as a worker runs them: the project's own program by its path, quoted for a shell
+// (work.MachCommand), which is what an unattended run is allowed to start.
+func (b *Build) Command() string { return work.MachCommand(b.Project) + " build" }
 
 // Kind is what a Build is a view of.
 type Kind int
@@ -222,7 +226,7 @@ func (b *Build) Started() bool { return len(b.Record.Tasks) > 0 }
 // RequireStarted refuses a build that has not started.
 func (b *Build) RequireStarted() error {
 	if !b.Started() {
-		return refusal.Newf("not-started", "Building has not started for %s.", b.ID).Then(fmt.Sprintf("Run: %s start %s", Cmd, b.ID))
+		return refusal.Newf("not-started", "Building has not started for %s.", b.ID).Then(fmt.Sprintf("Run: %s start %s", b.Command(), b.ID))
 	}
 	return nil
 }
@@ -312,7 +316,7 @@ func (b *Build) AllDoneHint() string {
 	if b.Kind == LaneBuild {
 		return fmt.Sprintf("Lane %s is done. %s", b.LaneName, LaneDoneNext)
 	}
-	return fmt.Sprintf("All tasks are done. Run: %s finish %s", Cmd, b.ID)
+	return fmt.Sprintf("All tasks are done. Run: %s finish %s", b.Command(), b.ID)
 }
 
 // LaneDoneNext is what a lane's builder does when its lane is done.

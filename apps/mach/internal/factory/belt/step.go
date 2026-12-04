@@ -10,22 +10,9 @@ import (
 // Actions are the steps a ticket's next step can be. "stop" is not work: the ticket waits, and Needs says for what.
 var Actions = []string{"audit", "groom", "plan", "build", "build-lanes", "revise", "resolve-main", "verify", "review", "merge", "cleanup", "stop"}
 
-// The agents the Factory ships, as installed in a project (mach install).
-const (
-	Builder          = "mach-builder"
-	Verifier         = "mach-verifier"
-	Reviewer         = "mach-reviewer"
-	ContractEngineer = "mach-contract-engineer"
-)
-
-// Skill is how a person or an agent invokes a station's skill in a project: /mach for the Factory's own, /mach-<name> for a
-// station's.
-func Skill(name string) string {
-	if name == "run" {
-		return "/mach"
-	}
-	return "/mach-" + name
-}
+// Skill is how a person invokes a station's skill in a project: /mach for the Factory's own, /mach-<name> for a
+// station's. A step for an agent names it as work.Names says, by where it runs.
+func Skill(name string) string { return work.Names{}.Skill(name) }
 
 // Step is a ticket's one next step: work for an agent, or a stop that says what it waits for. The fields every step
 // carries are always written (null where there is nothing); the others only where they apply. These are the names the

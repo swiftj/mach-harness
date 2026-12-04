@@ -356,16 +356,16 @@ func Render(b *core.Build) (string, []string, error) {
 	} else {
 		out = append(out, "- Tests: no test command is recorded yet.")
 	}
-	out = append(out, fmt.Sprintf("- One task's tests alone: `%s try %s <task>` (in a lane, add `--lane <L>`); it records nothing.", core.Cmd, b.ID))
+	out = append(out, fmt.Sprintf("- One task's tests alone: `%s try %s <task>` (in a lane, add `--lane <L>`); it records nothing.", b.Command(), b.ID))
 	if c := text(rec.LintCmd); c != "" {
 		out = append(out, "- Lint: `"+c+"`.")
 	} else {
 		out = append(out, "- Lint: none recorded.")
 	}
 	if c := text(rec.FormatCmd); c != "" {
-		out = append(out, fmt.Sprintf("- Format: `%s` (`%s format %s <task>`).", c, core.Cmd, b.ID))
+		out = append(out, fmt.Sprintf("- Format: `%s` (`%s format %s <task>`).", c, b.Command(), b.ID))
 	}
-	out = append(out, fmt.Sprintf("- Each task: `%s next %s` names it, its files and its spec text; complete it with the step it names.", core.Cmd, b.ID), "",
+	out = append(out, fmt.Sprintf("- Each task: `%s next %s` names it, its files and its spec text; complete it with the step it names.", b.Command(), b.ID), "",
 		"## Rules a builder most often needs", "")
 	for _, rule := range Rules {
 		out = append(out, "- "+rule)

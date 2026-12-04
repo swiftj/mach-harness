@@ -50,13 +50,13 @@ func TryWhere(b *core.Build, lane, task string) (*core.Build, error) {
 	if lane == "" {
 		if open {
 			return nil, refusal.Newf("lanes-open", "The lanes of %s are open (%s), so nothing is built in the ticket's own working copy until they are joined.",
-				b.ID, joinNames(lanes.Names())).Then(fmt.Sprintf("In a lane: %s try %s <task> (or --lane <L>).", core.Cmd, b.ID))
+				b.ID, joinNames(lanes.Names())).Then(fmt.Sprintf("In a lane: %s try %s <task> (or --lane <L>).", b.Command(), b.ID))
 		}
 		return b, nil
 	}
 	if !open {
 		return nil, refusal.Newf("lanes-not-open", "The lanes of %s are not open, so there is no lane %s to try in.", b.ID, lane).
-			Then(fmt.Sprintf("Run: %s try %s", core.Cmd, b.ID))
+			Then(fmt.Sprintf("Run: %s try %s", b.Command(), b.ID))
 	}
 	view, err := b.Lane(lane)
 	if err != nil {

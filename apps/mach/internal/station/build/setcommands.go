@@ -134,7 +134,7 @@ func (s *station) SetCommands(b *core.Build, args CommandsArgs) (*CommandsAnswer
 			flag = "--setup-cmd"
 		}
 		return nil, refusal.Newf("not-started", "Building has not started for %s, so there is no build to give a command to. Pass it to the start: "+
-			"%s start %s %s \"<command>\"", b.ID, core.Cmd, b.ID, flag)
+			"%s start %s %s \"<command>\"", b.ID, b.Command(), b.ID, flag)
 	}
 	reason := strings.Join(strings.Fields(args.Reason), " ")
 	if reason == "" {
@@ -234,7 +234,7 @@ func (s *station) setCommands(b *core.Build, args CommandsArgs, reason, person, 
 		if dirty := b.ChangedFiles(); len(dirty) > 0 {
 			return nil, refusal.Newf("uncommitted-changes", "%s is built, and its working copy has uncommitted changes (%s), so the suite cannot be "+
 				"run on exactly the code that was built. Nothing was changed. A person %s; then run %s set-commands %s again.", b.ID,
-				strings.Join(head(dirty, 5), ", "), core.SetAsideHint(b.Work(), b.ID, "after the build"), core.Cmd, b.ID)
+				strings.Join(head(dirty, 5), ", "), core.SetAsideHint(b.Work(), b.ID, "after the build"), b.Command(), b.ID)
 		}
 	}
 	var (
@@ -362,15 +362,15 @@ func (s *station) setCommands(b *core.Build, args CommandsArgs, reason, person, 
 		next = fmt.Sprintf("Now %s, and every task of the plan is done, so %s was added: make it pass, then complete it with %s green %s %s (it may "+
 			"change any file; committed tests are frozen as always, and --amend-test \"<why>\" records a test that is truly wrong). If nothing needs "+
 			"to change once the command can run, complete it with %s green %s %s --already-done \"<why>\". Then %s finish %s.", what, fixTask,
-			core.Cmd, b.ID, fixTask, core.Cmd, b.ID, fixTask, core.Cmd, b.ID)
+			b.Command(), b.ID, fixTask, b.Command(), b.ID, fixTask, b.Command(), b.ID)
 	case outcome == "stands":
 		next = "The build's finish stands. Hand the ticket to the verify station, which runs the new command: mach verify start " + b.ID + "."
 	case lanesOpen:
 		next = fmt.Sprintf("Carry on where the build is: each lane's builder from %s next %s --lane <L>; the next step in every lane runs the tests "+
-			"with the new command.", core.Cmd, b.ID)
+			"with the new command.", b.Command(), b.ID)
 	default:
 		next = fmt.Sprintf("Carry on from where the build is: %s next %s. Nothing done is undone, and the next whole-suite run uses the new command.",
-			core.Cmd, b.ID)
+			b.Command(), b.ID)
 	}
 	a := &CommandsAnswer{Status: "UNCHANGED", TicketID: b.ID, TestCmd: b.Record.TestCmd, LintCmd: b.Record.LintCmd, FormatCmd: b.Record.FormatCmd,
 		Changed: nonNil(changed), Unchanged: nonNil(unchanged), Recorded: "Nothing was recorded: the command is already the one given.",
@@ -624,7 +624,7 @@ func (s *station) setSetup(b *core.Build, given, reason, person, via string, ear
 	a := earlier
 	if a == nil {
 		a = &CommandsAnswer{Status: "UNCHANGED", TicketID: b.ID, Recorded: "Nothing was recorded: the command is already the one given. It was run again.",
-			Next: fmt.Sprintf("Carry on from where the build is: %s next %s.", core.Cmd, b.ID)}
+			Next: fmt.Sprintf("Carry on from where the build is: %s next %s.", b.Command(), b.ID)}
 		if changed {
 			a.Status = "COMMANDS_SET"
 			a.Recorded = "A deviation for the reviewers and the change record, with the old and the new command, the reason and when."

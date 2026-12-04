@@ -89,7 +89,7 @@ func (s *station) Next(b *core.Build, lane, holder string) (any, error) {
 		return &NextAnswer{Status: "LANES", Lanes: record.Names(), Main: said, Next: lanework.LanesNext}, nil
 	}
 	if task == nil {
-		return &NextAnswer{Status: "ALL_TASKS_DONE", Main: said, Next: fmt.Sprintf("%s finish %s", core.Cmd, b.ID)}, nil
+		return &NextAnswer{Status: "ALL_TASKS_DONE", Main: said, Next: fmt.Sprintf("%s finish %s", b.Command(), b.ID)}, nil
 	}
 	written, err := brief.Refresh(b)
 	if err != nil {

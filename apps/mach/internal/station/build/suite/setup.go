@@ -123,8 +123,8 @@ func (s *Suite) setupFailed(command, why, tail string, atStart bool) error {
 	again := "run the same step again, which runs the setup command first"
 	change := "change it: " + SetupHint(b.ID)
 	if atStart {
-		again = fmt.Sprintf("run the start again (%s start %s), which runs the setup command first", core.Cmd, b.ID)
-		change = fmt.Sprintf(`start with another one: %s start %s --setup-cmd "<command>", or set build.commands.setup in .factory/config.json`, core.Cmd, b.ID)
+		again = fmt.Sprintf("run the start again (%s start %s), which runs the setup command first", b.Command(), b.ID)
+		change = fmt.Sprintf(`start with another one: %s start %s --setup-cmd "<command>", or set build.commands.setup in .factory/config.json`, b.Command(), b.ID)
 	}
 	msg := fmt.Sprintf("The setup command (%s) did not finish in the ticket's working copy at %s: %s. The tests were not run, so this says "+
 		"nothing about the tests or the plan. Nothing else was recorded.", command, b.Work(), why)
@@ -247,10 +247,10 @@ func (s *Suite) notSetUp(evidence, tail string) error {
 	b := s.B
 	had := fmt.Sprintf("No setup command is recorded. Give the build one that installs what the project needs (make setup or pnpm install, say), "+
 		`and the start runs it in the working copy before the tests: %s start %s --setup-cmd "<command>", or set build.commands.setup `+
-		"in .factory/config.json.", core.Cmd, b.ID)
+		"in .factory/config.json.", b.Command(), b.ID)
 	if command := s.SetupCommand(); command != "" {
 		had = fmt.Sprintf("The setup command (%s) ran first and finished, so it does not install everything the tests need. Change it: start "+
-			`again with %s start %s --setup-cmd "<command>", or set build.commands.setup in .factory/config.json.`, command, core.Cmd, b.ID)
+			`again with %s start %s --setup-cmd "<command>", or set build.commands.setup in .factory/config.json.`, command, b.Command(), b.ID)
 	}
 	msg := fmt.Sprintf("The tests could not run in the ticket's working copy at %s: %s. A tool or dependency the tests need is not installed "+
 		"there, so the working copy is not set up. That is not a failing test or a wrong plan. Nothing was recorded for this build, and the "+

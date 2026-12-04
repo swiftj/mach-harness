@@ -214,7 +214,7 @@ func TestWrittenOnceAndAgainWhenWhatItSaysChanges(t *testing.T) {
 	cmd := "python3 -m unittest discover -s tests -v"
 	b.Record.TestCmd, b.Record.FormatCmd = &cmd, &cmd
 	Ensure(b, nil)
-	contains(t, read(t, b.File(File)), "`"+cmd+"` (the station", "- Format: `"+cmd+"` (`mach build format LOCAL-001 <task>`)")
+	contains(t, read(t, b.File(File)), "`"+cmd+"` (the station", "- Format: `"+cmd+"` (`"+b.Command()+" format LOCAL-001 <task>`)")
 	// A brief removed is written again even when the record says it is the same (a revision).
 	_ = os.Remove(b.File(File))
 	if Path(b) != "" {

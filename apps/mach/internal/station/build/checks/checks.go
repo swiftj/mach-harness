@@ -119,10 +119,10 @@ func LintToolsMissing(ran *core.Result) string {
 // lint_not_set_up_words.
 func LintNotSetUpWords(b *core.Build, lint, evidence, tail string) string {
 	had := fmt.Sprintf("No setup command is recorded. Give the build one that installs what the project needs (npm ci or make setup, say), and the "+
-		`start runs it in the working copy first: %s start %s --setup-cmd "<command>", or set build.commands.setup in .factory/config.json.`, core.Cmd, b.ID)
+		`start runs it in the working copy first: %s start %s --setup-cmd "<command>", or set build.commands.setup in .factory/config.json.`, b.Command(), b.ID)
 	if command := suite.New(b, suite.Hooks{}).SetupCommand(); command != "" {
 		had = fmt.Sprintf("The setup command (%s) ran first and finished, so it does not install what the linter needs. Change it: start again "+
-			`with %s start %s --setup-cmd "<command>", or set build.commands.setup in .factory/config.json.`, command, core.Cmd, b.ID)
+			`with %s start %s --setup-cmd "<command>", or set build.commands.setup in .factory/config.json.`, command, b.Command(), b.ID)
 	}
 	return strings.TrimRight(fmt.Sprintf("The lint command (%s) could not run in the ticket's working copy at %s: %s. Its tools are not installed "+
 		"there, so the working copy is not set up. That is not a lint finding or a wrong plan, and nothing was recorded for this build. "+
@@ -233,7 +233,7 @@ func ChecksAtGreen(b *core.Build, task *core.Task) (string, error) {
 		}
 		if checked.Status == "fail" {
 			return "", refusal.New("format-red", fmt.Sprintf("%s: the whole suite passes, but the format check does not, so nothing was committed. %s Run %s format %s %s, then this step again.",
-				task.ID, FormatProblem(checked), core.Cmd, b.ID, task.ID))
+				task.ID, FormatProblem(checked), b.Command(), b.ID, task.ID))
 		}
 		if checked.Status == "pass" {
 			notes = append(notes, " The format check passed.")
@@ -250,12 +250,12 @@ func LintRedWords(b *core.Build, task *core.Task, start string) string {
 	}
 	formatting := ""
 	if FormatCmd(b) != "" {
-		formatting = fmt.Sprintf(" %s format %s %s runs the format command on this task's files.", core.Cmd, b.ID, task.ID)
+		formatting = fmt.Sprintf(" %s format %s %s runs the format command on this task's files.", b.Command(), b.ID, task.ID)
 	}
 	return fmt.Sprintf("%s: the whole suite passes, but the lint command (%s) does not, so nothing was committed.%s Fix what it reports below, "+
 		"then run this step again.%s %s lint %s runs the check again at any time and changes nothing. A committed test changes only with "+
 		`--amend-test "<what the linter asked>", and a file this task was not given only with --allow-extra "<why>"; both are recorded for the reviewers.`,
-		task.ID, LintCmd(b), since, formatting, core.Cmd, b.ID)
+		task.ID, LintCmd(b), since, formatting, b.Command(), b.ID)
 }
 
 // TicketFiles are the files this ticket's build has changed so far, committed or not, that exist now, with what main
@@ -472,13 +472,13 @@ func OpenStyleFixTask(b *core.Build, lintFailed, formatFailed bool) (string, err
 	d.Rest["format_failed"] = core.Raw(formatFailed)
 	formatting := ""
 	if FormatCmd(b) != "" {
-		formatting = fmt.Sprintf(" %s format %s %s runs the format command on the files you change.", core.Cmd, b.ID, id)
+		formatting = fmt.Sprintf(" %s format %s %s runs the format command on the files you change.", b.Command(), b.ID, id)
 	}
 	return fmt.Sprintf("Every task is done and only %s fails, so the station opened %s [impl] for it. Fix only style, lint and type findings, "+
 		"with no change in behaviour, then complete it with %s green %s %s (the whole suite and the lint command must pass) and run %s finish %s "+
 		"again.%s %s lint %s shows the findings at any time. It may change any file; a committed test changes only with --amend-test "+
 		`"<what the linter asked>". No review round is used, and the reviewers see the task.`,
-		what, id, core.Cmd, b.ID, id, core.Cmd, b.ID, formatting, core.Cmd, b.ID), nil
+		what, id, b.Command(), b.ID, id, b.Command(), b.ID, formatting, b.Command(), b.ID), nil
 }
 
 // addPlanLine puts a task line into plan.md: before its file touch map when it has one, else at its end.

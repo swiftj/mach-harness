@@ -129,4 +129,5 @@ func put(t *testing.T, p *testkit.Project, files map[string]string) {
 	}
 }
 
-func flat(v any) string { data, _ := json.Marshal(v); return string(data) }
+// flat is v as JSON with its objects' keys in order, so two runs give the same text: a map's own order is random.
+func flat(v any) string { data, _ := json.Marshal(v, json.Deterministic(true)); return string(data) }

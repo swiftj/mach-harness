@@ -43,7 +43,7 @@ func lanesOpen(b *core.Build) bool { return b.Record.Lanes != nil && b.Record.La
 func BetweenTasksRefusal(b *core.Build) string {
 	if lanesOpen(b) {
 		return fmt.Sprintf("The ticket's lanes are open, and each lane was forked from the ticket's branch, so main is not brought in now. The lanes "+
-			"are joined first; then %s next %s brings main in before the next task.", core.Cmd, b.ID)
+			"are joined first; then %s next %s brings main in before the next task.", b.Command(), b.ID)
 	}
 	task := b.Record.NextTask()
 	if dirty := b.ChangedFiles(); len(dirty) > 0 {
@@ -52,7 +52,7 @@ func BetweenTasksRefusal(b *core.Build) string {
 			step = fmt.Sprintf("its step (%s %s %s %s)", core.Cmd, plan.StepFor[task.Kind], b.ID, task.ID)
 		}
 		return fmt.Sprintf("A task's changes are not committed yet (%s), so main is not brought in now. Finish the task with %s first, then run %s update %s.",
-			strings.Join(head(dirty, 5), ", "), step, core.Cmd, b.ID)
+			strings.Join(head(dirty, 5), ", "), step, b.Command(), b.ID)
 	}
 	if b.Record.Suite == "red" {
 		named := "the next [impl] task"
@@ -60,7 +60,7 @@ func BetweenTasksRefusal(b *core.Build) string {
 			named = fmt.Sprintf("%s [%s]", task.ID, task.Kind)
 		}
 		return fmt.Sprintf("The last [test] task's new test is seen failing and %s makes it pass, so main is not brought in now: a merge would split the "+
-			"red-to-green pair. Do %s first, then run %s update %s.", named, named, core.Cmd, b.ID)
+			"red-to-green pair. Do %s first, then run %s update %s.", named, named, b.Command(), b.ID)
 	}
 	return ""
 }
@@ -87,7 +87,7 @@ func BringInBetweenTasks(b *core.Build, asked bool) (*core.MainMerge, error) {
 		}
 		return nil, refusal.Newf("main-conflict", "A conflict with %s is recorded for this ticket (%s), so no task is given until it is resolved.", main, files).
 			Then(fmt.Sprintf("The builder resolves it: %s resolve-main %s (it also takes a merge a person already made), then %s next %s. It uses no round.",
-				core.Cmd, b.ID, core.Cmd, b.ID))
+				b.Command(), b.ID, b.Command(), b.ID))
 	}
 	if !asked {
 		if b.Record.Suite == "red" || lanesOpen(b) {
@@ -218,7 +218,7 @@ func Update(b *core.Build) (*UpdateAnswer, error) {
 	}
 	if !Enabled(b) {
 		return nil, refusal.New("update-off", "build.update_from_main is false in .factory/config.json, so the station does not bring main into the ticket's branch.").
-			Then(fmt.Sprintf("Set it to true (or remove it), then run %s update %s again.", core.Cmd, b.ID))
+			Then(fmt.Sprintf("Set it to true (or remove it), then run %s update %s again.", b.Command(), b.ID))
 	}
 	if b.Info.Isolation != "worktree" {
 		return nil, refusal.Newf("no-worktree", "%s has no branch of its own, so there is nothing to bring main into: it is built in the project's own folder.", b.ID)
@@ -238,10 +238,10 @@ func Update(b *core.Build) (*UpdateAnswer, error) {
 		}
 		answer = &UpdateAnswer{Status: "UP_TO_DATE", TicketID: b.ID, Main: source, MainCommit: commit,
 			Next: fmt.Sprintf("The ticket's branch already holds %s. If the code a task needs is still not in %s, it is not on %s yet: carry on with "+
-				"%s next %s, and run this again once it is.", source, b.Work(), source, core.Cmd, b.ID)}
+				"%s next %s, and run this again once it is.", source, b.Work(), source, b.Command(), b.ID)}
 	} else {
 		answer = &UpdateAnswer{Status: "MERGED", TicketID: b.ID, BroughtIn: strings.Replace(BroughtInWords(synced), " before this task", "", 1),
-			Record: synced, Note: synced.Note, Next: fmt.Sprintf("Carry on with %s next %s.", core.Cmd, b.ID)}
+			Record: synced, Note: synced.Note, Next: fmt.Sprintf("Carry on with %s next %s.", b.Command(), b.ID)}
 	}
 	answer.MainNote = MainNote(b, synced)
 	return answer, nil

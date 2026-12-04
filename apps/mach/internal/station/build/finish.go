@@ -107,7 +107,7 @@ func (s *station) Finish(b *core.Build, entryPoints, dir string) (*BuiltAnswer, 
 	}
 	stopped := ran != nil && ran.TimedOut()
 	if stopped {
-		problems = append(problems, tests.LimitWords(ran, fmt.Sprintf("run %s finish %s again", core.Cmd, b.ID), "the whole suite"))
+		problems = append(problems, tests.LimitWords(ran, fmt.Sprintf("run %s finish %s again", b.Command(), b.ID), "the whole suite"))
 	} else if ran != nil && !ran.Passed {
 		problems = append(problems, "The test suite does not pass:"+spaced(ran.RanTwice)+ran.SinceWords+"\n"+ran.OutputTail)
 	}

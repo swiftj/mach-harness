@@ -47,7 +47,8 @@ type run struct {
 	project string
 	cfg     *config.Config
 	env     work.Env
-	ledger  *ledger // read once, when first asked
+	names   work.Names // the skills' and agents' names where this command runs
+	ledger  *ledger    // read once, when first asked
 }
 
 func (b *Belt) open(c *cli.Call) (*run, error) {
@@ -59,7 +60,7 @@ func (b *Belt) open(c *cli.Call) (*run, error) {
 	if err != nil {
 		return nil, refusal.Newf("config-unreadable", "The project's settings cannot be read: %v", err).Then("Fix .factory/config.json, then run this again.")
 	}
-	return &run{c: c, project: c.Project, cfg: cfg, env: work.EnvOf(c)}, nil
+	return &run{c: c, project: c.Project, cfg: cfg, env: work.EnvOf(c), names: work.NamesFor(c.Env)}, nil
 }
 
 func (r *run) now() time.Time { return r.c.Now().UTC() }

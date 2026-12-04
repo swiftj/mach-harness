@@ -56,7 +56,7 @@ func (s *station) checkScope(b *core.Build, task *core.Task, files []string, o *
 				"lanes are independent is wrong for it. Hand the lane's remaining tasks back to the ticket's builder, who builds them one "+
 				"at a time after the join and may change any file their plan gives them: %s hand-back %s --lane %s --reason \"<which "+
 				"file, and why>\". This lane's committed work is kept and lands at the join. Report it too, naming the file, so the plan "+
-				"is put right.", task.ID, b.LaneName, strings.Join(head(foreign, 5), ", "), core.Cmd, b.ID, b.LaneName)
+				"is put right.", task.ID, b.LaneName, strings.Join(head(foreign, 5), ", "), b.Command(), b.ID, b.LaneName)
 		}
 	}
 	var frozen []string

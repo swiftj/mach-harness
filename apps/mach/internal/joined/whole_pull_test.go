@@ -194,7 +194,7 @@ const f3Claude = `case "$*" in
   *--help*) echo "Usage: claude [options]
   --restricted --strict-mcp-config --plugin-dir <dir> --permission-mode <mode> --permission-prompts <p> --tools <t>
   --allowedTools <t> --disallowedTools <t> --add-dir <d> --max-budget-usd <n> --session-id <id> --output-format <f>" ;;
-  "-p "*) echo '{"type":"system","subtype":"init","permissionMode":"default","mcp_servers":[],"tools":[],"skills":["mach-belt"]}'
+  "-p "*) echo '{"type":"system","subtype":"init","permissionMode":"default","mcp_servers":[],"tools":[],"skills":["mach:belt"]}'
         echo '{"type":"result","subtype":"success","is_error":false,"result":"READY"}' ;;
   *) exit 2 ;;
 esac`

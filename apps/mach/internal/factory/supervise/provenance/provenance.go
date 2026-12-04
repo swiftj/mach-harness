@@ -9,7 +9,7 @@
 //
 //	{"schema": 1,
 //	 "mach":   {"version", "install": "project", "commit": null},
-//	 "line":   {"digest", "count", "files": {"skill:<name>" | "agent:<name>" | "workflow:<name>": sha256}},
+//	 "line":   {"digest", "count", "files": {"skill:<name>" | "agent:<name>" | "workflow:<name>" | "plugin:manifest": sha256}},
 //	 "config": {"recorded", "digest", "models", "review": {"max_loops", "security_veto", "tiers"}, "max_parallel"},
 //	 "policy": {"autonomy", "max_risk", "allow_merge", "max_parallel", "allowed_tools_digest", "allowed_tools_count"},
 //	 "ticket": {"risk", "app_type"},
@@ -49,7 +49,7 @@ const Schema = 1
 // Reason is what a failed capture records.
 const Reason = "capture-failed"
 
-// Bounds: what one capture may read. MACH's own files are a few hundred small ones.
+// Bounds: what one capture may read. MACH's own plugin is a few hundred small files.
 const (
 	MaxFiles     = 5000
 	MaxEntries   = 20000 // every directory entry listed, kept or skipped
@@ -152,27 +152,25 @@ func folderDigest(folder string, b *budget) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// Line is a digest per skill, agent and workflow of MACH's own that the run loads, and one over them all, named by role
-// and name as installed ("skill:mach-build", "agent:mach-builder", "workflow:mach-belt"), never by path. Up to 0.38.1
-// the names were the plugin's ("skill:build") and a plugin manifest was counted.
+// Line is a digest per skill, agent and workflow file of the plugin the run loads, and one over them all, named by
+// role and name only ("skill:build"), never by path.
 type Line struct {
 	Digest string            `json:"digest"`
 	Count  int               `json:"count"`
 	Files  map[string]string `json:"files"`
 }
 
-// LineOf measures MACH's own files in the folder a run loads (the project's .claude): the skills mach and mach-*, the
-// agents mach-*.md and the workflows mach-*.js. A person's own skills, agents and workflows there are not MACH's line.
-func LineOf(dir string) (Line, error) {
+// LineOf measures the plugin folder.
+func LineOf(pluginDir string) (Line, error) {
 	b := newBudget()
 	files := map[string]string{}
-	listed, _ := os.ReadDir(filepath.Join(dir, "skills"))
+	listed, _ := os.ReadDir(filepath.Join(pluginDir, "skills"))
 	if err := b.spend(len(listed), 0, 0); err != nil {
 		return Line{}, err
 	}
 	for _, e := range listed {
-		if e.IsDir() && e.Type()&fs.ModeSymlink == 0 && partRE.MatchString(e.Name()) && machsOwn(e.Name()) {
-			d, err := folderDigest(filepath.Join(dir, "skills", e.Name()), b)
+		if e.IsDir() && e.Type()&fs.ModeSymlink == 0 && partRE.MatchString(e.Name()) {
+			d, err := folderDigest(filepath.Join(pluginDir, "skills", e.Name()), b)
 			if err != nil {
 				return Line{}, err
 			}
@@ -180,20 +178,28 @@ func LineOf(dir string) (Line, error) {
 		}
 	}
 	for _, kind := range []struct{ name, sub, suffix string }{{"agent", "agents", ".md"}, {"workflow", "workflows", ".js"}} {
-		listed, _ := os.ReadDir(filepath.Join(dir, kind.sub))
+		listed, _ := os.ReadDir(filepath.Join(pluginDir, kind.sub))
 		if err := b.spend(len(listed), 0, 0); err != nil {
 			return Line{}, err
 		}
 		for _, e := range listed {
 			stem, ok := strings.CutSuffix(e.Name(), kind.suffix)
-			if ok && e.Type().IsRegular() && partRE.MatchString(stem) && strings.HasPrefix(stem, "mach-") {
-				d, err := fileDigest(filepath.Join(dir, kind.sub, e.Name()), b)
+			if ok && e.Type().IsRegular() && partRE.MatchString(stem) {
+				d, err := fileDigest(filepath.Join(pluginDir, kind.sub, e.Name()), b)
 				if err != nil {
 					return Line{}, err
 				}
 				files[kind.name+":"+stem] = d
 			}
 		}
+	}
+	manifest := filepath.Join(pluginDir, ".claude-plugin", "plugin.json")
+	if info, err := os.Lstat(manifest); err == nil && info.Mode().IsRegular() {
+		d, err := fileDigest(manifest, b)
+		if err != nil {
+			return Line{}, err
+		}
+		files["plugin:manifest"] = d
 	}
 	data, err := Canonical(files)
 	if err != nil {
@@ -371,20 +377,19 @@ type Mach struct {
 	Commit  *string `json:"commit"`
 }
 
-// machOf is MACH as the project's install record names it: the version mach install wrote there.
-func machOf(project, kind string) Mach {
+func machOf(ctx context.Context, pluginDir, kind string) Mach {
 	m := Mach{}
-	if v, ok := strOf(smallJSON(filepath.Join(project, ".factory", ".mach-manifest.json"))["version"]); ok && versionRE.MatchString(v) {
+	if v, ok := strOf(smallJSON(filepath.Join(pluginDir, ".claude-plugin", "plugin.json"))["version"]); ok && versionRE.MatchString(v) {
 		m.Version = &v
 	}
+	// MACH is installed in the project and loaded for the run as a plugin generated from it ("project"). The other kind
+	// 0.38.1 recorded, "plugin" with the plugin checkout's commit, was MACH installed by a person as a plugin, which
+	// 0.50.0 dropped.
 	if kind == "project" {
 		m.Install = &kind
 	}
 	return m
 }
-
-// machsOwn reports whether a skill folder in .claude/skills is MACH's: mach (the run skill) or mach-<station>.
-func machsOwn(name string) bool { return name == "mach" || strings.HasPrefix(name, "mach-") }
 
 // Model is a model name as configured, or its digest when it is not a plain identifier (a cloud ARN, a path).
 func Model(name string) string {
@@ -589,13 +594,13 @@ type Captured struct {
 
 // Capture takes the snapshot. It never fails: a failure is recorded as such, and the caller goes on exactly as it
 // would have.
-func Capture(ctx context.Context, project, dir, kind string, pol PolicyIn, ticket string, source SourceIn) (c Captured) {
+func Capture(ctx context.Context, project, pluginDir, kind string, pol PolicyIn, ticket string, source SourceIn) (c Captured) {
 	defer func() {
 		if recover() != nil {
 			c = Captured{ProvenanceReason: Reason}
 		}
 	}()
-	line, err := LineOf(dir)
+	line, err := LineOf(pluginDir)
 	if err != nil {
 		return Captured{ProvenanceReason: Reason}
 	}
@@ -604,6 +609,6 @@ func Capture(ctx context.Context, project, dir, kind string, pol PolicyIn, ticke
 	if err != nil {
 		return Captured{ProvenanceReason: Reason}
 	}
-	return Captured{Provenance: &Snapshot{Schema: Schema, Mach: machOf(project, kind), Line: line, Config: settings, Policy: rules,
+	return Captured{Provenance: &Snapshot{Schema: Schema, Mach: machOf(ctx, pluginDir, kind), Line: line, Config: settings, Policy: rules,
 		Ticket: ticketOf(project, ticket), Source: sourceOf(source), ConfigID: sha(id)}}
 }

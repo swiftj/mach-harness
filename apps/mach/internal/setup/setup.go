@@ -1,4 +1,4 @@
-// Package setup is how mach puts MACH into a project and takes it out again: install, scaffold, uninstall, upgrade,
+// Package setup is how mach puts MACH into a project and takes it out again: install, uninstall, upgrade,
 // installed (what is installed and what a person changed) and programs (the two apps' hosts). It replaces 0.38.1's
 // installer (bin/mach-installer), without anything about Python.
 //

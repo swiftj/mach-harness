@@ -3,6 +3,7 @@ package belt
 import (
 	"flag"
 	"fmt"
+	"mach/internal/work"
 	"path/filepath"
 	"strings"
 
@@ -111,11 +112,11 @@ func (b *Belt) SeatPanel(c *cli.Call, id string) (*Panel, error) {
 				"Brief (read first, follow exactly): " + filepath.Join(home, "references", "reviewer-brief.md"),
 				"Your checklist: " + strings.Join(lists, ", "),
 				"Review packet: " + started.Packet,
-				"Review command: mach review",
+				"Review command: " + work.MachCommand(r.project) + " review",
 			}, "\n")
 		}
 		chosen := r.seatModel(seat.Model)
-		s := Seat{Role: seat.Role, Model: chosen.Model, AgentType: Reviewer, Prompt: prompt}
+		s := Seat{Role: seat.Role, Model: chosen.Model, AgentType: r.names.Agent("reviewer"), Prompt: prompt}
 		if chosen.Changed() {
 			s.ModelAsked, s.ModelWhy = chosen.Asked, chosen.Why
 		}

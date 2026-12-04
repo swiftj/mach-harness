@@ -44,10 +44,7 @@ type Hooks struct {
 
 // Constants 0.38.1 named.
 const (
-	JoinTask = "J-T01" // the task the join adds when the lanes fail together (JOIN_TASK)
-	// AgentType is the agent a lane's builder runs as (AGENT_TYPE): the builder as installed in the project, the same
-	// name the belt gives the ticket's own builder (factory/belt Builder). 0.38.1 chose by where build.py was installed.
-	AgentType = "mach-builder"
+	JoinTask  = "J-T01" // the task the join adds when the lanes fail together (JOIN_TASK)
 	LimitCode = "suite-time-limit"
 	// LanesNext is what the ticket's builder does when the next task is a lane's and the lanes are not open.
 	LanesNext = "Stop here and report. The line starts one builder per lane."

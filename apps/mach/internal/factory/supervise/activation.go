@@ -413,7 +413,7 @@ func summarize(project string, req policy.Request) Summary {
 	if supervised {
 		s.ToolsEachExecutionMayUse = tools
 		s.ExecutionBoundary = ptr("Each execution runs Claude Code in restricted mode, signed in with your own Claude Code login. Your own Claude settings and their " +
-			"allow rules, your plugins, MCP servers, agents and hooks are not loaded; the project's .claude folder, where MACH is installed, is its only plugin. Only the built-in tools in the " +
+			"allow rules, your plugins, MCP servers, agents and hooks are not loaded; MACH is its only plugin. Only the built-in tools in the " +
 			"list above exist in the run, the file tools stay inside this project, and anything that would need your approval is refused. " +
 			"No API key, token or other credential from the supervisor's environment is passed to it. This bounds Claude's tools; it is not " +
 			"a sandbox: allowed commands, including MACH's own program, run as you.")
@@ -465,7 +465,7 @@ func (f *Factory) checks(req policy.Request, probe bool) []policy.Check {
 	return policy.Preflight(f.ctx(), policy.Inputs{Project: f.Project, Config: f.settings(), Request: req, Machine: f.Sys.Policy, Environ: f.environ(),
 		HeadBranch: gitx.At(f.Project).Branch(f.ctx()), Audit: f.audit(), Integration: integration, IntakeProblem: f.IntakeProblem,
 		Workflow: f.workflowInstalled(), LeaseHolder: f.Lease.Holder(), Ignored: f.localStateIgnored(), Probe: probe,
-		Boundary: func() (executor.Boundary, error) { return executor.Load(f.Project) },
+		Boundary: func() (executor.Boundary, error) { return executor.Plugin(f.Project, f.now()) },
 		Probed: func(ok bool, stuck *executor.Reason) {
 			// The probe is the real check: passed, no execution is known to be unable to start here; failed for a reason the
 			// next execution would meet too, that is recorded, and pull runs its batches in the conversation meanwhile.

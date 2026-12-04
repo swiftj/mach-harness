@@ -108,7 +108,7 @@ func TestNoMergeInsideARedToGreenPair(t *testing.T) {
 	_, err := Update(b)
 	text := refused(t, err, "not-between-tasks")
 	contains(t, text, "would split the red-to-green pair")
-	contains(t, text, "Do T03 [test] first, then run mach build update LOCAL-001")
+	contains(t, text, "Do T03 [test] first, then run "+b.Command()+" update LOCAL-001")
 	eq(t, f.exists("app/later.py"), false, "main's file")
 	b.Record.Suite = "green"
 	synced, err := BringInBetweenTasks(b, false)
@@ -183,7 +183,7 @@ func TestAConflictBetweenTasksIsTheBuildersToResolve(t *testing.T) {
 	_, err := BringInBetweenTasks(f.open(), false)
 	text := refused(t, err, "main-conflict")
 	contains(t, text, "bringing the branch up to date conflicts in app/invite.py")
-	contains(t, text, "then the build carries on from mach build next LOCAL-001")
+	contains(t, text, "then the build carries on from "+f.open().Command()+" next LOCAL-001")
 	eq(t, f.head(), before, "head")
 	eq(t, f.status(), "", "status")
 	c := ConflictOf(f.cell())

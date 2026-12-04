@@ -316,7 +316,7 @@ func (l *Line) choose(req PullRequest, ceiling schedule.Ceiling, taken Taken, no
 			cutShort[*r.TicketID] = true
 		}
 	}
-	runSkill := l.n.runSkill()
+	runSkill := l.n.runSkill(l.Getenv)
 	var movable []string
 	forAPerson := []ForAPerson{}
 	parked := []Parked{}
@@ -384,7 +384,7 @@ func (l *Line) choose(req PullRequest, ceiling schedule.Ceiling, taken Taken, no
 		}
 		decided, err = schedule.Run(l.Ctx, schedule.Request{Project: l.Project, Config: l.config(), Tickets: candidates, Limit: req.Limit,
 			LimitGiven: req.LimitGiven, Sequential: req.Sequential, DryRun: req.DryRun, Waits: waits, DependenciesKnown: known, Gone: gone,
-			Workflow: l.n.workflow(), Now: l.Now()})
+			Workflow: l.n.workflow(l.Getenv), Now: l.Now()})
 		if err != nil {
 			return nil, err
 		}
@@ -639,7 +639,7 @@ func (l *Line) choose(req PullRequest, ceiling schedule.Ceiling, taken Taken, no
 	}
 	rep := &PullReport{DryRun: req.DryRun, Ceiling: ceiling, TakenIn: taken, NotAccepted: nonNil(notAccepted), StartNow: startNow, Waits: waits,
 		ForAPerson: forAPerson, Parked: parked, Dispatch: dispatched, Factory: factory, PutFirst: nonNil(plan.PutFirst), Run: nonNil(run),
-		Workflow: l.n.workflow(), WorkflowArgs: args, NothingToRun: len(run) == 0 && len(startNow) == 0}
+		Workflow: l.n.workflow(l.Getenv), WorkflowArgs: args, NothingToRun: len(run) == 0 && len(startNow) == 0}
 	if !real && notAccepted == nil {
 		rep.NotAccepted = []NotAccepted{}
 	}

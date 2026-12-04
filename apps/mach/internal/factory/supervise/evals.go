@@ -20,14 +20,24 @@ import (
 // What the evals station needs from the supervisor (evals.Needs): MACH's line as a configuration holds it, the default
 // tools and what they let an execution do, the flags this Claude Code offers, and one supervised execution.
 
-// EvalLine is the digest of MACH's own files as folder's .claude holds them, which an execution there loads
-// (executor.Load), measured as an execution's provenance measures them (provenance.LineOf).
+// EvalLine is the digest of MACH's own files as folder's .claude holds them: the plugin an execution would load there
+// (executor.ProjectFiles), written aside and measured (provenance.LineOf).
 func EvalLine(_ context.Context, folder string) (evals.Line, error) {
-	b, err := executor.Load(folder)
+	files, err := executor.ProjectFiles(folder)
 	if err != nil {
-		return evals.Line{}, fmt.Errorf("MACH's files in .claude cannot be read: %w", err)
+		return evals.Line{}, fmt.Errorf("MACH's files in .claude cannot be read as the run's plugin: %w", err)
 	}
-	line, err := provenance.LineOf(b.PluginDir)
+	plugin, err := os.MkdirTemp("", "mach-eval-plugin-")
+	if err != nil {
+		return evals.Line{}, err
+	}
+	defer os.RemoveAll(plugin)
+	for name, data := range files {
+		if err := store.WriteFile(filepath.Join(plugin, filepath.FromSlash(name)), data, 0o644); err != nil {
+			return evals.Line{}, err
+		}
+	}
+	line, err := provenance.LineOf(plugin)
 	if err != nil {
 		return evals.Line{}, fmt.Errorf("MACH's files could not be measured for the configuration's digest (%v)", err)
 	}
@@ -51,7 +61,7 @@ func EvalMissingFlags(ctx context.Context, claude, dir string) ([]string, string
 // the replay to it exactly as they scope a supervised execution. The wrapper runs in this process, to its end.
 func EvalExecute(ctx context.Context, e evals.Execution) (evals.Executed, error) {
 	now := time.Now()
-	b, err := executor.Load(e.Clone)
+	b, err := executor.Plugin(e.Clone, now)
 	if err != nil {
 		return evals.Executed{}, err
 	}

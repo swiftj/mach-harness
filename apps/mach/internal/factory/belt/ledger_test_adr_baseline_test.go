@@ -664,14 +664,14 @@ func TestTheOverviewIsBehindWhenAnADRIsAcceptedAddedOrSuperseded(t *testing.T) {
 		t.Fatal("behind right after writing")
 	}
 	blADR(p, "0001-orders.md", "Keep orders in PostgreSQL", "accepted", "", true, "topic:storage")
-	if got := flat(blMap(blOverview(p)["overview"])["changes"]); got != `[{"id":"ADR-0001","change":"changed"}]` {
+	if got := flat(blMap(blOverview(p)["overview"])["changes"]); got != `[{"change":"changed","id":"ADR-0001"}]` {
 		t.Fatalf("%s", got)
 	}
 	blADR(p, "0003-go.md", "Write it in Go", "accepted", "", true, "topic:language")
 	blADR(p, "0002-python.md", "Write it in Python", "superseded by ADR-0003", "", true, "topic:language")
 	state := blOverview(p)
 	if blMap(state["overview"])["behind"] != true || !strings.Contains(s(state, "next"), "behind") ||
-		flat(blMap(state["overview"])["changes"]) != `[{"id":"ADR-0001","change":"changed"},{"id":"ADR-0002","change":"gone"},{"id":"ADR-0003","change":"added"}]` {
+		flat(blMap(state["overview"])["changes"]) != `[{"change":"changed","id":"ADR-0001"},{"change":"gone","id":"ADR-0002"},{"change":"added","id":"ADR-0003"}]` {
 		t.Fatalf("%v", state["overview"])
 	}
 	blWrite(p, blParts, blFlow).OK()

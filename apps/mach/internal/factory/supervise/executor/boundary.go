@@ -7,7 +7,7 @@
 //	    --output-format stream-json --verbose     structured events and a final result
 //	    --restricted                              the person's own settings, plugins, agents and hooks are not loaded
 //	    --strict-mcp-config                       no MCP server is loaded at all
-//	    --plugin-dir <the project's .claude>      MACH's skills, agents and workflow as installed there
+//	    --plugin-dir <MACH, at a stable path>     the only skills, agents and workflow the run has
 //	    --permission-mode default                 nothing is allowed unless it is listed
 //	    --permission-prompts none                 anything that would ask is refused, never asked
 //	    --tools <the built-in tools the list names>
@@ -42,8 +42,8 @@ var (
 	credentialRE  = regexp.MustCompile(`(?i)KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|COOKIE`)
 )
 
-// Workflow is the belt as mach install names it in the project's .claude folder, which the run loads.
-const Workflow = "mach-belt"
+// Workflow is the belt as the run's plugin names it: MACH is always loaded as the plugin named mach.
+const Workflow = "mach:belt"
 
 // ExecutionEnv carries the execution's own ID to the commands the run starts, so the stations can stamp their
 // lifecycle records with it and scope themselves to its one ticket. An identifier, never a credential.
@@ -157,7 +157,7 @@ func Command(claude, workflow string, tickets []string, until string, tools []st
 		}
 	}
 	if !filepath.IsAbs(b.PluginDir) {
-		return nil, errors.New("the folder MACH is loaded from must be an absolute path")
+		return nil, errors.New("the MACH plugin folder must be an absolute path")
 	}
 	prompt, err := Prompt(workflow, tickets, until)
 	if err != nil {

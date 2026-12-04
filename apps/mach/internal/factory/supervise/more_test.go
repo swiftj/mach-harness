@@ -288,7 +288,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"total_cost_usd":1.2
 		t.Errorf("%s", line)
 	}
 	line, err := EvalLine(context.Background(), w.p.Dir)
-	if err != nil || line.Count == 0 || line.Files["workflow:mach-belt"] == "" {
+	if err != nil || line.Count == 0 || line.Files["workflow:belt"] == "" {
 		t.Errorf("%+v %v", line, err)
 	}
 }

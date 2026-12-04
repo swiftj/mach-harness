@@ -54,7 +54,7 @@ func TestAConflictAtStartChangesNothing(t *testing.T) {
 	_, err := BringUpToDate(f.open(), AtStart, 0, "", "")
 	text := refused(t, err, "main-conflict")
 	contains(t, text, "main has moved on since this ticket's branch was last brought up to date, and bringing the branch up to date conflicts in README.md")
-	contains(t, text, "The builder resolves it next: mach build resolve-main LOCAL-001")
+	contains(t, text, "The builder resolves it next: "+f.open().Command()+" resolve-main LOCAL-001")
 	contains(t, text, "Nothing was changed")
 	if strings.Contains(text, "A person") {
 		t.Errorf("the refusal sends the work to a person: %s", text)

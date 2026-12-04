@@ -232,7 +232,7 @@ func resolveStart(b *core.Build, conflict *Conflict, main, theirs string) (Answe
 	branch := Branch(b)
 	if underWay != "" && underWay != theirs {
 		return nil, refusal.Newf("other-merge", "Another merge is under way in %s (of %s), not the %s commit the conflict was found with (%s). Nothing was changed.",
-			b.Work(), short(underWay, 12), main, short(theirs, 12)).Then(fmt.Sprintf("Back it out first: %s resolve-main %s --abort.", core.Cmd, b.ID))
+			b.Work(), short(underWay, 12), main, short(theirs, 12)).Then(fmt.Sprintf("Back it out first: %s resolve-main %s --abort.", b.Command(), b.ID))
 	}
 	resumed := underWay != "" && conflict.Resolving != nil
 	if underWay == "" {
@@ -243,7 +243,7 @@ func resolveStart(b *core.Build, conflict *Conflict, main, theirs string) (Answe
 		if dirty := b.ChangedFiles(); len(dirty) > 0 {
 			return nil, refusal.Newf("uncommitted-changes", "The ticket's checkout has uncommitted changes (%s), so the builder cannot start merging %s into it. "+
 				"Nothing was changed.", strings.Join(head(dirty, 5), ", "), main).Then(fmt.Sprintf("The builder commits them with the step they belong to, or "+
-				"backs them out, then runs %s resolve-main %s again.", core.Cmd, b.ID))
+				"backs them out, then runs %s resolve-main %s again.", b.Command(), b.ID))
 		}
 		merged := b.Git(b.Work(), "merge", "--no-commit", "--no-ff", theirs)
 		if MergingCommit(b) == "" {
@@ -273,8 +273,8 @@ func resolveStart(b *core.Build, conflict *Conflict, main, theirs string) (Answe
 		MainSideFiles: head(s.Main, 100), TicketSideFiles: head(s.Ticket, 100),
 		Rules: "Keep both sides' intent. Where the spec does not require otherwise, main's behaviour wins. Never delete the other side's work " +
 			"to make the conflict go away. Never edit the slice spec. Run the tests. If it cannot be resolved without changing what the " +
-			fmt.Sprintf("spec asks, stop: %s resolve-main %s --cannot \"<why>\".", core.Cmd, b.ID),
-		Finish: fmt.Sprintf("%s resolve-main %s --done", core.Cmd, b.ID), BackOut: fmt.Sprintf("%s resolve-main %s --abort", core.Cmd, b.ID)}, nil
+			fmt.Sprintf("spec asks, stop: %s resolve-main %s --cannot \"<why>\".", b.Command(), b.ID),
+		Finish: fmt.Sprintf("%s resolve-main %s --done", b.Command(), b.ID), BackOut: fmt.Sprintf("%s resolve-main %s --abort", b.Command(), b.ID)}, nil
 }
 
 // BackedOutAnswer is resolve-main --abort's answer.
@@ -315,7 +315,7 @@ func resolveAbort(b *core.Build, conflict *Conflict, main string) (Answer, error
 	return &BackedOutAnswer{Status: "BACKED_OUT", TicketID: b.ID, Branch: Branch(b), Head: short(headNow, 12), Restored: before == "" || headNow == before,
 		LeftOver: head(b.ChangedFiles(), 20),
 		Next: fmt.Sprintf("The branch is as it was before the merge of %s started. The conflict is still recorded: %s resolve-main %s starts it again.",
-			main, core.Cmd, b.ID)}, nil
+			main, b.Command(), b.ID)}, nil
 }
 
 // StoppedAnswer is resolve-main --cannot's answer: the ticket stops for a person.
@@ -394,7 +394,7 @@ func resolveAgain(b *core.Build, conflict *Conflict, by, via, guidance string) (
 		file = &asked.Guidance
 	}
 	return &AskedAnswer{Status: "ASKED", TicketID: b.ID, By: name, Via: via, Guidance: file,
-		Next: fmt.Sprintf("The builder resolves the conflict with main next: %s resolve-main %s. It uses none of the ticket's rounds.", core.Cmd, b.ID)}, nil
+		Next: fmt.Sprintf("The builder resolves the conflict with main next: %s resolve-main %s. It uses none of the ticket's rounds.", b.Command(), b.ID)}, nil
 }
 
 // ResolvedAnswer is resolve-main's answer once the conflict is resolved, by the builder (--done) or by a person.
@@ -428,15 +428,15 @@ func resolveDone(b *core.Build, conflict *Conflict, main, theirs string, hooks H
 	underWay := MergingCommit(b)
 	if conflict.Resolving == nil || underWay == "" {
 		return nil, refusal.Newf("not-resolving", "No resolution of the conflict with %s is under way in %s.", main, b.Work()).
-			Then(fmt.Sprintf("Start it with %s resolve-main %s.", core.Cmd, b.ID))
+			Then(fmt.Sprintf("Start it with %s resolve-main %s.", b.Command(), b.ID))
 	}
 	if underWay != theirs {
 		return nil, refusal.Newf("other-merge", "The merge under way in %s is of %s, not the %s commit the conflict was found with (%s). Nothing was committed.",
-			b.Work(), short(underWay, 12), main, short(theirs, 12)).Then(fmt.Sprintf("Back it out: %s resolve-main %s --abort.", core.Cmd, b.ID))
+			b.Work(), short(underWay, 12), main, short(theirs, 12)).Then(fmt.Sprintf("Back it out: %s resolve-main %s --abort.", b.Command(), b.ID))
 	}
 	headNow := b.Head()
 	branch := Branch(b)
-	again := fmt.Sprintf("then run %s resolve-main %s --done again. Nothing was committed.", core.Cmd, b.ID)
+	again := fmt.Sprintf("then run %s resolve-main %s --done again. Nothing was committed.", b.Command(), b.ID)
 	// Every file the merge touched, staged or not: none may still hold a conflict marker. Only then is the result staged
 	// (the builder runs no git command), and nothing may be left unmerged.
 	touched := lines(b.Git(b.Work(), "diff", "--name-only", "--no-renames", "HEAD").Stdout)
@@ -453,7 +453,7 @@ func resolveDone(b *core.Build, conflict *Conflict, main, theirs string, hooks H
 	if !SpecUnchanged(b) {
 		return nil, refusal.Newf("spec-changed", "The merge as it stands changes the slice spec (%s), and the builder never edits the spec.", work.Val(b.Info.SpecPath)).
 			Then(fmt.Sprintf("Put the spec back as it is on %s, or, if the conflict cannot be resolved without changing what the spec asks, stop: "+
-				"%s resolve-main %s --cannot \"<why>\". Nothing was committed.", branch, core.Cmd, b.ID))
+				"%s resolve-main %s --cannot \"<why>\". Nothing was committed.", branch, b.Command(), b.ID))
 	}
 	s := conflictSides(b, headNow, theirs)
 	// Fitting the two sides together may need a file neither changed: allowed, recorded and named for the verifier and
@@ -493,7 +493,7 @@ func resolveDone(b *core.Build, conflict *Conflict, main, theirs string, hooks H
 			failing = ". Failing: " + strings.Join(found, "; ")
 		}
 		return nil, refusal.Newf("tests-fail", "The tests fail on the resolved merge (%s), so it is not committed%s.", command, failing).
-			Then(fmt.Sprintf("Fix the resolution so both sides' tests pass, then run %s resolve-main %s --done again.\n%s", core.Cmd, b.ID, ran.OutputTail))
+			Then(fmt.Sprintf("Fix the resolution so both sides' tests pass, then run %s resolve-main %s --done again.\n%s", b.Command(), b.ID, ran.OutputTail))
 	}
 	during := conflict.During
 	if during == "" {

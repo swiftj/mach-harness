@@ -372,17 +372,12 @@ func TestWhereMACHsOwnTicketsGo(t *testing.T) {
 	})
 }
 
-func TestScaffoldPutsInTheFactoryAndNoSkills(t *testing.T) {
+// There is no scaffold verb: it put in the Factory's files without the skills, for MACH used as a plugin.
+func TestThereIsNoScaffoldVerb(t *testing.T) {
 	w := newWorld(t, "0.50.0")
-	var a Install
-	w.mach("scaffold").OK().Into(&a)
-	if w.p.Exists(".claude/skills") || !w.p.Exists(".factory/bin/mach") || !w.p.Exists(configDest) {
-		t.Fatal("scaffold wrote the wrong files")
+	if r := w.mach("scaffold"); r.Code != 2 {
+		t.Fatalf("scaffold answered %d", r.Code)
 	}
-	if !slices.Equal(w.manifest().Components, []string{"scaffold"}) {
-		t.Fatal(w.manifest().Components)
-	}
-	contains(t, a.Words(), "/mach-intent")
 }
 
 func TestInstallWithoutScaffoldWritesOnlyTheSkills(t *testing.T) {

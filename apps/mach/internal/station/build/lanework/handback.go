@@ -46,7 +46,7 @@ func HandBack(b *core.Build, f HandBackFlags) (*HandBackAnswer, error) {
 			"It goes to the reviewers.")
 	}
 	noLanes := refusal.Newf("no-lanes", "%s is not built in lanes; there is no lane to hand back.", b.ID).
-		Then(fmt.Sprintf("Its tasks are built on the ticket's branch: %s next %s", core.Cmd, b.ID))
+		Then(fmt.Sprintf("Its tasks are built on the ticket's branch: %s next %s", b.Command(), b.ID))
 	if Record(b) == nil {
 		return nil, noLanes
 	}
@@ -61,19 +61,19 @@ func HandBack(b *core.Build, f HandBackFlags) (*HandBackAnswer, error) {
 		if entry == nil {
 			return refusal.Newf("unknown-lane", "%s has no lane %s. Its lanes: %s.", b.ID, name, strings.Join(l.Names(), ", "))
 		}
-		join := fmt.Sprintf("%s join %s", core.Cmd, b.ID)
+		join := fmt.Sprintf("%s join %s", b.Command(), b.ID)
 		switch l.State {
 		case "joined":
 			return refusal.Newf("already-joined", "The lanes of %s are already joined, so every task left is built on the ticket's branch.", b.ID).
-				Then(fmt.Sprintf("%s next %s", core.Cmd, b.ID))
+				Then(fmt.Sprintf("%s next %s", b.Command(), b.ID))
 		case "sequential":
 			return refusal.Newf("no-lanes", "The plan of %s is built one task at a time on the ticket's branch already; there is no lane to hand back.", b.ID).
-				Then(fmt.Sprintf("%s next %s", core.Cmd, b.ID))
+				Then(fmt.Sprintf("%s next %s", b.Command(), b.ID))
 		case "open":
 		default:
 			return refusal.Newf("lanes-not-open", "The lanes of %s are not open yet, so nothing has been built in lane %s.", b.ID, name).
 				Then(fmt.Sprintf("To build the whole plan one task at a time on the ticket's branch instead, the line opens the lanes with a grant of "+
-					"one: %s lanes-open %s --holder <holder> --grant 1.", core.Cmd, b.ID))
+					"one: %s lanes-open %s --holder <holder> --grant 1.", b.Command(), b.ID))
 		}
 		if entry.Status == "handed-back" || entry.Status == "joined" || entry.Status == "set-aside" {
 			why := ""
@@ -137,7 +137,7 @@ func HandBack(b *core.Build, f HandBackFlags) (*HandBackAnswer, error) {
 			Recorded: "A deviation for the reviewers, with the reason."}
 		if ready {
 			a.Next = fmt.Sprintf("Every lane is done or handed back: %s. The handed-back tasks are then built on the ticket's branch: %s next %s",
-				join, core.Cmd, b.ID)
+				join, b.Command(), b.ID)
 		} else {
 			a.Next = "A lane builder stops here and reports. The other lanes carry on; when every lane is done or handed back: " + join + "."
 		}

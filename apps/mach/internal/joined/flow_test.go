@@ -219,7 +219,8 @@ func (b *belt) review(rejecting ...string) map[string]any {
 }
 
 // flat is an answer as one string, for looking for a word in it.
-func flat(v any) string { data, _ := json.Marshal(v); return string(data) }
+// flat is v as JSON with its objects' keys in order, so two runs give the same text: a map's own order is random.
+func flat(v any) string { data, _ := json.Marshal(v, json.Deterministic(true)); return string(data) }
 
 func str(m map[string]any, key string) string { s, _ := m[key].(string); return s }
 

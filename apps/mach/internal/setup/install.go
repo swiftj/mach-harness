@@ -15,7 +15,7 @@ import (
 	"mach/internal/store"
 )
 
-// session is one install, scaffold or uninstall in one project.
+// session is one install or uninstall in one project.
 type session struct {
 	c       *cli.Call
 	n       Needs
@@ -53,7 +53,7 @@ type Change struct {
 	Note   string `json:"note,omitzero"`
 }
 
-// Install is the answer of `mach install` and `mach scaffold`.
+// Install is the answer of `mach install`.
 type Install struct {
 	Version    string   `json:"version"`
 	Project    string   `json:"project"`
@@ -184,8 +184,9 @@ func noFiles() error {
 			"or install a released mach with install.sh.")
 }
 
-// install is `mach install` (skills true) and `mach scaffold` (the Factory's files and programs only).
-func install(c *cli.Call, n Needs, f *installFlags, skills bool) (any, error) {
+// install is `mach install`. 0.38.1's installer also had scaffold, the Factory's files without the skills, for
+// MACH installed as a plugin; with that form gone it has no use, and the verb is gone with it.
+func install(c *cli.Call, n Needs, f *installFlags) (any, error) {
 	fsys := n.files()
 	if !Carries(fsys) {
 		return nil, noFiles()
@@ -204,10 +205,7 @@ func install(c *cli.Call, n Needs, f *installFlags, skills bool) (any, error) {
 		return nil, refusal.New("mach-repository", "This folder is the MACH repository itself.").
 			Then("Run this from the project you want MACH in, or name it with --project.")
 	}
-	scaffold := !f.noScaffold
-	if !skills {
-		scaffold = true
-	}
+	scaffold, skills := !f.noScaffold, true
 	s := &session{c: c, n: n, project: project, fsys: fsys, dry: f.dryRun, force: f.force, stamp: c.Now().UTC().Format("20060102T150405Z")}
 	var items []item
 	var components []string

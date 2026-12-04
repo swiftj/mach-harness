@@ -340,7 +340,7 @@ func out0(folder string) string { return filepath.Join(folder, "packet.json") }
 func (s *Station) prompts(t *work.Ticket, panel []Seat, packet string) map[string]string {
 	// The review skill and the program, where mach install puts them in the project.
 	home := filepath.Join(t.Project, ".claude", "skills", "mach-review")
-	mach := filepath.Join(store.In(t.Project).Bin(), "mach")
+	mach := work.MachCommand(t.Project)
 	out := map[string]string{}
 	for _, seat := range panel {
 		roles := []string{seat.Role}

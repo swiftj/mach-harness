@@ -301,10 +301,10 @@ func productCommand(n *Needs) *cli.Command {
 				fresh := n.FreshRounds(c, res.Tickets, "ticket")
 				res.Warnings = append(res.Warnings, fresh.Said...)
 			}
-			res.Workflow = n.workflow()
+			res.Workflow = n.workflow(c.Env)
 			res.RunOne = []string{}
 			for _, t := range res.Tickets {
-				res.RunOne = append(res.RunOne, n.runSkill()+" "+t)
+				res.RunOne = append(res.RunOne, n.runSkill(c.Env)+" "+t)
 			}
 			return res, nil
 		}},
@@ -514,7 +514,7 @@ func scheduleCommand(n *Needs) *cli.Command {
 			}
 			rep, err := schedule.Run(c, schedule.Request{Project: c.Project, Config: l.config(), Tickets: tickets, Running: running, Limit: f.limit.v,
 				LimitGiven: f.limit.set, Sequential: f.sequential, ByPerson: f.byPerson, DryRun: f.dryRun, Holder: f.holder, Supervised: scope,
-				Resolved: resolved, Beside: beside, Person: f.named, Waits: waits, DependenciesKnown: known, Gone: gone, Workflow: n.workflow(), Now: c.Now()})
+				Resolved: resolved, Beside: beside, Person: f.named, Waits: waits, DependenciesKnown: known, Gone: gone, Workflow: n.workflow(c.Env), Now: c.Now()})
 			if err != nil {
 				return nil, err
 			}
