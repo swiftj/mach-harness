@@ -2,7 +2,7 @@ package core
 
 import (
 	"encoding/json/jsontext"
-	"encoding/json/v2"
+	"fmt"
 
 	"mach/internal/store"
 )
@@ -167,7 +167,7 @@ type MainMerge struct {
 	By           string     `json:"by,omitzero"` // "build station", "builder", "person"
 	Main         string     `json:"main,omitzero"`
 	MainCommit   *string    `json:"main_commit"`
-	BranchCommit *string    `json:"branch_commit,omitzero"`
+	BranchCommit *string    `json:"branch_commit"` // null in a person's record
 	MergeCommit  string     `json:"merge_commit,omitzero"`
 	Behind       *int       `json:"behind,omitzero"`
 	At           string     `json:"at,omitzero"`
@@ -231,6 +231,8 @@ type Lanes struct {
 	OpenedAt  string      `json:"opened_at,omitzero"`
 	// Batches are the lanes handed out at each lanes-open; Waiting says why lanes wait for a place. Their shapes are
 	// the lanes commands'.
+	// Join is the join's record: what landed, what was set aside and why, the joined suite (landing.Result).
+	Join    jsontext.Value `json:"join,omitzero"`
 	Batches jsontext.Value `json:"batches,omitzero"`
 	Waiting jsontext.Value `json:"waiting,omitzero"`
 	Rest    store.Rest     `json:"-"`
@@ -307,9 +309,9 @@ func setExtra(rest *store.Rest, key string, v any) error {
 		delete(*rest, key)
 		return nil
 	}
-	data, err := json.Marshal(v, json.Deterministic(true))
-	if err != nil {
-		return err
+	data := Raw(v)
+	if data == nil {
+		return fmt.Errorf("%s cannot be written as JSON", key)
 	}
 	if *rest == nil {
 		*rest = store.Rest{}
@@ -320,11 +322,15 @@ func setExtra(rest *store.Rest, key string, v any) error {
 
 // Raw is v as a JSON value, for a field kept as jsontext.Value; nil when v cannot be written.
 func Raw(v any) jsontext.Value {
-	data, err := json.Marshal(v, json.Deterministic(true))
+	data, err := store.Marshal(v) // store keeps every Rest inside v
 	if err != nil {
 		return nil
 	}
-	return data
+	value := jsontext.Value(data)
+	if value.Compact() != nil {
+		return nil
+	}
+	return value
 }
 
 // Decode reads a field kept as jsontext.Value into v; false when it is empty, null or not v's shape.
