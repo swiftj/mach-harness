@@ -508,9 +508,9 @@ Settings are in `.factory/config.json`. The ones people change most:
 | `review.<tier>` | see file | Reviewers, approvals needed, and whether a person must approve |
 | `security.scan.enabled` | `true` | The secrets gate at build and the secrets and dependency list at review. Off: the review says so, and unattended work is refused |
 | `review.security_exception_by` | `[]` | Names of the people who may except a security blocker; empty means any person. It guards against accident, not forgery |
-| `factory.max_parallel` | `3` | How many tickets may run at once |
-| `factory.max_parallel_high` | `1` | How many High-risk tickets may run at once |
-| `factory.max_builders` | `factory.max_parallel` + `build.max_lanes` - 1 (5 with the defaults) | How many builders may run on this machine across every ticket, so one ticket can open all its lanes while others build. A lane that waits for a place says why, on the Line and in `/mach status` |
+| `factory.max_parallel` | `4` | How many tickets may run at once |
+| `factory.max_parallel_high` | `3` | How many High-risk tickets may run at once |
+| `factory.max_builders` | `factory.max_parallel` + `build.max_lanes` - 1 (6 with the defaults) | How many builders may run on this machine across every ticket, so one ticket can open all its lanes while others build. A lane that waits for a place says why, on the Line and in `/mach status` |
 | `build.max_lanes` | `3` | How many parts of one ticket's plan may be built at the same time, in lanes. Only a plan written for it (in parts, or with `after` marks) is built this way. `1` builds one task at a time |
 | `cleanup.archive` | `raised` | Whether cleanup keeps a finished ticket's archive (its records and evidence files) in `.factory/archive/`: `none`, `raised` (only for a ticket a person decided something on) or `all`. With none, what you might want back stays in Git; `cleanup.py forget` clears what was kept |
 | `factory.claim_minutes` | `90` | How long a worker's claim on a ticket holds without news of it, before another worker may take the ticket |

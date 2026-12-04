@@ -114,7 +114,7 @@ A plan's independent parts can be built at the same time, each by its own builde
 { "build": { "max_lanes": 1 } }
 ```
 
-1 builds one task at a time; 2 allows two lanes at once. `factory.max_builders` caps builders on this machine across every ticket. Its default is `factory.max_parallel` plus `build.max_lanes` minus one (5 with the defaults), so one ticket can open all its lanes while other tickets build. A lane that waits for a builder place says why, on the Factory Floor's Line and in `/mach status`. Lanes take only the places other building tickets leave free, so lanes on their own never put more builders on the machine than that; a ticket whose lanes are open always keeps at least one. With no place for a second builder when the lanes would open, the ticket is built one task at a time.
+1 builds one task at a time; 2 allows two lanes at once. `factory.max_builders` caps builders on this machine across every ticket. Its default is `factory.max_parallel` plus `build.max_lanes` minus one (6 with the defaults), so one ticket can open all its lanes while other tickets build. A lane that waits for a builder place says why, on the Factory Floor's Line and in `/mach status`. Lanes take only the places other building tickets leave free, so lanes on their own never put more builders on the machine than that; a ticket whose lanes are open always keeps at least one. With no place for a second builder when the lanes would open, the ticket is built one task at a time.
 
 **Measuring your past builds.** Before you rely on it, see what your own plans would have allowed. In a script install:
 

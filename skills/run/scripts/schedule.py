@@ -52,8 +52,8 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 
 PREPARE_STAGES = (None, "interview", "spec-open", "spec-ready")
 RISKS = ("Low", "Medium", "High")
-DEFAULT_MAX_PARALLEL = 3  # intake.py's default, when the settings name none
-DEFAULT_MAX_PARALLEL_HIGH = 1
+DEFAULT_MAX_PARALLEL = 4  # intake.py's default, when the settings name none
+DEFAULT_MAX_PARALLEL_HIGH = 3
 MAX_BY_PERSON = 8  # the most a person may raise the ceiling to for one run; also the belt's own fixed maximum
 FILES_NAMED = 5
 SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$")  # a ticket ID, as run.py checks it

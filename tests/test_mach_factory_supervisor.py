@@ -534,7 +534,7 @@ class CapacityReportTest(Base):
         self.two_ready()
         self.assertEqual(self.product("reconcile")["plan"]["limits"]["max_parallel"], 3)
         plan = self.factory("status")["plan"]
-        self.assertEqual((plan["limits"], plan["max_parallel_from"]), ({"max_parallel": 3, "max_parallel_high": 1, "active": 0, "free": 3}, {"project": 3, "machine_policy": None, "in_force": 3}))
+        self.assertEqual((plan["limits"], plan["max_parallel_from"]), ({"max_parallel": 3, "max_parallel_high": 3, "active": 0, "free": 3}, {"project": 3, "machine_policy": None, "in_force": 3}))
         self.assertEqual((plan["dispatchable"], plan["waiting_for_a_place"]), (["SLICE-001", "SLICE-002"], []))
 
     def test_supervised_reports_the_machine_cap_and_holds_the_slice_waiting_for_a_place(self):
@@ -849,7 +849,7 @@ class ScheduleHoldTest(Base):
         self.wait()
 
     def test_more_high_risk_work_than_the_high_risk_ceiling_waits(self):
-        self.two_planned(("High", "High"), (["app/a.py"], ["app/b.py"]))
+        self.two_planned(("High", "High"), (["app/a.py"], ["app/b.py"]), max_parallel_high=1)
         report = self.tick()
         self.assertEqual([item["ticket_id"] for item in report["started"]], ["LOCAL-001"])
         (held,) = [item for item in report["held"] if item.get("ticket_id") == "LOCAL-002"]

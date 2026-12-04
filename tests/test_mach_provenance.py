@@ -88,7 +88,7 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(snap["line"]["files"]["agent:builder"], hashlib.sha256(b"Builder.\n").hexdigest())
         self.assertEqual(snap["config"]["models"], {"build": "opus", "contracts": "opus", "planning": "fable", "utility": "haiku"})
         self.assertEqual(snap["config"]["review"]["tiers"]["high"], {"approvals": 3, "reviewers": 3, "human_approval": True})
-        self.assertEqual((snap["config"]["review"]["max_loops"], snap["config"]["review"]["security_veto"], snap["config"]["max_parallel"]), (3, None, 3))
+        self.assertEqual((snap["config"]["review"]["max_loops"], snap["config"]["review"]["security_veto"], snap["config"]["max_parallel"]), (3, None, 4))
         placeholder = [tool.replace(sys.executable, "<python>") for tool in POLICY["allowed_tools"]]  # the same on every machine
         tools = hashlib.sha256(json.dumps(placeholder, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         self.assertEqual(snap["policy"], {"autonomy": "supervised", "max_risk": "Medium", "allow_merge": False, "max_parallel": 2,
@@ -256,7 +256,7 @@ class ReviewFixesTest(unittest.TestCase):
         config = json.loads((ROOT / "templates/config.json").read_text())
         self.write_config(config)
         two = self.snap()["provenance"]
-        config["factory"]["max_parallel"] = 3.0
+        config["factory"]["max_parallel"] = 4.0
         config["review"]["max_loops"] = 3.0
         self.write_config(config)
         self.assertEqual(self.snap()["provenance"]["config_id"], two["config_id"])  # 3 and 3.0 are the same setting

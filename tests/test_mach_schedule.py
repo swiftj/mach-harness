@@ -157,12 +157,12 @@ class CeilingTest(unittest.TestCase):
         self.assertIn("Only a person can raise it", schedule.ceilings(factory, limit=5)["note"])
 
     def test_the_high_risk_ceiling(self):
-        self.assertEqual(schedule.ceilings({})["high"], 1)
+        self.assertEqual(schedule.ceilings({})["high"], 3)
         self.assertEqual(schedule.ceilings({"max_parallel": 3, "max_parallel_high": 2})["high"], 2)
         self.assertEqual(schedule.ceilings({"max_parallel": 3, "max_parallel_high": 5})["high"], 3)
         self.assertEqual(schedule.ceilings({"max_parallel": 3, "max_parallel_high": 3}, limit=2)["high"], 2)
         for bad in (0, -1, "2", True, 1.5, None):
-            self.assertEqual(schedule.ceilings({"max_parallel": 3, "max_parallel_high": bad})["high"], 1, bad)
+            self.assertEqual(schedule.ceilings({"max_parallel": 3, "max_parallel_high": bad})["high"], 3, bad)  # the default
         self.assertEqual(schedule.ceilings({"max_parallel": "x"})["settings"], schedule.DEFAULT_MAX_PARALLEL)
 
     def test_refusals(self):
@@ -211,7 +211,7 @@ class CommandTest(CommandBase):
         self.assertEqual(report["start"], [{"ticket_id": "LOCAL-001", "until": None}, {"ticket_id": "LOCAL-003", "until": "build"},
                                            {"ticket_id": "LOCAL-004", "until": "build"}])
         self.assertEqual(report["held"], [{"ticket_id": "LOCAL-002", "rule": "overlap", "why": "it shares files with LOCAL-001: app/x.py", "after": ["LOCAL-001"]}])
-        self.assertEqual(report["ceiling"], {"settings": 3, "high": 1, "high_settings": 1, "in_force": 3, "raised_by_person": False, "clamped_from": None, "note": None})
+        self.assertEqual(report["ceiling"], {"settings": 3, "high": 3, "high_settings": 3, "in_force": 3, "raised_by_person": False, "clamped_from": None, "note": None})
         self.assertEqual(report["batches"], [["LOCAL-001", "LOCAL-003", "LOCAL-004"], ["LOCAL-002"]])
         self.assertEqual((report["started"], report["workflow"], report["dependencies_known"]), (False, "mach:belt", False))
         self.assertEqual(run_args(report["workflow_args"]), {"tickets": ["LOCAL-001", "LOCAL-002", "LOCAL-003", "LOCAL-004"]})
