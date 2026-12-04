@@ -82,7 +82,7 @@ func strongModel(cfg *config.Config) string {
 	if m := strings.TrimSpace(cfg.Models.Contracts); m != "" {
 		return cfg.Models.Contracts
 	}
-	return "opus"
+	return config.Default().Models.Contracts
 }
 
 // seatModel is a Low or Medium seat's model: models.review, else Sonnet. Never models.build, which is the builder's

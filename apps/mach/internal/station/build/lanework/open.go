@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"mach/internal/config"
 	"mach/internal/refusal"
 	"mach/internal/station/build/core"
 	"mach/internal/station/build/landing"
@@ -381,7 +382,7 @@ func handOut(b *core.Build, l *core.Lanes, f LanesOpenFlags, h Hooks, first bool
 	}
 	model := b.Config.Models.Build
 	if model == "" {
-		model = "opus"
+		model = config.Default().Models.Build
 	}
 	a := &LanesOpenAnswer{Status: "OPEN", Lanes: []OpenedLane{}, Fork: fork, MadeFresh: madeFresh}
 	for _, g := range given {

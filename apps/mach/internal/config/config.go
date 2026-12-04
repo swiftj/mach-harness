@@ -42,6 +42,7 @@ type Config struct {
 	Risk      Risk      `json:"risk"`
 	Intake    Intake    `json:"intake"`
 	Release   Release   `json:"release"`
+	Studio    Studio    `json:"studio"`
 
 	Rest store.Rest `json:"-"`
 }
@@ -523,6 +524,22 @@ type Release struct {
 	Rest               store.Rest `json:"-"`
 }
 
+// Studio is Product Studio's settings.
+type Studio struct {
+	// Handoff is where Product Studio hands slices to the Factory: "folder" always uses the ready folder; "auto" uses
+	// GitHub when it can be used here and the ready folder otherwise. Any other value is read as "auto" (HandoffTo).
+	Handoff string     `json:"handoff"`
+	Rest    store.Rest `json:"-"`
+}
+
+// HandoffTo is studio.handoff as it is used: "folder", or "auto" for anything else. 0.38.1: handoff.py handoff_setting.
+func (s Studio) HandoffTo() string {
+	if s.Handoff == "folder" {
+		return "folder"
+	}
+	return "auto"
+}
+
 // Default is MACH's settings before a project changes any.
 func Default() *Config {
 	c := &Config{Version: 1}
@@ -563,6 +580,7 @@ func Default() *Config {
 	c.Git.AutoCommit = true
 	c.Cleanup.Archive = "none"
 	c.Risk = Risk{EnforcementPoints: []string{}, NotEnforcementPoints: []string{}}
+	c.Studio.Handoff = "auto" // 0.38.1: handoff.py handoff_setting
 	return c
 }
 
