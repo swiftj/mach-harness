@@ -279,8 +279,7 @@ func (s *Studio) IdeaChange(c *cli.Call, rule, title string) (Answer, error) {
 		}
 		slices.Sort(now)
 		if len(now) > 0 {
-			return nil, refusal.Newf("not-in-force", "%s is no longer in force: %s took its place. Change that rule instead.", rule, strings.Join(now, ", ")).
-				Then("Change " + now[0] + ".")
+			return nil, refusal.Newf("not-in-force", "%s is no longer in force: %s took its place. Change that rule instead.", rule, strings.Join(now, ", "))
 		}
 		return nil, refusal.Newf("not-in-force", "%s is no longer in force: it was retired.", rule).Then("Name a rule in force.")
 	}

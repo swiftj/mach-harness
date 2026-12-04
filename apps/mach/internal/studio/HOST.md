@@ -12,7 +12,12 @@ apart before and after, and what `mach` does not give yet.
 
 It describes the joined tree (`studio.Commands` with every part's needs supplied, `join*.go`) after f008657f. Where a
 later commit changes a verb, the table still says what the host needs. `internal/studio/answers_keys_test.go` holds the
-answers of the verbs the host and the app call to the keys 0.38.1 printed (`web/fixtures`), on real 0.38.1 memories.
+answers of the verbs the host and the app call to the keys in `web/fixtures`, on real 0.38.1 memories.
+
+`web/fixtures` is what `mach studio` answers in the scripted scenarios (`node web/fixtures/generate.mjs`), checked against
+what MACH 0.38.1 answered in the same scenarios; what still differs, and why, is section 11.
+`node web/fixtures/compare.mjs` regenerates them into a scratch folder and fails when an answer changed: run it after a
+change to `mach studio`, and regenerate the fixtures when the change is meant.
 
 ## 1. The new command line
 
@@ -49,7 +54,7 @@ Where the common flags go matters in `mach`:
 | Exit | 0.38.1 (`studio.py`) | `mach studio ... --json` | What the host must do now |
 | --- | --- | --- | --- |
 | 0 | The answer, one JSON object, on stdout. | The answer, one JSON object (indented), on stdout. Notes for a person may be on stderr. | Same as today: `OK(stdout)` when stdout is a JSON object. Ignore stderr. |
-| 1 | A refusal: `refused: <message>` on stderr, and with `--app`, when the refusal has a hint, a line `refused-hint: {"kind": K, "target": T}` before it. Four operations (`JSONOnFailure`) instead put a report on stdout. | A refusal: `{"refused": {"code": C, "message": M}}` on stdout (`answer.Out.Refuse`; `next` is cleared under `--app` by `studio.withApp`, and left out when empty). Nothing on stderr. | Read stdout. If it holds the key `refused`, the envelope is `Fail(refused, refused.message)` with the hint built from `refused.code` (section 4). Never pass this object on as data: with `JSONOnFailure` as it is today, `mapResult` would hand `{"refused": ...}` to the app as a successful answer. |
+| 1 | A refusal: `refused: <message>` on stderr, and with `--app`, when the refusal has a hint, a line `refused-hint: {"kind": K, "target": T}` before it. Four operations (`JSONOnFailure`) instead put a report on stdout. | A refusal: `{"refused": {"code": C, "message": M}}` on stdout (`answer.Out.Refuse`). Under `--app`, `studio.withApp` puts the next step at the end of the message, in the app's words, as 0.38.1's message had it, and `next` is left out. Nothing on stderr. | Read stdout. If it holds the key `refused`, the envelope is `Fail(refused, refused.message)` with the hint built from `refused.code` (section 4). Never pass this object on as data: with `JSONOnFailure` as it is today, `mapResult` would hand `{"refused": ...}` to the app as a successful answer. |
 | 2 | argparse did not accept the arguments: usage on stderr, last line `studio.py: error: <reason>`. | The command line was not understood: stderr is `mach: <reason>`, a blank line, then the command's help. Some Go verbs also answer their own argument checks this way (for example `idea stage X other`, `project import --plan --ready`, `idea lookups` without `--from`, `request pick` without `--epic`). | `Fail(invalid, ...)` with the reason taken from the FIRST stderr line after `mach: `, not the last line (`usageError` reads the last). |
 | 3 | not used (an uncaught Python error exited 1 with a traceback and no `refused: `, which the host reported as "failed unexpectedly"). | A fault: `{"fault": {"message": M}}` on stdout, and a fault record is written. | `Fail(internal, ...)`. Do not show M as a refusal. |
 
@@ -108,7 +113,7 @@ Every place 0.38.1 gave a hint (`hint(` in `studio.py`, the `{"kind": ...}` give
 | `start_anyway` (`start-anyway`) | `studio.py:1112` `cmd_project_init` | `project.init` without `anyway` while GitHub cannot be read | `null` | no target | `start-anyway` (`brief/project.go:26`) | `null`. |
 | `reopen_slice` (`reopen-slice`) | `studio.py:1502` `require_editable`, only when the slice is approved | `slice.set`, `slice.resume`, `slice.pause`, `slice.check`, `slice.link`, `slice.widen`, `slice.mock.add`, `slice.mock.remove`, `policy.accept`, `request.link`, `prd.draft`, `prd.confirm` | the slice | yes | `reopen-slice` for an approved slice (`product/memory.go:31`, `Memory.EditableSlice`); a superseded slice refuses `slice-not-editable` with no hint, as in 0.38.1. `request.link` checks through `brief.SetOrigin`. | The request's `slice_id`. |
 | `reopen_slice` (`reopen-slice`) | `studio.py:1890` `mark_ready_once` (spec changed after approval); `handoff.py:384` `prepare` (already shipped exactly as it is) | `slice.ready` | the slice | yes, unless the slice was renumbered earlier in the same act (see below) | `reopen-slice` (`shape/handcmds.go:191`, `shape/handoff/ready.go:143`) | The request's `slice_id`. |
-| `mark_ready` (`mark-ready`) | `studio.py:1920` `mark_ready_once` (ready folder); `handoff.py:412` `prepare` (GitHub) | `slice.ready` | **the dependency** that is not ready, not the slice asked about | **no** | `mark-ready` (`shape/handcmds.go:255`, `shape/handoff/ready.go:187`) | Lost. The message names it: "`<SLICE>` depends on `<DEP>`[, ...], which is (are) not ready yet." The first ID after "depends on" is 0.38.1's target. 0.38.1's "Mark `<DEP>` ready first." is the refusal's `next`, which `--app` clears. With the subject as target the app would open the slice itself (`routeFor` `mark_ready`), not the dependency. |
+| `mark_ready` (`mark-ready`) | `studio.py:1920` `mark_ready_once` (ready folder); `handoff.py:412` `prepare` (GitHub) | `slice.ready` | **the dependency** that is not ready, not the slice asked about | **no** | `mark-ready` (`shape/handcmds.go:255`, `shape/handoff/ready.go:187`) | Lost. The message names it: "`<SLICE>` depends on `<DEP>`[, ...], which is (are) not ready yet." The first ID after "depends on" is 0.38.1's target. 0.38.1's "Mark `<DEP>` ready first." ends the message under `--app`, as it did in 0.38.1. With the subject as target the app would open the slice itself (`routeFor` `mark_ready`), not the dependency. |
 | `renumber_slice` (`renumber-slice`) | `handoff.py:371` `prepare` (number taken), `handoff.py:860` `lose_slice` (made at the same moment) | `slice.ready`, reaching the app only when `mark_ready` gave up after 3 renumbers, or renumbering itself stopped (`studio.py` `carried`) | the slice under its number at that moment | not always: after a renumber in the same act it is the new ID (`SLICE-007` asked, `SLICE-009` named) | `renumber-slice` (`shape/handoff/ready.go:125`, `589`) | The request's `slice_id` only when nothing was renumbered first. Otherwise lost: the message says what MACH did ("... `<OLD>` is now `<NEW>`.") and names the slice. |
 | `renumber_epic` (`renumber-epic`) | `handoff.py:485` `find_epic`, `handoff.py:566` `run` (epic made at the same moment) | `slice.ready`, as for `renumber_slice` | **the slice's epic** | **no** | `renumber-epic` (`shape/handoff/project.go:110`, `shape/handoff/ready.go:390`) | Lost. The message names the epic ("`<EPIC>` is already used on GitHub by another epic (#N)." or the same-moment sentence). The host can also read the slice's `epic_id` (`slice show`), but the epic may have been renumbered in the act. |
 | `finish_ready` (`finish-ready`) | `handoff.py:517` `run` (saving stopped part way), `handoff.py:856` `lose_slice` (closing stopped part way) | `slice.ready` | the slice under its number at that moment | yes, unless renumbered earlier in the act | `finish-ready` (`shape/handoff/ready.go:312`, `582`) | The request's `slice_id`, with the renumber caveat. |
@@ -564,3 +569,29 @@ Every field the app's type declares (`?` optional; `|null` nullable), by type. N
   found[] {from, to, from_project, from_project_name, finished, words}, reads_only, note.
 - `ProjectImportsReady` (move.ts): marked_ready[] {slice, saved_to?, issue?, folder?, warnings?}, already_ready,
   stopped_at {slice, reason}|null, left, not_ready_in_source, record?, complete, note.
+
+## 11. Where the answers still differ from 0.38.1
+
+`web/fixtures` were regenerated from `mach` and compared with MACH 0.38.1 (`skills/studio/scripts` at tag `v0.38.1`) run
+on the same scenarios. Apart from times, digests, commit hashes and temporary folders, these differences remain, each
+meant:
+
+- **Exit codes.** `validate`, `slice check`, `project import --ready` and `project imports ready` answer exit 0 with their
+  own `valid`, `ready` or `complete` (section 2).
+- **A refusal's next step in the app.** With `--app`, the next step ends the message, as in 0.38.1. Where 0.38.1 gave no
+  next step and `mach` has one, the app now reads it too ("IDEA-001 has no brief yet. Write it first."), and an idea's
+  `acts.*.why` says the same as the refusal would. A few sentences are worded differently (wording is free).
+- **`project set --status` and `epic set --status`** outside their choices are a usage error (exit 2), as argparse's
+  choices made them in 0.38.1.
+- **Risk.** `idea size` and the route's `high_risk.areas` say where a rule is enforced (the owner's rule for risk), so
+  the areas' words and order differ.
+- **The skills' files.** `where` and a small change's `method` name the installed skill's files under
+  `.claude/skills/mach-*`, or "" where the skill is not installed (the scenarios install none).
+- **The version.** An archive's `mach_version` is the project's install record; a development build without one
+  writes null, so `project import`'s `archive.mach_version` is null in the scenarios, and an export's bytes differ.
+- **Data fences.** The shipped rules' fence has no em dash.
+- **Wording.** `principle list`'s note; the secret-text refusal of a look-back.
+- **`status` `principles`** for a project without principles (section 9, "Not a gap").
+- **`slice ready`'s `shared_text`** names the project text taken from GitHub even when marking ready renumbered the epic
+  and tried again; 0.38.1 lost that note with the first try.
+- **`slice show`'s `spec.model`** lists every section, `invariants` included, as the shared spec reader gives it.

@@ -814,7 +814,7 @@ func (i *Ideas) RequireGo(ctx context.Context, id string) (*Idea, error) {
 	if v == nil || v.Decision != "go" || !v.Holds {
 		msg := id + " needs a Go verdict on its brief as it is now before it can be sized."
 		if v != nil && v.StaleNote != nil {
-			msg += " " + *v.StaleNote
+			return nil, refusal.New("needs-go", msg+" "+*v.StaleNote) // the stale note already says what to do next
 		}
 		return nil, refusal.New("needs-go", msg).Then("Record the verdict on the brief as it is now.")
 	}

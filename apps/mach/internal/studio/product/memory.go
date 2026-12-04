@@ -257,8 +257,21 @@ func NotEditable(id, status string) *refusal.Refusal {
 	if status == Approved {
 		code = CodeReopenSlice
 	}
-	return refusal.Newf(code, "%s is %s.", id, status).
+	return refusal.Newf(code, "%s is %s.", id, StateWords(status)).
 		Then(fmt.Sprintf("To change an approved slice, reopen it first: mach studio slice reopen %s", id))
+}
+
+// stateWords are a record's status in a person's words (0.38.1: studio.py STATE_WORDS).
+var stateWords = map[string]string{"draft": "a draft", "interviewing": "being defined", "ready_for_approval": "ready for approval",
+	"approved_for_engineering": "approved", "superseded": "replaced", "open": "open", "deferred": "set aside", "active": "active",
+	"archived": "archived"}
+
+// StateWords is a status as a person reads it: "approved", not "approved_for_engineering".
+func StateWords(status string) string {
+	if w, ok := stateWords[status]; ok {
+		return w
+	}
+	return "in an unknown state"
 }
 
 var epicFileRE = regexp.MustCompile(`^EPIC-[0-9]{3,}\.json$`)

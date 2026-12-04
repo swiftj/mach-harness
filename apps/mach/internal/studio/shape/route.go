@@ -217,7 +217,7 @@ func (s *Studio) sizeRefusal(ctx context.Context, ideas *Ideas, id string) error
 		return err
 	}
 	if r.Stage == "shaped" {
-		return refusal.Newf("shaped", "%s is already shaped into work, so its route stays as it was.", id).Then("Leave it as it is.")
+		return refusal.Newf("shaped", "%s is already shaped into work, so its route stays as it was.", id)
 	}
 	return nil
 }

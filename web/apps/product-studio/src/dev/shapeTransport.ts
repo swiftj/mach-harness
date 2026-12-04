@@ -21,7 +21,7 @@
  *   ?brief=passes | finding | warnings | stale-verdict | change-starter | none   brief.show and brief.check (default by idea)
  *   ?case=none | all-answered | unanswered   case.show and case.check (default: IDEA-003's case, one question not
  *                                     answered on purpose; none: refused, no case yet)
- *   ?verdict=refused-go-without-brief | refused-offline | no-login | long-reason   verdict.record (default: by the decision sent)
+ *   ?verdict=refused-go-without-brief | offline | no-login | long-reason   verdict.record (default: by the decision sent)
  *   ?publish-idea=again | folder | finished | shaped | refused-stopped | refused-no-login | refused-number-taken
  *   ?size=small-change | one-slice | epic | several-epics | refused-no-go   idea.size (default: several-epics; epic
  *                                     has high-risk areas not determined)
@@ -89,7 +89,7 @@ const refusals: Partial<Record<string, ShapeFixture>> = {
   "brief.show": "brief.show.refused-none",
   "case.show": "case.show.refused-none",
   "case.check": "case.show.refused-none",
-  "verdict.record": "verdict.record.refused-offline",
+  "verdict.record": "verdict.record.refused-go-without-brief",
   "lookback.record": "lookback.record.refused-not-shipped",
 };
 

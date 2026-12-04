@@ -144,10 +144,14 @@ test("marking ready what was ready there: the engine's note, where it stopped, a
   assert.equal(stopped.complete, false);
   assert.equal(stopped.stoppedAt, "SLICE-001");
   assert.deepEqual(stopped.left, ["SLICE-001", "SLICE-002"]);
-  assert.equal(stopped.needsPrinciples, true);
+  // MACH publishes the principles first by itself, then stops at a slice that does not answer them: nothing to offer.
+  assert.equal(stopped.needsPrinciples, false);
   assert.equal(stopped.note, fixture("project.imports.ready.stopped").note);
-  // Published, it stops at a slice that does not answer the principle: no publishing offered then.
   assert.equal(readyView(fixture("project.imports.ready")).needsPrinciples, false);
+  // A stop because the principles have changes not yet published is read from its words.
+  const unpublished = { ...fixture("project.imports.ready.stopped"), stopped_at: { slice: "SLICE-001",
+    reason: "the product principles have changes that are not published; publish them first, so the builders get the principles this slice answers" } };
+  assert.equal(readyView(unpublished).needsPrinciples, true);
   // Brought in with "also mark ready": the report carries what marking ready did.
   const joined = doneView(fixture("project.import.join"));
   assert.equal(joined.ready.stoppedAt, "SLICE-002");

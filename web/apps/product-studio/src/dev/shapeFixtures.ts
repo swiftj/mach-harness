@@ -174,7 +174,7 @@ import verdictRecordNoLogin from "../../../../fixtures/verdict.record.no-login.j
 import verdictRecordNo from "../../../../fixtures/verdict.record.no.json";
 import verdictRecordNotNow from "../../../../fixtures/verdict.record.not-now.json";
 import verdictRecordRefusedGoWithoutBrief from "../../../../fixtures/verdict.record.refused-go-without-brief.json";
-import verdictRecordRefusedOffline from "../../../../fixtures/verdict.record.refused-offline.json";
+import verdictRecordOffline from "../../../../fixtures/verdict.record.offline.json";
 
 /** Checks the file's shape against the engine type at compile time, then narrows to it. */
 function run<T>(json: LooseJson<EngineRun<T>>): EngineRun<T> {
@@ -329,7 +329,7 @@ export const shapeRuns = {
   "verdict.record.no": run<VerdictRecorded>(verdictRecordNo),
   "verdict.record.not-now": run<VerdictRecorded>(verdictRecordNotNow),
   "verdict.record.refused-go-without-brief": refusal(verdictRecordRefusedGoWithoutBrief),
-  "verdict.record.refused-offline": refusal(verdictRecordRefusedOffline),
+  "verdict.record.offline": run<VerdictRecorded>(verdictRecordOffline),
 } as const;
 
 export type ShapeFixture = keyof typeof shapeRuns;

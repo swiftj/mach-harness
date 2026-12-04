@@ -3,7 +3,7 @@
   "data": {
     "reads_only": true,
     "dir": "policies",
-    "commit": "c46c4b8658b4388f678bbe8f5d2a66792eabc5f2",
+    "commit": "c7c21f1686eff53e33cd50c645ce8164b4b72254",
     "packs": [
       {
         "id": "POL-privacy",

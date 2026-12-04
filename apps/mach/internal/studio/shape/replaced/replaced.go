@@ -96,7 +96,7 @@ func Keep(home string, now time.Time, name string, files map[string]string, meta
 	}
 	sort.Strings(names)
 	record := Record{SchemaVersion: 1, Name: filepath.Base(target), What: meta.What, From: meta.From, ProjectID: meta.ProjectID, SliceID: meta.SliceID, Issue: meta.Issue,
-		Revision: meta.Revision, By: meta.By, At: meta.At, About: meta.About, To: meta.To, Files: names, KeptAt: store.Stamp(now)}
+		Revision: meta.Revision, By: meta.By, At: meta.At, About: meta.About, To: meta.To, Files: names, KeptAt: now.UTC().Format("2006-01-02T15:04:05Z")} // 0.38.1: replaced.py keep, kept_at
 	if record.What == "" {
 		record.What = "unknown"
 	}

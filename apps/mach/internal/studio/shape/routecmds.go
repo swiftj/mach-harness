@@ -135,7 +135,7 @@ func (s *Studio) IdeaMap(c *cli.Call, id, from string) (Answer, error) {
 			return err
 		}
 		if r.Stage == "shaped" {
-			return refusal.Newf("shaped", "%s is already shaped into work, so its map cannot be replaced.", id).Then("Leave it as it is.")
+			return refusal.Newf("shaped", "%s is already shaped into work, so its map cannot be replaced.", id)
 		}
 		view, err := s.requireRoute(c, ideas, r)
 		if err != nil {
@@ -155,7 +155,7 @@ func (s *Studio) IdeaMap(c *cli.Call, id, from string) (Answer, error) {
 				return err
 			}
 			if previous != nil && previous.anyApplied() {
-				return refusal.Newf(CodeMapApplied, "The map of %s has already been applied, so it cannot be replaced.", id).Then("Leave it as it is.")
+				return refusal.Newf(CodeMapApplied, "The map of %s has already been applied, so it cannot be replaced.", id)
 			}
 			var epicIDs, sliceIDs []string
 			for _, e := range m.Epics() {
@@ -254,7 +254,7 @@ func (s *Studio) IdeaSettle(c *cli.Call, id, outcome, how, reasonGiven string) (
 					Then(s.say(fmt.Sprintf("Record a map first (idea map %s --from <file>).", id), "Ask Claude Code to propose a map first."))
 			}
 			if data.anyApplied() {
-				return refusal.Newf(CodeMapApplied, "The map of %s has already been applied, so its outcomes are settled.", id).Then("Leave it as it is.")
+				return refusal.Newf(CodeMapApplied, "The map of %s has already been applied, so its outcomes are settled.", id)
 			}
 			rows := coverage(data, present)
 			i := slices.IndexFunc(rows, func(r CoverageRow) bool { return r.Outcome == outcome })
@@ -266,8 +266,7 @@ func (s *Studio) IdeaSettle(c *cli.Call, id, outcome, how, reasonGiven string) (
 				return refusal.Newf(CodeNotOutcome, "%s is not an outcome of %s's brief as it is now (%s).", outcome, id, list).Then("Name one of them.")
 			}
 			if rows[i].State == "covered" {
-				return refusal.Newf(CodeMapRefused, "%s is already carried by %s, so there is nothing to settle.", outcome, strings.Join(rows[i].CarriedBy, ", ")).
-					Then("Leave it as it is.")
+				return refusal.Newf(CodeMapRefused, "%s is already carried by %s, so there is nothing to settle.", outcome, strings.Join(rows[i].CarriedBy, ", "))
 			}
 			settled = brief.Settled{At: s.utcNow()}
 			switch {
@@ -557,8 +556,8 @@ func (s *Studio) smallFields(c *cli.Call, id, route string, data *IdeaMap, model
 		return nil, refusal.New(brief.CodeSmallChange, s.say(fmt.Sprintf("%s's route is a small change. Ask the product manager which kind it is, then apply it with their word: "+
 			"--change fix (a shipped rule is not holding) or --change adjustment (wording, presentation, a default or a limit). Nothing was made.", id),
 			"This is a small change. Say which kind it is: a fix (a shipped rule is not holding) or an adjustment "+
-				"(wording, presentation, a default or a limit). Nothing was made.")).
-			Then(s.say(fmt.Sprintf("Ask them, then apply it (idea apply %s --change fix|adjustment).", id), "Say which kind it is."))
+																"(wording, presentation, a default or a limit). Nothing was made.")).
+			Then(s.say(fmt.Sprintf("Ask them, then apply it (idea apply %s --change fix|adjustment).", id), "")) // the app's message says it
 	}
 	rule := ""
 	if change == "fix" {

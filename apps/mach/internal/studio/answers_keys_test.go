@@ -237,7 +237,10 @@ func TestTheAnswersHaveTheKeysOf0381(t *testing.T) {
 		{memory: "lookback", args: []string{"lookback", "record", "IDEA-001", "--assumption", "A-2", "--result", "confirmed", "--note", "Members renewed the same day."}, fixture: "lookback.record.assumption"},
 		{memory: "small", args: []string{"slice", "widen", "SLICE-003", "--why", "It also changes the reminder email."}, fixture: "slice.widen"},
 		{memory: "request", args: []string{"slice", "resume", "SLICE-001"}, fixture: "slice.resume.idea-request"},
-		{memory: "request", args: []string{"refresh"}, fixture: "refresh.idea-request"},
+		{memory: "request", args: []string{"refresh"}, fixture: "refresh.idea-request", differ: map[string]string{
+			".joined.project":           "the scenario's GitHub held no project to bring in; the memory's project is on GitHub",
+			".joined.project_on_github": "the scenario's GitHub held no project to bring in; the memory's project is on GitHub",
+		}},
 	}
 	for _, c := range cases {
 		t.Run(c.fixture, func(t *testing.T) {

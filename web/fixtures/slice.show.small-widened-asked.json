@@ -19,7 +19,7 @@
       "status": "draft",
       "title": "Shorter reminder wording",
       "widened": {
-        "at": "2026-11-24T13:29:21Z",
+        "at": "2026-12-04T23:26:21Z",
         "reason": "It should also change the reminder email, which is a second message.",
         "rule": null
       }
@@ -233,7 +233,7 @@
       },
       "title": "Clearer expired invitation message",
       "shipped": {
-        "commit": "ed77418656445638a3bd1226f278d8a09182825f",
+        "commit": "8e180d433940331302110bd0abbb997db4039e50",
         "branch": "main",
         "rules": 5,
         "notes": []
@@ -245,7 +245,7 @@
         "shipped_rule": null,
         "light_path": false,
         "widened": {
-          "at": "2026-11-24T13:29:21Z",
+          "at": "2026-12-04T23:26:21Z",
           "reason": "It should also change the reminder email, which is a second message.",
           "rule": null
         },
@@ -275,7 +275,10 @@
         "question": null,
         "shipped": null
       },
-      "progress": "draft"
+      "progress": "draft",
+      "approved_by": null,
+      "approved_by_you": false,
+      "not_approved": null
     },
     "factory_authorized": false
   },

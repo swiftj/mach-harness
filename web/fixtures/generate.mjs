@@ -12,14 +12,15 @@
 // Run from the repository root:   node web/fixtures/generate.mjs
 // One part only:                   node web/fixtures/generate.mjs --only <github|product|needs|small|start|team|move|small-change>
 // Needs Go (to build apps/mach, unless MACH_BIN names a built mach) and Git. FIXTURES_KEEP=1 keeps each world.
+// FIXTURES_OUT=<folder> writes there instead of here (node web/fixtures/compare.mjs does, to check this folder).
 import { readdirSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { fixtures, written } from "./lib/scenario.mjs";
+import { output, written } from "./lib/scenario.mjs";
 
 const parts = ["github", "product", "needs", "small", "start", "team", "move"];
 const load = async (name) => import(`./scenarios/${name}.mjs`);
 
-const snapshot = () => new Map(readdirSync(fixtures).filter((f) => f.endsWith(".json")).map((f) => [f, readFileSync(join(fixtures, f))]));
+const snapshot = () => new Map(readdirSync(output).filter((f) => f.endsWith(".json")).map((f) => [f, readFileSync(join(output, f))]));
 const args = process.argv.slice(2);
 
 if (args.length === 2 && args[0] === "--only") {
@@ -35,12 +36,12 @@ if (args.length === 2 && args[0] === "--only") {
   }
   const after = snapshot();
   const changed = [...after].filter(([f, data]) => !before.get(f)?.equals(data)).length;
-  console.log("wrote", changed, "fixtures to", fixtures);
+  console.log("wrote", changed, "fixtures to", output);
 } else if (args.length === 0) {
   // Written over the checked-in ones (whose key order each keeps), then every fixture no scenario wrote is removed.
   for (const part of parts) await (await load(part)).generate();
-  for (const f of readdirSync(fixtures)) if (f.endsWith(".json") && !written.has(f)) unlinkSync(join(fixtures, f));
-  console.log("wrote", snapshot().size, "fixtures to", fixtures);
+  for (const f of readdirSync(output)) if (f.endsWith(".json") && !written.has(f)) unlinkSync(join(output, f));
+  console.log("wrote", snapshot().size, "fixtures to", output);
 } else {
   console.error("usage: node web/fixtures/generate.mjs [--only <part>]");
   process.exit(2);

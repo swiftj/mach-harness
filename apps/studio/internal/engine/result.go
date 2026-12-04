@@ -66,8 +66,8 @@ func isObject(out []byte) bool {
 	return len(trimmed) > 0 && trimmed[0] == '{' && json.Valid(trimmed)
 }
 
-// refusal is a refusal as mach prints it with --json. Its `next` (a terminal command) is cleared
-// with --app.
+// refusal is a refusal as mach prints it with --json. With --app its next step is already the end
+// of the message, in the app's words, and `next` is left out.
 type refusal struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`

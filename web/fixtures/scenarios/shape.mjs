@@ -407,7 +407,8 @@ export function shapeVerdicts() {
     s.capture("brief.check.stale-verdict", "brief", "check", "IDEA-001");
     s.capture("status.ideas-stale-verdict", "status");
     s.ghFails("*", undefined, false);
-    s.capture("verdict.record.refused-offline", "verdict", "record", "IDEA-001", "--decision", "go", "--reason", "Still yes.");
+    // GitHub cannot be reached: the verdict is recorded here without a GitHub name, as 0.38.1 recorded it.
+    s.capture("verdict.record.offline", "verdict", "record", "IDEA-001", "--decision", "go", "--reason", "Still yes.");
     s.setGh({ fail: {} });
     s.setGh({ signed_in: false });
     s.capture("verdict.record.no-login", "verdict", "record", "IDEA-001", "--decision", "go", "--reason", "Still yes.");

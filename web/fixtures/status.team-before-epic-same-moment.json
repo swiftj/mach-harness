@@ -73,7 +73,8 @@
             "question": null,
             "shipped": null
           },
-          "progress": "draft"
+          "progress": "draft",
+          "approved_by_you": false
         }
       }
     ],

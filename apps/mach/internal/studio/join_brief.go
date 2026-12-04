@@ -89,13 +89,45 @@ func projectOnGitHub(c *cli.Call, j *joined, gh tracker.GitHub, app bool) (*brie
 	}
 	read.Projects = found.OpenProjects()
 	if chosen, _ := found.ProjectToTake(0); chosen != nil && shape.Readable(*chosen) {
-		taken, err := projects.JoinFoundWith(c, j.projects, found, app)
+		// The whole of a refresh, as 0.38.1's refreshed(studio, read_now, join.join(...)): the join, then what the refresh
+		// records (when GitHub was last read, the project issue, the order), so status after it is status after a refresh.
+		refreshed, err := shape.Open(c, j.shape, gh, app).RefreshFound(c, found)
+		if err != nil {
+			return nil, err
+		}
+		taken, err := joinedWithTaken(refreshed)
 		if err != nil {
 			return nil, err
 		}
 		read.Taken, read.TakenIssue = taken, chosen.Number
 	}
 	return read, nil
+}
+
+// joinedWithTaken is a refresh's `joined` with the principles and technical needs that refresh took beside it
+// (0.38.1: cmd_project_init's {**whole["joined"], principles_taken, needs_taken}).
+func joinedWithTaken(refreshed shape.Answer) (jsontext.Value, error) {
+	var joined map[string]any
+	switch v := refreshed["joined"].(type) {
+	case jsontext.Value:
+		if err := json.Unmarshal(v, &joined); err != nil {
+			return nil, fmt.Errorf("reading what joining took: %w", err)
+		}
+	default:
+		data, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(data, &joined); err != nil {
+			return nil, fmt.Errorf("reading what joining took: %w", err)
+		}
+	}
+	for _, key := range []string{"principles_taken", "needs_taken"} {
+		if v, ok := refreshed[key]; ok && v != nil {
+			joined[key] = v
+		}
+	}
+	return json.Marshal(joined)
 }
 
 // ideaLacks says why a published idea is listed to read and is not in the person's ideas (0.38.1: join.IDEA_LACKS).

@@ -51,7 +51,7 @@
     "requests": {
       "repository": "acme/team-space",
       "refreshed": true,
-      "refreshed_at": "2026-11-26T01:31:47Z",
+      "refreshed_at": "2026-12-04T23:26:44Z",
       "problem": null,
       "truncated": false,
       "truncated_note": null,
@@ -65,7 +65,7 @@
       "repository": "acme/team-space",
       "refreshed": true,
       "problem": null,
-      "refreshed_at": "2026-11-26T01:31:47Z",
+      "refreshed_at": "2026-12-04T23:26:44Z",
       "form": "sub_issues",
       "project_issue": 1,
       "project_url": "https://github.com/acme/team-space/issues/1",
@@ -123,7 +123,8 @@
               "question": null
             }
           ],
-          "title": "Remove a teammate"
+          "title": "Remove a teammate",
+          "approved_by_you": true
         }
       ],
       "order": [
@@ -143,7 +144,7 @@
           "github_order": [
             "SLICE-001"
           ],
-          "github_read_at": "2026-11-26T01:31:47Z",
+          "github_read_at": "2026-12-04T23:26:44Z",
           "matches_github": true,
           "unfinished": false,
           "taken_from_github": false,
@@ -164,7 +165,7 @@
           "revision": null,
           "approved": null,
           "approved_by": null,
-          "read_at": "2026-11-26T01:31:47Z"
+          "read_at": "2026-12-04T23:26:44Z"
         },
         "newer_elsewhere": false,
         "changed_on_github": false

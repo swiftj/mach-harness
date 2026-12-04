@@ -1,6 +1,6 @@
 {
   "exit_code": 1,
   "data": null,
-  "refused": "Nothing was saved. GitHub could not be reached. The GitHub tool (gh) said: \"error connecting to api.github.com\". Try again when GitHub can be reached.",
+  "refused": "Nothing was saved. GitHub could not be reached. The GitHub tool (gh) said: \"error connecting to api.github.com\". This product is saved on GitHub, so Product Studio waits for it rather than use the ready folder. Try again in a moment.",
   "hint": null
 }

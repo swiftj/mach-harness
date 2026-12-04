@@ -17,6 +17,8 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const fixtures = resolve(here, "..");
+/** Where this run writes: $FIXTURES_OUT when set (the standing check writes into a scratch folder), else this folder. */
+export const output = process.env.FIXTURES_OUT ? resolve(process.env.FIXTURES_OUT) : fixtures;
 export const repo = resolve(fixtures, "../..");
 export const REPO = "acme/team-space";
 export const ADDRESS = `https://github.com/${REPO}.git`;
@@ -150,7 +152,7 @@ const STAND_INS = { issues: join(repo, "web/e2e/fakes/gh.mjs"), requests: join(h
 
 export class Scenario {
   /** Makes the world: the remote, the three clones, the stand-in gh for issues, and the program's environment. */
-  constructor({ out = fixtures } = {}) {
+  constructor({ out = output } = {}) {
     this.out = out;
     this.root = realpathSync(mkdtempSync(join(process.env.FIXTURES_SCRATCH || tmpdir(), "mach-fixtures-")));
     this.origin = join(this.root, "origin.git");
@@ -275,7 +277,8 @@ export class Scenario {
     const path = join(this.out, `${name}.json`);
     let like;
     try {
-      like = JSON.parse(readFileSync(path, "utf8"));
+      // The checked-in fixture's key order, wherever this run writes.
+      like = JSON.parse(readFileSync(join(fixtures, `${name}.json`), "utf8"));
     } catch {
       like = undefined;
     }

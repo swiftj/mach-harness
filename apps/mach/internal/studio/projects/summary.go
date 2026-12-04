@@ -24,43 +24,43 @@ var readyWas = map[string]bool{"approved": true, "ready_to_build": true, "being_
 
 // Shared is what the plan and the result share (project_import.summary).
 type Shared struct {
-	Archive              ArchiveSaid               `json:"archive"`
-	Mode                 string                    `json:"mode"`
-	IntoProject          string                    `json:"into_project"`
-	FromProject          string                    `json:"from_project"`
-	FromProjectName      string                    `json:"from_project_name"`
-	Map                  map[string][][2]string    `json:"map"`
-	Renumbered           bool                      `json:"renumbered"`
-	WhyNumbered          []string                  `json:"why_numbered"`
-	NumbersCounted       map[string]map[string]any `json:"numbers_counted"`
-	NumbersNote          *string                   `json:"numbers_note"`
-	Notes                []string                  `json:"notes"`
-	Counts               map[string]int            `json:"counts"`
-	Slices               []SliceSaid               `json:"slices"`
-	Superseded           []string                  `json:"superseded"`
-	CheckByHand          []Note                    `json:"check_by_hand"`
-	NotInArchive         []Note                    `json:"not_in_archive"`
-	LinksDropped         []LinkDropped             `json:"links_dropped"`
-	NeedsNoneLeftBehind  []string                  `json:"needs_none_left_behind"`
-	ShippedRules         []ShippedRuleRow          `json:"shipped_rules"`
-	SamePrinciples       []SamePrinciple           `json:"same_principles"`
-	NotAssessed          []RowWritten              `json:"principles_not_assessed"`
-	Aligned              []Aligned                 `json:"principles_aligned"`
-	DependenciesAdded    []DependencyRow           `json:"dependencies_added"`
-	RenumberedOnResume   []RenumberedOnResume      `json:"renumbered_on_resume"`
-	NotAssessedUnvouched []Unvouched               `json:"principles_not_assessed_unvouched"`
-	ReadyInSource        ReadyInSource             `json:"ready_in_source"`
-	After                []string                  `json:"after"`
-	LeftBehind           LeftBehind                `json:"left_behind"`
-	FactoryAuthorized    bool                      `json:"factory_authorized"`
+	Archive              ArchiveSaid            `json:"archive"`
+	Mode                 string                 `json:"mode"`
+	IntoProject          string                 `json:"into_project"`
+	FromProject          string                 `json:"from_project"`
+	FromProjectName      string                 `json:"from_project_name"`
+	Map                  map[string][][2]string `json:"map"`
+	Renumbered           bool                   `json:"renumbered"`
+	WhyNumbered          []string               `json:"why_numbered"`
+	NumbersCounted       any                    `json:"numbers_counted"` // null when resuming, nothing being counted again (a nil map would be {})
+	NumbersNote          *string                `json:"numbers_note"`
+	Notes                []string               `json:"notes"`
+	Counts               map[string]int         `json:"counts"`
+	Slices               []SliceSaid            `json:"slices"`
+	Superseded           []string               `json:"superseded"`
+	CheckByHand          []Note                 `json:"check_by_hand"`
+	NotInArchive         []Note                 `json:"not_in_archive"`
+	LinksDropped         []LinkDropped          `json:"links_dropped"`
+	NeedsNoneLeftBehind  []string               `json:"needs_none_left_behind"`
+	ShippedRules         []ShippedRuleRow       `json:"shipped_rules"`
+	SamePrinciples       []SamePrinciple        `json:"same_principles"`
+	NotAssessed          []RowWritten           `json:"principles_not_assessed"`
+	Aligned              []Aligned              `json:"principles_aligned"`
+	DependenciesAdded    []DependencyRow        `json:"dependencies_added"`
+	RenumberedOnResume   []RenumberedOnResume   `json:"renumbered_on_resume"`
+	NotAssessedUnvouched []Unvouched            `json:"principles_not_assessed_unvouched"`
+	ReadyInSource        ReadyInSource          `json:"ready_in_source"`
+	After                []string               `json:"after"`
+	LeftBehind           LeftBehind             `json:"left_behind"`
+	FactoryAuthorized    bool                   `json:"factory_authorized"`
 }
 
 // ArchiveSaid is the archive brought in.
 type ArchiveSaid struct {
-	File        string  `json:"file"`
-	SHA256      string  `json:"sha256"`
-	ExportedAt  *string `json:"exported_at,omitzero"`
-	MachVersion *string `json:"mach_version,omitzero"`
+	File        string        `json:"file"`
+	SHA256      string        `json:"sha256"`
+	ExportedAt  Shown[string] `json:"exported_at,omitzero"`  // in an import's summary only, null included
+	MachVersion Shown[string] `json:"mach_version,omitzero"` // in an import's summary only: null when the archive does not say
 }
 
 // SliceSaid is one slice of the archive and where it was in the old repository.
@@ -689,9 +689,12 @@ func (s *Studio) summary(x summaryIn) *Shared {
 	for old, now := range mapping {
 		renumberedAny = renumberedAny || old != now
 	}
-	how := x.how
+	var how any // null when nothing was counted (resuming); a nil map would be written as {}
+	if x.how != nil {
+		how = x.how
+	}
 	return &Shared{
-		Archive: ArchiveSaid{File: in.label, SHA256: in.sha256, ExportedAt: optional(in.manifest.ExportedAt), MachVersion: in.manifest.MachVersion},
+		Archive: ArchiveSaid{File: in.label, SHA256: in.sha256, ExportedAt: Show(optional(in.manifest.ExportedAt)), MachVersion: Show(in.manifest.MachVersion)},
 		Mode:    x.mode, IntoProject: x.into, FromProject: in.projectID(), FromProjectName: in.name(),
 		Map: byKind(mapping), Renumbered: renumberedAny, WhyNumbered: nonNil(x.why), NumbersCounted: how, NumbersNote: numbersNote, Notes: nonNil(x.notes),
 		Counts: map[string]int{"epics": len(in.epics), "slices": len(in.slices), "principles": len(principlesIn), "needs": len(needsIn), "ideas": len(in.ideas),

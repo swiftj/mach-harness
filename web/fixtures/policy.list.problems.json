@@ -3,7 +3,7 @@
   "data": {
     "reads_only": true,
     "dir": "policies",
-    "commit": "44262a0926e749a9db04d74d10a4cfdd9c121fca",
+    "commit": "0a71061182c05d3d023492a61508670c94a8f687",
     "packs": [
       {
         "id": "POL-brand",

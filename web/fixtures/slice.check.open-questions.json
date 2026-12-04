@@ -19,7 +19,7 @@
     },
     "title": "Invite a teammate by email",
     "shipped": {
-      "commit": "ed241c18f972fb0ce833dda72be8f6e9ff300f26",
+      "commit": "bbda4190ce7cf92947c8443965f8e74962de6841",
       "branch": "main",
       "rules": 0,
       "notes": [

@@ -161,7 +161,8 @@ func TestEveryOperationAgainstTheRealEngine(t *testing.T) {
 	mustFail(t, e, "slice.take", `{"issue":41}`, engine.KindRefused, "")
 	mustOK(t, e, "epic.add", `{"title":"Billing","criterion":["Invoices are correct"]}`)
 	mustOK(t, e, "epic.renumber", `{"identifier":"EPIC-002"}`)
-	mustFail(t, e, "project.set", `{"status":"bogus"}`, engine.KindRefused, "is not a project's status")
+	// Outside --status's choices: the command line is not accepted, as 0.38.1's argparse did not accept it.
+	mustFail(t, e, "project.set", `{"status":"bogus"}`, engine.KindInvalid, "--status is draft, active or archived")
 	mustFail(t, e, "slice.show", `{"slice_id":"SLICE-099"}`, engine.KindRefused, "No slice SLICE-099")
 	mustFail(t, e, "no.such.op", `{}`, engine.KindInvalid, "no operation")
 }
