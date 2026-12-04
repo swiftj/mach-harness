@@ -96,17 +96,17 @@ tests/test_park.py::SeeingItTest -> dropped: the Factory Floor's view; the apps'
 tests/test_security_scan.py::DependencyTest -> internal/scan TestPackageJSONSections, TestRequirementsAndConstraints, TestPyprojectPEP621PoetryAndGroups, TestPipfileSetupCfgAndSetupPy, TestGoMod, TestCargoToml, TestGemfile, TestPomAndGradle, TestComposerAndCsproj, TestALockFileChangedAloneIsNamed, TestRemovedDependenciesAndPartialContext, TestDependenciesDeterministicAndBounded, TestAnswersKeepTheirFieldNames
 tests/test_security_scan.py::SecretShapesTest -> internal/scan TestEachWellKnownShapeIsFound, TestAPreviewNeverHoldsTheValue, TestOnlyAddedLinesCount, TestPlaceholdersAndEnvironmentReadsAreSkippedAndSayWhichRule, TestLockFilesAndTestPathsSkipOnlyTheGenericRule, TestBareAssignmentsCountInEnvAndConfigFilesOnly, TestTheSameDiffGivesTheSameAnswerSorted, TestBoundedAndSaysSo, TestFreeTextIsChecked, TestPlainDiffsAndHunksWithSeveralFiles, TestThisFileHoldsNoSecret
 tests/test_small_change.py::DocumentsTest -> dropped: reads the skill and reference texts, which step 5 rewrites
-tests/test_small_change.py::NeverSmallTest -> dropped: Product Studio's slice new; the studio area ports it on work.JudgeSpec
+tests/test_small_change.py::NeverSmallTest -> internal/studio/brief TestFullSession
 tests/test_small_change.py::PlanTest -> internal/work TestSmallPlanRules
 tests/test_small_change.py::RecordTest -> internal/work TestSmallPlanRules
 tests/test_small_change.py::RequestPickTest -> dropped: Product Studio's request pick; the studio area ports it
 tests/test_small_change.py::RulesTest -> internal/work TestSmallRules
 tests/test_small_change.py::SettingsTest -> internal/work TestSmallSettings
-tests/test_small_change.py::StructureTest -> dropped: Product Studio's slice structure; the studio area ports it
+tests/test_small_change.py::StructureTest -> internal/studio/product TestValidate; internal/studio/brief TestSmallChange
 tests/test_small_change.py::StudioBase -> dropped: a fixture base class, no tests of its own
-tests/test_small_change.py::StudioCheckTest -> dropped: Product Studio's slice check; the studio area ports it on work.JudgeSpec
-tests/test_small_change.py::StudioStartTest -> dropped: Product Studio's slice new; the studio area ports it
-tests/test_small_change.py::StudioWidenTest -> dropped: Product Studio's slice widen; the studio area ports it
+tests/test_small_change.py::StudioCheckTest -> internal/studio/brief TestSmallChange
+tests/test_small_change.py::StudioStartTest -> internal/studio/brief TestSmallChange
+tests/test_small_change.py::StudioWidenTest -> internal/studio/brief TestSmallChange
 tests/test_spec_amend.py::AmendBase -> dropped: a fixture base class, no tests of its own
 tests/test_spec_amend.py::AmendOpenTest -> internal/work TestSpecAmendAndUndo
 tests/test_spec_amend.py::AmendUndoTest -> internal/work TestSpecAmendAndUndo
@@ -420,3 +420,46 @@ tests/test_native_station.py::RunBase -> dropped: a fixture base class of the Py
 tests/test_native_station.py::RunCallerTest -> dropped: run.py calling the native station through the switch; the Factory calls build's API in process
 tests/test_native_station.py::BuilderPromptTest -> dropped: the builder prompt naming the native command through the switch
 tests/test_native_station.py::OtherCallersTest -> dropped: schedule, merge and cell.py reaching the native station through the switch; they call build's API in process
+tests/test_mach_shape_brief.py::BriefTest -> internal/studio/brief TestBrief
+tests/test_mach_shape_brief.py::CaseTest -> internal/studio/brief TestCase
+tests/test_project_ids.py::PatternsTest -> internal/studio/product TestTokenRule
+tests/test_project_ids.py::NumberingTest -> internal/studio/product TestNumbering
+tests/test_project_ids.py::TokenRuleTest -> internal/studio/product TestTokenRule
+tests/test_project_ids.py::CodeTest -> internal/studio/product TestTokenRule
+tests/test_project_ids.py::LineEndingTest -> internal/studio/product TestTokenRule
+tests/test_project_ids.py::MappingRefusedTest -> internal/studio/product TestTokenRule, TestNumbering
+tests/test_project_ids.py::RecordTest -> internal/studio/product TestRewriteRecord
+tests/test_project_ids.py::RenameTest -> internal/studio/product TestRename
+tests/test_project_ids.py::PropertyTest -> internal/studio/product TestTokenRule, TestRewriteRecord
+tests/test_mach_product_contracts.py::ProductValidationTests -> internal/studio/product TestValidate, TestCommitPutsEverythingBack
+tests/test_mach_product_contracts.py::SchemaParityTests -> dropped: the JSON Schema files against the Python validator; the validator is now the one Go reader of the records (TestRecordsRead0381AndLoseNothing)
+tests/test_mach_product_contracts.py::LocalPolicyTests -> internal/studio/product TestLocalPolicy
+tests/test_mach_product_studio.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_mach_product_studio.py::FullSessionTest -> internal/studio/brief TestFullSession, TestACheckThatFindsProblemsRefusesAndRecords
+tests/test_mach_product_studio.py::SliceIdTest -> internal/studio/brief TestSliceIDs
+tests/test_mach_product_studio.py::WorkspaceTest -> internal/studio/brief TestWorkspace; internal/studio/product TestOpenRefusesALinkedFolder
+tests/test_mach_product_studio.py::SliceShowTest -> internal/studio/brief TestFullSession, TestASliceMarkedReadyIsNotChanged
+tests/test_mach_product_studio.py::NextActionsTest -> internal/studio/brief TestStatus
+tests/test_mach_product_studio.py::StatusFactsTest -> internal/studio/brief TestStatus
+tests/test_mach_product_studio.py::AppWordingTest -> internal/studio/brief TestAppWording
+tests/test_mach_product_studio.py::HintKindsTest -> dropped: the refusal's structured hint for the app; a refusal carries a code, a message and a next step
+tests/test_mach_product_studio.py::IntentTemplateTest -> dropped: the skill's intent template text, which step 5 rewrites; the why's check is internal/studio/brief TestFullSession
+tests/test_mach_product_prd.py::PrdBase -> dropped: a fixture base class, no tests of its own
+tests/test_mach_product_prd.py::ImportTest -> internal/studio/brief TestPRD
+tests/test_mach_product_prd.py::ShowTest -> internal/studio/brief TestPRD
+tests/test_mach_product_prd.py::MapTest -> internal/studio/brief TestPRD
+tests/test_mach_product_prd.py::ConfirmTest -> internal/studio/brief TestPRD
+tests/test_mach_product_prd.py::NeverReachesGitHubTest -> internal/studio/brief TestPRD
+tests/test_mach_technical_needs.py::StudioTest -> internal/studio/brief TestTechnicalNeeds
+tests/test_mach_product_design.py::DesignBase -> dropped: a fixture base class, no tests of its own
+tests/test_mach_product_design.py::ImportTest -> internal/studio/brief TestDesign
+tests/test_mach_product_design.py::ShowTest -> internal/studio/brief TestDesign
+tests/test_mach_product_design.py::MapTest -> internal/studio/brief TestDesign
+tests/test_mach_product_design.py::SettleAndPublishTest -> internal/studio/brief TestDesign
+tests/test_mach_product_design.py::StatusTest -> internal/studio/brief TestDesign
+tests/test_design_mocks.py::StudioTest -> internal/studio/brief TestMocks
+tests/test_mach_product_principles.py::StudioTest -> internal/studio/brief TestPrinciples, TestStatus
+tests/test_mach_studio_m15_engine.py::PackBase -> dropped: a fixture base class, no tests of its own
+tests/test_mach_studio_m15_engine.py::PolicyListTest -> internal/studio/brief TestPolicyAcceptIsAPersonsAct
+tests/test_mach_studio_m15_engine.py::StatusTest -> internal/studio/brief TestStatus
+tests/test_mach_studio_m15_engine.py::SliceShowPrdTest -> internal/studio/brief TestPRD

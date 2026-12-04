@@ -1,0 +1,35 @@
+{
+  "needs": [
+    {
+      "kind": "people",
+      "need_id": "TN-01",
+      "revision": 1,
+      "statement": "About three hundred staff use it from two offices, busiest on Monday mornings.",
+      "status": "active",
+      "why": "It sets how large it must be."
+    },
+    {
+      "kind": "data",
+      "need_id": "TN-02",
+      "revision": 1,
+      "statement": "Invitations are kept at most one year; member names and email addresses are personal data.",
+      "status": "active",
+      "why": "Privacy law."
+    },
+    {
+      "kind": "given",
+      "need_id": "TN-03",
+      "revision": 1,
+      "said_by": "Jo Bloggs, CTO",
+      "said_on": "2026-11-02",
+      "statement": "It runs on the company's PostgreSQL cluster.",
+      "status": "active",
+      "why": "The company already pays for it."
+    }
+  ],
+  "none": [
+    "never"
+  ],
+  "project_id": "team-space",
+  "schema_version": 1
+}
