@@ -11,10 +11,6 @@ import "mach/station/internal/pyjson"
 // changed in place (the caller holds the lanes' lock).
 var needRecoverInterrupted func(cell *Cell, step string) (*pyjson.Map, error)
 
-// needChangedFiles is build.py changed_files(cell) -> List[str]: the checkout's changed and untracked files (git status
-// --porcelain --untracked-files=all), byproducts left out, sorted.
-var needChangedFiles func(cell *Cell) []string
-
 // needSpecExcerpt is build.py spec_excerpt(cell, ids) -> Dict: the spec's items a task names.
 var needSpecExcerpt func(cell *Cell, ids []string) *pyjson.Map
 
@@ -25,9 +21,6 @@ var needWholeSuiteRecord func(cell *Cell) *pyjson.Map
 // needRunSuiteToPass is build.py run_suite_to_pass(cell, step, task=None) -> Dict: the whole suite, for a step that needs it
 // to pass (task nil is None). A refusal is a *BuildError.
 var needRunSuiteToPass func(cell *Cell, step string, task *pyjson.Map) (*pyjson.Map, error)
-
-// needLimitWords is build.py limit_words(cell, result, again, what="the whole suite") -> str.
-var needLimitWords func(cell *Cell, result *pyjson.Map, again, what string) string
 
 // needSecondsBetween is build.py seconds_between(earlier, later) -> Optional[float]: nil (None) or a float64.
 var needSecondsBetween func(earlier, later any) any

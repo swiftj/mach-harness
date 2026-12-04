@@ -461,15 +461,6 @@ func FormatProblem(checked *pyjson.Map) string {
 	return words
 }
 
-// lastDeviation is cell.state["deviations"][-1], for its .update(...).
-func lastDeviation(cell *Cell) *pyjson.Map {
-	list := pyjson.List(cell.State.Get("deviations"))
-	if len(list) == 0 {
-		Raise(&ValueError{Msg: "IndexError: list index out of range"})
-	}
-	return pyjson.Dict(list[len(list)-1])
-}
-
 // appendTask is cell.state["tasks"].append(task).
 func appendTask(cell *Cell, task *pyjson.Map) {
 	list, ok := Key(cell.State, "tasks").([]any)

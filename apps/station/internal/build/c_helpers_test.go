@@ -117,7 +117,7 @@ func TestSplitNameAndWordsArePythons(t *testing.T) {
 		}
 	}
 	task := pyjson.M("installs", []any{pyjson.M("changed", []any{"b", "a"}), "not a dict", pyjson.M("changed", nil), pyjson.M("changed", []any{"a", "c"})})
-	want := strs(pyOracle(t, "sorted(build.installed_files(data))", task))
+	want := cStrs(pyOracle(t, "sorted(build.installed_files(data))", task))
 	got := setOf(nil)
 	for name := range InstalledFiles(task) {
 		got[name] = true

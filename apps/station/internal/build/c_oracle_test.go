@@ -90,7 +90,7 @@ var testRepoRoot = func() string {
 	return filepath.Clean(filepath.Join(dir, "..", "..", "..", ".."))
 }()
 
-func strs(v any) []string {
+func cStrs(v any) []string {
 	out := []string{}
 	for _, item := range pyjson.List(v) {
 		out = append(out, item.(string))
@@ -165,7 +165,7 @@ func standIns(t *testing.T) {
 			panic("part C's stand-ins do not cover lanes")
 		}
 	}
-	needChangedFiles = func(cell *Cell) []string { return strs(must(pyCell(cell, "build.changed_files(cell)", nil))) }
+	needChangedFiles = func(cell *Cell) []string { return cStrs(must(pyCell(cell, "build.changed_files(cell)", nil))) }
 	needOwnChanges = func(cell *Cell) *pyjson.Map { return pyjson.Dict(must(pyCell(cell, "build.own_changes(cell)", nil))) }
 	needSetupCommand = func(cell *Cell) string { return optStr(must(pyCell(cell, "build.setup_command(cell)", nil))) }
 	needSetupTimeout = func(cell *Cell) int {
@@ -176,7 +176,7 @@ func standIns(t *testing.T) {
 		return `build.py set-commands ` + ticketID + ` --setup-cmd "<command>" --reason "<why>"`
 	}
 	needDependencyFiles = func(work string) []string {
-		return strs(pyOracle(t, "build.dependency_files(Path(data))", work))
+		return cStrs(pyOracle(t, "build.dependency_files(Path(data))", work))
 	}
 	needDependencyFingerprint = func(work string) string {
 		return pyOracle(t, "build.dependency_fingerprint(Path(data))", work).(string)
