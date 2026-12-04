@@ -14,9 +14,9 @@ tests/test_carry_on.py::FakeLine -> dropped: a stand-in class, no tests of its o
 tests/test_carry_on.py::FileCells -> dropped: a fixture base class, no tests of its own
 tests/test_carry_on.py::FreshRoundsTest -> internal/work TestStartAfreshResetsTheCount, TestAllowanceFromBeforeRoundsJSON
 tests/test_carry_on.py::NotProvenTest -> internal/work TestCarryOnGivesOneMoreRoundEveryTime
-tests/test_carry_on.py::RealRoundsTest -> dropped: review.py's tally with rounds; the review area ports it on work.Allowance
+tests/test_carry_on.py::RealRoundsTest -> internal/station/review TestEscalatedByReviewThenCarriedOn
 tests/test_carry_on.py::ReviewFindingsTest -> internal/work TestGrantMarksASendBack
-tests/test_carry_on.py::ReviewLiveRoundsTest -> dropped: review.py's live rounds; the review area ports it
+tests/test_carry_on.py::ReviewLiveRoundsTest -> internal/station/review TestAResetDuringTheReviewReachesTheTally
 tests/test_cell.py::Base -> dropped: a fixture base class, no tests of its own
 tests/test_cell.py::CheckPlanTest -> internal/work TestCheckPlan, TestCheckPlanProblems, TestUnreachableGreen
 tests/test_cell.py::FinalizeTest -> internal/work TestFinalize, TestFinalizeOpenQuestionsAndErrors, TestIntentChecks
@@ -145,3 +145,38 @@ tests/test_ticket_scans.py::LimitTest -> internal/issues TestAFileOverTheSizeLim
 tests/test_ticket_scans.py::NeverActsTest -> dropped: it read the Python source for forbidden calls; IngestScan imports no station and starts no program but the tracker's, and the supervisor's side belongs to the factory
 tests/test_ticket_scans.py::SarifTest -> internal/issues TestSarifSampleByTheSpecification, TestScanTicketsSeedsAndLabels, TestScanHighRiskWhereTheIntentStationRaisesIt, TestAnExistingContractIsJudgedByTheProjectsOwnFolder, TestSarifLevelDefaults, TestNotSarifIsRefused, TestScanTicketsGoToTheTracker
 tests/test_ticket_scans.py::SecretTest -> internal/issues TestAQuotedSecretNeverReachesATicket, TestTheFingerprintDoesNotDependOnTheSecret, TestInstructionsInAFindingAreQuotedAsData
+tests/test_review.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_review.py::StartGateTest -> internal/station/review TestOnlyAVerifiedTicketCanBeReviewed, TestChangedCodeMissingEvidenceAndFailedVerificationRefuse
+tests/test_review.py::PanelTest -> internal/station/review TestMediumStartWritesThePacketAndTheDiff, TestThePanelFollowsTheRiskTier, TestConfigOverrides, TestARestartClearsTheVotesOfTheRound
+tests/test_review.py::SubmitTest -> internal/station/review TestTheFindingsFileMustBeJSONWithARealSummary, TestFindingsAreReadFromTheReviewFolderWithoutAPath, TestARefusedSubmissionSaysWhyInTheLifecycleLog, TestEachFindingIsChecked, TestEvidenceAndCellPathsResolveAgainstTheTicketsFolder, TestASeatMustBeOnThePanelAndVotesOnce, TestTheVoteFollowsFromTheFindings, TestAVoteForAnOlderBuildIsRefused
+tests/test_review.py::TallyTest -> internal/station/review TestEverySeatMustVoteFirst, TestAMediumMajorityApprovesAndNamesTheOverruledSeat, TestAMediumRejectionReturnsTheTicketToTheBuildStation, TestHighRisk, TestLowRiskSingleReviewer, TestTheThirdFailedRoundEscalates, TestSecurityVetoes, TestALastRoundCanStillBeApprovedAndMaxLoopsIsASetting
+tests/test_review.py::HumanApprovalTest -> internal/station/review TestApproveHumanIsRefusedUnlessThePanelApprovedAndAPersonIsNeeded, TestAnApprovalMadeInTheFactoryFloorSaysSo, TestAPersonCanSendItBackWithTheirReason, TestSendingBackInTheLastRoundGivesTheBuilderOneMoreRound, TestASignOffIsRecordedAndApprovesTheTicket, TestApproveHumanIsRefusedWhenTheCodeChangedAfterTheVote
+tests/test_review.py::StatusTest -> internal/station/review TestStatusFollowsTheRound
+tests/test_review.py::TuningTicketTest -> internal/station/review TestATuningTicket
+tests/test_review.py::SecurityFindingTest -> internal/station/review TestEachFindingIsChecked, TestTheSecuritySeatsFindingsAreSecurityClass, TestSecurityVetoes, TestATuningTicket
+tests/test_review.py::RepeatedRoundTest -> internal/station/review TestAVoidedApprovalIsKeptAndTheReReviewOpensANewFolder
+tests/test_review.py::LaterRoundTest -> internal/station/review TestRoundTwoCarriesTheDeltaAndRestrictsBlockers, TestALaterRoundCanRaiseANewHighSecurityBlockerOnAnyFile, TestMediumStartWritesThePacketAndTheDiff, TestTheRevisingFixtureIsReviewedAgainWithADelta
+tests/test_review.py::HeadlessEvidenceTest -> internal/station/review TestHeadlessEvidenceIsSaidAndOtherwiseThePacketIsAsBefore
+tests/test_security_exception.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_security_exception.py::WhatMayBeExceptedTest -> internal/station/review TestALoneVetoingBlockerIsExceptedAndTheRoundTakesTheCount, TestOnlyAVetoingBlockerIsExcepted, TestASecuritySeatBlockerStaysVetoingIfTheSettingChanges, TestARoundWithoutAStandingVetoHasNothingToExcept, TestAFactoryTuningTicketIsNeverExcepted
+tests/test_security_exception.py::RecountTest -> internal/station/review TestTheRecount
+tests/test_security_exception.py::WhoAndWhyTest -> internal/station/review TestWhoAndWhy
+tests/test_security_exception.py::WhenTest -> internal/station/review TestWhenAnExceptionMayBeRecorded
+tests/test_security_exception.py::ApprovalStillNeededTest -> internal/station/review TestAnExceptionIsNotAPersonsApproval, TestARenewalOnceAnExceptionExpired
+tests/test_security_exception.py::LifecycleTest -> internal/station/review TestTheLogRecordsCodesAndNeverTheReasonOrTheName
+tests/test_review_noise.py::WeightTest -> internal/station/review TestAWeightIsForANoteAndIsImportantOrNit, TestTheDefaultCapKeepsTheFirstFiveNitsInTheSeatsOrder, TestTheCapIsASettingAndNeverDropsABlockerOrAnImportantNote, TestFindingsMDListsImportantNotesAndTheKeptNitsWithTheCount
+tests/test_review_noise.py::TallyUnchangedTest -> internal/station/review TestTheTallyIsIdenticalWithAndWithoutNits
+tests/test_review_noise.py::RateTest -> internal/station/review TestRatings
+tests/test_security_scan.py::ScanReviewBase -> dropped: a fixture base class, no tests of its own
+tests/test_security_scan.py::UnflaggedSeatingTest -> internal/station/review TestAnUnflaggedTicketIsSeatedAsBefore, TestThePanelFollowsTheRiskTier
+tests/test_security_scan.py::DevDependencyTest -> internal/station/review TestADevelopmentOnlyDependencyIsAnsweredButDoesNotRaiseThePanel
+tests/test_security_scan.py::FlaggedPanelTest -> internal/station/review TestAFlaggedTicketGetsAStrongSecuritySeat, TestTheSecuritySeatMustAnswerEveryItem, TestALaterRoundAnswersOnlyWhatIsNew
+tests/test_security_scan.py::SecretReviewTest -> internal/station/review TestARealSecretNeedsAVetoingBlockerAndItsValueIsWrittenNowhere, TestNotASecretIsRecorded
+tests/test_security_scan.py::ScanOffTest -> internal/station/review TestASwitchedOffScanIsRecorded
+tests/test_security_scan.py::ScannerReportsTest -> internal/station/review TestScannerReportsAreNamedNotParsed
+tests/test_mach_scan_floor.py::ReviewTest -> internal/station/review TestReviewNeverSeatsAScanTicketBelowItsFloor
+tests/test_mach_product_principles.py::ReviewCitationTest -> internal/station/review TestPrincipleCitations
+tests/test_mach_policy_packs.py::ReviewTest -> internal/station/review TestPolicyCitationsAndThePacketsPacks, TestATuningTicketTouchingADRsOrPacksAndAnEditedADRAreRefused
+tests/test_amendment_shown.py::ReviewShowsAmendments -> internal/station/review TestTheReviewShowsTheSpecsAmendments
+tests/test_adr.py::ReviewTest -> internal/station/review TestABlockerMayCiteOnlyAnADRInForce, TestATuningTicketTouchingADRsOrPacksAndAnEditedADRAreRefused
+tests/test_main_between_tasks.py::ReviewStartsFromTheNewerMainTest -> internal/station/review TestTheBaseIsTheNewestMainTheBuildBroughtIn
