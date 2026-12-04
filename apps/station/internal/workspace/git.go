@@ -17,6 +17,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"mach/station/internal/pyjson"
 )
 
 // MinGit is MIN_GIT: (2, 36).
@@ -82,7 +84,7 @@ func run(argv []string, cwd string, timeout time.Duration) (Result, error) {
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = cwd
-	cmd.Env = os.Environ()
+	cmd.Env = pyjson.Environ()
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()

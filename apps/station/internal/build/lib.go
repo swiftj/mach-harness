@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 
+	"mach/station/internal/lifecycle"
 	"mach/station/internal/pyjson"
 	"mach/station/internal/workspace"
 )
@@ -75,7 +76,7 @@ func Lib(name string, given *string) int {
 	case "freshest-main":
 		ticket, _ := input.Get("ticket").(string)
 		when, _ := input.Get("when").(string)
-		answer, err = withCell(project, ticket, func(cell *Cell) (any, error) { return FreshestMain(cell, when) })
+		answer, err = withCell(project, ticket, func(cell *Cell) (any, error) { return freshestMainPaced(cell, when, input.Get("main_fetch")) })
 	case "room":
 		ticket, _ := input.Get("ticket").(string)
 		answer, err = withCell(project, ticket, func(cell *Cell) (any, error) { return Room(cell), nil })
@@ -111,6 +112,32 @@ func withCell(project, ticket string, run func(cell *Cell) (any, error)) (any, e
 	return run(cell)
 }
 
+// freshestMainPaced is native_station.py's PythonStation.freshest_main for lib freshest-main: the caller's pace of the
+// fetches (its "main_fetch", sent only when it has a time) is put in build.json's state first, and the record the station
+// keeps afterwards is given back under "main_fetch" beside freshest_main's own keys (null when it keeps none).
+func freshestMainPaced(cell *Cell, when string, mainFetch any) (any, error) {
+	if cell.State == nil {
+		cell.State = pyjson.NewMap()
+	}
+	if given := pyjson.Dict(mainFetch); given != nil && pyjson.Truthy(given.Get("at")) {
+		cell.State.Set("main_fetch", given.Copy())
+	}
+	fresh, err := FreshestMain(cell, when)
+	if err != nil {
+		return nil, err
+	}
+	answer := pyjson.NewMap()
+	if fresh != nil {
+		answer = fresh.Copy()
+	}
+	var record any
+	if kept := pyjson.Dict(cell.State.Get("main_fetch")); kept != nil {
+		record = kept
+	}
+	answer.Set("main_fetch", record)
+	return answer, nil
+}
+
 // Room is what run.py's lanes-start asks before it opens lanes: {"claim_limit", "used", "others", "max_builders",
 // "max_lanes"}, from claim_limit, others_using, max_builders and max_lanes.
 func Room(cell *Cell) *pyjson.Map {
@@ -128,10 +155,9 @@ func Room(cell *Cell) *pyjson.Map {
 // when it was not refused).
 func RunStation(project string, argv []string) (code int, stdout, stderr string, refusal *BuildError) {
 	var out, errs bytes.Buffer
-	// lifecycle.Stderr is an *os.File, so a failure to record telemetry (said once per process) is not captured.
-	savedOut, savedErr, savedWork := Stdout, Stderr, workspace.Stderr
-	Stdout, Stderr, workspace.Stderr = &out, &errs, &errs
-	defer func() { Stdout, Stderr, workspace.Stderr = savedOut, savedErr, savedWork }()
+	savedOut, savedErr, savedWork, savedLife := Stdout, Stderr, workspace.Stderr, lifecycle.Stderr
+	Stdout, Stderr, workspace.Stderr, lifecycle.Stderr = &out, &errs, &errs, &errs
+	defer func() { Stdout, Stderr, workspace.Stderr, lifecycle.Stderr = savedOut, savedErr, savedWork, savedLife }()
 	code = Main(append([]string{"--project", project}, argv...))
 	return code, out.String(), errs.String(), lastRefusal
 }
