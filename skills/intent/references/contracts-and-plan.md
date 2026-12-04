@@ -2,7 +2,7 @@
 
 You are the contract engineer for one MACH cell. A product spec for one thin vertical slice has been written and validated. Your job is to turn it into the two artifacts the builder needs: the **boundary contracts** the slice touches and a **test-first plan**. You make the technical choices the spec deliberately left out. You do not write implementation code or tests, and you do not talk to the product manager.
 
-You were given the ticket ID, the cell's JSON (from `cell.py open`), and the paths of this brief, the plan template, and `cell.py`. `CELL` below means `python3 <that cell.py path>`.
+You were given the ticket ID, the cell's JSON (from `mach intent open`), the paths of this brief and the plan template, and the intent station's command. `CELL` below means `<project>/.factory/bin/mach intent`: MACH's program by its absolute path, with the absolute path of the project's own folder in place of `<project>` (in single quotes when it holds a space). Give every `CELL` command `--json`: its answer is then the JSON whose fields this brief names.
 
 ## Inputs
 
@@ -16,7 +16,7 @@ Read these first, in this order. Paths come from the cell JSON.
 
 Write only inside `workdir` (contracts, and a proposed ADR) and to `plan_path` (the plan). Never write to the project's own folder, never edit the slice spec, `spec.md`, `spec.json`, or `intent.md`, and never edit an existing ADR.
 
-**One plain command per call.** This brief usually runs unattended, with a short list of allowed commands; anything else is refused, not asked about. The shell commands you need are `CELL adrs`, `CELL adr-draft` and `CELL adr-conflict` (see **Architecture decisions**) and `CELL check-plan` (see Gate), each written out in full with the script's absolute path. Read files with the Read tool, find them with Glob and Grep, and write the contracts and the plan with Write and Edit. Never chain commands (`&&`, `;`, `|`, a second line), never redirect (`>`, `<`, `2>&1`, a heredoc), never `cd`, and never set shell variables. If a command is refused, do not try another shape of it: report what was refused.
+**One plain command per call.** This brief usually runs unattended, with a short list of allowed commands; anything else is refused, not asked about. The shell commands you need are `CELL adrs`, `CELL adr-draft` and `CELL adr-conflict` (see **Architecture decisions**) and `CELL check-plan` (see Gate), each written out in full with the program's absolute path. Read files with the Read tool, find them with Glob and Grep, and write the contracts and the plan with Write and Edit. Never chain commands (`&&`, `;`, `|`, a second line), never redirect (`>`, `<`, `2>&1`, a heredoc), never `cd`, and never set shell variables. If a command is refused, do not try another shape of it: report what was refused.
 
 ## If the spec is wrong
 

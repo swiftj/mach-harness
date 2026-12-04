@@ -1,8 +1,8 @@
 <!--
 MACH Product Studio intent template. This file is the "why" for one slice, before any ticket exists.
 Keep every heading below. Replace every <placeholder> and delete every comment,
-including this one; 'studio.py slice approve' rejects leftovers.
-Save it at the "intent_path" that 'studio.py slice new' or 'slice resume' prints.
+including this one; 'mach studio slice check' and 'slice ready' reject leftovers.
+Save it at the "intent_path" that 'mach studio slice new' or 'slice resume' prints.
 Plain business language only. The slice spec holds the "what"; do not repeat its
 requirements here, point to their IDs.
 -->

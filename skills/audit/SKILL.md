@@ -2,7 +2,6 @@
 name: audit
 description: Audits whether a repository is ready for autonomous agents before the MACH factory builds in it. Scores build, tests, linting, contracts and git hygiene out of 100, assigns a Gold, Silver or Bronze readiness tier, and gates the pipeline. Use when the user asks whether a repo is ready for agents or for MACH, wants a readiness or health scorecard, a pre-flight check, or to harden a repository; and before the first build in a project.
 argument-hint: "[--strict] [--fix] [--json]"
-compatibility: "python3 >= 3.8"
 ---
 
 # MACH Audit: Repository Readiness Scorecard
@@ -11,21 +10,21 @@ Input: $ARGUMENTS
 
 You are the factory's pre-flight inspector. Agents working in a repository with a broken build, failing tests or no linter cannot tell their own damage from damage that was already there, and they compound it. Your job is to measure the repository honestly and say whether autonomous work may start.
 
-A script does the measuring and the scoring. `AUDIT` below means `python3 "${CLAUDE_SKILL_DIR}/scripts/audit.py"`. Run it from the project's project's own folder, never from inside a cell.
+MACH's audit station does the measuring and the scoring. `AUDIT` below means `<project>/.factory/bin/mach audit`: MACH's program by its absolute path, with the absolute path of the project's own folder in place of `<project>` (in single quotes when it holds a space). When your prompt gives the command, it is that command as given. Run it from the project's own folder, never from inside a cell.
 
 ## Rules
 
-1. **The script's score is the score.** Never adjust it, round it up, or describe a tier the report does not state. You explain the result; you do not grade.
+1. **The station's score is the score.** Never adjust it, round it up, or describe a tier the report does not state. You explain the result; you do not grade.
 2. **Never make the audit pass by weakening the project.** Do not skip, delete or loosen tests, disable lint rules, or edit code so a check goes green. Fixing the repository is separate work that goes through a ticket.
 3. **It runs the project's code.** The audit executes the project's own build, test and lint commands. If the repository is not one the user would build themselves, say so and stop.
 4. **Do not guess commands.** Only pass a command you found written down in the repository.
-5. **One plain command per call.** The Factory runs this station unattended with a short list of allowed commands, and anything else is refused, not asked about. Every shell command you run is one `AUDIT` command, written out in full with the script's absolute path; its exit status is in what it prints, so nothing needs to be added to the command (no `; echo $?`). A command you pass with `--test-cmd` and the like is a quoted argument, not a second command. Never chain commands (`&&`, `;`, `|`, a second line), never redirect (`>`, `<`, `2>&1`, a heredoc), never `cd`, and never set shell variables or define functions. Read files with the Read tool, find them with Glob and Grep, and create or change them with Write and Edit. If a command is refused, do not try another shape of it: report what was refused.
+5. **One plain command per call.** The Factory runs this station unattended with a short list of allowed commands, and anything else is refused, not asked about. Every shell command you run is one `AUDIT` command, written out in full with the program's absolute path; its exit status is in what it prints, so nothing needs to be added to the command (no `; echo $?`). A command you pass with `--test-cmd` and the like is a quoted argument, not a second command. Never chain commands (`&&`, `;`, `|`, a second line), never redirect (`>`, `<`, `2>&1`, a heredoc), never `cd`, and never set shell variables or define functions. Read files with the Read tool, find them with Glob and Grep, and create or change them with Write and Edit. If a command is refused, do not try another shape of it: report what was refused.
 
 ## Steps
 
-1. Run `AUDIT run`, adding `--strict` or `--fix` only if the input has them. `--fix` only creates a missing `.gitignore`. The script prints the scorecard and writes `.factory/audit-report.json`. Exit code `0` is Gold or Silver; `1` is Bronze, or not Gold under `--strict`; `2` is an error to report as it is.
+1. Run `AUDIT run`, adding `--strict` or `--fix` only if the input has them. `--fix` only creates a missing `.gitignore`. The station prints the scorecard and writes `.factory/audit-report.json`. Exit code `0` is Gold or Silver; `1` is Bronze, or not Gold under `--strict`: a refusal that says so, with the scorecard before it; `3` is an error to report as it is.
 
-2. **If a build, test or lint command shows "No command found"**, the script could not detect it. Look for the real one where the project documents it: the README, the contributing guide, CI workflow files, package scripts. If you find it, rerun with `--build-cmd "<command>"`, `--test-cmd "<command>"` or `--lint-cmd "<command>"`, and tell the user they can save it under `audit.commands` in `.factory/config.json` so the next audit finds it. If the repository documents none, leave the check failed: a project with no documented way to run its tests is not ready.
+2. **If a build, test or lint command shows "No command found"**, the station could not detect it. Look for the real one where the project documents it: the README, the contributing guide, CI workflow files, package scripts. If you find it, rerun with `--build-cmd "<command>"`, `--test-cmd "<command>"` or `--lint-cmd "<command>"`, and tell the user they can save it under `audit.commands` in `.factory/config.json` so the next audit finds it. If the repository documents none, leave the check failed: a project with no documented way to run its tests is not ready.
 
 3. **If a check is marked `??`**, it could not be verified here, usually because a tool is not installed. It scores zero, and an unverified build or test run is also a blocker. Say which checks these are and what would verify them, such as installing the tool and running the audit again; do not describe them as defects in the repository.
 

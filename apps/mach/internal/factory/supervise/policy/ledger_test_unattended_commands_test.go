@@ -199,10 +199,12 @@ func TestMACHsOneProgramIsAllowedByItsRuleAndNothingElseIs(t *testing.T) {
 }
 
 // tests/test_unattended_commands.py::InstructionsTest: the instruction files of every station the belt runs unattended.
+// Each file is read as written: a station's command name (`BUILD`, `CELL`, ...) is expanded by the definition the
+// instruction files themselves give ("`BUILD` below means `<project>/.factory/bin/mach build`: ..."), with the project
+// folder filled in, never by a translation kept here.
 
-// aliases is each station's command name in its skill, and the command it is in the one program.
-var aliases = map[string]string{"AUDIT": "audit", "BUILD": "build", "CELL": "intent", "CLEANUP": "cleanup", "MERGE": "merge", "REVIEW": "review",
-	"TICKET": "ticket", "VERIFY": "verify"}
+// stations is every command name the unattended files must define.
+var stations = []string{"AUDIT", "BUILD", "CELL", "CLEANUP", "MERGE", "REVIEW", "TICKET", "VERIFY"}
 
 var unattended = []string{"skills/verify/SKILL.md", "skills/verify/references/evidence-runners.md", "agents/verifier.md", "skills/review/SKILL.md",
 	"skills/review/references/reviewer-brief.md", "skills/review/references/architecture.md", "skills/review/references/security.md",
@@ -224,15 +226,36 @@ type prescription struct{ file, where, command, expanded string }
 var (
 	blockRE       = regexp.MustCompile("(?s)```(\\w*)\n(.*?)```")
 	spanRE        = regexp.MustCompile("`([^`\n]+)`")
-	aliasRE       = regexp.MustCompile(`^(AUDIT|BUILD|CELL|CLEANUP|MERGE|REVIEW|TICKET|VERIFY)( |$)`)
+	definitionRE  = regexp.MustCompile("`([A-Z]+)` below means `([^`]+)`")
+	nameRE        = regexp.MustCompile(`^([A-Z]+)( |$)`)
 	placeholderRE = regexp.MustCompile(`<([^<>\n]*)>`)
 )
 
+// definitions is each command name the unattended files define, and what it means there, read from the files.
+func definitions(t *testing.T) map[string]string {
+	t.Helper()
+	defs := map[string]string{}
+	for _, name := range unattended {
+		data, err := os.ReadFile(repo(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range definitionRE.FindAllStringSubmatch(string(data), -1) {
+			if had, ok := defs[m[1]]; ok && had != m[2] {
+				t.Fatalf("%s defines %s as %q; another file defines it as %q", name, m[1], m[2], had)
+			}
+			defs[m[1]] = m[2]
+		}
+	}
+	return defs
+}
+
 // prescribed is every command the unattended instruction files tell a worker to run: each line of a shell code block,
-// and each inline span that starts with a station's command name; expanded as a worker runs it in the one program,
-// placeholders filled.
+// and each inline span that starts with a command name the files define; expanded as a worker runs it, by the files'
+// own definition, placeholders filled.
 func prescribed(t *testing.T) []prescription {
 	t.Helper()
+	defs := definitions(t)
 	var found []prescription
 	for _, name := range unattended {
 		data, err := os.ReadFile(repo(name))
@@ -241,7 +264,7 @@ func prescribed(t *testing.T) []prescription {
 		}
 		text := string(data)
 		add := func(where, command string) {
-			found = append(found, prescription{name, where, command, expand(command)})
+			found = append(found, prescription{name, where, command, expand(command, defs)})
 		}
 		for _, b := range blockRE.FindAllStringSubmatch(text, -1) {
 			if slices.Contains([]string{"bash", "sh", "shell", "console"}, b[1]) {
@@ -253,7 +276,7 @@ func prescribed(t *testing.T) []prescription {
 			}
 		}
 		for _, s := range spanRE.FindAllStringSubmatch(text, -1) {
-			if aliasRE.MatchString(s[1]) {
+			if m := nameRE.FindStringSubmatch(s[1]); m != nil && defs[m[1]] != "" {
 				add("inline", s[1])
 			}
 		}
@@ -261,7 +284,9 @@ func prescribed(t *testing.T) []prescription {
 	return found
 }
 
-func expand(command string) string {
+// expand is a command as a worker runs it in the project /p: a defined command name replaced by its definition, with
+// the project's folder in place of <project>, and every other placeholder filled.
+func expand(command string, defs map[string]string) string {
 	command = strings.ReplaceAll(command, `\|`, "|") // a Markdown table's escaped bar
 	command = placeholderRE.ReplaceAllStringFunc(command, func(m string) string {
 		if m == "<your seat>" {
@@ -269,10 +294,32 @@ func expand(command string) string {
 		}
 		return "X"
 	})
-	if m := aliasRE.FindStringSubmatch(command); m != nil {
-		return program() + " " + aliases[m[1]] + command[len(m[1]):]
+	if m := nameRE.FindStringSubmatch(command); m != nil && defs[m[1]] != "" {
+		return strings.ReplaceAll(defs[m[1]], "<project>", proc.Quote(project)) + command[len(m[1]):]
 	}
 	return command
+}
+
+// Every station's command name is defined as MACH's one program in the project, by its absolute path, followed by
+// a command group the program has.
+func TestEveryStationsCommandNameIsDefinedAsTheProgram(t *testing.T) {
+	defs := definitions(t)
+	root := tree.Root("test")
+	for _, name := range stations {
+		def, ok := defs[name]
+		if !ok {
+			t.Errorf("%s is not defined in any unattended instruction file", name)
+			continue
+		}
+		words, err := proc.Split(strings.ReplaceAll(def, "<project>", project))
+		if !strings.HasPrefix(def, "<project>/.factory/bin/mach ") || err != nil || len(words) < 2 || words[0] != executor.MachProgram(project) {
+			t.Errorf("%s is %q, not the program by its absolute path and a command of it", name, def)
+			continue
+		}
+		if cmd, rest := find(root, words[1:]); len(rest) > 0 || cmd == root {
+			t.Errorf("%s: %q is not a command of the program", name, def)
+		}
+	}
 }
 
 func TestEveryPrescribedCommandIsOnePlainAllowedCommand(t *testing.T) {

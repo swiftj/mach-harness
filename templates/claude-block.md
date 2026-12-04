@@ -1,6 +1,6 @@
 ## MACH software factory
 
-This project is built with MACH (Multi-Agent Construction Harness). Work moves through stations, one ticket at a time: ticket → intent → build → verify → review → merge → cleanup → observe. The stations are skills named `mach-<station>` (`/mach:<station>` when MACH is installed as a plugin).
+This project is built with MACH (Multi-Agent Construction Harness). Work moves through stations, one ticket at a time: ticket → intent → build → verify → review → merge → cleanup → observe. The stations are skills named `mach-<station>`.
 
 Rules for every agent working here:
 
@@ -12,4 +12,4 @@ Rules for every agent working here:
 6. **Contracts are boundaries.** Contract files (`proto/`, OpenAPI, schemas) change only additively. Adding a new contract is ordinary work; changing one that already exists makes the ticket High risk. See `REVIEW.md`.
 7. **Architecture decisions bind.** Accepted ADRs in `docs/adr/` (MADR files) decide the stack, libraries, structure and standards; plans name the ones they rely on, builders follow them with no override, reviewers check against them. Only people change, accept or supersede an ADR, by pull request. No ticket is planned until each required topic (`adr.required_topics`) has an accepted ADR; `/mach adr baseline` drafts them from the repository.
 
-Where things are: tickets in `.factory/tickets/`, slice specs in `specs/slices/`, factory settings in `.factory/config.json`, review rules in `REVIEW.md`, agent roles in `AGENTS.md`. Run `python3 .factory/bin/mach-installer status` to see the open cells, and `/mach status` (`/mach:run status` with the plugin) for each ticket's next step.
+Where things are: tickets in `.factory/tickets/`, slice specs in `specs/slices/`, factory settings in `.factory/config.json`, review rules in `REVIEW.md`, agent roles in `AGENTS.md`. Run `.factory/bin/mach installed` to see the open tickets, and `/mach status` for each ticket's next step.

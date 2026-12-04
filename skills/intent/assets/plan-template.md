@@ -1,8 +1,8 @@
 <!--
 MACH plan template (mach-intent, stage 2). plan.md is the "how" for one ticket.
 Keep every heading below. Replace every <placeholder> and delete every comment,
-including this one; 'cell.py check-plan' rejects leftovers.
-Save as plan.md in the cell folder (the "plan_path" that 'cell.py open' prints).
+including this one; 'mach intent check-plan' rejects leftovers.
+Save as plan.md in the cell folder (the "plan_path" that 'mach intent open' prints).
 Paths are relative to the cell's working folder ("workdir").
 -->
 
@@ -61,5 +61,5 @@ Paths are relative to the cell's working folder ("workdir").
 <!-- Technical choices made while planning that the spec left to engineering, each with its reason,
      so reviewers can challenge them. A choice an accepted ADR already makes is not repeated here: name
      the ADR under 'ADRs'. A new library, language or framework no ADR covers gets a proposed ADR
-     (cell.py adr-draft), listed under 'ADRs'. Use "- None." if there were none. -->
+     (mach intent adr-draft), listed under 'ADRs'. Use "- None." if there were none. -->
 - <Decision, and why>

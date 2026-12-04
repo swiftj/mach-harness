@@ -45,10 +45,10 @@ jobs:
         run: |
           (cd apps/mach && go run ./internal/setup/fill ../.. && go vet ./... && go test ./...)
 
-      # The same VERSION as the other programs: the plugin's version on a tag, plus the commit on a run by hand.
+      # The same VERSION as the other programs: the version in VERSION on a tag, plus the commit on a run by hand.
       - name: Build it for macOS on Apple silicon and check that it answers as this release
         run: |
-          VERSION=$(jq -r .version .claude-plugin/plugin.json)
+          VERSION=$(tr -d '[:space:]' < VERSION)
           if [ "$GITHUB_REF_TYPE" != "tag" ]; then VERSION="$VERSION-dev+${GITHUB_SHA::12}"; fi
           export VERSION
           mkdir -p dist
@@ -87,12 +87,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: The tag must match the plugin's version
+      - name: The tag must match the version in VERSION
         if: github.ref_type == 'tag'
         run: |
-          version=$(jq -r .version .claude-plugin/plugin.json)
+          version=$(tr -d '[:space:]' < VERSION)
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "tag $GITHUB_REF_NAME does not match .claude-plugin/plugin.json version $version" >&2
+            echo "tag $GITHUB_REF_NAME does not match the version in VERSION, $version" >&2
             exit 1
           fi
 
@@ -125,13 +125,13 @@ jobs:
           python3 -m unittest tests.test_lifecycle tests.test_mach_floor
           cd apps/observer && go vet ./... && go test -race -count=1 ./...
 
-      # Each program's --version says which release it is: the plugin's version on a tag, that
+      # Each program's --version says which release it is: the version in VERSION on a tag, that
       # version plus the commit on a run by hand.
       - name: Build both apps for every supported machine
         run: |
           mkdir -p dist
           (cd web && pnpm install --frozen-lockfile)
-          VERSION=$(jq -r .version .claude-plugin/plugin.json)
+          VERSION=$(tr -d '[:space:]' < VERSION)
           if [ "$GITHUB_REF_TYPE" != "tag" ]; then VERSION="$VERSION-dev+${GITHUB_SHA::12}"; fi
           export VERSION
           for target in darwin/arm64 linux/arm64 linux/amd64; do
@@ -200,7 +200,7 @@ jobs:
       - name: mach answers as this release, and install.sh installs it
         if: matrix.native
         run: |
-          VERSION=$(jq -r .version .claude-plugin/plugin.json)
+          VERSION=$(tr -d '[:space:]' < VERSION)
           if [ "$GITHUB_REF_TYPE" != "tag" ]; then VERSION="$VERSION-dev+${GITHUB_SHA::12}"; fi
           (cd dist && grep " ${{ matrix.native }}\$" SHA256SUMS | shasum -a 256 -c -)
           chmod +x "dist/${{ matrix.native }}"

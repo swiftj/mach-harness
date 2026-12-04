@@ -1,8 +1,8 @@
 <!--
 MACH intent template (mach-intent, stage 1). intent.md is the "why" for one ticket.
 Keep every heading below. Replace every <placeholder> and delete every comment,
-including this one; 'cell.py finalize' rejects leftovers.
-Save as intent.md in the cell folder (the "intent_path" that 'cell.py open' prints).
+including this one; 'mach intent finalize' rejects leftovers.
+Save as intent.md in the cell folder (the "intent_path" that 'mach intent open' prints).
 Plain business language only. The slice spec holds the "what"; do not repeat its
 requirements here, point to their IDs.
 -->

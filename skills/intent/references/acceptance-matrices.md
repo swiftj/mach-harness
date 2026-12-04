@@ -1,6 +1,6 @@
 # Decision matrices and acceptance scenarios
 
-Read this file in Phase 4 only. It defines `## Acceptance criteria` and `## Dependencies and permissions`. Rule codes in brackets match the output of `scripts/validate_slice.py`.
+Read this file in Phase 4 only. It defines `## Acceptance criteria` and `## Dependencies and permissions`. Rule codes in brackets match the output of the slice check (`mach slice check`).
 
 Acceptance criteria have two parts:
 
@@ -90,7 +90,7 @@ When part of a message changes, such as a date, write the variable in angle brac
 
 Each row is one case of a parameterized (table-driven) test, such as `test.each()` in Vitest or Jest or `@pytest.mark.parametrize` in pytest. The condition columns are the setup, Expected outcome and Side effects are the assertions, and Covers links the case back to its requirements. Engineers and agents should be able to turn the matrix into a test without reinterpreting it, so every condition must be something a test can set up and every outcome and side effect something a test can observe.
 
-`validate_slice.py --export` prints the spec as JSON with every rule already expanded into concrete cases, one per combination of values, each with an ID such as `R1-3`. Downstream workflows should read that JSON rather than parse the table themselves.
+`mach slice check --export` prints the spec as JSON with every rule already expanded into concrete cases, one per combination of values, each with an ID such as `R1-3`. Downstream workflows should read that JSON rather than parse the table themselves.
 
 ## Scenarios
 
