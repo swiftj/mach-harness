@@ -688,3 +688,36 @@ tests/test_mach_pull.py::PullBase -> dropped: a fixture base class, no tests of 
 tests/test_mach_pull.py::NothingReadyTest -> internal/factory/intake TestPullIsAPersonsCommandAndRunsHereWithoutAFactory
 tests/test_mach_pull.py::BatchTest -> internal/factory/intake TestAReadyFolderIsTakenInWithALocalTicketAndPlanned
 tests/test_mach_pull.py::RefusalTest -> internal/factory/intake TestPullIsAPersonsCommandAndRunsHereWithoutAFactory
+tests/test_installer.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_installer.py::InstallTest -> internal/setup TestInstallIntoAnEmptyProject, TestASecondInstallChangesNothing, TestExistingProjectFilesAreNeverOverwritten, TestADryRunChangesNothing, TestAChangedFileOfMACHsOwnIsSavedAndReplaced, TestAFileNoLongerShippedIsRemovedAndAChangedOneSavedFirst, TestInstallRefusesTheMACHRepositoryItselfAndAFileForAProject, TestOwnCodeAndVersions
+tests/test_installer.py::IsolationTest -> internal/setup TestIsolationIsChosenByFlagOrEnvironmentAndNeverChangedOnceSet, TestInstallIntoAnEmptyProject
+tests/test_installer.py::TicketHomeTest -> internal/setup TestWhereMACHsOwnTicketsGo, TestAnUpdateAddsEveryMissingSettingAndChangesNothingAPersonSet, TestTheInternalErrorsOfAnotherVersionAreClearedAndNothingElseInLocal
+tests/test_installer.py::ScaffoldTest -> internal/setup TestScaffoldPutsInTheFactoryAndNoSkills, TestInstallWithoutScaffoldWritesOnlyTheSkills
+tests/test_installer.py::UninstallTest -> internal/setup TestUninstall, TestA0381ProjectUninstalledByTheNewProgram
+tests/test_installer.py::PersonalInstallTest -> internal/setup TestInstallIntoAnEmptyProject, TestAnOlderMACHThatWasCommittedIsTakenOutOfGitAndLeftStaged, TestShareSettingsLeavesTheProjectsSettingsForGit, TestASettingsFileGitAlreadyTracksStaysShared, TestWhereMACHsOwnTicketsGo, TestUninstall
+tests/test_installer.py::StatusTest -> internal/setup TestInstalledSaysWhatIsInstalledAndWhatChanged
+tests/test_installer.py::StudioTest -> internal/setup TestTheAppsAreFetchedCheckedAndRecorded, TestTheAppsComeFromTheProjectsGitHubReleaseAndTheirProvenanceIsNamed
+tests/test_installer.py::FloorTest -> internal/setup TestTheAppsAreFetchedCheckedAndRecorded
+tests/test_installer.py::ProgramsTest -> internal/setup TestProgramsBringsTheAppsToTheInstalledRelease, TestTheNewestReleaseIsSaidOnlyWhenAskedAndOnlyWhenNewer, TestAFailedProvenanceCheckOnUpdateKeepsTheInstalledCopy, TestTheAppsNeedIsSupplied, TestOwnCodeAndVersions
+tests/test_installer.py::AppCommandsTest -> internal/setup TestAFileNoLongerShippedIsRemovedAndAChangedOneSavedFirst, TestInstallIntoAnEmptyProject
+tests/test_installer.py::ProvenanceTest -> internal/setup TestTheAppsComeFromTheProjectsGitHubReleaseAndTheirProvenanceIsNamed, TestProvenanceThatIsRequiredRefusesWhatCannotBeVerified, TestTheRepositoryComesFromMACHREPO, TestAFailedProvenanceCheckOnUpdateKeepsTheInstalledCopy, TestTheAppsAreFetchedCheckedAndRecorded
+tests/test_installer.py::PrerequisiteTest -> internal/setup TestInstallWithoutGitSaysHowToGetIt
+tests/test_installer.py::UninstallCacheTest -> internal/setup TestUninstall
+tests/test_installer.py::BlockTest -> internal/setup TestBlocksRoundTrip
+tests/test_installer.py::InstallScriptTest -> internal/setup TestInstallShIsValidShell, TestInstallShInstallsTheNewestReleaseCheckedAndRecordsHow
+tests/test_installer.py::SourceArchiveTest -> internal/setup TestInstallShInstallsTheNewestReleaseCheckedAndRecordsHow, TestInstallShFindsTheNewestReleaseFromThePageWhenTheAPIDoesNotAnswer, TestInstallShRefusesWhatItCannotCheck, TestInstallShNamesWhatGHVerified, TestInstallShInstallsALocalBuildAnywhere
+tests/test_installer.py::PackagingTest -> dropped: reads release.yml and the plugin manifests as text; the release workflow builds, installs and uninstalls mach itself, and the plugin form is decided later
+tests/test_native_program_install.py::NativeBase -> dropped: a fixture base class, no tests of its own
+tests/test_native_program_install.py::WhereItIsPublishedTest -> internal/setup TestUpgradeElsewhereSaysHowToBuildMACH, TestInstallShElsewhereSaysHowToBuildMACH, TestCheckoutOf
+tests/test_native_program_install.py::InstallOnAppleSiliconTest -> internal/setup TestInstallIntoAnEmptyProject, TestTheRecordIsReadByTheDoctor, TestInstallShInstallsTheNewestReleaseCheckedAndRecordsHow
+tests/test_native_program_install.py::NeverAnOlderOneTest -> dropped: the Python/Go switch (a native program removed so Python runs); mach is the only program, and install puts the running one in place
+tests/test_native_program_install.py::OtherMachinesTest -> internal/setup TestUpgradeElsewhereSaysHowToBuildMACH, TestInstallShElsewhereSaysHowToBuildMACH, TestTheAppsAreFetchedCheckedAndRecorded
+tests/test_native_program_install.py::ProgramsCommandTest -> internal/setup TestUpgradeChecksTheNewProgramBeforeItReplacesTheOne, TestUpgradeChangesNothingWhenTheDownloadIsNotTheRelease, TestUpgradeFindsTheNewestRelease
+tests/test_native_program_install.py::UpgradeFromTheOldLayoutTest -> internal/setup TestA0381ProjectLosesItsPythonAndKeepsEveryRecord, TestInstallShKeepsAnEarlierProgramAndReplacesThePythonInstaller
+tests/test_native_program_install.py::NativeVersionTest -> internal/setup TestInstallShKeepsAnEarlierProgramAndReplacesThePythonInstaller, TestA0381ProjectLosesItsPythonAndKeepsEveryRecord
+tests/test_native_program_install.py::ReleaseWorkflowTest -> dropped: reads release.yml as text; the workflow itself builds mach, checks its version and installs it
+tests/test_install_cloud.py::SameRuleTest -> internal/setup TestInstallShIsValidShell, TestInstallShNamesWhatGHVerified
+tests/test_install_cloud.py::ProgramProvenanceTest -> internal/setup TestTheAppsComeFromTheProjectsGitHubReleaseAndTheirProvenanceIsNamed, TestProvenanceThatIsRequiredRefusesWhatCannotBeVerified
+tests/test_install_cloud.py::SourceProvenanceTest -> internal/setup TestInstallShRefusesWhatItCannotCheck, TestInstallShNamesWhatGHVerified
+tests/test_install_cloud.py::NextStepsTest -> dropped: names the run skill's Python script for a session that cannot restart; there is no script, and the install's next steps name .factory/bin/mach
+tests/test_sibling_skills.py::SiblingSkillsTest -> dropped: reads the Python scripts' lookups of one another's folders; the scripts are gone, and installing renames sibling references in SKILL.md (TestInstallIntoAnEmptyProject)

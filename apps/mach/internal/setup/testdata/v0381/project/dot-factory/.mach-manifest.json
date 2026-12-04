@@ -1,0 +1,40 @@
+{
+  "version": "0.38.1",
+  "installed_at": "2026-12-04T17:02:24+00:00",
+  "updated_at": "2026-12-04T17:02:24+00:00",
+  "components": [
+    "scaffold",
+    "skills"
+  ],
+  "files": {
+    ".claude/agents/mach-builder.md": "d74737c1897e21f51bcc801ba1a87b212340484f4499b0320b9f25da188ad9d3",
+    ".claude/agents/mach-contract-engineer.md": "94a9b35a4a6744f3ca5d051091121570768fa04cccfdf1b129447adff025b710",
+    ".claude/agents/mach-reviewer.md": "2973f5d09591232bbcf50179d93c72b523c75e46121f9917df64bd4eb920e0e5",
+    ".claude/agents/mach-verifier.md": "033b416fdc73d81ecbfdb558759e43c04055fb2d097bd80881a881134c984bce",
+    ".claude/skills/mach-idea/SKILL.md": "43cc618d5e00d96c64d2790af08f471d6bace2c822a844edc211f2075fa7fbf7",
+    ".claude/skills/mach-idea/scripts/idea.py": "f3a52863337820bc76b4deebbec62bd5c7f1ce46b7e0f7c1296d64fec212edb5",
+    ".claude/skills/mach-intent/assets/intent-template.md": "1fe725d389028c219068accbdc8e27836ef39df434bdaaf36857ca115cf84024",
+    ".claude/skills/mach-review/SKILL.md": "9d0457319c667048c17aa4ee09d02024f52f6f5084b7adbd542fd0ad343bfc2b",
+    ".claude/skills/mach-review/references/security.md": "9773e8a70cb8c7ed135b487498096780c7c377a08b84560e6465e360067ca0af",
+    ".claude/skills/mach/scripts/commands.py": "f11525422b9745a4b20b933dfc999d90da3cf3352557770dc476a1e003d113ae",
+    ".claude/skills/mach/scripts/timing.py": "791db79d9db9dd4babc1a49cbb4bde34cad6412b21d2a42e9e3d66f23a4cac1e",
+    ".claude/workflows/mach-belt.js": "fd132b0fb30599c776cf94887a10697fd9f8f940982cd9b610adf0cabc40fda1",
+    ".factory/bin/mach": "27409e31ccb58b05f4e1fc1355fac6016b36a63f678859f876c8e4c833d25c70",
+    ".factory/config.json": "b42f405ca33a8e041e2f112b777a846bdf3854105bd7fbf0aaa7777eb7c94f8a",
+    "AGENTS.md": "d0670509d5ee63691a10d3b0c86d1c33b53d72d2c02d71b40b1b53dd446a596f",
+    "REVIEW.md": "318298b9d0e97ad66b9af55ac437ac8a67c87b4f957b32f211cec66cf718dcb1"
+  },
+  "blocks": {
+    "CLAUDE.local.md": {
+      "created": true
+    },
+    ".git/info/exclude": {
+      "created": false
+    }
+  },
+  "settings": "personal",
+  "source": {
+    "from": "a MACH copy (bin/mach run directly)",
+    "checked": "not verified (bin/mach was run directly, not through install.sh)"
+  }
+}
