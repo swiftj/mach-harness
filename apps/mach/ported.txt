@@ -145,3 +145,30 @@ tests/test_ticket_scans.py::LimitTest -> internal/issues TestAFileOverTheSizeLim
 tests/test_ticket_scans.py::NeverActsTest -> dropped: it read the Python source for forbidden calls; IngestScan imports no station and starts no program but the tracker's, and the supervisor's side belongs to the factory
 tests/test_ticket_scans.py::SarifTest -> internal/issues TestSarifSampleByTheSpecification, TestScanTicketsSeedsAndLabels, TestScanHighRiskWhereTheIntentStationRaisesIt, TestAnExistingContractIsJudgedByTheProjectsOwnFolder, TestSarifLevelDefaults, TestNotSarifIsRefused, TestScanTicketsGoToTheTracker
 tests/test_ticket_scans.py::SecretTest -> internal/issues TestAQuotedSecretNeverReachesATicket, TestTheFingerprintDoesNotDependOnTheSecret, TestInstructionsInAFindingAreQuotedAsData
+tests/test_observe.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_observe.py::CollectTest -> internal/station/observe TestCollectWithNothingFinished, TestScorecard, TestHistoryDepthAndOddLines, TestMetricsFrom0381SurviveAReadAndAWrite
+tests/test_observe.py::PatternTest -> internal/station/observe TestPatterns, TestFindingKind
+tests/test_observe.py::ContextTest -> internal/station/observe TestBreakdownsOpenTicketsAndAudit, TestOpenTicketsFrom0381
+tests/test_observe.py::ReportTest -> internal/station/observe TestReportChecks, TestTargets, TestFilingReports, TestOlderTicketsDoNotMakeMetricsStale
+tests/test_observe.py::StatusTest -> internal/station/observe TestStatus
+tests/test_observe.py::LoopTest -> internal/station/observe TestNotesAndTheTuningTicket, TestNoProposalsFilesNothing, TestATicketNeedsTheTracker
+tests/test_observe_bands.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_observe_bands.py::RulesTest -> internal/station/observe TestZoneRules
+tests/test_observe_bands.py::BandsTest -> internal/station/observe TestBands
+tests/test_observe_bands.py::SettingsTest -> internal/station/observe TestBandSettings
+tests/test_observe_bands.py::DismissTest -> internal/station/observe TestDismissingABreach, TestDismissRefusals
+tests/test_observe_bands.py::RunWiringTest -> internal/station/observe TestObservePassDue
+tests/test_observe_bands.py::NeverActsTest -> dropped: it read the Python source for forbidden words; bands.go imports nothing that starts a program or files a ticket
+tests/test_slow_tests.py::ObserveTest -> internal/station/observe TestSlowTestsAcrossTickets, TestSlowTestsTicket
+tests/test_factory_evals.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_factory_evals.py::CaseTest -> internal/station/observe/evals TestCollectMakesARedactedCaseFromAMergedTicketOnly, TestAnArchiveNotKeptAndASquashedTicket, TestAnEscapedDefectAndACaseByHand, TestEvalWorkIsAPersons, TestACaseFromA0381Ticket
+tests/test_factory_evals.py::StatusTest -> internal/station/observe/evals TestStatusSaysWhatChangedSinceTheLastRun, TestARunNeedsTheFactory
+tests/test_factory_evals.py::PlanTest -> internal/station/observe/evals TestThePlanSpendsNothingAndTheYesIsGuarded
+tests/test_factory_evals.py::RunTest -> internal/station/observe/evals TestARunIsConfinedToAThrowawayClone, TestAnEscapedDefectReachesTheReplayAsAHoldout, TestASpecTheGateRefusesIsAnOutcome, TestTheBudgetAndUnrecordedCosts, TestAnUnrecordedCostIsNeverZero, TestOneRunAtATime
+tests/test_factory_evals.py::CompareTest -> internal/station/observe/evals TestCompareIsDeterministicAndAMissingValueIsNeverAPass, TestTheTuningPacket
+tests/test_factory_evals.py::NothingElseStartsItTest -> dropped: it searched the Python skills and evals.py for words; the eval commands exist only under mach observe eval, and the review station calls evals.PacketEntry
+tests/test_idea.py::TemplateTest -> internal/station/idea TestTheTemplateRoundTrips
+tests/test_idea.py::IdeaBase -> dropped: a fixture base class, no tests of its own
+tests/test_idea.py::FilingTest -> internal/station/idea TestCheckChangesNothingAndFileCreatesOneIssueWithNoLabel, TestASecretIsRefusedAndNeverPrinted, TestNotTheTemplateOrNotTheTextShownIsRefused, TestRedactionIsShownBeforeFiling, TestWithoutAGitHubOriginOrSignedOutItCannotFile
+tests/test_idea.py::StudioReadsTheTemplateTest -> dropped: Product Studio's requests reading a templated issue; the studio area ports it on rules.ParseIdeaBody
+tests/test_idea.py::InstallTest -> dropped: it read the skill file and the executor's list of skills kept out of unattended runs; the setup and factory areas
