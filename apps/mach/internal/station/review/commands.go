@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"mach/internal/cli"
-	"mach/internal/refusal"
 	"mach/internal/work"
 	"mach/internal/workspace"
 )
@@ -126,9 +125,11 @@ func (s *Station) Commands() []*cli.Command {
 	return []*cli.Command{{Name: "review", Summary: "the review panel: start, submit, tally, a person's approval or send-back, exceptions, ratings", Sub: cmds}}
 }
 
-// command makes one verb a command. Every review command takes --holder (the holder its step was claimed for): a holder
-// a person's take-over displaced is refused before anything is done; a holderless call that changes something is refused
-// while a take-over stands. A ticket whose checkout is a clone is kept in line with the project around the command.
+// command makes one verb a command. Every review command takes --holder (the holder its step was claimed for) and runs
+// through work's station call (0.38.1 review.main and guarded): a holder a person's take-over displaced is refused
+// before anything is done; a holderless call that changes something is refused while a take-over stands; a ticket whose
+// checkout is a clone is kept in line with the project around the command; a refusal is recorded as the gate
+// review.<verb> (under human-approval for a person's approval or send-back), except for status.
 func (s *Station) command(v verb) *cli.Command {
 	return &cli.Command{Name: v.name, Summary: v.summary, Args: v.args,
 		Flags: func(fs *flag.FlagSet) any {
@@ -147,50 +148,14 @@ func (s *Station) command(v verb) *cli.Command {
 			if err != nil {
 				return nil, err
 			}
-			value, err := s.guarded(c, t, v, f)
-			if r, ok := refusal.As(err); ok && v.name != "status" {
-				code := r.Code
+			call := work.StationCall{Holder: *f.holder, Changes: v.changes, Station: v.station, Settle: workspace.Settle}
+			if v.name != "status" {
 				var seat any
 				if f.reviewer != nil && *f.reviewer != "" {
 					seat = *f.reviewer
 				}
-				t.Log().Gate(v.station, "review."+v.name, "refuse", &code, false, map[string]any{"seat": seat})
+				call.Gate, call.GateData = "review."+v.name, map[string]any{"seat": seat}
 			}
-			return value, err
-		}}
-}
-
-func (s *Station) guarded(c *cli.Call, t *work.Ticket, v verb, f *flags) (any, error) {
-	if cfg, err := t.Config(); err == nil {
-		if stop := t.StationStop(*f.holder, v.changes, work.ClaimMinutes(cfg)); stop != "" {
-			return nil, refusal.New("taken-over", stop)
-		}
-	}
-	if !t.Started() {
-		return v.run(c, t, f) // refused under no-cell by the station itself
-	}
-	if watched := t.Watch(c); watched != "" {
-		c.Out.Note("warning: %s", watched)
-	}
-	defer t.AfterStation(c)
-	var value any
-	err := workspace.Around(c, t.Project, s.checkout(t), true, c.Now(), func(w string) { c.Out.Note("%s", w) }, func() error {
-		var err error
-		value, err = v.run(c, t, f)
-		return err
-	})
-	return value, err
-}
-
-// checkout is what the workspace package needs to know of the ticket's working copy.
-func (s *Station) checkout(t *work.Ticket) workspace.Ticket {
-	cell, err := t.Cell()
-	if err != nil {
-		return workspace.Ticket{}
-	}
-	return workspace.Ticket{ID: t.ID, Branch: work.Val(cell.Branch), Checkout: workspace.CheckoutOf(cell.Isolation, cell.Checkout), Merged: cell.Stage == work.Merged,
-		Recheckout: func(checkout string) error {
-			_, err := t.Update(func(fresh *work.Cell) error { fresh.Checkout = checkout; return nil })
-			return err
+			return t.RunStation(c, call, func() (any, error) { return v.run(c, t, f) })
 		}}
 }

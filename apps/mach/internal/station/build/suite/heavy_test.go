@@ -1,6 +1,7 @@
 package suite
 
 import (
+	settingsfile "mach/internal/config"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -46,7 +47,7 @@ func quotePy(s string) string { return "'" + strings.ReplaceAll(s, "'", `\'`) + 
 func TestACheckpointLeavesTheHeavyTestsOutUnlessATaskTouchedWhatTheyGuard(t *testing.T) {
 	t.Parallel()
 	p, s, runs := heavyBuild(t)
-	config(t, p, `{"build": {"heavy_tests": [`+guarded+`]}}`)
+	configure(t, p, s, `{"build": {"heavy_tests": [`+guarded+`]}}`)
 	task := s.B.Record.Task("T04")
 	run, err := s.JudgeStep("green", task, []string{"app/invite.py"})
 	if err != nil {
@@ -87,7 +88,7 @@ func TestACheckpointLeavesTheHeavyTestsOutUnlessATaskTouchedWhatTheyGuard(t *tes
 func TestAChangeToAGuardedFileIsCarriedToTheNextCheckpoint(t *testing.T) {
 	t.Parallel()
 	p, s, _ := heavyBuild(t)
-	config(t, p, `{"build": {"heavy_tests": [`+guarded+`]}}`)
+	configure(t, p, s, `{"build": {"heavy_tests": [`+guarded+`]}}`)
 	s.B.Record.Task("T02").FilesChanged = append(s.B.Record.Task("T02").FilesChanged, "Makefile")
 	light := s.CheckpointLight(s.B.Record.Task("T04"), []string{"app/invite.py"})
 	if light.Command != nil || !reflect.DeepEqual(light.Included, []string{heavyFile}) {
@@ -100,7 +101,7 @@ func TestAChangeToAGuardedFileIsCarriedToTheNextCheckpoint(t *testing.T) {
 		t.Error("after a passing run that included it, the heavy test is left out again")
 	}
 
-	config(t, p, `{"build": {"heavy_tests": ["tests/test_tooling.py"]}}`)
+	configure(t, p, s, `{"build": {"heavy_tests": ["tests/test_tooling.py"]}}`)
 	s.saveHeavy(&HeavyRecord{})
 	if light := s.CheckpointLight(s.B.Record.Task("T05"), []string{"Makefile"}); light.Command == nil {
 		t.Error("the Makefile is not what a string entry guards")
@@ -113,7 +114,7 @@ func TestTheHeavySetting(t *testing.T) {
 	p, s, _ := heavyBuild(t)
 	task := s.B.Record.Task("T04")
 	for _, settings := range []string{`{}`, `{"build": {"heavy_tests": []}}`} {
-		config(t, p, settings)
+		configure(t, p, s, settings)
 		if s.CheckpointLight(task, nil) != nil {
 			t.Errorf("%s: nothing changes", settings)
 		}
@@ -122,7 +123,7 @@ func TestTheHeavySetting(t *testing.T) {
 		t.Error("nothing written with the setting absent")
 	}
 
-	config(t, p, `{"build": {"heavy_tests": [5, {"tests": []}, {"tests": ["tests/test_tooling.py"], "guards": "Makefile"}, `+guarded+`]}}`)
+	configure(t, p, s, `{"build": {"heavy_tests": [5, {"tests": []}, {"tests": ["tests/test_tooling.py"], "guards": "Makefile"}, `+guarded+`]}}`)
 	light := s.CheckpointLight(task, []string{"app/invite.py"})
 	contains(t, light.Words, "3 of the 4 entries in build.heavy_tests could not be read, so they leave nothing out", "correct it in .factory/config.json")
 	if light.Command == nil {
@@ -132,16 +133,18 @@ func TestTheHeavySetting(t *testing.T) {
 		t.Error("said once")
 	}
 
-	config(t, p, `{"build": {"heavy_tests": "tests/test_tooling.py"}}`)
+	configure(t, p, s, `{"build": {"heavy_tests": "tests/test_tooling.py"}}`)
 	s.saveHeavy(&HeavyRecord{})
-	light = s.CheckpointLight(task, nil)
-	if light.Command != nil {
-		t.Error("nothing is left out")
+	if light = s.CheckpointLight(task, nil); light != nil {
+		t.Errorf("nothing is left out: %+v", light)
 	}
-	contains(t, light.Words, "build.heavy_tests in .factory/config.json is not a list, so no test is left out of a checkpoint run")
+	// A setting that is not a list keeps its default, none, and the settings say so (config.Read, a note on every command).
+	if _, problems, _ := settingsfile.Read(p.Dir); len(problems) != 1 || problems[0].Setting != "build.heavy_tests" {
+		t.Errorf("%+v", problems)
+	}
 
 	// A test command MACH cannot read runs the whole suite, and build.json says why once.
-	config(t, p, `{"build": {"heavy_tests": [`+guarded+`]}}`)
+	configure(t, p, s, `{"build": {"heavy_tests": [`+guarded+`]}}`)
 	s.saveHeavy(&HeavyRecord{})
 	s.B.Record.TestCmd = ptr("python3 run_suite.py")
 	light = s.CheckpointLight(task, nil)
@@ -151,7 +154,7 @@ func TestTheHeavySetting(t *testing.T) {
 	contains(t, s.heavy().NotLeftOut, "MACH cannot tell which test runner the test command", "set build.commands.test_checkpoint in .factory/config.json")
 
 	// The project's lighter command runs at checkpoints, but not when a task touched what the heavy tests guard.
-	config(t, p, `{"build": {"heavy_tests": [`+guarded+`], "commands": {"test_checkpoint": "python3 run_suite.py --light"}}}`)
+	configure(t, p, s, `{"build": {"heavy_tests": [`+guarded+`], "commands": {"test_checkpoint": "python3 run_suite.py --light"}}}`)
 	s.B.Config.Build.Commands = map[string]string{"test_checkpoint": "python3 run_suite.py --light"}
 	light = s.CheckpointLight(task, nil)
 	if light.Command == nil || *light.Command != "python3 run_suite.py --light" {

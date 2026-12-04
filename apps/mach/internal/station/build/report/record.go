@@ -125,17 +125,8 @@ func (c Check) Reported() Check {
 	return c
 }
 
-// LintAtStart is how the lint command did when the build started, before any change: build.json's lint_at_start, and
-// the report's.
-type LintAtStart struct {
-	Command  string     `json:"command"`
-	Status   string     `json:"status"` // "pass", "fail", "unverified"
-	ExitCode *int       `json:"exit_code,omitzero"`
-	Seconds  *float64   `json:"seconds,omitzero"`
-	Note     string     `json:"note,omitzero"`
-	At       string     `json:"at"`
-	Rest     store.Rest `json:"-"`
-}
+// LintAtStart is core's: build.json names it.
+type LintAtStart = core.LintAtStart
 
 // TaskLine is one task as the report lists it.
 type TaskLine struct {

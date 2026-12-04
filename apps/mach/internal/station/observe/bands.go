@@ -83,23 +83,6 @@ func bandSettings(project string) (BandSettings, []string) {
 	b := cfg.Observe.Bands
 	s := BandSettings{Enabled: b.Enabled, Window: b.Window, MinSample: b.MinSample, Recent: b.Recent, Measures: b.Measures,
 		Rules: b.Rules, Tiers: b.Tiers}
-	// config merges a map the file gives into the default one; the raw file says what was given.
-	var raw struct {
-		Observe struct {
-			Bands map[string]jsontext.Value `json:"bands"`
-		} `json:"observe"`
-	}
-	if data, err := os.ReadFile(store.In(project).Config()); err == nil && json.Unmarshal(data, &raw) == nil {
-		given := raw.Observe.Bands
-		if v, ok := given["rules"]; ok {
-			s.Rules = nil
-			_ = json.Unmarshal(v, &s.Rules)
-		}
-		if v, ok := given["tiers"]; ok {
-			s.Tiers = nil
-			_ = json.Unmarshal(v, &s.Tiers)
-		}
-	}
 	var problems []string
 	for key := range b.Rest {
 		problems = append(problems, "observe.bands."+key+" is not a setting.")

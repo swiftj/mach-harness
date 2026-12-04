@@ -14,9 +14,6 @@ import (
 	"mach/internal/proc"
 )
 
-// timeouts are each command's limit, in seconds, unless audit.timeouts says otherwise.
-var timeouts = map[string]int{"build": 600, "test": 300, "lint": 300}
-
 func onPath(name string) bool {
 	_, err := exec.LookPath(name)
 	return err == nil

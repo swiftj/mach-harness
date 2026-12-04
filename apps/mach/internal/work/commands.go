@@ -37,8 +37,7 @@ type withHolder struct {
 }
 
 // command makes a *cli.Command of a verb. Every intent command takes --holder (the holder its step was claimed for);
-// a holder a person's take-over displaced is refused before anything is done, and a command that changes a ticket
-// says once what was committed outside the stations since the take-over.
+// one on a ticket runs through Ticket.RunStation.
 func (s *station) command(v verb) *cli.Command {
 	return &cli.Command{Name: v.name, Summary: v.summary, Args: v.args,
 		Flags: func(fs *flag.FlagSet) any {
@@ -61,65 +60,16 @@ func (s *station) command(v verb) *cli.Command {
 				}
 				id = c.Args[0]
 			}
-			var t *Ticket
-			if id != "" {
-				var err error
-				if t, err = At(c.Project, id, EnvOf(c)); err != nil {
-					return nil, err
-				}
-				if cfg, err := t.Config(); err == nil {
-					if stop := t.StationStop(*w.holder, v.changes, ClaimMinutes(cfg)); stop != "" {
-						return nil, refusal.New("taken-over", stop)
-					}
-				}
+			if id == "" {
+				return v.run(c)
 			}
-			around := t != nil && !v.quiet
-			watched := ""
-			if around && t.Started() {
-				watched = t.Watch(c)
+			t, err := At(c.Project, id, EnvOf(c))
+			if err != nil {
+				return nil, err
 			}
-			var value any
-			var err error
-			if around && s.n.Settle != nil {
-				value, err = s.around(c, t, func() (any, error) { return v.run(c) })
-			} else {
-				value, err = v.run(c)
-			}
-			if around {
-				t.AfterStation(c)
-			}
-			if r, ok := refusal.As(err); ok && v.gate != "" && t != nil {
-				code := r.Code
-				t.Log().Gate(v.station, v.gate, "refuse", &code, false, nil)
-			}
-			if watched != "" {
-				if a, ok := value.(*Answer); ok {
-					a.Fields["warnings"] = append(anyList(a.Fields["warnings"]), watched)
-				} else {
-					c.Out.Note("warning: %s", watched)
-				}
-			}
-			return value, err
+			return t.RunStation(c, StationCall{Holder: *w.holder, Changes: v.changes, Station: v.station, Gate: v.gate, Settle: s.n.Settle,
+				Quiet: v.quiet, WatchInAnswer: true}, func() (any, error) { return v.run(c) })
 		}}
-}
-
-// around runs one command on a ticket with its clone kept in line (0.38.1 workspace.around): before it the project and
-// the clone take each other's refs, and a working copy that is gone is made again; after it the project takes what it
-// committed. A failed sync before stops the command, one after a command that went through fails it, both under
-// workspace.SyncFailed; one after a command that itself failed is said as a warning. The ticket's record is read again
-// after the command, so a ticket the command opened is settled too.
-func (s *station) around(c *cli.Call, t *Ticket, run func() (any, error)) (any, error) {
-	if err := s.n.Settle(c, t.Project, t.workspaceTicket(), true, true, c.Now()); err != nil {
-		return nil, syncRefusal(err)
-	}
-	value, err := run()
-	if after := s.n.Settle(c, t.Project, t.workspaceTicket(), false, false, c.Now()); after != nil {
-		if err == nil {
-			return value, syncRefusal(after)
-		}
-		c.Out.Note("warning: %s", after.Error())
-	}
-	return value, err
 }
 
 // workspaceTicket is what the workspace package needs of this ticket, from its record; a ticket with no readable
@@ -142,13 +92,6 @@ func syncRefusal(err error) error {
 		return refusal.New(workspace.SyncFailed, e.Message)
 	}
 	return err
-}
-
-func anyList(v any) []any {
-	if list, ok := v.([]any); ok {
-		return list
-	}
-	return nil
 }
 
 func (s *station) commands() []*cli.Command {

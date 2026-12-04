@@ -1,6 +1,8 @@
 // Package config is a project's settings, .factory/config.json. Every default MACH has is in Default, in this file,
 // and nowhere else: code reads a setting from a Config and never supplies its own fallback. A setting the file does
 // not give keeps its default; a setting this version does not know is kept as it is when the file is written back.
+// A setting of the wrong JSON type keeps its default too, and Read reports it as a Problem (load.go): a wrong setting
+// never stops MACH. A map or a list the file gives replaces the default whole; it is not merged key by key.
 //
 // To add a setting: add the field to its section with its json name, give it its default in Default, and say what it
 // does in a comment on the field.
@@ -8,6 +10,7 @@ package config
 
 import (
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 
 	"mach/internal/store"
 )
@@ -35,6 +38,7 @@ type Config struct {
 	Product   Product   `json:"product"`
 	Git       Git       `json:"git"`
 	Commands  Commands  `json:"commands"`
+	Cleanup   Cleanup   `json:"cleanup"`
 
 	Rest store.Rest `json:"-"`
 }
@@ -48,7 +52,17 @@ type Tickets struct {
 	// StateNames names MACH's five states ("open", "in_progress", ...) as the tracker calls them.
 	StateNames map[string]string `json:"state_names"`
 	GitHub     GitHubTickets     `json:"github"`
-	Rest       store.Rest        `json:"-"`
+	// Jira is the Jira settings the merge station reads: where a Jira key links to.
+	Jira JiraTickets `json:"jira,omitzero"`
+	Rest store.Rest  `json:"-"`
+}
+
+// JiraTickets is tickets.jira.
+type JiraTickets struct {
+	// BrowseURL is where a Jira key is shown ("https://example.atlassian.net/browse/"); the change record and the pull
+	// request link a slice's key through it. nil: the key is shown as text. The merge station checks its form.
+	BrowseURL *string    `json:"browse_url,omitzero"`
+	Rest      store.Rest `json:"-"`
 }
 
 // GitHubTickets is the GitHub tracker's settings.
@@ -70,11 +84,14 @@ type Telemetry struct {
 
 // Models names the model each kind of work runs on.
 type Models struct {
-	Planning  string     `json:"planning"`
-	Contracts string     `json:"contracts"`
-	Build     string     `json:"build"`
-	Utility   string     `json:"utility"`
-	Rest      store.Rest `json:"-"`
+	Planning  string `json:"planning"`
+	Contracts string `json:"contracts"`
+	Build     string `json:"build"`
+	Utility   string `json:"utility"`
+	// Review is the model of a Low or Medium risk review seat (High risk seats are Opus); never models.build, which is
+	// the builder's. Blank means the default.
+	Review string     `json:"review"`
+	Rest   store.Rest `json:"-"`
 }
 
 // ReviewLevel is what review asks of a change at one risk level.
@@ -86,13 +103,16 @@ type ReviewLevel struct {
 }
 
 type Review struct {
-	MaxLoops            int         `json:"max_loops"`
-	NitCap              int         `json:"nit_cap"`
-	SecurityExceptionBy []string    `json:"security_exception_by"`
-	High                ReviewLevel `json:"high"`
-	Medium              ReviewLevel `json:"medium"`
-	Low                 ReviewLevel `json:"low"`
-	Rest                store.Rest  `json:"-"`
+	MaxLoops            int      `json:"max_loops"`
+	NitCap              int      `json:"nit_cap"`
+	SecurityExceptionBy []string `json:"security_exception_by"`
+	// SecurityVeto: any blocker of the security seat rejects the round. false leaves only a security-class blocker of
+	// high or critical impact vetoing.
+	SecurityVeto bool        `json:"security_veto"`
+	High         ReviewLevel `json:"high"`
+	Medium       ReviewLevel `json:"medium"`
+	Low          ReviewLevel `json:"low"`
+	Rest         store.Rest  `json:"-"`
 }
 
 // Level is the review rule for a risk ("High", "Medium", "Low", in any case); Medium for anything else.
@@ -127,31 +147,151 @@ type Intent struct {
 }
 
 type Verify struct {
-	ScreenEvidence string     `json:"screen_evidence"` // "prefer", "require" or "off"
-	Rest           store.Rest `json:"-"`
+	// ScreenEvidence: "prefer" (verify from logs and saved pages when no screen can be captured), "require" (stop
+	// instead) or "never" (do not try to capture the screen). Anything else reads as "prefer".
+	ScreenEvidence string `json:"screen_evidence"`
+	// Proof is how a slice's checks are proven: "drive" (the app is driven) or "tests", or one per app type
+	// ({"web": "tests", "default": "drive"}). Kept as written because it holds either shape; nil means "drive".
+	Proof jsontext.Value `json:"proof,omitzero"`
+	// MaxTries is how many failed captures of one check MACH makes before it marks the check unproven: 1 to 20.
+	MaxTries int `json:"max_tries"`
+	// Run is how to start the app for a capture: one recipe ({"start", "ready", ...}) or one per app type. Kept as
+	// written because it holds either shape (verify saves it with save-run).
+	Run jsontext.Value `json:"run,omitzero"`
+	// RequiredEvidence names, per app type, the evidence files a check needs (globs); it wins over everything else.
+	RequiredEvidence map[string][]string `json:"required_evidence,omitzero"`
+	// MergeWithUnproven: a check that could not be proven (never a failed one) is let through, owed after release.
+	MergeWithUnproven bool `json:"merge_with_unproven"`
+	// Neighbours is how many shipped scenarios near the change are driven again: a whole number from 0 to 10. Not set,
+	// they are driven only for a High-risk change, 2 of them. Kept as written: the verify station tells a value that
+	// is set from one that is not, reads 2 (what the template shipped before 0.29.0) as not set, and says what it
+	// cannot use.
+	Neighbours jsontext.Value `json:"neighbours,omitzero"`
+	// NeighboursEveryRisk: verify.neighbours applies at every risk, even when it is 2.
+	NeighboursEveryRisk bool       `json:"neighbours_every_risk"`
+	Rest                store.Rest `json:"-"`
 }
 
 type Audit struct {
 	Gold   int `json:"gold"`
 	Silver int `json:"silver"`
 	// MaxAgeDays is how many days a readiness audit stays good while the main branch moves on.
-	MaxAgeDays float64    `json:"max_age_days"`
-	Rest       store.Rest `json:"-"`
+	MaxAgeDays float64 `json:"max_age_days"`
+	// Commands are the project's commands the audit runs, by kind ("build", "test", "lint", "setup", "test_file"),
+	// when it should not find them itself.
+	Commands map[string]string `json:"commands,omitzero"`
+	// Timeouts are the audit's limits on the project's commands, in seconds.
+	Timeouts Timeouts   `json:"timeouts,omitzero"`
+	Rest     store.Rest `json:"-"`
+}
+
+// Timeouts are how long the project's commands may run, in seconds, by kind. A kind not given (nil), or given as
+// nothing above 0, has the limit Limit says.
+type Timeouts struct {
+	Build *float64   `json:"build,omitzero"`
+	Test  *float64   `json:"test,omitzero"`
+	Lint  *float64   `json:"lint,omitzero"`
+	Setup *float64   `json:"setup,omitzero"`
+	Rest  store.Rest `json:"-"`
+}
+
+// Set is the limit the project gave for a kind ("build", "test", "lint", "setup"), in seconds; 0 when it gave none
+// above 0.
+func (t Timeouts) Set(kind string) float64 {
+	var given *float64
+	switch kind {
+	case "build":
+		given = t.Build
+	case "test":
+		given = t.Test
+	case "lint":
+		given = t.Lint
+	case "setup":
+		given = t.Setup
+	}
+	if given == nil || *given <= 0 {
+		return 0
+	}
+	return *given
+}
+
+// CommandLimit is the limit on a project command of a kind when no setting gives one, in seconds: the audit's build 600,
+// test 300 and lint 300 (0.38.1 audit.py TIMEOUTS), and setup 1800 (build.py and merge.py DEFAULT_SETUP_TIMEOUT). 0
+// for another kind.
+func CommandLimit(kind string) int {
+	switch kind {
+	case "build":
+		return 600
+	case "test", "lint":
+		return 300
+	case "setup":
+		return 1800
+	}
+	return 0
 }
 
 type Build struct {
 	UpdateFromMain bool `json:"update_from_main"`
 	// Suite says when the builder runs the whole test suite: "checkpoints" or "every-task".
 	Suite string `json:"suite"`
-	// HeavyTests are globs of test files a checkpoint leaves out unless the task touched what they guard.
-	HeavyTests []string `json:"heavy_tests"`
+	// HeavyTests are the test files a checkpoint leaves out unless the task touched what they guard: each a glob of test
+	// files, or {"tests": [globs], "guards": [globs]}.
+	HeavyTests []HeavyTest `json:"heavy_tests"`
 	// Commands are the project's own commands, by name: "test", "test_file", "test_checkpoint", "build", "lint", ...
 	Commands map[string]string `json:"commands"`
 	// MaxLanes is how many lanes a plan's tasks may run in at once; less than 1 means the default.
 	MaxLanes int `json:"max_lanes"`
 	// RequireAudit: building starts only after a readiness audit that is still good. false turns the gate off.
-	RequireAudit bool       `json:"require_audit"`
-	Rest         store.Rest `json:"-"`
+	RequireAudit bool `json:"require_audit"`
+	// FetchMain: the main branch's upstream is fetched before a branch is brought up to date with it.
+	FetchMain bool `json:"fetch_main"`
+	// Timeouts are the build's limits on the project's commands; only setup is read (else audit.timeouts.setup).
+	Timeouts Timeouts `json:"timeouts,omitzero"`
+	// TestFilePattern is a regular expression for test files of a kind no test runner MACH knows; used only with
+	// build.commands.test_file. Blank: none.
+	TestFilePattern string     `json:"test_file_pattern,omitzero"`
+	Rest            store.Rest `json:"-"`
+}
+
+// HeavyTest is one entry of build.heavy_tests: a glob of test files (Glob), or {"tests": [globs], "guards": [globs]}.
+// An entry of either shape loads; an entry of another shape loads too, with nothing read from it, so the build station
+// can say what it could not use. It is written back as it was given.
+type HeavyTest struct {
+	Glob   string
+	Tests  []string
+	Guards []string
+	raw    jsontext.Value
+}
+
+// HeavyGlob is an entry that is one glob.
+func HeavyGlob(glob string) HeavyTest { return HeavyTest{Glob: glob} }
+
+func (h *HeavyTest) UnmarshalJSON(data []byte) error {
+	*h = HeavyTest{raw: jsontext.Value(data).Clone()}
+	switch h.raw.Kind() {
+	case '"':
+		return json.Unmarshal(data, &h.Glob)
+	case '{':
+		var entry struct {
+			Tests  jsontext.Value `json:"tests"`
+			Guards jsontext.Value `json:"guards"`
+		}
+		if json.Unmarshal(data, &entry) == nil {
+			_ = json.Unmarshal(entry.Tests, &h.Tests)
+			_ = json.Unmarshal(entry.Guards, &h.Guards)
+		}
+	}
+	return nil
+}
+
+func (h HeavyTest) MarshalJSON() ([]byte, error) {
+	if len(h.raw) > 0 {
+		return h.raw, nil
+	}
+	if h.Tests != nil || h.Guards != nil {
+		return json.Marshal(map[string][]string{"tests": h.Tests, "guards": h.Guards})
+	}
+	return json.Marshal(h.Glob)
 }
 
 type Workspace struct {
@@ -178,9 +318,13 @@ type Merge struct {
 }
 
 type Records struct {
-	Enabled bool       `json:"enabled"`
-	Dir     string     `json:"dir"`
-	Rest    store.Rest `json:"-"`
+	Enabled bool   `json:"enabled"`
+	Dir     string `json:"dir"`
+	// PublishCommand is the team's own command that takes a closed ticket's archive: a list of strings run without a
+	// shell, {archive} the archive's path and {ticket} the ticket ID (with no {archive}, the path is the last
+	// argument). nil: the archive stays on this machine.
+	PublishCommand []string   `json:"publish_command,omitzero"`
+	Rest           store.Rest `json:"-"`
 }
 
 type Observe struct {
@@ -225,8 +369,11 @@ type Factory struct {
 	MaxParallelHigh int `json:"max_parallel_high"`
 	// ClaimMinutes is how long a claim on a ticket's next step holds without a sign of life; less than 1 means the
 	// default.
-	ClaimMinutes int        `json:"claim_minutes"`
-	Rest         store.Rest `json:"-"`
+	ClaimMinutes int `json:"claim_minutes"`
+	// MaxBuilders is how many builders may run on this machine across tickets; less than 1 means max_parallel +
+	// build.max_lanes - 1, so one ticket can open all its lanes while the others build.
+	MaxBuilders int        `json:"max_builders,omitzero"`
+	Rest        store.Rest `json:"-"`
 }
 
 type Product struct {
@@ -249,22 +396,30 @@ type Commands struct {
 	Rest store.Rest     `json:"-"`
 }
 
+// Cleanup is the cleanup station's settings.
+type Cleanup struct {
+	// Archive is which closed tickets' archives are kept on this machine: "none", "raised" (those a problem was raised
+	// on) or "all". The cleanup station reads anything else as the default and says so.
+	Archive string     `json:"archive"`
+	Rest    store.Rest `json:"-"`
+}
+
 // Default is MACH's settings before a project changes any.
 func Default() *Config {
 	c := &Config{Version: 1}
 	c.Tickets = Tickets{Provider: "local", LocalPrefix: "LOCAL", Commands: map[string][]string{}, StateNames: map[string]string{},
 		GitHub: GitHubTickets{StatusComments: true, MonitorAccounts: []jsontext.Value{}}}
-	c.Models = Models{Planning: "fable", Contracts: "opus", Build: "opus", Utility: "haiku"}
-	c.Review = Review{MaxLoops: 3, NitCap: 5, SecurityExceptionBy: []string{},
+	c.Models = Models{Planning: "fable", Contracts: "opus", Build: "opus", Utility: "haiku", Review: "sonnet"}
+	c.Review = Review{MaxLoops: 3, NitCap: 5, SecurityExceptionBy: []string{}, SecurityVeto: true,
 		High:   ReviewLevel{Approvals: 3, Reviewers: 3, HumanApproval: true},
 		Medium: ReviewLevel{Approvals: 2, Reviewers: 3},
 		Low:    ReviewLevel{Approvals: 1, Reviewers: 1}}
 	c.Security.Scan.Enabled = true
 	c.Intent.SmallChange.Requirements, c.Intent.SmallChange.Scenarios = 3, 4
 	c.Intent.SmallChange.Questions, c.Intent.SmallChange.ChangedShippedRules = 5, 1
-	c.Verify.ScreenEvidence = "prefer"
+	c.Verify.ScreenEvidence, c.Verify.MaxTries = "prefer", 3
 	c.Audit = Audit{Gold: 90, Silver: 70, MaxAgeDays: 30}
-	c.Build = Build{UpdateFromMain: true, Suite: "checkpoints", MaxLanes: 3, RequireAudit: true}
+	c.Build = Build{UpdateFromMain: true, Suite: "checkpoints", MaxLanes: 3, RequireAudit: true, FetchMain: true}
 	c.Workspace.Isolation = "auto"
 	c.Merge.Mode, c.Merge.Method = "auto", "local"
 	c.Merge.Auto.Low, c.Merge.Auto.Medium, c.Merge.Auto.High = true, true, true
@@ -284,17 +439,16 @@ func Default() *Config {
 	c.Factory = Factory{MaxParallel: 4, MaxParallelHigh: 3, ClaimMinutes: 90}
 	c.Product.OperatorDecisions = "notify"
 	c.Git.AutoCommit = true
+	c.Cleanup.Archive = "none"
 	return c
 }
 
 // Load is the project's settings: the defaults, changed by whatever .factory/config.json gives. A project with no
-// settings file has the defaults. A file that cannot be read as settings is an error; MACH does not guess past it.
+// settings file has the defaults. A setting of the wrong type keeps its default (Read says which); a file that is not
+// JSON is an error, and MACH does not guess past it.
 func Load(project string) (*Config, error) {
-	c := Default()
-	if _, err := store.ReadOr(store.In(project).Config(), c); err != nil {
-		return nil, err
-	}
-	return c, nil
+	c, _, err := Read(project)
+	return c, err
 }
 
 // Save writes the settings back, keeping what this version does not know.

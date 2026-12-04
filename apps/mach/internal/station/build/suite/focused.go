@@ -90,8 +90,8 @@ func (s *Suite) SuiteMode() string {
 // configuredPattern is build.test_file_pattern, a regular expression for test files of a kind no runner here knows;
 // used only with build.commands.test_file.
 func (s *Suite) configuredPattern() *regexp.Regexp {
-	var given string
-	if raw := core.RestValue(s.B.Config.Build.Rest, "test_file_pattern"); raw == nil || json.Unmarshal(raw, &given) != nil || strings.TrimSpace(given) == "" {
+	given := s.B.Config.Build.TestFilePattern
+	if strings.TrimSpace(given) == "" {
 		return nil
 	}
 	re, err := regexp.Compile(given)

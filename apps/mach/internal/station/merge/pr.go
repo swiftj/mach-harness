@@ -208,8 +208,8 @@ func sortedKeys(v record.V) []string { return v.Keys() }
 
 // recordSection links the change record at the commit that added it when the repository is on GitHub, else names it.
 func (j *job) recordSection() []string {
-	var e record.Entry
-	if !j.records.Enabled || !j.extra("change_record", &e) || !record.PathRE.MatchString(e.Path) {
+	e := j.cell.ChangeRecord
+	if !j.records.Enabled || e == nil || !record.PathRE.MatchString(e.Path) {
 		return nil
 	}
 	where := "`" + e.Path + "`"
@@ -299,19 +299,7 @@ func (j *job) scanSection() []string {
 // ---- the approving round's findings on the pull request ----
 
 // PostedFindings is cell.json's "pull_request_findings": what was posted on the pull request, once.
-type PostedFindings struct {
-	PullRequest  string `json:"pull_request"`
-	Round        int    `json:"round"`
-	Head         string `json:"head"`
-	At           string `json:"at"`
-	How          string `json:"how"` // "review", "comment", "nothing to post" or "failed"
-	Attempts     int    `json:"attempts"`
-	Inline       *int   `json:"inline,omitzero"`
-	Summary      *int   `json:"summary,omitzero"`
-	NotShown     *int   `json:"not_shown,omitzero"`
-	ReviewFailed string `json:"review_failed,omitzero"`
-	Reason       string `json:"reason,omitzero"`
-}
+type PostedFindings = work.PostedFindings
 
 // Posted is what posting the findings did, for the merge's answer.
 type Posted struct {
@@ -547,7 +535,10 @@ func (j *job) postFindings(url, head string) Posted {
 		return Posted{Reason: "merge.pr.inline_findings is false in .factory/config.json."}
 	}
 	var earlier PostedFindings
-	known := j.extra("pull_request_findings", &earlier) && earlier.PullRequest == url
+	if j.cell.PullRequestFindings != nil {
+		earlier = *j.cell.PullRequestFindings
+	}
+	known := j.cell.PullRequestFindings != nil && earlier.PullRequest == url
 	if known && (earlier.How == "review" || earlier.How == "comment" || earlier.How == "nothing to post") {
 		p := Posted{Reason: fmt.Sprintf("Already done for this pull request (%s, %s).", earlier.How, earlier.At)}
 		if earlier.How != "nothing to post" {
@@ -565,7 +556,7 @@ func (j *job) postFindings(url, head string) Posted {
 	number, found := j.approvingFindings()
 	keep := func(p PostedFindings) PostedFindings {
 		p.PullRequest, p.Round, p.Head, p.At, p.Attempts = url, number, head, j.now(), attempts+1
-		_ = j.update(func(c *work.Cell) error { return c.SetExtra("pull_request_findings", p) })
+		_ = j.update(func(c *work.Cell) error { c.PullRequestFindings = &p; return nil })
 		return p
 	}
 	if len(found) == 0 {
@@ -646,7 +637,9 @@ func (j *job) reviewBody(number int, head string, inline, listed []finding, hidd
 		approved = head
 	}
 	var e record.Entry
-	j.extra("change_record", &e)
+	if j.cell.ChangeRecord != nil {
+		e = *j.cell.ChangeRecord
+	}
 	onRecord := e.Commit != nil && *e.Commit == head
 	from := head
 	if onRecord {
@@ -743,7 +736,8 @@ func (j *job) landByPR(main string, mergeNow bool, testedOn string) (prLanding, 
 		}
 		if err := j.update(func(c *work.Cell) error {
 			c.Stage = work.PROpen
-			return c.SetExtra("pull_request", url)
+			c.PullRequest = url
+			return nil
 		}); err != nil {
 			return prLanding{}, err
 		}

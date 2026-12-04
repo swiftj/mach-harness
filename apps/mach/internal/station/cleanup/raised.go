@@ -266,22 +266,17 @@ func raisedToPerson(c *cell, outcome string) Raised {
 // Archive settings: cleanup.archive.
 var archiveValues = []string{"none", "raised", "all"}
 
-const archiveDefault = "none"
-
 // archiveSetting is cleanup.archive, and a note when the value given cannot be used (it then reads as the default).
 func archiveSetting(cfg *config.Config) (string, string) {
-	var section map[string]jsontext.Value
-	if cfg == nil || store.Unmarshal(cfg.Rest["cleanup"], &section) != nil {
+	archiveDefault := config.Default().Cleanup.Archive
+	if cfg == nil {
 		return archiveDefault, ""
 	}
-	value, ok := section["archive"]
-	if !ok || string(value) == "null" {
-		return archiveDefault, ""
+	value := cfg.Cleanup.Archive
+	if slices.Contains(archiveValues, value) {
+		return value, ""
 	}
-	if s := str(value); slices.Contains(archiveValues, s) {
-		return s, ""
-	}
-	shown := string(value)
+	shown, _ := json.Marshal(value)
 	if len(shown) > 60 {
 		shown = shown[:60]
 	}

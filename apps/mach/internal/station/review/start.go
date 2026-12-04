@@ -153,8 +153,7 @@ func (s *Station) Start(ctx context.Context, t *work.Ticket) (*Started, error) {
 		} `json:"audit"`
 	}
 	_, _ = store.ReadOr(t.Path("build.json"), &audit)
-	var marked bool
-	_, _ = r.cell.Extra("human_review_required", &marked)
+	marked := r.cell.HumanReviewRequired != nil && *r.cell.HumanReviewRequired
 	if audit.Audit.HumanReviewRequired {
 		var tier string
 		_ = store.Unmarshal(audit.Audit.Tier, &tier)
@@ -405,13 +404,13 @@ func (r *round) deltaStart(ctx context.Context, earlierHead, head string) string
 // tuningOutside are the files a factory-tuning ticket changed beyond the factory's rules and its own spec and tests.
 // The merge station's own change record is not the ticket's change.
 func (r *round) tuningOutside(files []string) []string {
-	var record struct {
-		Path string `json:"path"`
+	record := ""
+	if r.cell.ChangeRecord != nil {
+		record = r.cell.ChangeRecord.Path
 	}
-	_, _ = r.cell.Extra("change_record", &record)
 	var out []string
 	for _, name := range files {
-		if !TuningFile(name) && name != record.Path {
+		if !TuningFile(name) && name != record {
 			out = append(out, name)
 		}
 	}

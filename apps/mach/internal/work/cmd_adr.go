@@ -12,6 +12,7 @@ import (
 	"mach/internal/gitx"
 	"mach/internal/policies"
 	"mach/internal/refusal"
+	"mach/internal/station/build/records"
 	"mach/internal/store"
 )
 
@@ -662,21 +663,14 @@ func (s *station) runADRAccept(c *cli.Call) (any, error) {
 			"then reviewed again in a repeat round, which uses none of its three rounds. The earlier round's record is kept, marked void."
 	} else {
 		// The acceptance is a commit on top of what was built: the build record moves to it, and the ticket is verified again.
-		moved := false
-		var report struct {
-			Head string     `json:"head"`
-			Rest store.Rest `json:"-"`
-		}
-		if store.Read(t.Path("build-report.json"), &report) == nil && report.Head == before {
-			report.Head = after
-			if err := store.Write(t.Path("build-report.json"), &report); err != nil {
-				return nil, err
-			}
-			moved = true
+		moved, err := records.MoveHeadFrom(t.Dir, before, after)
+		if err != nil {
+			return nil, err
 		}
 		if _, err := t.Update(func(fresh *Cell) error {
 			fresh.Stage = Built
-			return fresh.SetExtra("verification", nullValue{})
+			fresh.Verification = Cleared
+			return nil
 		}); err != nil {
 			return nil, err
 		}
@@ -689,11 +683,6 @@ func (s *station) runADRAccept(c *cli.Call) (any, error) {
 	}
 	return answer(out), nil
 }
-
-// nullValue is JSON null, for a field 0.38.1 sets to null rather than removes.
-type nullValue struct{}
-
-func (nullValue) MarshalJSON() ([]byte, error) { return []byte("null"), nil }
 
 // PendingAcceptance is the decision records this ticket's plan proposes that a person has not accepted yet
 // (adr.PendingAcceptance). The build of a High-risk ticket waits for them (BuildWaitsFor).

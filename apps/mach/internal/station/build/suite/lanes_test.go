@@ -49,7 +49,7 @@ func TestALanesLastStepRunsTheWholeSuiteAndItsSetupIsItsOwn(t *testing.T) {
 	}
 	lane, _ := core.ReadRecord(p.Path(".factory", "worktrees", ticket, "lanes", "L2", "lane.json"))
 	if _, ok := SetupRuns(lane)[s.B.Work()]; !ok {
-		t.Errorf("a lane always saves its setup run: %s", lane.Rest["setup_runs"])
+		t.Errorf("a lane always saves its setup run: %v", lane.SetupRuns)
 	}
 
 	// A suspected flaky run in a lane is kept on the task too, which the join copies.
@@ -87,9 +87,8 @@ func TestTheRunnersRecordsOf0381RoundTrip(t *testing.T) {
 		if !ok || !reflect.DeepEqual(a, b) {
 			t.Errorf("%s test_file_check: %v, now %v", name, a, b)
 		}
-		var base BaselineRecord
-		if found, err := rec.Extra("baseline_run", &base); !found || err != nil || !base.Passed || !strings.Contains(base.Command, "unittest") {
-			t.Errorf("%s baseline_run: %+v %v", name, base, err)
+		if base := rec.BaselineRun; !base.Pass() || base.Command == nil || !strings.Contains(*base.Command, "unittest") {
+			t.Errorf("%s baseline_run: %+v", name, base)
 		}
 	}
 }

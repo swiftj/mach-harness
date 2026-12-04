@@ -11,8 +11,8 @@
 // This package is the one writer of a ticket's review/ folder (decision.json; round-<n>/packet.json, diff.patch,
 // delta.patch, findings.md, person-findings.md, decision.json, ratings.json and votes/<seat>.json) and of
 // review-findings-<n>.md, the copy of a round's findings the build station's revision works from (CopyFindings). The
-// merge station voids an approval and sends a ticket back through Void and MergeSendBack, so those records keep one
-// writer. Rounds themselves (how many a ticket has, a person's carry-on) are work's.
+// merge station voids an approval and sends a ticket back through Void and MergeSendBack, and writes its notes in
+// review/ (merge-findings.md, merge-retry.md, merge-recheck.md) through MergeNote, so those records keep one writer. Rounds themselves (how many a ticket has, a person's carry-on) are work's.
 //
 // Other parts of MACH call the Station's methods directly: Start, Submit, Tally, ApproveHuman, SendBack, Except, Rate,
 // Status, and ExceptionState (the run station's walkthrough offers an exception only where Except would accept it).

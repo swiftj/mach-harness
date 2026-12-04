@@ -88,7 +88,7 @@ func (t *Tracker) ticketFinished(id string) bool {
 	type run struct {
 		TicketID any `json:"ticket_id"`
 	}
-	runs, _, _ := store.Events[run](t.factory("archive", "runs.jsonl"))
+	runs, _, _ := store.Events[run](store.In(t.Project).Archive("runs.jsonl"))
 	for _, r := range runs {
 		if s, ok := r.TicketID.(string); ok && s == id {
 			return true

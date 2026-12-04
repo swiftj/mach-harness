@@ -334,8 +334,12 @@ func TestWhenStartPlansLanes(t *testing.T) {
 func TestTheLaneSettings(t *testing.T) {
 	t.Parallel()
 	read := func(js string) *config.Config {
-		c := config.Default()
-		if err := store.Unmarshal([]byte(js), c); err != nil {
+		project := t.TempDir() // read as a command reads it: a setting of the wrong type keeps its default
+		if err := store.WriteFile(store.In(project).Config(), []byte(js), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c, err := config.Load(project)
+		if err != nil {
 			t.Fatal(err)
 		}
 		return c

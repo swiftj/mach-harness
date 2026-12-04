@@ -86,11 +86,6 @@ func (j *job) remoteTip(main string) string {
 	return ""
 }
 
-// wsTicket is what the workspace package needs to keep a clone in line.
-func (j *job) wsTicket() workspace.Ticket {
-	return workspace.Ticket{ID: j.t.ID, Branch: j.branch, Checkout: workspace.CheckoutOf(j.cell.Isolation, j.cell.Checkout), Merged: j.cell.Stage == work.Merged}
-}
-
 // syncIn: a ticket whose working copy is a clone takes the project's main, origin/<main> as just fetched and MACH's
 // refs. Nothing for a worktree.
 func (j *job) syncIn(main string) error {
@@ -308,7 +303,8 @@ func (j *job) renumber(main string, c *clash) error {
 		if work.Val(cell.SliceID) == c.sliceID {
 			cell.SliceID = work.Str(newID)
 		}
-		return cell.SetExtra("renumbered", map[string]string{"from": c.sliceID, "to": newID, "because": c.theirs, "commit": head, "at": at})
+		cell.Renumbered = &work.Renumbered{From: c.sliceID, To: newID, Because: c.theirs, Commit: head, At: at}
+		return nil
 	}); err != nil {
 		return err
 	}
@@ -367,7 +363,8 @@ func (j *job) renumberTheirs(main string, c *clash, newID string) error {
 	}
 	head, at := j.head(), j.now()
 	if err := j.update(func(cell *work.Cell) error {
-		return cell.SetExtra("renumbered_other", map[string]string{"slice_id": c.sliceID, "spec": c.theirs, "to": newID, "as": target, "commit": head, "at": at})
+		cell.RenumberedOther = &work.RenumberedOther{SliceID: c.sliceID, Spec: c.theirs, To: newID, As: target, Commit: head, At: at}
+		return nil
 	}); err != nil {
 		return err
 	}
@@ -381,12 +378,7 @@ func (j *job) renumberTheirs(main string, c *clash, newID string) error {
 }
 
 // LandedFirst is cell.json's "landed_first": another copy of this slice landed on main first.
-type LandedFirst struct {
-	SliceID   string  `json:"slice_id"`
-	Commit    *string `json:"commit"`
-	Ref       string  `json:"ref"`
-	Rechecked string  `json:"rechecked,omitzero"`
-}
+type LandedFirst = work.LandedFirst
 
 // landOnTop is the meeting point for a person's merge of a second copy of a slice that already landed. When, with main
 // brought in, nothing in this copy differs from main, the ticket is closed out as merged (ALREADY_ON_MAIN). Otherwise,
@@ -401,10 +393,13 @@ func (j *job) landOnTop(main, mainHead string, l *Landed, byPerson bool) (*Resul
 	if commit == "" {
 		commit = mainHead
 	}
-	var earlier LandedFirst
-	j.extra("landed_first", &earlier)
-	first := LandedFirst{SliceID: sliceID, Commit: work.Str(l.Commit), Ref: l.Ref, Rechecked: earlier.Rechecked}
-	save := func() error { return j.update(func(c *work.Cell) error { return c.SetExtra("landed_first", first) }) }
+	first := LandedFirst{SliceID: sliceID, Commit: work.Str(l.Commit), Ref: l.Ref}
+	if earlier := j.cell.LandedFirst; earlier != nil {
+		first.Rechecked = earlier.Rechecked
+	}
+	save := func() error {
+		return j.update(func(c *work.Cell) error { kept := first; c.LandedFirst = &kept; return nil })
+	}
 	if err := save(); err != nil {
 		return nil, err
 	}
@@ -441,7 +436,8 @@ func (j *job) landOnTop(main, mainHead string, l *Landed, byPerson bool) (*Resul
 	landedHead := j.head()
 	if err := j.update(func(c *work.Cell) error {
 		c.Stage = work.Merged
-		return c.SetExtra("merged", Merged{At: j.now(), Method: j.method, LandedCommit: landedHead, AlreadyOnMain: commit, ByPerson: byPerson})
+		c.Merged = &Merged{At: j.now(), Method: j.method, LandedCommit: landedHead, AlreadyOnMain: commit, ByPerson: byPerson}
+		return nil
 	}); err != nil {
 		return nil, err
 	}

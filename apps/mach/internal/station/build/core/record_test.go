@@ -125,3 +125,52 @@ func indexOf(s, sub string) int {
 	}
 	return -1
 }
+
+// The station's own fields of build.json, in every shape 0.38.1 writes them, are read and written back as they were,
+// and a record without them is written without them.
+func TestStationFieldsRoundTrip(t *testing.T) {
+	records := []string{
+		`{"loop":1,"hardening":false,"test_cmd":null,"lint_cmd":null,"tasks":[],"test_files":[],"deviations":[]}`,
+		`{"loop":1,"hardening":true,"test_cmd":"t","lint_cmd":"l","tasks":[],"test_files":[],"deviations":[],` +
+			`"baseline_run":{"command":"t","exit_code":1,"passed":false,"seconds":0.5,"scope":"whole suite","note":"Hardening ticket: x","failing_at_start":"FAIL"},` +
+			`"estimate":{"at":"a","tasks":2,"whole_suite_seconds":1.5,"expected_whole_runs":2,"expected_test_seconds":3,"old_way_seconds":3,"says":"s","later":1},` +
+			`"setup_runs":{"/w":{"command":"c","fingerprint":"f","files":[],"checkout":null,"at":"a","seconds":2,"by":"mach install for T01"}},` +
+			`"lint_at_start":{"command":"l","status":"unverified","note":"n","at":"a"},` +
+			`"suspected_flaky":[{"step":"green","task":null,"loop":1,"at":"a","command":"c","ran_on":null,"tests":[{"name":"n"}],` +
+			`"first_run":{"passed":false,"exit_code":1,"seconds":1,"output_tail":"o"},"second_run":{"passed":true,"exit_code":0,"seconds":1}}]}`,
+		`{"loop":0,"hardening":true,"test_cmd":null,"lint_cmd":null,"tasks":[],"test_files":[],"deviations":[],` +
+			`"baseline_run":{"skipped":"Hardening ticket with no test command yet."},"setup_runs":{},"suspected_flaky":[]}`,
+	}
+	for _, data := range records {
+		var r Record
+		if err := store.Unmarshal([]byte(data), &r); err != nil {
+			t.Fatalf("%s: %v", data, err)
+		}
+		out, err := store.Marshal(&r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var was, now any
+		_ = json.Unmarshal([]byte(data), &was)
+		_ = json.Unmarshal(out, &now)
+		if d := diff("", was, now); d != "" {
+			t.Errorf("%s changed on a read and write: %s\n%s", data, d, out)
+		}
+	}
+}
+
+// A lane's record merged with disk's keeps both sides' setup runs; this command's own run of a working copy wins.
+func TestMergeLaneKeepsBothSetupRuns(t *testing.T) {
+	mine := &Record{MadeAt: "m", SetupRuns: map[string]SetupRun{"/a": {Command: "mine"}}}
+	disk := &Record{MadeAt: "m", SetupRuns: map[string]SetupRun{"/a": {Command: "disk"}, "/b": {Command: "disk"}}}
+	merged := MergeLane(mine, disk)
+	if len(merged.SetupRuns) != 2 || merged.SetupRuns["/a"].Command != "mine" || merged.SetupRuns["/b"].Command != "disk" {
+		t.Fatalf("setup_runs: %+v", merged.SetupRuns)
+	}
+	if disk.SetupRuns["/a"].Command != "disk" || len(mine.SetupRuns) != 1 {
+		t.Fatal("the merge changed the records it read")
+	}
+	if got := MergeLane(mine, &Record{MadeAt: "m"}); got.SetupRuns["/a"].Command != "mine" {
+		t.Fatalf("disk without setup_runs: %+v", got.SetupRuns)
+	}
+}

@@ -67,7 +67,7 @@ tests/test_lifecycle.py::ConcurrencyTest -> internal/work TestLifecycleConcurren
 tests/test_lifecycle.py::FailureTest -> internal/work TestLifecycleTornLineAndNoTicket
 tests/test_lifecycle.py::HistoryTest -> internal/work TestLifecycleVisitsAndRounds, TestLifecycleExecutionIDAndSafeData, TestLifecycleClosingExitsOpenVisits
 tests/test_lifecycle.py::ModuleTest -> internal/work TestLifecycleTornLineAndNoTicket, TestLifecycleExecutionIDAndSafeData
-tests/test_lifecycle.py::WholeBeltTest -> internal/work TestFixtureRecordsSurviveARoundTrip
+tests/test_lifecycle.py::WholeBeltTest -> internal/work TestFixtureRecordsSurviveARoundTrip; internal/joined TestTheWholeBeltInOneHistory
 tests/test_mach_claim.py::Base -> dropped: a fixture base class, no tests of its own
 tests/test_mach_claim.py::CellClaimTest -> internal/work TestClaimCommand
 tests/test_mach_claim.py::FreshnessTest -> internal/work TestClaimFreshnessAndTakeOver, TestClaimMinutesFromSettings
@@ -409,9 +409,6 @@ tests/test_build.py::PlanParsingTest -> internal/station/build TestParsePlanGive
 tests/test_build_setup.py::SetCommandsSetupTest -> internal/station/build TestSetCommandsRecordsAndRunsTheSetupCommand, TestAFailingSetupIsRecordedSaidAndTheBuildCarriesOn, TestSetupWithATestCommandSetsBoth
 tests/test_build_setup.py::RevisionTaskIdsTest -> internal/station/build TestAddTaskRefusesAnIDTheSpecDoesNotHave, TestEditTaskCorrectsAPendingRevisionTask, TestEditTaskIsOnlyForRevisionTasks
 tests/test_security_scan.py::BuildGateTest -> internal/station/build TestACommitHoldingASecretIsRefusedWithFileLineAndKind, TestNewFilesAndEveryStepAreCheckedForSecrets, TestTheNotASecretOverrideIsRecordedWithoutTheValue, TestTheSecretsGateSwitchedOffLetsItThroughAndTheReportSaysSo
-tests/test_native_station_program.py::RealProgramBase -> dropped: the Python/Go switch for the build station; with one program there is nothing to switch
-tests/test_native_station_program.py::LibBridgeTest -> dropped: the lib bridge between Python and the native build station, gone with the switch
-tests/test_native_station_program.py::FreshestMainTest -> internal/station/build/mainline TestTheFactoryKeepsThePaceOfItsOwnFetches
 tests/test_native_station.py::RuleTest -> dropped: native_station.py's rule for which stations run natively, gone with the switch
 tests/test_native_station.py::CommandTest -> dropped: native_station.py's shell command for the native station, gone with the switch
 tests/test_native_station.py::BothWaysBase -> dropped: runs the build station both as Python and as the native program; one program now

@@ -2,6 +2,7 @@ package review
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -275,8 +276,7 @@ func (s *Station) Status(_ context.Context, t *work.Ticket) (*Status, error) {
 		return nil, err
 	}
 	var outcome *string
-	var o string
-	if found, _ := r.cell.Extra("review", &o); found && o != "" {
+	if o := r.cell.Review; o != "" {
 		outcome = &o
 	}
 	out := &Status{TicketID: t.ID, Stage: r.cell.Stage, Review: outcome, Round: r.loop + 1, Panel: []string{}, Voted: map[string]string{}, WaitingFor: []string{}}
@@ -306,49 +306,84 @@ func ReadDecision(t *work.Ticket) (*Decision, bool, error) {
 
 // Void is the merge station voiding an approval: something was added after review, or what landed on main touches the
 // same ground. The latest decision is marked VOID with how; the round's own record keeps who approved, which commit,
-// and is marked voided too, so the re-review opens a new folder. No judging round is used. v.Reason, v.ApprovedCommit
-// and v.BranchCommit are given by the caller; when v.ApprovedCommit is "" the decision's head is taken.
+// and is marked voided too, so the re-review opens a new folder. No judging round is used. v.Reason and v.BranchCommit
+// are given by the caller; when v.ApprovedCommit is "" the decision's head is taken. A ticket with no decision has
+// nothing to void. 0.38.1: merge.py void_approval.
 func Void(t *work.Ticket, v VoidRecord, now string) error {
-	d, found, err := ReadDecision(t)
-	if err != nil || !found {
-		return err
+	if !isFile(t.Path("review", "decision.json")) {
+		return nil
 	}
-	if v.ApprovedCommit == "" {
-		v.ApprovedCommit = d.Head
-	}
-	if v.By == "" {
-		v.By = "merge station"
-	}
-	v.VoidedAt = now
-	d.Outcome, d.VoidReason, d.Void = "VOID", str(v.Reason), &v
-	if err := store.Write(t.Path("review", "decision.json"), d); err != nil {
+	var d Decision
+	err := store.Update(t.Path("review", "decision.json"), &d, func(d *Decision) error {
+		if v.ApprovedCommit == "" {
+			v.ApprovedCommit = d.Head
+		}
+		if v.By == "" {
+			v.By = "merge station"
+		}
+		v.VoidedAt = now
+		d.Outcome, d.VoidReason, d.Void = "VOID", str(v.Reason), &v
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 	folder := t.Path("review", "round-"+itoa(d.Round))
 	if f := val(d.Findings); filepath.Base(f) == "findings.md" && strings.HasPrefix(f, t.Path("review")+string(filepath.Separator)) {
 		folder = filepath.Dir(f)
 	}
-	var kept Decision
-	if found, _ := store.ReadOr(filepath.Join(folder, "decision.json"), &kept); found && kept.Head == v.ApprovedCommit {
-		before := kept.Outcome
-		kept.Void, kept.OutcomeBeforeVoid, kept.Outcome = &v, &before, "VOID"
-		return store.Write(filepath.Join(folder, "decision.json"), &kept)
+	kept := filepath.Join(folder, "decision.json")
+	if !isFile(kept) {
+		return nil
 	}
-	return nil
+	var round Decision
+	err = store.Update(kept, &round, func(round *Decision) error {
+		if round.Head != v.ApprovedCommit {
+			return errUnchanged
+		}
+		before := round.Outcome
+		round.Void, round.OutcomeBeforeVoid, round.Outcome = &v, &before, "VOID"
+		return nil
+	})
+	if errors.Is(err, errUnchanged) {
+		return nil
+	}
+	return err
+}
+
+// errUnchanged stops store.Update writing anything.
+var errUnchanged = errors.New("unchanged")
+
+// The merge station's notes in a ticket's review/ folder.
+const (
+	MergeFindingsNote = "merge-findings.md" // why the merge sent the ticket back to the builder
+	MergeRetryNote    = "merge-retry.md"    // why the merge stopped for a person (tests outside the ticket failed twice)
+	MergeRecheckNote  = "merge-recheck.md"  // why the ticket is verified and reviewed again after main moved on
+)
+
+// MergeNote writes one of the merge station's notes (MergeFindingsNote, MergeRetryNote, MergeRecheckNote) in the
+// ticket's review/ folder and returns its path.
+func MergeNote(t *work.Ticket, name, text string) (string, error) {
+	switch name {
+	case MergeFindingsNote, MergeRetryNote, MergeRecheckNote:
+	default:
+		return "", fmt.Errorf("%s is not one of the merge station's notes", name)
+	}
+	path := t.Path("review", name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return "", err
+	}
+	return path, store.WriteFile(path, []byte(text), 0o644)
 }
 
 // MergeSendBack is the merge station handing the branch back to the build station: the latest decision becomes a
-// rejection by the merge station, with its findings, at the branch's commit now.
+// rejection by the merge station, with its findings, at the branch's commit now. 0.38.1: merge.py send_back.
 func MergeSendBack(t *work.Ticket, head, findings string) error {
-	d, found, err := ReadDecision(t)
-	if err != nil {
-		return err
-	}
-	if !found {
-		d = &Decision{}
-	}
-	d.Outcome, d.Head, d.Findings, d.RejectedBy = "REJECTED", head, str(findings), str("merge station")
-	return store.Write(t.Path("review", "decision.json"), d)
+	var d Decision
+	return store.Update(t.Path("review", "decision.json"), &d, func(d *Decision) error {
+		d.Outcome, d.Head, d.Findings, d.RejectedBy = "REJECTED", head, str(findings), str("merge station")
+		return nil
+	})
 }
 
 // CopyFindings writes review-findings-<loop>.md, the copy of a round's findings the build station's revision works

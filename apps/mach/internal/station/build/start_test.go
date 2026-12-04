@@ -135,8 +135,7 @@ func TestHighRiskAlwaysNeedsAPerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Mach("build", "start", ticket).OK()
-	var required bool
-	if _, err := f.cell().Extra("human_review_required", &required); err != nil || !required {
+	if required := f.cell().HumanReviewRequired; required == nil || !*required {
 		t.Fatal("a High-risk ticket's build does not need a person's review")
 	}
 }
@@ -193,10 +192,10 @@ func TestBronzeAllowsOnlyHardeningTickets(t *testing.T) {
 	if !a.Audit.HumanReviewRequired {
 		t.Fatal("a hardening ticket on Bronze does not need a person's review")
 	}
-	var baseline map[string]any
-	_, _ = f.build().Record.Extra("baseline_run", &baseline)
-	if f.build().Record.Suite != "green" || baseline["note"] != "Hardening ticket: started from a passing suite." {
-		t.Fatalf("baseline_run: %v", baseline)
+	baseline := f.build().Record.BaselineRun
+	if f.build().Record.Suite != "green" || baseline == nil || baseline.Note != "Hardening ticket: started from a passing suite." ||
+		baseline.FailingAtStart == nil || *baseline.FailingAtStart != "" {
+		t.Fatalf("baseline_run: %+v", baseline)
 	}
 }
 
@@ -206,11 +205,10 @@ func TestHardeningTicketRecordsASuiteThatWasAlreadyFailing(t *testing.T) {
 	f.Write(".factory/tickets/LOCAL-001.md", hardeningTicket)
 	f.config(map[string]any{"build": map[string]any{"commands": map[string]any{"test": `python3 -c 'print("FAIL: test_old"); raise SystemExit(1)'`}}})
 	f.Mach("build", "start", ticket).OK()
-	var baseline map[string]any
-	_, _ = f.build().Record.Extra("baseline_run", &baseline)
-	if f.build().Record.Suite != "red" || !strings.Contains(baseline["note"].(string), "already failing at the start") ||
-		!strings.Contains(baseline["failing_at_start"].(string), "FAIL: test_old") {
-		t.Fatalf("baseline_run: %v", baseline)
+	baseline := f.build().Record.BaselineRun
+	if f.build().Record.Suite != "red" || baseline == nil || !strings.Contains(baseline.Note, "already failing at the start") ||
+		baseline.FailingAtStart == nil || !strings.Contains(*baseline.FailingAtStart, "FAIL: test_old") {
+		t.Fatalf("baseline_run: %+v", baseline)
 	}
 }
 
@@ -317,10 +315,9 @@ func TestTheStartWithNoTestCommandRecordsNothingAndSaysBothWaysForward(t *testin
 	}
 	var a StartAnswer
 	f.Mach("build", "start", ticket, "--test-cmd", "mach-test-tool-not-installed-yet -q").OK().Into(&a)
-	var baseline map[string]any
-	_, _ = f.build().Record.Extra("baseline_run", &baseline)
-	if !strings.Contains(baseline["skipped"].(string), "could not run at the start") {
-		t.Fatalf("baseline_run: %v", baseline)
+	baseline := f.build().Record.BaselineRun
+	if baseline == nil || !strings.Contains(baseline.Skipped, "could not run at the start") || baseline.Passed != nil || baseline.Command != nil {
+		t.Fatalf("baseline_run: %+v", baseline)
 	}
 }
 

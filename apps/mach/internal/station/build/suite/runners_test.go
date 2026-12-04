@@ -1,7 +1,6 @@
 package suite
 
 import (
-	"encoding/json/jsontext"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,7 +10,6 @@ import (
 	"testing"
 
 	"mach/internal/station/build/core"
-	"mach/internal/store"
 	"mach/internal/testkit"
 )
 
@@ -110,7 +108,7 @@ func TestRunnerCommands(t *testing.T) {
 			t.Error("without the setting no runner knows it")
 		}
 		s.B.Config.Build.Commands = map[string]string{"test_file": "make test-files FILES='{files}'"}
-		s.B.Config.Build.Rest = store.Rest{"test_file_pattern": jsontext.Value(`"_spec\\.rb$"`)}
+		s.B.Config.Build.TestFilePattern = `_spec\.rb$`
 		if s.TestKind("spec/invite_spec.rb", true) != "other" {
 			t.Error("the pattern names it")
 		}
@@ -125,9 +123,7 @@ func TestATaskWithATestNoRunnerKnowsRunsTheWholeSuite(t *testing.T) {
 	dir := t.TempDir()
 	put(t, dir, map[string]string{"spec/invite_spec.rb": "", "tests/test_x.py": ""})
 	rec := &core.Record{TestFileCmd: ptr("python -m unittest {files}"), Focused: core.Raw(map[string]RunnerCheck{"python": {Trusted: true}})}
-	if err := rec.SetExtra("baseline_run", BaselineRecord{Passed: true}); err != nil {
-		t.Fatal(err)
-	}
+	rec.BaselineRun = &BaselineRecord{Passed: ptr(true)}
 	s := fakeIn(t, dir, rec)
 	plan, why, _ := s.FocusedPlan([]string{"spec/invite_spec.rb", "tests/test_x.py"}, false)
 	if plan != nil || !strings.Contains(why, "build.commands.test_file") {
@@ -156,9 +152,7 @@ func TestCalibratingARunner(t *testing.T) {
 	calibrate := func(body string) (RunnerCheck, *Suite) {
 		p.Program("go", body)
 		rec := &core.Record{}
-		if err := rec.SetExtra("baseline_run", BaselineRecord{Passed: true}); err != nil {
-			t.Fatal(err)
-		}
+		rec.BaselineRun = &BaselineRecord{Passed: ptr(true)}
 		s := fakeIn(t, p.Dir, rec)
 		check, err := s.RunnerCheck("go")
 		if err != nil {

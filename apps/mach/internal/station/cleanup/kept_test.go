@@ -67,7 +67,8 @@ func TestTheSettingAndTheFlag(t *testing.T) {
 	t.Run("an unusable value reads as the default", func(t *testing.T) {
 		s := newScene(t)
 		s.mergedByTheLine()
-		for value, noted := range map[string]bool{`"sometimes"`: true, `3`: true, `null`: false, `["all"]`: true} {
+		// A value of the wrong type is said by config, as a note on every command, rather than by the station.
+		for value, noted := range map[string]bool{`"sometimes"`: true, `null`: false, `3`: false, `["all"]`: false} {
 			s.configure(`{"cleanup": {"archive": ` + value + `}}`)
 			p := s.ok("plan", "LOCAL-001")
 			if p.str("archive_decision.setting") != "none" || p.get("archive_decision.kept") != false || (p.get("archive_decision.setting_note") != nil) != noted {
@@ -521,7 +522,7 @@ func TestThePublishCommand(t *testing.T) {
 		}
 		s2 := newScene(t)
 		s2.mergedByTheLine()
-		s2.configure(`{"records": {"publish_command": "upload {archive}"}}`)
+		s2.configure(`{"records": {"publish_command": ["upload", ""]}}`)
 		if !strings.Contains(s2.ok("run", "LOCAL-001").str("published.note"), "must be a list of strings") {
 			t.Fatal("not said")
 		}

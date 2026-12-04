@@ -88,11 +88,10 @@ func strongModel(cfg *config.Config) string {
 // seatModel is a Low or Medium seat's model: models.review, else Sonnet. Never models.build, which is the builder's
 // (0.38.0 moved the builder to Opus and the seats stayed where they were).
 func seatModel(cfg *config.Config) string {
-	var model string
-	if raw, ok := cfg.Models.Rest["review"]; ok && store.Unmarshal(raw, &model) == nil && strings.TrimSpace(model) != "" {
+	if model := strings.TrimSpace(cfg.Models.Review); model != "" {
 		return model
 	}
-	return "sonnet"
+	return config.Default().Models.Review
 }
 
 // panelFor is the panel a tier seats, with the project's settings (review.<tier>) applied.

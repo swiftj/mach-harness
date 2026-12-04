@@ -18,7 +18,7 @@ func TestALanesGreenIsHeldByLintToo(t *testing.T) {
 	p.Program("lint-standin", lintBody)
 	set(t, p, func(r *core.Record) {
 		r.LintCmd = s("lint-standin")
-		_ = r.SetExtra("lint_at_start", report.LintAtStart{Command: "lint-standin", Status: "pass", At: "x"})
+		r.LintAtStart = &report.LintAtStart{Command: "lint-standin", Status: "pass", At: "x"}
 	})
 	lane, err := open(t, p).Lane("L2")
 	if err != nil {
@@ -103,7 +103,7 @@ func TestALinterWhoseToolsAreMissingStopsTheStart(t *testing.T) {
 	b.Record.LintCmd = s("nolint")
 	_, err := RecordChecksAtStart(b, "")
 	contains(t, refused(t, err, "checkout-not-set-up"), "so the working copy is not set up", "The lint tools are not installed", "--setup-cmd")
-	if found, _ := b.Record.Extra("lint_at_start", new(report.LintAtStart)); found {
+	if b.Record.LintAtStart != nil {
 		t.Error("nothing is recorded for a working copy that is not set up")
 	}
 	b.Record.LintCmd = s("no-such-linter-anywhere")

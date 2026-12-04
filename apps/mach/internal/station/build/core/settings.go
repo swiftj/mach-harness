@@ -1,70 +1,17 @@
 package core
 
 import (
-	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"strings"
 
 	"mach/internal/config"
 	"mach/internal/store"
 )
 
-// The settings the build station reads that config.Config does not name yet; each is read from the section's Rest, with
-// its default here. (Reported to the lead: config should gain build.fetch_main, build.timeouts, audit.timeouts,
-// audit.commands and factory.max_builders.)
-
 const (
 	DefaultMaxLanes    = 3  // build.max_lanes
 	DefaultMaxParallel = 4  // factory.max_parallel
 	DefaultClaimMins   = 90 // factory.claim_minutes
 )
-
-// RestValue is the value at a path below a section's Rest ("timeouts", "test"), or nil.
-func RestValue(rest store.Rest, path ...string) jsontext.Value {
-	if len(path) == 0 {
-		return nil
-	}
-	raw, ok := rest[path[0]]
-	for _, name := range path[1:] {
-		if !ok {
-			return nil
-		}
-		var obj map[string]jsontext.Value
-		if json.Unmarshal(raw, &obj) != nil {
-			return nil
-		}
-		raw, ok = obj[name]
-	}
-	if !ok {
-		return nil
-	}
-	return raw
-}
-
-// RestNumber is a positive number at a path, or 0.
-func RestNumber(rest store.Rest, path ...string) float64 {
-	var n float64
-	raw := RestValue(rest, path...)
-	if raw == nil || raw.Kind() != '0' || json.Unmarshal(raw, &n) != nil || n <= 0 {
-		return 0
-	}
-	return n
-}
-
-// RestWhole is a whole number of at least 1 at a path, or 0.
-func RestWhole(rest store.Rest, path ...string) int {
-	n := RestNumber(rest, path...)
-	if n < 1 || n != float64(int(n)) {
-		return 0
-	}
-	return int(n)
-}
-
-// RestFalse reports whether the value at a path is an explicit false (a setting that is on unless turned off).
-func RestFalse(rest store.Rest, path ...string) bool {
-	raw := RestValue(rest, path...)
-	return raw != nil && string(raw) == "false"
-}
 
 // MaxLanes is build.max_lanes: how many lanes one ticket may run at once. 1 builds one task at a time.
 func MaxLanes(c *config.Config) int {
@@ -77,7 +24,7 @@ func MaxLanes(c *config.Config) int {
 // MaxBuilders is factory.max_builders: builders on this machine across tickets. Set, it is used as written; otherwise
 // factory.max_parallel + build.max_lanes - 1, so one ticket can open all its lanes while the others build.
 func MaxBuilders(c *config.Config) int {
-	if n := RestWhole(c.Factory.Rest, "max_builders"); n > 0 {
+	if n := c.Factory.MaxBuilders; n > 0 {
 		return n
 	}
 	parallel := c.Factory.MaxParallel
@@ -96,26 +43,22 @@ func ClaimLimit(c *config.Config) int {
 }
 
 // FetchMain is build.fetch_main: whether the main branch's upstream is fetched before the branch is brought up to date.
-func FetchMain(c *config.Config) bool { return !RestFalse(c.Build.Rest, "fetch_main") }
+func FetchMain(c *config.Config) bool { return c.Build.FetchMain }
 
 // TestLimitSet is audit.timeouts.test, when the project set it to a positive number of seconds; 0 otherwise.
-func TestLimitSet(c *config.Config) int { return int(RestNumber(c.Audit.Rest, "timeouts", "test")) }
+func TestLimitSet(c *config.Config) int { return int(c.Audit.Timeouts.Set("test")) }
 
 // SetupLimitSet is build.timeouts.setup, else audit.timeouts.setup, in seconds; 0 when neither is set.
 func SetupLimitSet(c *config.Config) int {
-	if n := RestNumber(c.Build.Rest, "timeouts", "setup"); n > 0 {
+	if n := c.Build.Timeouts.Set("setup"); n > 0 {
 		return int(n)
 	}
-	return int(RestNumber(c.Audit.Rest, "timeouts", "setup"))
+	return int(c.Audit.Timeouts.Set("setup"))
 }
 
 // AuditCommand is audit.commands.<kind> in the settings, or "".
 func AuditCommand(c *config.Config, kind string) string {
-	var s string
-	if raw := RestValue(c.Audit.Rest, "commands", kind); raw != nil && json.Unmarshal(raw, &s) == nil {
-		return s
-	}
-	return ""
+	return c.Audit.Commands[kind]
 }
 
 // BuildCommand is build.commands.<kind>, or "".

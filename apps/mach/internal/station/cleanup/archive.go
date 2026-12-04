@@ -27,7 +27,7 @@ import (
 )
 
 func archiveFolder(project string) string {
-	return filepath.Join(store.In(project).Factory(), "archive")
+	return store.In(project).Archive()
 }
 
 // nextArchive is .factory/archive/<ticket>.tar.gz, or <ticket>-<n>.tar.gz when an earlier one is there: an archive is
@@ -384,12 +384,11 @@ func ArchiveMembers(archive string) ([]string, error) { return listArchive(archi
 // publishCommand is records.publish_command: a list of strings run without a shell. {archive} is the archive's path
 // and {ticket} the ticket ID; with no {archive} the path is the last argument. The problem when it is malformed.
 func publishCommand(cfg *config.Config) ([]string, string) {
-	raw, ok := cfg.Records.Rest["publish_command"]
-	if !ok || string(raw) == "null" {
+	argv := cfg.Records.PublishCommand
+	if argv == nil {
 		return nil, ""
 	}
-	var argv []string
-	if store.Unmarshal(raw, &argv) != nil || len(argv) == 0 || slices.Contains(argv, "") {
+	if len(argv) == 0 || slices.Contains(argv, "") {
 		return nil, `records.publish_command in .factory/config.json must be a list of strings, such as ["tool", "{archive}"].`
 	}
 	return argv, ""
@@ -508,7 +507,7 @@ func observeDue(project string, cfg *config.Config) (bool, int) {
 	var last struct {
 		RunsTotal int `json:"runs_total"`
 	}
-	readLoose(filepath.Join(store.In(project).Factory(), "observations", "last-pass.json"), &last)
+	readLoose(store.In(project).Observations("last-pass.json"), &last)
 	since := total - last.RunsTotal
 	return since >= every, since
 }
@@ -542,11 +541,7 @@ func SandboxNamesIn(repo string) []string {
 }
 
 // Removal is cell.json's "cleanup_removal": Git began removing the checkout and was refused part of the way.
-type Removal struct {
-	At           string   `json:"at"`
-	GitSaid      string   `json:"git_said"`
-	SandboxNames []string `json:"sandbox_names"`
-}
+type Removal = work.CleanupRemoval
 
 var notPermittedRE = regexp.MustCompile(`(?i)not permitted`)
 
@@ -556,7 +551,8 @@ var notPermittedRE = regexp.MustCompile(`(?i)not permitted`)
 func removalRefused(c *cell, t *work.Ticket, gitSaid, kept string, now time.Time) error {
 	held := SandboxNamesIn(c.repo)
 	_, _ = t.Update(func(cell *work.Cell) error {
-		return cell.SetExtra("cleanup_removal", Removal{At: store.Stamp(now), GitSaid: gitSaid[:min(600, len(gitSaid))], SandboxNames: held})
+		cell.CleanupRemoval = &Removal{At: store.Stamp(now), GitSaid: gitSaid[:min(600, len(gitSaid))], SandboxNames: held}
+		return nil
 	})
 	why := ""
 	switch {

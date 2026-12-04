@@ -10,10 +10,15 @@
 //	cell, err := t.Update(func(c *work.Cell) error { c.Stage = work.Built; return nil })
 //	t.Log().Record(work.Exited, "build", map[string]any{"outcome": "built"})
 //
+// Every station runs each command on a ticket through Ticket.RunStation (station.go): the take-over stop, the take-over
+// watch, the ticket's clone kept in line with the project, and a refusal recorded as a gate, each station's differences
+// given as a StationCall.
+//
 // This package is the one writer of cell.json, rounds.json, claim.json, displaced.json, takeover.json and
 // lifecycle.jsonl. A change to cell.json goes through Ticket.Update, which holds the record's lock from the read to the
-// write. Fields of cell.json this package does not name (each station's own, such as "verification") survive in
-// Cell.Rest; Cell.Extra and Cell.SetExtra read and write them.
+// write. The fields each other station owns (such as "verification" or "merged") are typed in stations.go and named on
+// the Cell, so a station reads and writes them as fields; any other field of cell.json survives in Cell.Rest, which
+// Cell.Extra and Cell.SetExtra read and write.
 //
 // The records of decision records it holds are the adr package's types, and the pure rules of the packages beside it
 // (adr, policies, slice, scan, workspace, the issue rules) are called directly. What reads Git, a tracker or another

@@ -1,7 +1,6 @@
 package verify
 
 import (
-	"errors"
 	"flag"
 	"os"
 
@@ -50,10 +49,10 @@ func (s *station) commands() []*cli.Command {
 	return out
 }
 
-// command makes a *cli.Command of a verb. Every verify command takes --holder (the holder its step was claimed for): a
-// holder a person's take-over displaced is refused before anything is done. Around the command a ticket whose checkout
-// is a clone is kept in line with the project, and after a take-over the commits made outside the stations are said
-// once. A refusal is recorded on the lifecycle log as the gate verify.<verb>, except for status.
+// command makes a *cli.Command of a verb. Every verify command takes --holder (the holder its step was claimed for) and
+// runs through work's station call (0.38.1 verify.main and guarded): a holder a person's take-over displaced is refused
+// before anything is done, a clone is kept in line with the project, the commits made outside the stations since a
+// take-over are said once in the answer, and a refusal is recorded as the gate verify.<verb>, except for status.
 func (s *station) command(vb verb) *cli.Command {
 	return &cli.Command{Name: vb.name, Summary: vb.summary, Args: vb.args,
 		Flags: func(fs *flag.FlagSet) any {
@@ -73,81 +72,22 @@ func (s *station) command(vb verb) *cli.Command {
 			if err != nil {
 				return nil, err
 			}
-			if cfg, err := t.Config(); err == nil {
-				if stop := t.StationStop(*h.holder, !vb.reads, work.ClaimMinutes(cfg)); stop != "" {
-					return nil, s.gate(t, vb, c, refusal.New("taken-over", stop))
+			call := work.StationCall{Holder: *h.holder, Changes: !vb.reads, Station: "verify", Settle: workspace.Settle, WatchInAnswer: true}
+			if vb.name != "status" {
+				var item any
+				if vb.name == "record" && len(c.Args) > 1 {
+					item = c.Args[1]
 				}
+				call.Gate, call.GateData = "verify."+vb.name, map[string]any{"item": item}
 			}
-			watched := ""
-			if t.Started() {
-				watched = t.Watch(c)
-			}
-			value, err := s.around(c, t, func() (any, error) {
+			return t.RunStation(c, call, func() (any, error) {
 				v, err := open(c, s.n, id)
 				if err != nil {
 					return nil, err
 				}
 				return vb.run(v, h.inner)
 			})
-			if t.Started() {
-				t.AfterStation(c)
-			}
-			if watched != "" {
-				if a, ok := value.(*work.Answer); ok {
-					a.Fields["warnings"] = []string{watched}
-				} else {
-					c.Out.Note("warning: %s", watched)
-				}
-			}
-			return value, s.gate(t, vb, c, err)
 		}}
-}
-
-// gate records a refusal on the ticket's lifecycle log (0.38.1 verify.main), and returns err.
-func (s *station) gate(t *work.Ticket, vb verb, c *cli.Call, err error) error {
-	r, ok := refusal.As(err)
-	if !ok || vb.name == "status" || !t.Started() {
-		return err
-	}
-	code := r.Code
-	var item any
-	if vb.name == "record" && len(c.Args) > 1 {
-		item = c.Args[1]
-	}
-	t.Log().Gate("verify", "verify."+vb.name, "refuse", &code, false, map[string]any{"item": item})
-	return err
-}
-
-// around keeps a ticket's clone in line with the project around one command (0.38.1 workspace.around).
-func (s *station) around(c *cli.Call, t *work.Ticket, run func() (any, error)) (any, error) {
-	cell, err := t.Cell()
-	if err != nil {
-		return run()
-	}
-	wt := workspace.Ticket{ID: t.ID, Branch: work.Val(cell.Branch), Checkout: workspace.CheckoutOf(cell.Isolation, cell.Checkout),
-		Merged: cell.Stage == work.Merged, Recheckout: func(checkout string) error {
-			_, err := t.Update(func(fresh *work.Cell) error { fresh.Checkout = checkout; return nil })
-			return err
-		}}
-	if err := workspace.Settle(c, t.Project, wt, true, true, c.Now()); err != nil {
-		return nil, syncRefusal(err)
-	}
-	value, err := run()
-	if after := workspace.Settle(c, t.Project, wt, false, false, c.Now()); after != nil {
-		if err == nil {
-			return value, syncRefusal(after)
-		}
-		c.Out.Note("warning: %s", after.Error())
-	}
-	return value, err
-}
-
-func syncRefusal(err error) error {
-	var e *workspace.Error
-	if errors.As(err, &e) {
-		return refusal.New(workspace.SyncFailed, e.Message)
-	}
-	return err
 }
 
 func readFile(path string) (string, error) {

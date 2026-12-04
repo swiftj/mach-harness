@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -13,7 +14,6 @@ import (
 
 	"mach/internal/refusal"
 	"mach/internal/station/build/core"
-	"mach/internal/store"
 )
 
 // The setup command. A ticket's working copy starts with nothing installed. The project may record a setup command
@@ -36,16 +36,8 @@ var (
 // DefaultSetupTimeout is how long the setup command may take, in seconds, unless build.timeouts.setup says otherwise.
 const DefaultSetupTimeout = 1800
 
-// SetupRun is one run of the setup command in a working copy: build.json's (or lane.json's) setup_runs[<working copy>].
-type SetupRun struct {
-	Command     string     `json:"command"`
-	Fingerprint string     `json:"fingerprint"`
-	Files       []string   `json:"files"`
-	Checkout    *uint64    `json:"checkout"` // the identity of the working copy's .git entry; null where it cannot be read
-	At          string     `json:"at"`
-	Seconds     float64    `json:"seconds"`
-	Rest        store.Rest `json:"-"`
-}
+// SetupRun is core's: build.json names it.
+type SetupRun = core.SetupRun
 
 // IsDependencyFile reports whether a file is a dependency manifest or lockfile, at any depth (a workspace's packages
 // each have one), never one inside installed code.
@@ -149,10 +141,9 @@ type SetupOptions struct {
 	AtStart bool // the start's words when it fails
 }
 
-// SetupRuns is the record's setup_runs, by working copy.
+// SetupRuns is a copy of the record's setup_runs, by working copy, to change and set back.
 func SetupRuns(rec *core.Record) map[string]SetupRun {
-	runs := map[string]SetupRun{}
-	_, _ = rec.Extra("setup_runs", &runs)
+	runs := maps.Clone(rec.SetupRuns)
 	if runs == nil {
 		runs = map[string]SetupRun{}
 	}
@@ -198,9 +189,7 @@ func (s *Suite) EnsureSetup(o SetupOptions) (*SetupRun, error) {
 		return &record, nil
 	}
 	runs[work] = record
-	if err := b.Record.SetExtra("setup_runs", runs); err != nil {
-		return nil, err
-	}
+	b.Record.SetupRuns = runs
 	if b.Kind == core.LaneBuild || !o.NoSave {
 		if err := b.Save(); err != nil {
 			return nil, err

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"mach/internal/config"
 	"mach/internal/gitx"
 	"mach/internal/proc"
 )
@@ -159,7 +160,7 @@ func (r *repo) score(ctx context.Context, runs map[string]CommandRun, dirty []st
 	c.add(p, "One-command test run exists", 5, all(tests.Command != nil, 5), or(commandText(tests), "No test command could be found."),
 		"Add a 'test' target to the Makefile, or set audit.commands.test in .factory/config.json.", "")
 	c.add(p, "Every test passes", 10, all(tests.Status == "pass", 10), runNote(tests), "Make the suite 100% green before any agent changes code.", runStatus(tests))
-	limit := float64(timeouts["test"])
+	limit := float64(config.CommandLimit("test"))
 	fast := tests.Status == "pass" && (tests.Seconds == nil || *tests.Seconds < limit)
 	timed := ""
 	switch {

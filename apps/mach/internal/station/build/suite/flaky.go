@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"encoding/json/jsontext"
@@ -20,37 +21,12 @@ import (
 // cannot be read test by test, is never run again. The failing tests are read from the runners' own summary lines; a
 // run whose output names none of them is a real failure.
 
-// FailingTest is one test a failed run names: its file, or for Go its package's folder in the working copy.
-type FailingTest struct {
-	Name   string     `json:"name"`
-	File   string     `json:"file,omitzero"`
-	Folder string     `json:"folder,omitzero"` // "." for the module's root
-	Rest   store.Rest `json:"-"`
-}
-
-// FlakyEntry is one suspected flaky run: build.json's (or lane.json's, or a lane task's) suspected_flaky[].
-type FlakyEntry struct {
-	Step      string        `json:"step"`
-	Task      *string       `json:"task"`
-	Loop      int           `json:"loop"`
-	At        string        `json:"at"`
-	Command   string        `json:"command"`
-	RanOn     *string       `json:"ran_on"`
-	Tests     []FailingTest `json:"tests"`
-	FirstRun  FlakyRun      `json:"first_run"`
-	SecondRun FlakyRun      `json:"second_run"`
-	Lane      string        `json:"lane,omitzero"`
-	Rest      store.Rest    `json:"-"`
-}
-
-// FlakyRun is one of the two runs of a suspected flaky entry; only the first keeps its output.
-type FlakyRun struct {
-	Passed     bool       `json:"passed"`
-	ExitCode   int        `json:"exit_code"`
-	Seconds    float64    `json:"seconds"`
-	OutputTail *string    `json:"output_tail,omitzero"`
-	Rest       store.Rest `json:"-"`
-}
+// FailingTest, FlakyEntry and FlakyRun are core's: build.json names them.
+type (
+	FailingTest = core.FailingTest
+	FlakyEntry  = core.FlakyEntry
+	FlakyRun    = core.FlakyRun
+)
 
 type failingLine struct {
 	how     string // "file", "module" or "package"
@@ -277,9 +253,7 @@ func (s *Suite) RunSuiteToPass(step string, task *core.Task, light *Light) (*Run
 // recordFlaky keeps a suspected flaky run in the build's record; in a lane also on the task, which the join copies
 // into build.json. 0.38.1: build.py record_flaky.
 func (s *Suite) recordFlaky(entry FlakyEntry, task *core.Task) {
-	var all []jsontext.Value
-	_, _ = s.B.Record.Extra("suspected_flaky", &all)
-	_ = s.B.Record.SetExtra("suspected_flaky", append(all, core.Raw(entry)))
+	s.B.Record.SuspectedFlaky = append(s.B.Record.SuspectedFlaky, entry)
 	if task != nil && s.B.Kind == core.LaneBuild {
 		var mine []jsontext.Value
 		core.Decode(task.SuspectFlaky, &mine)
@@ -320,21 +294,22 @@ func FlakyWords(run *Run) string {
 // FlakyReport is every suspected flaky run of a build: its own record's, and those a lane recorded on its tasks.
 // 0.38.1: build.py flaky_report.
 func FlakyReport(rec *core.Record) []FlakyEntry {
-	var raw []jsontext.Value
-	_, _ = rec.Extra("suspected_flaky", &raw)
+	all := slices.Clone(rec.SuspectedFlaky)
 	for _, t := range rec.Tasks {
 		var more []jsontext.Value
-		if core.Decode(t.SuspectFlaky, &more) {
-			raw = append(raw, more...)
+		if !core.Decode(t.SuspectFlaky, &more) {
+			continue
+		}
+		for _, item := range more {
+			var e FlakyEntry
+			if item.Kind() == '{' && store.Unmarshal(item, &e) == nil {
+				all = append(all, e)
+			}
 		}
 	}
 	found := []FlakyEntry{}
 	seen := map[string]bool{}
-	for _, item := range raw {
-		var e FlakyEntry
-		if item.Kind() != '{' || store.Unmarshal(item, &e) != nil {
-			continue
-		}
+	for _, e := range all {
 		key := string(core.Raw(e))
 		if !seen[key] {
 			seen[key] = true

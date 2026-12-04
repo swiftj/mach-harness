@@ -20,6 +20,28 @@ func (l Layout) Local(name ...string) string {
 	return filepath.Join(append([]string{l.Factory(), "local"}, name...)...)
 }
 
+// Archive is .factory/archive: cleanup's archives of finished tickets (<ticket>.tar.gz), its notes.json, and the
+// runs log (runs.jsonl) that observe and the issue trackers read.
+func (l Layout) Archive(name ...string) string {
+	return filepath.Join(append([]string{l.Factory(), "archive"}, name...)...)
+}
+
+// Observations is .factory/observations: observe's metrics.json, last-pass.json and its reports.
+func (l Layout) Observations(name ...string) string {
+	return filepath.Join(append([]string{l.Factory(), "observations"}, name...)...)
+}
+
+// Cache is .factory/cache: what can be made again (the project's command caches, the drivers' helper module).
+func (l Layout) Cache(name ...string) string {
+	return filepath.Join(append([]string{l.Factory(), "cache"}, name...)...)
+}
+
+// AuditReport is the audit's report, .factory/audit-report.json.
+func (l Layout) AuditReport() string { return filepath.Join(l.Factory(), "audit-report.json") }
+
+// AuditDue is the note that an audit is due, .factory/audit-due.json.
+func (l Layout) AuditDue() string { return filepath.Join(l.Factory(), "audit-due.json") }
+
 // Tickets is the folder that holds one folder per ticket.
 func (l Layout) Tickets() string { return filepath.Join(l.Factory(), "worktrees") }
 

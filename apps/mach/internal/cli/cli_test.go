@@ -135,3 +135,26 @@ func TestTheProject(t *testing.T) {
 		t.Fatal("--project was not used")
 	}
 }
+
+// A setting of the wrong type is said as a note on standard error, and the command still runs; a settings file that
+// is not JSON is left to the command that reads it.
+func TestAWrongSettingIsANote(t *testing.T) {
+	dir := project(t)
+	settings := filepath.Join(dir, ".factory", "config.json")
+	if err := os.WriteFile(settings, []byte(`{"factory": {"max_parallel": "four"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errs := run(t, dir, "build", "start", "14", "--json")
+	if code != 0 || !strings.Contains(out, `"ticket": "14"`) {
+		t.Fatalf("the command did not run: %d %s %s", code, out, errs)
+	}
+	if !strings.Contains(errs, "Note: factory.max_parallel") || !strings.Contains(errs, `"four"`) || !strings.Contains(errs, "default, 4") {
+		t.Fatalf("no note: %q", errs)
+	}
+	if err := os.WriteFile(settings, []byte(`{"factory": `), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := run(t, dir, "build", "start", "14"); code != 0 || errs != "" {
+		t.Fatalf("a file that is not JSON: %d %q", code, errs)
+	}
+}

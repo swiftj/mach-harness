@@ -18,7 +18,7 @@ const neighbourFindings = "A shipped scenario of a neighbouring slice no longer 
 	"tests or this spec); or this spec should have declared an effect on that slice's rule in '## Effects on shipped " +
 	"behaviour', which is the product manager's decision, not the builder's. In that case the builder makes no change for " +
 	"it and says so in the revision, and a person sends the ticket back to planning (/mach replan <ticket> \"<why>\"), where " +
-	"the contract engineer records the question (cell.py spec-question) and a person answers it or sends it to the product " +
+	"the contract engineer records the question (mach intent spec-question) and a person answers it or sends it to the product " +
 	"manager (product-answer)."
 
 func matches(name string, patterns []string) bool {
@@ -123,8 +123,7 @@ func notProvenLine(id, kind string, u Unproven) string {
 // deferredChecks is the unproven checks (none failed) owed after release: by a person's decision first, then the
 // project's setting, never for an app that could not be driven at all.
 func (v *vt) deferredChecks(unproven map[string]Unproven) map[string]Deferred {
-	decided := map[string]AfterReleaseMark{}
-	v.cell.Extra(cellAfterRelease, &decided)
+	decided := v.cell.ProvenAfterRelease
 	out := map[string]Deferred{}
 	for _, id := range sortedKeys(unproven) {
 		if e, ok := decided[id]; ok && e.By != "" && e.Reason != "" {

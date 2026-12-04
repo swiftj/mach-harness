@@ -34,6 +34,12 @@ middle of a temporary path still holds the start of it (`/private/var/folders/`)
 
 Times, commit IDs, the Factory's IDs and digests change each time the fixtures are written again.
 
+Because `Fixture` puts this machine's paths where the placeholders were, a log that held one (the evidence logs
+`consumer-run.log`, `test-suite.log`, ...) no longer has the bytes 0.38.1 hashed: the SHA-256 digests that
+`evidence/summary.json` and `evidence/results.json` record for the evidence files do not match them. A test that needs
+those digests to hold (review's start and merge refuse evidence that changed after verification) calls
+`p.Redigest("LOCAL-001")` after `Fixture`, which records them again from the files as they are.
+
 ## The fixtures
 
 The first eight are one ticket, `LOCAL-001` (slice SLICE-001, "Invite a teammate by email", Medium risk, five tasks),

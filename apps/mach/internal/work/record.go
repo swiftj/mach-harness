@@ -61,6 +61,9 @@ type Cell struct {
 	Principles        jsontext.Value `json:"principles,omitzero"`
 	PolicyAcceptances jsontext.Value `json:"policy_acceptances,omitzero"`
 
+	// The fields the other stations own (stations.go).
+	StationFields
+
 	Rest store.Rest `json:"-"`
 }
 
@@ -269,14 +272,18 @@ func (c *Cell) Extra(key string, v any) (bool, error) {
 	return true, store.Unmarshal(raw, v)
 }
 
-// SetExtra sets a field of cell.json this package does not name; a nil v removes it.
+// SetExtra sets a field of cell.json this package does not name; a nil v removes it. A struct's own Rest inside v is
+// written with it.
 func (c *Cell) SetExtra(key string, v any) error {
 	if v == nil {
 		delete(c.Rest, key)
 		return nil
 	}
-	data, err := json.Marshal(v, json.Deterministic(true))
+	data, err := store.Marshal(v)
 	if err != nil {
+		return err
+	}
+	if err := (*jsontext.Value)(&data).Compact(); err != nil {
 		return err
 	}
 	if c.Rest == nil {

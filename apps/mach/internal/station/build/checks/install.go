@@ -323,9 +323,7 @@ func KeepInstalls(b *core.Build, task *core.Task, done []report.Install) error {
 			Checkout: suite.CheckoutIdentity(workDir), At: b.Stamp(), Seconds: core.Round1(secs),
 			Rest: store.Rest{"by": core.Raw(fmt.Sprintf("%s install for %s", core.Cmd, task.ID))}}
 		runs[workDir] = run
-		if err := b.Record.SetExtra("setup_runs", runs); err != nil {
-			return err
-		}
+		b.Record.SetupRuns = runs
 	}
 	if err := b.Save(); err != nil {
 		return err

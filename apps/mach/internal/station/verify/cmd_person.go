@@ -3,6 +3,7 @@ package verify
 import (
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -371,13 +372,11 @@ func (v *vt) afterRelease(checks []string, by, reason, where string) (any, error
 	var left []string
 	cell, err := v.t.Update(func(c *work.Cell) error {
 		decided := map[string]AfterReleaseMark{}
-		c.Extra(cellAfterRelease, &decided)
+		maps.Copy(decided, c.ProvenAfterRelease)
 		for _, id := range named {
 			decided[id] = AfterReleaseMark{By: name, Reason: reason, Via: place, At: at, Head: head}
 		}
-		if err := c.SetExtra(cellAfterRelease, decided); err != nil {
-			return err
-		}
+		c.ProvenAfterRelease = decided
 		v.cell = c
 		deferred = v.deferredChecks(unproven)
 		for _, id := range sortedKeys(unproven) {
@@ -407,7 +406,8 @@ func (v *vt) afterRelease(checks []string, by, reason, where string) (any, error
 		if len(left) == 0 && len(others) == 0 {
 			summary.Status = Pass
 			c.Stage = work.Verified
-			return c.SetExtra(cellVerification, Pass)
+			c.Verification = work.VerifiedAs(Pass)
+			return nil
 		}
 		return nil
 	})
@@ -455,9 +455,8 @@ func (v *vt) status() (any, error) {
 		}
 	}
 	var verification any
-	var s string
-	if found, _ := v.cell.Extra(cellVerification, &s); found {
-		verification = s
+	if v.cell.Verification.Value != "" {
+		verification = v.cell.Verification.Value
 	}
 	out := fields{"ticket_id": v.t.ID, "stage": string(v.cell.Stage), "verification": verification,
 		"started": v.res.StartedAt != "" && v.res.Head == v.head(), "proven": proven, "failed": failed, "remaining": remaining, "proof": nil}

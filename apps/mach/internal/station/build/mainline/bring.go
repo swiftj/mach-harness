@@ -89,7 +89,7 @@ func BringUpToDate(b *core.Build, when string, loop int, findings, fetchAs strin
 	if resolved := resolvedOf(b.Info); resolved != nil {
 		// The builder resolved a conflict with main (resolve-main --done): its merge commit is this start's or
 		// revision's merge.
-		if err := b.UpdateInfo(func(c *work.Cell) error { return c.SetExtra(resolvedKey, nil) }); err != nil {
+		if err := b.UpdateInfo(func(c *work.Cell) error { c.MainResolved = nil; return nil }); err != nil {
 			return nil, err
 		}
 		if b.IsAncestor(resolved.MergeCommit, "") && (mainHead == "" || b.IsAncestor(mainHead, "")) {
