@@ -104,7 +104,7 @@ tests/test_mach_shipped_effects.py::CellTest -> internal/work TestFinalizeRequir
 tests/test_mach_shipped_effects.py::ExceptionRenewalTest -> internal/station/review TestAnExpiredExceptionIsRenewedOverTheMergeStationsRecordCommit
 tests/test_mach_shipped_effects.py::InstructionsTest -> dropped: reads the skill, reference and agent texts, which step 5 rewrites
 tests/test_mach_shipped_effects.py::ReviewDeltaTest -> internal/station/review TestMainMergedInAtTheRevisionIsNotThisRoundsChange
-tests/test_mach_shipped_effects.py::StudioTest -> dropped: Studio's
+tests/test_mach_shipped_effects.py::StudioTest -> internal/studio TestShippedCheckRequiresTheSectionAndRecordsWhatItWasCheckedAgainst, TestShippedResumeGivesTheInterviewerTheRulesFenced, TestShippedAReadySlicesNamedRuleReplacedIsFlaggedNeverChanged
 tests/test_mach_shipped_effects.py::TuningRecordTest -> internal/station/review TestTheChangeRecordIsNotJudgedAsTheTuningTicketsChange
 tests/test_mach_shipped_effects.py::ValidatorTest -> internal/slice TestShippedEffects, TestReadShipped, TestCheckCommandInputs
 tests/test_missing_folder.py::MissingFolderTest -> internal/cli TestAFolderThatDoesNotExistIsSaidPlainly, TestARepositoryNameGivenAsTheFolderIsNamedAsTheMistake, TestAFolderRemovedUnderThePersonIsSaidToo; internal/issues TestATrackerCommandThatCannotBeStartedFromItsFolderIsARefusal
@@ -145,7 +145,7 @@ tests/test_small_change_factory.py::CellBase -> dropped: a fixture base class, n
 tests/test_small_change_factory.py::EngineerJudgeTest -> internal/work TestSmallChangeEngineerJudge
 tests/test_small_change_factory.py::EngineerStartTest -> internal/work TestSmallChangeEngineerStart
 tests/test_small_change_factory.py::GroomExitTest -> internal/work TestSmallChangeGroomExit
-tests/test_small_change_factory.py::HandoffRulesTest -> internal/issues/rules TestASmallChangeRoundTripsThroughTheMarkerAndTheApproval, TestASliceThatIsNotSmallIsHandedOverAsBefore, TestASmallChangeRecordOutOfItsFormIsRefused, TestAnApprovalOfAnotherKindIsNotAccepted; internal/work TestSmallSentenceInAQuestion
+tests/test_small_change_factory.py::HandoffRulesTest -> internal/issues/rules TestASmallChangeRoundTripsThroughTheMarkerAndTheApproval, TestASliceThatIsNotSmallIsHandedOverAsBefore, TestASmallChangeRecordOutOfItsFormIsRefused, TestAnApprovalOfAnotherKindIsNotAccepted; internal/work TestSmallSentenceInAQuestion; internal/studio TestMixedSmallChangeHandoffRules; internal/work TestSmallRules
 tests/test_small_change_factory.py::IntakeTest -> internal/factory/intake TestASmallChangeIsTakenInWithItsKindAndComesBackAFullSlice, TestAWideningReachesTheTicket, TestAFolderWithASmallChangeRecordOutOfItsFormIsNotAccepted, TestASliceThatIsNotSmallIsTakenInAndDispatchedAsBefore
 tests/test_spec_amend.py::AmendBase -> dropped: a fixture base class, no tests of its own
 tests/test_spec_amend.py::AmendOpenTest -> internal/work TestSpecAmendAndUndo
@@ -169,8 +169,8 @@ tests/test_workspace_clone.py::ConfigRefusedTest -> internal/workspace TestAutoM
 tests/test_workspace_clone.py::FallbackTest -> internal/workspace TestAutoFallsBackToACloneSaysSoOnceAndRemembers, TestALockedConfigFallsBackToAClone, TestTheCloneLeavesOutClaudeConfigAndTheBranchKeepsIt, TestTheCloneHasOriginAsTheProjectDoes, TestAnOriginWithAPasswordIsNotCopied, TestWorktreeForcedKeepsTheErrorAndNamesTheSetting, TestCloneForcedMakesACloneWhereAWorktreeWouldWork, TestAnUnknownSettingIsAuto, TestTheListingFindsBothKindsAndRemovingLeavesNothing, TestATicketOpenedBeforeHasNoCheckoutFieldAndIsAWorktree, TestSyncMovesTheBranchOutAndMainIn, TestAFailedSyncIsSaidPlainly
 tests/test_workspace_clone.py::MissingCheckoutTest -> internal/workspace TestAStationStepMakesTheCheckoutAgain, TestUnderTheSandboxItComesBackAsACloneAndTheRecordIsTold, TestWithoutTheBranchNothingIsMade, TestFixtureRestoreAndAroundLeaveAnExistingCopyAlone, TestFixtureRestoreMakesTheCopyAgainOnTheSameBranch, TestFixtureMergedCopyIsRemovedCleanly
 tests/test_logins.py::LoginRuleTest -> internal/issues/rules TestLoginRule
-tests/test_mach_product_issues.py::BuildersQuestionTest -> dropped: Studio's
-tests/test_mach_product_issues.py::FinishingTest -> dropped: Studio's
+tests/test_mach_product_issues.py::BuildersQuestionTest -> internal/studio TestTheBuildersQuestionIsShownAndAnsweredByMarkingReadyAgain
+tests/test_mach_product_issues.py::FinishingTest -> internal/studio TestTheBuildersQuestionSeedsTheInterviewAsData, TestWhenItWasMarkedReadyTakenAndShipped, TestCountsPerEpicSayHowManyAreReadyOrFurther, TestEverythingIsSavedOrItSaysWhatIsNot
 tests/test_mach_product_issues.py::RulesTest -> internal/issues/rules TestSliceBodyRoundTripAndTampering, TestApprovalCommentRoundTrip, TestStatusCommentsNameIdentifiersOnly
 tests/test_mach_product_principles.py::RulesTest -> internal/issues/rules TestPrinciplesSectionReadsBackExactly, TestWhatPrinciplesCountForTheFactory, TestPrinciplesFolderFormIsCheckedByItsHash, TestAPrincipleThatCouldForgeMarkersIsRefused, TestDigestsMatch0381
 tests/test_mach_product_principles.py::TicketCheckTest -> internal/issues TestPrinciplesCheck
@@ -186,8 +186,8 @@ tests/test_team_factory.py::ShippedOnceTest -> internal/factory/intake TestACopy
 tests/test_team_factory.py::SplitChainTest -> internal/factory/intake TestASliceWhoseDependencyShippedFromAnotherMachineCanBeBuilt, TestADependencyMergedAtAnotherRevisionStillWaits
 tests/test_team_factory.py::SignOfLifeTest -> internal/factory/intake TestASlowBuildThatKeepsMovingKeepsItsClaim, TestABuildThatHasNotMovedPostsNothingAndGoesStale, TestNoSignOfLifeMoreOftenThanTheInterval, TestAFailedPostDoesNotFailThePlan
 tests/test_product_log_fixes.py::PutFirstTest -> internal/factory/intake TestASlicePutFirstGoesAheadForOneLookOnly, TestADependencyStillHoldsASlicePutFirst, TestPullPutsASliceFirst, TestDispatchOfEveryReadySlicePutsOneFirst
-tests/test_product_log_fixes.py::RefusedGitHubTest -> dropped: Studio's (Product Studio's slice ready hand-off when GitHub refuses)
-tests/test_product_log_fixes.py::SliceMentionTest -> internal/slice TestSliceMentions, TestASpecNamingASliceItDoesNotDependOnIsWarnedAbout
+tests/test_product_log_fixes.py::RefusedGitHubTest -> internal/studio TestAGitHubThatRefusesSendsTheSliceToTheFolderWithItsWords
+tests/test_product_log_fixes.py::SliceMentionTest -> internal/slice TestSliceMentions, TestASpecNamingASliceItDoesNotDependOnIsWarnedAbout; internal/studio TestASpecNamingASliceItDoesNotDependOnIsWarned; internal/slice TestSliceMentions
 tests/test_team_factory.py::SignOfLifeRuleTest -> internal/issues/rules TestOnlyTheExactUneditedSignByTheClaimsAccountWithItsTokenCounts, TestTheSignOfLifeTemplateTakesOnlyKnownValues
 tests/test_ticket.py::Base -> dropped: a helper class with no tests of its own
 tests/test_ticket.py::GenericProviderTest -> internal/issues TestGenericViewHandsRawOutputToTheCallerThenSaveValidates, TestGenericUpdateMapsStates, TestCommandsAndStateNamesCanBeReplacedInSettings, TestUnsupportedActionNamesTheSetting
@@ -271,7 +271,7 @@ tests/test_mach_product_principles.py::ReviewCitationTest -> internal/station/re
 tests/test_mach_policy_packs.py::ReviewTest -> internal/station/review TestPolicyCitationsAndThePacketsPacks, TestATuningTicketTouchingADRsOrPacksAndAnEditedADRAreRefused
 tests/test_mach_policy_packs.py::CellTest -> internal/work TestPolicyPacksWhileTheSpecIsWritten, TestASliceFromProductStudioIsNotCheckedAgainstThePacksHere, TestAProjectWithoutPacksFinalizesAsBefore; internal/factory/belt TestPolicyListReadsTheCommittedPacksOnly
 tests/test_mach_policy_packs.py::CheckPlanTest -> internal/work TestAPlanTaskNeverChangesAPack
-tests/test_mach_policy_packs.py::StudioTest -> dropped: Studio's (slice resume, check, ready and policy accept in Product Studio)
+tests/test_mach_policy_packs.py::StudioTest -> internal/studio TestPolicyPacksResumeCheckAcceptAndReady, TestPolicyPacksAProjectWithoutPacksIsAsBefore
 tests/test_mach_policy_packs.py::InstructionsTest -> dropped: reads the skill, reference, agent and template texts, which step 5 rewrites
 tests/test_amendment_shown.py::AgentRule -> dropped: it read the text of templates/claude-block.md, which the installer writes into a project; the installer's, step 5
 tests/test_amendment_shown.py::RecordShowsAmendments -> internal/station/merge/record TestTheRecordNamesTheAmendedSpecAndListsEachAmendment, TestAPersonsWordsInAnAmendmentAreMadeInert, TestARecordWithoutAmendmentsIsAsBefore
@@ -535,10 +535,9 @@ tests/test_mach_product_prd.py::ShowTest -> internal/studio/brief TestPRD
 tests/test_mach_product_prd.py::MapTest -> internal/studio/brief TestPRD
 tests/test_mach_product_prd.py::ConfirmTest -> internal/studio/brief TestPRD
 tests/test_mach_product_prd.py::NeverReachesGitHubTest -> internal/studio/brief TestPRD
-tests/test_mach_technical_needs.py::StudioTest -> internal/studio/brief TestTechnicalNeeds; internal/studio TestBriefJoinPublishToGitHub, TestBriefJoinPublishToFolder, TestReconcileNeedsTakesTheirsOrKeepsMine
+tests/test_mach_technical_needs.py::StudioTest -> internal/studio/brief TestTechnicalNeeds; internal/studio TestBriefJoinPublishToGitHub, TestBriefJoinPublishToFolder, TestReconcileNeedsTakesTheirsOrKeepsMine; internal/studio/brief TestTechnicalNeeds
 tests/test_mach_technical_needs.py::IntakeTest -> internal/factory/intake TestThePrinciplesAndNeedsFoldersAreNotSlices
-tests/test_mach_technical_needs.py::RulesTest -> internal/issues/rules TestBothProjectSectionsReadBackExactly, TestAnEditOnGitHubIsCaughtAndTheHashBindsTheNeeds, TestTheNeedsApprovalAndTheTakeCheck, TestTheNeedsFolderForm, TestTheNeedsShapeRules; internal/slice TestStatementAndNeedFindings
-tests/test_mach_technical_needs.py::StudioTest -> internal/studio/brief TestTechnicalNeeds
+tests/test_mach_technical_needs.py::RulesTest -> internal/issues/rules TestBothProjectSectionsReadBackExactly, TestAnEditOnGitHubIsCaughtAndTheHashBindsTheNeeds, TestTheNeedsApprovalAndTheTakeCheck, TestTheNeedsFolderForm, TestTheNeedsShapeRules; internal/slice TestStatementAndNeedFindings; internal/studio TestMixedTechnicalNeedsRules; internal/slice TestStatementAndNeedFindings
 tests/test_mach_product_design.py::DesignBase -> dropped: a fixture base class, no tests of its own
 tests/test_mach_product_design.py::ImportTest -> internal/studio/brief TestDesign
 tests/test_mach_product_design.py::ShowTest -> internal/studio/brief TestDesign
@@ -599,20 +598,20 @@ tests/test_mach_product_issues.py::ReopenTest -> internal/studio/shape TestReope
 tests/test_mach_product_issues.py::RetryTest -> internal/studio/shape/tracker TestRetryWaitsFollowTheSetting, TestAFailureIsClassifiedByWhatGhSaid
 tests/test_mach_product_issues.py::WithoutGhTest -> internal/studio/shape TestWithoutGitHubTheSliceGoesToTheReadyFolder; internal/studio/shape/handoff TestTheReadyFolderIsWrittenWhole
 tests/test_mach_product_order.py::InPlaceTest -> internal/studio/shape/handoff TestTheOrderHelpers
-tests/test_mach_product_order.py::MoveDraftsTest -> dropped: Studio's
+tests/test_mach_product_order.py::MoveDraftsTest -> internal/studio TestDraftsAreOrderedHereAndTakeTheirPlaceWhenReady, TestTheTaskListFollowsTheOrder, TestRenumberingADraftKeepsItsPlace
 tests/test_mach_product_order.py::MoveOnGithubTest -> internal/studio/shape TestMovePutsTheOrderInPlace
-tests/test_mach_product_order.py::MoveRefusalTest -> dropped: Studio's
+tests/test_mach_product_order.py::MoveRefusalTest -> internal/studio TestAMoveAcrossEpicsAndOtherMistakesAreRefusedAndChangeNothing, TestAMoveOnGitHubWithGitHubUnusableIsRefusedBeforeAnythingChanges
 tests/test_mach_product_order.py::OrderBase -> dropped: a fixture base class, no tests of its own
 tests/test_mach_product_order.py::TakeBase -> dropped: a fixture base class, no tests of its own
-tests/test_mach_product_order.py::TakeRefusalTest -> dropped: Studio's
-tests/test_mach_product_order.py::TakeRulesTest -> internal/issues/rules TestSliceTakeCheck, TestEpicCriteriaAreReadFromAnEpicProductStudioWrote
+tests/test_mach_product_order.py::TakeRefusalTest -> internal/studio TestSliceTakeRefusesWhatItCannotOpenAndChangesNothing, TestSliceTakeOpensAsADraftWhatItCannotTrust, TestSliceTakeMakesRoomForTheSliceItOpens, TestSliceTakeRefusesAnotherProjectAndAGitHubItCannotUse
+tests/test_mach_product_order.py::TakeRulesTest -> internal/issues/rules TestSliceTakeCheck, TestEpicCriteriaAreReadFromAnEpicProductStudioWrote; internal/studio TestSliceTakeCheckAndEpicCriteria
 tests/test_mach_product_order.py::TakeTest -> internal/studio/shape TestTakeOpensAnotherProductManagersSliceApproved
 tests/test_mach_requests.py::AcceptanceTest -> internal/studio/shape TestARequestIsPickedUpAndTheIssueToldOnce
 tests/test_mach_requests.py::PickTest -> internal/studio/shape TestARequestIsPickedUpAndTheIssueToldOnce, TestAStatusWriteGitHubRefusesIsGivenUpAndReportedOnce
 tests/test_mach_requests.py::ReportTest -> internal/studio/shape TestADamagedRequestCacheIsSetAsideNeverTrusted, TestAStatusWriteGitHubRefusesIsGivenUpAndReportedOnce
 tests/test_mach_requests.py::RequestBase -> dropped: a fixture base class, no tests of its own
-tests/test_mach_requests.py::TextTest -> dropped: Studio's (Product Studio's request text, fenced and redacted in its request cache)
-tests/test_mach_requests.py::SecurityReviewTest -> dropped: Studio's (Product Studio's request list, refresh and cache)
+tests/test_mach_requests.py::TextTest -> internal/studio TestBriefJoinResumeFromARequest; internal/issues/rules TestLongTokens
+tests/test_mach_requests.py::SecurityReviewTest -> internal/studio TestARequestsTextIsNeverListedOnlyShownFenced, TestTheFenceCannotBeEscapedOrHidden, TestALargeBodyIsBoundedQuickly, TestARequestNotCountedIsDecidedAgainOnlyWhenItChangesOrAnHourPasses, TestCommonCredentialsAreMaskedAndTheWordingIsModest, TestAForgedMarkerWithThePredictableKeyDoesNotStopTheComment, TestADeletedIssueIsNotPickedFromACachedDecision, TestASecondWriterIsToldToTryAgain, TestADamagedCacheIsResetNeverTrusted, TestAWriteThatCannotBeMadeIsGivenUpAndReportedOnce, TestLinkingNeedsADecisionUnderADayOld, TestATransferredIssueIsNeverWritten, TestAnOwnerStartsWithALetterOrDigit
 tests/test_mach_shape.py::BriefAndVerdictTest -> internal/studio/shape TestAnIdeaGoesFromNewToDecidedAndIsSavedToTheFolder
 tests/test_mach_shape.py::IdeaTest -> internal/studio/shape TestAnIdeaGoesFromNewToDecidedAndIsSavedToTheFolder, TestAnIdeaRecordNotInItsFormIsRefused
 tests/test_mach_shape.py::PublishTest -> internal/studio/shape TestAnIdeaIsPublishedAsOneIssueWithItsVerdict, TestAnIdeaWhoseNumberIsTakenOnGitHubIsRenumberedAndPublished, TestReplaceIDOnlyReplacesWholeIDs
@@ -859,9 +858,7 @@ tests/test_install_cloud.py::SameRuleTest -> internal/setup TestInstallShIsValid
 tests/test_install_cloud.py::ProgramProvenanceTest -> internal/setup TestTheAppsComeFromTheProjectsGitHubReleaseAndTheirProvenanceIsNamed, TestProvenanceThatIsRequiredRefusesWhatCannotBeVerified
 tests/test_install_cloud.py::SourceProvenanceTest -> internal/setup TestInstallShRefusesWhatItCannotCheck, TestInstallShNamesWhatGHVerified
 tests/test_install_cloud.py::NextStepsTest -> dropped: names the run skill's Python script for a session that cannot restart; there is no script, and the install's next steps name .factory/bin/mach
-tests/test_sibling_skills.py::SiblingSkillsTest -> dropped: reads the Python scripts' lookups of one another's folders; the scripts are gone, and installing renames sibling references in SKILL.md (TestInstallIntoAnEmptyProject)
 tests/test_epic_view.py::StudioEpicCurrentTest -> internal/studio TestBriefJoinEpicCurrent
-tests/test_mach_requests.py::TextTest -> internal/studio TestBriefJoinResumeFromARequest; internal/issues/rules TestLongTokens
 tests/test_studio_join.py::OwnProjectTest -> internal/studio TestBriefJoinProjectInitFollowsGitHub, TestBriefJoinProjectInitBringsGitHubsProjectIn; internal/studio/projects TestAProjectNeverSavedGivesWayToGitHubs
 tests/test_project_export_github.py::PartialWorkspaceTest -> internal/studio/projects TestWhatGitHubHoldsCompletesTheArchive, TestGitHubNotReadIsSaid; internal/studio TestAProjectMovesThroughAnArchive, TestAProjectOnGitHubIsExportedAndJoined
 tests/test_project_export_github.py::CheckedAsTakenTest -> internal/studio/projects TestAnIssueChangedAfterApprovalIsLeftOutWithWhy
@@ -890,20 +887,11 @@ tests/test_mach_shape_route.py::ChangeTest -> internal/studio TestAChangeStartsF
 tests/test_mach_shape_route.py::ChainTest -> internal/studio TestTheChainReadsOnlyAndSaysWhatIsMissing, TestTheChainIsWhat0381Showed
 tests/test_mach_shape_route.py::AppAndInstructionsTest -> internal/studio TestTheRouteSpeaksTheAppsWords, TestEveryCommandTheInstructionsNameExists
 tests/test_shape_small_change.py::SmallRouteTest -> internal/studio TestSizingASmallChange, TestASmallChangeIsAppliedOnTheProductManagersWord, TestARuleWhoseSliceChangedAHighRiskFileIsNotASmallChange
-tests/test_mach_product_issues.py::BuildersQuestionTest -> internal/studio TestTheBuildersQuestionIsShownAndAnsweredByMarkingReadyAgain
-tests/test_mach_product_issues.py::FinishingTest -> internal/studio TestTheBuildersQuestionSeedsTheInterviewAsData, TestWhenItWasMarkedReadyTakenAndShipped, TestCountsPerEpicSayHowManyAreReadyOrFurther, TestEverythingIsSavedOrItSaysWhatIsNot
-tests/test_mach_product_order.py::MoveDraftsTest -> internal/studio TestDraftsAreOrderedHereAndTakeTheirPlaceWhenReady, TestTheTaskListFollowsTheOrder, TestRenumberingADraftKeepsItsPlace
-tests/test_mach_product_order.py::MoveRefusalTest -> internal/studio TestAMoveAcrossEpicsAndOtherMistakesAreRefusedAndChangeNothing, TestAMoveOnGitHubWithGitHubUnusableIsRefusedBeforeAnythingChanges
-tests/test_mach_product_order.py::TakeRefusalTest -> internal/studio TestSliceTakeRefusesWhatItCannotOpenAndChangesNothing, TestSliceTakeOpensAsADraftWhatItCannotTrust, TestSliceTakeMakesRoomForTheSliceItOpens, TestSliceTakeRefusesAnotherProjectAndAGitHubItCannotUse
-tests/test_mach_product_order.py::TakeRulesTest -> internal/studio TestSliceTakeCheckAndEpicCriteria
 tests/test_never_blocked_studio.py::TakeOverTest -> internal/studio TestTakingOverAlwaysOpensTheSlice
 tests/test_never_blocked_studio.py::NotApprovedRecordTest -> internal/studio TestASliceOpenedWithoutAnApprovalIsRecordedAsNotApproved
 tests/test_never_blocked_studio.py::PublishOverTest -> internal/studio TestPublishingOverANewerSetCarriesOn
 tests/test_never_blocked_studio.py::RequestTakenTest -> internal/studio TestARequestSomeoneElsePickedUpIsPickedUpAsWell
 tests/test_never_blocked_studio.py::NoSendingAwayTest -> internal/studio TestNoSentenceSendsTheProductManagerToAnotherPerson
-tests/test_product_log_fixes.py::RefusedGitHubTest -> internal/studio TestAGitHubThatRefusesSendsTheSliceToTheFolderWithItsWords
-tests/test_product_log_fixes.py::SliceMentionTest -> internal/studio TestASpecNamingASliceItDoesNotDependOnIsWarned; internal/slice TestSliceMentions
-tests/test_mach_requests.py::SecurityReviewTest -> internal/studio TestARequestsTextIsNeverListedOnlyShownFenced, TestTheFenceCannotBeEscapedOrHidden, TestALargeBodyIsBoundedQuickly, TestARequestNotCountedIsDecidedAgainOnlyWhenItChangesOrAnHourPasses, TestCommonCredentialsAreMaskedAndTheWordingIsModest, TestAForgedMarkerWithThePredictableKeyDoesNotStopTheComment, TestADeletedIssueIsNotPickedFromACachedDecision, TestASecondWriterIsToldToTryAgain, TestADamagedCacheIsResetNeverTrusted, TestAWriteThatCannotBeMadeIsGivenUpAndReportedOnce, TestLinkingNeedsADecisionUnderADayOld, TestATransferredIssueIsNeverWritten, TestAnOwnerStartsWithALetterOrDigit
 tests/test_studio_join.py::KeepingInStepTest -> internal/studio TestAnUnchangedCopyHereIsBroughtToTheNewerVersion, TestADraftChangedHereIsKept, TestASliceTheOtherProductManagerPublishesArrivesAtTheNextRefresh, TestADifferentDraftHereUnderTheSameNumberIsRenumbered
 tests/test_team_studio.py::SharedProjectAndEpicTest -> internal/studio TestASecondProductManagersProjectAndEpicTextAreTakenNotWritten, TestAProjectChangedOnBothSidesWaitsForAChoice, TestAnEpicChangedOnBothSidesTakesTheirsOnRequest
 tests/test_team_studio.py::OneProjectTest -> internal/studio TestProjectInitTakesTheProjectAlreadyOnGitHub, TestStatusSaysAProjectIsOnGitHubBeforeTheProductIsNamed, TestSeveralProjectIssuesAreAWarningAndClosingOneIsOffered, TestTwoFirstReadiesAtOnceLeaveOneProjectAndOneEpic
@@ -920,17 +908,13 @@ tests/test_project_import_seamless.py::NotAssessedRowTest -> internal/studio Tes
 tests/test_project_import_seamless.py::EffectsPendingTest -> internal/studio TestARuleOfASliceThatShipsFirstIsAWarning
 tests/test_design_mocks.py::RulesTest -> internal/studio TestMixedDesignMockRules
 tests/test_design_mocks.py::TakeTest -> internal/studio TestMocksASliceOpensWithoutItsPicturesThenTakingItAgainBringsThem, TestMocksTheNextRefreshBringsThePictures
-tests/test_jira.py::RulesTest -> internal/studio TestMixedJiraKeyRules
+tests/test_jira.py::RulesTest -> internal/studio TestMixedJiraKeyRules; internal/issues/rules TestTheFormOfAJiraKey, TestASliceWithoutAJiraKeyReadsAsBefore, TestAJiraKeyIsInTheMarkerOneLineAndTheApproval, TestTheVisibleJiraLineMustSayTheMarkersKey
 tests/test_jira.py::StudioTest -> internal/studio TestJiraSliceLinkChecksTheFormAndCallsNothing, TestJiraTheIssueAndApprovalCarryTheSlicesKeyElseTheEpics, TestJiraTheReadyFolderCarriesTheKey
 tests/test_jira.py::TakeTest -> internal/studio TestJiraAnotherProductManagersSliceKeepsItsKey
-tests/test_jira.py::NoNetworkTest -> internal/studio TestStudioReachesNoNetworkAndNoStation
+tests/test_jira.py::NoNetworkTest -> internal/studio TestStudioReachesNoNetworkAndNoStation; internal/issues/rules TestNothingThatCarriesAJiraKeyImportsANetworkLibrary
 tests/test_mach_loose_ends.py::StudioTest -> internal/studio TestPolicyAcceptTakesTheProjectsListAndStatusFlagsAnOlderPack
-tests/test_mach_policy_packs.py::StudioTest -> internal/studio TestPolicyPacksResumeCheckAcceptAndReady, TestPolicyPacksAProjectWithoutPacksIsAsBefore
-tests/test_mach_shipped_effects.py::StudioTest -> internal/studio TestShippedCheckRequiresTheSectionAndRecordsWhatItWasCheckedAgainst, TestShippedResumeGivesTheInterviewerTheRulesFenced, TestShippedAReadySlicesNamedRuleReplacedIsFlaggedNeverChanged
 tests/test_mach_studio_m15_engine.py::AppWordingOfPoliciesTest -> internal/studio TestPolicyConcernInTheAppsWords
 tests/test_mach_studio_m15_engine.py::EffectsLineTest -> internal/studio TestShippedEachEffectsRowCarriesItsLine; internal/slice TestEffectsGrammar
-tests/test_mach_technical_needs.py::RulesTest -> internal/studio TestMixedTechnicalNeedsRules; internal/slice TestStatementAndNeedFindings
-tests/test_small_change_factory.py::HandoffRulesTest -> internal/studio TestMixedSmallChangeHandoffRules; internal/work TestSmallRules
 tests/test_mach_product_host.py::HostConformanceTest -> internal/studio TestEveryHostOperationIsAVerbWithItsFlags
 tests/test_mach_product_isolation.py::NothingIsWiredInTest -> internal/studio TestStudioReachesNoNetworkAndNoStation, TestTheIssueRulesArePure, TestStudioReadsGitAndWritesGitHubOnlyAsItMay, TestStudioNeverAuthorizesTheFactory
 tests/test_mach_pull.py::RulesTest -> internal/factory/intake TestAPullHoldsADependencyThatIsNotMerged, TestTheHighRiskCeilingHoldsATicketInTheLineForLaterInThisRun, TestATicketWithNoRiskTierYetTakesAnOrdinaryPlaceAsTheOwnerChangedIt, TestFilesInCommonHoldATicketInThePull, TestAClaimedTicketIsLeftToItsWorker, TestANotAcceptedSliceIsReportedAndNeverBuilt
@@ -965,7 +949,6 @@ tests/test_affected.py::SelectTest -> dropped: repository tooling that goes with
 tests/test_mach_loose_ends.py::PolicyOwnerStopTest -> internal/work TestAPolicyConcernAloneHoldsTheSpecForItsOwner; internal/factory/belt TestNextStopsForThePolicyOwnerInBothModes, TestAConcernBesideAnOpenQuestionTakesTheOrdinaryRoute, TestTheHoldLiftsWhenTheOwnerAcceptsOrTheSpecChanges; internal/factory/decide TestTheWalkthroughForAPolicyOwnerOffersWhatTheStationsAcceptAndRecommendsNone, TestAProductStudioSliceIsNotOfferedTheAcceptanceHere, TestExplainNamesThePackTheStatementAndTheOwner
 tests/test_mach_loose_ends.py::OwnerCheckTest -> internal/policies TestTheOwnerGrammarTakesAListOfLogins, TestOwnerCheckRules, TestANameInBracketsIsRefusedSoOnlyAcceptWritesTheCheck; internal/work TestPolicyAcceptIsCheckedRecordedAndExported, TestTheProjectsAcceptByListIsReadFromTheSettings
 tests/test_mach_loose_ends.py::OlderRulesTest -> internal/work TestRulesChangedSaysOneFixedLineForEach, TestPrinciplesFromGitHubAreComparedWithTheNewestCopyHere, TestAFailureToCheckIsSaidAndChangesNothing; internal/factory/belt TestEachRuleChangedIsOneFixedLineAndTheRouteIsUnchanged, TestAFailureToCheckTheRulesIsSaidAndRoutesNothing; internal/factory/decide TestExplainCarriesTheLinesOnRulesThatChangedAfterTheSpecAnswered
-tests/test_mach_loose_ends.py::StudioTest -> dropped: Studio's (policy accept and status in Product Studio)
 tests/test_mach_loose_ends.py::DocumentsTest -> dropped: reads the as-built note and the blueprint's text, not the program
 tests/test_adr_accept_later.py::AcceptLaterTest -> internal/factory/belt TestAnADRAcceptedWhileTheTicketIsBuiltIsCarriedByTheBuild, TestAnADRAcceptedOnceBuiltIsVerifiedAgainOnTopOfIt, TestAnADRAcceptedDuringReviewShowsInTheNextRound, TestAnADRAcceptedAfterApprovalVoidsTheApproval, TestAcceptingAProposalLaterIsRefusedWhereItCannotBeDone
 tests/test_status_by_hand.py::ByHandTest -> internal/factory/belt TestThePersonsNextAndStatusTellTheSlicesIssues; internal/factory/intake TestTheSlicesIssuesAreToldOncePerStageForWorkAPersonDrove
@@ -976,15 +959,9 @@ tests/test_team_ids.py::FolderEpicTest -> internal/factory/intake TestOneEpicIDW
 tests/test_epic_view.py::BoundariesTest -> internal/factory/intake TestEpicViewTheFirstShipPostsItAndTheNextReplacesIt
 tests/test_epic_view.py::FactoryCommentTest -> internal/factory/intake TestEpicViewTheFirstShipPostsItAndTheNextReplacesIt, TestEpicViewAFailedWriteIsTriedAgainAndBlocksNothing, TestEpicViewCommentsOffWritesNoView, TestEpicViewAReplacedRuleRefreshesTheOtherEpicsView, TestEpicViewOnlyOnAStudioEpicAndOnlyItsOwnComment; internal/issues/rules TestTheEpicViewIsCutToFitWithThePlainNote
 tests/test_epic_view.py::OthersUnaffectedTest -> internal/issues TestEpicCheckReadsAcceptancesAndIgnoresTheView
-tests/test_epic_view.py::StudioEpicCurrentTest -> dropped: Studio's
 tests/test_mach_product_isolation.py::LineIsUnchangedTest -> internal/factory/belt TestTheLineIsUnchangedByProductWorkAndAnEnabledPolicy
-tests/test_mach_product_isolation.py::NothingIsWiredInTest -> dropped: it read the Python sources for forbidden imports, calls and words; half of it is Studio's
 tests/test_jira.py::IntakeTest -> internal/factory/intake TestAFoldersJiraKeyReachesTheLedgerAndTheTicketAndABadOneIsRefused, TestNoJiraKeyIsNullInTheLedgerAndTheTicket, TestTheTicketNeverTakesAnUncheckedJiraKeyFromTheLedger; internal/issues/rules TestASliceIssuesJiraKeyIsCheckedAgainstItsApproval
 tests/test_jira.py::MergeTest -> internal/station/merge TestALocalMergePutsTheJiraKeyInTheMergeCommitAndTheRecord, TestThePullRequestTitleStartsWithTheJiraKeyAndTheBodyLinksIt, TestAnUncheckedJiraKeyInTheTicketReachesNothing, TestABrowseURLThatIsNotPlainHTTPSRefusesTheMerge; internal/station/cleanup TestTheRunRecordKeepsTheJiraKey
-tests/test_jira.py::NoNetworkTest -> internal/issues/rules TestNothingThatCarriesAJiraKeyImportsANetworkLibrary
-tests/test_jira.py::RulesTest -> internal/issues/rules TestTheFormOfAJiraKey, TestASliceWithoutAJiraKeyReadsAsBefore, TestAJiraKeyIsInTheMarkerOneLineAndTheApproval, TestTheVisibleJiraLineMustSayTheMarkersKey
-tests/test_jira.py::StudioTest -> dropped: Studio's
-tests/test_jira.py::TakeTest -> dropped: Studio's
 tests/test_m7_adversarial_injection.py::CommandConstructionTest -> internal/proc TestASettingsCommandIsSplitAndNeverShelled, TestNoPartOfMachHandsALineToAShell; internal/issues TestTicketTextReachesGhOnlyAsTheValueOfAnOption, TestATemplateValueIsNeverFilledAgainAndStaysOneArgument
 tests/test_m7_adversarial_injection.py::FeedbackIsDataTest -> dropped: Studio's (reads skills/studio/scripts/collab.py)
 tests/test_m7_adversarial_injection.py::StationScriptsKeepSpecTextOutOfDecisionsTest -> internal/factory/intake TestInstructionsInAWhyNeverSetTheTicketsRisk
