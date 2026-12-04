@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json/jsontext"
 	"fmt"
 	"regexp"
 	"slices"
@@ -13,6 +12,7 @@ import (
 
 	"mach/internal/config"
 	"mach/internal/gitx"
+	"mach/internal/station/build/records"
 	"mach/internal/store"
 )
 
@@ -463,37 +463,8 @@ func (t *Ticket) Watch(ctx context.Context) string {
 	said := fmt.Sprintf("%d commit(s) were made on this branch outside MACH's stations since the take-over at %s (%s%s). They are part of this "+
 		"change now: reviewers see them. If they are not wanted, remove them before the next step.", len(found), Clock(r.At, t.Env.now()),
 		strings.Join(short, ", "), more)
-	for _, name := range []string{"build.json", "build-report.json"} {
-		t.addDeviation(name, said, found[:min(50, len(found))])
-	}
+	records.NoteCommitsOutside(t.Dir, said, found[:min(50, len(found))], t.Env.stamp())
 	return said
-}
-
-// addDeviation records commits made outside the stations in one of the build station's records, as 0.38.1 did.
-func (t *Ticket) addDeviation(name, said string, commits []string) {
-	var record struct {
-		Loop       *int             `json:"loop,omitzero"`
-		ReviewLoop *int             `json:"review_loop,omitzero"`
-		Deviations []jsontext.Value `json:"deviations"`
-		Rest       store.Rest       `json:"-"`
-	}
-	path := t.Path(name)
-	if store.Read(path, &record) != nil {
-		return
-	}
-	loop := 0
-	if record.Loop != nil {
-		loop = *record.Loop
-	} else if record.ReviewLoop != nil {
-		loop = *record.ReviewLoop
-	}
-	entry, err := store.Marshal(map[string]any{"task": nil, "type": "commits-outside-stations", "detail": said, "commits": commits,
-		"by": "MACH", "at": t.Env.stamp(), "loop": loop})
-	if err != nil {
-		return
-	}
-	record.Deviations = append(record.Deviations, jsontext.Value(strings.TrimSpace(string(entry))))
-	_ = store.Write(path, &record)
 }
 
 // AfterStation is said at the end of any station call after a take-over: the branch commit it ended on is a station's,

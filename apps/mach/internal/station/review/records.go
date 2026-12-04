@@ -550,6 +550,7 @@ type VoidRecord struct {
 	FindingsPath   *string    `json:"findings_path,omitzero"`
 	LandedFiles    []string   `json:"landed_files,omitzero"`
 	LandedSlices   []string   `json:"landed_slices,omitzero"`
+	ADRAcceptance  []string   `json:"adr_acceptance,omitzero"` // the decision records a person accepted on the branch after review
 	Rest           store.Rest `json:"-"`
 }
 
