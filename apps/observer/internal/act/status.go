@@ -7,12 +7,14 @@ import (
 	"unicode/utf8"
 )
 
-// What the observer reads from run.py's answers to `factory status`, `factory stop` and `decide do`.
+// What the observer reads from mach's answers to `factory status`, `factory stop` and `decide do`.
 // All of it is here, read defensively: a field that is missing, of another type or not one of the
 // known values is "not known" (nil), never guessed. Free text is never passed on from these
-// answers except run.py's own sentences for a person (`now`, `why`, `note`), cut to a limit.
+// answers except mach's own sentences for a person (`now`, `why`, `note`), cut to a limit.
 //
-// factory status (activation.status):
+// Each is asked for with --json; without it mach answers in words.
+//
+// factory status --json (mach's supervise Status):
 //
 //	supervisor.running         bool
 //	supervisor.lifetime        "session" | "background"   (how it was started; absent before M23)
@@ -21,24 +23,27 @@ import (
 //	executions[]               the running executions     (counted only)
 //	factory                    "disabled" | "paused" | "observe" | "supervised"
 //
-// factory stop (activation.stop):
+// factory stop --json (mach's supervise StopAnswer):
 //
 //	stopped[]                  the executions stopped      (counted only)
 //	supervisor_stopped         bool                        (absent before M23)
-//	note | in_words            run.py's sentence for a person
+//	note | in_words            mach's sentence for a person
 //
-// decide do (act.py): ticket_id, option, done, now, in_conversation, command, why, supervisor,
-// unparked, note, why_not, warnings (run.py's sentences: another worker may be on the ticket),
+// decide do (mach decide do): ticket_id, option, done, now, in_conversation, command, why, supervisor,
+// unparked, note, why_not, warnings (mach's sentences: another worker may be on the ticket),
 // already_decided and decided.at (another person's decision came first; `now` says what it was and
 // what waits now), took_over.taken, by (the person's name: used only to take it out of `now`, never
-// passed on). A `busy` answer never reaches here: Decide turns it into a conflict.
+// passed on). A `busy` answer never reaches here: Decide turns it into a conflict. done: false with
+// none of busy, already_decided or in_conversation is a decision mach did not record, `now` saying
+// why (a person's own resolution of a conflict with main that did not pass its check): an answer,
+// shown as it is, not a refusal.
 
 // Running is whether a Factory supervisor runs for this project, as `factory status` says.
 type Running struct {
 	Known      bool    `json:"known"`
 	Running    *bool   `json:"running"`
 	Lifetime   *string `json:"lifetime"`   // "session" | "background"
-	Since      *string `json:"since"`      // as run.py wrote it (a time)
+	Since      *string `json:"since"`      // as mach wrote it (a time)
 	Executions *int    `json:"executions"` // how many executions run now
 	Mode       *string `json:"mode"`       // the Factory's mode here
 	ReadAt     string  `json:"read_at"`
@@ -78,7 +83,7 @@ func ParseStatus(data []byte, now time.Time) Running {
 	return out
 }
 
-// timeText: a time as run.py writes one (digits, -, :, T, Z, ., +), nothing else.
+// timeText: a time as mach writes one (digits, -, :, T, Z, ., +), nothing else.
 func timeText(s string) bool {
 	if s == "" {
 		return false
@@ -132,9 +137,9 @@ type Decided struct {
 	Why            *string `json:"why"`
 	Note           *string `json:"note"`
 	Supervisor     *string `json:"supervisor"` // "started" | "woken" | "none"
-	WhyNot         *string `json:"why_not"`    // why no Factory carries it on now (run.py's sentence)
+	WhyNot         *string `json:"why_not"`    // why no Factory carries it on now (mach's sentence)
 	Unparked       *bool   `json:"unparked"`
-	// Warnings are run.py's sentences shown with the decision, such as another worker on the ticket.
+	// Warnings are mach's sentences shown with the decision, such as another worker on the ticket.
 	Warnings []string `json:"warnings"`
 	// AlreadyDecided: another person's decision on this ticket came first and made this one moot.
 	// Nothing was recorded; `now` says what was decided, when, and what the ticket waits for now.
@@ -196,7 +201,7 @@ func ParseDecided(data []byte) Decided {
 	return out
 }
 
-// sentenceOf: run.py's sentence for a person, with the decider's name replaced, cut to 1,000
+// sentenceOf: mach's sentence for a person, with the decider's name replaced, cut to 1,000
 // characters; nil when it is not text.
 func sentenceOf(v any, name string) *string {
 	s, ok := v.(string)

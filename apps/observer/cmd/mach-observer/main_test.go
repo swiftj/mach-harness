@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -53,12 +52,20 @@ func fixture(t *testing.T) string {
 	lease, _ := json.Marshal(map[string]any{"pid": 1, "host": "elsewhere", "heartbeat_at": "2026-11-12T09:00:00Z", "expires_at": "2026-11-12T09:01:00Z"})
 	os.WriteFile(filepath.Join(root, ".factory/local/supervisor.json"), lease, 0o600)
 	os.WriteFile(filepath.Join(root, ".factory/intake/lock"), nil, 0o600) // MACH's own lock file
-	// The project's own install of MACH's run.py, as a fake that answers the two reads and writes nothing.
-	testkit.Append(t, filepath.Join(root, ".claude/skills/mach/scripts/run.py"), []byte(fakeRunPy))
+	// The project's own mach, as a fake that answers the two reads and writes nothing: this test
+	// binary, through a link named mach (TestMain).
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(root, ".factory/bin"), 0o755)
+	if err := os.Symlink(self, filepath.Join(root, ".factory/bin/mach")); err != nil {
+		t.Fatal(err)
+	}
 	// A point in the past for every timestamp, so a touch by the observer would show.
 	past := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
-		if err == nil {
+		if err == nil && info.Mode()&os.ModeSymlink == 0 { // never through the link to the test binary
 			os.Chtimes(p, past, past)
 		}
 		return nil
@@ -66,21 +73,37 @@ func fixture(t *testing.T) string {
 	return root
 }
 
-// fakeRunPy answers `decide --json` and `factory status` as MACH would, and refuses anything else.
-const fakeRunPy = `import json, sys
-args = sys.argv[1:]
-if args[1:3] == ["decide", "--json"]:
-    print(json.dumps({"reads_only": True, "nothing_waiting": False, "order": ["T-1"], "data_fields": ["situation.title"], "data_note": "data",
-                      "tickets": [{"ticket_id": "T-1", "state": "approval", "situation": {"summary": "Approve it.", "title": "A title"},
-                                   "show_first": [".factory/worktrees/T-1/review/round-1/findings.md"], "decide_command": "/mach decide T-1",
-                                   "options": [{"key": "approve", "label": "Approve the change", "does": "Approves.", "route": "approve T-1",
-                                                "needs_reason": False, "recommended": False, "do": True, "needs": [], "confirm": True}]}]}))
-elif args[1:3] == ["factory", "status"]:
-    print(json.dumps({"factory": "observe", "supervisor": {"running": False}, "executions": []}))
-else:
-    sys.stderr.write("refused: not in this test\n")
-    sys.exit(1)
-`
+// TestMain: run through a link named mach, this test binary is the project's mach (fakeMach).
+func TestMain(m *testing.M) {
+	if filepath.Base(os.Args[0]) == "mach" {
+		os.Exit(fakeMach(os.Args[1:], os.Stdout))
+	}
+	os.Exit(m.Run())
+}
+
+// fakeMach answers `decide --json` and `factory status --json` as mach does, the project last, and
+// refuses anything else as mach refuses (exit 1, the refusal on stdout). It writes nothing.
+func fakeMach(args []string, stdout io.Writer) int {
+	n := len(args)
+	if n == 0 || !strings.HasPrefix(args[n-1], "--project=") {
+		return 2
+	}
+	enc := json.NewEncoder(stdout)
+	switch strings.Join(args[:n-1], " ") {
+	case "decide --json":
+		enc.Encode(map[string]any{"reads_only": true, "nothing_waiting": false, "order": []string{"T-1"}, "data_fields": []string{"situation.title"}, "data_note": "data",
+			"tickets": []any{map[string]any{"ticket_id": "T-1", "state": "approval", "situation": map[string]any{"summary": "Approve it.", "title": "A title"},
+				"show_first": []string{".factory/worktrees/T-1/review/round-1/findings.md"}, "decide_command": "/mach decide T-1",
+				"options": []any{map[string]any{"key": "approve", "label": "Approve the change", "does": "Approves.", "route": "approve T-1",
+					"needs_reason": false, "recommended": false, "do": true, "needs": []any{}, "confirm": true}}}}})
+	case "factory status --json":
+		enc.Encode(map[string]any{"factory": "observe", "supervisor": map[string]any{"running": false}, "executions": []any{}})
+	default:
+		enc.Encode(map[string]any{"refused": map[string]any{"code": "not-in-this-test", "message": "Not in this test."}})
+		return 1
+	}
+	return 0
+}
 
 type running struct {
 	link   string
@@ -185,7 +208,7 @@ func waitEvents(t *testing.T, r *running, want int) []byte {
 
 // With no decision made, the observer writes nothing outside .factory/local/observer/: no file
 // created, removed, written, chmod-ed or touched, across a full run (ingest, every endpoint, "Needs
-// you" and the running Factory read through the project's run.py, a stream) and a restart.
+// you" and the running Factory read through the project's mach, a stream) and a restart.
 func TestNothingChangesOverAFactoryTreeWithNoDecision(t *testing.T) {
 	root := fixture(t)
 	before := testkit.HashTree(t, root, IndexDir)
@@ -197,8 +220,16 @@ func TestNothingChangesOverAFactoryTreeWithNoDecision(t *testing.T) {
 		} `json:"data"`
 	}
 	json.Unmarshal(r.get(t, "/api/v1/session"), &session)
-	if _, err := exec.LookPath("python3"); err == nil && session.Data.Capabilities["decisions"] != true {
-		t.Fatalf("the project's run.py was not found: %v", session.Data.Capabilities)
+	if session.Data.Capabilities["decisions"] != true {
+		t.Fatalf("the project's mach was not found: %v", session.Data.Capabilities)
+	}
+	var needs struct {
+		Data struct {
+			Order []string `json:"order"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(r.get(t, "/api/v1/needs"), &needs); len(needs.Data.Order) != 1 || needs.Data.Order[0] != "T-1" {
+		t.Fatalf("\"Needs you\" was not read through the project's mach: %+v", needs)
 	}
 	waitEvents(t, r, 7) // five ledger lines and two lifecycle lines
 	touchEveryEndpoint(t, r)
@@ -286,7 +317,7 @@ func touchEveryEndpoint(t *testing.T, r *running) {
 		"/api/v1/series", "/api/v1/concurrency", "/api/v1/marks", "/api/v1/artifacts", "/api/v1/cells/T-1/evidence", "/api/v1/analytics/metrics?group_by=day", "/api/v1/analytics/runs", "/", "/some/app/route"} {
 		r.get(t, path)
 	}
-	// "Needs you" runs the project's run.py (decide --json) when it is there; a write needs more than a cookie.
+	// "Needs you" runs the project's mach (decide --json) when it is there; a write needs more than a cookie.
 	if resp, err := r.client.Get(r.base + "/api/v1/needs"); err == nil {
 		resp.Body.Close()
 		if resp.StatusCode != 200 && resp.StatusCode != http.StatusServiceUnavailable {
@@ -362,12 +393,12 @@ func TestOneObserverPerProject(t *testing.T) {
 	}
 }
 
-// Source boundary (M23: the Floor may run MACH's run.py, and nothing else). Only internal/act
+// Source boundary (M23: the Floor may run MACH's own program, and nothing else). Only internal/act
 // imports os/exec, and only its exec_unix.go signals a process (its own process group, on a time
 // limit); no package dials out (directly or through an HTTP client or a resolver), locks anything
 // but its own lock file, or loads code; only the index, the lock, start-up and the answers file in
-// the observer's own folder may call a function that writes to the file system. In internal/act the
-// only script named is run.py, and every argument vector is built from the fixed words below; no
+// the observer's own folder may call a function that writes to the file system. In internal/act no
+// script or interpreter is named, and every argument vector is built from the fixed words below; no
 // file in the observer names `factory enable`, `factory start`, `--persistent`, `dispatch` or `pull`.
 func TestSourceBoundary(t *testing.T) {
 	_, here, _, _ := runtime.Caller(0)
@@ -384,14 +415,13 @@ func TestSourceBoundary(t *testing.T) {
 		"net.LookupIP": true, "net.LookupAddr": true, "tls.Dial": true, "syscall.ForkExec": true, "syscall.Exec": true}
 	allowedWriters := map[string]bool{"internal/store/store.go": true, "internal/lock/lock_unix.go": true, "cmd/mach-observer/main.go": true,
 		"internal/project/persist.go":  true,                                                                                // the saved projection, in the observer's own folder
-		"internal/act/answers.go":      true,                                                                                // a person's answers for run.py, a private file in the observer's own folder, removed after
+		"internal/act/answers.go":      true,                                                                                // a person's answers for mach, a private file in the observer's own folder, removed after
 		"internal/tail/fileid_unix.go": true, "internal/factory/pid_unix.go": true, "internal/normalize/open_unix.go": true} // these open read-only (checked below)
 	readOnlyOpeners := map[string]bool{"internal/tail/fileid_unix.go": true, "internal/factory/pid_unix.go": true, "internal/normalize/open_unix.go": true,
 		"internal/artifact/safe.go": true}
 	// Every word an argument vector in internal/act is built from; any other string in a []string
 	// literal there fails. Values a person gives are only ever appended as --name=value (args.go).
-	argvWords := map[string]bool{"-I": true, "-B": true, "decide": true, "--json": true, "do": true, "factory": true, "status": true, "stop": true,
-		"--via=floor": true, "skills": true, "run": true, "scripts": true, "run.py": true, ".claude": true, "mach": true}
+	argvWords := map[string]bool{"decide": true, "--json": true, "do": true, "factory": true, "status": true, "stop": true, "--via=floor": true}
 	// Anywhere: these never appear in a string. In internal/act, which alone runs anything: no word
 	// that would enable, start, resume, pause or dispatch the Factory.
 	neverNamed := []string{"factory enable", "factory start", "--persistent"}
@@ -432,8 +462,8 @@ func TestSourceBoundary(t *testing.T) {
 				if inAct && neverInAct.MatchString(v) {
 					t.Errorf("%s: %q: internal/act never names a command that enables, starts, resumes or dispatches work", rel, v)
 				}
-				if inAct && !strings.Contains(v, " ") && strings.HasSuffix(v, ".py") && v != "run.py" {
-					t.Errorf("%s names the script %q: only run.py is run", rel, v)
+				if inAct && !strings.Contains(v, " ") && (strings.HasSuffix(v, ".py") || strings.HasPrefix(v, "python")) {
+					t.Errorf("%s names %q: only MACH's own program is run", rel, v)
 				}
 			case *ast.CompositeLit:
 				if arr, ok := x.Type.(*ast.ArrayType); ok && vectorFiles[rel] {

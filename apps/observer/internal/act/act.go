@@ -1,28 +1,37 @@
-// Package act is the only place in the observer that starts a process. It runs MACH's own run.py
-// with a fixed argument vector for each of four requests, and nothing else:
+// Package act is the only place in the observer that starts a process. It runs MACH's own program,
+// mach (<project>/.factory/bin/mach, or the one --mach names), with a fixed argument vector for each
+// of four requests, and nothing else:
 //
-//	python3 -I -B <run.py> --project=<root> decide --json                     (Needs: reads only)
-//	python3 -I -B <run.py> --project=<root> decide do <ticket> <option> ... --via=floor --json
-//	python3 -I -B <run.py> --project=<root> factory status                      (Status: reads only)
-//	python3 -I -B <run.py> --project=<root> factory stop                        (Stop)
+//	<mach> decide --json --project=<root>                                   (Needs: reads only)
+//	<mach> decide do <ticket> <option> ... --via=floor --json --project=<root>
+//	<mach> factory status --json --project=<root>                           (Status: reads only)
+//	<mach> factory stop --json --project=<root>                             (Stop)
 //
-// Every value a person gives is passed as --name=value, so none can be read as another option. Each
-// run has its own process group (killed whole on a time limit), a capped stdout and stderr, no
-// stdin, the project as its working folder, and the environment of the observer less Git's GIT_*
-// variables and MACH_EXECUTION_ID (a decision is a person's, never a supervised execution's). One
-// decision or stop runs at a time per project. A second decision waits a few seconds for the first
-// (BusyWait); if the first is still running then, or run.py answers that another decision on the
-// project holds its lock (`"busy": true`), the reply is "conflict" with BusyMessage, and the page
-// asks again by itself, showing that it waits. Nothing of the second has run.
+// The command words come first (mach walks its command tree from the first argument); every value
+// a person gives is passed as --name=value, so none can be read as another option. Each run has its
+// own process group (killed whole on a time limit), a capped stdout and stderr, no stdin, the
+// project as its working folder, and the environment of the observer less Git's GIT_* variables
+// and MACH_EXECUTION_ID (a decision is a person's, never a supervised execution's). One decision or
+// stop runs at a time per project. A second decision waits a few seconds for the first (BusyWait);
+// if the first is still running then, or mach answers that another decision on the project holds
+// its lock (`"busy": true`), the reply is "conflict" with BusyMessage, and the page asks again by
+// itself, showing that it waits. Nothing of the second has run.
+//
+// How mach ends (mapResult): exit 0 is done, its answer a JSON object; exit 1 is a refusal,
+// {"refused": {"code", "message", "next"}} on stdout; exit 2 is a command line it did not
+// understand, "mach: <message>" on stderr; exit 3 is a fault of the program itself,
+// {"fault": {"message"}} on stdout. A `decide do` that recorded nothing can still exit 0 (done:
+// false): busy, already decided by someone else, needing Claude Code (in_conversation), or a person's
+// own resolution that did not pass its check. Those are answers, not refusals (ParseDecided).
 //
 // The pattern is Product Studio's engine package (apps/studio/internal/engine: engine.go, args.go,
 // locate.go, exec_unix.go), copied and narrowed rather than shared: the two programs are separate
 // modules, as the observer's security package already is.
 //
-// The observer takes no MACH lock and writes nothing of MACH's: run.py's stations do, under their
-// own locks. The only file this package writes is a person's answers to a spec's open questions,
-// in a private temporary file under the observer's own folder (.factory/local/observer/), removed
-// once run.py has read it.
+// The observer takes no MACH lock and writes nothing of MACH's: mach's stations do, under their own
+// locks. The only file this package writes is a person's answers to a spec's open questions, in a
+// private temporary file under the observer's own folder (.factory/local/observer/), removed once
+// mach has read it.
 package act
 
 import (
@@ -39,12 +48,12 @@ import (
 	"unicode/utf8"
 )
 
-// Reply kinds. "" is a JSON object from run.py.
+// Reply kinds. "" is a JSON object from mach.
 const (
-	KindRefused  = "refused"  // run.py refused (exit 1, "refused: <sentence>"): the sentence is for a person, as it came
-	KindInvalid  = "invalid"  // the request was not accepted by the observer, or run.py's arguments by run.py (exit 2)
+	KindRefused  = "refused"  // mach refused (exit 1, {"refused": {...}}): its message, and what to do next, for a person as they came
+	KindInvalid  = "invalid"  // the request was not accepted by the observer, or its command line by mach (exit 2)
 	KindConflict = "conflict" // another decision or stop for this project is still running: asked again, it is recorded after it
-	KindFailed   = "failed"   // run.py could not be run, timed out, replied too much, or replied with something not JSON
+	KindFailed   = "failed"   // mach could not be run, timed out, replied too much or not in JSON, or failed itself (exit 3)
 )
 
 // BusyMessage is the conflict's sentence for a decision: it is not refused, it waits its turn.
@@ -60,13 +69,12 @@ type Reply struct {
 	Data    json.RawMessage // a JSON object, when Kind is ""
 }
 
-// OK reports whether run.py answered with a JSON object.
+// OK reports whether mach answered with a JSON object.
 func (r Reply) OK() bool { return r.Kind == "" }
 
-// Config fixes everything about how run.py is run. Resolved once, at start-up.
+// Config fixes everything about how mach is run. Resolved once, at start-up.
 type Config struct {
-	Python  string // absolute path to the interpreter
-	Script  string // absolute path to run.py
+	Mach    string // absolute path to the mach program
 	Project string // absolute project root
 	// Scratch is the observer's own folder (.factory/local/observer), where an answers file is
 	// written for the one run that reads it.
@@ -74,7 +82,7 @@ type Config struct {
 
 	ReadTimeout time.Duration // decide --json, factory status; default 90 s
 	ActTimeout  time.Duration // a decision; default 3 min
-	LongTimeout time.Duration // merge, set-test-command, abandon, approve (they may run the project's tests); default 20 min
+	LongTimeout time.Duration // merge, set-test-command, approve, retry-merge (they may run the project's tests); default 20 min
 	StopTimeout time.Duration // factory stop; default 2 min
 	BusyWait    time.Duration // how long a decision waits for another one in this observer; default 5 s
 	MaxStdout   int           // default 4 MiB
@@ -93,16 +101,13 @@ type Runner struct {
 
 // New checks the configuration and returns a runner.
 func New(cfg Config) (*Runner, error) {
-	for name, path := range map[string]string{"interpreter": cfg.Python, "run.py": cfg.Script, "project": cfg.Project, "observer folder": cfg.Scratch} {
+	for name, path := range map[string]string{"mach program": cfg.Mach, "project": cfg.Project, "observer folder": cfg.Scratch} {
 		if path == "" || !filepath.IsAbs(path) {
 			return nil, fmt.Errorf("the %s path must be absolute", name)
 		}
 	}
-	if info, err := os.Stat(cfg.Python); err != nil || info.IsDir() {
-		return nil, fmt.Errorf("the interpreter %s cannot be used", cfg.Python)
-	}
-	if info, err := os.Stat(cfg.Script); err != nil || !info.Mode().IsRegular() || filepath.Base(cfg.Script) != "run.py" {
-		return nil, fmt.Errorf("%s is not MACH's run.py", cfg.Script)
+	if !isProgram(cfg.Mach) {
+		return nil, fmt.Errorf("%s is not a program that can be run", cfg.Mach)
 	}
 	if info, err := os.Stat(cfg.Project); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("the project %s is not a folder", cfg.Project)
@@ -133,27 +138,28 @@ func New(cfg Config) (*Runner, error) {
 	return r, nil
 }
 
-// Script is the run.py this runner uses.
-func (r *Runner) Script() string { return r.cfg.Script }
+// Program is the mach program this runner uses.
+func (r *Runner) Program() string { return r.cfg.Mach }
 
 // Needs runs `decide --json`: every ticket waiting on a person, with its options. It reads only.
 func (r *Runner) Needs(ctx context.Context) Reply {
 	return r.reading(ctx, []string{"decide", "--json"})
 }
 
-// Status runs `factory status`: what is in force here and whether a supervisor runs. It reads only.
+// Status runs `factory status --json`: what is in force here and whether a supervisor runs. It
+// reads only.
 func (r *Runner) Status(ctx context.Context) Reply {
-	return r.reading(ctx, []string{"factory", "status"})
+	return r.reading(ctx, []string{"factory", "status", "--json"})
 }
 
-// Stop runs `factory stop`: the running executions and the supervisor stop.
+// Stop runs `factory stop --json`: the running executions and the supervisor stop.
 func (r *Runner) Stop(ctx context.Context) Reply {
 	release, busy := r.take(0, stopBusyMessage)
 	if busy != nil {
 		return *busy
 	}
 	defer release()
-	return r.run(ctx, r.cfg.StopTimeout, []string{"factory", "stop"})
+	return r.run(ctx, r.cfg.StopTimeout, []string{"factory", "stop", "--json"})
 }
 
 // Decide runs `decide do` for one checked decision. allowed reports whether an option key that is
@@ -187,8 +193,8 @@ func (r *Runner) Decide(ctx context.Context, d Decision, allowed func(ticket, op
 	return reply
 }
 
-// busyAnswer: run.py waited for another decision on the project (a terminal's, say) and recorded
-// nothing yet.
+// busyAnswer: mach waited for another decision on the project (a terminal's, say) and recorded
+// nothing yet; the same decision is sent again.
 func busyAnswer(data []byte) bool {
 	var top struct {
 		Busy bool `json:"busy"`
@@ -227,9 +233,10 @@ func (r *Runner) reading(ctx context.Context, argv []string) Reply {
 	return r.run(ctx, r.cfg.ReadTimeout, argv)
 }
 
-// Argv is the whole vector after the interpreter for one request (exported for the tests that pin it).
+// Argv is the whole vector after the program for one request (exported for the tests that pin it):
+// the command words and their flags, then the project.
 func (r *Runner) Argv(argv []string) []string {
-	return append([]string{"-I", "-B", r.cfg.Script, "--project=" + r.cfg.Project}, argv...)
+	return append(append([]string(nil), argv...), "--project="+r.cfg.Project)
 }
 
 func (r *Runner) run(ctx context.Context, limit time.Duration, argv []string) Reply {
@@ -244,14 +251,14 @@ func (r *Runner) run(ctx context.Context, limit time.Duration, argv []string) Re
 var (
 	errTooMuch   = errors.New("MACH's reply was larger than the Factory Floor accepts, so it was stopped.")
 	errCancelled = errors.New("The request was cancelled before MACH finished.")
-	errNotRun    = errors.New("MACH's run.py could not be started.")
+	errNotRun    = errors.New("MACH's program could not be run. /mach doctor in Claude Code says whether it is in place.")
 )
 
 // start runs the vector in its own process group, killed whole when the limit passes.
 func (r *Runner) start(parent context.Context, limit time.Duration, args []string) (int, []byte, []byte, error) {
 	ctx, cancel := context.WithTimeout(parent, limit)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, r.cfg.Python, args...)
+	cmd := exec.CommandContext(ctx, r.cfg.Mach, args...)
 	cmd.Dir = r.cfg.Project
 	cmd.Env = childEnv(os.Environ())
 	cmd.Stdin = nil
@@ -290,17 +297,20 @@ func words(d time.Duration) string {
 	return fmt.Sprintf("%d seconds", int(d.Seconds()))
 }
 
-// mapResult: exit 0 with a JSON object; exit 1 with run.py's "refused: <sentence>"; exit 2, the
-// arguments were not accepted. Anything else is a failure, said plainly.
+// mapResult reads how mach ended: exit 0, done, with a JSON object; exit 1, refused, with
+// {"refused": {"code", "message", "next"}}; exit 2, the command line was not understood
+// ("mach: <message>" on stderr); exit 3, mach itself failed, with {"fault": {"message"}}. Anything
+// else, or an exit without what it should carry, is a failure, said plainly.
 func mapResult(code int, stdout, stderr []byte) Reply {
+	trimmed := bytes.TrimSpace(stdout)
 	switch code {
 	case 0:
-		if trimmed := bytes.TrimSpace(stdout); isObject(trimmed) {
+		if isObject(trimmed) {
 			return Reply{Data: json.RawMessage(trimmed)}
 		}
 		return Reply{Kind: KindFailed, Message: "MACH replied with something that is not JSON."}
 	case 1:
-		if message, ok := refusal(stderr); ok {
+		if message, ok := refusal(trimmed, stderr); ok {
 			return Reply{Kind: KindRefused, Message: message}
 		}
 	case 2:
@@ -308,33 +318,77 @@ func mapResult(code int, stdout, stderr []byte) Reply {
 			return Reply{Kind: KindInvalid, Message: "MACH did not accept the request: " + reason}
 		}
 		return Reply{Kind: KindInvalid, Message: "MACH did not accept the request."}
+	case 3:
+		if message, ok := fault(trimmed); ok {
+			return Reply{Kind: KindFailed, Message: "MACH failed and recorded what happened: " + message + " /mach report in Claude Code offers to report it."}
+		}
+		return Reply{Kind: KindFailed, Message: "MACH failed and recorded what happened. /mach report in Claude Code offers to report it."}
 	}
-	return Reply{Kind: KindFailed, Message: fmt.Sprintf("MACH stopped unexpectedly (exit code %d). /mach doctor says whether MACH's files are in place.", code)}
+	return Reply{Kind: KindFailed, Message: fmt.Sprintf("MACH stopped unexpectedly (exit code %d). /mach doctor in Claude Code says whether MACH is in place.", code)}
 }
 
 func isObject(out []byte) bool {
 	return len(out) > 0 && out[0] == '{' && json.Valid(out)
 }
 
-// refusal extracts "refused: <sentence>" from stderr, whole, as run.py wrote it for a person.
-func refusal(stderr []byte) (string, bool) {
+// refusal reads mach's {"refused": {"message", "next"}}, both words for a person, said as they came:
+// the message, then what to do next. Without --json (never sent by this package) mach writes
+// "Refused: <message>" on stderr instead; that is read too.
+func refusal(stdout, stderr []byte) (string, bool) {
+	var top struct {
+		Refused *struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+			Next    string `json:"next"`
+		} `json:"refused"`
+	}
+	if isObject(stdout) && json.Unmarshal(stdout, &top) == nil && top.Refused != nil {
+		message := strings.TrimSpace(top.Refused.Message)
+		if next := strings.TrimSpace(top.Refused.Next); next != "" && message != "" {
+			message += " " + next
+		}
+		if message != "" {
+			return truncate(strings.ToValidUTF8(message, "?"), 4096), true
+		}
+	}
 	text := string(stderr)
-	index := strings.Index(text, "refused: ")
+	index := strings.Index(text, "Refused: ")
 	if index < 0 || (index > 0 && text[index-1] != '\n') {
 		return "", false
 	}
-	message := strings.TrimSpace(text[index+len("refused: "):])
+	message := strings.Join(strings.Fields(text[index+len("Refused: "):]), " ")
 	if message == "" {
 		return "", false
 	}
 	return truncate(strings.ToValidUTF8(message, "?"), 4096), true
 }
 
+// fault reads mach's {"fault": {"message"}}: the program's own error, cut short.
+func fault(stdout []byte) (string, bool) {
+	var top struct {
+		Fault *struct {
+			Message string `json:"message"`
+		} `json:"fault"`
+	}
+	if !isObject(stdout) || json.Unmarshal(stdout, &top) != nil || top.Fault == nil {
+		return "", false
+	}
+	message := strings.Join(strings.Fields(top.Fault.Message), " ")
+	if message == "" {
+		return "", false
+	}
+	if !strings.HasSuffix(message, ".") {
+		message += "."
+	}
+	return truncate(strings.ToValidUTF8(message, "?"), 512), true
+}
+
+// usageError reads the first line of mach's usage error, "mach: <message>" (the command's help
+// follows it).
 func usageError(stderr []byte) (string, bool) {
-	lines := strings.Split(strings.TrimSpace(string(stderr)), "\n")
-	last := lines[len(lines)-1]
-	if _, reason, found := strings.Cut(last, " error: "); found && reason != "" {
-		return truncate(strings.ToValidUTF8(reason, "?"), 512), true
+	first, _, _ := strings.Cut(strings.TrimSpace(string(stderr)), "\n")
+	if reason, found := strings.CutPrefix(strings.TrimSpace(first), "mach: "); found && strings.TrimSpace(reason) != "" {
+		return truncate(strings.ToValidUTF8(strings.TrimSpace(reason), "?"), 512), true
 	}
 	return "", false
 }
@@ -352,7 +406,7 @@ func truncate(s string, max int) string {
 
 // childEnv passes the observer's environment through, as a terminal would, less every Git
 // variable (GIT_*: none may point Git at another repository, index or identity than the
-// project's own) and MACH_EXECUTION_ID (run.py refuses a person's decision inside a supervised
+// project's own) and MACH_EXECUTION_ID (mach refuses a person's decision inside a supervised
 // execution; the Floor is a person, never an execution).
 func childEnv(env []string) []string {
 	out := make([]string, 0, len(env))

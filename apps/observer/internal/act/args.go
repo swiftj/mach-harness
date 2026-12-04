@@ -12,21 +12,23 @@ import (
 	"unicode/utf8"
 )
 
-// The shapes a decision may take. The ticket pattern is decide.py's TICKET_ID_RE with a length cap;
-// the ADR pattern is act.py's ADR_RE.
+// The shapes a decision may take. The ticket pattern is mach's decide ticketIDRE with a length cap;
+// the ADR pattern is decide do's adrRE.
 var (
 	TicketPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$`)
 	OptionPattern = regexp.MustCompile(`^[a-z][a-z-]{0,31}$`)
 	ADRPattern    = regexp.MustCompile(`^ADR-[0-9]{4}$`)
-	// CheckPattern is act.py's CHECK_RE: a check verification names (AC-03, R2, H-1).
+	// CheckPattern is decide do's checkRE: a check verification names (AC-03, R2, H-1).
 	CheckPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._#/-]{0,59}$`)
 )
 
 // Options are the option keys `decide do` carries out by itself (design M23 3.1's table). Any other
 // key is sent only when `decide --json` offers it for that ticket now with do: true ("wait").
+// Abandon is not among them: it is never offered to a person, so the Floor never sends it (mach
+// lists it for no ticket, so it cannot reach the Floor through the list either).
 var Options = map[string]bool{
 	"approve": true, "send-back": true, "merge": true, "accept": true, "exception": true, "replan": true,
-	"set-test-command": true, "retry": true, "run": true, "revise": true, "answers": true, "abandon": true,
+	"set-test-command": true, "retry": true, "run": true, "revise": true, "answers": true,
 	"take-over": true, "carry-on": true, "resolve-main": true, "answer": true, "ask": true,
 	"retry-merge": true, "after-release": true, "send-to-builder": true, "verify-again": true,
 	// 0.37.0: a person parks a ticket ("not now", with their reason) or takes it up again.
@@ -42,9 +44,9 @@ var Takes = map[string]bool{"guidance": true}
 func TakesKey(option, name string) string { return option + "?" + name }
 
 // LongOptions may run the project's tests or a merge: they are given the longer time limit.
-var LongOptions = map[string]bool{"merge": true, "set-test-command": true, "abandon": true, "approve": true, "retry-merge": true}
+var LongOptions = map[string]bool{"merge": true, "set-test-command": true, "approve": true, "retry-merge": true}
 
-// Limits on what a person types. act.py's own limits are the same or wider.
+// Limits on what a person types. mach's own limits are the same or wider.
 const (
 	MaxTicket    = 64
 	MaxName      = 120
@@ -85,7 +87,7 @@ type Decision struct {
 	Body
 }
 
-// InvalidError is a request refused before run.py sees it.
+// InvalidError is a request refused before mach sees it.
 type InvalidError struct{ Message string }
 
 func (e *InvalidError) Error() string { return e.Message }
@@ -163,8 +165,8 @@ func CheckOption(option string) error {
 	return nil
 }
 
-// Check refuses a decision whose shape run.py could never accept from the Floor. Whether the
-// option is on offer for the ticket now, and which inputs it needs, run.py decides (act.py).
+// Check refuses a decision whose shape mach could never accept from the Floor. Whether the option
+// is on offer for the ticket now, and which inputs it needs, mach decides (decide do).
 func (d Decision) Check(allowed func(ticket, option string) bool) error {
 	if err := CheckTicket(d.Ticket); err != nil {
 		return err
@@ -252,8 +254,8 @@ func (d Decision) Check(allowed func(ticket, option string) bool) error {
 // read as another option.
 func flag(name, value string) string { return "--" + name + "=" + value }
 
-// Argv is the vector after `--project=<root>` for this decision. answersFile is the private file
-// holding the answers, for the "answers" option only.
+// Argv is the vector for this decision, command words first (Runner.Argv adds the project).
+// answersFile is the private file holding the answers, for the "answers" option only.
 func (d Decision) Argv(answersFile string) []string {
 	argv := []string{"decide", "do", d.Ticket, d.Option}
 	if d.By != nil {

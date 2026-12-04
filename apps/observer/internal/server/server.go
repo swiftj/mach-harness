@@ -1,6 +1,6 @@
 // Package server is the observer's HTTP surface. Every route reads, except three: a person's
 // decision on a ticket waiting for them (POST /api/v1/needs/{ticket}/{option}) and the Factory's
-// stop (POST /api/v1/factory/stop), each of which runs MACH's own run.py through internal/act
+// stop (POST /api/v1/factory/stop), each of which runs MACH's own program, mach, through internal/act
 // (needs.go), and stopping the observer itself (POST /api/v1/host/stop, hoststop.go). The request
 // checks follow M5's host (apps/studio/internal/server): POST is accepted on those paths only, and every other method, and POST anywhere else, is refused before
 // routing, so no other route can be reached by a write. A write also needs the Origin of this host
@@ -132,7 +132,7 @@ type Options struct {
 	Catalog   *artifact.Catalog
 	Ingest    IngestSource
 	Factory   FactorySource
-	// Act runs MACH's run.py for "Needs you", a decision and the stop; nil when run.py was not
+	// Act runs MACH's program for "Needs you", a decision and the stop; nil when it was not
 	// found (capabilities.decisions and .stop are then false and those routes answer unavailable).
 	Act Actor
 	UI  http.Handler

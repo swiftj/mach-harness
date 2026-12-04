@@ -10,7 +10,7 @@ import (
 	"mach/observer/internal/security"
 )
 
-// A carry-on from the Floor: the guidance goes to run.py as written, as one value; it is refused on an
+// A carry-on from the Floor: the guidance goes to mach as written, as one value; it is refused on an
 // option that takes none, when it is too long or holds control characters, and unless the request
 // passes the same session, Origin and CSRF checks as every other decision.
 func TestCarryOnWithGuidance(t *testing.T) {
@@ -18,7 +18,7 @@ func TestCarryOnWithGuidance(t *testing.T) {
 		"stopped": {"station": "verify", "round": {"used": 3, "max": 3}, "failed": [{"id": "AC-03", "text": "Overdue invoices are listed", "note": "Lists one due today"}], "findings_file": ".factory/worktrees/6/verification-findings-3.md"}},
 		"options": [{"key": "carry-on", "label": "Carry on with a fix", "does": "Gives it one more round.", "recommended": true, "do": true, "confirm": false, "needs": [], "takes": ["guidance"]},
 		{"key": "revise", "label": "Revise", "does": "x", "do": true, "needs": [], "takes": ["guidance"]},
-		{"key": "abandon", "label": "Abandon", "does": "Deletes the work for good.", "do": true, "confirm": true, "needs_reason": true, "needs": []}]}], "order": ["6"]}`}
+		{"key": "park", "label": "Park it", "does": "Sets it aside.", "do": true, "confirm": false, "needs_reason": true, "needs": []}]}], "order": ["6"]}`}
 	h := start(t, config{act: actor})
 	// The list keeps MACH's facts of the stop and the option's takes as they came.
 	listed := h.get(t, "/api/v1/needs")
@@ -48,7 +48,8 @@ func TestCarryOnWithGuidance(t *testing.T) {
 	}
 	n := len(actor.decisions)
 	for name, c := range map[string]struct{ path, body string }{
-		"guidance on abandon": {"/api/v1/needs/6/abandon", `{"reason": "x", "guidance": "y"}`},
+		"guidance on park":       {"/api/v1/needs/6/park", `{"reason": "x", "guidance": "y"}`},
+		"abandon, never offered": {"/api/v1/needs/6/abandon", `{"reason": "x"}`},
 		"guidance with ESC":   {"/api/v1/needs/6/carry-on", `{"guidance": "a\u001b[2Jb"}`},
 		"guidance too long":   {"/api/v1/needs/6/carry-on", `{"guidance": "` + strings.Repeat("g", act.MaxGuidance+1) + `"}`},
 		"guidance not text":   {"/api/v1/needs/6/carry-on", `{"guidance": ["a"]}`},
@@ -62,6 +63,6 @@ func TestCarryOnWithGuidance(t *testing.T) {
 		t.Fatalf("a carry-on without the CSRF token was accepted")
 	}
 	if len(actor.decisions) != n {
-		t.Fatalf("%d refused decisions reached run.py", len(actor.decisions)-n)
+		t.Fatalf("%d refused decisions reached mach", len(actor.decisions)-n)
 	}
 }

@@ -11,48 +11,32 @@ import (
 	"time"
 )
 
-// fakeRunPy is a tiny run.py: it records its arguments, environment and working folder to a file
-// outside the project, prints what its mode file says, and exits with the code it says. It never
-// touches the project.
-const fakeRunPy = `import json, os, sys, time
-here = os.path.dirname(os.path.abspath(__file__))
-record = os.environ.get("FAKE_RECORD") or os.path.join(here, "calls.jsonl")
-answers = None
-for a in sys.argv[1:]:
-    if a.startswith("--answers-file="):
-        with open(a.split("=", 1)[1]) as f:
-            answers = json.load(f)
-with open(record, "a") as f:
-    f.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "git": [k for k in os.environ if k.startswith("GIT_")],
-                        "exec": "MACH_EXECUTION_ID" in os.environ, "answers": answers}) + "\n")
-mode = json.load(open(os.path.join(here, "mode.json")))
-if mode.get("sleep"):
-    time.sleep(mode["sleep"])
-if mode.get("flood"):
-    sys.stdout.write("x" * mode["flood"])
-sys.stdout.write(mode.get("stdout", "{}"))
-sys.stderr.write(mode.get("stderr", ""))
-sys.exit(mode.get("code", 0))
-`
-
 type fake struct {
-	dir, script, project, scratch string
+	dir, program, project, scratch string
 }
 
+// newFake: the test binary as the project's mach (a link to it at .factory/bin/mach; fake_test.go).
 func newFake(t *testing.T) (*fake, *Runner) {
 	t.Helper()
-	python, err := LocatePython("")
+	self, err := os.Executable()
 	if err != nil {
-		t.Skip("python3 is not on PATH")
+		t.Fatal(err)
 	}
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
-	f := &fake{dir: dir, script: filepath.Join(dir, "mach", "run.py"), project: filepath.Join(dir, "project")}
+	f := &fake{dir: dir, project: filepath.Join(dir, "project")}
+	f.program = filepath.Join(f.project, ".factory", "bin", ProgramName())
 	f.scratch = filepath.Join(f.project, ".factory", "local", "observer")
-	os.MkdirAll(filepath.Dir(f.script), 0o755)
+	os.MkdirAll(filepath.Dir(f.program), 0o755)
 	os.MkdirAll(f.scratch, 0o700)
-	os.WriteFile(f.script, []byte(fakeRunPy), 0o644)
+	if err := os.Symlink(self, f.program); err != nil {
+		t.Skip("no symbolic link to the test binary:", err)
+	}
 	f.mode(t, map[string]any{"stdout": `{"ok": 1}`})
-	r, err := New(Config{Python: python, Script: f.script, Project: f.project, Scratch: f.scratch})
+	located, err := LocateProgram("", "", f.project)
+	if err != nil || located.Program != f.program || located.Install != "project" {
+		t.Fatalf("%+v %v", located, err)
+	}
+	r, err := New(Config{Mach: located.Program, Project: f.project, Scratch: f.scratch})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +46,7 @@ func newFake(t *testing.T) (*fake, *Runner) {
 func (f *fake) mode(t *testing.T, m map[string]any) {
 	t.Helper()
 	b, _ := json.Marshal(m)
-	os.WriteFile(filepath.Join(filepath.Dir(f.script), "mode.json"), b, 0o644)
+	os.WriteFile(filepath.Join(filepath.Dir(f.program), "mode.json"), b, 0o644)
 }
 
 type call struct {
@@ -75,7 +59,7 @@ type call struct {
 
 func (f *fake) calls(t *testing.T) []call {
 	t.Helper()
-	b, _ := os.ReadFile(filepath.Join(filepath.Dir(f.script), "calls.jsonl"))
+	b, _ := os.ReadFile(filepath.Join(filepath.Dir(f.program), "calls.jsonl"))
 	var out []call
 	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
 		if line == "" {
@@ -110,11 +94,10 @@ func TestFixedVectors(t *testing.T) {
 			t.Fatalf("%+v", reply)
 		}
 	}
-	head := []string{"-I", "-B", f.script, "--project=" + f.project}
 	want := [][]string{
 		{"decide", "--json"},
-		{"factory", "status"},
-		{"factory", "stop"},
+		{"factory", "status", "--json"},
+		{"factory", "stop", "--json"},
 		{"decide", "do", "T-1", "send-back", "--by=-rf A", "--reason=--json because\nit is wrong", "--via=floor", "--json"},
 		{"decide", "do", "T-2", "accept", "--adr=ADR-0007", "--adr=ADR-0008", "--via=floor", "--json"},
 		{"decide", "do", "T-3", "set-test-command", "--reason=the old one is gone", "--test-cmd=make test", "--via=floor", "--json"},
@@ -129,15 +112,16 @@ func TestFixedVectors(t *testing.T) {
 		t.Fatalf("%d calls", len(calls))
 	}
 	for i, c := range calls {
-		if strings.Join(c.Argv, "\x00") != strings.Join(append([]string{"--project=" + f.project}, want[i]...), "\x00") {
+		// The command words first, the project last: mach walks its command tree from the first word.
+		if strings.Join(c.Argv, "\x00") != strings.Join(append(want[i], "--project="+f.project), "\x00") {
 			t.Errorf("call %d: %q", i, c.Argv)
 		}
 		if c.Cwd != f.project || len(c.Git) != 0 || c.Exec {
 			t.Errorf("call %d ran in %s with Git variables %v, execution %v", i, c.Cwd, c.Git, c.Exec)
 		}
 	}
-	if got := r.Argv([]string{"decide", "--json"}); strings.Join(got[:4], " ") != strings.Join(head, " ") {
-		t.Fatalf("%q", got)
+	if r.Program() != f.program {
+		t.Fatalf("%s", r.Program())
 	}
 }
 
@@ -170,23 +154,47 @@ func TestAnswersFile(t *testing.T) {
 	}
 }
 
+// How mach ends: 0 done, 1 refused ({"refused": ...} on stdout), 2 not understood ("mach: ..." on
+// stderr), 3 a fault ({"fault": ...} on stdout); anything else, or no JSON, a failure.
 func TestResultsMapped(t *testing.T) {
 	f, r := newFake(t)
 	ctx := context.Background()
-	f.mode(t, map[string]any{"code": 1, "stderr": "refused: \"merge\" is not on offer for T-1 now, so nothing was recorded.\n"})
-	if got := r.Needs(ctx); got.Kind != KindRefused || !strings.HasPrefix(got.Message, `"merge" is not on offer`) {
+	f.mode(t, map[string]any{"code": 1, "stdout": `{"refused": {"code": "not-on-offer", "message": "\"merge\" is not on offer for T-1 now, so nothing was recorded.", "next": "/mach decide T-1 lists what is."}}`,
+		"stderr": ""})
+	if got := r.Needs(ctx); got.Kind != KindRefused || got.Message != `"merge" is not on offer for T-1 now, so nothing was recorded. /mach decide T-1 lists what is.` {
 		t.Fatalf("%+v", got)
 	}
-	f.mode(t, map[string]any{"code": 2, "stderr": "usage: run.py\nrun.py: error: argument --via: invalid choice\n"})
-	if got := r.Needs(ctx); got.Kind != KindInvalid || !strings.Contains(got.Message, "argument --via") {
+	f.mode(t, map[string]any{"code": 1, "stdout": `{"refused": {"code": "x", "message": "Not here."}}`})
+	if got := r.Needs(ctx); got.Kind != KindRefused || got.Message != "Not here." {
+		t.Fatalf("a refusal with no next: %+v", got)
+	}
+	// Without --json (never sent) mach writes its refusal on stderr: it is read too.
+	f.mode(t, map[string]any{"code": 1, "stdout": " ", "stderr": "Refused: Not now.\nTry later.\n"})
+	if got := r.Needs(ctx); got.Kind != KindRefused || got.Message != "Not now. Try later." {
+		t.Fatalf("%+v", got)
+	}
+	f.mode(t, map[string]any{"code": 1, "stdout": "{}"})
+	if got := r.Needs(ctx); got.Kind != KindFailed || !strings.Contains(got.Message, "exit code 1") {
+		t.Fatalf("exit 1 with no refusal: %+v", got)
+	}
+	f.mode(t, map[string]any{"code": 2, "stdout": " ", "stderr": "mach: flag provided but not defined: -bogus\n\nmach decide [<ticket>...]\n"})
+	if got := r.Needs(ctx); got.Kind != KindInvalid || got.Message != "MACH did not accept the request: flag provided but not defined: -bogus" {
 		t.Fatalf("%+v", got)
 	}
 	f.mode(t, map[string]any{"stdout": "not json"})
 	if got := r.Needs(ctx); got.Kind != KindFailed {
 		t.Fatalf("%+v", got)
 	}
+	f.mode(t, map[string]any{"code": 3, "stdout": `{"fault": {"message": "open .factory/x: permission denied"}}`})
+	if got := r.Needs(ctx); got.Kind != KindFailed || !strings.Contains(got.Message, "open .factory/x: permission denied.") || !strings.Contains(got.Message, "/mach report") {
+		t.Fatalf("%+v", got)
+	}
 	f.mode(t, map[string]any{"code": 3, "stdout": "{}"})
-	if got := r.Needs(ctx); got.Kind != KindFailed || !strings.Contains(got.Message, "exit code 3") {
+	if got := r.Needs(ctx); got.Kind != KindFailed || !strings.Contains(got.Message, "MACH failed") {
+		t.Fatalf("%+v", got)
+	}
+	f.mode(t, map[string]any{"code": 4, "stdout": "{}"})
+	if got := r.Needs(ctx); got.Kind != KindFailed || !strings.Contains(got.Message, "exit code 4") {
 		t.Fatalf("%+v", got)
 	}
 	f.mode(t, map[string]any{"flood": 5 << 20})
@@ -200,7 +208,7 @@ func TestTimeoutKillsTheGroup(t *testing.T) {
 	f, r := newFake(t)
 	r.cfg.ReadTimeout = 500 * time.Millisecond
 	child := filepath.Join(f.dir, "child.pid")
-	os.WriteFile(f.script, []byte("import subprocess, sys, time\np = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\nopen("+quote(child)+", 'w').write(str(p.pid))\ntime.sleep(30)\n"), 0o644)
+	f.mode(t, map[string]any{"child": child})
 	started := time.Now()
 	got := r.Needs(context.Background())
 	if got.Kind != KindFailed || !strings.Contains(got.Message, "did not finish") || time.Since(started) > 10*time.Second {
@@ -221,8 +229,6 @@ func TestTimeoutKillsTheGroup(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 }
-
-func quote(s string) string { b, _ := json.Marshal(s); return string(b) }
 
 // One decision at a time: a second waits its turn for BusyWait, then is a conflict that says it is
 // recorded after the first (never "nothing was recorded"), and nothing of it runs.
@@ -266,13 +272,34 @@ func TestASecondDecisionWaitsItsTurn(t *testing.T) {
 	}
 }
 
-// run.py waited for a decision made elsewhere (a terminal's) and recorded nothing yet: a conflict,
+// mach waited for a decision made elsewhere (a terminal's) and recorded nothing yet: a conflict,
 // with the same sentence, so the page asks again.
-func TestRunPyBusyIsAConflict(t *testing.T) {
+func TestMachBusyIsAConflict(t *testing.T) {
 	f, r := newFake(t)
 	f.mode(t, map[string]any{"stdout": `{"ticket_id": "T-1", "option": "approve", "done": false, "busy": true, "now": "Recording after another decision finishes."}`})
 	if got := r.Decide(context.Background(), Decision{Ticket: "T-1", Option: "approve"}, nil); got.Kind != KindConflict || got.Message != BusyMessage {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// decide do exits 0 with done: false when it recorded nothing for a reason that is not a refusal:
+// someone's decision came first, the option needs Claude Code, or a person's own resolution did not
+// pass its check. Each is an answer the page shows, never a refusal or a failure.
+func TestNotDoneIsAnAnswer(t *testing.T) {
+	f, r := newFake(t)
+	for _, answer := range []string{
+		`{"ticket_id": "T-1", "option": "approve", "done": false, "already_decided": true, "decided": {"option": "approve", "at": "2026-12-01T10:00:00Z", "via": "floor"}, "now": "Approved at 10:00 UTC.", "warnings": [], "supervisor": "none"}`,
+		`{"ticket_id": "T-1", "option": "exception", "done": false, "in_conversation": true, "command": "/mach decide T-1", "why": "Read with an agent first.", "warnings": [], "supervisor": "none"}`,
+		`{"ticket_id": "T-1", "option": "run", "done": false, "now": "The branch does not hold main yet. Nothing was recorded; Let the builder resolve it is still on offer.", "warnings": [], "supervisor": "none"}`,
+	} {
+		f.mode(t, map[string]any{"stdout": answer})
+		got := r.Decide(context.Background(), Decision{Ticket: "T-1", Option: "run"}, nil)
+		if !got.OK() {
+			t.Fatalf("%s: %+v", answer, got)
+		}
+		if d := ParseDecided(got.Data); d.Done || d.Now == nil && d.Why == nil {
+			t.Fatalf("%+v", d)
+		}
 	}
 }
 
@@ -301,7 +328,7 @@ func TestDecidedWarningsTakeOverAndAlreadyDecided(t *testing.T) {
 	}
 }
 
-// What is refused before run.py sees it.
+// What is refused before mach sees it.
 func TestDecisionChecks(t *testing.T) {
 	_, r := newFake(t)
 	long := strings.Repeat("x", MaxReason+1)
@@ -312,6 +339,7 @@ func TestDecisionChecks(t *testing.T) {
 		"unknown option":           {Ticket: "T-1", Option: "audit"},
 		"option shape":             {Ticket: "T-1", Option: "--json"},
 		"interview":                {Ticket: "T-1", Option: "interview"},
+		"abandon, never offered":   {Ticket: "T-1", Option: "abandon", Body: Body{Reason: str("Not needed.")}},
 		"name with a newline":      {Ticket: "T-1", Option: "retry", Body: Body{By: str("A\nB")}},
 		"empty name":               {Ticket: "T-1", Option: "retry", Body: Body{By: str("  ")}},
 		"reason with NUL":          {Ticket: "T-1", Option: "send-back", Body: Body{Reason: str("a\x00b")}},
@@ -387,35 +415,52 @@ func TestParseStatusIsDefensive(t *testing.T) {
 	}
 }
 
+// mach is found as --mach names it, else in the project's .factory/bin, else beside this program,
+// else in MACH's repository; never a script or an interpreter, never on PATH.
 func TestLocate(t *testing.T) {
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
 	repo := filepath.Join(dir, "mach")
 	bin := filepath.Join(repo, "apps", "observer", "bin", "mach-observer")
-	os.MkdirAll(filepath.Dir(bin), 0o755)
-	os.WriteFile(bin, nil, 0o755)
+	program := func(path string, mode os.FileMode) {
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		os.WriteFile(path, []byte("#!/bin/sh\n"), mode)
+	}
+	program(bin, 0o755)
 	project := filepath.Join(dir, "project")
-	installed := filepath.Join(project, ".claude", "skills", "mach", "scripts", "run.py")
-	os.MkdirAll(filepath.Dir(installed), 0o755)
-	os.WriteFile(installed, nil, 0o644)
-	if got, err := LocateScript("", bin, project); err != nil || got.Script != installed || got.Install != "project" {
-		t.Fatalf("project install: %+v %v", got, err)
-	}
-	own := filepath.Join(repo, "skills", "run", "scripts", "run.py")
-	os.MkdirAll(filepath.Dir(own), 0o755)
-	os.WriteFile(own, nil, 0o644)
-	if got, err := LocateScript("", bin, project); err != nil || got.Script != own || got.Install != "mach" {
-		t.Fatalf("beside the binary: %+v %v", got, err)
-	}
-	projBin := filepath.Join(project, ".factory", "bin", "mach-observer")
-	os.MkdirAll(filepath.Dir(projBin), 0o755)
-	os.WriteFile(projBin, nil, 0o755)
-	if got, err := LocateScript("", projBin, ""); err != nil || got.Script != installed {
-		t.Fatalf("a project's own binary: %+v %v", got, err)
-	}
-	if _, err := LocateScript(filepath.Join(dir, "other.py"), bin, project); err == nil {
-		t.Fatal("a script that is not run.py was accepted")
-	}
-	if _, err := LocateScript("", filepath.Join(dir, "nowhere", "bin"), filepath.Join(dir, "none")); err == nil {
+	os.MkdirAll(project, 0o755)
+	if _, err := LocateProgram("", bin, project); err == nil {
 		t.Fatal("found where nothing is")
+	}
+	built := filepath.Join(repo, "apps", "mach", "bin", ProgramName())
+	program(built, 0o755)
+	if got, err := LocateProgram("", bin, project); err != nil || got.Program != built || got.Install != "checkout" {
+		t.Fatalf("MACH's repository: %+v %v", got, err)
+	}
+	installed := filepath.Join(project, ".factory", "bin", ProgramName())
+	program(installed, 0o644) // not a program this user may run
+	if got, err := LocateProgram("", bin, project); err != nil || got.Program != built {
+		t.Fatalf("a file that cannot be run was taken: %+v %v", got, err)
+	}
+	os.Chmod(installed, 0o755)
+	if got, err := LocateProgram("", bin, project); err != nil || got.Program != installed || got.Install != "project" {
+		t.Fatalf("the project's own: %+v %v", got, err)
+	}
+	// A project's own observer, with no project named: the mach beside it.
+	projBin := filepath.Join(project, ".factory", "bin", "mach-observer")
+	program(projBin, 0o755)
+	if got, err := LocateProgram("", projBin, ""); err != nil || got.Program != installed || got.Install != "beside" {
+		t.Fatalf("beside this program: %+v %v", got, err)
+	}
+	// --mach wins, used as given, and must be a program.
+	other := filepath.Join(dir, "elsewhere", ProgramName())
+	program(other, 0o755)
+	if got, err := LocateProgram(other, bin, project); err != nil || got.Program != other || got.Install != "explicit" {
+		t.Fatalf("--mach: %+v %v", got, err)
+	}
+	if _, err := LocateProgram(filepath.Join(dir, "elsewhere"), bin, project); err == nil {
+		t.Fatal("a folder was accepted as the program")
+	}
+	if _, err := New(Config{Mach: filepath.Join(dir, "elsewhere"), Project: project, Scratch: project}); err == nil {
+		t.Fatal("New took a folder as the program")
 	}
 }
