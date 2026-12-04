@@ -58,6 +58,10 @@ LABEL_RE = re.compile(r"^\[([^\]]+)\]\s+(\S.*)$")
 DEFERRED_RE = re.compile(r"\(Deferred to (SLICE-\d{3,})\)\.?$")
 POINTER_LINE_RE = re.compile(r"^\s*[-*+]\s+(.*?)\s*\(Deferred to (SLICE-\d{3,})\)\.?\s*$")
 FAILURE_RE = re.compile(r"\(failure:\s*(FR-\d{2,}(?:\s*,\s*FR-\d{2,})*)\)\.?$", re.IGNORECASE)
+# A slice this one needs built and merged first (0.38.0: a person's decision, written by `cell.py spec-amend --depends-on`): another
+# slice is not an outside service that can fail at run time, so it names no failure requirement.
+SLICE_FIRST = "(built and merged first)"
+SLICE_FIRST_RE = re.compile(r"^(SLICE-\d{3,}) \(built and merged first\)\.?$")
 DEFAULT_IDS_RE = re.compile(r"\(((?:FR|INV)-\d{2,}(?:\s*,\s*(?:FR|INV)-\d{2,})*)\)\.?$")
 SCENARIO_TITLE_RE = re.compile(r"^(AC-\d{2,}): (\S.*)$")
 COVERS_RE = re.compile(r"^[-*+]\s+\*\*Covers:\*\*\s*(.*)$")
@@ -1022,6 +1026,10 @@ def check_dependencies(
     for part in (piece.strip() for piece in text.split(";")):
         if not part:
             continue
+        first = SLICE_FIRST_RE.match(part)
+        if first:
+            model["external_dependencies"].append({"name": part.rstrip("."), "failure_requirements": []})
+            continue
         match = FAILURE_RE.search(part)
         name = part[:match.start()].strip().rstrip(",") if match else part
         if not match or not name:
@@ -1476,7 +1484,7 @@ def sibling_specs(spec: Path, registries: Sequence[Path] = ()) -> Dict[str, str]
     """Read the other specs next to `spec`, plus those in any extra registry folders.
 
     Registries are other `specs/slices/` folders that share the same ID space, such as the
-    main checkout and the other open cells. A file name seen earlier wins, because a cell's
+    project's own folder and the other open cells. A file name seen earlier wins, because a cell's
     checkout repeats every spec already on the main branch.
     """
     others: Dict[str, str] = {}

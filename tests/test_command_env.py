@@ -556,3 +556,32 @@ class GradleHomeTest(Base):
         env, _ = self.environment("gradle test")
         self.assertEqual(env["GRADLE_USER_HOME"], str(self.project / ".factory" / "cache" / "gradle"))
         self.assertIn("reads no gradle.properties or init scripts", command_env.notices(self.project)[0])
+
+
+class OneCacheForTheProjectTest(Base):
+    """0.38.0: a cache folder written in commands.env as a relative path is the project's, never each ticket checkout's. Otherwise
+    every ticket and lane downloads the project's dependencies again into its own folder and loses them at cleanup."""
+
+    def test_a_relative_cache_folder_is_taken_from_the_projects_main_folder(self):
+        self.write({"build.gradle": ""})
+        self.settings({"GRADLE_USER_HOME": ".factory/cache/gradle", "APP_MODE": "relative/words", "PIP_CACHE_DIR": "/abs/pip", "UV_CACHE_DIR": "{cache}/uv"})
+        work = self.project / ".factory" / "worktrees" / "5" / "repo"
+        work.mkdir(parents=True)
+        env, _ = self.environment("gradle test", work=work)
+        self.assertEqual(env["GRADLE_USER_HOME"], str(self.project / ".factory" / "cache" / "gradle"))
+        self.assertEqual(env["APP_MODE"], "relative/words", "only a cache folder is anchored")
+        self.assertEqual(env["PIP_CACHE_DIR"], "/abs/pip")
+        self.assertEqual(env["UV_CACHE_DIR"], str(self.project / ".factory" / "cache" / "uv"))
+        notes = command_env.setting_notes(command_env.read_setting(self.project)[0])
+        self.assertTrue(any("GRADLE_USER_HOME is a relative path" in note and "one cache for the project" in note for note in notes), notes)
+        self.assertFalse(any("PIP_CACHE_DIR is a relative" in note or "UV_CACHE_DIR is a relative" in note for note in notes))
+
+    def test_a_ticket_and_a_lane_get_the_same_folder_when_mach_moves_the_cache(self):
+        self.write({"build.gradle": ""})
+        self.sandbox(self.home)
+        lane = self.project / ".factory" / "worktrees" / "5" / "lanes" / "L2" / "repo"
+        ticket = self.project / ".factory" / "worktrees" / "5" / "repo"
+        for folder in (lane, ticket):
+            folder.mkdir(parents=True)
+        homes = {command_env.environment(self.project, folder, ["gradle", "test"])[0]["GRADLE_USER_HOME"] for folder in (self.project, ticket, lane)}
+        self.assertEqual(homes, {str(self.project / ".factory" / "cache" / "gradle")})

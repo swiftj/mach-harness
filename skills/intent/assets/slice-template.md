@@ -5,7 +5,7 @@ every comment, including this one. The validator rejects leftover placeholders
 and comments.
 Save as specs/slices/SLICE-NNN-slice-name.md inside the cell's checkout. Get SLICE-NNN
 from 'cell.py next-id', which counts file names and "Deferred to" pointers in every
-open cell and the main checkout, unless an earlier spec reserved an ID for this slice. slice-name is
+open cell and the project's own folder, unless an earlier spec reserved an ID for this slice. slice-name is
 lowercase kebab-case. The H1 must use the same SLICE-NNN as the file name.
 Describe business behavior only: no HTTP status codes, error codes, payloads,
 or data schemas.

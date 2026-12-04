@@ -3,7 +3,7 @@
 Product Studio's drafts and its record of what was handed over, the local tickets, and the intake ledger live under
 .factory/, which the installer's .gitignore block keeps out of Git: on a machine that is reset (a cloud container that is
 reclaimed) they are lost. With `"git": {"keep_records": true}` in .factory/config.json, MACH adds exactly those records to Git
-(past the ignore rules, with `git add --force`) and commits them on the branch the main checkout has checked out, at the end
+(past the ignore rules, with `git add --force`) and commits them on the branch the project's own folder has checked out, at the end
 of each command that changed them. A fresh clone then has them, once that branch is pushed. MACH never pushes.
 
 What ends up in Git history, for anyone who can read the repository: every Product Studio draft (specs, whys, ideas, briefs,
@@ -74,11 +74,11 @@ def _commit(project: Path) -> Optional[str]:
     if Path(_git(project, "rev-parse", "--show-toplevel").stdout.strip() or ".").resolve() != project:
         return None  # the project is a folder inside a larger repository: its records are not this repository's to commit
     if _git(project, "symbolic-ref", "-q", "HEAD").returncode != 0:
-        return "MACH did not commit its records: the main checkout is not on a branch. They are committed by the next change once it is."
+        return "MACH did not commit its records: the project's own folder is not on a branch. They are committed by the next change once it is."
     git_dir = Path(_git(project, "rev-parse", "--git-dir").stdout.strip())
     git_dir = git_dir if git_dir.is_absolute() else project / git_dir
     if any((git_dir / name).exists() for name in BUSY_STATES):
-        return ("MACH did not commit its records: a merge, rebase or cherry-pick is in progress in the main checkout. "
+        return ("MACH did not commit its records: a merge, rebase or cherry-pick is in progress in the project's own folder. "
                 "They are committed by the next change once it is finished.")
     files = record_files(project)
     for start in range(0, len(files), 200):

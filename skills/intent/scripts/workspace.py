@@ -12,7 +12,7 @@ merge, reset, stash) is refused. A cell is therefore a sparse worktree:
 
 The patterns leave out every `.claude/` folder and every `.mcp.json` file, at any depth. They are kept in that
 worktree's own configuration (Git turns on extensions.worktreeConfig and writes core.sparseCheckout to the worktree's
-config.worktree), so the main checkout is never made sparse and stays a full checkout. The branch still carries those
+config.worktree), so the project's own folder is never made sparse and stays a full checkout. The branch still carries those
 files: commits, merges, the pull request and landing carry them unchanged, and Git never writes them into the cell.
 Skip-worktree entries are not reported by `git status` or `git diff`, so the files left out never show as deleted.
 
@@ -39,7 +39,7 @@ Its remote `origin` has the project's own origin URL (none when the project has 
 and the project is the remote `mach-project`. MACH never fetches or pushes the real remote from a clone: the project does,
 after sync_out, so the project's own transport settings apply. Refs are not shared with the project as a worktree's are, so the stations call sync_out (the project takes
 the ticket's branch, its lane branches and its refs/mach/ refs from the clone) and sync_in (the clone takes the project's
-branches, origin's branches as the project last fetched them, refs/mach/ and the main checkout's HEAD). Both do nothing
+branches, origin's branches as the project last fetched them, refs/mach/ and the project's own folder's HEAD). Both do nothing
 for a worktree. A lane, and the join, is a worktree of the ticket's own checkout (git_home), so a clone's lanes live in
 the clone's own Git. Removing a clone is deleting its folder; nothing of it is in the project's `.git`.
 
@@ -404,7 +404,7 @@ def _project_origin(project: Path) -> Tuple[Optional[str], Optional[str]]:
 
 def create_clone(project: Path, repo: Path, branch: Optional[str], start: Optional[str] = None) -> None:
     """Make the ticket's checkout at `repo` as a plain local clone of the project, the sparse way, on `branch` (at the project's
-    branch when it has one, else made from `start` or the main checkout's HEAD; detached when `branch` is None). The project then
+    branch when it has one, else made from `start` or the project's own folder's HEAD; detached when `branch` is None). The project then
     holds the branch too (sync_out), as it does for a worktree. On any failure the folder is removed and WorkspaceError says
     what Git said; nothing is ever written to the project's .git but the branch itself."""
     _check_can_make(project, repo)
@@ -478,7 +478,7 @@ def git_home(project: Path, repo: Path) -> Path:
 
 
 def list_checkouts(project: Path) -> List[Dict[str, Any]]:
-    """Every checkout of the project: Git's worktrees (`git worktree list`, the main checkout first) and the clones under
+    """Every checkout of the project: Git's worktrees (`git worktree list`, the project's own folder first) and the clones under
     .factory/worktrees/*/repo. Each {"path", "branch" (None when detached), "checkout": "main" | "worktree" | "clone"}."""
     found: List[Dict[str, Any]] = []
     path: Optional[str] = None
@@ -535,25 +535,29 @@ def _fetch(cwd: Path, source: Path, refspecs: Sequence[str], what: str, prune: b
                              "same, fix what it reports.", step="sync", said=_said(done))
 
 
-def sync_in(project: Path, repo: Path, main: Optional[str] = None) -> None:
+def sync_in(project: Path, repo: Path, main: Optional[str] = None, refs: Sequence[str] = ()) -> None:
     """A clone takes what the stations read from the project, so the same names resolve in it as in a worktree: every branch
     of the project but the ones the clone has checked out and this ticket's lane branches (main among them, whatever it is
     called), origin's branches as the project last fetched them, every ref under refs/mach/, and the objects of the main
-    checkout's HEAD. Nothing for a worktree. Raises WorkspaceError, plainly, when Git refuses. `main` is accepted for the
-    callers' sake: main is one of the project's branches."""
+    checkout's HEAD. `refs` adds other remote-tracking refs of the project, by full name (refs/remotes/<remote>/<branch>):
+    the build station passes main's upstream when it brings the remote's commit into the ticket. Nothing for a worktree.
+    Raises WorkspaceError, plainly, when Git refuses. `main` is accepted for the callers' sake: main is one of the project's
+    branches."""
     if not is_clone(repo):
         return
     ticket = _ticket_of(repo)
     keep = sorted(set(_checked_out(repo)))
+    extra = [f"+{ref}:{ref}" for ref in refs if isinstance(ref, str) and ref.startswith("refs/remotes/") and not ref.startswith("refs/remotes/origin/")
+             and ".." not in ref and not any(ch in ref for ch in " ~^:?*[\\")]
     refspecs = ["+refs/heads/*:refs/heads/*", *[f"^refs/heads/{name}" for name in keep], f"^refs/heads/mach-lane/{ticket}/*",
-                "+refs/remotes/origin/*:refs/remotes/origin/*", "+refs/mach/*:refs/mach/*"]
+                "+refs/remotes/origin/*:refs/remotes/origin/*", "+refs/mach/*:refs/mach/*", *extra]
     _fetch(repo, project, refspecs, "bring the project's main branch and MACH's refs into the ticket's clone")
     head = git(["rev-parse", "--verify", "-q", "HEAD^{commit}"], project).stdout.strip()
     if head and git(["cat-file", "-e", f"{head}^{{commit}}"], repo).returncode != 0:
-        # A detached main checkout: its commit is on no branch, so it is fetched by name.
+        # A detached project's own folder: its commit is on no branch, so it is fetched by name.
         done = git(["fetch", "--quiet", "--no-tags", "--", str(Path(project).resolve()), "HEAD"], repo)
         if done.returncode != 0:
-            raise WorkspaceError(f"MACH could not bring the main checkout's commit into the ticket's clone: Git said: {_said(done)}.", step="sync", said=_said(done))
+            raise WorkspaceError(f"MACH could not bring the commit in the project's own folder into the ticket's clone: Git said: {_said(done)}.", step="sync", said=_said(done))
 
 
 def sync_out(project: Path, repo: Path, branch: Optional[str] = None) -> None:

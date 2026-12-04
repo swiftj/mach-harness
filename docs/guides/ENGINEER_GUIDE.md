@@ -114,7 +114,7 @@ A plan's independent parts can be built at the same time, each by its own builde
 { "build": { "max_lanes": 1 } }
 ```
 
-1 builds one task at a time; 2 allows two lanes at once. `factory.max_builders` (default `factory.max_parallel`) caps builders on this machine across every ticket. Lanes take only the places other building tickets leave free, so lanes on their own never put more builders on the machine than that; a ticket whose lanes are open always keeps at least one. With no place for a second builder when the lanes would open, the ticket is built one task at a time.
+1 builds one task at a time; 2 allows two lanes at once. `factory.max_builders` caps builders on this machine across every ticket. Its default is `factory.max_parallel` plus `build.max_lanes` minus one (5 with the defaults), so one ticket can open all its lanes while other tickets build. A lane that waits for a builder place says why, on the Factory Floor's Line and in `/mach status`. Lanes take only the places other building tickets leave free, so lanes on their own never put more builders on the machine than that; a ticket whose lanes are open always keeps at least one. With no place for a second builder when the lanes would open, the ticket is built one task at a time.
 
 **Measuring your past builds.** Before you rely on it, see what your own plans would have allowed. In a script install:
 
@@ -167,6 +167,16 @@ python3 .claude/skills/mach-build/scripts/build.py set-commands <ticket> --test-
 
 With the plugin it is the same script, in the `mach:build` skill's `scripts` folder. Nothing done is undone: done tasks stay done, and the build carries on where it was. Each change is recorded with the old and the new command, the reason and when, and the reviewers, `/mach explain` and the change record show it. A missing or wrong test command never means starting the ticket over.
 
+### What a builder reads, and which model builds
+
+At the start of a build MACH writes one short file for the ticket, `build-brief.md`: the decision of each ADR that applies (not the whole file), the plan's engineering decisions, the contracts, and the commands. A builder reads that once. Each task then names only the ADRs that cover the files it touches. The brief is a reading aid; the ADRs, the plan and the spec are still what binds.
+
+The builder runs on Opus at high effort (`models.build` in `.factory/config.json`, `"opus"` in a new install). The verifier, the audit and the review seats have settings of their own, `models.verify`, `models.audit` and `models.review`, each Sonnet unless you change it. A project set up before 0.38.0 keeps the `models.build` its settings name; `/mach doctor` says so when that is still Sonnet, with the one line to change.
+
+The build keeps the ticket's branch up to date with the main branch: at its start, at each revision, and between tasks when main has moved. It reads the freshest main, GitHub's when your local copy is behind, without changing your local main. So a ticket picks up another ticket's merged code without a re-plan. When you decide that one slice must be built after another, the scheduler holds its build until that slice is merged, and tells you which it waits for.
+
+A ticket is built on its own branch, `feature/<ticket>`, in its own folder under `.factory/worktrees/`. Nothing reaches the main branch until the merge station merges the approved ticket. The build's start says the branch and the folder.
+
 ### Which tests a build runs, and how long it takes
 
 A task is judged by its own tests, and the whole suite runs at checkpoints. You do not turn this on.
@@ -193,6 +203,7 @@ Claude Code's sandbox lets a command write in the project and the temporary fold
 - For each package manager the project uses, MACH tests whether its usual cache can be written from here. When it can, nothing changes. When it cannot, MACH points the tool's own variable (for npm, `npm_config_cache`) at `.factory/cache/<tool>/` in the project, for those commands only. Your settings files are never changed, and a variable you set yourself is never overridden. The folder stays between runs, so only the first install downloads everything; every ticket and every lane of the project share it, and it is never committed.
 - Gradle keeps its settings and its cache in one folder, so it is treated with more care. MACH tests the folders Gradle writes (`caches`, `daemon`, `native`, `wrapper/dists`), not `~/.gradle` itself: where your sandbox allows those, Gradle stays where it is. Where it does not, MACH points `GRADLE_USER_HOME` at its own cache and links your `gradle.properties` and init scripts into it, so your proxy and your company's repositories are still used. Nothing is copied. To keep Gradle in a folder of your choice whatever MACH finds, set `GRADLE_USER_HOME` yourself or in `commands.env`.
 - The audit report, the build's start, the verification's start and the merge's result say which tool was pointed where, and why. `/mach doctor` lists each tool's cache and what MACH will do about it.
+- There is one cache for the project, shared by every ticket and every lane, never one for each ticket's folder. A cache folder you give in `commands.env` as a relative path (such as `GRADLE_USER_HOME: ".gradle-home"`) is taken from the project's main folder for that reason.
 - For any other tool, add its variable to `commands.env` in `.factory/config.json`. `{cache}` is MACH's cache folder and `{project}` the project's folder:
 
   ```json
@@ -202,6 +213,8 @@ Claude Code's sandbox lets a command write in the project and the temporary fold
   A command's own leading `VAR=value` wins over this setting, and the setting wins over your own environment and over what MACH would choose. The file is shared with the project, so never put a credential in it.
 
 A sandbox that does not let a browser start does not stop verification. For a web, desktop or mobile change, the verify station starts a browser for a moment first. When none can start, it verifies the change from logs and saved pages instead of screenshots, and the verdict, the review and the change record say so. You can run the app yourself to look at a change. To keep screenshots required, set `"verify": {"screen_evidence": "require"}` in `.factory/config.json`: such a change then waits for you at verification. `"never"` skips the browser. `/mach doctor` says which applies here.
+
+Do not `cd` into a ticket's checkout under `.factory/worktrees/`, and ask Claude not to: look at it with an absolute path or `git -C <path>`. Once a shell in the session has worked inside one, the sandbox protects that folder, and cleanup cannot remove it from inside the sandbox. Cleanup then tells you the one command to run from a terminal outside Claude Code.
 
 Never run `npm config set cache` or anything else that changes your own tool settings to get past the sandbox: MACH does not need it. When the network is the problem, the station's failure says so: a package download was refused or the registry could not be reached. The sandbox's network rules are set in Claude Code's own settings, which MACH does not change; allow the registry there, then run the step again.
 

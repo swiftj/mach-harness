@@ -32,7 +32,7 @@ machine's extra tools), a spending limit and a session ID. Nothing here reads th
 (the policy file under .factory/local) or enables anything. The clone is removed afterwards unless --keep.
 
 The configuration under test is: the rule files (CLAUDE.md, REVIEW.md, AGENTS.md), MACH's skills, agents and workflow,
-and the model tiers in .factory/config.json. It comes from the main checkout's working tree, or with --ticket from that
+and the model tiers in .factory/config.json. It comes from the project's own folder, or with --ticket from that
 cell's branch head (a factory-tuning change). Its digest is what `status` and `compare` speak of.
 
 Standard library only.
@@ -555,7 +555,7 @@ class Evals:
 
     def materialize(self, ticket: Optional[str], into: Path) -> Dict[str, Any]:
         """Write the configuration under test into a folder: the rule files, .factory/config.json and, for a script install,
-        MACH's files under .claude. From the main checkout's working tree, or with a ticket from its cell's branch head
+        MACH's files under .claude. From the project's own folder, or with a ticket from its cell's branch head
         (a file that branch does not track comes from the working tree, and is listed)."""
         kind = self.install_kind()
         source: Dict[str, Any] = {"kind": "checkout", "ticket": None, "commit": git(self.root, "rev-parse", "--verify", "-q", "HEAD").stdout.strip() or None,

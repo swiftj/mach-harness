@@ -14,7 +14,7 @@ Read these first, in this order. Paths come from the cell JSON.
 4. The project's existing contracts and conventions in `workdir`: `proto/`, any OpenAPI or schema files, the test layout, and the code the slice will touch. Find them; do not read the whole repository.
 5. The project's architecture decisions: run `CELL adrs <ticket-id>`. Once you know the app type and the files the plan will touch, run it again with `--app-type <type>` and a `--path <file>` for each of those files, and a `--topic <word>` for each subject the slice concerns (such as `database` or `auth`). It prints an index of every ADR, the text of the accepted ones that apply under `apply`, this ticket's own proposals, any exception a person recorded, and problems. See **Architecture decisions** below.
 
-Write only inside `workdir` (contracts, and a proposed ADR) and to `plan_path` (the plan). Never write to the main checkout, never edit the slice spec, `spec.md`, `spec.json`, or `intent.md`, and never edit an existing ADR.
+Write only inside `workdir` (contracts, and a proposed ADR) and to `plan_path` (the plan). Never write to the project's own folder, never edit the slice spec, `spec.md`, `spec.json`, or `intent.md`, and never edit an existing ADR.
 
 **One plain command per call.** This brief usually runs unattended, with a short list of allowed commands; anything else is refused, not asked about. The shell commands you need are `CELL adrs`, `CELL adr-draft` and `CELL adr-conflict` (see **Architecture decisions**) and `CELL check-plan` (see Gate), each written out in full with the script's absolute path. Read files with the Read tool, find them with Glob and Grep, and write the contracts and the plan with Write and Edit. Never chain commands (`&&`, `;`, `|`, a second line), never redirect (`>`, `<`, `2>&1`, a heredoc), never `cd`, and never set shell variables. If a command is refused, do not try another shape of it: report what was refused.
 
@@ -72,7 +72,7 @@ Engineers record the project's technology decisions (stack, libraries, languages
 
 ## Risk tier
 
-Start from the tier in `intent.md`. Raise it to High if the slice touches sign-in or permissions, billing, a database schema, or changes any contract file that already exists on the main checkout, because other work already depends on it. Adding a new contract file does not raise the tier: nothing depends on it yet. Never lower the tier. `CELL check-plan` refuses a plan that changes an existing contract without being High.
+Start from the tier in `intent.md`. Raise it to High if the slice touches sign-in or permissions, billing, a database schema, or changes any contract file that already exists in the project's own folder, because other work already depends on it. Adding a new contract file does not raise the tier: nothing depends on it yet. Never lower the tier. `CELL check-plan` refuses a plan that changes an existing contract without being High.
 
 ## Plan
 

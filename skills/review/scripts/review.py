@@ -420,6 +420,12 @@ def ticket_labels(cell: Cell) -> List[str]:
     return labels
 
 
+def seat_model(models: Dict[str, Any]) -> str:
+    """A Low or Medium review seat's model: models.review, else Sonnet. Not models.build, which is the builder's."""
+    value = models.get("review") if isinstance(models, dict) else None
+    return value if isinstance(value, str) and value.strip() else "sonnet"
+
+
 def panel_for(cell: Cell, risk: str, tuning: bool = False) -> Dict[str, Any]:
     if tuning:
         # A change to the factory's own rules: the full panel on the strongest tier must agree, and that is the whole decision.
@@ -437,7 +443,9 @@ def panel_for(cell: Cell, risk: str, tuning: bool = False) -> Dict[str, Any]:
     rules["reviewers"] = 3 if rules["reviewers"] >= 2 else 1  # a panel is three seats or one; never fewer than asked for
     rules["approvals"] = min(rules["approvals"], rules["reviewers"])
     models = cell.section("models")
-    model = models.get("contracts", "opus") if risk == "High" else models.get("build", "sonnet")
+    # Low and Medium seats have their own model (models.review, Sonnet unless set): the builder's models.build moved to Opus in
+    # 0.38.0 and the seats stay where they were.
+    model = models.get("contracts", "opus") if risk == "High" else seat_model(models)
     roles = ["architecture", "security", "product"] if rules["reviewers"] == 3 else ["general"]
     rules["panel"] = [{"role": role, "focus": ROLES[role], "model": model} for role in roles]
     return rules
@@ -452,7 +460,7 @@ def strengthen_for_scan(cell: Cell, rules: Dict[str, Any], risk: str) -> List[st
     if not any(seat["role"] == "security" for seat in rules["panel"]):
         medium = panel_for(cell, "Medium")
         approvals = min(3, max(2, rules["approvals"], medium["approvals"] if medium["reviewers"] == 3 else 2))
-        model = rules["panel"][0]["model"] if rules["panel"] else cell.section("models").get("build", "sonnet")
+        model = rules["panel"][0]["model"] if rules["panel"] else seat_model(cell.section("models"))
         rules.update({"reviewers": 3, "approvals": approvals, "human_approval": bool(rules["human_approval"] or medium["human_approval"]),
                       "panel": [{"role": role, "focus": ROLES[role], "model": model} for role in ("architecture", "security", "product")]})
         changes.append(f"The security scan flagged this change, so it is reviewed by three seats with {approvals} approvals needed "
@@ -463,6 +471,20 @@ def strengthen_for_scan(cell: Cell, rules: Dict[str, Any], risk: str) -> List[st
             seat["model"] = strong
             changes.append(f"The security scan flagged this change, so the security seat runs on the contracts tier's model ({strong}).")
     return changes
+
+
+def own_base(cell: "Cell", fork: str, head: str) -> str:
+    """Where the ticket's own change starts. The build may have brought a newer main into the branch than the project's own folder
+    holds (0.38.0: the upstream's commit, while the local main was behind it). What main brought is not the ticket's change, so the
+    panel and the security scan start from that newer main, by the same rule as the merge station's own_base."""
+    merges = (cell.build.get("main_merges") or {}).get("merges") if isinstance(cell.build.get("main_merges"), dict) else None
+    for item in reversed([item for item in merges or [] if isinstance(item, dict)]):
+        newer = str(item.get("main_commit") or "")
+        if (fork and newer != fork and re.fullmatch(r"[0-9a-f]{40,64}", newer)
+                and git(cell.work, "merge-base", "--is-ancestor", newer, head).returncode == 0
+                and git(cell.work, "merge-base", "--is-ancestor", fork, newer).returncode == 0):
+            return newer
+    return fork
 
 
 def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
@@ -492,6 +514,7 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
     # Review everything the ticket's branch adds, including the spec and contracts committed before the build started.
     main_branch = git(cell.project, "branch", "--show-current").stdout.strip()
     fork = git(cell.work, "merge-base", "HEAD", main_branch).stdout.strip() if main_branch and cell.info.get("isolation") == "worktree" else ""
+    fork = own_base(cell, fork, head)
     baseline = fork if fork and fork != head else cell.build.get("baseline")
     found = security_scan(cell, baseline, head)
     rules = panel_for(cell, risk, tuning)

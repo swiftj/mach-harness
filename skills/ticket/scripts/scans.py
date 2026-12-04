@@ -68,7 +68,7 @@ CSV_REQUIRED = ("title", "severity", "file", "line", "description")
 CLOSED_STATUSES = ("dismissed", "closed", "resolved", "fixed", "false positive", "suppressed")
 
 # What MACH's intent station raises to High (skills/intent/references/contracts-and-plan.md, "Risk tier"):
-# sign-in or permissions, billing, a database schema, or a contract file that already exists on the main checkout.
+# sign-in or permissions, billing, a database schema, or a contract file that already exists in the project's own folder.
 AUTH_RE = re.compile(r"(?i)(?:^|[/_.-])(?:auth[a-z]*|login|logout|sign-?in|sign-?up|sessions?|passwords?|oauth[0-9]?|sso|saml|openid|"
                      r"permissions?|rbac|acls?|roles?|credentials?|access[-_]?control)(?=$|[/_.-])")
 BILLING_RE = re.compile(r"(?i)(?:^|[/_.-])(?:billing|payments?|invoices?|invoicing|checkout|subscriptions?|stripe|charges?|refunds?|"
@@ -363,7 +363,7 @@ def prepare(finding: Dict[str, Any], source: str) -> Dict[str, Any]:
 # ---------------------------------------------------------------- risk
 
 def git_has(project: Path, path: str) -> Optional[bool]:
-    """Whether the main checkout's HEAD has this file; None when that cannot be told."""
+    """Whether the project's own folder's HEAD has this file; None when that cannot be told."""
     import subprocess
     try:
         done = subprocess.run(["git", "cat-file", "-e", f"HEAD:{path}"], cwd=str(project), capture_output=True, text=True, timeout=30)
@@ -387,7 +387,7 @@ def risk_for(project: Path, path: str) -> Tuple[str, str]:
         if present is None:
             present = (project / path).is_file()
         if present:
-            return "High", "The finding is in a contract file that already exists on the main checkout; changing it is High risk."
+            return "High", "The finding is in a contract file that already exists in the project's own folder; changing it is High risk."
     if any(lowered.startswith(prefix) or f"/{prefix}" in lowered for prefix in migration_dirs) or SCHEMA_RE.search(path):
         return "High", "The finding is in a database schema or migration file; a schema change is High risk."
     if AUTH_RE.search(path):

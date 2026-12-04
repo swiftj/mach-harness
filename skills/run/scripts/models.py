@@ -29,7 +29,13 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 TIERS = ("planning", "contracts", "build", "utility")
-DEFAULTS = {"planning": "fable", "contracts": "opus", "build": "sonnet", "utility": "haiku"}
+DEFAULTS = {"planning": "fable", "contracts": "opus", "build": "opus", "utility": "haiku"}
+# The builder and its lane builders read `models.build` (Opus since 0.38.0). The verifier, the readiness audit and the Low and
+# Medium review seats read it too before 0.38.0; they keep their own model, set with models.verify, models.audit and
+# models.review, so moving the builder to Opus changes no other agent.
+ROLE_DEFAULTS = {"verify": "sonnet", "audit": "sonnet", "review": "sonnet"}
+# What the doctor says when a project still sets models.build to Sonnet (an existing .factory/config.json is never rewritten).
+EARLIER_BUILD_DEFAULT = "sonnet"
 # Strongest first. A model that cannot be used gives way to the next one down that can.
 LADDER = ("fable", "opus", "sonnet", "haiku")
 STATE = Path(".factory") / "local" / "models.json"
@@ -90,6 +96,13 @@ def configured(config: Any, tier: str) -> str:
     models = config.get("models") if isinstance(config, dict) else None
     value = models.get(tier) if isinstance(models, dict) else None
     return value if isinstance(value, str) and value.strip() else DEFAULTS[tier]
+
+
+def for_role(config: Any, role: str) -> str:
+    """The model of an agent that is not a tier's (ROLE_DEFAULTS): .factory/config.json's `models.<role>`, else its own default."""
+    models = config.get("models") if isinstance(config, dict) else None
+    value = models.get(role) if isinstance(models, dict) else None
+    return value if isinstance(value, str) and value.strip() else ROLE_DEFAULTS[role]
 
 
 def named_in(text: str) -> Optional[str]:

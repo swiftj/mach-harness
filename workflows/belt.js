@@ -564,7 +564,7 @@ const PROJECTS = [where.project, check.project].filter(value => typeof value ===
 const status = check
 if (status && (status.audit_state === 'missing' || status.audit_state === 'stale')) {
   log(`The readiness audit is ${status.audit_state}; running it once before any ticket starts.`)
-  await agent('Use the MACH audit skill on the main checkout: /mach:audit', { label: 'readiness audit', phase: 'Preflight', model: 'sonnet' })
+  await agent("Use the MACH audit skill in the project's own folder: /mach:audit", { label: 'readiness audit', phase: 'Preflight', model: 'sonnet' })
 }
 
 // Each ticket lives in its own cell on its own branch, but tickets that touch the same files, or several High-risk

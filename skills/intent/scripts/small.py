@@ -244,7 +244,7 @@ def judge_plan(project: Path, files: Iterable[str], changed_contracts: Iterable[
                risk_for: Optional[Callable[[Path, str], Tuple[str, str]]] = None,
                limits: Optional[Mapping[str, int]] = None) -> Dict[str, Any]:
     """Part A's eighth rule, once there is a plan. `files`: every file the plan's tasks touch (cell.py plan_files);
-    `changed_contracts`: the plan's contracts that already exist on the main checkout; `proposed_adrs`: the ADRs this
+    `changed_contracts`: the plan's contracts that already exist in the project's own folder; `proposed_adrs`: the ADRs this
     ticket proposes. `risk_for` is scans.py's (loaded when not given). The verdict adds `high_risk`: each file judged
     High with the reason risk_for gave."""
     rate = risk_for or scan_rules().risk_for

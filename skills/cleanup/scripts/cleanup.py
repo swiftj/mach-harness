@@ -13,7 +13,7 @@ An abandoned ticket's work is deleted from this machine for good: its cell, its 
 every ref MACH kept for it under refs/mach/, with nothing archived and nothing kept in Git, whatever cleanup.archive says.
 Only a person's --keep-archive keeps it (then it is archived, as before). The plan says first how many unmerged commits and
 uncommitted files go. It never merges, never pushes, never deletes a remote branch, never touches GitHub, and never touches
-code on the main checkout.
+code in the project's own folder.
 
     cleanup.py plan <ticket> [--merged-as <commit> | --abandon "<why>"] [--keep-archive | --no-archive]
     cleanup.py run <ticket> [--merged-as <commit> | --abandon "<why>"] [--keep-archive | --no-archive]
@@ -1149,7 +1149,7 @@ def survey_gates(cell: Cell, abandon: Optional[str], merged_as: Optional[str] = 
                     refusals.append(f"The branch {branch} no longer exists, so whether its work was merged cannot be checked.")
             elif not refs:
                 if not abandoning:
-                    refusals.append("The default branch cannot be determined (no origin/HEAD, and the main checkout is not on a branch), so the merge cannot be checked.")
+                    refusals.append("The default branch cannot be determined (no origin/HEAD, and the project's own folder is not on a branch), so the merge cannot be checked.")
             else:
                 target = merged_into(project, branch, refs)
                 merged = target is not None
@@ -1223,7 +1223,7 @@ def survey_gates(cell: Cell, abandon: Optional[str], merged_as: Optional[str] = 
             "delete_replan_refs": replans,
             "append_record": f".factory/archive/{RUN_LOG}",
         },
-        "never": "No merge, no push, no remote branch deleted, nothing changed on the main checkout.",
+        "never": "No merge, no push, no remote branch deleted, nothing changed in the project's own folder.",
     }
     if lanes is not None:
         plan["lanes"] = lanes
@@ -1300,11 +1300,15 @@ def removal_refused(project: Path, cell: "Cell", git_said: str, kept: str) -> st
     except (OSError, UnicodeError, ValueError):
         pass
     why = (f" The checkout holds {', '.join(held[:4])}, which Claude Code's sandbox never lets a command write or delete, so Git "
-           "cannot remove it from inside the sandbox." if held else "")
+           "cannot remove it from inside the sandbox." if held else
+           " This is what Claude Code's sandbox does to a folder a shell in this session has worked in (a `cd` into the checkout): it "
+           "protects it the way it protects the project's own .claude paths, and then no command inside the sandbox can remove it. "
+           "Nothing is wrong with the ticket." if re.search(r"not permitted", git_said, re.IGNORECASE) else "")
     return (f"Git began removing the ticket's checkout {cell.repo} and was refused part of the way: {git_said or 'it gave no reason'}.{why} "
             f"Nothing is lost: {kept} The files Git had already removed there show as deleted in that checkout, and the commit still holds "
             f"each of them. To finish, remove the checkout from a terminal outside Claude Code: git -C \"{project}\" worktree remove --force "
-            f"\"{cell.repo}\". Then run cleanup again, and it finishes from here.")
+            f"\"{cell.repo}\". Then run cleanup again, and it finishes from here. To keep this from happening, never `cd` into a ticket's "
+            "checkout: use an absolute path or git -C.")
 
 
 def write_archive(cell: Cell, target: Path, dirty: List[str], bundle_refs: Optional[List[str]] = None, merged_as: Optional[str] = None,
@@ -1561,7 +1565,7 @@ def cmd_run(project: Path, args: argparse.Namespace) -> int:
         done = git(project, *plan["would"]["delete_branch"].split()[1:3], cell.branch)
         branch_deleted = done.returncode == 0
         if not branch_deleted:
-            note = f"git kept the branch {cell.branch}: {done.stderr.strip()} Delete it yourself" + (" once the main checkout has the merge." if not abandoning else ".")
+            note = f"git kept the branch {cell.branch}: {done.stderr.strip()} Delete it yourself" + (" once the project's own folder has the merge." if not abandoning else ".")
 
     # The archive is written and checked: only now are the re-plan refs deleted, each only if it still points where it did when planned.
     planned = plan["replan_tips"]

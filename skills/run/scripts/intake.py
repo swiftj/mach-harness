@@ -31,7 +31,7 @@ templates, each write recorded in the ledger before it is tried and retried on t
 it never blocks or fails the line.
 
 What it never does: start a Claude session or a workflow, read the machine-local Factory
-policy, fetch unless asked, change the main checkout, or treat a finished agent as integrated
+policy, fetch unless asked, change the project's own folder, or treat a finished agent as integrated
 work. A dependency counts as done only when its commit is on the integration branch. The one
 exception to the checkout is a person's setting: with git.keep_records on, the ledger and
 received/ are committed when a locked command ends (the ticket station's keep_records.py).
@@ -427,7 +427,7 @@ class Factory:
         write_atomic(self.ledger_path, canonical(ledger))
 
     def ensure_ignored(self) -> None:
-        """Execution state never travels by Git: keep the ledger out of the main checkout's status."""
+        """Execution state never travels by Git: keep the ledger out of the project's own folder's status."""
         if self.git(self.root, "rev-parse", "--is-inside-work-tree").returncode != 0:
             return
         if self.git(self.root, "check-ignore", "-q", ".factory/intake/probe").returncode == 0:
@@ -920,10 +920,11 @@ class Factory:
                 found.append(candidate)
         return found
 
-    def work(self, ticket_id: Optional[str], integration_ref: Optional[str], earlier_runs: int = 0) -> Dict[str, Any]:
+    def work(self, ticket_id: Optional[str], integration_ref: Optional[str], earlier_runs: int = 0, step: bool = True) -> Dict[str, Any]:
         """What has actually happened to a ticket in this life of its slice (run records before `earlier_runs`
         belong to an earlier life). Integrated means its commit is on the integration branch, checked in Git;
-        a station or an agent saying it is finished is not enough."""
+        a station or an agent saying it is finished is not enough. With `step` false the ticket's next step is not asked
+        (run.py next asks this itself, for a dependency's standing: 0.38.0)."""
         if not ticket_id:
             return {"status": "unticketed"}
         cell_path = self.root / ".factory" / "worktrees" / ticket_id / "cell.json"
@@ -947,7 +948,7 @@ class Factory:
                 return {"status": "integrated", "commit": landed, "stage": cell.get("stage")}
             if cell.get("stage") == "merged":
                 return {"status": "merged-unverified", "stage": "merged"}
-            step = self.next_step(ticket_id)
+            step = self.next_step(ticket_id) if step else {}
             behind = None
             if cell.get("branch") and integration_ref:
                 count = self.git(self.root, "rev-list", "--count", f"refs/heads/{cell['branch']}..{integration_ref}").stdout.strip()
@@ -2214,6 +2215,51 @@ class Factory:
                 return f"#{issue} ({key})", key
         return f"#{issue}", None
 
+    def added_dependencies(self, key: str, entry: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """0.38.0: the slices a person's amendment of this slice's spec added as dependencies (cell.py dependencies_in_force), read
+        from its ticket's cell; none for a slice with no ticket in the line or no amendment that stands."""
+        ticket_id = entry.get("ticket_id")
+        if not ticket_id or entry.get("pending_ticket") or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*", str(ticket_id)):
+            return []
+        try:
+            cell = json.loads((self.root / ".factory" / "worktrees" / str(ticket_id) / "cell.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        if not isinstance(cell, dict) or (cell.get("product") or {}).get("slice_id") not in (None, key):
+            return []
+        return [item for item in self.cell.dependencies_in_force(cell) if item.get("slice_id") != key]
+
+    def depends_in_force(self, key: str, entry: Dict[str, Any], entries: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """A slice's dependencies: those Product Studio handed over, then those its ticket's amendments added (each marked `added`)."""
+        handed = list(entry.get("depends") or [])
+        known = {dep.get("slice_id") or self.resolve_dep(dep, entries)[1] for dep in handed}
+        return handed + [{"slice_id": item["slice_id"], "added": item} for item in self.added_dependencies(key, entry) if item["slice_id"] not in known]
+
+    def dependency_standing(self, slice_ids: Sequence[str], ref: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
+        """0.38.0, for run.py next: whether each slice is on the integration branch exactly as the plan sees it (its ticket's merge
+        is on the branch, or its approved spec for this revision is), whether it is parked, and its ticket. Reads only; it never asks
+        a ticket's next step, so a ticket's own step can ask it."""
+        ledger = self.ledger()
+        entries = ledger["slices"]
+        source = self.integration()
+        # `ref`: a commit to look at in place of the local integration branch. run.py gives the upstream's commit when the local
+        # branch is behind it, so a dependency merged by a pull request counts as merged before anyone pulls.
+        ref = ref or source.get("ref")
+        in_git = self.merged_in_git(ref)
+        found: Dict[str, Dict[str, Any]] = {}
+        for slice_id in slice_ids:
+            entry = entries.get(slice_id)
+            if not isinstance(entry, dict):
+                found[slice_id] = {"slice_id": slice_id, "known": False, "integrated": slice_id in in_git["slices"], "ticket_id": None, "parked": None,
+                                   "status": None, "branch": source.get("branch")}
+                continue
+            facts = self.work(entry.get("ticket_id"), ref, entry.get("earlier_runs") or 0, step=False)
+            done = (facts["status"] == "integrated" or self.spec_there(entry, in_git)) and not entry.get("product_pending")
+            found[slice_id] = {"slice_id": slice_id, "known": True, "integrated": done, "ticket_id": None if entry.get("pending_ticket") else entry.get("ticket_id"),
+                               "parked": facts.get("parked") if facts["status"] == "active" else None, "status": facts["status"],
+                               "stage": facts.get("stage"), "branch": source.get("branch")}
+        return found
+
     def plan(self, ledger: Optional[Dict[str, Any]] = None, record: bool = False, first: Sequence[str] = ()) -> Dict[str, Any]:
         """The execution plan: every slice's state and the reasons for it.
 
@@ -2232,7 +2278,7 @@ class Factory:
         graph: Dict[str, List[str]] = {}
         names: Dict[str, List[Tuple[str, Optional[str], Dict[str, Any]]]] = {}
         for key, entry in entries.items():
-            names[key] = [(*self.resolve_dep(dep, entries), dep) for dep in entry.get("depends") or []]
+            names[key] = [(*self.resolve_dep(dep, entries), dep) for dep in self.depends_in_force(key, entry, entries)]
             graph[key] = [found for _, found, _ in names[key] if found]
         cycles = find_cycles(graph)
         in_cycle = {node: cycle for cycle in cycles for node in cycle}
@@ -2254,10 +2300,21 @@ class Factory:
                                    # ceiling); `refusals` are what makes it nothing valid to build here now.
                                    "holds": [], "refusals": []}
             for name, found, dep in names[key]:
+                added = dep.get("added") if isinstance(dep.get("added"), dict) else None  # 0.38.0: a person's amendment added it
+                said = {"from": self.cell.dependency_source(added)} if added else {}
                 if found is not None:
                     done = integrated(found)
-                    row["depends_on"].append({"slice_id": found, "name": name, "integrated": done,
+                    row["depends_on"].append({"slice_id": found, "name": name, "integrated": done, **said,
                                               "state": "integrated" if done else "parked" if work[found].get("parked") else work[found]["status"]})
+                elif added:
+                    # A slice the ledger does not know: said on the row, never a dead end. Its spec on the integration branch counts as merged.
+                    done = dep.get("slice_id") in in_git["slices"]
+                    row["depends_on"].append({"slice_id": dep.get("slice_id"), "name": name, "integrated": True, "unknown": not done, **said,
+                                              "state": "merged (its spec is on the integration branch)" if done else "not known to this Factory"})
+                    if not done:
+                        row.setdefault("warnings", []).append(
+                            f"{name}, {said['from']}, is a slice this Factory has not taken in and whose spec is not on the integration branch, "
+                            f"so {key} is not held back for it. If it is still to come, a person can undo that amendment, or take {name} in first.")
                 else:
                     done = (dep.get("slice_id") in in_git["slices"]) if dep.get("slice_id") else (dep.get("issue") in in_git["issues"])
                     row["depends_on"].append({"slice_id": dep.get("slice_id"), "issue": dep.get("issue"), "name": name, "integrated": done,
@@ -2294,9 +2351,11 @@ class Factory:
             elif facts["status"] == "active" and not interrupted:
                 row["state"] = "active"
                 row["reasons"].append(f"In the line at stage '{facts.get('stage')}': next is {facts.get('next')}." + (f" {facts.get('reason')}" if facts.get("next") == "stop" else ""))
-                if facts.get("next") == "stop" and facts.get("needs") not in (None, "nothing"):
+                if facts.get("next") == "stop" and facts.get("needs") not in (None, "nothing", "dependency"):
                     row["needs_person"] = True
                     row["waiting_for"] = facts.get("needs")
+                elif facts.get("next") == "stop" and facts.get("needs") == "dependency":
+                    row["waits_for_dependency"] = True  # 0.38.0: nobody has to act; the build starts by itself once what it needs is merged
                 if facts.get("question") and facts.get("question_sent"):
                     row["question"] = True
                 if entry.get("product_pending"):
@@ -2345,13 +2404,14 @@ class Factory:
                     row["holds"].append(f"{key} is part of a dependency cycle (" + " -> ".join([*in_cycle[key], in_cycle[key][0]])
                                         + "): its build may need work from the others in it.")
                 for dep in row["depends_on"]:
+                    came = f" It was {dep['from']}." if dep.get("from") else ""
                     if dep["state"] == "not taken in by this Factory":
                         row["reasons"].append(f"It depends on {dep['name']}, which this Factory has not taken in and which is not merged.")
                     elif dep["state"] == "parked":
                         ticket = entries[dep["slice_id"]].get("ticket_id")  # the parked ticket, as a person knows it: #41, or LOCAL-007
-                        row["reasons"].append(f"It waits for {('#' + str(ticket)) if str(ticket).isdigit() else (ticket or dep['name'])}, parked.")
+                        row["reasons"].append(f"It waits for {('#' + str(ticket)) if str(ticket).isdigit() else (ticket or dep['name'])}, parked.{came}")
                     elif not dep["integrated"]:
-                        row["reasons"].append(f"It waits for {dep['name']} to be merged (now {dep['state']}).")
+                        row["reasons"].append(f"It waits for {dep['name']} to be merged (now {dep['state']}).{came}")
                     if not dep["integrated"]:
                         row["holds"].append(f"{key} depends on {dep['name']}, which is not merged yet: its build may fail or need {dep['name']}'s work until then.")
                 row["state"] = "blocked" if row["reasons"] else "ready"
@@ -2581,7 +2641,7 @@ class Factory:
                 accepted.append(key)
         head = self.git(self.root, "rev-parse", "HEAD").stdout.strip()
         if accepted and head != plan["source"]["integration_head"]:
-            raise IntakeError(f"The main checkout is not on '{plan['source']['branch']}' at its latest local revision, and tickets are started from the checkout. "
+            raise IntakeError(f"The project's own folder is not on '{plan['source']['branch']}' at its latest local revision, and tickets are started from the checkout. "
                               "Switch to it; dispatch never changes your checkout.")
         dispatched: List[Dict[str, Any]] = []
         for key in accepted:

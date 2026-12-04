@@ -14,7 +14,7 @@ that were each approved alone cannot break main together.
 Settings, in .factory/config.json under "merge":
     mode    "auto"   the line merges approved tickets itself
             "manual" (default) a person merges; this script still works when a person runs it
-    method  "local"  (default) merge into the main checkout with a merge commit; never pushed
+    method  "local"  (default) merge into the project's own folder with a merge commit; never pushed
             "pr"     push the branch and open a pull request, then merge it there
 With an origin remote, origin/<into> is fetched first (M20 A2; see "the shared main" below).
     into    the branch tickets land on (default: the remote's default branch, else main or master)
@@ -332,14 +332,14 @@ def shared_tip(project: Path, main: str) -> str:
 
 def main_tip(project: Path, main: str, method: str) -> Tuple[str, str]:
     """(commit, name) of the main every check is made against: origin/<main> for a pull request when there is an
-    origin, else the main checkout's HEAD (the local method merges there)."""
+    origin, else the project's own folder's HEAD (the local method merges there)."""
     if method == "pr" and has_origin(project):
         return shared_tip(project, main), f"origin/{main}"
     return git(project, "rev-parse", "HEAD").stdout.strip(), main
 
 
 def shared_ahead(project: Path, main: str) -> Optional[int]:
-    """How many commits origin/<main> (as last fetched) holds that the main checkout's HEAD does not; None if unknown."""
+    """How many commits origin/<main> (as last fetched) holds that the project's own folder's HEAD does not; None if unknown."""
     tip = shared_tip(project, main)
     if not tip:
         return None
@@ -771,11 +771,26 @@ def build_parse_plan() -> Any:
     return None
 
 
+def own_base(cell: Cell, commit: str, main_head: str) -> str:
+    """Where the ticket's own change starts: its merge base with main_head, or, when the build brought a newer main into the
+    branch than main_head holds (0.38.0: the upstream's commit, while the project's own folder was behind it), that newer main,
+    so what main brought is never taken for the ticket's own change."""
+    base = git(cell.work, "merge-base", commit, main_head).stdout.strip()
+    merges = (cell.build.get("main_merges") or {}).get("merges") if isinstance(cell.build.get("main_merges"), dict) else None
+    for item in reversed([item for item in merges or [] if isinstance(item, dict)]):
+        newer = str(item.get("main_commit") or "")
+        if (base and newer != base and re.fullmatch(r"[0-9a-f]{40,64}", newer)
+                and git(cell.work, "merge-base", "--is-ancestor", newer, commit).returncode == 0
+                and git(cell.work, "merge-base", "--is-ancestor", base, newer).returncode == 0):
+            return newer
+    return base
+
+
 def ticket_files(cell: Cell, main_head: str) -> Optional[Set[str]]:
     """The files this ticket changed: its approved commit's diff from where it meets main, and its plan's file touch map. None when
     Git cannot say, so nothing is taken to be outside the ticket."""
     approved = cell.decision.get("head") if isinstance(cell.decision.get("head"), str) else None
-    base = git(cell.work, "merge-base", approved, main_head).stdout.strip() if approved else ""
+    base = own_base(cell, approved, main_head) if approved else ""
     own = changed_between(cell, base, approved) if base and approved else None
     if own is None:
         return None
@@ -856,7 +871,7 @@ def stop_for_retry(cell: Cell, main: str, main_head: str, before: str, places: L
 
 # ---- dependencies after the merge (#17) ----
 #
-# A ticket whose merge changes a dependency manifest or lockfile leaves the main checkout's installed dependencies behind it, so
+# A ticket whose merge changes a dependency manifest or lockfile leaves the project's own folder's installed dependencies behind it, so
 # the next audit and every new ticket's baseline would run on stale ones. When a setup command is recorded (the ticket's
 # build.json, else build.commands.setup or audit.commands.setup in .factory/config.json), it runs in the project's checkout
 # once the merge has landed there. It never undoes or fails the merge: a failure is said in one sentence. The file names mirror
@@ -872,7 +887,7 @@ DEFAULT_SETUP_TIMEOUT = 1800
 
 
 def dependency_files_changed(project: Path, before: str, after: str) -> List[str]:
-    """The dependency manifests and lockfiles that differ between two commits of the main checkout."""
+    """The dependency manifests and lockfiles that differ between two commits of the project's own folder."""
     if not before or not after or before == after:
         return []
     names = [name for name in git(project, "diff", "--name-only", before, after).stdout.splitlines() if name.strip()]
@@ -994,10 +1009,10 @@ def survey(cell: Cell, by_person: bool, retry: bool = False) -> Dict[str, Any]:
     elif not by_person and not cell.auto[risk]:
         refusals.append(f"{risk}-risk tickets are merged by a person in this project (merge.auto.{risk.lower()} is false). A person may run this with --by-person.")
     if git(cell.project, "branch", "--show-current").stdout.strip() != main:
-        refusals.append(f"The main checkout is not on {main}. Switch it to {main} before merging.")
+        refusals.append(f"The project's own folder is not on {main}. Switch it to {main} before merging.")
     stray = dirty(cell.project)
     if stray and cell.method == "local":
-        refusals.append(f"The main checkout has uncommitted changes ({', '.join(stray[:5])}). Commit or remove them before merging into it.")
+        refusals.append(f"The project's own folder has uncommitted changes ({', '.join(stray[:5])}). Commit or remove them before merging into it.")
     if dirty(cell.work):
         refusals.append("The ticket's checkout has uncommitted changes. Everything in an approved ticket is committed; look at what changed.")
     if cell.records["problem"]:
@@ -1252,10 +1267,10 @@ def landed_overlap(cell: Cell, before: str, main_head: str) -> Dict[str, Any]:
     approved = cell.decision.get("head") if isinstance(cell.decision.get("head"), str) and re.fullmatch(r"[0-9a-f]{40,64}", cell.decision.get("head")) else before
     problems: List[str] = []
     landed_base = git(cell.work, "merge-base", before, main_head).stdout.strip()
-    own_base = git(cell.work, "merge-base", approved, main_head).stdout.strip()
+    ticket_base = own_base(cell, approved, main_head)
     commits = git(cell.work, "rev-list", "--no-merges", f"{before}..{main_head}").stdout.split() if landed_base else []
     landed = changed_between(cell, landed_base, main_head) if landed_base else None
-    own = changed_between(cell, own_base, approved) if own_base else None
+    own = changed_between(cell, ticket_base, approved) if ticket_base else None
     if landed is None or own is None:
         return {"files": [], "slices": [], "commits": commits, "problems": ["Git could not say which files landed on the main branch or which this ticket changed."]}
     records_dir = cell.records["dir"].rstrip("/") + "/"
@@ -1587,7 +1602,7 @@ def scan_section(cell: Cell) -> List[str]:
 
 
 def gh(cell: Cell, *args: str, stdin: Optional[str] = None, timeout: Optional[int] = None) -> subprocess.CompletedProcess:
-    """Run gh in the main checkout. With a timeout, a hung or missing gh comes back as a failure, never an exception."""
+    """Run gh in the project's own folder. With a timeout, a hung or missing gh comes back as a failure, never an exception."""
     try:
         return subprocess.run(["gh", *args], cwd=str(cell.project), capture_output=True, text=True, errors="replace",
                               input=stdin, timeout=timeout)
@@ -1892,7 +1907,7 @@ def land_by_pr(cell: Cell, main: str, merge_now: bool, tested_on: str) -> Dict[s
         parents = git(cell.project, "rev-list", "--parents", "-n", "1", oid).stdout.split()[1:]
         if parents and parents[0] != tested_on and parents[0] != head:
             untested = parents[0]
-    # Keep the main checkout level with the platform, so the next ticket starts from what just landed.
+    # Keep the project's own folder level with the platform, so the next ticket starts from what just landed.
     synced = False
     if git(cell.project, "branch", "--show-current").stdout.strip() == main and not dirty(cell.project):
         synced = git(cell.project, "merge", "--ff-only", f"origin/{main}").returncode == 0
@@ -2031,7 +2046,7 @@ def land(cell: Cell, args: argparse.Namespace, plan: Dict[str, Any]) -> int:
         merged = git(cell.project, "merge", "--no-ff", "-m", message, cell.branch)
         if merged.returncode != 0:
             git(cell.project, "merge", "--abort")
-            raise MergeError("git could not merge the branch into the main checkout: " + ((merged.stderr.strip() or merged.stdout.strip()).splitlines() or ["merge failed"])[-1],
+            raise MergeError("git could not merge the branch into the project's own folder: " + ((merged.stderr.strip() or merged.stdout.strip()).splitlines() or ["merge failed"])[-1],
                              code="merge-failed")
         result.update({"status": "MERGED", "merge_commit": git(cell.project, "rev-parse", "HEAD").stdout.strip()})
         if has_origin(cell.project):

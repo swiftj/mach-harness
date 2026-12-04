@@ -316,7 +316,7 @@ class ProposalTest(Project):
         self.assertEqual(git(self.work, "status", "--porcelain").stdout.strip(), "", "the proposal is committed on the ticket's branch")
         shown = git(self.work, "show", "HEAD:docs/adr/0002-store-invitations-in-sqlite.md").stdout
         self.assertIn("status: proposed", shown)
-        self.assertNotIn("docs/adr/0002", git(self.project, "ls-files").stdout, "nothing is written to the main checkout")
+        self.assertNotIn("docs/adr/0002", git(self.project, "ls-files").stdout, "nothing is written to the project's own folder")
 
     def test_a_draft_with_template_comments_left_is_refused(self):
         self.spec_ready()

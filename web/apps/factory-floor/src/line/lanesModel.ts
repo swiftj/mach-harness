@@ -144,6 +144,22 @@ export interface LanesGate {
   readonly at: number | null;
 }
 
+/**
+ * The build station's record of lanes that wait for a free builder place (build.json lanes.waiting,
+ * 0.38.0): which lanes, the places given and the limit, how many other tickets use and which, and
+ * MACH's own sentence saying why. Null when no lane waits, and on a reply from before 0.38.0.
+ */
+export interface LanesWaiting {
+  readonly at: number | null;
+  readonly lanes: readonly string[];
+  readonly granted: number | null;
+  readonly maxBuilders: number | null;
+  readonly usedByOthers: number | null;
+  readonly otherTickets: readonly string[];
+  /** MACH's sentence, written by the build station for a person to read; shown as text. */
+  readonly why: string | null;
+}
+
 export interface LanesReply {
   /** "not-kept": the cell folder is gone and cleanup kept no archive of it (cleanup.archive), so the lanes' files are not there to read. */
   readonly state: "planned" | "open" | "sequential" | "joined" | "unreadable" | "not-kept";
@@ -159,6 +175,8 @@ export interface LanesReply {
   readonly before: readonly string[];
   readonly after: readonly string[];
   readonly lanes: readonly LaneRecord[];
+  /** Lanes that wait for a free builder place, and why; null when none waits or it was not recorded. */
+  readonly waiting: LanesWaiting | null;
   readonly join: JoinRecord | null;
   readonly refusals: readonly { readonly at: number | null; readonly reasonCode: string | null }[];
   /** When the latest join started, as the build station recorded it at that moment; null before any join started. */
@@ -188,6 +206,7 @@ const DEVIATION_TYPES = [
   "test-command-set", "lint-command-set", "step-recovered", "lane-made-fresh", "lane-worktree-remade", "lanes-landed-on-moved-branch",
 ] as const;
 const COMMIT_RE = /^[0-9a-f]{7,64}$/;
+const TICKET_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*$/;
 const CODE_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$/;
 
 type Obj = Readonly<Record<string, unknown>>;
@@ -212,6 +231,25 @@ const ids = (v: unknown, read: (x: unknown) => string | null): string[] => arr(v
 function fileRead(v: unknown): FileRead {
   const o = obj(v);
   return { read: oneOf(o.read, ["read", "absent", "unreadable"] as const) ?? "unreadable", why: typeof o.why === "string" ? o.why.slice(0, 120) : null };
+}
+
+/** The observer's `waiting`: only lanes the reply names, plain ticket IDs, whole numbers and a bounded line of text. */
+function readWaiting(raw: unknown, lanes: readonly LaneRecord[]): LanesWaiting | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const w = obj(raw);
+  const known = new Set(lanes.map((l) => l.lane));
+  const named = [...new Set(ids(w.lanes, laneId))].filter((l) => known.has(l));
+  if (!named.length) return null;
+  const why = typeof w.why === "string" ? w.why.replace(/\s+/g, " ").trim().slice(0, 400) : "";
+  return {
+    at: time(w.at),
+    lanes: named,
+    granted: whole(w.granted),
+    maxBuilders: whole(w.max_builders),
+    usedByOthers: whole(w.used_by_others),
+    otherTickets: ids(w.other_tickets, (v) => (typeof v === "string" && v.length <= 128 && TICKET_RE.test(v) ? v : null)).slice(0, 50),
+    why: why || null,
+  };
 }
 
 /** The observer's `lanes`, or null when the reply has none (a build not in lanes). */
@@ -295,6 +333,7 @@ export function readLanesReply(raw: unknown): LanesReply | null {
     before: ids(d.before, taskId),
     after: ids(d.after, taskId),
     lanes,
+    waiting: state === "open" ? readWaiting(d.waiting, lanes) : null,
     join,
     refusals: arr(d.join_refusals).map((x) => ({ at: time(obj(x).at), reasonCode: code(obj(x).reason_code) })),
     joinStartedAt: time(d.join_started_at),
@@ -413,6 +452,36 @@ export function lanesNow(reply: LanesReply, cell: Pick<CellState, "tasks"> | nul
   });
 }
 
+/** The lanes that wait for a free builder place now, with MACH's sentence saying why. */
+export interface WaitingNow {
+  readonly lanes: ReadonlySet<string>;
+  readonly words: string;
+}
+
+const ticketWords = (ids: readonly string[]): string => (ids.length === 1 ? `ticket ${ids[0]}` : `tickets ${taskList(ids)}`);
+
+/** The sentence when the record has none of its own: what it does record, nothing more. */
+function waitingWords(w: LanesWaiting): string {
+  const who = w.lanes.length === 1 ? `Lane ${w.lanes[0]} waits` : `Lanes ${taskList(w.lanes)} wait`;
+  const limit = w.maxBuilders === null ? "" : `${plural(w.maxBuilders, "builder")} may work at once (factory.max_builders)`;
+  const others = w.usedByOthers === null ? "" : `other tickets use ${w.usedByOthers}${w.otherTickets.length ? ` (${ticketWords(w.otherTickets)})` : ""}`;
+  const parts = [limit, others].filter(Boolean).join(", and ");
+  return `${who} for a free builder place${parts ? `: ${parts}` : ""}.`;
+}
+
+/**
+ * The lanes that wait for a free builder place, by the build station's record, and why; null when it
+ * recorded none, or when a lane it names has started since (the record is read again then). A lane
+ * not handed out with no such record is shown as before.
+ */
+export function waitingNow(reply: LanesReply, lanes: readonly LaneRecord[]): WaitingNow | null {
+  const w = reply.waiting;
+  if (!w || reply.state !== "open") return null;
+  const still = new Set(lanes.filter((l) => l.waiting === "free-place").map((l) => l.lane));
+  if (!w.lanes.every((l) => still.has(l))) return null;
+  return { lanes: new Set(w.lanes), words: w.why ?? waitingWords(w) };
+}
+
 // ---------------------------------------------------------------- on the Line
 
 export interface LaneChip {
@@ -428,6 +497,8 @@ export interface LaneLine {
   readonly chips: readonly LaneChip[];
   /** The moment the lanes are at, when it is one of its own: every lane done and the join next; joined; a lane set aside; a failure only when joined. */
   readonly moment: { readonly words: string; readonly tone: "working" | "done" | "fail" | "held" } | null;
+  /** Why a lane waits for a free builder place, in MACH's own sentence; null when none waits by the station's record. */
+  readonly waiting: string | null;
 }
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
@@ -447,7 +518,7 @@ function handedBackRemaining(l: LaneRecord, done: ReadonlySet<string>): { readon
   return { tasks, built: tasks.length > 0 && tasks.every((t) => done.has(t)) };
 }
 
-function chipOf(l: LaneRecord, aside: ReadonlySet<string>, doneIds: ReadonlySet<string>): LaneChip {
+function chipOf(l: LaneRecord, aside: ReadonlySet<string>, doneIds: ReadonlySet<string>, waits: ReadonlySet<string>): LaneChip {
   if (aside.has(l.lane) || l.status === "set-aside") return { lane: l.lane, words: `${l.lane}: set aside`, tone: "fail" };
   if (l.status === "handed-back") {
     // A way on, not a failure: its remaining tasks wait for the cell, then are built there one at a time.
@@ -459,6 +530,7 @@ function chipOf(l: LaneRecord, aside: ReadonlySet<string>, doneIds: ReadonlySet<
   }
   if (l.status === "joined") return { lane: l.lane, words: `${l.lane}: landed, ${l.total} of ${l.total} done`, tone: "done" };
   if (l.record.read === "unreadable" || (l.record.read === "absent" && l.done === null)) return { lane: l.lane, words: `${l.lane}: its record could not be read`, tone: "unknown" };
+  if (waits.has(l.lane)) return { lane: l.lane, words: `${l.lane}: waiting for a free builder place`, tone: "held" };
   if (l.waiting === "free-place") return { lane: l.lane, words: `${l.lane}: waiting for a free place`, tone: "held" };
   const done = l.done ?? 0;
   if (l.status === "done" || (l.total > 0 && done >= l.total)) return { lane: l.lane, words: `${l.lane}: done, ${l.total} of ${l.total}`, tone: "done" };
@@ -495,12 +567,13 @@ function stoppedJoin(reply: LanesReply): string | null {
  */
 export function laneLine(reply: LanesReply | null, cell: Pick<CellState, "tasks"> | null): LaneLine | null {
   if (!reply || reply.state === "planned" || reply.state === "sequential") return null;
-  if (reply.state === "unreadable") return { marker: null, chips: [], moment: { words: "Built in lanes, but its build record could not be read.", tone: "held" } };
-  if (reply.state === "not-kept") return { marker: null, chips: [], moment: null }; // finished; its files were not kept, which the panel says
+  if (reply.state === "unreadable") return { marker: null, chips: [], moment: { words: "Built in lanes, but its build record could not be read.", tone: "held" }, waiting: null };
+  if (reply.state === "not-kept") return { marker: null, chips: [], moment: null, waiting: null }; // finished; its files were not kept, which the panel says
   const lanes = lanesNow(reply, cell);
   const aside = new Set((reply.join?.setAside ?? []).map((s) => s.lane));
   const done = doneTasks(reply, cell);
-  const chips = lanes.map((l) => chipOf(l, aside, done));
+  const waits = waitingNow(reply, lanes);
+  const chips = lanes.map((l) => chipOf(l, aside, done, waits?.lanes ?? new Set()));
   if (reply.state === "open") {
     const stopped = stoppedJoin(reply);
     const underWay = joinUnderWay(reply);
@@ -513,7 +586,7 @@ export function laneLine(reply: LanesReply | null, cell: Pick<CellState, "tasks"
       : allDone
         ? { words: "Every lane is done: next, the lanes are joined.", tone: "working" as const }
         : null;
-    return { marker: allDone ? "lanes done" : plural(lanes.length, "lane"), chips, moment };
+    return { marker: allDone ? "lanes done" : plural(lanes.length, "lane"), chips, moment, waiting: waits?.words ?? null };
   }
   // Joined.
   const join = reply.join;
@@ -539,7 +612,7 @@ export function laneLine(reply: LanesReply | null, cell: Pick<CellState, "tasks"
     const { tasks, built } = handedBackRemaining(l, done);
     if (tasks.length) parts.push(`${l.lane} handed back: its ${plural(tasks.length, "remaining task")} ${built ? wasWere(tasks.length) : isAre(tasks.length)} built one at a time.`);
   }
-  return { marker: null, chips, moment: { words: parts.join(" "), tone } };
+  return { marker: null, chips, moment: { words: parts.join(" "), tone }, waiting: null };
 }
 
 /** The lanes landed on a ticket's branch that moved while they were open; null when it did not. */
@@ -605,6 +678,8 @@ export interface PanelGroup {
   readonly key: string;
   readonly title: string;
   readonly note: string | null;
+  /** For a lane that waits for a free builder place: MACH's sentence saying why. */
+  readonly waits: string | null;
   readonly tasks: readonly PanelTask[];
 }
 
@@ -713,12 +788,15 @@ export function lanesPanel(reply: LanesReply | null, cell: Pick<CellState, "task
     };
   };
   const groups: PanelGroup[] = [];
-  if (reply.before.length) groups.push({ key: "before", title: "Before the lanes", note: "Built in the cell, one at a time.", tasks: reply.before.map(row) });
+  const waits = waitingNow(reply, lanes);
+  if (reply.before.length) groups.push({ key: "before", title: "Before the lanes", note: "Built in the cell, one at a time.", waits: null, tasks: reply.before.map(row) });
   for (const l of lanes) {
     const status = aside.has(l.lane) || l.status === "set-aside"
       ? "set aside: not landed; its tasks are built again in the cell, one at a time"
       : l.status === "handed-back"
         ? handedBackNote(l, reply.state === "joined")
+      : waits?.lanes.has(l.lane)
+        ? "waiting for a free builder place"
       : l.waiting === "free-place"
         ? "waiting for a free place"
         : l.status === "joined"
@@ -730,13 +808,13 @@ export function lanesPanel(reply: LanesReply | null, cell: Pick<CellState, "task
               : l.done === null
                 ? "progress not recorded"
                 : `${l.done} of ${l.total} done`;
-    groups.push({ key: l.lane, title: `Lane ${l.lane}`, note: status, tasks: l.tasks.map(row) });
+    groups.push({ key: l.lane, title: `Lane ${l.lane}`, note: status, waits: waits?.lanes.has(l.lane) ? waits.words : null, tasks: l.tasks.map(row) });
   }
   const joinTasks = reply.tasks.filter((t) => t.part === "join").map((t) => t.task);
-  if (joinTasks.length) groups.push({ key: "join", title: "After the join", note: "Added when the lanes failed together; built in the cell.", tasks: joinTasks.map(row) });
-  if (reply.after.length) groups.push({ key: "after", title: "After the lanes", note: "Built in the cell, one at a time, once the lanes are joined.", tasks: reply.after.map(row) });
+  if (joinTasks.length) groups.push({ key: "join", title: "After the join", note: "Added when the lanes failed together; built in the cell.", waits: null, tasks: joinTasks.map(row) });
+  if (reply.after.length) groups.push({ key: "after", title: "After the lanes", note: "Built in the cell, one at a time, once the lanes are joined.", waits: null, tasks: reply.after.map(row) });
   const commandTasks = reply.tasks.filter((t) => t.part === "commands").map((t) => t.task);
-  if (commandTasks.length) groups.push({ key: "commands", title: "After a command changed", note: "Added when a new test or lint command left the suite or the linter failing; built in the cell.", tasks: commandTasks.map(row) });
+  if (commandTasks.length) groups.push({ key: "commands", title: "After a command changed", note: "Added when a new test or lint command left the suite or the linter failing; built in the cell.", waits: null, tasks: commandTasks.map(row) });
 
   const summary = summaryOf(reply, lanes);
   return { summary, problems, notes: notesOf(reply, lanes), groups, timing: timingOf(reply, lanes, times) };
@@ -821,7 +899,8 @@ function summaryOf(reply: LanesReply, lanes: readonly LaneRecord[]): string {
       const stopped = stoppedJoin(reply);
       if (stopped) return `Built in ${n}. The join stopped and landed nothing (${stopped}); the ticket's branch is where it was and every lane's work is kept.`;
       const waiting = lanes.filter((l) => l.waiting === "free-place").length;
-      const words = [`Built in ${n} at the same time, each by its own builder in its own worktree${waiting ? `; ${plural(waiting, "lane")} ${waiting === 1 ? "waits" : "wait"} for a free place` : ""}.`];
+      const place = waitingNow(reply, lanes) ? "a free builder place" : "a free place";
+      const words = [`Built in ${n} at the same time, each by its own builder in its own worktree${waiting ? `; ${plural(waiting, "lane")} ${waiting === 1 ? "waits" : "wait"} for ${place}` : ""}.`];
       for (const l of lanes) if (l.status === "handed-back") words.push(handedBackSentence(l, false));
       return words.join(" ");
     }

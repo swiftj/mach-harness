@@ -46,7 +46,7 @@ and not by whoever is driving it.
     run.py adr list                      every architecture decision: ID, title, status, applies-to, problems, and a flag where one
                                          serves a technical need at an older revision, or one retired or missing; reads only (adr.py)
     run.py adr new --title T --context C --decision D [--option O]... [--consequence X]... [--applies-to A]... [--diagram M]
-                   [--serves TN-NN]...   write a new ADR as proposed in the main checkout's working tree; commits nothing. --serves
+                   [--serves TN-NN]...   write a new ADR as proposed in the project's own folder; commits nothing. --serves
                                          names an active published technical need and needs two --option entries
     run.py adr baseline                  the required topics, what covers them, and evidence from the committed files (and the
                                          published technical needs and designs) for each still to draft; recorded once in .factory/adr-baseline.json
@@ -66,7 +66,7 @@ and not by whoever is driving it.
                                          where it goes, and whether the one there is behind the ADRs; reads only
     run.py adr overview --context C --parts M --data-flow M [--note N]
                                          write docs/architecture/overview.md (adr.overview moves it), a map of the ADRs, in the
-                                         main checkout's working tree; commits and accepts nothing
+                                         project's own folder's working tree; commits and accepts nothing
     run.py policy list                  the organisation's policy packs (M14): ID, owner, status, applies-to, statements, problems;
                                          reads only (policies.py). An owner's acceptance goes through cell.py policy-accept
     run.py release status                release-readiness snapshots so far, and what a new one would evaluate
@@ -424,6 +424,11 @@ class Project:
         used, change = models_module().effective(self.root, asked)
         return Chosen(used, tier, change)
 
+    def role_model(self, role: str) -> str:
+        """The model of the verifier or the readiness audit (models.py ROLE_DEFAULTS): not the builder's models.build, so the
+        builder's model never moves theirs. The same substitution as model()."""
+        return self.seat_model(models_module().for_role(self.config, role))
+
     def seat_model(self, model: Any) -> Any:
         """A model another station chose (a review seat), with the same substitution as model()."""
         if not isinstance(model, str) or not model:
@@ -653,7 +658,11 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
                              f"what the slice does, and it is enough: amend the spec first. Edit the spec file in the ticket's checkout to carry out "
                              f"their decision and nothing more, then record it with cell.py spec-amend {ticket_id} --summary \"<what changed>\" "
                              "(and --moved \"FR-07,FR-08=SLICE-008\" for each set of IDs it moves to another slice), and fix and run it again until it "
-                             "records the amendment. Then plan from the amended spec. If their decision changes nothing in the spec, plan without amending.")
+                             "records the amendment. When their decision is that this slice needs another slice built and merged first, pass "
+                             "--depends-on SLICE-NNN for each such slice (it writes the dependency into the spec for you): the scheduler reads "
+                             "that, never the spec's prose, so it holds this ticket's build until that slice is merged, and with that the decision "
+                             "is carried out even if nothing else in the spec changes. Then plan from the amended spec. If their decision changes "
+                             "nothing in the spec, plan without amending.")
         return step(ticket_id, stage, "plan", "The spec is ready; contracts and the plan are not written yet."
                     + (" A person decided about the slice; the spec is amended with their decision first, then the plan is written."
                        if decided else " A person answered the contract engineer's question; the plan is written with their answer." if answered else ""),
@@ -664,7 +673,8 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
                     engineer=contract_engineer())
 
     conflict = cell.get("main_conflict")
-    if stage in ("planned", "built") and isinstance(conflict, dict):
+    # 0.38.0: the build station also brings main in between tasks, so a building ticket can hold a conflict found then.
+    if isinstance(conflict, dict) and (stage in ("planned", "built") or (stage == "building" and conflict.get("during") == "between tasks")):
         # The build station or the merge station could not bring the branch up to date with main (M13): it changed nothing and
         # recorded the conflict. The builder resolves it (build.py resolve-main), which uses no round; only when the builder says it
         # cannot be resolved without changing what the spec asks does the ticket stop for a person.
@@ -675,9 +685,10 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
         theirs = str(conflict.get("merge_with") or conflict.get("main_commit") or "")
         # A person merged main in themself after the merge station's conflict: the builder's step checks and records it (build.py
         # resolve-main finds main already on the branch), so the ticket is verified and reviewed on their commit.
-        person_merged = (stage == "built" and conflict.get("during") in ("renumber", "meeting", "revalidate") and head != conflict.get("branch_commit")
-                         and bool(theirs) and git(work, "merge-base", "--is-ancestor", theirs, "HEAD").returncode == 0)
-        if resolving or person_merged or (head == conflict.get("branch_commit") and main_now == conflict.get("main_commit")):
+        person_merged = (((stage == "built" and conflict.get("during") in ("renumber", "meeting", "revalidate")) or stage == "building")
+                         and head != conflict.get("branch_commit") and bool(theirs) and git(work, "merge-base", "--is-ancestor", theirs, "HEAD").returncode == 0)
+        # Between tasks the builder may have committed nothing since, or a recovered step: while main has not moved the conflict stands.
+        if resolving or person_merged or (main_now == conflict.get("main_commit") and (head == conflict.get("branch_commit") or stage == "building")):
             stopped = conflict.get("builder_stopped") if isinstance(conflict.get("builder_stopped"), dict) else None
             if stopped and not resolving:
                 return step(ticket_id, stage, "stop", f"Bringing the branch up to date with {main} conflicts in {', '.join(files) or 'some files'}, and the "
@@ -712,10 +723,13 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
             return step(ticket_id, stage, "stop", f"This High-risk ticket's plan proposes a new architecture decision ({', '.join(waiting)}); "
                         "the build waits until an engineer accepts it.", needs="adr-acceptance", adrs=waiting)
     if stage == "planned":
+        waiting = dependency_wait(project, ticket_id, cell)
+        if waiting:  # 0.38.0: a slice a person's amendment says is built first is not merged yet; the build starts once it is
+            return waiting
         audit = project.audit()
         if audit["state"] in ("missing", "stale"):
-            return step(ticket_id, stage, "audit", audit["reason"] + " Building is gated on it.", model=project.model("build"), audit_due=audit.get("why"),
-                        prompt=f"Use the MACH audit skill on the main checkout: {skill('audit')}")
+            return step(ticket_id, stage, "audit", audit["reason"] + " Building is gated on it.", model=project.role_model("audit"), audit_due=audit.get("why"),
+                        prompt=f"Use the MACH audit skill in the project's own folder: {skill('audit')}")
         if audit["state"] == "bronze" and HARDENING_LABEL not in project.ticket_labels(ticket_id):
             return step(ticket_id, stage, "stop", "The repository's readiness tier is Bronze: " + " ".join(audit["blockers"])
                         + f" Only tickets labelled '{HARDENING_LABEL}' may be built until it is hardened.", needs="repository-hardening")
@@ -1023,6 +1037,87 @@ def landed_from_another_factory(project: Project, cell: Dict[str, Any]) -> Optio
     return intake.landed_message(str(product["slice_id"]), landed) if landed else None
 
 
+def fresher_main(project: Project, ticket_id: str) -> Optional[str]:
+    """The commit of the main branch's upstream when the local main is behind it, as the build station sees it (build.py
+    freshest_main: one bounded fetch of that branch, paced, and build.fetch_main: false turns it off); None when the local main is
+    as new as any, or the remote could not be asked. A ticket that waits has no build yet, so the pace is kept beside the ledger."""
+    pace = project.root / ".factory" / "intake" / "main-fetch.json"
+    try:
+        B = build_station()
+        cell = B.Cell(project.root, ticket_id)
+        if not isinstance(getattr(cell, "state", None), dict):
+            cell.state = {}
+        kept = load_json(pace, {}) or {}
+        if isinstance(kept, dict) and kept.get("at"):
+            cell.state["main_fetch"] = kept
+        fresh = B.freshest_main(cell, "between tasks")
+        record = cell.state.get("main_fetch")
+        if isinstance(record, dict) and record != kept and not pace.parent.is_symlink():
+            pace.parent.mkdir(parents=True, exist_ok=True)
+            pace.write_text(json.dumps(record) + "\n", encoding="utf-8")
+        return fresh["commit"] if fresh.get("source") else None
+    except Exception:  # noqa: BLE001 - what cannot be asked changes nothing: the wait reads the local main, as before
+        return None
+
+
+def dependency_wait(project: Project, ticket_id: str, cell: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """0.38.0: the stop before a build starts while a slice this ticket's amendments added as a dependency (cell.py
+    dependencies_in_force) is not on the integration branch as intake's plan sees it; None when nothing waits. A slice a person
+    said the build may start without (`dependency_waived`) is not waited for, and neither is one the intake ledger does not know."""
+    C = intent_cell()
+    waived = set(C.dependency_waived(cell))
+    added = [item for item in C.dependencies_in_force(cell) if item["slice_id"] not in waived]
+    if not added:
+        return None
+    try:
+        _, line = factory(project)
+        standing = line.dependency_standing([item["slice_id"] for item in added])
+    except Exception:  # noqa: BLE001 - the ledger cannot be read: the build is not held by what cannot be seen
+        return None
+    if any((standing.get(item["slice_id"]) or {}).get("known") and not (standing.get(item["slice_id"]) or {}).get("integrated") for item in added):
+        # Not on the local main. A pull request merges on the remote first, so the remote's main is asked before anything waits.
+        newer = fresher_main(project, ticket_id)
+        if newer:
+            with contextlib.suppress(Exception):
+                seen = line.dependency_standing([item["slice_id"] for item in added], ref=newer)
+                for key, found in seen.items():
+                    if found.get("integrated"):
+                        standing[key] = found
+    waits, lines, parked = [], [], False
+    for item in added:
+        found = standing.get(item["slice_id"]) or {}
+        if not found.get("known") or found.get("integrated"):
+            continue
+        ticket = found.get("ticket_id")
+        name = f"{item['slice_id']} (#{ticket})" if str(ticket or "").isdigit() else (f"{item['slice_id']} ({ticket})" if ticket else item["slice_id"])
+        if found.get("parked"):
+            state, parked = "parked", True
+            said = f"{name} is parked, so this wait does not end by itself until a person unparks it"
+        elif found.get("status") == "active" and found.get("stage") in ("approved", "awaiting-human", "pr-open", "merged") or found.get("status") == "merged-unverified":
+            state = "waits-for-merge"
+            said = f"{name} is built and waits for its merge"
+        elif found.get("status") == "active":
+            state = "building"
+            said = f"{name} is being built"
+        elif found.get("status") == "abandoned":
+            state, parked = "stopped", True
+            said = f"{name}'s work was stopped, so this wait does not end by itself until it is built again"
+        else:
+            state = "not-started"
+            said = f"{name} is not in the line yet; it is dispatched and built first"
+        lines.append(f"{said} ({C.dependency_source(item)})")
+        waits.append({"slice_id": item["slice_id"], "ticket_id": ticket, "state": state, "from": C.dependency_source(item),
+                      "amendment": item.get("amendment")})
+    if not waits:
+        return None
+    own = cell.get("slice_id") or "This slice"
+    reason = (f"{own} depends on {', '.join(entry['slice_id'] for entry in waits)}, which {'is' if len(waits) == 1 else 'are'} not merged yet, so "
+              f"{ticket_id}'s build has not started: " + "; ".join(lines) + ". ")
+    reason += (f"A person decides: build {ticket_id} now anyway, or park it ({skill('run')} decide {ticket_id})." if parked else
+               f"{ticket_id} carries on by itself once {'it is' if len(waits) == 1 else 'they are'} merged; nobody has to act.")
+    return step(ticket_id, cell.get("stage"), "stop", reason, needs="dependency", waits_for=waits)
+
+
 def early_note(cell: Dict[str, Any]) -> str:
     """For a failed build or verification: once, that a person started the ticket before a slice it depends on was merged."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1120,6 +1215,8 @@ NEEDS_TEXT = {
     "interrupted": ("Its agent kept ending on errors that were not about the work (the API or the network), and MACH had started the step "
                     "again three times. Carry on: the same step starts again from where the records are."),
     "parked": "Nothing: a person parked it. Name it (/mach <ticket>) or unpark it (/mach unpark <ticket>) when it should carry on.",
+    "dependency": ("Nothing: its build starts by itself once the slice it depends on is merged. A person can build it now anyway, or park it "
+                   "(/mach decide <ticket>)."),
 }
 
 
@@ -1250,6 +1347,16 @@ def time_lines(project: Project, ticket_id: str, stage: Any) -> List[str]:
         return [f"How this ticket's time was spent could not be read ({exc.__class__.__name__})."]
 
 
+def lanes_waiting(project: Project, ticket_id: str, stage: Any) -> Optional[str]:
+    """timing.py's sentence on why a building ticket's lanes wait for a builder's place (build.json's lanes.waiting), or None."""
+    if stage != "building":
+        return None
+    try:
+        return local("timing").lanes_waiting(load_json(project.cell_dir(ticket_id) / "build.json", {}) or {})
+    except Exception:  # noqa: BLE001 - advice: it never stops the status
+        return None
+
+
 def lanes_line(project: Project, ticket_id: str) -> Optional[str]:
     """explain.py's one sentence about a ticket's lanes, or None for a build without lanes. A line is advice: it never stops
     the routing sheet, and a failure to read it is said."""
@@ -1306,6 +1413,9 @@ def status_digest(project: Project, rows: List[Dict[str, Any]]) -> Dict[str, Any
              "elapsed_seconds": None, "cost_usd": cost["cost_usd"]}
     if parked:
         shown["parked"] = [f"{row['ticket_id']}: {row.get('parked_words') or 'parked by a person.'}" for row in parked]
+    lanes_wait = [f"{row['ticket_id']}: {row['lanes_waiting']}" for row in rows if row.get("lanes_waiting")]
+    if lanes_wait:
+        shown["lanes_waiting"] = lanes_wait  # 0.38.0: a ticket whose lanes wait for a builder's place, and why
     missing = adrs().coverage(project.root, project.config)["missing"]
     if missing:
         shown["adr_baseline"] = (f"No ticket is planned until the required topics have accepted ADRs on the main branch; missing: {', '.join(missing)}. "
@@ -1402,7 +1512,7 @@ def out_of_scope(project: Project, ticket_id: str) -> Optional[Dict[str, Any]]:
 
 
 def work_at_stake(project: Project, ticket_id: str) -> Optional[Dict[str, int]]:
-    """What abandoning the ticket deletes that is nowhere else: its branch's commits the main checkout's HEAD does not have, and the
+    """What abandoning the ticket deletes that is nowhere else: its branch's commits the project's own folder's HEAD does not have, and the
     uncommitted files in its checkout. Read-only git queries; None when they cannot be counted."""
     root = project.cell_dir(ticket_id)
     cell = load_json(root / "cell.json", {}) or {}
@@ -1633,8 +1743,9 @@ def cmd_next(project: Project, args: argparse.Namespace) -> int:
     if made:
         found["holder"] = holder
     if found.get("agent_type") and not found.get("model") and not found.get("stop"):
-        # A builder or a verifier starts on the project's build model, with the same substitution as every other step.
-        chosen = project.model("build")
+        # A builder starts on the project's build model, a verifier on its own (models.verify), with the same substitution as every
+        # other step.
+        chosen = project.role_model("verify") if found.get("agent_type") == agent_type("verifier") else project.model("build")
         found.update({"model": str(chosen), **model_fields(chosen)})
     if getattr(args, "seat", False) and found.get("action") == "review" and not found.get("stop"):
         # The belt's one question: the round is started here and its seats come back with the step.
@@ -2370,6 +2481,9 @@ def project_status(project: Project, headless: bool) -> Dict[str, Any]:
         timed = time_lines(project, ticket_id, info.get("stage"))
         if timed:
             row["time"] = timed  # 0.36.0: where a building or built ticket's time went, as data
+        waits = lanes_waiting(project, ticket_id, info.get("stage"))
+        if waits:
+            row["lanes_waiting"] = waits  # 0.38.0: why its lanes wait for a builder's place; also the first of its time lines
         rows.append(row)
     tuning = [row["ticket_id"] for row in rows if row["action"] != "stop" and "claim" not in row and "factory-tuning" in project.ticket_labels(row["ticket_id"])]
     due = project.observe_due()
@@ -2601,8 +2715,12 @@ def lanes_opened(project: Project, ticket_id: str, said: Dict[str, Any], room: D
         nxt = LANE_THEN[then]
     else:
         raise RunError(f"The build station gave lanes-open an answer this line does not know ({str(status)[:40]}).")
-    return {"ticket_id": ticket_id, "status": status, "lanes": lanes, "reason": said.get("why"), "then": then, "next": nxt,
-            "fork": said.get("fork"), **room}
+    answer = {"ticket_id": ticket_id, "status": status, "lanes": lanes, "reason": said.get("why"), "then": then, "next": nxt,
+              "fork": said.get("fork"), **room}
+    waits = local("timing").lanes_waiting(load_json(root / "build.json", {}) or {}) if status == "OPEN" else None
+    if waits:
+        answer["waiting"] = waits  # 0.38.0: the lanes that wait for a builder's place, and why, as build.json records it
+    return answer
 
 
 def cmd_lanes_join(project: Project, args: argparse.Namespace) -> int:
@@ -3041,7 +3159,7 @@ def cmd_requests(project: Project, args: argparse.Namespace) -> int:
 
 
 def cmd_adr(project: Project, args: argparse.Namespace) -> int:
-    """Architecture decisions (adr.py). `list` reads only. `new` writes one file as proposed in the main checkout's working
+    """Architecture decisions (adr.py). `list` reads only. `new` writes one file as proposed in the project's own folder's working
     tree for the engineer to commit by their usual pull request; it commits, accepts and binds nothing."""
     A = adrs()
     if args.action == "list":
@@ -3111,7 +3229,7 @@ def cmd_adr(project: Project, args: argparse.Namespace) -> int:
                       **({"document_decision": args.document_decision, "evidence_files": evidence, "open_points": len(open_points)}
                          if args.document_decision is not None else {}),
                       **({"open_points_from_documents": from_documents["open_points"]} if from_documents and from_documents["open_points"] else {}),
-                      "next": "It is in the main checkout's working tree as proposed and binds nothing yet. Commit it on a branch and open a pull request "
+                      "next": "It is in the project's own folder as proposed and binds nothing yet. Commit it on a branch and open a pull request "
                               "in the usual way; once it says 'status: accepted' and is merged, it binds tickets planned from then on."}, indent=2, ensure_ascii=False))
     return 0
 
@@ -3169,7 +3287,7 @@ def overview_view(project: Project) -> Dict[str, Any]:
 
 def cmd_adr_overview(project: Project, args: argparse.Namespace) -> int:
     """`adr overview`: with no content, reads only and reports what the overview is built from and whether the one there is
-    behind; with --context, --parts and --data-flow, writes it in the main checkout's working tree. Commits and accepts
+    behind; with --context, --parts and --data-flow, writes it in the project's own folder. Commits and accepts
     nothing; no station reads it."""
     given = [value for value in (args.context, args.parts, args.data_flow, args.note) if value is not None]
     view = overview_view(project)
@@ -3219,13 +3337,13 @@ def cmd_adr_overview(project: Project, args: argparse.Namespace) -> int:
     print(json.dumps({"status": "WRITTEN", "file": view["where"], "committed": False, "accepted": [],
                       "written_from": [{"id": record["id"], "status": record["status"]} for record in view["records"]],
                       "needs": [need["need_id"] for need in view["needs"]],
-                      "next": ("It is in the main checkout's working tree and binds nothing: the ADRs are the authority and no station reads it. "
+                      "next": ("It is in the project's own folder and binds nothing: the ADRs are the authority and no station reads it. "
                                "It lands with the ADRs, the project's way (see adr.landing).")}, indent=2, ensure_ascii=False))
     return 0
 
 
 def cmd_policy(project: Project, args: argparse.Namespace) -> int:
-    """Policy packs (M14, the intent station's policies.py): `list` reads the main checkout's committed packs and changes nothing."""
+    """Policy packs (M14, the intent station's policies.py): `list` reads the commit in the project's own folderted packs and changes nothing."""
     import importlib.util
     spec = importlib.util.spec_from_file_location("mach_policies", sibling("intent") / "scripts" / "policies.py")
     P = importlib.util.module_from_spec(spec)
@@ -3510,7 +3628,7 @@ def tickets_waiting_for_baseline(project: Project) -> List[str]:
 
 
 def cmd_adr_settle(project: Project, args: argparse.Namespace) -> int:
-    """Record the engineer's answer to one open point of a proposed ADR in the main checkout's working tree (adr.settle).
+    """Record the engineer's answer to one open point of a proposed ADR in the project's own folder (adr.settle).
     The point leaves the open list and the answer joins the ADR's decision. Commits and accepts nothing."""
     A = adrs()
     if A.unattended() or execution_scope(project) is not None:
@@ -3521,7 +3639,7 @@ def cmd_adr_settle(project: Project, args: argparse.Namespace) -> int:
     found = {record["id"]: record for record in A.read_folder(A.files_on_disk(project.root, folder), folder)[0] if record.get("id")}
     record = found.get(args.adr_id) if re.fullmatch(r"ADR-\d{4}", args.adr_id or "") else None
     if record is None:
-        raise RunError(f"{args.adr_id}: no such ADR in {folder} in the main checkout's working tree; nothing was changed.")
+        raise RunError(f"{args.adr_id}: no such ADR in {folder} in the project's own folder; nothing was changed.")
     try:
         text, point = A.settle(record["text"], args.point, args.answer, decision=args.decision, not_decided=args.not_decided)
     except A.ADRError as exc:
@@ -3538,7 +3656,7 @@ def cmd_adr_settle(project: Project, args: argparse.Namespace) -> int:
 
 
 def cmd_adr_accept(project: Project, args: argparse.Namespace) -> int:
-    """A person accepts proposed ADRs in the main checkout's working tree: status set to accepted, nothing committed."""
+    """A person accepts proposed ADRs in the project's own folder: status set to accepted, nothing committed."""
     A = adrs()
     if A.unattended() or execution_scope(project) is not None:
         raise RunError("Accepting an architecture decision is an engineer's act, on their explicit word in conversation; a supervised execution does not accept one.")
@@ -3554,7 +3672,7 @@ def cmd_adr_accept(project: Project, args: argparse.Namespace) -> int:
     for ident in dict.fromkeys(args.adr_ids):
         record = by_id.get(ident) if re.fullmatch(r"ADR-\d{4}", ident) else None
         if record is None:
-            refused.append(f"{ident}: no such ADR in {folder} in the main checkout")
+            refused.append(f"{ident}: no such ADR in {folder} in the project's own folder")
             continue
         try:
             changes.append((record, A.accept_text(record["text"], by)))
@@ -3566,14 +3684,14 @@ def cmd_adr_accept(project: Project, args: argparse.Namespace) -> int:
         (project.root / record["file"]).write_text(text, encoding="utf-8")
     print(json.dumps({"status": "ACCEPTED", "adrs": [{"id": record["id"], "file": record["file"]} for record, _ in changes], "by": by, "committed": False,
                       "landing": A.landing(project.config),
-                      "next": "They now say accepted in the main checkout's working tree and bind nothing yet: they bind tickets planned after they are "
+                      "next": "They now say accepted in the project's own folder and bind nothing yet: they bind tickets planned after they are "
                               "committed on the main branch. See 'landing' for how this project puts them there."}, indent=2, ensure_ascii=False))
     return 0
 
 
 def cmd_adr_renumber(project: Project, args: argparse.Namespace) -> int:
     """An engineer gives an ADR the next free number, when two engineers took one number: the file is renamed and its references
-    changed in the main checkout's working tree; nothing is committed."""
+    changed in the project's own folder; nothing is committed."""
     A = adrs()
     if A.unattended() or execution_scope(project) is not None:
         raise RunError("Renumbering an architecture decision is an engineer's act, in conversation; a supervised execution does not renumber one.")
@@ -3873,7 +3991,7 @@ def build_parser() -> argparse.ArgumentParser:
     policy_parser.add_parser("list", help="every policy pack: ID, owner, status, applies-to, statements and problems; reads only").set_defaults(func=cmd_policy)
     adr_parser = sub.add_parser("adr",help="architecture decisions: list them, or write a new one as proposed").add_subparsers(dest="action", required=True)
     adr_parser.add_parser("list", help="every ADR: ID, title, status, applies-to and problems; reads only").set_defaults(func=cmd_adr)
-    p = adr_parser.add_parser("new", help="write a new ADR as proposed in the main checkout's working tree; commits nothing")
+    p = adr_parser.add_parser("new", help="write a new ADR as proposed in the project's own folder; commits nothing")
     p.add_argument("--title", required=True, help="the decision in a few words")
     p.add_argument("--context", required=True, help="what needs deciding, and why now")
     p.add_argument("--decision", required=True, help="the chosen option, and why")
@@ -3914,7 +4032,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--decision", help="the decision restated in full, when the answer changes it")
     p.add_argument("--not-decided", action="store_true", help="only on the engineer's word: record the point as not decided here")
     p.set_defaults(func=cmd_adr_settle)
-    p = adr_parser.add_parser("accept", help="set proposed ADRs in the main checkout's working tree to accepted; only on an engineer's word; commits nothing")
+    p = adr_parser.add_parser("accept", help="set proposed ADRs in the project's own folder to accepted; only on an engineer's word; commits nothing")
     p.add_argument("adr_ids", nargs="+", metavar="ADR-NNNN")
     p.add_argument("--by", required=True, help="the engineer who accepts them, in their own words")
     p.set_defaults(func=cmd_adr_accept)

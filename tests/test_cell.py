@@ -137,7 +137,7 @@ class OpenTest(Base):
         self.assertEqual(Path(info["workdir"]), self.project / ".factory/worktrees/LOCAL-001/repo")
         self.assertTrue((Path(info["workdir"]) / "README.md").is_file())
         self.assertEqual(git(Path(info["workdir"]), "branch", "--show-current").stdout.strip(), "feature/LOCAL-001")
-        self.assertEqual(git(self.project, "status", "--porcelain").stdout, "", "cells must not show up in the main checkout")
+        self.assertEqual(git(self.project, "status", "--porcelain").stdout, "", "cells must not show up in the project's own folder")
 
     def test_open_twice_returns_the_same_cell(self):
         first = self.open()
@@ -257,7 +257,7 @@ class HandOffTest(Base):
 
 
 class HandOffWithoutGitTest(HandOffTest):
-    """The same, with the Factory's copy written in the main checkout (a cell that works in the project root)."""
+    """The same, with the Factory's copy written in the project's own folder (a cell that works in the project root)."""
     with_git = False
 
     def test_the_draft_is_the_same_slice_as_the_one_handed_over(self):

@@ -116,6 +116,25 @@ class RemovalRefusedTest(Base):
         self.assertEqual(self.c_ok("run", "LOCAL-001")["status"], "CLEANED")
         self.assertFalse(self.work.exists())
 
+    def test_a_checkout_a_shell_worked_in_is_explained_when_nothing_protected_is_in_it(self):
+        """As reported: no .claude folder in the checkout, yet Git was refused, because the session's shell had been inside it."""
+        self.merged_and_approved()
+        with self.refuse_part_way():
+            code, out, err = self.run_cleanup("run", "LOCAL-001")
+        self.assertEqual(code, 1, out)
+        for said in ("Operation not permitted", "a folder a shell in this session has worked in", "Nothing is wrong with the ticket",
+                     "from a terminal outside Claude Code", "never `cd` into a ticket's checkout"):
+            self.assertIn(said, err)
+        self.assertNotIn("The checkout holds", err)
+
+    def test_agents_are_told_to_stay_out_of_a_tickets_checkout(self):
+        block = (ROOT / "templates" / "claude-block.md").read_text()
+        skill = (ROOT / "skills" / "run" / "SKILL.md").read_text()
+        for text in (block, skill):
+            self.assertIn("Never `cd` into a ticket's cell or its checkout", text)
+            self.assertIn("git -C <path>", text)
+        self.assertIn("change back to the project's folder", skill)
+
     def test_the_names_the_sandbox_protects_are_found_at_the_top_and_one_folder_down(self):
         self.merged_and_approved()
         self.put(self.work, {".vscode/settings.json": "{}", "web/.idea/workspace.xml": "<x/>", "a/b/.claude/x": "", "docs/vscode.md": ""})

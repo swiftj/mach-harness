@@ -1162,7 +1162,7 @@ def counted(host: Any, studio: Any) -> Tuple[Dict[str, Set[int]], Dict[str, Dict
     numbers = hand.refresh_numbers()
     github = bool(numbers.get("checked"))
 
-    # SLICE: the shared allocator (main checkout, open cells, the draft, work orders, reserved pointers), GitHub's slice
+    # SLICE: the shared allocator (project's own folder, open cells, the draft, work orders, reserved pointers), GitHub's slice
     # issues read now, and the specs on origin/<main> as last fetched with every slice issue's ID through the ticket station.
     in_use, pointers = studio.cell.slice_ids(studio.project)
     used["SLICE"] |= set(in_use) | set(pointers)
@@ -1172,7 +1172,7 @@ def counted(host: Any, studio: Any) -> Tuple[Dict[str, Set[int]], Dict[str, Dict
     how["SLICE"] = {"github_read": github, "origin_main_read": studio.cell.shared_main_ref(studio.project) is not None,
                     "notes": list(shared_notes)}
 
-    # EPIC: as Studio.next_id("epic"): the epic IDs GitHub's epic issues hold (fresh after refresh_numbers), the main checkout's
+    # EPIC: as Studio.next_id("epic"): the epic IDs GitHub's epic issues hold (fresh after refresh_numbers), the project's own folder's
     # product/epics and the draft's.
     used["EPIC"] |= set(hand.epic_numbers())
     for root in (studio.project, studio.draft):

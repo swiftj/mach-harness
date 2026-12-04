@@ -300,7 +300,7 @@ function runTask(lane: Lane, builder: AgentRun, task: TaskSpec, suite: Suite, lo
 
 /** A first build: start (audit gate and baseline), every task in plan order, finish. */
 export function build(lane: Lane, t: number, c: CellContent, suite: Suite, stopAfterTasks?: number): number {
-  const builder = new AgentRun(lane, { role: "builder", label: `${lane.ticket}: build`, model: "sonnet", effort: "high", phase: "Build", station: "build" }, t);
+  const builder = new AgentRun(lane, { role: "builder", label: `${lane.ticket}: build`, model: "opus", effort: "high", phase: "Build", station: "build" }, t);
   builder.tool("Skill", `mach:build ${lane.ticket}`, 2400, { summary: "build skill loaded" });
   builder.tool("Bash", `build.py start ${lane.ticket}`, 49 * S, { summary: `baseline green: ${suite.passing} passed` }, (end, call) => {
     lane.ev(end - 900, "gate.checked", { gate: "audit", passed: true, detail: "Readiness report is current for this commit: Gold (94/100). Building may start.", tier: "Gold", score: 94 }, call.started);
@@ -327,7 +327,7 @@ function finishBuild(lane: Lane, builder: AgentRun, c: CellContent, suite: Suite
 
 /** A revision round after a failed verification or a rejected review. */
 export function revise(lane: Lane, t: number, c: CellContent, suite: Suite, because: "verification" | "review", findingsPath: string): number {
-  const builder = new AgentRun(lane, { role: "builder", label: `${lane.ticket}: revise`, model: "sonnet", effort: "high", phase: "Build", station: "build" }, t);
+  const builder = new AgentRun(lane, { role: "builder", label: `${lane.ticket}: revise`, model: "opus", effort: "high", phase: "Build", station: "build" }, t);
   builder.tool("Skill", `mach:build ${lane.ticket}`, 2200, { summary: "build skill loaded" });
   const loop = lane.round; // the failed round number becomes the loop
   builder.tool("Bash", `build.py revise ${lane.ticket} --findings ${findingsPath}`, 3100, { summary: `Revising, round ${loop + 1}` }, (end, call) => {

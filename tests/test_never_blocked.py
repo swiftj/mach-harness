@@ -835,7 +835,7 @@ class EveryDecisionStateTest(unittest.TestCase):
              "already-on-main": "merged", "answers": "spec-open", "policy-owner": "spec-open", "product-answer": "spec-ready", "build-gate": "building",
              "escalated": "blocked", "stuck": "sideways", "bronze": "planned", "stopped": "building", "parked": "blocked", "worker-in-cell": "building",
              "adr-conflict": "spec-ready", "adr-acceptance": "planned", "adr-fix": "spec-ready", "adr-baseline": "spec-ready", "security-veto": "built",
-             "exception-expired": "approved", "main-conflict": "built", "interrupted": "building"}
+             "exception-expired": "approved", "main-conflict": "built", "interrupted": "building", "dependency": "planned"}
     # Where the one way forward is someone else's answer arriving, waiting for it is the way forward.
     WAITING_IS_THE_WAY = ("product-answer", "worker-in-cell")
 

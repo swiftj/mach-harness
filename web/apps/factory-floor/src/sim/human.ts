@@ -282,6 +282,8 @@ export const REASON_WORDS: Readonly<Record<string, string>> = {
   interrupted: "a person to carry it on after errors outside the work",
   // 0.37.0: a person parked it ("not now"); only a person takes it up again.
   parked: "a person to take it up again: a person parked it",
+  // 0.38.0: a slice a person's decision made it depend on is not merged yet; it carries on by itself.
+  dependency: "a slice it depends on to be merged; then it carries on by itself",
   // The build's test gates, as a record may name them.
   "suite-failing": "the tests were failing",
   "suite-green": "the tests already passed",

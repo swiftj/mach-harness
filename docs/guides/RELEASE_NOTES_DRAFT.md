@@ -1,6 +1,25 @@
-# MACH release notes: 0.37.1
+# MACH release notes: 0.38.0
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.38.0
+
+A faster builder.
+
+- **A builder reads one brief, once.** Every builder used to start by reading the whole plan, every contract and every ADR that applied, and a builder is started many times in one ticket. MACH now writes one short `build-brief.md` per ticket with each ADR's decision, the plan's engineering decisions, the contracts and the commands. Each task names only the ADRs that cover its files. The ADRs, the plan and the spec still bind exactly as before.
+- **The builder runs on Opus.** New installs build with Opus at high effort. It costs about twice Sonnet per token at Anthropic's published rates, and the time a build loses is mostly failed attempts. The verifier, the audit and the reviewers stay on Sonnet, with settings of their own (`models.verify`, `models.audit`, `models.review`). A project you already have keeps its `models.build`; `/mach doctor` tells you when it is still Sonnet and gives the line to change.
+- **Lanes get room to run.** Builders across all tickets share `factory.max_builders`. Its default was `max_parallel` (3), so with other tickets building, a ticket's second lane waited. The default is now `max_parallel` plus `max_lanes` minus one (5), so one ticket can open all its lanes while others build.
+- **A lane that waits says why.** The Factory Floor's Line, the ticket's panel, `/mach status` and `/mach decide` say which lane waits for a builder place, how many places are in use and by which tickets.
+- **One dependency cache for the project.** A cache folder given in `commands.env` as a relative path is now taken from the project's main folder, not from each ticket's checkout, so every ticket and lane shares one download.
+- **Clearer words about branches.** A ticket is built on its own branch, `feature/<ticket>`, never on the main branch. MACH's messages and guidance said "the main checkout" for your project's own folder, which read as if work happened on `main`. They now say "the project's own folder", and the build's start names the branch it builds on.
+
+**A ticket that needs another ticket's code.** Three changes, from one build that started without the code it depended on and could only be rescued by planning it again.
+
+- **Main is brought in between tasks.** A build used to pick up the main branch only when it started. Now, before handing out each task, it checks whether main has moved and merges it into the ticket's branch. It never does so in the middle of a test-then-code pair, with uncommitted work, or while lanes are open, and the next step then runs the whole suite. A conflict goes to the builder, as it does at a build's start. `build.py update <ticket>` does the same on request, and builders are told to use it, never to stop or ask for a re-plan because code they need is on main.
+- **The freshest main.** A pull request merges on GitHub first, so your local main can be behind. The build now fetches the main branch from its remote, and when the remote is ahead it brings in the remote's commit and says so ("your local main is 23 commits behind origin/main"). Your own main and your project folder are not changed. If the remote cannot be reached, the build uses your local main, says so once, and tries again in 30 minutes. `"build": { "fetch_main": false }` turns the fetch off.
+- **A dependency you decide on reaches the scheduler.** When your answer to the contract engineer is "build that slice first", the amendment now records it where the scheduler reads it (`spec-amend --depends-on`). A slice not yet started waits for it. A ticket already in the line waits before its build starts, says which slice it waits for, and carries on by itself once that slice is merged, on GitHub or locally. `/mach decide` offers "Build it now anyway", with your reason, and Park.
+
+**Staying out of a ticket's checkout.** Inside Claude Code's sandbox, once a shell in your session has worked inside a ticket's checkout (a `cd` into it), the sandbox protects that folder the way it protects the project's own `.claude` paths, and no command inside the sandbox can then remove it. Cleanup's `git worktree remove` is refused part of the way. The project guidance and the run skill now tell agents never to `cd` into a ticket's folder or checkout, and to use an absolute path or `git -C <path>`. When Git is refused this way, cleanup explains the cause, says nothing is lost, and gives the one command that finishes the removal from a terminal outside Claude Code.
 
 ## What changed in 0.37.1
 

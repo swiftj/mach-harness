@@ -242,7 +242,7 @@ class RunTest(Base):
         self.assertNotIn("LOCAL-001", self.worktrees())
         self.assertNotIn(BRANCH, self.branches())
         self.assertEqual(git(self.project, "rev-parse", "main").stdout, main_head, "main is not moved")
-        self.assertEqual(git(self.project, "status", "--porcelain").stdout, "", "the main checkout is not changed")
+        self.assertEqual(git(self.project, "status", "--porcelain").stdout, "", "the project's own folder is not changed")
         self.assertTrue((self.project / "app/invite.py").is_file(), "the merged code stays")
 
         records = self.records()
@@ -373,7 +373,7 @@ class AbandonTest(Base):
         self.assertFalse(self.cellroot.exists())
         self.assertNotIn(BRANCH, self.branches(), "an unmerged branch needs -D")
         self.assertNotEqual(git(self.project, "merge-base", "--is-ancestor", tip, "main").returncode, 0, "nothing was merged")
-        self.assertFalse((self.project / "app/invite.py").exists(), "the main checkout is not touched")
+        self.assertFalse((self.project / "app/invite.py").exists(), "the project's own folder is not touched")
         record = self.records()[0]
         self.assertEqual((record["outcome"], record["abandon_reason"], record["first_pass"]), ("abandoned", self.WHY, False))
         self.assertEqual(set(record), RECORD_KEYS)

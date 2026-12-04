@@ -30,6 +30,8 @@ handed to verification.
                                        conflict in place; --done checks, tests and commits it; --abort backs it out exactly;
                                        --cannot stops for a person with why. Uses no round. (--again --by NAME: a person lets
                                        the builder try again, through run.py decide do <ticket> resolve-main)
+    build.py update <ticket>           bring main into the ticket's branch now, between tasks, as next does on its own;
+                                       refused while a task's changes are uncommitted, the suite is red or the lanes are open
     build.py try <ticket> [<task>]     run the open task's changed test files (or the ticket's tests) on their own and show the
                                        output and the seconds; records nothing, judges nothing, never the whole suite
     build.py status <ticket>
@@ -78,12 +80,18 @@ about to be committed are scanned for credentials by their well-known shapes. A 
 done accept --not-a-secret "<why>", recorded with the places it covered (file, line, kind; never the value) for the
 reviewers. security.scan.enabled: false in .factory/config.json switches the gate off, and the build report says so.
 
-Building on today's main (M13): `start` and `revise` first bring the ticket's branch up to date with the main checkout's
-committed HEAD (one merge commit made by this station, recorded in build.json and the build report), and never at any other
-step, so never inside a red-to-green pair. A conflict aborts the merge, changes nothing, records `main_conflict` in cell.json
-for the routing sheet and refuses; the builder then resolves it with `resolve-main`, which uses no round. The merge is not a task: the scope, frozen-test and secrets gates judge only
-what the builder changes after it, and the report's files and diff leave out what main brought. build.update_from_main:
-false in .factory/config.json switches it off.
+Building on today's main (M13, 0.38.0): `start` and `revise` first bring the ticket's branch up to date with main (one merge
+commit made by this station, recorded in build.json and the build report). Between tasks, `next` does the same before it gives
+the next task (`when: "between tasks"`), when the checkout has no uncommitted changes, the suite is not red (never inside a
+red-to-green pair), the lanes are not open, and main has commits the branch lacks; the whole suite then runs at the next green
+or done step. `update` does it on request. "main" is the project's own folder's HEAD, or, when its branch has an upstream and
+local main is behind it, the upstream's commit as just fetched (`git fetch <remote> <branch>`, 20 seconds at most; at start,
+revise and update, and between tasks once every 10 minutes; a remote that cannot be reached is said once and not tried again
+for 30 minutes). The person's own main and checkout are never changed. A conflict aborts the merge, changes nothing, records
+`main_conflict` in cell.json for the routing sheet and refuses; the builder then resolves it with `resolve-main`, which uses no
+round. The merge is not a task: the scope, frozen-test and secrets gates judge only what the builder changes after it, and the
+report's files and diff leave out what main brought. build.update_from_main: false in .factory/config.json switches it off;
+build.fetch_main: false turns the fetch off.
 
 Standard library only. It runs the project's test and lint commands inside the cell.
 """
@@ -137,6 +145,7 @@ EXCLUDE_LINE = ".factory/worktrees/"
 DEFAULT_MAX_LANES = 3
 DEFAULT_MAX_PARALLEL = 3  # factory.max_parallel when the settings name none (intake.py, schedule.py)
 DEFAULT_CLAIM_MINUTES = 90  # factory.claim_minutes when the settings name none (claim.py)
+DEFAULT_BUILD_MODEL = "opus"  # models.build when the settings name none: the run skill's models.py DEFAULTS["build"] (0.38.0)
 HOLDER_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 JOIN_TASK = "J-T01"
 LANES_NEXT = "Stop here and report. The line starts one builder per lane."
@@ -329,6 +338,229 @@ def adrs_in_force(cell: "Cell") -> Dict[str, Any]:
             "note": A.DATA_NOTE + " No gate override covers an ADR, and no task changes an ADR file."}
 
 
+# ---------------------------------------------------------------- the build brief (0.38.0)
+#
+# One short file per ticket, build-brief.md in the ticket's folder, that every builder of the ticket (the cell's, each lane's,
+# each revision's) reads once instead of every ADR, the whole plan and every contract. It is written from the ticket's own files
+# and never decides anything: the ADR copies in adrs/, plan.md, the contracts and spec.json stay the authority, and every gate is
+# as it was. It holds no time of day, so the same inputs give the same file: it is written again only when what it says changes.
+
+BRIEF = "build-brief.md"
+BRIEF_ADR_LINES = 12  # lines of one ADR's decision in the brief, fewer when the ticket has many ADRs
+BRIEF_ADR_CHARS = 1200
+BRIEF_TASK_LINES = 4  # lines of one ADR's decision in `next`'s adrs_for_task
+BRIEF_TASK_CHARS = 500
+BRIEF_SECTION_LINES = 20  # the plan's Engineering decisions
+BRIEF_CONTRACTS = 15
+BRIEF_RULES = (
+    "Test first: a [test] task writes only the test, and `build.py red` must see it fail before any code is written.",
+    "Do one task's worth: never write a later task's tests or code early.",
+    "A committed test is frozen: if it fails, the code is wrong.",
+    "Change only the files `build.py next` names for the task.",
+    "The station makes every commit: never commit, stage, stash or switch branches yourself.",
+    "One plain `build.py` command per call; never run the project's whole test command yourself: `build.py try` runs a task's tests alone.",
+    "Every ADR in this brief binds exactly as its file says, and no override covers one. Never change a file in the ADR folder.",
+    "Never commit a credential: read a real one at run time, and build a fake one in a test at run time.",
+    "The spec is the truth: assert its exact messages. If it or the plan cannot be followed, stop and report a spec or plan defect.",
+)
+
+
+def bounded_lines(text: str, lines: int, chars: int, rest: str) -> str:
+    """At most `lines` lines and `chars` characters of `text`, with `rest` said where it was cut."""
+    clean = adr_module().bounded(text, 10 ** 6).strip("\n")
+    kept = clean.split("\n")
+    cut = len(kept) > lines or len(clean) > chars
+    shown = "\n".join(kept[:lines])[:chars].rstrip()
+    return shown + (f"\n[cut here; {rest}]" if cut else "")
+
+
+def data_fence(text: str) -> str:
+    """A fence no run of backticks in `text` can close."""
+    longest = max([len(run) for run in re.findall(r"`+", text)] or [0])
+    return "`" * max(3, longest + 1)
+
+
+def brief_adr_records(cell: "Cell") -> List[Dict[str, Any]]:
+    """The ADRs the brief shows (those adrs_in_force applies), each read from the copy kept in the ticket's folder, with its
+    decision as adr.py reads `## Decision Outcome` (decision_parts), its applies-to as adr.py parses it, and the copy's path."""
+    A = adr_module()
+    found = []
+    for item in adrs_in_force(cell)["apply"]:
+        copy_path = Path(item["read"]) if item.get("read") else None
+        try:
+            text = copy_path.read_text(encoding="utf-8") if copy_path is not None else ""
+        except OSError:
+            text = ""
+        record = A.parse(text, str(item.get("file") or "")) if text else {"applies_to": ["all"]}
+        try:
+            parts = A.decision_parts(text) if text else None
+        except Exception:  # noqa: BLE001 - an ADR without the section is shown by its file
+            parts = None
+        decision = None
+        if parts is not None:
+            decision = parts["decision"]
+            if parts["settled"]:
+                decision += "\n" + A.SETTLED_MARK + "\n" + "\n".join(f"- {point}" for point in parts["settled"])
+        shown_copy = None
+        if copy_path is not None:
+            try:
+                shown_copy = str(copy_path.relative_to(cell.root))
+            except ValueError:
+                shown_copy = str(copy_path)
+        found.append({"id": item.get("id"), "title": A.bounded(item.get("title") or record.get("title") or "", 200), "file": item.get("file"),
+                      "copy": shown_copy,
+                      "applies_to": list(record.get("applies_to") or ["all"]), "binding": True, "decision": decision})
+    return found
+
+
+def plan_section(text: str, heading: str) -> str:
+    match = re.search(rf"^##\s+{re.escape(heading)}\s*$(.*?)(?=^##\s|\Z)", text, re.MULTILINE | re.DOTALL | re.IGNORECASE)
+    if not match:
+        return ""
+    return re.sub(r"<!--.*?-->", "", match.group(1), flags=re.DOTALL).strip()
+
+
+def brief_contracts(cell: "Cell", plan: str) -> List[Tuple[str, str]]:
+    """Each contract the plan lists, with its one line from the plan's '## Contracts' section."""
+    lines = plan_section(plan, "Contracts").splitlines()
+    out = []
+    for name in [str(item) for item in cell.info.get("contracts") or [] if isinstance(item, str)][:BRIEF_CONTRACTS]:
+        said = next((line for line in lines if f"`{name}`" in line), "")
+        said = said.split(f"`{name}`", 1)[1].lstrip(" :").strip() if said else ""
+        out.append((name, " ".join(said.split())[:200] or "(the plan gives no line for it)"))
+    return out
+
+
+def exception_words(ident: str, excepted: Dict[str, Any], A: Any) -> str:
+    """A person's exception to one ADR for this ticket, with their reason in their words (as data)."""
+    reason = " ".join(A.bounded(excepted.get("reason"), 300).split())
+    return (f"Exception to {ident} for this ticket, recorded by {' '.join(A.bounded(excepted.get('by'), 80).split())}. Their reason: \"{reason}\" "
+            "It allows a departure only as far as that reason says.")
+
+
+def render_brief(cell: "Cell") -> Tuple[str, List[str]]:
+    """The brief's text, and the IDs of the ADRs it shows."""
+    A = adr_module()
+    plan = (cell.root / "plan.md").read_text(encoding="utf-8") if (cell.root / "plan.md").is_file() else ""
+    spec = load_json(cell.root / "spec.json", {}) or {}
+    records = brief_adr_records(cell)
+    exceptions = {item.get("adr"): item for item in A.exceptions(cell.info)}
+    per = max(3, min(BRIEF_ADR_LINES, 72 // max(1, len(records))))
+    title = " ".join(str(spec.get("title") or cell.info.get("slice_id") or "").split())[:120]
+    out = [f"# Build brief: {cell.ticket_id}" + (f" ({title})" if title else ""), "",
+           "MACH's build station wrote this from the ticket's own files, as a reading aid. It is not the authority: plan.md, spec.json, "
+           "the contracts and the ADR copies in adrs/ are, and every gate holds as before. Every ADR below binds exactly as its file says. "
+           "Read it once at the start; read a full ADR, a contract or a plan section only when the task in hand needs it.", ""]
+    out += ["## Architecture decisions in force", ""]
+    if not records:
+        out += ["None: the plan was made under no ADR that applies to it.", ""]
+    else:
+        out += [A.DATA_NOTE + " Each decision below is fenced as data.", ""]
+    for record in records:
+        out.append(f"### {record['id']}: {record['title']}")
+        out.append(f"Applies to: {', '.join(record['applies_to'])}. Full text: {record['copy'] or record['file']}.")
+        if record["decision"]:
+            shown = bounded_lines(record["decision"], per, BRIEF_ADR_CHARS, f"read {record['copy'] or record['file']} for the rest")
+            fence = data_fence(shown)
+            out += [fence + "text", shown, fence]
+        else:
+            out.append(f"Its decision could not be read as a '## Decision Outcome' section: read {record['copy'] or record['file']}.")
+        excepted = exceptions.pop(record["id"], None)
+        if excepted:
+            out.append(exception_words(record["id"], excepted, A))
+        out.append("")
+    for ident, excepted in exceptions.items():
+        out += [exception_words(str(ident), excepted, A), ""]
+    decisions = plan_section(plan, "Engineering decisions")
+    out += ["## The plan's engineering decisions", "",
+            bounded_lines(decisions, BRIEF_SECTION_LINES, 3000, "read plan.md for the rest") if decisions else "None recorded in plan.md.", ""]
+    contracts = brief_contracts(cell, plan)
+    out += ["## Contracts", ""]
+    out += [f"- `{name}`: {line}" for name, line in contracts] or ["None: the plan lists no contract."]
+    more = len([item for item in cell.info.get("contracts") or [] if isinstance(item, str)]) - len(contracts)
+    if more > 0:
+        out.append(f"- and {more} more: see the plan's Contracts section.")
+    out.append("")
+    test_cmd, lint_cmd, format_cmd = cell.state.get("test_cmd"), cell.state.get("lint_cmd"), cell.state.get("format_cmd")
+    out += ["## Commands", "",
+            f"- Tests: `{test_cmd}` (the station runs it; never run it yourself)." if test_cmd else "- Tests: no test command is recorded yet.",
+            f"- One task's tests alone: `build.py try {cell.ticket_id} <task>` (in a lane, add `--lane <L>`); it records nothing.",
+            f"- Lint: `{lint_cmd}`." if lint_cmd else "- Lint: none recorded.",
+            *([f"- Format: `{format_cmd}` (`build.py format {cell.ticket_id} <task>`)."] if format_cmd else []),
+            f"- Each task: `build.py next {cell.ticket_id}` names it, its files and its spec text; complete it with the step it names.", ""]
+    out += ["## Rules a builder most often needs", ""] + [f"- {rule}" for rule in BRIEF_RULES]
+    return "\n".join(out).rstrip() + "\n", [str(record["id"]) for record in records]
+
+
+def ensure_brief(cell: "Cell", previous: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """Write build-brief.md when what it says has changed (or it is missing), and set build.json's `brief` record in cell.state
+    (the caller saves). Unchanged inputs leave the file and the record as they were. A brief that cannot be written never stops
+    a build: it is a reading aid, so None is returned and the builder reads the files themselves."""
+    try:
+        text, ids = render_brief(cell)
+    except (BuildError, OSError, ValueError):
+        return None
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    path = cell.root / BRIEF
+    earlier = previous if isinstance(previous, dict) else cell.state.get("brief") if isinstance(cell.state.get("brief"), dict) else None
+    try:
+        on_disk = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+    except OSError:
+        on_disk = None
+    if earlier and earlier.get("sha256") == digest and on_disk == digest:
+        cell.state["brief"] = earlier
+        return earlier
+    try:
+        path.write_text(text, encoding="utf-8")
+    except OSError:
+        return None
+    record = {"path": BRIEF, "sha256": digest, "at": now(), "adrs": ids}
+    cell.state["brief"] = record
+    return record
+
+
+def refresh_brief(cell: "Cell") -> Optional[Dict[str, Any]]:
+    """At `next` in the cell: write the brief again if what it says changed since (an ADR accepted on the branch mid-build, say)."""
+    before = cell.state.get("brief")
+    if lane_record(cell) is not None:
+        with lanes_lock(cell):
+            record = ensure_brief(cell)
+            if record is not None and record != before:
+                save_shared(cell)
+        return record
+    record = ensure_brief(cell)
+    if record is not None and record != before:
+        cell.save()
+    return record
+
+
+def brief_path(cell: "Cell") -> Optional[str]:
+    path = cell.root / BRIEF
+    return str(path) if path.is_file() else None
+
+
+def adrs_for_task(cell: "Cell", task: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The brief's ADRs this task falls under, by adr.py's own selection (adr.select): those whose path globs cover a file the task
+    may change, and those that apply by topic, app type or to all. A task that names no file may change any, so every ADR applies.
+    Each with its decision bounded to a few lines."""
+    try:
+        A = adr_module()
+        records = brief_adr_records(cell)
+    except (BuildError, OSError, ValueError):
+        return []
+    files = list(task.get("files") or [])
+    if files:
+        chosen = {item["id"] for item in A.select(records, files=files, app_type=cell.info.get("app_type") or None,
+                                                   topics=A.cell_topics(cell.root), binding_only=False)}
+        records = [record for record in records if record["id"] in chosen]
+    out = []
+    for record in records:
+        decision = (bounded_lines(record["decision"], BRIEF_TASK_LINES, BRIEF_TASK_CHARS, f"read {record['copy'] or record['file']} for the rest")
+                    if record["decision"] else f"Read {record['copy'] or record['file']}.")
+        out.append({"id": record["id"], "title": record["title"], "decision": decision})
+    return out
+
+
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -399,6 +631,7 @@ class Cell:
 
     lane: Optional[str] = None  # the lane a Lane works in; None for the cell's own checkout
     recovered: Optional[Dict[str, Any]] = None  # a task an interrupted step committed, recorded when this lane was opened
+    fresh_main: Optional[Dict[str, Any]] = None  # what the last bring_up_to_date took "main" to be (freshest_main)
 
     def tick(self, task_id: str) -> None:
         """Mark the task done in plan.md. A lane never writes plan.md: the join ticks its tasks once."""
@@ -515,9 +748,9 @@ def audit_gate(cell: Cell) -> Dict[str, Any]:
         return {"tier": None, "human_review_required": False, "note": "The audit gate is switched off in .factory/config.json."}
     hardening = HARDENING_LABEL in ticket_labels(cell)
     if judged["state"] == "missing":
-        raise BuildError("There is no audit report. Run the audit skill on the main checkout first; building is gated on it.", code="audit-missing")
+        raise BuildError("There is no audit report. Run the audit skill in the project's own folder first; building is gated on it.", code="audit-missing")
     if judged["state"] == "stale":
-        raise BuildError(judged["reason"] + " Run the audit skill on the main checkout, then start the build.", code="audit-stale")
+        raise BuildError(judged["reason"] + " Run the audit skill in the project's own folder, then start the build.", code="audit-stale")
     tier = judged.get("tier")
     if tier not in ("Gold", "Silver"):
         if not hardening:
@@ -713,6 +946,13 @@ def record_whole_run(cell: Cell, result: Dict[str, Any]) -> None:
     record["last_at"] = now()
     record["last_seconds"] = result.get("seconds")
     record["last_passed"] = bool(result.get("passed"))
+    record.pop("after_main", None)
+
+
+def mark_whole_suite_due(cell: Cell, merge: Dict[str, Any]) -> None:
+    """After main is brought into the branch between tasks, the next green or done step runs the whole suite (0.36.0's checkpoint
+    record, whole_suite): the ticket's tests alone cannot say whether what main brought still fits."""
+    whole_suite_record(cell)["after_main"] = merge.get("merge_commit") or True
 
 
 def duration_words(seconds: Any) -> str:
@@ -1682,6 +1922,8 @@ def whole_suite_due(cell: Cell, task: Dict[str, Any]) -> Optional[str]:
         return "no whole run has finished in this build yet"
     if record.get("last_passed") is False:
         return "the last whole run failed"
+    if record.get("after_main"):
+        return "main was brought into the branch since the last whole run"
     if last < ALWAYS_WHOLE_SECONDS:
         return f"one whole run takes under {int(ALWAYS_WHOLE_SECONDS)} seconds"
     since = seconds_between(record.get("last_at") or recorded(cell, "started_at"), now())
@@ -2214,14 +2456,124 @@ def is_ancestor(cell: Cell, older: str, newer: str = "HEAD") -> bool:
     return bool(older) and git(cell.work, "merge-base", "--is-ancestor", older, newer).returncode == 0
 
 
+# ---------------------------------------------------------------- the freshest main (0.38.0)
+#
+# "main" is the HEAD of the project's own folder, a local branch. When that branch has an upstream on a remote, the station
+# fetches that one branch first (it changes only the remote-tracking ref, never the person's main or their checkout) and brings
+# the ticket up to date with the remote's commit when local main is behind it. At start, revise and update it fetches every time;
+# between tasks at most once every 10 minutes. A fetch that fails is said once, the build uses local main, and it is not tried
+# again for 30 minutes. build.fetch_main: false turns the fetch off.
+
+FETCH_EVERY_SECONDS = 600
+FETCH_RETRY_SECONDS = 1800
+FETCH_LIMIT_SECONDS = 20
+
+
+def fetch_main_enabled(cell: Cell) -> bool:
+    """build.fetch_main in .factory/config.json; anything but an explicit false is on."""
+    return cell.section("build").get("fetch_main") is not False
+
+
+def upstream_of(cell: Cell, main: str) -> Optional[Tuple[str, str, str]]:
+    """(remote, its branch, the remote-tracking name such as origin/main) when the project's main branch has an upstream on a
+    remote; None when it has none, or tracks another local branch."""
+    if not main or main.startswith("-"):
+        return None
+    found = git(cell.project, "rev-parse", "--abbrev-ref", f"{main}@{{upstream}}")
+    name = found.stdout.strip() if found.returncode == 0 else ""
+    if not name:
+        return None
+    remote = git(cell.project, "config", "--get", f"branch.{main}.remote").stdout.strip()
+    merge = git(cell.project, "config", "--get", f"branch.{main}.merge").stdout.strip()
+    if not remote or remote == "." or remote.startswith("-") or not merge.startswith("refs/heads/"):
+        return None
+    return remote, merge[len("refs/heads/"):], name
+
+
+def fetch_due(cell: Cell, when: str) -> bool:
+    """Whether the station fetches main's upstream now: always at start, revise and update; between tasks once every 10 minutes;
+    and, after a fetch that failed, not again for 30 minutes (an update, which a person or a builder asks for, tries at once)."""
+    record = cell.state.get("main_fetch") if isinstance(cell.state.get("main_fetch"), dict) else {}
+    since = seconds_between(record.get("at"), now()) if record.get("at") else None
+    if since is None:
+        return True
+    if record.get("ok") is False and when != "update":
+        return since >= FETCH_RETRY_SECONDS
+    if when == "between tasks":
+        return since >= FETCH_EVERY_SECONDS
+    return True
+
+
+def fetch_upstream(cell: Cell, remote: str, branch: str) -> subprocess.CompletedProcess:
+    """git fetch <remote> <branch> in the project's own folder: bounded in time, never waiting for a password prompt, and
+    writing nothing but the remote-tracking ref."""
+    argv = ["git", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", remote, branch]
+    try:
+        return subprocess.run(argv, cwd=str(cell.project), capture_output=True, text=True, errors="replace", timeout=FETCH_LIMIT_SECONDS,
+                              stdin=subprocess.DEVNULL, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(argv, 124, "", f"no answer within {FETCH_LIMIT_SECONDS} seconds")
+    except OSError as exc:
+        return subprocess.CompletedProcess(argv, 1, "", str(exc))
+
+
+def freshest_main(cell: Cell, when: str) -> Dict[str, Any]:
+    """What "main" is when the branch is brought up to date: {"main": the local branch's name, "local": its commit, "commit": the
+    commit to bring in, "source": the remote-tracking name when that is the remote's commit (else None), "local_behind": how many
+    commits local main lacks, "note": one sentence for the record when the remote's commit or a divergence decides it, "said": one
+    sentence, said once, when the remote could not be reached}. The fetch is recorded in build.json (main_fetch)."""
+    main = main_name(cell)
+    local = git(cell.project, "rev-parse", "--verify", "-q", "HEAD").stdout.strip()
+    fresh: Dict[str, Any] = {"main": main, "local": local, "commit": local, "source": None, "local_behind": 0, "note": None, "said": None}
+    if not local or not fetch_main_enabled(cell):
+        return fresh
+    record = dict(cell.state.get("main_fetch")) if isinstance(cell.state.get("main_fetch"), dict) else {}
+    due = fetch_due(cell, when)
+    upstream = upstream_of(cell, main) if due or record.get("ok") is True else None
+    if due:
+        if upstream is None:  # nothing to fetch: looked again at the same pace, so a step between tasks stays two rev-parse calls
+            record = {"at": now(), "ok": None, "upstream": None}
+        else:
+            remote, branch, name = upstream
+            done = fetch_upstream(cell, remote, branch)
+            if done.returncode == 0:
+                record = {"at": now(), "ok": True, "remote": name}
+            else:
+                why = ((done.stderr or "").strip() or (done.stdout or "").strip() or "git fetch failed").splitlines()[-1][:300]
+                if not record.get("said") or record.get("ok") is not False:
+                    fresh["said"] = (f"MACH could not reach {remote} to see whether {name} has moved ({why}), so the build uses your local {main}; "
+                                     "it tries again in 30 minutes.")
+                record = {"at": now(), "ok": False, "remote": name, "why": why, "said": True}
+        cell.state["main_fetch"] = record
+        if cell.state_path.is_file():  # kept at once: a step refused after it (a conflict) still remembers the fetch
+            kept = load_json(cell.state_path, {}) or {}
+            kept["main_fetch"] = record
+            write_json(cell.state_path, kept)
+    if upstream is None or record.get("ok") is not True:
+        return fresh
+    name = upstream[2]
+    tip = git(cell.project, "rev-parse", "--verify", "-q", f"{name}^{{commit}}").stdout.strip()
+    if not tip or tip == local:
+        return fresh
+    if git(cell.project, "merge-base", "--is-ancestor", local, tip).returncode == 0:
+        behind = int(git(cell.project, "rev-list", "--count", f"{local}..{tip}").stdout.strip() or 0)
+        fresh.update({"commit": tip, "source": name, "local_behind": behind,
+                      "note": (f"Your local {main} is {behind} commit{'s' if behind != 1 else ''} behind {name}; the ticket was brought up to "
+                               f"date with {name}.")})
+    elif git(cell.project, "merge-base", "--is-ancestor", tip, local).returncode != 0:
+        fresh["note"] = f"Your local {main} and {name} have diverged, so the build uses your local {main}."
+    return fresh
+
+
 def spec_unchanged(cell: Cell) -> bool:
     spec = cell.work / str(cell.info.get("spec_path"))
     return spec.is_file() and hashlib.sha256(spec.read_text(encoding="utf-8-sig").encode("utf-8")).hexdigest() == cell.info.get("spec_sha256")
 
 
-def bring_up_to_date(cell: Cell, when: str, loop: int, findings: Optional[str] = None) -> Optional[Dict[str, Any]]:
-    """Bring the ticket's branch up to date with the main checkout's committed HEAD, at the start of a build and at the
-    start of a revision, never between those (so never inside a red-to-green pair).
+def bring_up_to_date(cell: Cell, when: str, loop: int, findings: Optional[str] = None, fetch_as: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Bring the ticket's branch up to date with main: at the start of a build, at the start of a revision, and between tasks
+    (build.py next, outside a red-to-green pair, and build.py update). "main" is the project's own folder's HEAD, or its upstream's
+    commit as just fetched when local main is behind it (freshest_main).
 
     Already up to date: nothing happens and None is returned (unless a person resolved an earlier conflict, which is
     recorded). A clean merge: one merge commit made by this station, returned as a record for build.json and the build
@@ -2230,14 +2582,17 @@ def bring_up_to_date(cell: Cell, when: str, loop: int, findings: Optional[str] =
     judged by the scope, frozen-test or secrets gates, and later tasks are compared with the merged result."""
     if not update_from_main_enabled(cell) or cell.info.get("isolation") != "worktree":
         return None
-    if workspace is not None:  # a clone takes the main checkout's HEAD first, so the same commit is merged as in a worktree
-        try:
-            workspace.sync_in(cell.project, cell.work)
+    fresh = freshest_main(cell, fetch_as or when)
+    cell.fresh_main = fresh
+    if workspace is not None:  # a clone takes the project's own folder's HEAD first, so the same commit is merged as in a worktree
+        try:  # and the remote-tracking ref when the remote's commit is the one brought in
+            workspace.sync_in(cell.project, cell.work, refs=[f"refs/remotes/{fresh['source']}"] if fresh.get("source") else ())
         except workspace.WorkspaceError as exc:
             raise BuildError(f"{exc} The branch was not brought up to date with main, and nothing was changed.", code="checkout-sync-failed")
-    main_head = git(cell.project, "rev-parse", "--verify", "-q", "HEAD").stdout.strip()
+    main_head = fresh["commit"]
     head = git(cell.work, "rev-parse", "HEAD").stdout.strip()
     main = main_name(cell)
+    source = fresh.get("source") or main
     branch = cell.info.get("branch") or f"feature/{cell.ticket_id}"
     waiting = cell.info.get("main_conflict") if isinstance(cell.info.get("main_conflict"), dict) else None
     resolved = cell.info.get("main_resolved") if isinstance(cell.info.get("main_resolved"), dict) else None
@@ -2270,8 +2625,9 @@ def bring_up_to_date(cell: Cell, when: str, loop: int, findings: Optional[str] =
                          f"date again here. The builder finishes it (build.py resolve-main {cell.ticket_id} --done) or backs it out "
                          f"(build.py resolve-main {cell.ticket_id} --abort).", code="main-conflict")
     if dirty:
-        then = "start the build again" if when == "start" else "start the revision again (build.py revise)"
-        raise BuildError(f"The ticket's checkout has uncommitted changes ({', '.join(dirty[:5])}), so it cannot be brought up to date with {main}. Nothing was "
+        then = ("start the build again" if when == "start" else "start the revision again (build.py revise)" if when == "revise"
+                else f"run build.py update {cell.ticket_id} again")
+        raise BuildError(f"The ticket's checkout has uncommitted changes ({', '.join(dirty[:5])}), so it cannot be brought up to date with {source}. Nothing was "
                          f"changed. A person commits them on {branch} in {cell.work}, or " + set_aside_hint(cell.work, cell.ticket_id, f"before {when}")
                          + f"; then {then}.", code="uncommitted-changes")
     behind = int(git(cell.work, "rev-list", "--count", f"HEAD..{main_head}").stdout.strip() or 0)
@@ -2280,33 +2636,44 @@ def bring_up_to_date(cell: Cell, when: str, loop: int, findings: Optional[str] =
         conflicts = [name for name in git(cell.work, "diff", "--name-only", "--diff-filter=U").stdout.splitlines() if name.strip()]
         git(cell.work, "merge", "--abort")
         if not conflicts:
-            raise BuildError(f"git could not merge {main} into {branch}, so nothing was changed: "
+            raise BuildError(f"git could not merge {source} into {branch}, so nothing was changed: "
                              + (merged.stderr.strip() or merged.stdout.strip())[-600:], code="main-merge-failed")
-        cell.info["main_conflict"] = {"during": when, "main": main, "main_commit": main_head, "branch_commit": head, "behind": behind,
+        # main_commit is the project's own folder's HEAD, as the merge station records it; merge_with is the remote's commit when
+        # that is the one brought in, and resolve-main merges it.
+        cell.info["main_conflict"] = {"during": when, "main": main, "main_commit": fresh["local"] if fresh.get("source") else main_head,
+                                      **({"merge_with": main_head, "source": fresh["source"]} if fresh.get("source") else {}),
+                                      "branch_commit": head, "behind": behind,
                                       "files": conflicts[:50], "folder": str(cell.work), "findings": findings, "loop": loop, "at": now()}
         cell.save_info()
-        then = "then the build starts" if when == "start" else "then the revision starts"
+        then = ("then the build starts" if when == "start" else "then the revision starts" if when == "revise"
+                else f"then the build carries on from build.py next {cell.ticket_id}")
         raise BuildError(
-            f"{main} has moved on since this ticket's branch was last brought up to date, and bringing the branch up to date conflicts in "
+            (f"{fresh['note']} " if fresh.get("source") else "")
+            + f"{source} has moved on since this ticket's branch was last brought up to date, and bringing the branch up to date conflicts in "
             f"{', '.join(conflicts[:10])}{f' and {len(conflicts) - 10} more' if len(conflicts) > 10 else ''}. Nothing was changed. "
-            f"The builder resolves it next: build.py resolve-main {cell.ticket_id} merges {main} in and leaves the conflict for the builder, "
+            f"The builder resolves it next: build.py resolve-main {cell.ticket_id} merges {source} in and leaves the conflict for the builder, "
             f"who keeps both sides' changes and finishes with build.py resolve-main {cell.ticket_id} --done; {then}. Resolving it uses no round.",
             code="main-conflict")
     if not spec_unchanged(cell):
         git(cell.work, "merge", "--abort")
-        raise BuildError(f"Bringing the ticket's branch up to date with {main} would change its slice spec, so nothing was changed. "
+        raise BuildError(f"Bringing the ticket's branch up to date with {source} would change its slice spec, so nothing was changed. "
                          "Regroom the ticket with the intent skill before building.", code="spec-changed")
-    purpose = "before building" if when == "start" else f"before revision {loop}"
-    done = git(cell.work, "commit", "-q", "--no-edit", "-m", f"Merge {main} into {branch} {purpose} [{cell.ticket_id}]")
+    purpose = "before building" if when == "start" else f"before revision {loop}" if when == "revise" else "between tasks"
+    done = git(cell.work, "commit", "-q", "--no-edit", "-m", f"Merge {source} into {branch} {purpose} [{cell.ticket_id}]")
     if done.returncode != 0:
         git(cell.work, "merge", "--abort")
-        raise BuildError(f"git could not commit the merge of {main}, so nothing was changed: " + (done.stderr.strip() or done.stdout.strip())[-600:],
+        raise BuildError(f"git could not commit the merge of {source}, so nothing was changed: " + (done.stderr.strip() or done.stdout.strip())[-600:],
                          code="main-merge-failed")
     if waiting is not None:
         cell.info.pop("main_conflict", None)
         cell.save_info()
-    return {"when": when, "loop": loop, "by": "build station", "main": main, "main_commit": main_head, "branch_commit": head,
-            "merge_commit": git(cell.work, "rev-parse", "HEAD").stdout.strip(), "behind": behind, "at": now()}
+    record = {"when": when, "loop": loop, "by": "build station", "main": main, "main_commit": main_head, "branch_commit": head,
+              "merge_commit": git(cell.work, "rev-parse", "HEAD").stdout.strip(), "behind": behind, "at": now()}
+    if fresh.get("source"):
+        record.update({"source": fresh["source"], "local_main": fresh["local"], "local_behind": fresh["local_behind"]})
+    if fresh.get("note"):
+        record["note"] = fresh["note"]
+    return record
 
 
 def merge_note(record: Optional[Dict[str, Any]]) -> Optional[str]:
@@ -2318,7 +2685,8 @@ def merge_note(record: Optional[Dict[str, Any]]) -> Optional[str]:
         return (f"The builder brought the branch up to date with {record.get('main')} and resolved the conflict in "
                 f"{', '.join(str(name) for name in (record.get('files') or [])[:10]) or 'its files'}; the tests passed on the result, and work "
                 f"continues from {str(record.get('merge_commit'))[:10]}.")
-    return (f"The branch was {record.get('behind')} commit(s) behind {record.get('main')} and has been brought up to date "
+    return ((f"{record['note']} " if record.get("note") else "")
+            + f"The branch was {record.get('behind')} commit(s) behind {record.get('source') or record.get('main')} and has been brought up to date "
             f"({str(record.get('main_commit'))[:10]}, merge commit {str(record.get('merge_commit'))[:10]}).")
 
 
@@ -2327,8 +2695,9 @@ def merge_note(record: Optional[Dict[str, Any]]) -> Optional[str]:
 # What each source of a conflict with main was doing, for the merge commit's message (the station's usual words for bringing
 # main in) and for what happens next.
 RESOLVE_PURPOSE = {"start": "before building", "renumber": "to renumber a spec main holds", "meeting": "after another copy of its slice landed first",
-                   "revalidate": "before landing"}
+                   "revalidate": "before landing", "between tasks": "between tasks"}
 RESOLVE_NEXT = {"start": "The build starts next, from this merge (build.py start).",
+                "between tasks": "The build carries on from this merge: build.py next gives the next task.",
                 "revise": "The revision starts next, from this merge, with the same findings (build.py revise).",
                 "renumber": "The ticket is verified and reviewed again against main as it now is; then the merge station carries on.",
                 "meeting": "The ticket is verified and reviewed again against main as it now is; then the merge station lands what it still changes.",
@@ -2619,6 +2988,12 @@ def record_resolution(cell: Cell, conflict: Dict[str, Any], record: Dict[str, An
     if during in ("start", "revise"):
         # The start or the revision that found the conflict runs next and takes this merge as its own (bring_up_to_date).
         cell.info["main_resolved"] = {**record, "findings": conflict.get("findings")}
+    elif during == "between tasks":
+        # The build carries on from the merge. The builder's --done ran the whole suite on it; a person's merge was not tested by
+        # the station, so the whole suite runs at the next green or done step.
+        if record.get("by") != "builder":
+            mark_whole_suite_due(cell, record)
+            cell.save()
     elif cell.info.get("stage") == "built":
         report = load_json(cell.root / "build-report.json", {}) or {}
         if isinstance(report, dict) and report:
@@ -2713,6 +3088,16 @@ def start_setup(cell: Cell, args: argparse.Namespace, earlier: Any) -> Optional[
     return {"command": command, "ran": True, "seconds": ran["seconds"], "dependency_files": len(ran["files"])}
 
 
+def where_words(cell: Cell) -> str:
+    """One sentence on where this ticket is built, for the person watching: its own branch, in its own folder, and that the main
+    branch is not touched until the merge. A ticket with no branch of its own (a project that is not a Git repository) says so."""
+    branch = cell.info.get("branch")
+    if not branch:
+        return f"Building in the ticket's own folder ({cell.work}). This ticket has no branch of its own."
+    return (f"Building on the branch {branch}, in the ticket's own folder ({cell.work}). Every task is committed there, and nothing "
+            "touches the main branch until the merge station merges the approved ticket.")
+
+
 def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
     stage = cell.info.get("stage")
     if cell.state.get("tasks") and stage in ("building", "built"):
@@ -2758,6 +3143,8 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
         cell.state["main_merges"] = merges
         cell.save()  # recorded at once: the merge stays on the branch even if the start is refused below
     earlier_setup = cell.state.get("setup_runs")  # a start refused after its setup ran: the checkout stays set up
+    earlier_brief = cell.state.get("brief")
+    earlier_fetch = cell.state.get("main_fetch")  # when main's upstream was last fetched, and whether it could be reached
     hardening = HARDENING_LABEL in ticket_labels(cell)
     cell.state = {
         "ticket_id": cell.ticket_id, "slice_id": cell.info.get("slice_id"), "loop": 0, "started_at": now(),
@@ -2765,6 +3152,7 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
         "test_cmd": find_command(cell, "test", args.test_cmd), "lint_cmd": find_command(cell, "lint", args.lint_cmd),
         "suite": "unknown", "tasks": tasks, "test_files": [], "deviations": [], "main_merges": merges,
         "update_from_main": update_from_main_enabled(cell),
+        **({"main_fetch": earlier_fetch} if isinstance(earlier_fetch, dict) else {}),
     }
     setup = start_setup(cell, args, earlier_setup)
     baseline: Dict[str, Any] = {"skipped": "Hardening ticket with no test command yet."}
@@ -2795,10 +3183,10 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
             raise BuildError(
                 f"The tests fail on the ticket's branch now that {last.get('main')} ({str(last.get('main_commit'))[:10]}) is merged into the branch, so building cannot start. "
                 "Nothing has been built for this ticket yet, so its own work is not the cause. "
-                + ("The audit found the main checkout's tests passing at this commit, so the failure comes from what the branch held from grooming "
+                + ("The audit found the tests in the project's own folder passing at this commit, so the failure comes from what the branch held from grooming "
                    f"(its spec and contracts) together with the newer code on {last.get('main')}. "
                    if gate.get("tier") in ("Gold", "Silver") and audited and audited == last.get("main_commit") else
-                   f"The audit found the main checkout's tests passing at {str(audited)[:10]}, and {last.get('main')} has moved since: either its newer "
+                   f"The audit found the tests in the project's own folder passing at {str(audited)[:10]}, and {last.get('main')} has moved since: either its newer "
                    "code fails its own tests, or what the branch held from grooming (its spec and contracts) does not fit it. The audit runs again "
                    "before the next build to tell. " if gate.get("tier") in ("Gold", "Silver") and audited else
                    f"Either {last.get('main')}'s own tests fail at this commit (run the audit), or what the branch held from grooming (its spec and "
@@ -2809,8 +3197,8 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
                 code="baseline-red-after-main")
         if not baseline["passed"]:
             behind = cell.info.get("isolation") == "worktree" and not is_ancestor(cell, git(cell.project, "rev-parse", "HEAD").stdout.strip())
-            where = ("The ticket's branch was not brought up to date with the main checkout (build.update_from_main is off), so this is the branch's own state."
-                     if behind else "The ticket's branch is up to date with the main checkout, so the main checkout's tests fail too: run the audit, and harden the repository first.")
+            where = ("The ticket's branch was not brought up to date with the project's own folder (build.update_from_main is off), so this is the branch's own state."
+                     if behind else "The ticket's branch is up to date with the project's own folder, so the tests in the project's own folder fail too: run the audit, and harden the repository first.")
             raise BuildError("The tests already fail on the ticket's branch before any change, so building cannot start. Nothing was recorded for this build; "
                              "the readiness audit is marked due, so it runs again before the next build. " + where
                              + f" If the test command itself is wrong ({cell.state.get('test_cmd')}), start again with --test-cmd \"<command>\".\n"
@@ -2831,6 +3219,7 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
     if estimate is not None:
         cell.state["estimate"] = estimate
     cell.info.update({"stage": "building", "human_review_required": bool(gate["human_review_required"]) or cell.info.get("risk") == "High"})
+    brief = ensure_brief(cell, earlier_brief)  # written again only when the plan, the spec's ADRs or the commands changed what it says
     cell.save()
     cell.save_info()
     telemetry(cell.root, "gate.evaluated", "build", lambda: {"gate": "build.start", "outcome": "pass", "reason_code": None, "overridden_by_reason": False,
@@ -2840,11 +3229,14 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
                                                              **({"resolved_by_builder": True} if synced and synced.get("by") == "builder" else {})})
     answer = {
         "status": "STARTED", "ticket_id": cell.ticket_id, "workdir": str(cell.work), "branch": cell.info.get("branch"),
+        "where": where_words(cell),
         "tasks": len(tasks), "test_cmd": cell.state["test_cmd"], "lint_cmd": cell.state["lint_cmd"], "audit": gate,
         "new_tests_run_alone": cell.state.get("test_file_check") or {"trusted": False, "why": "no passing baseline run to check a single-file run against"},
         "suite_mode": cell.state["suite_mode"],
         "adrs": adrs_in_force(cell),
+        **({"brief": str(cell.root / BRIEF)} if brief else {}),
         "synced_with_main": merge_note(synced),
+        **main_words(cell, synced),
         "next": f"{tasks[0]['id']} [{tasks[0]['kind']}]",
     }
     if setup is not None:
@@ -2896,6 +3288,99 @@ def spec_excerpt(cell: Cell, ids: Sequence[str]) -> Dict[str, Any]:
     return excerpt
 
 
+def main_words(cell: Cell, synced: Optional[Dict[str, Any]]) -> Dict[str, str]:
+    """What an answer says about main beyond the merge itself: that the remote could not be reached (said once), and that local main
+    and its upstream have diverged. Empty when there is nothing to say."""
+    fresh = cell.fresh_main or {}
+    words = [fresh["said"]] if fresh.get("said") else []
+    if fresh.get("note") and not fresh.get("source") and not (synced and synced.get("note")):
+        words.append(fresh["note"])
+    return {"main_note": " ".join(words)} if words else {}
+
+
+def main_tips(cell: Cell) -> List[str]:
+    """The project's own folder's HEAD and, when its branch has an upstream, that upstream's commit as last fetched: one git call
+    when it has one, two when it has none."""
+    both = git(cell.project, "rev-parse", "--verify", "-q", "HEAD", "HEAD@{upstream}")
+    if both.returncode == 0 and len(both.stdout.split()) == 2:
+        return both.stdout.split()
+    return [git(cell.project, "rev-parse", "--verify", "-q", "HEAD").stdout.strip()]
+
+
+def stale_conflict(cell: Cell, conflict: Dict[str, Any]) -> bool:
+    """A conflict found between tasks that no resolution is under way for, while the project's own folder has moved on since: it is
+    tried again, as a start's conflict is when main moves on (the routing sheet then names the build, not resolve-main), so a
+    newer main may merge cleanly."""
+    if isinstance(conflict.get("resolving"), dict):
+        return False
+    local = git(cell.project, "rev-parse", "--verify", "-q", "HEAD").stdout.strip()
+    return bool(local) and local != conflict.get("main_commit")
+
+
+def between_tasks_refusal(cell: Cell) -> Optional[str]:
+    """Why main cannot be brought into the ticket's branch between tasks now, with what to do; None when it can."""
+    record = lane_record(cell)
+    if record is not None and record.get("state") == "open":
+        return (f"The ticket's lanes are open, and each lane was forked from the ticket's branch, so main is not brought in now. The lanes "
+                f"are joined first; then build.py next {cell.ticket_id} brings main in before the next task.")
+    dirty = changed_files(cell)
+    if dirty:
+        task = cell.next_task()
+        step = f"its step (build.py {STEP_FOR[task['kind']]} {cell.ticket_id} {task['id']})" if task else "its step"
+        return (f"A task's changes are not committed yet ({', '.join(dirty[:5])}), so main is not brought in now. Finish the task with "
+                f"{step} first, then run build.py update {cell.ticket_id}.")
+    if cell.state.get("suite") == "red":
+        task = cell.next_task()
+        named = f"{task['id']} [{task['kind']}]" if task else "the next [impl] task"
+        return (f"The last [test] task's new test is seen failing and {named} makes it pass, so main is not brought in now: a merge would "
+                f"split the red-to-green pair. Do {named} first, then run build.py update {cell.ticket_id}.")
+    return None
+
+
+def update_between_tasks(cell: Cell, asked: bool = False) -> Optional[Dict[str, Any]]:
+    """Bring main into the ticket's branch between tasks: the same merge, record and refusals as at the start. build.py next calls it
+    before each task, and it does nothing (no error, no git call beyond reading main's two tips) when main has not moved, a task's
+    changes are uncommitted, the suite is red, the lanes are open, or build.update_from_main is false. build.py update (asked)
+    calls it after its own refusals. Returns the merge record, or None."""
+    if not update_from_main_enabled(cell) or cell.info.get("isolation") != "worktree":
+        return None
+    conflict = cell.info.get("main_conflict") if isinstance(cell.info.get("main_conflict"), dict) else None
+    if conflict is not None and not (conflict.get("during") == "between tasks" and stale_conflict(cell, conflict)):
+        main = conflict.get("source") or conflict.get("main") or main_name(cell)
+        raise BuildError(f"A conflict with {main} is recorded for this ticket ({', '.join(str(name) for name in (conflict.get('files') or [])[:10]) or 'some files'}), "
+                         f"so no task is given until it is resolved. The builder resolves it: build.py resolve-main {cell.ticket_id} (it also takes a "
+                         f"merge a person already made), then build.py next {cell.ticket_id}. It uses no round.", code="main-conflict")
+    if not asked:
+        if cell.state.get("suite") == "red":
+            return None
+        record = lane_record(cell)
+        if record is not None and record.get("state") == "open":
+            return None
+        if conflict is None and not (fetch_main_enabled(cell) and fetch_due(cell, "between tasks")):
+            seen = main_tips(cell)
+            if seen == cell.state.get("main_seen"):
+                return None
+        if changed_files(cell):
+            return None
+    synced = bring_up_to_date(cell, "between tasks", int(cell.state.get("loop") or 0), fetch_as="update" if asked else None)
+    cell.state["main_seen"] = main_tips(cell)
+    if synced:
+        if asked:
+            synced["asked"] = True
+        cell.state.setdefault("main_merges", []).append(synced)
+        mark_whole_suite_due(cell, synced)
+    cell.save()
+    return synced
+
+
+def brought_in_words(record: Dict[str, Any]) -> str:
+    """One sentence on what a merge between tasks brought in: how many commits, from where."""
+    count = record.get("behind")
+    return (f"{count} commit{'s' if count != 1 else ''} from {record.get('source') or record.get('main')} "
+            f"({str(record.get('main_commit'))[:10]}) {'were' if count != 1 else 'was'} brought into the ticket's branch before this task "
+            f"(merge commit {str(record.get('merge_commit'))[:10]}), so the whole suite runs at the next green or done step.")
+
+
 def cmd_next(cell: Cell, args: argparse.Namespace) -> int:
     cell.require_started()
     if getattr(args, "lane", None):
@@ -2905,19 +3390,65 @@ def cmd_next(cell: Cell, args: argparse.Namespace) -> int:
         raise BuildError(lanes_open_refusal(cell, record), code="lanes-open")
     if cell.info.get("stage") == "building":
         recover_interrupted(cell)
+    synced = update_between_tasks(cell) if cell.info.get("stage") == "building" else None
+    said: Dict[str, Any] = {}
+    if synced:
+        said["main"] = {"brought_in": brought_in_words(synced), **({"note": synced["note"]} if synced.get("note") else {}),
+                        "merge_commit": synced["merge_commit"]}
+    words = main_words(cell, synced)
+    if words:
+        said.setdefault("main", {})["note"] = " ".join(part for part in (said.get("main", {}).get("note"), words["main_note"]) if part)
     task = cell.next_task()
     if record is not None and record.get("state") == "planned" and task is not None and lane_of(cell, task["id"]):
-        print(json.dumps({"status": "LANES", "lanes": [entry["lane"] for entry in record["lanes"]], "next": LANES_NEXT}, indent=2))
+        print(json.dumps({"status": "LANES", "lanes": [entry["lane"] for entry in record["lanes"]], **said, "next": LANES_NEXT}, indent=2))
         return 0
     if task is None:
-        print(json.dumps({"status": "ALL_TASKS_DONE", "next": f"build.py finish {cell.ticket_id}"}, indent=2))
+        print(json.dumps({"status": "ALL_TASKS_DONE", **said, "next": f"build.py finish {cell.ticket_id}"}, indent=2))
         return 0
     done = sum(1 for t in cell.state["tasks"] if t["status"] == "done")
+    brief = refresh_brief(cell)
     print(json.dumps({
         "task": task["id"], "kind": task["kind"], "complete_with": STEP_FOR[task["kind"]], "text": task["text"],
         "files": task["files"] or "The plan names no files for this task.", "progress": f"{done} of {len(cell.state['tasks'])} done",
-        "suite": cell.state["suite"], "workdir": str(cell.work), "spec": spec_excerpt(cell, task["ids"]),
+        "suite": cell.state["suite"], "workdir": str(cell.work), **said, "spec": spec_excerpt(cell, task["ids"]),
+        "brief": str(cell.root / BRIEF) if brief else brief_path(cell), "adrs_for_task": adrs_for_task(cell, task),
     }, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_update(cell: Cell, args: argparse.Namespace) -> int:
+    """Bring main into the ticket's branch now, between tasks: for a builder or a person who knows main has what the ticket needs.
+    The same merge, record and refusals as build.py next makes on its own; refused, with what to do, while a task's changes are
+    uncommitted, the suite is red or the lanes are open."""
+    cell.require_started()
+    stage = cell.info.get("stage")
+    if stage != "building":
+        raise BuildError(f"{cell.ticket_id} is not being built now (its stage is '{stage}'), so main is not brought in here. A revision brings main in "
+                         "when it starts (build.py revise), and the merge station brings it in before landing.", code="wrong-stage")
+    if not update_from_main_enabled(cell):
+        raise BuildError("build.update_from_main is false in .factory/config.json, so the station does not bring main into the ticket's branch. "
+                         f"Set it to true (or remove it), then run build.py update {cell.ticket_id} again.", code="update-off")
+    if cell.info.get("isolation") != "worktree":
+        raise BuildError(f"{cell.ticket_id} has no branch of its own, so there is nothing to bring main into: it is built in the project's own folder.",
+                         code="no-worktree")
+    refusal = between_tasks_refusal(cell)
+    if refusal:
+        raise BuildError(refusal, code="not-between-tasks")
+    synced = update_between_tasks(cell, asked=True)
+    fresh = cell.fresh_main or {}
+    source = fresh.get("source") or fresh.get("main") or main_name(cell)
+    if not synced:
+        answer: Dict[str, Any] = {
+            "status": "UP_TO_DATE", "ticket_id": cell.ticket_id, "main": source, "main_commit": str(fresh.get("commit") or "")[:10],
+            "next": (f"The ticket's branch already holds {source}. If the code a task needs is still not in {cell.work}, it is not on {source} "
+                     f"yet: carry on with build.py next {cell.ticket_id}, and run this again once it is.")}
+    else:
+        answer = {"status": "MERGED", "ticket_id": cell.ticket_id, "brought_in": brought_in_words(synced).replace(" before this task", ""),
+                  "record": synced, "next": f"Carry on with build.py next {cell.ticket_id}."}
+        if synced.get("note"):
+            answer["note"] = synced["note"]
+    answer.update(main_words(cell, synced))
+    print(json.dumps(answer, indent=2, ensure_ascii=False))
     return 0
 
 
@@ -3270,6 +3801,13 @@ def own_changes(cell: Cell) -> Dict[str, Any]:
         return {"base": baseline, "paths": None, "note": None}
     main_head = git(cell.project, "rev-parse", "HEAD").stdout.strip()
     base = (git(cell.work, "merge-base", "HEAD", main_head).stdout.strip() if main_head else "") or baseline
+    # The branch may hold a newer main than the project's own folder (its upstream's commit, brought in when local main was
+    # behind it): the newest main commit the branch was brought up to date with is the base then.
+    for item in reversed([item for item in cell.state.get("main_merges") or [] if isinstance(item, dict)]):
+        newer = str(item.get("main_commit") or "")
+        if newer and newer != base and is_ancestor(cell, newer) and is_ancestor(cell, base, newer):
+            base = newer
+            break
     touched = set()
     for sha in git(cell.work, "rev-list", "--first-parent", "--no-merges", f"{baseline}..HEAD").stdout.split():
         touched |= {name for name in git(cell.work, "diff-tree", "--no-commit-id", "--name-only", "-r", sha).stdout.splitlines() if name.strip()}
@@ -3489,7 +4027,7 @@ def cmd_finish(cell: Cell, args: argparse.Namespace) -> int:
         "impls_already_done": sorted({d.get("task") for d in cell.state.get("deviations") or [] if d.get("type") == "impl-already-done" and d.get("task")}),
         "deviations": cell.state.get("deviations", []), "files_changed": files, "diff": stat, "compared_with": changes["base"],
         "main_merges": {"enabled": update_from_main_enabled(cell), "merges": cell.state.get("main_merges") or [],
-                        "note": "Each merge brought the main checkout's committed HEAD into the branch at the start of the build or of a revision. "
+                        "note": "Each merge brought the latest commit in the project's own folder into the branch at the start of the build or of a revision. "
                                 "A merge is not a task: what it brought came from main, so it is not in files_changed or diff and was not "
                                 "scanned for secrets as this ticket's added lines." + (" " + changes["note"] if changes["note"] else "")},
         "test_files": cell.state.get("test_files", []), "styling_findings": styling,
@@ -4120,6 +4658,7 @@ def cmd_revise(cell: Cell, args: argparse.Namespace) -> int:
         findings.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
     cell.state["loop"] = loop
     cell.info["stage"] = "building"
+    brief = ensure_brief(cell)  # a revision's builder reads the same brief, written again if the plan, ADRs or commands changed
     cell.save()
     cell.save_info()
     carried = rule.current(cell.root, loop)
@@ -4143,7 +4682,10 @@ def cmd_revise(cell: Cell, args: argparse.Namespace) -> int:
         shown.update({"round_number": loop + 1, "max_rounds": limit})
     if carried:
         shown.update({"guidance": str(guidance) if guided else None, "carried_on_by": carried.get("by")})
-    shown.update({"synced_with_main": merge_note(synced), "suite": cell.state.get("suite"), "tests_after_merge": after_merge, "next": steps})
+    if brief:
+        shown["brief"] = str(cell.root / BRIEF)
+    shown.update({"synced_with_main": merge_note(synced), **main_words(cell, synced), "suite": cell.state.get("suite"), "tests_after_merge": after_merge,
+                  "next": steps})
     print(json.dumps(shown, indent=2))
     return 0
 
@@ -4170,11 +4712,13 @@ def cmd_status(cell: Cell, args: argparse.Namespace) -> int:
         "ticket_id": cell.ticket_id, "stage": cell.info.get("stage"), "loop": cell.state.get("loop", 0), "suite": cell.state.get("suite"),
         "done": sum(1 for t in tasks if t["status"] == "done"), "tasks": len(tasks), "deviations": len(cell.state.get("deviations") or []),
         "next": (cell.next_task() or {}).get("id") if tasks else None, "workdir": str(cell.work),
-        "adrs": adrs_in_force(cell) if adr is not None else None,
+        "adrs": adrs_in_force(cell) if adr is not None else None, "brief": brief_path(cell),
     }
     record = lane_record(cell)
     if record is not None:
         answer["lanes"] = {"state": record.get("state"), "lanes": [{"lane": entry["lane"], "status": lane_status(cell, entry)} for entry in record["lanes"]]}
+        if isinstance(record.get("waiting"), dict):
+            answer["lanes"]["waiting"] = record["waiting"].get("why")
     print(json.dumps(answer, indent=2, ensure_ascii=False))
     return 0
 
@@ -4300,6 +4844,7 @@ def cmd_set_commands(cell: Cell, args: argparse.Namespace) -> int:
             lint_failed = (lint or {}).get("status") == "fail"
             if not lanes_open and (lint_failed or (cell.state.get("suite") in ("red", "unknown") and any(item["command"] == "test" for item in changed))):
                 fix_task = add_command_task(cell, lint_failed)
+            ensure_brief(cell)  # the brief names the commands
             if record is not None:
                 save_shared(cell)
             else:
@@ -4549,9 +5094,14 @@ def max_lanes(config: Dict[str, Any]) -> int:
 
 
 def max_builders(config: Dict[str, Any]) -> int:
-    """factory.max_builders: builders on this machine across tickets. Default: factory.max_parallel."""
+    """factory.max_builders: builders on this machine across tickets, the one place it is worked out (lanes-open, run.py
+    lanes-start and every reader ask here). A whole number the project set is used as written. Otherwise (0.38.0)
+    factory.max_parallel + build.max_lanes - 1, so one ticket can open all its lanes while the others build: 5 with the defaults."""
     section = config.get("factory") if isinstance(config.get("factory"), dict) else {}
-    return whole(section.get("max_builders")) or whole(section.get("max_parallel")) or DEFAULT_MAX_PARALLEL
+    given = whole(section.get("max_builders"))
+    if given:
+        return given
+    return (whole(section.get("max_parallel")) or DEFAULT_MAX_PARALLEL) + max_lanes(config) - 1
 
 
 def claim_limit(config: Dict[str, Any]) -> int:
@@ -4744,12 +5294,16 @@ class Lane(Cell):
             self.state = merge_lane_state(self.state, load_json(self.state_path, {}) or {})
             self.state["updated_at"] = now()
             tasks = self.state.get("tasks") or []
+            finished = False
             if self.state.get("status") == "open" and tasks and all(task.get("status") == "done" for task in tasks):
                 self.state["status"] = "done"
                 self.state["finished_at"] = now()
                 # The lane's own suite as its last step left it, recorded: what the join may say about the lanes' own suites.
                 self.state["final_suite"] = self.state.get("suite")
+                finished = True
             write_json(self.state_path, self.state)
+            if finished:  # its place is free now: a lane of this ticket that waits says so (build.json's lanes.waiting)
+                refresh_waiting_on_disk(self)
 
     def save_info(self) -> None:
         raise BuildError("A lane never writes cell.json.", code="lane-state")
@@ -4857,6 +5411,7 @@ def lane_next(cell: Cell, name: str, holder: Optional[str] = None) -> int:
         "task": task["id"], "kind": task["kind"], "complete_with": STEP_FOR[task["kind"]], "text": task["text"],
         "files": task["files"] or "The plan names no files for this task.", "progress": f"{done} of {len(lane.state['tasks'])} done in lane {name}",
         "suite": lane.state["suite"], "workdir": str(lane.work), "lane": name, "spec": spec_excerpt(cell, task["ids"]),
+        "brief": brief_path(cell), "adrs_for_task": adrs_for_task(cell, task),  # the ticket's one brief: a lane writes none of its own
     }, indent=2, ensure_ascii=False))
     return 0
 
@@ -5206,6 +5761,9 @@ def cmd_lanes_open(cell: Cell, args: argparse.Namespace) -> int:
             else:
                 candidates.append(entry)
         if not candidates:
+            if isinstance(record.get("waiting"), dict):
+                record["waiting"] = None  # no lane is left that could start
+                save_shared(cell)
             if held:
                 raise BuildError(f"Every lane left ({', '.join(held)}) is being built by another holder, whose builder called the station less "
                                  f"than factory.claim_minutes ({minutes}) ago. This caller is not a person, so it starts no builder in them; a person who names "
@@ -5235,6 +5793,7 @@ def cmd_lanes_open(cell: Cell, args: argparse.Namespace) -> int:
                        "ticket's branch, as without lanes.")
                 return go_sequential(cell, record, why, max(room, 0), {"free_places": free, "others": others, "cause": "no-free-places"})
             if room < 1:
+                record["waiting"] = waiting_record(cell, record, [entry["lane"] for entry in candidates], 0, (used, others))
                 save_shared(cell)
                 raise BuildError(f"Every lane left that may start now waits for a place, and this ticket already has builders at work: lane(s) "
                                  f"{', '.join(held)}, for another holder ({limited_by}). Nothing is lost. Ask again when one is done or a place is free.",
@@ -5304,10 +5863,12 @@ def cmd_lanes_open(cell: Cell, args: argparse.Namespace) -> int:
                 record.update({"state": "open", "fork": fork, "opened_at": at})
             record.setdefault("batches", []).append({"at": at, "lanes": [entry["lane"] for entry, _, _, _ in handed], "granted": room,
                                                      "free_places": free, "others": others})
+            # Fewer lanes handed out than could start now: the ones left wait, and build.json says why in one sentence (cleared when none waits).
+            record["waiting"] = waiting_record(cell, record, [entry["lane"] for entry in candidates[len(handed):]], len(handed), (used, others))
             save_shared(cell)
     telemetry(cell.root, "gate.evaluated", "build", lambda: {"gate": "build.lanes-open", "outcome": "pass", "reason_code": None, "overridden_by_reason": False,
                                                              "lanes": [entry["lane"] for entry, _, _, _ in handed], "granted": room, "first": first})
-    model = cell.section("models").get("build") if isinstance(cell.section("models").get("build"), str) and cell.section("models").get("build") else "sonnet"
+    model = cell.section("models").get("build") if isinstance(cell.section("models").get("build"), str) and cell.section("models").get("build") else DEFAULT_BUILD_MODEL
     print(json.dumps({
         "status": "OPEN",
         "lanes": [{"lane": entry["lane"], "tasks": entry["tasks"], "workdir": str(lane.work), "branch": branch, "agent_type": AGENT_TYPE,
@@ -5346,6 +5907,93 @@ def fold_lane_test_time(cell: Cell, views: Dict[str, "Lane"]) -> None:
     cell.state["test_time"] = focused
 
 
+def _names(items: Sequence[str]) -> str:
+    items = list(items)
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1] if items else ""
+
+
+def own_lanes_at_work(cell: Cell, record: Dict[str, Any]) -> List[str]:
+    """This ticket's lanes handed out and not finished: each holds one builder's place."""
+    return [entry["lane"] for entry in record.get("lanes") or [] if entry.get("status") == "open" and lane_status(cell, entry) == "open"]
+
+
+def waiting_words(lanes: Sequence[str], own: Sequence[str], used: int, others: Sequence[str], cap: int, setting: int) -> str:
+    """The one sentence a person reads for lanes that wait: which lanes, the limit, and who uses the places."""
+    who = ("Lanes " if len(lanes) > 1 else "Lane ") + _names(lanes)
+    verb = "wait" if len(lanes) > 1 else "waits"
+    mine = (("lanes " if len(own) > 1 else "lane ") + _names(own) + " of this ticket") if own else ""
+    theirs = (("tickets " if len(others) > 1 else "ticket ") + _names(others)) if others else ""
+    if own and len(own) >= setting:
+        return (f"{who} {verb} for one of this ticket's lanes to finish: build.max_lanes lets {setting} lane{'s' if setting != 1 else ''} of one "
+                f"ticket run at once, and {_names(own)} {'are' if len(own) > 1 else 'is'} at work.")
+    if used + len(own) < cap:
+        return (f"{who} {verb} to be started: a builder place is free again ({used + len(own)} of {cap} in use, factory.max_builders), and the "
+                "line starts it at its next lanes-start.")
+    if used >= cap and own:
+        return (f"{who} {verb} for a free builder place: all {cap} are in use" + (f" by {theirs}" if theirs else "")
+                + f", and this ticket keeps one place of its own for {mine.replace(' of this ticket', '')} (factory.max_builders).")
+    by = " and by ".join(part for part in (theirs, mine) if part)
+    return f"{who} {verb} for a free builder place: {used + len(own)} of {cap} are in use" + (f", by {by}" if by else "") + " (factory.max_builders)."
+
+
+def waiting_record(cell: Cell, record: Dict[str, Any], lanes: Sequence[str], granted: int,
+                   counted: Optional[Tuple[int, List[Dict[str, Any]]]] = None) -> Optional[Dict[str, Any]]:
+    """build.json's `lanes.waiting`: the lanes that could start but wait, with the limit and who uses the places, or None when
+    none waits. The Factory Floor, run.py next and status, /mach decide and explain show its `why`."""
+    if not lanes:
+        return None
+    used, others = counted if counted is not None else others_using(cell, claim_limit(cell.config))
+    names = [str(item.get("ticket")) for item in others if isinstance(item, dict) and item.get("ticket")]
+    own = own_lanes_at_work(cell, record)
+    cap = max_builders(cell.config)
+    return {"at": now(), "lanes": list(lanes), "granted": granted, "max_builders": cap, "used_by_others": used, "other_tickets": names,
+            "why": waiting_words(lanes, own, used, names, cap, max_lanes(cell.config))}
+
+
+def still_waiting(cell: Cell, record: Dict[str, Any]) -> List[str]:
+    """The lanes of the recorded wait that still wait: not handed out since, not finished and not handed back."""
+    earlier = record.get("waiting") if isinstance(record.get("waiting"), dict) else {}
+    at_work = set(own_lanes_at_work(cell, record))
+    left = []
+    for name in earlier.get("lanes") or []:
+        entry = lane_record_of(record, name)
+        if entry and entry.get("status") in ("planned", "open") and name not in at_work and lane_status(cell, entry) != "done":
+            left.append(name)
+    return left
+
+
+def refresh_waiting(cell: Cell, record: Dict[str, Any]) -> bool:
+    """A lane finished or was handed back: say again why the lanes that wait still wait (the places in use changed), or clear the
+    record when none does. Changes `record` in place; True when it changed. The caller holds the lanes' lock and writes build.json."""
+    earlier = record.get("waiting")
+    if not isinstance(earlier, dict):
+        return False
+    if record.get("state") != "open":
+        record["waiting"] = None
+        return True
+    fresh_record = waiting_record(cell, record, still_waiting(cell, record), int(earlier.get("granted") or 0))
+    if fresh_record is not None and earlier.get("why") == fresh_record["why"] and earlier.get("lanes") == fresh_record["lanes"]:
+        return False
+    record["waiting"] = fresh_record
+    return True
+
+
+def refresh_waiting_on_disk(cell: Cell) -> None:
+    """refresh_waiting for a lane's own command (it holds the lanes' lock, never build.json in memory): build.json is read again
+    and written only when the wait changed. Never stops the lane's step."""
+    try:
+        path = cell.root / "build.json"  # a Lane's own state_path is its lane.json
+        state = load_json(path, {}) or {}
+        record = state.get("lanes") if isinstance(state.get("lanes"), dict) else None
+        if record is None or not isinstance(record.get("waiting"), dict):
+            return
+        if refresh_waiting(cell, record):
+            state["updated_at"] = now()
+            write_json(path, state)
+    except (OSError, ValueError, BuildError):
+        return
+
+
 def fewer_words(started: int, left: int, limited_by: str, own_place: bool) -> str:
     """Why fewer lanes were started now than are left to build."""
     if own_place:
@@ -5358,6 +6006,8 @@ def go_sequential(cell: Cell, record: Dict[str, Any], why: str, granted: int, ex
     """The lanes are not opened: the plan is built one task at a time in the cell, as without lanes (design 7.1). Recorded under the
     lanes' record and as a deviation for the reviewers; build.json is written under the lanes' lock (the caller holds it)."""
     record.update({"state": "sequential", "why": why, "decided_at": now(), **extra})
+    if "waiting" in record:
+        record["waiting"] = None  # no lane waits: the plan is built one task at a time
     for entry in record["lanes"]:
         entry["status"] = "sequential"
     cell.deviation(None, "lanes-sequential", why)
@@ -5422,6 +6072,7 @@ def cmd_hand_back(cell: Cell, args: argparse.Namespace) -> int:
         cell.deviation(None, "lane-handed-back", f"Lane {name} handed its remaining tasks ({', '.join(unfinished)}) back to the ticket's builder, to be built one "
                        f"at a time after the join: {reason}" + (f". Its finished tasks ({', '.join(finished)}) land at the join." if finished else "."))
         cell.state["deviations"][-1].update({"lane": name, "tasks": unfinished, "finished": finished, "reason": reason, "holder": args.holder})
+        refresh_waiting(cell, record)  # its place is free now: a lane that waits says so again
         save_shared(cell)
         ready = all(other.get("status") == "handed-back" or Lane(cell, other["lane"]).state.get("status") == "done" for other in record["lanes"])
     telemetry(cell.root, "gate.evaluated", "build", lambda: {"gate": "build.hand-back", "outcome": "pass", "reason_code": "lane-handed-back",
@@ -5671,6 +6322,8 @@ def join_record(cell: Cell, record: Dict[str, Any], views: Dict[str, "Lane"], re
     if stray_saved:
         record["join"]["files_set_aside"] = [{key: item[key] for key in ("lane", "ref", "commit", "paths")} for item in stray_saved]
     record["state"] = "joined"
+    if "waiting" in record:
+        record["waiting"] = None  # joined: no lane waits
     record.pop("join_running", None)
     save_shared(cell)
     for name, item in aside.items():
@@ -5909,6 +6562,11 @@ def build_parser() -> argparse.ArgumentParser:
             p.add_argument("--entry-points", metavar="FILE", type=Path,
                            help="a short note for the verifier: routes, commands, screens, how to sign in, test accounts (synthetic only); kept in the ticket's folder")
         p.set_defaults(func=func)
+
+    p = sub.add_parser("update", help="bring main into the ticket's branch now, between tasks (as build.py next does on its own); refused while a "
+                       "task's changes are uncommitted, the suite is red or the lanes are open")
+    p.add_argument("ticket_id")
+    p.set_defaults(func=cmd_update)
 
     p = sub.add_parser("resolve-main", help="the builder resolves a conflict with the main branch: start (or resume) the merge and leave the "
                        "conflict in place; --done checks, tests and commits it; --abort backs it out exactly. Uses no round")

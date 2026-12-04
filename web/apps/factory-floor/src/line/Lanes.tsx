@@ -48,6 +48,12 @@ export function LanesStrip({ ticketId, line, offset }: { ticketId: string; line:
           ))}
         </ul>
       ) : null}
+      {line.waiting ? (
+        // MACH's own sentence, as plain text, muted and still: a lane that waits is neither at work nor stopped.
+        <p className="mt-1 text-caption text-ink-muted" data-lanes-waiting="">
+          {line.waiting}
+        </p>
+      ) : null}
       {line.moment ? (
         <p className={cn("mt-1 text-caption font-semibold", MOMENT_TONE[line.moment.tone])} data-lanes-moment={line.moment.tone}>
           {line.moment.words}
@@ -100,6 +106,11 @@ export function LanesPart({ panel }: { panel: LanesPanel }) {
             {g.title}
             {g.note ? <span className="font-normal text-ink-muted">{` · ${g.note}`}</span> : null}
           </h5>
+          {g.waits ? (
+            <p className="mt-0.5 text-body-sm text-ink-muted" data-lanes-waiting={g.key}>
+              {g.waits}
+            </p>
+          ) : null}
           <ul className="mt-1 divide-y divide-line border-y border-line">
             {g.tasks.map((t) => (
               <li key={t.task} className="py-1 text-body-sm" data-lanes-task={t.task}>

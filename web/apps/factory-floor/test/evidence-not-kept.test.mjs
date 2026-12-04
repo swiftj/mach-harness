@@ -87,7 +87,7 @@ test("the lanes of a build whose files were not kept", () => {
   assert.equal(panel.summary, `${N.NOT_KEPT_LANES_WORDS} ${REASON}`);
   assert.deepEqual(panel.problems, [], "not kept is not a file that could not be read");
   assert.equal(panel.timing, null);
-  assert.deepEqual(L.laneLine(reply, null), { marker: null, chips: [], moment: null });
+  assert.deepEqual(L.laneLine(reply, null), { marker: null, chips: [], moment: null, waiting: null });
   const fallback = L.readLanesReply({ state: "not-kept", source: "none", build_json: { read: "absent" }, build_report: { read: "absent" } });
   assert.deepEqual(fallback.notKept, { reason: N.NOT_KEPT_WORDS });
   assert.equal(L.lanesPanel(fallback, null).summary, N.NOT_KEPT_LANES_WORDS);

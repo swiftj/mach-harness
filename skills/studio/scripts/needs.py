@@ -158,7 +158,7 @@ def unanswered(items: Sequence[Dict[str, Any]], none: Sequence[str], kinds: Sequ
 
 
 def adrs_behind(host: Any, studio: Any, ledger: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """ADRs whose `serves:` header names a need at an older revision than the one published. Read from the main checkout's
+    """ADRs whose `serves:` header names a need at an older revision than the one published. Read from the project's own folder's
     committed ADRs (adr.py's own listing and header parser); nothing is reopened or changed. [] when nothing is published."""
     published = (ledger.get("needs") or {}).get("published") or []
     if not published:

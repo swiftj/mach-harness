@@ -86,7 +86,7 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(sorted(snap["line"]["files"]), ["agent:builder", "plugin:manifest", "skill:build", "skill:run", "workflow:belt"])
         self.assertEqual(snap["line"]["count"], 5)
         self.assertEqual(snap["line"]["files"]["agent:builder"], hashlib.sha256(b"Builder.\n").hexdigest())
-        self.assertEqual(snap["config"]["models"], {"build": "sonnet", "contracts": "opus", "planning": "fable", "utility": "haiku"})
+        self.assertEqual(snap["config"]["models"], {"build": "opus", "contracts": "opus", "planning": "fable", "utility": "haiku"})
         self.assertEqual(snap["config"]["review"]["tiers"]["high"], {"approvals": 3, "reviewers": 3, "human_approval": True})
         self.assertEqual((snap["config"]["review"]["max_loops"], snap["config"]["review"]["security_veto"], snap["config"]["max_parallel"]), (3, None, 3))
         placeholder = [tool.replace(sys.executable, "<python>") for tool in POLICY["allowed_tools"]]  # the same on every machine
@@ -115,7 +115,7 @@ class SnapshotTest(unittest.TestCase):
         self.assertNotEqual(changed["config_id"], first["config_id"])
         ids = {changed["config_id"]}
         config = json.loads((self.project / ".factory/config.json").read_text())
-        config["models"]["build"] = "opus"
+        config["models"]["build"] = "sonnet"  # the template's is "opus" (0.38.0): a change of it
         (self.project / ".factory/config.json").write_text(json.dumps(config))
         ids.add(self.snap()["provenance"]["config_id"])
         config["review"]["security_veto"] = False

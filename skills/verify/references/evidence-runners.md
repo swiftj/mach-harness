@@ -7,7 +7,7 @@ In every type:
 - **MACH runs the app.** For a server, emulator or desktop program, `verify.py capture` starts it from the project's `verify.run`, waits until it is ready, seeds it, passes its address to every driver (`mv.base_url()`), and stops it afterwards. Never start, wait for or stop the app in a driver. Without a `verify.run`, find the way once and keep it with `verify.py save-run` (the skill's step 2).
 - **One small driver per check**, `evidence/checks/<ID>/driver.py`, run with `verify.py capture <ticket> <ID>` (several IDs, or `all`, share one start of the app). Use the helper module (`import mach_verify as mv`): it saves every request, command, screenshot and note into that check's folder with names that say what they are. Import shared setup from the project's verify kit, and add to it with `verify.py kit` what later tickets can use.
 - **One plain command per call (a Factory run is unattended).** Only the station scripts and Python may run. Never chain commands, never redirect (`>`, a heredoc), never `cd`, and never set shell variables. A tool this section names that is refused there (a browser, a terminal recorder, `curl`) is a gap to report: let `verify.py finish` say the evidence is incomplete, and do not route the tool around the refusal. A browser or screen capture is the exception: `verify.py start` checks itself whether one can start here, and when none can it asks for evidence that needs no screen (`capture_instead`; see "Without a screen" below).
-- Use synthetic data, on the app's own test data store, so nothing touches the main checkout or real data.
+- Use synthetic data, on the app's own test data store, so nothing touches the project's own folder or real data.
 
 ## web
 

@@ -21,7 +21,7 @@ moves it), changed by pull request like an ADR. The file starts with a header in
 Each statement is `POL-<pack>-NN`, one RFC 2119 sentence on one line. The reader is strict: a pack it cannot read is a
 problem with its reason, never bound and never skipped in silence.
 
-Where packs are read from: the main checkout's committed state (HEAD), or its working tree when it has no commit yet,
+Where packs are read from: what is committed in the project's own folder (HEAD), or its working tree when it has no commit yet,
 as adr.py reads ADRs.
 
 The spec answers every pack that applies in an optional section, `## Policies`, after `## Principles`:
@@ -274,7 +274,7 @@ def files_on_disk(root: Path, folder: str) -> Tuple[Dict[str, str], List[str]]:
 
 
 def listing(project: Path, config: Any, commit: Optional[str] = None) -> Dict[str, Any]:
-    """The project's packs as the main checkout has them committed (HEAD, or `commit`); its working tree when it has no
+    """The project's packs as the project's own folder has them committed (HEAD, or `commit`); its working tree when it has no
     commit yet. Reads only. {"dir", "source", "commit", "packs", "problems"}."""
     folder, setting = folder_of(config)
     rev = commit or adr.head_of(Path(project))

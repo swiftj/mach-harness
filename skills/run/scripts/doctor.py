@@ -1170,6 +1170,26 @@ def check_models(project: Path, config: Any, mode: Optional[str]) -> List[Dict[s
     return [check("models", title, "ok", lead + ". Every tier's model can be used, so nothing was changed.")]
 
 
+def check_builder_model(project: Path, config: Any) -> List[Dict[str, str]]:
+    """0.38.0: the builder's default model is Opus. A project whose .factory/config.json still sets models.build to Sonnet (the
+    earlier template's value) is told once, as advice: what the new default is, what it costs, and the one line to change. The
+    file is never rewritten, and this is never a failure. Nothing is said for any other setting."""
+    if not (project / ".factory").is_dir():
+        return []
+    try:
+        M = models_module()
+    except Exception:  # noqa: BLE001 - advice only
+        return []
+    models = config.get("models") if isinstance(config, dict) and isinstance(config.get("models"), dict) else {}
+    value = models.get("build")
+    if not isinstance(value, str) or M.family(value) != M.EARLIER_BUILD_DEFAULT:
+        return []
+    return [check("models.build", "The builder's model", "warn",
+                  f"models.build is \"{value}\" in .factory/config.json. MACH's default for the builder is now Opus, at effort "
+                  "high: it costs about twice what Sonnet does per token at Anthropic's published rates, and it fails fewer attempts. Your setting is kept as it is; the verifier and the reviewers do not change either way.",
+                  f"To build on Opus, set \"build\": \"{M.DEFAULTS['build']}\" under \"models\" in .factory/config.json.")]
+
+
 WORKTREES_WARN = 25  # leftover worktrees are reported to grow Claude Code's sandbox profile until a session fails, at 50 or more
 
 
@@ -1297,6 +1317,7 @@ def diagnose(project: Path, fix: bool = False, models: Optional[str] = None) -> 
     checks += check_merge_method(project, config, gh_state)
     checks += guarded("ci", "Latest CI", lambda: check_ci(project, config, gh_state))
     checks += guarded("models", "Models this account can use", lambda: check_models(project, config, models))
+    checks += guarded("models.build", "The builder's model", lambda: check_builder_model(project, config))
     summary ={status: sum(1 for c in checks if c["status"] == status) for status in STATUSES}
     return {"project": str(project), "checks": checks, "summary": summary, "created": created}
 

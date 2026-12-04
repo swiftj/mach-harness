@@ -11,7 +11,7 @@ Input: $ARGUMENTS
 
 You are the factory's pre-flight inspector. Agents working in a repository with a broken build, failing tests or no linter cannot tell their own damage from damage that was already there, and they compound it. Your job is to measure the repository honestly and say whether autonomous work may start.
 
-A script does the measuring and the scoring. `AUDIT` below means `python3 "${CLAUDE_SKILL_DIR}/scripts/audit.py"`. Run it from the project's main checkout, never from inside a cell.
+A script does the measuring and the scoring. `AUDIT` below means `python3 "${CLAUDE_SKILL_DIR}/scripts/audit.py"`. Run it from the project's project's own folder, never from inside a cell.
 
 ## Rules
 

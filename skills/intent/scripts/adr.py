@@ -21,7 +21,7 @@ The parser is strict and standard-library only: a file it cannot read is reporte
 reason, never treated as accepted and never skipped in silence.
 
 Where ADRs are read from:
-    the main checkout's committed state (HEAD), or its working tree when it has no commits yet;
+    what is committed in the project's own folder (HEAD), or its working tree when it has no commits yet;
     plus, for a cell, the ADR files its own branch added (a ticket's proposals). A branch that changes or
     deletes an ADR the main branch has is reported as a problem: only people change ADRs.
 
@@ -398,7 +398,7 @@ _LISTINGS: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
 
 
 def main_listing(project: Path, config: Any, commit: Optional[str] = None) -> Dict[str, Any]:
-    """The project's ADRs as the main checkout has them committed (HEAD, or `commit`); its working tree when it has
+    """The project's ADRs as the project's own folder has them committed (HEAD, or `commit`); its working tree when it has
     no commit yet. Reads only. {"dir", "source", "commit", "adrs", "problems"}."""
     folder, setting = folder_of(config)
     rev = commit or head_of(Path(project))
@@ -417,7 +417,7 @@ def main_listing(project: Path, config: Any, commit: Optional[str] = None) -> Di
 
 
 def full_listing(project: Path, config: Any) -> Dict[str, Any]:
-    """`adr list`: the committed ADRs, plus files in the main checkout's working tree that are new or edited and
+    """`adr list`: the committed ADRs, plus files in the project's own folder that are new or edited and
     not committed yet (they bind nothing until they are merged)."""
     listing = main_listing(project, config)
     folder = listing["dir"]
@@ -443,7 +443,7 @@ def cell_work(project: Path, cell: Dict[str, Any], cell_root: Path) -> Path:
 
 
 def cell_view(project: Path, config: Any, cell_root: Path, cell: Dict[str, Any], commit: Optional[str] = None) -> Dict[str, Any]:
-    """The ADRs that bind or concern one cell: the main checkout's committed ADRs (at `commit` when given), and the
+    """The ADRs that bind or concern one cell: the commit in the project's own folderted ADRs (at `commit` when given), and the
     ADR files this ticket's branch added. Reads only.
 
     Returns {"dir", "main_commit", "adrs" (main then the ticket's own, each with "origin"), "own", "changed",
@@ -733,7 +733,7 @@ def shared_names(project: Path, folder: str) -> List[str]:
 
 
 def next_number(project: Path, config: Any) -> int:
-    """The next free ADR number: above every number on the main branch, in the main checkout's working tree, on every
+    """The next free ADR number: above every number on the main branch, in the project's own folder, on every
     open cell's branch, and on the shared repository as last fetched (origin's main and its other branches, where open
     pull requests' ADRs are), so two proposals on one machine never take one number, and two engineers rarely do."""
     folder, _ = folder_of(config)
@@ -798,7 +798,7 @@ def render(title: str, *, applies_to: Sequence[str] = (), context: str = "", opt
 #
 # One Markdown map of the accepted and proposed ADRs, for people: `docs/architecture/overview.md` by default
 # (`adr.overview` in .factory/config.json moves it). The ADRs are the authority; no station reads the overview and no
-# plan is checked against it. `run.py adr overview` writes it in the main checkout's working tree with a marker naming
+# plan is checked against it. `run.py adr overview` writes it in the project's own folder with a marker naming
 # the ADRs (ID and digest) it was written from, so a later run can say whether it is behind.
 
 DEFAULT_OVERVIEW = "docs/architecture/overview.md"
@@ -930,7 +930,7 @@ def renumber_command(name: str) -> str:
 
 
 def renumber(project: Path, config: Any, name: str) -> Dict[str, Any]:
-    """Give the ADR file `name` (in the main checkout's working tree) the next free number: rename the file, change its own
+    """Give the ADR file `name` (in the project's own folder) the next free number: rename the file, change its own
     ADR-NNNN mentions, and every reference to it in the other ADRs and the overview. Writes files only; never commits.
 
     A reference by file name always means this file and is changed. A bare `ADR-NNNN` in another file is changed only when

@@ -127,7 +127,7 @@ class OpenTest(test_cell.Base, Sandbox):
         self.assertEqual(git(work, "show", "HEAD:.claude/agents/mach-builder.md").stdout, "builder v1\n", "the branch still carries the files")
         skipped = {line[2:] for line in git(work, "ls-files", "-t").stdout.splitlines() if line.startswith("S ")}
         self.assertEqual(skipped, set(CLAUDE_FILES))
-        # The main checkout is untouched: full, clean, not sparse.
+        # The project's own folder is untouched: full, clean, not sparse.
         self.assertFalse(workspace.is_sparse(self.project))
         for name in CLAUDE_FILES:
             self.assertTrue((self.project / name).is_file(), name)
