@@ -87,7 +87,7 @@ commit messages of the five Factory parts), so this is the first.
 | 56 | 233 | `RUN adr new --title --context --decision --option... --consequence... --applies-to...` | `mach adr new ... --json` (each repeatable flag once per item) | `file`, `adr_status` | |
 | 57 | 256 | `RUN adr new --baseline <topic> ... [--open-point]... [--serves]...` | `mach adr new --baseline <topic> ... --json` | `open_points`, `next` | |
 | 58 | 280 | `RUN adr new --document-decision <n> ...` | `mach adr new --document-decision <n> ... --json` | | |
-| 59 | 234, 286, 287 | `RUN adr overview` (reads) | `mach adr overview --json` | `adrs`, `file`, `overview.{behind, changes}`, `setting_problem`, `needs`, `designs`, `needs_problem`, `designs_problems` | **MISSING**: the read-only answer has no `needs`, `designs`, `needs_problem`, `designs_problems` (belt/adr.go adrOverview; 0.38.1 overview_view gave them). |
+| 59 | 234, 286, 287 | `RUN adr overview` (reads) | `mach adr overview --json` | `adrs`, `file`, `overview.{behind, changes}`, `setting_problem`, `needs`, `designs`, `needs_problem`, `designs_problems` | Read-only form carries them from the ADR baseline (belt/adr.go adrOverview with Needs.Baseline.OverviewFacts), as 0.38.1 overview_view did. |
 | 60 | 288 | `RUN adr overview --context --parts --data-flow [--note]` | `mach adr overview --context "<t>" --parts "<m>" --data-flow "<m>" [--note "<t>"] --json` | `file`, `next` | |
 | 61 | 264, 267 | `RUN adr settle <ADR> --point <n> --answer "<a>" [--decision "<d>"] [--not-decided]` | `mach adr settle <ADR> --point <n> --answer "<a>" ... --json` | `open_points` | |
 | 62 | 255, 269 | `RUN adr baseline` | `mach adr baseline --json` | `covered`, `waiting`, `to_draft[].{description, evidence, no_evidence, from_product, from_documents}`, `needs`, `needs_problem`, `designs`, `designs_problems`, `documents.{ask_for_documents, named, decisions, changed}`, `open_points_from_documents`, `open_points_left`, `ready_to_accept`, `landing`, `tickets_waiting`, `baseline_covered`, `next` | |
@@ -254,7 +254,6 @@ Commands that kept a status in the answer and exit 0 in both versions, so a call
 
 | Caller | Field | Go answer | What to do |
 |---|---|---|---|
-| skills/run/SKILL.md:287 | `adr overview` (read): `needs`, `designs`, `needs_problem`, `designs_problems` | belt/adr.go adrOverview read-only map has `reads_only`, `file`, `setting`, `setting_problem`, `adrs`, `overview`, `diagram_kinds`, `write_with`, `next`, `note` | add them (0.38.1 run.py overview_view `public`) |
 | skills/run/SKILL.md:114 | `engineer.cell_script` | belt/step.go `Engineer.Command` (`command`) | the SKILL names `command` |
 | skills/run/SKILL.md:80; workflows/belt.js:138, 141, 331, 336, 339 | `where`/`workflow_args`: `run_script`, `python` | belt/status.go `Where`, belt/asked.go `Place`: `mach` | belt.js and the SKILL use `mach` |
 | skills/run/SKILL.md:432 | `factory status`: `native_in_python` | not in supervise `Status` | dropped with the Python: the SKILL sentence goes |
