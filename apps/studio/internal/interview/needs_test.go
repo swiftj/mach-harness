@@ -41,13 +41,6 @@ func TestTheNeedsConversationMayOnlyReadRecordNeedsAndMapADesign(t *testing.T) {
 	os.Symlink(filepath.Join(draft, "product", "designs", "DES-01"), filepath.Join(draft, "product", "designs", "DES-09"))
 	p := r.bridge.Paths()
 	allow, deny := needsRules(t, p)
-	var scripts, pythons []string
-	for _, s := range p.Scripts {
-		scripts = append(scripts, regexp.QuoteMeta(s))
-	}
-	for _, py := range p.Pythons {
-		pythons = append(pythons, regexp.QuoteMeta(py))
-	}
 	input := p.DesignMapInput()
 	if input != filepath.Join(r.project, ".factory", "studio", "interviews", "inputs", "needs.design-map.json") {
 		t.Fatalf("the map input is %s", input)
@@ -56,10 +49,10 @@ func TestTheNeedsConversationMayOnlyReadRecordNeedsAndMapADesign(t *testing.T) {
 		t.Fatal("the map input must not be inside the draft workspace, where the engine keeps its own map")
 	}
 	quoted := regexp.QuoteMeta(input)
-	bash := regexp.MustCompile(`^Bash\((` + strings.Join(pythons, "|") + `) "?(` + strings.Join(scripts, "|") + `)"? ` +
+	bash := regexp.MustCompile(`^Bash\(` + testkit.MachPrefix(p.Machs) + ` ` +
 		`(where|status|validate|refresh|need list|design list|principle list|policy list|` +
 		`need add \*|need set \*|need none \*|design show \*|` +
-		`design map (DES-01|DES-03) --from[ =](` + quoted + `|"` + quoted + `"))\)$`)
+		`design map (DES-01|DES-03) --from[ =](` + quoted + `|"` + quoted + `"))( --json)?\)$`)
 	counts := map[string]int{}
 	for _, rule := range allow {
 		switch {
@@ -93,10 +86,10 @@ func TestTheNeedsConversationMayOnlyReadRecordNeedsAndMapADesign(t *testing.T) {
 			t.Errorf("a wildcard design map rule: %s", rule)
 		}
 	}
-	// 8 plain reads, 4 commands with their options, and design map for 2 designs in 4 spellings, for
-	// 2 scripts x 2 spellings x each interpreter; exactly one file to edit.
-	if counts["edit"] != 1 || counts["bash"] != (8+4+2*4)*2*2*len(p.Pythons) {
-		t.Fatalf("counts %v with %d interpreters", counts, len(p.Pythons))
+	// 8 plain reads and design map for 2 designs in 4 spellings, each also with --json, and 4 commands
+	// with their options, for each spelling of the program; exactly one file to edit.
+	if counts["edit"] != 1 || counts["bash"] != ((8+2*4)*2+4)*testkit.MachSpellings(p.Machs) {
+		t.Fatalf("counts %v with %d spellings", counts, testkit.MachSpellings(p.Machs))
 	}
 	for _, op := range append(append([]string{}, needsActs...), "slice", "project", "epic", "principle add", "principle publish", "policy accept",
 		"jira", "prd", "request", "idea", "brief", "case", "verdict", "lookback", "acceptance") {
@@ -160,11 +153,10 @@ func TestTheSliceInterviewAndTheShapeConversationReachNoneOfTheNeeds(t *testing.
 
 func TestTheNeedsCommandFollowsTheInstall(t *testing.T) {
 	for continueCommand, want := range map[string]string{
-		"/mach:studio continue": "/mach:studio needs",
 		"/mach-studio continue": "/mach-studio needs",
-		"/mach:studio":          "",
-		"two words continue":            "",
-		"":                              "",
+		"/mach-studio":          "",
+		"two words continue":    "",
+		"":                      "",
 	} {
 		if got := interview.NeedsCommandOf(continueCommand); got != want {
 			t.Errorf("NeedsCommandOf(%q) = %q, want %q", continueCommand, got, want)
@@ -173,13 +165,13 @@ func TestTheNeedsCommandFollowsTheInstall(t *testing.T) {
 }
 
 func TestTheNeedsConversationRunsWithItsOwnRulesAndRecords(t *testing.T) {
-	script := testkit.Script(t)
+	mach := testkit.Mach(t)
 	needsFile := filepath.Join(".factory", "studio", "draft", "product", "needs.json")
 	r := newRig(t,
 		testkit.Turn{Text: "❓ **Q1** - **People**: Who uses it, how many, from where, and at what busiest moment?", Tools: []testkit.FakeTool{
-			{ID: "toolu_1", Name: "Bash", Input: map[string]any{"command": `python3 "` + script + `" need list`}},
-			{ID: "toolu_2", Name: "Bash", Input: map[string]any{"command": `python3 "` + script + `" need none --kind given`}, Write: needsFile},
-			{ID: "toolu_3", Name: "Bash", Input: map[string]any{"command": `python3 "` + script + `" need publish`}, Denied: true},
+			{ID: "toolu_1", Name: "Bash", Input: map[string]any{"command": `'` + mach + `' studio need list --json`}},
+			{ID: "toolu_2", Name: "Bash", Input: map[string]any{"command": `'` + mach + `' studio need none --kind given --json`}, Write: needsFile},
+			{ID: "toolu_3", Name: "Bash", Input: map[string]any{"command": `'` + mach + `' studio need publish --json`}, Denied: true},
 		}},
 	)
 	os.MkdirAll(testkit.Draft(r.project, "product"), 0o755)
@@ -213,7 +205,7 @@ func TestTheNeedsConversationRunsWithItsOwnRulesAndRecords(t *testing.T) {
 	p := r.bridge.Paths()
 	first := calls[0].Argv
 	session := first[indexOf(first, "--session-id")+1]
-	want := p.Args(interview.NeedsSubject, interview.TurnOptions{BudgetUSD: 2, SessionID: session}, "/mach:studio needs. "+interview.NeedsOpeningNote)
+	want := p.Args(interview.NeedsSubject, interview.TurnOptions{BudgetUSD: 2, SessionID: session}, "/mach-studio needs. "+interview.NeedsOpeningNote)
 	if strings.Join(first, "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("argv\n got %q\nwant %q", first, want)
 	}

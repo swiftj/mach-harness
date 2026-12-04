@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-// The engine's own ID patterns (product.py), plus a length cap the engine does not need.
+// The engine's own ID patterns, plus a length cap the engine does not need.
 var (
 	ProjectIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,63}$`)
 	EpicIDPattern    = regexp.MustCompile(`^EPIC-[0-9]{3,}$`)

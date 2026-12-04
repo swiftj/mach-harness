@@ -1,5 +1,7 @@
 // mach-studio is the local host for the visual Product Studio: it serves the embedded web app on
-// the loopback interface and passes the app's requests to the Product Studio engine (studio.py).
+// the loopback interface and passes the app's requests to MACH's program (mach studio).
+//
+// `mach app studio` starts it as: mach-studio --project <project> --mach <mach> --no-open.
 package main
 
 import (
@@ -48,8 +50,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	projectFlag := flags.String("project", "", "the project folder (default: the nearest folder above the current one that holds the project's tool folder or .git)")
 	noOpen := flags.Bool("no-open", false, "do not open a browser; only print the address")
 	port := flags.Int("port", 0, "the loopback port to listen on (default: a free one)")
-	python := flags.String("python", "", "the Python interpreter (default: python3 on PATH)")
-	script := flags.String("engine", "", "the path to studio.py (default: found next to this program, then in the project)")
+	machFlag := flags.String("mach", "", "MACH's program (default: the project's .factory/bin/mach)")
 	claudeFlag := flags.String("claude", "", "the claude command for interviews (default: claude on PATH)")
 	model := flags.String("model", "", "the model for interviews (default: the person's Claude Code default)")
 	budget := flags.Float64("budget-per-turn", 2, "the spending cap in US dollars for each interview turn")
@@ -81,16 +82,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if info, err := os.Stat(project); err != nil || !info.IsDir() {
 		return fmt.Errorf("%s is not a folder", project)
 	}
-	executable, _ := os.Executable()
-	located, err := engine.LocateScript(*script, executable, project)
+	located, err := engine.LocateMach(*machFlag, project)
 	if err != nil {
 		return err
 	}
-	interpreter, err := engine.LocatePython(*python)
-	if err != nil {
-		return err
-	}
-	eng, err := engine.New(engine.Config{Python: interpreter, Script: located.Script, Project: project})
+	eng, err := engine.New(engine.Config{Mach: located.Mach, Project: project})
 	if err != nil {
 		return err
 	}
@@ -144,7 +140,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	bridge, err := interview.New(interview.Config{
 		ReadDirs: readDirs,
-		Project:  project, Python: interpreter, Script: located.Script, Claude: claudePath, Model: *model,
+		Project:  project, Mach: located.Mach, Claude: claudePath, Model: *model,
 		BudgetUSD: *budget, TurnTimeout: *turnTimeout, HostEnv: os.Environ(), Logger: logger,
 	})
 	if err != nil {

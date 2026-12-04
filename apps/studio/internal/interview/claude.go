@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -27,8 +28,7 @@ import (
 // Config fixes how interviews run for one project. Everything is resolved at start-up.
 type Config struct {
 	Project     string        // the project's real path
-	Python      string        // the host's interpreter (absolute)
-	Script      string        // studio.py (absolute)
+	Mach        string        // MACH's program this host runs (absolute)
 	Claude      string        // the claude binary (absolute); "" when not found
 	Model       string        // "" for the person's own default
 	BudgetUSD   float64       // spending cap per turn; default 2
@@ -70,28 +70,20 @@ func New(cfg Config) (*Claude, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = log.New(io.Discard, "", 0)
 	}
-	realScript, err := filepath.EvalSymlinks(cfg.Script)
-	if err != nil {
-		return nil, fmt.Errorf("the engine script cannot be resolved: %w", err)
+	if cfg.Mach == "" || !filepath.IsAbs(cfg.Mach) {
+		return nil, errors.New("the path of MACH's program must be absolute")
 	}
 	home := filepath.Join(cfg.Project, ".factory", "studio", "interviews")
-	plugin := filepath.Join(home, "plugin")
-	link := filepath.Join(plugin, "skills", "studio", "scripts", "studio.py")
 	p := Paths{
-		Project:    cfg.Project,
-		Draft:      filepath.Join(cfg.Project, ".factory", "studio", "draft"),
-		Home:       home,
-		PluginDir:  plugin,
-		SkillDir:   filepath.Dir(filepath.Dir(realScript)),
-		LinkScript: link,
-		RealScript: realScript,
-		Pythons:    interpreters(cfg.Python),
+		Project:  cfg.Project,
+		Draft:    filepath.Join(cfg.Project, ".factory", "studio", "draft"),
+		Home:     home,
+		SkillDir: filepath.Join(cfg.Project, ".claude", "skills", "mach-studio"),
+		Machs:    machPaths(cfg.Mach, filepath.Join(cfg.Project, ".factory", "bin", "mach")),
+		ReadDirs: cfg.ReadDirs,
+		Inputs:   filepath.Join(home, "inputs"),
 	}
-	p.Scripts = []string{link, realScript}
-	p.ReadDirs = cfg.ReadDirs
-	p.Inputs = filepath.Join(home, "inputs")
-	sort.Strings(p.Scripts)
-	c := &Claude{cfg: cfg, paths: p, env: Environment(cfg.HostEnv), command: ContinueCommandFor(cfg.Script),
+	c := &Claude{cfg: cfg, paths: p, env: Environment(cfg.HostEnv), command: ContinueCommand,
 		sessions: map[string]*session{}, bySlice: map[string]*session{}}
 	return c, nil
 }
@@ -130,26 +122,27 @@ func ReadDirsFromWhere(where json.RawMessage, project string) []string {
 	return dirs
 }
 
-// interpreters: "python3" as the skill types it, plus the absolute interpreter it resolves to.
-func interpreters(python string) []string {
-	names := []string{"python3"}
-	add := func(name string) {
-		for _, n := range names {
-			if n == name {
-				return
+// machPaths are the absolute paths of MACH's program the model may type: each given path and its
+// real path, once each, in order.
+func machPaths(paths ...string) []string {
+	var out []string
+	for _, path := range paths {
+		for _, p := range []string{path, realPath(path)} {
+			if p != "" && !slices.Contains(out, p) {
+				out = append(out, p)
 			}
 		}
-		names = append(names, name)
 	}
-	if python != "" {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		out, err := exec.CommandContext(ctx, python, "-I", "-c", "import sys; print(sys.executable)").Output()
-		if err == nil && strings.TrimSpace(string(out)) != "" {
-			add(strings.TrimSpace(string(out)))
-		}
+	sort.Strings(out)
+	return out
+}
+
+func realPath(path string) string {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return ""
 	}
-	return names
+	return real
 }
 
 // Paths exposes the fixed paths (for tests and the README's examples).
@@ -166,6 +159,10 @@ func (c *Claude) Available() (bool, string) {
 		c.cap = CheckClaude(context.Background(), c.cfg.Claude, c.cfg.Project, c.env)
 	}
 	if c.cap.OK {
+		if !c.skillInstalled() {
+			return false, "MACH's Product Studio skill is not installed in this project (.claude/skills/mach-studio), so the interview cannot start here. " +
+				"Install MACH in this project, then reload this page."
+		}
 		return true, ""
 	}
 	return false, c.cap.Reason + " You can continue the interview in Claude Code: " + c.command + " SLICE-NNN."
@@ -327,45 +324,21 @@ func (c *Claude) saveRecord(r record) error {
 	return os.Rename(tmp, path)
 }
 
-// prepare makes the interviews folder and the stable one-skill plugin (POC section 4.4): its
-// path never changes, because a resumed session keeps using the skill folder it recorded.
+// skillInstalled says whether the studio skill is installed in the project, where the interviewer
+// opens it as /mach-studio.
+func (c *Claude) skillInstalled() bool {
+	info, err := os.Stat(filepath.Join(c.paths.SkillDir, "SKILL.md"))
+	return err == nil && info.Mode().IsRegular()
+}
+
+// prepare makes the interviews folder and the folder of the files a conversation may hand MACH.
+// The skill is the project's own (.claude/skills/mach-studio), which Claude Code loads from the
+// interviewer's working folder.
 func (c *Claude) prepare() error {
-	if _, err := security.EnsureDir(c.cfg.Project, ".factory", "studio", "interviews", "plugin", ".claude-plugin"); err != nil {
-		return err
-	}
-	if _, err := security.EnsureDir(c.cfg.Project, ".factory", "studio", "interviews", "plugin", "skills"); err != nil {
-		return err
-	}
 	if _, err := security.EnsureDir(c.cfg.Project, ".factory", "studio", "interviews", "inputs"); err != nil {
 		return err
 	}
-	manifest := filepath.Join(c.paths.PluginDir, ".claude-plugin", "plugin.json")
-	want := []byte(`{"name": "mach", "version": "0.0.0-interviewer", "description": "Product Studio interviewer"}`)
-	if have, err := os.ReadFile(manifest); err != nil || string(have) != string(want) {
-		if info, err := os.Lstat(manifest); err == nil && !info.Mode().IsRegular() {
-			return errors.New("the interviewer plugin's manifest is not a regular file")
-		}
-		if err := os.WriteFile(manifest, want, 0o666); err != nil {
-			return err
-		}
-	}
-	link := filepath.Join(c.paths.PluginDir, "skills", "studio")
-	info, err := os.Lstat(link)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
-		return err
-	case info.Mode()&fs.ModeSymlink == 0:
-		return errors.New("the interviewer plugin's skill entry is not a link; remove " + link)
-	default:
-		if target, _ := os.Readlink(link); target == c.paths.SkillDir {
-			return nil
-		}
-		if err := os.Remove(link); err != nil {
-			return err
-		}
-	}
-	return os.Symlink(c.paths.SkillDir, link)
+	return nil
 }
 
 func randomID() string {
@@ -476,17 +449,17 @@ func (c *Claude) Start(ctx context.Context, req StartRequest) (Started, error) {
 	}
 	message := "I'm back. Let's continue."
 	if rec.Turns == 0 {
-		// Inside the interviewer the one-skill plugin is always named mach, whatever the install.
-		message = "/mach:studio continue " + subject
+		// The studio skill as MACH installs it in the project: /mach-studio.
+		message = ContinueCommand + " " + subject
 		if IsNeeds(subject) {
 			// M17: the needs conversation for the product. Nothing the person typed is added here.
-			message = "/mach:studio needs. " + NeedsOpeningNote
+			message = Skill + " needs. " + NeedsOpeningNote
 		} else if IsIdea(subject) {
 			// M16: the Shape conversation for one idea. Nothing the person typed is added here.
-			message = "/mach:studio explore " + subject + ". " + IdeaOpeningNote
+			message = Skill + " explore " + subject + ". " + IdeaOpeningNote
 		} else if IsPrd(subject) {
 			// M19: the PRD conversation for one PRD. Nothing the person typed is added here.
-			message = "/mach:studio start from " + subject + ". " + PrdOpeningNote
+			message = Skill + " start from " + subject + ". " + PrdOpeningNote
 		} else if req.Idea != "" {
 			epic := req.EpicID
 			if epic == "" {

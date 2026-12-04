@@ -58,7 +58,7 @@ func TestTheShapeConversationOverHTTP(t *testing.T) {
 		t.Fatalf("the act with interrupt: %d %+v", status, env.Error)
 	}
 	calls := testkit.Calls(t, claude)
-	if len(calls) != 1 || calls[0].Argv[len(calls[0].Argv)-1] != "/mach:studio explore IDEA-001. Explore this idea with the product manager: run idea show first, then ask open questions, one at a time." {
+	if len(calls) != 1 || calls[0].Argv[len(calls[0].Argv)-1] != "/mach-studio explore IDEA-001. Explore this idea with the product manager: run idea show first, then ask open questions, one at a time." {
 		t.Fatalf("calls %+v", calls)
 	}
 	status, env = h.call("GET", "/api/interview/history?idea_id=IDEA-001", "", nil)

@@ -31,13 +31,6 @@ func TestTheIdeaConversationMayOnlyReadLookUpAndWriteItsOwnBriefAndCase(t *testi
 		t.Fatalf("args %q", args)
 	}
 	allow, deny := args[1:split], args[split+1:]
-	var scripts, pythons []string
-	for _, s := range p.Scripts {
-		scripts = append(scripts, regexp.QuoteMeta(s))
-	}
-	for _, py := range p.Pythons {
-		pythons = append(pythons, regexp.QuoteMeta(py))
-	}
 	input := p.LookupsInput("IDEA-007")
 	if input != filepath.Join(r.project, ".factory", "studio", "interviews", "inputs", "IDEA-007.lookups.json") {
 		t.Fatalf("the lookups input is %s", input)
@@ -47,10 +40,10 @@ func TestTheIdeaConversationMayOnlyReadLookUpAndWriteItsOwnBriefAndCase(t *testi
 		t.Fatal("the lookups input must not be inside the draft workspace, where the engine keeps its own lookups")
 	}
 	quoted := regexp.QuoteMeta(input)
-	bash := regexp.MustCompile(`^Bash\((` + strings.Join(pythons, "|") + `) "?(` + strings.Join(scripts, "|") + `)"? ` +
+	bash := regexp.MustCompile(`^Bash\(` + testkit.MachPrefix(p.Machs) + ` ` +
 		`(where|status|validate|refresh|idea list|request list|principle list|policy list|epic current \*|` +
 		`idea show IDEA-007|brief show IDEA-007|brief check IDEA-007|case show IDEA-007|case check IDEA-007|` +
-		`idea lookups IDEA-007 --from[ =](` + quoted + `|"` + quoted + `"))\)$`)
+		`idea lookups IDEA-007 --from[ =](` + quoted + `|"` + quoted + `"))( --json)?\)$`)
 	edits := map[string]bool{
 		"Edit(/" + draft + "/product/briefs/IDEA-007.md)":      true,
 		"Edit(/" + draft + "/product/briefs/IDEA-007.case.md)": true,
@@ -82,10 +75,10 @@ func TestTheIdeaConversationMayOnlyReadLookUpAndWriteItsOwnBriefAndCase(t *testi
 			t.Errorf("a Write, relative or wildcard Edit rule: %s", rule)
 		}
 	}
-	// 8 plain reads, epic current, 5 reads and checks of its own idea, and idea lookups in 4 spellings,
-	// for 2 scripts x 2 spellings x each interpreter; exactly three files to edit.
-	if counts["edit"] != 3 || counts["bash"] != (8+1+5+4)*2*2*len(p.Pythons) {
-		t.Fatalf("counts %v with %d interpreters", counts, len(p.Pythons))
+	// 8 plain reads, 5 reads and checks of its own idea and idea lookups in 4 spellings, each also with
+	// --json, and epic current with its options, for each spelling of the program; exactly three files to edit.
+	if counts["edit"] != 3 || counts["bash"] != ((8+5+4)*2+1)*testkit.MachSpellings(p.Machs) {
+		t.Fatalf("counts %v with %d spellings", counts, testkit.MachSpellings(p.Machs))
 	}
 	for _, op := range append(append([]string{}, shapeActs...), "idea map-status", "idea chain", "slice", "reconcile", "project", "epic add",
 		"epic set", "principle add", "principle publish", "policy accept", "jira", "prd", "request pick", "request met", "acceptance") {
@@ -135,13 +128,13 @@ func TestTheSliceInterviewReachesNoneOfShape(t *testing.T) {
 }
 
 func TestAnIdeaConversationRunsWithItsOwnRulesAndRecords(t *testing.T) {
-	script := testkit.Script(t)
+	mach := testkit.Mach(t)
 	brief := filepath.Join(".factory", "studio", "draft", "product", "briefs", "IDEA-001.md")
 	r := newRig(t,
 		testkit.Turn{Text: "❓ **Q1** - **The problem**: What happens today that you would like to be different?", Tools: []testkit.FakeTool{
-			{ID: "toolu_1", Name: "Bash", Input: map[string]any{"command": `python3 "` + script + `" idea show IDEA-001`}},
+			{ID: "toolu_1", Name: "Bash", Input: map[string]any{"command": `'` + mach + `' studio idea show IDEA-001 --json`}},
 			{ID: "toolu_2", Name: "Write", Input: map[string]any{"file_path": "/x/product/briefs/IDEA-001.md"}, Write: brief},
-			{ID: "toolu_3", Name: "Bash", Input: map[string]any{"command": `python3 "` + script + `" verdict record IDEA-001 --decision go --reason yes`}, Denied: true},
+			{ID: "toolu_3", Name: "Bash", Input: map[string]any{"command": `'` + mach + `' studio verdict record IDEA-001 --decision go --reason yes --json`}, Denied: true},
 		}},
 	)
 	os.MkdirAll(testkit.Draft(r.project, "product", "briefs"), 0o755)
@@ -175,7 +168,7 @@ func TestAnIdeaConversationRunsWithItsOwnRulesAndRecords(t *testing.T) {
 	p := r.bridge.Paths()
 	first := calls[0].Argv
 	session := first[indexOf(first, "--session-id")+1]
-	want := p.Args("IDEA-001", interview.TurnOptions{BudgetUSD: 2, SessionID: session}, "/mach:studio explore IDEA-001. "+interview.IdeaOpeningNote)
+	want := p.Args("IDEA-001", interview.TurnOptions{BudgetUSD: 2, SessionID: session}, "/mach-studio explore IDEA-001. "+interview.IdeaOpeningNote)
 	if strings.Join(first, "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("argv\n got %q\nwant %q", first, want)
 	}

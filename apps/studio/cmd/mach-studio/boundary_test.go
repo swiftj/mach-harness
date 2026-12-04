@@ -14,16 +14,16 @@ import (
 // stay separate (contract section 5). This scans every Go source file and the embedded web app.
 //
 // The only allowed mentions of the tool folder are the draft workspace path, the project marker
-// used to find the project root, and the host's own machine-local folder (its lock and the next
-// one-time link; it writes nothing else there and reads nothing it did not write); they are
-// removed before the scan.
+// used to find the project root, the host's own machine-local folder (its lock and the next
+// one-time link; it writes nothing else there and reads nothing it did not write), and MACH's
+// program, which the host runs only as `mach studio`; they are removed before the scan.
 func TestTheHostNeverNamesTheEngineeringLine(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
 	}
 	self, _ := filepath.Abs("boundary_test.go")
-	allowed := []string{`".factory/studio/draft"`, `".factory/local/studio"`, `".factory"`}
+	allowed := []string{`".factory/studio/draft"`, `".factory/local/studio"`, `".factory"`, `.factory/bin/mach`}
 	forbidden := []*regexp.Regexp{
 		regexp.MustCompile(`(?i)factory`),
 		regexp.MustCompile(`(?i)\brun\.py\b`),
@@ -80,7 +80,12 @@ func TestFlags(t *testing.T) {
 	if err := run(context.Background(), []string{"stray"}, &out, &errs); err == nil || !strings.Contains(err.Error(), "unexpected argument") {
 		t.Fatalf("a stray argument: %v", err)
 	}
-	if err := run(context.Background(), []string{"--engine", filepath.Join(t.TempDir(), "missing.py"), "--no-open"}, &out, &errs); err == nil {
-		t.Fatal("a missing engine was accepted")
+	if err := run(context.Background(), []string{"--project", t.TempDir(), "--mach", filepath.Join(t.TempDir(), "missing"), "--no-open"}, &out, &errs); err == nil ||
+		!strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("a missing mach was accepted: %v", err)
+	}
+	// Without --mach, the project's own: a project where MACH is not installed has none.
+	if err := run(context.Background(), []string{"--project", t.TempDir(), "--no-open"}, &out, &errs); err == nil || !strings.Contains(err.Error(), "--mach") {
+		t.Fatalf("no mach: %v", err)
 	}
 }

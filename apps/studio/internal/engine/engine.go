@@ -3,7 +3,6 @@ package engine
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -18,8 +17,7 @@ import (
 
 // Config fixes everything about how the engine is run. It is resolved once, at start-up.
 type Config struct {
-	Python  string // absolute path to the interpreter
-	Script  string // absolute path to studio.py
+	Mach    string // absolute path to MACH's program, mach
 	Project string // absolute, symlink-free project root
 
 	Timeout        time.Duration // per call; default 60s
@@ -37,16 +35,13 @@ type Engine struct {
 
 // New checks the configuration and returns an engine for one project.
 func New(cfg Config) (*Engine, error) {
-	for name, path := range map[string]string{"interpreter": cfg.Python, "engine script": cfg.Script, "project": cfg.Project} {
+	for name, path := range map[string]string{"mach program": cfg.Mach, "project": cfg.Project} {
 		if path == "" || !filepath.IsAbs(path) {
 			return nil, fmt.Errorf("the %s path must be absolute", name)
 		}
 	}
-	if info, err := os.Stat(cfg.Python); err != nil || info.IsDir() {
-		return nil, fmt.Errorf("the interpreter %s cannot be used", cfg.Python)
-	}
-	if info, err := os.Stat(cfg.Script); err != nil || !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("the engine script %s cannot be used", cfg.Script)
+	if info, err := os.Stat(cfg.Mach); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+		return nil, fmt.Errorf("MACH's program %s cannot be run", cfg.Mach)
 	}
 	if info, err := os.Stat(cfg.Project); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("the project %s is not a folder", cfg.Project)
@@ -168,12 +163,7 @@ func (e *Engine) run(parent context.Context, op Operation, argv []string) Envelo
 	ctx, cancel := context.WithTimeout(parent, limit)
 	defer cancel()
 
-	// -I: isolated (no PYTHON* variables, no user site, script folder only as studio.py adds it);
-	// -B: write no bytecode next to the engine.
-	// --app: the engine words what a person reads for the app (no terminal commands) and adds a
-	// structured hint to a refusal. Decisions and artifacts are the same as in the terminal.
-	full := append([]string{"-I", "-B", e.cfg.Script, "--project", e.cfg.Project, "--app"}, argv...)
-	cmd := exec.CommandContext(ctx, e.cfg.Python, full...)
+	cmd := exec.CommandContext(ctx, e.cfg.Mach, CommandLine(argv, e.cfg.Project)...)
 	cmd.Dir = e.cfg.Project
 	cmd.Env = childEnv(os.Environ())
 	cmd.Stdin = nil
@@ -200,77 +190,7 @@ func (e *Engine) run(parent context.Context, op Operation, argv []string) Envelo
 		}
 		code = exit.ExitCode()
 	}
-	return mapResult(op, code, stdout.buf.Bytes(), stderr.buf.Bytes())
-}
-
-// mapResult is the contract's envelope mapping.
-func mapResult(op Operation, code int, stdout, stderr []byte) Envelope {
-	switch code {
-	case 0:
-		if isObject(stdout) {
-			return OK(json.RawMessage(bytes.TrimSpace(stdout)))
-		}
-		return Fail(KindInternal, "The product engine replied with something that is not JSON.")
-	case 1:
-		if op.JSONOnFailure && isObject(stdout) {
-			return OK(json.RawMessage(bytes.TrimSpace(stdout)))
-		}
-		if message, ok := refusal(stderr); ok {
-			env := Fail(KindRefused, message)
-			env.Error.Hint = refusalHint(stderr)
-			return env
-		}
-	case 2:
-		// argparse: the engine did not accept the arguments. Its own one-line reason, no usage text.
-		if reason, ok := usageError(stderr); ok {
-			return Fail(KindInvalid, "The product engine did not accept the arguments: "+reason)
-		}
-		return Fail(KindInvalid, "The product engine did not accept the arguments.")
-	}
-	return Fail(KindInternal, fmt.Sprintf("The product engine failed unexpectedly (exit code %d).", code))
-}
-
-func isObject(out []byte) bool {
-	trimmed := bytes.TrimSpace(out)
-	return len(trimmed) > 0 && trimmed[0] == '{' && json.Valid(trimmed)
-}
-
-// refusal extracts "refused: <message>" from stderr. The message is written for a person and is
-// passed on whole, including its indented lines.
-func refusal(stderr []byte) (string, bool) {
-	text := string(stderr)
-	index := strings.Index(text, "refused: ")
-	if index < 0 || (index > 0 && text[index-1] != '\n') {
-		return "", false
-	}
-	message := strings.TrimSpace(text[index+len("refused: "):])
-	if message == "" {
-		return "", false
-	}
-	return truncate(strings.ToValidUTF8(message, "?"), 8192), true
-}
-
-// refusalHint reads the engine's "refused-hint: {kind, target}" line, if there is one and it is a
-// small JSON object.
-func refusalHint(stderr []byte) json.RawMessage {
-	for _, line := range strings.Split(string(stderr), "\n") {
-		if raw, ok := strings.CutPrefix(line, "refused-hint: "); ok {
-			raw = strings.TrimSpace(raw)
-			if len(raw) <= 512 && isObject([]byte(raw)) {
-				return json.RawMessage(raw)
-			}
-		}
-	}
-	return nil
-}
-
-func usageError(stderr []byte) (string, bool) {
-	lines := strings.Split(strings.TrimSpace(string(stderr)), "\n")
-	last := lines[len(lines)-1]
-	if _, reason, found := strings.Cut(last, " error: "); found && reason != "" {
-		return truncate(strings.ToValidUTF8(reason, "?"), 512), true
-	}
-	return "", false
+	return mapResult(op, argv, code, stdout.buf.Bytes(), stderr.buf.Bytes())
 }
 
 func truncate(s string, max int) string {
