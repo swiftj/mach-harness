@@ -1,0 +1,168 @@
+{
+ "about": "Building in two lanes: both open, lane L1 done (T01, T02), lane L2 part way (T03 done, T04 open); T05 waits for the join.",
+ "config": {
+  "user.email": "t@example.com",
+  "user.name": "t"
+ },
+ "head": "refs/heads/main",
+ "objects": {
+  "0967ef424bce6791893e9a57bb952f80fd536e93": {
+   "text": "{}\n",
+   "type": "blob"
+  },
+  "0c002423648cf229f84f31e128830ca5b9d05c65": {
+   "base64": "MTAwNjQ0IHRlc3RfYmFzZS5weQBwffUINebVDSSiUY+NGy10kENp2jEwMDY0NCB0ZXN0X3JlbGVhc2UucHkAmr3nQ/IWwXCFTy90mAy3140eUkc=",
+   "type": "tree"
+  },
+  "0c53eed3af16fb0faf0a99fec9779c5bc665502a": {
+   "text": "def invite(email):\n    return 'sent'\n",
+   "type": "blob"
+  },
+  "2622efe8d12937c7d2bd19f665f82a34c6b0377c": {
+   "base64": "NDAwMDAgLmNsYXVkZQA1zLx3hXNjDcy4zFxwWVsd3pSMWjEwMDY0NCAuZ2l0aWdub3JlAJvb+4OILiy8SfbPKCw9u56Xn3kfMTAwNjQ0IC5tY3AuanNvbgAJZ+9CS85nkYk+mle7lS+A/VNukzEwMDY0NCBSRUFETUUubWQAzy8pFHiQPkqzxeYK1gQISqIFTeM0MDAwMCBhcHAAnR3P2vGmhXxfg9wnAZx2AOH/r/g0MDAwMCBkb2NzAKGEXquZUzo28qL0wSLdOw46671oNDAwMDAgc3BlY3MAJ15rhc0JeiQ30GoGOLxV2FdeVKE0MDAwMCB0ZXN0cwB7T/q0slTut4Yw5Ek06ioyDav7jA==",
+   "type": "tree"
+  },
+  "275e6b85cd097a2437d06a0638bc55d8575e54a1": {
+   "base64": "NDAwMDAgc2xpY2VzAOR8yT3LrxhxKrRwfyrQON3yq4RS",
+   "type": "tree"
+  },
+  "318b23a24a0d5da2887e6725f4fca616a0544858": {
+   "text": "tree 786f96a2847aa529462a314f241b5ebeb5d276b6\nparent 974556249c3356beaa0aa11ed777773d38f9d757\nauthor t <t@example.com> 1796390858 -0500\ncommitter t <t@example.com> 1796390858 -0500\n\ntest(SLICE-001): T01 Table-driven test of rules R1 to R5 \u2014 tests/test_invite.py [LOCAL-001]\n",
+   "type": "commit"
+  },
+  "35ccbc778573630dccb8cc5c70595b1dde948c5a": {
+   "base64": "MTAwNjQ0IHNldHRpbmdzLmpzb24ACWfvQkvOZ5GJPppXu5UvgP1TbpM=",
+   "type": "tree"
+  },
+  "38e568a0e234500e7a77571a131c564d710b68d6": {
+   "base64": "NDAwMDAgLmNsYXVkZQA1zLx3hXNjDcy4zFxwWVsd3pSMWjEwMDY0NCAuZ2l0aWdub3JlAJvb+4OILiy8SfbPKCw9u56Xn3kfMTAwNjQ0IC5tY3AuanNvbgAJZ+9CS85nkYk+mle7lS+A/VNukzEwMDY0NCBSRUFETUUubWQAzy8pFHiQPkqzxeYK1gQISqIFTeM0MDAwMCBhcHAAnR3P2vGmhXxfg9wnAZx2AOH/r/g0MDAwMCBkb2NzAKGEXquZUzo28qL0wSLdOw46671oNDAwMDAgdGVzdHMAe0/6tLJU7reGMORJNOoqMg2r+4w=",
+   "type": "tree"
+  },
+  "3e280dfd93c1df02b99a831afcb58e63d4033150": {
+   "text": "tree f9762e8bf09e49dd844e3af2f72bcfe240ff4dce\nparent 318b23a24a0d5da2887e6725f4fca616a0544858\nauthor t <t@example.com> 1796390858 -0500\ncommitter t <t@example.com> 1796390858 -0500\n\nfeat(SLICE-001): T02 Invitation service \u2014 app/invite.py [LOCAL-001]\n",
+   "type": "commit"
+  },
+  "4b534821fc93c2ef985cfea663f599924f277f16": {
+   "text": "---\nstatus: accepted\ndate: 2026-11-18\napplies-to:\n  - topic:language\n  - topic:framework\n  - topic:storage\n  - topic:testing\n  - topic:deployment\n  - topic:coding-standards\n---\n\n# Test project: Python standard library, unittest, no storage, not deployed\n\n## Context and Problem Statement\n\nA throwaway project made by a test needs its basic technical decisions written down before it is planned.\n\n## Decision Outcome\n\nPython 3 with the standard library only and no framework; tests use unittest under tests/; the project keeps no data and is never deployed; the code follows PEP 8.\n",
+   "type": "blob"
+  },
+  "4c949299d672a5defdf99ecd7a331c9ff85ba33c": {
+   "text": "tree 38e568a0e234500e7a77571a131c564d710b68d6\nauthor t <t@example.com> 1796390857 -0500\ncommitter t <t@example.com> 1796390857 -0500\n\nwork\n",
+   "type": "commit"
+  },
+  "5498cc1afc3bb583ea866a2bdf10aff5a9f43ae8": {
+   "base64": "NDAwMDAgLmNsYXVkZQA1zLx3hXNjDcy4zFxwWVsd3pSMWjEwMDY0NCAuZ2l0aWdub3JlAJvb+4OILiy8SfbPKCw9u56Xn3kfMTAwNjQ0IC5tY3AuanNvbgAJZ+9CS85nkYk+mle7lS+A/VNukzEwMDY0NCBSRUFETUUubWQAzy8pFHiQPkqzxeYK1gQISqIFTeM0MDAwMCBhcHAAnR3P2vGmhXxfg9wnAZx2AOH/r/g0MDAwMCBkb2NzAKGEXquZUzo28qL0wSLdOw46671oNDAwMDAgc3BlY3MAJ15rhc0JeiQ30GoGOLxV2FdeVKE0MDAwMCB0ZXN0cwAMACQjZIzyKfhPMeEogwyludBcZQ==",
+   "type": "tree"
+  },
+  "6ce2751168658bcad66fa664464336151547aef9": {
+   "text": "import unittest\nfrom app.invite import invite\n\n# Proves FR-01 FR-02 FR-03 FR-04 FR-05 FR-07 INV-01 INV-02 INV-04\nclass T(unittest.TestCase):\n    def test_invite(self):\n        self.assertEqual(invite('a@example.com'), 'sent')\n",
+   "type": "blob"
+  },
+  "707df50835e6d50d24a2518f8d1b2d74904369da": {
+   "text": "import unittest\n\nclass B(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n",
+   "type": "blob"
+  },
+  "786f96a2847aa529462a314f241b5ebeb5d276b6": {
+   "base64": "NDAwMDAgLmNsYXVkZQA1zLx3hXNjDcy4zFxwWVsd3pSMWjEwMDY0NCAuZ2l0aWdub3JlAJvb+4OILiy8SfbPKCw9u56Xn3kfMTAwNjQ0IC5tY3AuanNvbgAJZ+9CS85nkYk+mle7lS+A/VNukzEwMDY0NCBSRUFETUUubWQAzy8pFHiQPkqzxeYK1gQISqIFTeM0MDAwMCBhcHAAnR3P2vGmhXxfg9wnAZx2AOH/r/g0MDAwMCBkb2NzAKGEXquZUzo28qL0wSLdOw46671oNDAwMDAgc3BlY3MAJ15rhc0JeiQ30GoGOLxV2FdeVKE0MDAwMCB0ZXN0cwCt3hln0NWKOGB2mXa1fRq/r3H/BA==",
+   "type": "tree"
+  },
+  "7b4ffab4b254eeb78630e44934ea2a320dabfb8c": {
+   "base64": "MTAwNjQ0IHRlc3RfYmFzZS5weQBwffUINebVDSSiUY+NGy10kENp2g==",
+   "type": "tree"
+  },
+  "901d029722e67d07eca9f36dd03f57ba46ba105e": {
+   "base64": "MTAwNjQ0IF9faW5pdF9fLnB5AOad4puy0dZDS4sprnda2MLkjFORMTAwNjQ0IGludml0ZS5weQAMU+7Trxb7D68Kmf7Jd5xbxmVQKg==",
+   "type": "tree"
+  },
+  "974556249c3356beaa0aa11ed777773d38f9d757": {
+   "text": "tree 2622efe8d12937c7d2bd19f665f82a34c6b0377c\nparent 4c949299d672a5defdf99ecd7a331c9ff85ba33c\nauthor t <t@example.com> 1796390857 -0500\ncommitter t <t@example.com> 1796390857 -0500\n\nspec(SLICE-001): Invite a teammate by email [LOCAL-001]\n",
+   "type": "commit"
+  },
+  "9abde743f216c170854f2f74980cb7d78d1e5247": {
+   "text": "import unittest\nfrom app.release import release\n\n# AC-01 AC-02 AC-03 FR-06 FR-08 FR-09 INV-03\nclass S(unittest.TestCase):\n    def test_release(self):\n        self.assertEqual(release(), 'released')\n",
+   "type": "blob"
+  },
+  "9bdbfb83882e2cbc49f6cf282c3dbb9e979f791f": {
+   "text": ".factory/\n__pycache__/\n",
+   "type": "blob"
+  },
+  "9d1dcfdaf1a6857c5f83dc27019c7600e1ffaff8": {
+   "base64": "MTAwNjQ0IF9faW5pdF9fLnB5AOad4puy0dZDS4sprnda2MLkjFOR",
+   "type": "tree"
+  },
+  "a1845eab99533a36f2a2f4c122dd3b0e3aebbd68": {
+   "base64": "NDAwMDAgYWRyAObPSzQ9pKsHyRweGhVs+1n0IBKA",
+   "type": "tree"
+  },
+  "adde1967d0d58a3860769976b57d1abfaf71ff04": {
+   "base64": "MTAwNjQ0IHRlc3RfYmFzZS5weQBwffUINebVDSSiUY+NGy10kENp2jEwMDY0NCB0ZXN0X2ludml0ZS5weQBs4nURaGWLytZvpmRGQzYVFUeu+Q==",
+   "type": "tree"
+  },
+  "cf2f291478903e4ab3c5e60ad604084aa2054de3": {
+   "text": "# Sample\n",
+   "type": "blob"
+  },
+  "dc9975151ce1a440eae39159ff98b5bafc5c7fdf": {
+   "text": "# SLICE-001: Invite a teammate by email\n\n## Summary\n\n- **Actor:** Workspace admin\n- **Trigger:** The admin submits one email address on the Members page\n- **Outcome:** The invitee receives an invitation email and one seat is held for them\n\n## Scope\n\n### In scope\n\n- Inviting one teammate by email from the Members page\n- Holding a seat for the invitee as soon as the invitation is sent\n- Refusing invitations that break a seat, duplicate, or email rule\n\n### Out of scope\n\n- Inviting many teammates at once from a file (Deferred to SLICE-002)\n- Accepting an invitation and joining the workspace (Deferred to SLICE-003)\n- Reminder emails for invitations nobody has accepted (Deferred to SLICE-004)\n\n## Preconditions\n\n- The admin is signed in to a workspace with at least one purchased seat\n- The workspace's purchased seat count is known\n\n## Invariants\n\n- **INV-01:** A workspace MUST NOT have more members and pending invitations than purchased seats.\n- **INV-02:** An email address MUST NOT hold more than one membership or pending invitation in the same workspace.\n- **INV-03:** An invitation link MUST stop working 7 days after it is sent.\n- **INV-04:** An invitation MUST be sent only to an email address that has text before and after a single at sign.\n\n## Functional requirements\n\n- **FR-01:** [Event-driven] When the admin submits an invitation that passes every check, the system SHALL reserve one seat for the invitee.\n- **FR-02:** [Event-driven] When a seat is reserved for an invitee, the system SHALL send the invitation email to the invitee within 60 seconds.\n- **FR-03:** [Unwanted behavior] If the email address is not valid, then the system SHALL reject the invitation and display \"Enter a valid email address.\"\n- **FR-04:** [Unwanted behavior] If every purchased seat is in use, then the system SHALL reject the invitation and display \"All seats are in use. Add seats to invite more people.\"\n- **FR-05:** [Unwanted behavior] If the email address already belongs to a member or a pending invitation, then the system SHALL reject the invitation and display \"This person is already a member or has a pending invitation.\"\n- **FR-06:** [Unwanted behavior] If the email service does not accept the invitation email within 60 seconds, then the system SHALL display \"We couldn't send the invitation. Try again in a few minutes.\"\n- **FR-07:** [Unwanted behavior] If the admin's account is suspended, then the system SHALL reject the invitation and display \"Your account is suspended. Contact your workspace owner.\"\n- **FR-08:** [Unwanted behavior] If the invitation email cannot be sent, then the system SHALL release the reserved seat.\n- **FR-09:** [Ubiquitous] The system SHALL show the number of seats in use on the Members page.\n\n## Acceptance criteria\n\n### Decision matrix\n\n| Rule | Admin active | Email valid | Already member or invited | Seat available | Expected outcome | Side effects | Covers |\n|------|--------------|-------------|---------------------------|----------------|------------------|--------------|--------|\n| R1   | No           | -           | -                         | -              | Rejected with \"Your account is suspended. Contact your workspace owner.\" | None | FR-07 |\n| R2   | Yes          | No          | -                         | -              | Rejected with \"Enter a valid email address.\" | None | FR-03, INV-04 |\n| R3   | Yes          | Yes         | Yes                       | -              | Rejected with \"This person is already a member or has a pending invitation.\" | None | FR-05, INV-02 |\n| R4   | Yes          | Yes         | No                        | No             | Rejected with \"All seats are in use. Add seats to invite more people.\" | None | FR-04, INV-01 |\n| R5   | Yes          | Yes         | No                        | Yes            | Invitation sent | One seat reserved; invitation email sent to the invitee | FR-01, FR-02 |\n\n### Scenarios\n\n#### AC-01: Admin invites a teammate\n\n- **Covers:** FR-01, FR-02, FR-09\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 3 members\n- **When** the admin invites \"sam@example.com\"\n- **Then** an invitation email arrives for \"sam@example.com\" within 60 seconds\n- **And** the Members page shows 4 of 5 seats in use\n\n#### AC-02: Invitation link expires\n\n- **Covers:** INV-03\n- **Given** an invitation was sent to \"sam@example.com\" 7 days ago\n- **When** the invitee opens the invitation link\n- **Then** the system displays \"This invitation has expired. Ask your admin for a new one.\"\n\n#### AC-03: Email service failure releases the reserved seat\n\n- **Covers:** FR-06, FR-08\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 4 members\n- **And** the email service is not responding\n- **When** the admin invites \"sam@example.com\"\n- **Then** after 60 seconds the system displays \"We couldn't send the invitation. Try again in a few minutes.\"\n- **And** the Members page shows 4 of 5 seats in use\n\n## Effects on shipped behaviour\n\nNone.\n\n## Dependencies and permissions\n\n- **External dependencies:** Email delivery service, which sends the invitation email (failure: FR-06)\n- **Required permissions:** Workspace admin role in the invited workspace\n\n## Assumptions\n\n- The Members page already shows the seat count; found in docs/members-page.md.\n\n## Accepted defaults\n\n- Invitation links expire 7 days after they are sent (INV-03).\n\n## Open questions\n\n- None.\n",
+   "type": "blob"
+  },
+  "e47cc93dcbaf18712ab4707f2ad038ddf2ab8452": {
+   "base64": "MTAwNjQ0IFNMSUNFLTAwMS1pbnZpdGUtdGVhbW1hdGUubWQA3Jl1FRzhpEDq45FZ/5i1uvxcf98=",
+   "type": "tree"
+  },
+  "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391": {
+   "text": "",
+   "type": "blob"
+  },
+  "e6cf4b343da4ab07c91c1e1a156cfb59f4201280": {
+   "base64": "MTAwNjQ0IDAwMDAtdGVzdC1wcm9qZWN0LWJhc2VsaW5lLm1kAEtTSCH8k8LvmFz+pmP1mZJPJ38W",
+   "type": "tree"
+  },
+  "f9762e8bf09e49dd844e3af2f72bcfe240ff4dce": {
+   "base64": "NDAwMDAgLmNsYXVkZQA1zLx3hXNjDcy4zFxwWVsd3pSMWjEwMDY0NCAuZ2l0aWdub3JlAJvb+4OILiy8SfbPKCw9u56Xn3kfMTAwNjQ0IC5tY3AuanNvbgAJZ+9CS85nkYk+mle7lS+A/VNukzEwMDY0NCBSRUFETUUubWQAzy8pFHiQPkqzxeYK1gQISqIFTeM0MDAwMCBhcHAAkB0ClyLmfQfsqfNt0D9Xuka6EF40MDAwMCBkb2NzAKGEXquZUzo28qL0wSLdOw46671oNDAwMDAgc3BlY3MAJ15rhc0JeiQ30GoGOLxV2FdeVKE0MDAwMCB0ZXN0cwCt3hln0NWKOGB2mXa1fRq/r3H/BA==",
+   "type": "tree"
+  },
+  "fc73a23b57466afe53fc12ae19518b43bbbd09c2": {
+   "text": "tree 5498cc1afc3bb583ea866a2bdf10aff5a9f43ae8\nparent 974556249c3356beaa0aa11ed777773d38f9d757\nauthor t <t@example.com> 1796390858 -0500\ncommitter t <t@example.com> 1796390858 -0500\n\ntest(SLICE-001): T03 Scenarios \u2014 tests/test_release.py [LOCAL-001]\n",
+   "type": "commit"
+  }
+ },
+ "refs": {
+  "refs/heads/feature/LOCAL-001": "974556249c3356beaa0aa11ed777773d38f9d757",
+  "refs/heads/mach-lane/LOCAL-001/L1": "3e280dfd93c1df02b99a831afcb58e63d4033150",
+  "refs/heads/mach-lane/LOCAL-001/L2": "fc73a23b57466afe53fc12ae19518b43bbbd09c2",
+  "refs/heads/main": "4c949299d672a5defdf99ecd7a331c9ff85ba33c"
+ },
+ "worktrees": [
+  {
+   "branch": "refs/heads/mach-lane/LOCAL-001/L1",
+   "head": "3e280dfd93c1df02b99a831afcb58e63d4033150",
+   "path": ".factory/worktrees/LOCAL-001/lanes/L1/repo",
+   "sparse": [
+    "/*",
+    "!.claude/",
+    "!.mcp.json"
+   ]
+  },
+  {
+   "branch": "refs/heads/mach-lane/LOCAL-001/L2",
+   "head": "fc73a23b57466afe53fc12ae19518b43bbbd09c2",
+   "path": ".factory/worktrees/LOCAL-001/lanes/L2/repo",
+   "sparse": [
+    "/*",
+    "!.claude/",
+    "!.mcp.json"
+   ]
+  },
+  {
+   "branch": "refs/heads/feature/LOCAL-001",
+   "head": "974556249c3356beaa0aa11ed777773d38f9d757",
+   "path": ".factory/worktrees/LOCAL-001/repo",
+   "sparse": [
+    "/*",
+    "!.claude/",
+    "!.mcp.json"
+   ]
+  }
+ ]
+}

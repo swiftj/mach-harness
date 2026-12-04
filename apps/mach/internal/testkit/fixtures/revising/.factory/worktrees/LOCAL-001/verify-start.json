@@ -1,0 +1,288 @@
+{
+  "status": "STARTED",
+  "ticket_id": "LOCAL-001",
+  "app_type": "library",
+  "workdir": "@@PROJECT@@/.factory/worktrees/LOCAL-001/repo",
+  "evidence_dir": "@@PROJECT@@/.factory/worktrees/LOCAL-001/evidence",
+  "entry_points": {
+    "file": null,
+    "said": "The builder left no entry points note. Find what the app answers with mv.discover() (for web: the root page and the same-origin links on it) instead of guessing routes."
+  },
+  "run_recipe": {
+    "recipe": null,
+    "saved_by_this_ticket": false,
+    "changed_by_this_ticket": false,
+    "said": "No verify.run is set; MACH did not start the app."
+  },
+  "suite": {
+    "command": "@@PYTHON@@ -m unittest discover -s tests",
+    "exit_code": 0,
+    "passed": true,
+    "seconds": 0.0,
+    "log": "test-suite.log",
+    "has_output": true
+  },
+  "contracts": {
+    "valid": true,
+    "files": [],
+    "log": "contract-check.log"
+  },
+  "required_evidence": [
+    "transcript of calling the library as a consumer (*.log, *.txt, *.json)"
+  ],
+  "tools_available": [
+    "curl",
+    "xcrun",
+    "screencapture",
+    "node",
+    "npx"
+  ],
+  "builder_notes": {
+    "deviations": [],
+    "tests_passing_on_first_run": []
+  },
+  "prove": [
+    {
+      "id": "AC-01",
+      "kind": "scenario",
+      "title": "Admin invites a teammate",
+      "steps": [
+        {
+          "keyword": "Given",
+          "text": "the workspace \"Acme Design\" has 5 purchased seats and 3 members"
+        },
+        {
+          "keyword": "When",
+          "text": "the admin invites \"sam@example.com\""
+        },
+        {
+          "keyword": "Then",
+          "text": "an invitation email arrives for \"sam@example.com\" within 60 seconds"
+        },
+        {
+          "keyword": "And",
+          "text": "the Members page shows 4 of 5 seats in use"
+        }
+      ],
+      "proof": "drive",
+      "prove": "Follow these steps with the scenario's own data.",
+      "proof_why": "driven: the default for a scenario",
+      "evidence_folder": "evidence/checks/AC-01/",
+      "driver": "evidence/checks/AC-01/driver.py"
+    },
+    {
+      "id": "AC-02",
+      "kind": "scenario",
+      "title": "Invitation link expires",
+      "steps": [
+        {
+          "keyword": "Given",
+          "text": "an invitation was sent to \"sam@example.com\" 7 days ago"
+        },
+        {
+          "keyword": "When",
+          "text": "the invitee opens the invitation link"
+        },
+        {
+          "keyword": "Then",
+          "text": "the system displays \"This invitation has expired. Ask your admin for a new one.\""
+        }
+      ],
+      "proof": "drive",
+      "prove": "Follow these steps with the scenario's own data.",
+      "proof_why": "driven: the default for a scenario",
+      "evidence_folder": "evidence/checks/AC-02/",
+      "driver": "evidence/checks/AC-02/driver.py"
+    },
+    {
+      "id": "AC-03",
+      "kind": "scenario",
+      "title": "Email service failure releases the reserved seat",
+      "steps": [
+        {
+          "keyword": "Given",
+          "text": "the workspace \"Acme Design\" has 5 purchased seats and 4 members"
+        },
+        {
+          "keyword": "And",
+          "text": "the email service is not responding"
+        },
+        {
+          "keyword": "When",
+          "text": "the admin invites \"sam@example.com\""
+        },
+        {
+          "keyword": "Then",
+          "text": "after 60 seconds the system displays \"We couldn't send the invitation. Try again in a few minutes.\""
+        },
+        {
+          "keyword": "And",
+          "text": "the Members page shows 4 of 5 seats in use"
+        }
+      ],
+      "proof": "drive",
+      "prove": "Follow these steps with the scenario's own data.",
+      "proof_why": "driven: the default for a scenario",
+      "evidence_folder": "evidence/checks/AC-03/",
+      "driver": "evidence/checks/AC-03/driver.py"
+    },
+    {
+      "id": "R1",
+      "kind": "matrix rule",
+      "conditions": {
+        "Admin active": [
+          "No"
+        ],
+        "Email valid": [
+          "Yes",
+          "No"
+        ],
+        "Already member or invited": [
+          "Yes",
+          "No"
+        ],
+        "Seat available": [
+          "Yes",
+          "No"
+        ]
+      },
+      "expected_outcome": "Rejected with \"Your account is suspended. Contact your workspace owner.\"",
+      "side_effects": "None",
+      "proof": "drive",
+      "prove": "Set up one case that matches these conditions, with data you choose yourself, and observe the outcome and side effects.",
+      "proof_why": "driven: no test names this decision matrix rule",
+      "evidence_folder": "evidence/checks/R1/",
+      "driver": "evidence/checks/R1/driver.py"
+    },
+    {
+      "id": "R2",
+      "kind": "matrix rule",
+      "conditions": {
+        "Admin active": [
+          "Yes"
+        ],
+        "Email valid": [
+          "No"
+        ],
+        "Already member or invited": [
+          "Yes",
+          "No"
+        ],
+        "Seat available": [
+          "Yes",
+          "No"
+        ]
+      },
+      "expected_outcome": "Rejected with \"Enter a valid email address.\"",
+      "side_effects": "None",
+      "proof": "drive",
+      "prove": "Set up one case that matches these conditions, with data you choose yourself, and observe the outcome and side effects.",
+      "proof_why": "driven: no test names this decision matrix rule",
+      "evidence_folder": "evidence/checks/R2/",
+      "driver": "evidence/checks/R2/driver.py"
+    },
+    {
+      "id": "R3",
+      "kind": "matrix rule",
+      "conditions": {
+        "Admin active": [
+          "Yes"
+        ],
+        "Email valid": [
+          "Yes"
+        ],
+        "Already member or invited": [
+          "Yes"
+        ],
+        "Seat available": [
+          "Yes",
+          "No"
+        ]
+      },
+      "expected_outcome": "Rejected with \"This person is already a member or has a pending invitation.\"",
+      "side_effects": "None",
+      "proof": "drive",
+      "prove": "Set up one case that matches these conditions, with data you choose yourself, and observe the outcome and side effects.",
+      "proof_why": "driven: no test names this decision matrix rule",
+      "evidence_folder": "evidence/checks/R3/",
+      "driver": "evidence/checks/R3/driver.py"
+    },
+    {
+      "id": "R4",
+      "kind": "matrix rule",
+      "conditions": {
+        "Admin active": [
+          "Yes"
+        ],
+        "Email valid": [
+          "Yes"
+        ],
+        "Already member or invited": [
+          "No"
+        ],
+        "Seat available": [
+          "No"
+        ]
+      },
+      "expected_outcome": "Rejected with \"All seats are in use. Add seats to invite more people.\"",
+      "side_effects": "None",
+      "proof": "drive",
+      "prove": "Set up one case that matches these conditions, with data you choose yourself, and observe the outcome and side effects.",
+      "proof_why": "driven: no test names this decision matrix rule",
+      "evidence_folder": "evidence/checks/R4/",
+      "driver": "evidence/checks/R4/driver.py"
+    },
+    {
+      "id": "R5",
+      "kind": "matrix rule",
+      "conditions": {
+        "Admin active": [
+          "Yes"
+        ],
+        "Email valid": [
+          "Yes"
+        ],
+        "Already member or invited": [
+          "No"
+        ],
+        "Seat available": [
+          "Yes"
+        ]
+      },
+      "expected_outcome": "Invitation sent",
+      "side_effects": "One seat reserved; invitation email sent to the invitee",
+      "proof": "drive",
+      "prove": "Set up one case that matches these conditions, with data you choose yourself, and observe the outcome and side effects.",
+      "proof_why": "driven: no test names this decision matrix rule",
+      "evidence_folder": "evidence/checks/R5/",
+      "driver": "evidence/checks/R5/driver.py"
+    }
+  ],
+  "neighbours_note": "No neighbouring shipped scenarios: they are driven again only for a High-risk change unless the project sets verify.neighbours, and this change is Medium risk.",
+  "records_file": "@@PROJECT@@/.factory/worktrees/LOCAL-001/verify-records.json",
+  "proof": {
+    "proof": "drive",
+    "why": "Driving the running app is how MACH proves a change, unless the project sets verify.proof."
+  },
+  "driver_tools": {
+    "helper": "@@MACH@@/skills/verify/scripts/mach_verify.py",
+    "import": "import mach_verify as mv",
+    "functions": [
+      "mv.http(method, path, json_body=..., name=...)",
+      "mv.run([command, ...], input=...)",
+      "mv.screenshot(path, name, selector=...)",
+      "mv.wait_for(condition, what)",
+      "mv.expect(condition, what)",
+      "mv.note(text)",
+      "mv.save(name, content)",
+      "mv.base_url()"
+    ],
+    "kit": {
+      "dir": "@@PROJECT@@/.factory/verify-kit",
+      "files": []
+    },
+    "kit_note": "The project's verify kit is empty. When you write shared setup that works (seeding, a faked service, signing in), add it with 'verify.py kit LOCAL-001 --add <file in evidence> --as <name>' so later tickets start from it."
+  },
+  "max_tries": 3,
+  "next": "For each check to drive, write a few lines in evidence/checks/<ID>/driver.py with the helper module (start from the entry points), run 'verify.py capture LOCAL-001 <ID>' (or several IDs, or 'all'), read its folder, and record it. For each check proven by tests, read evidence/checks/<ID>/tests.log and record it. Record all at once with 'record --from' and the records_file."
+}

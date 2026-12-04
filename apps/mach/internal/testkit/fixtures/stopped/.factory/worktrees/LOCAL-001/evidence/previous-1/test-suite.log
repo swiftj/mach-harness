@@ -1,0 +1,12 @@
+$ @@PYTHON@@ -m unittest discover -s tests
+(in @@PROJECT@@/.factory/worktrees/LOCAL-001/repo, at 2026-12-04T13:27:34+00:00)
+
+
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.000s
+
+OK
+
+exit code: 0
+seconds: 0.0

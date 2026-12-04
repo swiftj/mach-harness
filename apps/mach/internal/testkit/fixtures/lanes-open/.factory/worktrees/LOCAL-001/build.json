@@ -1,0 +1,226 @@
+{
+  "ticket_id": "LOCAL-001",
+  "slice_id": "SLICE-001",
+  "loop": 0,
+  "started_at": "2026-12-04T13:27:38+00:00",
+  "baseline": "974556249c3356beaa0aa11ed777773d38f9d757",
+  "audit": {
+    "tier": "Gold",
+    "human_review_required": false,
+    "note": "Gold."
+  },
+  "hardening": false,
+  "test_cmd": "@@PYTHON@@ -m unittest discover -s tests",
+  "lint_cmd": null,
+  "suite": "green",
+  "tasks": [
+    {
+      "id": "T01",
+      "kind": "test",
+      "text": "Table-driven test of rules R1 to R5 — `tests/test_invite.py` (FR-01, FR-02, FR-03, FR-04, FR-05, FR-07, INV-01, INV-02, INV-04)",
+      "ids": [
+        "FR-01",
+        "FR-02",
+        "FR-03",
+        "FR-04",
+        "FR-05",
+        "FR-07",
+        "INV-01",
+        "INV-02",
+        "INV-04"
+      ],
+      "status": "pending",
+      "files": [
+        "tests/test_invite.py"
+      ]
+    },
+    {
+      "id": "T02",
+      "kind": "impl",
+      "text": "Invitation service — `app/invite.py` (FR-01, FR-02)",
+      "ids": [
+        "FR-01",
+        "FR-02"
+      ],
+      "status": "pending",
+      "files": [
+        "app/invite.py"
+      ]
+    },
+    {
+      "id": "T03",
+      "kind": "test",
+      "text": "Scenarios — `tests/test_release.py` (AC-01, AC-02, AC-03, FR-06, FR-08, FR-09, INV-03)",
+      "ids": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "FR-06",
+        "FR-08",
+        "FR-09",
+        "INV-03"
+      ],
+      "status": "pending",
+      "files": [
+        "tests/test_release.py"
+      ]
+    },
+    {
+      "id": "T04",
+      "kind": "impl",
+      "text": "Release — `app/release.py` (FR-06, FR-08)",
+      "ids": [
+        "FR-06",
+        "FR-08"
+      ],
+      "status": "pending",
+      "files": [
+        "app/release.py"
+      ]
+    },
+    {
+      "id": "T05",
+      "kind": "docs",
+      "text": "Describe invitations in the README — `README.md` (FR-01)",
+      "ids": [
+        "FR-01"
+      ],
+      "status": "pending",
+      "files": [
+        "README.md"
+      ]
+    }
+  ],
+  "test_files": [],
+  "deviations": [],
+  "main_merges": [],
+  "update_from_main": true,
+  "main_fetch": {
+    "at": "2026-12-04T13:27:38+00:00",
+    "ok": null,
+    "upstream": null
+  },
+  "whole_suite": {
+    "runs": 1,
+    "seconds_total": 0.0,
+    "last_at": "2026-12-04T13:27:38+00:00",
+    "last_seconds": 0.0,
+    "last_passed": true,
+    "limit_seconds": 300
+  },
+  "test_file_cmd": "@@PYTHON@@ -m unittest {files}",
+  "test_one": "unittest",
+  "test_file_check": {
+    "trusted": true,
+    "checked_with": "tests/test_base.py",
+    "seconds": 0.0,
+    "command": "@@PYTHON@@ -m unittest {files}",
+    "one_test_at_a_time": true
+  },
+  "focused": {
+    "python": {
+      "trusted": true,
+      "command": "@@PYTHON@@ -m unittest {files}",
+      "checked_with": "tests/test_base.py",
+      "seconds": 0.0
+    }
+  },
+  "suite_mode": "checkpoints",
+  "test_time": {
+    "focused_runs": 0,
+    "focused_seconds": 0.0
+  },
+  "lanes": {
+    "state": "open",
+    "setting": 3,
+    "planned_at": "2026-12-04T13:27:38+00:00",
+    "fork": "974556249c3356beaa0aa11ed777773d38f9d757",
+    "plan": {
+      "before": [],
+      "after": [
+        "T05"
+      ],
+      "joined_because": [
+        {
+          "tasks": [
+            "T01",
+            "T02"
+          ],
+          "why": "T01 [test] and T02 [impl] both name FR-01"
+        },
+        {
+          "tasks": [
+            "T03",
+            "T04"
+          ],
+          "why": "T03 [test] and T04 [impl] both name FR-06"
+        }
+      ],
+      "single_reason": null
+    },
+    "lanes": [
+      {
+        "lane": "L1",
+        "tasks": [
+          "T01",
+          "T02"
+        ],
+        "files": [
+          "app/invite.py",
+          "tests/test_invite.py"
+        ],
+        "status": "open",
+        "branch": "mach-lane/LOCAL-001/L1"
+      },
+      {
+        "lane": "L2",
+        "tasks": [
+          "T03",
+          "T04"
+        ],
+        "files": [
+          "app/release.py",
+          "tests/test_release.py"
+        ],
+        "status": "open",
+        "branch": "mach-lane/LOCAL-001/L2"
+      }
+    ],
+    "opened_at": "2026-12-04T13:27:38+00:00",
+    "batches": [
+      {
+        "at": "2026-12-04T13:27:38+00:00",
+        "lanes": [
+          "L1",
+          "L2"
+        ],
+        "granted": 3,
+        "free_places": 6,
+        "others": []
+      }
+    ],
+    "waiting": null
+  },
+  "baseline_run": {
+    "command": "@@PYTHON@@ -m unittest discover -s tests",
+    "exit_code": 0,
+    "passed": true,
+    "seconds": 0.0
+  },
+  "estimate": {
+    "at": "2026-12-04T13:27:38+00:00",
+    "tasks": 5,
+    "whole_suite_seconds": 0.0,
+    "expected_whole_runs": 6,
+    "expected_test_seconds": 0.0,
+    "old_way_seconds": 0.0,
+    "says": "5 tasks; one whole run of the tests takes under a second, so this build should spend about under a second on tests (6 whole runs, one at every step), where running the whole suite at every task would cost about under a second (6 whole runs)."
+  },
+  "brief": {
+    "path": "build-brief.md",
+    "sha256": "df63683dd025412437fec0a9f064c3b5a405ffca40f66deda799d23b1fb1fea5",
+    "at": "2026-12-04T13:27:38+00:00",
+    "adrs": []
+  },
+  "updated_at": "2026-12-04T13:27:38+00:00"
+}

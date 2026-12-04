@@ -1,0 +1,202 @@
+{
+ "about": "Merged into main by a person's merge (merge run --by-person); not cleaned up.",
+ "config": {
+  "user.email": "t@example.com",
+  "user.name": "t"
+ },
+ "head": "refs/heads/main",
+ "objects": {
+  "09c270cdd99ed8a3482aacf7e756d2b305e42e40": {
+   "base64": "NDAwMDAgYWRyAObPSzQ9pKsHyRweGhVs+1n0IBKANDAwMDAgY2hhbmdlcwB/j0ok4oCFKgTGZA2QFQUMqn3zWQ==",
+   "type": "tree"
+  },
+  "0c53eed3af16fb0faf0a99fec9779c5bc665502a": {
+   "text": "def invite(email):\n    return 'sent'\n",
+   "type": "blob"
+  },
+  "15154962e1a6e7e411d4a17a37e2a348fc8d8201": {
+   "text": "def invite(email):\n    return 'sent'\n\n\ndef release():\n    return 'released'\n",
+   "type": "blob"
+  },
+  "18ec9e2f6ac6a245e8cb1b35f6edbea6a8b00400": {
+   "base64": "MTAwNjQ0IF9faW5pdF9fLnB5AOad4puy0dZDS4sprnda2MLkjFORMTAwNjQ0IGludml0ZS5weQAVFUli4abn5BHUoXo34qNI/I2CAQ==",
+   "type": "tree"
+  },
+  "1a88c27fe5b958c43a11500cfa0961b7ad6a2d2a": {
+   "text": "tree 24e0e7cdb7a4a844d453b6193c313731ca74e1c4\nparent 33b933ad4c5eeee3eb66247d98e613ec4778a216\nauthor t <t@example.com> 1796390844 -0500\ncommitter t <t@example.com> 1796390844 -0500\n\nfeat(SLICE-001): T04 Failure handling [LOCAL-001]\n",
+   "type": "commit"
+  },
+  "24e0e7cdb7a4a844d453b6193c313731ca74e1c4": {
+   "base64": "MTAwNjQ0IC5naXRpZ25vcmUAm9v7g4guLLxJ9s8oLD27npefeR8xMDA2NDQgUkVBRE1FLm1kAM8vKRR4kD5Ks8XmCtYECEqiBU3jNDAwMDAgYXBwABjsni9qxqJF6MsbNfbtvqaosAQANDAwMDAgZG9jcwChhF6rmVM6NvKi9MEi3TsOOuu9aDQwMDAwIHNwZWNzACdea4XNCXokN9BqBji8VdhXXlShNDAwMDAgdGVzdHMAiE0Dd3MGZLRouaiFxd0e+2OJujA=",
+   "type": "tree"
+  },
+  "275e6b85cd097a2437d06a0638bc55d8575e54a1": {
+   "base64": "NDAwMDAgc2xpY2VzAOR8yT3LrxhxKrRwfyrQON3yq4RS",
+   "type": "tree"
+  },
+  "2b98d7c9be548ba1e6af7886b15f6127ec6b69f6": {
+   "text": "import unittest\nfrom app.invite import invite, release\n\n# AC-01 AC-02 AC-03 FR-06 FR-08 FR-09 INV-03\nclass S(unittest.TestCase):\n    def test_release(self):\n        self.assertEqual(release(), 'released')\n",
+   "type": "blob"
+  },
+  "33140255f76eaf42e89682bf1cb60416eaa40d53": {
+   "text": "tree ac10762975d55c8ef31decc7430c74df4ffdeaeb\nparent 893e5d2be9e1a64dc658415dc126098f3e33cd62\nauthor t <t@example.com> 1796390844 -0500\ncommitter t <t@example.com> 1796390844 -0500\n\nfeat(SLICE-001): T02 Invitation service \u2014 app/invite.py [LOCAL-001]\n",
+   "type": "commit"
+  },
+  "33b933ad4c5eeee3eb66247d98e613ec4778a216": {
+   "text": "tree 82bfa79b93484cd3423ebe7b2f8aec4921e540b0\nparent 33140255f76eaf42e89682bf1cb60416eaa40d53\nauthor t <t@example.com> 1796390844 -0500\ncommitter t <t@example.com> 1796390844 -0500\n\ntest(SLICE-001): T03 Scenarios [LOCAL-001]\n",
+   "type": "commit"
+  },
+  "39c642b64bcf1f231eb2a5251ea3d8ac5a435d25": {
+   "base64": "MTAwNjQ0IC5naXRpZ25vcmUAm9v7g4guLLxJ9s8oLD27npefeR8xMDA2NDQgUkVBRE1FLm1kAP+JTeP4iBL2MHDUEuPBm5Urh32SNDAwMDAgYXBwABjsni9qxqJF6MsbNfbtvqaosAQANDAwMDAgZG9jcwAJwnDN2Z7Yo0gqrPfnVtKzBeQuQDQwMDAwIHNwZWNzACdea4XNCXokN9BqBji8VdhXXlShNDAwMDAgdGVzdHMAiE0Dd3MGZLRouaiFxd0e+2OJujA=",
+   "type": "tree"
+  },
+  "448ed5e27752afc15f2967120c15bd6e850d0ae8": {
+   "text": "tree 39c642b64bcf1f231eb2a5251ea3d8ac5a435d25\nparent 753276840e17789e7ca81ee4bd6401dcadceb23c\nparent f092010bc585168176da766ec420a425f3f03bf7\nauthor t <t@example.com> 1796390849 -0500\ncommitter t <t@example.com> 1796390849 -0500\n\nMerge LOCAL-001: Invite a teammate by email\n",
+   "type": "commit"
+  },
+  "4b534821fc93c2ef985cfea663f599924f277f16": {
+   "text": "---\nstatus: accepted\ndate: 2026-11-18\napplies-to:\n  - topic:language\n  - topic:framework\n  - topic:storage\n  - topic:testing\n  - topic:deployment\n  - topic:coding-standards\n---\n\n# Test project: Python standard library, unittest, no storage, not deployed\n\n## Context and Problem Statement\n\nA throwaway project made by a test needs its basic technical decisions written down before it is planned.\n\n## Decision Outcome\n\nPython 3 with the standard library only and no framework; tests use unittest under tests/; the project keeps no data and is never deployed; the code follows PEP 8.\n",
+   "type": "blob"
+  },
+  "697f3a714bd9a2f06c6c6b849f0851dc20ebd891": {
+   "text": "tree 742860c47c01d7836a3123a6547e8347dab0d656\nparent 1a88c27fe5b958c43a11500cfa0961b7ad6a2d2a\nauthor t <t@example.com> 1796390845 -0500\ncommitter t <t@example.com> 1796390845 -0500\n\ndocs(SLICE-001): T05 Describe invitations in the README [LOCAL-001]\n",
+   "type": "commit"
+  },
+  "6ce2751168658bcad66fa664464336151547aef9": {
+   "text": "import unittest\nfrom app.invite import invite\n\n# Proves FR-01 FR-02 FR-03 FR-04 FR-05 FR-07 INV-01 INV-02 INV-04\nclass T(unittest.TestCase):\n    def test_invite(self):\n        self.assertEqual(invite('a@example.com'), 'sent')\n",
+   "type": "blob"
+  },
+  "707df50835e6d50d24a2518f8d1b2d74904369da": {
+   "text": "import unittest\n\nclass B(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n",
+   "type": "blob"
+  },
+  "742860c47c01d7836a3123a6547e8347dab0d656": {
+   "base64": "MTAwNjQ0IC5naXRpZ25vcmUAm9v7g4guLLxJ9s8oLD27npefeR8xMDA2NDQgUkVBRE1FLm1kAJ611txkK6djmmRGtGcG4CEhS3p6NDAwMDAgYXBwABjsni9qxqJF6MsbNfbtvqaosAQANDAwMDAgZG9jcwChhF6rmVM6NvKi9MEi3TsOOuu9aDQwMDAwIHNwZWNzACdea4XNCXokN9BqBji8VdhXXlShNDAwMDAgdGVzdHMAiE0Dd3MGZLRouaiFxd0e+2OJujA=",
+   "type": "tree"
+  },
+  "753276840e17789e7ca81ee4bd6401dcadceb23c": {
+   "text": "tree d7d5c4a71ff3bc56abf8bea0a0fa8483be078278\nauthor t <t@example.com> 1796390842 -0500\ncommitter t <t@example.com> 1796390842 -0500\n\nwork\n",
+   "type": "commit"
+  },
+  "7b4ffab4b254eeb78630e44934ea2a320dabfb8c": {
+   "base64": "MTAwNjQ0IHRlc3RfYmFzZS5weQBwffUINebVDSSiUY+NGy10kENp2g==",
+   "type": "tree"
+  },
+  "7f8f4a24e280852a04c6640d9015050caa7df359": {
+   "base64": "MTAwNjQ0IExPQ0FMLTAwMS5tZADSh5uyYDFrqXo1d2hcnTrbcf2OMA==",
+   "type": "tree"
+  },
+  "82bfa79b93484cd3423ebe7b2f8aec4921e540b0": {
+   "base64": "MTAwNjQ0IC5naXRpZ25vcmUAm9v7g4guLLxJ9s8oLD27npefeR8xMDA2NDQgUkVBRE1FLm1kAM8vKRR4kD5Ks8XmCtYECEqiBU3jNDAwMDAgYXBwAJAdApci5n0H7KnzbdA/V7pGuhBeNDAwMDAgZG9jcwChhF6rmVM6NvKi9MEi3TsOOuu9aDQwMDAwIHNwZWNzACdea4XNCXokN9BqBji8VdhXXlShNDAwMDAgdGVzdHMAiE0Dd3MGZLRouaiFxd0e+2OJujA=",
+   "type": "tree"
+  },
+  "884d0377730664b468b9a885c5dd1efb6389ba30": {
+   "base64": "MTAwNjQ0IHRlc3RfYmFzZS5weQBwffUINebVDSSiUY+NGy10kENp2jEwMDY0NCB0ZXN0X2ludml0ZS5weQBs4nURaGWLytZvpmRGQzYVFUeu+TEwMDY0NCB0ZXN0X3NjZW5hcmlvcy5weQArmNfJvlSLoeaveIaxX2En7Gtp9g==",
+   "type": "tree"
+  },
+  "893e5d2be9e1a64dc658415dc126098f3e33cd62": {
+   "text": "tree ce13e1cea8c280b785c348f9b0d8dc85eb942059\nparent c3f09371beb93ea675b8eac9177455f05b887e8c\nauthor t <t@example.com> 1796390844 -0500\ncommitter t <t@example.com> 1796390844 -0500\n\ntest(SLICE-001): T01 Table-driven test of rules R1 to R5 \u2014 tests/test_invite.py [LOCAL-001]\n",
+   "type": "commit"
+  },
+  "901d029722e67d07eca9f36dd03f57ba46ba105e": {
+   "base64": "MTAwNjQ0IF9faW5pdF9fLnB5AOad4puy0dZDS4sprnda2MLkjFORMTAwNjQ0IGludml0ZS5weQAMU+7Trxb7D68Kmf7Jd5xbxmVQKg==",
+   "type": "tree"
+  },
+  "9bdbfb83882e2cbc49f6cf282c3dbb9e979f791f": {
+   "text": ".factory/\n__pycache__/\n",
+   "type": "blob"
+  },
+  "9d1dcfdaf1a6857c5f83dc27019c7600e1ffaff8": {
+   "base64": "MTAwNjQ0IF9faW5pdF9fLnB5AOad4puy0dZDS4sprnda2MLkjFOR",
+   "type": "tree"
+  },
+  "9eb5d6dc642ba7639a6446b46706e021214b7a7a": {
+   "text": "# Sample\n\nAdmins can invite teammates.\n",
+   "type": "blob"
+  },
+  "a1845eab99533a36f2a2f4c122dd3b0e3aebbd68": {
+   "base64": "NDAwMDAgYWRyAObPSzQ9pKsHyRweGhVs+1n0IBKA",
+   "type": "tree"
+  },
+  "a47cc97c92205c3d1dc13ee47a24306674888e7e": {
+   "base64": "MTAwNjQ0IC5naXRpZ25vcmUAm9v7g4guLLxJ9s8oLD27npefeR8xMDA2NDQgUkVBRE1FLm1kAM8vKRR4kD5Ks8XmCtYECEqiBU3jNDAwMDAgYXBwAJ0dz9rxpoV8X4PcJwGcdgDh/6/4NDAwMDAgZG9jcwChhF6rmVM6NvKi9MEi3TsOOuu9aDQwMDAwIHNwZWNzACdea4XNCXokN9BqBji8VdhXXlShNDAwMDAgdGVzdHMAe0/6tLJU7reGMORJNOoqMg2r+4w=",
+   "type": "tree"
+  },
+  "ac10762975d55c8ef31decc7430c74df4ffdeaeb": {
+   "base64": "MTAwNjQ0IC5naXRpZ25vcmUAm9v7g4guLLxJ9s8oLD27npefeR8xMDA2NDQgUkVBRE1FLm1kAM8vKRR4kD5Ks8XmCtYECEqiBU3jNDAwMDAgYXBwAJAdApci5n0H7KnzbdA/V7pGuhBeNDAwMDAgZG9jcwChhF6rmVM6NvKi9MEi3TsOOuu9aDQwMDAwIHNwZWNzACdea4XNCXokN9BqBji8VdhXXlShNDAwMDAgdGVzdHMArd4ZZ9DVijhgdpl2tX0av69x/wQ=",
+   "type": "tree"
+  },
+  "adde1967d0d58a3860769976b57d1abfaf71ff04": {
+   "base64": "MTAwNjQ0IHRlc3RfYmFzZS5weQBwffUINebVDSSiUY+NGy10kENp2jEwMDY0NCB0ZXN0X2ludml0ZS5weQBs4nURaGWLytZvpmRGQzYVFUeu+Q==",
+   "type": "tree"
+  },
+  "c3f09371beb93ea675b8eac9177455f05b887e8c": {
+   "text": "tree a47cc97c92205c3d1dc13ee47a24306674888e7e\nparent 753276840e17789e7ca81ee4bd6401dcadceb23c\nauthor t <t@example.com> 1796390842 -0500\ncommitter t <t@example.com> 1796390842 -0500\n\nspec(SLICE-001): Invite a teammate by email [LOCAL-001]\n",
+   "type": "commit"
+  },
+  "ce13e1cea8c280b785c348f9b0d8dc85eb942059": {
+   "base64": "MTAwNjQ0IC5naXRpZ25vcmUAm9v7g4guLLxJ9s8oLD27npefeR8xMDA2NDQgUkVBRE1FLm1kAM8vKRR4kD5Ks8XmCtYECEqiBU3jNDAwMDAgYXBwAJ0dz9rxpoV8X4PcJwGcdgDh/6/4NDAwMDAgZG9jcwChhF6rmVM6NvKi9MEi3TsOOuu9aDQwMDAwIHNwZWNzACdea4XNCXokN9BqBji8VdhXXlShNDAwMDAgdGVzdHMArd4ZZ9DVijhgdpl2tX0av69x/wQ=",
+   "type": "tree"
+  },
+  "cf2f291478903e4ab3c5e60ad604084aa2054de3": {
+   "text": "# Sample\n",
+   "type": "blob"
+  },
+  "d2879bb260316ba97a3577685c9d3adb71fd8e30": {
+   "text": "# Change record: LOCAL-001\n\nWritten by the MACH merge station when this change landed: how it was specified, planned, built, verified and reviewed. It is text taken from the ticket's working files, with likely secrets masked, mentions and issue references broken, and long text cut. Each evidence file is named here with its SHA-256. The files themselves are kept after cleanup, in the project's local archive (`.factory/archive/`), only when the project keeps archives or a person decided something on this ticket; a file that was kept can be checked against its hash here.\n\n## Ticket\n\n- Ticket: LOCAL-001\n- Title: Invite a teammate by email\n- Slice: SLICE-001\n- Spec: specs/slices/SLICE-001-invite-teammate.md\n- Risk tier: Medium\n- App type: library\n\n## Why\n\n> # Intent: Invite a teammate by email\n>\n> - **Ticket:** LOCAL-001 (local)\n> - **Slice:** SLICE-001 at specs/slices/SLICE-001-invite-teammate.md\n> - **Mode:** Interactive\n> - **Status:** Ready for contracts\n>\n> ## Why\n>\n> - **Problem:** Admins cannot add teammates.\n> - **Who it is for:** Workspace admin\n> - **Success looks like:** An admin adds a teammate without help.\n>\n> ## Goal ancestry\n>\n> - **Goal:** Not stated.\n> - **Epic:** Not stated.\n> - **Ticket:** LOCAL-001: Invite teammates\n> - **Slice:** SLICE-001: an admin invites one teammate by email\n>\n> ## Constraints\n>\n> - None.\n>\n> ## Risk\n>\n> - **Tier:** Medium\n> - **Reason:** Ordinary product behavior.\n>\n> ## Deferred work\n>\n> - None.\n\n## Effects on shipped behaviour\n\nShipped rules read at commit `753276840e17789e7ca81ee4bd6401dcadceb23c`.\n\n- None: this slice changes no shipped behaviour.\n\n## Plan\n\nTasks, in the plan's order:\n\n- T01 [test] Table-driven test of rules R1 to R5 \u2014 'tests/test_invite.py' (FR-01, FR-02, FR-03, FR-04, FR-05, FR-07, INV-01, INV-02, INV-04) (done)\n- T02 [impl] Invitation service \u2014 'app/invite.py' (FR-01, FR-02) (done)\n- T03 [test] Scenarios (AC-01, AC-02, AC-03, FR-06, FR-08, FR-09, INV-03) (done)\n- T04 [impl] Failure handling (FR-06, FR-08) (done)\n- T05 [docs] Describe invitations in the README (FR-01) (done)\n- R1-T01 [docs] Explain round 1 (FR-01) \u2014 'README.md' (done)\n\nArchitecture decisions in force when it was planned:\n\n- ADR-0000: Test project: Python standard library, unittest, no storage, not deployed (digest `f430b9b36f20e08c505edda69d2645deb0a883beb387817ba652dd916c31f64a`)\n\nExceptions to an architecture decision, recorded by a person:\n\n- None.\n\n## Verification\n\n### Run 1 of 2: PASS\n\nReview loop 0, at commit `697f3a714bd9a2f06c6c6b849f0851dc20ebd891`, recorded 2026-12-04T13:27:25+00:00. Test suite rerun by the verifier: passed.\n\n- AC-01 (scenario): pass. Evidence: evidence/previous-1/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n- AC-02 (scenario): pass. Evidence: evidence/previous-1/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n- AC-03 (scenario): pass. Evidence: evidence/previous-1/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n- R1 (matrix rule): pass. Evidence: evidence/previous-1/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n- R2 (matrix rule): pass. Evidence: evidence/previous-1/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n- R3 (matrix rule): pass. Evidence: evidence/previous-1/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n- R4 (matrix rule): pass. Evidence: evidence/previous-1/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n- R5 (matrix rule): pass. Evidence: evidence/previous-1/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n\nOther evidence files from this run:\n\n- evidence/previous-1/contract-check.log (SHA-256 `083af7ddb87821d8814f2b02e720ceb4c0f2dadfaf2da1c1664673e5e014036d`)\n- evidence/previous-1/test-suite.log (SHA-256 `fafccd25d752f7386fc0df3e844c56ed357ad3710514d06914222710f167c3a0`)\n\n### Run 2 of 2: PASS\n\nReview loop 1, at commit `fee4d7ec1ef3c4ce86eb334d743adf5cc567537f`, recorded 2026-12-04T13:27:28+00:00. Test suite rerun by the verifier: passed.\n\n- AC-01 (scenario): pass. Evidence: evidence/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n- AC-02 (scenario): pass. Evidence: evidence/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n- AC-03 (scenario): pass. Evidence: evidence/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n- R1 (matrix rule): pass. Evidence: evidence/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n- R2 (matrix rule): pass. Evidence: evidence/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n- R3 (matrix rule): pass. Evidence: evidence/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n- R4 (matrix rule): pass. Evidence: evidence/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n- R5 (matrix rule): pass. Evidence: evidence/consumer-run.log (SHA-256 `77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124`).\n\nOther evidence files from this run:\n\n- evidence/contract-check.log (SHA-256 `b5a9af6b992dddfec354e61fcef3e488f3148ec7f42a46ab4fa67616a77bb726`)\n- evidence/test-suite.log (SHA-256 `03c5fdf15ea8c371c3ff3c6af7302c49f77d96eed80a6faf5c30f6d787cd6aa7`)\n\n## Review\n\n### Round 1: REJECTED\n\nRisk tier Medium; 1 approvals, 2 needed; reviewed commit `697f3a714bd9a2f06c6c6b849f0851dc20ebd891`; decided 2026-12-04T13:27:27+00:00.\n\nVotes:\n\n- architecture: REJECT\n- product: REJECT\n- security: APPROVE\n\nFindings:\n\n- architecture, blocker: **Email is never validated** The function ignores its argument; validate the address before sending anything. Cites: FR-01. File: app/invite.py:2.\n- product, blocker: **Email is never validated** The function ignores its argument; validate the address before sending anything. Cites: FR-01. File: app/invite.py:2.\n\nSecurity scan: nothing flagged.\n\n### Round 2: APPROVED\n\nRisk tier Medium; 3 approvals, 2 needed; reviewed commit `fee4d7ec1ef3c4ce86eb334d743adf5cc567537f`; decided 2026-12-04T13:27:28+00:00.\n\nVotes:\n\n- architecture: APPROVE\n- product: APPROVE\n- security: APPROVE\n\nFindings:\n\n- None.\n\nSecurity scan: nothing flagged.\n\n## Build\n\nRevision 1 was the last build. Tests seen failing before their code was written: 2.\n\nOverrides the builder recorded, each with its reason:\n\n- None.\n\n## Commits\n\n- Approved by review: `fee4d7ec1ef3c4ce86eb334d743adf5cc567537f`\n- This record was added on top of: `fee4d7ec1ef3c4ce86eb334d743adf5cc567537f`\n- The commit that adds this record, and the merge into the main branch, come after it was written: Git's history and the run record (`.factory/archive/runs.jsonl`) name them.\n\n## For MACH\n\nFacts for release qualification, read by MACH from the main branch. Do not edit: a record changed after it landed no longer counts.\n\n<!-- mach:change-record version=2 -->\n```json\n{\n \"blockers\": [],\n \"blockers_recorded\": 0,\n \"commits\": {\n  \"approved\": \"fee4d7ec1ef3c4ce86eb334d743adf5cc567537f\",\n  \"base\": \"fee4d7ec1ef3c4ce86eb334d743adf5cc567537f\",\n  \"revalidated\": null\n },\n \"contracts\": [],\n \"depends_on\": [],\n \"epic_id\": null,\n \"issue\": null,\n \"review\": {\n  \"blockers\": 0,\n  \"exceptions\": [],\n  \"head\": \"fee4d7ec1ef3c4ce86eb334d743adf5cc567537f\",\n  \"human_approval\": null,\n  \"human_approval_required\": false,\n  \"outcome\": \"APPROVED\",\n  \"risk\": \"Medium\",\n  \"round\": 2\n },\n \"revision\": null,\n \"slice_id\": \"SLICE-001\",\n \"spec\": {\n  \"path\": \"specs/slices/SLICE-001-invite-teammate.md\",\n  \"sha256\": \"2a6790b0ed6424e684b2364849172f643ec02b511fdae81ec9ada2468fdacaee\"\n },\n \"ticket_id\": \"LOCAL-001\",\n \"verification\": {\n  \"checks\": {\n   \"AC-01\": {\n    \"evidence\": [\n     \"consumer-run.log\"\n    ],\n    \"note\": \"Called invite() as a consumer and observed the expected outcome and unchanged seat count.\",\n    \"result\": \"pass\"\n   },\n   \"AC-02\": {\n    \"evidence\": [\n     \"consumer-run.log\"\n    ],\n    \"note\": \"Called invite() as a consumer and observed the expected outcome and unchanged seat count.\",\n    \"result\": \"pass\"\n   },\n   \"AC-03\": {\n    \"evidence\": [\n     \"consumer-run.log\"\n    ],\n    \"note\": \"Called invite() as a consumer and observed the expected outcome and unchanged seat count.\",\n    \"result\": \"pass\"\n   },\n   \"R1\": {\n    \"evidence\": [\n     \"consumer-run.log\"\n    ],\n    \"note\": \"Called invite() as a consumer and observed the expected outcome and unchanged seat count.\",\n    \"result\": \"pass\"\n   },\n   \"R2\": {\n    \"evidence\": [\n     \"consumer-run.log\"\n    ],\n    \"note\": \"Called invite() as a consumer and observed the expected outcome and unchanged seat count.\",\n    \"result\": \"pass\"\n   },\n   \"R3\": {\n    \"evidence\": [\n     \"consumer-run.log\"\n    ],\n    \"note\": \"Called invite() as a consumer and observed the expected outcome and unchanged seat count.\",\n    \"result\": \"pass\"\n   },\n   \"R4\": {\n    \"evidence\": [\n     \"consumer-run.log\"\n    ],\n    \"note\": \"Called invite() as a consumer and observed the expected outcome and unchanged seat count.\",\n    \"result\": \"pass\"\n   },\n   \"R5\": {\n    \"evidence\": [\n     \"consumer-run.log\"\n    ],\n    \"note\": \"Called invite() as a consumer and observed the expected outcome and unchanged seat count.\",\n    \"result\": \"pass\"\n   }\n  },\n  \"checks_recorded\": 8,\n  \"evidence_files\": [\n   {\n    \"file\": \"consumer-run.log\",\n    \"sha256\": \"77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124\"\n   },\n   {\n    \"file\": \"contract-check.log\",\n    \"sha256\": \"b5a9af6b992dddfec354e61fcef3e488f3148ec7f42a46ab4fa67616a77bb726\"\n   },\n   {\n    \"file\": \"test-suite.log\",\n    \"sha256\": \"03c5fdf15ea8c371c3ff3c6af7302c49f77d96eed80a6faf5c30f6d787cd6aa7\"\n   }\n  ],\n  \"head\": \"fee4d7ec1ef3c4ce86eb334d743adf5cc567537f\",\n  \"status\": \"PASS\"\n },\n \"version\": 2\n}\n```\n",
+   "type": "blob"
+  },
+  "d7d5c4a71ff3bc56abf8bea0a0fa8483be078278": {
+   "base64": "MTAwNjQ0IC5naXRpZ25vcmUAm9v7g4guLLxJ9s8oLD27npefeR8xMDA2NDQgUkVBRE1FLm1kAM8vKRR4kD5Ks8XmCtYECEqiBU3jNDAwMDAgYXBwAJ0dz9rxpoV8X4PcJwGcdgDh/6/4NDAwMDAgZG9jcwChhF6rmVM6NvKi9MEi3TsOOuu9aDQwMDAwIHRlc3RzAHtP+rSyVO63hjDkSTTqKjINq/uM",
+   "type": "tree"
+  },
+  "dc9975151ce1a440eae39159ff98b5bafc5c7fdf": {
+   "text": "# SLICE-001: Invite a teammate by email\n\n## Summary\n\n- **Actor:** Workspace admin\n- **Trigger:** The admin submits one email address on the Members page\n- **Outcome:** The invitee receives an invitation email and one seat is held for them\n\n## Scope\n\n### In scope\n\n- Inviting one teammate by email from the Members page\n- Holding a seat for the invitee as soon as the invitation is sent\n- Refusing invitations that break a seat, duplicate, or email rule\n\n### Out of scope\n\n- Inviting many teammates at once from a file (Deferred to SLICE-002)\n- Accepting an invitation and joining the workspace (Deferred to SLICE-003)\n- Reminder emails for invitations nobody has accepted (Deferred to SLICE-004)\n\n## Preconditions\n\n- The admin is signed in to a workspace with at least one purchased seat\n- The workspace's purchased seat count is known\n\n## Invariants\n\n- **INV-01:** A workspace MUST NOT have more members and pending invitations than purchased seats.\n- **INV-02:** An email address MUST NOT hold more than one membership or pending invitation in the same workspace.\n- **INV-03:** An invitation link MUST stop working 7 days after it is sent.\n- **INV-04:** An invitation MUST be sent only to an email address that has text before and after a single at sign.\n\n## Functional requirements\n\n- **FR-01:** [Event-driven] When the admin submits an invitation that passes every check, the system SHALL reserve one seat for the invitee.\n- **FR-02:** [Event-driven] When a seat is reserved for an invitee, the system SHALL send the invitation email to the invitee within 60 seconds.\n- **FR-03:** [Unwanted behavior] If the email address is not valid, then the system SHALL reject the invitation and display \"Enter a valid email address.\"\n- **FR-04:** [Unwanted behavior] If every purchased seat is in use, then the system SHALL reject the invitation and display \"All seats are in use. Add seats to invite more people.\"\n- **FR-05:** [Unwanted behavior] If the email address already belongs to a member or a pending invitation, then the system SHALL reject the invitation and display \"This person is already a member or has a pending invitation.\"\n- **FR-06:** [Unwanted behavior] If the email service does not accept the invitation email within 60 seconds, then the system SHALL display \"We couldn't send the invitation. Try again in a few minutes.\"\n- **FR-07:** [Unwanted behavior] If the admin's account is suspended, then the system SHALL reject the invitation and display \"Your account is suspended. Contact your workspace owner.\"\n- **FR-08:** [Unwanted behavior] If the invitation email cannot be sent, then the system SHALL release the reserved seat.\n- **FR-09:** [Ubiquitous] The system SHALL show the number of seats in use on the Members page.\n\n## Acceptance criteria\n\n### Decision matrix\n\n| Rule | Admin active | Email valid | Already member or invited | Seat available | Expected outcome | Side effects | Covers |\n|------|--------------|-------------|---------------------------|----------------|------------------|--------------|--------|\n| R1   | No           | -           | -                         | -              | Rejected with \"Your account is suspended. Contact your workspace owner.\" | None | FR-07 |\n| R2   | Yes          | No          | -                         | -              | Rejected with \"Enter a valid email address.\" | None | FR-03, INV-04 |\n| R3   | Yes          | Yes         | Yes                       | -              | Rejected with \"This person is already a member or has a pending invitation.\" | None | FR-05, INV-02 |\n| R4   | Yes          | Yes         | No                        | No             | Rejected with \"All seats are in use. Add seats to invite more people.\" | None | FR-04, INV-01 |\n| R5   | Yes          | Yes         | No                        | Yes            | Invitation sent | One seat reserved; invitation email sent to the invitee | FR-01, FR-02 |\n\n### Scenarios\n\n#### AC-01: Admin invites a teammate\n\n- **Covers:** FR-01, FR-02, FR-09\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 3 members\n- **When** the admin invites \"sam@example.com\"\n- **Then** an invitation email arrives for \"sam@example.com\" within 60 seconds\n- **And** the Members page shows 4 of 5 seats in use\n\n#### AC-02: Invitation link expires\n\n- **Covers:** INV-03\n- **Given** an invitation was sent to \"sam@example.com\" 7 days ago\n- **When** the invitee opens the invitation link\n- **Then** the system displays \"This invitation has expired. Ask your admin for a new one.\"\n\n#### AC-03: Email service failure releases the reserved seat\n\n- **Covers:** FR-06, FR-08\n- **Given** the workspace \"Acme Design\" has 5 purchased seats and 4 members\n- **And** the email service is not responding\n- **When** the admin invites \"sam@example.com\"\n- **Then** after 60 seconds the system displays \"We couldn't send the invitation. Try again in a few minutes.\"\n- **And** the Members page shows 4 of 5 seats in use\n\n## Effects on shipped behaviour\n\nNone.\n\n## Dependencies and permissions\n\n- **External dependencies:** Email delivery service, which sends the invitation email (failure: FR-06)\n- **Required permissions:** Workspace admin role in the invited workspace\n\n## Assumptions\n\n- The Members page already shows the seat count; found in docs/members-page.md.\n\n## Accepted defaults\n\n- Invitation links expire 7 days after they are sent (INV-03).\n\n## Open questions\n\n- None.\n",
+   "type": "blob"
+  },
+  "e47cc93dcbaf18712ab4707f2ad038ddf2ab8452": {
+   "base64": "MTAwNjQ0IFNMSUNFLTAwMS1pbnZpdGUtdGVhbW1hdGUubWQA3Jl1FRzhpEDq45FZ/5i1uvxcf98=",
+   "type": "tree"
+  },
+  "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391": {
+   "text": "",
+   "type": "blob"
+  },
+  "e6cf4b343da4ab07c91c1e1a156cfb59f4201280": {
+   "base64": "MTAwNjQ0IDAwMDAtdGVzdC1wcm9qZWN0LWJhc2VsaW5lLm1kAEtTSCH8k8LvmFz+pmP1mZJPJ38W",
+   "type": "tree"
+  },
+  "f092010bc585168176da766ec420a425f3f03bf7": {
+   "text": "tree 39c642b64bcf1f231eb2a5251ea3d8ac5a435d25\nparent fee4d7ec1ef3c4ce86eb334d743adf5cc567537f\nauthor t <t@example.com> 1796390849 -0500\ncommitter t <t@example.com> 1796390849 -0500\n\nChange record for LOCAL-001\n",
+   "type": "commit"
+  },
+  "f203fc0b15bfc863b9845f685fd402f229612f80": {
+   "base64": "MTAwNjQ0IC5naXRpZ25vcmUAm9v7g4guLLxJ9s8oLD27npefeR8xMDA2NDQgUkVBRE1FLm1kAP+JTeP4iBL2MHDUEuPBm5Urh32SNDAwMDAgYXBwABjsni9qxqJF6MsbNfbtvqaosAQANDAwMDAgZG9jcwChhF6rmVM6NvKi9MEi3TsOOuu9aDQwMDAwIHNwZWNzACdea4XNCXokN9BqBji8VdhXXlShNDAwMDAgdGVzdHMAiE0Dd3MGZLRouaiFxd0e+2OJujA=",
+   "type": "tree"
+  },
+  "fee4d7ec1ef3c4ce86eb334d743adf5cc567537f": {
+   "text": "tree f203fc0b15bfc863b9845f685fd402f229612f80\nparent 697f3a714bd9a2f06c6c6b849f0851dc20ebd891\nauthor t <t@example.com> 1796390847 -0500\ncommitter t <t@example.com> 1796390847 -0500\n\ndocs(SLICE-001): R1-T01 Explain round 1 [LOCAL-001]\n",
+   "type": "commit"
+  },
+  "ff894de3f88812f63070d412e3c19b952b877d92": {
+   "text": "# Sample\n\nRound 1.\n",
+   "type": "blob"
+  }
+ },
+ "refs": {
+  "refs/heads/feature/LOCAL-001": "f092010bc585168176da766ec420a425f3f03bf7",
+  "refs/heads/main": "448ed5e27752afc15f2967120c15bd6e850d0ae8"
+ },
+ "worktrees": [
+  {
+   "branch": "refs/heads/feature/LOCAL-001",
+   "head": "f092010bc585168176da766ec420a425f3f03bf7",
+   "path": ".factory/worktrees/LOCAL-001/repo",
+   "sparse": [
+    "/*",
+    "!.claude/",
+    "!.mcp.json"
+   ]
+  }
+ ]
+}

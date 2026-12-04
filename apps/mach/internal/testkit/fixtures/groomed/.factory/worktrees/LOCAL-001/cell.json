@@ -1,0 +1,24 @@
+{
+  "ticket_id": "LOCAL-001",
+  "title": "Invite a teammate by email",
+  "mode": "interactive",
+  "stage": "spec-ready",
+  "isolation": "worktree",
+  "branch": "feature/LOCAL-001",
+  "slice_id": "SLICE-001",
+  "spec_path": "specs/slices/SLICE-001-invite-teammate.md",
+  "risk": "Medium",
+  "app_type": null,
+  "contracts": [],
+  "created_at": "2026-12-04T13:27:22+00:00",
+  "checkout": "worktree",
+  "updated_at": "2026-12-04T13:27:22+00:00",
+  "spec_sha256": "2a6790b0ed6424e684b2364849172f643ec02b511fdae81ec9ada2468fdacaee",
+  "shipped": {
+    "commit": "753276840e17789e7ca81ee4bd6401dcadceb23c",
+    "branch": "main",
+    "rules": 0,
+    "checked_at": "2026-12-04T13:27:22+00:00"
+  },
+  "spec_commit": "c3f09371beb93ea675b8eac9177455f05b887e8c"
+}

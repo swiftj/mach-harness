@@ -1,0 +1,50 @@
+{
+  "ticket_id": "LOCAL-001",
+  "title": "Clearer expired invitation message",
+  "mode": "interactive",
+  "stage": "planned",
+  "isolation": "worktree",
+  "branch": "feature/LOCAL-001",
+  "slice_id": "SLICE-001",
+  "spec_path": "specs/slices/SLICE-001-expired-invitation-message.md",
+  "risk": "Low",
+  "app_type": "web",
+  "contracts": [],
+  "created_at": "2026-12-04T13:27:39+00:00",
+  "checkout": "worktree",
+  "kind": "small",
+  "small": {
+    "from": "engineer"
+  },
+  "updated_at": "2026-12-04T13:27:39+00:00",
+  "spec_sha256": "4a078c2ba2eff1860ab340a809bdce5caec9f8a4fbb2724c5fb295385f4a1f32",
+  "shipped": {
+    "commit": "4efb440faf09c127ea605ac637d145fdfd30f212",
+    "branch": "main",
+    "rules": 0,
+    "checked_at": "2026-12-04T13:27:39+00:00"
+  },
+  "spec_commit": "731f77040f54cee8b0c3c4fd0ba45fc97c70d9c1",
+  "adrs": {
+    "planned_at": "2026-12-04T13:27:39+00:00",
+    "dir": "docs/adr",
+    "main_commit": "4efb440faf09c127ea605ac637d145fdfd30f212",
+    "named": [],
+    "applied": [],
+    "planned_under": [
+      {
+        "id": "ADR-0000",
+        "digest": "f430b9b36f20e08c505edda69d2645deb0a883beb387817ba652dd916c31f64a",
+        "title": "Test project: Python standard library, unittest, no storage, not deployed",
+        "file": "docs/adr/0000-test-project-baseline.md",
+        "origin": "main",
+        "copy": "adrs/ADR-0000.md"
+      }
+    ],
+    "proposed": [],
+    "files": [
+      "tests/test_expired.py",
+      "web/expired.py"
+    ]
+  }
+}
