@@ -1,0 +1,117 @@
+{
+  "archive": {
+    "exported_at": "2026-12-04T15:34:17Z",
+    "file": "lending-0381.zip",
+    "mach_version": "0.50.0",
+    "path": "/private/var/folders/jz/yhr6dzgn0yb1ld_cc5hh5ddh0000gn/T/mach-class-jhmgdrm3/t0/files/lending-0381.zip"
+  },
+  "archive_sha256": "f3f2feb0dbd8f3448ce26ce00b29feb1726823d57c4d97edfa5a73cf495b36ea",
+  "day": "2026-12-04",
+  "dependencies_added": [],
+  "facts": {
+    "epic_jira": {},
+    "idea_sources": {},
+    "jira": {},
+    "last_read_github_at": "2026-12-04T15:34:17Z",
+    "lookups_removed": {},
+    "project": {
+      "name": "Lending",
+      "outcomes": [
+        "Members can borrow books"
+      ],
+      "vision": "Members borrow what they need."
+    },
+    "requests": {},
+    "slices": {
+      "SLICE-002": {
+        "revision": 1,
+        "was": "ready_to_build"
+      },
+      "SLICE-003": {
+        "revision": 1,
+        "was": "ready_to_build"
+      },
+      "SLICE-004": {
+        "was": "draft"
+      }
+    },
+    "verdicts_from": null
+  },
+  "finished_at": "2026-12-04T15:34:19Z",
+  "from_project": "lending",
+  "from_project_name": "Lending",
+  "held_back": [],
+  "here_principles": [],
+  "into_project": "workbench",
+  "kept_yours": [],
+  "map": {
+    "EPIC-001": "EPIC-002",
+    "EPIC-002": "EPIC-003",
+    "PP-01": "PP-01",
+    "SLICE-001": "SLICE-002",
+    "SLICE-002": "SLICE-003",
+    "SLICE-003": "SLICE-004"
+  },
+  "merges": {
+    "needs": [],
+    "principles": [
+      "PP-01"
+    ]
+  },
+  "mode": "join",
+  "notes": {
+    "SLICE-004": "Stopped at the second question."
+  },
+  "order": {
+    "EPIC-002": [
+      "SLICE-002",
+      "SLICE-003"
+    ],
+    "EPIC-003": [
+      "SLICE-004"
+    ]
+  },
+  "placed": {
+    "product/epics/EPIC-002.json": "9d06c1e7d2f9f5e5482e8b8339a8f714aed30652ad9c92c40862678050f98bd9",
+    "product/epics/EPIC-003.json": "4b7f4856dd4d7efde247702d6be33d0578db0dbaa0bb0458e49ef72c78000e08",
+    "product/intents/SLICE-002.md": "b904a4a6524bcaca954abc128de69d04ee05a2edc8c440dae6deade95477471d",
+    "product/intents/SLICE-003.md": "db658a1b1f0ede544366011a8850bd2534783e83b04468e4d63d47e52ed6feb1",
+    "product/principles.json#PP-01": "493429eafc4d7ce2335b7737cbe2baba7c1eb31244ed3497dbd941e5be612a61",
+    "product/slices/SLICE-002.json": "4888c36ffb22adbb469633070d1cd4746c94583947ba280ca441aa8e0fc1c875",
+    "product/slices/SLICE-003.json": "2a12d56fc0ae1fb791769fa4e56bdbcef208a360542e909f294edb617038e058",
+    "product/slices/SLICE-004.json": "30c59f6df25ab4e3ab777b7a4b527ba20b0e49ee5d1b8b7b8391ae8a67a5d44c",
+    "specs/slices/SLICE-002-invite-teammate.md": "c3d3b270393bc111fafce4279b3677f3453d58ec2025c330885bd7ae7b6f8888",
+    "specs/slices/SLICE-003-invite-teammate.md": "0e1c287b6dac20ab73e16ec79907be5d246399bc3defa31c13a58b424ee38cee"
+  },
+  "principles_matched": {},
+  "principles_not_assessed": [
+    {
+      "day": "2026-12-04",
+      "file": "specs/slices/SLICE-001-invite-teammate.md",
+      "how": "principle_came",
+      "principle": "PP-01",
+      "project": "Lending",
+      "slice": "SLICE-001"
+    }
+  ],
+  "schema_version": 1,
+  "shipped_there": [],
+  "started_at": "2026-12-04T15:34:19Z",
+  "structural_errors": [],
+  "targets": {
+    "product/epics/EPIC-002.json": "9d06c1e7d2f9f5e5482e8b8339a8f714aed30652ad9c92c40862678050f98bd9",
+    "product/epics/EPIC-003.json": "4b7f4856dd4d7efde247702d6be33d0578db0dbaa0bb0458e49ef72c78000e08",
+    "product/intents/SLICE-002.md": "b904a4a6524bcaca954abc128de69d04ee05a2edc8c440dae6deade95477471d",
+    "product/intents/SLICE-003.md": "db658a1b1f0ede544366011a8850bd2534783e83b04468e4d63d47e52ed6feb1",
+    "product/slices/SLICE-002.json": "4888c36ffb22adbb469633070d1cd4746c94583947ba280ca441aa8e0fc1c875",
+    "product/slices/SLICE-003.json": "2a12d56fc0ae1fb791769fa4e56bdbcef208a360542e909f294edb617038e058",
+    "product/slices/SLICE-004.json": "30c59f6df25ab4e3ab777b7a4b527ba20b0e49ee5d1b8b7b8391ae8a67a5d44c",
+    "specs/slices/SLICE-002-invite-teammate.md": "c3d3b270393bc111fafce4279b3677f3453d58ec2025c330885bd7ae7b6f8888",
+    "specs/slices/SLICE-003-invite-teammate.md": "0e1c287b6dac20ab73e16ec79907be5d246399bc3defa31c13a58b424ee38cee"
+  },
+  "was_ready": {
+    "SLICE-002": true,
+    "SLICE-003": true
+  },
+  "why_numbered": []
+}
