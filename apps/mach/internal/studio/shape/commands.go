@@ -2,6 +2,7 @@ package shape
 
 import (
 	"flag"
+	"path/filepath"
 
 	"mach/internal/cli"
 	"mach/internal/studio/shape/tracker"
@@ -323,8 +324,39 @@ func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 			return open(c).ReplacedRestore(c, c.Arg(0))
 		}),
 	}}
+	type exportFlags struct{ epic, state, out, flavour *string }
+	type keysFlags struct{ dryRun *bool }
+	jira := &cli.Command{Name: "jira", Summary: "a CSV file to import into Jira, and the Jira keys back; MACH never calls Jira", Sub: []*cli.Command{
+		cmd("export", "", "write a CSV file of epics and slices for Jira's importer, with a README (only on the product manager's word)",
+			func(fs *flag.FlagSet) any {
+				return exportFlags{str(fs, "epic", "only this epic and its slices"), fs.String("state", "ready", "ready (default): slices marked ready or further; all: drafts too"),
+					str(fs, "out", "the folder to write into: inside Product Studio's own folder, or outside the repository"),
+					fs.String("flavour", "cloud", "the Jira the file is for: cloud (default) or data-center")}
+			},
+			func(c *cli.Call) (any, error) {
+				f := extra(c).(exportFlags)
+				if (*f.state != "ready" && *f.state != "all") || (*f.flavour != "cloud" && *f.flavour != "data-center") {
+					return nil, cli.Usagef("--state is ready or all; --flavour is cloud or data-center")
+				}
+				return open(c).JiraExport(*f.epic, *f.state, *f.out, *f.flavour, c.Dir)
+			}),
+		cmd("keys", "<csv file>", "record the Jira keys from a CSV exported from Jira after the import (only on the product manager's word)",
+			func(fs *flag.FlagSet) any {
+				return keysFlags{fs.Bool("dry-run", false, "say what would be linked; change nothing")}
+			},
+			func(c *cli.Call) (any, error) {
+				if err := need(c, 1); err != nil {
+					return nil, err
+				}
+				file := c.Arg(0)
+				if !filepath.IsAbs(file) {
+					file = filepath.Join(c.Dir, file)
+				}
+				return open(c).JiraKeys(c, file, *extra(c).(keysFlags).dryRun)
+			}),
+	}}
 	return []*cli.Command{
-		idea, brief, caseCmd, verdict, lookback, slice, epic, acceptance, principle, project, request, replacedCmd,
+		idea, brief, caseCmd, verdict, lookback, slice, epic, acceptance, principle, project, request, replacedCmd, jira,
 		cmd("reconcile", "<SLICE-ID|EPIC-ID|project|principles>", "choose yours or theirs for something someone else changed on GitHub",
 			func(fs *flag.FlagSet) any { return takeFlags{str(fs, "take", "mine or theirs")} },
 			func(c *cli.Call) (any, error) {

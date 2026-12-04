@@ -138,6 +138,7 @@ type Slice struct {
 	SliceID      string
 	EpicID       string
 	Title        string
+	Revision     int
 	Status       string
 	Dependencies []string
 	Jira         string           // its own Jira key
