@@ -30,7 +30,7 @@ type (
 )
 
 // builderResolves is what happens to a conflict with main the merge finds, said the same way wherever it is found.
-const builderResolves = "The approval no longer holds. The builder resolves the conflict next (build.py resolve-main), keeping both sides' changes " +
+const builderResolves = "The approval no longer holds. The builder resolves the conflict next (mach build resolve-main), keeping both sides' changes " +
 	"and running the tests, which uses no round; then the ticket is verified and reviewed again against main as it now is."
 
 // Void is what voiding an approval records in review/decision.json and in the approving round's own decision.json: the
