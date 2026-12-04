@@ -7,7 +7,7 @@
     mach-installer status     show what is installed and what has been changed
     mach-installer programs   bring the programs in .factory/bin/ to the release installed here (used by /mach-studio and /mach floor)
 
-It is bin/mach-installer in MACH's repository and .factory/bin/mach-installer in a project. Until 0.39.0 it was bin/mach
+It is bin/mach-installer in MACH's repository and .factory/bin/mach-installer in a project. Until 0.50.0 it was bin/mach
 and .factory/bin/mach; that path is now the native program's (see NATIVE), and an install from the old layout moves it.
 
 MACH is a personal install: everything it installs or writes in a project is kept out of Git by
@@ -79,7 +79,7 @@ RUN_SCRIPT = ".claude/skills/mach/scripts/run.py"  # the run skill's script in a
 # being installed is saved to a backup folder and replaced, without --force (see the module's docstring).
 # .factory/mach.mk was MACH's until 0.33.0; it is listed so that a changed copy is backed up before it is removed.
 OWN_PREFIXES = (".claude/skills/mach/", ".claude/skills/mach-", ".claude/agents/mach-", ".claude/workflows/mach-")
-INSTALLER_DEST = ".factory/bin/mach-installer"  # this script, in a project (.factory/bin/mach until 0.39.0)
+INSTALLER_DEST = ".factory/bin/mach-installer"  # this script, in a project (.factory/bin/mach until 0.50.0)
 OWN_FILES = {".factory/bin/mach-installer", ".factory/mach.mk"}  # INSTALLER_DEST; a literal, which tests/test_doctor.py reads
 DATA_DIRS = (".factory/tickets", ".factory/inbox", ".factory/worktrees", ".factory/archive", "specs/slices")
 PLUGIN_ONLY_SKILLS = {"init"}
@@ -104,7 +104,7 @@ FLOOR_LOCAL_BUILD = "apps/observer/bin/mach-observer"
 # MACH's native program (apps/station): one program for every station that is ported (`mach stations` lists them),
 # published for macOS on Apple silicon only. Elsewhere MACH is Python only, and nothing about this program is fetched or
 # said. It is never kept from an earlier release: when this release's copy cannot be put in place, the one already here
-# is removed, so an older native program never runs beside newer Python. Its path was the installer's until 0.39.0, so
+# is removed, so an older native program never runs beside newer Python. Its path was the installer's until 0.50.0, so
 # the file there counts as the native program only when it is one (native_version: not a script, and it answers
 # `--version` as `mach <version>`); an older installer left there is never run. mach.off and mach.<station>.off beside it
 # are /mach doctor's (they switch the program, or one station, off); the installer never writes them.
@@ -689,10 +689,10 @@ def apply(project: Path, items: Sequence[Item], components: Sequence[str], versi
             removed.append(path)
         del recorded[dest]
     # The native program's path holds only this release's native program. Anything else there that the record does not list
-    # (an earlier native program, or the installer from before 0.39.0) goes too, after the installer was written above.
+    # (an earlier native program, or the installer from before 0.50.0) goes too, after the installer was written above.
     leftover = project / NATIVE_DEST
     if "scaffold" in components and NATIVE_DEST not in wanted and not native_recorded and leftover.is_file():
-        what = "the installer from before 0.39.0; it is now " + INSTALLER_DEST if is_script(leftover) else "not this release's native program"
+        what = "the installer from before 0.50.0; it is now " + INSTALLER_DEST if is_script(leftover) else "not this release's native program"
         log.append(f"  remove   {NATIVE_DEST} ({what})")
         if not args.dry_run:
             leftover.unlink()
@@ -840,7 +840,7 @@ def apply(project: Path, items: Sequence[Item], components: Sequence[str], versi
 
 
 def old_layout(project: Path) -> bool:
-    """Whether the project holds MACH from before 0.39.0, whose installer was .factory/bin/mach: its record lists that path
+    """Whether the project holds MACH from before 0.50.0, whose installer was .factory/bin/mach: its record lists that path
     and not .factory/bin/mach-installer, or, with no record, the file there is a script. Read before the install writes."""
     try:
         files = load_manifest(project).get("files", {})
@@ -852,7 +852,7 @@ def old_layout(project: Path) -> bool:
 
 
 def say_moved(moved: bool, dry: bool) -> None:
-    """The closing note, once, on an install over the layout from before 0.39.0."""
+    """The closing note, once, on an install over the layout from before 0.50.0."""
     if moved:
         print(f"\nMACH's installer {'would now be' if dry else 'is now'} {INSTALLER_DEST} (it was .factory/bin/mach). "
               f"For example: python3 {INSTALLER_DEST} status")
@@ -1339,11 +1339,11 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
 
 def native_state(project: Path, path: Path, files: Dict[str, str]) -> str:
     """What `status` says about .factory/bin/mach: the native program (and whether /mach doctor switched it or a station
-    off), the installer from before 0.39.0 left there, another file, or nothing. A script there is never run."""
+    off), the installer from before 0.50.0 left there, another file, or nothing. A script there is never run."""
     if not path.is_file():
         return "not installed; every station runs in Python" + ("" if NATIVE_DEST not in files else " (the record lists it: run the installer again)")
     if is_script(path):
-        return f"the installer from before 0.39.0 is still there, not the native program; every station runs in Python. Run the installer again to remove it (the installer is now {INSTALLER_DEST})"
+        return f"the installer from before 0.50.0 is still there, not the native program; every station runs in Python. Run the installer again to remove it (the installer is now {INSTALLER_DEST})"
     found = native_version(path)
     if found is None:
         return "present, but it does not answer as MACH's native program; every station runs in Python. Run /mach doctor"
@@ -1437,7 +1437,7 @@ def version_key(version: Optional[str]) -> Optional[Tuple[int, int, int, int]]:
 
 
 def is_script(path: Path) -> bool:
-    """Whether a file is a script (it starts with '#!'), as the installer from before 0.39.0 at .factory/bin/mach is."""
+    """Whether a file is a script (it starts with '#!'), as the installer from before 0.50.0 at .factory/bin/mach is."""
     try:
         with open(str(path), "rb") as handle:
             return handle.read(2) == b"#!"

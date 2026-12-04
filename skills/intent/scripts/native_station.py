@@ -406,10 +406,12 @@ class NativeStation:
         answer = self.lib("freshest-main", given)
         if not isinstance(answer, dict):
             raise StationError("The build station's answer to freshest-main is not an object.")
+        given_back = "main_fetch" in answer
         record = answer.pop("main_fetch", None)
-        if isinstance(main_fetch, dict) and isinstance(record, dict):
-            main_fetch.clear()
-            main_fetch.update(record)
+        if isinstance(main_fetch, dict) and given_back:
+            main_fetch.clear()  # as Python mode does: the caller's pace is the station's own afterwards, or nothing
+            if isinstance(record, dict):
+                main_fetch.update(record)
         return answer
 
     def room(self, ticket: str) -> Dict[str, Any]:

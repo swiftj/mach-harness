@@ -163,7 +163,6 @@ class FreshestMainTest(RealProgramBase):
         want, got = self.both(self.ask_paces([None, {}, {"at": "2026-01-01T00:00:00+00:00", "ok": True}]))
         self.assertEqual(got, want)
 
-    @unittest.expectedFailure
     def test_a_pace_without_a_time_when_the_station_keeps_none(self):
         """The one known difference, in native_station.py: Python mode clears the caller's dict whenever the station keeps no
         record after the call; NativeStation.freshest_main leaves it as it was. Fixed by clearing it whenever the answer carries

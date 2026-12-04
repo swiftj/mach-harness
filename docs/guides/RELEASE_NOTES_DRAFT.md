@@ -1,8 +1,19 @@
-# MACH release notes: 0.38.1
+# MACH release notes: 0.50.0
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
 ## What changed in 0.50.0
+
+One native program on macOS.
+
+- **The build station is a native program on a Mac.** On macOS on Apple silicon the installer also puts one program, `mach`, at `.factory/bin/mach`. It runs MACH's stations as its first argument (`mach build ...`); in this release it runs the build station, with the same commands, answers, messages and files as the Python. `mach stations` lists what it runs. Everywhere else, and for every other station, MACH is the Python it has always been, and the Python stays installed on every machine.
+- **One or the other, never both.** Where a station runs natively its Python script is not run or loaded at all. A station is native only when the machine is macOS, the program is there and lists the station, and nothing switches it off.
+- **Switching back to Python.** `/mach doctor` checks the program. With `--fix` it writes `.factory/bin/mach.off` when the program does not answer correctly, so every station runs in Python, and takes the file away when the program answers correctly again. `.factory/bin/mach.<station>.off` keeps one station in Python.
+- **The installer is `mach-installer`.** The installer was `.factory/bin/mach`; that path is now the native program, and the installer is `.factory/bin/mach-installer` (`bin/mach-installer` in the repository). An upgrade writes the new installer first, so an interrupted upgrade leaves a working installer. On a Mac, `mach status` and the installer's other commands answer with one line naming `mach-installer`.
+- **A background Factory builds natively only where a person's consent covers it.** Enabling the Factory stores one narrow rule for each native station. A Factory enabled before this release keeps building in Python in the background; `/mach doctor` and `/mach factory status` say that enabling it again lets it use the native program.
+- **0.38.1 is the last all-Python release**, also tagged `python-final`.
+
+Also in this release:
 
 Slow tests run less often, and MACH shows which tests are slow.
 
