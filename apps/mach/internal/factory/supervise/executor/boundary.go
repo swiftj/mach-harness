@@ -113,12 +113,14 @@ func BuiltinTools(tools []string) []string {
 	return out
 }
 
-// Protected is the edits no run may make with the file tools, whatever the allow list says: MACH's own files and the
-// Factory's machine-local state. A second layer only.
+// Protected is the edits no run may make with the file tools, whatever the allow list says: MACH's own files, the
+// Factory's machine-local state, and the folder that holds mach itself. The last matters because a run is allowed to
+// run .factory/bin/mach: a run that could write there could replace the program and then run its replacement.
+// A second layer only.
 func Protected(project, pluginDir string) []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, p := range []string{pluginDir, store.In(project).Local(), filepath.Join(project, ".claude")} {
+	for _, p := range []string{pluginDir, store.In(project).Local(), store.In(project).Bin(), filepath.Join(project, ".claude")} {
 		rule := "Edit(/" + p + "/**)"
 		if !seen[rule] {
 			seen[rule] = true
