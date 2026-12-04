@@ -238,12 +238,10 @@ func conflicts(ctx context.Context, dir string) []string {
 	return files
 }
 
-// ---- writing other stations' records ----
+// ---- writing another station's record ----
 
-// rest is a record this station changes a few fields of and otherwise leaves as it found it: review/decision.json
-// (the review station's) when an approval is voided or the merge sends a ticket back, build-report.json (the build
-// station's) whose head moves to the commit that is to be verified next. 0.38.1's merge station wrote both the same
-// way; the field names are theirs.
+// rest is a record this station changes a few fields of and otherwise leaves as it found it: spec.json's slice_id when
+// a slice is renumbered, as 0.38.1's merge station did.
 type rest struct {
 	Rest store.Rest `json:"-"`
 }

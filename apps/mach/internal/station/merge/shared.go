@@ -86,11 +86,6 @@ func (j *job) remoteTip(main string) string {
 	return ""
 }
 
-// wsTicket is what the workspace package needs to keep a clone in line.
-func (j *job) wsTicket() workspace.Ticket {
-	return workspace.Ticket{ID: j.t.ID, Branch: j.branch, Checkout: workspace.CheckoutOf(j.cell.Isolation, j.cell.Checkout), Merged: j.cell.Stage == work.Merged}
-}
-
 // syncIn: a ticket whose working copy is a clone takes the project's main, origin/<main> as just fetched and MACH's
 // refs. Nothing for a worktree.
 func (j *job) syncIn(main string) error {

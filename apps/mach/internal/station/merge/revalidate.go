@@ -14,6 +14,7 @@ import (
 	"mach/internal/proc"
 	"mach/internal/refusal"
 	"mach/internal/slice"
+	"mach/internal/station/review"
 	"mach/internal/work"
 )
 
@@ -261,7 +262,6 @@ func (j *job) flakyRecord(places []string, firstRun suiteRun) *Flaky {
 // stopForRetry is a second failure outside the ticket: nothing is merged and no round is used. The branch keeps main
 // merged in; a person decides. It answers the stop as a refusal under tests-outside-ticket.
 func (j *job) stopForRetry(main, mainHead, before string, places []string, s suiteRun) error {
-	path := j.t.Path("review", "merge-retry.md")
 	var list strings.Builder
 	for _, p := range places {
 		list.WriteString("- " + p + "\n")
@@ -269,7 +269,8 @@ func (j *job) stopForRetry(main, mainHead, before string, places []string, s sui
 	text := fmt.Sprintf("# Why the merge of %s stopped\n\nWith the current %s merged in, `%s` failed twice in a row. Every failing test is outside "+
 		"the files this ticket changed, so the ticket was not sent back and no round was used:\n\n%s\nThe last output:\n\n```\n%s\n```\n\n"+
 		"A person decides: try the merge again, which runs the tests again and merges if they pass.\n", j.t.ID, main, s.Command, list.String(), s.OutputTail)
-	if err := writeText(path, text); err != nil {
+	path, err := review.MergeNote(j.t, review.MergeRetryNote, text)
+	if err != nil {
 		return err
 	}
 	stops := 1
@@ -539,7 +540,6 @@ func (j *job) checkLanded(main, before, mainHead string) error {
 		gate()
 		return nil
 	}
-	path := j.t.Path("review", "merge-recheck.md")
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Why %s is verified and reviewed again\n\nThe approval was for commit %s. Since then %d commit%s landed on %s. Merging %s in was "+
 		"clean and the test suite passes, but what landed touches the same ground as this ticket, so the approval does not carry over:\n\n",
@@ -549,11 +549,12 @@ func (j *job) checkLanded(main, before, mainHead string) error {
 	}
 	fmt.Fprintf(&b, "\nThe branch now holds %s merged in (%s). Verify and review that result. This is not a rejection: it uses no judging round "+
 		"unless the new verification fails.\n", main, short(j.head(), 12))
-	if err := writeText(path, b.String()); err != nil {
+	path, err := review.MergeNote(j.t, review.MergeRecheckNote, b.String())
+	if err != nil {
 		return err
 	}
 	if err := voidApproval(j.c, j.t, Void{Reason: "Work that landed on the main branch after approval touches the same ground as this ticket.",
-		FindingsPath: path, LandedFiles: first(o.files, overlapShown), LandedSlices: first(ids, overlapShown), MainCommit: mainHead}, nil); err != nil {
+		FindingsPath: &path, LandedFiles: first(o.files, overlapShown), LandedSlices: first(ids, overlapShown), MainCommit: mainHead}, nil); err != nil {
 		return err
 	}
 	gate()

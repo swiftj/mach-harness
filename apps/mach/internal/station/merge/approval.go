@@ -4,12 +4,11 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"mach/internal/cli"
-	"mach/internal/station/merge/record"
+	"mach/internal/station/build/records"
+	"mach/internal/station/review"
 	"mach/internal/store"
 	"mach/internal/work"
 )
@@ -34,19 +33,9 @@ type (
 const builderResolves = "The approval no longer holds. The builder resolves the conflict next (build.py resolve-main), keeping both sides' changes " +
 	"and running the tests, which uses no round; then the ticket is verified and reviewed again against main as it now is."
 
-// Void is what voiding an approval records in review/decision.json and in the approving round's own decision.json.
-type Void struct {
-	Reason         string   `json:"reason"`
-	VoidedAt       string   `json:"voided_at"`
-	ApprovedCommit *string  `json:"approved_commit"`
-	BranchCommit   string   `json:"branch_commit"`
-	By             string   `json:"by"`
-	FindingsPath   string   `json:"findings_path,omitzero"`
-	LandedFiles    []string `json:"landed_files,omitzero"`
-	LandedSlices   []string `json:"landed_slices,omitzero"`
-	MainCommit     string   `json:"main_commit,omitzero"`
-	ADRAcceptance  []string `json:"adr_acceptance,omitzero"`
-}
+// Void is what voiding an approval records in review/decision.json and in the approving round's own decision.json: the
+// review station's record, which it writes (review.Void).
+type Void = review.VoidRecord
 
 // VoidApproval sends a reviewed ticket back to be verified and reviewed again because its branch changed after the
 // approval (0.38.1 merge.py void_approval). It is the need work.Needs.VoidApproval: an ADR a person accepted on the
@@ -65,45 +54,20 @@ func VoidApproval(ctx context.Context, project, ticket, reason string, accepted 
 }
 
 // voidApproval voids the approval: cell.json goes back to built with review VOID, the build report's head moves to
-// the branch's commit (what is verified next), review/decision.json says VOID and why, and the approving round's own
-// decision.json keeps who approved, marked voided. more changes cell.json in the same write.
+// the branch's commit (what is verified next; the build station's records.MoveHead), review/decision.json says VOID and
+// why, and the approving round's own decision.json keeps who approved, marked voided (review.Void). more changes
+// cell.json in the same write.
 func voidApproval(ctx context.Context, t *work.Ticket, void Void, more func(*work.Cell) error) error {
 	head := work.HeadOf(ctx, t.Path("repo"))
-	if err := patch(t.Path("build-report.json"), func(r *rest) error { return r.set("head", head) }); err != nil {
+	if err := records.MoveHead(t.Dir, head); err != nil {
 		return fmt.Errorf("recording the commit to verify next: %w", err)
 	}
-	void.VoidedAt, void.BranchCommit, void.By = store.Stamp(t.Env.Now()), head, "merge station"
+	void.BranchCommit, void.By = head, "merge station"
 	if void.Reason == "" {
 		void.Reason = "The branch changed after it was approved."
 	}
-	latest := t.Path("review", "decision.json")
-	if exists(latest) {
-		decision := record.Load(latest)
-		if s, ok := decision.Get("head").Str(); ok {
-			void.ApprovedCommit = &s
-		}
-		if err := patch(latest, func(r *rest) error {
-			_ = r.set("outcome", "VOID")
-			_ = r.set("void_reason", void.Reason)
-			return r.set("void", void)
-		}); err != nil {
-			return fmt.Errorf("voiding the approval: %w", err)
-		}
-		folder := t.Path("review", "round-"+decision.Get("round").Text())
-		if findings := decision.Get("findings").S(); filepath.Base(findings) == "findings.md" &&
-			strings.HasPrefix(filepath.Dir(findings), t.Path("review")+string(filepath.Separator)) {
-			folder = filepath.Dir(findings)
-		}
-		kept := filepath.Join(folder, "decision.json")
-		if round := record.Load(kept); round.Obj() && void.ApprovedCommit != nil && round.Get("head").S() == *void.ApprovedCommit {
-			if err := patch(kept, func(r *rest) error {
-				_ = r.set("void", void)
-				_ = r.set("outcome_before_void", round.Get("outcome").Any())
-				return r.set("outcome", "VOID")
-			}); err != nil {
-				return fmt.Errorf("marking the approving round voided: %w", err)
-			}
-		}
+	if err := review.Void(t, void, store.Stamp(t.Env.Now())); err != nil {
+		return fmt.Errorf("voiding the approval: %w", err)
 	}
 	_, err := t.Update(func(c *work.Cell) error {
 		c.Stage = work.Built
@@ -132,20 +96,15 @@ func (j *job) conflictWith(during, main, mainCommit, with, before, reason string
 // sendBack hands the branch to the build station as findings for a revision: the review decision says REJECTED by
 // the merge station, and the ticket is back at built.
 func (j *job) sendBack(title, detail string) (string, error) {
-	path := j.t.Path("review", "merge-findings.md")
-	if err := writeText(path, fmt.Sprintf("# Merge findings for %s\n\n1. **%s** %s\n", j.t.ID, title, detail)); err != nil {
+	path, err := review.MergeNote(j.t, review.MergeFindingsNote, fmt.Sprintf("# Merge findings for %s\n\n1. **%s** %s\n", j.t.ID, title, detail))
+	if err != nil {
 		return "", err
 	}
 	head := j.head()
-	if err := patch(j.t.Path("build-report.json"), func(r *rest) error { return r.set("head", head) }); err != nil {
+	if err := records.MoveHead(j.t.Dir, head); err != nil {
 		return "", err
 	}
-	if err := patch(j.t.Path("review", "decision.json"), func(r *rest) error {
-		_ = r.set("outcome", "REJECTED")
-		_ = r.set("head", head)
-		_ = r.set("findings", path)
-		return r.set("rejected_by", "merge station")
-	}); err != nil {
+	if err := review.MergeSendBack(j.t, head, path); err != nil {
 		return "", err
 	}
 	return path, j.update(func(c *work.Cell) error {

@@ -119,43 +119,23 @@ func ticketCommand(name, summary string, changes bool) *cli.Command {
 			if err != nil {
 				return nil, err
 			}
-			if stop := t.StationStop(*f.holder, changes, work.ClaimMinutes(cfg)); stop != "" {
-				return nil, refusal.New("taken-over", stop)
+			// 0.38.1 cleanup.main and guarded: the ticket's clone gives the project its refs around the step, but a checkout
+			// that is gone is not made again (cleanup removes it); a refusal of run is the gate cleanup.run.
+			call := work.StationCall{Holder: *f.holder, Changes: changes, Station: "cleanup", Settle: workspace.Settle, NoRestore: true}
+			if changes {
+				call.Gate, call.GateData = "cleanup.run", map[string]any{"abandon": req.Abandon != nil}
 			}
-			if !changes {
-				return PlanFor(c, c.Project, id, cfg, req)
-			}
-			value, err := runGuarded(c, t, cfg, req)
-			if r, ok := refusal.As(err); ok {
-				code := r.Code
-				t.Log().Gate("cleanup", "cleanup.run", "refuse", &code, false, map[string]any{"abandon": req.Abandon != nil})
-			}
-			return value, err
+			return t.RunStation(c, call, func() (any, error) {
+				if !changes {
+					return PlanFor(c, c.Project, id, cfg, req)
+				}
+				res, err := Run(c, t, cfg, req, c.Now)
+				if err != nil {
+					return nil, err
+				}
+				return res, nil
+			})
 		}}
-}
-
-// runGuarded runs a cleanup with the take-over watch around it, and a clone's refs kept in line with the project's.
-func runGuarded(c *cli.Call, t *work.Ticket, cfg *config.Config, req Request) (*Result, error) {
-	if said := t.Watch(c); said != "" {
-		c.Out.Note("warning: %s", said)
-	}
-	var res *Result
-	step := func() error {
-		var err error
-		res, err = Run(c, t, cfg, req, c.Now)
-		return err
-	}
-	var err error
-	if cell, cellErr := t.Cell(); cellErr == nil && workspace.IsClone(t.Path("repo")) {
-		ws := workspace.Ticket{ID: t.ID, Branch: work.Val(cell.Branch), Checkout: workspace.CheckoutOf(cell.Isolation, cell.Checkout), Merged: cell.Stage == work.Merged}
-		err = workspace.Around(c, c.Project, ws, false, c.Now(), func(s string) { c.Out.Note("warning: %s", s) }, step)
-	} else {
-		err = step()
-	}
-	if err != nil {
-		return nil, err
-	}
-	return res, nil
 }
 
 type forgetFlags struct {

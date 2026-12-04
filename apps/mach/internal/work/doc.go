@@ -10,6 +10,10 @@
 //	cell, err := t.Update(func(c *work.Cell) error { c.Stage = work.Built; return nil })
 //	t.Log().Record(work.Exited, "build", map[string]any{"outcome": "built"})
 //
+// Every station runs each command on a ticket through Ticket.RunStation (station.go): the take-over stop, the take-over
+// watch, the ticket's clone kept in line with the project, and a refusal recorded as a gate, each station's differences
+// given as a StationCall.
+//
 // This package is the one writer of cell.json, rounds.json, claim.json, displaced.json, takeover.json and
 // lifecycle.jsonl. A change to cell.json goes through Ticket.Update, which holds the record's lock from the read to the
 // write. The fields each other station owns (such as "verification" or "merged") are typed in stations.go and named on
