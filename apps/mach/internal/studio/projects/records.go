@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"mach/internal/slice"
 	"mach/internal/store"
 )
 
@@ -430,6 +431,46 @@ func WaitingOn(project, sliceID string, shipped []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// PendingRules is, for the spec check's `pending` (slice.Options.Pending), every rule (INV, FR, R) of each slice
+// sliceID waits on (WaitingOn), from that slice's draft spec, as SLICE-NNN/ID. Empty for every slice that did not
+// come with a project brought in here. Never fails (project_import.pending_rules).
+func PendingRules(project, sliceID string, shipped []string) []string {
+	s := &Studio{Project: project, Draft: projectDraft(project)}
+	var found []string
+	for _, other := range WaitingOn(project, sliceID, shipped) {
+		spec, err := s.specOf(other)
+		if err != nil || spec == "" {
+			continue
+		}
+		data, err := os.ReadFile(spec)
+		if err != nil {
+			continue
+		}
+		_, model := slice.Analyze(strings.TrimPrefix(string(data), "\uFEFF"), filepath.Base(spec), slice.Options{})
+		if model == nil {
+			continue
+		}
+		var ids []string
+		for _, item := range model.Invariants {
+			ids = append(ids, item.ID)
+		}
+		for _, item := range model.FunctionalRequirement {
+			ids = append(ids, item.ID)
+		}
+		if model.DecisionMatrix != nil {
+			for _, rule := range model.DecisionMatrix.Rules {
+				ids = append(ids, rule.ID)
+			}
+		}
+		for _, id := range ids {
+			if id != "" {
+				found = append(found, other+"/"+id)
+			}
+		}
+	}
+	return found
 }
 
 // lookup is `project imports [<ID>]`: every import here, or what one ID was or became. Reads only.
