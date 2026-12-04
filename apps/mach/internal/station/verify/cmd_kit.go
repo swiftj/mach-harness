@@ -22,14 +22,15 @@ import (
 
 var (
 	kitNameRE   = regexp.MustCompile(`^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\.[A-Za-z0-9]+$`)
-	kitSuffixes = []string{".py", ".json", ".sql", ".txt", ".md", ".yaml", ".yml", ".csv", ".toml", ".js", ".ts", ".http"}
+	kitSuffixes = []string{".sh", ".json", ".sql", ".txt", ".md", ".yaml", ".yml", ".csv", ".toml", ".js", ".ts", ".http"}
 	envNameRE   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
 const kitReadme = `# Verify kit
 
-MACH keeps this folder beside the project's settings. Every verification driver can import the Python files here, so a
-ticket starts from what earlier tickets found works: seeding test data, faked outside services, signing in.
+MACH keeps this folder beside the project's settings. Every verification driver finds it in $MACH_VERIFY_KIT and can source
+the shell files here (` + "`. \"$MACH_VERIFY_KIT/seed.sh\"`" + `) or read the data files, so a ticket starts from what earlier
+tickets found works: seeding test data, faked outside services, signing in.
 
 The verifier adds a file with ` + "`mach verify kit <ticket> --add <file in the evidence folder> --as <name>`" + `. A person may edit or
 remove anything here. It never holds secrets: use synthetic data and test-only values.
@@ -46,7 +47,7 @@ func (s *station) kit() verb {
 		flags: func(fs *flag.FlagSet) any {
 			return &kitFlags{add: fs.String("add", "", "a file in the evidence folder to add to the kit"),
 				rename: fs.String("rename", "", "a file already in the kit to give another name (with --as)"),
-				as:     fs.String("as", "", "its name in the kit, such as seed.py or fakes/mail.py")}
+				as:     fs.String("as", "", "its name in the kit, such as seed.sh or fakes/mail.json")}
 		},
 		run: func(v *vt, f any) (any, error) { return v.kit(f.(*kitFlags)) }}
 }
@@ -110,7 +111,8 @@ func (v *vt) kit(f *kitFlags) (any, error) {
 		added = &KitAdded{Name: name, RenamedFrom: *f.rename, At: v.now(), SHA256: sha(target)}
 	}
 	listing := v.kitListing()
-	out := fields{"status": "KIT", "dir": listing["dir"], "files": listing["files"], "note": "Every driver can import these files. A person can change or remove them."}
+	out := fields{"status": "KIT", "dir": listing["dir"], "files": listing["files"],
+		"note": "Every driver finds these files in $" + envKit + ". A person can change or remove them."}
 	if added != nil {
 		v.res.KitAdded = append(v.res.KitAdded, *added)
 		if err := v.save(); err != nil {
@@ -118,7 +120,29 @@ func (v *vt) kit(f *kitFlags) (any, error) {
 		}
 		out["status"], out["added"] = "ADDED", added
 	}
-	return answer(out, fmt.Sprintf("The verify kit (%s): %s.", kit, listOrNone(listing["files"].([]string)))), nil
+	say := []string{fmt.Sprintf("The verify kit (%s): %s.", kit, listOrNone(listing["files"].([]string)))}
+	if old := v.oldKitFiles(); len(old) > 0 {
+		out["earlier_version"] = oldKitNote(old)
+		say = append(say, oldKitNote(old))
+	}
+	return answer(out, say...), nil
+}
+
+// oldKitFiles is the kit's Python files: written for MACH 0.38.1, whose drivers imported them. Drivers are shell
+// scripts now, so nothing runs them.
+func (v *vt) oldKitFiles() []string {
+	var old []string
+	for _, name := range v.kitListing()["files"].([]string) {
+		if strings.HasSuffix(name, ".py") {
+			old = append(old, name)
+		}
+	}
+	return old
+}
+
+func oldKitNote(old []string) string {
+	return strings.Join(old, ", ") + " in the kit were written for an earlier version of MACH, whose drivers were Python, so no driver uses them. " +
+		"Write what they did again as a shell file, add it with mach verify kit --add, and a person may then remove the old ones."
 }
 
 // ---- trying a way to run the app, and keeping it as verify.run ----

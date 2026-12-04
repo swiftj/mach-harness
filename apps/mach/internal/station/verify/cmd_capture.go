@@ -22,7 +22,7 @@ type captureFlags struct {
 }
 
 func (s *station) capture() verb {
-	return verb{name: "capture", args: "<ticket> <ID>... | all | <driver.py> --out FILE [-- ARG...]",
+	return verb{name: "capture", args: "<ticket> <ID>... | all | <driver.sh> --out FILE [-- ARG...]",
 		summary: "run checks' own drivers against the app MACH starts, or one driver named by its file",
 		flags: func(fs *flag.FlagSet) any {
 			return &captureFlags{out: fs.String("out", "", "for a driver named by its file: the transcript to write, relative to the evidence folder"),
@@ -46,7 +46,7 @@ func (v *vt) capture(f *captureFlags) (any, error) {
 		return nil, refused("no-driver", "Name the checks to capture (AC-01 R2 ..., or all), or one driver with --out.")
 	}
 	// A driver named by its file: everything after it (written after "--") is its arguments.
-	if strings.HasSuffix(items[0], ".py") || *f.out != "" {
+	if strings.HasSuffix(items[0], ".sh") || strings.HasSuffix(items[0], ".py") || *f.out != "" {
 		if *f.out == "" {
 			return nil, refused("refused", "A driver named by its file needs --out, the transcript to write. To run a check's own driver "+
 				"(evidence/%s/<ID>/%s), name the check instead: mach verify capture %s <ID>.", checksDir, driverFile, v.t.ID)
@@ -60,99 +60,40 @@ func (v *vt) capture(f *captureFlags) (any, error) {
 	return v.captureChecks(f, items)
 }
 
-// driverEnv is the environment a driver runs in: the project's command environment, MACH's helper and the project's
-// verify kit first on the import path (so nothing in the checkout can stand in for them), the checkout after them (so a
-// driver imports the built code as a consumer would), and, when MACH started the app, its base address.
+// driverEnv is the environment a driver runs in: the project's command environment, this program first on PATH as
+// mach (so the helper commands are this version's, whatever else is installed), the context the helper commands read
+// under 0.38.1's names, and, when MACH started the app, its base address.
 func (v *vt) driverEnv(check, base string) ([]string, error) {
-	helper, err := helperPath(v.t.Project)
+	dir, err := machDir(v.t.Project, v.n.System)
 	if err != nil {
 		return nil, err
 	}
 	env, _ := v.env.For(v.work, nil)
-	kit := v.kitDir()
-	paths := []string{filepath.Dir(helper)}
-	if isDir(kit) {
-		paths = append(paths, kit)
-	}
-	paths = append(paths, v.work)
-	for _, kv := range env {
-		if p, ok := strings.CutPrefix(kv, "PYTHONPATH="); ok && p != "" {
-			paths = append(paths, p)
-		}
-	}
-	env = setEnv(env, "MACH_VERIFY_WORKDIR", v.work)
-	env = setEnv(env, "MACH_VERIFY_EVIDENCE", v.evidence())
-	env = setEnv(env, "PYTHONPATH", strings.Join(paths, string(os.PathListSeparator)))
-	if isDir(kit) {
-		env = setEnv(env, "MACH_VERIFY_KIT", kit)
+	env = withPath(env, dir)
+	env = setEnv(env, envWorkdir, v.work)
+	env = setEnv(env, envEvidence, v.evidence())
+	if kit := v.kitDir(); isDir(kit) {
+		env = setEnv(env, envKit, kit)
 	}
 	if check != "" {
-		env = setEnv(env, "MACH_VERIFY_CHECK", check)
-		env = setEnv(env, "MACH_VERIFY_CHECK_DIR", v.checkDir(check))
+		env = setEnv(env, envCheck, check)
+		env = setEnv(env, envCheckDir, v.checkDir(check))
 	}
 	if base != "" {
-		env = setEnv(env, "MACH_BASE_URL", base)
+		env = setEnv(env, envBaseURL, base)
 	}
 	return env, nil
 }
 
-// shadowing is the modules at the top of the build's checkout with the name of MACH's helper or of a kit module. A
-// driver puts the checkout on its import path, so such a module would be confused with them.
-func (v *vt) shadowing() []string {
-	names := map[string]string{"mach_verify": "MACH's driver helper"}
-	if entries, err := os.ReadDir(v.kitDir()); err == nil {
-		for _, e := range entries {
-			name := e.Name()
-			if strings.HasSuffix(name, ".py") {
-				stem := strings.TrimSuffix(name, ".py")
-				if _, ok := names[stem]; !ok {
-					names[stem] = "the verify kit's " + name
-				}
-			} else if e.IsDir() && isFile(filepath.Join(v.kitDir(), name, "__init__.py")) {
-				if _, ok := names[name]; !ok {
-					names[name] = "the verify kit's " + name
-				}
-			}
-		}
+// oldDriver is what is said of a check whose only driver was written for MACH 0.38.1 (driver.py): it is not run, and
+// the check is one with no driver yet. "" when the check has no such file.
+func (v *vt) oldDriver(id string) string {
+	if !isFile(filepath.Join(v.checkDir(id), oldDriverFile)) {
+		return ""
 	}
-	var keys []string
-	for k := range names {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var found []string
-	for _, name := range keys {
-		for _, candidate := range []string{name + ".py", name + "/__init__.py"} {
-			if isFile(filepath.Join(v.work, candidate)) {
-				found = append(found, candidate+" has the name of "+names[name])
-				break
-			}
-		}
-	}
-	return found
-}
-
-func (v *vt) refuseShadowing() error {
-	clashes := v.shadowing()
-	if len(clashes) == 0 {
-		return nil
-	}
-	for _, c := range clashes {
-		if strings.Contains(c, "MACH's driver helper") {
-			finding := "The build's checkout has a module named mach_verify at its top level, the name of MACH's driver helper, so no check can be " +
-				"driven safely. The builder renames it."
-			if !contains(v.res.BuildFindings, finding) {
-				v.res.BuildFindings = append(v.res.BuildFindings, finding)
-				if err := v.save(); err != nil {
-					return err
-				}
-			}
-			return refused("helper-shadowed", "Not captured: %s. This is recorded as a finding against the build, and finish sends it back with it. "+
-				"Carry on with the checks proven by tests, then finish.", strings.Join(clashes, "; "))
-		}
-	}
-	return refused("kit-shadowed", "Not captured: %s. Give the kit file another name: mach verify kit %s --rename <its name> --as <another name>.py, "+
-		"import it by that name, and capture again.", strings.Join(clashes, "; "), v.t.ID)
+	return fmt.Sprintf("evidence/%s/%s/%s was written for an earlier version of MACH, whose drivers were Python, so it is not run. "+
+		"Write the check's driver again as a shell script, evidence/%s/%s/%s, that calls mach verify do, then capture it.",
+		checksDir, id, oldDriverFile, checksDir, id, driverFile)
 }
 
 // newApp is the app for one capture from a recipe, logging to evidence/app-run.log.
@@ -178,6 +119,17 @@ func (v *vt) captureChecks(f *captureFlags, items []string) (any, error) {
 			}
 		}
 		if len(ids) == 0 {
+			var old []string
+			for _, t := range v.targets() {
+				if v.oldDriver(t.ID) != "" {
+					old = append(old, t.ID)
+				}
+			}
+			if len(old) > 0 {
+				return nil, refused("no-driver", "No check has a driver yet. The drivers of %s were written for an earlier version of MACH, whose "+
+					"drivers were Python, so they are not run. Write evidence/%s/<ID>/%s for each check to drive, a shell script that calls "+
+					"mach verify do, then capture again.", strings.Join(old, ", "), checksDir, driverFile)
+			}
 			return nil, refused("no-driver", "No check has a driver yet. Write evidence/%s/<ID>/%s for each check to drive, then capture again.", checksDir, driverFile)
 		}
 	} else {
@@ -204,7 +156,11 @@ func (v *vt) captureChecks(f *captureFlags, items []string) (any, error) {
 			outcomes = append(outcomes, map[string]any{"id": id, "status": "PROVEN_BY_TESTS", "said": fmt.Sprintf("%s is no longer driven (%s). "+
 				"Read evidence/%s/%s/%s and record it.", id, nd.Reason, checksDir, id, testsLog)})
 		} else if !isFile(filepath.Join(v.checkDir(id), driverFile)) {
-			outcomes = append(outcomes, map[string]any{"id": id, "status": "NO_DRIVER", "said": fmt.Sprintf("Write evidence/%s/%s/%s first.", checksDir, id, driverFile)})
+			said := fmt.Sprintf("Write evidence/%s/%s/%s first.", checksDir, id, driverFile)
+			if old := v.oldDriver(id); old != "" {
+				said = old
+			}
+			outcomes = append(outcomes, map[string]any{"id": id, "status": "NO_DRIVER", "said": said})
 		} else {
 			runnable = append(runnable, id)
 		}
@@ -217,12 +173,14 @@ func (v *vt) captureChecks(f *captureFlags, items []string) (any, error) {
 			}
 		}
 		if allMissing {
-			return nil, refused("no-driver", "No driver for %s. Write evidence/%s/<ID>/%s with the helper module first.", strings.Join(ids, ", "), checksDir, driverFile)
-		}
-	}
-	if len(runnable) > 0 {
-		if err := v.refuseShadowing(); err != nil {
-			return nil, err
+			msg := fmt.Sprintf("No driver for %s. Write evidence/%s/<ID>/%s first, a shell script that calls mach verify do.",
+				strings.Join(ids, ", "), checksDir, driverFile)
+			for _, id := range ids {
+				if old := v.oldDriver(id); old != "" {
+					msg += " " + old
+				}
+			}
+			return nil, refused("no-driver", "%s", msg)
 		}
 	}
 	recipe, problem := v.recipe()
@@ -415,12 +373,8 @@ func (v *vt) captureOne(id string, a *app, f *captureFlags) (map[string]any, err
 	if a != nil {
 		base = a.recipe.BaseURL
 	}
-	argv := []string{"python3", "-B", filepath.Join(folder, driverFile)}
-	shownArgv := []string{"python3", "-B", "evidence/" + checksDir + "/" + id + "/" + driverFile}
-	if base != "" {
-		argv = append(argv, "--base-url", base)
-		shownArgv = append(shownArgv, "--base-url", base)
-	}
+	argv := []string{driverShell, filepath.Join(folder, driverFile)}
+	shownArgv := []string{driverShell, "evidence/" + checksDir + "/" + id + "/" + driverFile}
 	var offset int64
 	if a != nil {
 		if st, err := os.Stat(v.ev(appLog)); err == nil {
@@ -478,7 +432,11 @@ func (v *vt) captureOne(id string, a *app, f *captureFlags) (map[string]any, err
 		}
 	}
 	status := "CAPTURED"
-	if run.Code != 0 {
+	seen := v.notSeen(id)
+	switch {
+	case run.Code != 0 && len(seen) > 0:
+		status = "NOT_SEEN" // the driver stopped at an expectation that did not hold: what the app did, not a broken driver
+	case run.Code != 0:
 		status = "DRIVER_FAILED"
 	}
 	out := map[string]any{"id": id, "status": status, "exit_code": run.Code, "seconds": run.Seconds, "folder": "evidence/" + checksDir + "/" + id + "/",
@@ -490,6 +448,9 @@ func (v *vt) captureOne(id string, a *app, f *captureFlags) (map[string]any, err
 		for k, val := range v.atTheCap(id, a, tries, failed, run.Code) {
 			out[k] = val
 		}
+	} else if status == "NOT_SEEN" {
+		out["said"] = fmt.Sprintf("The driver stopped where the app did not do what the spec says (%s). Record %s as failed with its folder as "+
+			"the evidence. If the driver looked in the wrong place, fix it and capture again (try %d of %d).", seen[0], id, failed, v.set.maxTries)
 	} else if run.Code != 0 {
 		out["said"] = fmt.Sprintf("The driver did not finish its work (exit code %d); try %d of %d. Read %s, fix the driver (not the app), and capture again. "+
 			"Give --note to say what you tried.", run.Code, failed, v.set.maxTries, runLog)
@@ -633,15 +594,19 @@ func (v *vt) captureDriver(f *captureFlags, name string, args []string) (any, er
 	if err != nil {
 		return nil, err
 	}
-	if !strings.HasSuffix(driver, ".py") || !isFile(driver) {
-		return nil, refused("no-driver", "'%s' is not a Python script in the evidence folder. Write the driver there with your file tools first.", name)
+	if strings.HasSuffix(driver, ".py") && isFile(driver) {
+		return nil, refused("old-driver", "'%s' is a Python driver, written for an earlier version of MACH; drivers are shell scripts now, so it is not run. "+
+			"Write it again as %s.sh in the evidence folder, calling mach verify do, and capture that.", name, strings.TrimSuffix(name, ".py"))
+	}
+	if !strings.HasSuffix(driver, ".sh") || !isFile(driver) {
+		return nil, refused("no-driver", "'%s' is not a shell script (.sh) in the evidence folder. Write the driver there with your file tools first.", name)
 	}
 	out, err := v.evidencePath(*f.out, "The output file")
 	if err != nil {
 		return nil, err
 	}
 	rel := v.relEvidence(out)
-	if contains(autoFiles, rel) || strings.HasPrefix(strings.Split(rel, "/")[0], "previous-") || out == driver || strings.HasSuffix(out, ".py") ||
+	if contains(autoFiles, rel) || strings.HasPrefix(strings.Split(rel, "/")[0], "previous-") || out == driver || strings.HasSuffix(out, ".sh") || strings.HasSuffix(out, ".py") ||
 		(len(v.res.Mocks) > 0 && strings.Split(rel, "/")[0] == mocksDir) {
 		return nil, refused("reserved-file", "'%s' cannot be written by capture: it is the driver, a script, an earlier run's evidence, or a file this station writes itself.", rel)
 	}
@@ -653,9 +618,6 @@ func (v *vt) captureDriver(f *captureFlags, name string, args []string) (any, er
 		if !isFile(stdin) {
 			return nil, refused("no-input", "Input file '%s' does not exist in the evidence folder.", *f.input)
 		}
-	}
-	if err := v.refuseShadowing(); err != nil {
-		return nil, err
 	}
 	recipe, _ := v.recipe()
 	var a *app
@@ -674,10 +636,7 @@ func (v *vt) captureDriver(f *captureFlags, name string, args []string) (any, er
 		base = a.recipe.BaseURL
 	}
 	passed := append([]string{}, args...)
-	if base != "" {
-		passed = append(passed, "--base-url", base)
-	}
-	shown := []string{"python3", "-B", "evidence/" + v.relEvidence(driver)}
+	shown := []string{driverShell, "evidence/" + v.relEvidence(driver)}
 	for _, p := range passed {
 		shown = append(shown, proc.Quote(p))
 	}
@@ -685,7 +644,7 @@ func (v *vt) captureDriver(f *captureFlags, name string, args []string) (any, er
 	if err != nil {
 		return nil, err
 	}
-	run, err := runDriver(v.c, append([]string{"python3", "-B", driver}, passed...), v.work, env, time.Duration(*f.timeout)*time.Second, stdin)
+	run, err := runDriver(v.c, append([]string{driverShell, driver}, passed...), v.work, env, time.Duration(*f.timeout)*time.Second, stdin)
 	if err != nil {
 		return nil, err
 	}

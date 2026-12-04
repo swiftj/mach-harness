@@ -207,7 +207,7 @@ func (v *vt) start() (any, error) {
 	if points != "" {
 		detail.EntryPoints = map[string]any{"file": pointsPath, "text": points}
 	} else {
-		detail.EntryPoints = map[string]any{"file": nil, "said": "The builder left no entry points note. Find what the app answers with mv.discover() " +
+		detail.EntryPoints = map[string]any{"file": nil, "said": "The builder left no entry points note. Find what the app answers with 'mach verify do discover' " +
 			"(for web: the root page and the same-origin links on it) instead of guessing routes."}
 	}
 	if mode != nil {
@@ -394,8 +394,8 @@ func pyJSON(s string) string {
 
 func (v *vt) appGuidance(r *Recipe, problem string) map[string]any {
 	if r != nil {
-		return map[string]any{"recipe": r, "said": describe(r) + " Your drivers do not start or stop it: they get its address as MACH_BASE_URL and " +
-			"--base-url (mv.base_url())."}
+		return map[string]any{"recipe": r, "said": describe(r) + " Your drivers do not start or stop it: they get its address as MACH_BASE_URL, " +
+			"and mach verify do joins a path such as /cart to it."}
 	}
 	out := map[string]any{"recipe": nil}
 	said := "The project's settings have no usable verify.run, so MACH does not yet know how to run this app. "
@@ -425,23 +425,28 @@ func (v *vt) kitListing() map[string]any {
 	return map[string]any{"dir": kit, "files": files}
 }
 
-// driverTools is what a driver starts from: MACH's helper module and the project's verify kit, both importable.
+// driverTools is what a driver starts from: the helper commands it calls, and the project's verify kit.
 func (v *vt) driverTools() (map[string]any, error) {
-	helper, err := helperPath(v.t.Project)
-	if err != nil {
-		return nil, err
-	}
 	kit := v.kitListing()
-	note := "Start from these files: they are importable as modules in every driver. Add what works for later tickets with " +
-		"'mach verify kit " + v.t.ID + " --add <file in evidence> --as <name>'."
+	note := "Start from these files: every driver finds them in $" + envKit + " (source a shell file with . \"$" + envKit + "/<name>.sh\"). " +
+		"Add what works for later tickets with 'mach verify kit " + v.t.ID + " --add <file in evidence> --as <name>'."
 	if len(kit["files"].([]string)) == 0 {
 		note = "The project's verify kit is empty. When you write shared setup that works (seeding, a faked service, signing in), " +
 			"add it with 'mach verify kit " + v.t.ID + " --add <file in evidence> --as <name>' so later tickets start from it."
 	}
-	return map[string]any{"helper": helper, "import": "import mach_verify as mv",
-		"functions": []string{"mv.http(method, path, json_body=..., name=...)", "mv.run([command, ...], input=...)", "mv.screenshot(path, name, selector=...)",
-			"mv.wait_for(condition, what)", "mv.expect(condition, what)", "mv.note(text)", "mv.save(name, content)", "mv.base_url()"},
-		"kit": kit, "kit_note": note}, nil
+	out := map[string]any{"driver": "evidence/" + checksDir + "/<ID>/" + driverFile, "run_with": driverShell,
+		"commands": []string{"mach verify do http METHOD PATH [--json-body JSON] [--expect-status N] [--expect-text TEXT] [--what TEXT]",
+			"mach verify do screenshot PATH NAME [--selector CSS]", "mach verify do run [--expect-exit N] -- COMMAND ARG...",
+			"mach verify do expect WHAT (--text TEXT | --file FILE) (--contains TEXT | --lacks TEXT | --equals TEXT | --matches RE) [--field PATH]",
+			"mach verify do expect WHAT --held yes|no", "mach verify do wait-for WHAT (--url PATH | --port N | --file NAME | -- COMMAND...)",
+			"mach verify do note TEXT", "mach verify do save NAME (--text TEXT | --file FILE)", "mach verify do discover [PATH]",
+			"mach verify do port-open PORT", "mach verify do path NAME"},
+		"environment": []string{envBaseURL, envCheck, envCheckDir, envEvidence, envWorkdir, envKit},
+		"kit":         kit, "kit_note": note}
+	if old := v.oldKitFiles(); len(old) > 0 {
+		out["kit_earlier_version"] = oldKitNote(old)
+	}
+	return out, nil
 }
 
 func (v *vt) nextStep(mode *Mode, check *ScreenCheck) string {
@@ -450,7 +455,7 @@ func (v *vt) nextStep(mode *Mode, check *ScreenCheck) string {
 			"it names, then record it (the check's folder is its evidence): pass only if the tests really exercise every Then line; a weak or " +
 			"missing test is a failed check with a note saying what is missing."
 	}
-	words := "For each check to drive, write a few lines in evidence/checks/<ID>/driver.py with the helper module (start from the entry " +
+	words := "For each check to drive, write a few lines of shell in evidence/checks/<ID>/" + driverFile + " that call mach verify do (start from the entry " +
 		"points), run 'mach verify capture " + v.t.ID + " <ID>' (or several IDs, or 'all'), read its folder, and record it. For each check proven by " +
 		"tests, read evidence/checks/<ID>/tests.log and record it. Record all at once with 'record --from' and the records_file."
 	if mode != nil && mode.Mode == "headless" {

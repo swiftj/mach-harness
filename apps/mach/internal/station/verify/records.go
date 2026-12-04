@@ -33,7 +33,7 @@ const (
 	testsRunLog   = "tests-run.log"
 	appLog        = "app-run.log"
 	checksDir     = "checks"
-	driverFile    = "driver.py"
+	driverFile    = "driver.sh"
 	runLog        = "run.log"
 	checkRunFile  = "run.json"
 	testsLog      = "tests.log"

@@ -265,7 +265,7 @@ func TestStartNamesTheRouteThatStartedAndSaysNoOther(t *testing.T) {
 	f.web("web", nil)
 	route := f.start()["browser_route"].(map[string]any)
 	eq(t, route["tool"], any("playwright"))
-	has(t, route["use"].(string), "mv.screenshot")
+	has(t, route["use"].(string), "mach verify do screenshot")
 	has(t, route["not"].(string), "no other Playwright (Python or a copy on PATH)")
 	has(t, f.words("start", ticket), "Browser route: ")
 }
@@ -273,8 +273,8 @@ func TestStartNamesTheRouteThatStartedAndSaysNoOther(t *testing.T) {
 func TestTheProjectsOwnPlaywrightThroughNode(t *testing.T) {
 	t.Parallel()
 	route := routeOf(&ScreenCheck{CanCapture: true, Tried: []Tried{{Tool: "playwright (project-local)", Outcome: "started"}}}, "/work/repo")
-	has(t, route.Use, `"NODE_PATH": "/work/repo/node_modules"`)
-	has(t, route.Use, `mv.run(["node"`)
+	has(t, route.Use, "--env NODE_PATH=/work/repo/node_modules")
+	has(t, route.Use, "-- node <script>")
 }
 
 func TestWithNothingThatStartsThereIsNoRoute(t *testing.T) {
