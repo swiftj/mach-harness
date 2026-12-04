@@ -20,7 +20,7 @@ Needs Git 2.36 or later (`sparse-checkout set --no-cone`, and Git setting up per
 
 Per-worktree settings need `extensions.worktreeConfig` in the repository's own Git settings. Claude Code's sandbox
 protects those settings too, so inside it Git cannot turn the extension on and the workspace cannot be made. MACH's
-installer turns it on when it installs (bin/mach, outside any sandbox); `create` turns it on when it can, and when it
+installer turns it on when it installs (bin/mach-installer, outside any sandbox); `create` turns it on when it can, and when it
 cannot it says so before anything is made, with the one command a person runs in a terminal.
 
 A ticket's checkout may instead be a plain local clone of the project, with its own `.git`, at the same place

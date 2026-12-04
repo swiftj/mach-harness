@@ -2,6 +2,17 @@
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
+## What changed in 0.50.0
+
+Slow tests run less often, and MACH shows which tests are slow.
+
+- **A heavy tier of tests.** List your slowest tests under `build.heavy_tests` in `.factory/config.json`: each entry a test file glob such as `"scripts/**/*.test.ts"`, or `{"tests": [<globs>], "guards": [<globs>]}` naming the files those tests protect (the Makefile, the scripts, the linter's settings). The build's checkpoint runs of the whole suite leave them out. A task that changes what an entry guards, or its test files, brings that entry back into the next checkpoint. The build's finish, the join of its lanes, verification, the merge's re-test and release qualification still run everything, so nothing reaches main without them. Without the setting, nothing changes.
+- **How a test file is left out** depends on the test command: vitest's `--exclude`, jest's `--testPathIgnorePatterns`, pytest's `--ignore`, and for Python's unittest the suite's own files less the heavy ones. Gradle, Maven, `go test` and `cargo test` cannot leave a file out by name, so name a lighter command in `build.commands.test_checkpoint` for checkpoint runs; without one, checkpoints run the whole suite as before, and the ticket's time lines say why once.
+- **The time saved is shown.** A ticket's time lines say how many checkpoint runs left the heavy tests out, how many ran some of them because a task changed what they guard, and how long they took where they ran.
+- **Which tests are slow.** Each whole run of the suite keeps how long each test file took, read from the runner's own report (vitest's and jest's JSON report, pytest's JUnit XML, the XML reports Gradle and Maven write anyway, `go test`'s own lines), never from another run. Python's unittest gives no time per file, so nothing is kept for it. A ticket's time lines name the few files that take most of a whole run, such as "`scripts/working-copy.test.ts`: 14 s of 61 s".
+- **`/mach doctor` lists the slowest test files** and their share of a whole run, from the latest whole runs across your tickets. When a few files take more than half of a run, it suggests listing them under `build.heavy_tests` and shows the setting to write. It never changes the setting.
+- **The observe station proposes making them cheaper.** When the same test files are slow across finished tickets, the observe station can propose a ticket to make them cheaper, with the tickets and times as its evidence. It is filed as an ordinary ticket, not a rule change, and goes through the line like any other work.
+
 ## What changed in 0.38.1
 
 The Factory Floor says what is happening now.

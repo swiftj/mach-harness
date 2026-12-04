@@ -4,12 +4,12 @@
 #   curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | bash
 #   curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | bash -s -- uninstall
 #
-# Arguments are passed to 'mach' (install, uninstall, status, scaffold; --dry-run, --force, --no-studio, --no-floor, --share-settings).
+# Arguments are passed to 'mach-installer' (install, uninstall, status, scaffold; --dry-run, --force, --no-studio, --no-floor, --no-native, --share-settings).
 #
 # What it installs: the newest MACH release, or MACH_VERSION=<x.y.z>. It downloads that release's
 # source archive (mach-<version>-source.tar.gz) and SHA256SUMS, checks the archive against the
 # checksum and, when the GitHub CLI is available, verifies the archive's build provenance with
-# gh attestation verify (the same rule and words bin/mach uses for the prebuilt programs). A GitHub CLI
+# gh attestation verify (the same rule and words bin/mach-installer uses for the prebuilt programs). A GitHub CLI
 # that could not reach GitHub's attestation service, or was refused by it, counts as no GitHub CLI. All of this
 # happens before any downloaded code runs; anything that fails is refused, nothing is installed and
 # the downloads are removed. There is no fallback from a failed check to an unchecked source.
@@ -19,13 +19,14 @@
 # Unverified sources, only by explicit choice: MACH_REF=<branch> (e.g. main) downloads a branch;
 # MACH_SOURCE=/path/to/mach-harness uses a local copy. The note then says the source was not verified.
 # MACH_REQUIRE_PROVENANCE=1 refuses any source (and any prebuilt program) whose provenance cannot be verified.
-# MACH_REPO=owner/name chooses the repository. MACH_STUDIO=skip and MACH_FLOOR=skip skip the prebuilt programs.
+# MACH_REPO=owner/name chooses the repository. MACH_STUDIO=skip, MACH_FLOOR=skip and MACH_NATIVE=skip skip the prebuilt programs
+# (mach, MACH's native program, is fetched on macOS on Apple silicon only).
 set -euo pipefail
 
 REPO="${MACH_REPO:-swiftj/mach-harness}"
 COMMAND="${1:-install}"
 [ "$#" -gt 0 ] && shift
-# The same rule and words as bin/mach (RELEASE_WORKFLOW, NO_GH, GH_AUTH_REQUIRED, check_provenance).
+# The same rule and words as bin/mach-installer (RELEASE_WORKFLOW, NO_GH, GH_AUTH_REQUIRED, check_provenance).
 RELEASE_WORKFLOW=".github/workflows/release.yml"
 NO_GH="GitHub CLI not available"
 GH_AUTH_REQUIRED=4
@@ -36,7 +37,7 @@ GH_REFUSED_WORDS='HTTP (401|403|407|429|5[0-9][0-9])|not accessible|forbidden|ra
 LAST_WITHOUT_ARCHIVE="0.12.0"
 
 # On a Mac, python3 and git come with Apple's command line tools; /usr/bin/python3 exists without
-# them but does not run, so it is run here, not just looked up. bin/mach checks Git the same way.
+# them but does not run, so it is run here, not just looked up. bin/mach-installer checks Git the same way.
 if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
   echo "MACH needs Python 3.8 or later, and it is not installed on this computer (or is older)." >&2
   echo "On a Mac, open Terminal, run  xcode-select --install  and click Install in the window that appears" >&2
@@ -45,9 +46,14 @@ if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >
   exit 1
 fi
 
-# Removing or inspecting needs no download once MACH is in the project.
-if [ "$COMMAND" != "install" ] && [ "$COMMAND" != "scaffold" ] && [ -f .factory/bin/mach ]; then
-  exec python3 .factory/bin/mach "$COMMAND" "$@"
+# Removing or inspecting needs no download once MACH is in the project. The installer there is .factory/bin/mach-installer;
+# before 0.50.0 it was .factory/bin/mach, which is now MACH's native program, so that path is used only when it is a script.
+if [ "$COMMAND" != "install" ] && [ "$COMMAND" != "scaffold" ]; then
+  if [ -f .factory/bin/mach-installer ]; then
+    exec python3 .factory/bin/mach-installer "$COMMAND" "$@"
+  elif [ -f .factory/bin/mach ] && IFS= read -r -n 2 first < .factory/bin/mach && [ "$first" = "#!" ]; then
+    exec python3 .factory/bin/mach "$COMMAND" "$@"
+  fi
 fi
 
 WORK=""
@@ -227,5 +233,8 @@ for r in json.load(open(sys.argv[1])):
   [ "$INSIDE" = "$VERSION" ] || refuse "the downloaded source says it is MACH '$INSIDE', not $VERSION, so it was refused"
 fi
 
-# bin/mach records where the source came from and how it was checked in the install manifest.
-MACH_INSTALL_SOURCE="$FROM" MACH_INSTALL_CHECKED="$CHECKED" python3 "$SOURCE/bin/mach" "$COMMAND" "$@"
+# The release's installer records where the source came from and how it was checked in the install manifest. It is
+# bin/mach-installer from 0.50.0, and bin/mach in the releases before it.
+INSTALLER="$SOURCE/bin/mach-installer"
+[ -f "$INSTALLER" ] || INSTALLER="$SOURCE/bin/mach"
+MACH_INSTALL_SOURCE="$FROM" MACH_INSTALL_CHECKED="$CHECKED" python3 "$INSTALLER" "$COMMAND" "$@"

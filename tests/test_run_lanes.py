@@ -655,6 +655,7 @@ sys.path[:0] = [str(root / "skills" / "build" / "scripts"), str(root / "tests")]
 import build
 import test_build_lanes as T
 import test_run_lanes as R
+from native_build import build_main
 work = {task: (step, files) for task, step, files in T.L1 + T.L2}
 work.update(R.DOCS)
 ticket = "LOCAL-001"
@@ -662,7 +663,7 @@ ticket = "LOCAL-001"
 def call(*argv):
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-        code = build.main(["--project", str(project), *argv])
+        code = build_main(build, ["--project", str(project), *argv])
     return code, (json.loads(out.getvalue()) if out.getvalue().strip() else {})
 
 def do(task, workdir):

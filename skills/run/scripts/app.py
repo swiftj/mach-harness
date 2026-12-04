@@ -20,7 +20,7 @@ Every step is decided here, with no judgement left to whoever runs it:
 1. Which release: the MACH this script belongs to (the plugin's or checkout's .claude-plugin/plugin.json, or the
    project's install record, .factory/.mach-manifest.json). Which program: a copy built in a MACH checkout when it is
    that release (or a local build, "dev"); otherwise .factory/bin/<program>, which MACH's installer brings to that
-   release first (`mach programs`: the same download and the same checksum and provenance checks as `install`).
+   release first (`mach-installer programs`: the same download and the same checksum and provenance checks as `install`).
    A program that cannot be fetched never stops the app: the one here is used, and the answer says why and how to
    bring it up to date.
 2. Whether one runs: the program holds an exclusive lock on its folder's `lock` file while it runs, and writes
@@ -149,8 +149,9 @@ def find_project(start: Path) -> Path:
 
 
 def installer(root: Path, project: Path) -> Optional[Path]:
-    """MACH's installer: the plugin's or checkout's bin/mach, else the copy the installer keeps in the project."""
-    for path in (root / "bin" / "mach", project / ".factory" / "bin" / "mach"):
+    """MACH's installer: the plugin's or checkout's bin/mach-installer, else the copy the installer keeps in the project
+    (.factory/bin/mach-installer; .factory/bin/mach is MACH's native program, never the installer)."""
+    for path in (root / "bin" / "mach-installer", project / ".factory" / "bin" / "mach-installer"):
         if path.is_file():
             return path
     return None

@@ -233,7 +233,7 @@ class GitHookTest(unittest.TestCase):
 
     def test_no_script_sets_core_hooks_path_or_copies_tracked_hooks(self):
         offenders = []
-        for path in sorted((ROOT / "skills").glob("*/scripts/*.py")) + [ROOT / "bin" / "mach"]:
+        for path in sorted((ROOT / "skills").glob("*/scripts/*.py")) + [ROOT / "bin" / "mach-installer"]:
             text = path.read_text(encoding="utf-8")
             for lineno, line in enumerate(text.splitlines(), 1):
                 if "core.hooksPath" in line and "--get" not in line and not line.lstrip().startswith(("#", '"', "'")) \

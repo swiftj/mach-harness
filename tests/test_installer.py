@@ -1,4 +1,4 @@
-"""Tests for bin/mach and install.sh: install, update, scaffold and uninstall."""
+"""Tests for bin/mach-installer and install.sh: install, update, scaffold and uninstall."""
 
 import io
 import json
@@ -17,7 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-_loader = SourceFileLoader("mach_cli", str(ROOT / "bin" / "mach"))
+_loader = SourceFileLoader("mach_cli", str(ROOT / "bin" / "mach-installer"))
 mach = module_from_spec(spec_from_loader("mach_cli", _loader))
 _loader.exec_module(mach)
 
@@ -41,9 +41,9 @@ class Base(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.project = Path(self.tmp.name).resolve() / "project"
         self.project.mkdir()
-        # The visual app's host and the Factory Floor are downloads; these tests never touch the network.
-        # StudioTest and FloorTest cover them.
-        for name in ("MACH_STUDIO", "MACH_FLOOR"):
+        # The visual app's host, the Factory Floor and (on macOS on Apple silicon) the native build station are downloads;
+        # these tests never touch the network. StudioTest and FloorTest cover the first two, test_native_program_install the third.
+        for name in ("MACH_STUDIO", "MACH_FLOOR", "MACH_NATIVE"):
             self.setenv(name, "skip")
 
     def setenv(self, name, value):
@@ -99,7 +99,7 @@ class InstallTest(Base):
                          ".claude/skills/mach-merge/SKILL.md", ".claude/skills/mach-merge/scripts/merge.py",
                          ".claude/skills/mach-idea/SKILL.md", ".claude/skills/mach-idea/scripts/idea.py",
                          ".claude/skills/mach/scripts/app.py",
-                         ".claude/agents/mach-contract-engineer.md", ".factory/bin/mach", ".factory/config.json",
+                         ".claude/agents/mach-contract-engineer.md", ".factory/bin/mach-installer", ".factory/config.json",
                          "REVIEW.md", "AGENTS.md", "CLAUDE.local.md", ".factory/.mach-manifest.json"):
             self.assertIn(expected, files)
         for absent in (".factory/mach.mk", "Makefile", "CLAUDE.md", ".gitignore"):  # 0.33.0: nothing a project commits is written
@@ -114,7 +114,7 @@ class InstallTest(Base):
         self.assertIn(b"  name: 'mach-belt',", workflow)
         self.assertNotIn(b"/mach:", workflow)
         self.assertTrue((self.project / ".factory/tickets").is_dir())
-        self.assertTrue(os.access(self.project / ".factory/bin/mach", os.X_OK))
+        self.assertTrue(os.access(self.project / ".factory/bin/mach-installer", os.X_OK))
         config = json.loads(files[".factory/config.json"])
         self.assertEqual(config["observe"]["every"], 5)
         self.assertEqual(config["observe"]["bands"]["window"], 30, "control bands are on by default, over the last 30 finished tickets (M15)")
@@ -182,7 +182,7 @@ class InstallTest(Base):
         self.assertEqual(git("status", "--porcelain").stdout, "")
         writing = {key: value for key, value in os.environ.items() if key not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
         subprocess.run([sys.executable, str(script), "--project", str(self.project), "status"], capture_output=True, text=True, env=writing)
-        subprocess.run([sys.executable, str(self.project / ".factory/bin/mach"), "status", "--project", str(self.project)], capture_output=True, env=writing)
+        subprocess.run([sys.executable, str(self.project / ".factory/bin/mach-installer"), "status", "--project", str(self.project)], capture_output=True, env=writing)
         beside = subprocess.run([sys.executable, "-c", "import sys; print(sys.pycache_prefix is None and not sys.dont_write_bytecode)"],
                                 capture_output=True, text=True, env=writing).stdout.strip() == "True"
         if beside:  # a Python that keeps byte code elsewhere, or writes none, leaves nothing here to ignore
@@ -296,7 +296,7 @@ class InstallTest(Base):
 
     def test_what_counts_as_machs_own_code(self):
         for dest in (SKILL, ".claude/skills/mach/scripts/run.py", ".claude/agents/mach-builder.md", ".claude/workflows/mach-belt.js",
-                     ".factory/bin/mach", ".factory/mach.mk", mach.STUDIO_DEST, mach.FLOOR_DEST):
+                     ".factory/bin/mach-installer", ".factory/mach.mk", mach.STUDIO_DEST, mach.FLOOR_DEST):
             self.assertTrue(mach.own_code(dest), dest)
         for dest in ("Makefile", ".factory/config.json", "REVIEW.md", "AGENTS.md", "CLAUDE.md", ".gitignore", ".claude/skills/other/SKILL.md",
                      ".claude/agents/builder.md", ".claude/settings.json", "tools/shared.txt"):
@@ -605,13 +605,13 @@ class UninstallTest(Base):
 
     def test_uninstall_from_the_installed_copy(self):
         self.mach("install")
-        done = subprocess.run([sys.executable, ".factory/bin/mach", "uninstall"], cwd=self.project, capture_output=True, text=True)
+        done = subprocess.run([sys.executable, ".factory/bin/mach-installer", "uninstall"], cwd=self.project, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(list(self.project.iterdir()), [])
 
     def test_installed_copy_cannot_install(self):
         self.mach("install")
-        done = subprocess.run([sys.executable, ".factory/bin/mach", "install"], cwd=self.project, capture_output=True, text=True)
+        done = subprocess.run([sys.executable, ".factory/bin/mach-installer", "install"], cwd=self.project, capture_output=True, text=True)
         self.assertEqual(done.returncode, 2)
         self.assertIn("can only report status and uninstall", done.stderr)
 
@@ -905,10 +905,10 @@ class StudioTest(Base):
         self.assertEqual(snapshot(other), {})
 
     def test_a_build_in_this_checkout_is_used_without_downloading(self):
-        mach.STUDIO_LOCAL_BUILD = "bin/mach"  # any real file in the checkout stands in for a built host
+        mach.STUDIO_LOCAL_BUILD = "bin/mach-installer"  # any real file in the checkout stands in for a built host
         code, out = self.mach("install")
         self.assertEqual(code, 0, out)
-        self.assertEqual((self.project / mach.STUDIO_DEST).read_bytes(), (ROOT / "bin/mach").read_bytes())
+        self.assertEqual((self.project / mach.STUDIO_DEST).read_bytes(), (ROOT / "bin/mach-installer").read_bytes())
         self.assertIn("this MACH checkout's own build", out)
 
     def test_only_https_or_a_local_folder_is_ever_fetched(self):
@@ -1056,10 +1056,10 @@ class FloorTest(Base):
         self.assertEqual(snapshot(self.project), {})
 
     def test_a_build_in_this_checkout_is_used_without_downloading(self):
-        mach.FLOOR_LOCAL_BUILD = "bin/mach"  # any real file in the checkout stands in for a built observer
+        mach.FLOOR_LOCAL_BUILD = "bin/mach-installer"  # any real file in the checkout stands in for a built observer
         code, out = self.mach("install")
         self.assertEqual(code, 0, out)
-        self.assertEqual((self.project / mach.FLOOR_DEST).read_bytes(), (ROOT / "bin/mach").read_bytes())
+        self.assertEqual((self.project / mach.FLOOR_DEST).read_bytes(), (ROOT / "bin/mach-installer").read_bytes())
         self.assertIn("this MACH checkout's own build", out)
 
     def test_uninstall_removes_it_and_leaves_an_empty_project(self):
@@ -1233,12 +1233,12 @@ class ProgramsTest(Base):
         self.assertIsNone(key("dev"))
 
     def test_the_project_copy_of_the_installer_does_it_without_the_mach_source(self):
-        """A project install has .factory/bin/mach but no MACH checkout: `programs` works from that copy."""
+        """A project install has .factory/bin/mach-installer but no MACH checkout: `programs` works from that copy."""
         data = program("mach-studio", self.version)
         self.publish(data)
         env = {**os.environ, "MACH_STUDIO_URL": self.release.as_uri(), "PATH": os.environ.get("PATH", "")}
         env.pop("MACH_STUDIO", None)
-        done = subprocess.run([sys.executable, str(self.project / ".factory/bin/mach"), "programs", "--project", str(self.project),
+        done = subprocess.run([sys.executable, str(self.project / ".factory/bin/mach-installer"), "programs", "--project", str(self.project),
                                "--only", "mach-studio", "--json"], capture_output=True, text=True, env=env, timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertTrue(json.loads(done.stdout)["programs"][0]["updated"])
@@ -1628,7 +1628,7 @@ class SourceArchiveTest(Base):
         self.web, self.bin, self.temp = base / "web", base / "bin", base / "tmp"
         for folder in (self.web, self.bin, self.temp):
             folder.mkdir()
-        # PATH: only the tools install.sh and bin/mach use, never a real gh.
+        # PATH: only the tools install.sh and bin/mach-installer use, never a real gh.
         for tool in ("bash", "sh", "env", "tar", "gzip", "mktemp", "rm", "mkdir", "awk", "tr", "cat", "git",
                      "shasum", "sha256sum", "perl", "dirname", "uname", "ls"):
             found = shutil.which(tool)
@@ -1667,7 +1667,7 @@ class SourceArchiveTest(Base):
         gh.chmod(0o755)
 
     def sh(self, *args, **env):
-        base = {key: value for key, value in os.environ.items() if not key.startswith("MACH_") or key in ("MACH_STUDIO", "MACH_FLOOR")}
+        base = {key: value for key, value in os.environ.items() if not key.startswith("MACH_") or key in ("MACH_STUDIO", "MACH_FLOOR", "MACH_NATIVE")}
         base.update(PATH=str(self.bin), FAKE_WEB=str(self.web), TMPDIR=str(self.temp))
         return subprocess.run([shutil.which("bash"), str(ROOT / "install.sh"), *args], cwd=self.project, capture_output=True, text=True,
                               env={**base, **env})
@@ -1817,10 +1817,14 @@ class SourceArchiveTest(Base):
         self.assert_refused(self.sh(MACH_REF="main", MACH_VERSION=NEW), "set only one of MACH_SOURCE, MACH_REF and MACH_VERSION")
 
     def test_flags_and_upgrade_still_work(self):
-        done = self.sh("install", "--no-studio", "--no-floor", MACH_STUDIO="", MACH_FLOOR="")
+        done = self.sh("install", "--no-studio", "--no-floor", "--no-native", MACH_STUDIO="", MACH_FLOOR="", MACH_NATIVE="")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("The visual Product Studio app was not installed (skipped).", done.stdout)
         self.assertIn("The Factory Floor was not installed (skipped).", done.stdout)
+        if mach.program_asset(mach.NATIVE):  # said on macOS on Apple silicon only
+            self.assertIn("MACH's native program was not installed (skipped). Every station runs in Python here.", done.stdout)
+        else:
+            self.assertNotIn("native program", done.stdout)
         self.write(f"codeload.github.com/{REPO}/tar.gz/refs/tags/v{OLD}", self.old)
         shutil.rmtree(self.project)
         self.project.mkdir()
@@ -1852,9 +1856,9 @@ class PackagingTest(unittest.TestCase):
     def test_the_release_workflow_builds_smokes_and_attests_the_observer(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         self.assertIn('OUT="$PWD/dist/mach-observer-${target%/*}-${target#*/}" sh apps/observer/build.sh', workflow)
-        self.assertIn("sha256sum mach-studio-* mach-observer-* mach-*-source.tar.gz > SHA256SUMS", workflow)
+        self.assertIn('sha256sum mach-studio-* mach-observer-* mach-darwin-arm64 "mach-$PLUGIN_VERSION-source.tar.gz" > SHA256SUMS', workflow)
         self.assertIn("sh apps/observer/smoke.sh", workflow)
-        smoked = set(re.findall(r"observer: (mach-observer-[a-z0-9-]+) \}", workflow))
+        smoked = set(re.findall(r"observer: (mach-observer-[a-z0-9-]+)(?: \}|, native: )", workflow))
         self.assertEqual(smoked, {f"mach-observer-{build}" for build in mach.STUDIO_BUILDS})
         self.assertRegex(workflow, r"subject-path: \|\n\s+dist/mach-studio-\*\n\s+dist/mach-observer-\*")
         self.assertNotIn("windows", workflow.lower())
@@ -1863,11 +1867,11 @@ class PackagingTest(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         script = (ROOT / "install.sh").read_text(encoding="utf-8")
         self.assertIn('git archive --format=tar --prefix="mach-$PLUGIN_VERSION/" HEAD | gzip -9n > "dist/mach-$PLUGIN_VERSION-source.tar.gz"', workflow)
-        self.assertRegex(workflow, r"dist/mach-observer-\*\n\s+dist/mach-\*-source\.tar\.gz\n\s+dist/SHA256SUMS")
-        self.assertLess(workflow.index("-source.tar.gz > SHA256SUMS"), workflow.index("attest-build-provenance"))
+        self.assertRegex(workflow, r"dist/mach-observer-\*\n\s+dist/mach-darwin-arm64\n\s+dist/mach-\*-source\.tar\.gz\n\s+dist/SHA256SUMS")
+        self.assertLess(workflow.index("-source.tar.gz\" > SHA256SUMS"), workflow.index("attest-build-provenance"))
         self.assertIn('ARCHIVE="mach-$VERSION-source.tar.gz"', script)
-        # install.sh verifies the archive itself (the downloaded bin/mach cannot vouch for its own archive),
-        # with the same command, rule and words as bin/mach.
+        # install.sh verifies the archive itself (the downloaded bin/mach-installer cannot vouch for its own archive),
+        # with the same command, rule and words as bin/mach-installer.
         for words in (f'RELEASE_WORKFLOW="{mach.RELEASE_WORKFLOW}"', f'NO_GH="{mach.NO_GH}"', f"GH_AUTH_REQUIRED={mach.GH_AUTH_REQUIRED}",
                       'gh attestation verify "$WORK/$ARCHIVE" --repo "$REPO" --signer-workflow "$REPO/$RELEASE_WORKFLOW"',
                       "checked against the release's checksum and its build provenance was verified with the GitHub CLI (gh attestation verify, $REPO)",
@@ -1890,7 +1894,7 @@ class PackagingTest(unittest.TestCase):
         self.assertNotIn("go-version-file", workflow)
         self.assertRegex(workflow, r"syft-version: v\d+\.\d+\.\d+")
         self.assertIn('-o "spdx-json=$file.spdx.json"', workflow)
-        self.assertRegex(workflow, r"subject-path: \|\n\s+dist/mach-studio-\*\n\s+dist/mach-observer-\*\n\s+dist/mach-\*-source\.tar\.gz\n\s+dist/SHA256SUMS")
+        self.assertRegex(workflow, r"subject-path: \|\n\s+dist/mach-studio-\*\n\s+dist/mach-observer-\*\n\s+dist/mach-darwin-arm64\n\s+dist/mach-\*-source\.tar\.gz\n\s+dist/SHA256SUMS")
         self.assertLess(workflow.index("attest-build-provenance"), workflow.index("download-syft"))  # SBOMs are not attested subjects
         self.assertIn("export VERSION", workflow)
         for app in ("studio", "observer"):

@@ -160,16 +160,35 @@ def refusal_text(code: int, out: str, err: str) -> str:
     return lines[-1] if lines else f"it stopped with exit code {code} and said nothing"
 
 
+def native_rule(sibling: Callable[[str], Path]) -> Any:
+    """The intent station's native_station.py: the one rule for which stations run as the native program. One copy per process,
+    shared under its own name."""
+    found = sys.modules.get("native_station")
+    if found is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("native_station", sibling("intent") / "scripts" / "native_station.py")
+        found = importlib.util.module_from_spec(spec)
+        sys.modules["native_station"] = found
+        try:
+            spec.loader.exec_module(found)  # type: ignore[union-attr]
+        except BaseException:
+            sys.modules.pop("native_station", None)
+            raise
+    return found
+
+
 def station_runner(root: Path, sibling: Callable[[str], Path]) -> Callable[[str, Sequence[str]], Tuple[int, str, str]]:
     """Runs one station script as the run skill would: this Python, the station's script beside this one (whichever way MACH
-    is installed), an argument list (never a shell), every value given as --name=value so none is read as an option."""
+    is installed), an argument list (never a shell), every value given as --name=value so none is read as an option. The build
+    station is the native program where it runs natively (the intent station's native_station.py says), and build.py is then not run."""
     def run(name: str, argv: Sequence[str]) -> Tuple[int, str, str]:
         script = {"review": "review.py", "merge": "merge.py", "intent": "cell.py", "build": "build.py", "cleanup": "cleanup.py",
                   "ticket": "ticket.py", "verify": "verify.py"}[name]
         path = sibling(name) / "scripts" / script
-        if not path.is_file():
+        start = native_rule(sibling).command(root, name, path) if name == "build" else [sys.executable, "-B", str(path)]
+        if len(start) > 1 and not path.is_file():
             raise ActError(f"The {name} station is not installed here ({path}), so nothing was recorded. Install MACH again, then decide again.")
-        done = subprocess.run([sys.executable, "-B", str(path), "--project", str(root), *argv], cwd=str(root), capture_output=True, text=True,
+        done = subprocess.run([*start, "--project", str(root), *argv], cwd=str(root), capture_output=True, text=True,
                               errors="replace", stdin=subprocess.DEVNULL)
         return done.returncode, done.stdout, done.stderr
     return run

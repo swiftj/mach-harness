@@ -1,6 +1,7 @@
 """Tests for merge.py: approvals bound to a commit, revalidation against main, local and pull-request merges."""
 
 import io
+from native_build import build_main  # the build station: build.py, or the native program when MACH_STATION_NATIVE names it
 import json
 import os
 import re
@@ -274,7 +275,7 @@ class RevalidationTest(Base):
         def station(name, argv):
             out, err = io.StringIO(), io.StringIO()
             with redirect_stdout(out), redirect_stderr(err):
-                code = build.main(["--project", str(self.project), *argv])
+                code = build_main(build, ["--project", str(self.project), *argv])
             return code, out.getvalue(), err.getvalue()
 
         def decide_run():

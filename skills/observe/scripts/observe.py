@@ -295,6 +295,49 @@ def breakdown(records: List[Dict[str, Any]], field: str) -> Dict[str, Dict[str, 
     return dict(sorted(result.items()))
 
 
+# 0.50.0: a test file is slow in a ticket when it took at least SLOW_SHARE of that ticket's last whole run (the run record's slow_tests,
+# from the build station). The same file slow across finished tickets is evidence for a proposal to make it cheaper.
+SLOW_SHARE = 0.1
+SLOW_PREFIX = "slow tests"
+SLOW_TICKET_KEY = " slow tests"  # filed.json: the report's name with this after it holds the slow-tests ticket
+
+
+def seconds_words(seconds: float) -> str:
+    return (f"{seconds:.1f}".rstrip("0").rstrip(".") if seconds < 10 else str(int(round(seconds)))) + " s"
+
+
+def slow_tests(records: List[Dict[str, Any]], analyzed: int, min_tickets: int, min_share: float) -> List[Dict[str, Any]]:
+    """Test files that took at least SLOW_SHARE of the last whole run in at least `min_tickets` finished tickets (and that share of those
+    analyzed): each with its tickets, how often, its average seconds and share, and up to three examples ("T-1: 14 s of 61 s")."""
+    groups: Dict[str, Dict[str, Any]] = {}
+    for record in records:
+        slow = record.get("slow_tests") if isinstance(record.get("slow_tests"), dict) else {}
+        total = number(slow.get("seconds"))
+        if not total:
+            continue
+        for item in items(slow.get("files")):
+            seconds = number(item.get("seconds")) if isinstance(item, dict) else None
+            name = text_of(item.get("file")) if isinstance(item, dict) else ""
+            if seconds is None or not name or seconds / total < SLOW_SHARE:
+                continue
+            group = groups.setdefault(name, {"file": name, "tickets": [], "seconds": [], "shares": [], "examples": []})
+            if record["ticket_id"] in group["tickets"]:
+                continue
+            group["tickets"].append(record["ticket_id"])
+            group["seconds"].append(seconds)
+            group["shares"].append(seconds / total)
+            if len(group["examples"]) < MAX_EXAMPLES:
+                group["examples"].append(f"{record['ticket_id']}: {seconds_words(seconds)} of {seconds_words(total)}")
+    found = []
+    for group in groups.values():
+        tickets = len(group["tickets"])
+        if tickets >= min_tickets and analyzed and tickets / analyzed >= min_share:
+            found.append({"file": group["file"], "tickets": group["tickets"], "average_seconds": round(sum(group["seconds"]) / tickets, 1),
+                          "average_share": round(sum(group["shares"]) / tickets, 3), "share_of_tickets": round(tickets / analyzed, 3),
+                          "examples": group["examples"]})
+    return sorted(found, key=lambda g: (-len(g["tickets"]), -g["average_share"], g["file"]))
+
+
 def open_cells(project: Path) -> Dict[str, Any]:
     by_stage: Dict[str, int] = {}
     blocked = []
@@ -351,6 +394,8 @@ def cmd_collect(project: Path, args: argparse.Namespace) -> int:
         "pattern_thresholds": {"min_tickets": args.min_tickets_per_pattern, "min_share": args.min_share},
         # With too few tickets, a group that recurs is not yet a pattern: report none.
         "patterns": patterns(groups, analyzed, args.min_tickets_per_pattern, args.min_share) if analyzed >= args.min_tickets else [],
+        # 0.50.0: the same test files slow across finished tickets. Evidence for a "slow tests:" proposal, filed as its own ticket.
+        "slow_tests": slow_tests(records, analyzed, args.min_tickets_per_pattern, args.min_share) if analyzed >= args.min_tickets else [],
         "blockers_by_reviewer": [{"reviewer": group["key"], "tickets": group["tickets"], "count": group["count"], "share": group["share"]}
                                  for group in reviewers.listed(analyzed or 1)],
         "reviewer_notes": {"count": len(note_items), "by_reviewer": by_reviewer, "samples": note_items[-MAX_NOTE_SAMPLES:]},
@@ -438,12 +483,21 @@ def check_report(text: str, metrics: Dict[str, Any]) -> Tuple[List[str], List[Di
         if heading.lower() not in sections:
             problems.append(f"The report has no '## {heading}' heading.")
     proposals = []
+    slow = {entry["file"]: list(items(entry.get("tickets"))) for entry in items(metrics.get("slow_tests")) if isinstance(entry, dict) and entry.get("file")}
     for title, body in split(sections.get("proposed changes", []), 3):
         found = fields(body)
         for name in REQUIRED_FIELDS:
             if not found.get(name.lower()):
                 problems.append(f"Proposed change '{title}' has no '- **{name}:**' line, or the line is empty.")
         target = target_path(found.get("target", ""))
+        if is_slow_proposal(title):
+            if found.get("target") and target not in slow:
+                problems.append(f"Proposed change '{title}' is about slow tests but targets '{target}', which is not a test file listed under "
+                                "slow_tests in metrics.json. Target one of those files, or move the proposal under 'Not proposed'.")
+            elif found.get("evidence") and len(cited(found["evidence"], slow.get(target, []))) < 2:
+                problems.append(f"Proposed change '{title}' needs at least 2 of the tickets slow_tests lists for '{target}' in its Evidence line.")
+            proposals.append({"title": title, "target": target, "body": "\n".join(body).strip()})
+            continue
         if found.get("target") and not allowed_target(target):
             problems.append(f"Proposed change '{title}' targets '{target}'. A proposal may only target REVIEW.md, CLAUDE.md, AGENTS.md, "
                             "a SKILL.md, or a file under a skill's references/; anything else is a person's decision and belongs under 'Not proposed'.")
@@ -463,6 +517,16 @@ def check_report(text: str, metrics: Dict[str, Any]) -> Tuple[List[str], List[Di
         problems.append(f"Only {sample.get('tickets_analyzed', 0)} finished ticket(s) were analyzed (minimum {sample.get('min_tickets', MIN_TICKETS)}): "
                         "the report must propose nothing. Write '- None.' under '## Proposed changes'.")
     return problems, proposals
+
+
+def is_slow_proposal(title: str) -> bool:
+    """A proposal titled "slow tests: <what>" asks for a ticket to make slow test files cheaper, not a rule change."""
+    return title.strip().lower().startswith(SLOW_PREFIX + ":")
+
+
+def safe_path(name: str) -> bool:
+    parts = name.split("/")
+    return bool(name) and not name.startswith("/") and "\\" not in name and ".." not in parts and "" not in parts
 
 
 def current_metrics(project: Path) -> Tuple[Optional[Dict[str, Any]], bool]:
@@ -535,15 +599,20 @@ def cmd_file_ticket(project: Path, args: argparse.Namespace) -> int:
     sections: Dict[str, List[str]] = {}
     for title, body in split(lines, 2):
         sections.setdefault(title.lower(), []).extend(body)
-    proposals = [{"title": title, "target": target_path(fields(body).get("target", "")), "body": "\n".join(body).strip()}
-                 for title, body in split(sections.get("proposed changes", []), 3)]
-    proposals = [proposal for proposal in proposals if proposal["target"] and allowed_target(proposal["target"])]
+    every = [{"title": title, "target": target_path(fields(body).get("target", "")), "body": "\n".join(body).strip()}
+             for title, body in split(sections.get("proposed changes", []), 3)]
+    proposals = [proposal for proposal in every if proposal["target"] and allowed_target(proposal["target"]) and not is_slow_proposal(proposal["title"])]
+    slow = [proposal for proposal in every if is_slow_proposal(proposal["title"]) and safe_path(proposal["target"])]
+    filed_path = folder / "filed.json"
+    filed = load_json(filed_path) or {}
+    if slow and not proposals:
+        return file_slow_tests_ticket(project, report, slow, filed, filed_path, None)
     if not proposals:
         print(json.dumps({"status": "NOTHING_TO_FILE", "report": str(report), "note": "The report proposes no changes."}, indent=2))
         return 0
-    filed_path = folder / "filed.json"
-    filed = load_json(filed_path) or {}
     if report.name in filed:
+        if slow and report.name + SLOW_TICKET_KEY not in filed:
+            return file_slow_tests_ticket(project, report, slow, filed, filed_path, {"status": "ALREADY_FILED", "report": str(report), "ticket_id": filed[report.name]})
         print(json.dumps({"status": "ALREADY_FILED", "report": str(report), "ticket_id": filed[report.name]}, indent=2))
         return 0
     relative_report = report.relative_to(project) if project in report.parents else report
@@ -578,13 +647,65 @@ def cmd_file_ticket(project: Path, args: argparse.Namespace) -> int:
         raise ObserveError("The ticket could not be filed: " + (done.stderr.strip() or done.stdout.strip() or "the ticket script printed nothing"))
     filed[report.name] = ticket_id
     filed_path.write_text(json.dumps(filed, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({
+    answer = {
         "status": "FILED", "ticket_id": ticket_id, "label": TUNING_LABEL, "report": str(report), "changes": len(proposals),
         "targets": sorted({proposal["target"] for proposal in proposals}),
         **({"note": made["note"]} if made.get("note") else {}),  # kept on this computer: the tracker could not take it
         "next": f"The ticket goes through the line like any other: groom it headless, build, verify, and review. A ticket labelled '{TUNING_LABEL}' "
                 "is decided by a unanimous review panel, with no person's approval, as long as it changes only the factory's rule files.",
-    }, indent=2))
+    }
+    if slow and report.name + SLOW_TICKET_KEY not in filed:
+        return file_slow_tests_ticket(project, report, slow, filed, filed_path, answer)
+    print(json.dumps(answer, indent=2))
+    return 0
+
+
+def file_slow_tests_ticket(project: Path, report: Path, slow: List[Dict[str, str]], filed: Dict[str, Any], filed_path: Path,
+                           answer: Optional[Dict[str, Any]]) -> int:
+    """File one ticket, without the tuning label, that asks for the slow test files an observation report names to be made cheaper.
+    It goes through the line like any other work, with a person's approval as usual. Filed once per report."""
+    key = report.name + SLOW_TICKET_KEY
+    if key in filed:
+        print(json.dumps({"status": "ALREADY_FILED", "report": str(report), "ticket_id": filed[key]}, indent=2))
+        return 0
+    relative_report = report.relative_to(project) if project in report.parents else report
+    body = "\n".join([
+        f"Reported by: the MACH observe station, from {relative_report}.",
+        "",
+        "Make the test files below cheaper to run. Each took a large share of a whole run of the test suite in several finished tickets; "
+        "the evidence is under each. Keep everything each test checks: share an expensive setup between tests, run a slow command once "
+        "rather than in every test, or narrow what a test scans to what it needs.",
+        "",
+        "Rules for this ticket:",
+        "- Change only the test files named below and the helpers only they use.",
+        "- Do not delete a test, skip it, or weaken what it checks.",
+        "",
+        "## Changes",
+        "",
+        *[f"### {proposal['title']}\n\n{proposal['body']}\n" for proposal in slow],
+        "## Acceptance criteria",
+        "",
+        *[f"- [ ] `{proposal['target']}` checks everything it checked before, and takes less of a whole run than the evidence shows." for proposal in slow],
+        "- [ ] The whole test suite passes.",
+    ])
+    script = sibling("ticket") / "scripts" / "ticket.py"
+    done = subprocess.run([sys.executable, str(script), "--project", str(project), "create", "--title", f"Make slow tests cheaper ({report.stem})",
+                           "--body", "-"], input=body, capture_output=True, text=True)
+    try:
+        made = json.loads(done.stdout)
+        ticket_id = made["ticket_id"]
+    except (ValueError, KeyError, TypeError):
+        raise ObserveError("The slow-tests ticket could not be filed: " + (done.stderr.strip() or done.stdout.strip() or "the ticket script printed nothing"))
+    filed[key] = ticket_id
+    filed_path.write_text(json.dumps(filed, indent=2) + "\n", encoding="utf-8")
+    slow_answer = {"ticket_id": ticket_id, "files": sorted({proposal["target"] for proposal in slow}),
+                   **({"note": made["note"]} if made.get("note") else {}),
+                   "next": "This ticket changes the project's tests, so it goes through the line like any other work, with a person's approval as usual."}
+    if answer is None:
+        answer = {"status": "FILED", "report": str(report), "ticket_id": ticket_id, "label": None, "changes": len(slow), "slow_tests": slow_answer}
+    else:
+        answer["slow_tests"] = slow_answer
+    print(json.dumps(answer, indent=2))
     return 0
 
 
