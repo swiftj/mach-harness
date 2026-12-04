@@ -212,6 +212,9 @@ class RulesTest(PullBase):
 
     def test_the_high_risk_limit_holds_a_ticket_in_the_line_for_later_in_this_run(self):
         a, b = self.issues(2)
+        data = json.loads((self.eng / ".factory/config.json").read_text())
+        data.setdefault("factory", {})["max_parallel_high"] = 1  # the default is 3 from 0.38.1: this project allows one
+        (self.eng / ".factory/config.json").write_text(json.dumps(data))
         self.pull()
         self.in_line(str(a), risk="High", files=["a.py"])
         self.in_line(str(b), risk="High", files=["b.py"])

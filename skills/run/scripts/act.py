@@ -508,7 +508,9 @@ def already_decided(ticket: str, key: str, name: str, earlier: Dict[str, Any], i
     """The answer to a person whose decision another person's, recorded first, made moot: what was decided, by whom and when,
     and what the ticket waits for now, with what is on offer. Nothing is recorded; it is not a refusal."""
     who = " ".join(str(earlier.get("by") or "").split()) or "a person"
-    said = f"{DECIDED_WORDS[earlier['option']]} by {who} at {clock(earlier.get('at'), moment)}."
+    # 0.38.1: where it was decided is said, so a person who decided in the Factory Floor and is then asked in Claude Code knows it counted.
+    where = " in the Factory Floor" if earlier.get("via") == "floor" else ""
+    said = f"{DECIDED_WORDS[earlier['option']]} by {who}{where} at {clock(earlier.get('at'), moment)}."
     if item is None:
         answer = next((entry.get("answer") for entry in listing.get("not_waiting") or [] if entry.get("ticket_id") == ticket), None)
         said += f" {sentence(answer) or f'{ticket} is not waiting for a person now.'}"
@@ -518,6 +520,8 @@ def already_decided(ticket: str, key: str, name: str, earlier: Dict[str, Any], i
     options = [{"key": choice["key"], "label": choice["label"], "do": bool(choice.get("do"))} for choice in (item or {}).get("options") or []]
     return {"ticket_id": ticket, "option": key, "done": False, "by": name or None, "already_decided": True,
             "decided": {"option": earlier["option"], "at": earlier.get("at"), "via": earlier.get("via")},
+            # The same choice, made already (the Floor, then the terminal's prompt for it): nothing is contested, the work carries on.
+            "same": key == earlier["option"],
             "state": (item or {}).get("state"), "on_offer": options, "warnings": list((item or {}).get("warnings") or []),
             "unparked": False, "supervisor": "none", "pid": None, "why_not": None,
             "now": said + (f" On offer now: {on_offer(item)}." if options else ""),

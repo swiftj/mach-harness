@@ -1498,7 +1498,7 @@ class SettingsTest(unittest.TestCase):
             self.assertEqual(build.max_lanes({"build": {"max_lanes": value}}), expected, value)
         self.assertEqual(build.max_lanes({}), 3)
         # 0.38.0: factory.max_parallel + build.max_lanes - 1 unless the project sets factory.max_builders.
-        self.assertEqual(build.max_builders({}), 5)
+        self.assertEqual(build.max_builders({}), 6)
         self.assertEqual(build.max_builders({"factory": {"max_parallel": 5}}), 7)
         self.assertEqual(build.max_builders({"factory": {"max_parallel": 5, "max_builders": 2}}), 2)
 

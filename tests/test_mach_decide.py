@@ -122,7 +122,7 @@ class Base(unittest.TestCase):
 
     def one(self, *tickets, **kwargs):
         result = self.decide(*tickets, **kwargs)
-        [item] = result["tickets"]
+        [item] = result["tickets"] or result.get("at_work") or []  # 0.38.1: a ticket a worker has is listed apart when none is named
         return item
 
     def keys(self, item):
@@ -207,6 +207,19 @@ class StuckTest(Base):
         self.assertEqual(self.keys(item), (["interview", "abandon"], [f"/mach-intent {TICKET}", f'abandon {TICKET} "<why>"']))
         self.assertEqual(item["recommendation"]["basis"], "rule")
         self.assertTrue(item["options"][0]["recommended"])
+
+    def test_a_step_the_builder_was_refused_is_no_stop_while_the_builder_has_the_ticket(self):
+        """0.38.1: the builder is told why and carries on; it is a stop only once nobody holds the ticket."""
+        self.cell(stage="building")
+        self.write(TICKET, "build.json", {"loop": 0, "tasks": [{"id": "T01", "status": "pending"}]})
+        self.lifecycle(TICKET, {"station": "build", "type": "gate.evaluated", "data": {"gate": "build.edit-task", "outcome": "refuse", "reason_code": "not-revising"}})
+        self.write(TICKET, "claim.json", {"step": "build", "stage": "building", "holder": "ab" * 16, "at": stamp(NOW - timedelta(minutes=5)), "renewed_at": stamp(NOW - timedelta(minutes=5))})
+        listed = self.decide()
+        self.assertEqual((listed["tickets"], [t["state"] for t in listed["at_work"]]), ([], ["worker-in-cell"]))
+        (self.project / ".factory" / "worktrees" / TICKET / "claim.json").unlink()
+        item = self.one()
+        self.assertEqual(item["state"], "build-gate")
+        self.assertNotIn("build.edit-task", item["situation"]["summary"])
 
     def test_a_finish_gate_refused_with_every_task_done_offers_replan_or_abandon_only(self):
         """The live case: --amend-test and the other overrides are accepted only by the steps that complete a task."""
@@ -336,6 +349,16 @@ class WorkerInCellTest(Base):
         self.write(TICKET, "claim.json", {"step": "verify", "stage": stage, "holder": "ab" * 16, "at": stamp(at), "renewed_at": stamp(at)})
 
     WARNING = "Another worker was handed this ticket's verify step at 2026-11-16 11:50 UTC and may still be at work."
+
+    def test_a_ticket_at_work_is_never_listed_as_waiting_for_a_person(self):
+        """0.38.1: with no ticket named, work going on is listed apart; a person who names the ticket can still walk it."""
+        self.cell(stage="built")
+        self.claim("built", NOW - timedelta(minutes=10))
+        listed = self.decide()
+        self.assertEqual((listed["tickets"], listed["nothing_waiting"], [t["ticket_id"] for t in listed["at_work"]]), ([], True, [TICKET]))
+        named = self.decide(TICKET)
+        self.assertEqual([t["state"] for t in named["tickets"]], ["worker-in-cell"])
+        self.assertEqual(named["at_work"], [])
 
     def test_a_ticket_that_waits_for_nothing_else_offers_to_let_it_carry_on_or_take_it_over(self):
         self.cell(stage="built")
@@ -478,7 +501,7 @@ class TakenOverAndLandedElsewhereTest(Base):
                                           "renewed_at": stamp(NOW - timedelta(minutes=5))})
         project = run.Project(self.project)
         result = decide.main([], self.project, config={}, next_step=lambda t: run.next_step(project, t, False), now=NOW, factory_run=lambda t: True)
-        take = result["tickets"][0]["options"][1]
+        take = result["at_work"][0]["options"][1]
         self.assertTrue(take["does"].endswith("the Factory's run on it is ended, and the other worker stops at its next step."), take["does"])
         self.assertTrue(self.one()["options"][1]["does"].endswith(": the other worker stops at its next step."))
 

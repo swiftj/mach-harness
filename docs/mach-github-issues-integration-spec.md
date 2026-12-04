@@ -104,7 +104,7 @@ Order and parallelism stay decided by script.
 
 - **Kept apart by script.** Two tickets do not run together when one depends on the other (checked in
   Git, as today) or when their plans' file touch maps overlap (new).
-- **Ceilings in settings.** `factory.max_parallel` stays; `factory.max_parallel_high` (default 1) caps
+- **Ceilings in settings.** `factory.max_parallel` stays; `factory.max_parallel_high` (default 3) caps
   High-risk work.
 - **Claude may run fewer** than the ceiling when the work or the machine calls for it, and says why.
   It can never run more.

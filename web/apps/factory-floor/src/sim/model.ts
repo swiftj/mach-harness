@@ -633,6 +633,8 @@ export interface CellState {
    * reply's (the observer's `/cells/{ticket}` `parked`), never an event's.
    */
   readonly parking?: ParkingState | null;
+  /** 0.38.1: when a person last unparked it (Unix ms), as recorded; a wait it went back to counts from then. */
+  readonly unparkedAt?: number | null;
   readonly executionId: string | null;
   readonly workflowPhase: BeltPhase | null;
   readonly suite: "unknown" | "green" | "red";

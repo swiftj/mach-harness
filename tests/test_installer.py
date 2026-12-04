@@ -173,7 +173,7 @@ class InstallTest(Base):
         self.assertIn("/.factory/\n", (self.project / ".git/info/exclude").read_text())
         for kept_out in (".factory/studio/x", ".factory/local/x", ".factory/intake/x"):
             self.assertEqual(git("check-ignore", "-q", kept_out).returncode, 0, kept_out)
-        self.assertEqual(json.loads((self.project / ".factory/config.json").read_text())["factory"], {"max_parallel": 3, "max_parallel_high": 1})
+        self.assertEqual(json.loads((self.project / ".factory/config.json").read_text())["factory"], {"max_parallel": 4, "max_parallel_high": 3})
         done = subprocess.run([sys.executable, str(self.project / ".claude/skills/mach/scripts/run.py"), "--project", str(self.project), "product", "status"],
                               capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)  # the installed run skill finds the installed studio and intent skills

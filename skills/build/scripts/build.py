@@ -143,7 +143,7 @@ EXCLUDE_LINE = ".factory/worktrees/"
 # build.max_lanes when the project's settings give no usable value. cell.py's DEFAULT_MAX_LANES is the same number (a test
 # checks that the two stay equal): the plan stage and this station read the setting the same way.
 DEFAULT_MAX_LANES = 3
-DEFAULT_MAX_PARALLEL = 3  # factory.max_parallel when the settings name none (intake.py, schedule.py)
+DEFAULT_MAX_PARALLEL = 4  # factory.max_parallel when the settings name none (intake.py, schedule.py)
 DEFAULT_CLAIM_MINUTES = 90  # factory.claim_minutes when the settings name none (claim.py)
 DEFAULT_BUILD_MODEL = "opus"  # models.build when the settings name none: the run skill's models.py DEFAULTS["build"] (0.38.0)
 HOLDER_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")

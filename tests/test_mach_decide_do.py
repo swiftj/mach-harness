@@ -161,9 +161,11 @@ class OfferTest(Base):
         before = snapshot(self.project)
         result = self.do("approve", by="Lee Park", via="floor")
         self.assertEqual((result["done"], result["already_decided"], result["state"]), (False, True, "merge"))
-        self.assertEqual(result["now"], "Approved by Dana Smith at 12:00 UTC. It is now waiting for the merge. "
+        self.assertEqual(result["now"], "Approved by Dana Smith in the Factory Floor at 12:00 UTC. It is now waiting for the merge. "
                                         "On offer now: merge (Merge it now); park (Park it); abandon (Abandon the ticket).")
         self.assertEqual(result["decided"], {"option": "approve", "at": "2026-11-24T12:00:00Z", "via": "floor"})
+        self.assertTrue(result["same"], "the same choice made already (the Floor, then the terminal's prompt): the work carries on")
+        self.assertFalse(self.do("send-back", by="Lee Park", reason="not yet")["same"])
         self.assertEqual([o["key"] for o in result["on_offer"]], ["merge", "park", "abandon"])
         self.assertEqual((self.station.calls, self.carried, snapshot(self.project)), ([], [], before), "the second decision records nothing")
         self.assertNotIn("refused", result["now"].lower())

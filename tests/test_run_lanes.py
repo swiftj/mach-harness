@@ -195,7 +195,7 @@ class LanesStartTest(Base):
         self.ok("start", TICKET)
         answer = self.lanes_start()
         self.assertEqual((answer["status"], answer["then"], answer["grant"], answer["free_places"], answer["max_lanes"], answer["max_builders"]),
-                         ("OPEN", "lanes-start", 3, 5, 3, 5))  # 0.38.0: max_builders 3 + 3 - 1 by default
+                         ("OPEN", "lanes-start", 3, 6, 3, 6))  # max_builders 4 + 3 - 1 by default
         self.assertEqual(answer["other_tickets"], [])
         self.assertIn("Start every lane listed at once", answer["next"])
         self.assertNotIn("holder", answer, "a holder is printed only when lanes-start made it")

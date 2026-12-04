@@ -159,13 +159,13 @@ class MaxBuildersTest(unittest.TestCase):
     """Design part 2: the default, computed in one place."""
 
     def test_the_default_is_max_parallel_plus_max_lanes_less_one(self):
-        self.assertEqual(build.max_builders({}), 5)
+        self.assertEqual(build.max_builders({}), 6)
         self.assertEqual(build.max_builders({"factory": {"max_parallel": 2}, "build": {"max_lanes": 4}}), 5)
-        self.assertEqual(build.max_builders({"build": {"max_lanes": 1}}), 3, "one lane per ticket: no room added")
+        self.assertEqual(build.max_builders({"build": {"max_lanes": 1}}), 4, "one lane per ticket: no room added")
 
     def test_a_value_the_project_set_is_kept(self):
         self.assertEqual(build.max_builders({"factory": {"max_builders": 2, "max_parallel": 9}}), 2)
-        self.assertEqual(build.max_builders({"factory": {"max_builders": 0}}), 5, "only a whole number of at least 1 is taken as given")
+        self.assertEqual(build.max_builders({"factory": {"max_builders": 0}}), 6, "only a whole number of at least 1 is taken as given")
 
     def test_lanes_start_uses_the_same_limit(self):
         source = (ROOT / "skills/run/scripts/run.py").read_text()

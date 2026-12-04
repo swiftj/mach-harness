@@ -128,8 +128,10 @@ export interface StationTime {
   readonly ms: number | null;
   /** How the length is known: measured (entry and exit recorded), so far (still open), to the last record (open when the records went quiet), or at most (it never recorded an exit). */
   readonly basis: "measured" | "so-far" | "last-record" | "at-most";
-  /** A second or later visit to this column: work sent back. */
+  /** The station was visited before this visit: work sent back. */
   readonly rework: boolean;
+  /** 0.38.1: how many visits of work the station had, this one included. Only the latest is listed. */
+  readonly visits: number;
   readonly round: number;
   /** A wait for a person's approval (counted in the Review column), never a review station's work. */
   readonly person?: boolean;
@@ -148,6 +150,8 @@ export interface LineRow {
   /** The slice's GitHub issue number, when recorded; shown as text, never as a link. */
   readonly issue: number | null;
   readonly risk: Risk | null;
+  /** 0.38.1: what High risk means for it now (`highRiskWords`); null for other risks, and once it has landed. */
+  readonly riskNote?: string | null;
   readonly state: LineState;
   /** The column the ticket stands at. */
   readonly column: number;
@@ -163,6 +167,8 @@ export interface LineRow {
   readonly word?: string;
   /** Working with nothing recorded for a while: since when; the line under the marker says it. */
   readonly quietSince?: number;
+  /** 0.38.1: working, with no agent at work now: when the last one ended (sim/now.ts `idleSince`). */
+  readonly idleSince?: number;
   /** Working with nothing recorded for a while: whether a run is known live (the marker breathes only then). */
   readonly live?: boolean;
   /** Since when it has been in this state (source time), or null when no record says. */
@@ -220,6 +226,18 @@ export function sentBackTimesWords(times: number): string {
  * work went back to and the sending station's node. A stopped ticket draws none: the words under its
  * marker say how often it was sent back, and its panel lists every round.
  */
+/**
+ * 0.38.1: what High risk means for this ticket, said from the moment it is on the line until a person has
+ * approved it: a person's approval is needed after review, before it can merge. Null for other risks.
+ */
+export function highRiskWords(row: Pick<LineRow, "risk" | "state">, t?: Pick<TicketNow, "ask" | "decision"> | null): string | null {
+  if (row.risk !== "High") return null;
+  if (row.state === "landed" || row.state === "closed") return null;
+  if (t?.decision?.decision === "approved") return `High risk: ${personWords(t.decision.name)} approved it, as a High-risk ticket needs before it can merge.`;
+  if (t?.ask === "approve") return "High risk: it waits for a person's approval now. Nothing merges it until a person approves it.";
+  return "High risk: a person must approve it after review, before it can merge. MACH stops it there and lists it under Needs you.";
+}
+
 export function drawsSentBack(row: Pick<LineRow, "state" | "sentBack" | "column" | "beforeMerge">): boolean {
   return row.sentBack !== null && row.state !== "stopped" && !row.beforeMerge && row.sentBack.to === row.column && row.sentBack.from !== row.column;
 }
@@ -237,25 +255,31 @@ function visitMs(v: StationVisit, now: number): StationTime["ms"] {
 const REFUSAL_EXITS: ReadonlySet<string> = new Set(["escalated", "carried-on-by-person", "rounds-reset"]);
 export const refusedRound = (v: StationVisit): boolean => v.station === "build" && v.outcomeWord !== null && REFUSAL_EXITS.has(v.outcomeWord);
 
-/** Where the time went, one entry per visit, in the order they happened. Interrupted visits are left out (their span is not time spent). */
-export function stationTimes(cell: CellState, now: number): StationTime[] {
+/**
+ * Where the time went: one entry per station, its latest visit (0.38.1). Work that went back to a station is
+ * measured afresh there, so earlier visits are counted (`visits`) and not listed; the ticket's record keeps
+ * every one. Interrupted visits are left out (their span is not time spent). A visit still open is measured
+ * from `openSince` when given: the start of the work going on now (sim/now.ts), not of a visit left open.
+ */
+export function stationTimes(cell: CellState, now: number, openSince: number | null = null): StationTime[] {
   // The one answer to "is this live" (sim/now.ts quietAt): an open visit of a quiet ticket is measured to the last record.
   const quiet = quietAt(cell.ticketId);
   const end = quiet ?? now;
-  const seen = new Set<string>();
-  const out: StationTime[] = [];
+  const latest = new Map<string, StationTime>();
   for (const v of cell.visits) {
     const column = columnOf(v.station);
     // Interrupted visits, and the build station's refusal of another round (no work: it stopped where it was judged), are left out.
     if (column === null || v.interrupted || refusedRound(v)) continue;
     const person = v.station === "human-approval";
     const key = person ? "person" : String(column);
-    const rework = seen.has(key);
-    seen.add(key);
+    const before = latest.get(key)?.visits ?? 0;
     const basis: StationTime["basis"] = v.leftAt === null ? (quiet !== null ? "last-record" : "so-far") : v.unclosed ? "at-most" : "measured";
-    out.push({ column, ms: visitMs(v, end), basis, rework, round: v.round, ...(person ? { person, who: approvalWaitWho(cell, v) } : {}) });
+    const ms = v.leftAt === null && openSince !== null && openSince > v.enteredAt ? Math.max(0, end - openSince) : visitMs(v, end);
+    // A station visited again takes its place in the order anew: the list reads in the order the latest visits happened.
+    latest.delete(key);
+    latest.set(key, { column, ms, basis, rework: before > 0, visits: before + 1, round: v.round, ...(person ? { person, who: approvalWaitWho(cell, v) } : {}) });
   }
-  return out;
+  return [...latest.values()];
 }
 
 /** A wait at the approval gate in words: the station's name, and who answered it when someone did ("Person's approval, Sam Rivera"). */
@@ -481,7 +505,8 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
     title,
     ...epicOf(slice),
     risk: cell.meta.unknown.includes("risk") ? null : cell.risk,
-    times: stationTimes(cell, now),
+    riskNote: highRiskWords({ risk: cell.meta.unknown.includes("risk") ? null : cell.risk, state: t.state }, t),
+    times: stationTimes(cell, now, t.state === "working" ? t.since : null),
     roundsUsed: roundsUsed(cell),
     round: t.round,
     roundLimit: roundLimit(cell),
@@ -636,6 +661,7 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
       detail: t.open ? workingDetail(cell, column) : null,
       activity: t.word,
       ...(t.quietSince !== undefined ? { quietSince: t.quietSince, live: t.live === true } : {}),
+      ...(t.idleSince !== undefined ? { idleSince: t.idleSince } : {}),
       why: quiet ? `${why} ${quiet}` : why,
       needs: "Nothing. It moves on by itself.",
       command: command("explain", cell.ticketId),
@@ -898,7 +924,7 @@ export interface StationStat {
   readonly column: number;
   /** Tickets at work here now. */
   readonly atWork: number;
-  /** The median length of the finished, measured visits held, and how many there were. */
+  /** The median length of each ticket's latest finished, measured visit here, and how many tickets that is. */
   readonly typicalMs: number | null;
   readonly sample: number;
   /** Judging stations: visits whose outcome sent the work back, of those decided. Null for the others. */
@@ -923,15 +949,18 @@ export function stationStats(scene: Scene, rows: readonly LineRow[]): StationSta
     let of = 0;
     const models = new Map<string, number>();
     for (const cell of Object.values(scene.cells)) {
+      // 0.38.1: one length per ticket, its latest finished visit here: work sent back is measured afresh, and earlier visits do not count.
+      let latest: number | null = null;
       for (const v of cell.visits) {
         if (columnOf(v.station) !== column || v.station === "human-approval") continue;
-        if (v.leftAt !== null && !v.unclosed && !v.interrupted) lengths.push(v.durationMs ?? v.leftAt - v.enteredAt);
+        if (v.leftAt !== null && !v.unclosed && !v.interrupted && !refusedRound(v)) latest = v.durationMs ?? v.leftAt - v.enteredAt;
         if (JUDGING.has(column) && v.leftAt !== null && v.outcome !== null && !v.unclosed) {
           of += 1;
           // M15: the merge-time recheck sends work back too (to Verify), though it is no rejection.
           if (v.outcome === "failed" || v.outcome === "rejected" || v.outcomeWord === "landed-overlap") back += 1;
         }
       }
+      if (latest !== null) lengths.push(latest);
       for (const a of Object.values(cell.agents)) {
         if (columnOf(a.station) !== column) continue;
         // The model as recorded; the simulation's agents carry its own (simulated) model.

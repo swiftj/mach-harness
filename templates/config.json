@@ -79,8 +79,8 @@
     "accept_by": []
   },
   "factory": {
-    "max_parallel": 3,
-    "max_parallel_high": 1
+    "max_parallel": 4,
+    "max_parallel_high": 3
   },
   "product": {
     "operator_decisions": "notify"

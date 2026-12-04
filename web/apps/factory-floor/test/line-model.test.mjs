@@ -117,12 +117,15 @@ test("held: a recorded wait for a free place says so, with its limit; otherwise 
   assert.equal(waiting.since, t - 60_000);
 });
 
-test("where the time went: one entry per visit, open ones 'so far', rework marked", () => {
+test("where the time went: one entry per station, its latest visit; the open one 'so far'; a station visited again says so", () => {
   const { model } = at(2_000_000);
   const times = row(model, "131").times;
-  assert.ok(times.length >= 4);
+  assert.ok(times.length >= 3);
+  const keys = times.map((x) => (x.person ? "person" : x.column));
+  assert.equal(new Set(keys).size, keys.length, "no station is listed twice");
   assert.equal(times.at(-1).basis, "so-far", "the open visit is counted so far");
-  assert.ok(times.some((x) => x.rework && L.LINE_STATIONS[x.column].name === "Build"), "the second build is rework");
+  const build = times.find((x) => L.LINE_STATIONS[x.column].name === "Build");
+  assert.ok(build.rework && build.visits === 2, "the second build is the one listed, and says it is the second");
   for (const x of times) assert.ok(x.ms === null || x.ms >= 0);
 });
 

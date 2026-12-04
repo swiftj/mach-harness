@@ -1,6 +1,21 @@
-# MACH release notes: 0.38.0
+# MACH release notes: 0.38.1
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.38.1
+
+The Factory Floor says what is happening now.
+
+- **A time counts from the latest start.** A ticket that went back to a wait after a person unparked it or carried it on counted its wait from the first time it stopped, so a wait of an hour could read as more than a day. A wait now counts from when a person last unparked the ticket or carried it on, or from when work on it last started, where that is later.
+- **"Building for" is the work going on now.** A build station left open for hours while nothing ran read as hours of building. The time now counts from the start of the latest unbroken stretch of work (builders one after another with short breaks are one stretch). When no agent has been at work on the ticket for more than ten minutes, the row says so and shows no running time.
+- **"Where the time went" lists each station once.** It showed every visit, so a ticket sent back several times listed Plan, Build, Verify and Review many times over. It now shows each station's latest visit and says which visit that is ("3rd time"). The ticket's full record keeps every visit.
+- **A station's typical time is not inflated by rework.** It takes one length per ticket, the ticket's latest finished visit to the station.
+- **A ticket at work is not in "Needs you".** A ticket whose step a worker had was listed as a decision, with a warning headed "Before you decide". `/mach decide` and the Floor now list it apart (`at_work` in `decide --json`), and a person who names the ticket can still take it over.
+- **A step the builder was refused is not a stopped build.** While a builder has the ticket, a command it was refused (for example changing a task outside a revision round) is something the builder is told and works past. The Floor said "The build stopped at a gate" although the builder was running. It is a stop only once nobody holds the ticket, and then it is said without internal names: "The builder stopped: its last step was refused, and nobody is at work on the ticket now."
+- **High risk is said plainly.** A High-risk ticket's row on the Line carries "High risk: needs a person's approval" from the moment it is on the line, and its panel says in full what that means: a person must approve it after review, before it can merge. Once a person has approved it, the panel names who did.
+- **A decision made in the Factory Floor is picked up in Claude Code.** Nothing can close a question that is open in the terminal when you decide in the Floor, so the question now says so: press Esc and MACH carries on. MACH reads the ticket again before asking twice, and when you pick the choice you already made, it says where and when it was made ("Approved by Dana Smith in the Factory Floor at 12:00 UTC") and carries on.
+- **More tickets at once by default.** `factory.max_parallel` is 4 (it was 3) and `factory.max_parallel_high` is 3 (it was 1), for new installs and wherever a project's settings name none. A project whose `.factory/config.json` already names them keeps its own values: change them there.
+- **A ticket parked again reads as parked** where MACH's own list says so, even if the page holds only the earlier unparking.
 
 ## What changed in 0.38.0
 

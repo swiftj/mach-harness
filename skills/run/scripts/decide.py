@@ -41,6 +41,8 @@ and abandon last. With no ticket named, parked tickets are listed under `parked`
 not padded with them; a parked ticket a person names is in `tickets`, so it can be walked and unparked. A ticket the Factory supervisor
 stopped for a person after its attempts ran out is in the state `stopped` (its record, the intake ledger's `parked` entry, is
 `situation.parked`: a stored key that keeps its name).
+A ticket a worker has now (0.38.1) is at work: with no ticket named it is listed under `at_work`, never in `tickets`, and a step its
+builder was refused is a stop (`build-gate`) only once nobody holds the ticket.
 Each record also has `warnings`: plain sentences for a person, shown above the options and never in their place. Another
 worker's fresh claim on the ticket's step is one of them. A claim never hides a decision: the ticket is listed in the state
 its stations are in, with every option that state offers, and the claim is only said. A ticket that waits for nothing but
@@ -112,7 +114,7 @@ SUMMARY = {
     "answers": "The spec has open questions that only the product owner can answer.",
     "policy-owner": "The spec has a policy concern waiting for the policy's owner: a statement of a policy pack this slice cannot meet as written.",
     "product-answer": "The contract engineer has a question about the slice's spec; a person answers it here, or sends it to the product manager.",
-    "build-gate": "The build stopped at a gate.",
+    "build-gate": "The builder stopped: its last step was refused, and nobody is at work on the ticket now.",
     "interrupted": ("The ticket stopped because its agent kept ending on errors that were not about the work, and MACH had already started "
                     "the same step again three times. Nothing done so far is lost; it waits for a person to carry it on."),
     "escalated": "The ticket failed a round with no rounds left and stopped for a person. A person can carry it on with a fix: one more round for the builder, on the same branch.",
@@ -120,7 +122,7 @@ SUMMARY = {
     "bronze": "The repository's readiness tier is Bronze, so only hardening tickets may be built.",
     "stopped": "The Factory stopped this ticket for a person after its attempts ran out; it runs again once a person says to carry on.",
     "parked": "A person parked this ticket: the Factory leaves it exactly as it is, and it takes no place, until a person unparks it.",
-    "worker-in-cell": "Another worker was handed this ticket's step and may still be at work on the ticket; nothing else waits on a person.",
+    "worker-in-cell": "A worker has this ticket's step and is taken to be at work on it. Nothing waits on a person.",
     "dependency": ("This ticket's build waits for a slice its slice depends on, by a person's amendment, to be merged; it starts by itself once "
                    "that slice is merged, and nobody has to act."),
     "adr-conflict": "The contract engineer found that this slice cannot be planned under an accepted architecture decision (ADR).",
@@ -749,7 +751,10 @@ def classify(root: Path, ticket: str, info: Dict[str, Any], report: Dict[str, An
         return "merge-stopped"
     if stage == "merged" and info.get("action") == "cleanup" and isinstance((cell.get("merged") or {}), dict) and (cell.get("merged") or {}).get("already_on_main"):
         return "already-on-main"  # a person's merge found everything in this copy on main: it is closed out by cleanup
-    if stage in REPLAN_STAGES and (stage == "building" or info.get("action") == "build"):
+    # 0.38.1: a builder that has the ticket now is at work, whatever its last command was told: a refused step is a stop only
+    # once nobody holds the ticket (the builder is told why and carries on; the claim lapses by itself when it does not).
+    at_work = isinstance(cell, dict) and fresh_claim(cellroot, stage, config, now)
+    if stage in REPLAN_STAGES and (stage == "building" or info.get("action") == "build") and not at_work:
         if explain.refused_gate(explain.read_lines(cellroot / "lifecycle.jsonl"), "build"):
             return "build-gate"
     if ticket in parked:
@@ -1269,7 +1274,7 @@ def main(ticket_ids: Sequence[str], root: Path, *, config: Dict[str, Any], next_
     named = list(dict.fromkeys(ticket_ids))
     facts = explain_facts or (lambda ticket, info: explain.explain(root, ticket, info, config)[0])
     parked = parked_tickets(root)
-    waiting, answers, set_aside, dependency_waits = [], [], [], []
+    waiting, answers, set_aside, dependency_waits, at_work = [], [], [], [], []
     for ticket in named or open_tickets(root):
         info = next_step(ticket)
         report = facts(ticket, info)
@@ -1282,13 +1287,16 @@ def main(ticket_ids: Sequence[str], root: Path, *, config: Dict[str, Any], next_
         if state == "parked" and not named:
             set_aside.append(item)  # a person's "not now" is listed apart, so what waits for a person is not padded with it
             continue
+        if state == "worker-in-cell" and not named:
+            at_work.append(item)  # 0.38.1: work is going on and nobody has to decide anything; walked when a person names the ticket
+            continue
         if state == "dependency" and not named:
             dependency_waits.append(item)  # 0.38.0: nobody has to act; listed apart, and walked when a person names the ticket
             continue
         waiting.append(item)
     waiting = [item for _, item in sorted(enumerate(waiting), key=lambda pair: (pair[1]["state"] not in UNBLOCKED_BY_A_PERSON, pair[0]))]
     return {"reads_only": True, "nothing_waiting": not waiting, "order": [item["ticket_id"] for item in waiting], "tickets": waiting,
-            "parked": set_aside, "waiting_for_dependency": dependency_waits, "not_waiting": answers, "data_fields": list(DATA_FIELDS), "data_note": DATA_NOTE,
+            "parked": set_aside, "waiting_for_dependency": dependency_waits, "at_work": at_work, "not_waiting": answers, "data_fields": list(DATA_FIELDS), "data_note": DATA_NOTE,
             "skip": "Skip for now is always possible and changes nothing; the skill adds it to every prompt."}
 
 
@@ -1321,6 +1329,8 @@ def human(report: Dict[str, Any]) -> str:
     for item in report.get("parked") or []:  # 0.37.0: listed apart from what waits for a person
         lines.append(f"{item['ticket_id']} (parked): {(item['situation'].get('parking') or {}).get('words') or 'Parked by a person.'} "
                      f"Unpark it: /mach unpark {item['ticket_id']}, or name it.")
+    for item in report.get("at_work") or []:  # 0.38.1: work going on is said in one line, never as something to decide
+        lines.append(f"{item['ticket_id']} (at work): a worker has it now. Nothing to decide.")
     for item in report.get("waiting_for_dependency") or []:  # 0.38.0: listed apart; nobody has to act
         lines.append(f"{item['ticket_id']} (waits for a dependency): {item['situation'].get('reason') or item['situation']['summary']}")
     for answer in report.get("not_waiting") or []:

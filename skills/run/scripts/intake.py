@@ -82,8 +82,8 @@ EVENT_TYPES = (
     "execution.failed",      # an execution ended without moving the ticket, or its outcome is unknown
 )
 SOURCES = ("github", "folder", "import")
-DEFAULT_MAX_PARALLEL = 3
-DEFAULT_MAX_PARALLEL_HIGH = 1
+DEFAULT_MAX_PARALLEL = 4
+DEFAULT_MAX_PARALLEL_HIGH = 3
 MAX_TEXT_BYTES = 256 * 1024  # a ready folder's file larger than this is refused, never parsed
 RISK_FLOOR = "Medium"  # product-sourced work is never reviewed below this tier
 STATUS_MAX_ATTEMPTS = 20  # a status write GitHub could not be reached for is given up after this many tries

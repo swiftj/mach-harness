@@ -373,6 +373,12 @@ def last_record(records: List[Dict[str, Any]], station: str) -> Optional[Dict[st
     return None
 
 
+def step_words(gate: Any) -> str:
+    """A build gate's name as a person reads it: `build.edit-task` is "edit task". The stored name stays in the facts."""
+    name = clean(gate, 60) or "a step"
+    return name.split(".", 1)[-1].replace("-", " ").replace("_", " ") or "a step"
+
+
 def refused_gate(records: List[Dict[str, Any]], station: str) -> Optional[Dict[str, Any]]:
     """The station's last record, when it is a refused gate."""
     record = last_record(records, station)
@@ -625,7 +631,7 @@ def explain(root: Path, ticket_id: str, next_info: Dict[str, Any], config: Optio
         if gate:
             headline = "build_gate_refused" if stage == "building" else headline
             causes.insert(0, cause("build_gate", clean(gate.get("gate"), 60), index, source_file="lifecycle.jsonl",
-                                   detail=f"The {clean(gate.get('gate'), 60)} gate refused ({clean(gate.get('reason_code'), 60) or 'no reason code'}).",
+                                   detail=f"The builder's last step ({step_words(gate.get('gate'))}) was refused, and nothing was recorded after it.",
                                    task=clean(gate.get("task"), 20)))
         # What a person can do is said only as MACH then offers it: with no build to continue, the sentence says what is missing.
         cannot = rounds_helper().cannot_carry_on(cellroot) if stage == "blocked" and rounds_helper() is not None else None
