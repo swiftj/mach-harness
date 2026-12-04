@@ -79,7 +79,10 @@ func projectOnGitHub(c *cli.Call, j *joined, gh tracker.GitHub, app bool) (*brie
 	}
 	h.App = app
 	found := shape.ReadGitHub(c, h, c.Now().UTC().Format("2006-01-02T15:04:05Z"))
-	read := &brief.ProjectRead{Checked: found.Checked, Connected: found.Connected, NoGH: found.Kind == "no_gh", Problem: found.Problem,
+	// Not read and nothing went wrong: studio.handoff sends the hand-off to the ready folder, so GitHub is not asked. As with no
+	// gh, project init then starts the project here rather than refuse (0.38.1: from_github.read named it no_gh).
+	notAsked := !found.Checked && found.Problem == ""
+	read := &brief.ProjectRead{Checked: found.Checked, Connected: found.Connected, NoGH: found.Kind == "no_gh" || notAsked, Problem: found.Problem,
 		Repository: found.Repository}
 	if !found.Checked {
 		return read, nil

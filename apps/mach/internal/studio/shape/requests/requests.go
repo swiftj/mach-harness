@@ -799,8 +799,13 @@ func (r *Requests) live(ctx context.Context, number int) (*Record, string, error
 		}
 	}
 	cached := c.Items[strconv.Itoa(number)]
-	if f != nil && f.Kind == "network" && cached != nil {
+	if f != nil && (f.Kind == "network" || f.Kind == "moved") && cached != nil {
 		if decided, ok := parseTime(cached.DecidedAt); ok && r.now().Sub(decided) <= offlinePickAge {
+			if f.Kind == "moved" {
+				// 0.38.1 read a transferred issue at its new address and picked it up; nothing is ever written there (the
+				// status writes give up as moved). Here the answer is a Moved failure, so the last refresh's decision stands.
+				return cached, "The issue has moved to another repository, so this used what the last refresh found; MACH writes nothing to it.", nil
+			}
 			return cached, "GitHub could not be reached, so this used what the last refresh found.", nil
 		}
 	}

@@ -480,7 +480,7 @@ func (w *Workspace) TakenSpecProblem(spec, specPath, sliceID string, handedOver 
 	others := slice.SiblingSpecs(specPath, nil)
 	twins := append(append([]string{}, handedOver...), sliceID)
 	registries := []string{filepath.Join(m.Project, "specs", "slices")}
-	tickets, _ := filepath.Glob(filepath.Join(m.Project, ".factory", "worktrees", "*", "specs", "slices"))
+	tickets, _ := filepath.Glob(filepath.Join(m.Project, ".factory", "worktrees", "*", "repo", "specs", "slices")) // a ticket's working copy is its folder's repo
 	for _, folder := range append(registries, tickets...) {
 		paths, _ := filepath.Glob(filepath.Join(folder, "SLICE-*.md"))
 		slices.Sort(paths)
