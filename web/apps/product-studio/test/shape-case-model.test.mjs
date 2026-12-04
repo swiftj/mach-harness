@@ -154,7 +154,7 @@ test("every question answered; one left with no reason; one with no answer; a ca
 test("no case yet: the engine's refusal is the words shown", () => {
   const refused = run("case.show.refused-none");
   assert.equal(refused.data, null);
-  assert.equal(refused.refused, "IDEA-003 has no case yet.");
+  assert.equal(refused.refused, "IDEA-003 has no case yet. Write it first.");
   assert.equal(data("idea.show.go").idea.has_case, false, "the board says so first, so no call is made");
 });
 
@@ -213,7 +213,10 @@ test("a verdict recorded with nobody signed in says why, in the engine's words",
 
 test("the refusals are the engine's words: Go without a passing brief, GitHub unreachable; who recorded the verdict never stops publishing", () => {
   assert.match(run("verdict.record.refused-go-without-brief").refused, /^Go needs a brief that passes its check/);
-  assert.match(run("verdict.record.refused-offline").refused, /GitHub could not be reached/);
+  // GitHub unreachable: the verdict is recorded here without a GitHub name, and says why (0.38.1 did the same).
+  const offline = run("verdict.record.offline");
+  assert.equal(offline.data.recorded_without_github, true);
+  assert.match(offline.data.why_no_login, /GitHub could not be reached/);
   const published = run("idea.publish.refused-no-login");
   assert.equal(published.exit_code, 0);
   assert.equal(published.data.verdict_posted, false);
