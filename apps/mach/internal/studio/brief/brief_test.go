@@ -15,14 +15,20 @@ import (
 	"mach/internal/cli"
 	"mach/internal/slice"
 	"mach/internal/studio/product"
+	"mach/internal/studio/shape/handoff"
+	"mach/internal/studio/shape/tracker"
 	"mach/internal/testkit"
 	"mach/internal/work"
 )
 
-// studio is a scratch project with the brief side's commands.
+// studio is a scratch project with the brief side's commands. Its GitHub is an empty Fake unless one is given: no
+// repository, so the hand-off uses the ready folder and gh is never started.
 func studio(t *testing.T, n Needs) *testkit.Project {
 	t.Helper()
 	p := testkit.New(t)
+	if n.GitHub == nil {
+		n.GitHub = tracker.NewFake("", "pm")
+	}
 	p.Root = &cli.Command{Name: "mach", Sub: Commands(n)}
 	return p
 }
@@ -224,9 +230,9 @@ func TestASliceMarkedReadyIsNotChanged(t *testing.T) {
 	p.Mach("slice", "new", "--epic", "EPIC-001", "--title", "Invite").OK()
 	file := ".factory/studio/draft/product/slices/SLICE-001.json"
 	p.Write(file, strings.Replace(p.Read(file), `"status": "draft"`, `"status": "approved_for_engineering"`, 1))
-	p.Mach("slice", "set", "SLICE-001", "--title", "Changed").Refused(product.CodeNotEditable)
-	p.Mach("slice", "pause", "SLICE-001", "--note", "x").Refused(product.CodeNotEditable)
-	p.Mach("slice", "link", "SLICE-001", "--jira", "ABC-1").Refused(product.CodeNotEditable)
+	p.Mach("slice", "set", "SLICE-001", "--title", "Changed").Refused(product.CodeReopenSlice)
+	p.Mach("slice", "pause", "SLICE-001", "--note", "x").Refused(product.CodeReopenSlice)
+	p.Mach("slice", "link", "SLICE-001", "--jira", "ABC-1").Refused(product.CodeReopenSlice)
 	shown := answer(t, p.Mach("slice", "show", "SLICE-001"))
 	if shown["editable"] != false || !strings.Contains(shown["edit_refusal"].(string), "reopen") {
 		t.Fatalf("show says how to change it: %v", shown)
@@ -278,14 +284,10 @@ func TestEpicsAndJira(t *testing.T) {
 	}
 }
 
-// TestPrinciples: add, wording refused, set makes a new revision, retire, list; publishing needs the handoff.
+// TestPrinciples: add, wording refused, set makes a new revision, retire, list; publishing through the hand-off.
 func TestPrinciples(t *testing.T) {
 	t.Parallel()
-	var published *PublishSet
-	p := studio(t, Needs{Publish: func(c *cli.Call, m *product.Memory, set PublishSet) (*Published, error) {
-		published = &set
-		return &Published{SavedTo: "folder", Folder: m.Ready("PRINCIPLES")}, nil
-	}})
+	p := studio(t, Needs{})
 	p.Mach("principle", "add", "--title", "t", "--statement", "s", "--reason", "r").Refused(product.CodeNoProject)
 	defined(t, p)
 	p.Mach("principle", "add", "--title", "Kept", "--statement", "A published version should not change.", "--reason", "Trust.").Refused(CodeWording)
@@ -306,8 +308,11 @@ func TestPrinciples(t *testing.T) {
 		t.Fatalf("list: %v", listed)
 	}
 	out := answer(t, p.Mach("principle", "publish"))
-	if out["saved_to"] != "folder" || published == nil || len(published.Principles) != 1 {
+	if out["saved_to"] != "folder" || !strings.Contains(p.Read(".factory/studio/draft/product/ready/PRINCIPLES/principles.json"), "PP-01") {
 		t.Fatalf("publish: %v", out)
+	}
+	if folder := handoff.ReadyPath(p.Dir, "PRINCIPLES"); out["folder"] != folder {
+		t.Fatalf("the folder: %v", out["folder"])
 	}
 	p.Mach("principle", "retire", "PP-01").OK()
 	p.Mach("principle", "retire", "PP-01").Refused(CodeRetired)
@@ -316,10 +321,6 @@ func TestPrinciples(t *testing.T) {
 	if path(again, "principle", "id") != "PP-02" {
 		t.Fatalf("an ID is never reused: %v", again)
 	}
-	unjoined := studio(t, Needs{})
-	defined(t, unjoined)
-	unjoined.Mach("principle", "add", "--title", "Kept", "--statement", "A published version MUST NOT be edited in place.", "--reason", "People rely on it.").OK()
-	unjoined.Mach("principle", "publish").Refused(NotJoined)
 }
 
 // TestTechnicalNeeds: add, a given says who and when, nothing to say, technology refused, list and revisions.
@@ -355,7 +356,9 @@ func TestTechnicalNeeds(t *testing.T) {
 	p.Mach("need", "set", "TN-01", "--said-by", "x").Refused(CodeNeedKind)
 	p.Mach("need", "retire", "TN-01").OK()
 	p.Mach("need", "set", "TN-01", "--why", "x").Refused(CodeRetired)
-	p.Mach("need", "publish").Refused(NotJoined)
+	if published := answer(t, p.Mach("need", "publish")); published["saved_to"] != "folder" || published["issue"] != nil {
+		t.Fatalf("published to the folder: %v", published)
+	}
 	file := readJSON(t, p.Path(".factory/studio/draft/product/needs.json"))
 	if len(file["needs"].([]any)) != 2 || file["none"].([]any)[0] != "never" {
 		t.Fatalf("needs.json: %v", file)
@@ -645,7 +648,8 @@ func TestStatus(t *testing.T) {
 	if path(status, "principles", "unpublished_changes") != true || path(status, "saved", "everything_saved") != false || status["structurally_valid"] != true {
 		t.Fatalf("status: %v", status)
 	}
-	joinable := studio(t, Needs{GitHub: func(c *cli.Call, m *product.Memory) (*GitHubView, error) { return &GitHubView{Joinable: true}, nil }})
+	joinable := studio(t, Needs{})
+	joinable.Git("remote", "add", "origin", "https://github.com/acme/app.git")
 	var next []any
 	next = answer(t, joinable.Mach("status"))["next_actions"].([]any)
 	if next[0].(obj)["kind"] != "join_project" {
@@ -656,24 +660,26 @@ func TestStatus(t *testing.T) {
 // TestProjectInitOnGitHub: a repository on GitHub takes its project from there; GitHub not read refuses unless anyway.
 func TestProjectInitOnGitHub(t *testing.T) {
 	t.Parallel()
-	linked := ""
+	title, body := "Rulebook", "<!-- mach:project id=rulebook -->\n# Rulebook\n"
+	if text := handoff.ParseProjectText(title, body); text != nil {
+		t.Fatalf("a body not in MACH's form is kept as the product manager's words: %v", text)
+	}
 	n := Needs{
-		ProjectOnGitHub: func(c *cli.Call, m *product.Memory) (*ProjectRead, error) {
-			return &ProjectRead{Checked: true, Repository: "acme/app", Projects: []ProjectIssue{{Number: 9, ID: "rulebook",
-				Text: &ProjectText{Name: "Rulebook", Vision: "Rules in one place.", Outcomes: []string{"Players find a rule."}}}}}, nil
-		},
-		LinkProject: func(c *cli.Call, m *product.Memory, repository string, issue ProjectIssue, wordsKept bool) error {
-			linked = repository
-			return nil
+		ProjectOnGitHub: func(c *cli.Call, app bool) (*ProjectRead, error) {
+			return &ProjectRead{Checked: true, Repository: "acme/app", Projects: []handoff.ProductItem{{Number: 9, ID: "rulebook", Kind: "project",
+				Title: title, Body: body, State: "open"}}}, nil
 		},
 	}
 	p := studio(t, n)
 	p.Git("remote", "add", "origin", "https://github.com/acme/app.git")
 	taken := answer(t, p.Mach("project", "init", "--name", "Mine", "--vision", "v.", "--outcome", "o."))
-	if path(taken, "project", "name") != "Rulebook" || taken["taken_from_github"] != 9.0 || linked != "acme/app" {
-		t.Fatalf("GitHub's project is taken: %v", taken)
+	if path(taken, "project", "name") != "Mine" || path(taken, "project", "project_id") != "rulebook" || taken["taken_from_github"] != 9.0 {
+		t.Fatalf("GitHub's project issue is followed, with the product manager's words: %v", taken)
 	}
-	offline := studio(t, Needs{ProjectOnGitHub: func(c *cli.Call, m *product.Memory) (*ProjectRead, error) {
+	if l := handoff.LoadLedger(filepath.Join(p.Dir, ".factory", "studio")); l.Project == nil || l.Project.Number != 9 || l.Repo() != "acme/app" {
+		t.Fatalf("the project is linked to its issue: %+v", l.Project)
+	}
+	offline := studio(t, Needs{ProjectOnGitHub: func(c *cli.Call, app bool) (*ProjectRead, error) {
 		return &ProjectRead{Problem: "GitHub could not be reached."}, nil
 	}})
 	offline.Git("remote", "add", "origin", "git@github.com:acme/app.git")

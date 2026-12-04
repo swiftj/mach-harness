@@ -14,6 +14,7 @@ import (
 	"mach/internal/cli"
 	"mach/internal/store"
 	"mach/internal/studio/product"
+	"mach/internal/studio/shape/handoff"
 )
 
 // Bringing in a design (M17 B). A team that already has an architecture or high-level design document brings it in as
@@ -716,10 +717,11 @@ func cmdDesignPublish(e *env) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	target := e.m.Ready(DesignFolder, id)
-	same := sameFolder(target, map[string][]byte{"design.json": body, doc.File: raw})
+	files := map[string][]byte{"design.json": body, doc.File: raw}
+	target := handoff.ReadyPath(e.m.Project, DesignFolder, id)
+	same := sameFolder(target, files)
 	if !same {
-		if err := writeReady(target, map[string][]byte{"design.json": body, doc.File: raw}); err != nil {
+		if target, err = handoff.WriteReady(e.m.Project, files, DesignFolder, id); err != nil { // the hand-off is the ready folder's one writer
 			return nil, err
 		}
 	}
@@ -758,32 +760,6 @@ func sameFolder(folder string, files map[string][]byte) bool {
 		}
 	}
 	return true
-}
-
-// writeReady writes a ready folder whole: into a temporary folder beside it first, then renamed over it.
-func writeReady(target string, files map[string][]byte) error {
-	parent := filepath.Dir(target)
-	if err := os.MkdirAll(parent, 0o755); err != nil {
-		return err
-	}
-	staging, err := os.MkdirTemp(parent, "."+filepath.Base(target)+".")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(staging)
-	for name, data := range files {
-		if err := os.WriteFile(filepath.Join(staging, name), data, 0o644); err != nil {
-			return err
-		}
-	}
-	if product.IsLink(target) {
-		if err := os.Remove(target); err != nil {
-			return err
-		}
-	} else if err := os.RemoveAll(target); err != nil {
-		return err
-	}
-	return os.Rename(staging, target)
 }
 
 // designStatusField is the brought-in designs, for status; nil when there are none.

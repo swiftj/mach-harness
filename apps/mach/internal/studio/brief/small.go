@@ -86,7 +86,7 @@ func (e *env) judgeSmall(s *product.Slice, model *slice.Model, text, risk string
 	depends := append([]string{}, s.Dependencies...)
 	if len(depends) > 0 && e.n.Import.WaitingOn != nil {
 		// M21: a small change brought in waits for the slices that came with it and had shipped there; they ship here first.
-		waiting := e.n.Import.WaitingOn(e.m, s.SliceID)
+		waiting := e.n.Import.WaitingOn(e.m.Project, s.SliceID, e.shippedIDs())
 		depends = slices.DeleteFunc(depends, func(d string) bool { return slices.Contains(waiting, d) })
 	}
 	var shippedSlices []string

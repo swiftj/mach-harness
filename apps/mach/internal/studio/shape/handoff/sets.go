@@ -190,7 +190,7 @@ type Published struct {
 	SHA256     string `json:"sha256"`
 	Folder     string `json:"folder,omitempty"`
 	WhyFolder  string `json:"why_folder,omitempty"`
-	Issue      int    `json:"issue,omitempty"`
+	Issue      int    `json:"issue,omitzero"`
 	URL        string `json:"url,omitempty"`
 	ApprovedBy string `json:"approved_by,omitempty"`
 	Warned

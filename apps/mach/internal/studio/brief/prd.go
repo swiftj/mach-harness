@@ -1259,12 +1259,9 @@ func cmdPRDApply(e *env) (any, error) {
 		return nil, mapRefused("Nothing was made: %d section%s of %s no slice cites and %s not settled (%s).", len(waiting), plural, id,
 			e.say("the product manager has", "you have"), joinInts(waiting)).Then(e.say("Settle each first (prd settle).", "Settle each first."))
 	}
-	numbers := Numbers{}
-	if e.n.NumbersInUse != nil {
-		numbers = e.n.NumbersInUse(e.c, e.m)
-	} else {
-		problem := "this program does not read GitHub's numbers here yet."
-		numbers.Problem = &problem
+	numbers, err := e.numbersInUse()
+	if err != nil {
+		return nil, err
 	}
 	save := func() error { _, err := product.WriteRecord(path, record); return err }
 	result, err := ApplyMap(e.m, record.Epics, record.Slices, &record.Applied, save,

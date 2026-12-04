@@ -35,6 +35,15 @@ func (e *env) shipped() work.Shipped {
 	return found
 }
 
+// shippedIDs are the shipped rules' IDs (SLICE-NNN/ID).
+func (e *env) shippedIDs() []string {
+	var ids []string
+	for _, r := range e.shipped().Rules {
+		ids = append(ids, r.Rule)
+	}
+	return ids
+}
+
 // policyListing is the policy packs on the product manager's checkout (committed files). Reads only; a listing that
 // cannot be read is an empty one with the problem.
 func (e *env) policyListing() policies.Listing {
@@ -99,7 +108,10 @@ func (e *env) analyze(spec string, ready bool) ([]slice.Finding, *slice.Model, s
 			o.Dependencies = append([]string{}, s.Dependencies...)
 		}
 		if e.n.Import.Pending != nil {
-			o.Pending = e.n.Import.Pending(e.m, m[1])
+			for _, rule := range e.n.Import.Pending(e.m.Project, m[1], e.shippedIDs()) {
+				head, _, _ := strings.Cut(rule, "/")
+				o.Pending = append(o.Pending, slice.ShippedRule{Rule: rule, SliceID: head})
+			}
 		}
 	}
 	findings, model := slice.Analyze(text, name, o)
@@ -274,7 +286,11 @@ func (e *env) checkSlice(s *product.Slice, ready bool) (*Check, error) {
 		if len(model.NotAssessed) > 0 { // M21: a Not assessed row stands only when bringing in a project wrote it
 			var problems []string
 			if e.n.Import.NotAssessedProblems != nil {
-				problems = e.n.Import.NotAssessedProblems(e.m, id, model.NotAssessed)
+				var rows []NotAssessedRow
+				for _, row := range model.NotAssessed {
+					rows = append(rows, NotAssessedRow{ID: row.ID, How: row.How, Project: row.Project, Day: row.Day})
+				}
+				problems = e.n.Import.NotAssessedProblems(e.m.Project, id, rows)
 			} else {
 				for _, row := range model.NotAssessed {
 					problems = append(problems, fmt.Sprintf("%s's 'Not assessed' row was not written by bringing in a project, so it does not stand. Answer the principle.", row.ID))
@@ -340,7 +356,7 @@ func (e *env) checkSlice(s *product.Slice, ready bool) (*Check, error) {
 		if e.n.IdeaProblems == nil {
 			return nil, notJoined("shaping (a slice made from an idea)")
 		}
-		problems, err := e.n.IdeaProblems(e.c, e.m, s)
+		problems, err := e.n.IdeaProblems(e.c, s)
 		if err != nil {
 			return nil, err
 		}

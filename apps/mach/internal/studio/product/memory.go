@@ -21,13 +21,14 @@ import (
 // Refusal codes of the product memory.
 const (
 	CodeFolderLink   = "studio-folder-link"   // a folder of the memory is a symbolic link
-	CodeNoProject    = "no-project"           // the project is not defined yet
+	CodeNoProject    = "define-project"       // the project is not defined yet (0.38.1's hint define_project)
 	CodeNoEpic       = "no-epic"              // no such epic
 	CodeNoSlice      = "no-slice"             // no such slice
 	CodeIDInvalid    = "studio-id-invalid"    // not an ID of that kind
 	CodeUnreadable   = "studio-unreadable"    // a record cannot be read
 	CodeInconsistent = "studio-inconsistent"  // a change would leave the records inconsistent; nothing was changed
-	CodeNotEditable  = "slice-not-editable"   // a slice marked ready is reopened before it is changed
+	CodeNotEditable  = "slice-not-editable"   // a slice neither being written nor approved (superseded) is not changed
+	CodeReopenSlice  = "reopen-slice"         // an approved slice is reopened before it is changed (0.38.1's hint reopen_slice)
 	CodeSeveralSpecs = "studio-several-specs" // a slice has more than one spec file
 )
 
@@ -92,12 +93,6 @@ func (m *Memory) SessionPath() string         { return filepath.Join(m.Home, "se
 func (m *Memory) ShippedPath() string         { return filepath.Join(m.Home, "shipped.json") }
 func (m *Memory) IntentPath(id string) string { return m.Product("intents", id+".md") }
 func (m *Memory) MocksDir(id string) string   { return m.Product("mocks", id) }
-
-// Ready is a path in the ready folder, product/ready/: what is handed over without GitHub (a slice's folder,
-// PRINCIPLES/, NEEDS/, DESIGN/DES-NN/), for a person to commit.
-func (m *Memory) Ready(name ...string) string {
-	return m.Product(append([]string{"ready"}, name...)...)
-}
 
 // BriefPath and CasePath are an idea's brief and case (Shape, M16).
 func (m *Memory) BriefPath(idea string) string { return m.Product("briefs", idea+".md") }
@@ -194,7 +189,7 @@ func readRecord(path string, v any) (bool, error) {
 // HasProject reports whether the project is defined.
 func (m *Memory) HasProject() bool { return IsFile(m.ProjectPath()) }
 
-// ReadProject is the project; refused (no-project) when it is not defined yet.
+// ReadProject is the project; refused (define-project) when it is not defined yet.
 func (m *Memory) ReadProject() (*Project, error) {
 	var p Project
 	found, err := readRecord(m.ProjectPath(), &p)
@@ -250,7 +245,7 @@ func (m *Memory) ReadSlice(id string) (*Slice, error) {
 	return &s, nil
 }
 
-// EditableSlice is a slice that may be changed: one marked ready is refused (slice-not-editable) until it is reopened.
+// EditableSlice is a slice that may be changed: one marked ready is refused (reopen-slice) until it is reopened.
 func (m *Memory) EditableSlice(id string) (*Slice, error) {
 	s, err := m.ReadSlice(id)
 	if err != nil {
@@ -262,9 +257,14 @@ func (m *Memory) EditableSlice(id string) (*Slice, error) {
 	return s, nil
 }
 
-// NotEditable is the refusal for changing a slice that is marked ready.
+// NotEditable is the refusal for changing a slice that is not being written: reopen-slice for an approved one (the
+// app offers to reopen it), slice-not-editable for any other.
 func NotEditable(id, status string) *refusal.Refusal {
-	return refusal.Newf(CodeNotEditable, "%s is %s.", id, status).
+	code := CodeNotEditable
+	if status == Approved {
+		code = CodeReopenSlice
+	}
+	return refusal.Newf(code, "%s is %s.", id, status).
 		Then(fmt.Sprintf("To change an approved slice, reopen it first: mach studio slice reopen %s", id))
 }
 
