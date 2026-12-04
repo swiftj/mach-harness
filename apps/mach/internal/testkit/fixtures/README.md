@@ -108,12 +108,12 @@ depending on issue 2) marked ready, then one `/mach pull`: both are in the intak
 (`.factory/worktrees/2`) and runs here, and SLICE-002 waits for SLICE-001 to be built and merged
 (`dependency.blocked` in `events.jsonl`). It has no ticket folder yet: 0.38.1 does not open one for a slice that waits.
 
-## Writing them again
+## How they were written
 
-From the repository root, with Homebrew's Python:
+Once, by MACH 0.38.1 itself: the tag `v0.38.1` was taken out of this repository with `git archive` into a temporary
+folder, and that copy's station scripts were run there on Homebrew's Python, through the same helpers and stand-ins
+the 0.38.1 tests use. After each point in the ticket's life, the project's MACH files were copied into the fixture's
+folder with the placeholders above, and its Git objects and refs into `git.json`.
 
-    /opt/homebrew/bin/python3 apps/mach/internal/testkit/fixtures/generate_0381.py
-
-It takes `v0.38.1` out of the repository with `git archive` into a temporary folder, runs everything there, and
-replaces each fixture folder whole. It takes about half a minute. Then run `go test ./internal/testkit/...` in
-`apps/mach`.
+They are not written again. They hold what 0.38.1 wrote, which does not change; a test that needs another point in a
+ticket's life starts from the nearest fixture and carries the ticket on with `mach`.

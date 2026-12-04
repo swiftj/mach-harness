@@ -1,16 +1,14 @@
 package pysource
 
-// TestsIn against Python's own reading (build.py tests_in, through the ast module), kept in testdata/python.json: for
-// every source here, the same "cannot read", the same tests in the same order, and fingerprints equal between two versions
-// of a test exactly when ast.dump's are. MACH_PYSOURCE_GOLDEN=1 writes the file again with python3 and build.py; the
-// corpus tests read this repository's own Python against python3 when both are there.
+// TestsIn against Python's own reading, kept in testdata/python.json: for every source here, the same "cannot read", the
+// same tests in the same order, and fingerprints equal between two versions of a test exactly when ast.dump's are. The
+// file holds the answers of MACH 0.38.1's build.py tests_in, which read each source with Python's ast module (build.py
+// at tag v0.38.1); a source added here needs its answer added there too.
 
 import (
-	"bytes"
 	"encoding/json/v2"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -157,50 +155,6 @@ type golden struct {
 	Pairs   []*pythonAnswer `json:"pairs"`
 }
 
-func repoRoot() string {
-	dir, _ := os.Getwd() // apps/mach/internal/station/build/pysource
-	return filepath.Clean(filepath.Join(dir, "..", "..", "..", "..", "..", ".."))
-}
-
-// pythonTestsIn runs build.py's tests_in on each source; it skips the test when python3 or build.py is not here.
-func pythonTestsIn(t *testing.T, sources []string) []*pythonAnswer {
-	t.Helper()
-	scripts := filepath.Join(repoRoot(), "skills", "build", "scripts")
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 is not here")
-	}
-	if _, err := os.Stat(filepath.Join(scripts, "build.py")); err != nil {
-		t.Skip("build.py is not here")
-	}
-	code := `
-import json, sys
-sys.path.insert(0, sys.argv[1])
-import build
-out = []
-for source in json.load(sys.stdin):
-    found = build.tests_in(source)
-    out.append(None if found is None else {"names": list(found), "dumps": found})
-print(json.dumps(out))
-`
-	input, err := json.Marshal(sources)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command("python3", "-B", "-c", code, scripts)
-	cmd.Stdin = bytes.NewReader(input)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("python: %v\n%s", err, stderr.String())
-	}
-	var answers []*pythonAnswer
-	if err := json.Unmarshal(out, &answers); err != nil {
-		t.Fatal(err)
-	}
-	return answers
-}
-
 func pairSources() []string {
 	var sources []string
 	for _, pair := range equivalentPairs {
@@ -211,17 +165,6 @@ func pairSources() []string {
 
 func readGolden(t *testing.T) golden {
 	t.Helper()
-	if os.Getenv("MACH_PYSOURCE_GOLDEN") != "" {
-		g := golden{Awkward: pythonTestsIn(t, awkwardSources), Pairs: pythonTestsIn(t, pairSources())}
-		data, err := json.Marshal(g)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join("testdata", "python.json"), data, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return g
-	}
 	data, err := os.ReadFile(filepath.Join("testdata", "python.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -231,7 +174,7 @@ func readGolden(t *testing.T) golden {
 		t.Fatal(err)
 	}
 	if len(g.Awkward) != len(awkwardSources) || len(g.Pairs) != 2*len(equivalentPairs) {
-		t.Fatal("testdata/python.json does not match the sources here: write it again with MACH_PYSOURCE_GOLDEN=1")
+		t.Fatal("testdata/python.json does not match the sources here")
 	}
 	return g
 }
@@ -307,133 +250,4 @@ func TestChangedNamesNewAndAlteredTests(t *testing.T) {
 	if TestsIn("def test_a(:\n") != nil {
 		t.Error("a source that does not parse is read")
 	}
-}
-
-// corpus is every Python file of this repository's tests and skills.
-func corpus(t *testing.T) []string {
-	t.Helper()
-	var files []string
-	for _, pattern := range []string{"tests/*.py", "skills/*/scripts/*.py", "bin/*.py"} {
-		found, _ := filepath.Glob(filepath.Join(repoRoot(), pattern))
-		files = append(files, found...)
-	}
-	slices.Sort(files)
-	return files
-}
-
-// pythonSame reports whether two answers give one test the same dump.
-func pythonSame(a, b *pythonAnswer, name string) bool { return a.Dumps[name] == b.Dumps[name] }
-
-// breakings are ways of spoiling a source: Python decides whether each still parses, and the Go reader must agree.
-var breakings = []func(string) string{
-	func(s string) string { return strings.Replace(s, "):\n", ")\n", 1) },
-	func(s string) string { return strings.Replace(s, ")", "", 1) },
-	func(s string) string { return strings.Replace(s, "\n    ", "\n   ", 1) },
-	func(s string) string { return strings.Replace(s, "\n        ", "\n\t", 1) },
-	func(s string) string { return strings.Replace(s, " = ", " == = ", 1) },
-	func(s string) string { return strings.Replace(s, "\"", "", 1) },
-	func(s string) string { return strings.Replace(s, "'", "", 1) },
-	func(s string) string { return strings.Replace(s, "def ", "def def ", 1) },
-	func(s string) string { return strings.Replace(s, "self", "self self", 1) },
-	func(s string) string { return strings.Replace(s, "(", "[", 1) },
-	func(s string) string { return strings.Replace(s, ", ", " ", 1) },
-	func(s string) string { return strings.Replace(s, ":", "", 1) },
-	func(s string) string { return strings.Replace(s, "import ", "import", 1) },
-	func(s string) string { return strings.Replace(s, "return ", "return = ", 1) },
-	func(s string) string { return strings.Replace(s, "{", "{{", 1) },
-	func(s string) string { return strings.Replace(s, "f\"", "f\"{", 1) },
-	func(s string) string { return strings.Replace(s, "\n\n", "\n  \n x\n", 1) },
-}
-
-func TestTestsInReadsTheRepositorysPython(t *testing.T) {
-	t.Parallel()
-	files := corpus(t)
-	var sources, names []string
-	for _, path := range files {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		text := string(data)
-		sources = append(sources, text)
-		names = append(names, filepath.Base(path))
-		if testing.Short() {
-			continue
-		}
-		for j, spoil := range breakings {
-			if spoiled := spoil(text); spoiled != text {
-				sources = append(sources, spoiled)
-				names = append(names, fmt.Sprintf("%s broken %d", filepath.Base(path), j))
-			}
-		}
-	}
-	if len(sources) == 0 {
-		t.Skip("this repository's Python is not here")
-	}
-	python := pythonTestsIn(t, sources)
-	answers := sameTestsIn(t, sources, python, func(i int) string { return names[i] })
-	// Two versions of a file: a test's fingerprint changes exactly when ast.dump's does.
-	for i := range sources {
-		for j := i + 1; j < len(sources) && j < i+len(breakings)+1; j++ {
-			if !strings.HasPrefix(names[j], strings.SplitN(names[i], " ", 2)[0]+" ") || answers[i] == nil || answers[j] == nil {
-				continue
-			}
-			for _, name := range python[i].Names {
-				if _, ok := python[j].Dumps[name]; !ok {
-					continue
-				}
-				if pythonSame(python[i], python[j], name) != (answers[i].Fingerprint[name] == answers[j].Fingerprint[name]) {
-					t.Errorf("%s / %s: %s changed differently", names[i], names[j], name)
-				}
-			}
-		}
-	}
-}
-
-// TestTestsInAgreesOnRandomDamage deletes, doubles or swaps single characters of test files at random places (a fixed
-// seed): Python decides each time whether the file still parses and which tests it holds, and the Go reader must agree.
-func TestTestsInAgreesOnRandomDamage(t *testing.T) {
-	t.Parallel()
-	if testing.Short() {
-		t.Skip("thousands of sources")
-	}
-	files := corpus(t)
-	var sources, names []string
-	seed := uint64(20261204)
-	random := func(n int) int {
-		seed ^= seed << 13
-		seed ^= seed >> 7
-		seed ^= seed << 17
-		return int(seed % uint64(n))
-	}
-	for _, path := range files {
-		if !strings.Contains(filepath.Base(path), "test_") {
-			continue
-		}
-		data, _ := os.ReadFile(path)
-		text := []rune(string(data))
-		if len(text) < 10 {
-			continue
-		}
-		for k := 0; k < 40; k++ {
-			at := random(len(text) - 1)
-			var damaged []rune
-			switch k % 3 {
-			case 0:
-				damaged = append(append([]rune{}, text[:at]...), text[at+1:]...)
-			case 1:
-				damaged = append(append(append([]rune{}, text[:at+1]...), text[at]), text[at+1:]...)
-			default:
-				damaged = append([]rune{}, text...)
-				damaged[at], damaged[at+1] = damaged[at+1], damaged[at]
-			}
-			sources = append(sources, string(damaged))
-			names = append(names, fmt.Sprintf("%s damaged at %d (%d)", filepath.Base(path), at, k%3))
-		}
-	}
-	if len(sources) == 0 {
-		t.Skip("this repository's Python is not here")
-	}
-	python := pythonTestsIn(t, sources)
-	sameTestsIn(t, sources, python, func(i int) string { return names[i] })
 }

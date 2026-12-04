@@ -1,8 +1,8 @@
 // Version 3 fixture events, built the way the observer would serve them (docs/mach-next/M6_1_EVENT_CONTRACT.md,
 // schemas/factory-event.v3.schema.json). The workflow agents are taken from the real belt stream
-// (tests/fixtures/execution-streams/belt-build-verify-review.jsonl, its final task_progress snapshot):
+// (apps/observer/testdata/execution-streams/belt-build-verify-review.jsonl, its final task_progress snapshot):
 // their labels, phases, models, agent types, tool-call counts, token totals and durations are the real
-// ones; the lifecycle records around them follow lifecycle.py's record shapes as the contract maps them.
+// ones; the lifecycle records around them follow MACH's lifecycle record shapes as the contract maps them.
 //
 // No randomness except where a test passes its own seeded generator.
 import { readFileSync } from "node:fs";
@@ -14,7 +14,7 @@ const repo = join(here, "..", "..", "..", "..", "..");
 
 /** The 29 workflow agents of the real belt run, from its last snapshot. */
 export const BELT_AGENTS = (() => {
-  const lines = readFileSync(join(repo, "tests", "fixtures", "execution-streams", "belt-build-verify-review.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const lines = readFileSync(join(repo, "apps", "observer", "testdata", "execution-streams", "belt-build-verify-review.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
   const last = lines.filter((r) => Array.isArray(r.workflow_progress) && r.workflow_progress.some((a) => a.agentId)).at(-1);
   return last.workflow_progress.filter((a) => a.agentId).map((a) => ({
     index: a.index,

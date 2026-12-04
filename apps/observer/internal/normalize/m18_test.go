@@ -69,26 +69,27 @@ func TestTheKindIsReadOnTheGroomExitOnly(t *testing.T) {
 	}
 }
 
-// The codes the observer accepts are the intent station's own (small.py RULES), in its order.
+// The codes the observer accepts are mach's own (apps/mach/internal/work/small.go SmallRules), in its order.
 func TestSmallRulesAreTheIntentStationsCodes(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join(testkit.RepoRoot(), "skills", "intent", "scripts", "small.py"))
+	src, err := os.ReadFile(filepath.Join(testkit.RepoRoot(), "apps", "mach", "internal", "work", "small.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var codes []string
-	for _, name := range []string{"SPEC_RULES", "PLAN_RULES"} {
-		m := regexp.MustCompile(`(?s)\n` + name + ` = \((.*?)\)\n`).FindSubmatch(src)
+	for _, name := range []string{"SpecRules", "PlanRules"} {
+		m := regexp.MustCompile(`\n\s*` + name + `\s*= \[\]string\{(.*?)\}\n`).FindSubmatch(src)
 		if m == nil {
-			t.Fatalf("no %s in small.py", name)
+			t.Fatalf("no %s in small.go", name)
 		}
 		for _, q := range regexp.MustCompile(`"([a-z-]+)"`).FindAllSubmatch(m[1], -1) {
 			codes = append(codes, string(q[1]))
 		}
-		if name == "SPEC_RULES" {
-			codes = append(codes, "questions") // RULES = SPEC_RULES + ("questions",) + PLAN_RULES
+		if name == "SpecRules" {
+			codes = append(codes, "questions") // SmallRules = SpecRules + "questions" + PlanRules
 		}
 	}
-	if !strings.Contains(string(src), `RULES = SPEC_RULES + ("questions",) + PLAN_RULES`) || !reflect.DeepEqual(codes, SmallRules) {
-		t.Fatalf("small.py %v, observer %v", codes, SmallRules)
+	if !strings.Contains(string(src), `SmallRules = append(append(append([]string{}, SpecRules...), "questions"), PlanRules...)`) ||
+		!reflect.DeepEqual(codes, SmallRules) {
+		t.Fatalf("mach %v, observer %v", codes, SmallRules)
 	}
 }

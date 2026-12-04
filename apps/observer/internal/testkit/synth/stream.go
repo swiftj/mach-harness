@@ -9,7 +9,7 @@ import (
 )
 
 // The Claude Code stream of one execution (stream-json --verbose), in the shapes of the recorded
-// fixtures (tests/fixtures/execution-streams/), reduced to the fields the observer reads plus the
+// fixtures (apps/observer/testdata/execution-streams/), reduced to the fields the observer reads plus the
 // envelope. Workflow agents report only snapshots: lifecycle, queue time, tokens and tool-call
 // counts; the main loop's own tool calls are individually observable.
 

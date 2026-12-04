@@ -12,11 +12,11 @@ import (
 // Written from 0.38.1 tests/test_mach_analytics_parity.py. The observe station's scorecard and the Factory Floor's
 // observer (apps/observer, catalog metrics Q3, Q2, R5, R6, G1, G2) keep numerical parity over the same
 // .factory/archive/runs.jsonl. Both sides are held to the files below: the generator's ground truth
-// (tests/fixtures/analytics/medium/expected.json) and observe's golden values the observer is checked against
+// (testdata/analytics/medium/expected.json) and observe's golden values the observer is checked against
 // (apps/observer/internal/metrics/testdata/parity/observe-golden.json).
 
 const (
-	analytics = "../../../../../tests/fixtures/analytics"
+	analytics = "testdata/analytics"
 	parity    = "../../../../observer/internal/metrics/testdata/parity"
 )
 
