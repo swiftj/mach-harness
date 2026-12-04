@@ -2,7 +2,6 @@ package audit
 
 import (
 	"encoding/json/jsontext"
-	"path/filepath"
 	"regexp"
 
 	"mach/internal/commandenv"
@@ -21,7 +20,7 @@ func IsContract(path string) bool { return ContractRE.MatchString(path) }
 // ReportFile is the audit report's place in the project: .factory/audit-report.json, read by the routing sheet and the
 // build's start (work.Audit) and by the doctor.
 func ReportFile(project string) string {
-	return filepath.Join(store.In(project).Factory(), "audit-report.json")
+	return store.In(project).AuditReport()
 }
 
 // Report is .factory/audit-report.json. Its timestamp, head, readiness_tier and blockers are what work.AuditReport

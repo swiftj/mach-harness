@@ -194,7 +194,7 @@ func (e *Evals) describe(ctx context.Context, dir string, src ConfigSource) (*Co
 		line.Files = map[string]string{}
 	}
 	c.Line = line
-	c.Models = models(filepath.Join(dir, ".factory", "config.json"))
+	c.Models = models(store.In(dir).Config())
 	digest, err := canonical(map[string]any{"rules": c.Rules, "line": line.Digest, "models": c.Models})
 	if err != nil {
 		return nil, err

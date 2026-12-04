@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"mach/internal/station/build/plan"
+	"mach/internal/store"
 )
 
 // Measure reads past builds: a ticket's plan.md and build-report.json from its live folder
@@ -197,7 +198,7 @@ type Source struct {
 // of one ticket's archives, the newest (cleanup names repeats <ticket>-2, <ticket>-3, ...). 0.38.1: project_sources.
 func Sources(project string, tickets []string) []Source {
 	cells := filepath.Join(project, ".factory", "worktrees")
-	archives := filepath.Join(project, ".factory", "archive")
+	archives := store.In(project).Archive()
 	type held struct {
 		number int
 		name   string
