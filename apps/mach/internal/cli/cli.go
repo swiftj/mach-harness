@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"mach/internal/answer"
+	"mach/internal/config"
 	"mach/internal/refusal"
 )
 
@@ -140,6 +141,15 @@ func Run(ctx context.Context, root *Command, argv []string, sys IO) int {
 	} else if !cmd.NoProject {
 		return out.Refuse(refusal.New("no-project", "This folder is not inside a project MACH is installed in.").
 			Then("Change to the project's folder, or name it with --project."))
+	}
+	if call.Project != "" {
+		// A setting of the wrong type keeps its default and the command runs; each is said once, before the answer. A
+		// file that is not JSON is not said here: the command that reads the settings says it.
+		if _, problems, err := config.Read(call.Project); err == nil {
+			for _, p := range problems {
+				out.Note("Note: %s", p.Sentence())
+			}
+		}
 	}
 	value, err := cmd.Run(call)
 	if err != nil {
