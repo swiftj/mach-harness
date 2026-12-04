@@ -17,7 +17,7 @@ import (
 	"mach/observer/internal/security"
 )
 
-// fakeActor stands in for MACH's run.py: it records each request and answers what it is told.
+// fakeActor stands in for MACH's program: it records each request and answers what it is told.
 type fakeActor struct {
 	mu        sync.Mutex
 	calls     []string
@@ -165,7 +165,7 @@ func TestWritesNeedTheSessionOriginAndCSRF(t *testing.T) {
 		}
 	}
 	if n := actor.count(); n != 0 {
-		t.Fatalf("run.py ran %d times: %v", n, actor.calls)
+		t.Fatalf("mach ran %d times: %v", n, actor.calls)
 	}
 	// The same request with everything in place goes through, once each.
 	for _, path := range []string{"/api/v1/needs/T-1/retry", "/api/v1/factory/stop"} {
@@ -186,7 +186,7 @@ func TestWritesNeedTheSessionOriginAndCSRF(t *testing.T) {
 	}
 }
 
-// A decision's body is checked before run.py sees it, and a name sent with it is never sent back.
+// A decision's body is checked before mach sees it, and a name sent with it is never sent back.
 func TestDecisionBodyAndReply(t *testing.T) {
 	actor := &fakeActor{decided: act.Reply{Data: json.RawMessage(`{"ticket_id": "T-1", "option": "send-back", "done": true, "by": "Ada Quist",
 		"now": "T-1 is sent back with Ada Quist's reason, which uses one of its rounds. The Factory carries it on in the background: the builder revises it.",
@@ -218,9 +218,9 @@ func TestDecisionBodyAndReply(t *testing.T) {
 		}
 	}
 	if len(actor.decisions) != 1 {
-		t.Fatalf("%d decisions reached run.py", len(actor.decisions))
+		t.Fatalf("%d decisions reached mach", len(actor.decisions))
 	}
-	// run.py's refusal comes back as it was written; a busy project is a conflict.
+	// mach's refusal comes back as it was written; a busy project is a conflict.
 	actor.decided = act.Reply{Kind: act.KindRefused, Message: `"approve" is not on offer for T-1 now, so nothing was recorded.`}
 	if resp, env, _ := h.write(t, "/api/v1/needs/T-1/approve", `{}`, nil); resp.StatusCode != 409 || env.Error.Kind != KindRefused || !strings.HasPrefix(env.Error.Message, `"approve" is not on offer`) {
 		t.Fatalf("%d %+v", resp.StatusCode, env.Error)
@@ -296,7 +296,7 @@ func TestNeedsReadCachedAndScrubbed(t *testing.T) {
 	}
 }
 
-// MACH could not list what waits (it stopped with an error, as run.py does on a project whose cells
+// MACH could not list what waits (it stopped with an error, as mach does on a project whose cells
 // have no checkout): an empty list marked not read, with a plain reason, never an error.
 func TestNeedsNotReadIsAnEmptyListWithItsReason(t *testing.T) {
 	actor := &fakeActor{needsFail: act.Reply{Kind: act.KindFailed, Message: "MACH stopped unexpectedly (exit code 1)."}}
@@ -315,7 +315,7 @@ func TestNeedsNotReadIsAnEmptyListWithItsReason(t *testing.T) {
 	}
 }
 
-// Without run.py: the routes say so; the status has no running Factory to show.
+// Without mach: the routes say so; the status has no running Factory to show.
 func TestWithoutRunPy(t *testing.T) {
 	h := start(t, config{})
 	if resp, env, _ := h.do(t, "GET", "/api/v1/needs", nil); resp.StatusCode != 503 || env.Error.Kind != KindUnavailable {
@@ -351,25 +351,45 @@ func TestFactoryStatusSaysWhatRuns(t *testing.T) {
 	}
 }
 
-// Through a real run.py (a fake one): the answers file is in the observer's folder and gone after.
-func TestAnswersThroughRunPy(t *testing.T) {
-	python, err := act.LocatePython("")
+// TestMain: run through a link named mach, this test binary is a mach that reads the answers file
+// it is given, records its arguments and the answers in seen.json beside itself, and answers as
+// decide do does.
+func TestMain(m *testing.M) {
+	if filepath.Base(os.Args[0]) == act.ProgramName() {
+		args := os.Args[1:]
+		var answers any
+		for _, a := range args {
+			if v, ok := strings.CutPrefix(a, "--answers-file="); ok {
+				b, _ := os.ReadFile(v)
+				json.Unmarshal(b, &answers)
+			}
+		}
+		seen, _ := json.Marshal(map[string]any{"argv": args, "answers": answers})
+		os.WriteFile(filepath.Join(filepath.Dir(os.Args[0]), "seen.json"), seen, 0o644)
+		os.Stdout.WriteString(`{"ticket_id": "T-1", "option": "answers", "done": true, "by": "Ann", "now": "Ann's answers to 1 of 2 open questions on T-1 are recorded."}`)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+// Through a real program (this test binary as mach): the answers file is in the observer's folder
+// and gone after.
+func TestAnswersThroughMach(t *testing.T) {
+	self, err := os.Executable()
 	if err != nil {
-		t.Skip("no python3")
+		t.Fatal(err)
 	}
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
-	script := filepath.Join(dir, "run.py")
-	record := filepath.Join(dir, "seen.json")
-	os.WriteFile(script, []byte(`import json, sys
-args = sys.argv[1:]
-f = [a.split("=", 1)[1] for a in args if a.startswith("--answers-file=")][0]
-json.dump({"argv": args, "answers": json.load(open(f))}, open(`+quoteJSON(record)+`, "w"))
-print(json.dumps({"ticket_id": "T-1", "option": "answers", "done": True, "by": "Ann", "now": "Ann's answers to 1 of 2 open questions on T-1 are recorded."}))
-`), 0o644)
+	program := filepath.Join(dir, "bin", act.ProgramName())
+	record := filepath.Join(dir, "bin", "seen.json")
+	os.MkdirAll(filepath.Dir(program), 0o755)
+	if err := os.Symlink(self, program); err != nil {
+		t.Skip("no symbolic link to the test binary:", err)
+	}
 	project := filepath.Join(dir, "project")
 	scratch := filepath.Join(project, ".factory", "local", "observer")
 	os.MkdirAll(scratch, 0o700)
-	runner, err := act.New(act.Config{Python: python, Script: script, Project: project, Scratch: scratch})
+	runner, err := act.New(act.Config{Mach: program, Project: project, Scratch: scratch})
 	if err != nil {
 		t.Fatal(err)
 	}

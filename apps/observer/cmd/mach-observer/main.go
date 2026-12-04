@@ -3,12 +3,13 @@
 // and a live event stream on the loopback interface.
 //
 // It writes nothing outside its own index folder and takes no lock MACH uses. The one thing it runs
-// is MACH's own run.py, through internal/act and with a fixed argument vector, for four requests a
-// person makes in the Factory Floor: the "Needs you" list (decide --json), a decision on one ticket
-// in it (decide do ... --via=floor), whether a Factory runs here (factory status) and the stop
-// (factory stop). It never enables, starts or dispatches work. It is started when a person asks for
-// it (/mach floor; /mach:run floor with the plugin), never by the line, and prints the one-time link; it does not open a browser
-// itself. Beside the link it keeps host.json: its release, process and port, while it runs.
+// is MACH's own program, mach, through internal/act and with a fixed argument vector, for four
+// requests a person makes in the Factory Floor: the "Needs you" list (decide --json), a decision on
+// one ticket in it (decide do ... --via=floor --json), whether a Factory runs here (factory status
+// --json) and the stop (factory stop --json). It never enables, starts or dispatches work. It is
+// started when a person asks for it (`mach floor`, which passes --project and --mach), never by the
+// line, and prints the one-time link; it does not open a browser itself. Beside the link it keeps
+// host.json: its release, process and port, while it runs.
 package main
 
 import (
@@ -98,8 +99,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	port := flags.Int("port", 0, "the loopback port to listen on (default: a free one)")
 	memory := flags.Int("memory-events", store.DefaultMaxMemory, "how many recent events to hold in memory and serve by cursor")
 	showVersion := flags.Bool("version", false, "print the MACH release this program was built for, and exit")
-	machRun := flags.String("mach-run", "", "the run skill's main script of MACH, for decisions and the stop in the Factory Floor (default: beside this program's MACH, then the project's install)")
-	python := flags.String("python", "", "the Python interpreter that runs MACH (default: python3 on PATH)")
+	machProgram := flags.String("mach", "", "MACH's program, for decisions and the stop in the Factory Floor (default: the project's .factory/bin/mach, then the mach beside this program)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -196,7 +196,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	srvOpts := server.Options{Root: root, Guard: guard, Log: feedLog, Projector: proj, Catalog: artifact.New(root),
 		Ingest: ingestSource{loop}, Factory: factorySource{root}, UI: webui.Handler(), Logger: logger, Done: done, LinkFile: linkFile,
 		StopHost: stopHost}
-	runner, why := actor(root, indexDir, *machRun, *python)
+	runner, why := actor(root, indexDir, *machProgram)
 	if runner != nil {
 		srvOpts.Act = runner
 	}
@@ -224,7 +224,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 
 	fmt.Fprintf(stdout, "MACH Factory Floor observer for %s\n", filepath.Base(root))
 	if runner != nil {
-		fmt.Fprintf(stdout, "Decisions in the Factory Floor are recorded by %s.\n", runner.Script())
+		fmt.Fprintf(stdout, "Decisions in the Factory Floor are recorded by %s.\n", runner.Program())
 	} else {
 		fmt.Fprintf(stdout, "Decisions cannot be made in the Factory Floor here (%s); it shows the commands to run in Claude Code.\n", why)
 	}
@@ -277,23 +277,22 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// actor finds MACH's run.py and the interpreter for the Floor's decisions and stop. None in a
-// project with no .factory folder (nothing waits there, and the observer keeps no folder of its
-// own to stage answers in), or when either is not found: the Floor then shows commands to copy.
-func actor(root, indexDir, explicit, python string) (*act.Runner, string) {
+// actor finds MACH's program for the Floor's decisions and stop. None in a project with no .factory
+// folder (nothing waits there, and the observer keeps no folder of its own to stage answers in), or
+// when it is not found: the Floor then shows commands to copy.
+func actor(root, indexDir, explicit string) (*act.Runner, string) {
 	if indexDir == "" {
 		return nil, "this project has no .factory folder"
 	}
 	exe, _ := os.Executable()
-	found, err := act.LocateScript(explicit, exe, root)
+	found, err := act.LocateProgram(explicit, exe, root)
 	if err != nil {
-		return nil, "MACH was not found beside this program or in the project"
+		if explicit != "" {
+			return nil, err.Error()
+		}
+		return nil, "MACH's program was not found in the project's .factory/bin or beside this program"
 	}
-	interpreter, err := act.LocatePython(python)
-	if err != nil {
-		return nil, err.Error()
-	}
-	runner, err := act.New(act.Config{Python: interpreter, Script: found.Script, Project: root, Scratch: indexDir})
+	runner, err := act.New(act.Config{Mach: found.Program, Project: root, Scratch: indexDir})
 	if err != nil {
 		return nil, err.Error()
 	}

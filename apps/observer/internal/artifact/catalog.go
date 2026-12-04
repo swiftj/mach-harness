@@ -280,7 +280,7 @@ func (e Entry) Mocks() []MockCheck { return e.mocks }
 // Provenance says which MACH record named the artifact.
 type Provenance struct {
 	NamedBy string `json:"named_by"` // the record that lists it, cell-relative
-	Writer  string `json:"writer"`   // the MACH script that wrote that record
+	Writer  string `json:"writer"`   // the MACH station that wrote that record (verify, review)
 }
 
 // Settings are the project's tracked Factory Floor settings (.factory/config.json "floor"),
@@ -607,7 +607,7 @@ func plan(src source, ticket string, folders []string, rounds []roundFolder, peo
 		}
 		if err == nil {
 			out = append(out, &Entry{Path: folder + "/results.json", Kind: "verification-results", Nature: "record", Round: round, Commit: commit,
-				Provenance: Provenance{NamedBy: folder + "/results.json", Writer: "verify.py"}, mocks: mocks})
+				Provenance: Provenance{NamedBy: folder + "/results.json", Writer: "verify"}, mocks: mocks})
 		}
 		for _, name := range []string{"summary.json", "findings.md"} {
 			kind, nature := "verification-summary", "record"
@@ -615,7 +615,7 @@ func plan(src source, ticket string, folders []string, rounds []roundFolder, peo
 				kind, nature = "verification-findings", "prose"
 			}
 			out = append(out, &Entry{Path: folder + "/" + name, Kind: kind, Nature: nature, Round: round, Commit: commit,
-				Provenance: Provenance{NamedBy: folder + "/" + name, Writer: "verify.py"}})
+				Provenance: Provenance{NamedBy: folder + "/" + name, Writer: "verify"}})
 		}
 		files := map[string]*Entry{}
 		var ids []string
@@ -635,7 +635,7 @@ func plan(src source, ticket string, folders []string, rounds []roundFolder, peo
 				e := files[rel]
 				if e == nil {
 					e = &Entry{Path: rel, Kind: "evidence", Nature: "evidence", Round: round, Commit: commit, Targets: []Target{},
-						Provenance: Provenance{NamedBy: folder + "/results.json", Writer: "verify.py"}}
+						Provenance: Provenance{NamedBy: folder + "/results.json", Writer: "verify"}}
 					if hexRe.MatchString(ev.SHA256) {
 						e.RecordedSHA256 = ev.SHA256
 					}
@@ -675,7 +675,7 @@ func plan(src source, ticket string, folders []string, rounds []roundFolder, peo
 				kind, nature, v = "review-decision", "record", voided
 			}
 			out = append(out, &Entry{Path: dir + "/" + name, Kind: kind, Nature: nature, Round: ptr(int64(r.N)), Repeat: repeat, Voided: v,
-				Provenance: Provenance{NamedBy: dir + "/" + name, Writer: "review.py"}})
+				Provenance: Provenance{NamedBy: dir + "/" + name, Writer: "review"}})
 		}
 	}
 	for _, e := range out {

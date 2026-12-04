@@ -4,7 +4,7 @@
  * name (kept in this browser), and the two acts: a decision and the stop. Provided by the Shell; the Line's
  * strip and side panel and the top bar read it.
  *
- * Only on the Live Factory, and only where the observer can reach MACH's run.py (`can.decide`): otherwise
+ * Only on the Live Factory, and only where the observer can reach MACH's program (`can.decide`): otherwise
  * `enabled` is false, nothing is fetched, and the page shows the commands to copy as before. In the
  * Simulation nothing can be decided: the controls are absent.
  */

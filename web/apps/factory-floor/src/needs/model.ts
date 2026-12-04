@@ -1,6 +1,6 @@
 /**
  * "Needs you" (design M23 3 and 4.2): MACH's own list of what waits for a person (`GET /api/v1/needs`,
- * which is run.py's `decide --json`), read into the page's model, and the words for deciding in the
+ * which is mach's `decide --json`), read into the page's model, and the words for deciding in the
  * Factory Floor. Pure: no React, no fetch, so tests read it directly.
  *
  * Text written by others (a spec's title, a reviewer's or the verifier's words, a stop's reason, an open
@@ -204,7 +204,7 @@ export function orderedOptions<T extends { readonly recommended: boolean; readon
   return [...options.filter((o) => o.recommended && !last(o)), ...options.filter((o) => !o.recommended && !last(o)), ...options.filter(last)];
 }
 
-/** The option a stopped ticket is carried on with (MACH's key; another agent's run.py offers it). */
+/** The option a stopped ticket is carried on with (MACH's key; mach offers it). */
 export const CARRY_ON = "carry-on";
 
 /**

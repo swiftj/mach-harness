@@ -638,7 +638,7 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
       return {
         ...base,
         why: `${by}. The project's settings leave merging it to a person.`,
-        needs: "Merge it, or abandon it.",
+        needs: "Merge it, or park it.",
         command: command("decide", cell.ticketId),
       };
     }

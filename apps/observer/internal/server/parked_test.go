@@ -73,8 +73,7 @@ const needsWithParked = `{"reads_only": true, "nothing_waiting": true, "order": 
 	"parked": [{"ticket_id": "T-31", "state": "parked", "decide_command": "/mach decide T-31",
 		"situation": {"summary": "Parked by Dana Smith on 2026-12-02: waits for the identity service.", "stage": "building"},
 		"show_first": [],
-		"options": [{"key": "unpark", "label": "Unpark", "does": "The ticket goes back to where it stopped.", "do": true, "confirm": false, "needs": [], "needs_reason": false, "recommended": false},
-			{"key": "abandon", "label": "Abandon the ticket", "does": "Deletes its work.", "do": true, "confirm": true, "needs": [], "needs_reason": true, "recommended": false}]}]}`
+		"options": [{"key": "unpark", "label": "Unpark", "does": "The ticket goes back to where it stopped.", "do": true, "confirm": false, "needs": [], "needs_reason": false, "recommended": false}]}]}`
 
 func TestNeedsKeepsParkedTicketsApartAndOffersUnpark(t *testing.T) {
 	actor := &fakeActor{needs: needsWithParked}

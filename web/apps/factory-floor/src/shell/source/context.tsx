@@ -25,7 +25,7 @@ export interface SourceInfo {
   readonly client?: ObserverClient | null;
   /**
    * What a person can do here (M23, the session's capabilities): record a decision on a ticket in "Needs you", and
-   * stop the Factory. Both false for the Simulation and wherever the observer cannot reach MACH's run.py.
+   * stop the Factory. Both false for the Simulation and wherever the observer cannot reach MACH's program.
    */
   readonly can?: { readonly decide: boolean; readonly stop: boolean; readonly stopFloor?: boolean };
   /** Called once the observer accepted "Stop the Factory Floor": the app shows its stopped page. */

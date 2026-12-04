@@ -106,7 +106,7 @@ func TestCatalogListsOnlyAllowedRoots(t *testing.T) {
 	}
 	ev := got["cell:evidence/AC-01.txt"]
 	if ev.Integrity != "match" || !ev.Verified || ev.Nature != "evidence" || ev.MediaType != "text/plain" || ev.ContentAccess != "text" ||
-		*ev.Round != 1 || ev.Commit != "abcdef1" || len(ev.Targets) != 1 || ev.Targets[0].ID != "AC-01" || ev.Provenance.Writer != "verify.py" {
+		*ev.Round != 1 || ev.Commit != "abcdef1" || len(ev.Targets) != 1 || ev.Targets[0].ID != "AC-01" || ev.Provenance.Writer != "verify" {
 		t.Fatalf("%+v", ev)
 	}
 	if f := got["cell:review/round-1/findings.md"]; f.Nature != "prose" || f.Verified {

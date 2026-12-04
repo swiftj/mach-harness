@@ -3,9 +3,9 @@
  * stations and tickets, and a side panel. Everything is read from the one store at the moment it
  * holds now; the selection is the store's, so the Floor and Analytics see the same ticket picked.
  *
- * M23: where the observer can reach MACH's run.py, "Needs you" is MACH's own list (src/needs) and the side
+ * M23: where the observer can reach MACH's program, "Needs you" is MACH's own list (src/needs) and the side
  * panel of a ticket in it is where the person decides; MACH records the decision. Elsewhere (the
- * Simulation, or no run.py) the panel offers a `/mach` command to copy and run in Claude Code.
+ * Simulation, or no mach) the panel offers a `/mach` command to copy and run in Claude Code.
  */
 import { useCallback, useId, useMemo, useState } from "react";
 import { cn } from "@mach/ui";

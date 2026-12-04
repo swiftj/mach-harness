@@ -29,7 +29,7 @@ func TestRetryMergeAndAfterReleaseVectors(t *testing.T) {
 		t.Fatalf("%d calls", len(calls))
 	}
 	for i, c := range calls {
-		if strings.Join(c.Argv, "\x00") != strings.Join(append([]string{"--project=" + f.project}, want[i]...), "\x00") {
+		if strings.Join(c.Argv, "\x00") != strings.Join(append(want[i], "--project="+f.project), "\x00") {
 			t.Errorf("call %d: %q", i, c.Argv)
 		}
 	}

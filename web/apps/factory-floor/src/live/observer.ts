@@ -2,7 +2,7 @@
  * The observer's HTTP API (`/api/v1`, docs/mach-next/M6_1_OBSERVER_DESIGN.md section 12,
  * contract section 14), as the Factory Floor reads it, and its two writes (M23 4.1): a person's
  * decision on a ticket in "Needs you" and the Factory's stop, each sent with this session's CSRF
- * token (`X-MACH-CSRF`, from `/session`) and run by the observer through MACH's own run.py. `fetch` is injected so tests run against an
+ * token (`X-MACH-CSRF`, from `/session`) and run by the observer through MACH's own program, mach. `fetch` is injected so tests run against an
  * in-memory fake; the browser passes its own (same origin, cookie credentials).
  *
  * Every response is M5's envelope: `{ok: true, data}` or `{ok: false, error: {kind, message, ...}}`.
@@ -71,7 +71,7 @@ export interface ObserverSession {
   readonly nowMs: number | null;
   /** `capabilities.evidence_media` (M6.4): screenshots and recordings are served; null when the session does not say. */
   readonly evidenceMedia?: boolean | null;
-  /** `capabilities.decisions` (M23): a person's decision can be recorded here (MACH's run.py was found). */
+  /** `capabilities.decisions` (M23): a person's decision can be recorded here (MACH's program was found). */
   readonly decisions?: boolean;
   /** `capabilities.stop` (M23): the Factory's running work can be stopped here. */
   readonly stop?: boolean;
@@ -520,7 +520,7 @@ export interface ObserverClient {
   /** `GET /api/v1/decisions/{adr}`: one decision's page. */
   decision?(id: string, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>>;
   // ---- M23: "Needs you" and the stop. Each returns the reply's `data` unparsed (src/needs/model.ts reads it).
-  /** `GET /api/v1/needs`: MACH's own list of what waits for a person (run.py decide --json). */
+  /** `GET /api/v1/needs`: MACH's own list of what waits for a person (mach decide --json). */
   needs?(signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>>;
   /** `POST /api/v1/needs/{ticket}/{option}`: one person's decision; a refusal throws with kind `refused` and MACH's sentence. */
   decide?(ticket: string, option: string, body: DecisionBody): Promise<Readonly<Record<string, unknown>>>;
@@ -643,7 +643,7 @@ export function readFactoryStatus(data: unknown): FactoryStatus {
 
 /**
  * `/factory/status` `running` (M23): whether a Factory supervisor runs here, as MACH's `factory status` says, and
- * how it was started. Null when the observer does not say (no run.py, an older observer); each part null when unknown.
+ * how it was started. Null when the observer does not say (no mach, an older observer); each part null when unknown.
  */
 function readRunning(value: unknown): FactoryStatus["running"] {
   if (!value || typeof value !== "object") return null;

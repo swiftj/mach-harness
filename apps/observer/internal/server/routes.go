@@ -103,9 +103,9 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		"display_policy": map[string]any{"people": "role", "named": namedPeople, "free_text": freeTextPolicy()},
 		// The token a write must carry in X-MACH-CSRF; derived from this browser's own session.
 		"csrf_token": s.opts.Guard.CSRF(r),
-		// decisions: a person's decision on a ticket in "Needs you" is recorded through MACH's run.py
+		// decisions: a person's decision on a ticket in "Needs you" is recorded through MACH's program
 		// (decide do); stop: the Factory's running work can be stopped (factory stop). Both false when
-		// run.py was not found. execution stays false: the Floor never starts, enables or dispatches work.
+		// mach was not found. execution stays false: the Floor never starts, enables or dispatches work.
 		// host_stop: POST /api/v1/host/stop ends this observer (the Factory Floor), as SIGTERM does.
 		"capabilities": map[string]any{"decisions": s.opts.Act != nil, "stop": s.opts.Act != nil, "execution": false, "host_stop": s.opts.StopHost != nil,
 			"snapshot": true, "artifacts": true, "analytics": true,
@@ -223,11 +223,11 @@ func (s *Server) factoryStatus(w http.ResponseWriter, r *http.Request) {
 		"factory_present": fs.Present,
 		"report":          fs.Report,
 		"summary": map[string]any{"enabled": fs.Enabled, "paused": fs.Paused, "mode": fs.Effective, "autonomy": fs.Autonomy, "policy_usable": fs.PolicyUsable,
-			"note": "a reading of the machine-local policy; run.py decides whether execution is authorized"},
+			"note": "a reading of the machine-local policy; MACH decides whether execution is authorized"},
 		"supervisor":    map[string]any{"lease_present": fs.LeasePresent, "heartbeat_fresh": leaseFresh, "heartbeat_age_seconds": fs.LeaseAgeSec, "lease_expired": fs.LeaseExpired},
 		"recorded_mode": recorded,
 		// running: whether a Factory supervisor runs here and how it was started, as MACH's own
-		// `factory status` says (act.ParseStatus); null when run.py was not found or has not answered.
+		// `factory status` says (act.ParseStatus); null when mach was not found or has not answered.
 		"running": s.running(r.Context()),
 		// claims: the cells a driver was handed a step of and may be at work on (a Claude Code
 		// conversation running /mach <ticket>, a belt run), fresh by claim.py's rule.

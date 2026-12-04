@@ -61,7 +61,7 @@ type config struct {
 	maxStreams   int
 	batch        int
 	events       []map[string]any
-	act          Actor  // MACH's run.py for the Floor's decisions and stop; none when nil
+	act          Actor  // MACH's program for the Floor's decisions and stop; none when nil
 	stopHost     func() // ends the observer (POST /api/v1/host/stop); none when nil
 }
 
@@ -198,7 +198,7 @@ func TestEveryOtherMethodIsRefused(t *testing.T) {
 		}
 	}
 	if actor.count() != 0 {
-		t.Fatalf("run.py was run %d times for a refused method", actor.count())
+		t.Fatalf("mach was run %d times for a refused method", actor.count())
 	}
 }
 
@@ -680,7 +680,7 @@ func TestHistoryWindowInOrder(t *testing.T) {
 }
 
 // The session offers exactly two Factory capabilities (M23): decisions and stop, true only when
-// MACH's run.py was found. Execution stays false, read_only is gone, it reports the event revision
+// MACH's program was found. Execution stays false, read_only is gone, it reports the event revision
 // it serves, and nothing in it starts, enables, pauses or dispatches work.
 func TestSessionCapabilities(t *testing.T) {
 	h := start(t, config{events: feedtest.Scenario()})
@@ -703,7 +703,7 @@ func TestSessionCapabilities(t *testing.T) {
 	}
 	caps = start(t, config{act: &fakeActor{}}).get(t, "/api/v1/session")["capabilities"].(map[string]any)
 	if caps["decisions"] != true || caps["stop"] != true || caps["execution"] != false {
-		t.Fatalf("with run.py: %v", caps)
+		t.Fatalf("with mach: %v", caps)
 	}
 }
 

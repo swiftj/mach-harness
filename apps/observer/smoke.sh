@@ -2,8 +2,8 @@
 # Smoke-test a built mach-observer: start it on a throwaway project on a free port, open the
 # one-time link, read the session and a few endpoints through the cookie, check the CSP, that a
 # POST is refused on a read route and a write without this host's Origin and the CSRF token is
-# refused, then stop it and require a clean exit. When this binary finds MACH's run.py (built in
-# MACH's repository) "Needs you" is read through it; MACH_FACTORY_NO_START keeps any supervisor from starting.   Usage: smoke.sh <path to mach-observer>
+# refused, then stop it and require a clean exit. When this binary finds MACH's program mach (built in
+# MACH's repository at apps/mach/bin/mach) "Needs you" is read through it; MACH_FACTORY_NO_START keeps any supervisor from starting.   Usage: smoke.sh <path to mach-observer>
 set -eu
 BIN=$1
 WORK=$(mktemp -d)
