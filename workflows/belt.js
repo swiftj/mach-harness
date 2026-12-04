@@ -177,14 +177,17 @@ function cleanLanes(answer, most, ticket, projects, holder) {
     const agentType = clean(item.agent_type)
     if (agentType !== 'mach-builder') return { error: `lane ${lane} names the agent type '${agentType.slice(0, 40)}', not the builder` }
     const workdir = clean(item.workdir)
-    if (!clean(ticket) || !roots.some(root => workdir === `${root}/.factory/worktrees/${clean(ticket)}/lanes/${lane}/repo`)) {
+    const home = clean(ticket) ? roots.find(root => workdir === `${root}/.factory/worktrees/${clean(ticket)}/lanes/${lane}/repo`) : undefined
+    if (!home) {
       return { error: `lane ${lane}'s workdir is not its own folder in ${clean(ticket) || 'this ticket'}'s cell in this project` }
     }
     const prompt = typeof item.prompt === 'string' ? item.prompt.trim() : ''
     if (!prompt) return { error: `lane ${lane} has no prompt` }
     const t = clean(ticket)
+    // The build station names the program by its full path in the project, written as one shell word.
+    const shellWord = word => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'"'"'`)}'`)
     const expected = `Build lane ${lane} of MACH ticket ${t}. Follow the build skill's section 'Building one lane': run ` +
-      `mach build next ${t} --lane ${lane} --holder ${owner}, give the same --holder ${owner} to red, green, done and ` +
+      `${shellWord(`${home}/.factory/bin/mach`)} build next ${t} --lane ${lane} --holder ${owner}, give the same --holder ${owner} to red, green, done and ` +
       `hand-back, work only in ${workdir}, and stop when it answers LANE_DONE.`
     if (prompt !== expected) return { error: `lane ${lane}'s prompt is not the build station's own prompt for that lane` }
     const done = Number.isInteger(item.done) && item.done >= 0 ? item.done : 0

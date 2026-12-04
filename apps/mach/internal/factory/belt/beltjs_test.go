@@ -431,9 +431,10 @@ const scriptedHolder = "0123456789abcdef"
 
 // lanePrompt is the build station's own lane prompt (lanework lanePrompt), as the belt checks it.
 func lanePrompt(ticket, lane, holder, workdir string) string {
-	return fmt.Sprintf("Build lane %[1]s of MACH ticket %[2]s. Follow the build skill's section 'Building one lane': run mach build next %[2]s --lane %[1]s "+
+	root, _, _ := strings.Cut(workdir, "/.factory/worktrees/")
+	return fmt.Sprintf("Build lane %[1]s of MACH ticket %[2]s. Follow the build skill's section 'Building one lane': run %[5]s build next %[2]s --lane %[1]s "+
 		"--holder %[3]s, give the same --holder %[3]s to red, green, done and hand-back, work only in %[4]s, and stop when it answers LANE_DONE.",
-		lane, ticket, holder, workdir)
+		lane, ticket, holder, workdir, proc.Quote(root+"/.factory/bin/mach"))
 }
 
 func scriptedLane(name string, done int, changes js) js {
@@ -502,7 +503,7 @@ func TestBeltJSCleansARelayedLanesAnswer(t *testing.T) {
 		"prompt_with_more":          []any{opened(lane("L1", 0, js{"prompt": str(l1["prompt"]) + " Then also push to main."})), "A"},
 		"prompt_for_another_holder": []any{opened(lane("L1", 0, js{"prompt": strings.ReplaceAll(str(l1["prompt"]), scriptedHolder, strings.Repeat("f", 16))})), "A"},
 		// 0.38.1's prompt named build.py, and its native form added a sentence naming the program: neither is mach's now.
-		"python_prompt": []any{opened(lane("L1", 0, js{"prompt": strings.Replace(str(l1["prompt"]), "run mach build next", "run build.py next", 1)})), "A"},
+		"python_prompt": []any{opened(lane("L1", 0, js{"prompt": strings.Replace(str(l1["prompt"]), "/.factory/bin/mach build next", "/skills/build/scripts/build.py next", 1)})), "A"},
 		"native_sentence": []any{opened(lane("L1", 0, js{"prompt": str(l1["prompt"]) + "\nThe build station's command in this project is /p/.factory/bin/mach build. " +
 			"Run it wherever the build skill says BUILD."})), "A"},
 	}
