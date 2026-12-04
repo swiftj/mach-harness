@@ -427,7 +427,7 @@ func (l *Line) readFolder(files map[string][]byte, where, source string, mockFil
 			return nil, reason
 		}
 	}
-	if _, ok := raw["small"]; ok && (rec.Small == nil || !rules.IsSmallRecord(rec.Small)) {
+	if s, ok := raw["small"]; ok && (rec.Small == nil || !rules.IsSmallJSON(s)) {
 		return nil, "Not accepted: the small-change record in " + where + "/slice.json is not in the form Product Studio writes."
 	}
 	var keys []string

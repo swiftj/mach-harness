@@ -23,6 +23,7 @@ package schedule
 
 import (
 	"context"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"regexp"
@@ -71,12 +72,24 @@ type Facts struct {
 	Stage       *string  `json:"stage"`
 	Phase       string   `json:"phase"` // "prepare" before the plan exists, else "line"
 	Risk        *string  `json:"risk"`  // Low, Medium, High; nil when not known yet
-	Files       []string `json:"files"` // nil: no file touch map could be read
+	Files       FileList `json:"files"` // nil: no file touch map could be read
 	WaitsFor    []string `json:"waits_for"`
 	WaitsParked []string `json:"-"`
 	Parked      *Parked  `json:"-"`
 	Claimed     *Claimed `json:"-"`
 	Warnings    []string `json:"-"`
+}
+
+// FileList is a ticket's files from its touch map. Nil is written as null, as 0.38.1 writes it: no touch map could be
+// read, which is not the same as a plan that touches no file.
+type FileList []string
+
+// MarshalJSON writes nil as null and the rest as a list.
+func (l FileList) MarshalJSON() ([]byte, error) {
+	if l == nil {
+		return []byte("null"), nil
+	}
+	return json.Marshal([]string(l))
 }
 
 func (f Facts) line() bool { return f.Phase == "line" }
@@ -282,6 +295,25 @@ func Decide(tickets, running []Facts, ceiling, ceilingHigh int) Decision {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// HeldBeside is why a ticket may not start beside the tickets running now, by the same rule Decide applies: High-risk
+// work beyond the High-risk ceiling, or a file in common with a ticket in the line. "" when neither holds it. The ceiling
+// on places is the caller's. The supervisor's Needs.HeldBeside is this function. 0.38.1: supervisor.py held_beside.
+func HeldBeside(ctx context.Context, project, ticket string, running []string, maxParallel, maxHigh int) string {
+	var busy []Facts
+	for _, name := range running {
+		if name != ticket {
+			busy = append(busy, TicketFacts(ctx, project, name, nil))
+		}
+	}
+	d := Decide([]Facts{TicketFacts(ctx, project, ticket, nil)}, busy, len(busy)+1, min(max(maxHigh, 1), max(maxParallel, 1)))
+	for _, h := range d.Held {
+		if h.Rule == "high-risk" || h.Rule == "overlap" {
+			return h.Why
+		}
+	}
+	return ""
+}
 
 // Simulated is the advisory order: batches that start one after another if each finished and was integrated.
 type Simulated struct {

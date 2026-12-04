@@ -51,6 +51,9 @@ type System struct {
 	Launch func(project, id, program string, environ []string) (int, error)
 	// StartSupervisor starts `factory serve` detached (service.StartDetached).
 	StartSupervisor func(program, project, lifetime string, sessionPid int, startedBy string, getenv func(string) string, environ []string) (int, error)
+	// ManagedSettings are the organization's managed settings files Claude Code reads here (executor.ManagedSettingsFiles);
+	// a test leaves them out and names its own file in MACH_MANAGED_SETTINGS.
+	ManagedSettings []string
 }
 
 // Machine is this computer.
@@ -63,6 +66,7 @@ func Machine() System {
 		Home:            func() string { h, _ := os.UserHomeDir(); return h },
 		Launch:          executor.Launch,
 		StartSupervisor: service.StartDetached,
+		ManagedSettings: executor.ManagedSettingsFiles(),
 	}
 }
 
