@@ -199,14 +199,7 @@ func cmdSliceLink(e *env) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var s *product.Slice
-	err = e.m.Commit("Linking the slice to Jira", func(tx *product.Tx) error {
-		if s, err = e.m.EditableSlice(e.c.Arg(0)); err != nil {
-			return err
-		}
-		s.Tracking = tracking(key)
-		return tx.PutSlice(s)
-	})
+	s, err := LinkSlice(e.m, e.c.Arg(0), key)
 	if err != nil {
 		return nil, err
 	}

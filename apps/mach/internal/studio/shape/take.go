@@ -13,6 +13,8 @@ import (
 	"mach/internal/issues/rules"
 	"mach/internal/refusal"
 	"mach/internal/store"
+	"mach/internal/studio/brief"
+	"mach/internal/studio/product"
 	"mach/internal/studio/shape/handoff"
 	"mach/internal/studio/shape/replaced"
 )
@@ -31,11 +33,16 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 		return nil, refusal.Newf("not-a-slice", "'%s' is neither an issue number, such as 41, nor a slice ID, such as SLICE-004.", cut(target, 40)).
 			Then("Name the slice's issue or its ID.")
 	}
-	if s.Needs.OpenSlice == nil || s.Needs.CheckSlice == nil || s.Needs.SpecPath == nil || s.Needs.IntentPath == nil {
-		return nil, notJoined("the product memory (studio.py take_slice)")
-	}
 	project, err := s.project()
 	if err != nil {
+		return nil, err
+	}
+	w, err := s.brief()
+	if err != nil {
+		return nil, err
+	}
+	mem := w.Memory()
+	if err := mem.Prepare(ctx); err != nil {
 		return nil, err
 	}
 	h, err := s.Handoff()
@@ -110,7 +117,7 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 			number, epicNo).Then(fmt.Sprintf("To work on it, start a slice of your own%s under one of your epics and use the issue as its starting point.", newWord))
 	}
 	epicID := read.Epic.ID
-	if _, err := h.FindProject(h.Load(), read.Snapshot, project); err != nil { // stops only for a repository that holds a different project
+	if _, err := h.FindProject(h.Load(), read.Snapshot, handoffProject(project)); err != nil { // stops only for a repository that holds a different project
 		return nil, err
 	}
 	warned = append(warned, h.Warnings...)
@@ -157,14 +164,11 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 	if _, here := local[sliceID]; here {
 		e := h.Load().Slices[sliceID]
 		if (e == nil || e.Number == nil) && (e == nil || deref(e.Saved) != "folder") {
-			if s.Needs.Renumber == nil {
-				return nil, notJoined("renumbering drafts (studio.py renumber)")
-			}
-			to, err := s.Needs.Renumber(ctx, s.Project, "slice", sliceID)
+			moved, err := s.renumber(ctx, "slice", sliceID)
 			if err != nil {
 				return nil, err
 			}
-			warned = append(warned, fmt.Sprintf("Your draft %s is now %s, so #%d could open as %s.", sliceID, to, number, sliceID))
+			warned = append(warned, fmt.Sprintf("Your draft %s is now %s, so #%d could open as %s.", sliceID, moved.To, number, sliceID))
 		} else {
 			if copyAs, err = s.nextSliceID(ctx); err != nil {
 				return nil, err
@@ -173,9 +177,9 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 				"It is not linked to #%d: marking it ready saves it as a new issue.", sliceID, number, copyAs, number))
 		}
 	}
-	epics := map[string]Epic{}
-	if s.Needs.Epics != nil {
-		epics, _ = s.Needs.Epics(s.Project)
+	epics, err := s.epicMap()
+	if err != nil {
+		return nil, err
 	}
 	epicHere := epicID
 	linked := h.Load().EpicNumber(epicID)
@@ -185,18 +189,14 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 	if localEpic, ok := epics[epicID]; ok && linked != read.Epic.Number &&
 		(linked != 0 || rules.IssueTitle(localEpic.Title) != rules.IssueTitle(read.Epic.Title)) {
 		if linked == 0 {
-			to, err := s.Needs.Renumber(ctx, s.Project, "epic", epicID)
+			moved, err := s.renumber(ctx, "epic", epicID)
 			if err != nil {
 				return nil, err
 			}
-			warned = append(warned, fmt.Sprintf("Your epic %s is now %s, so #%d could open under %s.", epicID, to, number, epicID))
+			warned = append(warned, fmt.Sprintf("Your epic %s is now %s, so #%d could open under %s.", epicID, moved.To, number, epicID))
+			epics, _ = s.epicMap()
 		} else {
-			if s.Needs.NextEpicID == nil {
-				return nil, notJoined("the product memory (studio.py next_id)")
-			}
-			if epicHere, err = s.Needs.NextEpicID(ctx, s.Project); err != nil {
-				return nil, err
-			}
+			epicHere = mem.NextEpicID()
 			if copyAs == "" {
 				if copyAs, err = s.nextSliceID(ctx); err != nil {
 					return nil, err
@@ -225,8 +225,11 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 	var specRel string
 	err = h.Exclusive(func() error {
 		l := h.Load()
-		existing, _ := s.Needs.SpecPath(s.Project, hereID)
-		intent := s.Needs.IntentPath(s.Project, hereID)
+		existing, err := mem.SpecOf(hereID)
+		if err != nil {
+			return err
+		}
+		intent := mem.IntentPath(hereID)
 		var aside []string
 		files := map[string]string{}
 		to := map[string]string{}
@@ -252,7 +255,7 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 				_ = os.Remove(p)
 				rels = append(rels, to[filepath.Base(p)])
 			}
-			existing, _ = s.Needs.SpecPath(s.Project, hereID)
+			existing, _ = mem.SpecOf(hereID)
 			warned = append(warned, fmt.Sprintf("Your workspace held other text for %s (%s). MACH kept it at %s and opened #%d's.", hereID, strings.Join(rels, ", "), where, number))
 		}
 		if existing == "" {
@@ -264,22 +267,26 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 		if !approved {
 			reason = check.Problem
 		}
+		// The issue is a slice this product handed over: the Factory's copy of it on this computer is the same slice.
+		if problem := w.TakenSpecProblem(specText, existing, hereID, l.HandedOver()); problem != "" && approved {
+			approved, reason = false, "check"
+			warned = append(warned, fmt.Sprintf("The spec in #%d does not pass the spec check here (%s), so it is open as a draft, not as approved: "+
+				"answer what is left in the interview, then mark it ready.", number, problem))
+		}
 		var mocks []rules.Mock
 		withMocks := false
 		if check.Marker != nil && len(check.Marker.Mocks) > 0 {
 			mocks = check.Marker.Mocks
-			if s.Needs.MocksForTake != nil {
-				ok, words, err := s.Needs.MocksForTake(ctx, s.Project, sliceID, number, mocks, hereID)
-				if err != nil {
-					return err
+			ok, words, err := w.MocksForTake(sliceID, number, mocks, hereID)
+			if err != nil {
+				return err
+			}
+			withMocks = ok
+			if !ok {
+				if approved {
+					approved, reason = false, "mocks"
 				}
-				withMocks = ok
-				if !ok {
-					if approved {
-						approved, reason = false, "mocks"
-					}
-					warned = append(warned, words)
-				}
+				warned = append(warned, words)
 			}
 		}
 		readyLike := shipped || read.HasLabel("mach:ready") || read.HasLabel("mach:building") || read.HasLabel("mach:question")
@@ -297,36 +304,35 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 				return err
 			}
 		}
-		var newEpic *Epic
+		var newEpic *product.Epic
 		if _, ok := epics[epicHere]; !ok {
 			epicTitle := rules.IssueTitle(read.Epic.Title)
 			if epicTitle == "" {
 				epicTitle = epicHere
 			}
-			newEpic = &Epic{EpicID: epicHere, Title: epicTitle, AcceptanceCriteria: nonNil(rules.EpicCriteria(read.Epic.Body)), Status: "open"}
+			newEpic = &product.Epic{EpicID: epicHere, Title: epicTitle, AcceptanceCriteria: nonNil(rules.EpicCriteria(read.Epic.Body))}
 		}
 		asApproved = readyLike && approved && copyAs == ""
-		status := "interviewing"
-		if asApproved {
-			status = handoff.Approved
-		}
 		jira := ""
 		if check.Marker != nil {
 			jira = deref(check.Marker.Jira)
 		}
-		opened := OpenedSlice{SliceID: hereID, EpicID: epicHere, NewEpic: newEpic, Title: title, Spec: specText, Why: whyText, SpecPath: specRel,
-			Dependencies: dependencies, Approved: asApproved, Jira: jira, Status: status, OpenQuestions: []string{}}
+		opened := brief.Opened{SliceID: hereID, EpicID: epicHere, NewEpic: newEpic, Title: title, Spec: specText, Why: whyText, SpecPath: existing,
+			Dependencies: dependencies, Approved: asApproved, Jira: jira}
 		if withMocks {
-			opened.Mocks = mocks
+			for _, m := range mocks {
+				opened.Mocks = append(opened.Mocks, product.Mock{SHA256: m.SHA256, Format: m.Format, Width: m.Width, Height: m.Height, Bytes: m.Bytes,
+					For: m.For, Binding: m.Binding, Note: m.Note})
+			}
 		}
-		return s.Needs.OpenSlice(ctx, s.Project, opened)
+		return brief.OpenSlice(s.call, mem, opened)
 	})
 	if err != nil {
 		return nil, err
 	}
 	if !asApproved {
 		// The check decides ready_for_approval or interviewing, as slice check records it.
-		if _, err := s.Needs.CheckSlice(ctx, s.Project, hereID, true); err != nil {
+		if _, err := w.RecordCheck(hereID); err != nil {
 			return nil, err
 		}
 	}
@@ -358,7 +364,7 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 			break
 		}
 	}
-	whyRel, _ := filepath.Rel(s.Draft, s.Needs.IntentPath(s.Project, hereID))
+	whyRel, _ := filepath.Rel(s.Draft, mem.IntentPath(hereID))
 	_, here := epics[epicHere]
 	out := Answer{"taken": true, "already_in_workspace": false, "slice": s.sliceJSON(hereID), "slice_id": hereID, "issue": number,
 		"url": handoff.IssueURL(read.Repository, number), "revision": revision, "approved_by": check.ApprovedBy, "approved_here": asApproved,
@@ -375,10 +381,11 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 }
 
 func (s *Studio) nextSliceID(ctx context.Context) (string, error) {
-	if s.Needs.NextSliceID == nil {
-		return "", notJoined("the product memory (studio.py next_id)")
+	m, err := s.Memory()
+	if err != nil {
+		return "", err
 	}
-	return s.Needs.NextSliceID(ctx, s.Project)
+	return m.NextSliceID(), nil
 }
 
 func commentsOf(r *handoff.TakeReading) []rules.Comment {
@@ -439,7 +446,7 @@ func heldText(r *handoff.TakeReading) (spec, why, who *string) {
 
 // alreadyTaken is slice take of a slice already opened here from that issue. Its design mocks, when it opened
 // without them, are brought now.
-func (s *Studio) alreadyTaken(ctx context.Context, h *handoff.Handoff, read *handoff.TakeReading, id string, work Slice) (Answer, error) {
+func (s *Studio) alreadyTaken(ctx context.Context, h *handoff.Handoff, read *handoff.TakeReading, id string, work *product.Slice) (Answer, error) {
 	number := read.Number
 	url := handoff.IssueURL(read.Repository, number)
 	var mocks []rules.Mock
@@ -448,10 +455,14 @@ func (s *Studio) alreadyTaken(ctx context.Context, h *handoff.Handoff, read *han
 	}
 	base := Answer{"taken": false, "already_in_workspace": true, "slice": s.sliceJSON(id), "issue": number, "url": url, "factory_authorized": false,
 		"note": fmt.Sprintf("%s is already in your workspace from #%d. Nothing was changed.", id, number)}
-	if len(mocks) == 0 || len(work.Mocks) > 0 || s.Needs.MocksForTake == nil {
+	if len(mocks) == 0 || len(work.Mocks) > 0 {
 		return base, nil
 	}
-	brought, words, err := s.Needs.MocksForTake(ctx, s.Project, id, number, mocks, "")
+	w, err := s.brief()
+	if err != nil {
+		return nil, err
+	}
+	brought, words, err := w.MocksForTake(id, number, mocks, "")
 	if err != nil {
 		return nil, err
 	}
@@ -497,7 +508,7 @@ func (s *Studio) Refresh(ctx context.Context) (Answer, error) {
 	found := ReadGitHub(ctx, h, s.utcNow())
 	var joined jsontext.Value
 	if s.Needs.Join != nil {
-		if joined, err = s.Needs.Join(ctx, s.Project, found); err != nil {
+		if joined, err = s.Needs.Join(s.call, found, s.App); err != nil {
 			return nil, err
 		}
 	}
@@ -512,33 +523,32 @@ func (s *Studio) Refresh(ctx context.Context) (Answer, error) {
 	}
 	var project *handoff.Project
 	if p, err := s.project(); err == nil {
-		project = &p
+		hp := handoffProject(p)
+		project = &hp
 	}
 	epics := map[string]handoff.Epic{}
-	if s.Needs.Epics != nil {
-		if all, err := s.Needs.Epics(s.Project); err == nil {
-			for id, e := range all {
-				epics[id] = handoff.Epic{EpicID: id, Title: e.Title, AcceptanceCriteria: e.AcceptanceCriteria}
-			}
+	if all, err := s.epicMap(); err == nil {
+		for id, e := range all {
+			epics[id] = handoffEpic(&e)
 		}
 	}
 	github := h.Refresh(ctx, local, project, epics, found.HandoffFound())
 	for id, e := range h.Load().Slices {
-		if e.Lost != nil && e.Lost.Closed && e.Number == nil && s.Needs.UndoApproval != nil {
+		if e.Lost != nil && e.Lost.Closed && e.Number == nil {
 			if _, here := local[id]; here {
-				_ = s.Needs.UndoApproval(ctx, s.Project, id, "Someone else marked a slice ready with the same number at the same moment, so it needs a new number and your approval again.")
+				_ = s.undoApproval(id, "Someone else marked a slice ready with the same number at the same moment, so it needs a new number and your approval again.")
 			}
 		}
 	}
 	out := Answer{"refreshed": github.Refreshed, "problem": github.Problem, "joined": joined, "requests": requestsBlock, "github": github, "factory_authorized": false}
 	// Nothing here is unpublished, so nothing is lost: the newer principles another product manager published are taken.
 	l := h.Load()
-	if view := handoff.Principles.View(l); view.NewerElsewhere && project != nil && s.Needs.Principles != nil && s.Needs.SavePrinciples != nil {
+	if view := handoff.Principles.View(l); view.NewerElsewhere && project != nil {
 		items, revision, digest, _, by, ok := handoff.Principles.SeenItems(l)
-		mine, _ := s.Needs.Principles(s.Project)
+		mine, _ := s.principles()
 		if ok && !principlesUnpublished(l, mine) {
 			var theirs []rules.Principle
-			if err := jsonUnmarshal(items, &theirs); err == nil && s.Needs.SavePrinciples(s.Project, theirs, "Taking the principles from GitHub") == nil &&
+			if err := jsonUnmarshal(items, &theirs); err == nil && s.savePrinciples(theirs, "Taking the principles from GitHub") == nil &&
 				h.TakeSet(handoff.Principles, revision, digest, items, nil, by) == nil {
 				github.Principles = handoff.Principles.View(h.Load())
 				out["github"] = github
@@ -547,9 +557,22 @@ func (s *Studio) Refresh(ctx context.Context) (Answer, error) {
 			}
 		}
 	}
-	if s.Needs.TakeNeeds != nil {
-		if taken, err := s.Needs.TakeNeeds(ctx, s.Project, github); err == nil && len(taken) > 0 && string(taken) != "null" && string(taken) != "{}" {
+	if mem, err := s.Memory(); err == nil { // M17 A: nothing for a project without needs
+		if taken, err := brief.TakeNeeds(mem, h); err != nil {
+			return nil, err
+		} else if taken != nil {
+			if github.Needs != nil {
+				view := handoff.Needs.View(h.Load())
+				github.Needs = &view
+				out["github"] = github
+			}
 			out["needs_taken"] = taken
+		}
+	}
+	if github.Refreshed {
+		if mem, err := s.Memory(); err == nil {
+			at := s.utcNow()
+			_ = mem.UpdateSession(func(ss *product.Session) error { ss.RefreshedAt = &at; return nil })
 		}
 	}
 	if ideas := s.RefreshIdeas(ctx); ideas != nil {

@@ -288,11 +288,9 @@ func (s *Studio) CheckLookups(ctx context.Context, ideas *Ideas, raw jsontext.Va
 		}
 	}
 	principles := map[string]string{}
-	if s.Needs.Principles != nil {
-		if list, err := s.Needs.Principles(s.Project); err == nil {
-			for _, p := range list {
-				principles[p.ID] = p.Status
-			}
+	if list, err := s.principles(); err == nil {
+		for _, p := range list {
+			principles[p.ID] = p.Status
 		}
 	}
 	for _, item := range top["principles"] {
@@ -306,10 +304,7 @@ func (s *Studio) CheckLookups(ctx context.Context, ideas *Ideas, raw jsontext.Va
 			out.Principles = append(out.Principles, LookupID{ID: id, Status: principles[id], Note: note(item, id)})
 		}
 	}
-	owners := map[string]*string{}
-	if s.Needs.PolicyOwners != nil {
-		owners = s.Needs.PolicyOwners(ctx, s.Project)
-	}
+	owners := s.policyOwners(ctx)
 	for _, item := range top["policies"] {
 		id, ok := str(item, "id")
 		owner, known := owners[id]
@@ -1108,8 +1103,12 @@ func (s *Studio) RenumberIdea(ideas *Ideas, old string) (string, []string, error
 		delete(fresh.Ideas, old)
 		return ideas.SaveLedger(fresh)
 	})
-	if s.Needs.RenamedHere != nil {
-		others = append(others, s.Needs.RenamedHere(s.Project, old, new)...)
+	if s.Needs.RenamedHere != nil { // M21: the records of projects brought in here follow the new number
+		records, err := s.Needs.RenamedHere(s.Project, old, new, s.utcNow())
+		if err != nil {
+			return "", nil, err
+		}
+		others = append(others, records...)
 	}
 	return new, others, nil
 }

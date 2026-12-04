@@ -259,9 +259,9 @@ func (s *Studio) IdeaShow(ctx context.Context, id string) (Answer, error) {
 	}
 	caseText, _ := ideas.CaseText(id)
 	caseView := map[string]any{"exists": caseText != nil, "path": ideas.CasePath(id)}
-	if caseText != nil && s.Needs.CaseCheck != nil {
-		c := s.Needs.CaseCheck(*caseText, check.Model)
-		caseView["passes"], caseView["answered"], caseView["not_answered"], caseView["open"] = c.Passes, c.Answered, c.NotAnswered, c.Open
+	if caseText != nil {
+		c := caseCheck(*caseText, check.Model, false)
+		caseView["passes"], caseView["answered"], caseView["not_answered"], caseView["open"] = c.Passes, c.Model.Answered, c.Model.NotAnswered, c.Model.Open
 	}
 	return Answer{"idea": s.row(ctx, ideas, ideas.LoadLedger(), r), "source": s.sourceView(r.Source), "lookups": s.lookupsView(ideas, id),
 		"brief": map[string]any{"exists": check.Exists, "passes": check.Passes, "errors": nonNil(check.Errors), "warnings": nonNil(check.Warnings),
@@ -428,14 +428,11 @@ func (s *Studio) CaseReport(ctx context.Context, id string, withText bool) (Answ
 	if text == nil {
 		return nil, refusal.Newf("no-case", "%s has no case yet.", id).Then(s.say("Write it to "+ideas.CasePath(id)+".", "Write it first."))
 	}
-	if s.Needs.CaseCheck == nil {
-		return nil, notJoined("the case's checker (validate_brief.py)")
-	}
 	c, err := ideas.BriefCheck(ctx, r)
 	if err != nil {
 		return nil, err
 	}
-	res := s.Needs.CaseCheck(*text, c.Model)
+	res := caseCheck(*text, c.Model, false)
 	out := Answer{"idea_id": id, "model": res.Model, "passes": res.Passes, "errors": nonNil(res.Errors), "warnings": nonNil(res.Warnings),
 		"findings": res.Findings, "verdict_note": VerdictNote, "factory_authorized": false}
 	if withText {

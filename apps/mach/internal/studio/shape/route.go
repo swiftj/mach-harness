@@ -12,6 +12,7 @@ import (
 	"mach/internal/issues/rules"
 	"mach/internal/refusal"
 	"mach/internal/store"
+	"mach/internal/studio/brief"
 )
 
 // Sizing and routing an idea with a Go, and looking back once its work has shipped (M16 part B). A script counts and
@@ -73,7 +74,7 @@ func RouteRule(smallRules int) string {
 		"capabilities is several epics. Concerns are counted, never part of the rule; high-risk areas are part of it only for a small change."
 }
 
-func capabilityCount(m *BriefModel) int {
+func capabilityCount(m *brief.BriefModel) int {
 	seen := map[string]bool{}
 	for _, c := range m.Touches.Capabilities {
 		key := deref(c.EpicID)
@@ -228,8 +229,9 @@ func (s *Studio) IdeaSize(ctx context.Context, id string) (Answer, error) {
 		return nil, err
 	}
 	smallRules := 1
-	if s.Needs.SmallLimit != nil {
-		smallRules = s.Needs.SmallLimit(s.Project)
+	if w, err := s.brief(); err == nil {
+		limits, _ := w.SmallLimits()
+		smallRules = limits.ChangedShippedRules
 	}
 	var out Answer
 	err = ideas.Held(id, func() error {
@@ -317,7 +319,7 @@ func (s *Studio) madeSlicesShipped(r *Idea) []string {
 	return found
 }
 
-func lookbackWaiting(r *Idea, m *BriefModel) []string {
+func lookbackWaiting(r *Idea, m *brief.BriefModel) []string {
 	waiting := []string{}
 	if m == nil {
 		return waiting
@@ -392,7 +394,7 @@ func (s *Studio) LookbackRecord(ctx context.Context, id, outcome, assumption, re
 		by = &channel.Login
 	}
 	var shipped []string
-	var model *BriefModel
+	var model *brief.BriefModel
 	err = ideas.Held(id, func() error {
 		r, err := ideas.Load(id)
 		if err != nil {
@@ -408,12 +410,12 @@ func (s *Studio) LookbackRecord(ctx context.Context, id, outcome, assumption, re
 		}
 		model = c.Model
 		var held []string
-		if model != nil {
-			items := model.Outcomes
-			if kind == "assumptions" {
-				items = model.Assumptions
+		if model != nil && kind == "assumptions" {
+			for _, it := range model.Assumptions {
+				held = append(held, it.ID)
 			}
-			for _, it := range items {
+		} else if model != nil {
+			for _, it := range model.Outcomes {
 				held = append(held, it.ID)
 			}
 		}

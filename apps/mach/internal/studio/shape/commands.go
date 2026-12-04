@@ -13,11 +13,11 @@ import (
 //
 //	idea add|list|faults|show|stage|lookups|publish|renumber|size   brief check|show   case check|show
 //	verdict record   lookback record
-//	slice ready|reopen|take|move|link   epic link   acceptance record   principle publish
+//	slice ready|reopen|take|move|renumber   epic renumber   acceptance record
 //	reconcile   refresh   project close-issue   request list|show|pick|link|met   replaced list|restore
 //
-// Each group holds only this package's verbs; the lead merges groups of the same name (slice, epic, principle,
-// project) with the other packages' verbs.
+// Each group holds only this package's verbs; internal/studio merges groups of the same name (slice, epic, project)
+// with the other packages' verbs. Jira links and publishing the principles are the brief side's verbs.
 func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 	type appFlag struct{ app *bool }
 	withApp := func(more func(fs *flag.FlagSet) any) func(fs *flag.FlagSet) any {
@@ -70,15 +70,11 @@ func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 		before, after *string
 		first, last   *bool
 	}
-	type linkFlags struct {
-		jira   *string
-		noJira *bool
-	}
 	type acceptFlags struct{ release, commit, decision, readiness *string }
 	type takeFlags struct{ take *string }
 	type pickFlags struct {
-		epic, title, id *string
-		also            *bool
+		epic, title, id, change, rule *string
+		also, small                   *bool
 	}
 
 	idea := &cli.Command{Name: "idea", Summary: "Shape: ideas before any epic, explored, briefed, argued and decided by a person", Sub: []*cli.Command{
@@ -230,30 +226,20 @@ func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 				}
 				return open(c).SliceMove(c, c.Arg(0), *f.before, *f.after, *f.first, *f.last)
 			}),
-		cmd("link", "<SLICE-NNN>", "record the Jira issue this slice belongs to (only on the product manager's word)",
-			func(fs *flag.FlagSet) any {
-				return linkFlags{str(fs, "jira", "KEY-123"), fs.Bool("no-jira", false, "remove the key")}
-			},
-			func(c *cli.Call) (any, error) {
-				f := extra(c).(linkFlags)
-				if err := need(c, 1); err != nil || (*f.jira == "") == !*f.noJira {
-					return nil, cli.Usagef("slice link <SLICE-NNN> with --jira KEY-123 or --no-jira")
-				}
-				return open(c).SliceLink(c, c.Arg(0), *f.jira, *f.noJira)
-			}),
+		cmd("renumber", "<SLICE-NNN>", "give a draft slice never saved the next free number, moving every reference to it", nil, func(c *cli.Call) (any, error) {
+			if err := need(c, 1); err != nil {
+				return nil, err
+			}
+			return open(c).Renumber(c, "slice", c.Arg(0))
+		}),
 	}}
 	epic := &cli.Command{Name: "epic", Summary: "epics", Sub: []*cli.Command{
-		cmd("link", "<EPIC-NNN>", "record the Jira issue this epic belongs to (only on the product manager's word)",
-			func(fs *flag.FlagSet) any {
-				return linkFlags{str(fs, "jira", "KEY-123"), fs.Bool("no-jira", false, "remove the key")}
-			},
-			func(c *cli.Call) (any, error) {
-				f := extra(c).(linkFlags)
-				if err := need(c, 1); err != nil || (*f.jira == "") == !*f.noJira {
-					return nil, cli.Usagef("epic link <EPIC-NNN> with --jira KEY-123 or --no-jira")
-				}
-				return open(c).EpicLink(c, c.Arg(0), *f.jira, *f.noJira)
-			}),
+		cmd("renumber", "<EPIC-NNN>", "give a draft epic never saved the next free number, moving every reference to it", nil, func(c *cli.Call) (any, error) {
+			if err := need(c, 1); err != nil {
+				return nil, err
+			}
+			return open(c).Renumber(c, "epic", c.Arg(0))
+		}),
 	}}
 	acceptance := &cli.Command{Name: "acceptance", Summary: "product's decision on one release of an epic", Sub: []*cli.Command{
 		cmd("record", "<EPIC-NNN>", "record accepted or rejected for one release of an epic, on its issue (only on the product manager's word)",
@@ -268,10 +254,6 @@ func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 				}
 				return open(c).AcceptanceRecord(c, c.Arg(0), *f.release, *f.commit, *f.decision, *f.readiness)
 			}),
-	}}
-	principle := &cli.Command{Name: "principle", Summary: "product principles", Sub: []*cli.Command{
-		cmd("publish", "", "publish the principles on the project's GitHub issue, or to the ready folder (only on the product manager's word)", nil,
-			func(c *cli.Call) (any, error) { return open(c).PrinciplePublish(c) }),
 	}}
 	project := &cli.Command{Name: "project", Summary: "the project", Sub: []*cli.Command{
 		cmd("close-issue", "<number>", "close one of this repository's project issues on GitHub, when it has more than one (only on the product manager's word)", nil,
@@ -292,15 +274,19 @@ func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 		}),
 		cmd("pick", "<number>", "start a slice from a request (only on the product manager's word)",
 			func(fs *flag.FlagSet) any {
-				return pickFlags{str(fs, "epic", "the epic"), str(fs, "title", "the slice's title"), str(fs, "id", "only to pick up an ID an earlier spec reserved"),
-					fs.Bool("also", false, "kept for 0.38.1's command lines; picking up what someone else has is never refused")}
+				return pickFlags{epic: str(fs, "epic", "the epic"), title: str(fs, "title", "the slice's title"),
+					id:     str(fs, "id", "only to pick up an ID an earlier spec reserved"),
+					change: str(fs, "change", "with --small: fix (a shipped rule is not holding) or adjustment"),
+					rule:   str(fs, "rule", "with --small --change fix: the shipped rule that is not holding, such as SLICE-003/FR-02"),
+					also:   fs.Bool("also", false, "kept for 0.38.1's command lines; picking up what someone else has is never refused"),
+					small:  fs.Bool("small", false, "a small change: the short interview, the same spec and gates (M18)")}
 			},
 			func(c *cli.Call) (any, error) {
 				f := extra(c).(pickFlags)
 				if err := need(c, 1); err != nil || *f.epic == "" || *f.title == "" {
 					return nil, cli.Usagef("request pick <number> --epic EPIC-NNN --title \"...\"")
 				}
-				return open(c).RequestPick(c, c.Arg(0), *f.epic, *f.title, *f.id, nil)
+				return open(c).RequestPick(c, c.Arg(0), *f.epic, *f.title, *f.id, *f.small, *f.change, *f.rule)
 			}),
 		cmd("link", "<number> <SLICE-NNN>", "record that a draft slice also serves a request (only on the product manager's word)", nil, func(c *cli.Call) (any, error) {
 			if err := need(c, 2); err != nil {
@@ -356,7 +342,7 @@ func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 			}),
 	}}
 	return []*cli.Command{
-		idea, brief, caseCmd, verdict, lookback, slice, epic, acceptance, principle, project, request, replacedCmd, jira,
+		idea, brief, caseCmd, verdict, lookback, slice, epic, acceptance, project, request, replacedCmd, jira,
 		cmd("reconcile", "<SLICE-ID|EPIC-ID|project|principles>", "choose yours or theirs for something someone else changed on GitHub",
 			func(fs *flag.FlagSet) any { return takeFlags{str(fs, "take", "mine or theirs")} },
 			func(c *cli.Call) (any, error) {

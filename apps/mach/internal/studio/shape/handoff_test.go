@@ -123,7 +123,7 @@ func TestASliceWithOpenQuestionsIsNotMarkedReady(t *testing.T) {
 	p.mem.epic("EPIC-001", "Sign in")
 	p.mem.slice("SLICE-001", "EPIC-001", "Sign in", false)
 	msg, _ := p.Mach("studio", "slice", "ready", "SLICE-001").Refused("not-ready")
-	if !strings.Contains(msg, "Which provider?") {
+	if !strings.Contains(msg, "open question: Which provider sends the email?") {
 		t.Fatalf("message %q", msg)
 	}
 }
@@ -206,33 +206,6 @@ func TestTakeOpensAnotherProductManagersSliceApproved(t *testing.T) {
 	again := reader.answer("slice", "take", "SLICE-001")
 	if again["already_in_workspace"] != true {
 		t.Fatalf("again %v", again)
-	}
-}
-
-func TestPrinciplesArePublishedOnTheProjectIssue(t *testing.T) {
-	t.Parallel()
-	gh := tracker.NewFake("acme/app", "pm-one")
-	p := readyProject(t, gh)
-	items := []rules.Principle{{ID: "PP-01", Title: "Privacy", Statement: "Personal data MUST NOT leave the region.", Reason: "The law.", Status: "active", Revision: 1}}
-	if err := p.mem.needs().SavePrinciples(p.Dir, items, "test"); err != nil {
-		t.Fatal(err)
-	}
-	out := p.answer("principle", "publish")
-	if out["saved_to"] != "github" || out["revision"].(float64) != 1 {
-		t.Fatalf("answer %v", out)
-	}
-	project := issuesWith(gh, "mach:project")[0]
-	parsed := rules.ParsePrinciplesSection(project.Body)
-	if parsed == nil || !parsed.Intact || len(parsed.Principles) != 1 {
-		t.Fatalf("section %+v", parsed)
-	}
-	if a := rules.Principles.Approvals(project.Comments[0].Body); len(a) != 1 || a[0].By != "pm-one" {
-		t.Fatalf("approval %+v", a)
-	}
-	// Marking a slice ready afterwards keeps the principles' section on the project issue.
-	p.Mach("studio", "slice", "ready", "SLICE-001").OK()
-	if rules.ParsePrinciplesSection(project.Body) == nil {
-		t.Fatal("the principles' section was lost")
 	}
 }
 

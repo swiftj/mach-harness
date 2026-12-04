@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -791,4 +792,38 @@ func (h *Handoff) FolderPublished(l *Ledger, sliceID string) bool {
 	}
 	var record FolderSlice
 	return store.Read(filepath.Join(h.ReadyFolder(sliceID), "slice.json"), &record) == nil
+}
+
+// DeliverMocks writes a slice's design mock pictures, for a slice saved as an issue, to product/ready/SLICE-NNN/mocks/
+// in the draft (draft is .factory/studio/draft), for the product manager to commit to the main branch. Pictures there
+// that are not among files are removed; with no files, the emptied folders go too and folder is "". This package is
+// the one writer of the ready folder. 0.38.1: mocks.py deliver's writing.
+func DeliverMocks(draft, sliceID string, files map[string][]byte) (folder string, err error) {
+	target := filepath.Join(draft, "product", "ready", sliceID, "mocks")
+	for _, p := range []string{target, filepath.Dir(target)} {
+		if info, err := os.Lstat(p); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return "", refusal.Newf("studio-folder-link", "%s is a symbolic link. Product Studio only writes into real folders.", p).
+				Then("Replace the link with a real folder.")
+		}
+	}
+	if entries, err := os.ReadDir(target); err == nil {
+		for _, e := range entries {
+			if _, keep := files[e.Name()]; !keep && e.Type().IsRegular() {
+				if err := os.Remove(filepath.Join(target, e.Name())); err != nil {
+					return "", err
+				}
+			}
+		}
+	}
+	if len(files) == 0 {
+		_ = os.Remove(target)               // only when empty
+		_ = os.Remove(filepath.Dir(target)) // likewise
+		return "", nil
+	}
+	for name, data := range files {
+		if err := store.WriteFile(filepath.Join(target, name), data, 0o644); err != nil {
+			return "", fmt.Errorf("writing the design mocks of %s: %w", sliceID, err)
+		}
+	}
+	return target, nil
 }

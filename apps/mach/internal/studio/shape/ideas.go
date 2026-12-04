@@ -603,9 +603,6 @@ func (i *Ideas) BriefCheck(ctx context.Context, r *Idea) (Check, error) {
 	if err != nil || text == nil {
 		return Check{}, err
 	}
-	if i.s.Needs.BriefCheck == nil {
-		return Check{}, notJoined("the brief's checker (validate_brief.py)")
-	}
 	var removed []string
 	if r.Brief != nil {
 		for id, state := range r.Brief.IDs {
@@ -617,7 +614,7 @@ func (i *Ideas) BriefCheck(ctx context.Context, r *Idea) (Check, error) {
 	sort.Strings(removed)
 	_, shipped := i.s.shipped(ctx)
 	digest := sha(*text)
-	return Check{Exists: true, SHA256: &digest, BriefResult: i.s.Needs.BriefCheck(*text, shipped, removed)}, nil
+	return Check{Exists: true, SHA256: &digest, BriefResult: briefCheck(*text, shipped, removed, i.s.App)}, nil
 }
 
 // RecordCheck records what a check saw: a brief text not seen before is the next revision; the outcome and

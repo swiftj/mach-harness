@@ -418,23 +418,9 @@ func cmdEpicLink(e *env) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var data *product.Epic
-	err = e.m.Commit("Linking the epic to Jira", func(tx *product.Tx) error {
-		ep, err := e.m.ReadEpic(e.c.Arg(0))
-		if err != nil {
-			return err
-		}
-		ep.Tracking, data = tracking(key), ep
-		return tx.PutEpic(ep)
-	})
+	data, ready, err := LinkEpic(e.m, e.c.Arg(0), key)
 	if err != nil {
 		return nil, err
-	}
-	ready := []string{}
-	for _, s := range e.m.Slices() {
-		if s.EpicID == data.EpicID && s.Status == product.Approved && (s.Tracking == nil || s.Tracking.Jira == "") {
-			ready = append(ready, s.SliceID)
-		}
 	}
 	note := "No Jira key"
 	if key != "" {

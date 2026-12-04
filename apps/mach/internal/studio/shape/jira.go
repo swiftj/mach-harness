@@ -18,6 +18,7 @@ import (
 	"mach/internal/issues/rules"
 	"mach/internal/refusal"
 	"mach/internal/store"
+	"mach/internal/studio/product"
 )
 
 // A CSV file a person imports into Jira, and the Jira keys back (M13 part E). MACH never calls Jira and holds no
@@ -245,10 +246,11 @@ func boundedText(text string, limit int) (string, bool) { return rules.BoundText
 // JiraExport writes one CSV file of epics and the slices beneath them, in the product manager's order, with a
 // README.txt for the person who does the upload. Reads only the workspace and what the last refresh recorded.
 func (s *Studio) JiraExport(epicFilter, state, out, flavour, dir string) (Answer, error) {
-	if s.Needs.Epics == nil || s.Needs.Slices == nil || s.Needs.SpecPath == nil || s.Needs.IntentPath == nil {
-		return nil, notJoined("the product memory (product.py)")
+	epics, err := s.epicMap()
+	if err != nil {
+		return nil, err
 	}
-	epics, err := s.Needs.Epics(s.Project)
+	mem, err := s.Memory()
 	if err != nil {
 		return nil, err
 	}
@@ -274,11 +276,11 @@ func (s *Studio) JiraExport(epicFilter, state, out, flavour, dir string) (Answer
 	}
 	type member struct {
 		id, progress, url string
-		work              Slice
+		work              *product.Slice
 	}
 	type group struct {
 		epicID, url string
-		epic        Epic
+		epic        product.Epic
 		members     []member
 	}
 	var groups []group
@@ -303,8 +305,8 @@ func (s *Studio) JiraExport(epicFilter, state, out, flavour, dir string) (Answer
 				leftOut = append(leftOut, map[string]string{"id": item.SliceID, "reason": s.say("it is not marked ready yet (export with --state all to include drafts)",
 					"it is not marked ready yet (choose to include drafts to export it)")})
 				continue
-			case rules.IsJiraKey(work.Jira):
-				leftOut = append(leftOut, map[string]string{"id": item.SliceID, "reason": "it is already in Jira as " + work.Jira, "jira": work.Jira})
+			case rules.IsJiraKey(jiraOf(work.Tracking)):
+				leftOut = append(leftOut, map[string]string{"id": item.SliceID, "reason": "it is already in Jira as " + jiraOf(work.Tracking), "jira": jiraOf(work.Tracking)})
 				continue
 			}
 			if progress == "" {
@@ -320,8 +322,9 @@ func (s *Studio) JiraExport(epicFilter, state, out, flavour, dir string) (Answer
 			leftOut = append(leftOut, map[string]string{"id": row.EpicID, "reason": "none of its slices is marked ready yet, or all of them are already in Jira"})
 			continue
 		}
-		if rules.IsJiraKey(epic.Jira) {
-			leftOut = append(leftOut, map[string]string{"id": row.EpicID, "reason": "it is already in Jira as " + epic.Jira + "; its slices below name it in their description", "jira": epic.Jira})
+		if rules.IsJiraKey(jiraOf(epic.Tracking)) {
+			leftOut = append(leftOut, map[string]string{"id": row.EpicID, "reason": "it is already in Jira as " + jiraOf(epic.Tracking) + "; its slices below name it in their description",
+				"jira": jiraOf(epic.Tracking)})
 		}
 		groups = append(groups, group{row.EpicID, handoffURL(repository, l.EpicNumber(row.EpicID)), epic, members})
 	}
@@ -331,7 +334,7 @@ func (s *Studio) JiraExport(epicFilter, state, out, flavour, dir string) (Answer
 		for _, m := range g.members {
 			exported[m.id] = true
 		}
-		if !rules.IsJiraKey(g.epic.Jira) {
+		if !rules.IsJiraKey(jiraOf(g.epic.Tracking)) {
 			exported[g.epicID] = true
 		}
 	}
@@ -354,8 +357,8 @@ func (s *Studio) JiraExport(epicFilter, state, out, flavour, dir string) (Answer
 	var cutIDs []string
 	for _, g := range groups {
 		title := rules.Bounded(firstNonEmpty(g.epic.Title, g.epicID), summaryLimit, true)
-		epicLine := fmt.Sprintf("Epic: %s (%s), already in Jira as %s: set it as this item's parent there.", g.epicID, title, g.epic.Jira)
-		inFile := !rules.IsJiraKey(g.epic.Jira)
+		epicLine := fmt.Sprintf("Epic: %s (%s), already in Jira as %s: set it as this item's parent there.", g.epicID, title, jiraOf(g.epic.Tracking))
+		inFile := !rules.IsJiraKey(jiraOf(g.epic.Tracking))
 		if inFile {
 			lines := []string{fmt.Sprintf("MACH epic %s.", g.epicID)}
 			if g.url != "" {
@@ -379,9 +382,9 @@ func (s *Studio) JiraExport(epicFilter, state, out, flavour, dir string) (Answer
 			epicLine = fmt.Sprintf("Epic: %s (%s).", g.epicID, title)
 		}
 		for _, m := range g.members {
-			specPath, _ := s.Needs.SpecPath(s.Project, m.id)
+			specPath, _ := mem.SpecOf(m.id)
 			specText, _ := readFile(specPath)
-			whyText, haveWhy := readFile(s.Needs.IntentPath(s.Project, m.id))
+			whyText, haveWhy := readFile(mem.IntentPath(m.id))
 			var why, scenarios string
 			if haveWhy {
 				why, _ = sectionOf(strings.TrimPrefix(whyText, "\uFEFF"), "Why", 2)
@@ -392,8 +395,8 @@ func (s *Studio) JiraExport(epicFilter, state, out, flavour, dir string) (Answer
 				if !jiraSliceRE.MatchString(dep) {
 					continue
 				}
-				if other, ok := all[dep]; ok && rules.IsJiraKey(other.Jira) {
-					dep += " (Jira " + other.Jira + ")"
+				if other, ok := all[dep]; ok && rules.IsJiraKey(jiraOf(other.Tracking)) {
+					dep += " (Jira " + jiraOf(other.Tracking) + ")"
 				}
 				depends = append(depends, dep)
 			}
@@ -674,9 +677,6 @@ func jiraReadme(flavour string, header []string, counts map[string]int, leftOut 
 // JiraKeys reads a CSV exported from Jira after the import and records each row's Jira key on its slice or epic,
 // through the same path as slice link and epic link.
 func (s *Studio) JiraKeys(ctx context.Context, file string, dryRun bool) (Answer, error) {
-	if s.Needs.Epics == nil || s.Needs.Slices == nil || s.Needs.SetJira == nil {
-		return nil, notJoined("the product memory (product.py)")
-	}
 	fi, err := os.Lstat(file)
 	if err != nil || !fi.Mode().IsRegular() {
 		return nil, refusal.Newf("no-file", "%s is not a file.", cut(file, 200)).Then("Give the file Jira exported.")
@@ -789,7 +789,7 @@ func (s *Studio) JiraKeys(ctx context.Context, file string, dryRun bool) (Answer
 			byKey[key] = append(byKey[key], id)
 		}
 	}
-	epics, err := s.Needs.Epics(s.Project)
+	epics, err := s.epicMap()
 	if err != nil {
 		return nil, err
 	}
@@ -815,10 +815,10 @@ func (s *Studio) JiraKeys(ctx context.Context, file string, dryRun bool) (Answer
 		if strings.HasPrefix(id, "EPIC-") {
 			kind = "epic"
 			if e, ok := epics[id]; ok {
-				current, exists = e.Jira, true
+				current, exists = jiraOf(e.Tracking), true
 			}
 		} else if sl, ok := all2[id]; ok {
-			current, editable, exists = sl.Jira, sl.Editable, true
+			current, editable, exists = jiraOf(sl.Tracking), sl.Editable(), true
 		}
 		if !rules.IsJiraKey(current) {
 			current = ""
@@ -840,7 +840,7 @@ func (s *Studio) JiraKeys(ctx context.Context, file string, dryRun bool) (Answer
 			continue
 		}
 		if !dryRun {
-			ready, err := s.Needs.SetJira(ctx, s.Project, kind, id, key)
+			ready, err := s.setJira(kind, id, key)
 			if err != nil {
 				return nil, err
 			}
