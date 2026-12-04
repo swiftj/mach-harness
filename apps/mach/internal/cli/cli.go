@@ -45,6 +45,7 @@ type Call struct {
 	Out     *answer.Out
 	Stdin   io.Reader
 	Env     func(string) string // os.Getenv, or a test's
+	Environ []string            // the whole environment, "NAME=value", for a program this command starts
 	Now     func() time.Time
 	Dir     string // the folder the command was run from
 }
@@ -70,8 +71,12 @@ type IO struct {
 	Stdout, Stderr io.Writer
 	Stdin          io.Reader
 	Env            func(string) string
+	Environ        []string // nil for this process's own
 	Now            func() time.Time
 	Dir            string
+	// OnFault is told of an error that is neither a refusal nor a usage error, before it is printed: the place a
+	// fault record is written. Nil for none.
+	OnFault func(error)
 }
 
 // System is the real process's IO.
@@ -122,7 +127,10 @@ func Run(ctx context.Context, root *Command, argv []string, sys IO) int {
 		Help(sys.Stderr, cmd, path)
 		return answer.Usage
 	}
-	call := &Call{Context: ctx, Args: args, Flags: flags, Out: out, Stdin: sys.Stdin, Env: sys.Env, Now: sys.Now, Dir: sys.Dir}
+	call := &Call{Context: ctx, Args: args, Flags: flags, Out: out, Stdin: sys.Stdin, Env: sys.Env, Environ: sys.Environ, Now: sys.Now, Dir: sys.Dir}
+	if call.Environ == nil {
+		call.Environ = os.Environ()
+	}
 	if project != "" {
 		if call.Project, err = filepath.Abs(project); err != nil {
 			return out.Fail(err)
@@ -143,6 +151,9 @@ func Run(ctx context.Context, root *Command, argv []string, sys IO) int {
 		}
 		if r, ok := refusal.As(err); ok {
 			return out.Refuse(r)
+		}
+		if sys.OnFault != nil {
+			sys.OnFault(err)
 		}
 		return out.Fail(err)
 	}

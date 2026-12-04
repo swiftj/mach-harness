@@ -51,6 +51,18 @@ func (r Repo) Out(ctx context.Context, args ...string) (string, error) {
 	return strings.TrimSpace(res.Stdout), nil
 }
 
+// Raw is Out without the trimming: a file's text exactly as Git holds it (`show <commit>:<path>`).
+func (r Repo) Raw(ctx context.Context, args ...string) (string, error) {
+	res, err := r.Run(ctx, args...)
+	if err != nil {
+		return "", err
+	}
+	if !res.OK() {
+		return "", &Failed{Args: args, Code: res.Code, Stderr: res.Stderr}
+	}
+	return res.Stdout, nil
+}
+
 // Do is Out for a command whose output does not matter.
 func (r Repo) Do(ctx context.Context, args ...string) error {
 	_, err := r.Out(ctx, args...)
