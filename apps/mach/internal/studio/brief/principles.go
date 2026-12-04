@@ -267,10 +267,11 @@ func principlesUnpublished(items []product.Principle, set SetView) bool {
 	return len(items) > 0 && (set.Run || set.SHA256 != rules.PrinciplesSHA256(product.PrinciplesForRules(items)))
 }
 
-// The principle rows of a spec, read without judging the spec (the validator's own row forms).
+// PrincipleRowRE and NotAssessedRowRE are the two forms of a row of a spec's Principles section, read without judging
+// the spec (the validator's own row forms, unexported in internal/slice principles.go).
 var (
-	principleRowRE   = regexp.MustCompile(`^[-*+]\s+\*\*(PP-\d{2,})\*\*\s+\(revision (\d{1,6})\):\s+"(.*)"\s+\*\*(Applies|Does not apply|Exception):\*\*\s*(.*)$`)
-	notAssessedRowRE = regexp.MustCompile(`^[-*+]\s+\*\*(PP-\d{2,})\*\*\s+\(revision (\d{1,6})\):\s+"(.*)"\s+\*\*Not assessed:\*\*\s*(.*)$`)
+	PrincipleRowRE   = regexp.MustCompile(`^[-*+]\s+\*\*(PP-\d{2,})\*\*\s+\(revision (\d{1,6})\):\s+"(.*)"\s+\*\*(Applies|Does not apply|Exception):\*\*\s*(.*)$`)
+	NotAssessedRowRE = regexp.MustCompile(`^[-*+]\s+\*\*(PP-\d{2,})\*\*\s+\(revision (\d{1,6})\):\s+"(.*)"\s+\*\*Not assessed:\*\*\s*(.*)$`)
 )
 
 // PrincipleFlags is how a slice's spec stands against the principles now: rows answered under an older revision,
@@ -301,9 +302,9 @@ func (e *env) principleFlags(s *product.Slice, current []product.Principle) *Pri
 	var notAssessed []string
 	for _, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
 		line = strings.TrimSpace(line)
-		m := principleRowRE.FindStringSubmatch(line)
+		m := PrincipleRowRE.FindStringSubmatch(line)
 		if m == nil {
-			if un := notAssessedRowRE.FindStringSubmatch(line); un != nil {
+			if un := NotAssessedRowRE.FindStringSubmatch(line); un != nil {
 				m = un
 				notAssessed = append(notAssessed, un[1])
 			}

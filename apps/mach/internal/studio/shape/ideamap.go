@@ -269,14 +269,6 @@ func routeOf(view map[string]any) any {
 	return view
 }
 
-func rangesText(ranges [][2]int) string {
-	parts := make([]string, 0, len(ranges))
-	for _, r := range ranges {
-		parts = append(parts, fmt.Sprintf("%d-%d", r[0], r[1]))
-	}
-	return strings.Join(parts, ", ")
-}
-
 // mapReport is the map, what carries each outcome, what is still unsettled, and whether it can be applied.
 func (s *Studio) mapReport(ctx context.Context, ideas *Ideas, r *Idea) (Answer, error) {
 	id := r.IdeaID
@@ -305,7 +297,7 @@ func (s *Studio) mapReport(ctx context.Context, ideas *Ideas, r *Idea) (Answer, 
 	mapSlices := []Answer{}
 	for _, item := range data.Slices {
 		row := Answer{"key": item.Key, "title": item.Title, "scope": item.Scope, "epic": item.Epic, "depends_on": nonNil(item.DependsOn),
-			"outcomes": carriedBy(data, item.Key), "cites": rangesText(item.Cites), "slice_id": nil, "status": nil}
+			"outcomes": carriedBy(data, item.Key), "cites": brief.RangesText(item.Cites), "slice_id": nil, "status": nil}
 		if made, ok := data.Applied.Epics[item.Epic]; ok {
 			row["epic"] = made
 		}

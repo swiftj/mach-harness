@@ -3,14 +3,12 @@ package projects
 import (
 	"context"
 	"encoding/json/jsontext"
-	"io"
-	"os"
 
 	"mach/internal/cli"
-	"mach/internal/gitx"
 	"mach/internal/issues/rules"
 	"mach/internal/refusal"
 	"mach/internal/store"
+	"mach/internal/studio/brief"
 	"mach/internal/studio/product"
 	"mach/internal/studio/shape"
 	"mach/internal/studio/shape/handoff"
@@ -240,30 +238,16 @@ func sharedSliceIDs(c *cli.Call, needs Needs) ([]int, []string, bool) {
 	return out, notes, originRead
 }
 
-// mainRef is the shared remote's main branch as this copy last fetched it (refs/remotes/origin/HEAD, else
-// origin/main). Read only. 0.38.1: project_export._main_ref.
-func (s *Studio) mainRef(ctx context.Context) string {
-	head, _ := gitx.At(s.Project).Out(ctx, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD")
-	if mainRefRE.MatchString(head) {
-		return head
-	}
-	return "origin/main"
-}
+// mainRef is the shared remote's main branch as this copy last fetched it (brief.MainRef).
+func (s *Studio) mainRef(ctx context.Context) string { return brief.MainRef(ctx, s.Project) }
 
-// picture is a design mock's picture for a slice saved as an issue: the copy in this workspace when there is one
-// (the draft's mocks, or its ready folder), else the file committed at product/ready/SLICE-NNN/mocks/ on the main
-// branch, read with Git without touching the checkout. nil when there is none; the caller checks it against the
-// approved hash. 0.38.1: project_export._picture.
+// picture is a design mock's picture for a slice saved as an issue (brief.MockPicture).
 func (s *Studio) picture(ctx context.Context, ref, sliceID, name string) []byte {
-	for _, path := range []string{s.draftPath("product/mocks/" + sliceID + "/" + name), s.draftPath("product/ready/" + sliceID + "/mocks/" + name)} {
-		if isFile(path) && !isLink(path) {
-			data, err := readLimited(path, rules.MockMaxBytes+1)
-			if err == nil {
-				return data
-			}
-		}
+	m, err := product.Open(s.Project)
+	if err != nil {
+		return nil
 	}
-	return product.GitBlob(ctx, s.Project, ref+":product/ready/"+sliceID+"/mocks/"+name, rules.MockMaxBytes)
+	return brief.MockPicture(ctx, m, ref, sliceID, name)
 }
 
 // mocksOnMain reports whether every design mock a slice issue carries is on the main branch of this copy (or in this
@@ -282,18 +266,7 @@ func (s *Studio) mocksOnMain(ctx context.Context, sliceID string, items []rules.
 var (
 	principleIDRE = regexpOf(`^PP-[0-9]+$`)
 	needIDRE      = regexpOf(`^TN-[0-9]+$`)
-	mainRefRE     = regexpOf(`^[A-Za-z0-9._/-]{1,200}$`)
 )
-
-// readLimited is at most limit bytes of a file.
-func readLimited(path string, limit int64) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, limit))
-}
 
 // structural is the structural problems of a draft workspace (the project's own, or a folder an archive's records
 // were written to for checking); none when it is valid. 0.38.1: product.validate_workspace(draft)["errors"].

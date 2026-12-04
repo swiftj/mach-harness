@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"sort"
 	"strings"
 
 	"mach/internal/issues/rules"
@@ -128,12 +127,12 @@ func (s *Studio) ResumeField(ctx context.Context, sliceID, idea string, outcomes
 	} else {
 		found.BriefNote = idea + "'s brief changed after the map was made, so only the outcomes this slice serves are shown, as the brief has them now."
 	}
-	merged := resumeMerge(ranges)
+	merged := brief.MergeRanges(ranges)
 	shown := resumeNumbered(lines, merged)
 	if shown == "" {
 		shown = "(nothing to show)"
 	}
-	found.Fenced, found.SHA256 = fence("SHAPE-BRIEF", fmt.Sprintf("idea=%s brief=%s lines=%s", idea, sha(*text), strings.ReplaceAll(resumeRangesText(merged), " ", "")), shown)
+	found.Fenced, found.SHA256 = fence("SHAPE-BRIEF", fmt.Sprintf("idea=%s brief=%s lines=%s", idea, sha(*text), strings.ReplaceAll(brief.RangesText(merged), " ", "")), shown)
 	found.Note = resumeNote + s.say(fmt.Sprintf(" Put the why line in the why's header, under its title (slice check %s looks for it).", sliceID),
 		" The slice's why names the idea and outcomes it serves.")
 	return marshalResume(found)
@@ -195,33 +194,6 @@ func resumeLines(text string) []string {
 		lines = lines[:n-1]
 	}
 	return lines
-}
-
-func resumeMerge(ranges [][2]int) [][2]int {
-	sorted := append([][2]int{}, ranges...)
-	sort.Slice(sorted, func(a, b int) bool {
-		if sorted[a][0] != sorted[b][0] {
-			return sorted[a][0] < sorted[b][0]
-		}
-		return sorted[a][1] < sorted[b][1]
-	})
-	var merged [][2]int
-	for _, r := range sorted {
-		if n := len(merged); n > 0 && r[0] <= merged[n-1][1]+1 {
-			merged[n-1][1] = max(merged[n-1][1], r[1])
-		} else {
-			merged = append(merged, r)
-		}
-	}
-	return merged
-}
-
-func resumeRangesText(ranges [][2]int) string {
-	var parts []string
-	for _, r := range ranges {
-		parts = append(parts, fmt.Sprintf("%d-%d", r[0], r[1]))
-	}
-	return strings.Join(parts, ", ")
 }
 
 // resumeNumbered are the lines in ranges, each numbered and bounded.

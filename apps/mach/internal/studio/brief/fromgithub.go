@@ -1,6 +1,7 @@
 package brief
 
 import (
+	"context"
 	"encoding/json/v2"
 	"fmt"
 	"os"
@@ -49,21 +50,23 @@ func (w *Workspace) MocksDeliver(sliceID string, files map[string][]byte) (*Deli
 
 var mainRefRE = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,200}$`)
 
-// mainRef is the shared remote's main branch as this copy last fetched it: origin/HEAD, else origin/main.
+// MainRef is the shared remote's main branch as this copy last fetched it: origin/HEAD, else origin/main. Read only.
 // 0.38.1: project_export._main_ref.
-func (w *Workspace) mainRef() string {
-	head, err := gitx.At(w.e.m.Project).Out(w.e.c, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD")
+func MainRef(ctx context.Context, project string) string {
+	head, err := gitx.At(project).Out(ctx, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD")
 	if err == nil && mainRefRE.MatchString(head) {
 		return head
 	}
 	return "origin/main"
 }
 
-// picture is a design mock's picture for a slice saved as an issue: this workspace's copy (the draft's, or its own
-// ready folder's), else the file committed at product/ready/SLICE-NNN/mocks/ on the main branch, read with Git without
-// touching the checkout. nil when there is none. 0.38.1: project_export._picture.
-func (w *Workspace) picture(ref, sliceID, name string) []byte {
-	m := w.e.m
+func (w *Workspace) mainRef() string { return MainRef(w.e.c, w.e.m.Project) }
+
+// MockPicture is a design mock's picture for a slice saved as an issue: this workspace's copy (the draft's, or its own
+// ready folder's), else the file committed at product/ready/SLICE-NNN/mocks/ on ref (the main branch), read with Git
+// without touching the checkout. nil when there is none; the caller checks it against the approved hash.
+// 0.38.1: project_export._picture.
+func MockPicture(ctx context.Context, m *product.Memory, ref, sliceID, name string) []byte {
 	for _, path := range []string{filepath.Join(m.MocksDir(sliceID), name), handoff.ReadyPath(m.Project, sliceID, "mocks", name)} {
 		if product.IsFile(path) {
 			if data, err := os.ReadFile(path); err == nil && len(data) <= rules.MockMaxBytes {
@@ -71,7 +74,11 @@ func (w *Workspace) picture(ref, sliceID, name string) []byte {
 			}
 		}
 	}
-	return product.GitBlob(w.e.c, m.Project, ref+":product/ready/"+sliceID+"/mocks/"+name, rules.MockMaxBytes)
+	return product.GitBlob(ctx, m.Project, ref+":product/ready/"+sliceID+"/mocks/"+name, rules.MockMaxBytes)
+}
+
+func (w *Workspace) picture(ref, sliceID, name string) []byte {
+	return MockPicture(w.e.c, w.e.m, ref, sliceID, name)
 }
 
 // MocksForTake brings the pictures of a slice taken from GitHub: each read as export reads it and checked against its

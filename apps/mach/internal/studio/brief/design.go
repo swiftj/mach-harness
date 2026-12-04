@@ -286,7 +286,7 @@ func cited(value any, lineCount int, where string, problems *[]string) [][2]int 
 		}
 		ranges = append(ranges, r)
 	}
-	return mergeRanges(ranges)
+	return MergeRanges(ranges)
 }
 
 func boundedField(value any, limit int, what string, problems *[]string) string {

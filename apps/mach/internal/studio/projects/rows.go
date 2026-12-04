@@ -1,6 +1,7 @@
 package projects
 
 import (
+	"mach/internal/studio/brief"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,14 +14,10 @@ import (
 // "Not assessed", written into '## Principles' with one of two fixed reasons (M21, "Moving a project as it was").
 
 var (
-	// The two forms of a row of '## Principles', as the spec validator reads them (validate_slice.PRINCIPLE_ROW_RE,
-	// NOT_ASSESSED_ROW_RE).
-	principleRowRE   = regexp.MustCompile(`^[-*+]\s+\*\*(PP-[0-9]{2,})\*\*\s+\(revision ([0-9]{1,6})\):\s+"(.*)"\s+\*\*(Applies|Does not apply|Exception):\*\*\s*(.*)$`)
-	notAssessedRowRE = regexp.MustCompile(`^[-*+]\s+\*\*(PP-[0-9]{2,})\*\*\s+\(revision ([0-9]{1,6})\):\s+"(.*)"\s+\*\*Not assessed:\*\*\s*(.*)$`)
-	bulletRE         = regexp.MustCompile(`^[-*+]\s+(.*)$`)
-	fenceRE          = regexp.MustCompile(`^\s*(` + "```" + `|~~~)`)
-	headingRE        = regexp.MustCompile(`^(#{1,6})\s+(.+?)\s*$`)
-	spaceRE          = regexp.MustCompile(`\s+`)
+	bulletRE  = regexp.MustCompile(`^[-*+]\s+(.*)$`)
+	fenceRE   = regexp.MustCompile(`^\s*(` + "```" + `|~~~)`)
+	headingRE = regexp.MustCompile(`^(#{1,6})\s+(.+?)\s*$`)
+	spaceRE   = regexp.MustCompile(`\s+`)
 )
 
 // afterPrinciples is where the template puts '## Principles': before the first of these sections.
@@ -93,13 +90,13 @@ func principleRows(text string) map[string]principleRow {
 	}
 	for i := start + 1; i < end; i++ {
 		line := strings.TrimSpace(ls[i])
-		if m := principleRowRE.FindStringSubmatch(line); m != nil {
+		if m := brief.PrincipleRowRE.FindStringSubmatch(line); m != nil {
 			if _, ok := found[m[1]]; !ok {
 				found[m[1]] = principleRow{index: i, revision: m[2], statement: m[3], answer: m[4], rest: m[5]}
 			}
 			continue
 		}
-		if m := notAssessedRowRE.FindStringSubmatch(line); m != nil {
+		if m := brief.NotAssessedRowRE.FindStringSubmatch(line); m != nil {
 			if _, ok := found[m[1]]; !ok {
 				found[m[1]] = principleRow{index: i, revision: m[2], statement: m[3], answer: "Not assessed", reason: strings.TrimSpace(m[4])}
 			}
