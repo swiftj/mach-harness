@@ -95,6 +95,9 @@ type BaselineNeeds struct {
 	PublishedNeeds func(ctx context.Context, project, commit string) (needs []adr.Need, problem string)
 	// OverviewNeeds is baseline.active_needs of the published needs (redacted), as the overview lists them.
 	OverviewNeeds func(ctx context.Context, project, commit string) []adr.OverviewNeed
+	// OverviewFacts is what the overview's read form shows of the published needs and designs (run.py overview_view):
+	// needs, needs_published, needs_problem, designs and designs_problems. nil: left out.
+	OverviewFacts func(ctx context.Context, project, commit string) map[string]any
 }
 
 // Drafted is what a baseline draft lists.

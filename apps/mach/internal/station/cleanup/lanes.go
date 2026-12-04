@@ -203,7 +203,7 @@ type LanesResult struct {
 	Bundle                 *string           `json:"bundle"`
 	UncommittedSaved       map[string]string `json:"uncommitted_saved"`
 	Left                   []string          `json:"left"`
-	Restore                []string          `json:"restore"`
+	Restore                *[]string         `json:"restore"` // nil (null) when there is nothing to bring back, as 0.38.1 ("restore or None")
 	Note                   string            `json:"note"`
 }
 
@@ -214,6 +214,7 @@ func lanesResult(c *cell, s *LaneSurvey, done lanesDone, archive, defaultName st
 	}
 	r := &LanesResult{WorktreesRemoved: removed, WorktreeRecordsDropped: s.StaleRecords, Branches: s.Branches, BranchesDeleted: done.deleted,
 		UncommittedSaved: map[string]string{}, Left: done.left}
+	var restore []string
 	main := or(defaultName, "the default branch")
 	switch {
 	case deleted:
@@ -224,7 +225,7 @@ func lanesResult(c *cell, s *LaneSurvey, done lanesDone, archive, defaultName st
 			if item.FilesBack != "" {
 				line += " (or one file: " + item.FilesBack + ")"
 			}
-			r.Restore = append(r.Restore, line+".")
+			restore = append(restore, line+".")
 			if strings.Contains(item.Name, "/lane-files/") {
 				parts := strings.Split(item.Name, "/")
 				r.UncommittedSaved[parts[len(parts)-2]] = item.Name
@@ -235,7 +236,7 @@ func lanesResult(c *cell, s *LaneSurvey, done lanesDone, archive, defaultName st
 		if s.UnkeptCommits > 0 {
 			bundle := c.id + "/" + lanesBundle
 			r.Bundle = &bundle
-			r.Restore = append(r.Restore, fmt.Sprintf("The lane branches' %d commit(s) that are not on %s are saved in the archive. To bring the branches back: "+
+			restore = append(restore, fmt.Sprintf("The lane branches' %d commit(s) that are not on %s are saved in the archive. To bring the branches back: "+
 				"tar -xzf %s %s && git fetch %s 'refs/heads/%s%s/*:refs/heads/%s%s/*'", s.UnkeptCommits, main, archive, bundle, bundle, laneBranchPrefix, c.id, laneBranchPrefix, c.id))
 		}
 		for _, lane := range s.lanesWithFiles() {
@@ -249,11 +250,14 @@ func lanesResult(c *cell, s *LaneSurvey, done lanesDone, archive, defaultName st
 			if r.Bundle != nil {
 				first = " (bring the branches back first)"
 			}
-			r.Restore = append(r.Restore, fmt.Sprintf("Lane %s's uncommitted files are saved under %s/ in the archive, made against commit %s. To put them back%s: "+
+			restore = append(restore, fmt.Sprintf("Lane %s's uncommitted files are saved under %s/ in the archive, made against commit %s. To put them back%s: "+
 				"tar -xzf %s %s, then git worktree add <a folder> %s, and in that folder git apply <the project>/%s/uncommitted.patch and copy in the files under %s/untracked/.",
 				lane, folder, head, first, archive, folder, head, folder, folder))
 		}
 		r.Note = "Every lane commit that is not on " + main + " and every lane's uncommitted file is in the archive; no lane's checked-out tree is."
+	}
+	if len(restore) > 0 {
+		r.Restore = &restore
 	}
 	return r
 }

@@ -284,9 +284,18 @@ func (b *Belt) adrNew(c *cli.Call, f *adrNewFlags) (any, error) {
 		head, _ := r.git(r.project, "rev-parse", "HEAD")
 		needs, problem := b.n.Baseline.PublishedNeeds(c, r.project, head)
 		if problem != "" {
-			return nil, refusal.New("adr-serves", problem)
+			return nil, refusal.New("adr-serves", problem+"; nothing was written.")
 		}
-		for _, want := range f.serves {
+		if len(needs) == 0 {
+			return nil, refusal.New("adr-serves", "No technical needs are published on the main branch, so --serves names nothing; nothing was written.")
+		}
+		var wanted []string // 0.38.1: run.py served_needs takes each named need once, in capitals
+		for _, w := range f.serves {
+			if w = strings.ToUpper(strings.TrimSpace(w)); !slices.Contains(wanted, w) {
+				wanted = append(wanted, w)
+			}
+		}
+		for _, want := range wanted {
 			found := false
 			for _, n := range needs {
 				if n.NeedID == want && n.Status == "active" {
@@ -533,7 +542,7 @@ func (b *Belt) adrRenumber(c *cli.Call) (any, error) {
 	if len(done.CheckByHand) > 0 {
 		next += fmt.Sprintf(" These files name %s, which both ADRs had; check whether each means the renumbered one: %s.", done.From.ID, strings.Join(done.CheckByHand, ", "))
 	}
-	return map[string]any{"from": done.From, "to": done.To, "references_changed": nonNil(done.ReferencesChanged), "check_by_hand": nonNil(done.CheckByHand),
+	return map[string]any{"status": "RENUMBERED", "from": done.From, "to": done.To, "references_changed": nonNil(done.ReferencesChanged), "check_by_hand": nonNil(done.CheckByHand),
 		"committed": false, "next": next}, nil
 }
 
@@ -605,12 +614,22 @@ func (b *Belt) adrOverview(c *cli.Call, f *adrOverviewFlags) (any, error) {
 		case behind.Behind:
 			next = "The overview is behind the ADRs: offer to write it again."
 		}
-		return map[string]any{"reads_only": true, "file": where, "setting": "adr.overview", "setting_problem": setting, "adrs": shown,
+		var settingProblem *string // null when the setting is fine, as 0.38.1 wrote
+		if setting != "" {
+			settingProblem = &setting
+		}
+		out := map[string]any{"reads_only": true, "file": where, "setting": "adr.overview", "setting_problem": settingProblem, "adrs": shown,
 			"overview": behind, "diagram_kinds": map[string][]string{"parts": adr.PartsKinds, "data_flow": adr.DataFlowKinds},
 			"write_with": "mach adr overview --context \"<text>\" --parts \"<Mermaid flowchart>\" --data-flow \"<Mermaid sequenceDiagram or flowchart>\" " +
 				"[--note \"<text>\"]: written from the accepted and proposed ADRs above only. The program writes the title, the line saying the ADRs are " +
 				"the authority, the needs and the table of ADRs itself.",
-			"next": next, "note": "The overview is a map for people. Only ADRs bind; no station reads it."}, nil
+			"next": next, "note": "The overview is a map for people. Only ADRs bind; no station reads it."}
+		if b.n.Baseline != nil && b.n.Baseline.OverviewFacts != nil {
+			for k, v := range b.n.Baseline.OverviewFacts(c, r.project, listing.CommitText()) {
+				out[k] = v
+			}
+		}
+		return out, nil
 	}
 	if err := engineersAct(c, "Writing the architecture overview"); err != nil {
 		return nil, err

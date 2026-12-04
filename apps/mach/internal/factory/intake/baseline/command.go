@@ -67,7 +67,7 @@ type Answer struct {
 	RecordTracked        bool             `json:"record_tracked"`
 	RecordWritten        bool             `json:"record_written"`
 	Needs                []Need           `json:"needs"`
-	NeedsPublished       map[string]any   `json:"needs_published"`
+	NeedsPublished       *NeedsAt         `json:"needs_published"` // null when none is read, as 0.38.1 wrote
 	NeedsProblem         *string          `json:"needs_problem"`
 	Designs              []Design         `json:"designs"`
 	DesignsProblems      []DesignProblem  `json:"designs_problems"`
@@ -83,6 +83,13 @@ type Answer struct {
 	DocumentsWith        string           `json:"documents_with"`
 	Next                 string           `json:"next"`
 	BaselineCovered      bool             `json:"baseline_covered"`
+}
+
+// NeedsAt is the published technical needs a baseline read: their file, revision and SHA-256.
+type NeedsAt struct {
+	File     string `json:"file"`
+	Revision int    `json:"revision"`
+	SHA256   string `json:"sha256"`
 }
 
 // Gather is the baseline itself: the required topics, what covers them, and evidence for each still to draft. It writes
@@ -154,7 +161,7 @@ func Gather(ctx context.Context, project string, cfg *config.Config, audit *Audi
 		}
 	}
 	if published.Present && published.Problem == nil {
-		a.NeedsPublished = map[string]any{"file": NeedsFile, "revision": published.Revision, "sha256": published.SHA256}
+		a.NeedsPublished = &NeedsAt{File: NeedsFile, Revision: deref(published.Revision), SHA256: deref(published.SHA256)}
 	}
 	if len(designs.Designs) > 0 {
 		a.DataNote += " " + designNote
@@ -215,6 +222,17 @@ func Commands(n *Needs) []*cli.Command {
 
 func run(c *cli.Call, n *Needs) (any, error) {
 	f := c.Flags.(*flags)
+	// --from and --decline each take one or more values, as 0.38.1's did ("--from a.md notes/"): the words after them
+	// are theirs. Nothing else takes a word of its own.
+	switch {
+	case len(c.Args) == 0:
+	case len(f.from) > 0:
+		f.from = append(f.from, c.Args...)
+	case len(f.decline) > 0:
+		f.decline = append(f.decline, c.Args...)
+	default:
+		return nil, cli.Usagef("adr baseline takes no words of its own: %s", strings.Join(c.Args, " "))
+	}
 	if adr.IsUnattended(c.Env) {
 		return nil, refusal.New("unattended", "Drafting the architecture decision baseline is an engineer's work, in conversation; a supervised execution does not do it.").
 			Then("Run /mach adr baseline from Claude Code.")
