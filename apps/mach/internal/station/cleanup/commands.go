@@ -147,7 +147,7 @@ type forgetFlags struct {
 func Commands() []*cli.Command {
 	return []*cli.Command{{Name: "cleanup", Summary: "remove a finished ticket, keep what is wanted, and record how it went", Sub: []*cli.Command{
 		ticketCommand("plan", "say what cleaning up a ticket would do and whether it may; changes nothing", false),
-		ticketCommand("run", "clean up a merged or abandoned ticket: archive or keep in Git, then remove", true),
+		ticketCommand("run", "clean up a merged ticket, or one a person abandoned: archive or keep in Git, then remove", true),
 		{Name: "forget", Summary: "list, and with --confirm delete, what cleanup kept for finished tickets", Args: "[<ticket>]",
 			Flags: func(fs *flag.FlagSet) any {
 				f := &forgetFlags{olderThan: &optional{}}

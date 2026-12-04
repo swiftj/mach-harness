@@ -3,6 +3,9 @@ tests/test_adr_baseline.py::CoverageTest -> internal/adr TestCoverage
 tests/test_adr_baseline.py::RequiredTopicsTest -> internal/adr TestRequiredTopics, TestAnEmptyListInTheSettingsFileRequiresNothing
 tests/test_adr_floor_parity.py::FloorParity -> internal/adr TestFloorParity, TestAProjectWithNoCommitReadsItsWorkingTree
 tests/test_adr_settle.py::SettleTextTest -> internal/adr TestAPointLeavesTheOpenListAndItsAnswerJoinsTheDecision, TestARevisedDecisionAndAPointNotDecided, TestTheMoreInformationSectionGoesWhenNothingIsLeftInIt, TestSettleRefusals, TestAcceptWaitsForTheLastPointAndNeverTakesAnEmptyDecision
+tests/test_amended_dependency.py::AmendedDependencyTest -> internal/work TestDependsOnIsCheckedAndNothingIsRecordedOnARefusal, TestTheAmendmentWritesTheDependencyIntoTheSpecAndUndoTakesItAway, TestDependencyWaive; internal/slice TestDependencyOnAnotherSliceNamesNoFailure; internal/factory/belt TestThePlanStepTellsTheContractEngineerToPassDependsOn, TestTheBuildWaitsQuietlyForADependencyAndCarriesOnOnceItIsMerged, TestAParkedDependencySaysTheWaitDoesNotEndByItself, TestASliceTheLedgerDoesNotKnowHoldsNothing, TestAPersonsWordToBuildAnywayEndsTheWait, TestNothingChangesForATicketWithNoAmendment; internal/factory/intake TestThePlanHoldsASliceForADependencyItsAmendmentAddedAndSaysWhereItCameFrom, TestASliceTheLedgerDoesNotKnowIsAWarningOnTheRowNeverADeadEnd, TestASliceNotYetDispatchedWaitsForADependencyItsAmendmentsAdded; internal/factory/decide TestADependencyWaitOffersBuildAnywayAndParkNeitherRecommendedAndIsQuiet, TestBuildItNowAnywayIsThePersonsWordWithTheirReason
+tests/test_amended_dependency.py::MergedOnTheRemoteOnlyTest -> internal/factory/belt TestADependencyMergedOnTheRemoteEndsTheWaitBeforeAnyonePulls, TestWithTheFetchTurnedOffOnlyTheLocalMainIsRead; internal/factory/intake TestWhereADependencyStandsIsReadOnTheCommitTheRoutingSheetGives
+tests/test_annotations_resolve.py::AnnotationsResolveTest -> dropped: a Python-only mechanism (whether names in a function's annotations are defined, for Python 3.9 to 3.13)
 tests/test_audit_state.py::AgreeTest -> dropped: holds run.py, build.py and audit.py to one rule; work.Audit is that one rule, called by each
 tests/test_audit_state.py::BuildStartTest -> internal/station/build TestStartGates, TestASilverAuditLetsTheBuildStartAfterMainMoves, TestAFailedBaselineMakesTheAuditDueUnlessTheGateIsOff
 tests/test_audit_state.py::JudgeTest -> internal/work TestAuditJudge
@@ -48,16 +51,20 @@ tests/test_cell_workspace.py::OpenTest -> internal/work TestOpen; internal/works
 tests/test_cell_workspace.py::ProtectedPathTest -> internal/workspace TestProtected, TestVersionProblem
 tests/test_cell_workspace.py::Sandbox -> dropped: a fixture base class, no tests of its own
 tests/test_command_env.py::GradleHomeTest -> internal/commandenv TestGradleStaysWhereItIsWhenTheFoldersItWritesCanBeWritten, TestARefusedGradleFolderMovesItAndThePersonsSettingsAreStillRead, TestWithNoSettingsOfThePersonsTheGradleNoticeIsAsBefore
+tests/test_command_env.py::InstallerIgnoresTheCacheTest -> dropped: the installer's, step 5
 tests/test_command_env.py::NetworkHintTest -> internal/commandenv TestNetworkHint
 tests/test_command_env.py::OneCacheForTheProjectTest -> internal/commandenv TestARelativeCacheFolderIsTakenFromTheProjectsOwnFolder, TestATicketAndALaneGetTheSameFolderWhenMACHMovesTheCache
 tests/test_command_env.py::PrecedenceTest -> internal/commandenv TestThePersonsOwnVariableIsNeverOverridden, TestTheSettingWithItsPlaceholders, TestTheOrder, TestALeadingVariableWinsAndMovesNothing, TestTheSettingMayReplacePythonDontWriteBytecode, TestNamesAndValuesThatAreLeftOut, TestNamesThatChangeMoreAreAllowedWithANote
 tests/test_command_env.py::SharedAndNeverCommittedTest -> internal/commandenv TestTheCellAndALaneShareTheProjectsCacheAndGitNeverShowsIt
+tests/test_command_env.py::StationWordsTest -> internal/station/audit TestTheAuditSaysAMovedCacheOnceThoughThreeCommandsRan, TestTheAuditSaysNothingWhenNoCacheWasMoved; internal/station/build TestTheBuildsStartSaysAMovedCacheInItsAnswer; internal/station/merge TestTheMergeSaysAMovedCacheInItsAnswer; internal/station/verify TestVerificationSaysAMovedCacheAtItsStart
 tests/test_command_env.py::UnwritableCacheTest -> internal/commandenv TestNpmIsPointedIntoTheProject, TestACacheFolderThatDoesNotExistInAHomeThatCannotBeWritten, TestAnNpmrcCacheIsTheOneTested, TestOnlyToolsTheProjectUses, TestAToolFoundOneLevelDown, TestTheCommonTools, TestCargoAndPnpmAreNeverMoved, TestALaterYarnMovesItsGlobalFolder, TestBrowsersAlreadyThereAreLeftAlone, TestCheckedOncePerStationRun
 tests/test_command_env.py::WritableCacheTest -> internal/commandenv TestWithAWritableCacheTheEnvironmentIsThePersonsPlusMACHsOwn, TestTheProbeLeavesNothingBehind
+tests/test_command_env_numbers.py::FixedPortNoteTest -> internal/station/audit TestFixedPortsInTheTestAndServerSetupAreNamedInANote, TestTheAuditReportCarriesThePortNoteAndTheScoreIsUnchanged
 tests/test_command_env_numbers.py::NumberTest -> internal/commandenv TestCheckoutsThatExistTogetherNeverShareANumber, TestACheckoutThatIsGoneGivesItsNumberBack, TestEveryCommandGetsTheNumberAndAPortBaseAndTheSettingMaySetThem, TestWithNoPlaceToKeepThemTheNumberIsMadeFromThePath, TestAnUnwritableFirstPlaceFallsBackToTheSecond
 tests/test_diagrams.py::RulesTest -> internal/adr TestASmallDiagramOfAnAllowedKindIsInOrder, TestWhatIsRefusedAndInWhichWords
 tests/test_effects.py::CheckTest -> internal/slice TestCheckEffects, TestEffectsIsPure
 tests/test_effects.py::GrammarTest -> internal/slice TestEffectsGrammar, TestEffectsEveryProblem, TestEffectsStructure, TestEffectsHeadingsFencesAndComments, TestEffectsTotal
+tests/test_fast_builds_joined.py::SlowGradleProjectTest -> internal/station/build TestASlowSuiteRunsAtTheCheckpointsAndThePersonIsToldWhereTheTimeWent, TestTheOldWayIsStillThereForAProjectThatAsksForIt
 tests/test_faults.py::MixedVersionsTest -> internal/fault TestARecordOfAMixedInstallFromAnEarlierVersionIsNotOffered
 tests/test_faults.py::RealScriptTest -> internal/fault TestReadingMarkingAndOffering
 tests/test_faults.py::RecordingTest -> internal/fault TestACrashIsRecordedAndAnsweredAsAFault, TestRefusalsUsageErrorsAndSuccessesAreNotRecorded, TestTheSameFaultAgainIsCountedNotFiledTwice, TestAtMostTheCapIsKeptAndReportedOnesGoFirst, TestNothingIsRecordedWithoutAFactoryFolder, TestAFailureToRecordIsSilent, TestARecordHoldsNothingOfThePersonTheProjectOrTheMachine, TestAnErrorIsRecordedByItsInnermostKind, TestProjectIsFoundFromAWorkingCopyAndFromTheFlag, TestScrubKeepsMeaningAndBounds
@@ -87,6 +94,17 @@ tests/test_mach_policy_packs.py::ValidatorTest -> internal/policies TestWithoutP
 tests/test_mach_product_principles.py::ValidatorTest -> internal/slice TestPrinciples, TestPrincipleNotAssessed, TestReadPrinciples, TestStatementAndNeedFindings, TestCheckCommandInputs
 tests/test_mach_scan_floor.py::RuleTest -> internal/scan TestRiskFloorComesFromTheLabels
 tests/test_mach_shipped_effects.py::ValidatorTest -> internal/slice TestShippedEffects, TestReadShipped, TestCheckCommandInputs
+tests/test_missing_folder.py::MissingFolderTest -> internal/cli TestAFolderThatDoesNotExistIsSaidPlainly, TestARepositoryNameGivenAsTheFolderIsNamedAsTheMistake, TestAFolderRemovedUnderThePersonIsSaidToo; internal/issues TestATrackerCommandThatCannotBeStartedFromItsFolderIsARefusal
+tests/test_never_blocked.py::DisplacedWorkerTest -> internal/factory/belt TestEveryStationRefusesADisplacedHolder, TestAHolderlessCallThatChangesSomethingIsRefusedWhileATakeOverStands, TestAHandCommitAfterATakeOverStaysAndIsWarnedAboutOnce, TestAMergeOfMainByHandStays, TestTheTakeOverOfABuildKeepsTheOldWorkersFilesUnderARef; internal/work TestClaimWatchRecordsCommitsOutsideTheStations, TestAnOldPairOfSpecsUnderOneNumberDoesNotBlockEither, TestTheHolderlessRefusalLastsTheClaimWindowOnce
+tests/test_never_blocked.py::EveryDecisionStateTest -> internal/factory/decide TestEveryDecisionStateHasAWayForwardThatIsNotAbandon
+tests/test_never_blocked.py::LanesTest -> internal/factory/belt TestAPersonTakesLiveLanesOverAndTheOldLaneBuilderStops, TestALanesJoinAfterATakeOverStaysAndTheRecordsAgreeWithTheBranch
+tests/test_never_blocked.py::MeetingPointTest -> internal/station/merge TestACopyThatStillChangesSomethingIsRecheckedOnceThenLandsOnTop, TestAConflictAtTheMeetingPointIsRecordedForTheBuilder, TestAlreadyOnMainClosesThisCopysOwnPullRequest, TestAMergeByPersonIsRefusedInsideAnExecutionAndWhileATakeOverStands, TestACopyHoldingNothingMoreThanMainIsClosedOutAsAlreadyOnMain, TestASliceNumberAnotherSliceHoldsOnMainIsRefusedAndRenumberedOnAPersonsWord; internal/station/cleanup TestACopyClosedOutAsAlreadyOnMainIsCleanedUpAsMerged; internal/factory/belt TestAConflictAtTheMeetingPointRoutesToTheBuilder; internal/factory/intake TestTwoSpecsUnderOneNumberOnMainAreFoundByTheirOwnText; internal/work TestAnOldPairOfSpecsUnderOneNumberDoesNotBlockEither
+tests/test_never_blocked.py::OneTicketTest -> internal/factory/belt TestNamingATicketTakesAnotherWorkersStepOverWithAWarning, TestALookWithoutThePersonsWordWritesNothing, TestReadingCommandsNeverDisplaceAnyone, TestTheDisplacedDriverStopsAndAPersonCanTakeItBack, TestTheFactoryNeverTakesAStepOver, TestATakenOverExecutionIsStoppedByTheSupervisor, TestIntentClaimTakesOverOnlyOnAPersonsWord, TestAFailureSaysOnceItWasStartedBeforeItsDependency; internal/factory/decide TestExplainSaysAFailedTicketWasStartedBeforeItsDependency; internal/factory/intake TestAPersonsScheduleStartsAClaimedTicketAndTheFactorysHoldsIt
+tests/test_never_blocked.py::OtherFactoryTest -> internal/factory/intake TestAnUnmergedDependencyAndTheCeilingAreWarningsForAPerson, TestASliceNotTakenInYetIsTakenInFirst, TestASliceAnotherFactoryBuildsIsTakenOnItsOwnBranch
+tests/test_never_blocked.py::PullTest -> internal/factory/intake TestThePullLeavesAClaimedTicketAndSaysHowToTakeIt
+tests/test_never_blocked.py::StoppedTicketWordsTest -> internal/factory/belt TestNoSentenceOffersGivingAStoppedTicketUp, TestTheSkillsStateTheRuleAndKeepNoRefusalForAnotherPersonsHold
+tests/test_never_blocked.py::SupervisorStopTest -> internal/factory/supervise TestATakenOverExecutionIsNotParkedAndItsSliceMovesToTheEngineer, TestTheTakenOverMarkSaysHowItEnded
+tests/test_never_blocked.py::WordsTest -> internal/factory/belt TestNoSentenceSendsAPersonElsewhere, TestTheSkillsStateTheRuleAndKeepNoRefusalForAnotherPersonsHold
 tests/test_park.py::CommandsTest -> internal/work TestParkCommands, TestParkedFixtureIsUnparked
 tests/test_park.py::DecideTest -> dropped: decide's Unpark; the factory area ports it on Ticket.Unpark
 tests/test_park.py::LineTest -> dropped: run.py next and pull on a parked ticket; the factory area ports it on Cell.IsParked
@@ -94,7 +112,9 @@ tests/test_park.py::Parked -> dropped: a fixture base class, no tests of its own
 tests/test_park.py::PlacesTest -> dropped: factory.max_parallel places; the factory area ports it
 tests/test_park.py::SeeingItTest -> dropped: the Factory Floor's view; the apps' service ports it
 tests/test_security_scan.py::DependencyTest -> internal/scan TestPackageJSONSections, TestRequirementsAndConstraints, TestPyprojectPEP621PoetryAndGroups, TestPipfileSetupCfgAndSetupPy, TestGoMod, TestCargoToml, TestGemfile, TestPomAndGradle, TestComposerAndCsproj, TestALockFileChangedAloneIsNamed, TestRemovedDependenciesAndPartialContext, TestDependenciesDeterministicAndBounded, TestAnswersKeepTheirFieldNames
+tests/test_security_scan.py::DocsTest -> internal/scan TestTheTemplateAndTheDefaultTurnTheScanOn, TestTheBuilderAndTheReviewersAreTold
 tests/test_security_scan.py::SecretShapesTest -> internal/scan TestEachWellKnownShapeIsFound, TestAPreviewNeverHoldsTheValue, TestOnlyAddedLinesCount, TestPlaceholdersAndEnvironmentReadsAreSkippedAndSayWhichRule, TestLockFilesAndTestPathsSkipOnlyTheGenericRule, TestBareAssignmentsCountInEnvAndConfigFilesOnly, TestTheSameDiffGivesTheSameAnswerSorted, TestBoundedAndSaysSo, TestFreeTextIsChecked, TestPlainDiffsAndHunksWithSeveralFiles, TestThisFileHoldsNoSecret
+tests/test_sibling_skills.py::SiblingSkillsTest -> internal/factory/belt TestTheContractEngineersBriefIsInTheInstalledIntentSkill
 tests/test_small_change.py::DocumentsTest -> dropped: reads the skill and reference texts, which step 5 rewrites
 tests/test_small_change.py::NeverSmallTest -> internal/studio/brief TestFullSession
 tests/test_small_change.py::PlanTest -> internal/work TestSmallPlanRules
@@ -113,12 +133,17 @@ tests/test_spec_amend.py::AmendUndoTest -> internal/work TestSpecAmendAndUndo
 tests/test_spec_amend.py::CheckPlanGateTest -> internal/work TestCheckPlanClearsAnUnusedDecision
 tests/test_spec_amend.py::SpecAmendTest -> internal/work TestSpecAmendAndUndo
 tests/test_spec_amend.py::SpecAnswerTest -> internal/work TestSpecQuestionAndAnswer
+tests/test_unattended_commands.py::InstructionsTest -> internal/factory/supervise/policy TestEveryPrescribedCommandIsOnePlainAllowedCommand, TestVerifyAndReviewCommandsParseWithTheProgram, TestTheNewFormsAreWhatVerifyAndReviewPrescribe, TestNoUnattendedInstructionPrescribesASecurityException, TestEachUnattendedInstructionFileSaysOnePlainCommandPerCall
+tests/test_unattended_commands.py::MatcherTest -> internal/factory/supervise/policy TestTheRefusedShapesAreRefused, TestThePlainFormsAreAllowed
+tests/test_unattended_commands.py::NativeCommandTest -> internal/factory/supervise/policy TestMACHsOneProgramIsAllowedByItsRuleAndNothingElseIs
 tests/test_validate_slice.py::CommandLineTest -> internal/slice TestCheckCommand, TestCheckCommandOnFixture
 tests/test_validate_slice.py::DocumentationTest -> internal/slice TestEveryRuleCodeIsDocumented
 tests/test_validate_slice.py::FixtureTest -> internal/slice TestFixtureHasNoFindingsAndExpands, TestFixtureSpecsPass
 tests/test_validate_slice.py::MutationTest -> internal/slice TestEachMutationIsReported
 tests/test_validate_slice.py::OpenQuestionsTest -> internal/slice TestOpenQuestionsWarnUntilReady
 tests/test_validate_slice.py::RegistryTest -> internal/slice TestCheckCommand, TestReservedIDForAnotherFeatureWarns, TestSiblingSpecs
+tests/test_workspace_clone.py::CloneKeptInGitTest -> internal/station/cleanup TestOnACloneARePlansRefsStayInTheProjectsGitWithNoArchive
+tests/test_workspace_clone.py::CloneResumeTest -> internal/station/build/lanework TestOnACloneAMissingLaneWorkingCopyIsMadeAgainOnItsCommittedWork, TestOnACloneALostLaneBranchIsPutBackAndTheJoinLandsEverything, TestOnACloneAFolderThatIsNotTheLanesWorkingCopyIsLeftForAPerson, TestOnACloneAJoinStoppedWhileLandingStartsAgainFromTheForkPoint
 tests/test_workspace_clone.py::CloneWithoutHooksTest -> internal/workspace TestMACHsCloneHasNoHooksFolder
 tests/test_workspace_clone.py::ConfigRefusedTest -> internal/workspace TestAutoMakesAWorktreeAndARememberedCloneGivesWayToIt, TestSetToCloneItSaysToUseAWorktree, TestWithoutTheSettingNeitherWorksAndTheOneCommandIsNamed
 tests/test_workspace_clone.py::FallbackTest -> internal/workspace TestAutoFallsBackToACloneSaysSoOnceAndRemembers, TestALockedConfigFallsBackToAClone, TestTheCloneLeavesOutClaudeConfigAndTheBranchKeepsIt, TestTheCloneHasOriginAsTheProjectDoes, TestAnOriginWithAPasswordIsNotCopied, TestWorktreeForcedKeepsTheErrorAndNamesTheSetting, TestCloneForcedMakesACloneWhereAWorktreeWouldWork, TestAnUnknownSettingIsAuto, TestTheListingFindsBothKindsAndRemovingLeavesNothing, TestATicketOpenedBeforeHasNoCheckoutFieldAndIsAWorktree, TestSyncMovesTheBranchOutAndMainIn, TestAFailedSyncIsSaidPlainly
@@ -159,6 +184,7 @@ tests/test_observe_bands.py::SettingsTest -> internal/station/observe TestBandSe
 tests/test_observe_bands.py::DismissTest -> internal/station/observe TestDismissingABreach, TestDismissRefusals
 tests/test_observe_bands.py::RunWiringTest -> internal/station/observe TestObservePassDue
 tests/test_observe_bands.py::NeverActsTest -> dropped: it read the Python source for forbidden words; bands.go imports nothing that starts a program or files a ticket
+tests/test_slow_tests.py::CleanupRecordTest -> internal/station/cleanup TestTheRunRecordCarriesTheLastWholeRunsSlowestFiles, TestASuccessfulRunAfterTheMerge; internal/station/build/suite TestAWholeRunKeepsItsSlowestFiles
 tests/test_slow_tests.py::ObserveTest -> internal/station/observe TestSlowTestsAcrossTickets, TestSlowTestsTicket
 tests/test_factory_evals.py::Base -> dropped: a fixture base class, no tests of its own
 tests/test_factory_evals.py::CaseTest -> internal/station/observe/evals TestCollectMakesARedactedCaseFromAMergedTicketOnly, TestAnArchiveNotKeptAndASquashedTicket, TestAnEscapedDefectAndACaseByHand, TestEvalWorkIsAPersons, TestACaseFromA0381Ticket
@@ -185,12 +211,16 @@ tests/test_review.py::RepeatedRoundTest -> internal/station/review TestAVoidedAp
 tests/test_review.py::LaterRoundTest -> internal/station/review TestRoundTwoCarriesTheDeltaAndRestrictsBlockers, TestALaterRoundCanRaiseANewHighSecurityBlockerOnAnyFile, TestMediumStartWritesThePacketAndTheDiff, TestTheRevisingFixtureIsReviewedAgainWithADelta
 tests/test_review.py::HeadlessEvidenceTest -> internal/station/review TestHeadlessEvidenceIsSaidAndOtherwiseThePacketIsAsBefore
 tests/test_security_exception.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_security_exception.py::MergeTest -> internal/station/merge TestAnExceptedApprovalMergesByAPersonsWord, TestAnExceptedApprovalMergesAndThePullRequestSaysSo, TestANewCommitVoidsAnExceptedApprovalAsItVoidsAny, TestAnExpiredExceptionStopsTheMergeForAPerson, TestARenewedExceptionLetsTheMergeGoOn, TestRevalidationKeepsTheExceptionAsItKeepsTheApproval; internal/factory/belt TestAnExpiredSecurityExceptionIsAStopAndARenewalSendsItToTheMerge
+tests/test_security_exception.py::RunRecordTest -> internal/station/cleanup TestTheRunRecordCountsExceptionsWithoutTheReasonOrTheName
+tests/test_security_exception.py::UnattendedTest -> internal/factory/supervise TestTheBeltAndTheSupervisorNeverNameIt; internal/factory/supervise/policy TestTheConsentedToolListIsUnchanged, TestTheSupervisorStillRefusesWeakenedReviewSettings; internal/station/observe TestObserveNeverProposesAnException
 tests/test_security_exception.py::WhatMayBeExceptedTest -> internal/station/review TestALoneVetoingBlockerIsExceptedAndTheRoundTakesTheCount, TestOnlyAVetoingBlockerIsExcepted, TestASecuritySeatBlockerStaysVetoingIfTheSettingChanges, TestARoundWithoutAStandingVetoHasNothingToExcept, TestAFactoryTuningTicketIsNeverExcepted
 tests/test_security_exception.py::RecountTest -> internal/station/review TestTheRecount
 tests/test_security_exception.py::WhoAndWhyTest -> internal/station/review TestWhoAndWhy
 tests/test_security_exception.py::WhenTest -> internal/station/review TestWhenAnExceptionMayBeRecorded
 tests/test_security_exception.py::ApprovalStillNeededTest -> internal/station/review TestAnExceptionIsNotAPersonsApproval, TestARenewalOnceAnExceptionExpired
 tests/test_security_exception.py::LifecycleTest -> internal/station/review TestTheLogRecordsCodesAndNeverTheReasonOrTheName
+tests/test_review_noise.py::ShownTest -> internal/station/merge TestThePullRequestReviewAndTheRecordShowWeightsAndTheNitsNotKept
 tests/test_review_noise.py::WeightTest -> internal/station/review TestAWeightIsForANoteAndIsImportantOrNit, TestTheDefaultCapKeepsTheFirstFiveNitsInTheSeatsOrder, TestTheCapIsASettingAndNeverDropsABlockerOrAnImportantNote, TestFindingsMDListsImportantNotesAndTheKeptNitsWithTheCount
 tests/test_review_noise.py::TallyUnchangedTest -> internal/station/review TestTheTallyIsIdenticalWithAndWithoutNits
 tests/test_review_noise.py::RateTest -> internal/station/review TestRatings
@@ -204,6 +234,8 @@ tests/test_security_scan.py::ScannerReportsTest -> internal/station/review TestS
 tests/test_mach_scan_floor.py::ReviewTest -> internal/station/review TestReviewNeverSeatsAScanTicketBelowItsFloor
 tests/test_mach_product_principles.py::ReviewCitationTest -> internal/station/review TestPrincipleCitations
 tests/test_mach_policy_packs.py::ReviewTest -> internal/station/review TestPolicyCitationsAndThePacketsPacks, TestATuningTicketTouchingADRsOrPacksAndAnEditedADRAreRefused
+tests/test_amendment_shown.py::AgentRule -> dropped: it read the text of templates/claude-block.md, which the installer writes into a project; the installer's, step 5
+tests/test_amendment_shown.py::RecordShowsAmendments -> internal/station/merge/record TestTheRecordNamesTheAmendedSpecAndListsEachAmendment, TestAPersonsWordsInAnAmendmentAreMadeInert, TestARecordWithoutAmendmentsIsAsBefore
 tests/test_amendment_shown.py::ReviewShowsAmendments -> internal/station/review TestTheReviewShowsTheSpecsAmendments
 tests/test_adr.py::ReviewTest -> internal/station/review TestABlockerMayCiteOnlyAnADRInForce, TestATuningTicketTouchingADRsOrPacksAndAnEditedADRAreRefused
 tests/test_main_between_tasks.py::ReviewStartsFromTheNewerMainTest -> internal/station/review TestTheBaseIsTheNewestMainTheBuildBroughtIn
@@ -221,6 +253,8 @@ tests/test_change_record.py::ApprovalBindingTest -> internal/station/merge TestA
 tests/test_change_record.py::SettingsTest -> internal/station/merge TestRecordsSettingsAndPaths, TestAnEarlierLifeOfTheTicketKeepsItsRecord
 tests/test_merge_retry.py::MergeRetryTest -> internal/station/merge TestAFailureOutsideThatPassesAgainMergesAsSuspectedFlaky, TestATestFailingInTheTicketsOwnFilesGoesBackToBuild, TestAFailureWhoseTestsCannotBeNamedGoesBackToBuild, TestASecondFailureOutsideStopsForAPersonWithNoRoundUsed, TestTryTheMergeAgainRunsTheTestsAgainAndMerges, TestTriedAgainAndFailingOutsideAgainCountsTheStops, TestSendItBackToTheBuilderIsAPersonsDecision, TestACommitAddedAfterTheStopVoidsTheApproval
 tests/test_merge_retry.py::OutsideRuleTest -> internal/station/merge TestFailingPlacesAndTouches
+tests/test_merge_overlap.py::IntakeDependsTest -> internal/factory/intake TestDispatchRecordsTheSlicesThisOneDependsOn
+tests/test_merge_overlap.py::NoRoundTest -> internal/station/merge TestAVoidedApprovalIsReviewedAgainInTheSameRoundAndThenLands
 tests/test_merge_overlap.py::TriggerTest -> internal/station/merge TestAFileThisTicketAlsoChangedVoidsTheApproval, TestALandedSliceChangingARuleThisSpecListsVoidsTheApproval, TestALandedSliceRetiringARuleOfADependencyVoidsTheApproval
 tests/test_merge_overlap.py::NoTriggerTest -> internal/station/merge TestUnrelatedWorkLandsAndTheTicketMerges, TestMainNotMovedMakesNoCheckAndTheSettingTurnsItOff
 tests/test_team_merge.py::SharedMainMovedTest -> internal/station/merge TestTheStationFetchesTheSharedMainAndTestsOnIt, TestAnUnreachableRemoteMergesNothing
@@ -329,13 +363,18 @@ tests/test_fast_builds.py::CalibrationTest -> internal/station/build/suite TestC
 tests/test_fast_builds.py::EstimateTest -> internal/station/build/suite TestTheEstimateAgainstTheWholeSuiteAtEveryTask
 tests/test_heavy_tests.py::CheckpointTest -> internal/station/build/suite TestACheckpointLeavesTheHeavyTestsOutUnlessATaskTouchedWhatTheyGuard, TestAChangeToAGuardedFileIsCarriedToTheNextCheckpoint
 tests/test_heavy_tests.py::AbsentTest -> internal/station/build/suite TestTheHeavySetting
+tests/test_heavy_tests.py::QualifyTest -> internal/factory/doctor/qualify TestQualificationRunsTheWholeSuiteWithHeavyTestsSet
 tests/test_heavy_tests.py::SettingTest -> internal/station/build/suite TestTheHeavySetting
 tests/test_heavy_tests.py::OtherRunnersTest -> internal/station/build/suite TestCheckpointCommandShapes
 tests/test_heavy_tests.py::CommandShapeTest -> internal/station/build/suite TestCheckpointCommandShapes, TestGlobs
 tests/test_heavy_tests.py::LaneTest -> internal/station/build/suite TestFoldLaneHeavy, TestALanesLastStepRunsTheWholeSuiteAndItsSetupIsItsOwn
+tests/test_heavy_tests.py::WhereItCountsTest -> internal/station/verify TestVerificationRunsTheWholeSuiteWhateverTheHeavySetting; internal/station/merge TestTheMergeReTestRunsTheWholeSuiteWhateverTheHeavySetting; internal/station/build/suite TestACheckpointLeavesTheHeavyTestsOutUnlessATaskTouchedWhatTheyGuard
 tests/test_slow_tests.py::RunnerReportTest -> internal/station/build/suite TestReportFlags, TestAWholeRunKeepsItsSlowestFiles, TestReportReaders
+tests/test_build_flaky.py::F -> dropped: not a test class of MACH's, the sample test file FlakyTest writes, held in a string
 tests/test_build_flaky.py::FlakyTest -> internal/station/build/suite TestAFailureOutsideTheTicketThatPassesAgainIsSuspectedFlaky, TestASecondFailureIsARealFailure, TestAFailureInTheTicketsOwnTestsIsNeverRunAgain, TestAFlakyTestFileTheTicketChangedIsItsOwn, TestFlakyReportReadsTheLanesTasks
 tests/test_build_flaky.py::FailingTestsTest -> internal/station/build/suite TestFailingTestsOfEachRunner
+tests/test_build_setup.py::MergeRunSetupTest -> internal/station/merge TestAMergeThatChangedDependenciesSetsTheMainCheckoutUp
+tests/test_build_setup.py::MergeSetupTest -> internal/station/merge TestNoDependencyChangeRunsNoSetup, TestAChangedLockfileRunsTheRecordedSetupInTheProject, TestAFailingSetupIsOneSentenceAndTheSettingsNameItWhenTheBuildDidNot, TestWithoutASetupCommandTheChangeIsSaid
 tests/test_build_setup.py::SetupAtStartTest -> internal/station/build/suite TestSetupRunsOnceWhileTheDependencyFilesAreUnchanged, TestAFailingSetupIsSaidAsTheSetup
 tests/test_build_setup.py::NotSetUpTest -> internal/station/build/suite TestABaselineThatCannotRunIsAWorkingCopyNotSetUp, TestAMissingDependencyAfterASetupIsNamed, TestAFailingTestIsStillAFailingSuite, TestWhatCountsAsAMissingToolOrDependency, TestDependencyFiles
 tests/test_build_setup.py::LaneSetupTest -> internal/station/build/suite TestALanesLastStepRunsTheWholeSuiteAndItsSetupIsItsOwn

@@ -369,7 +369,7 @@ func (s *station) widen() verb {
 }
 
 func (s *station) status() verb {
-	return verb{name: "status", args: "[<ticket>]", summary: "show one ticket, or list every ticket on this machine",
+	return verb{name: "status", args: "[<ticket>]", summary: "show one ticket, or list every ticket on this machine", mayTicket: true,
 		run: func(c *cli.Call) (any, error) {
 			if id := c.Arg(0); id != "" {
 				t, err := FindIn(c.Project, id, EnvOf(c))
