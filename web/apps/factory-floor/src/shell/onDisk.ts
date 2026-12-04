@@ -6,8 +6,8 @@
  * holds a lifecycle log and cell.json (`freshness.sources[].cell`). A folder the scene holds no cell
  * for, or holds one for that its records say finished, is said here. Nothing is invented for such a
  * ticket: only that its folder exists, and what was or was not received. A folder with cell.json and
- * no lifecycle log is a ticket whose stations wrote no record at all (the lifecycle helper could not
- * be loaded, so nothing is written): that is told from the files and said so.
+ * no lifecycle log is a ticket whose stations wrote no record at all (MACH's program
+ * could not write its records): that is told from the files and said so.
  */
 import type { CellState, Scene } from "../sim";
 import { finishedAt } from "../sim";
@@ -41,8 +41,8 @@ export interface OnDiskLine {
  */
 export const ON_DISK_GRACE_MS = 15_000;
 
-/** The installed lifecycle helper every station loads to write its records. */
-export const LIFECYCLE_HELPER = ".claude/skills/mach-intent/scripts/lifecycle.py";
+/** MACH's program in the project: every station is one of its commands, and it writes their records. */
+export const MACH_PROGRAM = ".factory/bin/mach";
 
 /** The lines to show at `now` (Unix ms), in ticket order. */
 export function onDiskLines(folders: readonly CellFolder[], scene: Pick<Scene, "cells">, now: number): OnDiskLine[] {
@@ -58,7 +58,7 @@ export function onDiskLines(folders: readonly CellFolder[], scene: Pick<Scene, "
         ticketId: t,
         kind: "no-records",
         text: `Ticket ${t} has a workspace on this computer, but no station has written a record for it: its folder holds cell.json and no lifecycle log.`,
-        action: `If a station is working on it, its lifecycle helper (${LIFECYCLE_HELPER}) is probably missing, so nothing it does is recorded: /mach doctor says when MACH's files are missing, and running the installer again restores them.`,
+        action: `If a station is working on it, MACH's program (${MACH_PROGRAM}) is probably missing or not the one installed, so nothing it does is recorded: /mach doctor says when MACH's files are missing, and running mach install again restores them.`,
       });
     } else if (!cell && seenFor >= ON_DISK_GRACE_MS) {
       out.push({

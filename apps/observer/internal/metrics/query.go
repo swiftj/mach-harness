@@ -295,7 +295,7 @@ func (t *Table) row(d Def, q Query) Row {
 			return none("unknown", row.StatusReason)
 		}
 		src = q.Runs
-		row.Population = d.Denominator + " among the last " + strconv.Itoa(q.LastRuns) + " finished runs by closed_at (observe.py's population; " +
+		row.Population = d.Denominator + " among the last " + strconv.Itoa(q.LastRuns) + " finished runs by closed_at (the observe station's population; " +
 			strconv.Itoa(q.RunsSelected) + " held)"
 	}
 	for _, k := range sortedKeys(q.Filters) {
@@ -503,7 +503,7 @@ func (t *Table) row(d Def, q Query) Row {
 	if q.Runs != nil && refused > 0 {
 		for i := range fig.Coverage.Excluded {
 			if fig.Coverage.Excluded[i].Reason == exRefused {
-				fig.Coverage.Excluded[i].Reason = exRefused + "; observe.py would count those with a non-empty ticket id, and whether they fall among the last runs is not known"
+				fig.Coverage.Excluded[i].Reason = exRefused + "; the observe station would count those with a non-empty ticket id, and whether they fall among the last runs is not known"
 			}
 		}
 	}

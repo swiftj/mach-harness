@@ -31,7 +31,7 @@ export const METRIC_IDS = [
 ] as const;
 export type MetricId = (typeof METRIC_IDS)[number];
 
-/** The observe station's scorecard, in observe.py's order (shared contracts 4.4). */
+/** The observe station's scorecard, in mach observe's order (shared contracts 4.4). */
 export const SCORECARD_IDS = ["Q3", "Q2", "R5", "G1", "R6", "G2"] as const satisfies readonly MetricId[];
 
 export type MetricKind = "rate" | "mean" | "count" | "duration";

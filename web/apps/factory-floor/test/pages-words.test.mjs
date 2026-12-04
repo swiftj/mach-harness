@@ -63,7 +63,7 @@ export function faultsIn(text) {
     [/—/g, "an em dash"],
     [/(?<!\d )\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}\b(?!:)/g, "a date with its month first"],
     [/\b(?:Today|Yesterday|today|yesterday|\d{1,2} [A-Z][a-z]{2}) \d{1,2}:\d{2}:\d{2}/g, "seconds outside a list of records"],
-    [/\bobserve\.py\b|\bcleanup writes\b|\blifecycle log\b|\bhuman_approval\b|\bevent contract\b/g, "a record or file name"],
+    [/\bcleanup writes\b|\blifecycle log\b|\bhuman_approval\b|\bevent contract\b/g, "a record or file name"],
   ];
   for (const [re, what] of checks) for (const m of text.matchAll(re)) found.push(`${what}: "${m[0]}"`);
   return [...new Set(found)];

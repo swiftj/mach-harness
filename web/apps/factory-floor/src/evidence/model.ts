@@ -136,7 +136,7 @@ export const KIND_WORDS: Readonly<Record<string, string>> = { scenario: "Scenari
 /** M15: the two sides of a design mock's check, in words (never colour alone). */
 export const ROLE_WORDS: Readonly<Record<MockRole, string>> = { "approved-mock": "Approved mock", capture: "Captured screen" };
 
-/** M15: a design mock's recorded result in words, as verify.py compare records it. Nothing is compared here. */
+/** M15: a design mock's recorded result in words, as mach verify compare records it. Nothing is compared here. */
 export function mockResultWords(mock: MockFacts): string {
   const result = mock.compared === "matches" ? "Matches the approved mock" : mock.compared === "differs" ? "Differs from the approved mock" : mock.compared === "cannot compare" ? "Could not be compared" : "Result not recorded";
   const binding = mock.binding === true ? "Binding: a difference fails this check." : mock.binding === false ? "Not binding: a difference is a finding for the review panel's product seat." : "Whether it binds is not recorded.";

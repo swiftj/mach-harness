@@ -40,7 +40,7 @@ test("causes point backwards; real kinds leave cause null, as MACH does today", 
   }
 });
 
-// The data fields each real emitter writes (intake.py, supervisor.py, activation.py).
+// The data fields each real emitter writes (mach's intake and supervisor, and mach factory).
 const REAL_FIELDS = {
   "factory.activated": ["autonomy", "by", "limits", "allow_merge", "persistent", "backlog", "excluded_slices"],
   "intake.validated": ["digest"],
@@ -196,7 +196,7 @@ test("every artifact has a writer, and an agent writer was at work when it was w
   }
 });
 
-test("stations follow run.py's table, and stages change only as the station scripts change them", () => {
+test("stations follow mach next's table, and stages change only as the stations change them", () => {
   const stage = new Map(); // ticket -> stage (absent: no cell)
   const archived = new Set();
   for (const e of events) {
@@ -247,7 +247,7 @@ test("review rounds never exceed three, are numbered by judging round, and the f
   assert.ok(after.data.delta && after.data.delta.earlier_blocker_files.length > 0);
 });
 
-test("votes follow from findings, and the decision follows review.py's rules", () => {
+test("votes follow from findings, and the decision follows mach review's rules", () => {
   for (const decided of of("review.decided")) {
     const started = of("review.started").find((e) => e.ticket_id === decided.ticket_id && e.data.round === decided.data.round);
     const votes = of("review.vote").filter((e) => e.ticket_id === decided.ticket_id && e.data.round === decided.data.round);

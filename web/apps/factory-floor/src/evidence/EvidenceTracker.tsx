@@ -457,7 +457,7 @@ function ViewerColumn({ model, check, file, client }: { model: EvidenceModel; ch
 /**
  * M15: a design mock's check (M14 part C): the approved mock and the captured screen side by side (stacked
  * when narrow), each named in words, with the recorded result and the verifier's words beside them as
- * plain text. The page compares nothing: what it says is what verify.py compare recorded. Selecting the
+ * plain text. The page compares nothing: what it says is what mach verify compare recorded. Selecting the
  * check is selecting the pair: both pictures are requested, by catalog id, and only while media is on.
  */
 function MockCompare({ model, check, file, client }: { model: EvidenceModel; check: EvidenceCheck; file: EvidenceFile; client: ObserverClient | null }) {

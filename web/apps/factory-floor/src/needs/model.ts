@@ -191,7 +191,7 @@ export function readStopped(value: unknown): StoppedFacts | null {
  */
 export const PARK = "park";
 export const UNPARK = "unpark";
-/** The most characters of a reason for parking MACH keeps (skills/intent/scripts/parking.py WHY_LIMIT). */
+/** The most characters of a reason for parking MACH keeps (mach's work.whyLimit). */
 export const PARK_REASON_MAX = 2000;
 
 /** MACH's key for abandoning a ticket: shown apart from the ways forward, and always confirmed. */
@@ -401,7 +401,7 @@ export interface AnswerDraft {
 
 /**
  * The answers to send, or what is still missing, in words. Every question is answered or left open, and at
- * least one answered (MACH's own rule, act.py). The person's words are sent as written.
+ * least one answered (MACH's own rule, mach decide do answers). The person's words are sent as written.
  */
 export function answersPayload(questions: readonly NeedQuestion[], drafts: Readonly<Record<number, AnswerDraft>>): { readonly answers: NonNullable<DecisionBody["answers"]> | null; readonly problem: string | null } {
   const out: ({ readonly n: number; readonly answer: string } | { readonly n: number; readonly leave_open: true })[] = [];

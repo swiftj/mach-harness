@@ -3,7 +3,7 @@
  * file it comes from, so the simulation cannot drift into a vocabulary of its own.
  */
 
-/** Real stations in belt order (CLAUDE.md section 5; skills/run/scripts/run.py). */
+/** Real stations in belt order (CLAUDE.md section 5; mach next). */
 export const STATIONS = [
   "intake",
   "groom",
@@ -19,7 +19,7 @@ export const STATIONS = [
 ] as const;
 export type StationId = (typeof STATIONS)[number];
 
-/** Stages a cell records in cell.json (run.py next_step). */
+/** Stages a cell records in cell.json (mach next reads them). */
 export const CELL_STAGES = [
   "interview",
   "spec-open",
@@ -36,7 +36,7 @@ export const CELL_STAGES = [
 ] as const;
 export type CellStage = (typeof CELL_STAGES)[number];
 
-/** What run.py next_step can answer ("action"). */
+/** What mach next can answer ("action"). */
 export const STEP_ACTIONS = ["audit", "groom", "plan", "build", "revise", "verify", "review", "merge", "cleanup", "stop"] as const;
 export type StepAction = (typeof STEP_ACTIONS)[number];
 
@@ -55,7 +55,7 @@ export const ACTION_STATION: Readonly<Record<StepAction, StationId | null>> = {
 };
 
 /**
- * run.py next_step as a table: for each recorded stage, the actions it can answer. `none` is a
+ * mach next as a table: for each recorded stage, the actions it can answer. `none` is a
  * ticket with no cell (not yet groomed, or finished and cleaned up). Tests check every station the
  * scenario enters against this table.
  */
@@ -76,39 +76,39 @@ export const NEXT_ACTIONS: Readonly<Record<CellStage | "none", readonly StepActi
 };
 
 /**
- * Stage changes the station scripts can make, with the script that makes them. A failed
- * verification leaves the stage at `built` (verify.py cmd_finish), so it is not a stage change.
+ * Stage changes the stations can make, with the mach command that makes them. A failed
+ * verification leaves the stage at `built` (mach verify finish), so it is not a stage change.
  */
 export const STAGE_TRANSITIONS: ReadonlyArray<{ from: CellStage | null; to: CellStage; by: string }> = [
-  { from: null, to: "interview", by: "cell.py open" },
-  { from: null, to: "spec-ready", by: "intake.py open_cell (cell.py open, then finalize)" },
-  { from: "interview", to: "spec-ready", by: "cell.py finalize" },
-  { from: "interview", to: "spec-open", by: "cell.py finalize" },
-  { from: "spec-ready", to: "planned", by: "cell.py check-plan" },
-  { from: "planned", to: "building", by: "build.py start" },
-  { from: "building", to: "built", by: "build.py finish" },
-  { from: "built", to: "building", by: "build.py revise" },
-  { from: "built", to: "blocked", by: "build.py revise (third failed round)" },
-  { from: "built", to: "verified", by: "verify.py finish (PASS)" },
-  { from: "verified", to: "approved", by: "review.py tally (APPROVED)" },
-  { from: "verified", to: "awaiting-human", by: "review.py tally (AWAITING_HUMAN)" },
-  { from: "verified", to: "built", by: "review.py tally (REJECTED)" },
-  { from: "verified", to: "blocked", by: "review.py tally (ESCALATE)" },
-  { from: "awaiting-human", to: "approved", by: "review.py approve-human" },
-  { from: "approved", to: "built", by: "merge.py (approval void, or suite fails after revalidation)" },
-  { from: "approved", to: "pr-open", by: "merge.py run (pr)" },
-  { from: "approved", to: "merged", by: "merge.py run" },
-  { from: "pr-open", to: "merged", by: "merge.py run" },
+  { from: null, to: "interview", by: "mach intent open" },
+  { from: null, to: "spec-ready", by: "mach product dispatch (mach intent open, then finalize)" },
+  { from: "interview", to: "spec-ready", by: "mach intent finalize" },
+  { from: "interview", to: "spec-open", by: "mach intent finalize" },
+  { from: "spec-ready", to: "planned", by: "mach intent check-plan" },
+  { from: "planned", to: "building", by: "mach build start" },
+  { from: "building", to: "built", by: "mach build finish" },
+  { from: "built", to: "building", by: "mach build revise" },
+  { from: "built", to: "blocked", by: "mach build revise (third failed round)" },
+  { from: "built", to: "verified", by: "mach verify finish (PASS)" },
+  { from: "verified", to: "approved", by: "mach review tally (APPROVED)" },
+  { from: "verified", to: "awaiting-human", by: "mach review tally (AWAITING_HUMAN)" },
+  { from: "verified", to: "built", by: "mach review tally (REJECTED)" },
+  { from: "verified", to: "blocked", by: "mach review tally (ESCALATE)" },
+  { from: "awaiting-human", to: "approved", by: "mach review approve-human" },
+  { from: "approved", to: "built", by: "mach merge run (approval void, or suite fails after revalidation)" },
+  { from: "approved", to: "pr-open", by: "mach merge run (pr)" },
+  { from: "approved", to: "merged", by: "mach merge run" },
+  { from: "pr-open", to: "merged", by: "mach merge run" },
 ];
 
-/** The intake scheduler's view of a slice (intake.py plan, plus the contract's names). */
+/** The intake scheduler's view of a slice (mach product plan, plus the contract's names). */
 export const SCHEDULER_STATES = ["materialized", "waiting-on-dependency", "eligible", "dispatched", "integrated"] as const;
 export type SchedulerState = (typeof SCHEDULER_STATES)[number];
 
 export const RISKS = ["Low", "Medium", "High"] as const;
 export type Risk = (typeof RISKS)[number];
 
-/** Model tiers (CLAUDE.md section 2; run.py Project.model). */
+/** Model tiers (CLAUDE.md section 2; the `models` settings in .factory/config.json). */
 export type ModelTier = "planning" | "contracts" | "build" | "utility";
 export type ModelId = "fable" | "opus" | "sonnet" | "haiku";
 export type Effort = "low" | "medium" | "high";
@@ -123,7 +123,7 @@ export const TIER_MODEL: Readonly<Record<ModelTier, ModelId>> = { planning: "fab
 
 /**
  * Who does the work inside one execution of the belt workflow (workflows/belt.js):
- * - `clerk`: the Haiku relay that runs one run.py command and reports its JSON;
+ * - `clerk`: the Haiku relay that runs one mach command and reports its JSON;
  * - `intent`: the worker the belt starts for a `plan` step (the intent skill on the contracts tier),
  *   which starts the `contract-engineer` agent (agents/contract-engineer.md);
  * - `builder`, `verifier`, `reviewer`: agents/*.md;
@@ -141,25 +141,25 @@ export const AGENT_TYPES: Readonly<Partial<Record<AgentRole, string>>> = {
   reviewer: "mach:reviewer",
 };
 
-/** Review seats (review.py ROLES). */
+/** Review seats (mach review: its seats). */
 export const REVIEW_SEATS = ["architecture", "security", "product", "general"] as const;
 export type ReviewSeat = (typeof REVIEW_SEATS)[number];
 
-/** Review panels by risk (review.py PANELS); High seats run on the contracts tier, others on build. */
+/** Review panels by risk (mach review: its panels); High seats run on the contracts tier, others on build. */
 export const PANELS: Readonly<Record<Risk, { reviewers: number; approvals: number; human_approval: boolean }>> = {
   High: { reviewers: 3, approvals: 3, human_approval: true },
   Medium: { reviewers: 3, approvals: 2, human_approval: false },
   Low: { reviewers: 1, approvals: 1, human_approval: false },
 };
 
-/** Judging rounds per ticket, counting failed verifications (review.py MAX_LOOPS, build.py revise). */
+/** Judging rounds per ticket, counting failed verifications (mach review tally, mach build revise). */
 export const MAX_ROUNDS = 3;
 
 /** Phases of the belt workflow (workflows/belt.js meta.phases). */
 export const BELT_PHASES = ["Preflight", "Groom", "Build", "Verify", "Review", "Wrap up", "Learn"] as const;
 export type BeltPhase = (typeof BELT_PHASES)[number];
 
-/** Build task kinds (build.py KINDS) and the step that completes each (STEP_FOR). */
+/** Build task kinds (mach build) and the step that completes each. */
 export const TASK_KINDS = ["test", "impl", "contract", "refactor", "docs"] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 export const TASK_STEP: Readonly<Record<TaskKind, "red" | "green" | "done">> = {
@@ -170,7 +170,7 @@ export const TASK_STEP: Readonly<Record<TaskKind, "red" | "green" | "done">> = {
   docs: "done",
 };
 
-/** Built-in tools an execution may use (policy.py BASE_TOOLS), plus the shell. */
+/** Built-in tools an execution may use (the Factory policy's base tools), plus the shell. */
 export const TOOLS = ["Workflow", "Skill", "Agent", "Read", "Write", "Edit", "Glob", "Grep", "Bash"] as const;
 export type ToolName = (typeof TOOLS)[number];
 
@@ -202,5 +202,5 @@ export const ARTIFACT_KINDS = [
 ] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 
-/** Verification evidence kinds (verify.py REQUIRED_EVIDENCE for a web slice). */
+/** Verification evidence kinds (mach verify: the evidence a web slice requires). */
 export type AppType = "web" | "cli" | "api" | "rest" | "grpc" | "desktop" | "mobile" | "library";

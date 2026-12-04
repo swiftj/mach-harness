@@ -18,7 +18,7 @@
  *   135 (SLICE-025, High)    waits for SLICE-022 and SLICE-024 throughout.
  *
  * The supervisor ticks every 60 s (poll_seconds 60): it observes stage changes, records the plan,
- * notices finished executions and starts new ones only on ticks, as supervisor.py does.
+ * notices finished executions and starts new ones only on ticks, as mach's supervisor (mach factory serve) does.
  */
 import type { AnySimEvent, EventDataMap } from "../events";
 import type { Chapter, Fixture } from "../model";
@@ -99,17 +99,17 @@ export function buildScenario(): Fixture {
   rec.emit(t1 + 760, "dependency.blocked", { reasons: ["It waits for SLICE-022 to be integrated (now queued).", "It waits for SLICE-024 to be integrated (now queued)."] }, sliceEnv("SLICE-025"));
   rec.emit(t1 + 1000, "revision.discovered", { from_commit: null, commit: PRODUCT_COMMIT }, { source: "supervisor", refs: { integration_branch: PROJECT.integrationBranch } });
 
-  /** intake.py open_cell: open, write intent.md, finalize to spec-ready, record work.scheduled. */
+  /** mach product dispatch: open, write intent.md, finalize to spec-ready, record work.scheduled. */
   const dispatch = (slice: string, t: number): number => {
     const lane = laneOf(slice);
     const def = DEFINITIONS.slices[slice];
-    const script = { agent_id: null, call_id: null, script: "intake.py open_cell" };
+    const script = { agent_id: null, call_id: null, script: "mach product dispatch" };
     lane.writeArtifact(t, { kind: "intent", path: "intent.md", label: "intent.md", summary: `Why, from product/intents/${slice}.md; approved by ${PEOPLE.productManager}` }, script, null);
-    lane.writeArtifact(t + 150, { kind: "spec", path: def?.specPath ?? "spec.md", label: "spec.md", summary: "The approved slice spec, checked against its SHA-256" }, { ...script, script: "cell.py finalize" }, null);
-    lane.writeArtifact(t + 250, { kind: "spec", path: "spec.json", label: "spec.json", summary: "The spec as data, every matrix rule expanded" }, { ...script, script: "cell.py finalize" }, null);
+    lane.writeArtifact(t + 150, { kind: "spec", path: def?.specPath ?? "spec.md", label: "spec.md", summary: "The approved slice spec, checked against its SHA-256" }, { ...script, script: "mach intent finalize" }, null);
+    lane.writeArtifact(t + 250, { kind: "spec", path: "spec.json", label: "spec.json", summary: "The spec as data, every matrix rule expanded" }, { ...script, script: "mach intent finalize" }, null);
     const specCommit = sha40(`${lane.ticket}-spec`);
-    lane.writeArtifact(t + 300, { kind: "commit", path: `feature/${lane.ticket}`, id: `${lane.ticket}:commit:${specCommit.slice(0, 7)}`, label: `spec(${slice}): ${title(slice)} [${lane.ticket}]`, summary: def?.specPath ?? "", sha: specCommit }, { ...script, script: "cell.py finalize" }, null);
-    lane.setStage(t + 400, "spec-ready", "intake.py open_cell (cell.py open, then finalize)");
+    lane.writeArtifact(t + 300, { kind: "commit", path: `feature/${lane.ticket}`, id: `${lane.ticket}:commit:${specCommit.slice(0, 7)}`, label: `spec(${slice}): ${title(slice)} [${lane.ticket}]`, summary: def?.specPath ?? "", sha: specCommit }, { ...script, script: "mach intent finalize" }, null);
+    lane.setStage(t + 400, "spec-ready", "mach product dispatch (mach intent open, then finalize)");
     rec.emit(t + 500, "work.scheduled", { stage: "spec-ready", risk: risk(slice), branch: `feature/${lane.ticket}`, by: "supervisor", authorization: `runner ${RUNNER}; supervised` },
       sliceEnv(slice, { refs: { cell: `.factory/worktrees/${lane.ticket}/cell.json` } }));
     return t + 700;

@@ -1,6 +1,6 @@
 /**
- * The event model. The envelope is the real MACH Factory event, version 3 (M11: intake.py
- * Factory.emit, EVENT_VERSION 3; no project_id or wave_id, an epic_id and the slice's issue), field
+ * The event model. The envelope is the real MACH Factory event, version 3 (M11: mach's intake
+ * Line.Emit, EventVersion 3; no project_id or wave_id, an epic_id and the slice's issue), field
  * for field.
  * Real kinds (`RealKind`) carry the `data` fields the real emitters write. Simulation kinds
  * (`SimKind`) are what the experience needs and MACH does not emit today; each is described, with
@@ -26,7 +26,7 @@ import type {
 
 export const SCHEMA_VERSION = 3;
 
-/** The 21 kinds in intake.py EVENT_TYPES, unchanged. */
+/** The 21 kinds in mach's intake EventTypes, unchanged. */
 export const REAL_KINDS = [
   "intake.validated",
   "intake.refused",
@@ -104,7 +104,7 @@ export type ReviewOutcome = "APPROVED" | "AWAITING_HUMAN" | "REJECTED" | "ESCALA
 export type VerificationStatus = "PASS" | "FAIL_WITH_EVIDENCE" | "INCOMPLETE_EVIDENCE" | "NEEDS_PERSON";
 export type TargetKind = "scenario" | "matrix rule" | "holdout" | "design mock";
 
-/** M15: what verify.py compare records for a design mock (M14 part C), as the simulation writes it. */
+/** M15: what mach verify compare records for a design mock (M14 part C), as the simulation writes it. */
 export interface SimMockRecord {
   readonly compared: "matches" | "differs" | "cannot compare";
   readonly binding: boolean;
@@ -116,7 +116,7 @@ export type TestContext = "baseline" | "red" | "green" | "done" | "finish" | "ve
 
 /** `data` by kind. Real kinds: exactly the fields their emitter writes. */
 export interface EventDataMap {
-  // ---- real: intake and scheduling (intake.py) ----
+  // ---- real: intake and scheduling (mach's intake) ----
   "intake.validated": { digest: string };
   "intake.refused": { problems: string[] };
   "slice.materialized": { digest: string; adopted: boolean; dependencies: string[] };
@@ -126,7 +126,7 @@ export interface EventDataMap {
   "work.scheduled": { stage: CellStage; risk: Risk; branch: string; by: string; authorization: string };
   "revision.superseded": { from_revision: number | null; effect: string };
   "human.required": { reason: string };
-  // ---- real: activation (activation.py) ----
+  // ---- real: activation (mach factory start, pause, resume, disable) ----
   "factory.activated": {
     autonomy: "observe" | "supervised";
     by: string;
@@ -139,7 +139,7 @@ export interface EventDataMap {
   "factory.disabled": { by: string; stopped: boolean };
   "factory.paused": { by: string; reason: string | null };
   "factory.resumed": { by: string; retrying: string[] };
-  // ---- real: supervisor (supervisor.py) ----
+  // ---- real: supervisor (mach's supervisor) ----
   "revision.discovered": { from_commit: string | null; commit: string };
   "scheduling.decided": {
     state: "supervised" | "observe" | "paused";

@@ -272,7 +272,7 @@ const TARGET_CLASSES: Readonly<Record<string, string>> = {
   untyped: "something not recorded",
 };
 
-/** run.py's steps, by what they do. */
+/** MACH's steps for the whole line (mach next, mach status, ...), by what they do. */
 const RUN_STEPS: Readonly<Record<string, string>> = {
   next: "MACH's next step",
   status: "MACH's status",
@@ -282,7 +282,7 @@ const RUN_STEPS: Readonly<Record<string, string>> = {
   where: "where MACH is installed",
 };
 
-/** A station script's name as the station it belongs to ("cell.py" is the ticket's own step). */
+/** A station's name as the station it belongs to ("cell", in a recorded script name, is the ticket's own step). */
 const scriptOwner = (file: string): string => (file === "cell" ? "the ticket's" : `the ${file.replace(/[_-]+/g, " ")} station's`);
 
 /**
@@ -306,7 +306,8 @@ export function toolTargetWords(target: string | null | undefined, tool?: string
     const step = RUN_STEPS[word!] ?? (sub ? `${scriptOwner(word!)} ${sub.replace(/-/g, " ")} step` : `MACH's ${word!.replace(/-/g, " ")} step`);
     return `${step}${forTicket(RUN_STEPS[word!] ? (arg ?? sub) : arg)}`;
   }
-  // A 0.38.1 MACH script with its arguments: "run.py next 132 --headless", "build.py next 131", "verify.py record 131 AC-01".
+  // A recorded target that names a station's script file with its arguments, as a project's older records
+  // hold them ("run.py next 132 --headless", "build.py next 131"), or a bare step ("next 132").
   const script = /(?:^|[\s/])([a-z][a-z0-9_-]*)\.py\b\s*([a-z][a-z-]*)?(?:\s+([A-Za-z0-9][\w-]*))?/.exec(t) ?? /^()(next|status|decide|pull|doctor|where)\b(?:\s+([A-Za-z0-9][\w-]*))?/.exec(t);
   if (script) {
     const [, file, sub, arg] = script;

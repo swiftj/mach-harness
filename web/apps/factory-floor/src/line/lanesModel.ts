@@ -97,7 +97,7 @@ export interface JoinRecord {
   readonly movedBranch: { readonly from: string | null; readonly to: string | null; readonly commits: readonly string[]; readonly files: number } | null;
 }
 
-/** Why the join set a lane aside (build.py join_record, landing.py). */
+/** Why the join set a lane aside (mach build join). */
 export const ASIDE_WHYS = ["same-file", "frozen-test", "case-clash", "file-folder", "branch-moved", "did-not-apply", "unrecorded-commits", "lane-history"] as const;
 export type AsideWhy = (typeof ASIDE_WHYS)[number];
 

@@ -57,7 +57,7 @@ import { ageWords, durationWords } from "@mach/ui/datetime";
 
 // ---------------------------------------------------------------- the stations
 
-/** The model tier keys under `models` in `.factory/config.json` (run.py Project.model). */
+/** The model tier keys under `models` in `.factory/config.json`. */
 export type TierKey = "planning" | "contracts" | "build" | "utility";
 
 export interface LineStation {

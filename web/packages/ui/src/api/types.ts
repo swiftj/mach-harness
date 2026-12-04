@@ -1308,7 +1308,7 @@ export const uploadLimits = {
   json: { maxBytes: 1024 * 1024 },
   /** M16: an idea's lookups or its map, as JSON (the engine's own limit). */
   shapeJson: { maxBytes: 256 * 1024 },
-  /** M17: a design document; the PRD on-ramp's own limits (design.py shares prd.Imported). */
+  /** M17: a design document; the PRD on-ramp's own limits (mach studio design shares the PRD import's checks). */
   design: { maxBytes: 512 * 1024, extensions: [".md", ".markdown", ".txt", ".text"] },
 } as const;
 

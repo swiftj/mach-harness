@@ -113,10 +113,10 @@ export const ref = {
 
 /**
  * The parts of MACH that act in the event record without being Claude agents:
- * - `supervisor`: the line supervisor (skills/run/scripts/supervisor.py), which ticks, observes
+ * - `supervisor`: the line supervisor (mach factory serve), which ticks, observes
  *   stages, claims and starts executions, records their end, and decides what to start;
- * - `scheduler`: intake's dependency-aware plan and dispatch (intake.py Factory.plan, record,
- *   open_cell), which decides what is ready, what waits and why, records integration, and opens cells.
+ * - `scheduler`: intake's dependency-aware plan and dispatch (mach product plan and dispatch:
+ *   intake Line.Plan, record, openCell), which decides what is ready, what waits and why, records integration, and opens cells.
  */
 export const ACTORS = ["supervisor", "scheduler"] as const;
 export type ActorId = (typeof ACTORS)[number];
@@ -304,7 +304,7 @@ export interface SliceState {
   readonly ticketId: string;
   readonly dependsOn: readonly string[];
   readonly scheduler: SchedulerState;
-  /** The scheduler's own reasons, as intake.py writes them. */
+  /** The scheduler's own reasons, as mach's intake writes them. */
   readonly reasons: readonly string[];
   readonly since: number;
   readonly integratedCommit: string | null;

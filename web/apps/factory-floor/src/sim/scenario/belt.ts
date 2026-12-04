@@ -1,7 +1,7 @@
 /**
  * How one execution of the mach:belt Dynamic Workflow moves a cell, step by step, as the real
- * workflows/belt.js does: a Haiku clerk asks run.py what is next, the belt starts the worker it
- * names, and the station scripts (build.py, verify.py, review.py, merge.py, cleanup.py) decide.
+ * workflows/belt.js does: a Haiku clerk asks mach what is next, the belt starts the worker it
+ * names, and the stations (mach build, mach verify, mach review, mach merge, mach cleanup) decide.
  * Every function takes a start time and returns when it finished, so the story can lay cells side
  * by side.
  */
@@ -15,7 +15,7 @@ import type { StationOutcome } from "../events";
 
 const S = 1000;
 const M = 60 * S;
-const RUN = "run.py";
+const RUN = "mach";
 const TEST_CMD = "pnpm test";
 
 /** belt.js PHASE: the workflow phase each step's worker runs in. */
@@ -137,7 +137,7 @@ export interface Answer {
   needs?: string;
 }
 
-/** A clerk relay: one run.py command, one JSON answer (belt.js clerk()). */
+/** A clerk relay: one mach command, one JSON answer (belt.js clerk()). */
 export function clerk(lane: Lane, t: number, label: string, command: string, phase: BeltPhase, summary: string, ms = 4200, inside?: (end: number, call: { id: string; started: Handle }, agent: AgentRun) => void): { end: number; finished: Handle } {
   const agent = new AgentRun(lane, { role: "clerk", label, model: "haiku", effort: "low", phase, station: null }, t);
   const call = agent.tool("Bash", `${RUN} ${command}`, ms, { summary, gap: 900 }, inside ? (end, c) => inside(end, c, agent) : undefined);
@@ -145,20 +145,20 @@ export function clerk(lane: Lane, t: number, label: string, command: string, pha
   return { end, finished: call.finished };
 }
 
-/** The workflow starts for one ticket: belt.js preflight (locate run.py, check the project, read the status). */
+/** The workflow starts for one ticket: belt.js preflight (find mach, check the project, read the status). */
 export function startWorkflow(lane: Lane, t: number, sessionId: string, cause: Handle): number {
   lane.ev(t, "workflow.started", { workflow: "mach:belt", args: [lane.ticket], until: null, phases: ["Preflight", "Groom", "Build", "Verify", "Review", "Wrap up", "Learn"], session_id: sessionId }, cause);
   lane.ev(t + 200, "workflow.phase", { workflow: "mach:belt", phase: "Preflight" });
   const locate = new AgentRun(lane, { role: "clerk", label: "find the belt", model: "haiku", effort: "low", phase: "Preflight", station: null }, t + 600);
   locate.tool("Bash", "pwd", 900, { summary: "project folder" });
-  locate.tool("Skill", "mach:run where", 3800, { summary: "run_script, python" });
-  let at = locate.finish("run.py located");
+  locate.tool("Bash", ".factory/bin/mach where", 3800, { summary: "the program, the project and a holder" });
+  let at = locate.finish("mach located");
   at = clerk(lane, at + 400, "check the project", "where", "Preflight", "This is a MACH project.", 2600).end;
   at = clerk(lane, at + 400, "read the status", "status --headless", "Preflight", "Readiness Gold (94); nothing is due for observing.", 5200).end;
   return at + 600;
 }
 
-/** "What next?": a clerk runs run.py next; for work, the cell enters the station it names. */
+/** "What next?": a clerk runs mach next; for work, the cell enters the station it names. */
 export function next(lane: Lane, t: number, answer: Answer): number {
   const summary = answer.action === "stop" ? `stop: ${answer.needs ?? "nothing"}` : `${answer.action}: ${answer.reason}`;
   const asked = clerk(lane, t, `${lane.ticket}: what next?`, `next ${lane.ticket} --headless`, "Preflight", summary);
@@ -198,7 +198,7 @@ export function leave(lane: Lane, t: number, action: StepAction, outcome: Statio
 export function plan(lane: Lane, t: number, c: CellContent): number {
   const worker = new AgentRun(lane, { role: "intent", label: `${lane.ticket}: plan`, model: "opus", effort: "high", phase: "Groom", station: "plan" }, t);
   worker.tool("Skill", `mach:intent ${lane.ticket} --headless`, 2600, { summary: "intent skill loaded" });
-  worker.tool("Bash", `cell.py status ${lane.ticket}`, 2100, { summary: "stage spec-ready, 0 open questions" });
+  worker.tool("Bash", `mach intent status ${lane.ticket}`, 2100, { summary: "stage spec-ready, 0 open questions" });
   const spawnAt = worker.t;
   const engineer = new AgentRun(lane, { role: "contract-engineer", label: `${lane.ticket}: contract engineer`, model: "opus", effort: "high", phase: "Groom", station: "plan", parent: worker }, spawnAt + 1500);
   engineer.tool("Read", "references/contracts-and-plan.md", 2400);
@@ -211,12 +211,12 @@ export function plan(lane: Lane, t: number, c: CellContent): number {
   }
   engineer.work(52 * S, [["Read", "references/contracts-and-plan.md"], ["Grep", "FR-0|INV-0|AC-0"], ["Read", c.contracts[0]?.path ?? "spec.json"]]);
   engineer.write("Write", { kind: "plan", path: "plan.md", label: "plan.md", summary: `${c.tasks.length} tasks, test-first; touch map for ${new Set(c.tasks.flatMap((x) => x.files)).size} files` }, 4100);
-  engineer.tool("Bash", `cell.py check-plan ${lane.ticket}`, 3200, { summary: "PLANNED (self-check)" });
+  engineer.tool("Bash", `mach intent check-plan ${lane.ticket}`, 3200, { summary: "PLANNED (self-check)" });
   const engineerDone = engineer.finish(`Contracts and a ${c.tasks.length}-task test-first plan written.`);
   // The intent skill does not take the engineer's word: it runs the gate itself.
   worker.tool("Agent", "mach:contract-engineer", engineerDone + 600 - spawnAt, { summary: "contract engineer reported" });
   const changesExisting = c.contracts.some((x) => x.existing);
-  worker.tool("Bash", `cell.py check-plan ${lane.ticket}`, 3600, { summary: "PLANNED" }, (end, call) => {
+  worker.tool("Bash", `mach intent check-plan ${lane.ticket}`, 3600, { summary: "PLANNED" }, (end, call) => {
     lane.ev(end - 400, "gate.checked", {
       gate: "plan-check",
       passed: true,
@@ -224,8 +224,8 @@ export function plan(lane: Lane, t: number, c: CellContent): number {
       tier: null,
       score: null,
     }, call.started);
-    worker.scriptArtifact(end - 300, { kind: "commit", path: `feature/${lane.ticket}`, id: `${lane.ticket}:commit:${sha40(`${lane.ticket}-contracts`).slice(0, 7)}`, label: `contract(${lane.slice}): boundary contracts [${lane.ticket}]`, summary: c.contracts.map((x) => x.path).join(", "), sha: sha40(`${lane.ticket}-contracts`) }, call, "cell.py check-plan");
-    lane.setStage(end - 200, "planned", "cell.py check-plan", call.started);
+    worker.scriptArtifact(end - 300, { kind: "commit", path: `feature/${lane.ticket}`, id: `${lane.ticket}:commit:${sha40(`${lane.ticket}-contracts`).slice(0, 7)}`, label: `contract(${lane.slice}): boundary contracts [${lane.ticket}]`, summary: c.contracts.map((x) => x.path).join(", "), sha: sha40(`${lane.ticket}-contracts`) }, call, "mach intent check-plan");
+    lane.setStage(end - 200, "planned", "mach intent check-plan", call.started);
   });
   return worker.finish("Stage 2 done: contracts committed, plan checked.");
 }
@@ -252,7 +252,7 @@ function commitSpec(lane: Lane, task: TaskSpec, prefix: string): ArtifactSpec {
 }
 
 function runTask(lane: Lane, builder: AgentRun, task: TaskSpec, suite: Suite, loop: number): void {
-  builder.tool("Bash", `build.py next ${lane.ticket}`, 1800, { summary: `${task.id} [${task.kind}]` }, (end, call) => {
+  builder.tool("Bash", `mach build next ${lane.ticket}`, 1800, { summary: `${task.id} [${task.kind}]` }, (end, call) => {
     lane.ev(end - 200, "task.started", { task_id: task.id, kind: task.kind, text: task.text, files: task.files, ids: task.ids, loop }, call.started);
   });
   for (const file of task.reads ?? []) builder.tool("Read", file, 1600 + (file.length % 7) * 300);
@@ -266,7 +266,7 @@ function runTask(lane: Lane, builder: AgentRun, task: TaskSpec, suite: Suite, lo
   ]);
   task.files.forEach((file, i) => {
     const existing = task.kind === "impl" && (file.endsWith("routes.ts") || file.endsWith("schedule.ts") || i > 0 || loop > 0);
-    // Source files are not artifacts of the line; the commit that build.py makes from them is.
+    // Source files are not artifacts of the line; the commit that mach build makes from them is.
     builder.tool(existing || (task.kind === "test" && loop > 0) ? "Edit" : "Write", file, 2400 + i * 900, { summary: "File written" });
   });
   builder.work(task.minutes * 0.25 * M, [
@@ -276,23 +276,23 @@ function runTask(lane: Lane, builder: AgentRun, task: TaskSpec, suite: Suite, lo
   const seconds = 38 + ((suite.passing + task.id.length) % 9);
   const prefix = task.kind === "test" ? "test" : task.kind === "impl" ? "feat" : task.kind === "contract" ? "chore" : task.kind;
   const step = task.kind === "test" ? "red" : task.kind === "impl" ? "green" : "done";
-  builder.tool("Bash", `build.py ${step} ${lane.ticket} ${task.id}`, seconds * S + 2600, { summary: step === "red" ? "RED: suite fails with the new tests; committed" : step === "green" ? "GREEN: suite passes; committed" : "DONE: suite still green; committed" }, (end, call) => {
+  builder.tool("Bash", `mach build ${step} ${lane.ticket} ${task.id}`, seconds * S + 2600, { summary: step === "red" ? "RED: suite fails with the new tests; committed" : step === "green" ? "GREEN: suite passes; committed" : "DONE: suite still green; committed" }, (end, call) => {
     const spec = commitSpec(lane, task, prefix);
     if (task.kind === "test") {
       const added = task.tests ?? 3;
       suite.pending += added;
       lane.ev(end - 500, "test.result", { context: "red", command: TEST_CMD, passed: suite.passing, failed: suite.pending, skipped: 0, seconds, exit_code: 1, task_id: task.id }, call.started);
-      builder.scriptArtifact(end - 300, spec, call, "build.py red");
+      builder.scriptArtifact(end - 300, spec, call, "mach build red");
       lane.ev(end - 200, "task.red", { task_id: task.id, commit: spec.sha ?? "", test_file: task.files[0] ?? "", failing: suite.pending, note: `${added} new test(s) fail as expected.` }, call.started);
     } else if (task.kind === "impl") {
       suite.passing += suite.pending;
       suite.pending = 0;
       lane.ev(end - 500, "test.result", { context: "green", command: TEST_CMD, passed: suite.passing, failed: 0, skipped: 0, seconds, exit_code: 0, task_id: task.id }, call.started);
-      builder.scriptArtifact(end - 300, spec, call, "build.py green");
+      builder.scriptArtifact(end - 300, spec, call, "mach build green");
       lane.ev(end - 200, "task.green", { task_id: task.id, commit: spec.sha ?? "", passed: suite.passing, note: "Suite green." }, call.started);
     } else {
       lane.ev(end - 500, "test.result", { context: "done", command: TEST_CMD, passed: suite.passing, failed: 0, skipped: 0, seconds, exit_code: 0, task_id: task.id }, call.started);
-      builder.scriptArtifact(end - 300, spec, call, "build.py done");
+      builder.scriptArtifact(end - 300, spec, call, "mach build done");
       lane.ev(end - 200, "task.done", { task_id: task.id, commit: spec.sha ?? "", note: "Suite still green." }, call.started);
     }
   });
@@ -302,11 +302,11 @@ function runTask(lane: Lane, builder: AgentRun, task: TaskSpec, suite: Suite, lo
 export function build(lane: Lane, t: number, c: CellContent, suite: Suite, stopAfterTasks?: number): number {
   const builder = new AgentRun(lane, { role: "builder", label: `${lane.ticket}: build`, model: "opus", effort: "high", phase: "Build", station: "build" }, t);
   builder.tool("Skill", `mach:build ${lane.ticket}`, 2400, { summary: "build skill loaded" });
-  builder.tool("Bash", `build.py start ${lane.ticket}`, 49 * S, { summary: `baseline green: ${suite.passing} passed` }, (end, call) => {
+  builder.tool("Bash", `mach build start ${lane.ticket}`, 49 * S, { summary: `baseline green: ${suite.passing} passed` }, (end, call) => {
     lane.ev(end - 900, "gate.checked", { gate: "audit", passed: true, detail: "Readiness report is current for this commit: Gold (94/100). Building may start.", tier: "Gold", score: 94 }, call.started);
     lane.ev(end - 600, "test.result", { context: "baseline", command: TEST_CMD, passed: suite.passing, failed: 0, skipped: 0, seconds: 44, exit_code: 0, task_id: null }, call.started);
-    builder.scriptArtifact(end - 400, { kind: "build-state", path: "build.json", label: "build.json", summary: `${c.tasks.length} tasks; suite green at baseline` }, call, "build.py start");
-    lane.setStage(end - 200, "building", "build.py start", call.started);
+    builder.scriptArtifact(end - 400, { kind: "build-state", path: "build.json", label: "build.json", summary: `${c.tasks.length} tasks; suite green at baseline` }, call, "mach build start");
+    lane.setStage(end - 200, "building", "mach build start", call.started);
   });
   builder.tool("Read", "plan.md", 1900);
   builder.tool("Read", "spec.json", 2300);
@@ -317,10 +317,10 @@ export function build(lane: Lane, t: number, c: CellContent, suite: Suite, stopA
 }
 
 function finishBuild(lane: Lane, builder: AgentRun, c: CellContent, suite: Suite, summary: string): number {
-  builder.tool("Bash", `build.py finish ${lane.ticket}`, 58 * S, { summary: "BUILT: suite and lint green; build-report.json written" }, (end, call) => {
+  builder.tool("Bash", `mach build finish ${lane.ticket}`, 58 * S, { summary: "BUILT: suite and lint green; build-report.json written" }, (end, call) => {
     lane.ev(end - 600, "test.result", { context: "finish", command: TEST_CMD, passed: suite.passing, failed: 0, skipped: 0, seconds: 46, exit_code: 0, task_id: null }, call.started);
-    builder.scriptArtifact(end - 400, { kind: "build-report", path: "build-report.json", label: "build-report.json", summary: `${c.tasks.length} tasks, every FR, INV and AC named by a test; lint clean` }, call, "build.py finish");
-    lane.setStage(end - 200, "built", "build.py finish", call.started);
+    builder.scriptArtifact(end - 400, { kind: "build-report", path: "build-report.json", label: "build-report.json", summary: `${c.tasks.length} tasks, every FR, INV and AC named by a test; lint clean` }, call, "mach build finish");
+    lane.setStage(end - 200, "built", "mach build finish", call.started);
   });
   return builder.finish(summary);
 }
@@ -330,15 +330,15 @@ export function revise(lane: Lane, t: number, c: CellContent, suite: Suite, beca
   const builder = new AgentRun(lane, { role: "builder", label: `${lane.ticket}: revise`, model: "opus", effort: "high", phase: "Build", station: "build" }, t);
   builder.tool("Skill", `mach:build ${lane.ticket}`, 2200, { summary: "build skill loaded" });
   const loop = lane.round; // the failed round number becomes the loop
-  builder.tool("Bash", `build.py revise ${lane.ticket} --findings ${findingsPath}`, 3100, { summary: `Revising, round ${loop + 1}` }, (end, call) => {
+  builder.tool("Bash", `mach build revise ${lane.ticket} --findings ${findingsPath}`, 3100, { summary: `Revising, round ${loop + 1}` }, (end, call) => {
     lane.round = loop + 1;
     lane.ev(end - 500, "build.revised", { loop, round: loop + 1, rounds_left: MAX_ROUNDS - loop - 1, findings: `review-findings-${loop}.md`, because }, call.started);
-    builder.scriptArtifact(end - 400, { kind: "findings-copy", path: `review-findings-${loop}.md`, label: `review-findings-${loop}.md`, summary: `Copied from ${findingsPath}` }, call, "build.py revise");
-    lane.setStage(end - 200, "building", "build.py revise", call.started);
+    builder.scriptArtifact(end - 400, { kind: "findings-copy", path: `review-findings-${loop}.md`, label: `review-findings-${loop}.md`, summary: `Copied from ${findingsPath}` }, call, "mach build revise");
+    lane.setStage(end - 200, "building", "mach build revise", call.started);
   });
   builder.tool("Read", `review-findings-${loop}.md`, 2100);
   for (const task of c.revise?.tasks ?? []) {
-    builder.tool("Bash", `build.py add-task ${lane.ticket} --kind ${task.kind} --file ${task.files[0]}`, 1700, { summary: `ADDED ${task.id}` });
+    builder.tool("Bash", `mach build add-task ${lane.ticket} --kind ${task.kind} --file ${task.files[0]}`, 1700, { summary: `ADDED ${task.id}` });
   }
   for (const task of c.revise?.tasks ?? []) runTask(lane, builder, task, suite, loop);
   return finishBuild(lane, builder, c, suite, `Revision ${loop}: ${(c.revise?.tasks ?? []).length} tasks; findings addressed.`);
@@ -351,11 +351,11 @@ export function verify(lane: Lane, t: number, c: CellContent, suite: Suite): { e
   const verifier = new AgentRun(lane, { role: "verifier", label: `${lane.ticket}: verify`, model: "sonnet", effort: "medium", phase: "Verify", station: "verify" }, t);
   const head = sha40(`${lane.ticket}-head-${round}`);
   verifier.tool("Skill", `mach:verify ${lane.ticket}`, 2300, { summary: "verify skill loaded" });
-  verifier.tool("Bash", `verify.py start ${lane.ticket}`, 54 * S, { summary: `${c.targets.length} targets; suite green; contracts match` }, (end, call) => {
+  verifier.tool("Bash", `mach verify start ${lane.ticket}`, 54 * S, { summary: `${c.targets.length} targets; suite green; contracts match` }, (end, call) => {
     lane.ev(end - 800, "test.result", { context: "verify", command: TEST_CMD, passed: suite.passing, failed: 0, skipped: 0, seconds: 45, exit_code: 0, task_id: null }, call.started);
-    verifier.scriptArtifact(end - 700, { kind: "evidence", path: "evidence/test-suite.log", label: "test-suite.log", summary: `${suite.passing} passed` }, call, "verify.py start");
-    verifier.scriptArtifact(end - 600, { kind: "evidence", path: "evidence/contract-check.log", label: "contract-check.log", summary: `${c.contracts.length} ${c.contracts.length === 1 ? "contract" : "contracts"} unchanged since build` }, call, "verify.py start");
-    verifier.scriptArtifact(end - 500, { kind: "verification-results", path: "evidence/results.json", label: "results.json", summary: "started; no records yet" }, call, "verify.py start");
+    verifier.scriptArtifact(end - 700, { kind: "evidence", path: "evidence/test-suite.log", label: "test-suite.log", summary: `${suite.passing} passed` }, call, "mach verify start");
+    verifier.scriptArtifact(end - 600, { kind: "evidence", path: "evidence/contract-check.log", label: "contract-check.log", summary: `${c.contracts.length} ${c.contracts.length === 1 ? "contract" : "contracts"} unchanged since build` }, call, "mach verify start");
+    verifier.scriptArtifact(end - 500, { kind: "verification-results", path: "evidence/results.json", label: "results.json", summary: "started; no records yet" }, call, "mach verify start");
     lane.ev(end - 300, "verification.started", {
       round,
       app_type: "web",
@@ -373,11 +373,11 @@ export function verify(lane: Lane, t: number, c: CellContent, suite: Suite): { e
     const fails = target.fail?.round === round;
     const files = [`evidence/${target.evidence}`];
     if (target.mock) {
-      // M15: a design mock is compared, not driven: the approved picture's copy beside this run's capture (verify.py compare).
+      // M15: a design mock is compared, not driven: the approved picture's copy beside this run's capture (mach verify compare).
       const mock = target.mock;
       files.push(`evidence/${mock.capture}`);
-      verifier.tool("Bash", `verify.py compare ${lane.ticket} ${target.id} --result ${mock.compared.replace(" ", "-")} --capture ${mock.capture}`, 600, { summary: "COMPARED", gap: 0 }, (end, call) => {
-        verifier.scriptArtifact(end - 300, { kind: "evidence", path: files[0] ?? "", label: target.evidence, summary: "The approved design mock (the simulation's sample)", sha: sha40(`${lane.ticket}-${target.evidence}`) }, call, "verify.py start");
+      verifier.tool("Bash", `mach verify compare ${lane.ticket} ${target.id} --result ${mock.compared.replace(" ", "-")} --capture ${mock.capture}`, 600, { summary: "COMPARED", gap: 0 }, (end, call) => {
+        verifier.scriptArtifact(end - 300, { kind: "evidence", path: files[0] ?? "", label: target.evidence, summary: "The approved design mock (the simulation's sample)", sha: sha40(`${lane.ticket}-${target.evidence}`) }, call, "mach verify start");
         lane.ev(end - 200, "evidence.captured", {
           round,
           target_id: target.id,
@@ -397,7 +397,7 @@ export function verify(lane: Lane, t: number, c: CellContent, suite: Suite): { e
         verifier.scriptArtifact(end - 200, { kind: "evidence", path: `evidence/${c.recording}`, label: c.recording, summary: "Recording of the flow", sha: sha40(`${lane.ticket}-${c.recording}-${round}`) }, call, "playwright");
       }
     });
-    verifier.tool("Bash", `verify.py record ${lane.ticket} ${target.id} --result ${fails ? "fail" : "pass"}`, 2100, { summary: "RECORDED" }, (end, call) => {
+    verifier.tool("Bash", `mach verify record ${lane.ticket} ${target.id} --result ${fails ? "fail" : "pass"}`, 2100, { summary: "RECORDED" }, (end, call) => {
       lane.ev(end - 200, "evidence.captured", {
         round,
         target_id: target.id,
@@ -413,11 +413,11 @@ export function verify(lane: Lane, t: number, c: CellContent, suite: Suite): { e
     }
   });
   const passed = failures === 0;
-  verifier.tool("Bash", `verify.py finish ${lane.ticket}`, 4200, { summary: passed ? "Passed" : "Failed, with evidence" }, (end, call) => {
-    if (!passed) verifier.scriptArtifact(end - 600, { kind: "verification-findings", path: "evidence/findings.md", label: "findings.md", summary: c.targets.filter((x) => x.fail?.round === round).map((x) => `${x.id}: ${x.fail?.note}`).join(" ") }, call, "verify.py finish");
-    verifier.scriptArtifact(end - 500, { kind: "verification-summary", path: "evidence/summary.json", label: "summary.json", summary: passed ? `Passed: ${c.targets.length} of ${c.targets.length} checks` : `Failed, with evidence: ${c.targets.length - failures} of ${c.targets.length} checks passed` }, call, "verify.py finish");
+  verifier.tool("Bash", `mach verify finish ${lane.ticket}`, 4200, { summary: passed ? "Passed" : "Failed, with evidence" }, (end, call) => {
+    if (!passed) verifier.scriptArtifact(end - 600, { kind: "verification-findings", path: "evidence/findings.md", label: "findings.md", summary: c.targets.filter((x) => x.fail?.round === round).map((x) => `${x.id}: ${x.fail?.note}`).join(" ") }, call, "mach verify finish");
+    verifier.scriptArtifact(end - 500, { kind: "verification-summary", path: "evidence/summary.json", label: "summary.json", summary: passed ? `Passed: ${c.targets.length} of ${c.targets.length} checks` : `Failed, with evidence: ${c.targets.length - failures} of ${c.targets.length} checks passed` }, call, "mach verify finish");
     lane.ev(end - 300, "verification.verdict", { round, status: passed ? "PASS" : "FAIL_WITH_EVIDENCE", checks_passed: c.targets.length - failures, checks_failed: failures, head, findings: passed ? null : "evidence/findings.md" }, call.started);
-    if (passed) lane.setStage(end - 200, "verified", "verify.py finish", call.started);
+    if (passed) lane.setStage(end - 200, "verified", "mach verify finish", call.started);
   });
   const end = verifier.finish(passed ? `Passed: ${c.targets.length} of ${c.targets.length} checks proven.` : `Failed, with evidence: ${failures} ${failures === 1 ? "check" : "checks"} failed.`);
   return { end, passed };
@@ -456,8 +456,8 @@ export function review(lane: Lane, t: number, c: CellContent, risk: Risk, previo
       diff_stat: c.diffStat,
       delta,
     }, call.started);
-    agent.scriptArtifact(end - 400, { kind: "review-packet", path: `review/round-${round}/packet.json`, label: `round-${round}/packet.json`, summary: `${risk} risk, ${rules.approvals} approval(s) needed` + (delta ? `; delta since ${delta.since_commit.slice(0, 7)}` : "") }, call, "review.py start");
-    agent.scriptArtifact(end - 300, { kind: "review-diff", path: delta ? `review/round-${round}/delta.patch` : `review/round-${round}/diff.patch`, label: delta ? "delta.patch" : "diff.patch", summary: delta ? `${delta.files_changed.length} files changed since round ${round - 1}` : c.diffStat }, call, "review.py start");
+    agent.scriptArtifact(end - 400, { kind: "review-packet", path: `review/round-${round}/packet.json`, label: `round-${round}/packet.json`, summary: `${risk} risk, ${rules.approvals} approval(s) needed` + (delta ? `; delta since ${delta.since_commit.slice(0, 7)}` : "") }, call, "mach review start");
+    agent.scriptArtifact(end - 300, { kind: "review-diff", path: delta ? `review/round-${round}/delta.patch` : `review/round-${round}/diff.patch`, label: delta ? "delta.patch" : "diff.patch", summary: delta ? `${delta.files_changed.length} files changed since round ${round - 1}` : c.diffStat }, call, "mach review start");
   });
 
   // Every seat at once, each a fresh agent (belt.js review(): parallel(...)).
@@ -482,12 +482,12 @@ export function review(lane: Lane, t: number, c: CellContent, risk: Risk, previo
     const vote: "APPROVE" | "REJECT" = mine.some((f) => f.severity === "blocker") ? "REJECT" : "APPROVE";
     votes[seat] = vote;
     blockers += mine.filter((f) => f.severity === "blocker").length;
-    reviewer.tool("Bash", `review.py submit ${lane.ticket} --reviewer ${seat}`, 2400, { summary: `RECORDED: ${vote}` }, (end, call) => {
+    reviewer.tool("Bash", `mach review submit ${lane.ticket} --reviewer ${seat}`, 2400, { summary: `RECORDED: ${vote}` }, (end, call) => {
       mine.forEach((f, k) => {
         lane.ev(end - 600 + k * 50, "review.finding", { round, seat, finding_id: `${lane.ticket}/r${round}/${seat}/${k + 1}`, severity: f.severity, title: f.title, rule: f.rule, file: f.file }, call.started);
       });
       lane.ev(end - 300, "review.vote", { round, seat, vote, blockers: mine.filter((f) => f.severity === "blocker").length, notes: mine.filter((f) => f.severity === "note").length, model, head }, call.started);
-      reviewer.scriptArtifact(end - 200, { kind: "vote", path: `review/round-${round}/votes/${seat}.json`, label: `votes/${seat}.json`, summary: vote }, call, "review.py submit");
+      reviewer.scriptArtifact(end - 200, { kind: "vote", path: `review/round-${round}/votes/${seat}.json`, label: `votes/${seat}.json`, summary: vote }, call, "mach review submit");
     });
     latest = Math.max(latest, reviewer.finish(`${vote === "APPROVE" ? "Approve" : "Reject"}: ${mine.filter((f) => f.severity === "blocker").length} blocker(s), ${mine.filter((f) => f.severity === "note").length} note(s).`));
   });
@@ -498,8 +498,8 @@ export function review(lane: Lane, t: number, c: CellContent, risk: Risk, previo
   const outcome: ReviewResult["outcome"] = passed ? (rules.human_approval ? "AWAITING_HUMAN" : "APPROVED") : round >= MAX_ROUNDS ? "ESCALATE" : "REJECTED";
   const overruled = passed ? seats.filter((seat) => votes[seat] === "REJECT") : [];
   const tally = clerk(lane, latest + 800, `${lane.ticket}: tally`, `review-tally ${lane.ticket}`, "Review", `${outcome === "APPROVED" ? "Approved" : outcome === "AWAITING_HUMAN" ? "Approved, and a person must approve too" : outcome === "ESCALATE" ? "Stopped for a person" : "Rejected"}: ${approvals} of ${seats.length} approve`, 3900, (end, call, agent) => {
-    agent.scriptArtifact(end - 600, { kind: "review-findings", path: `review/round-${round}/findings.md`, label: `round-${round}/findings.md`, summary: `${outcome}. ${blockers} blocker(s)` + (overruled.length ? `, outvoted from ${overruled.join(", ")}` : "") }, call, "review.py tally");
-    agent.scriptArtifact(end - 500, { kind: "decision", path: `review/round-${round}/decision.json`, label: `round-${round}/decision.json`, summary: outcome }, call, "review.py tally");
+    agent.scriptArtifact(end - 600, { kind: "review-findings", path: `review/round-${round}/findings.md`, label: `round-${round}/findings.md`, summary: `${outcome}. ${blockers} blocker(s)` + (overruled.length ? `, outvoted from ${overruled.join(", ")}` : "") }, call, "mach review tally");
+    agent.scriptArtifact(end - 500, { kind: "decision", path: `review/round-${round}/decision.json`, label: `round-${round}/decision.json`, summary: outcome }, call, "mach review tally");
     lane.ev(end - 400, "review.decided", {
       round,
       outcome,
@@ -513,7 +513,7 @@ export function review(lane: Lane, t: number, c: CellContent, risk: Risk, previo
       findings: `review/round-${round}/findings.md`,
     }, call.started);
     const to: CellStage = outcome === "APPROVED" ? "approved" : outcome === "AWAITING_HUMAN" ? "awaiting-human" : outcome === "REJECTED" ? "built" : "blocked";
-    lane.setStage(end - 200, to, "review.py tally", call.started);
+    lane.setStage(end - 200, to, "mach review tally", call.started);
   });
   return { end: tally.end, outcome };
 }
@@ -523,8 +523,8 @@ export function review(lane: Lane, t: number, c: CellContent, risk: Risk, previo
 export function approveByPerson(lane: Lane, t: number, note: string): number {
   const head = sha40(`${lane.ticket}-head-${lane.round}`);
   lane.rec.emit(t, "human.approval_recorded", { round: lane.round, by: PEOPLE.approver, note, head }, lane.env({ source: "engineer", execution_id: null }));
-  lane.writeArtifact(t + 300, { kind: "decision", path: `review/round-${lane.round}/decision.json`, label: `round-${lane.round}/decision.json`, summary: `Approved by ${PEOPLE.approver}` }, { agent_id: null, call_id: null, script: "review.py approve-human" }, null);
-  lane.setStage(t + 500, "approved", "review.py approve-human");
+  lane.writeArtifact(t + 300, { kind: "decision", path: `review/round-${lane.round}/decision.json`, label: `round-${lane.round}/decision.json`, summary: `Approved by ${PEOPLE.approver}` }, { agent_id: null, call_id: null, script: "mach review approve-human" }, null);
+  lane.setStage(t + 500, "approved", "mach review approve-human");
   if (lane.station === "human-approval") return leave(lane, t + 700, "stop", "approved", `Approved by ${PEOPLE.approver}.`);
   return t + 700;
 }
@@ -538,23 +538,23 @@ export interface MainLine {
 export function merge(lane: Lane, t: number, title: string, suite: Suite, main: MainLine, branchedFrom: string): number {
   const worker = new AgentRun(lane, { role: "merge", label: `${lane.ticket}: merge`, model: "haiku", effort: "low", phase: "Wrap up", station: "merge" }, t);
   worker.tool("Skill", `mach:merge ${lane.ticket}`, 2100, { summary: "merge skill loaded" });
-  worker.tool("Bash", `merge.py plan ${lane.ticket}`, 2400, { summary: "approval valid for the branch head; local merge into main" });
+  worker.tool("Bash", `mach merge plan ${lane.ticket}`, 2400, { summary: "approval valid for the branch head; local merge into main" });
   const approved = sha40(`${lane.ticket}-head-${lane.round}`);
   const needed = main.head !== branchedFrom;
   const added = main.merges.reduce((sum, m) => sum + m.tests, 0);
   const total = suite.passing + added;
   const mergeCommit = sha40(`${lane.ticket}-merge`);
-  worker.tool("Bash", `merge.py run ${lane.ticket}`, needed ? 63 * S : 5200, { summary: "MERGED" }, (end, call) => {
+  worker.tool("Bash", `mach merge run ${lane.ticket}`, needed ? 63 * S : 5200, { summary: "MERGED" }, (end, call) => {
     if (needed) {
       const landed = sha40(`${lane.ticket}-revalidated`);
-      worker.scriptArtifact(end - 1500, { kind: "commit", path: `feature/${lane.ticket}`, id: `${lane.ticket}:commit:${landed.slice(0, 7)}`, label: `Merge main into feature/${lane.ticket} before landing [${lane.ticket}]`, summary: `main at ${main.head.slice(0, 7)} brought in (${main.merges.map((m) => m.ticket).join(", ")})`, sha: landed }, call, "merge.py revalidate");
+      worker.scriptArtifact(end - 1500, { kind: "commit", path: `feature/${lane.ticket}`, id: `${lane.ticket}:commit:${landed.slice(0, 7)}`, label: `Merge main into feature/${lane.ticket} before landing [${lane.ticket}]`, summary: `main at ${main.head.slice(0, 7)} brought in (${main.merges.map((m) => m.ticket).join(", ")})`, sha: landed }, call, "mach merge revalidate");
       lane.ev(end - 1300, "test.result", { context: "revalidate", command: TEST_CMD, passed: total, failed: 0, skipped: 0, seconds: 47, exit_code: 0, task_id: null }, call.started);
       lane.ev(end - 1100, "merge.revalidated", { needed: true, onto: main.head, head: landed, approved_commit: approved, tests: TEST_CMD, passed: total, seconds: 47, note: `main moved since approval (${main.merges.map((m) => m.ticket).join(", ")} landed); merged in and the suite passes, so the approval holds for the revalidated head.` }, call.started);
     } else {
       lane.ev(end - 1100, "merge.revalidated", { needed: false, onto: null, head: approved, approved_commit: approved, tests: TEST_CMD, passed: suite.passing, seconds: 0, note: "main has not moved since approval; the approved commit lands as it is." }, call.started);
     }
-    worker.scriptArtifact(end - 600, { kind: "merge-commit", path: "main", id: `${lane.ticket}:merge:${mergeCommit.slice(0, 7)}`, label: `Merge ${lane.ticket}: ${lane.slice}: ${title}`, summary: `--no-ff into main`, sha: mergeCommit }, call, "merge.py run");
-    lane.setStage(end - 400, "merged", "merge.py run", call.started);
+    worker.scriptArtifact(end - 600, { kind: "merge-commit", path: "main", id: `${lane.ticket}:merge:${mergeCommit.slice(0, 7)}`, label: `Merge ${lane.ticket}: ${lane.slice}: ${title}`, summary: `--no-ff into main`, sha: mergeCommit }, call, "mach merge run");
+    lane.setStage(end - 400, "merged", "mach merge run", call.started);
     lane.ev(end - 300, "merge.completed", { method: "local", into: "main", merge_commit: mergeCommit, approved_commit: approved, landed_commit: needed ? sha40(`${lane.ticket}-revalidated`) : approved, revalidated: needed }, call.started);
   });
   main.head = mergeCommit;
@@ -565,10 +565,10 @@ export function merge(lane: Lane, t: number, title: string, suite: Suite, main: 
 export function cleanup(lane: Lane, t: number, rounds: number): number {
   const worker = new AgentRun(lane, { role: "cleanup", label: `${lane.ticket}: cleanup`, model: "haiku", effort: "low", phase: "Wrap up", station: "cleanup" }, t);
   worker.tool("Skill", `mach:cleanup ${lane.ticket}`, 1900, { summary: "cleanup skill loaded" });
-  worker.tool("Bash", `cleanup.py plan ${lane.ticket}`, 2600, { summary: "archive, then remove worktree and cell; delete local branch" });
-  worker.tool("Bash", `cleanup.py run ${lane.ticket}`, 9800, { summary: "CLEANED" }, (end, call) => {
-    worker.scriptArtifact(end - 600, { kind: "archive", path: `.factory/archive/${lane.ticket}.tar.gz`, id: `${lane.ticket}:archive`, label: `${lane.ticket}.tar.gz`, summary: "cell folder without repo/, checked before deletion" }, call, "cleanup.py run");
-    worker.scriptArtifact(end - 500, { kind: "run-record", path: ".factory/archive/runs.jsonl", id: `${lane.ticket}:run-record`, label: "runs.jsonl line", summary: `merged in ${rounds} round(s)` }, call, "cleanup.py run");
+  worker.tool("Bash", `mach cleanup plan ${lane.ticket}`, 2600, { summary: "archive, then remove worktree and cell; delete local branch" });
+  worker.tool("Bash", `mach cleanup run ${lane.ticket}`, 9800, { summary: "CLEANED" }, (end, call) => {
+    worker.scriptArtifact(end - 600, { kind: "archive", path: `.factory/archive/${lane.ticket}.tar.gz`, id: `${lane.ticket}:archive`, label: `${lane.ticket}.tar.gz`, summary: "cell folder without repo/, checked before deletion" }, call, "mach cleanup run");
+    worker.scriptArtifact(end - 500, { kind: "run-record", path: ".factory/archive/runs.jsonl", id: `${lane.ticket}:run-record`, label: "runs.jsonl line", summary: `merged in ${rounds} round(s)` }, call, "mach cleanup run");
     lane.ev(end - 300, "cleanup.completed", { archive: `.factory/archive/${lane.ticket}.tar.gz`, outcome: "merged", rounds, first_pass: rounds === 1, run_record: ".factory/archive/runs.jsonl" }, call.started);
   });
   return worker.finish("Archived and removed; run record appended.");
