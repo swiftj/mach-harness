@@ -1,11 +1,16 @@
 #!/bin/sh
-# Build mach, MACH's stations as one native program. Released for macOS on Apple silicon only:
+# Build mach, MACH as one program. Released for macOS on Apple silicon only:
 #   CGO_ENABLED=1, GOARM64=v8.5,lse,crypto, profile-guided (cmd/mach/default.pgo), symbols stripped.
 # Usage: VERSION=0.50.0 sh build.sh [output]      (default output: bin/mach)
-# On any other machine it builds a plain binary for that machine, for development and tests only.
+# On any other machine it builds a plain binary for that machine; `make mach-linux` and `make mach-windows` cross-build.
+#
+# First it fills internal/setup/files from the repository's root with what `mach install` writes (the skill files,
+# agents, templates and belt workflow), so the program carries them. That step runs for this machine whatever GOOS and
+# GOARCH say, since it is run here, not shipped.
 set -eu
 cd "$(dirname "$0")"
 OUT="${1:-bin/mach}"
+GOOS= GOARCH= GOARM64= CGO_ENABLED= go run ./internal/setup/fill ../..
 PGO="cmd/mach/default.pgo"
 if [ -f "$PGO" ]; then PGO_FLAG="-pgo=$PGO"; else PGO_FLAG="-pgo=off"; echo "no profile at $PGO: built without profile-guided optimization" >&2; fi
 if [ "${GOOS:-$(go env GOOS)}" = "darwin" ] && [ "${GOARCH:-$(go env GOARCH)}" = "arm64" ]; then

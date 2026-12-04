@@ -1,17 +1,17 @@
-# Publishes a MACH release when a version tag is pushed: two prebuilt programs for each supported
-# machine, MACH's native program for macOS on Apple silicon, the installer's source archive, and
-# SHA256SUMS covering all of them, each attested:
+# Publishes a MACH release when a version tag is pushed. Its files, each listed in SHA256SUMS and attested:
+#   mach-darwin-arm64          MACH's one program (apps/mach), for macOS on Apple silicon. It carries the skill files,
+#                              agents, templates and belt workflow it installs. It needs cgo for macOS, so it is built on
+#                              a macOS arm64 runner (the native job), not cross-built here
 #   mach-studio-<os>-<arch>    the visual Product Studio's host, with the Product Studio web app embedded
-#   mach-observer-<os>-<arch>  the Factory Floor's read-only observer, with the Factory Floor embedded
-#   mach-darwin-arm64          MACH's native program (apps/mach), which runs the stations it has ported. It needs
-#                              cgo for macOS, so it is built on a macOS arm64 runner (the native job), not cross-built here
-#   mach-<version>-source.tar.gz  the repository at the tag (git archive), which install.sh installs
-# The installer (bin/mach-installer) downloads the files for the person's machine from this release and
-# checks them against SHA256SUMS, so the file names here and in bin/mach-installer must stay the same.
-# Releases made before the observer shipped have no mach-observer-* file, and releases before 0.50.0 no
-# mach-darwin-arm64; the installer treats both as normal. Every list of files below names each kind of
-# file by its own pattern: "mach-*" alone would match the native program, the other programs and the
-# source archive alike.
+#   mach-observer-<os>-<arch>  the Factory Floor's observer, with the Factory Floor embedded
+#   install.sh                 the one-line installer, which downloads mach-darwin-arm64 and checks it
+#   SHA256SUMS
+# install.sh and `mach upgrade` download mach-darwin-arm64 and check it against SHA256SUMS; `mach install` and
+# `mach programs` do the same for the two apps. The file names here and in apps/mach/internal/setup must stay the same.
+# Every list of files below names each file: "mach-*" alone would match every program.
+#
+# mach is released for macOS on Apple silicon only. Its Linux and Windows builds (make mach-linux, make mach-windows)
+# are compiled on every run so they keep working, and never published.
 #
 # Run by hand (workflow_dispatch) it builds and smoke-tests everything and publishes nothing.
 #
@@ -29,8 +29,8 @@ permissions:
   contents: read
 
 jobs:
-  # MACH's native program, built where it runs: macOS on Apple silicon, with cgo. Its file goes to the
-  # build job, which lists it in SHA256SUMS with the others.
+  # mach, built where it runs: macOS on Apple silicon, with cgo. Its file goes to the build job, which lists it in
+  # SHA256SUMS with the others.
   native:
     runs-on: macos-latest
     steps:
@@ -40,20 +40,40 @@ jobs:
           go-version: "1.27.3"
           cache-dependency-path: apps/mach/go.mod
 
-      - name: Test the native program
-        run: cd apps/mach && go vet ./... && go test ./...
+      # The tests fill a folder of their own with the files mach installs; vet needs the embedded folder filled.
+      - name: Test mach
+        run: |
+          (cd apps/mach && go run ./internal/setup/fill ../.. && go vet ./... && go test ./...)
 
       # The same VERSION as the other programs: the plugin's version on a tag, plus the commit on a run by hand.
       - name: Build it for macOS on Apple silicon and check that it answers as this release
         run: |
-          VERSION=$(python3 -c "import json; print(json.load(open('.claude-plugin/plugin.json'))['version'])")
+          VERSION=$(jq -r .version .claude-plugin/plugin.json)
           if [ "$GITHUB_REF_TYPE" != "tag" ]; then VERSION="$VERSION-dev+${GITHUB_SHA::12}"; fi
           export VERSION
           mkdir -p dist
           sh apps/mach/build.sh "$PWD/dist/mach-darwin-arm64"
           lipo -archs dist/mach-darwin-arm64 | grep -qx arm64
-          test "$(dist/mach-darwin-arm64 --version)" = "mach $VERSION"
-          test "$(dist/mach-darwin-arm64 stations)" = '["build"]'
+          test "$(dist/mach-darwin-arm64 version)" = "mach $VERSION"
+
+      # The file published installs itself into a new project and takes itself out again.
+      - name: Install it into a scratch project and uninstall it
+        run: |
+          work=$(mktemp -d)
+          git init -q "$work"
+          MACH_STUDIO=skip MACH_FLOOR=skip dist/mach-darwin-arm64 install --project "$work"
+          test -f "$work/.claude/skills/mach-intent/SKILL.md"
+          test ! -e "$work/.claude/skills/mach-intent/scripts"
+          cmp dist/mach-darwin-arm64 "$work/.factory/bin/mach"
+          "$work/.factory/bin/mach" installed --project "$work"
+          "$work/.factory/bin/mach" uninstall --project "$work"
+          test ! -e "$work/.factory/bin/mach"
+
+      # Compiled so they keep working; never published.
+      - name: Compile the Linux and Windows builds (not released)
+        run: |
+          make mach-linux mach-windows
+          ls -l apps/mach/bin
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -70,7 +90,7 @@ jobs:
       - name: The tag must match the plugin's version
         if: github.ref_type == 'tag'
         run: |
-          version=$(python3 -c "import json; print(json.load(open('.claude-plugin/plugin.json'))['version'])")
+          version=$(jq -r .version .claude-plugin/plugin.json)
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "tag $GITHUB_REF_NAME does not match .claude-plugin/plugin.json version $version" >&2
             exit 1
@@ -84,7 +104,7 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
-      # Both modules declare go 1.27 and no toolchain line; the patch release is pinned here so a
+      # The modules declare go 1.27 and no toolchain line; the patch release is pinned here so a
       # rebuilt release uses the same compiler.
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -93,9 +113,11 @@ jobs:
             apps/studio/go.mod
             apps/observer/go.mod
 
-      - name: Test the engine, the installer and the host
+      # The two hosts still start MACH's Python scripts on this branch, so their Python tests run here until the hosts
+      # call mach instead.
+      - name: Test Product Studio's host and the scripts it runs
         run: |
-          python3 -m unittest tests.test_installer tests.test_native_program_install tests.test_mach_product_studio tests.test_mach_product_host
+          python3 -m unittest tests.test_mach_product_studio tests.test_mach_product_host
           cd apps/studio && go vet ./... && go test ./...
 
       - name: Test the observer and the station telemetry it reads
@@ -105,11 +127,11 @@ jobs:
 
       # Each program's --version says which release it is: the plugin's version on a tag, that
       # version plus the commit on a run by hand.
-      - name: Build both programs for every supported machine
+      - name: Build both apps for every supported machine
         run: |
           mkdir -p dist
           (cd web && pnpm install --frozen-lockfile)
-          VERSION=$(python3 -c "import json; print(json.load(open('.claude-plugin/plugin.json'))['version'])")
+          VERSION=$(jq -r .version .claude-plugin/plugin.json)
           if [ "$GITHUB_REF_TYPE" != "tag" ]; then VERSION="$VERSION-dev+${GITHUB_SHA::12}"; fi
           export VERSION
           for target in darwin/arm64 linux/arm64 linux/amd64; do
@@ -124,21 +146,15 @@ jobs:
           name: native
           path: dist
 
-      # What install.sh installs: the repository at this commit as one archive. git archive writes the
-      # tree in sorted order and stamps every entry with the commit's time; gzip -n adds no name or
-      # time; so the same commit gives the same bytes (with the same gzip). install.sh checks it
-      # against SHA256SUMS and its attestation before running any of it, so it is smoke-tested here.
-      - name: Package the installer's source and list every file in SHA256SUMS
+      # install.sh is published beside the programs, and every file is listed by name in SHA256SUMS.
+      - name: List every file in SHA256SUMS
         run: |
-          PLUGIN_VERSION=$(python3 -c "import json; print(json.load(open('.claude-plugin/plugin.json'))['version'])")
-          git archive --format=tar --prefix="mach-$PLUGIN_VERSION/" HEAD | gzip -9n > "dist/mach-$PLUGIN_VERSION-source.tar.gz"
-          work=$(mktemp -d)
-          mkdir "$work/src" "$work/project"
-          tar -xzf "dist/mach-$PLUGIN_VERSION-source.tar.gz" -C "$work/src" --strip-components=1
-          MACH_STUDIO=skip MACH_FLOOR=skip MACH_NATIVE=skip python3 "$work/src/bin/mach-installer" install --project "$work/project"
-          test -f "$work/project/.claude/skills/mach-intent/SKILL.md"
-          test -f dist/mach-darwin-arm64
-          (cd dist && sha256sum mach-studio-* mach-observer-* mach-darwin-arm64 "mach-$PLUGIN_VERSION-source.tar.gz" > SHA256SUMS && cat SHA256SUMS)
+          sh -n install.sh
+          cp install.sh dist/install.sh
+          (cd dist && sha256sum mach-darwin-arm64 \
+            mach-studio-darwin-arm64 mach-studio-linux-arm64 mach-studio-linux-amd64 \
+            mach-observer-darwin-arm64 mach-observer-linux-arm64 mach-observer-linux-amd64 \
+            install.sh > SHA256SUMS && cat SHA256SUMS)
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -179,23 +195,31 @@ jobs:
             echo "dist/${{ matrix.observer }} serves the placeholder page: build.sh did not embed the Factory Floor" >&2
             exit 1
           fi
-      # The file published is the one listed in SHA256SUMS, and it answers as this release.
-      - name: The native program answers as this release and lists its stations
+      # The file published is the one listed in SHA256SUMS, it answers as this release, and install.sh installs it
+      # from a release folder served the way GitHub serves it (a stand-in curl maps the release's address to dist/).
+      - name: mach answers as this release, and install.sh installs it
         if: matrix.native
         run: |
-          VERSION=$(python3 -c "import json; print(json.load(open('.claude-plugin/plugin.json'))['version'])")
+          VERSION=$(jq -r .version .claude-plugin/plugin.json)
           if [ "$GITHUB_REF_TYPE" != "tag" ]; then VERSION="$VERSION-dev+${GITHUB_SHA::12}"; fi
           (cd dist && grep " ${{ matrix.native }}\$" SHA256SUMS | shasum -a 256 -c -)
           chmod +x "dist/${{ matrix.native }}"
-          said=$("dist/${{ matrix.native }}" --version)
+          said=$("dist/${{ matrix.native }}" version)
           if [ "$said" != "mach $VERSION" ]; then
-            echo "dist/${{ matrix.native }} --version printed '$said', not 'mach $VERSION'" >&2
+            echo "dist/${{ matrix.native }} version printed '$said', not 'mach $VERSION'" >&2
             exit 1
           fi
-          stations=$("dist/${{ matrix.native }}" stations)
-          if [ "$stations" != '["build"]' ]; then
-            echo "dist/${{ matrix.native }} stations printed '$stations', not '[\"build\"]'" >&2
-            exit 1
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            web=$(mktemp -d); fake=$(mktemp -d); project=$(mktemp -d)
+            mkdir -p "$web/github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION"
+            cp dist/* "$web/github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/"
+            real=$(command -v curl)
+            printf '#!/bin/sh\nn=$#\nfor a in "$@"; do case "$a" in https://*) a="file://%s/${a#https://}" ;; =https) a="=https,file" ;; esac; set -- "$@" "$a"; done\nshift "$n"\nexec %s "$@"\n' "$web" "$real" > "$fake/curl"
+            chmod +x "$fake/curl"
+            git init -q "$project"
+            (cd "$project" && PATH="$fake:$PATH" MACH_REPO="$GITHUB_REPOSITORY" MACH_VERSION="$VERSION" MACH_STUDIO=skip MACH_FLOOR=skip sh "$GITHUB_WORKSPACE/dist/install.sh")
+            test -f "$project/.claude/skills/mach/SKILL.md"
+            cmp "dist/${{ matrix.native }}" "$project/.factory/bin/mach"
           fi
 
   publish:
@@ -215,20 +239,26 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            dist/mach-studio-*
-            dist/mach-observer-*
             dist/mach-darwin-arm64
-            dist/mach-*-source.tar.gz
+            dist/mach-studio-darwin-arm64
+            dist/mach-studio-linux-arm64
+            dist/mach-studio-linux-amd64
+            dist/mach-observer-darwin-arm64
+            dist/mach-observer-linux-arm64
+            dist/mach-observer-linux-amd64
+            dist/install.sh
             dist/SHA256SUMS
       # One SPDX SBOM per program, attached beside SHA256SUMS. Made after the attestation so the
-      # attested subjects stay the programs and the sums file.
+      # attested subjects stay the programs, the installer and the sums file.
       - uses: anchore/sbom-action/download-syft@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
         id: syft
         with:
           syft-version: v1.55.0
       - name: Write an SBOM for each program
         run: |
-          for file in dist/mach-studio-* dist/mach-observer-* dist/mach-darwin-arm64; do
+          for file in dist/mach-darwin-arm64 \
+            dist/mach-studio-darwin-arm64 dist/mach-studio-linux-arm64 dist/mach-studio-linux-amd64 \
+            dist/mach-observer-darwin-arm64 dist/mach-observer-linux-arm64 dist/mach-observer-linux-amd64; do
             "${{ steps.syft.outputs.cmd }}" scan "file:$file" -o "spdx-json=$file.spdx.json"
           done
           ls -l dist

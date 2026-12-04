@@ -59,9 +59,6 @@ func TestABuildThatCarriesNoFilesRefusesAndWritesNothing(t *testing.T) {
 	if got := changed(before, snapshot(t, w.p.Dir)); len(got) > 0 {
 		t.Fatalf("written: %v", got)
 	}
-	if Carries(Embedded()) && !Carries(os.DirFS(filled)) {
-		t.Fatal("unreachable")
-	}
 }
 
 func TestInstallIntoAnEmptyProject(t *testing.T) {
