@@ -38,6 +38,7 @@ Run `OBSERVE collect`, adding `--history-depth <N>` only if the input has it. It
 - `patterns`: the recurring problems, each with its `kind` (`review-blocker`, `deviation` or `verify-failure`), `key`, the `tickets` it occurred in, and up to three `examples`. A group is listed only if it occurred in at least 2 tickets and at least 15% of those analyzed;
 - `blockers_by_reviewer`, `by_risk`, `by_app_type`: where the blockers and the first-pass failures concentrate;
 - `reviewer_notes`: how many non-blocking notes reviewers left, by seat, with recent samples (ticket, seat, title, file). Read them for a problem that keeps coming up but never blocks;
+- `slow_tests`: test files that took at least a tenth of the last whole run of the test suite in several finished tickets, each with its `tickets`, `average_seconds`, `average_share` and `examples` ("T-1: 14 s of 61 s");
 - `open_cells`: tickets in progress by stage, and those `blocked` waiting for a person;
 - `audit`: the repository's last readiness score and tier, if it has been audited.
 - `bands` (M15): each measure against its control band over every finished ticket on record (`OBSERVE bands` prints the same). Per measure, `state` is `inside`, `outside`, `outside, dismissed` or "not enough finished tickets yet"; `signals` name the Western Electric rule, the ticket and the tickets behind it; `breach` says since which ticket and at which tier; `say` is the one fixed line to quote. A breach is evidence: under "Analyzed data" quote `say` word for word, and under "Patterns" give each undismissed breach its own `### band: <measure>` subsection with its rule and tickets. A proposal may cite a breach's tickets like any pattern's. A breach dismissed by a person is listed, never proposed on. Never propose changing a band, a tier, the window or a rule mapping: `observe.bands` is a person's setting.
@@ -97,8 +98,9 @@ Blocked cells waiting for a person, and the audit tier, if any.>
 ```
 
 - One `###` subsection under "Patterns" for every entry in `patterns`, whether or not you propose a change for it, and one for each recurring note theme you found (`### note-theme: <name>`), listing the tickets and note titles that show it.
+- One `### slow tests: <file>` subsection under "Patterns" for each entry in `slow_tests`, quoting its examples. For such a file you may propose making it cheaper: title the proposal `### slow tests: <what>`, give the test file as its `Target`, cite at least two of the tickets `slow_tests` lists for it in `Evidence` with their times, and say in `Change` how to make it cheaper while it checks everything it checked before (share an expensive setup, run a slow command once, narrow what it scans). It is filed as an ordinary ticket of its own, not a rule change, and goes through the line with a person's approval as usual. Never propose deleting, skipping or weakening a test, and never propose `build.heavy_tests`: that setting is a person's decision (`/mach doctor` suggests it).
 - At most five proposed changes; keep the best supported. If there are none, write `- None.` under the heading.
-- A `Target` is `REVIEW.md`, `CLAUDE.md`, `AGENTS.md`, a `SKILL.md`, or a file under a skill's `references/`. Nothing else.
+- A `Target` is `REVIEW.md`, `CLAUDE.md`, `AGENTS.md`, a `SKILL.md`, or a file under a skill's `references/`, or, for a `slow tests:` proposal only, a test file listed in `slow_tests`. Nothing else.
 - Put the text of a change in a fenced block, so headings inside it are not read as part of the report.
 
 ### 5. File it
@@ -109,7 +111,7 @@ Run `OBSERVE report --file .factory/observations/draft.md`. It checks the report
 
 If the report proposes at least one change:
 
-- **With `--auto` in the input**, or when you were started by the line or a workflow: run `OBSERVE file-ticket` now. It files one ticket labelled `factory-tuning` that carries every proposal with its evidence and exact text, and it never files the same report twice.
+- **With `--auto` in the input**, or when you were started by the line or a workflow: run `OBSERVE file-ticket` now. It files one ticket labelled `factory-tuning` that carries every rule proposal with its evidence and exact text, and one more, without that label, for the `slow tests:` proposals; it never files the same report twice.
 - **Otherwise**, present the proposals (step 7) and ask the user whether to file the ticket. Run `OBSERVE file-ticket` on their yes.
 
 The ticket then goes through the line like any other: headless grooming, build, verification and review. A `factory-tuning` ticket is decided by a unanimous review panel on the strongest model tier, with no person's approval, as long as it changes only the factory's rule files; a reviewer who finds it weakens a gate blocks it. Do not run the ticket yourself unless you were asked to run the line.

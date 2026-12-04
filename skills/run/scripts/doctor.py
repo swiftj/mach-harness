@@ -709,6 +709,94 @@ def check_slow_commands(project: Path, config: Any) -> List[Dict[str, str]]:
     return results
 
 
+# 0.50.0: how long each test file takes, from the whole runs the build station recorded (build.json's whole_suite.slowest, the
+# finish's tests.slowest in build-report.json, and the slow_tests of finished tickets in .factory/archive/runs.jsonl).
+SLOW_RECENT_RUNS = 5
+SLOW_SHOWN = 5
+SLOW_SUGGEST_MOST = 3
+
+
+def recorded_slow_runs(project: Path) -> List[Dict[str, Any]]:
+    """The most recent recorded whole run of each ticket that has one, newest first, at most SLOW_RECENT_RUNS: {ticket, at, seconds, files}."""
+    def usable(found: Any) -> bool:
+        return isinstance(found, dict) and isinstance(found.get("seconds"), (int, float)) and found["seconds"] > 0 and isinstance(found.get("files"), list)
+
+    runs: Dict[str, Dict[str, Any]] = {}
+
+    def keep(ticket: str, at: Any, found: Any) -> None:
+        if usable(found) and (ticket not in runs or str(at or "") > str(runs[ticket]["at"] or "")):
+            files = [item for item in found["files"] if isinstance(item, dict) and isinstance(item.get("file"), str)
+                     and isinstance(item.get("seconds"), (int, float))]
+            runs[ticket] = {"ticket": ticket, "at": at, "seconds": float(found["seconds"]), "files": files}
+
+    try:
+        lines = (project / ".factory" / "archive" / "runs.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        lines = []
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(record, dict) and isinstance(record.get("ticket_id"), str):
+            keep(record["ticket_id"], record.get("closed_at"), record.get("slow_tests"))
+    for folder in sorted((project / ".factory" / "worktrees").glob("*/")):
+        build = read_json(folder / "build.json")[0]
+        report = read_json(folder / "build-report.json")[0]
+        whole = build.get("whole_suite") if isinstance(build, dict) and isinstance(build.get("whole_suite"), dict) else {}
+        found = whole.get("slowest")
+        keep(folder.name, found.get("at") if isinstance(found, dict) else None, found)
+        tests = report.get("tests") if isinstance(report, dict) and isinstance(report.get("tests"), dict) else {}
+        keep(folder.name, report.get("finished_at") if isinstance(report, dict) else None, tests.get("slowest"))
+    return sorted(runs.values(), key=lambda run: str(run["at"] or ""), reverse=True)[:SLOW_RECENT_RUNS]
+
+
+def seconds_words(seconds: float) -> str:
+    return (f"{seconds:.1f}".rstrip("0").rstrip(".") if seconds < 10 else str(int(round(seconds)))) + " s"
+
+
+def check_slow_tests(project: Path, config: Any) -> List[Dict[str, str]]:
+    """The slowest test files and their share of a whole run, from the most recent whole runs the build station recorded across the
+    project's tickets; no row when none was recorded. When a few files take more than half of a whole run, a warning suggests listing
+    them under build.heavy_tests, with the exact setting text. It never changes the setting."""
+    runs = recorded_slow_runs(project)
+    if not runs:
+        return []
+    seen: Dict[str, List[Tuple[float, float]]] = {}
+    for run in runs:
+        for item in run["files"]:
+            seen.setdefault(item["file"], []).append((float(item["seconds"]), run["seconds"]))
+    average = {name: (sum(s for s, _ in pairs) / len(pairs), sum(t for _, t in pairs) / len(pairs), sum(s / t for s, t in pairs) / len(pairs), len(pairs))
+               for name, pairs in seen.items()}
+    ranked = sorted(average.items(), key=lambda pair: (-pair[1][2], pair[0]))
+    count = len(runs)
+    shown = "; ".join(f"`{name}`: {seconds_words(took)} of {seconds_words(total)} ({int(round(100 * share))}%"
+                      + (f", in {times} of {count} runs" if count > 1 else "") + ")" for name, (took, total, share, times) in ranked[:SLOW_SHOWN])
+    detail = (f"From the last whole run of {count} ticket{'s' if count != 1 else ''}, the slowest test files and their share of a whole run: "
+              f"{shown}.")
+    build = config.get("build") if isinstance(config, dict) and isinstance(config.get("build"), dict) else {}
+    listed = build.get("heavy_tests") if isinstance(build.get("heavy_tests"), list) else []
+    globs = [glob for item in listed for glob in ([item] if isinstance(item, str) else (item.get("tests") or []) if isinstance(item, dict) else [])
+             if isinstance(glob, str)]
+    import fnmatch
+    fresh = [(name, values) for name, values in ranked if not any(fnmatch.fnmatchcase(name, glob.strip()) for glob in globs)]
+    chosen, share = [], 0.0
+    for name, values in fresh[:SLOW_SUGGEST_MOST]:
+        chosen.append(name)
+        share += values[2]
+        if share > 0.5:
+            break
+    if share <= 0.5 or not chosen:
+        return [check("tests.slow", "Slow test files", "ok", detail)]
+    setting = json.dumps({"build": {"heavy_tests": [*listed, *chosen]}})
+    return [check("tests.slow", "Slow test files", "warn",
+                  detail + f" {len(chosen)} file{'s' if len(chosen) != 1 else ''} take{'s' if len(chosen) == 1 else ''} more than half of a whole run.",
+                  f"To run {'them' if len(chosen) != 1 else 'it'} less often, list {'them' if len(chosen) != 1 else 'it'} under build.heavy_tests in "
+                  f"{CONFIG}: {setting} (merged into the build settings you have). Checkpoint runs then leave {'them' if len(chosen) != 1 else 'it'} "
+                  "out unless a task changes what they guard; the finish, verification, the merge and release qualification still run "
+                  "everything. MACH never changes this setting itself.")]
+
+
 # The verify station's browser.py, which really starts a browser for a moment (tests replace these two, so none is started).
 BROWSER_LAUNCH = None
 BROWSER_WHICH = None
@@ -1473,6 +1561,7 @@ def diagnose(project: Path, fix: bool = False, models: Optional[str] = None) -> 
     checks += check_audit(project)
     checks += check_caches(project)
     checks += check_slow_commands(project, config)
+    checks += guarded("tests.slow", "Slow test files", lambda: check_slow_tests(project, config))
     checks += check_screen(project, config)
     checks += check_hosts(project)
     checks += guarded("native", "Native program", lambda: check_native(project, fix))
