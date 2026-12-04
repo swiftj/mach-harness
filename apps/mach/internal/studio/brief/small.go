@@ -41,7 +41,7 @@ type SmallView struct {
 	// For the interview (slice resume) only.
 	Limits         *SmallLimits      `json:"limits,omitzero"`
 	SettingsNotes  []string          `json:"settings_notes,omitzero"`
-	Method         string            `json:"method,omitzero"`
+	Method         *string           `json:"method,omitzero"` // the resume's field only: "" when the skill is not installed here
 	QuestionsWords string            `json:"questions_sentence,omitzero"`
 	Rules          map[string]string `json:"rules,omitzero"`
 }
@@ -159,7 +159,7 @@ func (e *env) smallResume(s *product.Slice, check *Check) *SmallView {
 	}
 	v.Limits, v.SettingsNotes = limitsOf(limits), notes
 	if s.Widened == nil {
-		v.Method = skillFile(e.c, "intent", "references", "small-change.md")
+		v.Method = ptrTo(skillFile(e.c, "intent", "references", "small-change.md"))
 		v.QuestionsWords = work.SmallSentenceOf("questions", limits)
 		v.Rules = map[string]string{}
 		for _, rule := range append(append([]string{}, work.SpecRules...), "questions") {
@@ -168,7 +168,7 @@ func (e *env) smallResume(s *product.Slice, check *Check) *SmallView {
 		v.Note = fmt.Sprintf("A small change: follow the short interview in small-change.md. Ask at most %d yes-or-no questions. "+
 			"When an answer or a check shows it is not small, it becomes a full slice: never trim the change to keep it small.", limits.Questions)
 	} else {
-		v.Method = skillFile(e.c, "intent", "references", "interview-method.md")
+		v.Method = ptrTo(skillFile(e.c, "intent", "references", "interview-method.md"))
 	}
 	return v
 }
@@ -230,3 +230,5 @@ func cmdSliceWiden(e *env) (any, error) {
 	return Answer{"widened": true, "slice": s, "small_change": e.smallResume(s, nil), "factory_authorized": false,
 		"note": "It is a full slice now: the interview carries on in full, with every answer kept. Nothing in its spec or why was changed."}, nil
 }
+
+func ptrTo[T any](v T) *T { return &v }

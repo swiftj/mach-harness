@@ -660,7 +660,7 @@ type PublishedView struct {
 // SeenSetBrief is what GitHub held of a set at the last refresh.
 type SeenSetBrief struct {
 	Revision   *int    `json:"revision"`
-	Approved   bool    `json:"approved"`
+	Approved   *bool   `json:"approved"` // null when the issue holds no set: nothing was there to approve
 	ApprovedBy *string `json:"approved_by"`
 	ReadAt     string  `json:"read_at"`
 }
@@ -688,7 +688,10 @@ func (k SetKind) View(l *Ledger) PublishedView {
 	if seen == nil {
 		return v
 	}
-	v.GitHub = &SeenSetBrief{Revision: seen.Revision, Approved: seen.Approved, ApprovedBy: nilIfEmpty(seen.ApprovedBy), ReadAt: seen.ReadAt}
+	v.GitHub = &SeenSetBrief{Revision: seen.Revision, ApprovedBy: nilIfEmpty(seen.ApprovedBy), ReadAt: seen.ReadAt}
+	if seen.Revision != nil { // 0.38.1 wrote approved only when the issue held a set
+		v.GitHub.Approved = ptr(seen.Approved)
+	}
 	onGitHub := seen.Revision != nil
 	differs := !k.same(seen.SHA256, seen.None, deref(record.SHA256), record.None)
 	runRevision := 0

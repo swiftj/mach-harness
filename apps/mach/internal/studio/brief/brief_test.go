@@ -277,7 +277,12 @@ func TestEpicsAndJira(t *testing.T) {
 	if path(set, "epic", "status") != "deferred" || path(set, "epic", "revision") != 2.0 {
 		t.Fatalf("epic set: %v", set)
 	}
-	p.Mach("epic", "set", "EPIC-001", "--status", "closed").Refused(CodeStatus)
+	if bad := p.Mach("epic", "set", "EPIC-001", "--status", "closed"); bad.Code != 2 { // argparse's choices: a usage error
+		t.Fatalf("epic set --status closed ended with %d: %s%s", bad.Code, bad.Stdout, bad.Stderr)
+	}
+	if bad := p.Mach("project", "set", "--status", "bogus"); bad.Code != 2 {
+		t.Fatalf("project set --status bogus ended with %d: %s%s", bad.Code, bad.Stdout, bad.Stderr)
+	}
 	p.Mach("epic", "link", "EPIC-001", "--jira", "not a key").Refused(CodeJiraKey)
 	answer(t, p.Mach("epic", "link", "EPIC-001", "--jira", "ABC-12"))
 	p.Mach("slice", "new", "--epic", "EPIC-001", "--title", "Invite").OK()
@@ -723,7 +728,8 @@ func TestAppWording(t *testing.T) {
 	p := studio(t, Needs{})
 	defined(t, p)
 	message, next := p.Mach("project", "init", "--name", "n", "--vision", "v", "--outcome", "o", "--app").Refused(CodeProjectDefined)
-	if message != "This project is already defined." || next != "" {
+	// The next step in the app's words (studio.withApp puts it in the message for the app).
+	if message != "This project is already defined." || next != "Change it instead." {
 		t.Fatalf("the app's words: %q %q", message, next)
 	}
 	p.Mach("slice", "new", "--epic", "EPIC-001", "--title", "Invite").OK()

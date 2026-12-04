@@ -79,7 +79,7 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 	approved := check.Problem == ""
 	if oursOnly && !approved && !writtenByStudio(read, sliceID) {
 		return nil, refusal.Newf("not-a-studio-slice", "#%d holds the marker of %s, but no approval Product Studio wrote for %s, so it is not a slice MACH brings in. It was left out.",
-			number, sliceID, sliceID).Then("Leave it out.")
+			number, sliceID, sliceID) // joining only (oursOnly): its words are the row's reason, which says what was done
 	}
 	var spec, why *string
 	approver := nilIfEmpty(check.ApprovedBy)

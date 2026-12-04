@@ -266,8 +266,8 @@ type TextChanged struct {
 	Theirs   *Text   `json:"-"`
 	// TheirsShown is Theirs as the answer gives it: every field of the kind, null where GitHub gave none (0.38.1:
 	// handoff.py text_changed_view); null when GitHub's text could not be read.
-	TheirsShown map[string]any `json:"theirs"`
-	Note        string         `json:"note"`
+	TheirsShown any    `json:"theirs"` // an object, or null (a nil map would be written as {})
+	Note        string `json:"note"`
 }
 
 // TextChangedView is each text waiting for the product manager's choice, the project first.

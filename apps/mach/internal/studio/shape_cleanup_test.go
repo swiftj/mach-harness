@@ -96,7 +96,7 @@ func TestWhatMayBeDoneNowIsSaidBeforeTheClick(t *testing.T) {
 		if verdict := acts["verdict"].(obj); verdict["allowed"] != true || verdict["why"] != nil || at(acts, "go", "allowed") != false {
 			t.Fatalf("acts: %v", acts)
 		}
-		if msg := s.appRefusal("verdict", "record", "IDEA-001", "--decision", "go", "--reason", "Yes."); msg != at(acts, "go", "why").(string)+" Nothing was recorded." {
+		if msg := s.appRefusal("verdict", "record", "IDEA-001", "--decision", "go", "--reason", "Yes."); msg != strings.Replace(at(acts, "go", "why").(string), " Write it first.", " Nothing was recorded. Write it first.", 1) {
 			t.Fatalf("go: %q, said before as %q", msg, at(acts, "go", "why"))
 		}
 		if msg := s.appRefusal("idea", "size", "IDEA-001"); at(acts, "size", "allowed") != false || msg != at(acts, "size", "why") {

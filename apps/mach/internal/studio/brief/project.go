@@ -25,7 +25,6 @@ const (
 	CodeNoOutcome      = "no-outcome"
 	CodeProjectID      = "project-id-invalid"
 	CodeGitHubUnread   = "start-anyway" // project init while GitHub cannot be read, without --anyway (hint start_anyway)
-	CodeStatus         = "studio-status-invalid"
 	CodeJiraKey        = "jira-key-invalid"
 )
 
@@ -295,7 +294,8 @@ func cmdProjectSet(e *env) (any, error) {
 		}
 		if o.Status.set {
 			if !slices.Contains(product.ProjectStatuses, o.Status.v) {
-				return refusal.Newf(CodeStatus, "'%s' is not a project's status.", o.Status.v).Then("Use draft, active or archived.")
+				// A value outside --status's choices is a command line not understood, as 0.38.1's argparse choices made it.
+				return cli.Usagef("--status is draft, active or archived, not '%s'", o.Status.v)
 			}
 			p.Status = o.Status.v
 		}
@@ -366,7 +366,7 @@ func cmdEpicSet(e *env) (any, error) {
 		}
 		if o.Status.set {
 			if !slices.Contains(product.EpicStatuses, o.Status.v) {
-				return refusal.Newf(CodeStatus, "'%s' is not an epic's status.", o.Status.v).Then("Use deferred to set it aside, or open to bring it back.")
+				return cli.Usagef("--status is open or deferred (deferred sets it aside; open brings it back), not '%s'", o.Status.v)
 			}
 			ep.Status = o.Status.v
 		}

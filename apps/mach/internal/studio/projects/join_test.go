@@ -91,7 +91,7 @@ func TestWhenThereIsNothingToTake(t *testing.T) {
 	}
 	hub.Add("Lending", "<!-- mach:project id=lending -->\nnot in MACH's form\n", "open", "mach:project")
 	p.Mach("studio", "project", "join").OK().Into(&joined)
-	if joined.Joined || joined.ProjectOnGitHub == nil || joined.ProjectOnGitHub.Readable {
+	if joined.Joined || joined.ProjectOnGitHub.Value == nil || joined.ProjectOnGitHub.Value.Readable {
 		t.Fatalf("unreadable: %+v", joined)
 	}
 	p.Mach("studio", "project", "join", "--batch", "2000").Refused(Refused)

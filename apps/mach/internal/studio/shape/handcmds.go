@@ -177,7 +177,7 @@ func (s *Studio) markReadyOnce(ctx context.Context, id string) (Answer, error) {
 		if len(problems) > 0 {
 			// The app titles the refusal itself, so its wording is the reasons alone.
 			return nil, refusal.New("not-ready", s.say(id+" cannot be marked ready yet:\n  "+strings.Join(problems, "\n  "), strings.Join(problems, "\n"))).
-				Then(s.say(fmt.Sprintf("Answer what is left in the interview (slice resume %s).", id), "Answer what is left in the interview."))
+				Then(s.say(fmt.Sprintf("Answer what is left in the interview (slice resume %s).", id), "")) // the reasons alone, for the app
 		}
 		if v := check.SmallChange; v != nil && v.WidenedNow && v.Widened != nil {
 			// This check has just taken a small change off the light path; the interview carries on in full first.
@@ -399,7 +399,14 @@ func (s *Studio) sharedText(h *handoff.Handoff) []map[string]any {
 		if n.Taken {
 			words = fmt.Sprintf("%s on GitHub (#%d) holds text someone else wrote. MACH took it into your workspace instead of writing yours over it.", capitalize(what), n.Issue)
 		}
-		out = append(out, map[string]any{"kind": n.Kind, "target": n.Target, "issue": n.Issue, "taken": n.Taken, "changed": n.Changed, "note": words})
+		row := map[string]any{"kind": n.Kind, "target": n.Target, "issue": n.Issue, "note": words}
+		if n.Taken { // 0.38.1 named only what happened: taken, or changed
+			row["taken"] = true
+		}
+		if n.Changed {
+			row["changed"] = true
+		}
+		out = append(out, row)
 	}
 	return out
 }

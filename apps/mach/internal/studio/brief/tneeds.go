@@ -202,7 +202,7 @@ func cmdNeedAdd(e *env) (any, error) {
 		}
 		if kind == "given" {
 			if !o.SaidBy.set || !o.SaidOn.set {
-				return refusal.Newf(CodeNeedKind, "%s: a given says who decided it and when.", ident).Then(e.say("Give --said-by and --said-on.", "Say who decided it and when."))
+				return refusal.Newf(CodeNeedKind, "%s: a given says who decided it and when.", ident).Then(e.say("Give --said-by and --said-on.", "")) // the message already says it to the app
 			}
 			by, err := e.saidBy(o.SaidBy.v, ident)
 			if err != nil {

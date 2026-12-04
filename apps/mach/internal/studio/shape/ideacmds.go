@@ -446,7 +446,7 @@ func (s *Studio) CaseReport(ctx context.Context, id string, withText bool) (Answ
 
 func shapedRefusal(r *Idea) error {
 	if (r.Made != nil && (len(r.Made.Epics) > 0 || len(r.Made.Slices) > 0)) || r.Stage == "shaped" {
-		return refusal.Newf("shaped", "%s is already shaped into work, so its verdict stays as it is.", r.IdeaID).Then("Leave it as it is.")
+		return refusal.Newf("shaped", "%s is already shaped into work, so its verdict stays as it is.", r.IdeaID)
 	}
 	return nil
 }
@@ -466,11 +466,16 @@ func (s *Studio) goRefusal(ideas *Ideas, r *Idea, c Check) error {
 		Then(s.say("Write it to "+ideas.BriefPath(r.IdeaID)+".", "Write it first."))
 }
 
-func actView(err error) map[string]any {
+// actView is whether an act may be done now, and why not in the words its refusal would give: for the app, with the
+// next step, as the app's refusal has it (0.38.1: str(refusal)).
+func actView(err error, app bool) map[string]any {
 	if err == nil {
 		return map[string]any{"allowed": true, "why": nil}
 	}
 	if r, ok := refusal.As(err); ok {
+		if app && r.Next != "" && !strings.Contains(r.Next, "mach ") {
+			return map[string]any{"allowed": false, "why": r.Message + " " + r.Next}
+		}
 		return map[string]any{"allowed": false, "why": r.Message}
 	}
 	return map[string]any{"allowed": false, "why": err.Error()}
@@ -478,8 +483,8 @@ func actView(err error) map[string]any {
 
 // acts is, for idea show, whether each of the product manager's acts may be done now. Never a recommendation.
 func (s *Studio) acts(ctx context.Context, ideas *Ideas, r *Idea, c Check) map[string]any {
-	return map[string]any{"verdict": actView(shapedRefusal(r)), "go": actView(s.goRefusal(ideas, r, c)),
-		"size": actView(s.sizeRefusal(ctx, ideas, r.IdeaID)), "look_back": actView(s.lookbackRefusal(ideas, r))}
+	return map[string]any{"verdict": actView(shapedRefusal(r), s.App), "go": actView(s.goRefusal(ideas, r, c), s.App),
+		"size": actView(s.sizeRefusal(ctx, ideas, r.IdeaID), s.App), "look_back": actView(s.lookbackRefusal(ideas, r), s.App)}
 }
 
 func cleanWords(text string, limit int, what string) (string, error) {
@@ -490,7 +495,7 @@ func cleanWords(text string, limit int, what string) (string, error) {
 	case len([]rune(words)) > limit:
 		return "", refusal.Newf("too-long", "The text is %d characters; keep it to %d.", len([]rune(words)), limit).Then("Shorten it.")
 	case len(scan.InText(words)) > 0:
-		return "", refusal.New("secret", "The text holds something shaped like a secret. Take it out; it is shared.").Then("Take it out.")
+		return "", refusal.New("secret", "The text holds something shaped like a secret. Take it out; it is shared.")
 	case strings.Contains(words, "<!--") || strings.Contains(words, "-->"):
 		return "", refusal.New("not-in-form", "The text cannot hold '<!--' or '-->'.").Then("Take them out.")
 	}
@@ -617,8 +622,8 @@ func (s *Studio) IdeaPublish(ctx context.Context, id string) (Answer, error) {
 		return out, nil
 	}
 	out["issue"], out["url"], out["verdict_posted"], out["by"] = saved.Issue, saved.URL, saved.VerdictPosted, saved.By
-	if saved.VerdictBy != nil {
-		out["verdict_by"] = *saved.VerdictBy
+	if len(saved.Warned) > 0 { // the verdict was relayed, not posted: who recorded it, null when no one was signed in
+		out["verdict_by"] = saved.VerdictBy
 	}
 	tail := "."
 	if saved.VerdictPosted {

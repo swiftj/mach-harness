@@ -8,8 +8,6 @@ import (
 	"mach/internal/cli"
 	"mach/internal/config"
 	"mach/internal/issues"
-	"mach/internal/refusal"
-	"mach/internal/store"
 	"mach/internal/studio/product"
 )
 
@@ -48,7 +46,9 @@ func (e *env) config() *config.Config {
 	return e.cfg
 }
 
-func (e *env) now() string { return store.Stamp(e.c.Now()) }
+// now is a moment as Product Studio's records and answers write it: UTC, to the second, ending in Z (0.38.1:
+// studio.py now). store.Stamp's +00:00 is the Factory's form, not Product Studio's.
+func (e *env) now() string { return e.c.Now().UTC().Format("2006-01-02T15:04:05Z") }
 
 // text is a string flag that knows whether it was given (0.38.1's None).
 type text struct {
@@ -160,10 +160,7 @@ func (n Needs) command(v verb) *cli.Command {
 					c.Out.Note("%s", note)
 				}
 			}
-			if r, ok := refusal.As(err); ok && e.app {
-				r.Next = "" // the app offers its own way on; the terminal's next step names a command
-			}
-			return out, err
+			return out, err // with --app, studio.withApp puts the next step in the message
 		}}
 }
 

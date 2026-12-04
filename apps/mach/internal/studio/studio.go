@@ -15,10 +15,12 @@ import (
 	"flag"
 	"fmt"
 	"slices"
+	"strings"
 
 	"mach/internal/cli"
 	"mach/internal/refusal"
 	"mach/internal/studio/brief"
+	"mach/internal/studio/product"
 	"mach/internal/studio/projects"
 	"mach/internal/studio/shape"
 	"mach/internal/studio/shape/tracker"
@@ -92,8 +94,9 @@ func merge(parts ...[]*cli.Command) []*cli.Command {
 }
 
 // withApp gives every verb the one --app flag (word the answer and refusals for Product Studio's own app: no terminal
-// commands or file names), declared here when a part's verb does not declare it itself. With --app a refusal carries
-// no terminal next step: the app offers its own way on from the refusal's code.
+// commands or file names), declared here when a part's verb does not declare it itself. With --app a refusal's next step
+// is part of its message, as 0.38.1's was: the app shows the message whole, so the person reads what to do next there
+// (appNext words the few next steps that name a terminal command). `next` is then empty.
 func withApp(c *cli.Command) {
 	for _, s := range c.Sub {
 		withApp(s)
@@ -124,8 +127,29 @@ func withApp(c *cli.Command) {
 		}
 		out, err := run(call)
 		if r, ok := refusal.As(err); ok && app {
+			if next := appNext(r); next != "" {
+				r.Message = strings.TrimRight(r.Message, " ") + " " + next
+			}
 			r.Next = ""
 		}
 		return out, err
 	}
+}
+
+// appNext is a refusal's next step as the app shows it. The product memory's own refusals are shared with the terminal
+// and name its commands; in the app they say what 0.38.1's app said. Any other next step that still names a command is
+// left out rather than shown.
+func appNext(r *refusal.Refusal) string {
+	switch r.Code {
+	case product.CodeNoProject:
+		return "Define the project first."
+	case product.CodeNoEpic, product.CodeNoSlice:
+		return ""
+	case product.CodeReopenSlice, product.CodeNotEditable:
+		return "To change an approved slice, reopen it first."
+	}
+	if strings.Contains(r.Next, "mach ") || strings.Contains(r.Next, "/mach") {
+		return ""
+	}
+	return r.Next
 }

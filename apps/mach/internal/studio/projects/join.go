@@ -2,6 +2,7 @@ package projects
 
 import (
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -47,40 +48,59 @@ var whatToDo = map[string][2]string{
 
 // Joined is what `project join` answers (and refresh's `joined`).
 type Joined struct {
-	Joined             bool             `json:"joined"`
-	GitHub             JoinGitHub       `json:"github"`
-	Project            *JoinedProject   `json:"project"`
-	ProjectOnGitHub    *ProjectOnGitHub `json:"project_on_github,omitzero"`
-	Taken              Taken            `json:"taken"`
-	Updated            []JoinedSlice    `json:"updated,omitzero"`
-	AlreadyHere        *AlreadyHere     `json:"already_here,omitzero"`
-	NotTaken           []NotIncluded    `json:"not_taken,omitzero"`
-	Renumbered         []JoinRenumbered `json:"renumbered,omitzero"`
-	Warned             []string         `json:"warned,omitzero"`
-	KeptChanged        []LastingRow     `json:"kept_changed,omitzero"`
-	WaitingForImport   []string         `json:"waiting_for_import,omitzero"`
-	Undecided          []LastingRow     `json:"undecided,omitzero"`
-	ExtraIssues        []int            `json:"extra_issues,omitzero"`
-	ReplacedProject    *ReplacedProject `json:"replaced_project,omitzero"`
-	MocksBrought       []string         `json:"mocks_brought,omitzero"`
-	Remaining          *int             `json:"remaining"`
-	OnlyOnTheirMachine string           `json:"only_on_their_computer,omitzero"`
-	ProjectWords       string           `json:"project_words,omitzero"`
-	InWords            []string         `json:"in_words,omitzero"`
-	FactoryAuthorized  bool             `json:"factory_authorized"`
-	Note               string           `json:"note"`
+	Joined             bool                   `json:"joined"`
+	GitHub             JoinGitHub             `json:"github"`
+	Project            *JoinedProject         `json:"project"`
+	ProjectOnGitHub    Shown[ProjectOnGitHub] `json:"project_on_github,omitzero"`
+	Taken              Taken                  `json:"taken"`
+	Updated            []JoinedSlice          `json:"updated,omitzero"`
+	AlreadyHere        *AlreadyHere           `json:"already_here,omitzero"`
+	NotTaken           []NotIncluded          `json:"not_taken,omitzero"`
+	Renumbered         []JoinRenumbered       `json:"renumbered,omitzero"`
+	Warned             []string               `json:"warned,omitzero"`
+	KeptChanged        []LastingRow           `json:"kept_changed,omitzero"`
+	WaitingForImport   []string               `json:"waiting_for_import,omitzero"`
+	Undecided          []LastingRow           `json:"undecided,omitzero"`
+	ExtraIssues        []int                  `json:"extra_issues,omitzero"`
+	ReplacedProject    *ReplacedProject       `json:"replaced_project,omitzero"`
+	MocksBrought       []string               `json:"mocks_brought,omitzero"`
+	Remaining          *int                   `json:"remaining"`
+	OnlyOnTheirMachine string                 `json:"only_on_their_computer,omitzero"`
+	ProjectWords       string                 `json:"project_words,omitzero"`
+	InWords            []string               `json:"in_words,omitzero"`
+	FactoryAuthorized  bool                   `json:"factory_authorized"`
+	Note               string                 `json:"note"`
 }
 
 func (j *Joined) Words() string { return j.Note }
 
+// Shown is a key that is either left out or written, null included: 0.38.1 wrote some keys as null on one path of an
+// answer and left them out on the others.
+type Shown[T any] struct {
+	Set   bool
+	Value *T
+}
+
+// Show is v written, null when nil.
+func Show[T any](v *T) Shown[T] { return Shown[T]{Set: true, Value: v} }
+
+func (s Shown[T]) IsZero() bool { return !s.Set }
+
+func (s Shown[T]) MarshalJSON() ([]byte, error) { return json.Marshal(s.Value) }
+
+func (s *Shown[T]) UnmarshalJSON(data []byte) error {
+	s.Set = true
+	return json.Unmarshal(data, &s.Value)
+}
+
 // JoinGitHub is whether and how GitHub was read.
 type JoinGitHub struct {
-	Connected  bool    `json:"connected"`
-	Checked    bool    `json:"checked"`
-	Problem    *string `json:"problem"`
-	Kind       *string `json:"kind,omitzero"`
-	Advice     *string `json:"advice,omitzero"`
-	Repository string  `json:"repository,omitzero"`
+	Connected  bool          `json:"connected"`
+	Checked    bool          `json:"checked"`
+	Problem    *string       `json:"problem"`
+	Kind       Shown[string] `json:"kind,omitzero"`   // on a failure only, null included
+	Advice     Shown[string] `json:"advice,omitzero"` // on a failure only, null included
+	Repository string        `json:"repository,omitzero"`
 }
 
 // JoinedProject is the project this workspace now holds.
@@ -288,13 +308,14 @@ func (s *Studio) join(c *cli.Call, needs Needs, found *shape.Found, batch int) (
 		chosen, numbers := found.ProjectToTake(following)
 		if chosen == nil {
 			result.Joined = false
+			result.ProjectOnGitHub = Show[ProjectOnGitHub](nil)
 			result.Note = "GitHub holds no project for this repository yet, so there is nothing to bring in."
 			return result, nil
 		}
 		s.several(result, numbers, *chosen, following)
 		if !shape.Readable(*chosen) {
 			result.Joined = false
-			result.ProjectOnGitHub = &ProjectOnGitHub{Issue: chosen.Number, Readable: false, URL: issueURL(repository, chosen.Number)}
+			result.ProjectOnGitHub = Show(&ProjectOnGitHub{Issue: chosen.Number, Readable: false, URL: issueURL(repository, chosen.Number)})
 			result.Note = sprintf("This repository has a project issue on GitHub (#%d), but its text is not in the form MACH writes, so MACH cannot bring the "+
 				"project in from it. Define the product here with your own words: the first slice you mark ready writes them to #%d.", chosen.Number, chosen.Number)
 			return result, nil
@@ -715,7 +736,7 @@ func (s *Studio) failure(h *handoff.Handoff, found *shape.Found) *Joined {
 		parts = append(parts, *advice)
 	}
 	problem := found.Problem
-	return &Joined{GitHub: JoinGitHub{Connected: true, Problem: &problem, Kind: optional(found.Kind), Advice: advice}, Taken: emptyTaken(),
+	return &Joined{GitHub: JoinGitHub{Connected: true, Problem: &problem, Kind: Show(optional(found.Kind)), Advice: Show(advice)}, Taken: emptyTaken(),
 		Note: strings.Join(parts, " ")}
 }
 
@@ -1508,6 +1529,10 @@ func readTaken(a shape.Answer) takenSlice {
 		work, _ = decode(v)
 	case map[string]any:
 		work = v
+	case *product.Slice: // slice take's own answer: the work order as the memory holds it
+		if v != nil {
+			work = obj{"slice_id": v.SliceID, "title": v.Title, "epic_id": v.EpicID}
+		}
 	}
 	t.sliceID, t.title = str(work, "slice_id"), str(work, "title")
 	if t.sliceID == "" {
