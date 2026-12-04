@@ -8,6 +8,7 @@ the branch back exactly. Only when the builder says it cannot (`--cannot`) does 
 "Let the builder try again" is offered first and recommended, with the person's guidance. Real git repositories in temporary folders."""
 
 import io
+from native_build import build_main  # the build station: build.py, or the native program when MACH_STATION_NATIVE names it
 import json
 import re
 import sys
@@ -180,7 +181,7 @@ class StartConflictTest(ResolveBase):
             calls.append((name, list(argv)))
             out, err = io.StringIO(), io.StringIO()
             with redirect_stdout(out), redirect_stderr(err):
-                code = build.main(["--project", str(self.project), *argv])
+                code = build_main(build, ["--project", str(self.project), *argv])
             return code, out.getvalue(), err.getvalue()
 
         words = "Keep main's forever rule; the 7-day expiry moves to a flag."

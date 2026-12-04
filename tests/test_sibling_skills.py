@@ -18,7 +18,7 @@ PATHS = re.compile(r'\(\s*[\w.]+ / "([a-z-]+)"\s*,\s*[\w.]+ / "([a-z-]+)"\s*\)')
 
 
 def installed_name(skill: str) -> str:
-    """The folder the installer writes a skill to (bin/mach, project_name)."""
+    """The folder the installer writes a skill to (bin/mach-installer, project_name)."""
     return "mach" if skill == "run" else f"mach-{skill}"
 
 

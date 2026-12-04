@@ -33,11 +33,11 @@ def workspace_module():
 
 
 def installer_constant(name):
-    tree = ast.parse((ROOT / "bin" / "mach").read_text(encoding="utf-8"))
+    tree = ast.parse((ROOT / "bin" / "mach-installer").read_text(encoding="utf-8"))
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == name for t in node.targets):
             return ast.literal_eval(node.value)
-    raise AssertionError(f"{name} not found in bin/mach")
+    raise AssertionError(f"{name} not found in bin/mach-installer")
 
 
 @unittest.skipUnless(REAL_GIT, "git is needed")
@@ -113,7 +113,7 @@ class DoctorTest(unittest.TestCase):
         self.assertEqual(doctor.MANIFEST, installer_constant("MANIFEST"))
         for prefix in installer_constant("OWN_PREFIXES"):
             self.assertIn(prefix, doctor.OWN_PREFIXES)
-        for dest in installer_constant("OWN_FILES") | {installer_constant("STUDIO_DEST"), installer_constant("FLOOR_DEST")}:
+        for dest in installer_constant("OWN_FILES") | {installer_constant(name) for name in ("STUDIO_DEST", "FLOOR_DEST", "NATIVE_DEST", "INSTALLER_DEST")}:
             self.assertTrue(dest.startswith(doctor.OWN_PREFIXES), dest)
 
     def test_machs_files_from_different_versions_warn(self):

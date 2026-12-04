@@ -47,6 +47,7 @@ The same inputs always give the same answer. Standard library only.
 import importlib.util
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
@@ -57,7 +58,7 @@ DEFAULT_MAX_PARALLEL_HIGH = 3
 MAX_BY_PERSON = 8  # the most a person may raise the ceiling to for one run; also the belt's own fixed maximum
 FILES_NAMED = 5
 SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$")  # a ticket ID, as run.py checks it
-_PARSERS: Dict[str, Any] = {}  # the build station's parse_plan, loaded once per script
+_PARSERS: Dict[str, Any] = {}  # the build station's script, loaded once per script
 
 
 class ScheduleError(Exception):
@@ -241,14 +242,20 @@ def ceilings(factory: Dict[str, Any], limit: Optional[int] = None, sequential: b
 
 # ---------------------------------------------------------------- facts
 
-def build_station(sibling: Optional[Callable[[str], Path]]) -> Any:
-    """The build station's script as a module, loaded once whichever way MACH is installed; None if absent."""
+def build_station(sibling: Optional[Callable[[str], Path]], project: Optional[Path] = None) -> Any:
+    """The build station, whichever way MACH is installed; None if absent. With the project, it is the intent station's
+    native_station.station: the native program where the build station runs natively (build.py is then never loaded), else
+    build.py's own functions. Without one (a caller that knows no project), build.py loaded as a module."""
     if sibling is None:
         return None
     try:
         script = sibling("build") / "scripts" / "build.py"
+        rule = sibling("intent") / "scripts" / "native_station.py"
     except Exception:
         return None
+    helper = native_rule(rule) if project is not None and rule.is_file() else None
+    if helper is not None and helper.native(project, "build") is not None:
+        return helper.station(project, script)  # the native program: build.py is not loaded
     if not script.is_file():
         return None
     key = str(script.resolve())
@@ -257,12 +264,28 @@ def build_station(sibling: Optional[Callable[[str], Path]]) -> Any:
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         _PARSERS[key] = module
-    return _PARSERS[key]
+    module = _PARSERS[key]
+    return helper.station(project, script, load=lambda: module) if helper is not None else module
 
 
-def plan_parser(sibling: Optional[Callable[[str], Path]]) -> Optional[Callable[[str], Any]]:
-    """The build station's own parse_plan, loaded from its script whichever way MACH is installed; None if absent."""
-    return getattr(build_station(sibling), "parse_plan", None)
+def native_rule(path: Path) -> Any:
+    """The intent station's native_station.py: one copy per process, shared under its own name."""
+    found = sys.modules.get("native_station")
+    if found is None:
+        spec = importlib.util.spec_from_file_location("native_station", path)
+        found = importlib.util.module_from_spec(spec)
+        sys.modules["native_station"] = found
+        try:
+            spec.loader.exec_module(found)
+        except BaseException:
+            sys.modules.pop("native_station", None)
+            raise
+    return found
+
+
+def plan_parser(sibling: Optional[Callable[[str], Path]], project: Optional[Path] = None) -> Optional[Callable[[str], Any]]:
+    """The build station's own parse_plan, whichever way MACH is installed and whichever station the project uses; None if absent."""
+    return getattr(build_station(sibling, project), "parse_plan", None)
 
 
 def lanes_held(cell_dir: Path, holder: Optional[str], limit: int, station: Any, claims: Any, own: Sequence[str] = ()) -> Optional[Dict[str, Any]]:
@@ -377,12 +400,12 @@ def main(args: Any, project: Path, *, config: Dict[str, Any], sibling: Optional[
     ceiling = ceilings(factory_section, args.limit, args.sequential, args.by_person)
     tickets = list(dict.fromkeys(args.ticket_ids))
     running = list(dict.fromkeys(args.running or []))
-    parse = plan_parser(sibling)
+    parse = plan_parser(sibling, project)
     waits = dependencies(project, factory)
     facts = [ticket_facts(project, name, parse, waits.get(name, [])) for name in tickets]
     if claims is not None:
         limit, mine = claims.minutes(config), getattr(args, "holder", None)
-        station = build_station(sibling)
+        station = build_station(sibling, project)
         for item in facts:
             if item["ticket_id"] in running:
                 continue

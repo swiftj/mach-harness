@@ -1,6 +1,7 @@
 """Tests for run.py (the next-step state machine) and the belt workflow script."""
 
 import io
+from native_build import build_main  # the build station: build.py, or the native program when MACH_STATION_NATIVE names it
 import json
 import os
 import re
@@ -498,7 +499,7 @@ class GitHubHardeningTest(Base):
     def b_ok(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            code = build.main(["--project", str(self.project), *argv])
+            code = build_main(build, ["--project", str(self.project), *argv])
         self.assertEqual(code, 0, err.getvalue() + out.getvalue())
         return json.loads(out.getvalue())
 

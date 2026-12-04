@@ -75,7 +75,7 @@ class WrapperPresenceTest(unittest.TestCase):
             self.assertTrue(any(os.path.isfile(p) for p in candidates), path)
 
     def test_the_project_install_layout_is_found(self):
-        """Installed into a project the intent skill is .claude/skills/mach-intent and the installer's copy is .factory/bin/mach."""
+        """Installed into a project the intent skill is .claude/skills/mach-intent and the installer's copy is .factory/bin/mach-installer."""
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
             (project / ".claude/skills/mach-intent/scripts").mkdir(parents=True)
@@ -83,7 +83,7 @@ class WrapperPresenceTest(unittest.TestCase):
             (project / ".factory/bin").mkdir(parents=True)
             (project / ".claude/skills/mach-intent/scripts/faults.py").write_text("")
             run_py = str(project / ".claude/skills/mach/scripts/run.py")
-            mach = str(project / ".factory/bin/mach")
+            mach = str(project / ".factory/bin/mach-installer")
             found = [p for p in (os.path.join(run_py.rsplit(os.sep, 3)[0], d, "scripts", "faults.py") for d in ("intent", "mach-intent")) if os.path.isfile(p)]
             self.assertEqual(len(found), 1)
             found = [p for p in (os.path.join(mach.rsplit(os.sep, 2)[0], *d, "scripts", "faults.py") for d in (("skills", "intent"), ("..", ".claude", "skills", "mach-intent"))) if os.path.isfile(p)]

@@ -755,11 +755,30 @@ def touches(place: str, files: Set[str]) -> bool:
     return False
 
 
-def build_parse_plan() -> Any:
-    """The build station's own reader of plan.md (build.py parse_plan), loaded by path whichever way MACH is installed. None if absent."""
+def build_parse_plan(project: Optional[Path] = None) -> Any:
+    """The build station's own reader of plan.md (parse_plan), whichever way MACH is installed. Where the build station runs natively
+    (the intent station's native_station.py says), it is the program's, and build.py is not loaded; otherwise
+    build.py's, loaded by path. None if absent."""
     skills = Path(__file__).resolve().parent.parent.parent
     for name in ("mach-build", "build"):
         path = skills / name / "scripts" / "build.py"
+        rule = skills / ("mach-intent" if name == "mach-build" else "intent") / "scripts" / "native_station.py"
+        try:
+            if project is not None and rule.is_file():
+                helper = sys.modules.get("native_station")
+                if helper is None:
+                    spec = importlib.util.spec_from_file_location("native_station", rule)
+                    helper = importlib.util.module_from_spec(spec)
+                    sys.modules["native_station"] = helper
+                    try:
+                        spec.loader.exec_module(helper)
+                    except BaseException:
+                        sys.modules.pop("native_station", None)
+                        raise
+                if helper.native(project, "build") is not None:
+                    return helper.station(project, path).parse_plan
+        except Exception:  # noqa: BLE001  without it, the ticket's own diff alone says which files are its
+            return None
         if path.is_file():
             try:
                 spec = importlib.util.spec_from_file_location("mach_build_for_merge", path)
@@ -797,7 +816,7 @@ def ticket_files(cell: Cell, main_head: str) -> Optional[Set[str]]:
     files = set(own)
     plan = cell.root / "plan.md"
     if plan.is_file() and not plan.is_symlink():
-        parse = build_parse_plan()
+        parse = build_parse_plan(cell.project)
         try:
             tasks, touch = parse(plan.read_text(encoding="utf-8", errors="replace")) if parse is not None else ([], {})
         except Exception:  # noqa: BLE001  a plan that cannot be read adds nothing

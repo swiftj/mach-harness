@@ -863,7 +863,10 @@ def output_excerpt(output: str, limit: int = EXCERPT_LIMIT) -> str:
     return shown
 
 
-def run_tests(cell: Cell) -> Dict[str, Any]:
+def run_tests(cell: Cell, light: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """One whole-suite run. `light` (0.50.0, checkpoint_light) is a checkpoint's plan for the heavy tier: its `command`, when it has
+    one, is run instead of the test command. A run of the test command itself may carry the runner's report flags (report_flags);
+    the result names the test command, and what the run printed is what it would have printed without them."""
     command = cell.state.get("test_cmd")
     if not command:
         if cell.state.get("tasks"):
@@ -873,9 +876,14 @@ def run_tests(cell: Cell) -> Dict[str, Any]:
                          "build.commands.test in .factory/config.json.", code="no-test-command")
     ensure_setup(cell)
     timeout = suite_limit(cell)
-    result = run_command(cell, command, timeout)
+    lighter = light.get("command") if isinstance(light, dict) and isinstance(light.get("command"), str) else None
+    ran, report = (lighter, None) if lighter else report_flags(cell, command)
+    started = time.time()
+    result = run_command(cell, ran, timeout)
+    result["command"] = lighter or command
     result["limit_seconds"] = timeout
     record_whole_run(cell, result)
+    note_suite_run(cell, result, report, started, light)
     return result
 
 
@@ -1090,16 +1098,16 @@ def more_time(limit: Any, last: Any) -> int:
     return int(-(-(float(base) * 3) // 60) * 60)
 
 
-def run_suite_to_pass(cell: Cell, step: str, task: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def run_suite_to_pass(cell: Cell, step: str, task: Optional[Dict[str, Any]] = None, light: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """The whole suite, for a step that needs it to pass. A failure only in tests outside the ticket's changes is run once more;
-    a pass then is recorded as suspected flaky (record_flaky) and returned, with `suspected_flaky` on it."""
-    first = run_tests(cell)
+    a pass then is recorded as suspected flaky (record_flaky) and returned, with `suspected_flaky` on it. `light`: run_tests."""
+    first = run_tests(cell, light)
     if first["passed"] or first["exit_code"] == 124 or environment_fault(first):
         return first
     failing = failing_tests(cell, first.get("output") or "")
     if failing is None or not outside_ticket(cell, failing):
         return first
-    second = run_tests(cell)
+    second = run_tests(cell, light)
     if not second["passed"]:
         second["ran_twice"] = ("The whole suite failed in tests outside this ticket's changes and was run once more; it failed again, so it "
                                "is a real failure.")
@@ -1957,19 +1965,592 @@ def judge_step(cell: Cell, step: str, task: Dict[str, Any], files: Sequence[str]
             raise BuildError(f"{task['id']}: " + limit_words(cell, result, "run this step again", "the run of the ticket's tests"), code=LIMIT_CODE)
         return result
     earlier = focused_only_since(cell)
-    result = run_suite_to_pass(cell, step, task)
+    light = checkpoint_light(cell, task, files)
+    result = run_suite_to_pass(cell, step, task, light)
     result["scope"] = SCOPE_WHOLE
     result["why_whole"] = why
+    note_checkpoint(cell, result, light, step, task)
     if result["exit_code"] == 124:
         raise BuildError(f"{task['id']}: " + limit_words(cell, result, "run this step again"), code=LIMIT_CODE)
     if not result["passed"] and earlier:
         result["since_words"] = (f" Since the last whole run, {', '.join(earlier)} ran only the ticket's tests, so a change there may be what "
                                  "broke a test outside them: look there first.")
+    if not result["passed"] and heavy_words(result):
+        result["since_words"] = (result.get("since_words") or "") + heavy_words(result)
     return result
 
 
 def judged_words(result: Dict[str, Any], whole: str, ticket: str) -> str:
     return whole if result.get("scope") == SCOPE_WHOLE else ticket
+
+
+# ---------------------------------------------------------------- the heavy tier and each test file's time (0.50.0)
+#
+# build.heavy_tests in .factory/config.json lists the project's slowest tests: each entry a test file glob, or {"tests": [globs],
+# "guards": [globs]} where guards are the files those tests protect (a string entry guards only its own test files). A checkpoint's
+# whole run (a green or done step's, judge_step: when due, at a lane's last step, at every step with build.suite every-task, or where no
+# focused run can be trusted) leaves out every entry whose tests and guards no task touched since the last passing checkpoint (the plan's
+# files and changed files of the tasks done since, whole_suite.heavy.settled naming those covered; the open task's plan files and changes). Everything else runs the test command as before: the
+# baseline, red, the join, the finish, set-commands, and every other station (verify, merge, release qualification). Leaving files out
+# is done on the runner's own command line (checkpoint_command); build.commands.test_checkpoint, when set, is the lighter command
+# instead. Where neither can be done, the checkpoint runs the whole suite and build.json says why once (whole_suite.heavy.not_left_out).
+# With the setting absent or an empty list nothing here writes anything, and every run is as before.
+#
+# Each whole run of the test command also keeps how long each test file took, read from the runner's own report and never from
+# another run (suite_file_times): whole_suite.slowest (the ten slowest files and the run's seconds) and the run's result `slowest`
+# (so the finish's run carries it into build-report.json's tests). Reading a report never fails a run: what cannot be read is skipped.
+
+HEAVY_SETTING = "build.heavy_tests"
+CHECKPOINT_SETTING = "build.commands.test_checkpoint"
+SLOWEST_KEPT = 10
+SUITE_REPORT = "suite-report"  # the runner's report of the last whole run, in the ticket's own folder (suite-report.json or .xml)
+JS_CONFIGS = ("vitest.config", "vite.config", "vitest.workspace", "jest.config")
+JS_CONFIG_ENDINGS = (".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".json")
+PYTEST_CONFIGS = ("pytest.ini", "pyproject.toml", "setup.cfg", "tox.ini")
+RUNNER_CANNOT_LEAVE_OUT = {"gradle": "Gradle", "maven": "Maven", "go": "go test", "cargo": "cargo test"}
+GO_PACKAGE_LINE_RE = re.compile(r"^(?:ok|FAIL)\s+(\S+)\s+([0-9.]+)s\b", re.MULTILINE)
+SHELL_OPERATOR_RE = re.compile(r"[;&|<>`$()]")
+
+
+def glob_regex(pattern: str) -> Any:
+    """A test file glob over paths relative to the checkout: `*` and `?` within one folder, `**` across folders, `[...]` a set, and a
+    trailing `/` for everything under a folder."""
+    text = pattern.strip()
+    text = text[2:] if text.startswith("./") else text
+    text = text + "**" if text.endswith("/") else text
+    out, index = [], 0
+    while index < len(text):
+        if text.startswith("**/", index):
+            out.append("(?:.*/)?")
+            index += 3
+            continue
+        if text.startswith("**", index):
+            out.append(".*")
+            index += 2
+            continue
+        char = text[index]
+        close = text.find("]", index + 2) if char == "[" else -1
+        if char == "*":
+            out.append("[^/]*")
+        elif char == "?":
+            out.append("[^/]")
+        elif close > 0:
+            body = text[index + 1:close]
+            negated = body.startswith("!")
+            out.append("[" + ("^" if negated else "") + re.escape(body[1:] if negated else body).replace("\\-", "-") + "]")
+            index = close + 1
+            continue
+        else:
+            out.append(re.escape(char))
+        index += 1
+    return re.compile("^" + "".join(out) + "$")
+
+
+def matches_any(name: str, globs: Sequence[str]) -> bool:
+    return any(glob_regex(glob).match(name) for glob in globs)
+
+
+def heavy_entries(cell: Cell) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+    """build.heavy_tests read: its usable entries ({"name", "tests", "guards"}) and one sentence when some of it could not be read."""
+    given = cell.section("build").get("heavy_tests")
+    if given is None or given == []:
+        return [], None
+    if not isinstance(given, list):
+        return [], (f"{HEAVY_SETTING} in .factory/config.json is not a list, so no test is left out of a checkpoint run: write it as a list "
+                    'of test file globs, or of {"tests": [<globs>], "guards": [<globs>]}.')
+    entries: List[Dict[str, Any]] = []
+    bad = 0
+    for item in given:
+        tests = [item] if isinstance(item, str) else item.get("tests") if isinstance(item, dict) else None
+        guards = [] if isinstance(item, str) else item.get("guards", []) if isinstance(item, dict) else None
+        if (not isinstance(tests, list) or not tests or not all(isinstance(glob, str) and glob.strip() for glob in tests)
+                or not isinstance(guards, list) or not all(isinstance(glob, str) and glob.strip() for glob in guards)):
+            bad += 1
+            continue
+        tests = [glob.strip() for glob in tests]
+        entries.append({"name": ", ".join(tests), "tests": tests, "guards": [glob.strip() for glob in guards]})
+    if not bad:
+        return entries, None
+    return entries, (f"{bad} of the {len(given)} entr{'y' if len(given) == 1 else 'ies'} in {HEAVY_SETTING} could not be read, so "
+                     f"{'it leaves' if bad == 1 else 'they leave'} nothing out: each is a test file glob, or "
+                     '{"tests": [<globs>], "guards": [<globs>]}; correct it in .factory/config.json.')
+
+
+def heavy_record(cell: Cell) -> Dict[str, Any]:
+    """whole_suite.heavy: what the heavy tier did in this checkout. Only made when build.heavy_tests is set."""
+    whole = whole_suite_record(cell)
+    record = whole.get("heavy")
+    if not isinstance(record, dict):
+        record = {}
+        whole["heavy"] = record
+    return record
+
+
+def tracked_files(cell: Cell) -> List[str]:
+    """Every file this checkout holds that Git does not ignore (committed, or new and not yet committed), in name order."""
+    listed = git(cell.work, "ls-files", "--cached", "--others", "--exclude-standard").stdout.split("\n")
+    return sorted({name for name in listed if name and (cell.work / name).is_file()})
+
+
+def heavy_files(cell: Cell, entries: Sequence[Dict[str, Any]], listed: Optional[Sequence[str]] = None) -> Dict[str, List[str]]:
+    """Each entry's test files in this checkout, by entry name."""
+    names = tracked_files(cell) if listed is None else listed
+    return {entry["name"]: [name for name in names if matches_any(name, entry["tests"])] for entry in entries}
+
+
+def touched_since_passing(cell: Cell, task: Dict[str, Any], files: Sequence[str]) -> List[str]:
+    """The files the work since the last passing checkpoint touched: the plan's files (and changed files) of each done task that no
+    passing checkpoint has covered yet (whole_suite.heavy.settled), the open task's plan files, and the files it changed."""
+    settled = set(heavy_record(cell).get("settled") or [])
+    found = set(files) | set(task.get("files") or [])
+    for item in cell.state.get("tasks") or []:
+        if item.get("status") == "done" and item.get("id") not in settled:
+            found |= set(item.get("files") or []) | set(item.get("files_changed") or [])
+    return sorted(found)
+
+
+def checkpoint_light(cell: Cell, task: Dict[str, Any], files: Sequence[str]) -> Optional[Dict[str, Any]]:
+    """A checkpoint's plan for the heavy tier, or None when build.heavy_tests is not set: {"command": the lighter command, or None to run
+    the whole suite; "left_out" and "included": entry names; "files": the test files left out; "words": a sentence to say once}."""
+    entries, problem = heavy_entries(cell)
+    if not entries and not problem:
+        return None
+    record = heavy_record(cell)
+    words = ""
+    if problem:
+        record["problem"] = problem
+        if not record.get("problem_said"):
+            record["problem_said"] = True
+            words = " " + problem
+    if not entries:
+        return {"command": None, "left_out": [], "included": [], "files": [], "words": words}
+    touched = touched_since_passing(cell, task, files)
+    owed = [entry for entry in entries if any(matches_any(name, entry["tests"] + entry["guards"]) for name in touched)]
+    rest = [entry for entry in entries if entry not in owed]
+    plan = {"command": None, "left_out": [], "included": [entry["name"] for entry in owed], "files": [], "words": words}
+    if not rest:
+        return plan
+    listed = tracked_files(cell)
+    keep = {name for names in heavy_files(cell, owed, listed).values() for name in names}
+    leave_out = sorted({name for names in heavy_files(cell, rest, listed).values() for name in names} - keep)
+    if not leave_out:
+        return plan
+    given = checkpoint_setting(cell)
+    if given and owed:
+        return plan  # the project's lighter command cannot run only some of the heavy tests: a task touched what one guards
+    command, why = (given, "") if given else checkpoint_command(cell, leave_out)
+    if command is None:
+        if not record.get("not_left_out"):
+            record["not_left_out"] = (f"the heavy tests were not left out of checkpoint runs, because {why}; to leave them out, set "
+                                      f"{CHECKPOINT_SETTING} in .factory/config.json to a command that runs the suite without them")
+        plan["included"] = [entry["name"] for entry in entries]
+        return plan
+    plan.update({"command": command, "left_out": [entry["name"] for entry in rest], "files": leave_out})
+    return plan
+
+
+def checkpoint_setting(cell: Cell) -> Optional[str]:
+    """build.commands.test_checkpoint: the project's own lighter command for checkpoint runs, used only with build.heavy_tests."""
+    commands = cell.section("build").get("commands")
+    given = commands.get("test_checkpoint") if isinstance(commands, dict) else None
+    return given.strip() if isinstance(given, str) and given.strip() else None
+
+
+def suite_runner(cell: Cell, command: Any) -> Dict[str, Any]:
+    """Which runner the whole-suite command runs, read from the command alone (and, for `npm test` and the like, the package.json script
+    it names): {"runner": vitest, jest, pytest, unittest, gradle, maven, go, cargo or None for a wrapper such as make; "via": npm, pnpm
+    or yarn when the command runs the runner through a package script; "args": the unittest arguments}."""
+    try:
+        argv = shlex.split(command) if isinstance(command, str) else []
+    except ValueError:
+        return {"runner": None}
+    while argv and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", argv[0]):
+        argv.pop(0)
+    if not argv:
+        return {"runner": None}
+    program, rest = Path(argv[0]).name, argv[1:]
+    if re.fullmatch(r"python[0-9.]*", program) and rest[:1] == ["-m"] and len(rest) > 1 and rest[1] in ("pytest", "unittest"):
+        return {"runner": rest[1], "args": rest[2:]}
+    if program in ("pytest", "py.test"):
+        return {"runner": "pytest"}
+    if program in ("vitest", "jest"):
+        return {"runner": program}
+    if program in ("npx", "bunx", "pnpm", "yarn"):
+        for index, part in enumerate(rest[:3]):
+            if Path(part).name in ("vitest", "jest") and all(word.startswith("-") or word == "exec" for word in rest[:index]):
+                return {"runner": Path(part).name}
+    if program in ("npm", "pnpm", "yarn") and (rest[:1] in (["test"], ["t"]) or rest[:2] == ["run", "test"]):
+        scripts = package_json(cell, "").get("scripts")
+        script = scripts.get("test") if isinstance(scripts, dict) else None
+        try:
+            words = shlex.split(script) if isinstance(script, str) and not SHELL_OPERATOR_RE.search(script) else []
+        except ValueError:
+            words = []
+        if words and Path(words[0]).name in ("vitest", "jest"):
+            return {"runner": Path(words[0]).name, "via": program}
+        return {"runner": None}
+    if program in ("gradle", "gradlew"):
+        return {"runner": "gradle"}
+    if program in ("mvn", "mvnw"):
+        return {"runner": "maven"}
+    if program == "go" and rest[:1] == ["test"]:
+        return {"runner": "go"}
+    if program == "cargo" and rest[:1] == ["test"]:
+        return {"runner": "cargo"}
+    return {"runner": None}
+
+
+def appended(command: str, via: Optional[str], extra: Sequence[str]) -> str:
+    """The command with more arguments for its runner. npm passes a script's arguments on only after `--`."""
+    if not extra:
+        return command
+    try:
+        has_marker = "--" in shlex.split(command)
+    except ValueError:
+        has_marker = False
+    return command + (" --" if via == "npm" and not has_marker else "") + " " + joined(extra)
+
+
+def js_regex(name: str) -> str:
+    """A path as a JavaScript regular expression that matches exactly it."""
+    return re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", name)
+
+
+def js_config_texts(cell: Cell, stems: Sequence[str]) -> List[str]:
+    """The text of each of the project's JavaScript test runner configs with one of these names, at the checkout's root."""
+    found = []
+    for stem in stems:
+        for ending in JS_CONFIG_ENDINGS:
+            text = read_text(cell, stem + ending) if (cell.work / (stem + ending)).is_file() else None
+            if text is not None:
+                found.append(text)
+    return found
+
+
+def unittest_files(cell: Cell, args: Sequence[str]) -> Optional[List[str]]:
+    """The test files `python -m unittest` with these arguments discovers here, or None when the arguments are not a discovery that can
+    be read (named modules, a -k filter)."""
+    args = list(args)
+    if args[:1] == ["discover"]:
+        args = args[1:]
+    elif args and not all(part.startswith("-") for part in args):
+        return None
+    start, pattern, positional = ".", "test*.py", []
+    index = 0
+    while index < len(args):
+        part = args[index]
+        if part in ("-s", "--start-directory", "-p", "--pattern", "-t", "--top-level-directory") and index + 1 < len(args):
+            if part in ("-s", "--start-directory"):
+                start = args[index + 1]
+            elif part in ("-p", "--pattern"):
+                pattern = args[index + 1]
+            index += 2
+            continue
+        if part in ("-k",) or part.startswith("-k"):
+            return None
+        if not part.startswith("-"):
+            positional.append(part)
+        index += 1
+    if positional:
+        start = positional[0]
+        pattern = positional[1] if len(positional) > 1 else pattern
+    start = start.strip("/") if start not in (".", "./") else ""
+    start = start[2:] if start.startswith("./") else start
+    import fnmatch
+    found = []
+    for name in tracked_files(cell):
+        if not within(name, start) or not fnmatch.fnmatchcase(Path(name).name, pattern) or not name.endswith(".py"):
+            continue
+        folders = Path(relative_to(name, start)).parts[:-1]
+        if all((folder_of(cell, "/".join(filter(None, [start, *folders[:size + 1]]))) / "__init__.py").is_file() for size in range(len(folders))):
+            found.append(name)
+    return found
+
+
+def checkpoint_command(cell: Cell, leave_out: Sequence[str]) -> Tuple[Optional[str], str]:
+    """The test command with these test files left out, on the runner's own command line; or None and why that cannot be done here.
+        vitest   --exclude <file>, once for each file (added to the project's own exclude)
+        jest     --testPathIgnorePatterns, the project's own patterns (package.json's jest, else /node_modules/) and one for each file;
+                 not when a jest.config file sets its own, which the command line would replace
+        pytest   --ignore=<file>, once for each file
+        unittest the checked command that runs some test files (test_file_cmd) with every file the discovery finds, less these
+        Gradle, Maven, go test, cargo test, or a command MACH cannot read: not here (build.commands.test_checkpoint instead)"""
+    command = cell.state.get("test_cmd")
+    found = suite_runner(cell, command)
+    runner = found.get("runner")
+    if runner == "vitest":
+        return appended(command, found.get("via"), [part for name in leave_out for part in ("--exclude", name)]), ""
+    if runner == "jest":
+        if any("testPathIgnorePatterns" in text for text in js_config_texts(cell, ("jest.config",))):
+            return None, "the project's jest.config sets testPathIgnorePatterns, which jest's command line would replace"
+        own = package_json(cell, "").get("jest")
+        patterns = own.get("testPathIgnorePatterns") if isinstance(own, dict) else None
+        patterns = [item for item in patterns if isinstance(item, str)] if isinstance(patterns, list) else ["/node_modules/"]
+        return appended(command, found.get("via"), ["--testPathIgnorePatterns=" + item for item in patterns + ["/" + js_regex(name) + "$" for name in leave_out]]), ""
+    if runner == "pytest":
+        return appended(command, None, ["--ignore=" + name for name in leave_out]), ""
+    if runner == "unittest":
+        template = recorded(cell, "test_file_cmd")
+        discovered = unittest_files(cell, found.get("args") or [])
+        if not isinstance(template, str) or "-m unittest" not in template:
+            return None, "no checked command runs some of the Python test files on their own here"
+        if discovered is None:
+            return None, f"MACH cannot tell which test files the test command ({command}) runs"
+        kept = [name for name in discovered if name not in set(leave_out)]
+        if not kept:
+            return None, "every test file the suite runs is a heavy test"
+        return template.replace("{files}", joined(kept)), ""
+    if runner in RUNNER_CANNOT_LEAVE_OUT:
+        return None, f"{RUNNER_CANNOT_LEAVE_OUT[runner]} cannot leave test files out by name on its command line"
+    return None, f"MACH cannot tell which test runner the test command ({command}) runs"
+
+
+def note_checkpoint(cell: Cell, result: Dict[str, Any], light: Optional[Dict[str, Any]], step: str, task: Dict[str, Any]) -> None:
+    """What a checkpoint's whole run did with the heavy tier: on the result (`heavy`, and `heavy_words` to say once) and counted in
+    whole_suite.heavy (left_out_runs, ran_at_checkpoints, checkpoints)."""
+    if light is None:
+        return
+    if light.get("words"):
+        result["heavy_words"] = light["words"]
+    if result.get("passed") and (light.get("left_out") or light.get("included") or heavy_entries(cell)[0]):
+        # Every task done so far, and this one, is covered: a later checkpoint asks only about the tasks after it.
+        heavy_record(cell)["settled"] = sorted({str(t.get("id")) for t in cell.state.get("tasks") or [] if t.get("status") == "done"} | {str(task.get("id"))})
+    if not light.get("left_out") and not light.get("included"):
+        return
+    result["heavy"] = {"left_out": list(light.get("left_out") or []), "included": list(light.get("included") or [])}
+    if result.get("exit_code") == 124:
+        return
+    record = heavy_record(cell)
+    if light.get("left_out"):
+        record["left_out_runs"] = int(record.get("left_out_runs") or 0) + 1
+    if light.get("included") and not record.get("not_left_out"):
+        record["ran_at_checkpoints"] = int(record.get("ran_at_checkpoints") or 0) + 1
+    record.setdefault("checkpoints", []).append({"task": task.get("id"), "step": step, "at": now(), "seconds": result.get("seconds"),
+                                                 "left_out": result["heavy"]["left_out"], "included": result["heavy"]["included"],
+                                                 **({"lane": cell.lane} if cell.lane else {})})
+
+
+def fold_lane_heavy(whole: Dict[str, Any], own: Dict[str, Any]) -> None:
+    """At the join: a lane's heavy tier (its whole_suite.heavy) added to build.json's: its counts, its checkpoints and why it could not
+    leave the heavy tests out."""
+    lane = own.get("heavy") if isinstance(own.get("heavy"), dict) else None
+    if not lane:
+        return
+    record = whole.get("heavy") if isinstance(whole.get("heavy"), dict) else {}
+    for key in ("left_out_runs", "ran_at_checkpoints"):
+        if lane.get(key):
+            record[key] = int(record.get(key) or 0) + int(lane.get(key) or 0)
+    if lane.get("checkpoints"):
+        record.setdefault("checkpoints", []).extend(lane["checkpoints"])
+    for key in ("not_left_out", "light_seconds"):
+        if lane.get(key) and not record.get(key):
+            record[key] = lane[key]
+    whole["heavy"] = record
+
+
+def heavy_words(result: Dict[str, Any]) -> str:
+    """The sentence a step says once about build.heavy_tests (an entry that could not be read); empty otherwise."""
+    return str(result.get("heavy_words") or "")
+
+
+def report_flags(cell: Cell, command: str) -> Tuple[str, Optional[Dict[str, Any]]]:
+    """The test command with the runner's own report written to the ticket's own folder, when the runner can add it without changing
+    what the run prints (beyond the line naming the file, which is taken out again) or its exit code; and where that report is.
+        jest     --json --outputFile=<file>: the results go to the file, and jest prints what it printed before
+        vitest   --reporter=default --reporter=json --outputFile.json=<file>: only when no vitest or vite config names its own reporters
+        pytest   --junitxml=<file>: only when the project's pytest settings say nothing of junit
+        Gradle, Maven: nothing added; the XML reports they write anyway are read. go test: its own lines. unittest: nothing per file."""
+    found = suite_runner(cell, command)
+    runner = found.get("runner")
+    lane = getattr(cell, "lane", None)
+    folder = cell.root / (f"{SUITE_REPORT}-{lane}" if lane else SUITE_REPORT)
+    plan = {"runner": runner}
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return command, plan
+    if runner == "jest" and not any(word.startswith(("--json", "--outputFile")) for word in words):
+        path = Path(str(folder) + ".json")
+        plan["path"] = str(path)
+        return appended(command, found.get("via"), ["--json", "--outputFile=" + str(path)]), plan
+    if runner == "vitest" and not any(word.startswith(("--reporter", "--outputFile")) for word in words) \
+            and not any("reporters" in text or "outputFile" in text for text in js_config_texts(cell, JS_CONFIGS[:3])):
+        path = Path(str(folder) + ".json")
+        plan["path"] = str(path)
+        return appended(command, found.get("via"), ["--reporter=default", "--reporter=json", "--outputFile.json=" + str(path)]), plan
+    if runner == "pytest" and not any("junit" in word for word in words) \
+            and not any("junit" in (read_text(cell, name) or "") for name in PYTEST_CONFIGS if (cell.work / name).is_file()):
+        path = Path(str(folder) + ".xml")
+        plan["path"] = str(path)
+        return appended(command, None, ["--junitxml=" + str(path)]), plan
+    return command, plan
+
+
+def note_suite_run(cell: Cell, result: Dict[str, Any], report: Optional[Dict[str, Any]], started: float, light: Optional[Dict[str, Any]]) -> None:
+    """After a whole run: the line naming the report file taken out of what it printed; each test file's time kept (the ten slowest,
+    whole_suite.slowest, and the result's `slowest`) for a run of the test command; and, with build.heavy_tests set, the heavy tier's time
+    (whole_suite.heavy). Never fails the run."""
+    try:
+        path = Path(report["path"]) if isinstance(report, dict) and report.get("path") else None
+        if path is not None:
+            for key in ("output", "output_tail"):
+                if isinstance(result.get(key), str) and path.name in result[key]:
+                    result[key] = "\n".join(line for line in result[key].split("\n") if path.name not in line)
+        if result.get("exit_code") == 124:
+            return
+        lighter = isinstance(light, dict) and isinstance(light.get("command"), str)
+        times = None if lighter or not isinstance(report, dict) else suite_file_times(cell, report, result.get("output") or "", started)
+        if times:
+            slowest = [{"file": name, "seconds": round(seconds, 1)} for name, seconds in sorted(times.items(), key=lambda pair: (-pair[1], pair[0]))[:SLOWEST_KEPT]]
+            result["slowest"] = {"seconds": result.get("seconds"), "runner": report.get("runner"), "files": slowest}
+            whole_suite_record(cell)["slowest"] = {"at": now(), **result["slowest"]}
+        entries, _ = heavy_entries(cell)
+        if not entries:
+            return
+        record = heavy_record(cell)
+        if lighter:
+            record["light_seconds"] = result.get("seconds")
+            return
+        record["full_seconds"] = result.get("seconds")
+        if times:
+            files = {name for names in heavy_files(cell, entries).values() for name in names}
+            record["last_seconds"] = round(sum(seconds for name, seconds in times.items() if name in files), 1)
+            record["last_run_seconds"] = result.get("seconds")
+    except Exception:  # noqa: BLE001 - a record of time; never in the way of the run
+        return
+
+
+def suite_file_times(cell: Cell, report: Dict[str, Any], output: str, started: float) -> Optional[Dict[str, float]]:
+    """How long each test file took in this run, by path in the checkout, from the runner's own report; None when it gives none."""
+    runner = report.get("runner")
+    path = Path(report["path"]) if report.get("path") else None
+    try:
+        if runner in ("jest", "vitest") and path is not None:
+            return js_report_times(cell, json.loads(path.read_text(encoding="utf-8")))
+        if runner == "pytest" and path is not None:
+            return junit_times(cell, [path], by_case=True)
+        if runner in ("gradle", "maven"):
+            return junit_times(cell, written_reports(cell, runner, started), by_case=False)
+        if runner == "go":
+            return go_package_times(cell, output)
+    except Exception:  # noqa: BLE001 - an unreadable report is skipped
+        return None
+    return None
+
+
+def checkout_relative(cell: Cell, name: str) -> Optional[str]:
+    """A path a runner printed (absolute, or relative to the checkout) as a path relative to the checkout; None outside it."""
+    root = os.path.realpath(str(cell.work))
+    full = os.path.realpath(name if os.path.isabs(name) else os.path.join(root, name))
+    return os.path.relpath(full, root).replace("\\", "/") if full == root or full.startswith(root + os.sep) else None
+
+
+def js_report_times(cell: Cell, data: Any) -> Optional[Dict[str, float]]:
+    """jest's and vitest's JSON report: testResults[].name (the file) with its startTime and endTime in milliseconds."""
+    times: Dict[str, float] = {}
+    for item in data.get("testResults") or [] if isinstance(data, dict) else []:
+        if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+            continue
+        start, end = item.get("startTime"), item.get("endTime")
+        if not all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in (start, end)) or end < start:
+            runtime = (item.get("perfStats") or {}).get("runtime") if isinstance(item.get("perfStats"), dict) else None
+            if not isinstance(runtime, (int, float)):
+                continue
+            start, end = 0, runtime
+        name = checkout_relative(cell, item["name"])
+        if name:
+            times[name] = times.get(name, 0.0) + (end - start) / 1000.0
+    return times or None
+
+
+def written_reports(cell: Cell, runner: str, started: float) -> List[Path]:
+    """The XML reports Gradle (build/test-results/**/TEST-*.xml) or Maven (target/surefire-reports/TEST-*.xml) wrote during this run."""
+    found = []
+    for folder, dirs, files in os.walk(str(cell.work)):
+        dirs[:] = [name for name in dirs if not name.startswith(".") and name != "node_modules"]
+        parts = Path(folder).relative_to(cell.work).parts
+        wanted = "test-results" in parts and "build" in parts if runner == "gradle" else parts[-2:] == ("target", "surefire-reports")
+        if not wanted:
+            continue
+        for name in files:
+            path = Path(folder) / name
+            if name.startswith("TEST-") and name.endswith(".xml") and path.stat().st_mtime >= started - 1:
+                found.append(path)
+    return found
+
+
+def file_of_name(listed: Sequence[str], dotted: str, endings: Sequence[str]) -> Optional[str]:
+    """The committed file a dotted name comes from: a JVM class (com.x.FooTest, its inner classes too) or a pytest class name
+    (tests.test_a.TestX): the longest leading part of the name that is a file's path, with one of these endings."""
+    parts = dotted.split("$")[0].split(".")
+    for size in range(len(parts), 0, -1):
+        stem = "/".join(parts[:size])
+        for name in listed:
+            if any(name == stem + ending or name.endswith("/" + stem + ending) for ending in endings):
+                return name
+    return None
+
+
+def junit_times(cell: Cell, paths: Sequence[Path], by_case: bool) -> Optional[Dict[str, float]]:
+    """JUnit XML reports. pytest's (`by_case`): each testcase's time, by its file attribute or its class name; Gradle's and Maven's: each
+    testsuite's time, by its class."""
+    import xml.etree.ElementTree as ElementTree
+    listed: Optional[List[str]] = None
+    times: Dict[str, float] = {}
+    for path in paths:
+        try:
+            root = ElementTree.parse(str(path)).getroot()
+        except (ElementTree.ParseError, OSError):
+            continue
+        suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+        items = [case for suite in suites for case in suite.iter("testcase")] if by_case else suites
+        for item in items:
+            try:
+                seconds = float(item.get("time") or "")
+            except ValueError:
+                continue
+            name = checkout_relative(cell, item.get("file")) if by_case and item.get("file") else None
+            if name is None:
+                listed = tracked_files(cell) if listed is None else listed
+                dotted = item.get("classname") if by_case else item.get("name")
+                name = file_of_name(listed, dotted or "", (".py",) if by_case else (".java", ".kt", ".groovy", ".scala"))
+                name = name or (None if by_case else dotted)
+            if name:
+                times[name] = times.get(name, 0.0) + seconds
+    return times or None
+
+
+def go_package_times(cell: Cell, output: str) -> Optional[Dict[str, float]]:
+    """go test's own lines: `ok <package> 0.12s` (or `go test -json`'s package pass and fail events), each package as its folder in the
+    checkout when its module is here, else as the package's import path."""
+    found: Dict[str, float] = {}
+    for line in output.splitlines():
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and event.get("Action") in ("pass", "fail") and not event.get("Test") and isinstance(event.get("Elapsed"), (int, float)):
+                found[str(event.get("Package"))] = float(event["Elapsed"])
+    for package, seconds in GO_PACKAGE_LINE_RE.findall(output):
+        found.setdefault(package, float(seconds))
+    if not found:
+        return None
+    modules = {}
+    for name in tracked_files(cell):
+        if Path(name).name == "go.mod":
+            text = read_text(cell, name) or ""
+            declared = re.search(r"^module\s+(\S+)", text, re.MULTILINE)
+            if declared:
+                folder = str(Path(name).parent).replace("\\", "/")
+                modules[declared.group(1)] = "" if folder == "." else folder
+    times: Dict[str, float] = {}
+    for package, seconds in found.items():
+        module = max((m for m in modules if package == m or package.startswith(m + "/")), key=len, default=None)
+        name = package if module is None else "/".join(part for part in (modules[module], package[len(module):].strip("/")) if part) or "."
+        times[name] = seconds
+    return times
 
 
 # ---------------------------------------------------------------- a task that needs many tries
@@ -3624,7 +4205,7 @@ def green_already_done(cell: Cell, task: Dict[str, Any], files: Sequence[str], r
     task.update({"status": "done", "commit": None, "files_changed": [], "at": now(), "loop": cell.state.get("loop", 0),
                  "test_run": {"exit_code": result["exit_code"], "seconds": result["seconds"], "scope": result["scope"]},
                  "note": "No change: an earlier task already implemented it; " + judged_words(result, "suite green. ", "the ticket's tests pass. ")
-                         + reason + flaky_words(result)})
+                         + reason + flaky_words(result) + heavy_words(result)})
     if cell.lane:
         task["lane"] = cell.lane
     cell.tick(task["id"])
@@ -3662,7 +4243,7 @@ def green_step(cell: Cell, task: Dict[str, Any], args: argparse.Namespace) -> in
     checked = checks_at_green(cell, task)  # the lint command (and, for a fix task, the format check); refuses before any commit
     cell.state["suite"] = "green"
     complete(cell, task, files, result, judged_words(result, "Suite green.", "The ticket's tests pass; the whole suite runs at the next checkpoint.")
-             + flaky_words(result) + checked)
+             + flaky_words(result) + heavy_words(result) + checked)
     return 0
 
 
@@ -3690,7 +4271,8 @@ def done_step(cell: Cell, task: Dict[str, Any], args: argparse.Namespace) -> int
                                                               "the ticket's tests were passing and this change broke them")
                              + ", so nothing was committed." + (" " + result["ran_twice"] if result.get("ran_twice") else "")
                              + (result.get("since_words") or "") + f"\n{result['output_tail']}", code="suite-broken")
-        note = judged_words(result, "Suite still green.", "The ticket's tests still pass; the whole suite runs at the next checkpoint.") + flaky_words(result)
+        note = (judged_words(result, "Suite still green.", "The ticket's tests still pass; the whole suite runs at the next checkpoint.") + flaky_words(result)
+                + heavy_words(result))
     elif cell.state["suite"] == "unknown":
         note = "Committed before the suite exists."
     complete(cell, task, files, result, note)
@@ -5887,6 +6469,7 @@ def lane_whole_suite(cell: Cell) -> Dict[str, Any]:
     own runs to build.json's)."""
     record = dict(cell.state.get("whole_suite") or {}) if isinstance(cell.state.get("whole_suite"), dict) else {}
     record.update({"runs": 0, "seconds_total": 0.0})
+    record.pop("heavy", None)  # 0.50.0: a lane counts its own heavy tier from nothing; the join adds it (fold_lane_heavy)
     return record
 
 
@@ -5900,6 +6483,7 @@ def fold_lane_test_time(cell: Cell, views: Dict[str, "Lane"]) -> None:
         own = lane.state.get("whole_suite") if isinstance(lane.state.get("whole_suite"), dict) else {}
         whole["runs"] = int(whole.get("runs") or 0) + int(own.get("runs") or 0)
         whole["seconds_total"] = round(float(whole.get("seconds_total") or 0) + float(own.get("seconds_total") or 0), 1)
+        fold_lane_heavy(whole, own)
         spent = lane.state.get("test_time") if isinstance(lane.state.get("test_time"), dict) else {}
         focused["focused_runs"] = int(focused.get("focused_runs") or 0) + int(spent.get("focused_runs") or 0)
         focused["focused_seconds"] = round(float(focused.get("focused_seconds") or 0) + float(spent.get("focused_seconds") or 0), 1)

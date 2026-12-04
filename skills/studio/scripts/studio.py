@@ -3163,7 +3163,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-# The same words as the installer's (bin/mach GIT_MISSING), for a person who is not an engineer.
+# The same words as the installer's (bin/mach-installer GIT_MISSING), for a person who is not an engineer.
 GIT_MISSING = ("MACH needs Git, and Git is not installed on this computer. On a Mac, open Terminal, run  xcode-select --install  "
                "and click Install in the window that appears (it installs Apple's command line tools, which include Git); "
                "on Linux, install the 'git' package. Then run this again.")

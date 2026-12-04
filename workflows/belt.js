@@ -148,7 +148,8 @@ function cleanPlace(given) {
 // an empty prompt, a workdir that is not exactly <project>/.factory/worktrees/<ticket>/lanes/<lane>/repo for this run's own
 // project folder (`projects`: the folder the run started in, and the one run.py where reported for it, which may be the same
 // folder with its links resolved), or a prompt that is not exactly the build station's own words for this ticket, lane, workdir
-// and holder (build.py lane_prompt): a prompt that merely mentions the folder is refused.
+// and holder (the build station's lane_prompt, the same words from build.py and from the native program), with only the
+// sentence that names the native command where the build station runs natively: a prompt that merely mentions the folder is refused.
 function cleanLanes(answer, most, ticket, projects, holder) {
   const clean = value => (typeof value === 'string' ? value.trim().replace(/^["'`\s]+|["'`\s]+$/g, '') : '')
   if (!answer || typeof answer !== 'object') return { error: 'run.py lanes-start returned nothing usable' }
@@ -186,7 +187,12 @@ function cleanLanes(answer, most, ticket, projects, holder) {
     const expected = `Build lane ${lane} of MACH ticket ${t}. Follow the build skill's section 'Building one lane': run ` +
       `build.py next ${t} --lane ${lane} --holder ${owner}, give the same --holder ${owner} to red, green, done and ` +
       `hand-back, work only in ${workdir}, and stop when it answers LANE_DONE.`
-    if (prompt !== expected) return { error: `lane ${lane}'s prompt is not the build station's own prompt for that lane` }
+    // Where the build station runs natively, run.py adds one sentence naming its command (run.py native_words), built here
+    // the same way from this run's own project folder, so a relay can add nothing else.
+    const quote = word => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'"'"'`)}'`)
+    const native = roots.map(root => `${expected}\nThe build station's command in this project is ${quote(`${root}/.factory/bin/mach`)} build. ` +
+      'Run it wherever the build skill says BUILD, and in place of build.py wherever this prompt or the station\'s answers name it.')
+    if (prompt !== expected && !native.includes(prompt)) return { error: `lane ${lane}'s prompt is not the build station's own prompt for that lane` }
     const done = Number.isInteger(item.done) && item.done >= 0 ? item.done : 0
     const tasks = (Array.isArray(item.tasks) ? item.tasks : []).map(clean).filter(Boolean).slice(0, 60)
     out.lanes.push({ lane, agent_type: agentType, model: clean(item.model), prompt, workdir, tasks, done })

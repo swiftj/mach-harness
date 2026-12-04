@@ -114,7 +114,7 @@ class FeedbackIsDataTest(unittest.TestCase):
 
 # ---- command construction: grep/AST-level guards over every station script ----
 
-SCRIPTS = sorted((ROOT / "skills").glob("*/scripts/*.py")) + [ROOT / "bin" / "mach"]
+SCRIPTS = sorted((ROOT / "skills").glob("*/scripts/*.py")) + [ROOT / "bin" / "mach-installer"]
 UNTRUSTED_NAMES = {"title", "body", "comment", "comments", "description", "text", "prose", "message_text", "spec_text", "reply"}
 VALUE_FLAGS = {"-m", "--message", "--title", "--body", "-F", "--file", "-t", "-b", "-s", "--notes", "--subject"}
 

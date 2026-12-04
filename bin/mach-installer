@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """MACH installer: put the factory into a project, and take it out again.
 
-    mach install    copy the skills and agents into .claude/ and scaffold the factory files
-    mach scaffold   scaffold the factory files only (for projects that use the MACH plugin)
-    mach uninstall  remove everything this tool installed and has not been changed since
-    mach status     show what is installed and what has been changed
-    mach programs   bring the two programs in .factory/bin/ to the release installed here (used by /mach-studio and /mach floor)
+    mach-installer install    copy the skills and agents into .claude/ and scaffold the factory files
+    mach-installer scaffold   scaffold the factory files only (for projects that use the MACH plugin)
+    mach-installer uninstall  remove everything this tool installed and has not been changed since
+    mach-installer status     show what is installed and what has been changed
+    mach-installer programs   bring the programs in .factory/bin/ to the release installed here (used by /mach-studio and /mach floor)
+
+It is bin/mach-installer in MACH's repository and .factory/bin/mach-installer in a project. Until 0.39.0 it was bin/mach
+and .factory/bin/mach; that path is now the native program's (see NATIVE), and an install from the old layout moves it.
 
 MACH is a personal install: everything it installs or writes in a project is kept out of Git by
 that clone's own .git/info/exclude, and nothing Git tracks is written to. Its guidance for agents
@@ -18,7 +21,8 @@ project's settings, review rules and verify kit visible to Git for a team that w
 
 Install and update always bring MACH's own files to the version being installed: the skills,
 agents and workflow under .claude/skills/mach/, .claude/skills/mach-*, .claude/agents/mach-* and
-.claude/workflows/mach-*, and .factory/bin/mach and the two programs in .factory/bin/. MACH's scripts import each other across skills, so one old file among new ones
+.claude/workflows/mach-*, and .factory/bin/mach-installer and the programs in .factory/bin/ (on macOS on Apple silicon
+also mach, the native program that runs the stations it has ported). MACH's scripts import each other across skills, so one old file among new ones
 stops MACH from running. A file there that was changed after it was installed, or that the
 install record does not list, is saved under .factory/mach-backup-<time>/ first and then replaced.
 Anywhere else, install never overwrites a file it did not install or that was changed after it
@@ -75,7 +79,8 @@ RUN_SCRIPT = ".claude/skills/mach/scripts/run.py"  # the run skill's script in a
 # being installed is saved to a backup folder and replaced, without --force (see the module's docstring).
 # .factory/mach.mk was MACH's until 0.33.0; it is listed so that a changed copy is backed up before it is removed.
 OWN_PREFIXES = (".claude/skills/mach/", ".claude/skills/mach-", ".claude/agents/mach-", ".claude/workflows/mach-")
-OWN_FILES = {".factory/bin/mach", ".factory/mach.mk"}
+INSTALLER_DEST = ".factory/bin/mach-installer"  # this script, in a project (.factory/bin/mach until 0.39.0)
+OWN_FILES = {".factory/bin/mach-installer", ".factory/mach.mk"}  # INSTALLER_DEST; a literal, which tests/test_doctor.py reads
 DATA_DIRS = (".factory/tickets", ".factory/inbox", ".factory/worktrees", ".factory/archive", "specs/slices")
 PLUGIN_ONLY_SKILLS = {"init"}
 SKIP_NAMES = {"__pycache__", ".DS_Store"}
@@ -96,6 +101,16 @@ STUDIO_MAX_BYTES = 200 * 1024 * 1024
 # the same SHA256SUMS. Releases before it have no such file; that is never an error.
 FLOOR_DEST = ".factory/bin/mach-observer"
 FLOOR_LOCAL_BUILD = "apps/observer/bin/mach-observer"
+# MACH's native program (apps/station): one program for every station that is ported (`mach stations` lists them),
+# published for macOS on Apple silicon only. Elsewhere MACH is Python only, and nothing about this program is fetched or
+# said. It is never kept from an earlier release: when this release's copy cannot be put in place, the one already here
+# is removed, so an older native program never runs beside newer Python. Its path was the installer's until 0.39.0, so
+# the file there counts as the native program only when it is one (native_version: not a script, and it answers
+# `--version` as `mach <version>`); an older installer left there is never run. mach.off and mach.<station>.off beside it
+# are /mach doctor's (they switch the program, or one station, off); the installer never writes them.
+NATIVE_DEST = ".factory/bin/mach"
+NATIVE_LOCAL_BUILD = "apps/station/bin/mach"
+NATIVE_OFF = NATIVE_DEST + ".off"
 SKIP_WORDS = ("skip", "off", "0", "no")
 # The oldest Python the scripts are written for (the skills' "compatibility: python3 >= 3.8").
 MIN_PYTHON = (3, 8)
@@ -134,13 +149,17 @@ class Program(NamedTuple):
     url_env: str       # environment variable naming another place to fetch the release's files
     without: str       # what still works without it
     optional: bool     # a release that does not list it is normal, not a failure (it came later)
+    builds: Tuple[str, ...] = STUDIO_BUILDS  # the machines a release publishes it for ("<os>-<arch>")
+    current_only: bool = False  # never kept from an earlier release: removed when this release's copy cannot be put in place
 
 
 STUDIO = Program("mach-studio", "The visual Product Studio app", STUDIO_DEST, "STUDIO_LOCAL_BUILD", "no_studio", "MACH_STUDIO", "MACH_STUDIO_URL",
                  "Everything else works without it, including Product Studio in the terminal.", False)
 FLOOR = Program("mach-observer", "The Factory Floor", FLOOR_DEST, "FLOOR_LOCAL_BUILD", "no_floor", "MACH_FLOOR", "MACH_FLOOR_URL",
                 "Everything else works without it; the Factory Floor only watches the Factory.", True)
-PROGRAMS = (STUDIO, FLOOR)
+NATIVE = Program("mach", "MACH's native program", NATIVE_DEST, "NATIVE_LOCAL_BUILD", "no_native", "MACH_NATIVE", "MACH_NATIVE_URL",
+                 "Every station runs in Python here.", True, ("darwin-arm64",), True)
+PROGRAMS = (STUDIO, FLOOR, NATIVE)
 OWN_FILES |= {program.dest for program in PROGRAMS}
 
 
@@ -204,7 +223,7 @@ def require_source(root: Path) -> str:
     if version is None or not (root / "templates").is_dir():
         raise Fail(
             "This copy of 'mach' can only report status and uninstall. To install or update, run it from the MACH "
-            "repository (bin/mach) or use the one-line installer."
+            "repository (bin/mach-installer) or use the one-line installer."
         )
     return version
 
@@ -254,7 +273,7 @@ def program_asset(program: Program) -> Optional[str]:
     """The release file for this machine, or None when no build is published for it."""
     system = STUDIO_SYSTEMS.get(platform.system().lower())
     machine = STUDIO_MACHINES.get(platform.machine().lower())
-    return f"{program.name}-{system}-{machine}" if f"{system}-{machine}" in STUDIO_BUILDS else None
+    return f"{program.name}-{system}-{machine}" if f"{system}-{machine}" in program.builds else None
 
 
 def program_override(program: Program) -> Optional[str]:
@@ -385,7 +404,8 @@ def download_program(program: Program, version: str) -> Tuple[bytes, str]:
     sums = fetch_release_file(base, STUDIO_SUMS, version).decode("utf-8", "replace")
     expected = {parts[1].lstrip("*"): parts[0].lower() for parts in (line.split() for line in sums.splitlines()) if len(parts) == 2}
     if asset not in expected:
-        if program.optional and not any(name.startswith(f"{program.name}-") for name in expected):
+        # Not one build of it is listed (by its exact names: "mach-" alone would match every file of the release).
+        if program.optional and not any(f"{program.name}-{build}" in expected for build in program.builds):
             raise NotPublished(f"MACH {version}'s release does not include it; it is published from a later release")
         raise Fail(f"release v{version} does not list {asset}")
     data = fetch_release_file(base, asset, version)
@@ -408,8 +428,15 @@ def program_item(program: Program, root: Path, project: Path, version: str, args
     """
     current = project / program.dest
     kept = Item(program.dest, current.read_bytes(), "managed", True) if current.is_file() else None
-    lower = program.title[0].lower() + program.title[1:]
+    lower = program.title if program.title[:2].isupper() else program.title[0].lower() + program.title[1:]
+    if program.current_only:
+        # Kept only when it is already this release's copy, as the install record says; otherwise it goes (current_gone).
+        kept = kept if kept and not kept.data.startswith(b"#!") and recorded_for(project, program, version, kept.data) else None
+        if program_asset(program) is None:
+            return None, "", None  # not published for this machine: nothing is fetched, and nothing is said (apply removes the file)
     if getattr(args, program.flag, False) or os.environ.get(program.env, "").lower() in SKIP_WORDS:
+        if program.current_only:
+            return None, f"{program.title} was not installed (skipped).{current_gone(project, program, args.dry_run)} {program.without}", None
         return kept, f"{program.title} was not installed (skipped).", None
     local = root / globals()[program.local]
     if local.is_file():
@@ -420,15 +447,38 @@ def program_item(program: Program, root: Path, project: Path, version: str, args
     try:
         data, checked = download_program(program, version)
     except NotPublished as exc:
-        tail = " The copy already installed was kept." if kept else ""
+        tail = " The copy already installed was kept." if kept else current_gone(project, program, args.dry_run) if program.current_only else ""
         return kept, f"{program.title} was not installed: {exc}.{tail} {program.without}", None
     except Fail as exc:
-        tail = " The copy already installed was kept." if kept else ""
-        return kept, f"{program.title} was not installed: {exc}.{tail}\n{program.without} Run the installer again to retry.", None
+        tail = " The copy already installed was kept." if kept else current_gone(project, program, args.dry_run) if program.current_only else ""
+        joined = " " if program.current_only else "\n"  # one line: where the stations run is said with what happened
+        return kept, f"{program.title} was not installed: {exc}.{tail}{joined}{program.without} Run the installer again to retry.", None
     override = program_override(program)
     source = f"{override} (a mirror or local folder)" if override else f"github.com/{release_repo()} release v{version}"
     record = {"version": version, "asset": program_asset(program) or "", "source": source, "checked": checked}
     return Item(program.dest, data, "managed", True), f"{program.title} was downloaded and {checked} ({program_asset(program)}, MACH {version}).", record
+
+
+def recorded_for(project: Path, program: Program, version: str, data: bytes) -> bool:
+    """Whether the copy in the project is the one the install record says came with `version`."""
+    try:
+        manifest = load_manifest(project)
+    except Fail:
+        return False
+    return (manifest.get("programs", {}).get(program.dest, {}).get("version") == version
+            and manifest.get("files", {}).get(program.dest) == sha(data))
+
+
+def current_gone(project: Path, program: Program, dry: bool) -> str:
+    """For a program that must never be kept from another release (Program.current_only) and that this install does not
+    put in place: one sentence, starting with a space, saying the copy already here goes; "" when there is none. apply()
+    removes it, after it has written everything else (the installer first), so an interrupted install always leaves a
+    working installer. An older installer at the same path (a script) is not a copy of the program: the closing note
+    about the installer's new name covers it."""
+    path = project / program.dest
+    if not path.is_file() or is_script(path):
+        return ""
+    return f" The earlier copy at {program.dest} {'would be' if dry else 'was'} removed."
 
 
 def studio_item(root: Path, project: Path, version: str, args: argparse.Namespace) -> Tuple[Optional[Item], str]:
@@ -436,7 +486,8 @@ def studio_item(root: Path, project: Path, version: str, args: argparse.Namespac
 
 
 def program_items(root: Path, project: Path, version: str, args: argparse.Namespace) -> Tuple[List[Item], str, Dict[str, Dict[str, str]]]:
-    """Every prebuilt program (the visual Product Studio app, the Factory Floor), their notes, and
+    """Every prebuilt program (the visual Product Studio app, the Factory Floor, and on macOS on Apple silicon MACH's
+    native program), their notes, and
     what the manifest records about each one installed now (which release, from where, what was checked)."""
     items: List[Item] = []
     notes: List[str] = []
@@ -444,7 +495,7 @@ def program_items(root: Path, project: Path, version: str, args: argparse.Namesp
     for program in PROGRAMS:
         item, note, record = program_item(program, root, project, version, args)
         items += [item] if item else []
-        notes.append(note)
+        notes += [note] if note else []
         if record:
             records[program.dest] = record
     return items, "\n".join(notes), records
@@ -455,7 +506,7 @@ def scaffold_items(root: Path, project: Path, provider: str = "local", isolation
     workspace.isolation: they are used only when the configuration is created, since a seed is never written over
     (ticket_home, ticket_settings, isolation_settings)."""
     templates = root / "templates"
-    items = [Item(".factory/bin/mach", Path(__file__).resolve().read_bytes(), "managed", True)]
+    items = [Item(INSTALLER_DEST, Path(__file__).resolve().read_bytes(), "managed", True)]
     items += [Item(dest, (templates / name).read_bytes(), "managed") for dest, name in MANAGED_TEMPLATES.items()]
     items += [Item(dest, isolation_seed(config_seed((templates / name).read_bytes(), provider), isolation) if dest == CONFIG else (templates / name).read_bytes(), "seed")
               for dest, name in SEEDS.items()]
@@ -504,13 +555,13 @@ def exclude_body(project: Path, recorded: Dict[str, str], shared: bool) -> str:
     if shared:
         body = (source_root() / "templates" / "gitignore-block").read_text(encoding="utf-8").splitlines()
         lines = ["# MACH: its own files and working records stay on this computer. The project's settings (.factory/config.json),",
-                 "# REVIEW.md, AGENTS.md and the verify kit are left for Git, to be shared (mach install --share-settings).",
+                 "# REVIEW.md, AGENTS.md and the verify kit are left for Git, to be shared (mach-installer install --share-settings).",
                  *[line if line.startswith("#") or not line.strip() else at + line for line in body],
                  at + ".factory/bin/", at + MANIFEST, *[at + line for line in own]]
     else:
         lines = ["# MACH: everything it installs or writes here stays on this computer, out of Git.",
                  "# After a fresh clone, or git clean with -x, run the installer again. To share the project's settings",
-                 "# with a team instead: mach install --share-settings.",
+                 "# with a team instead: mach-installer install --share-settings.",
                  at + ".factory/", *[at + line for line in own],
                  *[at + name for name in ("REVIEW.md", "AGENTS.md") if name in recorded]]
     return "\n".join(lines)
@@ -618,6 +669,7 @@ def apply(project: Path, items: Sequence[Item], components: Sequence[str], versi
     # Files an earlier version installed that this version no longer ships.
     scopes = [prefix for prefix, on in ((".claude/", "skills" in components), (".factory/", "scaffold" in components)) if on]
     removed: List[Path] = []
+    native_recorded = NATIVE_DEST in recorded
     for dest in sorted(set(recorded) - wanted):
         path = project / dest
         if not any(dest.startswith(scope) for scope in scopes) or dest in SEEDS:
@@ -636,6 +688,15 @@ def apply(project: Path, items: Sequence[Item], components: Sequence[str], versi
                 path.unlink()
             removed.append(path)
         del recorded[dest]
+    # The native program's path holds only this release's native program. Anything else there that the record does not list
+    # (an earlier native program, or the installer from before 0.39.0) goes too, after the installer was written above.
+    leftover = project / NATIVE_DEST
+    if "scaffold" in components and NATIVE_DEST not in wanted and not native_recorded and leftover.is_file():
+        what = "the installer from before 0.39.0; it is now " + INSTALLER_DEST if is_script(leftover) else "not this release's native program"
+        log.append(f"  remove   {NATIVE_DEST} ({what})")
+        if not args.dry_run:
+            leftover.unlink()
+        removed.append(leftover)
     # A skill no longer shipped (0.27.0's .claude/skills/mach-app/) leaves no folder behind, so Claude Code lists it no more.
     log.extend(remove_caches(project, [path for path in removed if path.suffix == ".py"], args.dry_run))
     # Whatever else is in MACH's own folders is not part of this version: an older MACH's file that no record lists,
@@ -774,17 +835,36 @@ def apply(project: Path, items: Sequence[Item], components: Sequence[str], versi
             # A session that cannot restart (a cloud session) can use MACH at once: the stations are scripts.
             print(f"Until Claude Code is restarted, the stations can be run directly as scripts, for example:  "
                   f"python3 {project.resolve() / RUN_SCRIPT} doctor")
-        print("Remove with:  python3 .factory/bin/mach uninstall")
+        print(f"Remove with:  python3 {INSTALLER_DEST} uninstall")
     return 1 if conflicts else 0
+
+
+def old_layout(project: Path) -> bool:
+    """Whether the project holds MACH from before 0.39.0, whose installer was .factory/bin/mach: its record lists that path
+    and not .factory/bin/mach-installer, or, with no record, the file there is a script. Read before the install writes."""
+    try:
+        files = load_manifest(project).get("files", {})
+    except Fail:
+        files = {}
+    if INSTALLER_DEST in files:
+        return False
+    return NATIVE_DEST in files or (not files and (project / NATIVE_DEST).is_file() and is_script(project / NATIVE_DEST))
+
+
+def say_moved(moved: bool, dry: bool) -> None:
+    """The closing note, once, on an install over the layout from before 0.39.0."""
+    if moved:
+        print(f"\nMACH's installer {'would now be' if dry else 'is now'} {INSTALLER_DEST} (it was .factory/bin/mach). "
+              f"For example: python3 {INSTALLER_DEST} status")
 
 
 def install_source() -> Dict[str, str]:
     """Where this MACH source came from and how it was checked, for the manifest. install.sh says so in
-    MACH_INSTALL_SOURCE / MACH_INSTALL_CHECKED (never a local path); bin/mach run directly says that."""
+    MACH_INSTALL_SOURCE / MACH_INSTALL_CHECKED (never a local path); bin/mach-installer run directly says that."""
     source, checked = os.environ.get("MACH_INSTALL_SOURCE"), os.environ.get("MACH_INSTALL_CHECKED")
     if source and checked:
         return {"from": source, "checked": checked}
-    return {"from": "a MACH copy (bin/mach run directly)", "checked": "not verified (bin/mach was run directly, not through install.sh)"}
+    return {"from": "a MACH copy (bin/mach-installer run directly)", "checked": "not verified (bin/mach-installer was run directly, not through install.sh)"}
 
 
 def require_git() -> None:
@@ -820,6 +900,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         components.append("scaffold")
         programs, note, records = program_items(root, project, version, args)
         items += programs
+    moved = old_layout(project) and not args.no_scaffold
     code = apply(project, items, components, version, args, records)
     worktree_settings(project, args.dry_run)
     clear_old_errors(project, version, args.dry_run)
@@ -829,6 +910,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         if not fresh:
             default_settings(root, project, args.dry_run)
     print(f"\n{note}" if note else "", end="\n" if note else "")
+    say_moved(moved, args.dry_run)
     return code
 
 
@@ -1139,9 +1221,11 @@ def cmd_scaffold(args: argparse.Namespace) -> int:
     home = ticket_home(project)
     fresh = not (project / CONFIG).exists()
     programs, note, records = program_items(root, project, version, args)
+    moved = old_layout(project)
     code = apply(project, scaffold_items(root, project, home[0]) + programs, ["scaffold"], version, args, records)
     ticket_settings(project, home, fresh, args.dry_run)
     print(f"\n{note}")
+    say_moved(moved, args.dry_run)
     return code
 
 
@@ -1185,7 +1269,7 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
     remaining: Dict[str, str] = {}
     parents: List[Path] = []
     scripts: List[Path] = []
-    own = ".factory/bin/mach"
+    own = INSTALLER_DEST
     files = dict(manifest.get("files", {}))
     for dest in sorted(files, key=lambda d: d == own):  # remove this script last
         path = project / dest
@@ -1203,6 +1287,15 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         parents.append(path.parent)
         if path.suffix == ".py":
             scripts.append(path)
+        if not args.dry_run:
+            path.unlink()
+    # /mach doctor's switches for the native program (mach.off, mach.<station>.off), and a file at its path the record does not list, go with MACH.
+    for path in [project / NATIVE_DEST, project / NATIVE_OFF, *sorted((project / NATIVE_DEST).parent.glob("mach.*.off"))]:
+        dest = path.relative_to(project).as_posix()
+        if dest in files or not path.is_file():
+            continue
+        log.append(f"  remove   {dest}")
+        parents.append(path.parent)
         if not args.dry_run:
             path.unlink()
     log += remove_caches(project, scripts, args.dry_run)
@@ -1242,6 +1335,25 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         if ".factory/worktrees" in data:
             print("Open cells are git worktrees. List them with 'git worktree list'; remove one with 'git worktree remove <path>'.")
     return 0
+
+
+def native_state(project: Path, path: Path, files: Dict[str, str]) -> str:
+    """What `status` says about .factory/bin/mach: the native program (and whether /mach doctor switched it or a station
+    off), the installer from before 0.39.0 left there, another file, or nothing. A script there is never run."""
+    if not path.is_file():
+        return "not installed; every station runs in Python" + ("" if NATIVE_DEST not in files else " (the record lists it: run the installer again)")
+    if is_script(path):
+        return f"the installer from before 0.39.0 is still there, not the native program; every station runs in Python. Run the installer again to remove it (the installer is now {INSTALLER_DEST})"
+    found = native_version(path)
+    if found is None:
+        return "present, but it does not answer as MACH's native program; every station runs in Python. Run /mach doctor"
+    state = f"the native program, MACH {found}" + ("" if NATIVE_DEST in files else ", not installed by MACH")
+    if NATIVE_DEST in files and sha(path.read_bytes()) != files[NATIVE_DEST]:
+        state += ", changed since"
+    if (project / NATIVE_OFF).is_file():
+        return state + f"; switched off by /mach doctor ({NATIVE_OFF}), so every station runs in Python"
+    stations = sorted(p.name[len("mach."):-len(".off")] for p in path.parent.glob("mach.*.off"))
+    return state + (f"; switched off by /mach doctor for: {', '.join(stations)}" if stations else "")
 
 
 def cmd_status(args: argparse.Namespace) -> int:
@@ -1290,12 +1402,16 @@ def cmd_status(args: argparse.Namespace) -> int:
               "and saves any changed ones in .factory/mach-backup-<time>/ first.")
     for program in PROGRAMS:
         path = project / program.dest
+        if program.current_only and program_asset(program) is None and program.dest not in files and not path.is_file():
+            continue  # not published for this machine, and not here: nothing to say
         if program.dest not in files:
             state = "present, not installed by MACH" if path.is_file() else "not installed"
         elif not path.is_file():
             state = "missing"
         else:
             state = "installed" if sha(path.read_bytes()) == files[program.dest] else "installed, changed since"
+        if program is NATIVE:
+            state = native_state(project, path, files)
         print(f"  {program.name + ':':<15} {state} ({program.dest})")
     print(f"  Cells:      {len(cells)}")
     for path in cells:
@@ -1318,6 +1434,28 @@ def version_key(version: Optional[str]) -> Optional[Tuple[int, int, int, int]]:
         return None
     major, minor, patch, candidate = found.groups()
     return int(major), int(minor), int(patch), int(candidate) if candidate is not None else 1 << 30
+
+
+def is_script(path: Path) -> bool:
+    """Whether a file is a script (it starts with '#!'), as the installer from before 0.39.0 at .factory/bin/mach is."""
+    try:
+        with open(str(path), "rb") as handle:
+            return handle.read(2) == b"#!"
+    except OSError:
+        return False
+
+
+def native_version(path: Path) -> Optional[str]:
+    """The release MACH's native program at `path` says it is for ('mach <release>' on the first line of `--version`), or
+    None when the file is not the native program. A script there (an older installer) is never run to find out."""
+    if not path.is_file() or is_script(path):
+        return None
+    try:
+        done = subprocess.run([str(path), "--version"], capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    words = (done.stdout.splitlines() or [""])[0].split()
+    return words[1] if done.returncode == 0 and len(words) == 2 and words[0] == "mach" else None
 
 
 def program_version(path: Path) -> Optional[str]:
@@ -1359,12 +1497,13 @@ def refresh_program(program: Program, root: Path, project: Path, version: str, m
     exactly as `install` does (download_program: the release's SHA256SUMS, then build provenance). A program that cannot
     be had is left as it was, and `problem` says why in one sentence."""
     path = project / program.dest
-    found = program_version(path) if path.is_file() else None
+    found = (native_version(path) if program is NATIVE else program_version(path)) if path.is_file() else None
     answer: Dict[str, object] = {"name": program.name, "path": str(path), "version": found, "updated": False, "checked": None, "problem": None}
-    if found is not None and (found == version or found == "dev"):
+    skipped = os.environ.get(program.env, "").lower() in SKIP_WORDS
+    if found is not None and (found == version or found == "dev") and not (skipped and program.current_only):
         return answer
-    if os.environ.get(program.env, "").lower() in SKIP_WORDS:
-        answer["problem"] = f"{program.env} is set to skip it, so MACH did not fetch it."
+    if skipped:
+        answer["problem"] = f"{program.env} is set to skip it, so MACH did not fetch it." + current_dropped(project, program, manifest, answer)
         return answer
     local = root / globals()[program.local]
     try:
@@ -1377,7 +1516,7 @@ def refresh_program(program: Program, root: Path, project: Path, version: str, m
             source = f"{override} (a mirror or local folder)" if override else f"github.com/{release_repo()} release v{version}"
             record = {"version": version, "asset": program_asset(program) or "", "source": source, "checked": checked}
     except Fail as exc:
-        answer["problem"] = f"MACH could not fetch it: {str(exc).rstrip('.')}."
+        answer["problem"] = f"MACH could not fetch it: {str(exc).rstrip('.')}." + current_dropped(project, program, manifest, answer)
         return answer
     write(project, Item(program.dest, data, "managed", True))
     if manifest:
@@ -1385,8 +1524,22 @@ def refresh_program(program: Program, root: Path, project: Path, version: str, m
         manifest.setdefault("programs", {})[program.dest] = record
         manifest["files"] = dict(sorted(manifest["files"].items()))
         manifest["programs"] = dict(sorted(manifest["programs"].items()))
-    answer.update(version=program_version(path) or version, updated=True, checked=checked)
+    answer.update(version=(native_version(path) if program is NATIVE else program_version(path)) or version, updated=True, checked=checked)
     return answer
+
+
+def current_dropped(project: Path, program: Program, manifest: Dict, answer: Dict[str, object]) -> str:
+    """For `programs`: remove a copy of a program that must never be kept from another release (Program.current_only),
+    with its record, and say so in one sentence that starts with a space; "" when there is nothing to remove."""
+    path = project / program.dest
+    if not program.current_only or not path.is_file():
+        return ""
+    path.unlink()
+    for key in ("files", "programs"):
+        if isinstance(manifest.get(key), dict):
+            manifest[key].pop(program.dest, None)
+    answer["version"] = None
+    return f" The earlier file at {program.dest} was removed. {program.without}"
 
 
 def cmd_programs(args: argparse.Namespace) -> int:
@@ -1399,9 +1552,12 @@ def cmd_programs(args: argparse.Namespace) -> int:
         raise Fail("MACH is not installed in this project, so MACH cannot tell which release its programs come from. Run MACH's installer in this project.")
     if not (project / ".factory").is_dir():
         raise Fail(f"{project} has no .factory folder, so MACH keeps no programs there. Run MACH's installer in this project (or /mach:init with the plugin).")
-    chosen = [program for program in PROGRAMS if not args.only or program.name in args.only]
+    # A program not published for this machine that must never be kept from another release is neither fetched nor named.
+    chosen = [program for program in PROGRAMS if (not args.only or program.name in args.only)
+              and not (program.current_only and program_asset(program) is None)]
+    before = json.dumps(manifest, sort_keys=True)
     results = [refresh_program(program, source_root(), project, version, manifest) for program in chosen]
-    if manifest and any(result["updated"] for result in results):
+    if manifest and json.dumps(manifest, sort_keys=True) != before:
         (project / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     newest = latest_release() if args.newer else None
     newer = newest if newest and (version_key(newest) or (0,)) > (version_key(version) or (1 << 30,)) else None
@@ -1421,7 +1577,7 @@ def cmd_programs(args: argparse.Namespace) -> int:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(prog="mach", description="Install, update, inspect or remove the MACH software factory in a project.")
+    parser = argparse.ArgumentParser(prog="mach-installer", description="Install, update, inspect or remove the MACH software factory in a project.")
     sub = parser.add_subparsers(dest="command", required=True)
 
     install_force = ("also replace files outside MACH's own folders that you changed or MACH did not install, after backing them up "
@@ -1447,6 +1603,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p.add_argument("--no-scaffold", action="store_true", help="install only the skills and agents")
     p.add_argument("--no-studio", action="store_true", help="do not download the visual Product Studio app")
     p.add_argument("--no-floor", action="store_true", help="do not download the Factory Floor (the Factory's read-only observer)")
+    p.add_argument("--no-native", action="store_true", help="do not download MACH's native program (macOS on Apple silicon only); "
+                   "every station then runs in Python, and a copy already here is removed")
     p.add_argument("--isolation", choices=list(ISOLATION_CHOICES), help="how each ticket's work is kept apart (workspace.isolation; "
                    f"default auto, or {ISOLATION_ENV}); asked in a terminal when the configuration does not say")
     sharing(p)
@@ -1455,6 +1613,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     common(p)
     p.add_argument("--no-studio", action="store_true", help="do not download the visual Product Studio app")
     p.add_argument("--no-floor", action="store_true", help="do not download the Factory Floor (the Factory's read-only observer)")
+    p.add_argument("--no-native", action="store_true", help="do not download MACH's native program (macOS on Apple silicon only); "
+                   "every station then runs in Python, and a copy already here is removed")
     sharing(p)
     p.set_defaults(func=cmd_scaffold)
     p = sub.add_parser("uninstall", help="remove what MACH installed; your tickets, specs and cells are kept")
@@ -1463,7 +1623,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p = sub.add_parser("status", help="show what is installed, what you changed, and the open cells")
     common(p, changes=False)
     p.set_defaults(func=cmd_status)
-    p = sub.add_parser("programs", help="bring the visual Product Studio app and the Factory Floor in .factory/bin/ to the MACH release "
+    p = sub.add_parser("programs", help="bring the visual Product Studio app, the Factory Floor and (on macOS on Apple silicon) MACH's "
+                       "native program in .factory/bin/ to the MACH release "
                        "installed here, checked as install checks them; nothing else changes")
     common(p, changes=False)
     p.add_argument("--only", action="append", choices=[program.name for program in PROGRAMS], help="only this program (may be repeated)")

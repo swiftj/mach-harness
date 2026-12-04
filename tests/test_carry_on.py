@@ -10,6 +10,7 @@ No supervisor, `claude` or `gh` is started.
 """
 
 import io
+from native_build import build_main  # the build station: build.py, or the native program when MACH_STATION_NATIVE names it
 import json
 import shutil
 import os
@@ -79,7 +80,7 @@ class FileCells(unittest.TestCase):
     def carry_on(self, *extra):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            code = build.main(["--project", str(self.project), "carry-on", TICKET, "--by", "Dana Smith", *extra])
+            code = build_main(build, ["--project", str(self.project), "carry-on", TICKET, "--by", "Dana Smith", *extra])
         self.assertEqual(code, 0, err.getvalue())
         return json.loads(out.getvalue())
 
@@ -158,7 +159,7 @@ class CarryOnTest(FileCells):
         with mock.patch.dict(os.environ, {"MACH_EXECUTION_ID": "x0123456789ab"}):
             out, err = io.StringIO(), io.StringIO()
             with redirect_stdout(out), redirect_stderr(err):
-                code = build.main(["--project", str(self.project), "carry-on", TICKET, "--by", "Dana Smith"])
+                code = build_main(build, ["--project", str(self.project), "carry-on", TICKET, "--by", "Dana Smith"])
         self.assertEqual(code, 1)
         self.assertIn("a person's word", err.getvalue())
         info = self.cell()
@@ -166,7 +167,7 @@ class CarryOnTest(FileCells):
         self.write("cell.json", info)
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            self.assertEqual(build.main(["--project", str(self.project), "carry-on", TICKET, "--by", "Dana Smith"]), 1)
+            self.assertEqual(build_main(build, ["--project", str(self.project), "carry-on", TICKET, "--by", "Dana Smith"]), 1)
         self.assertIn("has not stopped for a person", err.getvalue())
 
     def test_the_stopped_reason_names_carry_on_and_never_abandoning(self):
@@ -243,7 +244,7 @@ class EveryStopIsCarriedOnTest(FileCells):
                 self.assertNotIn("carry-on", step.get("command") or "")
                 out, err = io.StringIO(), io.StringIO()
                 with redirect_stdout(out), redirect_stderr(err):
-                    code = build.main(["--project", str(self.project), "carry-on", TICKET, "--by", "Dana Smith"])
+                    code = build_main(build, ["--project", str(self.project), "carry-on", TICKET, "--by", "Dana Smith"])
                 self.assertEqual(code, 1)
                 self.assertIn("MACH cannot carry this ticket on with a fix because its build record", err.getvalue())
                 self.fresh()
@@ -559,7 +560,7 @@ class NotProvenTest(FileCells):
                 return 0, json.dumps({"status": "OK"}), ""
             out, err = io.StringIO(), io.StringIO()
             with redirect_stdout(out), redirect_stderr(err):
-                code = build.main(["--project", str(project), *argv])
+                code = build_main(build, ["--project", str(project), *argv])
             return code, out.getvalue(), err.getvalue()
         return call
 

@@ -1,5 +1,5 @@
 """The installer in a sandboxed or cloud session: a GitHub CLI that is installed but could not reach GitHub's attestation
-service, or was refused by it, counts as no GitHub CLI (bin/mach and install.sh, same rule and words); a verification that
+service, or was refused by it, counts as no GitHub CLI (bin/mach-installer and install.sh, same rule and words); a verification that
 ran and failed is still refused. And the install's last lines say how to run the stations before Claude Code restarts.
 No network and never a real gh: a fake gh on PATH, and the release served from a folder (tests/test_installer.py's harness)."""
 import json
@@ -41,7 +41,7 @@ class SameRuleTest(unittest.TestCase):
 
 
 class ProgramProvenanceTest(ti.ProvenanceTest):
-    """bin/mach's prebuilt programs, through ProvenanceTest's setup (its own tests run in tests/test_installer.py)."""
+    """bin/mach-installer's prebuilt programs, through ProvenanceTest's setup (its own tests run in tests/test_installer.py)."""
 
     def test_a_gh_refused_by_github_is_the_same_as_no_gh(self):
         fake_gh(self.bin, 1, REFUSED_SAYINGS[0])

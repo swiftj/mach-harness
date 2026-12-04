@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PROGRAMS = [ROOT / "bin" / "mach", *sorted(ROOT.glob("skills/*/scripts/*.py")), *sorted(ROOT.glob("tests/*.py"))]
+PROGRAMS = [ROOT / "bin" / "mach-installer", *sorted(ROOT.glob("skills/*/scripts/*.py")), *sorted(ROOT.glob("tests/*.py"))]
 
 
 def defined(tree):
