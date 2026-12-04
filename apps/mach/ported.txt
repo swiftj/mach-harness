@@ -531,3 +531,46 @@ tests/test_shape_small_change.py::SmallRouteRuleTest -> internal/studio/shape Te
 tests/test_team_studio.py::SliceNumberTest -> internal/studio/shape TestSomeoneElsesSliceWithTheSameNumberGivesYoursTheNextNumber
 tests/test_team_studio.py::TextPlanTest -> internal/studio/shape/handoff TestTextPlan, TestProjectAndEpicTextAreReadOnlyInMACHsForm, TestTheTextDigestsAreThe0381Ones
 tests/test_team_studio.py::TwoProductManagers -> dropped: a fixture base class, no tests of its own
+tests/test_mach_factory_supervisor.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_mach_factory_supervisor.py::ActivationTest -> internal/factory/supervise TestAFreshCloneIsDisabledAndAskingChangesNothing, TestStartWritesTheGrantAndStartsABackgroundSupervisor, TestAPersonsDisableSticks; internal/factory/supervise/policy TestARunnerFileThatCannotBeAGrantIsRefused, TestBuildRefusesABadLimitBeforeAnythingIsWritten
+tests/test_mach_factory_supervisor.py::ExecutionRiskTest -> internal/factory/supervise/policy TestTheStatementFollowsTheToolList
+tests/test_mach_factory_supervisor.py::RunnerFileOriginTest -> internal/factory/supervise/policy TestAWritableLinkedOrTrackedFileIsRefused
+tests/test_mach_factory_supervisor.py::CapacityReportTest -> internal/factory/supervise TestPlacesAreLimitedByTheMachineAndTheProject, TestStatusSaysWhatTheFloorReads
+tests/test_mach_factory_supervisor.py::ObserveTest -> internal/factory/supervise TestObserveStartsNoAgent
+tests/test_mach_factory_supervisor.py::SupervisedTest -> internal/factory/supervise TestSupervisedRunsApprovedEligibleWorkAndStopsAtTheGate, TestAnApprovedTicketWaitsForAPersonToMergeAndIsSaidOnce, TestRiskAboveTheLocalCeilingWaitsForAPerson, TestCarryOnGivesReleasedTicketsToASupervisorThatWillRunThem
+tests/test_mach_factory_supervisor.py::ScheduleHoldTest -> internal/factory/supervise TestATicketTheScheduleHoldsWaitsForALaterPass
+tests/test_mach_factory_supervisor.py::LimitsTest -> internal/factory/supervise TestRunsAndMoneyPerDayAreLimited; internal/factory/supervise/policy TestTrackedSettingsCanOnlyNarrow, TestReviewSettingsThatRemoveTheSecurityCheckHoldUnattendedWork
+tests/test_mach_factory_supervisor.py::NotProgressingTest -> internal/factory/supervise TestFailuresAreRetriedWithinTheLimitThenAPersonIsAsked, TestABeltRunThatReportsStuckParksTheTicketAtOnce, TestACleanExitThatMovedClearsTheAttemptCount
+tests/test_mach_factory_supervisor.py::ExecutionScopeTest -> internal/factory/supervise TestAPersonsCommandIsRefusedInsideASupervisedExecution
+tests/test_mach_factory_supervisor.py::LifecycleTest -> internal/factory/supervise TestPauseAndResume, TestAPersonsDisableSticks, TestEmergencyStopPausesTheWorkAndTheNextPassCarriesItOn, TestOneExecutionStoppedWhileTheFactoryGoesOnWaitsForAPerson
+tests/test_mach_factory_supervisor.py::LifetimeTest -> internal/factory/supervise TestASessionSupervisorEndsWithItsSessionAndPausesItsWork, TestStartMakesASessionSupervisorABackgroundOne, TestCarryOnGivesReleasedTicketsToASupervisorThatWillRunThem
+tests/test_mach_factory_supervisor.py::RecoveryTest -> internal/factory/supervise TestAClaimThatNeverStartedIsReleased, TestALiveExecutionIsAdoptedNotRestarted, TestAnUnknownOutcomeAtTheMergeStationIsNeverRetried
+tests/test_mach_factory_supervisor.py::OwnershipTest -> internal/factory/supervise TestTwoSupervisorsCannotBothOwnAProject
+tests/test_mach_factory_supervisor.py::GitTest -> internal/factory/supervise TestServeTicksUntilDisabledAndWakesOnANote; internal/factory/supervise/service TestHooksKeepAProjectsOwnAndGoAgainCleanly
+tests/test_mach_factory_supervisor.py::ServiceTest -> internal/factory/supervise/service TestNoSupervisorIsStartedWhereItIsSwitchedOff
+tests/test_mach_factory_supervisor.py::SessionLookupTest -> internal/factory/supervise/service TestSessionLookup
+tests/test_mach_factory_supervisor.py::BoundaryTest -> internal/factory/supervise/executor TestTheCommandIsRestrictedAndTheConsentedListComesLast, TestNoKeyTokenOrSecretReachesTheRun, TestAProjectInstallGetsAStableGeneratedPluginInIgnoredLocalState
+tests/test_mach_factory_supervisor.py::EventsTest -> internal/factory/supervise TestSupervisedRunsApprovedEligibleWorkAndStopsAtTheGate, TestTheZeroThreeEightRecordsAreReadAndLoseNothing
+tests/test_m7_adversarial_activation.py::Project -> dropped: a fixture base class, no tests of its own
+tests/test_m7_adversarial_activation.py::RunnerFileTest -> internal/factory/supervise/policy TestAValidLocalGrantIsTheBaseline, TestARunnerFileThatCannotBeAGrantIsRefused, TestAbsentOrNullOptionalLimitsAreNoLimit, TestTrackedSettingsCanOnlyNarrow, TestTrackedSettingsAloneNeverEnable, TestAWritableLinkedOrTrackedFileIsRefused, TestRecordsWrittenBack
+tests/test_m7_adversarial_activation.py::ExecutorBoundaryTest -> internal/factory/supervise/executor TestTheCommandIsRestrictedAndTheConsentedListComesLast, TestThePromptCarriesTicketIDsOnly, TestNoKeyTokenOrSecretReachesTheRun, TestMachineLocalStateAndMACHAreDeniedToTheFileTools
+tests/test_m7_adversarial_activation.py::GitHookTest -> internal/factory/supervise/service TestHooksKeepAProjectsOwnAndGoAgainCleanly
+tests/test_mach_monitoring.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_mach_monitoring.py::WhichIssuesTest -> internal/factory/supervise TestMonitoringRequestsAreGroomedThenBuiltOnlyBelowHigh
+tests/test_mach_monitoring.py::GrantTest -> internal/factory/supervise TestTheGrantIsIgnoredInObserveAndHeldByTheProject; internal/factory/supervise/policy TestBuildRefusesABadLimitBeforeAnythingIsWritten
+tests/test_mach_monitoring.py::SupervisorTest -> internal/factory/supervise TestMonitoringRequestsAreGroomedThenBuiltOnlyBelowHigh
+tests/test_mach_monitoring.py::IsolationTest -> dropped: monitoring takes the grant as a value from the supervisor's effective policy and never opens runner.json; request-check's read-only answer is the ticket station's (internal/issues)
+tests/test_mach_provenance.py::SnapshotTest -> internal/factory/supervise/provenance TestTheSnapshotHoldsDigestsVersionsAndIdentifiersOnly, TestAnyFailureIsRecordedAsSuchAndNeverRaised, TestAbsentSettingsAreNotRecordedNeverDefaulted
+tests/test_mach_provenance.py::ReviewFixesTest -> internal/factory/supervise/provenance TestCanonicalIsTheJSONZeroThreeEightHashed, TestTheSnapshotHoldsDigestsVersionsAndIdentifiersOnly, TestAnyFailureIsRecordedAsSuchAndNeverRaised
+tests/test_mach_provenance.py::SupervisorTest -> internal/factory/supervise TestSupervisedRunsApprovedEligibleWorkAndStopsAtTheGate
+tests/test_models.py::Project -> dropped: a fixture base class, no tests of its own
+tests/test_models.py::LadderTest -> internal/factory/supervise/models TestFamilyAndStepDown, TestClassifyTellsARefusedModelFromAnyOtherError, TestARememberedRefusalMovesTheTierUntilItExpires, TestProbeReadsTheAnswerAndNeverGuesses
+tests/test_models.py::StepModelTest -> internal/factory/supervise TestModelUsedRecordsTheChangeAndRefusesWhatIsNotOne
+tests/test_models.py::ExecutorRefusalTest -> internal/factory/supervise/executor TestEndingsThatAreNotAboutTheWorkOrAModel
+tests/test_models.py::SupervisorRetryTest -> internal/factory/supervise TestTheStepRunsAgainOnTheNextModelAndItIsRecorded
+tests/test_native_unattended.py::NativeBase -> dropped: a fixture base class, no tests of its own
+tests/test_native_unattended.py::DefaultToolsTest -> internal/factory/supervise/policy TestAValidLocalGrantIsTheBaseline; internal/factory/supervise/executor TestTheMachRuleIsTheCommandAsAShellIsGivenIt
+tests/test_native_unattended.py::SpacedFolderTest -> internal/factory/supervise/executor TestTheMachRuleIsTheCommandAsAShellIsGivenIt
+tests/test_native_unattended.py::ExecutionTest -> dropped: 0.50.0 has no Python station, so no execution keeps one in Python (MACH_STATION_PYTHON); one rule for the one program replaces the per-station rules, and a grant without it is said and given again (TestAnOutdatedConsentIsSaidAndNeverWidened)
+tests/test_native_unattended.py::SayItTest -> internal/factory/supervise TestAnOutdatedConsentIsSaidAndNeverWidened; internal/factory/supervise/policy TestTheOutdatedConsentReadsAsNotUsable
+tests/test_picked_up_again.py::SupervisorTest -> internal/factory/supervise TestARunThatEndedOnSomethingNotAboutTheWorkStartsAgainLater
