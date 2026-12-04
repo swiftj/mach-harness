@@ -420,3 +420,41 @@ tests/test_native_station.py::RunBase -> dropped: a fixture base class of the Py
 tests/test_native_station.py::RunCallerTest -> dropped: run.py calling the native station through the switch; the Factory calls build's API in process
 tests/test_native_station.py::BuilderPromptTest -> dropped: the builder prompt naming the native command through the switch
 tests/test_native_station.py::OtherCallersTest -> dropped: schedule, merge and cell.py reaching the native station through the switch; they call build's API in process
+tests/test_jira_export.py::ExportBase -> dropped: a fixture base class, no tests of its own
+tests/test_jira_export.py::ExportTest -> internal/studio/shape TestJiraExportWritesTheCSVAndTheKeysComeBack
+tests/test_jira_export.py::IsolationTest -> dropped: scanned jira_export.py's Python imports for a network library; the Go export reads only the workspace and the hand-off's record
+tests/test_jira_export.py::KeysTest -> internal/studio/shape TestJiraExportWritesTheCSVAndTheKeysComeBack
+tests/test_jira_export.py::NeutralTest -> internal/studio/shape TestCellsAreNeutralisedAgainstFormulas, TestMarkdownBecomesJiraWikiMarkupAs0381WroteIt
+tests/test_mach_product_issues.py::Base -> dropped: a fixture base class, no tests of its own
+tests/test_mach_product_issues.py::InterruptedTest -> internal/studio/shape TestAnInterruptedRunFinishesWithoutMakingAnythingTwice
+tests/test_mach_product_issues.py::IssuesBase -> dropped: a fixture base class, no tests of its own
+tests/test_mach_product_issues.py::OrderAndFormTest -> internal/studio/shape TestMovePutsTheOrderInPlace, TestWithoutSubIssuesTheEpicListsItsSlicesAsATaskList
+tests/test_mach_product_issues.py::ReadyTest -> internal/studio/shape TestASliceMarkedReadyIsSavedToGitHubOnce, TestADependencyNotReadyStopsMarkingReady, TestASliceWithOpenQuestionsIsNotMarkedReady
+tests/test_mach_product_issues.py::RefreshTest -> internal/studio/shape TestRefreshSeesANewerVersionSomeoneElseSaved
+tests/test_mach_product_issues.py::ReopenTest -> internal/studio/shape TestReopenTakesTheReadyLabelOff
+tests/test_mach_product_issues.py::RetryTest -> internal/studio/shape/tracker TestRetryWaitsFollowTheSetting, TestAFailureIsClassifiedByWhatGhSaid
+tests/test_mach_product_issues.py::WithoutGhTest -> internal/studio/shape TestWithoutGitHubTheSliceGoesToTheReadyFolder; internal/studio/shape/handoff TestTheReadyFolderIsWrittenWhole
+tests/test_mach_product_order.py::InPlaceTest -> internal/studio/shape/handoff TestTheOrderHelpers
+tests/test_mach_product_order.py::MoveOnGithubTest -> internal/studio/shape TestMovePutsTheOrderInPlace
+tests/test_mach_product_order.py::OrderBase -> dropped: a fixture base class, no tests of its own
+tests/test_mach_product_order.py::TakeBase -> dropped: a fixture base class, no tests of its own
+tests/test_mach_product_order.py::TakeTest -> internal/studio/shape TestTakeOpensAnotherProductManagersSliceApproved
+tests/test_mach_requests.py::AcceptanceTest -> internal/studio/shape TestARequestIsPickedUpAndTheIssueToldOnce
+tests/test_mach_requests.py::PickTest -> internal/studio/shape TestARequestIsPickedUpAndTheIssueToldOnce, TestAStatusWriteGitHubRefusesIsGivenUpAndReportedOnce
+tests/test_mach_requests.py::ReportTest -> internal/studio/shape TestADamagedRequestCacheIsSetAsideNeverTrusted, TestAStatusWriteGitHubRefusesIsGivenUpAndReportedOnce
+tests/test_mach_requests.py::RequestBase -> dropped: a fixture base class, no tests of its own
+tests/test_mach_shape.py::BriefAndVerdictTest -> internal/studio/shape TestAnIdeaGoesFromNewToDecidedAndIsSavedToTheFolder
+tests/test_mach_shape.py::IdeaTest -> internal/studio/shape TestAnIdeaGoesFromNewToDecidedAndIsSavedToTheFolder, TestAnIdeaRecordNotInItsFormIsRefused
+tests/test_mach_shape.py::PublishTest -> internal/studio/shape TestAnIdeaIsPublishedAsOneIssueWithItsVerdict, TestAnIdeaWhoseNumberIsTakenOnGitHubIsRenumberedAndPublished, TestReplaceIDOnlyReplacesWholeIDs
+tests/test_mach_shape.py::ShapeBase -> dropped: a fixture base class, no tests of its own
+tests/test_mach_shape_route.py::LookbackTest -> internal/studio/shape TestLookbackWaitsForShippedWork
+tests/test_mach_shape_route.py::RouteBase -> dropped: a fixture base class, no tests of its own
+tests/test_mach_shape_route.py::RouteRuleTest -> internal/studio/shape TestSizingNamesTheRouteByTheFixedRule
+tests/test_mach_shape_route.py::SizeTest -> internal/studio/shape TestSizingNamesTheRouteByTheFixedRule
+tests/test_never_blocked_studio.py::Done -> dropped: a mixin of assertions, no tests of its own
+tests/test_never_blocked_studio.py::KeptVersionsTest -> internal/studio/shape TestAKeptVersionIsListedAndPutBackWithWhatIsThereNowKeptFirst
+tests/test_never_blocked_studio.py::NumberAndVersionTest -> internal/studio/shape TestSomeoneElsesSliceWithTheSameNumberGivesYoursTheNextNumber; internal/studio/shape/handoff TestSeveralProjectsIsAWarningThatOffersToClose
+tests/test_shape_small_change.py::SmallRouteRuleTest -> internal/studio/shape TestSizingNamesTheRouteByTheFixedRule
+tests/test_team_studio.py::SliceNumberTest -> internal/studio/shape TestSomeoneElsesSliceWithTheSameNumberGivesYoursTheNextNumber
+tests/test_team_studio.py::TextPlanTest -> internal/studio/shape/handoff TestTextPlan, TestProjectAndEpicTextAreReadOnlyInMACHsForm, TestTheTextDigestsAreThe0381Ones
+tests/test_team_studio.py::TwoProductManagers -> dropped: a fixture base class, no tests of its own

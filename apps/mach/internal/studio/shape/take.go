@@ -223,8 +223,6 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 	}
 	asApproved := false
 	var specRel string
-	var record handoff.ReplacedRow
-	_ = record
 	err = h.Exclusive(func() error {
 		l := h.Load()
 		existing, _ := s.Needs.SpecPath(s.Project, hereID)

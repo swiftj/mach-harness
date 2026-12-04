@@ -20,7 +20,6 @@ import (
 	"mach/internal/refusal"
 	"mach/internal/scan"
 	"mach/internal/store"
-	"mach/internal/studio/shape/handoff"
 )
 
 // Shape is the part of Product Studio that comes before epics: an idea is explored, written up as a brief, argued
@@ -809,5 +808,3 @@ func deref[T any](p *T) T {
 	}
 	return *p
 }
-
-var _ = handoff.Approved

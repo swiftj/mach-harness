@@ -279,6 +279,26 @@ func TestRefreshSeesANewerVersionSomeoneElseSaved(t *testing.T) {
 	}
 }
 
+func TestWithoutSubIssuesTheEpicListsItsSlicesAsATaskList(t *testing.T) {
+	t.Parallel()
+	gh := tracker.NewFake("acme/app", "pm-one")
+	gh.SubIssuesOff = true
+	p := readyProject(t, gh)
+	p.Mach("studio", "slice", "ready", "SLICE-001").OK()
+	epic := issuesWith(gh, "mach:epic")[0]
+	slice := issuesWith(gh, "mach:slice")[0]
+	if tasks := rules.EpicTasks(epic.Body); len(tasks) != 1 || tasks[0] != slice.Number {
+		t.Fatalf("tasks %v in %q", tasks, epic.Body)
+	}
+	label, _ := rules.EpicTaskLabel(epic.Number)
+	if !slice.HasLabel(label) {
+		t.Fatalf("labels %v", slice.Labels)
+	}
+	if l := handoff.LoadLedger(p.Path(".factory", "studio")); deref(l.Form) != "task_list" {
+		t.Fatalf("form %v", l.Form)
+	}
+}
+
 func TestMovePutsTheOrderInPlace(t *testing.T) {
 	t.Parallel()
 	gh := tracker.NewFake("acme/app", "pm-one")
