@@ -771,11 +771,26 @@ def build_parse_plan() -> Any:
     return None
 
 
+def own_base(cell: Cell, commit: str, main_head: str) -> str:
+    """Where the ticket's own change starts: its merge base with main_head, or, when the build brought a newer main into the
+    branch than main_head holds (0.38.0: the upstream's commit, while the project's own folder was behind it), that newer main,
+    so what main brought is never taken for the ticket's own change."""
+    base = git(cell.work, "merge-base", commit, main_head).stdout.strip()
+    merges = (cell.build.get("main_merges") or {}).get("merges") if isinstance(cell.build.get("main_merges"), dict) else None
+    for item in reversed([item for item in merges or [] if isinstance(item, dict)]):
+        newer = str(item.get("main_commit") or "")
+        if (base and newer != base and re.fullmatch(r"[0-9a-f]{40,64}", newer)
+                and git(cell.work, "merge-base", "--is-ancestor", newer, commit).returncode == 0
+                and git(cell.work, "merge-base", "--is-ancestor", base, newer).returncode == 0):
+            return newer
+    return base
+
+
 def ticket_files(cell: Cell, main_head: str) -> Optional[Set[str]]:
     """The files this ticket changed: its approved commit's diff from where it meets main, and its plan's file touch map. None when
     Git cannot say, so nothing is taken to be outside the ticket."""
     approved = cell.decision.get("head") if isinstance(cell.decision.get("head"), str) else None
-    base = git(cell.work, "merge-base", approved, main_head).stdout.strip() if approved else ""
+    base = own_base(cell, approved, main_head) if approved else ""
     own = changed_between(cell, base, approved) if base and approved else None
     if own is None:
         return None
@@ -1252,10 +1267,10 @@ def landed_overlap(cell: Cell, before: str, main_head: str) -> Dict[str, Any]:
     approved = cell.decision.get("head") if isinstance(cell.decision.get("head"), str) and re.fullmatch(r"[0-9a-f]{40,64}", cell.decision.get("head")) else before
     problems: List[str] = []
     landed_base = git(cell.work, "merge-base", before, main_head).stdout.strip()
-    own_base = git(cell.work, "merge-base", approved, main_head).stdout.strip()
+    ticket_base = own_base(cell, approved, main_head)
     commits = git(cell.work, "rev-list", "--no-merges", f"{before}..{main_head}").stdout.split() if landed_base else []
     landed = changed_between(cell, landed_base, main_head) if landed_base else None
-    own = changed_between(cell, own_base, approved) if own_base else None
+    own = changed_between(cell, ticket_base, approved) if ticket_base else None
     if landed is None or own is None:
         return {"files": [], "slices": [], "commits": commits, "problems": ["Git could not say which files landed on the main branch or which this ticket changed."]}
     records_dir = cell.records["dir"].rstrip("/") + "/"

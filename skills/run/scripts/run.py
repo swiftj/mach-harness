@@ -658,7 +658,11 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
                              f"what the slice does, and it is enough: amend the spec first. Edit the spec file in the ticket's checkout to carry out "
                              f"their decision and nothing more, then record it with cell.py spec-amend {ticket_id} --summary \"<what changed>\" "
                              "(and --moved \"FR-07,FR-08=SLICE-008\" for each set of IDs it moves to another slice), and fix and run it again until it "
-                             "records the amendment. Then plan from the amended spec. If their decision changes nothing in the spec, plan without amending.")
+                             "records the amendment. When their decision is that this slice needs another slice built and merged first, pass "
+                             "--depends-on SLICE-NNN for each such slice (it writes the dependency into the spec for you): the scheduler reads "
+                             "that, never the spec's prose, so it holds this ticket's build until that slice is merged, and with that the decision "
+                             "is carried out even if nothing else in the spec changes. Then plan from the amended spec. If their decision changes "
+                             "nothing in the spec, plan without amending.")
         return step(ticket_id, stage, "plan", "The spec is ready; contracts and the plan are not written yet."
                     + (" A person decided about the slice; the spec is amended with their decision first, then the plan is written."
                        if decided else " A person answered the contract engineer's question; the plan is written with their answer." if answered else ""),
@@ -669,7 +673,8 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
                     engineer=contract_engineer())
 
     conflict = cell.get("main_conflict")
-    if stage in ("planned", "built") and isinstance(conflict, dict):
+    # 0.38.0: the build station also brings main in between tasks, so a building ticket can hold a conflict found then.
+    if isinstance(conflict, dict) and (stage in ("planned", "built") or (stage == "building" and conflict.get("during") == "between tasks")):
         # The build station or the merge station could not bring the branch up to date with main (M13): it changed nothing and
         # recorded the conflict. The builder resolves it (build.py resolve-main), which uses no round; only when the builder says it
         # cannot be resolved without changing what the spec asks does the ticket stop for a person.
@@ -680,9 +685,10 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
         theirs = str(conflict.get("merge_with") or conflict.get("main_commit") or "")
         # A person merged main in themself after the merge station's conflict: the builder's step checks and records it (build.py
         # resolve-main finds main already on the branch), so the ticket is verified and reviewed on their commit.
-        person_merged = (stage == "built" and conflict.get("during") in ("renumber", "meeting", "revalidate") and head != conflict.get("branch_commit")
-                         and bool(theirs) and git(work, "merge-base", "--is-ancestor", theirs, "HEAD").returncode == 0)
-        if resolving or person_merged or (head == conflict.get("branch_commit") and main_now == conflict.get("main_commit")):
+        person_merged = (((stage == "built" and conflict.get("during") in ("renumber", "meeting", "revalidate")) or stage == "building")
+                         and head != conflict.get("branch_commit") and bool(theirs) and git(work, "merge-base", "--is-ancestor", theirs, "HEAD").returncode == 0)
+        # Between tasks the builder may have committed nothing since, or a recovered step: while main has not moved the conflict stands.
+        if resolving or person_merged or (main_now == conflict.get("main_commit") and (head == conflict.get("branch_commit") or stage == "building")):
             stopped = conflict.get("builder_stopped") if isinstance(conflict.get("builder_stopped"), dict) else None
             if stopped and not resolving:
                 return step(ticket_id, stage, "stop", f"Bringing the branch up to date with {main} conflicts in {', '.join(files) or 'some files'}, and the "
@@ -717,6 +723,9 @@ def next_step(project: Project, ticket_id: str, headless: bool, meet_on_main: bo
             return step(ticket_id, stage, "stop", f"This High-risk ticket's plan proposes a new architecture decision ({', '.join(waiting)}); "
                         "the build waits until an engineer accepts it.", needs="adr-acceptance", adrs=waiting)
     if stage == "planned":
+        waiting = dependency_wait(project, ticket_id, cell)
+        if waiting:  # 0.38.0: a slice a person's amendment says is built first is not merged yet; the build starts once it is
+            return waiting
         audit = project.audit()
         if audit["state"] in ("missing", "stale"):
             return step(ticket_id, stage, "audit", audit["reason"] + " Building is gated on it.", model=project.role_model("audit"), audit_due=audit.get("why"),
@@ -1028,6 +1037,87 @@ def landed_from_another_factory(project: Project, cell: Dict[str, Any]) -> Optio
     return intake.landed_message(str(product["slice_id"]), landed) if landed else None
 
 
+def fresher_main(project: Project, ticket_id: str) -> Optional[str]:
+    """The commit of the main branch's upstream when the local main is behind it, as the build station sees it (build.py
+    freshest_main: one bounded fetch of that branch, paced, and build.fetch_main: false turns it off); None when the local main is
+    as new as any, or the remote could not be asked. A ticket that waits has no build yet, so the pace is kept beside the ledger."""
+    pace = project.root / ".factory" / "intake" / "main-fetch.json"
+    try:
+        B = build_station()
+        cell = B.Cell(project.root, ticket_id)
+        if not isinstance(getattr(cell, "state", None), dict):
+            cell.state = {}
+        kept = load_json(pace, {}) or {}
+        if isinstance(kept, dict) and kept.get("at"):
+            cell.state["main_fetch"] = kept
+        fresh = B.freshest_main(cell, "between tasks")
+        record = cell.state.get("main_fetch")
+        if isinstance(record, dict) and record != kept and not pace.parent.is_symlink():
+            pace.parent.mkdir(parents=True, exist_ok=True)
+            pace.write_text(json.dumps(record) + "\n", encoding="utf-8")
+        return fresh["commit"] if fresh.get("source") else None
+    except Exception:  # noqa: BLE001 - what cannot be asked changes nothing: the wait reads the local main, as before
+        return None
+
+
+def dependency_wait(project: Project, ticket_id: str, cell: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """0.38.0: the stop before a build starts while a slice this ticket's amendments added as a dependency (cell.py
+    dependencies_in_force) is not on the integration branch as intake's plan sees it; None when nothing waits. A slice a person
+    said the build may start without (`dependency_waived`) is not waited for, and neither is one the intake ledger does not know."""
+    C = intent_cell()
+    waived = set(C.dependency_waived(cell))
+    added = [item for item in C.dependencies_in_force(cell) if item["slice_id"] not in waived]
+    if not added:
+        return None
+    try:
+        _, line = factory(project)
+        standing = line.dependency_standing([item["slice_id"] for item in added])
+    except Exception:  # noqa: BLE001 - the ledger cannot be read: the build is not held by what cannot be seen
+        return None
+    if any((standing.get(item["slice_id"]) or {}).get("known") and not (standing.get(item["slice_id"]) or {}).get("integrated") for item in added):
+        # Not on the local main. A pull request merges on the remote first, so the remote's main is asked before anything waits.
+        newer = fresher_main(project, ticket_id)
+        if newer:
+            with contextlib.suppress(Exception):
+                seen = line.dependency_standing([item["slice_id"] for item in added], ref=newer)
+                for key, found in seen.items():
+                    if found.get("integrated"):
+                        standing[key] = found
+    waits, lines, parked = [], [], False
+    for item in added:
+        found = standing.get(item["slice_id"]) or {}
+        if not found.get("known") or found.get("integrated"):
+            continue
+        ticket = found.get("ticket_id")
+        name = f"{item['slice_id']} (#{ticket})" if str(ticket or "").isdigit() else (f"{item['slice_id']} ({ticket})" if ticket else item["slice_id"])
+        if found.get("parked"):
+            state, parked = "parked", True
+            said = f"{name} is parked, so this wait does not end by itself until a person unparks it"
+        elif found.get("status") == "active" and found.get("stage") in ("approved", "awaiting-human", "pr-open", "merged") or found.get("status") == "merged-unverified":
+            state = "waits-for-merge"
+            said = f"{name} is built and waits for its merge"
+        elif found.get("status") == "active":
+            state = "building"
+            said = f"{name} is being built"
+        elif found.get("status") == "abandoned":
+            state, parked = "stopped", True
+            said = f"{name}'s work was stopped, so this wait does not end by itself until it is built again"
+        else:
+            state = "not-started"
+            said = f"{name} is not in the line yet; it is dispatched and built first"
+        lines.append(f"{said} ({C.dependency_source(item)})")
+        waits.append({"slice_id": item["slice_id"], "ticket_id": ticket, "state": state, "from": C.dependency_source(item),
+                      "amendment": item.get("amendment")})
+    if not waits:
+        return None
+    own = cell.get("slice_id") or "This slice"
+    reason = (f"{own} depends on {', '.join(entry['slice_id'] for entry in waits)}, which {'is' if len(waits) == 1 else 'are'} not merged yet, so "
+              f"{ticket_id}'s build has not started: " + "; ".join(lines) + ". ")
+    reason += (f"A person decides: build {ticket_id} now anyway, or park it ({skill('run')} decide {ticket_id})." if parked else
+               f"{ticket_id} carries on by itself once {'it is' if len(waits) == 1 else 'they are'} merged; nobody has to act.")
+    return step(ticket_id, cell.get("stage"), "stop", reason, needs="dependency", waits_for=waits)
+
+
 def early_note(cell: Dict[str, Any]) -> str:
     """For a failed build or verification: once, that a person started the ticket before a slice it depends on was merged."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1125,6 +1215,8 @@ NEEDS_TEXT = {
     "interrupted": ("Its agent kept ending on errors that were not about the work (the API or the network), and MACH had started the step "
                     "again three times. Carry on: the same step starts again from where the records are."),
     "parked": "Nothing: a person parked it. Name it (/mach <ticket>) or unpark it (/mach unpark <ticket>) when it should carry on.",
+    "dependency": ("Nothing: its build starts by itself once the slice it depends on is merged. A person can build it now anyway, or park it "
+                   "(/mach decide <ticket>)."),
 }
 
 

@@ -173,6 +173,8 @@ At the start of a build MACH writes one short file for the ticket, `build-brief.
 
 The builder runs on Opus at high effort (`models.build` in `.factory/config.json`, `"opus"` in a new install). The verifier, the audit and the review seats have settings of their own, `models.verify`, `models.audit` and `models.review`, each Sonnet unless you change it. A project set up before 0.38.0 keeps the `models.build` its settings name; `/mach doctor` says so when that is still Sonnet, with the one line to change.
 
+The build keeps the ticket's branch up to date with the main branch: at its start, at each revision, and between tasks when main has moved. It reads the freshest main, GitHub's when your local copy is behind, without changing your local main. So a ticket picks up another ticket's merged code without a re-plan. When you decide that one slice must be built after another, the scheduler holds its build until that slice is merged, and tells you which it waits for.
+
 A ticket is built on its own branch, `feature/<ticket>`, in its own folder under `.factory/worktrees/`. Nothing reaches the main branch until the merge station merges the approved ticket. The build's start says the branch and the folder.
 
 ### Which tests a build runs, and how long it takes

@@ -55,6 +55,7 @@ HEADLINES = {
     "escalated": "The ticket failed a round with no rounds left and stopped for a person, who can carry it on with a fix",
     "escalated_no_build": "The ticket failed a round with no rounds left and stopped for a person; MACH cannot carry it on with a fix until its build record is back",
     "waiting_for_person": "Nothing failed; the ticket is waiting for a person",
+    "waiting_for_dependency": "Nothing failed; the build waits for a slice it depends on to be merged, and starts by itself once it is",
     "parked": "A person parked the ticket; the Factory leaves it exactly as it is until a person unparks it",
     "nothing_failed": "Nothing failed",
     "not_started": "The ticket has not been groomed yet",
@@ -519,6 +520,23 @@ def no_cell(root: Path, ticket_id: str, next_info: Dict[str, Any]) -> Tuple[Dict
             "detail": f"No work, archive, run record, local ticket or inbox record exists for {ticket_id} in this project."}, 1
 
 
+def dependency_facts(cell: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """0.38.0: the dependencies the slice's amendments added that stand (cell.json `amendments`, `depends_added`), and a person's
+    word that the build starts without waiting for them (`dependency_waived`); None when there are none. Read only."""
+    revision = (cell.get("product") or {}).get("revision") if isinstance(cell.get("product"), dict) else None
+    added = [{"slice_id": clean(slice_id, 20), "amendment": item.get("n") if isinstance(item.get("n"), int) else None, "by": clean(item.get("by"), 80)}
+             for item in cell.get("amendments") or [] if isinstance(item, dict) and not item.get("undone") and item.get("base_revision") == revision
+             for slice_id in item.get("depends_added") or [] if isinstance(slice_id, str)][:10]
+    waived = cell.get("dependency_waived") if isinstance(cell.get("dependency_waived"), dict) else None
+    if not added and not waived:
+        return None
+    found: Dict[str, Any] = {"added": added, "source_file": "cell.json"}
+    if waived:
+        found["waived"] = {"slices": [clean(item, 20) for item in waived.get("slices") or [waived.get("slice")] if isinstance(item, str)][:10],
+                           "by": clean(waived.get("by"), 80), "at": clean(waived.get("at"), 40), "why": clean(waived.get("why"))}
+    return found
+
+
 def started_before(cell: Dict[str, Any]) -> Optional[str]:
     """The sentence for a ticket a person started before a slice it depends on was merged (intake records it at their dispatch), or None."""
     early = [clean(name, 40) for name in cell.get("started_before") or [] if isinstance(name, str)][:5]
@@ -649,7 +667,7 @@ def explain(root: Path, ticket_id: str, next_info: Dict[str, Any], config: Optio
         base["parked"] = parking_facts(standing)
         headline = "parked"
     if not causes and nxt.get("stop") and nxt.get("needs") not in (None, "nothing", "parked"):
-        headline = "waiting_for_person"
+        headline = "waiting_for_dependency" if nxt.get("needs") == "dependency" else "waiting_for_person"
         reasons = decision.get("human_approval_reasons") if stage == "awaiting-human" and isinstance(decision.get("human_approval_reasons"), list) else []
         causes.append(cause("waiting_for_person", clean(nxt.get("needs"), 40), index, source_file="cell.json",
                             detail=nxt.get("reason"), reasons=[clean(reason, 200) for reason in reasons]))
@@ -676,6 +694,9 @@ def explain(root: Path, ticket_id: str, next_info: Dict[str, Any], config: Optio
                for item in (rounds_helper().carried_on(cellroot) if rounds_helper() is not None else [])]
     if carried:  # a person carried this ticket on after it stopped: who, when, and the round it was given
         base["carried_on"] = carried[-10:]
+    added = dependency_facts(cell)
+    if added:  # 0.38.0: slices a person's amendment says are built first, and a person's word to build without waiting
+        base["dependencies_added"] = added
     early = started_before(cell)
     if early and (used or base["headline_code"]):  # it failed or waits, and it was started before what it depends on was merged
         base["started_before"] = early

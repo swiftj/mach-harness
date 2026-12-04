@@ -1,7 +1,8 @@
 """Tests for M13 part B, layer 3: the build station builds on today's main.
 
-`build.py start` and `build.py revise` bring the ticket's branch up to date with the latest commit in the project's own folder,
-and never at any other step. A clean merge is one merge commit made by the station and recorded; a conflict changes
+`build.py start` and `build.py revise` bring the ticket's branch up to date with the latest commit in the project's own folder.
+Since 0.38.0 `build.py next` does too, between tasks, but never inside a red-to-green pair (tests/test_main_between_tasks.py).
+A clean merge is one merge commit made by the station and recorded; a conflict changes
 nothing and is the builder's to resolve next (the routing sheet's `resolve-main`; tests/test_resolve_main.py). The merge is not a task: the gates and the build
 report judge only what the builder changes."""
 
@@ -194,7 +195,7 @@ class StartTest(MainBase):
 
 
 class ResumeTest(MainBase):
-    def test_no_merge_between_start_and_finish(self):
+    def test_no_merge_inside_a_red_to_green_pair(self):
         self.ready()
         self.ok("start", TICKET)
         self.build_through("T01")

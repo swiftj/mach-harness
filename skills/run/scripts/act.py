@@ -26,6 +26,7 @@ option that list offers, through the station that owns it, with that station's o
     suite-time         audit.timeouts.test in .factory/config.json set to the proposed seconds, after a suite stopped by its time limit
     park               cell.py park (--reason: why, in the person's words): the ticket is left exactly as it is until a person unparks it
     unpark             cell.py unpark --how decide: the ticket is back where it was (0.37.0)
+    build-anyway       cell.py dependency-waive (--reason: why, in the person's words): the build starts before what it depends on is merged (0.38.0)
 
 An option that needs an agent or a conversation (`do: false` in the list) is answered with the command to run, and
 nothing changes. After a decision that moves the ticket, the supervisor's hold on it (the ledger's `parked` entry, a stored
@@ -103,6 +104,7 @@ STATIONS = {
     "amend-undo": ("intent", "cell.py", "amend-undo"),
     "park": ("intent", "cell.py", "park"),
     "unpark": ("intent", "cell.py", "unpark"),
+    "build-anyway": ("intent", "cell.py", "dependency-waive"),
 }
 CHECK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._#/-]{0,59}$")  # a check ID as verification names it (AC-03, R2, H-1)
 GUIDANCE_LIMIT = 4000
@@ -449,7 +451,7 @@ DECIDED_WORDS = {
     "verify-again": "Its last verdict was set aside, to be verified again",
     "amend": "Its slice's scope was changed by a person's decision", "amend-undo": "The amendment of its slice's spec was undone",
     "resume": "Carried on after errors outside the work", "suite-time": "Its suite was given more time",
-    "park": "Parked", "unpark": "Unparked",
+    "park": "Parked", "unpark": "Unparked", "build-anyway": "Its build was let start before what it depends on was merged",
 }
 WAITING_FOR = {
     "approval": "a person's approval", "merge": "the merge", "pull-request": "its pull request to land",
@@ -460,6 +462,7 @@ WAITING_FOR = {
     "escalated": "a person to carry it on with a fix", "stuck": "a person to carry it on", "landed-elsewhere": "a person's merge of this copy",
     "already-on-main": "this copy to be closed out", "security-veto": "a person to decide on the security finding",
     "interrupted": "a person to carry it on after errors outside the work",
+    "dependency": "a slice it depends on to be merged",
 }
 
 
@@ -856,6 +859,13 @@ def record(ticket: str, key: str, root: Path, *, report: Callable[[str], Dict[st
         done += "".join(f" {sentence(extra)}" for extra in took.get("said") or [])
         what = "it goes on from where the other worker left it"
         result["keep_here"] = not factory
+    elif key == "build-anyway":
+        slices = [str(entry.get("slice_id")) for entry in (item.get("situation") or {}).get("dependencies") or [] if isinstance(entry, dict) and entry.get("slice_id")]
+        if not slices:
+            raise ActError(f"MACH could not tell which slice {ticket}'s build waits for, so nothing was recorded. {run_skill} decide {ticket} shows it again.")
+        result["station"] = run_station(station, key, [ticket, *[f"--slice={slice_id}" for slice_id in slices], f"--by={name}", f"--why={reason}", f"--via={via}"])
+        done, what = (f"{name}'s word is recorded: {ticket}'s build starts now, without waiting for {', '.join(slices)} to be merged, and that wait "
+                      "is not raised again.", "the builder starts the build")
     elif key == "resume":
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import pickup
@@ -943,7 +953,7 @@ def parking_decision(ticket: str, key: str, root: Path, item: Dict[str, Any], re
     was = ((result["station"].get("answer") or {}).get("was") or (item.get("situation") or {}).get("parking") or {})
     result["unparked"] = False  # the supervisor's hold, if any, stays: unparking puts the ticket back exactly where it was
     done = f"{name} unparked {ticket}; it is back where it was."
-    if was.get("needs"):
+    if was.get("needs") and was.get("needs") != "dependency":  # a wait for a dependency ends by itself: nobody has to act on it
         result.update({"supervisor": "none", "pid": None, "why_not": None,
                        "now": f"{done} It had stopped for a person, so it waits for one again: {run_skill} decide {ticket} shows its choices."})
         return result, None

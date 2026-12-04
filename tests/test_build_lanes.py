@@ -208,6 +208,10 @@ class SequentialAsBeforeTest(test_build.Base):
                 printed.pop("adrs_for_task", None)
                 printed.pop("where", None)  # 0.38.0: the start says the branch and the folder it builds in
         after[0]["build.json"].pop("brief", None)
+        # 0.38.0 brings main in between tasks too: build.json keeps when main's upstream was last looked for (main_fetch) and the
+        # main tips last seen (main_seen). This project has no remote and main does not move, so nothing else differs.
+        after[0]["build.json"].pop("main_fetch", None)
+        after[0]["build.json"].pop("main_seen", None)
         after[0]["cell files"] = [name for name in after[0]["cell files"] if name != build.BRIEF]
         self.assertEqual(after[1], before[1], "the same commits, with the same trees and messages")
         # 0.30.0 says "ticket" where the station said "cell" to a person; the words changed, not what the station does.

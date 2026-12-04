@@ -1268,7 +1268,8 @@ def spec_export(cell: Dict[str, Any], model: Dict[str, Any]) -> Dict[str, Any]:
     amended = amendments_in_force(cell)
     if amended:
         export["amendments"] = [{"n": item.get("n"), "by": item.get("by"), "at": item.get("at"), "summary": item.get("summary"),
-                                 "moved": [{"ids": list(move.get("ids") or []), "to": move.get("to")} for move in item.get("moved") or []]}
+                                 "moved": [{"ids": list(move.get("ids") or []), "to": move.get("to")} for move in item.get("moved") or []],
+                                 **({"depends_added": list(item["depends_added"])} if item.get("depends_added") else {})}
                                 for item in amended]
     return export
 
@@ -2834,6 +2835,95 @@ def amendments_in_force(cell: Dict[str, Any]) -> List[Dict[str, Any]]:
             and item.get("base_revision") == revision]
 
 
+def dependencies_in_force(cell: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """0.38.0: the slices this ticket's slice needs built and merged first by a person's decision: those added by the amendments
+    that stand (`depends_added`), each once, with the amendment that added it and who decided. The scheduler (intake's plan) and
+    run.py next read these besides the dependencies Product Studio handed over; the spec's prose is never read for them."""
+    found: List[Dict[str, Any]] = []
+    seen = set()
+    for item in amendments_in_force(cell if isinstance(cell, dict) else {}):
+        for slice_id in item.get("depends_added") or []:
+            if isinstance(slice_id, str) and SLICE_ID_RE.fullmatch(slice_id) and slice_id not in seen:
+                seen.add(slice_id)
+                found.append({"slice_id": slice_id, "amendment": item.get("n"), "by": item.get("by"),
+                              "decided_at": item.get("decided_at") or item.get("at"), "at": item.get("at")})
+    return found
+
+
+def dependency_source(added: Dict[str, Any]) -> str:
+    """Where an added dependency came from, as a person reads it: 'added by amendment 1, decided by Dana Smith'."""
+    who = " ".join(str(added.get("by") or "").split())[:80] or "a person"
+    return f"added by amendment {added.get('amendment')}, decided by {who}"
+
+
+def dependency_waived(cell: Dict[str, Any]) -> List[str]:
+    """The slices a person said this ticket's build may start without (`dependency_waived`, decide's "Build it now anyway")."""
+    waived = cell.get("dependency_waived") if isinstance(cell, dict) else None
+    if not isinstance(waived, dict):
+        return []
+    slices = waived.get("slices") if isinstance(waived.get("slices"), list) else [waived.get("slice")]
+    return [item for item in slices if isinstance(item, str) and SLICE_ID_RE.fullmatch(item)]
+
+
+def dependencies_of_record(cell: Dict[str, Any]) -> List[str]:
+    """Every slice the scheduler already holds this one back for: Product Studio's hand-over and the amendments that stand."""
+    product = cell.get("product") if isinstance(cell.get("product"), dict) else {}
+    handed = [item for item in product.get("depends_on") or [] if isinstance(item, str)]
+    return list(dict.fromkeys(handed + [item["slice_id"] for item in dependencies_in_force(cell)]))
+
+
+def parse_depends_on(values: Sequence[str], cell: Dict[str, Any]) -> List[str]:
+    """--depends-on: each a slice ID, not this slice, and not a dependency the scheduler already has."""
+    own = cell.get("slice_id")
+    record = dependencies_of_record(cell)
+    found: List[str] = []
+    for value in values or []:
+        slice_id = (value or "").strip().upper()
+        if not SLICE_ID_RE.fullmatch(slice_id):
+            raise CellError(f"--depends-on: '{str(value)[:40]}' is not a slice ID, such as SLICE-004. Nothing was recorded.", code="depends-invalid")
+        if slice_id == own:
+            raise CellError(f"--depends-on: {slice_id} is this slice; a slice cannot depend on itself. Nothing was recorded.", code="depends-invalid")
+        if slice_id in record:
+            raise CellError(f"--depends-on: {own} already depends on {slice_id}, and the scheduler already waits for it. Leave it out and "
+                            "run spec-amend again. Nothing was recorded.", code="depends-already")
+        if slice_id not in found:
+            found.append(slice_id)
+    return found
+
+
+def with_dependency_lines(text: str, slice_ids: Sequence[str]) -> str:
+    """Name each slice under `## Dependencies and permissions`, `External dependencies`, the way a spec names a slice it builds on
+    ('SLICE-004 (built and merged first)'). A slice already named there is left as it is; a spec with no such line is unchanged
+    (the dependency is then recorded on the amendment alone)."""
+    if not slice_ids:
+        return text
+    lines = text.splitlines(keepends=True)
+    fenced, section = False, None
+    for index, line in enumerate(lines):
+        if validate_slice.FENCE_RE.match(line):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        heading = re.match(r"^##\s+(.+?)\s*$", line.rstrip("\n"))
+        if heading:
+            section = heading.group(1).strip()
+            continue
+        field = validate_slice.FIELD_RE.match(line.rstrip("\n"))
+        if section != "Dependencies and permissions" or not field or field.group(1) != "External dependencies":
+            continue
+        value = field.group(2).strip()
+        named = set(re.findall(r"\bSLICE-\d{3,}\b", value))
+        adding = [f"{slice_id} {validate_slice.SLICE_FIRST}" for slice_id in slice_ids if slice_id not in named]
+        if not adding:
+            return text
+        value = "; ".join(adding) if not value or value.lower().startswith("none") else value + "; " + "; ".join(adding)
+        ending = "\n" if line.endswith("\n") else ""
+        lines[index] = line[:field.start(2)] + value + ending
+        return "".join(lines)
+    return text
+
+
 def spec_base(cell: Dict[str, Any]) -> str:
     """'SLICE-009 r1': the slice and the product manager's revision an amendment is made to."""
     revision = (cell.get("product") or {}).get("revision") if isinstance(cell.get("product"), dict) else None
@@ -3074,14 +3164,16 @@ def cmd_spec_amend(project: Path, args: argparse.Namespace) -> int:
     if len(summary) < 10:
         raise CellError("--summary must say in a sentence or two what changed in the spec.", code="summary-missing")
     moved = parse_moved(args.moved or [], cell.get("slice_id"))
+    depends = parse_depends_on(getattr(args, "depends_on", None) or [], cell)  # 0.38.0: a slice the person decided is built and merged first
     spec = resolve_spec(project, cell, None)
     spec_json = root / "spec.json"
     if not spec_json.is_file():
         raise CellError("spec.json is missing: the spec was not finalized. Run 'cell.py finalize' first, then amend it.", code="spec-not-ready")
     before_model = json.loads(spec_json.read_text(encoding="utf-8"))
     before = finalized_text(project, root, cell)
-    edited = spec.read_text(encoding="utf-8-sig")
-    if strip_amendments(edited) == strip_amendments(before):
+    typed = spec.read_text(encoding="utf-8-sig")
+    edited = with_dependency_lines(typed, depends)
+    if strip_amendments(edited) == strip_amendments(before) and not depends:
         raise CellError("The spec file is unchanged, so there is nothing to amend and nothing was recorded. If the decision changes nothing in "
                         "the spec, plan without amending: check-plan clears the open decision when it accepts the plan.", code="spec-unchanged")
     n = 1 + max([int(item.get("n") or 0) for item in cell.get("amendments") or [] if isinstance(item, dict)] or [0])
@@ -3090,8 +3182,10 @@ def cmd_spec_amend(project: Path, args: argparse.Namespace) -> int:
     entry: Dict[str, Any] = {"n": n, "by": decision.get("by"), "at": at, "decided_at": decision.get("at"), "words": decision.get("words"),
                              "summary": summary[:1000], "drafted_by": "the contract engineer", "base_revision": revision,
                              "recorded_by": decision.get("recorded_by"), "question": decision.get("question")}
+    if depends:
+        entry["depends_added"] = depends
     after = with_amendments(edited, amendments_in_force(cell) + [entry])
-    checked, problems = checked_as_finalize(project, root, cell, spec, after, edited)
+    checked, problems = checked_as_finalize(project, root, cell, spec, after, typed)
     after_ids = set(spec_ids(checked["model"]))
     before_ids = spec_ids(before_model)
     for move in moved:
@@ -3101,8 +3195,8 @@ def cmd_spec_amend(project: Path, args: argparse.Namespace) -> int:
             elif identifier in after_ids:
                 problems.append(f"--moved says {identifier} moved to {move['to']}, but the amended spec still has it: take it out of the spec")
     if problems:
-        if spec.read_text(encoding="utf-8-sig") != edited:
-            spec.write_text(edited, encoding="utf-8")
+        if spec.read_text(encoding="utf-8-sig") != typed:
+            spec.write_text(typed, encoding="utf-8")
         print_findings(spec, checked["findings"])
         for problem in problems:
             print(f"error: {problem}")
@@ -3132,6 +3226,9 @@ def cmd_spec_amend(project: Path, args: argparse.Namespace) -> int:
                       "by": entry["by"], "summary": entry["summary"], "commit": entry["commit"], "ids_removed": entry["ids_removed"],
                       "ids_added": entry["ids_added"], "moved": [{"ids": m["ids"], "to": m["to"]} for m in moved],
                       "effects_added": entry["effects_added"],
+                      **({"depends_added": depends,
+                          "depends_note": (f"{cell.get('slice_id')} now depends on {', '.join(depends)}: the build does not start until "
+                                           f"{'it is' if len(depends) == 1 else 'they are'} merged, and then carries on by itself.")} if depends else {}),
                       "next": "Plan the ticket from the amended spec (spec.json): write plan.md and run 'cell.py check-plan'."}, indent=2, ensure_ascii=False))
     return 0
 
@@ -3182,10 +3279,45 @@ def cmd_amend_undo(project: Path, args: argparse.Namespace) -> int:
     write_cell(project, cell)
     telemetry(root, "gate.evaluated", "plan", lambda: {"gate": "plan.spec", "outcome": "override", "reason_code": "amend-undo", "overridden_by_reason": True,
                                                        "amendment": n})
+    taken_away = [item for item in last.get("depends_added") or [] if item not in [dep["slice_id"] for dep in dependencies_in_force(cell)]]
     print(json.dumps({"status": "UNDONE", "ticket_id": args.ticket_id, "amendment": n, "by": name, "label": spec_label(cell), "stage": cell.get("stage"),
                       "commit": last["undone"]["commit"], **({"replanned": replanned} if replanned else {}),
+                      **({"depends_removed": taken_away,
+                          "depends_note": f"{cell.get('slice_id')} no longer waits for {', '.join(taken_away)}: that dependency came from this amendment."}
+                         if taken_away else {}),
                       "next": "The contract engineer plans the ticket again from the spec as it is now (spec.json): plan.md, then 'cell.py check-plan'."},
                      indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_dependency_waive(project: Path, args: argparse.Namespace) -> int:
+    """A person's word that this ticket's build starts now although a slice it depends on is not merged (decide's "Build it now
+    anyway", 0.38.0): recorded as `dependency_waived` {slice, slices, by, at, why, via}, so the wait is not raised again for those
+    slices. Only cell.json changes. Refused inside a supervised execution."""
+    name, via = person_record(person_named(args, "Inside a supervised Factory execution nobody is here to decide that a build starts before "
+                                                "what it depends on is merged: a person decides it with /mach decide or in the Factory Floor."),
+                              getattr(args, "via", None))
+    cell = read_cell(project, args.ticket_id)
+    slices: List[str] = []
+    for value in args.slice or []:
+        slice_id = (value or "").strip().upper()
+        if not SLICE_ID_RE.fullmatch(slice_id):
+            raise CellError(f"--slice: '{str(value)[:40]}' is not a slice ID, such as SLICE-004. Nothing was recorded.", code="slice-id-invalid")
+        if slice_id not in slices:
+            slices.append(slice_id)
+    why = " ".join((args.why or "").split())
+    if len(why) < 3:
+        raise CellError("--why must say, in the person's own words, why the build starts now. Nothing was recorded.", code="why-missing")
+    if cell.get("stage") not in ("spec-ready", "planned"):
+        raise CellError(f"{args.ticket_id} is '{cell.get('stage')}': its build has already started, so nothing waits for a dependency and nothing "
+                        "was recorded.", code="wrong-stage")
+    earlier = dependency_waived(cell)
+    slices = list(dict.fromkeys(earlier + slices))
+    cell["dependency_waived"] = {"slice": slices[0], "slices": slices, "by": name, "at": now(), "why": why[:AMENDMENT_WORDS_MAX], "via": via}
+    write_cell(project, cell)
+    print(json.dumps({"status": "RECORDED", "ticket_id": args.ticket_id, "dependency_waived": cell["dependency_waived"],
+                      "now": f"{name}'s word is recorded: {args.ticket_id}'s build starts without waiting for {', '.join(slices)} to be merged, "
+                             "and that wait is not raised again."}, indent=2, ensure_ascii=False))
     return 0
 
 
@@ -3698,6 +3830,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("ticket_id")
     p.add_argument("--summary", required=True, help="what changed in the spec, in a sentence or two")
     p.add_argument("--moved", action="append", default=[], help="IDs that moved to another slice, such as 'FR-07,FR-08=SLICE-008' (repeatable)")
+    p.add_argument("--depends-on", action="append", default=[], metavar="SLICE-NNN",
+                   help="a slice the person decided this one needs built and merged first (repeatable); the scheduler reads it")
     p.add_argument("--no-commit", action="store_true", help="do not commit the spec on the ticket's branch")
     p.set_defaults(func=cmd_spec_amend)
 
@@ -3708,6 +3842,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--via", choices=sorted(RECORDED_VIA), default="terminal", help="where the person decided: in conversation (default) or in the Factory Floor")
     p.add_argument("--no-commit", action="store_true", help="do not commit the spec on the ticket's branch")
     p.set_defaults(func=cmd_amend_undo)
+
+    p = sub.add_parser("dependency-waive", help="a person says this ticket's build starts now although a slice it depends on is not merged; only on their explicit word")
+    p.add_argument("ticket_id")
+    p.add_argument("--slice", required=True, action="append", help="the slice it waits for, such as SLICE-004 (repeatable)")
+    p.add_argument("--by", required=True, help="the name of the person who decided")
+    p.add_argument("--why", required=True, help="why, in their own words")
+    p.add_argument("--via", choices=sorted(RECORDED_VIA), default="terminal", help="where the person decided: in conversation (default) or in the Factory Floor")
+    p.set_defaults(func=cmd_dependency_waive)
 
     p = sub.add_parser("adr-exception", help="a person's exception to one accepted ADR for this ticket; only on their explicit word")
     p.add_argument("ticket_id")
@@ -3788,11 +3930,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     project = project_folder(args.project)
     try:
         stop = claims.station_stop(project, getattr(args, "ticket_id", None), holder, args.command,
-                                   ("status", "next-id", "validate", "principles", "shipped", "policies", "adrs", "open", "claim", "park", "unpark"))
+                                   ("status", "next-id", "validate", "principles", "shipped", "policies", "adrs", "open", "claim", "park", "unpark",
+                                    "dependency-waive"))
         if stop:
             raise CellError(stop, code="taken-over")
         ticket = getattr(args, "ticket_id", None)
-        if not isinstance(ticket, str) or args.command in ("park", "unpark"):
+        if not isinstance(ticket, str) or args.command in ("park", "unpark", "dependency-waive"):
             # Parking reads and writes cell.json alone: the ticket's checkout and branch are not synced, restored or looked at.
             return args.func(project, args)
         cell_dir = project / ".factory" / "worktrees" / ticket

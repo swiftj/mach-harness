@@ -535,18 +535,22 @@ def _fetch(cwd: Path, source: Path, refspecs: Sequence[str], what: str, prune: b
                              "same, fix what it reports.", step="sync", said=_said(done))
 
 
-def sync_in(project: Path, repo: Path, main: Optional[str] = None) -> None:
+def sync_in(project: Path, repo: Path, main: Optional[str] = None, refs: Sequence[str] = ()) -> None:
     """A clone takes what the stations read from the project, so the same names resolve in it as in a worktree: every branch
     of the project but the ones the clone has checked out and this ticket's lane branches (main among them, whatever it is
     called), origin's branches as the project last fetched them, every ref under refs/mach/, and the objects of the main
-    checkout's HEAD. Nothing for a worktree. Raises WorkspaceError, plainly, when Git refuses. `main` is accepted for the
-    callers' sake: main is one of the project's branches."""
+    checkout's HEAD. `refs` adds other remote-tracking refs of the project, by full name (refs/remotes/<remote>/<branch>):
+    the build station passes main's upstream when it brings the remote's commit into the ticket. Nothing for a worktree.
+    Raises WorkspaceError, plainly, when Git refuses. `main` is accepted for the callers' sake: main is one of the project's
+    branches."""
     if not is_clone(repo):
         return
     ticket = _ticket_of(repo)
     keep = sorted(set(_checked_out(repo)))
+    extra = [f"+{ref}:{ref}" for ref in refs if isinstance(ref, str) and ref.startswith("refs/remotes/") and not ref.startswith("refs/remotes/origin/")
+             and ".." not in ref and not any(ch in ref for ch in " ~^:?*[\\")]
     refspecs = ["+refs/heads/*:refs/heads/*", *[f"^refs/heads/{name}" for name in keep], f"^refs/heads/mach-lane/{ticket}/*",
-                "+refs/remotes/origin/*:refs/remotes/origin/*", "+refs/mach/*:refs/mach/*"]
+                "+refs/remotes/origin/*:refs/remotes/origin/*", "+refs/mach/*:refs/mach/*", *extra]
     _fetch(repo, project, refspecs, "bring the project's main branch and MACH's refs into the ticket's clone")
     head = git(["rev-parse", "--verify", "-q", "HEAD^{commit}"], project).stdout.strip()
     if head and git(["cat-file", "-e", f"{head}^{{commit}}"], repo).returncode != 0:

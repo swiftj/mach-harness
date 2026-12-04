@@ -94,7 +94,7 @@ DATA_FIELDS = ("situation.title", "situation.reason", "situation.causes[].detail
                "situation.stopped.failed[].id", "situation.stopped.failed[].text", "situation.stopped.failed[].note", "guidance",
                "situation.merge_retry.tests[]",
                "situation.amendments[].by", "situation.amendments[].words", "situation.amendments[].summary",
-               "situation.amendments[].effects_added[]", "situation.amendment_open.by", "situation.amendment_open.words",
+               "situation.amendments[].effects_added[]", "situation.amendment_open.by", "situation.amendment_open.words", "situation.dependencies[].from",
                "questions[].text", "questions[].follow_up")
 # product.operator_decisions in .factory/config.json: who settles a question about a slice in the line (design 0.34.0).
 OPERATOR_DECISIONS = ("notify", "ask", "product-manager")
@@ -121,6 +121,8 @@ SUMMARY = {
     "stopped": "The Factory stopped this ticket for a person after its attempts ran out; it runs again once a person says to carry on.",
     "parked": "A person parked this ticket: the Factory leaves it exactly as it is, and it takes no place, until a person unparks it.",
     "worker-in-cell": "Another worker was handed this ticket's step and may still be at work on the ticket; nothing else waits on a person.",
+    "dependency": ("This ticket's build waits for a slice its slice depends on, by a person's amendment, to be merged; it starts by itself once "
+                   "that slice is merged, and nobody has to act."),
     "adr-conflict": "The contract engineer found that this slice cannot be planned under an accepted architecture decision (ADR).",
     "adr-acceptance": "This High-risk ticket's plan proposes a new architecture decision (ADR); the build waits until an engineer accepts it.",
     "adr-fix": "An architecture decision record (ADR) on the main branch cannot be read, so no ticket is planned until it is fixed.",
@@ -303,7 +305,7 @@ def option(key: str, label: str, does: str, route: Optional[str], needs_reason: 
 # `decide do` answers them with the command to run, and changes nothing.
 CARRIED_OUT = ("approve", "send-back", "merge", "abandon", "replan", "retry", "run", "revise", "answers", "wait", "take-over", "carry-on",
                "resolve-main", "answer", "ask", "retry-merge", "after-release", "send-to-builder", "verify-again", "amend", "amend-undo",
-               "resume", "suite-time", "park", "unpark")
+               "resume", "suite-time", "park", "unpark", "build-anyway")
 # Decisions a person confirms first: they cannot be undone, or they stop another worker.
 CONFIRM_FIRST = ("approve", "merge", "abandon", "take-over", "retry-merge", "after-release")
 # Decisions that hand the ticket to the Factory at the stage it is at. While another worker's claim on that stage is fresh,
@@ -707,6 +709,8 @@ def classify(root: Path, ticket: str, info: Dict[str, Any], report: Dict[str, An
         return ADR_STATES[info["needs"]]  # a stop at an architecture decision is a person's whatever claim the planner left
     if info.get("stop") and info.get("needs") == "taken-over":
         return None  # this driver was displaced by a person's take-over: the person has the ticket, nobody must decide anything
+    if info.get("stop") and info.get("needs") == "dependency":
+        return "dependency"  # 0.38.0: the build waits for a slice it depends on; a person may build it now anyway, or park it
     if info.get("stop") and info.get("needs") != "worker-in-cell":
         needs = info.get("needs")
         if needs == "landed-elsewhere":
@@ -1037,16 +1041,20 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
             facts["conflict"]["builder_said"] = explain.clean(stopped.get("reason"), 600)
         # The Factory's own way first, and recommended: the builder resolves it. A person who already resolved it themself may say so
         # (never suggested, as MACH never asks a person to fix a branch by hand). Then planning again, then abandon.
+        # A conflict found between tasks (0.38.0) is resolved while the ticket is still being built: the build carries on after it.
+        then = ("The build then carries on from the merge." if conflict.get("during") == "between tasks" else
+                "The ticket is then verified and reviewed again.")
         item = option("resolve-main", "Let the builder try again" if stopped else "Let the builder resolve it",
                       ("The builder tries again with its earlier reason and what the person says to do: it merges the main branch into the ticket's "
-                       "branch, resolves the conflict keeping both changes, and runs the tests. The ticket is then verified and reviewed again."
+                       "branch, resolves the conflict keeping both changes, and runs the tests. " + then
                        if stopped else
                        "The builder merges the main branch into the ticket's branch, resolves the conflict keeping both changes, and runs the tests. "
-                       "The ticket is then verified and reviewed again."), f'resolve-main {ticket} "<guidance>"' if stopped else f"resolve-main {ticket}")
+                       + then), f'resolve-main {ticket} "<guidance>"' if stopped else f"resolve-main {ticket}")
         item["recommended"] = True
         options.append(item)
         options.append(run_again(ticket, "MACH checks the person's merge on the ticket's branch (main in it, nothing left unresolved, the spec "
-                                 "unchanged), records it as theirs, and the ticket is verified and reviewed again.", "I resolved it: carry on"))
+                                 "unchanged), records it as theirs, and " + ("the build carries on." if conflict.get("during") == "between tasks" else
+                                                                             "the ticket is verified and reviewed again."), "I resolved it: carry on"))
         if replan_allowed(cellroot, stage):
             options.append(replan(ticket))
         options.append(abandon(ticket))
@@ -1107,6 +1115,16 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
                                   f"factory resume --retry {ticket}"))
         options.append(run_again(ticket, "The line runs the ticket in this conversation, station by station, stopping wherever a person is needed.", "Run it here"))
         options.append(abandon(ticket))
+    elif state == "dependency":
+        # 0.38.0: nothing is wrong; the build starts by itself once what it depends on is merged. Neither choice is recommended by rule.
+        waits = [item for item in info.get("waits_for") or [] if isinstance(item, dict) and isinstance(item.get("slice_id"), str)]
+        facts["dependencies"] = [{"slice_id": explain.clean(item.get("slice_id"), 20), "ticket_id": explain.clean(item.get("ticket_id"), 40),
+                                  "state": explain.clean(item.get("state"), 40), "from": explain.clean(item.get("from"), 200)} for item in waits[:10]]
+        names = ", ".join(item["slice_id"] for item in waits) or "the slice it depends on"
+        options.append(option("build-anyway", "Build it now anyway",
+                              f"MACH records the person's word, with their reason, that the build starts now without waiting for {names} to be merged; "
+                              "the wait is not raised again for it, and the builder may meet work that is not on the main branch yet.",
+                              f'decide do {ticket} build-anyway --reason "<why>"', needs_reason=True))
     elif state == "worker-in-cell":
         held = claim or fresh_claim(cellroot, stage, config, now)
         if not warnings:
@@ -1194,7 +1212,7 @@ def record(root: Path, ticket: str, state: str, info: Dict[str, Any], report: Di
     if pending:
         facts["amendment_open"] = {"by": explain.clean(pending.get("by"), 80), "at": explain.clean(pending.get("at"), 40),
                                    "words": explain.clean(pending.get("words"), 4000)}
-    if cell and amend_allowed(cellroot, cell) and state not in ("worker-in-cell", "parked"):
+    if cell and amend_allowed(cellroot, cell) and state not in ("worker-in-cell", "parked", "dependency"):
         extra_options: List[Dict[str, Any]] = []
         everything = [item for item in (cell.get("amendments") or []) if isinstance(item, dict) and type(item.get("n")) is int]
         if everything and not everything[-1].get("undone"):
@@ -1251,7 +1269,7 @@ def main(ticket_ids: Sequence[str], root: Path, *, config: Dict[str, Any], next_
     named = list(dict.fromkeys(ticket_ids))
     facts = explain_facts or (lambda ticket, info: explain.explain(root, ticket, info, config)[0])
     parked = parked_tickets(root)
-    waiting, answers, set_aside = [], [], []
+    waiting, answers, set_aside, dependency_waits = [], [], [], []
     for ticket in named or open_tickets(root):
         info = next_step(ticket)
         report = facts(ticket, info)
@@ -1264,10 +1282,13 @@ def main(ticket_ids: Sequence[str], root: Path, *, config: Dict[str, Any], next_
         if state == "parked" and not named:
             set_aside.append(item)  # a person's "not now" is listed apart, so what waits for a person is not padded with it
             continue
+        if state == "dependency" and not named:
+            dependency_waits.append(item)  # 0.38.0: nobody has to act; listed apart, and walked when a person names the ticket
+            continue
         waiting.append(item)
     waiting = [item for _, item in sorted(enumerate(waiting), key=lambda pair: (pair[1]["state"] not in UNBLOCKED_BY_A_PERSON, pair[0]))]
     return {"reads_only": True, "nothing_waiting": not waiting, "order": [item["ticket_id"] for item in waiting], "tickets": waiting,
-            "parked": set_aside, "not_waiting": answers, "data_fields": list(DATA_FIELDS), "data_note": DATA_NOTE,
+            "parked": set_aside, "waiting_for_dependency": dependency_waits, "not_waiting": answers, "data_fields": list(DATA_FIELDS), "data_note": DATA_NOTE,
             "skip": "Skip for now is always possible and changes nothing; the skill adds it to every prompt."}
 
 
@@ -1300,6 +1321,8 @@ def human(report: Dict[str, Any]) -> str:
     for item in report.get("parked") or []:  # 0.37.0: listed apart from what waits for a person
         lines.append(f"{item['ticket_id']} (parked): {(item['situation'].get('parking') or {}).get('words') or 'Parked by a person.'} "
                      f"Unpark it: /mach unpark {item['ticket_id']}, or name it.")
+    for item in report.get("waiting_for_dependency") or []:  # 0.38.0: listed apart; nobody has to act
+        lines.append(f"{item['ticket_id']} (waits for a dependency): {item['situation'].get('reason') or item['situation']['summary']}")
     for answer in report.get("not_waiting") or []:
         lines.append(answer["answer"])
     return "\n".join(lines)

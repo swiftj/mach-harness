@@ -473,6 +473,20 @@ def strengthen_for_scan(cell: Cell, rules: Dict[str, Any], risk: str) -> List[st
     return changes
 
 
+def own_base(cell: "Cell", fork: str, head: str) -> str:
+    """Where the ticket's own change starts. The build may have brought a newer main into the branch than the project's own folder
+    holds (0.38.0: the upstream's commit, while the local main was behind it). What main brought is not the ticket's change, so the
+    panel and the security scan start from that newer main, by the same rule as the merge station's own_base."""
+    merges = (cell.build.get("main_merges") or {}).get("merges") if isinstance(cell.build.get("main_merges"), dict) else None
+    for item in reversed([item for item in merges or [] if isinstance(item, dict)]):
+        newer = str(item.get("main_commit") or "")
+        if (fork and newer != fork and re.fullmatch(r"[0-9a-f]{40,64}", newer)
+                and git(cell.work, "merge-base", "--is-ancestor", newer, head).returncode == 0
+                and git(cell.work, "merge-base", "--is-ancestor", fork, newer).returncode == 0):
+            return newer
+    return fork
+
+
 def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
     stage = cell.info.get("stage")
     if stage != "verified":
@@ -500,6 +514,7 @@ def cmd_start(cell: Cell, args: argparse.Namespace) -> int:
     # Review everything the ticket's branch adds, including the spec and contracts committed before the build started.
     main_branch = git(cell.project, "branch", "--show-current").stdout.strip()
     fork = git(cell.work, "merge-base", "HEAD", main_branch).stdout.strip() if main_branch and cell.info.get("isolation") == "worktree" else ""
+    fork = own_base(cell, fork, head)
     baseline = fork if fork and fork != head else cell.build.get("baseline")
     found = security_scan(cell, baseline, head)
     rules = panel_for(cell, risk, tuning)

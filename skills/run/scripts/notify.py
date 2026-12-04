@@ -60,7 +60,8 @@ MAX_FILE_BYTES = 8192
 MAX_LABEL = 60
 TIMEOUT_SECONDS = 5
 MAX_ATTEMPTS = 5
-QUIET_NEEDS = (None, "nothing", "worker-in-cell", "taken-over", "parked")  # stops nobody has to act on; a person parked it themselves
+# Stops nobody has to act on: a person parked it themselves; a build waits for a slice it depends on to be merged (0.38.0).
+QUIET_NEEDS = (None, "nothing", "worker-in-cell", "taken-over", "parked", "dependency")
 TICKET_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$")
 LABEL_RE = re.compile(r"[\w .,'()+-]{1,%d}" % MAX_LABEL)  # no link, no mention, no markup: no : / @ < > & *
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
