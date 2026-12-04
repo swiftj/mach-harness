@@ -39,11 +39,23 @@ type SmallView struct {
 	Note        string           `json:"note,omitzero"`
 	WidenedNow  bool             `json:"widened_now,omitzero"`
 	// For the interview (slice resume) only.
-	Limits         *work.Limits      `json:"limits,omitzero"`
+	Limits         *SmallLimits      `json:"limits,omitzero"`
 	SettingsNotes  []string          `json:"settings_notes,omitzero"`
 	Method         string            `json:"method,omitzero"`
 	QuestionsWords string            `json:"questions_sentence,omitzero"`
 	Rules          map[string]string `json:"rules,omitzero"`
+}
+
+// SmallLimits are intent.small_change under 0.38.1's names (work.Limits has no JSON names of its own).
+type SmallLimits struct {
+	Requirements        int `json:"requirements"`
+	Scenarios           int `json:"scenarios"`
+	Questions           int `json:"questions"`
+	ChangedShippedRules int `json:"changed_shipped_rules"`
+}
+
+func limitsOf(l work.Limits) *SmallLimits {
+	return &SmallLimits{Requirements: l.Requirements, Scenarios: l.Scenarios, Questions: l.Questions, ChangedShippedRules: l.ChangedShippedRules}
 }
 
 func smallBase(s *product.Slice) *SmallView {
@@ -145,9 +157,9 @@ func (e *env) smallResume(s *product.Slice, check *Check) *SmallView {
 	if check != nil && check.SmallChange != nil && s.Widened == nil {
 		v.Verdict = check.SmallChange.Verdict
 	}
-	v.Limits, v.SettingsNotes = &limits, notes
+	v.Limits, v.SettingsNotes = limitsOf(limits), notes
 	if s.Widened == nil {
-		v.Method = skillFile(e.c.Project, "intent", "references", "small-change.md")
+		v.Method = skillFile(e.c, "intent", "references", "small-change.md")
 		v.QuestionsWords = work.SmallSentenceOf("questions", limits)
 		v.Rules = map[string]string{}
 		for _, rule := range append(append([]string{}, work.SpecRules...), "questions") {
@@ -156,7 +168,7 @@ func (e *env) smallResume(s *product.Slice, check *Check) *SmallView {
 		v.Note = fmt.Sprintf("A small change: follow the short interview in small-change.md. Ask at most %d yes-or-no questions. "+
 			"When an answer or a check shows it is not small, it becomes a full slice: never trim the change to keep it small.", limits.Questions)
 	} else {
-		v.Method = skillFile(e.c.Project, "intent", "references", "interview-method.md")
+		v.Method = skillFile(e.c, "intent", "references", "interview-method.md")
 	}
 	return v
 }

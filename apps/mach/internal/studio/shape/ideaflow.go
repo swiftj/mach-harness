@@ -377,9 +377,36 @@ func (s *Studio) lookupsView(ideas *Ideas, id string) *LookupsView {
 	v := &LookupsView{RecordedAt: l.RecordedAt, ShippedCommit: l.ShippedCommit, IDs: ids, Fenced: fenced, SHA256: digest,
 		Counts: map[string]int{"shipped_rules": len(l.ShippedRules), "similar": len(l.Similar), "principles": len(l.Principles), "policies": len(l.Policies)}}
 	if s.App {
+		s.withEpicsAndOwners(&l)
 		v.Items = &l
 	}
 	return v
+}
+
+// withEpicsAndOwners fills, for the app, a shipped rule's epic from the shipped rules and a policy's owner from its
+// pack where the recorded lookups lack them (recorded before the rule's spec named its epic, or before owners were
+// recorded). Only when one is missing, so lookups that carry both read neither. 0.38.1: shape.py with_epics_and_owners.
+func (s *Studio) withEpicsAndOwners(l *Lookups) {
+	if slices.ContainsFunc(l.ShippedRules, func(r LookupRule) bool { return deref(r.EpicID) == "" }) {
+		_, shipped := s.shipped(s.call)
+		epics := map[string]*string{}
+		for _, r := range shipped {
+			epics[r.Rule] = r.EpicID
+		}
+		for i, r := range l.ShippedRules {
+			if deref(r.EpicID) == "" {
+				l.ShippedRules[i].EpicID = epics[r.Rule]
+			}
+		}
+	}
+	if slices.ContainsFunc(l.Policies, func(p LookupPolicy) bool { return p.Owner == nil }) {
+		owners := s.policyOwners(s.call)
+		for i, p := range l.Policies {
+			if p.Owner == nil {
+				l.Policies[i].Owner = owners[p.ID]
+			}
+		}
+	}
 }
 
 // ---- GitHub: the idea's issue ----
@@ -887,7 +914,7 @@ type IdeasRefreshed struct {
 	Problem         *string          `json:"problem,omitempty"`
 	Repository      string           `json:"repository,omitempty"`
 	Issues          int              `json:"issues,omitempty"`
-	ChangedOnGitHub []map[string]any `json:"changed_on_github,omitempty"`
+	ChangedOnGitHub []map[string]any `json:"changed_on_github"` // a list, empty when nothing changed, as 0.38.1 printed
 }
 
 // RefreshIdeas reads the idea issues back (read only) and flags one changed on GitHub after it was saved, or after

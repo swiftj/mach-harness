@@ -411,16 +411,8 @@ func cmdSliceCheck(e *env) (any, error) {
 		}
 	}
 	result.Status = s.Status
-	// 0.38.1 printed the whole result and ended with exit code 1 when the check found a problem: a refusal here, naming
-	// every problem, after the result has been recorded.
-	if len(result.Errors) > 0 || len(result.IntentProblems) > 0 || (e.o.Ready && len(result.OpenQuestions) > 0) {
-		problems := append(append(append([]string{}, result.Errors...), result.IntentProblems...), result.OpenQuestions...)
-		if !e.o.Ready {
-			problems = append(append([]string{}, result.Errors...), result.IntentProblems...)
-		}
-		return nil, refusal.Newf(CodeSliceNotReady, "%s does not pass its check yet (status %s):\n  %s", id, s.Status, strings.Join(problems, "\n  ")).
-			Then(e.say("Fix each problem in the file it names, then run mach studio slice check "+id+" again.", "Fix each problem, then check the slice again."))
-	}
+	// The check is what was asked for: problems are answered in the result (ready false, every error, problem and open
+	// question), recorded first, not refused. (0.38.1 printed the same result and ended with exit code 1.)
 	return result, nil
 }
 

@@ -189,7 +189,7 @@ type SliceRow struct {
 	InWorkspace bool   `json:"in_workspace"`
 	SliceView
 	OnGitHub []SeenBrief `json:"on_github"`
-	Title    string      `json:"title"`
+	Title    *string     `json:"title"` // null when neither GitHub nor this workspace gives one
 }
 
 // SeenBrief is one issue holding a slice ID, as a refresh lists it.
@@ -198,7 +198,7 @@ type SeenBrief struct {
 	State           string  `json:"state"`
 	StateLabel      *string `json:"state_label"`
 	Revision        int     `json:"revision"`
-	Title           string  `json:"title"`
+	Title           *string `json:"title"`
 	MatchesApproval *bool   `json:"matches_approval"`
 	ApprovedBy      *string `json:"approved_by"`
 	Question        *string `json:"question"`
@@ -230,15 +230,17 @@ func (l *Ledger) SliceRows(local Local) []SliceRow {
 		sort.Slice(listed, func(a, b int) bool { return listed[a].Issue < listed[b].Issue })
 		row := SliceRow{SliceID: id, InWorkspace: work != nil, SliceView: view, OnGitHub: []SeenBrief{}}
 		for _, s := range listed {
-			row.OnGitHub = append(row.OnGitHub, SeenBrief{Issue: s.Issue, State: s.State, StateLabel: s.StateLabel, Revision: s.Revision, Title: s.Title,
+			row.OnGitHub = append(row.OnGitHub, SeenBrief{Issue: s.Issue, State: s.State, StateLabel: s.StateLabel, Revision: s.Revision, Title: nilIfEmpty(s.Title),
 				MatchesApproval: s.MatchesApproval, ApprovedBy: s.ApprovedBy, Question: s.Question})
 		}
+		title := ""
 		if len(listed) > 0 {
-			row.Title = listed[len(listed)-1].Title
+			title = listed[len(listed)-1].Title
 		}
-		if row.Title == "" && work != nil {
-			row.Title = work.Title
+		if title == "" && work != nil {
+			title = work.Title
 		}
+		row.Title = nilIfEmpty(title)
 		rows = append(rows, row)
 	}
 	return rows
@@ -251,8 +253,11 @@ type TextChanged struct {
 	Issue    int     `json:"issue"`
 	URL      *string `json:"url"`
 	Readable bool    `json:"readable"`
-	Theirs   *Text   `json:"theirs"`
-	Note     string  `json:"note"`
+	Theirs   *Text   `json:"-"`
+	// TheirsShown is Theirs as the answer gives it: every field of the kind, null where GitHub gave none (0.38.1:
+	// handoff.py text_changed_view); null when GitHub's text could not be read.
+	TheirsShown map[string]any `json:"theirs"`
+	Note        string         `json:"note"`
 }
 
 // TextChangedView is each text waiting for the product manager's choice, the project first.
@@ -274,13 +279,23 @@ func (l *Ledger) TextChangedView() []TextChanged {
 		if w.Readable {
 			if kind == "project" {
 				row.Theirs = &Text{Name: deref(w.Name), Vision: deref(w.Vision), Outcomes: w.Outcomes}
+				row.TheirsShown = map[string]any{"name": w.Name, "vision": w.Vision, "outcomes": listOrNull(w.Outcomes)}
 			} else {
 				row.Theirs = &Text{Title: deref(w.Title), AcceptanceCriteria: w.AcceptanceCriteria}
+				row.TheirsShown = map[string]any{"title": w.Title, "acceptance_criteria": listOrNull(w.AcceptanceCriteria)}
 			}
 		}
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+// listOrNull is a list, or null for none.
+func listOrNull(list []string) any {
+	if list == nil {
+		return nil
+	}
+	return list
 }
 
 // EpicSameMoment is this workspace's issue for the epic made at the same moment as someone else's for a different

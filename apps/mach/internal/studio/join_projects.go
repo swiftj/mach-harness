@@ -51,6 +51,7 @@ func joinProjects(n Needs, j *joined) projects.Needs {
 			Refresh: func(c *cli.Call, app bool, found *shape.Found, joined jsontext.Value) (shape.Answer, error) {
 				needs := j.shape
 				needs.Join = func(*cli.Call, *shape.Found, bool) (jsontext.Value, error) { return joined, nil }
+				needs.AfterJoin = nil // project join says its own after the refresh (projects afterRefresh)
 				return shape.Open(c, needs, n.GitHub, app).RefreshFound(c, found)
 			},
 			// 0.38.1: studio.renumber("epic"), shaping's renumbering.

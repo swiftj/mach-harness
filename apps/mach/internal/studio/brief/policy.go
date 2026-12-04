@@ -57,6 +57,7 @@ func cmdPolicyList(e *env) (any, error) {
 			out[k] = v
 		}
 		out["statements"] = statements
+		out["owner_handle"] = p.OwnerHandle // null when the owner names no handle, as 0.38.1 listed it (policies.py public)
 		packs = append(packs, out)
 	}
 	return Answer{"reads_only": true, "dir": found.Dir, "commit": found.Commit, "packs": packs, "problems": found.Problems,

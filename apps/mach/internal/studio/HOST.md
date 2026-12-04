@@ -10,7 +10,9 @@ with `cmd.Dir = P`, and maps the result in `mapResult`. This file is what the st
 `mach studio` needs: every call, the line it becomes, the fields read from each answer, how success and refusal are told
 apart before and after, and what `mach` does not give yet.
 
-It describes the tree at 3e4dc354. Where a later commit changes a verb, the table still says what the host needs.
+It describes the joined tree (`studio.Commands` with every part's needs supplied, `join*.go`) after f008657f. Where a
+later commit changes a verb, the table still says what the host needs. `internal/studio/answers_keys_test.go` holds the
+answers of the verbs the host and the app call to the keys 0.38.1 printed (`web/fixtures`), on real 0.38.1 memories.
 
 ## 1. The new command line
 
@@ -38,10 +40,10 @@ Where the common flags go matters in `mach`:
   `engine/locate.go` (`LocateScript`, the `--engine <path to studio.py>` flag of `cmd/mach-studio/main.go`) and the
   interview's script paths become the path of `mach`.
 
-At 3e4dc354 `mach studio` cannot run yet: `apps/mach/cmd/mach/main.go:39` still lists `studio` as a station that runs
-in Python, and `studio.Commands` panics in `merge` because `slice link`, `epic link` and `principle publish` are each
-declared in both `brief` and `shape` (`brief/slices.go:43`, `brief/commands.go:197`, `brief/principles.go:48`;
-`shape/commands.go:233`, `246`, `273`). Section 8 says which of each pair gives the app's fields.
+`studio.Commands` builds one tree with no verb twice (`TestTheWholeTreeBuilds`). `mach studio` is not reachable from the
+program yet: `apps/mach/cmd/mach/main.go:39` still lists `studio` as a station that runs in Python, and the group is not
+in `internal/tree`. When it is added there, the tree should be given the needs from outside Product Studio
+(`studio.Needs`: `Shipped`, `EpicCurrent`, `RiskFor`, `SharedSliceIDs`); section 9 says what each leaves out while nil.
 
 ## 2. Telling success from refusal
 
@@ -54,14 +56,15 @@ declared in both `brief` and `shape` (`brief/slices.go:43`, `brief/commands.go:1
 
 The four `JSONOnFailure` operations:
 
-| Operation | 0.38.1 | `mach` at 3e4dc354 | Host now |
+| Operation | 0.38.1 | `mach` now | Host now |
 | --- | --- | --- | --- |
-| `validate` | Exit 1, the whole `Validate` report on stdout, `valid: false`. | Refuses `studio-invalid` (exit 1), no report (`brief/project.go:67-70`). Listed in section 9. | Once Go answers the report with exit 0 (the fix asked in section 9), drop `JSONOnFailure`. |
-| `slice.check` | Exit 1, the whole `SliceCheck` on stdout, when there are errors or intent problems (or open questions with `--ready`). | Refuses `slice-not-ready` (exit 1), no report (`brief/slices.go:427-433`); the check is recorded first. Listed in section 9. | As for `validate`. The draft routes (`server/drafts.go` `putDraft`) pass this answer on as `check` and need the report either way. |
+| `validate` | Exit 1, the whole `Validate` report on stdout, `valid: false`. | Exit 0, the whole report: `valid: false` with every problem in `errors` (`brief/project.go` `cmdValidate`). The report is what was asked for, so it is answered, not refused. | Drop `JSONOnFailure`. Read exit 0 and the report's own `valid`. |
+| `slice.check` | Exit 1, the whole `SliceCheck` on stdout, when there are errors or intent problems (or open questions with `--ready`). | Exit 0, the whole `SliceCheck`, recorded first: `ready: false` with every error, intent problem and open question (`brief/slices.go` `cmdSliceCheck`). | Drop `JSONOnFailure`. Read exit 0 and the answer's own `ready`. The draft routes (`server/drafts.go` `putDraft`) pass it on as `check` as before. |
 | `project.import` with `--ready` | Exit 1 when marking ready stopped part way, the whole answer on stdout with `ready.complete: false` (`studio.py` `cmd_project_import`: `return 0 if ready["complete"] else 1`). Every other refusal: exit 1, `refused:` on stderr, nothing on stdout. | Exit 0 with the whole answer and `ready.complete: false` (`projects/commands.go` `importCommand`; an error from marking ready after the import is caught into `ready.stopped_at`). `complete` is always present. | Drop `JSONOnFailure`. To the app nothing changes: it already received this answer as a success. |
-| `project.imports.ready` | Exit 1 when it stopped part way, the answer on stdout with `complete: false` at the top (`cmd_project_imports`). | Exit 0 with the answer and `complete: false` (`projects/ready.go` `readyAll`). Refusals only before any work: `unattended`, no import or no match (`studio-refused`), and at 3e4dc354 `not-joined`. | Drop `JSONOnFailure`. |
+| `project.imports.ready` | Exit 1 when it stopped part way, the answer on stdout with `complete: false` at the top (`cmd_project_imports`). | Exit 0 with the answer and `complete: false` (`projects/ready.go` `readyAll`). Refusals only before any work: `unattended`, no import or no match (`studio-refused`). | Drop `JSONOnFailure`. |
 
-After the switch no operation needs `JSONOnFailure`.
+After the switch no operation needs `JSONOnFailure`: each of the four reads exit 0 and the answer's own field (`valid`,
+`ready`, `ready.complete`, `complete`).
 
 ## 3. Arguments: Go's flag package against argparse
 
@@ -84,8 +87,8 @@ Against what the host passes:
 - `epic current <X> --json`: 0.38.1's verb had its own `--json`. In `mach` it is the global flag; giving it twice is
   accepted. The line is `mach studio epic current <X> --app --json --project P`.
 - `--app` is declared on every studio verb (`studio.withApp` adds it where a part does not).
-- Flags the host passes that Go does not declare at 3e4dc354: `request pick --small --change=... [--rule=...]`
-  (`shape/commands.go:293`; `slice new` has them at `brief/slices.go`). A pick as a small change exits 2 today.
+- Every flag the host passes is declared, `request pick --small --change=... [--rule=...]` included
+  (`TestARequestIsPickedUpAsASmallChange`).
 
 ## 4. Refusal hints
 
@@ -98,19 +101,19 @@ the kind is the refusal's code with `_` written `-`, and there is no target fiel
 Every place 0.38.1 gave a hint (`hint(` in `studio.py`, the `{"kind": ...}` given to `HandoffError`, `NumberTaken` and
 `lost_error` in `handoff.py`, `join.py` `before_ready`):
 
-| Kind (code now) | 0.38.1 source | Raised by (host operations) | 0.38.1 target | Is it the act's own subject? | Code in Go at 3e4dc354 | How the host gets the target now |
+| Kind (code now) | 0.38.1 source | Raised by (host operations) | 0.38.1 target | Is it the act's own subject? | Code in Go now | How the host gets the target now |
 | --- | --- | --- | --- | --- | --- | --- |
-| `define_project` (`define-project`) | `studio.py:290` `Studio.load("project")` | Any act that needs the project before there is one: `project.set`, `epic.add`, `slice.new`, `slice.ready`, `slice.take`, `request.pick`, `principle.add`, `principle.publish`, `need.add`, `need.none`, `need.publish`, and others that load it | `null` | no target | `no-project` (`product/memory.go:24`, `shape/handcmds.go:38`). `no-project` is also `cli.Run`'s own code for "not inside a project", which cannot happen while the host passes `--project`. | `null`. |
-| `edit_project` (`edit-project`) | `studio.py:1082` `cmd_project_init` | `project.init` on a defined project | `null` | no target | `project-defined` (`brief/project.go:19`) | `null`. |
-| `start_anyway` (`start-anyway`) | `studio.py:1112` `cmd_project_init` | `project.init` without `anyway` while GitHub cannot be read | `null` | no target | `github-not-read` (`brief/project.go:23`) | `null`. |
-| `reopen_slice` (`reopen-slice`) | `studio.py:1502` `require_editable`, only when the slice is approved | `slice.set`, `slice.resume`, `slice.pause`, `slice.check`, `slice.link`, `slice.widen`, `slice.mock.add`, `slice.mock.remove`, `policy.accept`, `request.link`, `prd.draft`, `prd.confirm` | the slice | yes | `slice-not-editable` (`product/memory.go:30`), for every state that cannot be edited, not only approved. `request.link` leaves the check to `shape.Needs.SetOrigin`, not supplied. | The request's `slice_id`. If Go keeps one code for every state, the host gets `reopen_slice` also for states 0.38.1 gave no hint for. |
-| `reopen_slice` (`reopen-slice`) | `studio.py:1890` `mark_ready_once` (spec changed after approval); `handoff.py:384` `prepare` (already shipped exactly as it is) | `slice.ready` | the slice | yes, unless the slice was renumbered earlier in the same act (see below) | `reopen-slice` (`shape/handcmds.go:236`, `shape/handoff/ready.go:142`) | The request's `slice_id`. |
-| `mark_ready` (`mark-ready`) | `studio.py:1920` `mark_ready_once` (ready folder); `handoff.py:412` `prepare` (GitHub) | `slice.ready` | **the dependency** that is not ready, not the slice asked about | **no** | `mark-ready` (`shape/handcmds.go:307`, `shape/handoff/ready.go:186`) | Lost. The message names it: "`<SLICE>` depends on `<DEP>`[, ...], which is (are) not ready yet." The first ID after "depends on" is 0.38.1's target. 0.38.1's "Mark `<DEP>` ready first." is the refusal's `next`, which `--app` clears. With the subject as target the app would open the slice itself (`routeFor` `mark_ready`), not the dependency. |
-| `renumber_slice` (`renumber-slice`) | `handoff.py:371` `prepare` (number taken), `handoff.py:860` `lose_slice` (made at the same moment) | `slice.ready`, reaching the app only when `mark_ready` gave up after 3 renumbers, or renumbering itself stopped (`studio.py` `carried`) | the slice under its number at that moment | not always: after a renumber in the same act it is the new ID (`SLICE-007` asked, `SLICE-009` named) | `renumber-slice` (`shape/handoff/ready.go:124`, `588`) | The request's `slice_id` only when nothing was renumbered first. Otherwise lost: the message says what MACH did ("... `<OLD>` is now `<NEW>`.") and names the slice. |
-| `renumber_epic` (`renumber-epic`) | `handoff.py:485` `find_epic`, `handoff.py:566` `run` (epic made at the same moment) | `slice.ready`, as for `renumber_slice` | **the slice's epic** | **no** | `renumber-epic` (`shape/handoff/project.go:110`, `shape/handoff/ready.go:389`) | Lost. The message names the epic ("`<EPIC>` is already used on GitHub by another epic (#N)." or the same-moment sentence). The host can also read the slice's `epic_id` (`slice show`), but the epic may have been renumbered in the act. |
-| `finish_ready` (`finish-ready`) | `handoff.py:517` `run` (saving stopped part way), `handoff.py:856` `lose_slice` (closing stopped part way) | `slice.ready` | the slice under its number at that moment | yes, unless renumbered earlier in the act | `finish-ready` (`shape/handoff/ready.go:311`, `581`) | The request's `slice_id`, with the renumber caveat. |
-| `ready_without_mocks` (`ready-without-mocks`) | `join.py:605` `before_ready` | `slice.ready` without `without_mocks` | the slice | yes | Not raised: `projects.BeforeReady` is a stub that returns `""` (`projects/forshape.go:21`). | The request's `slice_id`. |
-| `reconcile` (`reconcile`) | `studio.py:2806` `reconcile_text` | `reconcile` with `target` (`project` or `EPIC-NNN`) and `take: theirs`, when GitHub's text is not in the form MACH writes | the target | yes | `reconcile` (`shape/handcmds.go:921`) | The request's `target`. |
+| `define_project` (`define-project`) | `studio.py:290` `Studio.load("project")` | Any act that needs the project before there is one: `project.set`, `epic.add`, `slice.new`, `slice.ready`, `slice.take`, `request.pick`, `principle.add`, `principle.publish`, `need.add`, `need.none`, `need.publish`, and others that load it | `null` | no target | `define-project` (`product/memory.go:24` `CodeNoProject`, `shape/memory.go:21`). | `null`. |
+| `edit_project` (`edit-project`) | `studio.py:1082` `cmd_project_init` | `project.init` on a defined project | `null` | no target | `edit-project` (`brief/project.go:22`) | `null`. |
+| `start_anyway` (`start-anyway`) | `studio.py:1112` `cmd_project_init` | `project.init` without `anyway` while GitHub cannot be read | `null` | no target | `start-anyway` (`brief/project.go:26`) | `null`. |
+| `reopen_slice` (`reopen-slice`) | `studio.py:1502` `require_editable`, only when the slice is approved | `slice.set`, `slice.resume`, `slice.pause`, `slice.check`, `slice.link`, `slice.widen`, `slice.mock.add`, `slice.mock.remove`, `policy.accept`, `request.link`, `prd.draft`, `prd.confirm` | the slice | yes | `reopen-slice` for an approved slice (`product/memory.go:31`, `Memory.EditableSlice`); a superseded slice refuses `slice-not-editable` with no hint, as in 0.38.1. `request.link` checks through `brief.SetOrigin`. | The request's `slice_id`. |
+| `reopen_slice` (`reopen-slice`) | `studio.py:1890` `mark_ready_once` (spec changed after approval); `handoff.py:384` `prepare` (already shipped exactly as it is) | `slice.ready` | the slice | yes, unless the slice was renumbered earlier in the same act (see below) | `reopen-slice` (`shape/handcmds.go:191`, `shape/handoff/ready.go:143`) | The request's `slice_id`. |
+| `mark_ready` (`mark-ready`) | `studio.py:1920` `mark_ready_once` (ready folder); `handoff.py:412` `prepare` (GitHub) | `slice.ready` | **the dependency** that is not ready, not the slice asked about | **no** | `mark-ready` (`shape/handcmds.go:255`, `shape/handoff/ready.go:187`) | Lost. The message names it: "`<SLICE>` depends on `<DEP>`[, ...], which is (are) not ready yet." The first ID after "depends on" is 0.38.1's target. 0.38.1's "Mark `<DEP>` ready first." is the refusal's `next`, which `--app` clears. With the subject as target the app would open the slice itself (`routeFor` `mark_ready`), not the dependency. |
+| `renumber_slice` (`renumber-slice`) | `handoff.py:371` `prepare` (number taken), `handoff.py:860` `lose_slice` (made at the same moment) | `slice.ready`, reaching the app only when `mark_ready` gave up after 3 renumbers, or renumbering itself stopped (`studio.py` `carried`) | the slice under its number at that moment | not always: after a renumber in the same act it is the new ID (`SLICE-007` asked, `SLICE-009` named) | `renumber-slice` (`shape/handoff/ready.go:125`, `589`) | The request's `slice_id` only when nothing was renumbered first. Otherwise lost: the message says what MACH did ("... `<OLD>` is now `<NEW>`.") and names the slice. |
+| `renumber_epic` (`renumber-epic`) | `handoff.py:485` `find_epic`, `handoff.py:566` `run` (epic made at the same moment) | `slice.ready`, as for `renumber_slice` | **the slice's epic** | **no** | `renumber-epic` (`shape/handoff/project.go:110`, `shape/handoff/ready.go:390`) | Lost. The message names the epic ("`<EPIC>` is already used on GitHub by another epic (#N)." or the same-moment sentence). The host can also read the slice's `epic_id` (`slice show`), but the epic may have been renumbered in the act. |
+| `finish_ready` (`finish-ready`) | `handoff.py:517` `run` (saving stopped part way), `handoff.py:856` `lose_slice` (closing stopped part way) | `slice.ready` | the slice under its number at that moment | yes, unless renumbered earlier in the act | `finish-ready` (`shape/handoff/ready.go:312`, `582`) | The request's `slice_id`, with the renumber caveat. |
+| `ready_without_mocks` (`ready-without-mocks`) | `join.py:605` `before_ready` | `slice.ready` without `without_mocks` | the slice | yes | `ready-without-mocks` (`projects/forshape.go` `BeforeReady`, joined as `shape.Needs.BeforeReady`). | The request's `slice_id`. |
+| `reconcile` (`reconcile`) | `studio.py:2806` `reconcile_text` | `reconcile` with `target` (`project` or `EPIC-NNN`) and `take: theirs`, when GitHub's text is not in the form MACH writes | the target | yes | `reconcile` (`shape/handcmds.go:767`) | The request's `target`. |
 | `several_projects` | `handoff.py:2023` `several_hint`, carrying `issues: [{issue, url}]` | none | `null` | | | Nothing to carry: `several_hint` is never called in 0.38.1. Several project issues are a warning in answers (`warned`, `extra_issues`), never a refusal. The app's `shared/AppHint.tsx` branch for it cannot be reached from a refusal. |
 
 The renumber caveat: `slice ready` gives the draft (or its epic) the next free number when someone else holds it and
@@ -121,8 +124,7 @@ renumber names the old ID. The message always names the current one.
 Hints the host makes itself are not affected: `choose_file_again` (`engine/ops_move.go` `notKept`), `interrupt_turn`
 (`server/server.go` `writerBusy`), and the interview's `open_interview` and `take_over`.
 
-No refusal without a hint in 0.38.1 uses one of these codes in Go at 3e4dc354, except `reconcile`, which only
-`handcmds.go:921` uses.
+No refusal without a hint in 0.38.1 uses one of these codes in Go. `reconcile` is raised only at `handcmds.go:767`.
 
 ## 5. The operations
 
@@ -135,7 +137,7 @@ No refusal without a hint in 0.38.1 uses one of these codes in Go at 3e4dc354, e
   the fields of each type.
 - **Host reads** is what Go code in `apps/studio` unmarshals from the answer.
 - **Result**: "std" means exit 0 answer, exit 1 refusal, exit 2 usage, read as in section 2. Hints are named by kind
-  (section 4). "Not in tree" means the Go verb is being added by another agent; its 0.38.1 flags are assumed.
+  (section 4). Every operation's verb is in the joined tree with its 0.38.1 flags.
 
 ### Workspace and project
 
@@ -161,8 +163,8 @@ No refusal without a hint in 0.38.1 uses one of these codes in Go at 3e4dc354, e
 | --- | --- | --- | --- | --- |
 | `epic.add` | `epic add --title=T --criterion=C ...` | `{epic: Epic}` (types.ts) | none | std; `define_project` |
 | `epic.set` | `epic set EPIC-NNN [--title=T] [--criterion=C ...] [--status=S]` | `{epic: Epic}` (types.ts) | none | std |
-| `epic.renumber` | `epic renumber EPIC-NNN` | `Renumber` (types.ts) | none | std; not in tree |
-| `epic.current` | today `epic current <EPIC-NNN\|N> --json`; now `epic current <EPIC-NNN\|N>` (global `--json`) | `EpicCurrent` (types.ts) | none | std; not in tree (only `studio.Needs.EpicCurrent` is declared, `studio/studio.go:46`) |
+| `epic.renumber` | `epic renumber EPIC-NNN` | `Renumber` (types.ts) | none | std |
+| `epic.current` | today `epic current <EPIC-NNN\|N> --json`; now `epic current <EPIC-NNN\|N>` (global `--json`) | `EpicCurrent` (types.ts) | none | std; refuses `not-joined` while `studio.Needs.EpicCurrent` is nil (section 9) |
 | `epic.link` | `epic link EPIC-NNN --jira=KEY` or `epic link EPIC-NNN --no-jira` | `EpicLink` (types.ts) | none | std |
 | `slice.new` | `slice new --epic=E --title=T [--depends-on=S ...] [--id=S] [--small --change=fix\|adjustment [--rule=R]]` | `SliceNew` (types.ts) | none | std; `define_project` |
 | `slice.set` | `slice set S [--title=T] [--epic=E] [--depends-on=S ... \| --depends-on=none]` | `{slice: WorkOrder}` (types.ts) | none | std; `reopen_slice` |
@@ -176,7 +178,7 @@ No refusal without a hint in 0.38.1 uses one of these codes in Go at 3e4dc354, e
 | `slice.reopen` | `slice reopen S` | `SliceReopen` (types.ts) | none | std |
 | `slice.move` | `slice move S --before=S2 \| --after=S2 \| --first \| --last` | `SliceMove` (types.ts) | none | std |
 | `slice.take` | `slice take <N \| S>` | `SliceTake` (types.ts) | none | std; `define_project` |
-| `slice.renumber` | `slice renumber S` | `Renumber` (types.ts) | none | std; not in tree |
+| `slice.renumber` | `slice renumber S` | `Renumber` (types.ts) | none | std |
 | `slice.mock.add` | `slice mock add S <staged picture> [--for=AC-NN] [--binding] [--note=N]` | `MockAdd` (types.ts) | none | std; `reopen_slice` |
 | `slice.mock.remove` | `slice mock remove S <sha256 start>` | `MockRemove` (types.ts) | none | std; `reopen_slice` |
 | `slice.mock.list` | `slice mock list S` | `MockList` (types.ts) | none | std |
@@ -188,7 +190,7 @@ No refusal without a hint in 0.38.1 uses one of these codes in Go at 3e4dc354, e
 | --- | --- | --- | --- | --- |
 | `request.list` | `request list` | `{requests: RequestsBlock, note, factory_authorized?}` (types.ts) | none | std |
 | `request.show` | `request show N` | `{request: RequestShown, note, factory_authorized?}` (types.ts) | none | std |
-| `request.pick` | `request pick N --epic=E --title=T [--also] [--small --change=fix\|adjustment [--rule=R]]` | `RequestPickResult` (types.ts) | none | std; with `--small`, exit 2 at 3e4dc354 (section 3) |
+| `request.pick` | `request pick N --epic=E --title=T [--also] [--small --change=fix\|adjustment [--rule=R]]` | `RequestPickResult` (types.ts) | none | std |
 | `request.link` | `request link N S` | `{linked, request, note}` (types.ts) | none | std; `reopen_slice` |
 | `request.met` | `request met N` | `{met, request, approved_slices, closed, note}` (types.ts) | none | std |
 | `jira.export` | `jira export [--epic=E] [--state=ready\|all] [--flavour=cloud\|data-center]` | `JiraExport` (types.ts) | `file`, `readme`: absolute, `P/.factory/studio/jira/<set>/{mach-jira.csv, README.txt}` (`server/downloads.go` `exportView`, `readExported`). Go writes there (`shape/jira.go:495-511`). The host adds `downloads`. | std |
@@ -226,7 +228,7 @@ No refusal without a hint in 0.38.1 uses one of these codes in Go at 3e4dc354, e
 | `need.retire` | `need retire TN-NN` | `NeedChanged` (needs.ts) | none | std |
 | `need.none` | `need none --kind=K` | `NeedNothingToSay` (needs.ts) | none | std; `define_project` |
 | `need.publish` | `need publish` | `NeedsPublishResult` (needs.ts) | none | std; `define_project` |
-| `reconcile.needs` | `reconcile needs --take=mine\|theirs` | `ReconcileNeeds` (needs.ts) | none | std; not in tree. `reconcile` is one leaf verb in Go (`shape/commands.go:360`), so `needs` is its positional, as `principles` is. |
+| `reconcile.needs` | `reconcile needs --take=mine\|theirs` | `ReconcileNeeds` (needs.ts) | none | std. `reconcile` is one leaf verb in Go (`shape/commands.go:347`), so `needs` is its positional, as `principles` is. |
 | `design.list` | `design list` | `{designs: DesignSummary[], factory_authorized}` (needs.ts, types.ts) | none | std |
 | `design.import` | `design import <staged document>` | `DesignImport` (needs.ts) | none | std |
 | `design.show` | `design show DES-NN [--lines=A-B]` | `DesignShow` (needs.ts) | none | std |
@@ -246,12 +248,12 @@ No refusal without a hint in 0.38.1 uses one of these codes in Go at 3e4dc354, e
 | `idea.renumber` | `idea renumber IDEA-NNN` | `IdeaRenumbered` (shape.ts) | none | std |
 | `idea.publish` | `idea publish IDEA-NNN` | `IdeaPublished` (shape.ts) | none | std |
 | `idea.size` | `idea size IDEA-NNN` | `IdeaSized` (shape.ts) | none | std |
-| `idea.map` | `idea map IDEA-NNN --from=<staged map.json>` | `ShapeMapRecorded` (shape.ts) | none | std; not in tree |
-| `idea.settle` | `idea settle IDEA-NNN --outcome=O-N --as=slice:KEY\|out-of-scope\|later [--reason=R]` | `ShapeSettled` (shape.ts) | none | std; not in tree |
-| `idea.map-status` | `idea map-status IDEA-NNN` | `ShapeMapStatus` (shape.ts) | none | std; not in tree |
-| `idea.apply` | `idea apply IDEA-NNN [--change=fix\|adjustment]` | `ShapeApplied` (shape.ts) | none | std; not in tree |
-| `idea.change` | `idea change SLICE-NNN/RULE [--title=T]` | `IdeaChanged` (shape.ts) | none | std; not in tree |
-| `idea.chain` | `idea chain IDEA-NNN` | `IdeaChain` (shape.ts) | none | std; not in tree |
+| `idea.map` | `idea map IDEA-NNN --from=<staged map.json>` | `ShapeMapRecorded` (shape.ts) | none | std |
+| `idea.settle` | `idea settle IDEA-NNN --outcome=O-N --as=slice:KEY\|out-of-scope\|later [--reason=R]` | `ShapeSettled` (shape.ts) | none | std |
+| `idea.map-status` | `idea map-status IDEA-NNN` | `ShapeMapStatus` (shape.ts) | none | std |
+| `idea.apply` | `idea apply IDEA-NNN [--change=fix\|adjustment]` | `ShapeApplied` (shape.ts) | none | std |
+| `idea.change` | `idea change SLICE-NNN/RULE [--title=T]` | `IdeaChanged` (shape.ts) | none | std |
+| `idea.chain` | `idea chain IDEA-NNN` | `IdeaChain` (shape.ts) | none | std |
 | `brief.check` | `brief check IDEA-NNN` | `BriefCheck` (shape.ts) | none | std |
 | `brief.show` | `brief show IDEA-NNN` | `BriefShow` (shape.ts) | none | std |
 | `case.show` | `case show IDEA-NNN` | `CaseShow` (shape.ts) | none | std |
@@ -283,8 +285,8 @@ them. Each prefix becomes `mach studio ` (with the path of `mach` in each spelli
 - Slice interview: `where`, `status`, `validate`, `refresh`, `slice resume S`, `slice check S [...]`,
   `slice pause S ...`, `slice set S ...`, and for a small change `slice widen S --by-rule R` (declared in Go,
   `brief/slices.go:54`).
-- Shape conversation: the four above, `idea list`, `request list`, `principle list`, `policy list`, `epic current ...`
-  (not in tree), `idea show|brief show|brief check|case show|case check IDEA`, `idea lookups IDEA --from <file>`.
+- Shape conversation: the four above, `idea list`, `request list`, `principle list`, `policy list`, `epic current ...`,
+  `idea show|brief show|brief check|case show|case check IDEA`, `idea lookups IDEA --from <file>`.
 - Needs conversation: the four, `need list`, `design list`, `principle list`, `policy list`, `need add|set|none ...`,
   `design show ...`, `design map DES --from <file>` (declared in Go, `brief/design.go:107`).
 - PRD conversation: the four, `prd list`, `principle list`, `policy list`, `prd status PRD`, `prd show PRD [--lines ...]`,
@@ -299,151 +301,54 @@ path, and needs another way once there is no `studio.py`.
 
 ## 8. Verbs: what the host calls that `mach` lacks
 
-- Every verb the host calls has the same words under `mach studio`, except these, not in the tree at 3e4dc354 and being
-  added: `idea map`, `idea settle`, `idea map-status`, `idea apply`, `idea change`, `idea chain`, `epic current`,
-  `epic renumber`, `slice renumber`, and the `needs` case of `reconcile`.
-- `request pick` lacks `--small`, `--change` and `--rule` (section 3).
+- Nothing. Every verb the host calls has the same words under `mach studio`, with the flags the host passes; each verb
+  is declared once (`slice link`, `epic link`, `principle publish` and `need publish` are the brief side's,
+  `request link` and `idea publish` shaping's).
 - No verb new in `mach` is called by the host. The host does not call `acceptance record`, `replaced list|restore`,
   `design map` (only the needs conversation does) or `validate --policy`.
-- Duplicates that make `studio.Commands` panic, and which one gives the app's fields:
-  - `epic link`: `brief/project.go:379` `cmdEpicLink` gives every `EpicLink` field. Shape's (`shape/handcmds.go:695`)
-    answers `shape.Epic`, which has no json tags (keys `EpicID`, `Title`), and needs unjoined functions. Keep brief's.
-  - `slice link`: `brief/slices.go:194` `cmdSliceLink` gives every `SliceLink` field. Keep brief's.
-  - `principle publish`: shape's (`shape/handcmds.go:789`) gives every `PrinciplesPublishResult` field. Brief's
-    (`brief/principles.go:434`) gives `sha256`, `url`, `approved_by` and `why_folder` only if `Needs.Publish` puts them
-    in `Published.Rest`, and leaves out `revision` and `issue` when they are nil.
 
 ## 9. Fields mach does not give yet
 
-Each line: operation, the JSON field (paths as the app's type names them), what is wrong, where Go makes the answer, and
-where 0.38.1 makes the field. "Unjoined" means a `Needs` function value nobody supplies at 3e4dc354
-(`studio/join_*.go` return empty `Needs`): the field appears once the join supplies it, but the verb as written does not
-make it alone.
+The 38 gaps this section listed before the parts were joined were checked again on the joined tree. Most were closed
+by the join itself; the rest were fixed in the Go answers, each with a test in `answers_fields_test.go`, and the keys
+of every verb the host and the app read are compared with 0.38.1's in `answers_keys_test.go`. What is still missing:
 
-**Whole answers missing**
+**Needs from outside Product Studio, nil until the group is joined to the rest of `mach`**
 
-1. `validate`: the whole `Validate` report (`counts`, `errors`, `valid: false`, `project_id`, `validation_scope`,
-   `factory_authorized`) when there are problems. Go refuses `studio-invalid` instead (`brief/project.go:67-70`). Should
-   answer the report with exit 0. 0.38.1: `studio.py` `cmd_validate`.
-2. `slice.check`: the whole `SliceCheck` when there are errors, intent problems, or open questions with `--ready`. Go
-   refuses `slice-not-ready` (`brief/slices.go:427-433`). Should answer the result. 0.38.1: `studio.py`
-   `cmd_slice_check`. The host's draft routes need it too.
-3. `reconcile.needs`: the whole answer (`reconciled: "needs"`, `took`, `github_version`, `note`,
-   `factory_authorized`). Shape's `Reconcile` (`shape/handcmds.go:842`) has no `needs` case and refuses
-   `nothing-to-choose`. 0.38.1: `needs.py` `reconcile`.
-4. `idea.map`, `idea.settle`, `idea.map-status`, `idea.apply`, `idea.change`, `idea.chain`: not in the tree. 0.38.1:
-   `shape_route.py` `map_report`, `cmd_idea_map`, `cmd_idea_settle`, `cmd_idea_map_status`, `cmd_idea_apply`,
-   `cmd_idea_change`, `cmd_idea_chain`, `route_view`. Two things the Go they are built on gets wrong already:
-   `RouteView` (`shape/route.go:195`) is a nil map, which prints `route: {}` where the app needs `null`; and
-   `idea chain` needs the brief model's `sha256` and `assumptions[].state`, which the narrowed `shape.BriefModel` lacks
-   (read `BriefModel.Raw`).
-5. `epic.current`: not in the tree (`studio.Needs.EpicCurrent` is declared, unused and unsupplied). 0.38.1: `studio.py`
-   `cmd_epic_current` with `run/scripts/current.py` `integration` and `report`.
-6. `slice.renumber`, `epic.renumber`: not in the tree; the full `Renumber` answer (`renumbered.{from, to}`, `changed[]`,
-   `needs_approval_again[]`, `structurally_valid`, `structural_errors[]`). 0.38.1: `studio.py` `renumber`. Shape's
-   `Needs.Renumber` returns only the new ID.
+`studio.Commands(studio.Needs{...})` takes four functions owned by other parts of MACH. While one is nil, the fields
+made from it are missing or empty, as described; nothing is refused except `epic current`.
 
-**Fields missing, renamed or of another JSON type**
+1. `Needs.EpicCurrent` (0.38.1: `run/scripts/current.py` `integration` and `report`, through `studio.py`
+   `cmd_epic_current`): `epic.current` refuses `not-joined`, so the whole `EpicCurrent` answer is missing. It is how an
+   epic works today, compiled from the merged slices: the Factory's side, not Product Studio's.
+2. `Needs.Shipped` (0.38.1: `intent/scripts/shipped.py` `read`): without it there are no shipped rules, noted. Then
+   `status` `slices[].shipped_moved` and `refresh` `shipped_moved` are never given; `slice.resume` `shipped_rules` is
+   empty; `slice.check` and `slice.show` find every effects row's rule not shipped; `brief.check` finds every rule the
+   brief touches not shipped; `idea.show` `lookups.items.shipped_rules[].epic_id` is not filled where the lookups lack
+   it; `idea.size` counts no shipped rule. With it supplied, each is made as 0.38.1 made it
+   (`TestRefreshSaysWhichShippedRulesMoved`, `TestLookupsAreFilledForTheApp`).
+3. `Needs.RiskFor` (0.38.1: the ticket station's `scans.risk_for`): `idea.size` `high_risk.not_determined` is true and
+   `high_risk.areas` empty.
+4. `Needs.SharedSliceIDs` (0.38.1: `cell.shared_slice_ids`, `cell.shared_main_ref`): bringing a project in
+   (`project.import`) does not see slice numbers taken on origin's main branch or by tickets, and notes that they were
+   not read.
 
-7. `slice.widen`, `slice.resume` `small_change.limits.{requirements, scenarios, questions, changed_shipped_rules}`:
-   printed as `Requirements`, `Scenarios`, `Questions`, `ChangedShippedRules`. `work.Limits`
-   (`apps/mach/internal/work/small.go:57-59`) has no json tags; it is answered at `brief/small.go:42` and `167`.
-   0.38.1: `small_change.py` `limits`. (`internal/work` is outside Product Studio's packages.)
-8. `slice.widen`, `slice.resume` `small_change.method`: left out when the intent skill is not under the project's
-   `.claude/skills` (`skillFile` gives `""`, `brief/project.go:30`; used in `brief/small.go`). 0.38.1: `small_change.py`
-   `resume_field`, from the installed skill.
-9. `where` `interview_method`, `slice_template`, `spec_rules[]`, `intent_template`: `""` instead of an absolute path
-   when the skills are not under the project's `.claude/skills` (for a plugin install, always) (`brief/project.go:30`
-   `skillFile`, `cmdWhere` at `:40`). The host then gives the interviewer no folder to read. 0.38.1: `studio.py`
-   `cmd_where`, from `SKILL_DIR` and `sibling`.
-10. `status` `project.changed_elsewhere` and `epics[].changed_elsewhere`: only `target` and `note`; `kind`, `issue`,
-    `url`, `readable` and `theirs` are dropped by `ChangedText` (`brief/needs.go:136`; answered at
-    `brief/status.go:390-404`), even once joined. 0.38.1: `handoff.py` `text_changed_view`.
-11. `status` `epics[].counts`: a map of status to count instead of `{total, by_progress, ready_or_further,
-    ready_or_further_means}` while `GitHubView.EpicCounts` is unjoined (`brief/status.go:486`). 0.38.1: `handoff.py`
-    `epic_counts`; Go has `handoff.CountEpic` (`shape/handoff/views.go:171`).
-12. `status` `order`: `null` instead of a list (one row per epic) while unjoined (`brief/status.go:419`). 0.38.1:
-    `handoff.py` `order_rows`; Go has `handoff.OrderRows`.
-13. `status` `slices[].github` and `slice.show` `github`: `{}`, every `SliceGithub` field missing, while unjoined
-    (`brief/status.go:333-338`, `brief/slices.go:541`). 0.38.1: `handoff.py` `slice_view` with `here_vs_base`; Go has
-    `handoff.SliceView`.
-14. `status` `principles.published`, `status` `needs.published`, `principle.list` `published`, `need.list`
-    `published`: `null` instead of an object while unjoined (`raw(set.View)`, `brief/principles.go:402`, `411`;
-    `brief/tneeds.go:473`). 0.38.1: `handoff.py` `published_view`.
-15. `status` `from_github`, `ideas_on_github`, `ideas`, `github_updates_note`, `github_updates_not_made_note`, and
-    `next_actions[]` of kind `import_waiting`: only through the unjoined `StatusParts` (`brief/status.go:353-361`).
-    0.38.1: `studio.py` `lasting_from_github`, `ideas_on_github`, `github_updates_waiting`, the `import_waiting` insert
-    in `next_actions`' caller, and `shape.py` `status_field`. The Go session already holds what `from_github` and
-    `ideas_on_github` are made from.
-16. `slice.resume` `builders_question`: never given while the GitHub view is unjoined (`brief/slices.go:318-325`).
-    0.38.1: `studio.py` `question_field`.
-17. `principle.publish` (brief's verb), `need.publish` `sha256`, `url`, `approved_by` (GitHub form), `why_folder`
-    (folder form): only through `Published.Rest`; `revision` and `issue` left out when nil (`brief/principles.go:505`
-    `publishedAnswer`; `need publish` at `brief/tneeds.go:506`). 0.38.1: `handoff.py` `publish_set`, spread by
-    `studio.py` `publish_principles` and `needs.py` `cmd_publish`.
-18. `policy.list` `packs[].owner_handle`: left out instead of `null` (`policies.Pack`, `apps/mach/internal/policies/
-    policies.go:117`, `omitzero`). 0.38.1: `skills/intent/scripts/policies.py` `public`.
-19. `refresh` `shipped_moved`: never given (answer made at `shape/take.go:533`). 0.38.1: `studio.py`
-    `shipped_moved_field`.
-20. `refresh` `joined`: `null` while `Needs.Join` is unjoined; and after the join Go does not set
-    `joined.project_words`, `joined.in_words[0]`, `joined.note`, `joined.taken.principles`, `joined.taken.needs`, nor the
-    session's `joined_note.text` (`shape/take.go:498-533`). 0.38.1: `studio.py` `refreshed`.
-21. `refresh` `needs_taken`: Go stores what `Needs.TakeNeeds` returns under `needs_taken` (`shape/take.go:551`);
-    0.38.1's `needs.py` `take_at_refresh` returns `{"needs_taken": {...}}`, so a join that passes the whole result
-    nests it twice. Pass the inner object.
-22. `refresh` `ideas.changed_on_github`: left out when empty (`omitempty`, `shape/ideaflow.go:895`); the app needs a
-    list. 0.38.1: `shape.py` `refresh`.
-23. `refresh` `github.slices[].title`, `github.slices[].on_github[].title`, `github.order[].slices[].title`, and
-    `slice.move` `order.slices[].title`: `""` instead of `null` when there is none (`shape/handoff/views.go:187-201`,
-    `shape/handoff/order.go:221`). 0.38.1: `handoff.py` `slice_rows`, `order_rows`.
-24. `refresh` `github.changed_elsewhere[].theirs.{name, vision, outcomes, title, acceptance_criteria}`: each left out
-    when empty (`omitempty`, `shape/handoff/handoff.go:75`). 0.38.1: `handoff.py` `text_changed_view`.
-25. `refresh` `github.slices`: not built again after a slice lost its number and its approval was withdrawn
-    (`shape/take.go:526`). 0.38.1: `studio.py` `refreshed` calls `slice_rows` again.
-26. `refresh` (not a field of its answer): the session's `refreshed_at` is not written, so `status.last_refreshed`
-    stays old (`shape/take.go:492`; read at `brief/status.go:425`). 0.38.1: `studio.py` `refreshed`.
-27. `request.list` `items[].title`: left out when empty (`omitempty`, `shape/requests/requests.go:505`); the app's type
-    is `string | null`. 0.38.1: `requests_in.py` `item`.
-28. `idea.add`, `idea.list`, `idea.show` `idea.verdict` / `ideas[].verdict`: `{}` instead of `null` for an idea with no
-    verdict (a nil map, `shape/ideacmds.go:43`, row at `:74`). 0.38.1: `shape.py` `row_of`.
-29. `idea.show` `source.number`: `0` instead of absent for typed, fault and change ideas, so the app draws an issue
-    link "#0" (`SourceView.Number`, `shape/ideaflow.go:90`: `omitempty` does not drop a zero number in json v2; use
-    `omitzero`). The idea's record file gets `"number": 0` too (`shape/ideas.go:100`), which 0.38.1 refuses to read.
-    0.38.1: `shape.py` `source_view`.
-30. `idea.show`, `idea.lookups` `lookups.items.similar[].request`: `0` on idea entries (`shape/ideaflow.go:181`).
-    `idea.show` `lookups.items` also carries the file's other keys and does not fill a missing `epic_id` or `owner`
-    (`shape/ideaflow.go:384`). 0.38.1: `shape.py` `with_epics_and_owners`.
-31. `idea.show` `brief.exists` and `acts.go.why`: `false` and "it has no brief yet" for an idea that has a brief, while
-    `Needs.BriefCheck` is unjoined, because its `not-joined` refusal is swallowed (`shape/ideacmds.go:256`). The same
-    swallow in `verdict.record` (`shape/ideacmds.go:532`) refuses a Go as `no-brief`, and records a Not now or No with
-    `brief_sha256: null` and `revision: 0`.
-32. `brief.show` `model`: the narrowed `shape.BriefModel` (`shape/needs.go:208`) is answered instead of the checker's
-    whole model (`shape/ideacmds.go:413`), so `model.title`, `problem`, `who_has_it`, `not_doing`, `risks`, `sections`,
-    `outcomes[].line`, `assumptions[].line`, `assumptions[].confirmed_by`, `assumptions[].confirmed_on` are missing,
-    `outcomes[].how_we_would_know` is left out instead of `null`, and `assumptions[].state` is left out when empty.
-    Answer `BriefModel.Raw`, and have the joined checker fill it. 0.38.1: `validate_brief.py` `analyze`, through
-    `shape.py` `cmd_brief_show`.
-33. `brief.check`, `brief.show` `findings`: `null` unless the joined `BriefCheck` gives a list; and `Needs.BriefCheck`
-    takes no app flag, so findings are not worded for the app (0.38.1: `shape.py` `brief_check` with
-    `host.app_finding`). `case.show`, `case.check` `model` and `findings` come whole from the joined `CaseCheck`, which
-    must give `validate_brief.py` `analyze_case`'s model and a list.
-34. `lookback.record` `comment.by`: missing when the comment was posted (`LookbackComment`, `shape/ideas.go:163`, has no
-    `by`; `shape/route.go:457` drops the one `CommentOnce` returns). `comment.issue`: `0` instead of absent when nothing
-    was posted (`shape/ideas.go:166`), in the answer and the stored record. 0.38.1: `shape.py` `comment_once`,
-    `shape_route.py` `cmd_lookback_record`.
+**Refusal hints the host builds from the code**
 
-**Behaviour the fields depend on**
+5. `slice.ready`: the `mark_ready`, `renumber_epic` and (after a renumber in the same act) `renumber_slice` and
+   `finish_ready` hints had a target other than the slice asked about. A refusal carries no target, so those are lost
+   (section 4 says how the host can read each from the message).
 
-35. `slice.ready`: the `ready_without_mocks` refusal and the "edited" first sentence (`warned[0]`, prefixed to `note`)
-    are never given: `projects.BeforeReady` is a stub (`projects/forshape.go:21`). 0.38.1: `join.py` `before_ready`.
-36. `slice.reopen`: 0.38.1 adds `small_change` and a builders'-question note when a small change was widened by the
-    question (`small_change.widened_by_question`); Go has no such step. Not in the app's type.
-37. Hint codes (section 4): Go uses `no-project`, `project-defined`, `github-not-read` and `slice-not-editable` where the
-    app's hints need `define-project`, `edit-project`, `start-anyway` and `reopen-slice` (`product/memory.go:24`, `30`;
-    `brief/project.go:19`, `23`; `shape/handcmds.go:38`, which `slice ready` and `slice take` reach).
-38. Unjoined at 3e4dc354, refusing `not-joined` (or, for `refresh`, `request.list`, `request.show`, `request.met`,
-    answering from an empty workspace): every `shape`, `projects` and most `brief` acts that cross parts. Until the join,
-    the fields above that depend on a need cannot be checked by running the verb.
+**Answers to Claude's conversations**
+
+6. Without `--json`, an answer with words prints only its words (section 7). The conversations' command lines need
+   `--json`, as the host's do.
+
+**Not a gap**
+
+- `status` `principles` for a project without principles: 0.38.1 gave it there only because `studio.py` `describe`
+  reused the name `current` for a slice whose approval was withdrawn, which made the condition true. Go gives
+  `principles` when the project has principles or has published them, as `describe` meant to.
 
 Not Go gaps (the app's type and 0.38.1 already differ; listed so nobody "fixes" Go for them): `slice.pause`
 `resume_with` is `null` with `--app` (TS says `string`); `project.import` `numbers_moved[].planned` and

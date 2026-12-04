@@ -6,6 +6,7 @@ import (
 	"mach/internal/cli"
 	"mach/internal/refusal"
 	"mach/internal/studio/shape"
+	"mach/internal/studio/shape/tracker"
 )
 
 // What shaping and handing off (internal/studio/shape) call of joining (0.38.1: join.py), wired in
@@ -23,6 +24,24 @@ const CodeReadyWithoutMocks = "ready-without-mocks"
 // joined to this package calls JoinFoundWith with joining's needs instead.
 func JoinFound(c *cli.Call, found *shape.Found, app bool) (jsontext.Value, error) {
 	return JoinFoundWith(c, Needs{}, found, app)
+}
+
+// AfterRefresh is what a join says of itself once the refresh after it is done (0.38.1: studio.refreshed's part for
+// joined), for shaping's `refresh`: joined is the join's answer, refreshed the refresh's. A join that took nothing is
+// answered as it is.
+func AfterRefresh(c *cli.Call, gh tracker.GitHub, joined jsontext.Value, refreshed map[string]any, app bool) (jsontext.Value, error) {
+	var j Joined
+	if err := jsonUnmarshal(joined, &j); err != nil || !j.Joined {
+		return joined, nil
+	}
+	s, err := newStudio(c, app, gh)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.afterRefresh(&j, refreshed); err != nil {
+		return nil, err
+	}
+	return toValue(&j), nil
 }
 
 // BeforeReady is join.before_ready: `slice ready` on a slice brought in from GitHub without an approval for its text

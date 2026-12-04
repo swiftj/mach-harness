@@ -42,6 +42,18 @@ func Use(c *cli.Call, m *product.Memory, n Needs, app bool) *Workspace {
 	return &Workspace{e: &env{c: c, m: m, n: n, app: app}}
 }
 
+// ShippedMoved is each slice whose spec names a shipped rule no longer in force since its check, by slice ID; empty
+// when none. 0.38.1: studio.py shipped_moved_field.
+func (w *Workspace) ShippedMoved() map[string]any {
+	out := map[string]any{}
+	for _, s := range w.e.m.Slices() {
+		if moved := w.e.shippedMoved(s); moved != nil {
+			out[s.SliceID] = moved
+		}
+	}
+	return out
+}
+
 // Memory is the product memory the workspace writes.
 func (w *Workspace) Memory() *product.Memory { return w.e.m }
 

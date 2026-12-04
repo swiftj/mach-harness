@@ -28,20 +28,33 @@ const (
 	CodeJiraKey        = "jira-key-invalid"
 )
 
-// skillFile is a file of an installed MACH skill in the project (.claude/skills/mach-<name> or <name>), "" when the
-// skill is not there.
-func skillFile(project, name string, parts ...string) string {
-	for _, folder := range []string{"mach-" + name, name} {
-		dir := filepath.Join(project, ".claude", "skills", folder)
-		if info, err := os.Stat(dir); err == nil && info.IsDir() {
-			return filepath.Join(append([]string{dir}, parts...)...)
+// skillFile is a file of an installed MACH skill (mach-<name> or <name>), whichever way MACH is installed: in the
+// project (.claude/skills), as a Claude Code plugin ($CLAUDE_PLUGIN_ROOT/skills), or beside this program (its folder's
+// parent's skills, as the plugin and the source tree hold bin/ and skills/ side by side). "" when none holds it.
+// 0.38.1: studio.py sibling, which found the skill beside its own.
+func skillFile(c *cli.Call, name string, parts ...string) string {
+	roots := []string{filepath.Join(c.Project, ".claude", "skills")}
+	if c.Env != nil {
+		if plugin := c.Env("CLAUDE_PLUGIN_ROOT"); plugin != "" {
+			roots = append(roots, filepath.Join(plugin, "skills"))
+		}
+	}
+	if program, err := os.Executable(); err == nil {
+		roots = append(roots, filepath.Join(filepath.Dir(filepath.Dir(program)), "skills"))
+	}
+	for _, root := range roots {
+		for _, folder := range []string{"mach-" + name, name} {
+			dir := filepath.Join(root, folder)
+			if info, err := os.Stat(dir); err == nil && info.IsDir() {
+				return filepath.Join(append([]string{dir}, parts...)...)
+			}
 		}
 	}
 	return ""
 }
 
 func cmdWhere(e *env) (any, error) {
-	intent := func(parts ...string) string { return skillFile(e.c.Project, "intent", parts...) }
+	intent := func(parts ...string) string { return skillFile(e.c, "intent", parts...) }
 	return Answer{
 		"project":          e.m.Project,
 		"workspace":        e.m.Draft,
@@ -50,13 +63,10 @@ func cmdWhere(e *env) (any, error) {
 		"slice_template":   intent("assets", "slice-template.md"),
 		"spec_rules": []string{intent("references", "spec-structure.md"), intent("references", "ears-syntax.md"),
 			intent("references", "acceptance-matrices.md")},
-		"intent_template":   skillFile(e.c.Project, "studio", "assets", "intent-template.md"),
+		"intent_template":   skillFile(e.c, "studio", "assets", "intent-template.md"),
 		"is_git_repository": e.m.IsGitRepository(e.c),
 	}, nil
 }
-
-// Invalid is the answer of validate when the memory is not valid: the report, refused.
-type Invalid struct{ product.Report }
 
 func cmdValidate(e *env) (any, error) {
 	if err := e.m.Prepare(e.c); err != nil {
@@ -67,10 +77,8 @@ func cmdValidate(e *env) (any, error) {
 		p := product.ReadLocalPolicy(e.m.Project)
 		report.LocalPolicy = &p
 	}
-	if !report.Valid {
-		return nil, refusal.Newf("studio-invalid", "The product records have %d structural problem(s): %s", len(report.Errors), strings.Join(report.Errors, "; ")).
-			Then("Fix each in the file it names; mach studio status shows them too.")
-	}
+	// The report is what was asked for, valid or not: an invalid memory is answered with valid false and every problem,
+	// not refused. (0.38.1 printed the same report and ended with exit code 1.)
 	return report, nil
 }
 

@@ -29,22 +29,22 @@ func (a Answer) Words() string {
 
 // IdeaRow is one idea on the board.
 type IdeaRow struct {
-	IdeaID       string         `json:"idea_id"`
-	Title        string         `json:"title"`
-	Stage        string         `json:"stage"`
-	StageWords   string         `json:"stage_words"`
-	Source       map[string]any `json:"source"`
-	Created      string         `json:"created"`
-	Revision     int            `json:"revision"`
-	HasBrief     bool           `json:"has_brief"`
-	BriefChecked bool           `json:"brief_checked"`
-	BriefPasses  bool           `json:"brief_passes"`
-	HasCase      bool           `json:"has_case"`
-	Verdict      map[string]any `json:"verdict"`
-	Route        *string        `json:"route"`
-	Made         *Made          `json:"made"`
-	GitHub       IdeaGitHub     `json:"github"`
-	Next         Step           `json:"next"`
+	IdeaID       string          `json:"idea_id"`
+	Title        string          `json:"title"`
+	Stage        string          `json:"stage"`
+	StageWords   string          `json:"stage_words"`
+	Source       map[string]any  `json:"source"`
+	Created      string          `json:"created"`
+	Revision     int             `json:"revision"`
+	HasBrief     bool            `json:"has_brief"`
+	BriefChecked bool            `json:"brief_checked"`
+	BriefPasses  bool            `json:"brief_passes"`
+	HasCase      bool            `json:"has_case"`
+	Verdict      *map[string]any `json:"verdict"` // null when the idea has no verdict, as 0.38.1 printed
+	Route        *string         `json:"route"`
+	Made         *Made           `json:"made"`
+	GitHub       IdeaGitHub      `json:"github"`
+	Next         Step            `json:"next"`
 }
 
 // Step is what an idea needs next: one sentence, and its kind for the app.
@@ -72,7 +72,7 @@ func (s *Studio) row(ctx context.Context, ideas *Ideas, l *IdeaLedger, r *Idea) 
 		row.Source["rule"] = r.Source.Rule
 	}
 	if v := ViewVerdict(r, briefSHA); v != nil {
-		row.Verdict = map[string]any{"decision": v.Decision, "by": v.By, "at": v.At, "revision": v.Revision, "holds": v.Holds, "stale": v.Stale,
+		row.Verdict = &map[string]any{"decision": v.Decision, "by": v.By, "at": v.At, "revision": v.Revision, "holds": v.Holds, "stale": v.Stale,
 			"reason": rules.Bounded(v.Reason, reasonChars, true)}
 	}
 	if r.Route != nil {

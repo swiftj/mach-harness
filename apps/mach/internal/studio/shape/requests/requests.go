@@ -530,7 +530,7 @@ func (o Origin) NumberIn(repository string) int {
 type Item struct {
 	Number             int      `json:"number"`
 	URL                *string  `json:"url"`
-	Title              string   `json:"title,omitempty"`
+	Title              *string  `json:"title"` // null when the issue has no title to list, as 0.38.1 printed
 	Truncated          bool     `json:"truncated"`
 	State              string   `json:"state"`
 	NotAcceptedReason  *string  `json:"not_accepted_reason"`
@@ -558,7 +558,7 @@ func (r *Requests) item(c *Cache, key string, origins Origins) Item {
 	case rec.Decision != nil && rec.Decision.State == "accepted":
 		state = "accepted"
 	}
-	it := Item{Number: number, Title: rules.ListTitle(rec.Title), Truncated: rec.Truncated, State: state, PickedUpBy: nonNil(rec.PickedUpBy),
+	it := Item{Number: number, Title: listTitle(rec.Title), Truncated: rec.Truncated, State: state, PickedUpBy: nonNil(rec.PickedUpBy),
 		Slices: []string{}, TextIsData: TextIsData}
 	if url, err := rules.IssueURL(repository, number); err == nil {
 		it.URL = &url
@@ -685,6 +685,9 @@ func (r *Requests) Waiting() (waiting, givenUp int) {
 // that does not count carries no issue text at all.
 type Shown struct {
 	Item
+	// Title hides the item's: a request shown in full gives its text only fenced, never the plain title. Always nil,
+	// so left out.
+	Title     *string    `json:"title,omitzero"`
 	Fenced    *string    `json:"fenced,omitempty"`
 	SHA256    *string    `json:"sha256,omitempty"`
 	TextShown bool       `json:"text_shown"`
@@ -707,6 +710,14 @@ type IdeaPart struct {
 	SHA256  string `json:"sha256"`
 }
 
+// listTitle is the bounded one-line title a list shows, null when there is none.
+func listTitle(title string) *string {
+	if t := rules.ListTitle(title); t != "" {
+		return &t
+	}
+	return nil
+}
+
 // Known reports whether the cache holds request number.
 func (r *Requests) Known(number int) bool { return r.Load().Items[strconv.Itoa(number)] != nil }
 
@@ -714,7 +725,6 @@ func (r *Requests) Known(number int) bool { return r.Load().Items[strconv.Itoa(n
 func (r *Requests) Show(number int, origins Origins) Shown {
 	c := r.Load()
 	it := r.item(c, strconv.Itoa(number), origins)
-	it.Title = ""
 	s := Shown{Item: it}
 	if it.State == "not_accepted" {
 		s.TextNote = ptr(notAcceptedNote)

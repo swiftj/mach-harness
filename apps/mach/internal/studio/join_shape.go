@@ -18,6 +18,9 @@ func joinShape(n Needs, j *joined) shape.Needs {
 		Join: func(c *cli.Call, found *shape.Found, app bool) (jsontext.Value, error) {
 			return projects.JoinFoundWith(c, j.projects, found, app)
 		},
+		AfterJoin: func(c *cli.Call, joined jsontext.Value, refreshed shape.Answer, app bool) (jsontext.Value, error) {
+			return projects.AfterRefresh(c, n.GitHub, joined, refreshed, app)
+		},
 		BeforeReady:     projects.BeforeReady,
 		SetAside:        projects.SetSliceAside,
 		ReservedNumbers: projects.ReservedNumbers,

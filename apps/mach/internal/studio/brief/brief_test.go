@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -171,17 +172,23 @@ func TestFullSession(t *testing.T) {
 	}
 }
 
-// TestACheckThatFindsProblemsRefusesAndRecords: a spec with errors is recorded as interviewing and refused.
-func TestACheckThatFindsProblemsRefusesAndRecords(t *testing.T) {
+// TestACheckThatFindsProblemsAnswersAndRecords: a spec with errors is recorded as interviewing and answered with every
+// problem, not ready.
+func TestACheckThatFindsProblemsAnswersAndRecords(t *testing.T) {
 	t.Parallel()
 	p := studio(t, Needs{})
 	defined(t, p)
 	p.Mach("slice", "new", "--epic", "EPIC-001", "--title", "Invite a teammate").OK()
-	p.Mach("slice", "check", "SLICE-001").Refused(CodeSliceNotReady)
+	var first map[string]any
+	p.Mach("slice", "check", "SLICE-001").OK().Into(&first)
+	if first["ready"] != false {
+		t.Fatalf("no spec, yet ready: %v", first)
+	}
 	p.Write(".factory/studio/draft/specs/slices/SLICE-001-invite-teammate.md", strings.Replace(specText(t), "## Invariants", "## Invariantz", 1))
-	message, _ := p.Mach("slice", "check", "SLICE-001").Refused(CodeSliceNotReady)
-	if !strings.Contains(message, "SLICE-001.md is missing") {
-		t.Fatalf("the why's problem is named: %s", message)
+	var checked map[string]any
+	p.Mach("slice", "check", "SLICE-001").OK().Into(&checked)
+	if problems := fmt.Sprint(checked["intent_problems"]); checked["ready"] != false || !strings.Contains(problems, "SLICE-001.md is missing") {
+		t.Fatalf("the why's problem is named: %v", checked)
 	}
 	if work := readJSON(t, p.Path(".factory/studio/draft/product/slices/SLICE-001.json")); work["status"] != "interviewing" {
 		t.Fatalf("recorded: %v", work)

@@ -446,17 +446,23 @@ func (s *Studio) LookbackRecord(ctx context.Context, id, outcome, assumption, re
 		return nil, err
 	}
 	comment := LookbackComment{Why: "not_signed_in"}
-	problem := ""
+	problem, poster := "", ""
 	if by != nil {
 		text, err := rules.ShapeLookbackComment(id, ident, result, *by, note)
 		if err != nil {
 			return nil, err
 		}
 		marker := text[strings.LastIndex(text, "\n")+1:]
-		posted, why, issue, _, err := s.CommentOnce(ctx, ideas, id, text, func(bodies []string) bool {
+		posted, why, issue, login, err := s.CommentOnce(ctx, ideas, id, text, func(bodies []string) bool {
 			return slices.ContainsFunc(bodies, func(b string) bool { return strings.Contains(b, marker) })
 		})
+		if !posted && why != "already_there" {
+			issue = 0 // 0.38.1 named the issue only where the comment is (posted, or already there)
+		}
 		comment = LookbackComment{Posted: posted, Why: why, Issue: issue}
+		if posted {
+			poster = login
+		}
 		if err != nil {
 			comment, problem = LookbackComment{Why: "github_failed"}, err.Error()
 		}
@@ -491,7 +497,22 @@ func (s *Studio) LookbackRecord(ctx context.Context, id, outcome, assumption, re
 	if comment.Posted {
 		tail = fmt.Sprintf("Posted on the idea's issue #%d.", comment.Issue)
 	}
-	out := Answer{"idea_id": id, "item": ident, "result": result, "by": by, "shipped_slices": nonNil(shipped), "comment": comment,
+	// The answer's comment says who posted it and why posting failed; the record keeps only posted, why and issue.
+	// 0.38.1: shape_route.py cmd_lookback_record with shape.py comment_once.
+	shownComment := Answer{"posted": comment.Posted}
+	if comment.Why != "" {
+		shownComment["why"] = comment.Why
+	}
+	if comment.Issue != 0 {
+		shownComment["issue"] = comment.Issue
+	}
+	if poster != "" {
+		shownComment["by"] = poster
+	}
+	if problem != "" {
+		shownComment["problem"] = problem
+	}
+	out := Answer{"idea_id": id, "item": ident, "result": result, "by": by, "shipped_slices": nonNil(shipped), "comment": shownComment,
 		"waiting": lookbackWaiting(record, model), "factory_authorized": false,
 		"note": "Recorded in the product manager's words. MACH never proposes a result. " + tail}
 	if problem != "" {

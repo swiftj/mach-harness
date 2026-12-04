@@ -542,11 +542,20 @@ func (s *Studio) RefreshFound(ctx context.Context, found *Found) (Answer, error)
 		}
 	}
 	github := h.Refresh(ctx, local, project, epics, found.HandoffFound())
+	lost := false
 	for id, e := range h.Load().Slices {
+		if e.Lost != nil && e.Lost.Closed {
+			lost = true
+		}
 		if e.Lost != nil && e.Lost.Closed && e.Number == nil {
 			if _, here := local[id]; here {
 				_ = s.undoApproval(id, "Someone else marked a slice ready with the same number at the same moment, so it needs a new number and your approval again.")
 			}
+		}
+	}
+	if lost { // a slice that lost its number: its row said again, its approval withdrawn above
+		if now, _, err := s.local(); err == nil {
+			github.Slices = h.Load().SliceRows(now)
 		}
 	}
 	out := Answer{"refreshed": github.Refreshed, "problem": github.Problem, "joined": joined, "requests": requestsBlock, "github": github, "factory_authorized": false}
@@ -584,8 +593,18 @@ func (s *Studio) RefreshFound(ctx context.Context, found *Found) (Answer, error)
 			_ = mem.UpdateSession(func(ss *product.Session) error { ss.RefreshedAt = &at; return nil })
 		}
 	}
+	if b, err := s.brief(); err == nil {
+		if moved := b.ShippedMoved(); len(moved) > 0 {
+			out["shipped_moved"] = moved
+		}
+	}
 	if ideas := s.RefreshIdeas(ctx); ideas != nil {
 		out["ideas"] = ideas
+	}
+	if len(joined) > 0 && s.Needs.AfterJoin != nil {
+		if out["joined"], err = s.Needs.AfterJoin(s.call, joined, out, s.App); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }

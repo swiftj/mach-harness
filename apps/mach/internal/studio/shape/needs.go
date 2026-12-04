@@ -38,6 +38,10 @@ type Needs struct {
 	// Join is join.join as a refresh calls it: what GitHub holds (found) and this workspace lacks, taken in. Nil: nothing
 	// is joined, and the refresh says nothing of it.
 	Join func(c *cli.Call, found *Found, app bool) (jsontext.Value, error)
+	// AfterJoin is what a join says of itself once the refresh after it is done (0.38.1: studio.refreshed's part for
+	// joined): its words said again from what the refresh read, the note status carries written whole, and whether the
+	// principles and technical needs came (refreshed is the refresh's answer). Nil: the join's answer as it is.
+	AfterJoin func(c *cli.Call, joined jsontext.Value, refreshed Answer, app bool) (jsontext.Value, error)
 	// BeforeReady is join.before_ready: a sentence said first when marking ready ("" for none), or a refusal.
 	BeforeReady func(c *cli.Call, sliceID string, withoutMocks, app bool) (string, error)
 	// SetAside is join.set_aside: the product manager's copy of a slice kept before GitHub's version is taken; restore
