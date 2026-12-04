@@ -549,7 +549,7 @@ tests/test_models.py::StepModelTest -> internal/factory/belt TestAModelThatCanno
 tests/test_picked_up_again.py::Base -> dropped: a fixture base class, no tests of its own
 tests/test_picked_up_again.py::RecognisingTest -> internal/factory/belt TestAnInterruptedStepIsStartedAgainThenStops
 tests/test_picked_up_again.py::RecordTest -> internal/factory/belt TestAnInterruptedStepIsStartedAgainThenStops, TestThePickupRecordAndACarryOn
-tests/test_mach_help.py::HelpTest -> internal/factory/belt TestHelpListsWhatAPersonCanType
+tests/test_mach_help.py::HelpTest -> internal/factory/belt TestHelpListsWhatAPersonCanType; internal/factory/doctor TestTheHelpListWorksOutsideAProjectAndNarrowsByWord
 tests/test_doctor.py::DoctorTest -> internal/factory/doctor TestAHealthyProjectPasses, TestMACHsFilesFromDifferentVersionsWarn, TestSaysWhenMACHsFilesAreInGitOrNothingKeepsThemOut, TestAMissingFactoryIsAFailureNotACrash, TestNoCommitIsAWarning, TestAMissingFolderIsReportedAndCreatedOnlyWithFix, TestFixCreatesOnlyTheStandardFolders, TestAMalformedSettingsFileFails, TestTheGitHubTracker, TestAGHThatDoesNotAnswerIsNotChecked, TestTheProviderFromTheEnvironmentAndOtherTrackers, TestClaudeAbsentIsAWarning, TestMissingRulesAuditHostsAndRecordWarn, TestTheMachineLocalFolderIsNeverShown, TestRequests, TestTheMergeMethodForATeam, TestMergeProtection, TestTheScreenCheck, TestTheGitHubAddressForms, TestTheJSONAnswerCarriesTheRowsAndASummary, TestShellAndTestCommand, TestMergeThroughPullRequestsNeedsGH, TestUnreportedFaultsAreOffered
 tests/test_doctor.py::ManagedSettingsCheckTest -> internal/factory/doctor TestManagedSettings, TestBackground
 tests/test_doctor.py::SessionCheckTest -> internal/factory/doctor TestTheSessionCheck
@@ -559,7 +559,6 @@ tests/test_native_program_doctor.py::NativeDoctorTest -> internal/factory/doctor
 tests/test_native_unattended.py::SayItTest -> dropped: the native program in the Factory's runs (native.factory); 0.50.0 has no Python, so every run uses the one program
 tests/test_slow_tests.py::DoctorTest -> internal/factory/doctor TestTheSlowestTestFilesFromTheRecords
 tests/test_slow_tests.py::DoctorRecordsTest -> internal/factory/doctor TestTheSlowestTestFilesFromTheRecords, TestThe0381ProjectsAreReadAndLeftAsTheyWere
-tests/test_mach_help.py::HelpTest -> internal/factory/doctor TestTheHelpListWorksOutsideAProjectAndNarrowsByWord
 tests/test_adr_baseline.py::ListAuditDoctorTest -> internal/factory/doctor TestTheADRBaselineWarnsWhileATopicIsMissing
 tests/test_command_env.py::DoctorTest -> internal/factory/doctor TestPackageCachesAndTheExtraVariables
 tests/test_faster_builder.py::DoctorRowTest -> internal/factory/doctor TestADoctorNeverWritesTheSettings, TestAHealthyProjectPasses
