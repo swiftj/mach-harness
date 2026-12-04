@@ -1,0 +1,22 @@
+tests/test_logins.py::LoginRuleTest -> internal/issues/rules TestLoginRule
+tests/test_mach_product_issues.py::RulesTest -> internal/issues/rules TestSliceBodyRoundTripAndTampering, TestApprovalCommentRoundTrip, TestStatusCommentsNameIdentifiersOnly
+tests/test_mach_product_principles.py::RulesTest -> internal/issues/rules TestPrinciplesSectionReadsBackExactly, TestWhatPrinciplesCountForTheFactory, TestPrinciplesFolderFormIsCheckedByItsHash, TestAPrincipleThatCouldForgeMarkersIsRefused, TestDigestsMatch0381
+tests/test_mach_product_principles.py::TicketCheckTest -> internal/issues TestPrinciplesCheck
+tests/test_mach_requests.py::LongTokenTest -> internal/issues/rules TestLongTokens
+tests/test_product_log_fixes.py::KeepRecordsTest -> internal/issues TestKeepRecordsOffByDefault, TestKeepRecordsCommitsExactlyTheRecordsAndNothingAPersonStaged, TestKeepRecordsNotOnABranch, TestATicketCommandCommitsTheLocalTicket, TestKeepRecordsOnA0381Project
+tests/test_team_factory.py::SignOfLifeRuleTest -> internal/issues/rules TestOnlyTheExactUneditedSignByTheClaimsAccountWithItsTokenCounts, TestTheSignOfLifeTemplateTakesOnlyKnownValues
+tests/test_ticket.py::Base -> dropped: a helper class with no tests of its own
+tests/test_ticket.py::GenericProviderTest -> internal/issues TestGenericViewHandsRawOutputToTheCallerThenSaveValidates, TestGenericUpdateMapsStates, TestCommandsAndStateNamesCanBeReplacedInSettings, TestUnsupportedActionNamesTheSetting
+tests/test_ticket.py::GitHubTest -> internal/issues TestGitHubViewNormalizes, TestGitHubStateChangeSwapsStateLabels, TestGitHubCloseAndReopen, TestGitHubMissingLabelIsCreatedThenAdded, TestGitHubCreateReadsTheIssueNumber, TestGitHubList, TestGitHubTrackerFailureIsReported
+tests/test_ticket.py::HelperTest -> internal/issues TestRedactAndAcceptanceCriteria
+tests/test_ticket.py::KeptHereTest -> internal/issues TestKeptHereWithoutGh, TestKeptHereWhenNotSignedIn, TestKeptHereWhenTheCallFails, TestATicketKeptHereIsViewedAndUpdatedHere, TestACreatedIssueWhoseNumberCannotBeReadIsNotFiledTwice, TestAGitHubIssueCarriesItsLabelsInTheInbox, TestTelemetryIsKeptHereToo
+tests/test_ticket.py::LocalTest -> internal/issues TestLocalCreateViewAndInbox, TestLocalUpdateCommentAndList, TestACommentFromStandardInput, TestNewTicketNumbersNeverReuseAFinishedOrGroomedTicketOrABranch, TestFrontMatterExtrasAndTitleWithQuotes, TestWorksWithTicketsTheIntentStationWrote, TestTicketErrors
+tests/test_ticket.py::TelemetryTest -> internal/issues TestSentryBecomesARedactedAutoTicket, TestTheSameFaultIsNotTicketedTwice, TestDigestsAre0381s, TestAnInboxRecordKeepsWhatItDoesNotKnow, TestPosthog, TestDatadog, TestCILog, TestPythonTracebackLog, TestSourceDefaultsFromSettingsAndBadPayloadsAreRefused, TestRemoteTrackerIDIsRemembered
+tests/test_ticket_scans.py::Base -> dropped: a helper class with no tests of its own
+tests/test_ticket_scans.py::CsvTest -> internal/issues TestTheDocumentedCSV, TestCSVHeaderAliasesAndClosedRows, TestCSVMissingColumnsAreRefused, TestCSVUnknownSeverityIsSkipped
+tests/test_ticket_scans.py::DismissTest -> internal/issues TestADismissedFindingIsNotTicketed, TestScanDismissRefusals
+tests/test_ticket_scans.py::DuplicateTest -> internal/issues TestASecondScanCreatesNothingAndCounts, TestAMovedLineWithTheSameSnippetIsTheSameFinding, TestTheSameFindingTwiceInOneFileIsOneTicket, TestAFindingBackAfterItsTicketClosedIsANewTicket, TestScanDryRunWritesNothing
+tests/test_ticket_scans.py::LimitTest -> internal/issues TestAFileOverTheSizeLimitIsRefusedWhole, TestFindingsBeyondTheLimitAreCounted, TestNewTicketsPerRunAreCappedAndTheRestFollow
+tests/test_ticket_scans.py::NeverActsTest -> dropped: it read the Python source for forbidden calls; IngestScan imports no station and starts no program but the tracker's, and the supervisor's side belongs to the factory
+tests/test_ticket_scans.py::SarifTest -> internal/issues TestSarifSampleByTheSpecification, TestScanTicketsSeedsAndLabels, TestScanHighRiskWhereTheIntentStationRaisesIt, TestAnExistingContractIsJudgedByTheProjectsOwnFolder, TestSarifLevelDefaults, TestNotSarifIsRefused, TestScanTicketsGoToTheTracker
+tests/test_ticket_scans.py::SecretTest -> internal/issues TestAQuotedSecretNeverReachesATicket, TestTheFingerprintDoesNotDependOnTheSecret, TestInstructionsInAFindingAreQuotedAsData
