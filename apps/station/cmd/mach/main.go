@@ -25,7 +25,7 @@ var stations = []struct {
 	run   func(argv []string) int
 	ready bool // false while its commands are still being written: not listed, and refused like a station that runs in Python
 }{
-	{"build", runBuild, false},
+	{"build", runBuild, true},
 }
 
 // unfinished lets this repository's own tests reach a station that is not ready yet (MACH_STATION_UNFINISHED=1).
