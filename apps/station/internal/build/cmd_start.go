@@ -57,10 +57,10 @@ func StartSetup(cell *Cell, args *Args, earlier any) (*pyjson.Map, error) {
 		}
 		keptMap := pyjson.Dict(kept)
 		if keptMap == nil {
-			Raise(&ValueError{Msg: "TypeError: build.json is not a dict"})
+			Raise(&pyException{"TypeError", "build.json is not a dict"})
 		}
 		keptMap.Set("setup_runs", Key(cell.State, "setup_runs"))
-		if err := needWriteJSON(cell.StatePath, keptMap); err != nil {
+		if err := WriteJSON(cell.StatePath, keptMap); err != nil {
 			return nil, err
 		}
 	}
@@ -125,7 +125,7 @@ func CmdStart(cell *Cell, args *Args) (int, error) {
 	if len(tasks) == 0 {
 		return 0, Refuse("plan.md has no tasks.", "plan-empty")
 	}
-	if dirty := needChangedFiles(cell); len(dirty) > 0 {
+	if dirty := ChangedFiles(cell); len(dirty) > 0 {
 		return 0, Refuse("The ticket's checkout has uncommitted changes ("+strings.Join(bHead(dirty, 5), ", ")+"), and building starts from a clean checkout. Nothing was recorded. "+
 			"A person commits them on "+pyjson.PyStr(bFirstTruthy(cell.Info.Get("branch"), "its branch"))+" in "+cell.Work()+", or "+
 			SetAsideHint(cell.Work(), cell.TicketID, "before the build")+"; then start again.", "uncommitted-changes")
@@ -205,7 +205,7 @@ func CmdStart(cell *Cell, args *Args) (int, error) {
 	switch {
 	case hardening && !Given(args.NoBaseline) && pyjson.Truthy(cell.State.Get("test_cmd")):
 		// A hardening ticket may start from a failing or missing suite; record what it started from.
-		ran, err := RunTests(cell)
+		ran, err := RunTests(cell, nil)
 		if err != nil {
 			refusal, ok := AsBuildError(err)
 			if !ok {
@@ -222,7 +222,7 @@ func CmdStart(cell *Cell, args *Args) (int, error) {
 		} else {
 			cell.State.Set("suite", "red")
 			if pyjson.Equal(Key(baseline, "exit_code"), 124) {
-				baseline.Set("note", "Hardening ticket: "+needLimitWords(cell, baseline, "carry on", "the whole suite"))
+				baseline.Set("note", "Hardening ticket: "+LimitWords(cell, baseline, "carry on", "the whole suite"))
 			} else {
 				baseline.Set("note", "Hardening ticket: the suite was already failing at the start.")
 			}
@@ -239,7 +239,7 @@ func CmdStart(cell *Cell, args *Args) (int, error) {
 		baseline = pyjson.M("skipped", *args.NoBaseline)
 		cell.Deviation(nil, "no-baseline", *args.NoBaseline)
 	case !hardening:
-		if baseline, err = needBaselineRun(cell); err != nil {
+		if baseline, err = BaselineRun(cell); err != nil {
 			return 0, err
 		}
 		passed := pyjson.Truthy(Key(baseline, "passed"))
@@ -266,34 +266,29 @@ func CmdStart(cell *Cell, args *Args) (int, error) {
 				pyjson.PyStr(Key(baseline, "output_tail")), "baseline-red")
 		}
 		cell.State.Set("suite", "green")
-		check, err := needCalibrateTestFile(cell)
+		check, err := CalibrateTestFile(cell)
 		if err != nil {
 			return 0, err
 		}
 		cell.State.Set("test_file_check", check)
-		needRememberPythonCheck(cell, check)
+		RememberPythonCheck(cell, check)
 	}
-	cell.State.Set("suite_mode", needSuiteMode(cell))
+	cell.State.Set("suite_mode", SuiteMode(cell))
 	cell.State.SetDefault("test_time", pyjson.M("focused_runs", 0, "focused_seconds", 0.0))
 	var limit, runners *pyjson.Map
 	if bIsNumber(baseline.Get("seconds")) {
-		if limit, err = needLimitAtStart(cell, baseline); err != nil {
-			return 0, err
-		}
+		limit = LimitAtStart(cell, baseline)
 	}
 	if cell.State.Get("test_file_check") != nil {
-		if runners, err = needRunnersAtStart(cell, tasks); err != nil {
+		if runners, err = RunnersAtStart(cell, tasks); err != nil {
 			return 0, err
 		}
 	}
-	checks, err := needRecordChecksAtStart(cell, args) // the format command, and lint's state before any change, beside the baseline
+	checks, err := RecordChecksAtStart(cell, args) // the format command, and lint's state before any change, beside the baseline
 	if err != nil {
 		return 0, err
 	}
-	planned, err := needPlanLanesAtStart(cell, planText, args)
-	if err != nil {
-		return 0, err
-	}
+	planned := PlanLanesAtStart(cell, planText, args)
 	if planned != nil {
 		cell.State.Set("lanes", planned)
 	}
@@ -304,10 +299,7 @@ func CmdStart(cell *Cell, args *Args) (int, error) {
 		}
 	}
 	cell.State.Set("baseline_run", kept)
-	estimate, err := needEstimateAtStart(cell, pyjson.Truthy(runners) && pyjson.Truthy(Key(runners, "fast")))
-	if err != nil {
-		return 0, err
-	}
+	estimate := EstimateAtStart(cell, pyjson.Truthy(runners) && pyjson.Truthy(Key(runners, "fast")))
 	if estimate != nil {
 		cell.State.Set("estimate", estimate)
 	}
@@ -358,17 +350,17 @@ func CmdStart(cell *Cell, args *Args) (int, error) {
 	if runners != nil {
 		focused := pyjson.Dict(Key(runners, "runners"))
 		answer.Set("focused", focused.Copy())
-		if needSuiteMode(cell) == "every-task" {
+		if SuiteMode(cell) == "every-task" {
 			answer.Set("tests_at_each_step", "build.suite is every-task: every green and done step runs the whole suite, as before 0.36.0.")
 		} else if note := Key(runners, "note"); pyjson.Truthy(note) {
 			answer.Set("tests_at_each_step", note)
-		} else if seconds := bFirstTruthy(baseline.Get("seconds"), int64(0)); bFloat(seconds) < needAlwaysWholeSeconds {
-			answer.Set("tests_at_each_step", "One whole run of the tests takes under "+strconv.Itoa(int(needAlwaysWholeSeconds))+" seconds, so every green and done "+
+		} else if seconds := bFirstTruthy(baseline.Get("seconds"), int64(0)); bFloat(seconds) < AlwaysWholeSeconds {
+			answer.Set("tests_at_each_step", "One whole run of the tests takes under "+strconv.Itoa(int(AlwaysWholeSeconds))+" seconds, so every green and done "+
 				"step runs the whole suite; red runs the task's new tests.")
 		} else {
 			answer.Set("tests_at_each_step", "Each step runs the tests that can tell whether it works: red the task's new tests, green and done "+
 				"the ticket's tests. The whole suite runs at checkpoints: the last step of each lane, the join, the "+
-				"finish, and whenever "+strconv.Itoa(needCheckpointShare)+" times its last run has passed since it last ran.")
+				"finish, and whenever "+strconv.Itoa(CheckpointShare)+" times its last run has passed since it last ran.")
 		}
 	}
 	if limit != nil {

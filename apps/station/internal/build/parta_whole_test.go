@@ -40,7 +40,7 @@ p.ok("start", "LOCAL-001")
 var timingRe = regexp.MustCompile(`"seconds": [0-9.]+|in [0-9.]+s\b|"at":"[0-9TZ:.-]+"`)
 
 // snapshot is every file under dir (but Git's index files, which git status may rewrite with fresh stat data) and its bytes.
-func snapshot(t *testing.T, dir string) map[string]string {
+func aSnapshot(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	files := map[string]string{}
 	err := filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
@@ -115,7 +115,7 @@ func WholeCommandParity(t *testing.T, prepare string, argv ...string) string {
 		}
 		pyCode = exit.ExitCode()
 	}
-	pyFiles := snapshot(t, project)
+	pyFiles := aSnapshot(t, project)
 
 	if err := os.RemoveAll(project); err != nil {
 		t.Fatal(err)
@@ -123,7 +123,7 @@ func WholeCommandParity(t *testing.T, prepare string, argv ...string) string {
 	run(t, root, "tar", "-xf", "snap.tar")
 	var goCode int
 	goOut, goErr := capture(func() { goCode = Main(full) })
-	goFiles := snapshot(t, project)
+	goFiles := aSnapshot(t, project)
 
 	norm := func(s string) string { return timingRe.ReplaceAllString(s, "<time>") }
 	if goCode != pyCode || norm(goOut) != norm(pyOut.String()) || norm(goErr) != norm(pyErr.String()) {

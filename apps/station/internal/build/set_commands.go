@@ -47,7 +47,7 @@ func decidedBy(person string, args *Args) *pyjson.Map {
 	}
 	recordedBy, ok := SetByVia[via]
 	if !ok {
-		Raise(&ValueError{Msg: "KeyError: " + pyjson.PyRepr(via)})
+		Raise(&pyException{"KeyError", pyjson.PyRepr(via)})
 	}
 	return pyjson.M("by", person, "recorded_by", recordedBy)
 }
@@ -55,7 +55,7 @@ func decidedBy(person string, args *Args) *pyjson.Map {
 // withLanesLock is `with (lanes_lock(cell) if locked else contextlib.ExitStack()): body()`.
 func withLanesLock(cell *Cell, locked bool, body func() error) error {
 	if locked {
-		return lanesLock(cell, body)
+		return LanesLock(cell, body)
 	}
 	return body()
 }
@@ -110,7 +110,7 @@ func CmdSetCommands(cell *Cell, args *Args) (int, error) {
 				"changing them now would leave that judgement standing on a command it never ran. Its commands change while it is "+
 				"building, which it is again in a revision round (build.py revise), when a round's findings send it back.", "wrong-stage")
 		}
-		if dirty := needChangedFiles(cell); len(dirty) > 0 {
+		if dirty := ChangedFiles(cell); len(dirty) > 0 {
 			shown := dirty
 			if len(shown) > 5 {
 				shown = shown[:5]
@@ -121,7 +121,7 @@ func CmdSetCommands(cell *Cell, args *Args) (int, error) {
 				"uncommitted-changes")
 		}
 	}
-	record := laneRecord(cell)
+	record := LaneRecord(cell)
 	var (
 		lanesOpen          bool
 		changed            []any
@@ -132,7 +132,7 @@ func CmdSetCommands(cell *Cell, args *Args) (int, error) {
 		changedTest        bool
 	)
 	err := withLanesLock(cell, record != nil, func() error {
-		record = laneRecord(cell)
+		record = LaneRecord(cell)
 		lanesOpen = record != nil && pyjson.Equal(record.Get("state"), "open")
 		at := NowISO()
 		changed, unchanged = []any{}, []string{}
@@ -178,15 +178,15 @@ func CmdSetCommands(cell *Cell, args *Args) (int, error) {
 				cell.State.Pop(key)
 			}
 			var err error
-			if calibration, err = needCalibrateTestFile(cell); err != nil {
+			if calibration, err = CalibrateTestFile(cell); err != nil {
 				return err
 			}
 			cell.State.Set("test_file_check", calibration)
-			needRememberPythonCheck(cell, calibration)
+			RememberPythonCheck(cell, calibration)
 			if lanesOpen {
 				suite = pyjson.M("not_run", "The lanes are open: each lane's next step runs its tests with the new command, in its own worktree.")
 			} else {
-				ran, err := runTests(cell)
+				ran, err := RunTests(cell, nil)
 				if err != nil {
 					exc, ok := AsBuildError(err)
 					if !ok {
@@ -205,7 +205,7 @@ func CmdSetCommands(cell *Cell, args *Args) (int, error) {
 					suite = pyjson.M("passed", Key(ran, "passed"), "exit_code", Key(ran, "exit_code"), "seconds", Key(ran, "seconds"), "command", Key(ran, "command"),
 						"scope", "whole suite, on the checkout as it is now, uncommitted files included")
 					if pyjson.Equal(Key(ran, "exit_code"), int64(124)) {
-						suite.Set("stopped", needLimitWords(cell, ran, "carry on; the next step runs it again", "the whole suite"))
+						suite.Set("stopped", LimitWords(cell, ran, "carry on; the next step runs it again", "the whole suite"))
 					} else if !passed {
 						suite.Set("output_tail", Key(ran, "output_tail"))
 					}
@@ -235,7 +235,7 @@ func CmdSetCommands(cell *Cell, args *Args) (int, error) {
 		if len(changed) > 0 {
 			changes, ok := cell.State.SetDefault("command_changes", []any{}).([]any)
 			if !ok {
-				Raise(&ValueError{Msg: "AttributeError: command_changes is not a list"})
+				Raise(&pyException{"AttributeError", "command_changes is not a list"})
 			}
 			cell.State.Set("command_changes", append(changes,
 				pyjson.M("at", at, "changed", changed, "reason", reason, "loop", cell.State.GetOr("loop", int64(0))).Update(decided)))
@@ -254,7 +254,7 @@ func CmdSetCommands(cell *Cell, args *Args) (int, error) {
 			}
 			EnsureBrief(cell, nil) // the brief names the commands
 			if record != nil {
-				if err := saveShared(cell); err != nil {
+				if err := SaveShared(cell); err != nil {
 					return err
 				}
 			} else if err := cell.Save(); err != nil {
@@ -410,8 +410,8 @@ func CmdSetCommandsWithSetup(cell *Cell, args *Args) (int, error) {
 		}
 	}
 	var lanesOpen, changed bool
-	err := withLanesLock(cell, laneRecord(cell) != nil, func() error {
-		record := laneRecord(cell)
+	err := withLanesLock(cell, LaneRecord(cell) != nil, func() error {
+		record := LaneRecord(cell)
 		lanesOpen = record != nil && pyjson.Equal(record.Get("state"), "open")
 		old := cell.State.Get("setup_cmd")
 		changed = !pyjson.Equal(old, newValue)
@@ -430,11 +430,11 @@ func CmdSetCommandsWithSetup(cell *Cell, args *Args) (int, error) {
 		lastDeviation(cell).Update(pyjson.M("command", "setup", "old", old, "new", newValue, "reason", reason, "at", at).Update(decided))
 		changes, ok := cell.State.SetDefault("command_changes", []any{}).([]any)
 		if !ok {
-			Raise(&ValueError{Msg: "AttributeError: command_changes is not a list"})
+			Raise(&pyException{"AttributeError", "command_changes is not a list"})
 		}
 		cell.State.Set("command_changes", append(changes, pyjson.M("at", at, "changed", []any{pyjson.M("command", "setup", "old", old, "new", newValue)},
 			"reason", reason, "loop", cell.State.GetOr("loop", int64(0))).Update(decided)))
-		return saveShared(cell)
+		return SaveShared(cell)
 	})
 	if err != nil {
 		return 0, err
@@ -445,7 +445,7 @@ func CmdSetCommandsWithSetup(cell *Cell, args *Args) (int, error) {
 		setup.Set("ran", false)
 		setup.Set("note", "The lanes are open: each lane's checkout is set up with it at the lane's next step.")
 	} else {
-		ran, err := ensureSetup(cell, true, true, false)
+		ran, err := EnsureSetup(cell, true, true, false)
 		if err != nil {
 			exc, ok := AsBuildError(err)
 			if !ok {
@@ -467,7 +467,7 @@ func CmdSetCommandsWithSetup(cell *Cell, args *Args) (int, error) {
 			already = ""
 		}
 		setup.Set("next", "The setup command is recorded"+already+", but it did not finish. Run it again with the same "+
-			"call once what stopped it is put right (a network error, say), or change it: "+needSetupHint(cell.TicketID)+". The build "+
+			"call once what stopped it is put right (a network error, say), or change it: "+SetupHint(cell.TicketID)+". The build "+
 			"carries on from where it is, and every step that runs the tests sets the checkout up first.")
 	}
 	if answer.Len() == 0 {
@@ -539,7 +539,7 @@ func FinishWithNewCommands(cell *Cell, changed []any, reason, at string, suite, 
 	report.Set("command_changes", commandChanges)
 	after, ok := report.SetDefault("commands_changed_after_finish", []any{}).([]any)
 	if !ok {
-		Raise(&ValueError{Msg: "AttributeError: commands_changed_after_finish is not a list"})
+		Raise(&pyException{"AttributeError", "commands_changed_after_finish is not a list"})
 	}
 	report.Set("commands_changed_after_finish", append(after, pyjson.M("at", at, "changed", changed, "reason", reason, "outcome", "the finish stands")))
 	writeReport(path, report)

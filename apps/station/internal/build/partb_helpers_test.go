@@ -241,11 +241,6 @@ result = {"timing": [build.timing(cell, final) for final in data["finals"]], "re
 			struggling = append(struggling, name.(string))
 		}
 		mode := answer["mode"].(string)
-		saved := []any{needJoinedLanes, needJoinedSuiteRun, needStrugglingTasks, needSuiteMode}
-		needJoinedLanes = func(*Cell) *pyjson.Map { return nil }
-		needJoinedSuiteRun = func(*Cell) (*pyjson.Map, error) { return nil, nil }
-		needStrugglingTasks = func(*Cell) []string { return struggling }
-		needSuiteMode = func(*Cell) string { return mode }
 		golang := goCall(t, func() (any, error) {
 			cell, err := NewCell(project, "T-1")
 			if err != nil {
@@ -261,10 +256,6 @@ result = {"timing": [build.timing(cell, final) for final in data["finals"]], "re
 			}
 			return pyjson.M("timing", timings, "reuse", mapOrNone(reuse), "joined", nil, "joined_run", nil, "struggling", bAnyList(struggling), "mode", mode), nil
 		})
-		needJoinedLanes = saved[0].(func(*Cell) *pyjson.Map)
-		needJoinedSuiteRun = saved[1].(func(*Cell) (*pyjson.Map, error))
-		needStrugglingTasks = saved[2].(func(*Cell) []string)
-		needSuiteMode = saved[3].(func(*Cell) string)
 		sameJSON(t, "timing and reuse", python["result"], golang["result"])
 	}
 }

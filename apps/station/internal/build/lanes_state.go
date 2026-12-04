@@ -113,7 +113,15 @@ func Moment(value any) (time.Time, bool) {
 }
 
 // Fresh is fresh(value, minutes): whether a recorded moment is less than `minutes` ago (and not believably in the future).
-func Fresh(value any, minutes int) bool {
+func Fresh(value any, minutes int) bool { return freshWithin(value, minutesSpan(float64(minutes))) }
+
+// minutesSpan is timedelta(minutes=m): m minutes, to the nearest microsecond.
+func minutesSpan(m float64) time.Duration {
+	return time.Duration(pyjson.RoundInt(float64(m*60e6))) * time.Microsecond
+}
+
+// freshWithin is fresh(value, minutes) with the span already made.
+func freshWithin(value any, span time.Duration) bool {
 	if !pyjson.Truthy(value) {
 		return false
 	}
@@ -122,7 +130,7 @@ func Fresh(value any, minutes int) bool {
 		return false
 	}
 	current := Now().UTC().Truncate(time.Microsecond)
-	return !when.After(current.Add(5*time.Minute)) && current.Sub(when) < time.Duration(minutes)*time.Minute
+	return !when.After(current.Add(5*time.Minute)) && current.Sub(when) < span
 }
 
 // WriteJSON is write_json(path, data): json.dumps(data, indent=2, ensure_ascii=False) and a newline, written to a temporary
@@ -240,7 +248,7 @@ func hashKey(v any) string {
 	case float64:
 		return "n" + strconv.FormatFloat(x, 'g', -1, 64)
 	}
-	Raise(&ValueError{Msg: "TypeError: unhashable type"})
+	Raise(&pyException{"TypeError", "unhashable type"})
 	return ""
 }
 
@@ -256,7 +264,7 @@ func sortedStrings(items []any) []any {
 	for _, item := range items {
 		s, ok := item.(string)
 		if !ok {
-			Raise(&ValueError{Msg: "TypeError: '<' not supported between instances"})
+			Raise(&pyException{"TypeError", "'<' not supported between instances"})
 		}
 		if !seen[s] {
 			seen[s] = true
@@ -275,13 +283,13 @@ func sortedStrings(items []any) []any {
 func mapItems(value any) []*pyjson.Map {
 	list := pyjson.List(value)
 	if list == nil && pyjson.Truthy(value) {
-		Raise(&ValueError{Msg: "TypeError: not a list"})
+		Raise(&pyException{"TypeError", "not a list"})
 	}
 	out := make([]*pyjson.Map, 0, len(list))
 	for _, item := range list {
 		m := pyjson.Dict(item)
 		if m == nil {
-			Raise(&ValueError{Msg: "AttributeError: an item is not a dict"})
+			Raise(&pyException{"AttributeError", "an item is not a dict"})
 		}
 		out = append(out, m)
 	}
@@ -356,7 +364,7 @@ func MergeLaneState(mine, disk *pyjson.Map) *pyjson.Map {
 				a, okA := values[0].(string)
 				b, okB := values[1].(string)
 				if !okA || !okB {
-					Raise(&ValueError{Msg: "TypeError: '<' not supported between instances"})
+					Raise(&pyException{"TypeError", "'<' not supported between instances"})
 				}
 				if (key == "last_step_at" && b > a) || (key == "started_at" && b < a) {
 					pick = values[1]
@@ -374,7 +382,7 @@ func orList(value any) any {
 		return []any{}
 	}
 	if pyjson.List(value) == nil {
-		Raise(&ValueError{Msg: "TypeError: not a list"})
+		Raise(&pyException{"TypeError", "not a list"})
 	}
 	return value
 }
@@ -479,6 +487,11 @@ func laneFolders(cellRoot string) []string {
 // LanesAtWork is lanes_at_work(cell_root, minutes): the lanes of a cell whose builder is at work, each with its holder and
 // times. Reads only.
 func LanesAtWork(cellRoot string, minutes int) []*pyjson.Map {
+	return lanesAtWorkWithin(cellRoot, minutesSpan(float64(minutes)))
+}
+
+// lanesAtWorkWithin is lanes_at_work(cell_root, minutes) for any number of minutes (the lib bridge's limit may be a float).
+func lanesAtWorkWithin(cellRoot string, span time.Duration) []*pyjson.Map {
 	found := []*pyjson.Map{}
 	for _, name := range laneFolders(cellRoot) {
 		value := LoadJSON(filepath.Join(cellRoot, "lanes", name, "lane.json"), pyjson.NewMap())
@@ -493,7 +506,7 @@ func LanesAtWork(cellRoot string, minutes int) []*pyjson.Map {
 		if !pyjson.Truthy(last) {
 			last = data.Get("handed_at")
 		}
-		if pyjson.Equal(data.Get("status"), "open") && Fresh(last, minutes) {
+		if pyjson.Equal(data.Get("status"), "open") && freshWithin(last, span) {
 			found = append(found, pyjson.M("lane", name, "holder", data.Get("holder"), "handed_at", data.Get("handed_at"), "last_step_at", last))
 		}
 	}

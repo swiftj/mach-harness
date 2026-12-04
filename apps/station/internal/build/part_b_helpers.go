@@ -70,7 +70,7 @@ func bInt(v any) int64 {
 		}
 		Raise(&ValueError{Msg: "invalid literal for int() with base 10: " + pyjson.PyRepr(x)})
 	}
-	Raise(&ValueError{Msg: "TypeError: int() argument must be a string, a bytes-like object or a real number"})
+	Raise(&pyException{"TypeError", "int() argument must be a string, a bytes-like object or a real number"})
 	return 0
 }
 
@@ -92,7 +92,7 @@ func bFloat(v any) float64 {
 		}
 		Raise(&ValueError{Msg: "could not convert string to float: " + pyjson.PyRepr(x)})
 	}
-	Raise(&ValueError{Msg: "TypeError: float() argument must be a string or a real number"})
+	Raise(&pyException{"TypeError", "float() argument must be a string or a real number"})
 	return 0
 }
 
@@ -241,7 +241,7 @@ func bAppendTo(d *pyjson.Map, key string, value any) {
 	current := d.SetDefault(key, []any{})
 	list, ok := current.([]any)
 	if !ok {
-		Raise(&ValueError{Msg: "AttributeError: " + pyjson.PyRepr(current) + " has no attribute 'append'"})
+		Raise(&pyException{"AttributeError", pyjson.PyRepr(current) + " has no attribute 'append'"})
 	}
 	d.Set(key, append(list, value))
 }

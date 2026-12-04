@@ -250,7 +250,7 @@ func JsReportTimes(cell *Cell, data any) (*pyjson.Map, error) {
 			items = pyList(x)
 		default:
 			if pyjson.Truthy(x) {
-				return nil, &ValueError{Msg: "TypeError: testResults is not iterable"}
+				return nil, &pyException{"TypeError", "testResults is not iterable"}
 			}
 		}
 	}

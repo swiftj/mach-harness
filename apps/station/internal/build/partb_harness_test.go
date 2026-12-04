@@ -76,7 +76,7 @@ func putFiles(t *testing.T, root string, files map[string]string) {
 func pyCall(t *testing.T, code string, input any) map[string]any {
 	t.Helper()
 	python := needPython(t)
-	in := []byte(pyjson.Dumps(toPy(input))) // as Python's json writes it: 1.0 stays a float
+	in := []byte(pyjson.Dumps(bToPy(input))) // as Python's json writes it: 1.0 stays a float
 	root := repoRoot(t)
 	prelude := "import sys, json, io, contextlib\nsys.argv = ['build.py']\n" +
 		"sys.path.insert(0, " + quote(filepath.Join(root, "skills", "build", "scripts")) + ")\n" +
@@ -101,7 +101,7 @@ func pyCall(t *testing.T, code string, input any) map[string]any {
 }
 
 // toPy turns a test's Go literal (maps, slices of any kind, ints) into pyjson's values.
-func toPy(v any) any {
+func bToPy(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
 		keys := make([]string, 0, len(x))
@@ -111,7 +111,7 @@ func toPy(v any) any {
 		sort.Strings(keys)
 		m := pyjson.NewMap()
 		for _, k := range keys {
-			m.Set(k, toPy(x[k]))
+			m.Set(k, bToPy(x[k]))
 		}
 		return m
 	case int:
@@ -122,7 +122,7 @@ func toPy(v any) any {
 	if r := reflect.ValueOf(v); r.Kind() == reflect.Slice || r.Kind() == reflect.Array {
 		out := make([]any, r.Len())
 		for i := range out {
-			out[i] = toPy(r.Index(i).Interface())
+			out[i] = bToPy(r.Index(i).Interface())
 		}
 		return out
 	}
@@ -149,9 +149,6 @@ func goCall(t *testing.T, f func() (any, error)) map[string]any {
 		refusal, ok := AsBuildError(err)
 		if !ok {
 			t.Fatalf("go raised: %v", err)
-		}
-		if refusal.Code == "not-ported" {
-			t.Skipf("needs %s (another part's, not joined yet)", refusal.Message)
 		}
 		answer["refusal"] = map[string]any{"code": refusal.Code, "message": refusal.Message}
 	}
@@ -194,7 +191,7 @@ func sameJSON(t *testing.T, what string, python, golang any) bool {
 
 // snapshot is everything under root a station could have written (Git's own folders left out, their state read through
 // git), with the clock set aside.
-func snapshot(t *testing.T, root string) map[string]string {
+func bSnapshot(t *testing.T, root string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	var repos []string
@@ -286,7 +283,7 @@ func sameTree(t *testing.T, what string, python, golang map[string]string) bool 
 
 // copyTree is cp -a from to (to must not exist), then each Git checkout's index refreshed, as a copied index's stat data
 // is stale.
-func copyTree(t *testing.T, from, to string) {
+func bCopyTree(t *testing.T, from, to string) {
 	t.Helper()
 	if out, err := exec.Command("cp", "-a", from, to).CombinedOutput(); err != nil {
 		t.Fatalf("cp: %v %s", err, out)
@@ -321,12 +318,12 @@ func samePath(t *testing.T, prepare func(dir string), python, golang func(dir st
 		t.Fatal(err)
 	}
 	prepare(work)
-	copyTree(t, work, snap)
+	bCopyTree(t, work, snap)
 	for _, run := range []func(string){python, golang} {
 		if err := os.RemoveAll(work); err != nil {
 			t.Fatal(err)
 		}
-		copyTree(t, snap, work)
+		bCopyTree(t, snap, work)
 		run(work)
 	}
 }
@@ -345,9 +342,6 @@ type commandResult struct {
 	stdout, stderr string
 	tree           map[string]string
 }
-
-// notPortedRe is the refusal of a command, or of a need, not ported yet.
-var notPortedRe = regexp.MustCompile(`(\S+) is not ported to mach build yet\.`)
 
 // runPythonStation runs build.py as MACH runs it, a script.
 func runPythonStation(t *testing.T, project string, argv []string) (int, string, string) {
@@ -368,23 +362,15 @@ func runPythonStation(t *testing.T, project string, argv []string) (int, string,
 	return code, out.String(), errs.String()
 }
 
-// runGoStation runs Main in this process. missing names the need or command not ported yet that it reached ("" when none).
-func runGoStation(project string, argv []string) (code int, stdout, stderr, missing string, raised error) {
+// runGoStation runs Main in this process.
+func runGoStation(project string, argv []string) (code int, stdout, stderr string, raised error) {
 	stdout, stderr = capture(func() {
 		raised = Catch(func() error {
 			code = Main(append([]string{"--project", project}, argv...))
 			return nil
 		})
 	})
-	if raised != nil {
-		if refusal, ok := AsBuildError(raised); ok && refusal.Code == "not-ported" {
-			return code, stdout, stderr, refusal.Message, nil
-		}
-	}
-	if m := notPortedRe.FindStringSubmatch(stderr); m != nil {
-		missing = m[0]
-	}
-	return code, stdout, stderr, missing, raised
+	return code, stdout, stderr, raised
 }
 
 // prepPython is the Python that prepares a ticket with the Python stations, as tests/test_build.py does: `h` is a test
@@ -411,8 +397,7 @@ exec(code)
 
 // commandParity prepares a ticket with the Python stations (code run with h, see prepPython), then runs the steps with
 // build.py on one copy and with Main on an identical copy at the same path, comparing stdout, stderr, the exit code,
-// every file and the Git state after each step. A step that reaches a need not filled yet (another part's function, or a
-// core stub) skips the rest, naming it, so the case starts running by itself once the parts are joined.
+// every file and the Git state after each step.
 func commandParity(t *testing.T, prepare string, steps []commandStep) {
 	t.Helper()
 	fixedGit(t)
@@ -429,16 +414,13 @@ func commandParity(t *testing.T, prepare string, steps []commandStep) {
 		for _, step := range steps {
 			putFiles(t, project, step.files)
 			code, stdout, stderr := runPythonStation(t, project, step.argv)
-			results = append(results, commandResult{code, stdout, stderr, snapshot(t, dir)})
+			results = append(results, commandResult{code, stdout, stderr, bSnapshot(t, dir)})
 		}
 	}, func(dir string) {
 		project := filepath.Join(dir, "project")
 		for i, step := range steps {
 			putFiles(t, project, step.files)
-			code, stdout, stderr, missing, raised := runGoStation(project, step.argv)
-			if missing != "" {
-				t.Skipf("step %d (%v) needs %s: another part's, not joined yet", i+1, step.argv, missing)
-			}
+			code, stdout, stderr, raised := runGoStation(project, step.argv)
 			if raised != nil {
 				t.Fatalf("step %d (%v): Go raised %v\nstderr: %s", i+1, step.argv, raised, stderr)
 			}
@@ -447,7 +429,7 @@ func commandParity(t *testing.T, prepare string, steps []commandStep) {
 			if code != want.code || unclocked(stdout) != unclocked(want.stdout) || unclocked(stderr) != unclocked(want.stderr) {
 				t.Fatalf("%s:\npython: %d\n%s\n%s\ngo: %d\n%s\n%s", what, want.code, want.stdout, want.stderr, code, stdout, stderr)
 			}
-			if !sameTree(t, what, want.tree, snapshot(t, dir)) {
+			if !sameTree(t, what, want.tree, bSnapshot(t, dir)) {
 				t.FailNow()
 			}
 		}

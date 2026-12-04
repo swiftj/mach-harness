@@ -62,7 +62,7 @@ func pyList(v any) []any {
 		}
 	default:
 		if pyjson.Truthy(v) {
-			Raise(&ValueError{Msg: "TypeError: " + pyjson.PyRepr(v) + " is not iterable"})
+			Raise(&pyException{"TypeError", pyjson.PyRepr(v) + " is not iterable"})
 		}
 	}
 	return out

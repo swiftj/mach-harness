@@ -241,10 +241,10 @@ func FreshestMain(cell *Cell, when string) (*pyjson.Map, error) {
 			}
 			keptMap := pyjson.Dict(kept)
 			if keptMap == nil {
-				Raise(&ValueError{Msg: "TypeError: build.json is not a dict"})
+				Raise(&pyException{"TypeError", "build.json is not a dict"})
 			}
 			keptMap.Set("main_fetch", record)
-			if err := needWriteJSON(cell.StatePath, keptMap); err != nil {
+			if err := WriteJSON(cell.StatePath, keptMap); err != nil {
 				return nil, err
 			}
 		}
@@ -375,7 +375,7 @@ func BringUpToDate(cell *Cell, when string, loop int64, findings *string, fetchA
 			"main_commit", bNoneIfEmpty(pyjson.Strip(Git(cell.Work(), "merge-base", "HEAD", mainHead).Stdout)),
 			"branch_commit", waiting.Get("branch_commit"), "merge_commit", head, "behind", waiting.Get("behind"), "at", NowISO()), nil
 	}
-	dirty := needChangedFiles(cell)
+	dirty := ChangedFiles(cell)
 	if len(dirty) > 0 && waiting != nil && pyjson.Dict(waiting.Get("resolving")) != nil {
 		return nil, Refuse("The builder's resolution of the conflict with "+main+" is under way in "+cell.Work()+", so the branch is not brought up to "+
 			"date again here. The builder finishes it (build.py resolve-main "+cell.TicketID+" --done) or backs it out "+

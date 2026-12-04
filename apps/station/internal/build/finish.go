@@ -122,7 +122,7 @@ func secondsOrNone(earlier, later any) any {
 func Timing(cell *Cell, final *pyjson.Map) *pyjson.Map {
 	steps := []*pyjson.Map{}
 	previous := cell.State.Get("started_at")
-	joined := needJoinedLanes(cell)
+	joined := JoinedLanes(cell)
 	chains := map[string]any{} // with lanes: the last recorded moment of each lane's own chain
 	for _, task := range cell.Tasks() {
 		run := pyjson.Dict(task.Get("test_run"))
@@ -149,7 +149,7 @@ func Timing(cell *Cell, final *pyjson.Map) *pyjson.Map {
 		if chain != nil {
 			before = chains[pyjson.PyStr(chain)]
 			if !pyjson.Truthy(before) {
-				before = needLaneRecordOf(joined, pyjson.PyStr(chain)).Get("handed_at")
+				before = LaneRecordOf(joined, pyjson.PyStr(chain)).Get("handed_at")
 			}
 		} else {
 			before = previous
@@ -224,7 +224,7 @@ func Timing(cell *Cell, final *pyjson.Map) *pyjson.Map {
 			measuredTime.Set("test_runs", bAdd(measuredTime.Get("test_runs"), int64(1)))
 			measuredTime.Set("whole_suite_runs", bAdd(measuredTime.Get("whole_suite_runs"), int64(1)))
 		}
-		measuredTime.Set("lanes", needLanesTiming(joined))
+		measuredTime.Set("lanes", LanesTiming(joined))
 	}
 	// 0.36.0: every whole-suite run and every focused run as it was counted when it ran (lanes' runs added at the join).
 	wholeSuite := pyjson.Dict(cell.State.Get("whole_suite"))
@@ -245,8 +245,8 @@ func Timing(cell *Cell, final *pyjson.Map) *pyjson.Map {
 	measuredTime.Set("whole_suite_seconds", wholeSeconds)
 	measuredTime.Set("focused_runs", bInt(bFirstTruthy(focused.Get("focused_runs"), int64(0))))
 	measuredTime.Set("focused_seconds", pyjson.Round(bFloat(bFirstTruthy(focused.Get("focused_seconds"), int64(0))), 1))
-	measuredTime.Set("struggling", bAnyList(needStrugglingTasks(cell)))
-	measuredTime.Set("suite_mode", needSuiteMode(cell))
+	measuredTime.Set("struggling", bAnyList(StrugglingTasks(cell)))
+	measuredTime.Set("suite_mode", SuiteMode(cell))
 	return measuredTime
 }
 
@@ -267,14 +267,14 @@ func ReusableSuiteRun(cell *Cell) (*pyjson.Map, error) {
 	}
 	if run == nil || !pyjson.Equal(run.Get("scope"), "whole suite") || !pyjson.Equal(run.Get("exit_code"), int64(0)) ||
 		!pyjson.Equal(run.Get("command"), cell.State.Get("test_cmd")) {
-		return needJoinedSuiteRun(cell)
+		return JoinedSuiteRun(cell), nil
 	}
 	head := pyjson.Strip(Git(cell.Work(), "rev-parse", "HEAD").Stdout)
 	if !pyjson.Equal(cell.State.Get("suite"), "green") || tasks[len(tasks)-1] != last || !pyjson.Equal(head, Key(last, "commit")) {
-		return needJoinedSuiteRun(cell)
+		return JoinedSuiteRun(cell), nil
 	}
 	if last.Has("ran_on") && !pyjson.Equal(last.Get("ran_on"), head) {
-		return needJoinedSuiteRun(cell)
+		return JoinedSuiteRun(cell), nil
 	}
 	return pyjson.M("command", Key(run, "command"), "exit_code", 0, "passed", true, "seconds", 0.0, "output_tail", "", "output", "",
 		"scope", "whole suite", "reused_from", Key(last, "id"), "reused_run_seconds", run.Get("seconds"),
@@ -308,7 +308,7 @@ func CmdFinish(cell *Cell, args *Args) (int, error) {
 		return 0, Refuse("This ticket is already built.", "wrong-stage")
 	}
 	if record := LaneRecord(cell); record != nil && pyjson.Equal(record.Get("state"), "open") {
-		return 0, Refuse(needLanesOpenRefusal(cell, record), "lanes-open")
+		return 0, Refuse(LanesOpenRefusal(cell, record), "lanes-open")
 	}
 	var problems []string
 	var pending []string
@@ -320,7 +320,7 @@ func CmdFinish(cell *Cell, args *Args) (int, error) {
 	if len(pending) > 0 {
 		problems = append(problems, "Tasks not done: "+strings.Join(pending, ", ")+".")
 	}
-	dirty := needChangedFiles(cell)
+	dirty := ChangedFiles(cell)
 	if len(dirty) > 0 {
 		problems = append(problems, "Uncommitted changes in the ticket's checkout: "+strings.Join(bHead(dirty, 8), ", ")+". Every change belongs to a task, and every task is committed. If "+
 			"a task needs them, its step was not run: run it. If the plan left them out, report a plan defect (in a revision round, "+
@@ -334,11 +334,11 @@ func CmdFinish(cell *Cell, args *Args) (int, error) {
 		}
 	}
 	if tests == nil {
-		earlier := needFocusedOnlySince(cell)
-		if tests, err = needRunSuiteToPass(cell, "finish", nil, nil); err != nil {
+		earlier := FocusedOnlySince(cell)
+		if tests, err = RunSuiteToPass(cell, "finish", nil, nil); err != nil {
 			return 0, err
 		}
-		tests.Set("scope", needScopeWhole)
+		tests.Set("scope", ScopeWhole)
 		if !pyjson.Truthy(Key(tests, "passed")) && !pyjson.Equal(Key(tests, "exit_code"), 124) && len(earlier) > 0 {
 			tests.Set("since_words", " Since the last whole run, "+strings.Join(earlier, ", ")+" ran only the ticket's tests, so a change there may be what "+
 				"broke a test outside them: look there first.")
@@ -346,7 +346,7 @@ func CmdFinish(cell *Cell, args *Args) (int, error) {
 	}
 	stopped := pyjson.Equal(Key(tests, "exit_code"), 124)
 	if stopped {
-		problems = append(problems, needLimitWords(cell, tests, "run build.py finish "+cell.TicketID+" again", "the whole suite"))
+		problems = append(problems, LimitWords(cell, tests, "run build.py finish "+cell.TicketID+" again", "the whole suite"))
 	} else if !pyjson.Truthy(Key(tests, "passed")) {
 		twice := ""
 		if v := tests.Get("ran_twice"); pyjson.Truthy(v) {
@@ -358,7 +358,7 @@ func CmdFinish(cell *Cell, args *Args) (int, error) {
 	lint := pyjson.M("command", cell.State.Get("lint_cmd"), "status", "none configured")
 	if lintCmd := cell.State.Get("lint_cmd"); pyjson.Truthy(lintCmd) {
 		ran, err := func() (*pyjson.Map, error) {
-			ran, err := RunCommand(cell, pyjson.PyStr(lintCmd), needLintTimeout, "")
+			ran, err := RunCommand(cell, pyjson.PyStr(lintCmd), LintTimeout, "")
 			if err != nil {
 				return nil, err
 			}
@@ -367,8 +367,8 @@ func CmdFinish(cell *Cell, args *Args) (int, error) {
 			} else {
 				ran.Set("status", "fail")
 			}
-			if !pyjson.Truthy(Key(ran, "passed")) && needLintStartState(cell) == "fail" {
-				ran.Update(pyjson.M("status", "failing-at-start", "note", needLintFailingAtStart))
+			if !pyjson.Truthy(Key(ran, "passed")) && LintStartState(cell) == "fail" {
+				ran.Update(pyjson.M("status", "failing-at-start", "note", LintFailingAtStart))
 			} else if !pyjson.Truthy(Key(ran, "passed")) {
 				style = append(style, "The linter reports problems:\n"+pyjson.PyStr(Key(ran, "output_tail")))
 			}
@@ -383,12 +383,12 @@ func CmdFinish(cell *Cell, args *Args) (int, error) {
 		}
 		lint = ran
 	}
-	formatting, err := needFormatCheck(cell)
+	formatting, err := FormatCheck(cell)
 	if err != nil {
 		return 0, err
 	}
 	if pyjson.Equal(Key(formatting, "status"), "fail") {
-		style = append(style, needFormatProblem(formatting))
+		style = append(style, FormatProblem(formatting))
 	}
 	spec := OrEmpty(LoadJSON(pyjson.Join(cell.Root, "spec.json"), pyjson.NewMap()))
 	var wanted []string
@@ -411,10 +411,7 @@ func CmdFinish(cell *Cell, args *Args) (int, error) {
 		problems = append(problems, "No test names these spec IDs: "+strings.Join(untraced, ", ")+also+". "+IDSpelling)
 	}
 	if len(style) > 0 && len(problems) == 0 {
-		opened, err := needOpenStyleFixTask(cell, pyjson.Equal(lint.Get("status"), "fail"), pyjson.Equal(Key(formatting, "status"), "fail"))
-		if err != nil {
-			return 0, err
-		}
+		opened := OpenStyleFixTask(cell, pyjson.Equal(lint.Get("status"), "fail"), pyjson.Equal(Key(formatting, "status"), "fail"))
 		style = append(style, opened)
 	}
 	problems = append(problems, style...)
@@ -426,13 +423,13 @@ func CmdFinish(cell *Cell, args *Args) (int, error) {
 		Telemetry(cell.Root, "gate.evaluated", "build", func() any {
 			code := "not-finished"
 			if stopped {
-				code = needLimitCode
+				code = LimitCode
 			}
 			return pyjson.M("gate", "build.finish", "outcome", "refuse", "reason_code", code, "overridden_by_reason", false, "problems", count, "tasks_pending", waiting)
 		})
 		tail := ""
 		if stopped {
-			tail = "\nreason: " + needLimitCode
+			tail = "\nreason: " + LimitCode
 		}
 		Print("NOT FINISHED:\n- " + strings.Join(problems, "\n- ") + tail)
 		return 1, nil
@@ -466,28 +463,23 @@ func CmdFinish(cell *Cell, args *Args) (int, error) {
 	if pyjson.Dict(cell.State.Get("lint_at_start")) != nil {
 		report.Set("lint_at_start", cell.State.Get("lint_at_start"))
 	}
-	points, err := needKeepEntryPoints(cell, Str(args.EntryPoints))
-	if err != nil {
-		return 0, err
-	}
+	points := KeepEntryPoints(cell, args.EntryPoints)
 	if points != "" {
 		report.Set("entry_points", points)
 	}
 	if v := cell.State.Get("command_changes"); pyjson.Truthy(v) { // only when the commands changed while building
 		report.Set("command_changes", v)
 	}
-	installs := needInstallsReport(cell)
+	installs := InstallsReport(cell)
 	if len(installs) > 0 { // only when build.py install ran
-		report.Set("installs", bMapList(installs))
+		report.Set("installs", installs)
 	}
-	flaky := needFlakyReport(cell)
+	flaky := FlakyReport(cell)
 	if len(flaky) > 0 { // only when a run failed and then passed
-		report.Set("suspected_flaky", bMapList(flaky))
+		report.Set("suspected_flaky", flaky)
 	}
 	if LaneRecord(cell) != nil {
-		if err := needReportLanes(cell, report); err != nil {
-			return 0, err
-		}
+		ReportLanes(cell, report)
 	}
 	if err := WriteText(pyjson.Join(cell.Root, "build-report.json"), pyjson.Pretty(report)+"\n"); err != nil {
 		return 0, err
@@ -515,7 +507,7 @@ func CmdFinish(cell *Cell, args *Args) (int, error) {
 	if len(installs) > 0 {
 		installed := []any{}
 		for _, item := range installs {
-			for _, raw := range pyList(Key(item, "packages")) {
+			for _, raw := range pyList(Key(bDict(item), "packages")) {
 				p := bDict(raw)
 				installed = append(installed, pyjson.PyStr(Key(p, "name"))+"@"+pyjson.PyStr(Key(p, "version")))
 			}
@@ -525,7 +517,7 @@ func CmdFinish(cell *Cell, args *Args) (int, error) {
 	if len(flaky) > 0 {
 		var names []string
 		for _, entry := range flaky {
-			for _, raw := range pyList(Key(entry, "tests")) {
+			for _, raw := range pyList(Key(bDict(entry), "tests")) {
 				names = append(names, pyjson.PyStr(Key(bDict(raw), "name")))
 			}
 		}
@@ -607,7 +599,7 @@ func finishReport(cell *Cell, tests, lint *pyjson.Map, baseline any, changes *py
 		"main_merges", pyjson.M("enabled", UpdateFromMainEnabled(cell), "merges", merges, "note", note),
 		"test_files", cell.State.GetOr("test_files", []any{}), "styling_findings", bAnyList(styling))
 	report.Set("timing", Timing(cell, tests))
-	adrs, err := needAdrsReport(cell)
+	adrs, err := AdrsReport(cell)
 	if err != nil {
 		return nil, err
 	}

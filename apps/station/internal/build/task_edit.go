@@ -55,7 +55,7 @@ func CmdAddTask(cell *Cell, args *Args) (int, error) {
 	for _, task := range cell.Tasks() {
 		id, ok := Key(task, "id").(string)
 		if !ok {
-			Raise(&ValueError{Msg: "AttributeError: a task's id has no attribute 'startswith'"})
+			Raise(&pyException{"AttributeError", "a task's id has no attribute 'startswith'"})
 		}
 		if strings.HasPrefix(id, prefix) {
 			count++
@@ -157,7 +157,7 @@ func CmdEditTask(cell *Cell, args *Args) (int, error) {
 	}
 	id, isString := Key(task, "id").(string)
 	if !isString {
-		Raise(&ValueError{Msg: "TypeError: expected string or bytes-like object"})
+		Raise(&pyException{"TypeError", "expected string or bytes-like object"})
 	}
 	if !revisionTaskRe.MatchString(id) {
 		return 0, Refuse(id+" is a task of the plan, not one added in a revision round, so it is not edited here. If it is wrong, "+

@@ -50,22 +50,22 @@ func testFilesWith(cell *Cell, files []string) []any {
 // CmdRed is cmd_red: a [test] task's new test, seen failing.
 func CmdRed(cell *Cell, args *Args) (int, error) {
 	taskID := Str(args.Task)
-	cell, err := needRoute(cell, taskID, Str(args.Holder), "red")
+	cell, err := Route(cell, taskID, args.Holder, "red")
 	if err != nil {
 		return 0, err
 	}
-	recovered, err := needReachedByRecovery(cell, taskID, "red")
+	recovered, err := ReachedByRecovery(cell, taskID, "red")
 	if err != nil {
 		return 0, err
 	}
 	if recovered != nil {
-		return needRecoveredAnswer(cell, recovered)
+		return RecoveredAnswer(cell, recovered), nil
 	}
-	task, err := needTake(cell, taskID, "red")
+	task, err := Take(cell, taskID, "red")
 	if err != nil {
 		return 0, err
 	}
-	files := needChangedFiles(cell)
+	files := ChangedFiles(cell)
 	id := pyjson.PyStr(Key(task, "id"))
 	if Given(args.WrittenEarly) {
 		// An earlier task committed this task's test along with its own. Nothing is left to write; record the slip for the reviewers.
@@ -80,7 +80,7 @@ func CmdRed(cell *Cell, args *Args) (int, error) {
 			"loop", cell.State.GetOr("loop", int64(0)), "note", "No change: its test was committed by an earlier task. "+*args.WrittenEarly))
 		return finishWithoutCommit(cell, task, "red", "not-run")
 	}
-	if err := needCheckScope(cell, task, files, args); err != nil {
+	if err := CheckScope(cell, task, files, args); err != nil {
 		return 0, err
 	}
 	if pyjson.Truthy(task.Get("ids")) && !pyjson.Truthy(cell.State.Get("hardening")) {
@@ -101,12 +101,12 @@ func CmdRed(cell *Cell, args *Args) (int, error) {
 	}
 	// A test task asks one thing: does the new test fail? Where this cell has checked that a test file can be run on its own,
 	// only the new test files are run.
-	mine, err := needRunThisTasksTests(cell, files)
+	mine, err := RunThisTasksTests(cell, files)
 	if err != nil {
 		return 0, err
 	}
 	if mine != nil {
-		needCountFocused(cell, Key(mine, "seconds"))
+		CountFocused(cell, Key(mine, "seconds"))
 		failed, passed := pyList(Key(mine, "failed")), pyList(Key(mine, "passed"))
 		task.Set("tests_first_run", pyjson.M("failed", Key(mine, "failed"), "passed", Key(mine, "passed")))
 		output := pyjson.PyStr(Key(mine, "output"))
@@ -151,31 +151,34 @@ func CmdRed(cell *Cell, args *Args) (int, error) {
 			task.Set("first_run", "pass")
 			task.Set("failure_tail", "")
 		}
-		return 0, needComplete(cell, task, files, result, note)
+		return 0, Complete(cell, task, files, result, note)
 	}
 	// Every runner whose single-file run this build trusts: only the new test files. A pass alone, or no trusted run, falls back
 	// to the whole suite, judged exactly as before.
-	alone, _ := needFocusedPlan(cell, files, true)
+	alone, _, err := FocusedPlan(cell, files, true)
+	if err != nil {
+		return 0, err
+	}
 	var result *pyjson.Map
 	if len(alone) > 0 {
-		if result, err = needRunFocused(cell, alone, true); err != nil {
+		if result, err = RunFocused(cell, alone, true); err != nil {
 			return 0, err
 		}
-		result.Set("scope", needScopeNew)
+		result.Set("scope", ScopeNew)
 		if pyjson.Equal(Key(result, "exit_code"), 124) {
-			return 0, Refuse(id+": "+needLimitWords(cell, result, "run this step again", "the run of the new tests"), needLimitCode)
+			return 0, Refuse(id+": "+LimitWords(cell, result, "run this step again", "the run of the new tests"), LimitCode)
 		}
 		if pyjson.Truthy(Key(result, "passed")) {
 			result = nil
 		}
 	}
 	if result == nil {
-		if result, err = RunTests(cell); err != nil {
+		if result, err = RunTests(cell, nil); err != nil {
 			return 0, err
 		}
-		result.Set("scope", needScopeWhole)
+		result.Set("scope", ScopeWhole)
 		if pyjson.Equal(Key(result, "exit_code"), 124) {
-			return 0, Refuse(id+": "+needLimitWords(cell, result, "run this step again", "the whole suite"), needLimitCode)
+			return 0, Refuse(id+": "+LimitWords(cell, result, "run this step again", "the whole suite"), LimitCode)
 		}
 	}
 	note := "Seen failing before the implementation."
@@ -224,14 +227,14 @@ func CmdRed(cell *Cell, args *Args) (int, error) {
 		task.Set("first_run", "fail")
 		task.Set("failure_tail", FailureExcerpt(output, stems(files)))
 	}
-	return 0, needComplete(cell, task, files, result, note)
+	return 0, Complete(cell, task, files, result, note)
 }
 
 // finishWithoutCommit is the end both --written-early and --already-done share: the task done with no commit, ticked, saved,
 // reported, and the DONE answer.
 func finishWithoutCommit(cell *Cell, task *pyjson.Map, step string, firstRun any) (int, error) {
-	if cell.Lane != nil {
-		task.Set("lane", *cell.Lane)
+	if laneName(cell) != "" {
+		task.Set("lane", laneName(cell))
 	}
 	if err := cell.Tick(pyjson.PyStr(Key(task, "id"))); err != nil {
 		return 0, err
@@ -240,7 +243,7 @@ func finishWithoutCommit(cell *Cell, task *pyjson.Map, step string, firstRun any
 		return 0, err
 	}
 	cell.ReportOverrides(Key(task, "id"))
-	Telemetry(cell.Root, "build.task_completed", "build", func() any { return needTaskCompleted(cell, task, step, firstRun, "") })
+	Telemetry(cell.Root, "build.task_completed", "build", func() any { return TaskCompleted(cell, task, step, firstRun, nil) })
 	following := cell.NextTask()
 	var next any
 	if following != nil {
@@ -288,7 +291,7 @@ func UnnamedIDs(cell *Cell, wanted, names []string) (missing, respelled []string
 func respelledSearch(text, identifier string) bool {
 	parts := strings.Split(identifier, "-")
 	if len(parts) < 2 {
-		Raise(&ValueError{Msg: "IndexError: list index out of range"})
+		Raise(&pyException{"IndexError", "list index out of range"})
 	}
 	prefix, number := []rune(parts[0]), []rune(parts[1])
 	runes := []rune(text)
@@ -369,20 +372,20 @@ func GreenAlreadyDone(cell *Cell, task *pyjson.Map, files []string, reason strin
 		return 0, Refuse("--already-done is accepted only when committed tests already name every ID "+id+" carries; none names "+
 			strings.Join(untested, ", ")+". The work is not proven done: do the task's work.", "already-done-not-covered")
 	}
-	result, err := needJudgeStep(cell, "green", task, files)
+	result, err := JudgeStep(cell, "green", task, files)
 	if err != nil {
 		return 0, err
 	}
 	if !pyjson.Truthy(Key(result, "passed")) {
-		return 0, Refuse(id+": "+needJudgedWords(result, "the suite does not pass", "the ticket's tests do not pass")+", so the task is "+
+		return 0, Refuse(id+": "+JudgedWords(result, "the suite does not pass", "the ticket's tests do not pass")+", so the task is "+
 			"not already done."+bStrOr(result.Get("since_words"))+"\n"+pyjson.PyStr(Key(result, "output_tail")), "suite-red")
 	}
 	cell.State.Set("suite", "green")
 	cell.Deviation(Key(task, "id"), "impl-already-done", reason)
 	task.Update(pyjson.M("status", "done", "commit", nil, "files_changed", []any{}, "at", NowISO(), "loop", cell.State.GetOr("loop", int64(0)),
 		"test_run", pyjson.M("exit_code", Key(result, "exit_code"), "seconds", Key(result, "seconds"), "scope", Key(result, "scope")),
-		"note", "No change: an earlier task already implemented it; "+needJudgedWords(result, "suite green. ", "the ticket's tests pass. ")+
-			reason+needFlakyWords(result)+needHeavyWords(result)))
+		"note", "No change: an earlier task already implemented it; "+JudgedWords(result, "suite green. ", "the ticket's tests pass. ")+
+			reason+FlakyWords(result)+HeavyWords(result)))
 	return finishWithoutCommit(cell, task, "green", nil)
 }
 
@@ -400,38 +403,38 @@ func CmdDone(cell *Cell, args *Args) (int, error) {
 // task (refused_attempt).
 func stepWithAttempts(cell *Cell, args *Args, step string, run func(cell *Cell, task *pyjson.Map, args *Args) (int, error)) (int, error) {
 	taskID := Str(args.Task)
-	cell, err := needRoute(cell, taskID, Str(args.Holder), step)
+	cell, err := Route(cell, taskID, args.Holder, step)
 	if err != nil {
 		return 0, err
 	}
-	recovered, err := needReachedByRecovery(cell, taskID, step)
+	recovered, err := ReachedByRecovery(cell, taskID, step)
 	if err != nil {
 		return 0, err
 	}
 	if recovered != nil {
-		return needRecoveredAnswer(cell, recovered)
+		return RecoveredAnswer(cell, recovered), nil
 	}
-	task, err := needTake(cell, taskID, step)
+	task, err := Take(cell, taskID, step)
 	if err != nil {
 		return 0, err
 	}
 	code, err := run(cell, task, args)
 	if refusal, ok := AsBuildError(err); ok {
-		return 0, needRefusedAttempt(cell, task, refusal)
+		return 0, RefusedAttempt(cell, task, refusal)
 	}
 	return code, err
 }
 
 // GreenStep is green_step(cell, task, args).
 func GreenStep(cell *Cell, task *pyjson.Map, args *Args) (int, error) {
-	files := needChangedFiles(cell)
+	files := ChangedFiles(cell)
 	if Given(args.AlreadyDone) {
 		return GreenAlreadyDone(cell, task, files, *args.AlreadyDone)
 	}
-	if err := needCheckScope(cell, task, files, args); err != nil {
+	if err := CheckScope(cell, task, files, args); err != nil {
 		return 0, err
 	}
-	result, err := needJudgeStep(cell, "green", task, files)
+	result, err := JudgeStep(cell, "green", task, files)
 	if err != nil {
 		return 0, err
 	}
@@ -440,22 +443,22 @@ func GreenStep(cell *Cell, task *pyjson.Map, args *Args) (int, error) {
 		if v := result.Get("ran_twice"); pyjson.Truthy(v) {
 			twice = " " + pyjson.PyStr(v)
 		}
-		return 0, Refuse(pyjson.PyStr(Key(task, "id"))+": "+needJudgedWords(result, "the suite does not pass yet", "the ticket's tests do not pass yet")+", so "+
+		return 0, Refuse(pyjson.PyStr(Key(task, "id"))+": "+JudgedWords(result, "the suite does not pass yet", "the ticket's tests do not pass yet")+", so "+
 			"nothing was committed."+twice+bStrOr(result.Get("since_words"))+"\n"+pyjson.PyStr(Key(result, "output_tail")), "suite-red")
 	}
-	checked, err := needChecksAtGreen(cell, task) // the lint command (and, for a fix task, the format check); refuses before any commit
+	checked, err := ChecksAtGreen(cell, task) // the lint command (and, for a fix task, the format check); refuses before any commit
 	if err != nil {
 		return 0, err
 	}
 	cell.State.Set("suite", "green")
-	return 0, needComplete(cell, task, files, result, needJudgedWords(result, "Suite green.", "The ticket's tests pass; the whole suite runs at the next checkpoint.")+
-		needFlakyWords(result)+needHeavyWords(result)+checked)
+	return 0, Complete(cell, task, files, result, JudgedWords(result, "Suite green.", "The ticket's tests pass; the whole suite runs at the next checkpoint.")+
+		FlakyWords(result)+HeavyWords(result)+checked)
 }
 
 // DoneStep is done_step(cell, task, args).
 func DoneStep(cell *Cell, task *pyjson.Map, args *Args) (int, error) {
-	files := needChangedFiles(cell)
-	if err := needCheckScope(cell, task, files, args); err != nil {
+	files := ChangedFiles(cell)
+	if err := CheckScope(cell, task, files, args); err != nil {
 		return 0, err
 	}
 	var result *pyjson.Map
@@ -463,7 +466,7 @@ func DoneStep(cell *Cell, task *pyjson.Map, args *Args) (int, error) {
 	suite := Key(cell.State, "suite")
 	if pyjson.Equal(suite, "green") {
 		var err error
-		if result, err = needJudgeStep(cell, "done", task, files); err != nil {
+		if result, err = JudgeStep(cell, "done", task, files); err != nil {
 			return 0, err
 		}
 		if !pyjson.Truthy(Key(result, "passed")) {
@@ -471,14 +474,14 @@ func DoneStep(cell *Cell, task *pyjson.Map, args *Args) (int, error) {
 			if v := result.Get("ran_twice"); pyjson.Truthy(v) {
 				twice = " " + pyjson.PyStr(v)
 			}
-			return 0, Refuse(pyjson.PyStr(Key(task, "id"))+": "+needJudgedWords(result, "the suite was green and this change broke it",
+			return 0, Refuse(pyjson.PyStr(Key(task, "id"))+": "+JudgedWords(result, "the suite was green and this change broke it",
 				"the ticket's tests were passing and this change broke them")+", so nothing was committed."+twice+
 				bStrOr(result.Get("since_words"))+"\n"+pyjson.PyStr(Key(result, "output_tail")), "suite-broken")
 		}
-		note = needJudgedWords(result, "Suite still green.", "The ticket's tests still pass; the whole suite runs at the next checkpoint.") + needFlakyWords(result) +
-			needHeavyWords(result)
+		note = JudgedWords(result, "Suite still green.", "The ticket's tests still pass; the whole suite runs at the next checkpoint.") + FlakyWords(result) +
+			HeavyWords(result)
 	} else if pyjson.Equal(suite, "unknown") {
 		note = "Committed before the suite exists."
 	}
-	return 0, needComplete(cell, task, files, result, note)
+	return 0, Complete(cell, task, files, result, note)
 }

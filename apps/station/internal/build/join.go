@@ -113,7 +113,7 @@ func CmdJoin(cell *Cell, args *Args) (int, error) {
 			lane := views[name]
 			var stray []string
 			if pyjson.IsDir(lane.Work()) {
-				stray = needChangedFiles(lane)
+				stray = ChangedFiles(lane)
 			}
 			if len(stray) > 0 {
 				item, err := SetAsideLaneFiles(cell, name, lane, stray)
@@ -157,7 +157,7 @@ func CmdJoin(cell *Cell, args *Args) (int, error) {
 			if filepath.Clean(folder) != filepath.Clean(cell.Work()) {
 				target = NewCheckout(cell, folder)
 			}
-			ran, err := needRunSuiteToPass(target, "join", nil)
+			ran, err := RunSuiteToPass(target, "join", nil, nil)
 			if err != nil {
 				refusal, ok := AsBuildError(err)
 				if !ok {
@@ -166,7 +166,7 @@ func CmdJoin(cell *Cell, args *Args) (int, error) {
 				return nil, landing.NewLandingError(refusal.Message, refusal.Code, "", nil)
 			}
 			if pyjson.Equal(ran.Get("exit_code"), 124) {
-				return nil, landing.NewLandingError(needLimitWords(cell, ran, "run build.py join "+t+" again", "the whole suite"), joinLimitCode, "", nil)
+				return nil, landing.NewLandingError(LimitWords(cell, ran, "run build.py join "+t+" again", "the whole suite"), joinLimitCode, "", nil)
 			}
 			return ran, nil
 		}

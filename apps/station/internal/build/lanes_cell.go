@@ -99,7 +99,7 @@ func allTasksDone(tasks []any) bool {
 	for _, item := range tasks {
 		task := pyjson.Dict(item)
 		if task == nil {
-			Raise(&ValueError{Msg: "AttributeError: a task is not a dict"})
+			Raise(&pyException{"AttributeError", "a task is not a dict"})
 		}
 		if !pyjson.Equal(task.Get("status"), "done") {
 			return false
@@ -133,7 +133,7 @@ func ForeignFiles(lane *Cell) []string {
 		for _, name := range pyjson.List(orList(entry.Get("files"))) {
 			s, ok := name.(string)
 			if !ok {
-				Raise(&ValueError{Msg: "TypeError: a file is not a str"})
+				Raise(&pyException{"TypeError", "a file is not a str"})
 			}
 			if !seen[s] {
 				seen[s] = true
@@ -162,23 +162,13 @@ func NewCheckout(cell *Cell, work string) *Cell {
 
 func (k *CheckoutKind) Work(c *Cell) string { return k.WorkDir }
 
-// asCell runs one of Cell's own methods on a Checkout (which changes only where it works).
-func (k *CheckoutKind) asCell(c *Cell, run func() error) error {
-	c.Kind = nil
-	defer func() { c.Kind = k }()
-	return run()
-}
-
-func (k *CheckoutKind) Save(c *Cell) error     { return k.asCell(c, c.Save) }
-func (k *CheckoutKind) SaveInfo(c *Cell) error { return k.asCell(c, c.SaveInfo) }
+// A Checkout inherits Cell's own save, save_info, tick and all-done hint unchanged.
+func (k *CheckoutKind) Save(c *Cell) error     { return c.saveAsCell() }
+func (k *CheckoutKind) SaveInfo(c *Cell) error { return c.saveInfoAsCell() }
 func (k *CheckoutKind) Tick(c *Cell, taskID string) error {
-	return k.asCell(c, func() error { return c.Tick(taskID) })
+	return TickPlan(c, taskID)
 }
-func (k *CheckoutKind) AllDoneHint(c *Cell) string {
-	var hint string
-	_ = k.asCell(c, func() error { hint = c.AllDoneHint(); return nil })
-	return hint
-}
+func (k *CheckoutKind) AllDoneHint(c *Cell) string { return c.allDoneHintAsCell() }
 
 // CheckHolder is check_holder(cell, lane, holder): a lane's command given --holder runs only for the lane's holder now.
 func CheckHolder(cell, lane *Cell, holder *string) error {
@@ -235,7 +225,7 @@ func OpenLane(cell *Cell, name string, holder *string, step string) (*Cell, erro
 	}
 	err := FileLock(LanesLockPath(cell.Root), func() error {
 		lane.State = MergeLaneState(lane.State, LoadMap(lane.StatePath))
-		recovered, err := needRecoverInterrupted(lane, step)
+		recovered, err := RecoverInterrupted(lane, step)
 		if err != nil {
 			return err
 		}
@@ -308,7 +298,7 @@ func LaneNext(cell *Cell, name string, holder *string) (int, error) {
 	kind := key(task, "kind")
 	step, ok := StepFor[pyjson.PyStr(kind)]
 	if _, isStr := kind.(string); !isStr || !ok {
-		Raise(&ValueError{Msg: "KeyError: " + pyjson.PyRepr(kind)})
+		Raise(&pyException{"KeyError", pyjson.PyRepr(kind)})
 	}
 	var files any = key(task, "files")
 	if !pyjson.Truthy(files) {
@@ -324,7 +314,7 @@ func LaneNext(cell *Cell, name string, holder *string) (int, error) {
 	}
 	Answer(pyjson.M("task", key(task, "id"), "kind", kind, "complete_with", step, "text", key(task, "text"), "files", files,
 		"progress", strconv.Itoa(done)+" of "+strconv.Itoa(len(tasks))+" done in lane "+name, "suite", key(lane.State, "suite"),
-		"workdir", lane.Work(), "lane", name, "spec", needSpecExcerpt(cell, ids), "brief", brief, "adrs_for_task", AdrsForTask(cell, task)), false)
+		"workdir", lane.Work(), "lane", name, "spec", SpecExcerpt(cell, ids), "brief", brief, "adrs_for_task", AdrsForTask(cell, task)), false)
 	return 0, nil
 }
 

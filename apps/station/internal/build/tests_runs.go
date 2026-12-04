@@ -143,21 +143,21 @@ func DurationWords(seconds any) string {
 		whole = pyNum(seconds).(int64)
 	}
 	if whole < 90 {
-		return strconv.FormatInt(whole, 10) + " second" + plural(whole)
+		return strconv.FormatInt(whole, 10) + " second" + pluralS(whole)
 	}
 	minutes := pyjson.RoundInt(float64(whole) / 60.0)
 	if minutes < 90 {
 		return strconv.FormatInt(minutes, 10) + " minutes"
 	}
 	hours, rest := minutes/60, minutes%60
-	out := strconv.FormatInt(hours, 10) + " hour" + plural(hours)
+	out := strconv.FormatInt(hours, 10) + " hour" + pluralS(hours)
 	if rest != 0 {
-		out += " " + strconv.FormatInt(rest, 10) + " minute" + plural(rest)
+		out += " " + strconv.FormatInt(rest, 10) + " minute" + pluralS(rest)
 	}
 	return out
 }
 
-func plural(n int64) string {
+func pluralS(n int64) string {
 	if n != 1 {
 		return "s"
 	}
@@ -177,7 +177,7 @@ func LimitWords(cell *Cell, result *pyjson.Map, again, what string) string {
 	}
 	if !isNum(last) {
 		last = nil
-		if isLane(cell) && cell.Parent != nil {
+		if IsLane(cell) && cell.Parent != nil {
 			if whole := pyjson.Dict(cell.Parent.State.Get("whole_suite")); whole != nil {
 				last = whole.Get("last_seconds")
 			}

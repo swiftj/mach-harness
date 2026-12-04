@@ -4,6 +4,8 @@ package build
 // to run_this_tasks_tests).
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -23,24 +25,113 @@ var (
 	pythonExe     string
 )
 
-// PythonExecutable is what build.py's sys.executable would be: the python3 on PATH, as that interpreter names itself.
-// The native program has no interpreter of its own, so this is the one a `python3 build.py` here would run under; "" when
-// there is no python3 (then the calibration's Python candidates name "python3").
+// PythonExecutable is what build.py's sys.executable would be when the station runs as `python3 build.py` here, worked
+// out without starting Python (the native program must not use Python where it is in use): "" when there is no python3.
+//
+// The shell finds python3 on PATH (Which), and CPython records that path, made absolute, symlinks kept; then:
+//   - PYTHONEXECUTABLE, when set, is what CPython takes as its executable instead (searched on PATH when it has no "/");
+//   - Apple's /usr/bin/python3 is xcode-select's shim, which runs <developer dir>/usr/bin/python3 by that path;
+//   - a Homebrew Python's sitecustomize.py sets sys.executable to its opt path when the interpreter's real path is under
+//     the Cellar prefix it names and the interpreter is not a virtual environment's: read from that file, as written.
 var PythonExecutable = func() string {
-	pythonExeOnce.Do(func() {
-		path := Which("python3")
-		if path == "" {
-			return
-		}
-		done, err := Run([]string{path, "-I", "-c", "import sys; print(sys.executable)"}, "", RunOpts{Devnull: true, Replace: true})
-		if err == nil && done.ReturnCode == 0 {
-			pythonExe = strings.TrimRight(done.Stdout, "\n")
-		}
-		if pythonExe == "" {
-			pythonExe = path
-		}
-	})
+	pythonExeOnce.Do(func() { pythonExe = pythonExecutable() })
 	return pythonExe
+}
+
+func pythonExecutable() string {
+	if given := os.Getenv("PYTHONEXECUTABLE"); given != "" {
+		if !strings.Contains(given, "/") {
+			given = Which(given)
+		}
+		if given != "" {
+			return absPath(given)
+		}
+	}
+	found := Which("python3")
+	if found == "" {
+		return ""
+	}
+	found = absPath(found)
+	if found == "/usr/bin/python3" && isXcodeShim(found) {
+		return developerDir() + "/usr/bin/python3"
+	}
+	if venv(found) {
+		return found
+	}
+	real, err := filepath.EvalSymlinks(found)
+	if err != nil {
+		return found
+	}
+	if value := homebrewExecutable(real); value != "" {
+		return value
+	}
+	return found
+}
+
+func absPath(path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return path
+	}
+	return abs
+}
+
+// venv is whether the interpreter at path is a virtual environment's (a pyvenv.cfg beside its bin folder or in it).
+func venv(path string) bool {
+	bin := filepath.Dir(path)
+	return pyjson.IsFile(filepath.Join(filepath.Dir(bin), "pyvenv.cfg")) || pyjson.IsFile(filepath.Join(bin, "pyvenv.cfg"))
+}
+
+// isXcodeShim is whether /usr/bin/python3 is xcode-select's tool shim rather than a Python.
+func isXcodeShim(path string) bool {
+	data, err := os.ReadFile(path)
+	return err == nil && strings.Contains(string(data), "com.apple.dt.xcode_select.tool-shim")
+}
+
+// developerDir is the folder xcode-select's shims run tools from: DEVELOPER_DIR, else the selected folder, else the
+// Command Line Tools, else Xcode's.
+func developerDir() string {
+	if dir := os.Getenv("DEVELOPER_DIR"); dir != "" {
+		return strings.TrimRight(dir, "/")
+	}
+	if link, err := os.Readlink("/var/db/xcode_select_link"); err == nil {
+		return strings.TrimRight(link, "/")
+	}
+	if info, err := os.Stat("/Library/Developer/CommandLineTools"); err == nil && info.IsDir() {
+		return "/Library/Developer/CommandLineTools"
+	}
+	return "/Applications/Xcode.app/Contents/Developer"
+}
+
+var (
+	brewPrefixRe = regexp.MustCompile(`if os\.path\.realpath\(sys\.executable\)\.startswith\('([^']*)'\):`)
+	brewExecRe   = regexp.MustCompile(`sys\.executable = sys\._base_executable = '([^']*)'`)
+)
+
+// homebrewExecutable is the sys.executable a Homebrew Python's sitecustomize.py sets, for the interpreter whose real path
+// is real ("" when it sets none).
+func homebrewExecutable(real string) string {
+	base := filepath.Dir(filepath.Dir(real)) // <prefix>/bin/python3.X
+	version := strings.TrimPrefix(filepath.Base(real), "python")
+	candidates := []string{filepath.Join(base, "lib", "python"+version, "sitecustomize.py")}
+	if more, _ := filepath.Glob(filepath.Join(base, "lib", "python3.*", "sitecustomize.py")); len(more) > 0 {
+		candidates = append(candidates, more...)
+	}
+	for _, path := range candidates {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		prefix, value := brewPrefixRe.FindSubmatch(data), brewExecRe.FindSubmatch(data)
+		if prefix != nil && value != nil && strings.HasPrefix(real, string(prefix[1])) {
+			return string(value[1])
+		}
+		return ""
+	}
+	return ""
 }
 
 // TestFileTemplate is test_file_template(cell): how this project runs only some Python test files, a command with a

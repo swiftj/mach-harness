@@ -528,7 +528,7 @@ func CheckpointCommand(cell *Cell, leaveOut []string) (string, bool, string) {
 		}
 		return Appended(command, "", extra), true, ""
 	case "unittest":
-		template, isStr := needRecorded(cell, "test_file_cmd").(string)
+		template, isStr := Recorded(cell, "test_file_cmd").(string)
 		discovered, readable := UnittestFiles(cell, found.Args)
 		if !isStr || !strings.Contains(template, "-m unittest") {
 			return "", false, "no checked command runs some of the Python test files on their own here"
@@ -619,7 +619,7 @@ func FoldLaneHeavy(whole, own *pyjson.Map) {
 	if pyjson.Truthy(lane.Get("checkpoints")) {
 		list, ok := record.SetDefault("checkpoints", []any{}).([]any)
 		if !ok {
-			Raise(&ValueError{Msg: "AttributeError: checkpoints is not a list"})
+			Raise(&pyException{"AttributeError", "checkpoints is not a list"})
 		}
 		record.Set("checkpoints", append(list, pyList(lane.Get("checkpoints"))...))
 	}

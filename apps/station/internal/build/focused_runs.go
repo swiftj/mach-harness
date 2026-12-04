@@ -13,10 +13,10 @@ import (
 
 // FocusedAllowed is focused_allowed(cell): only after a passing baseline, and never for a hardening ticket.
 func FocusedAllowed(cell *Cell) bool {
-	if pyjson.Truthy(needRecorded(cell, "hardening")) {
+	if pyjson.Truthy(Recorded(cell, "hardening")) {
 		return false
 	}
-	baseline := pyjson.Dict(needRecorded(cell, "baseline_run"))
+	baseline := pyjson.Dict(Recorded(cell, "baseline_run"))
 	return baseline != nil && baseline.Get("passed") == true
 }
 
@@ -135,8 +135,8 @@ func RunnerCheck(cell *Cell, kind string) (*pyjson.Map, error) {
 		return known, nil
 	}
 	if kind == "python" {
-		if check := pyjson.Dict(needRecorded(cell, "test_file_check")); check != nil {
-			RememberPythonCheck(cell, pyjson.Dict(needRecorded(cell, "test_file_check")))
+		if check := pyjson.Dict(Recorded(cell, "test_file_check")); check != nil {
+			RememberPythonCheck(cell, pyjson.Dict(Recorded(cell, "test_file_check")))
 			return pyjson.Dict(key(FocusedRecord(cell), "python")), nil
 		}
 	}
@@ -239,7 +239,7 @@ func CountFocused(cell *Cell, seconds any) {
 // TicketTestFiles is ticket_test_files(cell, files): every file the ticket's test tasks committed so far, and the open
 // task's changed test files.
 func TicketTestFiles(cell *Cell, files []string) []string {
-	names := stringsOf(orNil(needRecorded(cell, "test_files")))
+	names := stringsOf(orNil(Recorded(cell, "test_files")))
 	for _, name := range files {
 		if TestKind(cell, name, true) != "" {
 			names = append(names, name)
@@ -291,9 +291,9 @@ func WholeSuiteDue(cell *Cell, task *pyjson.Map) string {
 	}
 	from := record.Get("last_at")
 	if !pyjson.Truthy(from) {
-		from = needRecorded(cell, "started_at")
+		from = Recorded(cell, "started_at")
 	}
-	since, known := needSecondsBetween(from, NowISO())
+	since, known := SecondsBetween(from, NowISO())
 	if !known || since >= float64(CheckpointShare*lastValue) {
 		if known {
 			return "a checkpoint: " + DurationWords(since) + " since the last whole run, which took " + DurationWords(last)

@@ -64,7 +64,6 @@ func agoISO(d time.Duration) string {
 
 func TestFreshestMainIsPythons(t *testing.T) {
 	fixedGit(t)
-	withStandIns(t)
 	state := `{"tasks": [], "loop": 0}` + "\n"
 	cases := []struct {
 		name  string
@@ -140,7 +139,7 @@ func TestFreshestMainIsPythons(t *testing.T) {
 cell = build.Cell(Path(data["project"]), "T-1")
 result = [build.freshest_main(cell, when) for when in data["whens"]]
 `, map[string]any{"project": filepath.Join(dir, "project"), "whens": c.whens})
-				pyTree = snapshot(t, dir)
+				pyTree = bSnapshot(t, dir)
 			}, func(dir string) {
 				golang = goCall(t, func() (any, error) {
 					cell, err := NewCell(filepath.Join(dir, "project"), "T-1")
@@ -157,7 +156,7 @@ result = [build.freshest_main(cell, when) for when in data["whens"]]
 					}
 					return out, nil
 				})
-				goTree = snapshot(t, dir)
+				goTree = bSnapshot(t, dir)
 			})
 			sameJSON(t, "freshest_main", python, golang)
 			sameTree(t, "files", pyTree, goTree)
@@ -191,7 +190,6 @@ func worktreeProject(t *testing.T, dir string, remote bool, cellExtra *pyjson.Ma
 
 func TestBringUpToDateIsPythons(t *testing.T) {
 	fixedGit(t)
-	withStandIns(t)
 	type call struct {
 		when, fetchAs string
 		loop          int64
@@ -311,7 +309,7 @@ for call in data["calls"]:
     except build.BuildError as exc:
         result.append({"refusal": exc.code, "message": str(exc), "fresh": cell.fresh_main})
 `, map[string]any{"project": filepath.Join(dir, "project"), "calls": input})
-				pyTree = snapshot(t, dir)
+				pyTree = bSnapshot(t, dir)
 			}, func(dir string) {
 				golang = goCall(t, func() (any, error) {
 					cell, err := NewCell(filepath.Join(dir, "project"), "T-1")
@@ -323,7 +321,7 @@ for call in data["calls"]:
 						value, err := BringUpToDate(cell, call.when, call.loop, call.findings, call.fetchAs)
 						if err != nil {
 							refusal, ok := AsBuildError(err)
-							if !ok || refusal.Code == "not-ported" {
+							if !ok {
 								return nil, err
 							}
 							out = append(out, pyjson.M("refusal", refusal.Code, "message", refusal.Message, "fresh", mapOrNone(cell.FreshMain)))
@@ -337,7 +335,7 @@ for call in data["calls"]:
 					}
 					return out, nil
 				})
-				goTree = snapshot(t, dir)
+				goTree = bSnapshot(t, dir)
 			})
 			sameJSON(t, "bring_up_to_date", python, golang)
 			sameTree(t, "files", pyTree, goTree)

@@ -93,6 +93,11 @@ func (c *Cell) SaveInfo() error {
 	if c.Kind != nil {
 		return c.Kind.SaveInfo(c)
 	}
+	return c.saveInfoAsCell()
+}
+
+// saveInfoAsCell is Cell.save_info itself, which a Checkout inherits.
+func (c *Cell) saveInfoAsCell() error {
 	c.Info.Set("updated_at", NowISO())
 	return WriteText(pyjson.Join(c.Root, "cell.json"), pyjson.DumpsWith(c.Info, pyjson.Options{Indent: 2, EnsureASCII: true})+"\n")
 }
@@ -102,6 +107,11 @@ func (c *Cell) Save() error {
 	if c.Kind != nil {
 		return c.Kind.Save(c)
 	}
+	return c.saveAsCell()
+}
+
+// saveAsCell is Cell.save itself, which a Checkout inherits.
+func (c *Cell) saveAsCell() error {
 	c.State.Set("updated_at", NowISO())
 	return WriteText(c.StatePath, pyjson.Pretty(c.State)+"\n")
 }
@@ -118,6 +128,11 @@ func (c *Cell) AllDoneHint() string {
 	if c.Kind != nil {
 		return c.Kind.AllDoneHint(c)
 	}
+	return c.allDoneHintAsCell()
+}
+
+// allDoneHintAsCell is Cell's own hint, which a Checkout inherits.
+func (c *Cell) allDoneHintAsCell() string {
 	return "All tasks are done. Run: build.py finish " + c.TicketID
 }
 
@@ -133,14 +148,14 @@ func (c *Cell) RequireStarted() error {
 // raises (Raise).
 func (c *Cell) Tasks() []*pyjson.Map {
 	if !c.State.Has("tasks") {
-		Raise(&ValueError{Msg: "KeyError: 'tasks'"})
+		Raise(&pyException{"KeyError", "'tasks'"})
 	}
 	list := pyjson.List(c.State.Get("tasks"))
 	out := make([]*pyjson.Map, 0, len(list))
 	for _, item := range list {
 		m := pyjson.Dict(item)
 		if m == nil {
-			Raise(&ValueError{Msg: "TypeError: a task is not a dict"})
+			Raise(&pyException{"TypeError", "a task is not a dict"})
 		}
 		out = append(out, m)
 	}
@@ -178,7 +193,7 @@ func (c *Cell) Deviation(taskID any, kind, detail string) {
 	list := c.State.SetDefault("deviations", []any{})
 	items, ok := list.([]any)
 	if !ok {
-		Raise(&ValueError{Msg: "AttributeError: deviations is not a list"})
+		Raise(&pyException{"AttributeError", "deviations is not a list"})
 	}
 	c.State.Set("deviations", append(items, pyjson.M("task", taskID, "type", kind, "detail", detail, "loop", c.State.GetOr("loop", int64(0)), "at", NowISO())))
 }
@@ -190,7 +205,7 @@ func (c *Cell) ReportOverrides(taskID any) {
 		for _, raw := range pyjson.List(c.State.Get("deviations")) {
 			item := pyjson.Dict(raw)
 			if item == nil {
-				Raise(&ValueError{Msg: "AttributeError: a deviation is not a dict"})
+				Raise(&pyException{"AttributeError", "a deviation is not a dict"})
 			}
 			if !pyjson.Equal(item.Get("task"), taskID) || !pyjson.Equal(item.Get("loop"), loop) {
 				continue
@@ -213,7 +228,7 @@ func (c *Cell) ReportOverrides(taskID any) {
 // key is d[k]: the value, or the KeyError Python raises (Raise).
 func key(d *pyjson.Map, k string) any {
 	if !d.Has(k) {
-		Raise(&ValueError{Msg: "KeyError: " + pyjson.PyRepr(k)})
+		Raise(&pyException{"KeyError", pyjson.PyRepr(k)})
 	}
 	return d.Get(k)
 }
@@ -230,7 +245,7 @@ func OrEmpty(v any) *pyjson.Map {
 	if m := pyjson.Dict(v); m != nil {
 		return m
 	}
-	Raise(&ValueError{Msg: "AttributeError: " + pyjson.PyRepr(v) + " has no attribute 'get'"})
+	Raise(&pyException{"AttributeError", pyjson.PyRepr(v) + " has no attribute 'get'"})
 	return nil
 }
 

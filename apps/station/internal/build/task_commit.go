@@ -64,7 +64,7 @@ func CheckScope(cell *Cell, task *pyjson.Map, files []string, args *Args) error 
 	}
 	if lane := laneName(cell); lane != "" {
 		other := map[string]bool{}
-		for _, name := range needForeignFiles(cell) {
+		for _, name := range ForeignFiles(cell) {
 			other[name] = true
 		}
 		var foreign []string
@@ -110,7 +110,7 @@ func CheckScope(cell *Cell, task *pyjson.Map, files []string, args *Args) error 
 	for _, name := range stringsOf(orNil(task.Get("files"))) {
 		allowed[name] = true
 	}
-	installed := needInstalledFiles(task) // what build.py install changed for this task needs no reason
+	installed := InstalledFiles(task) // what build.py install changed for this task needs no reason
 	var extra []string
 	for _, name := range files {
 		if len(allowed) > 0 && !allowed[name] && !installed[name] && !inList(frozen, name) {
@@ -229,7 +229,7 @@ func Take(cell *Cell, taskID, step string) (*pyjson.Map, error) {
 	kind := pyjson.PyStr(key(task, "kind"))
 	want, ok := StepFor[kind]
 	if !ok {
-		Raise(&ValueError{Msg: "KeyError: " + pyjson.PyRepr(key(task, "kind"))})
+		Raise(&pyException{"KeyError", pyjson.PyRepr(key(task, "kind"))})
 	}
 	if want != step {
 		return nil, Refuse(taskID+" is a ["+kind+"] task: complete it with '"+want+"', not '"+step+"'.", "wrong-step")
@@ -248,7 +248,7 @@ var taskIDListRe = regexp.MustCompile(S + `*\((?:(?:(?:FR|INV|AC)-` + D + `+|(?i
 func TaskMessage(cell *Cell, task *pyjson.Map) string {
 	text, ok := key(task, "text").(string)
 	if !ok {
-		Raise(&ValueError{Msg: "AttributeError: a task's text is not a string"})
+		Raise(&pyException{"AttributeError", "a task's text is not a string"})
 	}
 	summary := taskIDListRe.ReplaceAllLiteralString(strings.ReplaceAll(text, "`", ""), "")
 	summary = strings.TrimRight(pyjson.Slice(strings.Join(pyjson.Split(summary), " "), 0, 64), " —-,;:")
@@ -259,7 +259,7 @@ func TaskMessage(cell *Cell, task *pyjson.Map) string {
 	kind := pyjson.PyStr(key(task, "kind"))
 	prefix, ok := CommitPrefix[kind]
 	if !ok {
-		Raise(&ValueError{Msg: "KeyError: " + pyjson.PyRepr(kind)})
+		Raise(&pyException{"KeyError", pyjson.PyRepr(kind)})
 	}
 	return prefix + "(" + pyjson.PyStr(scope) + "): " + pyjson.PyStr(key(task, "id")) + " " + summary + " [" + cell.TicketID + "]"
 }
@@ -353,7 +353,7 @@ func RecoverInterrupted(cell *Cell, step string) (*pyjson.Map, error) {
 	}
 	foreign := map[string]bool{}
 	if laneName(cell) != "" {
-		for _, name := range needForeignFiles(cell) {
+		for _, name := range ForeignFiles(cell) {
 			foreign[name] = true
 		}
 	}
@@ -405,7 +405,7 @@ func RecoverInterrupted(cell *Cell, step string) (*pyjson.Map, error) {
 func stepOf(task *pyjson.Map) string {
 	step, ok := StepFor[pyjson.PyStr(key(task, "kind"))]
 	if !ok {
-		Raise(&ValueError{Msg: "KeyError: " + pyjson.PyRepr(key(task, "kind"))})
+		Raise(&pyException{"KeyError", pyjson.PyRepr(key(task, "kind"))})
 	}
 	return step
 }
@@ -414,7 +414,7 @@ func stepOf(task *pyjson.Map) string {
 // lane did so when it was opened for this command). The task, when it is the one this step was asked for.
 func ReachedByRecovery(cell *Cell, taskID, step string) (*pyjson.Map, error) {
 	var found *pyjson.Map
-	if isLane(cell) {
+	if IsLane(cell) {
 		found = cell.Recovered
 	} else if pyjson.Truthy(cell.State.Get("tasks")) && pyjson.Equal(cell.Info.Get("stage"), "building") {
 		var err error

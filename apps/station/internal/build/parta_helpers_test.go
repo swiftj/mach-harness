@@ -1,8 +1,7 @@
 package build
 
 // Test helpers for part A: Python's answer as JSON text (to compare with pyjson.Dumps of the Go answer, so order and
-// number types count), a fake cell on a folder for both languages, and test-only stand-ins for the functions part A
-// needs from other parts (each a copy of the Python function it names), set only where the other part has not set them.
+// number types count), a fake cell on a folder for both languages.
 
 import (
 	"bytes"
@@ -12,63 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"mach/station/internal/claim"
 	"mach/station/internal/pyjson"
 )
-
-func init() {
-	if needRecorded == nil {
-		needRecorded = func(cell *Cell, k string) any {
-			if cell.State.Has(k) {
-				return cell.State.Get(k)
-			}
-			if isLane(cell) && cell.Parent != nil {
-				return cell.Parent.State.Get(k)
-			}
-			return nil
-		}
-	}
-	if needSecondsBetween == nil {
-		needSecondsBetween = func(earlier, later any) (float64, bool) {
-			a, okA := claim.FromISOFormat(strings.ReplaceAll(pyjson.PyStr(earlier), "Z", "+00:00"))
-			b, okB := claim.FromISOFormat(strings.ReplaceAll(pyjson.PyStr(later), "Z", "+00:00"))
-			if !okA || !okB {
-				return 0, false
-			}
-			return pyjson.Round(max(b.Sub(a).Seconds(), 0.0), 1), true
-		}
-	}
-	if needTicketFiles == nil {
-		needTicketFiles = func(cell *Cell) ([]string, error) { return nil, Refuse("no ticket files in a test", "test") }
-	}
-	if needInstalledFiles == nil {
-		needInstalledFiles = func(task *pyjson.Map) map[string]bool {
-			out := map[string]bool{}
-			for _, item := range pyList(task.Get("installs")) {
-				if m := pyjson.Dict(item); m != nil {
-					for _, name := range stringsOf(orNil(m.Get("changed"))) {
-						out[name] = true
-					}
-				}
-			}
-			return out
-		}
-	}
-	if needLaneRecord == nil {
-		needLaneRecord = func(cell *Cell) *pyjson.Map {
-			record := pyjson.Dict(cell.State.Get("lanes"))
-			if record != nil {
-				if _, ok := record.Get("lanes").([]any); ok {
-					return record
-				}
-			}
-			return nil
-		}
-	}
-	if needWriteJSON == nil {
-		needWriteJSON = func(path string, data any) error { return WriteText(path, pyjson.Pretty(data)+"\n") }
-	}
-}
 
 // pyPrelude makes build.py importable as `build`, reads `data` from stdin, and defines FakeCell: enough of a Cell for
 // the functions here (a folder that is the project, the checkout and the cell's root; the settings; a state).
@@ -106,7 +50,7 @@ func pyAnswer(t *testing.T, code string, input any) string {
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("python3 is not here")
 	}
-	in := []byte(pyjson.Dumps(toPy(input)))
+	in := []byte(pyjson.Dumps(aToPy(input)))
 	prelude := strings.Replace(pyPrelude, "%q", quote(filepath.Join(repoRoot(t), "skills", "build", "scripts")), 1)
 	cmd := exec.Command("python3", "-B", "-c", prelude+code)
 	cmd.Stdin = bytes.NewReader(in)
@@ -135,12 +79,12 @@ func same(t *testing.T, what string, goValue any, python string) {
 }
 
 // toPy is a Go test value as pyjson's: maps (keys sorted) as *pyjson.Map, slices as []any, ints as int64.
-func toPy(v any) any {
+func aToPy(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
 		out := pyjson.NewMap()
 		for _, k := range sortedKeys(x) {
-			out.Set(k, toPy(x[k]))
+			out.Set(k, aToPy(x[k]))
 		}
 		return out
 	case map[string]string:
@@ -154,7 +98,7 @@ func toPy(v any) any {
 	case []any:
 		out := make([]any, len(x))
 		for i, item := range x {
-			out[i] = toPy(item)
+			out[i] = aToPy(item)
 		}
 		return out
 	case []*pyjson.Map:
@@ -166,7 +110,7 @@ func toPy(v any) any {
 	case [][]any:
 		out := make([]any, len(x))
 		for i, item := range x {
-			out[i] = toPy(item)
+			out[i] = aToPy(item)
 		}
 		return out
 	case int:

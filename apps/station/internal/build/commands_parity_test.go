@@ -113,7 +113,6 @@ const greetBoth = "def greet():\n    return 'hi'\n\n\ndef cell_extra():\n    ret
 // With PART A's changed_files and PART D's write_json stood in by their test copies, the same commands go further now: the
 // start up to its baseline run, resolve-main up to its test run.
 func TestCommandsWithStandInsParity(t *testing.T) {
-	withStandIns(t)
 	t.Run("start", func(t *testing.T) {
 		commandParity(t, `h.ready()`, []commandStep{step("start", ticket)})
 	})

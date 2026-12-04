@@ -104,7 +104,7 @@ func CheckoutIdentity(work string) any {
 // build.json.
 func SetupCommand(cell *Cell) string {
 	state := cell.State
-	if isLane(cell) && cell.Parent != nil {
+	if IsLane(cell) && cell.Parent != nil {
 		state = cell.Parent.State
 	}
 	if command, ok := state.Get("setup_cmd").(string); ok && pyjson.Strip(command) != "" {
@@ -189,7 +189,7 @@ func EnsureSetup(cell *Cell, save, force, atStart bool) (*pyjson.Map, error) {
 	}
 	runs.Set(work, record)
 	cell.State.Set("setup_runs", runs)
-	if isLane(cell) || save {
+	if IsLane(cell) || save {
 		if err := cell.Save(); err != nil {
 			return nil, err
 		}

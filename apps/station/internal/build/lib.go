@@ -1,6 +1,6 @@
 package build
 
-// The hidden `lib` command: what Python scripts that are not ported take from build.py as a module, reached as
+// The hidden `lib` command: what the Python scripts that still run in Python take from build.py as a module, reached as
 // `mach build --project <root> lib <name>`. One JSON object on stdin, one JSON value on stdout, exit 0. A refusal in any
 // name but `run` is exit 1 with {"refusal": {"code", "message"}}; an unknown name or unreadable input is exit 2 with one
 // line on stderr. Go code inside the program calls the functions behind the names directly.
@@ -66,8 +66,18 @@ func Lib(name string, given *string) int {
 		answer, _ = ParsePlanAny(text)
 	case "lanes-at-work":
 		root, _ := input.Get("cellroot").(string)
-		limit, _ := input.Get("limit").(int64)
-		found := LanesAtWork(pyjson.Path(root), int(limit))
+		var minutes float64 // timedelta(minutes=limit) takes an int, a float or a bool
+		switch limit := input.Get("limit").(type) {
+		case int64:
+			minutes = float64(limit)
+		case float64:
+			minutes = limit
+		case bool:
+			if limit {
+				minutes = 1
+			}
+		}
+		found := lanesAtWorkWithin(pyjson.Path(root), minutesSpan(minutes))
 		list := make([]any, len(found))
 		for i, item := range found {
 			list[i] = item

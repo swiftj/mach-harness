@@ -15,20 +15,20 @@ func CmdTry(cell *Cell, args *Args) (int, error) {
 	if err := cell.RequireStarted(); err != nil {
 		return 0, err
 	}
-	record := needLaneRecord(cell)
+	record := LaneRecord(cell)
 	lanesOpen := record != nil && pyjson.Equal(record.Get("state"), "open")
 	name := ""
 	if Given(args.Lane) {
 		name = *args.Lane
 	} else if Given(args.Task) && lanesOpen {
-		name = needLaneOf(cell, *args.Task)
+		name = LaneOf(cell, *args.Task)
 	}
 	where := cell
 	if name != "" {
 		if !lanesOpen {
 			return 0, Refuse("The lanes of "+cell.TicketID+" are not open, so there is no lane "+name+" to try in. Run: build.py try "+cell.TicketID, "lanes-not-open")
 		}
-		lane := needNewLane(cell, name)
+		lane := NewLane(cell, name)
 		if !pyjson.Truthy(lane.State.Get("tasks")) || !pyjson.IsDir(lane.Work()) {
 			return 0, Refuse("Lane "+name+" of "+cell.TicketID+" has no worktree yet.", "lane-not-open")
 		}
@@ -37,7 +37,7 @@ func CmdTry(cell *Cell, args *Args) (int, error) {
 		if record == nil {
 			record = pyjson.NewMap()
 		}
-		return 0, Refuse(needLanesOpenRefusal(cell, record)+" In a lane: build.py try "+cell.TicketID+" <task> (or --lane <L>).", "lanes-open")
+		return 0, Refuse(LanesOpenRefusal(cell, record)+" In a lane: build.py try "+cell.TicketID+" <task> (or --lane <L>).", "lanes-open")
 	}
 	var task *pyjson.Map
 	if Given(args.Task) {

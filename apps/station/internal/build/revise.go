@@ -42,21 +42,22 @@ func CmdRevise(cell *Cell, args *Args) (int, error) {
 		return 0, Refuse(pyjson.Path(*args.Findings)+": findings file not found.", "findings-missing")
 	}
 	// Bring the branch up to date with main before any revision work. A conflict refuses here and changes nothing.
-	resolvedFindings := ""
+	var resolvedFindings *string
 	if findingsGiven {
-		var err error
-		if resolvedFindings, err = pyjson.Resolve(*args.Findings); err != nil {
+		resolved, err := pyjson.Resolve(*args.Findings)
+		if err != nil {
 			Raise(err)
 		}
+		resolvedFindings = &resolved
 	}
-	synced, err := needBringUpToDate(cell, "revise", loop, resolvedFindings, "")
+	synced, err := BringUpToDate(cell, "revise", loop, resolvedFindings, "")
 	if err != nil {
 		return 0, err
 	}
 	var afterMerge any
 	if pyjson.Truthy(synced) {
 		if pyjson.Truthy(cell.State.Get("test_cmd")) {
-			ran, err := runTests(cell)
+			ran, err := RunTests(cell, nil)
 			if err != nil {
 				exc, ok := AsBuildError(err)
 				if !ok {
@@ -72,7 +73,7 @@ func CmdRevise(cell *Cell, args *Args) (int, error) {
 					cell.State.Set("suite", "red")
 				}
 				if pyjson.Equal(Key(ran, "exit_code"), int64(124)) {
-					afterMerge = needLimitWords(cell, ran, "carry on with the revision; its steps run the tests again", "the whole suite")
+					afterMerge = LimitWords(cell, ran, "carry on with the revision; its steps run the tests again", "the whole suite")
 				} else if !pyjson.Truthy(Key(ran, "passed")) {
 					main := pyjson.PyStr(Key(synced, "main"))
 					afterMerge = "The test suite passed when this ticket was last built and fails now that " + main + " is merged in: the newer code on " +
@@ -91,7 +92,7 @@ func CmdRevise(cell *Cell, args *Args) (int, error) {
 		if !known {
 			merges, ok := cell.State.SetDefault("main_merges", []any{}).([]any)
 			if !ok {
-				Raise(&ValueError{Msg: "AttributeError: main_merges is not a list"})
+				Raise(&pyException{"AttributeError", "main_merges is not a list"})
 			}
 			cell.State.Set("main_merges", append(merges, synced))
 		}
@@ -167,14 +168,8 @@ func CmdRevise(cell *Cell, args *Args) (int, error) {
 	if brief != nil {
 		shown.Set("brief", pyjson.Join(cell.Root, Brief))
 	}
-	var note any
-	if pyjson.Truthy(synced) {
-		if words := needMergeNote(synced); words != "" {
-			note = words
-		}
-	}
-	shown.Set("synced_with_main", note)
-	if words := needMainWords(cell, synced); words != nil {
+	shown.Set("synced_with_main", MergeNote(synced))
+	if words := MainWords(cell, synced); words != nil {
 		shown.Update(words)
 	}
 	shown.Update(pyjson.M("suite", cell.State.Get("suite"), "tests_after_merge", afterMerge, "next", steps))
@@ -236,14 +231,14 @@ func CmdStatus(cell *Cell, args *Args) (int, error) {
 	answer := pyjson.M("ticket_id", cell.TicketID, "stage", cell.Info.Get("stage"), "loop", cell.State.GetOr("loop", int64(0)), "suite", cell.State.Get("suite"),
 		"done", done, "tasks", int64(len(tasks)), "deviations", int64(len(pyjson.List(cell.State.Get("deviations")))),
 		"next", next, "workdir", cell.Work(), "adrs", adrs, "brief", brief)
-	if record := laneRecord(cell); record != nil {
+	if record := LaneRecord(cell); record != nil {
 		lanes := []any{}
 		for _, raw := range pyjson.List(record.Get("lanes")) {
 			entry := pyjson.Dict(raw)
 			if entry == nil {
-				Raise(&ValueError{Msg: "TypeError: a lane entry is not a dict"})
+				Raise(&pyException{"TypeError", "a lane entry is not a dict"})
 			}
-			lanes = append(lanes, pyjson.M("lane", Key(entry, "lane"), "status", needLaneStatus(cell, entry)))
+			lanes = append(lanes, pyjson.M("lane", Key(entry, "lane"), "status", LaneStatus(cell, entry)))
 		}
 		shown := pyjson.M("state", record.Get("state"), "lanes", lanes)
 		if waiting := pyjson.Dict(record.Get("waiting")); waiting != nil {

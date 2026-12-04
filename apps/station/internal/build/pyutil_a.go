@@ -129,7 +129,7 @@ func floatFloorDiv(vx, wx float64) float64 {
 func pyIntOf(v any) int64 {
 	switch x := v.(type) {
 	case nil:
-		Raise(&ValueError{Msg: "TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'"})
+		Raise(&pyException{"TypeError", "int() argument must be a string, a bytes-like object or a real number, not 'NoneType'"})
 	case bool:
 		if x {
 			return 1
@@ -150,7 +150,7 @@ func pyIntOf(v any) int64 {
 		}
 		Raise(&ValueError{Msg: "ValueError: invalid literal for int() with base 10: " + pyjson.PyRepr(x)})
 	}
-	Raise(&ValueError{Msg: "TypeError: int() argument must be a string, a bytes-like object or a real number, not " + pyjson.PyRepr(v)})
+	Raise(&pyException{"TypeError", "int() argument must be a string, a bytes-like object or a real number, not " + pyjson.PyRepr(v)})
 	return 0
 }
 
@@ -165,7 +165,7 @@ func pyFloatOf(v any) float64 {
 		}
 		Raise(&ValueError{Msg: "ValueError: could not convert string to float: " + pyjson.PyRepr(s)})
 	}
-	Raise(&ValueError{Msg: "TypeError: float() argument must be a string or a real number, not " + pyjson.PyRepr(v)})
+	Raise(&pyException{"TypeError", "float() argument must be a string or a real number, not " + pyjson.PyRepr(v)})
 	return 0
 }
 
@@ -377,15 +377,10 @@ func anyStrings(items []string) []any {
 
 // isLane is isinstance(cell, Lane): only a lane has a lane name. isCheckout is isinstance(cell, Checkout): the join's
 // worktree, a cell of another kind with no lane.
-func isLane(cell *Cell) bool     { return cell.Lane != nil }
-func isCheckout(cell *Cell) bool { return cell.Kind != nil && cell.Lane == nil }
-
-// laneName is cell.lane ("" for None).
-func laneName(cell *Cell) string {
-	if cell.Lane == nil {
-		return ""
-	}
-	return *cell.Lane
+// isCheckout is isinstance(cell, Checkout).
+func isCheckout(cell *Cell) bool {
+	_, ok := cell.Kind.(*CheckoutKind)
+	return ok
 }
 
 // withLane is `**({"lane": cell.lane} if cell.lane else {})` added to m.

@@ -228,7 +228,7 @@ func TestAsideWordsArePythons(t *testing.T) {
 }
 
 func TestReportPiecesArePythons(t *testing.T) {
-	// lanes_passed_alone, lanes_timing (seconds_between bridged to build.py's own) and report_lanes on recorded lanes.
+	// lanes_passed_alone, lanes_timing and report_lanes on recorded lanes.
 	record := `{"state": "joined", "setting": 3, "opened_at": "2026-12-01T10:00:00+00:00", "fork": "f", "plan": {"before": [], "after": ["T05"], "joined_because": null},
 	  "batches": [{"granted": 2}, {"granted": 1}],
 	  "lanes": [{"lane": "L1", "tasks": ["T01"], "files": ["a"], "status": "joined", "started_at": "2026-12-01T10:01:00+00:00", "finished_at": "2026-12-01T10:09:30+00:00",
@@ -251,15 +251,6 @@ build.report_lanes(SimpleNamespace(state={"lanes": {"state": "sequential", "lane
 print(json.dumps([build.lanes_passed_alone(views, rec, ["L1", "L2"]), build.lanes_passed_alone(views, rec, ["L1", "L3"]),
                   build.lanes_timing(rec), report, empty, build.lanes_timing({"lanes": []})]))`,
 		map[string]json.RawMessage{"record": json.RawMessage(record), "state": json.RawMessage(state), "report": json.RawMessage(report)}, &want)
-	needSecondsBetween = func(earlier, later any) any {
-		a, okA := Moment(earlier)
-		b, okB := Moment(later)
-		if !okA || !okB {
-			return nil
-		}
-		return pyjson.Round(max(b.Sub(a).Seconds(), 0), 1)
-	}
-	defer func() { needSecondsBetween = nil }()
 	rec := pyjson.Dict(loads(t, record))
 	views := map[string]*Cell{"L1": {State: pyjson.M("final_suite", "green")}, "L2": {State: pyjson.NewMap()}}
 	cell := &Cell{State: pyjson.Dict(loads(t, state))}

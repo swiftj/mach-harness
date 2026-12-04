@@ -6,10 +6,6 @@ package build
 // path, and the command run by this package's Main. Both runs see one frozen clock (build.py's now(), lifecycle's, claim's,
 // time.monotonic) and fixed Git author and committer dates, so commit IDs match. stdout, stderr, the exit code, the refs
 // and every file are compared.
-//
-// What part D calls in parts not ported here (needs_d.go) is bridged to the Python function itself for these tests: the
-// Go cell's state goes in, build.py's function runs on it, and its answer and the state it left come back (merged into the
-// Go objects in place, so references held by the caller stay true).
 
 import (
 	"bytes"
@@ -26,12 +22,10 @@ import (
 
 	"mach/station/internal/claim"
 	"mach/station/internal/lifecycle"
-	"mach/station/internal/pyjson"
 )
 
 // harnessPython is the one Python program the harness runs: mode "prep" (exec `code` with a LaneBase fixture `p` whose
-// project is the given folder), "main" (build.main(argv)) or "bridge" (one build.py function on a cell given with its
-// state). Every mode freezes the clocks first.
+// project is the given folder) or "main" (build.main(argv)). Every mode freezes the clocks first.
 const harnessPython = `
 import sys, os, io, json, time as _time
 from pathlib import Path
@@ -88,32 +82,6 @@ if mode == "prep":
     p.work = p.cellroot / "repo"
     exec(given["code"])
     sys.exit(0)
-if mode == "bridge" and given["kind"] == "none":
-    args = given["args"]
-    print(json.dumps({"result": getattr(build, given["func"])(*args), "args": args, "state": None, "refusal": None, "stdout": "", "stderr": ""}))
-    sys.exit(0)
-if mode == "bridge":
-    cell = build.Cell(Path(given["project"]), given["ticket"])
-    state = given["state"]
-    if given["kind"] == "lane":
-        obj = build.Lane(cell, given["lane"])
-        obj.state = state
-    elif given["kind"] == "checkout":
-        cell.state = state
-        obj = build.Checkout(cell, Path(given["work"]))
-    else:
-        cell.state = state
-        obj = cell
-    build._HELD[str(build.lanes_lock_path(cell.root))] = 1  # the Go side holds the lanes' lock
-    out, err = io.StringIO(), io.StringIO()
-    refusal = None
-    result = None
-    with redirect_stdout(out), redirect_stderr(err):
-        try:
-            result = getattr(build, given["func"])(obj, *given["args"])
-        except build.BuildError as exc:
-            refusal = {"code": exc.code, "message": str(exc)}
-    print(json.dumps({"result": result, "state": obj.state, "refusal": refusal, "stdout": out.getvalue(), "stderr": err.getvalue()}))
 `
 
 // harness is one run of the parity check: the folder whose "project" is the ticket's project, the frozen moment and the
@@ -149,7 +117,6 @@ func newHarness(t *testing.T) *harness {
 	os.Unsetenv("MACH_STATION_NATIVE")
 	os.Unsetenv("MACH_BUILD_SCRIPT")
 	os.Unsetenv("MACH_EXECUTION_ID")
-	wireBridges(h)
 	return h
 }
 
@@ -403,153 +370,4 @@ func maskText(text string, masked []string) string {
 		text = b.String()
 	}
 	return text
-}
-
-// ---- the bridges: needs_d.go's functions, run by build.py itself on the Go cell's state ----
-
-var bridgeHarness *harness
-
-func wireBridges(h *harness) {
-	bridgeHarness = h
-	needRecoverInterrupted = func(cell *Cell, step string) (*pyjson.Map, error) {
-		result, err := bridge(cell, "recover_interrupted", step)
-		return pyjson.Dict(result), err
-	}
-	needChangedFiles = func(cell *Cell) []string {
-		result, _ := bridge(cell, "changed_files")
-		return strs(pyjson.List(result))
-	}
-	needSpecExcerpt = func(cell *Cell, ids []string) *pyjson.Map {
-		result, _ := bridge(cell, "spec_excerpt", toAnyList(ids))
-		return pyjson.Dict(result)
-	}
-	needWholeSuiteRecord = func(cell *Cell) *pyjson.Map {
-		_, _ = bridge(cell, "whole_suite_record")
-		return pyjson.Dict(cell.State.Get("whole_suite"))
-	}
-	needRunSuiteToPass = func(cell *Cell, step string, task *pyjson.Map) (*pyjson.Map, error) {
-		result, err := bridge(cell, "run_suite_to_pass", step, task)
-		return pyjson.Dict(result), err
-	}
-	needLimitWords = func(cell *Cell, result *pyjson.Map, again, what string) string {
-		said, _ := bridge(cell, "limit_words", result, again, what)
-		return pyjson.PyStr(said)
-	}
-	needFoldLaneHeavy = func(whole, own *pyjson.Map) {
-		answer := bridgeArgs("fold_lane_heavy", whole, own)
-		mergeInPlace(whole, pyjson.List(answer)[0])
-	}
-	needSecondsBetween = func(earlier, later any) any {
-		value, _ := bridge(nil, "seconds_between", earlier, later)
-		return value
-	}
-}
-
-// bridge runs build.py's function on the cell (a Lane, a Checkout or the cell, with its state as the Go side holds it)
-// and merges the state it leaves into the Go cell's in place.
-func bridge(cell *Cell, function string, args ...any) (any, error) {
-	h := bridgeHarness
-	input := pyjson.M("mode", "bridge", "func", function, "args", args, "project", h.project, "ticket", "LOCAL-001", "kind", "cell",
-		"lane", nil, "work", nil, "state", pyjson.NewMap())
-	if cell != nil {
-		input.Set("state", cell.State)
-		input.Set("project", cell.Project)
-		input.Set("ticket", cell.TicketID)
-		if IsLane(cell) {
-			input.Set("kind", "lane")
-			input.Set("lane", laneName(cell))
-		} else if _, ok := cell.Kind.(*CheckoutKind); ok {
-			input.Set("kind", "checkout")
-			input.Set("work", cell.Work())
-		}
-	} else {
-		input.Set("kind", "none") // a function of no cell
-	}
-	data := pyjson.Dumps(input)
-	status, out, errs := h.pythonText(data)
-	if status != 0 {
-		panic(fmt.Sprintf("bridge %s: %d\n%s\n%s", function, status, out, errs))
-	}
-	answer, err := pyjson.Loads([]byte(out))
-	if err != nil {
-		panic(fmt.Sprintf("bridge %s: %v\n%s", function, err, out))
-	}
-	got := pyjson.Dict(answer)
-	bridgeLastArgs = got.Get("args")
-	_, _ = Stdout.Write([]byte(pyjson.PyStr(got.Get("stdout"))))
-	_, _ = Stderr.Write([]byte(pyjson.PyStr(got.Get("stderr"))))
-	if cell != nil {
-		if state := pyjson.Dict(got.Get("state")); state != nil {
-			if IsLane(cell) {
-				cell.State = mergeInPlace(cell.State, state).(*pyjson.Map)
-			} else {
-				mergeInPlace(cell.State, state)
-			}
-		}
-	}
-	if refusal := pyjson.Dict(got.Get("refusal")); refusal != nil {
-		return nil, Refuse(pyjson.PyStr(refusal.Get("message")), pyjson.PyStr(refusal.Get("code")))
-	}
-	return got.Get("result"), nil
-}
-
-func (h *harness) pythonText(data string) (int, string, string) {
-	cmd := exec.Command("python3", "-B", "-c", harnessPython)
-	cmd.Stdin = strings.NewReader(data)
-	cmd.Env = os.Environ()
-	cmd.Dir = h.base
-	var out, errs bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errs
-	err := cmd.Run()
-	if err != nil {
-		if exit, ok := err.(*exec.ExitError); ok {
-			return exit.ExitCode(), out.String(), errs.String()
-		}
-		panic(err)
-	}
-	return 0, out.String(), errs.String()
-}
-
-// mergeInPlace makes old hold what new holds, keeping old's maps (and the maps in its lists) as the same objects where
-// both sides have one, so a reference the Go caller holds sees the change as a Python caller would.
-func mergeInPlace(old, new any) any {
-	om, okO := old.(*pyjson.Map)
-	nm, okN := new.(*pyjson.Map)
-	if okO && okN && om != nil {
-		for _, k := range om.Keys() {
-			if !nm.Has(k) {
-				om.Pop(k)
-			}
-		}
-		// keep the new order: re-set every key in new's order
-		values := map[string]any{}
-		for _, k := range nm.Keys() {
-			values[k] = mergeInPlace(om.Get(k), nm.Get(k))
-		}
-		for _, k := range om.Keys() {
-			om.Pop(k)
-		}
-		for _, k := range nm.Keys() {
-			om.Set(k, values[k])
-		}
-		return om
-	}
-	ol, okO := old.([]any)
-	nl, okN := new.([]any)
-	if okO && okN && len(ol) == len(nl) {
-		for i := range nl {
-			ol[i] = mergeInPlace(ol[i], nl[i])
-		}
-		return ol
-	}
-	return new
-}
-
-// bridgeLastArgs is the arguments of the last call of a function of no cell, as build.py's function left them.
-var bridgeLastArgs any
-
-// bridgeArgs runs build.py's function of no cell and gives back its arguments as it left them (it changes them in place).
-func bridgeArgs(function string, args ...any) any {
-	_, _ = bridge(nil, function, args...)
-	return bridgeLastArgs
 }

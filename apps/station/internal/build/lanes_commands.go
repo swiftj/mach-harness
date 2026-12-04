@@ -17,13 +17,6 @@ import (
 	"mach/station/internal/workspace"
 )
 
-// pyException is a Python exception no `except (OSError, ValueError)` catches (AttributeError, TypeError, KeyError), for
-// what build.py would fail on with a traceback.
-type pyException struct{ Name, Msg string }
-
-func (e *pyException) Error() string  { return e.Name + ": " + e.Msg }
-func (e *pyException) PyName() string { return e.Name }
-
 // appendTo is `d.setdefault(k, []).append(item)`.
 func appendTo(d *pyjson.Map, k string, item any) {
 	list, ok := d.SetDefault(k, []any{}).([]any)
@@ -284,7 +277,7 @@ func MakeLaneFresh(cell, lane *Cell, entry *pyjson.Map, branch, why string) erro
 	t := cell.TicketID
 	var filesRef any
 	if pyjson.IsDir(lane.Work()) && RegisteredWorktree(cell, lane.Work(), branch) {
-		stray := needChangedFiles(lane)
+		stray := ChangedFiles(lane)
 		if len(stray) > 0 {
 			saved, err := landing.SetAsideFiles(lane.Work(), stray, NextRef(cell, "refs/mach/lane-files/"+t+"/"+name),
 				"Uncommitted files in lane "+name+", set aside when the lane was made fresh ["+t+"]")
@@ -534,7 +527,7 @@ func CmdLanesOpen(cell *Cell, args *Args) (int, error) {
 		}
 		first = pyjson.Equal(record.Get("state"), "planned")
 		if first {
-			if _, err := needRecoverInterrupted(cell, "lanes-open"); err != nil {
+			if _, err := RecoverInterrupted(cell, "lanes-open"); err != nil {
 				return err
 			}
 			suite := cell.State.Get("suite")
@@ -548,7 +541,7 @@ func CmdLanesOpen(cell *Cell, args *Args) (int, error) {
 				code, finished = GoSequential(cell, record, why, 0, pyjson.M("suite", suite, "cause", "suite-not-green")), true
 				return nil
 			}
-			dirty := needChangedFiles(cell)
+			dirty := ChangedFiles(cell)
 			if len(dirty) > 0 {
 				shown := dirty
 				if len(shown) > 5 {
@@ -583,7 +576,7 @@ func CmdLanesOpen(cell *Cell, args *Args) (int, error) {
 				}
 				madeFresh = append(madeFresh, name)
 			} else if pyjson.Truthy(lane.State.Get("tasks")) && pyjson.IsDir(lane.Work()) {
-				if err := FileLock(LanesLockPath(cell.Root), func() error { _, err := needRecoverInterrupted(lane, "lanes-open"); return err }); err != nil {
+				if err := FileLock(LanesLockPath(cell.Root), func() error { _, err := RecoverInterrupted(lane, "lanes-open"); return err }); err != nil {
 					return err
 				}
 			}
@@ -700,7 +693,7 @@ func CmdLanesOpen(cell *Cell, args *Args) (int, error) {
 					seconds = pyjson.Round(Monotonic()-started, 1)
 					made = append(made, madeWorktree{lane, branch, newBranch})
 					if pyjson.Truthy(lane.State.Get("tasks")) {
-						if err := FileLock(LanesLockPath(cell.Root), func() error { _, err := needRecoverInterrupted(lane, "lanes-open"); return err }); err != nil {
+						if err := FileLock(LanesLockPath(cell.Root), func() error { _, err := RecoverInterrupted(lane, "lanes-open"); return err }); err != nil {
 							return err
 						}
 					}

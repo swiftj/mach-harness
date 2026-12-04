@@ -177,9 +177,8 @@ func OwnFiles(cell *Cell) map[string]bool {
 	names := map[string]bool{}
 	var files []string
 	if err := Catch(func() error {
-		var err error
-		files, err = needTicketFiles(cell)
-		return err
+		files = TicketFiles(cell)
+		return nil
 	}); err == nil { // before any change (the start's baseline) there is nothing of the ticket's
 		for _, name := range files {
 			names[name] = true
@@ -188,7 +187,7 @@ func OwnFiles(cell *Cell) map[string]bool {
 	for _, name := range ChangedFiles(cell) {
 		names[name] = true
 	}
-	for _, name := range stringsOf(orNil(needRecorded(cell, "test_files"))) {
+	for _, name := range stringsOf(orNil(Recorded(cell, "test_files"))) {
 		names[name] = true
 	}
 	delete(names, "")
@@ -297,15 +296,6 @@ func RunSuiteToPass(cell *Cell, step string, task, light *pyjson.Map) (*pyjson.M
 	RecordFlaky(cell, entry, task)
 	second.Set("suspected_flaky", entry)
 	return second, nil
-}
-
-// appendTo is d.setdefault(k, []).append(item).
-func appendTo(d *pyjson.Map, k string, item any) {
-	list, ok := d.SetDefault(k, []any{}).([]any)
-	if !ok {
-		Raise(&ValueError{Msg: "AttributeError: " + k + " is not a list"})
-	}
-	d.Set(k, append(list, item))
 }
 
 // RecordFlaky is record_flaky(cell, entry, task): keep a suspected flaky run in the build state; in a lane also on the

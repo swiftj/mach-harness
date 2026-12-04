@@ -33,7 +33,7 @@ func Recorded(cell *Cell, key string) any {
 	if cell.State.Has(key) {
 		return cell.State.Get(key)
 	}
-	if cell.Lane != nil && cell.Parent != nil {
+	if IsLane(cell) && cell.Parent != nil {
 		return cell.Parent.State.Get(key)
 	}
 	return nil
@@ -123,7 +123,7 @@ func LintToolsMissing(result *pyjson.Map) string {
 // LintNotSetUpWords is lint_not_set_up_words(cell, lint, evidence, tail): the start's refusal when the lint command
 // cannot run in the ticket's checkout for want of its tools.
 func LintNotSetUpWords(cell *Cell, lint, evidence, tail string) string {
-	command := needSetupCommand(cell)
+	command := SetupCommand(cell)
 	had := "No setup command is recorded. Give the build one that installs what the project needs (npm ci or make setup, say), and the " +
 		"start runs it in the checkout first: build.py start " + cell.TicketID + ` --setup-cmd "<command>", or set build.commands.setup ` +
 		"in .factory/config.json."
@@ -166,7 +166,7 @@ func RecordChecksAtStart(cell *Cell, args *Args) (*pyjson.Map, error) {
 		}
 		missing := ""
 		if !pyjson.Truthy(ran.Get("passed")) {
-			if missing = needEnvironmentFault(ran); missing == "" {
+			if missing = EnvironmentFault(ran); missing == "" {
 				missing = LintToolsMissing(ran)
 			}
 		}
@@ -289,7 +289,7 @@ func (s stringSet) sorted() []string {
 
 // TicketFiles is ticket_files(cell): the files this ticket's build has changed so far, committed or not, that exist now.
 func TicketFiles(cell *Cell) []string {
-	changes := needOwnChanges(cell)
+	changes := OwnChanges(cell)
 	names := stringSet{}
 	if paths := changes.Get("paths"); paths != nil {
 		for _, name := range pyjson.List(paths) {
@@ -303,7 +303,7 @@ func TicketFiles(cell *Cell) []string {
 			}
 		}
 	}
-	for _, name := range needChangedFiles(cell) {
+	for _, name := range ChangedFiles(cell) {
 		names[name] = true
 	}
 	out := []string{}
@@ -349,7 +349,7 @@ func RunFormatter(cell *Cell, command string, files, keep []string) (*pyjson.Map
 		command = strings.ReplaceAll(command, "{files}", strings.Join(names, " "))
 	}
 	snapshot := map[string][]byte{}
-	for _, name := range setOf(needChangedFiles(cell), files).sorted() {
+	for _, name := range setOf(ChangedFiles(cell), files).sorted() {
 		snapshot[name] = readBytes(pyjson.Join(work, name))
 	}
 	ran, err := RunCommand(cell, command, LintTimeout, "")
@@ -361,7 +361,7 @@ func RunFormatter(cell *Cell, command string, files, keep []string) (*pyjson.Map
 		before = append(before, name)
 	}
 	changed := []string{}
-	for _, name := range setOf(before, needChangedFiles(cell)).sorted() {
+	for _, name := range setOf(before, ChangedFiles(cell)).sorted() {
 		old, had := snapshot[name]
 		now := readBytes(pyjson.Join(work, name))
 		if !had || (now == nil) != (old == nil) || string(now) != string(old) {
@@ -465,7 +465,7 @@ func FormatProblem(checked *pyjson.Map) string {
 func appendTask(cell *Cell, task *pyjson.Map) {
 	list, ok := Key(cell.State, "tasks").([]any)
 	if !ok {
-		Raise(&ValueError{Msg: "AttributeError: tasks is not a list"})
+		Raise(&pyException{"AttributeError", "tasks is not a list"})
 	}
 	cell.State.Set("tasks", append(list, task))
 }
@@ -534,7 +534,7 @@ func CmdLint(cell *Cell, args *Args) (int, error) {
 		return 0, err
 	}
 	if Given(args.Lane) {
-		lane, err := needOpenLane(cell, *args.Lane, args.Holder, "lint")
+		lane, err := OpenLane(cell, *args.Lane, args.Holder, "lint")
 		if err != nil {
 			return 0, err
 		}
@@ -600,7 +600,7 @@ func CmdLint(cell *Cell, args *Args) (int, error) {
 // the task the open one. step names the command in the refusals' words.
 func openTaskOf(cell *Cell, args *Args, step, nothing, notOpen string, example func(first string) string) (*Cell, *pyjson.Map, error) {
 	taskID := Str(args.Task)
-	cell, err := needRoute(cell, taskID, args.Holder, step)
+	cell, err := Route(cell, taskID, args.Holder, step)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -632,7 +632,7 @@ func stepFor(task *pyjson.Map) string {
 	name, _ := kind.(string)
 	step, ok := StepFor[name]
 	if !ok {
-		Raise(&ValueError{Msg: "KeyError: " + pyjson.PyRepr(kind)})
+		Raise(&pyException{"KeyError", pyjson.PyRepr(kind)})
 	}
 	return step
 }
@@ -652,7 +652,7 @@ func CmdFormat(cell *Cell, args *Args) (int, error) {
 			"no-format-command")
 	}
 	id := pyjson.PyStr(Key(task, "id"))
-	files := needChangedFiles(cell)
+	files := ChangedFiles(cell)
 	if len(files) == 0 {
 		Answer(pyjson.M("status", "NOTHING_TO_FORMAT", "task", Key(task, "id"), "note", id+" has changed no file yet, so there is nothing to format."), true)
 		return 0, nil

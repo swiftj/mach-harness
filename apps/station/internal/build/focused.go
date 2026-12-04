@@ -52,7 +52,7 @@ func SuiteMode(cell *Cell) string {
 			return mode
 		}
 	}
-	stored := needRecorded(cell, "suite_mode")
+	stored := Recorded(cell, "suite_mode")
 	for _, mode := range SuiteModes {
 		if pyjson.Equal(stored, mode) {
 			return mode
@@ -339,7 +339,7 @@ func RunnerCommands(cell *Cell, kind string, files []string) ([]*pyjson.Map, str
 	}
 	switch kind {
 	case "python":
-		python, ok := needRecorded(cell, "test_file_cmd").(string)
+		python, ok := Recorded(cell, "test_file_cmd").(string)
 		if !ok {
 			return nil, "no checked command runs one Python test file on its own"
 		}

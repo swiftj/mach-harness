@@ -6,8 +6,7 @@
 //
 // Refusals. `raise BuildError(message, code=...)` is `return ..., Refuse(message, code)` (Refusef formats). A refusal is
 // an ordinary Go error of type *BuildError {Message, Code}; `except BuildError as exc` is `if b, ok := AsBuildError(err)`.
-// Main prints "refused: <Message>" on stderr, records gate.evaluated with Code, and exits 1. A command not ported yet
-// refuses with code "not-ported".
+// Main prints "refused: <Message>" on stderr, records gate.evaluated with Code, and exits 1.
 //
 // Other exceptions. A function that can raise returns error as its last result. Python's OSError is any os-package
 // error (or *OSError); ValueError is *ValueError, pyjson's *JSONDecodeError and *DecodeError; IsOSError and IsValueError

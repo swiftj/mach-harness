@@ -3,7 +3,7 @@ package build
 // build.py's "dependencies the plan adds": install, and what the finish reports beside it (the installs, the entry points
 // note, the ADRs).
 //
-// dependencies_module() is not ported: it refuses only when the intent station's dependencies.py could not be imported,
+// dependencies_module() has no Go counterpart: it refuses only when the intent station's dependencies.py could not be imported,
 // and the Go program has the dependencies package built in, so that refusal cannot happen.
 
 import (
@@ -37,7 +37,7 @@ func InstalledFiles(task *pyjson.Map) map[string]bool {
 // it cannot be read), in dependency_files' order.
 func FileDigests(work string) *pyjson.Map {
 	found := pyjson.NewMap()
-	for _, name := range needDependencyFiles(work) {
+	for _, name := range DependencyFiles(work) {
 		data, err := os.ReadFile(pyjson.Join(work, name))
 		if err != nil {
 			found.Set(name, nil)
@@ -184,7 +184,7 @@ func CmdInstall(cell *Cell, args *Args) (int, error) {
 			quoted[i] = pyjson.ShlexQuote(word)
 		}
 		command := strings.Join(quoted, " ")
-		ran, err := RunCommand(cell, command, needSetupTimeout(cell), pyjson.Join(cell.Work(), key.folder))
+		ran, err := RunCommand(cell, command, SetupTimeout(cell), pyjson.Join(cell.Work(), key.folder))
 		if err != nil {
 			return 0, err
 		}
@@ -201,8 +201,8 @@ func CmdInstall(cell *Cell, args *Args) (int, error) {
 		}
 		record := pyjson.M("packages", packages, "manager", key.manager, "folder", key.folder, "command", command, "exit_code", Key(ran, "exit_code"),
 			"seconds", Key(ran, "seconds"), "changed", changed, "at", NowISO(), "loop", cell.State.GetOr("loop", int64(0)))
-		if cell.Lane != nil {
-			record.Set("lane", *cell.Lane)
+		if laneName(cell) != "" {
+			record.Set("lane", laneName(cell))
 		}
 		if !pyjson.Truthy(Key(ran, "passed")) {
 			if err := KeepInstalls(cell, task, done); err != nil {
@@ -294,13 +294,13 @@ func KeepInstalls(cell *Cell, task *pyjson.Map, done []*pyjson.Map) error {
 	}
 	installs, ok := task.SetDefault("installs", []any{}).([]any)
 	if !ok {
-		Raise(&ValueError{Msg: "AttributeError: installs is not a list"})
+		Raise(&pyException{"AttributeError", "installs is not a list"})
 	}
 	for _, item := range done {
 		installs = append(installs, item)
 	}
 	task.Set("installs", installs)
-	if command := needSetupCommand(cell); command != "" {
+	if command := SetupCommand(cell); command != "" {
 		runs := pyjson.Dict(cell.State.Get("setup_runs"))
 		if runs == nil {
 			runs = pyjson.NewMap()
@@ -323,8 +323,8 @@ func KeepInstalls(cell *Cell, task *pyjson.Map, done []*pyjson.Map) error {
 			total = whole
 		}
 		work := cell.Work()
-		runs.Set(work, pyjson.M("command", command, "fingerprint", needDependencyFingerprint(work), "files", needDependencyFiles(work),
-			"checkout", needCheckoutIdentity(work), "at", NowISO(), "seconds", total, "by", "build.py install for "+pyjson.PyStr(Key(task, "id"))))
+		runs.Set(work, pyjson.M("command", command, "fingerprint", DependencyFingerprint(work), "files", DependencyFiles(work),
+			"checkout", CheckoutIdentity(work), "at", NowISO(), "seconds", total, "by", "build.py install for "+pyjson.PyStr(Key(task, "id"))))
 		cell.State.Set("setup_runs", runs)
 	}
 	if err := cell.Save(); err != nil {
@@ -337,8 +337,8 @@ func KeepInstalls(cell *Cell, task *pyjson.Map, done []*pyjson.Map) error {
 	Telemetry(cell.Root, "gate.evaluated", "build", func() any {
 		data := pyjson.M("gate", "build.install", "outcome", "pass", "reason_code", nil, "overridden_by_reason", false, "task", Key(task, "id"),
 			"packages", packages)
-		if cell.Lane != nil {
-			data.Set("lane", *cell.Lane)
+		if laneName(cell) != "" {
+			data.Set("lane", laneName(cell))
 		}
 		return data
 	})

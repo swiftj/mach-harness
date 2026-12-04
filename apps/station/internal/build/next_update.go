@@ -63,7 +63,7 @@ func bDict(v any) *pyjson.Map {
 	if m := pyjson.Dict(v); m != nil {
 		return m
 	}
-	Raise(&ValueError{Msg: "AttributeError: " + pyjson.PyRepr(v) + " has no attribute 'get'"})
+	Raise(&pyException{"AttributeError", pyjson.PyRepr(v) + " has no attribute 'get'"})
 	return nil
 }
 
@@ -106,15 +106,6 @@ func StaleConflict(cell *Cell, conflict *pyjson.Map) bool {
 	return local != "" && !pyjson.Equal(local, conflict.Get("main_commit"))
 }
 
-// stepWords is f"{STEP_FOR[task['kind']]}": a kind STEP_FOR does not have is the KeyError Python raises.
-func stepFor(task *pyjson.Map) string {
-	step, ok := StepFor[pyjson.PyStr(Key(task, "kind"))]
-	if _, isString := Key(task, "kind").(string); !ok || !isString {
-		Raise(&ValueError{Msg: "KeyError: " + pyjson.PyRepr(task.Get("kind"))})
-	}
-	return step
-}
-
 // BetweenTasksRefusal is between_tasks_refusal(cell): why main cannot be brought in between tasks now; "" (None) when it can.
 func BetweenTasksRefusal(cell *Cell) string {
 	record := LaneRecord(cell)
@@ -122,7 +113,7 @@ func BetweenTasksRefusal(cell *Cell) string {
 		return "The ticket's lanes are open, and each lane was forked from the ticket's branch, so main is not brought in now. The lanes " +
 			"are joined first; then build.py next " + cell.TicketID + " brings main in before the next task."
 	}
-	if dirty := needChangedFiles(cell); len(dirty) > 0 {
+	if dirty := ChangedFiles(cell); len(dirty) > 0 {
 		task := cell.NextTask()
 		step := "its step"
 		if task != nil {
@@ -183,7 +174,7 @@ func UpdateBetweenTasks(cell *Cell, asked bool) (*pyjson.Map, error) {
 				return nil, nil
 			}
 		}
-		if len(needChangedFiles(cell)) > 0 {
+		if len(ChangedFiles(cell)) > 0 {
 			return nil, nil
 		}
 	}
@@ -201,7 +192,7 @@ func UpdateBetweenTasks(cell *Cell, asked bool) (*pyjson.Map, error) {
 			synced.Set("asked", true)
 		}
 		bAppendTo(cell.State, "main_merges", synced)
-		needMarkWholeSuiteDue(cell, synced)
+		MarkWholeSuiteDue(cell, synced)
 	}
 	return synced, cell.Save()
 }
@@ -224,15 +215,15 @@ func CmdNext(cell *Cell, args *Args) (int, error) {
 		return 0, err
 	}
 	if Given(args.Lane) {
-		return needLaneNext(cell, *args.Lane, Str(args.Holder))
+		return LaneNext(cell, *args.Lane, args.Holder)
 	}
 	record := LaneRecord(cell)
 	if record != nil && pyjson.Equal(record.Get("state"), "open") {
-		return 0, Refuse(needLanesOpenRefusal(cell, record), "lanes-open")
+		return 0, Refuse(LanesOpenRefusal(cell, record), "lanes-open")
 	}
 	building := pyjson.Equal(cell.Info.Get("stage"), "building")
 	if building {
-		if _, err := needRecoverInterrupted(cell, "next"); err != nil {
+		if _, err := RecoverInterrupted(cell, "next"); err != nil {
 			return 0, err
 		}
 	}
@@ -263,7 +254,7 @@ func CmdNext(cell *Cell, args *Args) (int, error) {
 		main.Set("note", strings.Join(parts, " "))
 	}
 	task := cell.NextTask()
-	if record != nil && pyjson.Equal(record.Get("state"), "planned") && task != nil && needLaneOf(cell, pyjson.PyStr(Key(task, "id"))) != "" {
+	if record != nil && pyjson.Equal(record.Get("state"), "planned") && task != nil && LaneOf(cell, pyjson.PyStr(Key(task, "id"))) != "" {
 		lanes := []any{}
 		for _, raw := range pyList(Key(record, "lanes")) {
 			lanes = append(lanes, Key(bDict(raw), "lane"))

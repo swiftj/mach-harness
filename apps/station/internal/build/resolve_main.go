@@ -174,7 +174,7 @@ func ResolveStart(cell *Cell, conflict *pyjson.Map, main, branch, theirs string)
 			// A person already merged main in and resolved it: their commit is checked and recorded, and the ticket goes on.
 			return AcceptPersonResolution(cell, conflict, theirs, main, "", "")
 		}
-		if dirty := needChangedFiles(cell); len(dirty) > 0 {
+		if dirty := ChangedFiles(cell); len(dirty) > 0 {
 			return 0, Refuse("The ticket's checkout has uncommitted changes ("+strings.Join(bHead(dirty, 5), ", ")+"), so the builder cannot start merging "+main+" "+
 				"into it. Nothing was changed. The builder commits them with the step they belong to, or backs them out, then "+
 				"runs build.py resolve-main "+cell.TicketID+" again.", "uncommitted-changes")
@@ -183,7 +183,7 @@ func ResolveStart(cell *Cell, conflict *pyjson.Map, main, branch, theirs string)
 		if MergingCommit(cell) == "" {
 			// A clean merge needs no resolving: it is committed the usual way, by the station that brings main in.
 			Git(cell.Work(), "merge", "--abort")
-			if merged.ReturnCode == 0 && len(needChangedFiles(cell)) == 0 {
+			if merged.ReturnCode == 0 && len(ChangedFiles(cell)) == 0 {
 				return 0, Refuse("Merging "+main+" ("+bFirst(theirs, 12)+") into "+branch+" changes nothing now, so there is nothing to resolve. The line "+
 					"carries the ticket on from where it is.", "already-up-to-date")
 			}
@@ -235,7 +235,7 @@ func ResolveAbort(cell *Cell, conflict *pyjson.Map, main, branch string) (int, e
 	if err := cell.SaveInfo(); err != nil {
 		return 0, err
 	}
-	left := needChangedFiles(cell)
+	left := ChangedFiles(cell)
 	Telemetry(cell.Root, "gate.evaluated", "build", func() any {
 		return pyjson.M("gate", "build.resolve-main", "outcome", "pass", "reason_code", "backed-out", "overridden_by_reason", false, "backed_out", true)
 	})
@@ -465,7 +465,7 @@ func RecordResolution(cell *Cell, conflict *pyjson.Map, record *pyjson.Map) erro
 		// The build carries on from the merge. A person's merge was not tested by the station, so the whole suite runs at the
 		// next green or done step.
 		if !pyjson.Equal(record.Get("by"), "builder") {
-			needMarkWholeSuiteDue(cell, record)
+			MarkWholeSuiteDue(cell, record)
 			if err := cell.Save(); err != nil {
 				return err
 			}
@@ -495,7 +495,7 @@ func PersonResolutionProblem(cell *Cell, conflict *pyjson.Map, theirs, main stri
 	if !isAncestor(cell, theirs) {
 		return "The ticket's branch does not hold " + main + " (" + bFirst(theirs, 12) + ") yet, so the conflict is not resolved there.", nil
 	}
-	if dirty := needChangedFiles(cell); len(dirty) > 0 {
+	if dirty := ChangedFiles(cell); len(dirty) > 0 {
 		return "The ticket's checkout has uncommitted changes (" + strings.Join(bHead(dirty, 5), ", ") + "), so the resolution is not committed yet.", nil
 	}
 	before := bStrOr(conflict.Get("branch_commit"))

@@ -45,11 +45,6 @@ func AsBuildError(err error) (*BuildError, bool) {
 	return nil, false
 }
 
-// notPorted is what a command not ported yet answers: a refusal, so the program says so and exits 1.
-func notPorted(command string) error {
-	return Refuse(command+" is not ported to mach build yet.", "not-ported")
-}
-
 // ValueError and OSError are Python's, for a Go function to return where build.py raises (or catches) one. Errors from
 // the os package (*fs.PathError, *os.LinkError, *os.SyscallError, syscall.Errno, *exec.Error) count as OSError already.
 type ValueError struct{ Msg string }
@@ -142,3 +137,10 @@ func Catch(run func() error) (err error) {
 	}()
 	return run()
 }
+
+// pyException is a Python exception no `except (OSError, ValueError)` catches (KeyError, AttributeError, TypeError,
+// IndexError), for what build.py would fail on with a traceback.
+type pyException struct{ Name, Msg string }
+
+func (e *pyException) Error() string  { return e.Name + ": " + e.Msg }
+func (e *pyException) PyName() string { return e.Name }

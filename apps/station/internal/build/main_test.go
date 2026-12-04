@@ -9,7 +9,7 @@ import (
 	"mach/station/internal/pyjson"
 )
 
-func TestMainRefusesWhatIsNotPortedAndRecordsIt(t *testing.T) {
+func TestMainRecordsRefusals(t *testing.T) {
 	project := cellFixture(t, 0)
 	var code int
 	stdout, stderr := capture(func() { code = Main([]string{"--project", project, "start", "T-1"}) })
@@ -23,9 +23,9 @@ func TestMainRefusesWhatIsNotPortedAndRecordsIt(t *testing.T) {
 	}
 	// next, status and lanes record no refusal
 	before := string(log)
-	capture(func() { code = Main([]string{"--project", project, "next", "T-1"}) })
+	out, _ := capture(func() { code = Main([]string{"--project", project, "next", "T-1"}) })
 	after, _ := os.ReadFile(filepath.Join(project, ".factory", "worktrees", "T-1", "lifecycle.jsonl"))
-	if code != 1 || string(after) != before {
+	if code != 0 || out != "{\n  \"status\": \"ALL_TASKS_DONE\",\n  \"next\": \"build.py finish T-1\"\n}\n" || string(after) != before {
 		t.Fatalf("next: %d\n%s", code, after)
 	}
 	// no cell: the refusal comes from Cell()
@@ -71,7 +71,7 @@ func TestLib(t *testing.T) {
 		t.Fatalf("%d %q", code, out)
 	}
 	code, out, _ = call(`{"argv": ["next", "T-1"]}`, "--project", project, "lib", "run")
-	if code != 0 || out != `{"code": 1, "stdout": "", "stderr": "refused: next is not ported to mach build yet.\n", "refusal": {"code": "not-ported", "message": "next is not ported to mach build yet."}}`+"\n" {
+	if code != 0 || out != `{"code": 0, "stdout": "{\n  \"status\": \"ALL_TASKS_DONE\",\n  \"next\": \"build.py finish T-1\"\n}\n", "stderr": "", "refusal": null}`+"\n" {
 		t.Fatalf("%d %q", code, out)
 	}
 }

@@ -61,7 +61,7 @@ func RefusedAttempt(cell *Cell, task *pyjson.Map, exc *BuildError) error {
 		since = attempts.Get("first_at")
 	}
 	seconds := 0.0
-	if s, ok := needSecondsBetween(since, at); ok {
+	if s, ok := SecondsBetween(since, at); ok {
 		seconds = s
 	}
 	attempts.Set("seconds", seconds)
@@ -109,12 +109,12 @@ func KeepTestRecords(cell *Cell, task *pyjson.Map) {
 				item.Set("attempts", task.Get("attempts"))
 			}
 		}
-		if isLane(cell) {
+		if IsLane(cell) {
 			cell.State = disk
 			return cell.Save()
 		}
 		disk.Set("updated_at", NowISO())
-		return needWriteJSON(cell.StatePath, disk)
+		return WriteJSON(cell.StatePath, disk)
 	})
 }
 

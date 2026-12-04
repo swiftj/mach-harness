@@ -34,7 +34,7 @@ func floatOf(value any) float64 {
 // FoldLaneTestTime is fold_lane_test_time(cell, views): every lane's whole-suite runs and focused runs, added to build.json's
 // once (lanes_folded).
 func FoldLaneTestTime(cell *Cell, order []string, views map[string]*Cell) {
-	whole := needWholeSuiteRecord(cell)
+	whole := WholeSuiteRecord(cell)
 	focused := pyjson.Dict(cell.State.Get("test_time"))
 	if focused == nil {
 		focused = pyjson.NewMap()
@@ -52,7 +52,7 @@ func FoldLaneTestTime(cell *Cell, order []string, views map[string]*Cell) {
 		}
 		whole.Set("runs", int64(pyInt(orZero(whole.Get("runs")))+pyInt(orZero(own.Get("runs")))))
 		whole.Set("seconds_total", pyjson.Round(floatOf(whole.Get("seconds_total"))+floatOf(own.Get("seconds_total")), 1))
-		needFoldLaneHeavy(whole, own)
+		FoldLaneHeavy(whole, own)
 		spent := pyjson.Dict(lane.State.Get("test_time"))
 		if spent == nil {
 			spent = pyjson.NewMap()
@@ -700,7 +700,7 @@ func LanesTiming(record *pyjson.Map) *pyjson.Map {
 		}
 		var elapsed any
 		if pyjson.Truthy(start) && pyjson.Truthy(entry.Get("finished_at")) {
-			elapsed = needSecondsBetween(start, entry.Get("finished_at"))
+			elapsed = secondsOrNone(start, entry.Get("finished_at"))
 		}
 		item := pyjson.M("lane", key(entry, "lane"), "status", entry.Get("status"), "started_at", start, "finished_at", entry.Get("finished_at"),
 			"elapsed_seconds", elapsed, "test_seconds", entry.Get("test_seconds"), "worktree_seconds", entry.Get("worktree_seconds"))
@@ -725,7 +725,7 @@ func LanesTiming(record *pyjson.Map) *pyjson.Map {
 				latest = end
 			}
 		}
-		wall = needSecondsBetween(record.Get("opened_at"), latest)
+		wall = secondsOrNone(record.Get("opened_at"), latest)
 	}
 	summedRounded := round1(pySum(elapsedAll))
 	var ratio any

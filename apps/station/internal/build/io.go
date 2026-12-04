@@ -57,14 +57,38 @@ func LoadJSON(path string, def any) any {
 }
 
 // LoadMap is `load_json(path, {}) or {}` where the caller then treats the value as a dict: the file's object, or a new
-// empty one when it is missing, unreadable, not JSON, or falsy. A JSON value that is truthy but not an object is
-// returned as nil (the Python would fail on it later); use LoadJSON to see it.
+// empty one when it is missing, unreadable, not JSON, or falsy. A JSON value that is truthy but not an object (a list, a
+// number, a string) makes Python fail with an AttributeError at the first .get() on it, a step or two later and before
+// anything is written; here the same AttributeError is raised at once.
 func LoadMap(path string) *pyjson.Map {
 	value := LoadJSON(path, pyjson.NewMap())
 	if !pyjson.Truthy(value) {
 		return pyjson.NewMap()
 	}
-	return pyjson.Dict(value)
+	m := pyjson.Dict(value)
+	if m == nil {
+		Raise(&pyException{"AttributeError", "'" + pyTypeName(value) + "' object has no attribute 'get'"})
+	}
+	return m
+}
+
+// pyTypeName is type(value).__name__ for a JSON value.
+func pyTypeName(value any) string {
+	switch value.(type) {
+	case nil:
+		return "NoneType"
+	case bool:
+		return "bool"
+	case int64:
+		return "int"
+	case float64:
+		return "float"
+	case string:
+		return "str"
+	case []any:
+		return "list"
+	}
+	return "dict"
 }
 
 // WriteText is Path.write_text(text, encoding="utf-8"): the file truncated and written in place (not atomically).
