@@ -4,6 +4,7 @@ import (
 	"mach/internal/cli"
 	"mach/internal/factory/belt"
 	"mach/internal/factory/decide"
+	"mach/internal/factory/decide/notify"
 	"mach/internal/factory/doctor"
 	"mach/internal/factory/intake"
 	"mach/internal/factory/intake/baseline"
@@ -27,6 +28,9 @@ type Options struct {
 	Tree func() *cli.Command
 	// System is the machine the supervisor starts, finds and stops programs on; the zero System is this computer.
 	System *supervise.System
+	// Notify is the machine decide's notifications are sent from (banners, posts); nil for this computer. A test gives
+	// its own, so that no banner or message leaves it.
+	Notify *notify.Machine
 }
 
 // Factory is the five parts joined: one value per part, each holding its needs filled from the others.
