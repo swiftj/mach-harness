@@ -24,11 +24,11 @@ import (
 // named rule is later replaced is flagged in status and refresh, never changed. (tests/test_mach_shipped_effects.py
 // StudioTest)
 
-const shippedSpec = "specs/slices/SLICE-001-invite-teammate.md"
+const shippedSpecPath = "specs/slices/SLICE-001-invite-teammate.md"
 
-// shippedAtHead is the Factory's reading of the shipped rules at the project's HEAD: SLICE-001's four invariants,
+// fixedShippedAtHead is the Factory's reading of the shipped rules at the project's HEAD: SLICE-001's four invariants,
 // nine requirements and five decision rules, with SLICE-001/FR-01 replaced once SLICE-009's spec is committed.
-func shippedAtHead(_ context.Context, project string) work.Shipped {
+func fixedShippedAtHead(_ context.Context, project string) work.Shipped {
 	ctx := context.Background()
 	head, err := gitx.At(project).Out(ctx, "rev-parse", "HEAD")
 	if err != nil {
@@ -75,12 +75,12 @@ func shippedProject(t *testing.T) (*testkit.Project, string) {
 	t.Helper()
 	p := testkit.New(t)
 	p.Root = &cli.Command{Name: "mach", Sub: Commands(Needs{GitHub: &tracker.Fake{NoTool: true, Issues: map[int]*tracker.FakeIssue{}, Fail: map[string][]*tracker.Failure{}},
-		Shipped: shippedAtHead})}
+		Shipped: fixedShippedAtHead})}
 	data, err := os.ReadFile(filepath.Join("..", "slice", "testdata", "SLICE-001-invite-teammate.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.Write(shippedSpec, string(data))
+	p.Write(shippedSpecPath, string(data))
 	p.Commit("SLICE-001 shipped")
 	ok(t, p, "project", "init", "--name", "Team Space", "--vision", "Teams work in one place.", "--outcome", "Admins add colleagues themselves.")
 	ok(t, p, "epic", "add", "--title", "Members", "--criterion", "An admin can add and remove members.")

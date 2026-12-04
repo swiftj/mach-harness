@@ -126,4 +126,3 @@ func TestMocksTheNextRefreshBringsThePictures(t *testing.T) {
 		t.Fatalf("recorded: %+v", w.Mocks)
 	}
 }
-

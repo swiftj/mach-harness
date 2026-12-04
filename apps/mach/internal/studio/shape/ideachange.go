@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"mach/internal/cli"
 	"mach/internal/gitx"
@@ -75,7 +76,9 @@ type shippedRule struct {
 
 // shippedView is the shipped rules with the effects their slices declared, read from the specs at the integration
 // branch's local head. 0.38.1 compiled it with current.py compile_view; this reads the same effect rows through the
-// validator's own reading of a spec, and takes the rules and whether each is in force from shipped.read.
+// validator's own reading of a spec, in slice order, and takes the rules and whether each is in force from
+// shipped.read. A rule's epic title is the one the latest spec of its epic names in its header line, as compile_view
+// titled an epic.
 func (s *Studio) shippedView(ctx context.Context) (string, map[string]*shippedRule, []string) {
 	commit, shipped := s.shipped(ctx)
 	records := map[string]*shippedRule{}
@@ -97,18 +100,20 @@ func (s *Studio) shippedView(ctx context.Context) (string, map[string]*shippedRu
 		known = append(known, slice.ShippedRule{Rule: key})
 	}
 	repo := gitx.At(s.Project)
-	for _, sliceID := range sortedKeys(paths) {
+	epicTitles := map[string]string{} // an epic -> the title the latest spec of it names
+	sliceIDs := sortedKeys(paths)
+	slices.SortStableFunc(sliceIDs, func(a, b string) int { return idNumber(a) - idNumber(b) }) // current.py order
+	for _, sliceID := range sliceIDs {
 		text, err := repo.Raw(ctx, "show", commit+":"+paths[sliceID])
 		if err != nil {
 			continue
 		}
 		lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
-		epicTitle := ""
 		for i, line := range lines {
 			if strings.HasPrefix(line, "# ") {
 				if i+2 < len(lines) && lines[i+1] == "" {
 					if m := specHeaderRE.FindStringSubmatch(lines[i+2]); m != nil {
-						epicTitle = m[1]
+						epicTitles[m[2]] = m[1]
 						lines = append(lines[:i+1], lines[i+3:]...)
 					}
 				}
@@ -133,12 +138,7 @@ func (s *Studio) shippedView(ctx context.Context) (string, map[string]*shippedRu
 		}
 		for id, t := range texts {
 			if r := records[sliceID+"/"+id]; r != nil {
-				r.text = t
-			}
-		}
-		for _, r := range records {
-			if r.sliceID == sliceID {
-				r.epicTitle = epicTitle
+				r.text = shownText(t)
 			}
 		}
 		// The effect rows count only when the section is declared and every row checks out against the shipped rules,
@@ -159,6 +159,11 @@ func (s *Studio) shippedView(ctx context.Context) (string, map[string]*shippedRu
 			if target == nil {
 				continue
 			}
+			// A rule an earlier slice already replaced or retired is a conflict for a person to read; a later slice
+			// saying it is kept confirms nothing (current.py compile_view).
+			if row.Effect == "kept" && len(target.supersededBy) > 0 {
+				continue
+			}
 			switch row.Effect {
 			case "kept":
 				target.confirmedBy = append(target.confirmedBy, [2]string{sliceID, deref(row.InSlice)})
@@ -177,7 +182,30 @@ func (s *Studio) shippedView(ctx context.Context) (string, map[string]*shippedRu
 			}
 		}
 	}
+	for _, r := range records {
+		r.epicTitle = epicTitles[r.epicID]
+	}
 	return commit, records, order
+}
+
+// shownText is a rule's text as the current view shows it: control and format characters taken out, whitespace
+// folded, at most 400 characters. 0.38.1: explain.py clean.
+func shownText(text string) string {
+	var b strings.Builder
+	for _, r := range text {
+		switch {
+		case r == '\t' || r == '\n' || r == '\r':
+			b.WriteRune(' ')
+		case unicode.In(r, unicode.C):
+		default:
+			b.WriteRune(r)
+		}
+	}
+	folded := strings.Join(strings.Fields(b.String()), " ")
+	if runes := []rune(folded); len(runes) > 400 {
+		return string(runes[:399]) + "…"
+	}
+	return folded
 }
 
 // matrixText is a decision rule in words: the conditions it narrows, and what happens. 0.38.1: current.py _matrix_text.

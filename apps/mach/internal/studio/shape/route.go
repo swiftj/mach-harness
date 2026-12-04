@@ -229,9 +229,10 @@ func (s *Studio) IdeaSize(ctx context.Context, id string) (Answer, error) {
 		return nil, err
 	}
 	smallRules := 1
+	var settingsNotes []string
 	if w, err := s.brief(); err == nil {
-		limits, _ := w.SmallLimits()
-		smallRules = limits.ChangedShippedRules
+		limits, notes := w.SmallLimits()
+		smallRules, settingsNotes = limits.ChangedShippedRules, notes
 	}
 	var out Answer
 	err = ideas.Held(id, func() error {
@@ -288,6 +289,9 @@ func (s *Studio) IdeaSize(ctx context.Context, id string) (Answer, error) {
 			"high_risk": risk, "concerns": concerns, "rule": RouteRule(smallRules), "factory_authorized": false,
 			"note": s.say(fmt.Sprintf("MACH counted and named the route; nothing was created. Propose a map next (idea map %s --from <file>).", id),
 				"MACH counted and named the route; nothing was created. A map of slices is proposed next.")}
+		if len(settingsNotes) > 0 { // a setting out of range, read as its default
+			out["settings_notes"] = settingsNotes
+		}
 		return nil
 	})
 	return out, err

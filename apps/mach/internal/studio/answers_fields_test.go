@@ -61,14 +61,6 @@ func TestValidateAnswersAnInvalidWorkspace(t *testing.T) {
 	}
 }
 
-func strs(list []any) []string {
-	out := make([]string, len(list))
-	for i, v := range list {
-		out[i], _ = v.(string)
-	}
-	return out
-}
-
 // TestSliceCheckAnswersItsProblems: a check that finds errors, or open questions with --ready, is answered (exit 0)
 // with ready false and every problem, recorded first; never refused.
 func TestSliceCheckAnswersItsProblems(t *testing.T) {
