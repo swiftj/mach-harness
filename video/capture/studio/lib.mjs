@@ -3,7 +3,7 @@
 //
 // Nothing under web/e2e is edited; its libraries are imported read-only. Everything runs on 127.0.0.1.
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -100,11 +100,7 @@ function seed(world) {
 export async function startStudio() {
   const { binary } = buildHost();
   const world = createWorld({ claude: "fake", turns });
-  // Our copy of the stand-in claude: the e2e one plus a "summary" turn (a message that asks to confirm).
-  const shebang = readFileSync(join(world.bin, "claude"), "utf8").split("\n")[0];
-  const copy = readFileSync(join(here, "fakes/claude.py"), "utf8").replace(/^#!.*\n/, shebang + "\n");
-  writeFileSync(join(world.bin, "claude"), copy);
-  chmodSync(join(world.bin, "claude"), 0o755);
+  // The e2e stand-in claude also plays the "summary" turn (a message that asks to confirm).
   seed(world);
   const host = await startHost(binary, world.pm, world.env);
   return {
