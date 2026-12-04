@@ -13,11 +13,12 @@ func TestMainRefusesWhatIsNotPortedAndRecordsIt(t *testing.T) {
 	project := cellFixture(t, 0)
 	var code int
 	stdout, stderr := capture(func() { code = Main([]string{"--project", project, "start", "T-1"}) })
-	if code != 1 || stdout != "" || stderr != "refused: start is not ported to mach build yet.\n" {
+	// start is ported (PART B): the fixture's cell has no stage, so it is refused with wrong-stage, printed and recorded the same way.
+	if code != 1 || stdout != "" || stderr != "refused: The ticket's stage is 'None', not 'planned'. The intent skill must finish the spec, contracts and plan first.\n" {
 		t.Fatalf("%d %q %q", code, stdout, stderr)
 	}
 	log, err := os.ReadFile(filepath.Join(project, ".factory", "worktrees", "T-1", "lifecycle.jsonl"))
-	if err != nil || !strings.Contains(string(log), `"reason_code":"not-ported"`) || !strings.Contains(string(log), `"gate":"build.start"`) {
+	if err != nil || !strings.Contains(string(log), `"reason_code":"wrong-stage"`) || !strings.Contains(string(log), `"gate":"build.start"`) {
 		t.Fatalf("telemetry: %v %s", err, log)
 	}
 	// next, status and lanes record no refusal
