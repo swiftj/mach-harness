@@ -22,10 +22,10 @@ func TestMainRefusesWhatIsNotPortedAndRecordsIt(t *testing.T) {
 	}
 	// next, status and lanes record no refusal
 	before := string(log)
-	capture(func() { code = Main([]string{"--project", project, "status", "T-1"}) })
+	capture(func() { code = Main([]string{"--project", project, "next", "T-1"}) })
 	after, _ := os.ReadFile(filepath.Join(project, ".factory", "worktrees", "T-1", "lifecycle.jsonl"))
 	if code != 1 || string(after) != before {
-		t.Fatalf("status: %d\n%s", code, after)
+		t.Fatalf("next: %d\n%s", code, after)
 	}
 	// no cell: the refusal comes from Cell()
 	_, stderr = capture(func() { code = Main([]string{"--project", project, "status", "T-2"}) })
@@ -69,8 +69,8 @@ func TestLib(t *testing.T) {
 	if code != 1 || out != `{"refusal": {"code": "no-cell", "message": "MACH has no work on this machine for nope. Groom the ticket with the intent skill first."}}`+"\n" {
 		t.Fatalf("%d %q", code, out)
 	}
-	code, out, _ = call(`{"argv": ["status", "T-1"]}`, "--project", project, "lib", "run")
-	if code != 0 || out != `{"code": 1, "stdout": "", "stderr": "refused: status is not ported to mach build yet.\n", "refusal": {"code": "not-ported", "message": "status is not ported to mach build yet."}}`+"\n" {
+	code, out, _ = call(`{"argv": ["next", "T-1"]}`, "--project", project, "lib", "run")
+	if code != 0 || out != `{"code": 1, "stdout": "", "stderr": "refused: next is not ported to mach build yet.\n", "refusal": {"code": "not-ported", "message": "next is not ported to mach build yet."}}`+"\n" {
 		t.Fatalf("%d %q", code, out)
 	}
 }
