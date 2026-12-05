@@ -46,8 +46,15 @@ func (s *session) checkModels(ctx context.Context) []Row {
 		case "no claude":
 			return []Row{row(id, title, NotChecked, "Not checked: the 'claude' program is not on PATH, so no model could be asked.", again)}
 		}
-		return []Row{row(id, title, NotChecked, fmt.Sprintf("Not checked: no model's answer said whether it can be used (%s). Nothing was changed.",
-			found.NotChecked), again)}
+		detail := fmt.Sprintf("Not checked: no model's answer said whether it can be used (%s). Nothing was changed.", found.NotChecked)
+		if strings.Contains(found.NotChecked, "did not answer within") && s.env("CLAUDECODE") != "" {
+			// Seen on 0.50.0: Claude Code ran the doctor in its sandbox, where the Claude Code the doctor starts reached no
+			// model and was stopped at the limit; the same check from a terminal answered at once.
+			return []Row{row(id, title, NotChecked, detail+" The doctor is running inside Claude Code. Where Claude Code runs commands in its "+
+				"sandbox, a Claude Code started from there may not reach its models, and the same check answers from a terminal.",
+				"Run .factory/bin/mach doctor --models in a terminal outside Claude Code, in this project. What it finds is kept for this machine.")}
+		}
+		return []Row{row(id, title, NotChecked, detail, again)}
 	}
 	on := found.At
 	if len(on) > 10 {

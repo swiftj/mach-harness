@@ -77,6 +77,22 @@ func TestNoKeyTokenOrSecretReachesTheRun(t *testing.T) {
 	}
 }
 
+func TestARunTrustsWhatThePersonsShellTrustsAndWhatIsLeftOutIsNamed(t *testing.T) {
+	environ := []string{"HOME=/h", "NODE_EXTRA_CA_CERTS=/etc/company.pem", "SSL_CERT_FILE=/etc/ca.pem", "ALL_PROXY=socks5h://localhost:1080",
+		"ANTHROPIC_BASE_URL=https://gateway.example", "ANTHROPIC_API_KEY=sk", "CLAUDE_CODE_USE_BEDROCK=1", "AWS_REGION=us-east-1", "EDITOR=vi",
+		"CLAUDE_CODE_SESSION_ID=abc", "HTTPS_PROXY=http://proxy"}
+	joined := strings.Join(Environment(environ), "\n")
+	for _, kept := range []string{"NODE_EXTRA_CA_CERTS=/etc/company.pem", "SSL_CERT_FILE=/etc/ca.pem", "ALL_PROXY=socks5h://localhost:1080"} {
+		if !strings.Contains(joined, kept) {
+			t.Errorf("%s is kept", kept)
+		}
+	}
+	want := []string{"ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "AWS_REGION", "CLAUDE_CODE_USE_BEDROCK"}
+	if got := LeftOut(environ); !slices.Equal(got, want) {
+		t.Errorf("left out: %v, want %v", got, want)
+	}
+}
+
 func TestMachineLocalStateAndMACHAreDeniedToTheFileTools(t *testing.T) {
 	denied := Protected("/p", "/p/.factory/local/claude-plugin")
 	for _, want := range []string{"Edit(//p/.factory/local/**)", "Edit(//p/.claude/**)", "Edit(//p/.factory/local/claude-plugin/**)"} {

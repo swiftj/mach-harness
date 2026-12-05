@@ -362,6 +362,8 @@ type Answer struct {
 	Usable *bool  `json:"usable"`
 	Code   string `json:"code,omitzero"`
 	Why    string `json:"why,omitzero"`
+	// TimedOut says the model was stopped at the time limit without an answer. Not kept in the record.
+	TimedOut bool `json:"-"`
 }
 
 // Probe asks one model one short question, with env as the program's whole environment.
@@ -371,7 +373,12 @@ func Probe(ctx context.Context, claude, model, dir string, env []string) Answer 
 		return Answer{Why: "Claude Code could not be started (" + err.Error() + ")"}
 	}
 	if res.TimedOut {
-		return Answer{Why: "it did not answer within 60 seconds"}
+		// What it had printed when it was stopped is the only word on why it was still running.
+		why := "it did not answer within 60 seconds"
+		if said := strings.Join(strings.Fields(tail(res.Stderr+"\n"+res.Stdout, 300)), " "); said != "" {
+			why += "; before it was stopped it printed: " + said
+		}
+		return Answer{Why: why, TimedOut: true}
 	}
 	var result map[string]jsontext.Value
 	for _, line := range strings.Split(res.Stdout, "\n") {
