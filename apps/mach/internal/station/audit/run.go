@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"mach/internal/commandenv"
+	"mach/internal/num"
 	"mach/internal/proc"
 )
 
@@ -30,7 +30,7 @@ func tail(text string, n int) string {
 	return text[cut:]
 }
 
-func round1(seconds float64) float64 { return math.Round(seconds*10) / 10 }
+func round1(seconds float64) float64 { return num.Round(seconds, 1) }
 
 // pythonSyntax is the build of a language with no build step: every Python file must at least compile. Python itself
 // is asked, as it is the only reader that agrees with it; without it the build cannot be checked here.

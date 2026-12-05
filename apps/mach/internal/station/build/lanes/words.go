@@ -2,8 +2,9 @@ package lanes
 
 import (
 	"fmt"
-	"math"
 	"strings"
+
+	"mach/internal/num"
 )
 
 // Duration is seconds as a person reads them: "42 s", "3 min 05 s", "1 h 02 min"; "not recorded" for none.
@@ -11,7 +12,7 @@ func Duration(seconds *float64) string {
 	if seconds == nil {
 		return "not recorded"
 	}
-	total := int(math.Round(*seconds))
+	total := num.Whole(*seconds)
 	if total < 60 {
 		return fmt.Sprintf("%d s", total)
 	}

@@ -13,7 +13,6 @@ package timing
 
 import (
 	"fmt"
-	"math"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -21,6 +20,7 @@ import (
 	"time"
 
 	"mach/internal/factory/decide/loose"
+	"mach/internal/num"
 	"mach/internal/store"
 )
 
@@ -78,7 +78,7 @@ func Span(seconds *float64) string {
 
 // SpanOf is Span of a known length.
 func SpanOf(seconds float64) string {
-	whole := int(math.Round(seconds))
+	whole := num.Whole(seconds)
 	if whole < 60 {
 		return fmt.Sprintf("%d s", whole)
 	}
@@ -106,11 +106,11 @@ func SpanOf(seconds float64) string {
 // Seconds is seconds as the time lines name a test file's share: "14 s", "2.5 s".
 func Seconds(seconds float64) string {
 	if seconds < 10 {
-		s := strconv.FormatFloat(math.Round(seconds*10)/10, 'f', 1, 64)
+		s := strconv.FormatFloat(num.Round(seconds, 1), 'f', 1, 64)
 		s = strings.TrimSuffix(strings.TrimRight(s, "0"), ".")
 		return s + " s"
 	}
-	return strconv.Itoa(int(math.Round(seconds))) + " s"
+	return strconv.Itoa(num.Whole(seconds)) + " s"
 }
 
 // Moments is the time of every record of the ticket's lifecycle.jsonl that has one, sorted.

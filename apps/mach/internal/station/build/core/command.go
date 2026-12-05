@@ -3,7 +3,6 @@ package core
 import (
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"mach/internal/commandenv"
+	"mach/internal/num"
 	"mach/internal/proc"
 	"mach/internal/refusal"
 )
@@ -90,7 +90,7 @@ func (b *Build) RunCommand(command string, timeout time.Duration, folder string)
 }
 
 // Round1 is x to a tenth.
-func Round1(x float64) float64 { return math.Round(x*10) / 10 }
+func Round1(x float64) float64 { return num.Round(x, 1) }
 
 func installed(name, where string, environ []string) bool {
 	if strings.Contains(name, "/") {

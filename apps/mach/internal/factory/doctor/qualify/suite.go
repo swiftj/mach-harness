@@ -3,13 +3,13 @@ package qualify
 import (
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"mach/internal/commandenv"
+	"mach/internal/num"
 	"mach/internal/proc"
 	"mach/internal/refusal"
 )
@@ -92,7 +92,7 @@ func (q *run) runOne(env *commandenv.Env, tree, command, source, log string) (Co
 			}
 			break
 		}
-		seconds := math.Round(res.Took.Seconds()*10) / 10
+		seconds := num.Round(res.Took.Seconds(), 1)
 		took = &seconds
 		output = strings.TrimSpace(res.Stdout + "\n" + res.Stderr)
 		if len(output) > 2000 {

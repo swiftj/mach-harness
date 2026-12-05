@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"mach/internal/num"
 )
 
 // Prediction is the label every estimate carries.
@@ -120,7 +122,7 @@ func EstimateOf(fixed float64, lanes [][]Step, atOnce int, sharedTests bool, gro
 	return Estimate{Seconds: round1(total), Batches: batches, LanesWallSeconds: round1(walls)}
 }
 
-func round1(x float64) float64 { return math.Round(x*10) / 10 }
+func round1(x float64) float64 { return num.Round(x, 1) }
 
 // ---------------------------------------------------------------- the build report as measure reads it
 
@@ -400,7 +402,7 @@ func Predict(lanePlan Plan, report *Report, costs Costs) Predicted {
 		rec.Tasks = []TaskTime{}
 	}
 	if elapsed != nil && *elapsed != 0 && testsTotal != nil {
-		rec.TestShare = some(math.Round(*testsTotal / *elapsed * 1000) / 1000)
+		rec.TestShare = some(num.Round(*testsTotal/(*elapsed), 3))
 	}
 	if timing.TestRuns.OK && timing.TestRuns.Value == math.Trunc(timing.TestRuns.Value) {
 		n := int(timing.TestRuns.Value)

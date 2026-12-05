@@ -3,7 +3,6 @@ package landing
 import (
 	"context"
 	"fmt"
-	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -12,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"mach/internal/num"
 	"mach/internal/refusal"
 	"mach/internal/station/build/core"
 )
@@ -378,7 +378,7 @@ func (s *joining) now() time.Time {
 }
 
 func (s *joining) timed(name string, started time.Time) {
-	s.r.Seconds[name] = math.Round(s.now().Sub(started).Seconds()*10) / 10
+	s.r.Seconds[name] = num.Round(s.now().Sub(started).Seconds(), 1)
 }
 
 func (s *joining) setAside(lane string, because ...Because) {

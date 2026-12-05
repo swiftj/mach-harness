@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,6 +14,7 @@ import (
 
 	"mach/internal/commandenv"
 	"mach/internal/config"
+	"mach/internal/num"
 	"mach/internal/proc"
 	"mach/internal/station/audit"
 	"mach/internal/store"
@@ -349,9 +349,9 @@ func (s *session) recordedSlowRuns() []recordedRun {
 
 func secondsWords(seconds float64) string {
 	if seconds < 10 {
-		return strconv.FormatFloat(math.Round(seconds*10)/10, 'f', -1, 64) + " s"
+		return strconv.FormatFloat(num.Round(seconds, 1), 'f', -1, 64) + " s"
 	}
-	return strconv.Itoa(int(math.Round(seconds))) + " s"
+	return strconv.Itoa(num.Whole(seconds)) + " s"
 }
 
 // checkSlowTests: the slowest test files and their share of a whole run, from the most recent whole runs the build
@@ -400,7 +400,7 @@ func (s *session) checkSlowTests() []Row {
 		if count > 1 {
 			times = fmt.Sprintf(", in %d of %d runs", a.times, count)
 		}
-		shown = append(shown, fmt.Sprintf("`%s`: %s of %s (%d%%%s)", a.name, secondsWords(a.took), secondsWords(a.total), int(math.Round(100*a.share)), times))
+		shown = append(shown, fmt.Sprintf("`%s`: %s of %s (%d%%%s)", a.name, secondsWords(a.took), secondsWords(a.total), num.Whole(100*a.share), times))
 	}
 	detail := fmt.Sprintf("From the last whole run of %d %s, the slowest test files and their share of a whole run: %s.",
 		count, plural(count, "ticket", "tickets"), strings.Join(shown, "; "))
