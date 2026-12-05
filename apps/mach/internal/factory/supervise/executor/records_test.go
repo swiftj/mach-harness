@@ -99,7 +99,7 @@ func TestMACHsRecordsAndGitsFoldersAreDeniedToTheFileTools(t *testing.T) {
 			t.Errorf("%s is mach's record, and the file tools may write it", rel)
 		}
 	}
-	for _, rel := range []string{".git/config", ".git/hooks/post-checkout", ".git/worktrees/LOCAL-001/HEAD", ".git", ".factory/intake/ledger.json",
+	for _, rel := range []string{".git/config", ".git/hooks/post-checkout", ".git/worktrees/LOCAL-001/HEAD", ".git", ".factory/config.json", ".factory/intake/ledger.json",
 		".factory/audit-report.json", ".factory/audit-due.json", ".factory/inbox/14.json", ".factory/tickets/LOCAL-001.md",
 		".factory/local/runner.json", ".factory/bin/mach", ".claude/skills/mach/SKILL.md"} {
 		if denied(rules, shop+"/"+rel) == "" {

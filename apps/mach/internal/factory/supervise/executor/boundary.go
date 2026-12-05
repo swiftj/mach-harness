@@ -45,7 +45,9 @@
 //	                                                |   decision.json, findings.md, ratings.json, person-findings.md
 //
 // Outside a ticket's folder no agent is told to write anything of MACH's or Git's, and the file tools are denied: the
-// project's .git (its hooks and config run the next time anyone runs Git), .factory/intake/** (the ledger that says which ticket an execution is for), .factory/audit-report.json
+// project's .git (its hooks and config run the next time anyone runs Git), .factory/config.json (it names the test,
+// build and app-start commands the stations run: they change only through mach, as `build set-commands` and `verify
+// save-run` change them, with their own checks), .factory/intake/** (the ledger that says which ticket an execution is for), .factory/audit-report.json
 // and audit-due.json (the readiness gate), .factory/inbox/** and .factory/tickets/** (the tickets as taken in),
 // .factory/local/** (MACH's machine-local state and the plugin the run loads), .factory/bin/** (the program the run is
 // allowed to run) and .claude/**. Files `mach verify do` and `capture` write under evidence/checks/<ID>/ are written by
@@ -204,8 +206,8 @@ var ticketRecords = []string{
 
 // projectRecords is what the file tools may not edit in the project outside a ticket's folder, relative to the project:
 // Git's folder, and MACH's records no agent is told to write.
-var projectRecords = []string{".git", ".git/**", ".factory/intake/**", ".factory/audit-report.json", ".factory/audit-due.json",
-	".factory/inbox/**", ".factory/tickets/**"}
+var projectRecords = []string{".git", ".git/**", ".factory/config.json", ".factory/intake/**", ".factory/audit-report.json",
+	".factory/audit-due.json", ".factory/inbox/**", ".factory/tickets/**"}
 
 // Protected is the edits no run may make with the file tools, whatever the allow list says: MACH's own files, the
 // Factory's machine-local state, the folder that holds mach itself, MACH's records and Git's folders (the package

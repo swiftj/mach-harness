@@ -503,6 +503,9 @@ func (p Policy) MayExecute() (bool, string) {
 var unrestrictedRE = regexp.MustCompile(`^Bash\((?:\S*/)?(python[0-9.]*|pypy[0-9.]*|node|nodejs|deno|bun|ruby|perl|php|lua|sh|bash|zsh|dash|ksh|fish|env|xargs|exec|` +
 	`npx|npm|pnpm|yarn|uv|uvx|pip[0-9.]*|make|osascript|open|sudo|su|ssh|docker|podman) \*\)$`)
 
+// machRuleRE is a rule for MACH's one program in some project (executor.MachRule), its path quoted or not.
+var machRuleRE = regexp.MustCompile(`^Bash\('?/.*/\.factory/bin/mach'? \*\)$`)
+
 // ToolsDigest is the SHA-256 of the exact allowed-tool list a person accepted (order kept), over its JSON as 0.38.1
 // wrote it (json.dumps(list, ensure_ascii=False): ", " between items).
 func ToolsDigest(tools []string) string {
@@ -543,6 +546,11 @@ func ExecutionRisk(tools []string) Risk {
 		}
 		if len(shells) > 0 {
 			lines = append(lines, "An execution can run these commands as this user: "+strings.Join(shells, ", ")+".")
+			if slices.ContainsFunc(shells, func(t string) bool { return machRuleRE.MatchString(strings.TrimSpace(t)) }) {
+				// The stations run the project's own commands on code the execution wrote: a program is a program.
+				lines = append(lines, "Through MACH's program it also runs this project's own test, build and app-start commands, "+
+					"from .factory/config.json, on code it has written, as this user.")
+			}
 		} else {
 			lines = append(lines, "An execution can run no shell command.")
 		}

@@ -59,6 +59,16 @@ func TestEveryCommandIsClassifiedForASupervisedExecution(t *testing.T) {
 	}
 }
 
+// An execution's file tools may not write .factory/config.json (the executor's Protected); the stations change the
+// commands it names through mach, with their own checks, and those commands stay an execution's to run.
+func TestTheStationsChangeTheProjectsCommandsThroughMACHInsideAnExecution(t *testing.T) {
+	for _, path := range []string{"build set-commands", "verify save-run"} {
+		if !slices.Contains(executionMay, path) {
+			t.Errorf("%s is not an execution's to run", path)
+		}
+	}
+}
+
 // inExecution is a project whose commands run as inside a supervised execution of it.
 func inExecution(t *testing.T) *testkit.Project {
 	p := testkit.New(t)
