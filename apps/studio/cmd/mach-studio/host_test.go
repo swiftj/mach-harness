@@ -52,8 +52,9 @@ func startHost(t *testing.T, project string) *running {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &running{out: &lockedBuffer{}, errs: &lockedBuffer{}, done: make(chan error, 1), cancel: cancel}
+	mach := testkit.Mach(t) // built before the host starts: building it can take longer than the wait for a link
 	go func() {
-		r.done <- run(ctx, []string{"--project", project, "--mach", testkit.Mach(t), "--claude", "/nonexistent/claude", "--no-open"}, r.out, r.errs)
+		r.done <- run(ctx, []string{"--project", project, "--mach", mach, "--claude", "/nonexistent/claude", "--no-open"}, r.out, r.errs)
 	}()
 	t.Cleanup(func() { r.stop(t) })
 	return r
