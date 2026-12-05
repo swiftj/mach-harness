@@ -141,6 +141,11 @@ func Run(ctx context.Context, root *Command, argv []string, sys IO) int {
 		if call.Project, err = filepath.Abs(project); err != nil {
 			return out.Refuse(folderGone())
 		}
+		// The folder as it really is, links followed, as a project found from the current folder is: the same project
+		// named two ways (macOS's /var and /private/var) is one path in every answer. 0.38.1: Path.resolve().
+		if real, err := filepath.EvalSymlinks(call.Project); err == nil {
+			call.Project = real
+		}
 		if !cmd.NoProject && !isDir(call.Project) {
 			return out.Refuse(notAFolder(call.Project, project))
 		}

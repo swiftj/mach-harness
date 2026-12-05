@@ -136,6 +136,26 @@ func TestHelpForAnUnknownCommandIsAUsageError(t *testing.T) {
 	}
 }
 
+// A project named through a link (macOS's /var for /private/var) is the folder it links to, as a project found from
+// the current folder is, so every answer names one path for it.
+func TestAProjectNamedThroughALinkIsTheFolderItself(t *testing.T) {
+	dir := project(t)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	var got string
+	root := &Command{Name: "mach", Sub: []*Command{{Name: "where", Summary: "say the project", Run: func(c *Call) (any, error) {
+		got = c.Project
+		return "ok", nil
+	}}}}
+	var out, errs bytes.Buffer
+	code := Run(context.Background(), root, []string{"where", "--project", link}, IO{Stdout: &out, Stderr: &errs, Stdin: strings.NewReader(""), Env: os.Getenv, Now: time.Now, Dir: t.TempDir()})
+	if code != 0 || got != dir {
+		t.Fatalf("--project through a link: %d %q, want %q (%s)", code, got, dir, errs.String())
+	}
+}
+
 func TestTheProject(t *testing.T) {
 	dir := project(t)
 	inside := filepath.Join(dir, ".factory", "worktrees", "14", "work", "src")
