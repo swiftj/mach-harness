@@ -3,7 +3,7 @@
 //
 // One execution is one `claude -p` process that launches MACH's belt workflow for one ticket. The command is fixed:
 //
-//	claude -p "<a fixed prompt naming the workflow and the ticket>"
+//	claude -p "<a fixed prompt naming the workflow, the ticket and where MACH is (Prompt)>"
 //	    --output-format stream-json --verbose     structured events and a final result
 //	    --restricted                              the person's own settings, plugins, agents and hooks are not loaded
 //	    --strict-mcp-config                       no MCP server is loaded at all
@@ -12,8 +12,47 @@
 //	    --permission-prompts none                 anything that would ask is refused, never asked
 //	    --tools <the built-in tools the list names>
 //	    [--max-budget-usd <limit>]  --session-id <a new id>  [--add-dir ...]
-//	    --disallowedTools <edits to MACH itself and to the Factory's local state>
+//	    --disallowedTools <edits to MACH itself, the Factory's local state, MACH's records and Git's folders>
 //	    --allowedTools <the list a person consented to>
+//
+// # What the file tools may write
+//
+// The run has Write and Edit. In a ticket's folder (.factory/worktrees/<ticket>/) some files are an agent's to write
+// with them and the rest are MACH's records, which only `mach` writes and the gates read (review/decision.json is the
+// approval the merge station takes). The table is read from the skills, their references and the agents (what an agent
+// is told to write) and from the stations (what `mach` writes); Protected denies the right-hand column, one rule each
+// (ticketRecords), and nothing in the left-hand one. A deny rule wins over any allow rule.
+//
+//	an agent writes, with the file tools            | only mach writes
+//	------------------------------------------------+-----------------------------------------------------------------
+//	repo/** and lanes/<L>/repo/**, the working      | repo/.git, lanes/<L>/repo/.git (a working copy's Git folder or
+//	  copies (code, tests, contracts, the slice     |   its pointer to one), lanes/join/**
+//	  spec in <specs_dir>, a proposed ADR)          |
+//	intent.md (intent skill)                        | cell.json, lifecycle.jsonl, rounds.json, claim.json,
+//	plan.md (contract engineer; mach writes its     |   displaced.json, takeover.json, takeovers.jsonl, *.lock
+//	  skeleton and ticks tasks)                     | spec.json, spec.md, principles.json, policies/**, adrs/**,
+//	entry-points-draft.md (builder)                 |   amendments/**, plan-brief.md, plan-history/**
+//	verify-records.json (verifier, for `verify      | build.json, build-report.json, build-brief.md, build-suite.log,
+//	  record --from`)                               |   entry-points.md, resolve-main-guidance.md,
+//	evidence/checks/<ID>/driver.sh, run.json and    |   person-guidance-<n>.md, review-findings-<n>.md
+//	  any other file of the verifier's under        | lanes/<L>/lane.json, lanes/*.lock
+//	  evidence/ but the names on the right          | verify-start.json, evidence/results.json, evidence/summary.json,
+//	review/<round>/findings-<seat>.json (a          |   evidence/findings.md, evidence/*.log, evidence/previous-*/**,
+//	  reviewer, for `review submit`)                |   evidence/mocks/**, evidence/checks/<ID>/{run.log, app.log,
+//	                                                |   tests.log, observed.txt, exit-codes.json}
+//	                                                | review/decision.json, review/merge-*.md, and in each round's
+//	                                                |   folder packet.json, diff.patch, delta.patch, votes/**,
+//	                                                |   decision.json, findings.md, ratings.json, person-findings.md
+//
+// Outside a ticket's folder no agent is told to write anything of MACH's or Git's, and the file tools are denied: the
+// project's .git (its hooks and config run the next time anyone runs Git), .factory/config.json (it names the test,
+// build and app-start commands the stations run: they change only through mach, as `build set-commands` and `verify
+// save-run` change them, with their own checks), .factory/intake/** (the ledger that says which ticket an execution is for), .factory/audit-report.json
+// and audit-due.json (the readiness gate), .factory/inbox/** and .factory/tickets/** (the tickets as taken in),
+// .factory/local/** (MACH's machine-local state and the plugin the run loads), .factory/bin/** (the program the run is
+// allowed to run) and .claude/**. Files `mach verify do` and `capture` write under evidence/checks/<ID>/ are written by
+// the program the run runs, not by the file tools, so these rules do not reach them. A second layer only: the stations
+// check what they read.
 //
 // Nothing here ever passes a flag that skips permission checks. The run gets a minimal environment (Environment): it
 // signs in with the person's own Claude Code login, and no API key, token or other credential reaches it.
@@ -28,11 +67,13 @@ import (
 	"errors"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"mach/internal/proc"
 	"mach/internal/store"
+	"mach/internal/work"
 )
 
 var (
@@ -78,18 +119,51 @@ func Folder(project, id string) (string, error) {
 	return store.In(project).Local("executions", id), nil
 }
 
-// Prompt is the whole instruction given to the unattended run. It contains ticket IDs and nothing a product manager or
-// a ticket wrote.
-func Prompt(workflow string, tickets []string, until string) (string, error) {
+// PlaceFor is where an execution's belt run finds MACH: the project's folder, its program by its absolute path (the one
+// the execution's MachRule allows) and the execution's own holder, the one `where` would answer inside it.
+func PlaceFor(project, executionID string) work.Place {
+	return work.Place{Project: project, Mach: MachProgram(project), Holder: work.ExecutionHolder(executionID)}
+}
+
+// plainPathRE is a path the belt workflow puts on a command line (belt.js cleanPlace): absolute, and only characters a
+// shell reads as they are or inside single quotes.
+var (
+	plainPathRE = regexp.MustCompile(`^/[A-Za-z0-9 _.,@+=:~/-]{1,1000}$`)
+	holderRE    = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
+)
+
+func plainPath(p string) bool {
+	return plainPathRE.MatchString(p) && !slices.Contains(strings.Split(p, "/"), ".") && !slices.Contains(strings.Split(p, "/"), "..")
+}
+
+// Prompt is the whole instruction given to the unattended run. It contains ticket IDs, the place the belt starts from
+// (PlaceFor) and nothing a product manager or a ticket wrote.
+//
+// The place is not optional. Without it the belt asks an agent to run `pwd` and then `.factory/bin/mach where`, a
+// relative command no rule of an execution allows, and the run stops before its first step. So a project folder the
+// belt would not put on a command line is refused here, before anything is started.
+func Prompt(workflow string, tickets []string, until string, place work.Place) (string, error) {
 	for _, t := range tickets {
 		if !ValidTicketID(t) {
 			return "", errors.New("'" + t + "' is not a usable ticket ID")
 		}
 	}
+	if !plainPath(place.Project) || !plainPath(place.Mach) || !strings.HasSuffix(place.Mach, "/mach") {
+		return "", errors.New("the project's folder, " + place.Project + ", has a character the belt workflow does not put on a command line " +
+			"(it takes letters, digits, spaces and _ . , @ + = : ~ / -), so an execution could not find MACH there. Move the project to a folder " +
+			"whose path has only those, or run its tickets in Claude Code with /mach")
+	}
+	if !holderRE.MatchString(place.Holder) { // belt.js cleanHolder
+		return "", errors.New("the execution has no usable holder")
+	}
+	// The place's three fields as work.Place names them, beside the tickets.
 	args := struct {
 		Tickets []string `json:"tickets"`
 		Until   string   `json:"until,omitzero"`
-	}{tickets, until}
+		Project string   `json:"project"`
+		Mach    string   `json:"mach"`
+		Holder  string   `json:"holder"`
+	}{tickets, until, place.Project, place.Mach, place.Holder}
 	data, err := json.Marshal(args)
 	if err != nil {
 		return "", err
@@ -113,19 +187,51 @@ func BuiltinTools(tools []string) []string {
 	return out
 }
 
+// ticketRecords is the right-hand column of the package comment's table: in a ticket's folder, what only mach writes.
+// Each is a pattern relative to the ticket's folder, as Claude Code reads a permission rule's path (gitignore patterns:
+// `*` is one path segment or part of one, `**` any number of segments).
+var ticketRecords = []string{
+	"repo/.git", "repo/.git/**", "lanes/*/repo/.git", "lanes/*/repo/.git/**", "lanes/join/**",
+	"cell.json", "lifecycle.jsonl", "rounds.json", "claim.json", "displaced.json", "takeover.json", "takeovers.jsonl", "*.lock",
+	"spec.json", "spec.md", "principles.json", "policies/**", "adrs/**", "amendments/**", "plan-brief.md", "plan-history/**",
+	"build.json", "build-report.json", "build-brief.md", "build-suite.log", "entry-points.md", "resolve-main-guidance.md",
+	"person-guidance-*.md", "review-findings-*.md",
+	"lanes/*/lane.json", "lanes/*.lock",
+	"verify-start.json", "evidence/results.json", "evidence/summary.json", "evidence/findings.md", "evidence/*.log", "evidence/*.lock",
+	"evidence/previous-*/**", "evidence/mocks/**", "evidence/checks/*/run.log", "evidence/checks/*/app.log", "evidence/checks/*/tests.log",
+	"evidence/checks/*/observed.txt", "evidence/checks/*/exit-codes.json",
+	"review/decision.json", "review/*.lock", "review/merge-*.md", "review/*/packet.json", "review/*/diff.patch", "review/*/delta.patch",
+	"review/*/votes/**", "review/*/decision.json", "review/*/findings.md", "review/*/ratings.json", "review/*/person-findings.md", "review/*/*.lock",
+}
+
+// projectRecords is what the file tools may not edit in the project outside a ticket's folder, relative to the project:
+// Git's folder, and MACH's records no agent is told to write.
+var projectRecords = []string{".git", ".git/**", ".factory/config.json", ".factory/intake/**", ".factory/audit-report.json",
+	".factory/audit-due.json", ".factory/inbox/**", ".factory/tickets/**"}
+
 // Protected is the edits no run may make with the file tools, whatever the allow list says: MACH's own files, the
-// Factory's machine-local state, and the folder that holds mach itself. The last matters because a run is allowed to
-// run .factory/bin/mach: a run that could write there could replace the program and then run its replacement.
-// A second layer only.
+// Factory's machine-local state, the folder that holds mach itself, MACH's records and Git's folders (the package
+// comment's table). The program's folder matters because a run is allowed to run .factory/bin/mach: a run that could
+// write there could replace the program and then run its replacement. A second layer only.
 func Protected(project, pluginDir string) []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, p := range []string{pluginDir, store.In(project).Local(), store.In(project).Bin(), filepath.Join(project, ".claude")} {
-		rule := "Edit(/" + p + "/**)"
+	add := func(path string) {
+		rule := "Edit(/" + filepath.ToSlash(path) + ")"
 		if !seen[rule] {
 			seen[rule] = true
 			out = append(out, rule)
 		}
+	}
+	for _, p := range []string{pluginDir, store.In(project).Local(), store.In(project).Bin(), filepath.Join(project, ".claude")} {
+		add(p + "/**")
+	}
+	for _, p := range projectRecords {
+		add(project + "/" + p)
+	}
+	tickets := store.In(project).Tickets() + "/*/"
+	for _, p := range ticketRecords {
+		add(tickets + p)
 	}
 	return out
 }
@@ -152,7 +258,7 @@ func AllowsEveryShellCommand(tool string) bool {
 
 // Command is one execution's argv. budget nil: no spending limit was set on this machine or in the project, so Claude
 // is given none.
-func Command(claude, workflow string, tickets []string, until string, tools []string, budget *float64, sessionID string, b Boundary) ([]string, error) {
+func Command(claude, workflow string, tickets []string, until string, place work.Place, tools []string, budget *float64, sessionID string, b Boundary) ([]string, error) {
 	for _, t := range tools {
 		if AllowsEveryShellCommand(t) {
 			return nil, errors.New("the tool list may not allow every shell command")
@@ -161,7 +267,7 @@ func Command(claude, workflow string, tickets []string, until string, tools []st
 	if !filepath.IsAbs(b.PluginDir) {
 		return nil, errors.New("the MACH plugin folder must be an absolute path")
 	}
-	prompt, err := Prompt(workflow, tickets, until)
+	prompt, err := Prompt(workflow, tickets, until, place)
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +322,7 @@ func Environment(environ []string) []string {
 }
 
 // MachProgram is the one program an execution may run: <project>/.factory/bin/mach.
-func MachProgram(project string) string { return filepath.Join(store.In(project).Bin(), "mach") }
+func MachProgram(project string) string { return work.MachProgram(project) }
 
 // MachRule is the allowed-tool rule that lets an execution run MACH: `Bash(<project>/.factory/bin/mach *)`, the
 // program's path written as a shell is given it (quoted only when it needs to be), so the rule's prefix is exactly that

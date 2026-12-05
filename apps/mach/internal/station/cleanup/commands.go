@@ -111,6 +111,12 @@ func ticketCommand(name, summary string, changes bool) *cli.Command {
 			if err := checkID(id); err != nil {
 				return nil, err
 			}
+			// Abandoning deletes the ticket's work for good, on a person's request with their reason: never inside a
+			// supervised execution, which moves its ticket on and nothing else. Planning it only reads.
+			if changes && req.Abandon != nil && work.EnvOf(c).Supervised() {
+				return nil, refusal.New("person-only", "Abandoning a ticket deletes its work for good and is a person's decision; this runs inside a "+
+					"supervised Factory execution, so nothing was removed.").Then("Only a person asks for it, in Claude Code.")
+			}
 			cfg, err := config.Load(c.Project)
 			if err != nil {
 				return nil, refusal.Newf("settings-unreadable", "The project's settings cannot be read: %v.", err).Then("Correct .factory/config.json, then run cleanup again.")

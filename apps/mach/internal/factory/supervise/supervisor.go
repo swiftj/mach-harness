@@ -1238,7 +1238,7 @@ func (f *Factory) start(l Ledger, pol policy.Policy, ticket, sliceID string, bud
 		ticket, source)
 	rec.Provenance, _ = json.Marshal(captured.Provenance)
 	rec.ProvenanceWhy = captured.ProvenanceReason
-	argv, err := executor.Command(pol.Claude, boundary.Workflow, []string{ticket}, until, pol.AllowedTools, budget, rec.SessionID, boundary)
+	argv, err := executor.Command(pol.Claude, boundary.Workflow, []string{ticket}, until, executor.PlaceFor(f.Project, id), pol.AllowedTools, budget, rec.SessionID, boundary)
 	if err != nil {
 		return held(err.Error())
 	}

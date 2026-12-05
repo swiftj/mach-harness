@@ -69,6 +69,8 @@ func RootWith(opts joined.Options) *cli.Command {
 			}
 		}
 	}
+	// Inside a supervised execution: its own project only, and nothing that is a person's (execution.go).
+	guard(root, nil)
 	return root
 }
 

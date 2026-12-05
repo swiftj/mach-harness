@@ -17,7 +17,9 @@ export const meta = {
 // starts the worker it names, and asks again. Workflow scripts cannot run commands themselves,
 // so a relay agent ("clerk") runs mach. The program's path comes in the arguments (mach schedule and pull
 // print it in workflow_args), and every relay is given the exact command, so no relay has to find or load anything.
-// Only when the arguments do not carry it does one agent ask the program first (mach where).
+// Only when the arguments do not carry it does one agent ask the program first (mach where). A supervised execution is
+// always given it (the Factory's executor writes it into the run's arguments): its tool rules allow the program only by
+// its absolute path, so that relative lookup would be refused there.
 
 const options = !Array.isArray(args) && args && typeof args === 'object' ? args : {}
 const tickets = [...new Set((Array.isArray(args) ? args : options.tickets || []).map(value => String(value).trim()).filter(Boolean))]
@@ -42,9 +44,11 @@ const MAX_AT_ONCE = 8 // the belt's own fixed maximum, whatever a relay reports
 const MAX_STEPS = 16 // three judging rounds need at most 11 steps; this is a backstop
 const PHASE = { audit: 'Preflight', groom: 'Groom', plan: 'Groom', build: 'Build', 'build-lanes': 'Build', revise: 'Build', 'resolve-main': 'Build', verify: 'Verify', review: 'Review', merge: 'Wrap up', cleanup: 'Wrap up' }
 const text = { type: 'string' }
-// The fixed set of steps mach names and of workers the factory ships, as they are named in a project install.
+// The fixed set of steps mach names and of workers the factory ships, by both their names: mach-builder in a project
+// install (a person's run), and the same name with a colon for the dash in the plugin a supervised execution loads,
+// where mach names them so.
 const ACTIONS = ['audit', 'groom', 'plan', 'build', 'build-lanes', 'revise', 'resolve-main', 'verify', 'review', 'merge', 'cleanup', 'stop', 'ERROR']
-const AGENT_TYPES = ['builder', 'contract-engineer', 'verifier', 'reviewer'].map(name => `mach-${name}`)
+const AGENT_TYPES = ['builder', 'contract-engineer', 'verifier', 'reviewer'].flatMap(name => [`mach-${name}`, `mach:${name}`])
 const STEP = {
   type: 'object',
   properties: {
@@ -175,7 +179,7 @@ function cleanLanes(answer, most, ticket, projects, holder) {
     if (!/^L[0-9]{1,3}$/.test(lane) || seen.has(lane)) return { error: `mach lanes-start listed an unusable or repeated lane '${lane.slice(0, 20)}'` }
     seen.add(lane)
     const agentType = clean(item.agent_type)
-    if (agentType !== 'mach-builder') return { error: `lane ${lane} names the agent type '${agentType.slice(0, 40)}', not the builder` }
+    if (agentType.replace(':', '-') !== 'mach-builder') return { error: `lane ${lane} names the agent type '${agentType.slice(0, 40)}', not the builder` }
     const workdir = clean(item.workdir)
     const home = clean(ticket) ? roots.find(root => workdir === `${root}/.factory/worktrees/${clean(ticket)}/lanes/${lane}/repo`) : undefined
     if (!home) {
