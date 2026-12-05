@@ -13,7 +13,7 @@
 import type { FactoryStatus, RuntimeState, RuntimeSummary } from "../scene/connection";
 import type { LostRange, ObserverHistory } from "../sim/provenance";
 import type { ObserverSnapshotState } from "../sim/v3";
-import { readApprovers, readParkedRecord, type Approver, type ParkedRecord } from "../sim/people";
+import { readApprovers, readParkedRecord, readRiskWhy, type Approver, type ParkedRecord, type RiskWhy } from "../sim/people";
 
 export type { FactoryStatus, RuntimeState, RuntimeSummary };
 
@@ -145,6 +145,11 @@ export interface ObserverCell {
    * their words; null when it is not parked (or an observer from before it).
    */
   readonly parked?: ParkedRecord | null;
+  /**
+   * 0.50.0: why the ticket's risk tier is what it is, from its cell.json (`risk_reason`, `risk_by_person`); null when
+   * the record holds neither (every ticket from before 0.50.0, or an observer from before it).
+   */
+  readonly riskWhy?: RiskWhy | null;
   /** The projection's cursor the reply describes. */
   readonly cursor: string | null;
 }
@@ -1117,7 +1122,7 @@ export function createObserverClient(options: { readonly fetch: FetchLike; reado
     },
     async cell(ticket) {
       const d = await get(`/cells/${encodeURIComponent(ticket)}`);
-      return { ticketId: str(d.ticket_id) ?? ticket, sliceId: str(d.slice_id) || null, stage: str(d.stage) || null, risk: str(d.risk) || null, appType: str(d.app_type) || null, round: num(d.round), plan: planOf(d.plan), approvers: readApprovers(d.approvers), parked: readParkedRecord(d.parked), cursor: str(d.cursor) };
+      return { ticketId: str(d.ticket_id) ?? ticket, sliceId: str(d.slice_id) || null, stage: str(d.stage) || null, risk: str(d.risk) || null, appType: str(d.app_type) || null, round: num(d.round), plan: planOf(d.plan), approvers: readApprovers(d.approvers), parked: readParkedRecord(d.parked), riskWhy: readRiskWhy(d.risk_reason, d.risk_by_person), cursor: str(d.cursor) };
     },
     async artifacts(query = {}) {
       const q = new URLSearchParams();

@@ -183,3 +183,73 @@ export function readParkedRecord(value: unknown): ParkedRecord | null {
     stage: typeof r.stage === "string" && /^[a-z-]{1,30}$/.test(r.stage) ? r.stage : null,
   };
 }
+
+// ---------------------------------------------------------------- why a ticket's tier is what it is (0.50.0)
+
+/**
+ * Why a ticket's risk tier is what it is, as MACH recorded it in the ticket's cell.json (`risk_reason`, and a person's
+ * decisions in `risk_by_person`) and the observer serves it with the ticket (`/api/v1/cells/{ticket}`). The reason and
+ * the person's words are free text: scrubbed and bounded by the observer, shown as said, never as a label. A ticket
+ * from before 0.50.0 has none; it is read as null and every view says what it said before.
+ */
+export interface RiskWhy {
+  /** The tier the reason is for ("High", "Medium", "Low"); null when not recorded. */
+  readonly tier: string | null;
+  /** The rule's reason in its own words; null when none is recorded. */
+  readonly reason: string | null;
+  /** What set the tier: "grooming", "plan", "scan-floor" or "person"; null when not recorded. */
+  readonly setBy: string | null;
+  /** The file whose rule decided, when one did. */
+  readonly file: string | null;
+  /** The latest person's decision on the tier; null when no person decided. */
+  readonly person: RiskByPerson | null;
+}
+
+/** A person's decision on a ticket's tier. */
+export interface RiskByPerson {
+  readonly by: string | null;
+  readonly from: string | null;
+  readonly to: string | null;
+  readonly why: string | null;
+  /** A later plan or grooming raised the tier above what the person lowered it from, so their decision no longer holds. */
+  readonly lapsed: boolean;
+}
+
+const riskByTicket = new Map<string, RiskWhy | null>();
+
+const TIER = /^(High|Medium|Low)$/;
+
+/** Reads `/cells/{ticket}` `risk_reason` and `risk_by_person` tolerantly: null when neither holds anything readable. */
+export function readRiskWhy(reason: unknown, byPerson: unknown): RiskWhy | null {
+  const text = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+  const tier = (v: unknown): string | null => (typeof v === "string" && TIER.test(v) ? v : null);
+  const r = reason && typeof reason === "object" && !Array.isArray(reason) ? (reason as Record<string, unknown>) : null;
+  const people = Array.isArray(byPerson) ? byPerson.filter((p): p is Record<string, unknown> => !!p && typeof p === "object" && !Array.isArray(p)) : [];
+  const last = people.length ? people[people.length - 1] : null;
+  const person: RiskByPerson | null = last ? { by: text(last.by, 80), from: tier(last.from), to: tier(last.to), why: text(last.why, 2000), lapsed: last.lapsed === true } : null;
+  if (!r && !person) return null;
+  const setBy = r && typeof r.set_by === "string" && /^(grooming|plan|scan-floor|person)$/.test(r.set_by) ? r.set_by : null;
+  return { tier: tier(r?.tier), reason: text(r?.reason, 600), setBy, file: text(r?.file, 300), person };
+}
+
+/** Keeps why a ticket's tier is what it is, as last read (null: its reply holds no such record). */
+export function setRiskWhy(ticket: string, why: RiskWhy | null): void {
+  const before = riskByTicket.get(ticket);
+  if (before !== undefined && JSON.stringify(before) === JSON.stringify(why)) return;
+  riskByTicket.set(ticket, why);
+  version += 1;
+  for (const l of listeners) l();
+}
+
+/** Why a ticket's tier is what it is, as last read; undefined when nothing was read, null when the reply holds none. */
+export function riskWhyOf(ticket: string): RiskWhy | null | undefined {
+  return riskByTicket.get(ticket);
+}
+
+/** Forget every risk record (a new source, or tests). */
+export function clearRiskWhy(): void {
+  if (!riskByTicket.size) return;
+  riskByTicket.clear();
+  version += 1;
+  for (const l of listeners) l();
+}
