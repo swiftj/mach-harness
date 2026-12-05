@@ -11,7 +11,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// From tests/test_pull_runs_here.py StatusSaysItRunsHereTest: the status says once that the work runs here when no
+// From 0.38.1's tests/test_pull_runs_here.py StatusSaysItRunsHereTest: the status says once that the work runs here when no
 // Factory execution can start, naming the open tickets the Factory gave back. The record is the executor's; the need
 // stands in as the program joins it (executor.ReadCannotStart).
 

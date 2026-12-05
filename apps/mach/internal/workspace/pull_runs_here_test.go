@@ -7,7 +7,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// From tests/test_pull_runs_here.py WorktreeHintTest: the setting is suggested only while it is off; when it is on, what
+// From 0.38.1's tests/test_pull_runs_here.py WorktreeHintTest: the setting is suggested only while it is off; when it is on, what
 // Git was refused is said instead.
 func TestTheHintReadsTheSettingFirst(t *testing.T) {
 	t.Parallel()

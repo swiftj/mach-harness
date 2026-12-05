@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// tests/test_heavy_tests.py QualifyTest: release qualification runs the whole suite and the release's commands with
+// 0.38.1's tests/test_heavy_tests.py QualifyTest: release qualification runs the whole suite and the release's commands with
 // build.heavy_tests and a lighter checkpoint command set; no lighter command takes their place.
 func TestQualificationRunsTheWholeSuiteWithHeavyTestsSet(t *testing.T) {
 	w := newWorld(t)

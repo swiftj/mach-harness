@@ -6,7 +6,7 @@ import (
 	"mach/internal/config"
 )
 
-// tests/test_faster_builder.py ModelTest: a Low or Medium seat's model is models.review, else Sonnet; models.build is
+// 0.38.1's tests/test_faster_builder.py ModelTest: a Low or Medium seat's model is models.review, else Sonnet; models.build is
 // the builder's and never moves a seat.
 func TestASeatsModelIsNeverTheBuilders(t *testing.T) {
 	t.Parallel()

@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// From tests/test_never_blocked.py DisplacedWorkerTest.
+// From 0.38.1's tests/test_never_blocked.py DisplacedWorkerTest.
 
 // An old pair of specs under one number, both on the main branch, never blocks re-finalizing either: the allocator names
 // both files and counts the number once, and the spec's duplicate finding is a warning naming which one keeps it. A new

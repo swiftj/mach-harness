@@ -14,7 +14,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// From tests/test_adr_baseline_documents.py DraftTest and SittingTest: drafting a required topic and another decision
+// From 0.38.1's tests/test_adr_baseline_documents.py DraftTest and SittingTest: drafting a required topic and another decision
 // from the map of an engineer's own technical documents (adr new --baseline, --document-decision), declining one, a new
 // map keeping the engineer's answers; the documents never edited and nothing written outside .factory and the ADR
 // folder; and one engineer's whole sitting, from three messy documents to a covered baseline, driven through the

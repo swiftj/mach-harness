@@ -10,7 +10,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// From tests/test_adr_baseline_documents.py ShowTest: one technical document shown numbered, redacted and fenced as
+// From 0.38.1's tests/test_adr_baseline_documents.py ShowTest: one technical document shown numbered, redacted and fenced as
 // data, in part with --lines, and cut short with where to go on.
 
 const architectureDoc = `# Shop architecture

@@ -64,7 +64,7 @@ func nothingRan(t *testing.T, p *testkit.Project) {
 	}
 }
 
-// tests/test_m7_adversarial_injection.py::TicketTextIsDataTest: a local ticket's title, body and comments are stored
+// 0.38.1's tests/test_m7_adversarial_injection.py::TicketTextIsDataTest: a local ticket's title, body and comments are stored
 // as they are and never run; nothing is written outside the project's .factory folder.
 func TestTicketTextIsStoredAsItIsAndNeverRun(t *testing.T) {
 	t.Parallel()
@@ -133,7 +133,7 @@ func TestATemplateValueIsNeverFilledAgainAndStaysOneArgument(t *testing.T) {
 	eqStrs(t, argv, []string{"gh", "issue", "create", "--title", injections[1], "--body", injections[0]}, "argv")
 }
 
-// tests/test_m7_adversarial_injection.py::CommandConstructionTest (untrusted text is never a positional gh argument):
+// 0.38.1's tests/test_m7_adversarial_injection.py::CommandConstructionTest (untrusted text is never a positional gh argument):
 // a ticket's title and body reach gh only as the values of --title and --body, so a title that looks like an option is
 // never read as one.
 func TestTicketTextReachesGhOnlyAsTheValueOfAnOption(t *testing.T) {

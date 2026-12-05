@@ -12,7 +12,7 @@ import (
 	"mach/internal/config"
 )
 
-// shared is a bare repository and two engineers' clones of it, as tests/test_team_ids.py SharedRepository makes them.
+// shared is a bare repository and two engineers' clones of it, as 0.38.1's tests/test_team_ids.py SharedRepository makes them.
 type shared struct {
 	t        *testing.T
 	origin   string
@@ -89,7 +89,7 @@ func (s *shared) next(dir string) int {
 
 // The next ADR number counts an ADR merged on the shared main once this clone has fetched it, before it pulls, and one
 // proposed on another engineer's branch pushed for a pull request, also where only the pull request's ref was fetched.
-// From tests/test_team_ids.py AdrNumberTest.
+// From 0.38.1's tests/test_team_ids.py AdrNumberTest.
 func TestTheNextADRNumberCountsTheSharedRepositoryAsLastFetched(t *testing.T) {
 	t.Parallel()
 	s := sharedRepository(t)
@@ -122,7 +122,7 @@ func TestTheNextADRNumberCountsTheSharedRepositoryAsLastFetched(t *testing.T) {
 // Two engineers who pick a number neither having fetched the other's take one number. Once both are on the shared main,
 // neither binds; the problem names both files, which one came later, and the command that renumbers it. The renumber
 // writes (never commits) the new file, its own mentions and the overview's row and link, and leaves a bare ADR-0001
-// that could be either for a person; then both bind again. From tests/test_team_ids.py AdrNumberTest.
+// that could be either for a person; then both bind again. From 0.38.1's tests/test_team_ids.py AdrNumberTest.
 func TestTwoEngineersTakeOneADRNumberAndTheProblemSaysHowToRenumber(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -190,7 +190,7 @@ func TestTwoEngineersTakeOneADRNumberAndTheProblemSaysHowToRenumber(t *testing.T
 }
 
 // A number nobody else has: every bare mention of it is changed, and nothing is left for a person. From
-// tests/test_team_ids.py AdrNumberTest.
+// 0.38.1's tests/test_team_ids.py AdrNumberTest.
 func TestRenumberingANumberNobodySharesChangesEveryReference(t *testing.T) {
 	t.Parallel()
 	s := sharedRepository(t)

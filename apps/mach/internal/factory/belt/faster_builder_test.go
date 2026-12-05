@@ -2,7 +2,7 @@ package belt_test
 
 import "testing"
 
-// tests/test_faster_builder.py VerifierModelTest: models.build moves the builder only; the verifier keeps its own model.
+// 0.38.1's tests/test_faster_builder.py VerifierModelTest: models.build moves the builder only; the verifier keeps its own model.
 func TestAVerifierKeepsItsOwnModelWhateverTheBuildersIs(t *testing.T) {
 	t.Parallel()
 	for _, build := range []string{"opus", "haiku"} {

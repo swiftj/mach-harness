@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// tests/test_security_exception.py::RunRecordTest: the run record counts a person's security exceptions by identifiers
+// 0.38.1's tests/test_security_exception.py::RunRecordTest: the run record counts a person's security exceptions by identifiers
 // and codes only: never the reason, never the person's name; the blocker it excepted is marked.
 func TestTheRunRecordCountsExceptionsWithoutTheReasonOrTheName(t *testing.T) {
 	t.Parallel()

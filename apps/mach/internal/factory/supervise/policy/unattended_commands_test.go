@@ -18,7 +18,7 @@ import (
 	"mach/internal/tree"
 )
 
-// tests/test_unattended_commands.py: every command the stations' instructions prescribe runs inside the Factory's
+// 0.38.1's tests/test_unattended_commands.py: every command the stations' instructions prescribe runs inside the Factory's
 // restricted boundary. An unattended execution may use only the consented tools (policy.DefaultTools): a few read-only
 // git commands and MACH's one program. Anything else is refused and never asked about, so every command an instruction
 // file prescribes must be one plain invocation that a `Bash(<prefix> *)` rule matches.
@@ -93,7 +93,7 @@ const project = "/p"
 
 func program() string { return proc.Quote(executor.MachProgram(project)) }
 
-// tests/test_unattended_commands.py::MatcherTest: the matcher refuses every shape the restricted runs refused, and
+// 0.38.1's tests/test_unattended_commands.py::MatcherTest: the matcher refuses every shape the restricted runs refused, and
 // allows the plain forms.
 func TestTheRefusedShapesAreRefused(t *testing.T) {
 	t.Parallel()
@@ -154,7 +154,7 @@ func TestThePlainFormsAreAllowed(t *testing.T) {
 	}
 }
 
-// tests/test_unattended_commands.py::NativeCommandTest: MACH's one program, as a builder is handed it, against the rule
+// 0.38.1's tests/test_unattended_commands.py::NativeCommandTest: MACH's one program, as a builder is handed it, against the rule
 // the consented list adds for it, also for a project folder with a space in it. 0.38.1 ran only the build station
 // natively, under a rule for `mach build`; every station is now the one program, so the rule is the program's (the
 // owner's change), and nothing else at that path, or chained after it, is allowed.
@@ -201,7 +201,7 @@ func TestMACHsOneProgramIsAllowedByItsRuleAndNothingElseIs(t *testing.T) {
 	}
 }
 
-// tests/test_unattended_commands.py::InstructionsTest: the instruction files of every station the belt runs unattended.
+// 0.38.1's tests/test_unattended_commands.py::InstructionsTest: the instruction files of every station the belt runs unattended.
 // Each file is read as written: a station's command name (`BUILD`, `CELL`, ...) is expanded by the definition the
 // instruction files themselves give ("`BUILD` below means `<project>/.factory/bin/mach build`: ..."), with the project
 // folder filled in, never by a translation kept here.

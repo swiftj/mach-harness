@@ -2,7 +2,7 @@ package cleanup
 
 import "testing"
 
-// tests/test_jira.py::MergeTest (the run record): cleanup's run record keeps the slice's Jira key when it is in
+// 0.38.1's tests/test_jira.py::MergeTest (the run record): cleanup's run record keeps the slice's Jira key when it is in
 // Jira's form, and leaves it out otherwise.
 func TestTheRunRecordKeepsTheJiraKey(t *testing.T) {
 	t.Parallel()

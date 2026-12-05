@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// tests/test_m7_adversarial_injection.py::CommandConstructionTest (configured commands are split, never shelled): a
+// 0.38.1's tests/test_m7_adversarial_injection.py::CommandConstructionTest (configured commands are split, never shelled): a
 // project's test, build or merge command is split into words without a shell, so ';', '&&', '|' and '$(...)' in it are
 // literal arguments of the one program it names.
 func TestASettingsCommandIsSplitAndNeverShelled(t *testing.T) {
@@ -49,7 +49,7 @@ func TestASettingsCommandIsSplitAndNeverShelled(t *testing.T) {
 // handed to a program could be read as shell syntax.
 var shellLine = regexp.MustCompile(`"(?:sh|bash|zsh|dash|/bin/sh|/bin/bash)",\s*"-c"|"(?:cmd|cmd\.exe)",\s*"/[cCkK]"|"(?:powershell|pwsh)(?:\.exe)?"`)
 
-// tests/test_m7_adversarial_injection.py::CommandConstructionTest (no shell anywhere): every program MACH starts is
+// 0.38.1's tests/test_m7_adversarial_injection.py::CommandConstructionTest (no shell anywhere): every program MACH starts is
 // an argument list; no part of the program hands a command line to a shell. A driver the verifier writes is run as a
 // script file ("sh driver.sh"), not as a line of text, and is not this.
 func TestNoPartOfMachHandsALineToAShell(t *testing.T) {

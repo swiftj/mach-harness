@@ -12,7 +12,7 @@ import (
 
 // For work a person drove in the conversation, the slices' issues are brought level when a slice's ticket reaches
 // merged, blocked or gone; each such stage is looked at once (status_synced), and an ordinary step reads the ledger and
-// the tickets' cell.json and nothing else: no plan, no call to GitHub. From tests/test_status_by_hand.py ByHandTest.
+// the tickets' cell.json and nothing else: no plan, no call to GitHub. From 0.38.1's tests/test_status_by_hand.py ByHandTest.
 // Whether a step or status calls this (a person's yes, a supervised execution's no) is the belt's:
 // internal/factory/belt TestThePersonsNextAndStatusTellTheSlicesIssues. The write that closes a shipped slice's issue is
 // the ticket station's slice-status (internal/issues TestSliceStatusShippedClosesAndCommentsCanBeOff).

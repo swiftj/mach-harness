@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// tests/test_security_exception.py::UnattendedTest: no unattended path can reach a person's security exception. The
+// 0.38.1's tests/test_security_exception.py::UnattendedTest: no unattended path can reach a person's security exception. The
 // review station refuses it inside an execution (internal/station/review TestWhenAnExceptionMayBeRecorded); here, the
 // parts that drive unattended work (the belt's workflow, the belt, the supervisor and its executor and monitoring,
 // intake and pickup) never call it or prescribe it.

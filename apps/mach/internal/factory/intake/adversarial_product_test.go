@@ -50,7 +50,7 @@ func changeRecord(t *testing.T, p *testkit.Project, change map[string]any) {
 	p.Record("product/ready/SLICE-001/slice.json", rec)
 }
 
-// tests/test_m7_adversarial_product.py::HostileFolderTest: a ready folder on the integration branch, changed by
+// 0.38.1's tests/test_m7_adversarial_product.py::HostileFolderTest: a ready folder on the integration branch, changed by
 // someone after Product Studio wrote it, is refused and nothing is filed for it.
 func TestAHostileReadyFolderIsNeverTakenIn(t *testing.T) {
 	t.Parallel()
@@ -138,7 +138,7 @@ func TestAHostileReadyFolderIsNeverTakenIn(t *testing.T) {
 	}
 }
 
-// tests/test_m7_adversarial_product.py::HostileFolderTest (test_injection_in_a_title_is_carried_as_data): a title
+// 0.38.1's tests/test_m7_adversarial_product.py::HostileFolderTest (test_injection_in_a_title_is_carried_as_data): a title
 // and a spec with shell and instruction text are taken in as they are; the ticket carries the title as data and names
 // the spec by its SHA-256, never copying its prose in; nothing in them is run.
 func TestInjectionInAFoldersTitleIsCarriedAsData(t *testing.T) {

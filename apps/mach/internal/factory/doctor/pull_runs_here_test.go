@@ -10,7 +10,7 @@ import (
 	"mach/internal/factory/supervise/executor"
 )
 
-// From tests/test_pull_runs_here.py ManagedSettingsTest: the doctor reads the organization's managed settings the same
+// From 0.38.1's tests/test_pull_runs_here.py ManagedSettingsTest: the doctor reads the organization's managed settings the same
 // way pull and the supervisor do (executor.SideloadSwitchedOff, as the program joins it), from the file
 // MACH_MANAGED_SETTINGS names in a test.
 func TestTheDoctorReadsTheManagedSettingsAsPullDoes(t *testing.T) {

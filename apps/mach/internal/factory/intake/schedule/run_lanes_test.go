@@ -11,7 +11,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// tests/test_run_lanes.py TwoDriversTest: the schedule holds a ticket whose lanes another driver's builders are at
+// 0.38.1's tests/test_run_lanes.py TwoDriversTest: the schedule holds a ticket whose lanes another driver's builders are at
 // work in, by the same rule as the routing sheet (LanesHeld); a person who names it starts it with a warning; the
 // driver whose lanes they are, and lanes idle past factory.claim_minutes, hold nothing. Never the holder.
 func TestLiveLanesHoldATicketInTheScheduleByTheSameRuleAsNext(t *testing.T) {

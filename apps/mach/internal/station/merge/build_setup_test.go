@@ -14,7 +14,7 @@ import (
 	"mach/internal/proc"
 )
 
-// tests/test_build_setup.py MergeSetupTest and MergeRunSetupTest: after a merge that changed dependency files, the
+// 0.38.1's tests/test_build_setup.py MergeSetupTest and MergeRunSetupTest: after a merge that changed dependency files, the
 // merge station runs the recorded setup command in the project's own folder. A setup that fails never fails the merge.
 
 // setupTool is a setup command that writes the folder it ran in to a log, and ends with code (0: it finishes).

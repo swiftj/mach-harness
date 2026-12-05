@@ -16,7 +16,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// tests/test_mach_shipped_effects.py::CellTest: the intent station reads the shipped rules of the integration branch,
+// 0.38.1's tests/test_mach_shipped_effects.py::CellTest: the intent station reads the shipped rules of the integration branch,
 // requires the spec's "Effects on shipped behaviour" section, checks each row against them, and records what the spec
 // was checked against; status flags a ready spec whose named rule was replaced since, and changes nothing. The
 // shipped rules are a stand-in following the need's contract (internal/factory/intake/current ForIntent, whose reading

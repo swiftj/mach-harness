@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-// tests/test_slow_tests.py CleanupRecordTest: the run record carries the last whole run's slowest files: the finish's
+// 0.38.1's tests/test_slow_tests.py CleanupRecordTest: the run record carries the last whole run's slowest files: the finish's
 // run (build-report.json's tests.slowest), else build.json's whole_suite.slowest. The build side writing them is
 // suite's TestAWholeRunKeepsItsSlowestFiles.
 func TestTheRunRecordCarriesTheLastWholeRunsSlowestFiles(t *testing.T) {

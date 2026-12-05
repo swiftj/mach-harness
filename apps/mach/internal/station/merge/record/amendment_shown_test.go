@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// From tests/test_amendment_shown.py RecordShowsAmendments: the change record names the spec as
+// From 0.38.1's tests/test_amendment_shown.py RecordShowsAmendments: the change record names the spec as
 // "<SLICE-ID> r<revision> + amendment <n>", lists each amendment that stands with its moved groups, and keeps reading
 // the effects on shipped behaviour from spec.json, which is the amended spec.
 

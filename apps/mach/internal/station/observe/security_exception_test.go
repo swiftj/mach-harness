@@ -2,7 +2,7 @@ package observe
 
 import "testing"
 
-// tests/test_security_exception.py::UnattendedTest (observe's part): an improvement proposal never targets a review
+// 0.38.1's tests/test_security_exception.py::UnattendedTest (observe's part): an improvement proposal never targets a review
 // decision or the project's settings, so observe can never propose a security exception.
 func TestObserveNeverProposesAnException(t *testing.T) {
 	t.Parallel()

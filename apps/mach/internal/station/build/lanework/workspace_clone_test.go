@@ -11,7 +11,7 @@ import (
 	"mach/internal/workspace"
 )
 
-// tests/test_workspace_clone.py::CloneResumeTest: test_build_lanes.py ResumeTest on a ticket whose checkout is a plain
+// 0.38.1's tests/test_workspace_clone.py::CloneResumeTest: test_build_lanes.py ResumeTest on a ticket whose checkout is a plain
 // clone, under a sandbox that refuses Git the project's .git/worktrees. A clone's lane branches and lanes' working copies
 // are the clone's own, so what the original test does by hand with the project's Git is done here with the clone's.
 

@@ -9,7 +9,7 @@ import (
 	"mach/internal/adr"
 )
 
-// From tests/test_diagrams.py NewTest: adr new draws a diagram under the decision, and refuses one the rules do not
+// From 0.38.1's tests/test_diagrams.py NewTest: adr new draws a diagram under the decision, and refuses one the rules do not
 // allow, writing nothing.
 
 const dgFlow = "flowchart LR\n  Web[Web app] --> API[Invitations API]\n  API --> Store[(Invitations store)]"

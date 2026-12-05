@@ -21,7 +21,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// From tests/test_adr_baseline.py: the stop before planning (StopTest), adr accept and the landing setting
+// From 0.38.1's tests/test_adr_baseline.py: the stop before planning (StopTest), adr accept and the landing setting
 // (AcceptTest), adr new --serves and adr list's flags (ServesTest), the architecture overview (OverviewTest), and adr
 // new --baseline's design lines (DesignEvidenceTest). The belt's Needs.Baseline is joined here to the intake's
 // baseline part as the program joins them (blNeeds), and `adr baseline` sits under the belt's adr group.
@@ -83,7 +83,7 @@ func blUncovered(t *testing.T) *testkit.Project {
 	return p
 }
 
-// blDoc is an ADR as tests/test_adr.py adr_text writes one; serves, when given, is its serves line.
+// blDoc is an ADR as 0.38.1's tests/test_adr.py adr_text writes one; serves, when given, is its serves line.
 func blDoc(title, status, serves string, applies ...string) string {
 	head := []string{"---", "status: " + status, "date: 2026-11-01"}
 	if len(applies) > 0 {

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// From tests/test_review_noise.py ShownTest: the pull request's review text and the change record show each note's
+// From 0.38.1's tests/test_review_noise.py ShownTest: the pull request's review text and the change record show each note's
 // weight, important notes before the kept nits, and the count of nits the review station did not keep.
 
 func nitFinding(title string) map[string]any {

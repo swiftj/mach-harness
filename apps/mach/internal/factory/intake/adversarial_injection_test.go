@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// tests/test_m7_adversarial_injection.py::StationScriptsKeepSpecTextOutOfDecisionsTest: the risk tier a ticket starts
+// 0.38.1's tests/test_m7_adversarial_injection.py::StationScriptsKeepSpecTextOutOfDecisionsTest: the risk tier a ticket starts
 // with comes from the why's structured Tier field, never from instruction-like prose in it. The prose is carried as it
 // is, as data.
 func TestInstructionsInAWhyNeverSetTheTicketsRisk(t *testing.T) {

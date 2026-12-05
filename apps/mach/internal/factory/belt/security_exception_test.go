@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// tests/test_security_exception.py::MergeTest (the belt's part): an approved ticket whose security exception expired is
+// 0.38.1's tests/test_security_exception.py::MergeTest (the belt's part): an approved ticket whose security exception expired is
 // a stop for a person, never a merge; a renewal in force sends it on to the merge again.
 func TestAnExpiredSecurityExceptionIsAStopAndARenewalSendsItToTheMerge(t *testing.T) {
 	t.Parallel()

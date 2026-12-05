@@ -7,7 +7,7 @@ import (
 	"mach/internal/factory/supervise/executor"
 )
 
-// tests/test_security_exception.py::UnattendedTest (the policy's part): recording a security exception adds nothing an
+// 0.38.1's tests/test_security_exception.py::UnattendedTest (the policy's part): recording a security exception adds nothing an
 // unattended execution may use, and naming who may grant one weakens nothing the supervisor checks.
 
 // The consented tool list is the base list and MACH's one program; 0.38.1's "Bash(python3 *)" became that program's

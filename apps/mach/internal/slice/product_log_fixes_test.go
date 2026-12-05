@@ -15,7 +15,7 @@ func mentionsOf(findings []Finding) []Finding {
 	return out
 }
 
-// tests/test_product_log_fixes.py::SliceMentionTest (log #27): a spec that names another slice it does not depend on
+// 0.38.1's tests/test_product_log_fixes.py::SliceMentionTest (log #27): a spec that names another slice it does not depend on
 // is warned about, where the dependencies are known; a declared dependency, no list, deferred items and code say
 // nothing.
 func TestASpecNamingASliceItDoesNotDependOnIsWarnedAbout(t *testing.T) {

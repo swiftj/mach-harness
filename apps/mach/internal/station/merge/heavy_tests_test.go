@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-// tests/test_heavy_tests.py WhereItCountsTest: the merge station's re-test runs the test command the build recorded,
+// 0.38.1's tests/test_heavy_tests.py WhereItCountsTest: the merge station's re-test runs the test command the build recorded,
 // the whole suite: heavy tests and a lighter checkpoint command are the build station's alone.
 func TestTheMergeReTestRunsTheWholeSuiteWhateverTheHeavySetting(t *testing.T) {
 	t.Parallel()

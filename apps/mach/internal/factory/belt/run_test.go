@@ -11,7 +11,7 @@ import (
 
 // `where` tells the belt workflow the program to run and whether the folder is a MACH project; without a .factory folder
 // every command that reads a ticket is refused under not-a-mach-project. The Factory's agents and skills go by their
-// installed, hyphenated names. From tests/test_run.py NamingTest.
+// installed, hyphenated names. From 0.38.1's tests/test_run.py NamingTest.
 func TestWhereAndAFolderThatIsNotAMACHProject(t *testing.T) {
 	t.Parallel()
 	p := on(t, testkit.New(t), needs())
@@ -56,7 +56,7 @@ func TestWhereAndAFolderThatIsNotAMACHProject(t *testing.T) {
 }
 
 // A ticket's next step carries a digest: where it is, what a person must decide, and time and cost as recorded. The
-// step itself is unchanged. From tests/test_run.py DigestTest.
+// step itself is unchanged. From 0.38.1's tests/test_run.py DigestTest.
 func TestTheDigestOfANextStep(t *testing.T) {
 	t.Parallel()
 	p := fixture(t, "planned")
@@ -85,7 +85,7 @@ func TestTheDigestOfANextStep(t *testing.T) {
 
 // Only a cost a supervised execution recorded for this ticket is shown, summed, with the executions that recorded none
 // counted apart (a null or a true is no cost); time is the span of the ticket's own records. A ticket with neither says
-// so. Nothing under .factory/local is read for it. From tests/test_run.py DigestTest.
+// so. Nothing under .factory/local is read for it. From 0.38.1's tests/test_run.py DigestTest.
 func TestOnlyARecordedCostIsShownAndTimeComesFromTheTicket(t *testing.T) {
 	t.Parallel()
 	p := on(t, testkit.New(t), needs())
@@ -111,7 +111,7 @@ func TestOnlyARecordedCostIsShownAndTimeComesFromTheTicket(t *testing.T) {
 }
 
 // The status leads with a digest of every open ticket: how many are ready and how many wait on a person, and what each
-// waiting one needs. From tests/test_run.py DigestTest.
+// waiting one needs. From 0.38.1's tests/test_run.py DigestTest.
 func TestTheStatusCarriesADigest(t *testing.T) {
 	t.Parallel()
 	p := fixture(t, "planned")
@@ -133,7 +133,7 @@ func TestTheStatusCarriesADigest(t *testing.T) {
 // A project on GitHub: a ticket's ID is its bare issue number, which the belt takes as it is (the tracker numbers its
 // own tickets). On a Bronze repository the hardening ticket is built because its issue carries repo-hardening, as the
 // ticket station's inbox record holds the issue's labels; without that record it is held like any other ticket. Its
-// build needs a person's review. From tests/test_run.py GitHubHardeningTest. The issue itself (made, labelled, its state
+// build needs a person's review. From 0.38.1's tests/test_run.py GitHubHardeningTest. The issue itself (made, labelled, its state
 // changed through gh) is the ticket station's: internal/issues. Ticket 2 is a GitHub slice from the factory-enabled
 // fixture, planned here.
 func TestAHardeningTicketOnGitHubIsBuiltByItsNumber(t *testing.T) {

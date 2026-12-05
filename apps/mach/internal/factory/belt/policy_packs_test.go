@@ -7,7 +7,7 @@ import (
 )
 
 // `policy list` reads the committed packs and changes nothing; what it prints is the form the spec validator takes. From
-// tests/test_mach_policy_packs.py CellTest.
+// 0.38.1's tests/test_mach_policy_packs.py CellTest.
 func TestPolicyListReadsTheCommittedPacksOnly(t *testing.T) {
 	t.Parallel()
 	p := fixture(t, "groomed")

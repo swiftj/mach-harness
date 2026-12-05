@@ -13,7 +13,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// From tests/test_amended_dependency.py (AmendedDependencyTest, MergedOnTheRemoteOnlyTest): a slice a person's
+// From 0.38.1's tests/test_amended_dependency.py (AmendedDependencyTest, MergedOnTheRemoteOnlyTest): a slice a person's
 // amendment says is built first holds the ticket's build at its start until it is merged, quietly, and the ticket carries
 // on by itself afterwards. Where the slice stands is intake's (Line.DependencyStanding); here a stand-in answers as it
 // does, and records what it was asked.

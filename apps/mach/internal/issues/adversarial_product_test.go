@@ -9,7 +9,7 @@ import (
 	"mach/internal/issues/rules"
 )
 
-// tests/test_m7_adversarial_product.py::HostileIssueTest: a slice issue whose title, body or epic someone else wrote.
+// 0.38.1's tests/test_m7_adversarial_product.py::HostileIssueTest: a slice issue whose title, body or epic someone else wrote.
 // The titles intake records are one line and bounded, carried as data; the epic's name is made plain in the committed
 // spec's header by internal/factory/intake/specs (TestAHostileEpicNameIsPlainInTheSpecsHeader).
 func TestAHostileSliceTitleAndEpicNameAreBoundedAndCarriedAsData(t *testing.T) {
@@ -40,7 +40,7 @@ func TestAHostileSliceTitleAndEpicNameAreBoundedAndCarriedAsData(t *testing.T) {
 	}
 }
 
-// tests/test_m7_adversarial_product.py::HostileIssueTest (test_a_forged_marker_on_another_issue_does_not_make_it_a_slice):
+// 0.38.1's tests/test_m7_adversarial_product.py::HostileIssueTest (test_a_forged_marker_on_another_issue_does_not_make_it_a_slice):
 // an issue carrying Product Studio's marker, marked ready by an account with no role here, is not a slice, and its
 // text is not given out.
 func TestAForgedSliceMarkerMarkedReadyByAReaderIsNotASlice(t *testing.T) {

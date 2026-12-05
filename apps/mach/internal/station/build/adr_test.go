@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// tests/test_adr.py BuildTest: the builder never changes an architecture decision record, and is shown the ones in
+// 0.38.1's tests/test_adr.py BuildTest: the builder never changes an architecture decision record, and is shown the ones in
 // force, which the build report lists (that part is in internal/factory/belt,
 // where the plan names an ADR through the real check-plan).
 

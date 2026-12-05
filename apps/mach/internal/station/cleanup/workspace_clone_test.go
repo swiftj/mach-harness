@@ -10,7 +10,7 @@ import (
 	"mach/internal/workspace"
 )
 
-// tests/test_workspace_clone.py::CloneKeptInGitTest: test_cleanup_archive.py KeptInGitTest on a ticket whose checkout is
+// 0.38.1's tests/test_workspace_clone.py::CloneKeptInGitTest: test_cleanup_archive.py KeptInGitTest on a ticket whose checkout is
 // a plain clone, under a sandbox that refuses Git the project's .git/worktrees. The refs are written in the clone, where
 // the stations write them, and reach the project when the step ends (workspace.SyncOut, as workspace.Settle does after
 // a step); with no archive they stay in the project's Git after the clone is gone.

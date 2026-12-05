@@ -12,7 +12,7 @@ import (
 	"mach/internal/store"
 )
 
-// From tests/test_pull_runs_here.py, the supervisor's side: when no Factory execution can start on this machine (the
+// From 0.38.1's tests/test_pull_runs_here.py, the supervisor's side: when no Factory execution can start on this machine (the
 // organization's managed settings, or what an execution or the check with Claude Code recorded), pull's hand-over says
 // so and hands nothing over, and a supervisor that took tickets gives them back and stops. Managed settings are read
 // from the file MACH_MANAGED_SETTINGS names, never from this computer's own.

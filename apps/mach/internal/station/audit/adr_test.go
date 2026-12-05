@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// tests/test_adr.py AuditNoteTest: the audit notes the required topics with no accepted ADR on the main branch, and the
+// 0.38.1's tests/test_adr.py AuditNoteTest: the audit notes the required topics with no accepted ADR on the main branch, and the
 // note changes neither the score nor the blockers.
 
 func adrLBaseline(topics ...string) string {

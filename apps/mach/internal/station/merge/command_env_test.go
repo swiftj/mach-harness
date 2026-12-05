@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// tests/test_command_env.py StationWordsTest: the merge says, in its answer, a package cache MACH pointed elsewhere
+// 0.38.1's tests/test_command_env.py StationWordsTest: the merge says, in its answer, a package cache MACH pointed elsewhere
 // for the project's commands because the person's usual one cannot be written from here.
 func TestTheMergeSaysAMovedCacheInItsAnswer(t *testing.T) {
 	t.Parallel()

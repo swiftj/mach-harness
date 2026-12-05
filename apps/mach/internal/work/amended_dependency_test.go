@@ -10,7 +10,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// From tests/test_amended_dependency.py (AmendedDependencyTest): a person's decision that a slice is built after another
+// From 0.38.1's tests/test_amended_dependency.py (AmendedDependencyTest): a person's decision that a slice is built after another
 // is carried out with spec-amend --depends-on. MACH writes the dependency into the spec's External dependencies and the
 // amendment, checks what it is given and records nothing on a refusal, and undoing the amendment takes it away. The
 // scheduler's side (the wait before the build, the plan's rows, decide) is tested in the belt, intake and decide.

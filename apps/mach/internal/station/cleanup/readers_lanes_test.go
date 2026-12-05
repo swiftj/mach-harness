@@ -14,7 +14,7 @@ import (
 	"mach/internal/station/build"
 )
 
-// The tests of tests/test_readers_lanes.py CleanupTest and CleanupWithoutLanesTest: cleanup of a ticket built in lanes,
+// The tests of 0.38.1's tests/test_readers_lanes.py CleanupTest and CleanupWithoutLanesTest: cleanup of a ticket built in lanes,
 // from the 0.38.1 lanes-open fixture (L1 done; L2 with T03 done and T04 open), with the build station's commands beside
 // cleanup's to carry it on.
 
@@ -142,7 +142,7 @@ func (s *scene) noCheckoutArchived(names []string) {
 	}
 }
 
-// tests/test_readers_lanes.py CleanupTest.test_a_merged_ticket_built_in_lanes: the plan names the lane's working copy
+// 0.38.1's tests/test_readers_lanes.py CleanupTest.test_a_merged_ticket_built_in_lanes: the plan names the lane's working copy
 // and branch; the run removes them, archives every lane's state and a bundle of the lanes, never a checked-out tree.
 func TestAMergedTicketBuiltInLanesIsCleanedUp(t *testing.T) {
 	t.Parallel()
@@ -175,7 +175,7 @@ func TestAMergedTicketBuiltInLanesIsCleanedUp(t *testing.T) {
 	}
 }
 
-// tests/test_readers_lanes.py CleanupTest.test_a_ticket_abandoned_with_lanes_open_and_its_archive_kept_loses_nothing:
+// 0.38.1's tests/test_readers_lanes.py CleanupTest.test_a_ticket_abandoned_with_lanes_open_and_its_archive_kept_loses_nothing:
 // the lanes' commits are bundled, a lane's uncommitted work saved as a patch and its new files kept, and the commands
 // the answer gives bring every lane back in a fresh clone.
 func TestALanesWorkAbandonedWithItsArchiveKeptComesBack(t *testing.T) {
@@ -244,7 +244,7 @@ func TestALanesWorkAbandonedWithItsArchiveKeptComesBack(t *testing.T) {
 	}
 }
 
-// tests/test_readers_lanes.py CleanupTest.test_with_no_archive_the_lanes_work_stays_in_git_for_a_merged_ticket: with
+// 0.38.1's tests/test_readers_lanes.py CleanupTest.test_with_no_archive_the_lanes_work_stays_in_git_for_a_merged_ticket: with
 // no archive, a lane commit the join never took is kept under MACH's own refs with a command that brings it back.
 func TestWithNoArchiveALanesUnjoinedCommitStaysInGit(t *testing.T) {
 	t.Parallel()
@@ -288,7 +288,7 @@ func TestWithNoArchiveALanesUnjoinedCommitStaysInGit(t *testing.T) {
 	}
 }
 
-// tests/test_readers_lanes.py CleanupTest.test_a_ticket_abandoned_with_lanes_open_is_deleted_for_good (the owner's rule
+// 0.38.1's tests/test_readers_lanes.py CleanupTest.test_a_ticket_abandoned_with_lanes_open_is_deleted_for_good (the owner's rule
 // of 2026-11-27): every lane worktree and branch, the ticket's branch and every ref MACH kept for it go, said first.
 func TestAnAbandonedTicketsLanesAreDeletedForGood(t *testing.T) {
 	t.Parallel()
@@ -321,7 +321,7 @@ func TestAnAbandonedTicketsLanesAreDeletedForGood(t *testing.T) {
 	}
 }
 
-// tests/test_readers_lanes.py CleanupTest.test_a_half_made_join_is_removed_too.
+// 0.38.1's tests/test_readers_lanes.py CleanupTest.test_a_half_made_join_is_removed_too.
 func TestAHalfMadeJoinIsRemovedToo(t *testing.T) {
 	t.Parallel()
 	s := lanesFixture(t)
@@ -334,7 +334,7 @@ func TestAHalfMadeJoinIsRemovedToo(t *testing.T) {
 	}
 }
 
-// tests/test_readers_lanes.py CleanupTest.test_a_folder_that_is_not_a_lane_worktree_is_left_for_a_person.
+// 0.38.1's tests/test_readers_lanes.py CleanupTest.test_a_folder_that_is_not_a_lane_worktree_is_left_for_a_person.
 func TestAFolderUnderLanesThatIsNotAWorktreeIsLeftForAPerson(t *testing.T) {
 	t.Parallel()
 	s := lanesFixture(t)
@@ -354,7 +354,7 @@ func TestAFolderUnderLanesThatIsNotAWorktreeIsLeftForAPerson(t *testing.T) {
 	}
 }
 
-// tests/test_readers_lanes.py CleanupWithoutLanesTest: a ticket without lanes is planned and cleaned as before, with
+// 0.38.1's tests/test_readers_lanes.py CleanupWithoutLanesTest: a ticket without lanes is planned and cleaned as before, with
 // nothing said of lanes.
 func TestATicketWithoutLanesIsCleanedWithNothingOfLanes(t *testing.T) {
 	t.Parallel()

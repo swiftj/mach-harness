@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// tests/test_jira.py::MergeTest: the slice's Jira key, checked again, goes at the start of the pull request's title
+// 0.38.1's tests/test_jira.py::MergeTest: the slice's Jira key, checked again, goes at the start of the pull request's title
 // and of the local merge commit's message, and into the change record; the key adds no call to anything.
 
 // withJira is the approved fixture with the ticket's product record holding key, merged automatically.

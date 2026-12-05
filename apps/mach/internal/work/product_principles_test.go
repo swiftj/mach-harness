@@ -17,7 +17,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// tests/test_mach_product_principles.py::EngineerPathTest: the engineer's ticket reads the published principles (intent
+// 0.38.1's tests/test_mach_product_principles.py::EngineerPathTest: the engineer's ticket reads the published principles (intent
 // principles) and its spec is held to them (intent validate). Where the principles come from is the ticket station's
 // principles check or the committed ready folder, joined in internal/joined (joined.Principles); here a stand-in
 // follows that contract: the GitHub answer is given, the folder is read from Git at HEAD and checked by

@@ -14,7 +14,7 @@ import (
 	"mach/internal/store"
 )
 
-// tests/test_fast_builds_joined.py: the shape of the project that was slow, a Makefile whose test target runs Gradle
+// 0.38.1's tests/test_fast_builds_joined.py: the shape of the project that was slow, a Makefile whose test target runs Gradle
 // with --rerun and then the Python tests. Gradle is a stand-in that writes one line each time it is called, so the
 // test counts how often the whole suite really ran.
 

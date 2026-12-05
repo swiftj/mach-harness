@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// tests/test_epic_view.py::FactoryCommentTest (the view cut to fit): a view too long for one comment is cut with the
+// 0.38.1's tests/test_epic_view.py::FactoryCommentTest (the view cut to fit): a view too long for one comment is cut with the
 // plain note naming the command that shows all of it, the marker still holds, the compiler is asked for a view that
 // leaves room for the template, and nothing in a view can mention a person, reference an issue or open a MACH marker.
 func TestTheEpicViewIsCutToFitWithThePlainNote(t *testing.T) {

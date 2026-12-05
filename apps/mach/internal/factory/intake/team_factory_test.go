@@ -1,6 +1,6 @@
 package intake
 
-// tests/test_team_factory.py: several engineers' Factories, each in its own clone, taking slices from one GitHub
+// 0.38.1's tests/test_team_factory.py: several engineers' Factories, each in its own clone, taking slices from one GitHub
 // repository. Two scratch projects stand in for two engineers' computers; both reach one stand-in for GitHub (the same
 // issues, labels and comments), as two machines would. The stand-in is this test binary itself, put first on PATH as
 // gh (so these tests cannot run in parallel: PATH belongs to the process). Unless a test says otherwise both Factories

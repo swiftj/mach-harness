@@ -7,7 +7,7 @@ import (
 	"mach/internal/issues/rules"
 )
 
-// tests/test_epic_view.py::OthersUnaffectedTest: reading a release's acceptances on an epic's issue is the same with the
+// 0.38.1's tests/test_epic_view.py::OthersUnaffectedTest: reading a release's acceptances on an epic's issue is the same with the
 // Factory's view comment beside them. The view is never taken for an acceptance, and a real one is still read.
 func TestEpicCheckReadsAcceptancesAndIgnoresTheView(t *testing.T) {
 	p, f := githubWorld(t)

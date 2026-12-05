@@ -15,7 +15,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// The tests of tests/test_readers_lanes.py ChangeRecordTest: the change record of a ticket built in lanes, each built
+// The tests of 0.38.1's tests/test_readers_lanes.py ChangeRecordTest: the change record of a ticket built in lanes, each built
 // through the real build station from the 0.38.1 lanes-open fixture (L1 done; L2 with T03 done and T04 open) or that
 // fixture taken back to where `build start` left it.
 
@@ -190,7 +190,7 @@ func saysNot(t *testing.T, text string, wants ...string) {
 	}
 }
 
-// tests/test_readers_lanes.py ChangeRecordTest.test_two_lanes_joined: the lanes, what each held, the join, the time,
+// 0.38.1's tests/test_readers_lanes.py ChangeRecordTest.test_two_lanes_joined: the lanes, what each held, the join, the time,
 // nothing set aside; the same files give the same record.
 func TestTheChangeRecordOfABuildInTwoLanes(t *testing.T) {
 	t.Parallel()
@@ -234,7 +234,7 @@ func TestTheChangeRecordOfABuildInTwoLanes(t *testing.T) {
 		"- T04 (lane L2), tasks-handed-back: T04 went back to the ticket's builder.")
 }
 
-// tests/test_readers_lanes.py ChangeRecordTest.test_a_lane_set_aside: the lane set aside, why, and that its tasks were
+// 0.38.1's tests/test_readers_lanes.py ChangeRecordTest.test_a_lane_set_aside: the lane set aside, why, and that its tasks were
 // built again on the ticket's branch; the builder's override and the station's own record listed with their reasons.
 func TestTheChangeRecordOfALaneSetAside(t *testing.T) {
 	t.Parallel()
@@ -259,7 +259,7 @@ func TestTheChangeRecordOfALaneSetAside(t *testing.T) {
 	}
 }
 
-// tests/test_readers_lanes.py ChangeRecordTest: a failure only the joined result showed, the fix task that made the
+// 0.38.1's tests/test_readers_lanes.py ChangeRecordTest: a failure only the joined result showed, the fix task that made the
 // lanes pass together, and a fix task not done.
 func TestTheChangeRecordOfLanesThatFailedTogether(t *testing.T) {
 	t.Parallel()
@@ -287,7 +287,7 @@ func TestTheChangeRecordOfLanesThatFailedTogether(t *testing.T) {
 	says(t, sc.render(), "The build station added J-T01 to make them pass together; it is pending.")
 }
 
-// tests/test_readers_lanes.py ChangeRecordTest: a lane handed back is named with its reason and where each of its tasks
+// 0.38.1's tests/test_readers_lanes.py ChangeRecordTest: a lane handed back is named with its reason and where each of its tasks
 // was built; a report from before handed_back was recorded on the lane is read from the deviations.
 func TestTheChangeRecordOfALaneHandedBack(t *testing.T) {
 	t.Parallel()
@@ -313,7 +313,7 @@ func TestTheChangeRecordOfALaneHandedBack(t *testing.T) {
 		"lane at the join, and T04 is to be built on the ticket's branch after the join; it is pending.")
 }
 
-// tests/test_readers_lanes.py ChangeRecordTest.test_a_command_set_during_the_build_is_named_with_old_new_reason_and_when.
+// 0.38.1's tests/test_readers_lanes.py ChangeRecordTest.test_a_command_set_during_the_build_is_named_with_old_new_reason_and_when.
 func TestTheChangeRecordNamesACommandSetDuringTheBuild(t *testing.T) {
 	t.Parallel()
 	sc := lanesScene(t, true)
@@ -351,7 +351,7 @@ func TestTheChangeRecordNamesACommandSetDuringTheBuild(t *testing.T) {
 	}
 }
 
-// tests/test_readers_lanes.py ChangeRecordTest.test_lanes_planned_but_not_run.
+// 0.38.1's tests/test_readers_lanes.py ChangeRecordTest.test_lanes_planned_but_not_run.
 func TestTheChangeRecordOfLanesPlannedButNotRun(t *testing.T) {
 	t.Parallel()
 	sc := lanesScene(t, true)
@@ -367,7 +367,7 @@ func TestTheChangeRecordOfLanesPlannedButNotRun(t *testing.T) {
 		"It was built one task at a time on the ticket's branch.")
 }
 
-// tests/test_readers_lanes.py RecordOfAPlainBuildTest: the 0.38.1 ticket built one task at a time (the built fixture)
+// 0.38.1's tests/test_readers_lanes.py RecordOfAPlainBuildTest: the 0.38.1 ticket built one task at a time (the built fixture)
 // gives a change record with no word of lanes, and the same files give the same record. (RecordWithoutLanesTest, the
 // merge fixture with every round, is TestThe0381ApprovedTicketMergesAsTheMergedFixtureRecords in internal/station/merge.)
 func TestTheChangeRecordOfABuildOneTaskAtATimeSaysNothingOfLanes(t *testing.T) {

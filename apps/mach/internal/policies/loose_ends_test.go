@@ -1,6 +1,6 @@
 package policies
 
-// tests/test_mach_loose_ends.py::OwnerCheckTest: the name given for an acceptance, checked against the pack's owner
+// 0.38.1's tests/test_mach_loose_ends.py::OwnerCheckTest: the name given for an acceptance, checked against the pack's owner
 // where that can be done without GitHub. The command's side (recorded, exported, the project's list read from the
 // settings) is in internal/work.
 

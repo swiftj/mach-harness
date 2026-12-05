@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// From tests/test_small_change_factory.py::HandoffRulesTest: the slice issue's marker and the approval comment carry a
+// From 0.38.1's tests/test_small_change_factory.py::HandoffRulesTest: the slice issue's marker and the approval comment carry a
 // small change's record as identifiers, beside the approved text's SHA-256, never inside it; a slice that is not small
 // is written and read as before; a record out of its form is refused; an approval of another kind is not accepted.
 

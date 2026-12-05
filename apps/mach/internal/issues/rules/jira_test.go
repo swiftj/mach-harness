@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// tests/test_jira.py::NoNetworkTest: nothing that carries a slice's Jira key can reach Jira. The packages that carry
+// 0.38.1's tests/test_jira.py::NoNetworkTest: nothing that carries a slice's Jira key can reach Jira. The packages that carry
 // it (these rules, intake, the merge station and its change record, cleanup) import no network library; they start
 // only git and gh through proc, which their own tests hold to.
 func TestNothingThatCarriesAJiraKeyImportsANetworkLibrary(t *testing.T) {
@@ -37,7 +37,7 @@ func TestNothingThatCarriesAJiraKeyImportsANetworkLibrary(t *testing.T) {
 	}
 }
 
-// tests/test_jira.py::RulesTest: a Jira key is an identifier in Jira's form, carried in a slice's marker, in one
+// 0.38.1's tests/test_jira.py::RulesTest: a Jira key is an identifier in Jira's form, carried in a slice's marker, in one
 // visible line and in the approval; a slice without one reads exactly as before.
 
 func TestTheFormOfAJiraKey(t *testing.T) {
@@ -112,7 +112,7 @@ func TestTheVisibleJiraLineMustSayTheMarkersKey(t *testing.T) {
 	}
 }
 
-// tests/test_jira.py::IntakeTest (the slice issue's refusals): a key that is not in Jira's form, or not the approved
+// 0.38.1's tests/test_jira.py::IntakeTest (the slice issue's refusals): a key that is not in Jira's form, or not the approved
 // one, keeps the slice out; the bad key is never carried on.
 func TestASliceIssuesJiraKeyIsCheckedAgainstItsApproval(t *testing.T) {
 	why, spec := "Why.\n", "Spec.\n"

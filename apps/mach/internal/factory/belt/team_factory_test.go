@@ -10,7 +10,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// From tests/test_team_factory.py::ShippedOnceTest, the routing sheet's part (run.py next_step): a copy of a slice whose
+// From 0.38.1's tests/test_team_factory.py::ShippedOnceTest, the routing sheet's part (run.py next_step): a copy of a slice whose
 // revision already landed on main from another Factory stops before its merge, says where it landed, and never
 // suggests abandoning. AlreadyLanded is not joined to the belt yet; it stands in here with what 0.38.1 joined to it
 // (intake.already_landed with intake.landed_message, in Go specs.AlreadyLanded and specs.LandedMessage).

@@ -13,7 +13,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// From tests/test_never_blocked.py.
+// From 0.38.1's tests/test_never_blocked.py.
 
 // EveryDecisionStateTest: every waiting state offers a way forward; abandoning is never offered (the owner's rule,
 // stricter than 0.38.1, which listed it last); a state with a real way forward offers it, not only "wait"; a built

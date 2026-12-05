@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// tests/test_command_env.py StationWordsTest: the build's start says, in its answer, a package cache MACH pointed
+// 0.38.1's tests/test_command_env.py StationWordsTest: the build's start says, in its answer, a package cache MACH pointed
 // elsewhere because the person's usual one cannot be written from here.
 
 func TestTheBuildsStartSaysAMovedCacheInItsAnswer(t *testing.T) {

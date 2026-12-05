@@ -26,7 +26,7 @@ import (
 	"mach/internal/workspace"
 )
 
-// From tests/test_small_change_factory.py::IntakeTest, the Factory's side: a slice handed over with its small-change
+// From 0.38.1's tests/test_small_change_factory.py::IntakeTest, the Factory's side: a slice handed over with its small-change
 // record (here through the ready folder) is taken into the ledger with its kind, which is part of the revision's
 // identity; dispatch writes the kind into the ticket before the intent station's finalize, which judges and exports it;
 // after the plan stopped it, the product manager's new revision (the slice made a full slice) answers the question, and

@@ -15,7 +15,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// The tests of tests/test_run_lanes.py: the belt's lanes commands (lanes-start, lanes-join, lanes-hand-back) and the
+// The tests of 0.38.1's tests/test_run_lanes.py: the belt's lanes commands (lanes-start, lanes-join, lanes-hand-back) and the
 // routing sheet's build-lanes step, against the real build station, from the 0.38.1 lanes-open fixture (L1 done, L2
 // with T03 done and T04 open) or that fixture taken back to where `build start` left it, the lanes planned.
 
@@ -180,7 +180,7 @@ func has(t *testing.T, said, want string) {
 	}
 }
 
-// tests/test_run_lanes.py DigestTest: the digest says how the lanes stand only for a build that has them.
+// 0.38.1's tests/test_run_lanes.py DigestTest: the digest says how the lanes stand only for a build that has them.
 func TestTheDigestSaysHowTheLanesStandOnlyForABuildInLanes(t *testing.T) {
 	t.Parallel()
 	n := needs()
@@ -204,7 +204,7 @@ func TestTheDigestSaysHowTheLanesStandOnlyForABuildInLanes(t *testing.T) {
 	has(t, s(open, "lanes"), "The build is at its lanes: 2 lanes")
 }
 
-// tests/test_run_lanes.py JoinTest.test_joined: a join before every lane is done is sent back to lanes-start; once
+// 0.38.1's tests/test_run_lanes.py JoinTest.test_joined: a join before every lane is done is sent back to lanes-start; once
 // joined, four task commits landed and the build goes on; a second join is refused.
 func TestLanesJoinedThroughTheBelt(t *testing.T) {
 	t.Parallel()
@@ -232,7 +232,7 @@ func TestLanesJoinedThroughTheBelt(t *testing.T) {
 	}
 }
 
-// tests/test_run_lanes.py JoinTest: lanes that pass alone and fail together get a fix task the ticket's builder does
+// 0.38.1's tests/test_run_lanes.py JoinTest: lanes that pass alone and fail together get a fix task the ticket's builder does
 // next; a lane that changed another lane's file is set aside and its tasks built on the ticket's branch.
 func TestWhatAJoinThatDidNotLandEverythingSays(t *testing.T) {
 	t.Parallel()
@@ -280,7 +280,7 @@ func TestWhatAJoinThatDidNotLandEverythingSays(t *testing.T) {
 	})
 }
 
-// tests/test_run_lanes.py JoinTest: a lane whose record does not match its commits, and stray files in a lane, are
+// 0.38.1's tests/test_run_lanes.py JoinTest: a lane whose record does not match its commits, and stray files in a lane, are
 // never for a person: the join goes on and says what it kept, and where.
 func TestALaneTheJoinCannotTakeWholeIsNotForAPerson(t *testing.T) {
 	t.Parallel()
@@ -334,7 +334,7 @@ func TestALaneTheJoinCannotTakeWholeIsNotForAPerson(t *testing.T) {
 	})
 }
 
-// tests/test_run_lanes.py HandBackTest: a lane handed back counts as done, its tasks are built by the ticket's builder
+// 0.38.1's tests/test_run_lanes.py HandBackTest: a lane handed back counts as done, its tasks are built by the ticket's builder
 // after the join, a second hand-back is refused back to lanes-start, and a driver whose lanes were taken over cannot
 // hand one back.
 func TestALaneHandedBackThroughTheBelt(t *testing.T) {
@@ -383,7 +383,7 @@ func TestALaneHandedBackThroughTheBelt(t *testing.T) {
 	}
 }
 
-// tests/test_run_lanes.py TestCommandTest: with no test command known the build start is refused, and the routing sheet
+// 0.38.1's tests/test_run_lanes.py TestCommandTest: with no test command known the build start is refused, and the routing sheet
 // sends the builder back with the way forward, never a stop; once one is given nothing more is said.
 func TestNoTestCommandSendsTheBuilderBackWithTheWayForward(t *testing.T) {
 	t.Parallel()
@@ -409,7 +409,7 @@ func TestNoTestCommandSendsTheBuilderBackWithTheWayForward(t *testing.T) {
 	}
 }
 
-// tests/test_run_lanes.py TwoDriversTest: a live lane holds the ticket against a supervised driver even after the claim
+// 0.38.1's tests/test_run_lanes.py TwoDriversTest: a live lane holds the ticket against a supervised driver even after the claim
 // went stale; a person's driver takes live lanes over and the old builders stop; a dead lane builder is taken over by
 // the next driver and resumes; an interrupted conversation carries on with its own lanes.
 func TestTwoDriversAndTheLanes(t *testing.T) {
@@ -564,7 +564,7 @@ func TestTwoDriversAndTheLanes(t *testing.T) {
 	})
 }
 
-// tests/test_run_lanes.py TwoDriversTest: a supervised execution carries on its ended predecessor's lanes at once, each
+// 0.38.1's tests/test_run_lanes.py TwoDriversTest: a supervised execution carries on its ended predecessor's lanes at once, each
 // from where it stopped, and never one still running or another machine's.
 func TestAnExecutionCarriesOnTheLanesOfOneThatEnded(t *testing.T) {
 	t.Parallel()
@@ -637,7 +637,7 @@ func TestAnExecutionCarriesOnTheLanesOfOneThatEnded(t *testing.T) {
 	}
 }
 
-// laneDriver stands in for the belt workflow (workflows/belt.js) around the belt's commands, as tests/test_run_lanes.py
+// laneDriver stands in for the belt workflow (workflows/belt.js) around the belt's commands, as 0.38.1's tests/test_run_lanes.py
 // BeltLanesTest runs it with stand-in builders: one build-lanes step, every lane lanes-start lists started, lanes-start
 // asked again until NONE_LEFT, a lane whose builder twice finishes no task handed back, then the join and the rest of
 // the build. The stall and stop lanes are those builders: stall never gets anywhere, stop dies after one task once.
@@ -754,7 +754,7 @@ func (d *laneDriver) run() {
 	t.Fatalf("not finished after %v", d.stations)
 }
 
-// tests/test_run_lanes.py BeltLanesTest: a ticket in lanes driven through the belt's commands, with a stand-in for the
+// 0.38.1's tests/test_run_lanes.py BeltLanesTest: a ticket in lanes driven through the belt's commands, with a stand-in for the
 // belt workflow and its builders: one build-lanes step between two builds, each lane started with its station's prompt,
 // a lane whose builder gets nowhere handed back, and a builder that died started again in the next batch.
 func TestLanesThroughTheBelt(t *testing.T) {

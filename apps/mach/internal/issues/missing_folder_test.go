@@ -8,7 +8,7 @@ import (
 	"mach/internal/refusal"
 )
 
-// tests/test_missing_folder.py::MissingFolderTest (the tracker's part): a tracker's program that cannot be started
+// 0.38.1's tests/test_missing_folder.py::MissingFolderTest (the tracker's part): a tracker's program that cannot be started
 // because the project's folder is gone is a refusal that names the folder, never "not installed".
 func TestATrackerCommandThatCannotBeStartedFromItsFolderIsARefusal(t *testing.T) {
 	t.Parallel()

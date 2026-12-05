@@ -16,7 +16,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// From tests/test_small_change_factory.py: the Factory side of a small change. An engineer's own ticket takes the short
+// From 0.38.1's tests/test_small_change_factory.py: the Factory side of a small change. An engineer's own ticket takes the short
 // interview on their word or the ticket's label; the intent station judges it at validate, finalize and check-plan and
 // widens it with the rule's sentence, never refusing it; after the plan an engineer's ticket goes back to the interview in
 // full and a Product Studio slice stops with the product manager's question; the groom station's exit carries the kind.
@@ -159,7 +159,7 @@ func setCell(t *testing.T, p *testkit.Project, id string, change func(c *Cell)) 
 
 func m(v any) map[string]any { got, _ := v.(map[string]any); return got }
 
-// tests/test_small_change_factory.py::HandoffRulesTest, the part that is small.py's: Product Studio reads which rule the
+// 0.38.1's tests/test_small_change_factory.py::HandoffRulesTest, the part that is small.py's: Product Studio reads which rule the
 // Factory's question names from the sentence it quotes, whatever the limits filled in.
 func TestSmallSentenceInAQuestion(t *testing.T) {
 	t.Parallel()
@@ -176,7 +176,7 @@ func TestSmallSentenceInAQuestion(t *testing.T) {
 	}
 }
 
-// tests/test_small_change_factory.py::EngineerStartTest
+// 0.38.1's tests/test_small_change_factory.py::EngineerStartTest
 func TestSmallChangeEngineerStart(t *testing.T) {
 	t.Parallel()
 	t.Run("on the engineer's word", func(t *testing.T) {
@@ -259,7 +259,7 @@ func TestSmallChangeEngineerStart(t *testing.T) {
 	})
 }
 
-// tests/test_small_change_factory.py::EngineerJudgeTest
+// 0.38.1's tests/test_small_change_factory.py::EngineerJudgeTest
 func TestSmallChangeEngineerJudge(t *testing.T) {
 	t.Parallel()
 	t.Run("a small spec stays small and is exported with its kind", func(t *testing.T) {
@@ -394,7 +394,7 @@ func plannedSmall(t *testing.T, p *testkit.Project, file string, product bool) *
 	return tk
 }
 
-// tests/test_small_change_factory.py::AfterThePlanTest (the routing sheet's part: internal/factory/belt)
+// 0.38.1's tests/test_small_change_factory.py::AfterThePlanTest (the routing sheet's part: internal/factory/belt)
 func TestSmallChangeAfterThePlan(t *testing.T) {
 	t.Parallel()
 	t.Run("a plan that keeps it small", func(t *testing.T) {
@@ -499,7 +499,7 @@ func keysOf(data map[string]any) []string {
 	return keys
 }
 
-// tests/test_small_change_factory.py::GroomExitTest
+// 0.38.1's tests/test_small_change_factory.py::GroomExitTest
 func TestSmallChangeGroomExit(t *testing.T) {
 	t.Parallel()
 	beforeReady := []string{"functional_requirements", "invariants", "matrix_cases", "matrix_rules", "open_questions", "outcome", "risk", "scenarios",

@@ -9,7 +9,7 @@ import (
 	"mach/internal/factory/decide/explain"
 )
 
-// From tests/test_adr_baseline.py StopTest: a ticket the belt stops at the ADR baseline (needs "adr-baseline", the
+// From 0.38.1's tests/test_adr_baseline.py StopTest: a ticket the belt stops at the ADR baseline (needs "adr-baseline", the
 // required topics with no accepted ADR) is offered what the run skill accepts and nothing is recommended; explain names
 // the missing topics. The belt's step is the stand-in fx gives, as the belt's next answers it for this stop.
 

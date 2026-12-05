@@ -11,7 +11,7 @@ import (
 	"mach/internal/work"
 )
 
-// From tests/test_small_change_factory.py::AfterThePlanTest, the routing sheet's part (run.py next_step): a small change a
+// From 0.38.1's tests/test_small_change_factory.py::AfterThePlanTest, the routing sheet's part (run.py next_step): a small change a
 // plan showed is not small goes back to the interview with a person, and a Product Studio slice stops for the product
 // manager's answer. The ticket is brought there by the intent station's own commands on the program's whole tree.
 

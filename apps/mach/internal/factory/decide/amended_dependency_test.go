@@ -9,7 +9,7 @@ import (
 	"mach/internal/factory/decide/notify"
 )
 
-// From tests/test_amended_dependency.py (AmendedDependencyTest): a ticket whose build waits for a slice a person's
+// From 0.38.1's tests/test_amended_dependency.py (AmendedDependencyTest): a ticket whose build waits for a slice a person's
 // amendment added is listed apart and needs nobody; named, it offers to build it now anyway or park it, neither
 // recommended; building anyway is the person's word with their reason, recorded by the intent station (dependency-waive,
 // whose record is work TestDependencyWaive), and nothing is sent for the wait.

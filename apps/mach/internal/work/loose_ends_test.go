@@ -1,6 +1,6 @@
 package work
 
-// tests/test_mach_loose_ends.py (M15), the intent station's side: the hold for a policy's owner that finalize sets and
+// 0.38.1's tests/test_mach_loose_ends.py (M15), the intent station's side: the hold for a policy's owner that finalize sets and
 // policy-accept lifts, the name an acceptance gives checked against the pack's owner, and what a spec was answered
 // under that has changed since (RulesChanged, and status's principles_changed). The Factory's side (next, status, the
 // digest, decide and explain) is tested in internal/factory/belt and internal/factory/decide.
@@ -36,7 +36,7 @@ const (
 	looseEffectsHead = "| Shipped rule | Effect | In this slice | Note |\n|---|---|---|---|\n"
 )
 
-// looseIntent is tests/test_cell.py INTENT.
+// looseIntent is 0.38.1's tests/test_cell.py INTENT.
 const looseIntent = `# Intent: Invite a teammate by email
 
 - **Ticket:** LOCAL-001 (local)
@@ -81,7 +81,7 @@ func looseFixture(t *testing.T) string {
 	return string(data)
 }
 
-// loosePack is tests/test_mach_policy_packs.py pack_text: the privacy pack with this owner and these statements.
+// loosePack is 0.38.1's tests/test_mach_policy_packs.py pack_text: the privacy pack with this owner and these statements.
 func loosePack(owner string, statements ...string) string {
 	if owner == "" {
 		owner = looseOwner

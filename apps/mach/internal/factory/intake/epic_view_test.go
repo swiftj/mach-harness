@@ -17,7 +17,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// From tests/test_epic_view.py: the Factory's one comment on an epic's issue saying how the epic works today, written
+// From 0.38.1's tests/test_epic_view.py: the Factory's one comment on an epic's issue saying how the epic works today, written
 // through the intake's outbox when a slice from an issue ships. GitHub is a stand-in gh: this test binary itself, started
 // by a script testkit puts on PATH, keeping one repository's issues and comments in a JSON file. The Factory is signed
 // in as erin-eng.
@@ -344,7 +344,7 @@ func (w *epicViewWorld) writeStates() []string {
 
 // The first ship posts the comment as the Factory's account; the next ship edits that comment in place. A pass again,
 // or a write whose answer was lost, writes nothing twice. The epic's issue only ever gets these calls.
-// tests/test_epic_view.py FactoryCommentTest and BoundariesTest.
+// 0.38.1's tests/test_epic_view.py FactoryCommentTest and BoundariesTest.
 func TestEpicViewTheFirstShipPostsItAndTheNextReplacesIt(t *testing.T) {
 	w := newEpicViewWorld(t, nil)
 	w.ship("SLICE-001", "Invite a teammate", "EPIC-001", "Team membership", 41, 57, "")

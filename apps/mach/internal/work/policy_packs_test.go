@@ -19,7 +19,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// The policy packs of tests/test_mach_policy_packs.py.
+// The policy packs of 0.38.1's tests/test_mach_policy_packs.py.
 const (
 	packOwner  = "Data protection officer (@acme/privacy)"
 	statement1 = "An invitation email MUST name the workspace that sent it."
@@ -106,7 +106,7 @@ func cellMap(t *testing.T, p *testkit.Project) map[string]any {
 // The intent station shows the active packs fenced as data, reads only what is committed, and holds finalize until every
 // pack that applies is answered and every open concern is accepted by its owner, a person's act. The record keeps
 // the pack's copy, and a pack changed on the main branch afterwards is flagged, never restarted. From
-// tests/test_mach_policy_packs.py CellTest.
+// 0.38.1's tests/test_mach_policy_packs.py CellTest.
 func TestPolicyPacksWhileTheSpecIsWritten(t *testing.T) {
 	t.Parallel()
 	p := packProject(t)
@@ -186,7 +186,7 @@ func TestPolicyPacksWhileTheSpecIsWritten(t *testing.T) {
 }
 
 // A slice from Product Studio was checked against the packs there: its owner's acceptance is recorded there, and here
-// its rows are still checked on their own, but no pack is required to be answered. From tests/test_mach_policy_packs.py
+// its rows are still checked on their own, but no pack is required to be answered. From 0.38.1's tests/test_mach_policy_packs.py
 // CellTest.
 func TestASliceFromProductStudioIsNotCheckedAgainstThePacksHere(t *testing.T) {
 	t.Parallel()
@@ -207,7 +207,7 @@ func TestASliceFromProductStudioIsNotCheckedAgainstThePacksHere(t *testing.T) {
 }
 
 // Without packs, a spec is finalized as before and nothing about policies is recorded. From
-// tests/test_mach_policy_packs.py CellTest.
+// 0.38.1's tests/test_mach_policy_packs.py CellTest.
 func TestAProjectWithoutPacksFinalizesAsBefore(t *testing.T) {
 	t.Parallel()
 	p := packProject(t)
@@ -228,7 +228,7 @@ func TestAProjectWithoutPacksFinalizesAsBefore(t *testing.T) {
 }
 
 // A plan whose task changes a policy pack file is refused: a pack is changed only by people. From
-// tests/test_mach_policy_packs.py CheckPlanTest.
+// 0.38.1's tests/test_mach_policy_packs.py CheckPlanTest.
 func TestAPlanTaskNeverChangesAPack(t *testing.T) {
 	t.Parallel()
 	p := project(t)

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// From tests/test_never_blocked.py MeetingPointTest: a copy the merge station closed out because everything in it was
+// From 0.38.1's tests/test_never_blocked.py MeetingPointTest: a copy the merge station closed out because everything in it was
 // already on main (another copy of its slice landed first, as a commit of its own) is cleaned up as merged, never as
 // abandoned, though its own branch never reached main.
 func TestACopyClosedOutAsAlreadyOnMainIsCleanedUpAsMerged(t *testing.T) {

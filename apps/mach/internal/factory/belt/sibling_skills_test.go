@@ -10,7 +10,7 @@ import (
 	"mach/internal/proc"
 )
 
-// tests/test_sibling_skills.py::SiblingSkillsTest: a skill's files are looked up under the folder name MACH installs
+// 0.38.1's tests/test_sibling_skills.py::SiblingSkillsTest: a skill's files are looked up under the folder name MACH installs
 // the skill with (.claude/skills/mach-<name>), never the repository's own skills/<name>. 0.38.1's stations loaded
 // one another's scripts that way; the one program imports packages instead, and what it still reads from an installed
 // skill is the brief and template it hands a worker. Each names the installed folder, and the file it names is one

@@ -8,7 +8,7 @@ import (
 )
 
 // `adr renumber` gives an ADR the next free number in the working tree, commits nothing and says to open a pull request;
-// a file that is not an ADR is refused. From tests/test_team_ids.py AdrNumberTest. What the renumber changes is the adr
+// a file that is not an ADR is refused. From 0.38.1's tests/test_team_ids.py AdrNumberTest. What the renumber changes is the adr
 // package's (internal/adr TestTwoEngineersTakeOneADRNumberAndTheProblemSaysHowToRenumber).
 func TestTheRenumberCommand(t *testing.T) {
 	t.Parallel()

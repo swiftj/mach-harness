@@ -10,7 +10,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// From tests/test_pull_runs_here.py CannotStartWordsTest and GiveBackTest: which endings say no execution can start
+// From 0.38.1's tests/test_pull_runs_here.py CannotStartWordsTest and GiveBackTest: which endings say no execution can start
 // here, an execution that really started told apart, and the one reading of the organization's managed settings.
 
 func TestWhichEndingsSayNoExecutionCanStart(t *testing.T) {

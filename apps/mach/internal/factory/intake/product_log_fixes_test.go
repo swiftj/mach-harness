@@ -64,7 +64,7 @@ func createdIDs(rep Report) []string {
 	return ids
 }
 
-// tests/test_product_log_fixes.py::FolderHereTest: Product Studio on this computer, not using GitHub for the hand-off,
+// 0.38.1's tests/test_product_log_fixes.py::FolderHereTest: Product Studio on this computer, not using GitHub for the hand-off,
 // keeps a ready slice in its own ready folder; the next intake takes it in, once. The same folder committed to the
 // integration branch later is the slice already taken in, never "not accepted" (log #8).
 func TestAFolderStudioKeptHereIsTakenInAndCommittingItLaterChangesNothing(t *testing.T) {
@@ -96,7 +96,7 @@ func TestAFolderStudioKeptHereIsTakenInAndCommittingItLaterChangesNothing(t *tes
 	}
 }
 
-// tests/test_product_log_fixes.py::ImportedThenCommittedTest: a folder an engineer imported, then committed to the
+// 0.38.1's tests/test_product_log_fixes.py::ImportedThenCommittedTest: a folder an engineer imported, then committed to the
 // integration branch as it was, is the slice already taken in.
 func TestAnImportedFolderCommittedLaterIsNotRefused(t *testing.T) {
 	t.Parallel()
@@ -143,7 +143,7 @@ func logPlanOf(p *testkit.Project, args ...string) Plan {
 	return plan
 }
 
-// tests/test_product_log_fixes.py::PutFirstTest: --first puts named slices ahead of the other ready ones for one
+// 0.38.1's tests/test_product_log_fixes.py::PutFirstTest: --first puts named slices ahead of the other ready ones for one
 // command, never stored; a dependency still holds one back, and the answer says so; a name not taken in is said.
 func TestASlicePutFirstGoesAheadForOneLookOnly(t *testing.T) {
 	t.Parallel()

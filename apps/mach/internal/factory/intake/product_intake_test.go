@@ -20,7 +20,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// tests/test_mach_product_intake.py: slices handed over as GitHub issues, taken in, dispatched and followed.
+// 0.38.1's tests/test_mach_product_intake.py: slices handed over as GitHub issues, taken in, dispatched and followed.
 //
 // The stand-in for gh is this test binary itself, started by a small script testkit puts on PATH (piWorld): a model
 // of one GitHub repository's issues, labels with their events, comments with their times, accounts with their roles

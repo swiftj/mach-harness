@@ -54,7 +54,7 @@ func (f *fixture) during(kind string) []string {
 	return out
 }
 
-// tests/test_build_lanes.py SetCommandsInLanesTest: with lanes open, set-commands writes no lane's state; each lane
+// 0.38.1's tests/test_build_lanes.py SetCommandsInLanesTest: with lanes open, set-commands writes no lane's state; each lane
 // takes the new command from its next step, a step done before keeps its record, and the join and the finish run it.
 // After the join it runs the whole suite on the ticket's branch at once.
 func TestTheTestCommandSetWhileTheLanesAreOpenOrJoined(t *testing.T) {

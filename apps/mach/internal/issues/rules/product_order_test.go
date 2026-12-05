@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// tests/test_mach_product_order.py::TakeRulesTest
+// 0.38.1's tests/test_mach_product_order.py::TakeRulesTest
 func TestSliceTakeCheck(t *testing.T) {
 	why := "Teammates are invited by email, so a teammate joins without an admin.\n"
 	spec := "# SLICE-007: Invite a teammate\n\nAn admin invites a teammate by email.\n"
@@ -49,7 +49,7 @@ func TestSliceTakeCheck(t *testing.T) {
 	}
 }
 
-// tests/test_mach_product_order.py::TakeRulesTest
+// 0.38.1's tests/test_mach_product_order.py::TakeRulesTest
 func TestEpicCriteriaAreReadFromAnEpicProductStudioWrote(t *testing.T) {
 	criteria := []string{"Only invited people can join", "Admins see who joined"}
 	body := must(EpicIssueBody("EPIC-001", criteria, []EpicTask{{Number: 5, SliceID: "SLICE-001"}}, true))

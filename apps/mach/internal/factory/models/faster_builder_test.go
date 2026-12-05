@@ -10,7 +10,7 @@ import (
 	"mach/internal/config"
 )
 
-// tests/test_faster_builder.py ModelTest: the builder runs on Opus with high effort by default; the verifier, the
+// 0.38.1's tests/test_faster_builder.py ModelTest: the builder runs on Opus with high effort by default; the verifier, the
 // readiness audit and the review seats stay on their own models and never read models.build.
 func TestTheBuilderOnOpusAndTheOtherAgentsOnTheirOwn(t *testing.T) {
 	front := func(name string) string {

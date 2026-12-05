@@ -12,7 +12,7 @@ import (
 	"mach/internal/work"
 )
 
-// What decide offers and explain says when a ticket stops for an architecture decision, from tests/test_adr.py
+// What decide offers and explain says when a ticket stops for an architecture decision, from 0.38.1's tests/test_adr.py
 // (CheckPlanTest, ProposalTest, ConflictTest, TimingTest). The belt's stops themselves are tested in
 // internal/factory/belt; here the belt is the fx's stand-in step, and the records are 0.38.1's with the decision
 // parts a station writes.

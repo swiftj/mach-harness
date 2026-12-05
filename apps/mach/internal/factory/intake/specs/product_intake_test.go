@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// tests/test_mach_product_intake.py::RulesTest: the header line MACH writes under a committed spec's title is plain
+// 0.38.1's tests/test_mach_product_intake.py::RulesTest: the header line MACH writes under a committed spec's title is plain
 // text (an epic title cannot open an HTML comment in it), and the approved text comes back from it exactly.
 func TestTheSpecHeaderRoundTripsAndCarriesNoMarkup(t *testing.T) {
 	spec := "# SLICE-007: Invite a teammate by email\n\n## Summary\n\nText.\n"

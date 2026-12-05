@@ -14,7 +14,7 @@ import (
 	"mach/internal/work"
 )
 
-// From tests/test_never_blocked.py: work the Factory picks by itself leaves a claimed ticket alone and says how a
+// From 0.38.1's tests/test_never_blocked.py: work the Factory picks by itself leaves a claimed ticket alone and says how a
 // person takes it; a person's schedule of tickets they named starts a claimed one with a warning.
 
 // claimedBy writes claim.json for another worker's fresh claim on the ticket's step, at its stage now.

@@ -12,7 +12,7 @@ import (
 	"mach/internal/proc"
 )
 
-// tests/test_heavy_tests.py WhereItCountsTest: verification runs the test command itself, heavy tests included; a
+// 0.38.1's tests/test_heavy_tests.py WhereItCountsTest: verification runs the test command itself, heavy tests included; a
 // lighter checkpoint command is the build station's alone. What it may reuse is the finish's run of the whole suite.
 func TestVerificationRunsTheWholeSuiteWhateverTheHeavySetting(t *testing.T) {
 	f := built(t)

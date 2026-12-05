@@ -1,6 +1,6 @@
 package decide
 
-// tests/test_mach_loose_ends.py (M15), decide's side: the walkthrough for a ticket held for a policy's owner offers
+// 0.38.1's tests/test_mach_loose_ends.py (M15), decide's side: the walkthrough for a ticket held for a policy's owner offers
 // what the stations accept and recommends none of it; explain names the pack, the statement and the owner from the
 // ticket's own files, and carries the intent station's lines on rules that changed after the spec answered them. The
 // belt's step (needs policy-owner) is the fx stand-in, set as internal/factory/belt's next gives it

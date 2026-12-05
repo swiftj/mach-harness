@@ -12,7 +12,7 @@ import (
 	"mach/internal/store"
 )
 
-// From tests/test_mach_pull.py HandOverTest, the supervisor's side of pull's hand-over: what Ready says, what Take
+// From 0.38.1's tests/test_mach_pull.py HandOverTest, the supervisor's side of pull's hand-over: what Ready says, what Take
 // writes, and how CarryOn starts or wakes the supervisor. Pull's own report is intake's.
 
 // startedSupervisor is one detached start of `factory serve`, as the stand-in machine saw it.

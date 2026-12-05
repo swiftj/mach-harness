@@ -16,12 +16,12 @@ import (
 	"mach/internal/work"
 )
 
-// Architecture decision records on the line, from tests/test_adr.py: check-plan's rules, a ticket's own proposal, a
+// Architecture decision records on the line, from 0.38.1's tests/test_adr.py: check-plan's rules, a ticket's own proposal, a
 // plan that cannot follow an accepted ADR, timing, and the run skill's adr list and adr new. Every test starts from
 // 0.38.1's groomed ticket in a project whose main branch also has ADR-0001, accepted, covering app/**, and drives the
 // real stations through the whole command tree. What decide offers for each stop is in internal/factory/decide.
 
-// adrLDoc is an ADR as tests/test_adr.py writes one.
+// adrLDoc is an ADR as 0.38.1's tests/test_adr.py writes one.
 func adrLDoc(title, status string, applies ...string) string {
 	head := []string{"---", "status: " + status, "date: 2026-11-01"}
 	if len(applies) > 0 {
@@ -35,7 +35,7 @@ func adrLDoc(title, status string, applies ...string) string {
 
 var adrLPython = adrLDoc("Write the service in Python", "accepted", "path:app/**")
 
-// adrLPlan is the 0.38.1 sample plan (tests/test_build.py PLAN); adrLPlanADR names ADR-0001 under 'ADRs'.
+// adrLPlan is the 0.38.1 sample plan (0.38.1's tests/test_build.py PLAN); adrLPlanADR names ADR-0001 under 'ADRs'.
 const adrLPlan = "# Plan: SLICE-001: Invite a teammate by email\n\n- **App type:** library\n- **Risk tier:** Medium\n" +
 	"- **Contracts:** None. This sample changes no boundary.\n- **ADRs:** None.\n\n## Contracts\n\n- None.\n\n## Tasks\n\n" +
 	"- [ ] T01 [test] Table-driven test of rules R1 to R5 — `tests/test_invite.py` (FR-01, FR-02, FR-03, FR-04, FR-05, FR-07, INV-01, INV-02, INV-04)\n" +
@@ -558,7 +558,7 @@ func (f *adrFx) build(from int) {
 }
 
 // The build starts with the ADRs the plan applies, each with a file to read, and the build report lists them.
-// (tests/test_adr.py BuildTest; the builder's refusals are in internal/station/build.)
+// (0.38.1's tests/test_adr.py BuildTest; the builder's refusals are in internal/station/build.)
 func TestTheBuildReportListsTheADRsInForce(t *testing.T) {
 	f := newADRFx(t)
 	f.planned(adrLPlanADR)

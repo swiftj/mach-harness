@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// tests/test_security_exception.py::MergeTest: an approval a person's security exception made binds the merge to the
+// 0.38.1's tests/test_security_exception.py::MergeTest: an approval a person's security exception made binds the merge to the
 // commit reviewed and to the exception's expiry. The exception is written as the review station's except writes it
 // (review.Exception), on both the round's decision and the ticket's.
 

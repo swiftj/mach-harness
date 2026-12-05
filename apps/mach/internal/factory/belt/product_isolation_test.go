@@ -9,7 +9,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// tests/test_mach_product_isolation.py::LineIsUnchangedTest: the belt names the same next step, headless or not, for
+// 0.38.1's tests/test_mach_product_isolation.py::LineIsUnchangedTest: the belt names the same next step, headless or not, for
 // the ticket and for another, and the same status, whether or not an approved ready folder and an enabled machine-local
 // Factory policy are present. Neither makes a ticket.
 func TestTheLineIsUnchangedByProductWorkAndAnEnabledPolicy(t *testing.T) {

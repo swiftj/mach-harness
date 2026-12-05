@@ -16,7 +16,7 @@ import (
 )
 
 // `mach pull`, from 0.38.1 tests/test_mach_pull.py (RulesTest, LineTest, HandOverTest's pull side) and
-// tests/test_pull_runs_here.py (the pull side of ManagedSettingsTest and WorkingFactoryTest, ParkedTicketTest,
+// 0.38.1's tests/test_pull_runs_here.py (the pull side of ManagedSettingsTest and WorkingFactoryTest, ParkedTicketTest,
 // ParkedHandOverTest, TheRequestsScenarioTest). The Python fixture's slices are GitHub issues; here they are ready
 // folders, which intake takes in the same way with a local ticket each. Intake's neighbours are stand-ins that follow
 // their contracts: the intent station's open (a cell at "interview") and finalize (the cell at "spec-ready"), the

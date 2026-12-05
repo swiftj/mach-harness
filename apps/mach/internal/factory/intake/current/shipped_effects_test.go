@@ -10,7 +10,7 @@ import (
 	"mach/internal/work"
 )
 
-// tests/test_mach_shipped_effects.py::CellTest (the shipped rules the intent station reads, and `mach intent
+// 0.38.1's tests/test_mach_shipped_effects.py::CellTest (the shipped rules the intent station reads, and `mach intent
 // shipped`'s answer): read from the integration branch's local Git objects; without Git the list is empty and a note
 // says why. The station's own use of them is internal/work TestFinalizeRequiresTheEffectsSectionChecksItAndRecordsWhatItWasCheckedAgainst.
 func TestTheIntentStationsShippedRulesAreTheFixturesAndNoneWithoutGit(t *testing.T) {

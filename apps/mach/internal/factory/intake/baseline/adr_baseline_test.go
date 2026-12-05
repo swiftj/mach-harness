@@ -17,7 +17,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// From tests/test_adr_baseline.py NeedsEvidenceTest and DesignEvidenceTest: the product manager's published technical
+// From 0.38.1's tests/test_adr_baseline.py NeedsEvidenceTest and DesignEvidenceTest: the product manager's published technical
 // needs and brought-in designs as evidence for `adr baseline`, read again on every run from the main branch and never
 // recorded, and neither covering a topic.
 

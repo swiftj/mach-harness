@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// tests/test_m7_adversarial_product.py::HostileIssueTest (the committed spec's header): an epic named with markup,
+// 0.38.1's tests/test_m7_adversarial_product.py::HostileIssueTest (the committed spec's header): an epic named with markup,
 // shell text and a mention is written into the header as one plain line, bounded, that reads back as a header.
 func TestAHostileEpicNameIsPlainInTheSpecsHeader(t *testing.T) {
 	t.Parallel()

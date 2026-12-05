@@ -10,7 +10,7 @@ import (
 	"mach/internal/config"
 )
 
-// tests/test_security_scan.py::DocsTest: the scan is on unless a project turns it off, and the builder and the
+// 0.38.1's tests/test_security_scan.py::DocsTest: the scan is on unless a project turns it off, and the builder and the
 // reviewers are told what it means for them.
 
 func repoFile(t *testing.T, name string) string {

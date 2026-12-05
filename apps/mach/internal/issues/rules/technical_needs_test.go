@@ -35,7 +35,7 @@ func needsBody() (string, []Need) {
 	return body, items
 }
 
-// tests/test_mach_technical_needs.py::RulesTest
+// 0.38.1's tests/test_mach_technical_needs.py::RulesTest
 func TestBothProjectSectionsReadBackExactly(t *testing.T) {
 	body, items := needsBody()
 	parsed := ParseNeedsSection(body)

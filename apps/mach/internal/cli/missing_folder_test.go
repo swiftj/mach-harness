@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// tests/test_missing_folder.py::MissingFolderTest: a project folder that does not exist is said in plain words by every
+// 0.38.1's tests/test_missing_folder.py::MissingFolderTest: a project folder that does not exist is said in plain words by every
 // command, under one refusal code, never met later as an operating-system error. Every command of the one program
 // comes through Run, so the command tree here stands for every station.
 

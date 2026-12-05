@@ -9,7 +9,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// tests/test_command_env.py StationWordsTest: the audit says a moved package cache once, in its report.
+// 0.38.1's tests/test_command_env.py StationWordsTest: the audit says a moved package cache once, in its report.
 
 // npmProject is a Node project whose commands run a stand-in npm, with the person's home as given.
 func npmProject(t *testing.T, sandboxed bool) *testkit.Project {

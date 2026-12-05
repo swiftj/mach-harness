@@ -12,7 +12,7 @@ import (
 	"mach/internal/work"
 )
 
-// tests/test_adr_accept_later.py: a ticket's own proposed ADR is accepted on its branch at any stage from a checked plan
+// 0.38.1's tests/test_adr_accept_later.py: a ticket's own proposed ADR is accepted on its branch at any stage from a checked plan
 // until the merge, and the later stations stay honest: an acceptance after the build is verified again, after a review
 // the approval is void and it is reviewed again, and each review packet shows the acceptance as it stood when that
 // review began. A Medium-risk ticket planned with ADR-0002 proposed and not accepted is built with it.

@@ -22,7 +22,7 @@ import (
 	"mach/internal/work"
 )
 
-// The owner's rule of 2026-11-25, from tests/test_never_blocked.py: a person who names a ticket gets the work, with the
+// The owner's rule of 2026-11-25, from 0.38.1's tests/test_never_blocked.py: a person who names a ticket gets the work, with the
 // warnings said first; work the Factory picks by itself never takes anything over; a worker a take-over displaced is
 // refused at its next station call.
 

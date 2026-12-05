@@ -14,7 +14,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// tests/test_adr_settle.py SettleCommandTest and WaitingTicketsTest: a drafted baseline ADR's open points are settled
+// 0.38.1's tests/test_adr_settle.py SettleCommandTest and WaitingTicketsTest: a drafted baseline ADR's open points are settled
 // one at a time by `adr settle`; `adr list` and `adr baseline` report what is left; accept waits for the last point.
 // `adr baseline` (internal/factory/intake/baseline) sits under the belt's adr group, joined as the program joins them,
 // with the tickets waiting for it read from the belt's own next step.

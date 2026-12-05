@@ -11,7 +11,7 @@ import (
 	"mach/internal/work"
 )
 
-// From tests/test_diagrams.py PlanTest: a Mermaid diagram in plan.md, and in a proposed ADR the plan names, is held to
+// From 0.38.1's tests/test_diagrams.py PlanTest: a Mermaid diagram in plan.md, and in a proposed ADR the plan names, is held to
 // the diagram rules by check-plan; a stereotype in a class diagram is not taken for a placeholder. 0.38.1's groomed
 // ticket, through the whole command tree.
 

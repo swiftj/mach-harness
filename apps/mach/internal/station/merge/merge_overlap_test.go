@@ -12,7 +12,7 @@ import (
 	"mach/internal/station/review"
 )
 
-// From tests/test_merge_overlap.py NoRoundTest: the merge station voids an approval because what landed on main
+// From 0.38.1's tests/test_merge_overlap.py NoRoundTest: the merge station voids an approval because what landed on main
 // overlaps the ticket; verifying and reviewing it again on the merged result uses no judging round, and once the panel
 // approves again (main not moved since) the merge result lands. The review station runs for real beside the merge
 // station; the verify station is stood in for by what its finish leaves (evidence/summary.json passed at the head,

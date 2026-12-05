@@ -9,7 +9,7 @@ import (
 
 // Where no Factory runs, a person drives each ticket in the conversation: the step a person asks for and the status a
 // person asks for bring the slices' issues level (intake's SyncStatus, here a stand-in that counts its calls); a
-// supervised execution leaves that to its supervisor. From tests/test_status_by_hand.py ByHandTest; what SyncStatus does
+// supervised execution leaves that to its supervisor. From 0.38.1's tests/test_status_by_hand.py ByHandTest; what SyncStatus does
 // is intake's (internal/factory/intake TestTheSlicesIssuesAreToldOncePerStageForWorkAPersonDrove).
 func TestThePersonsNextAndStatusTellTheSlicesIssues(t *testing.T) {
 	t.Parallel()

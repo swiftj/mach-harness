@@ -15,7 +15,7 @@ import (
 	"mach/internal/work"
 )
 
-// tests/test_mach_shipped_effects.py::ExceptionRenewalTest: an expired exception may be renewed on a branch the
+// 0.38.1's tests/test_mach_shipped_effects.py::ExceptionRenewalTest: an expired exception may be renewed on a branch the
 // merge station already added its change record commit to, and only when that commit changes nothing but the record.
 // The need is filled as internal/joined fills it: the merge station's record.Holds.
 func TestAnExpiredExceptionIsRenewedOverTheMergeStationsRecordCommit(t *testing.T) {
@@ -56,7 +56,7 @@ func TestAnExpiredExceptionIsRenewedOverTheMergeStationsRecordCommit(t *testing.
 	}
 }
 
-// tests/test_mach_shipped_effects.py::ReviewDeltaTest: a later round's delta after the build station merged main
+// 0.38.1's tests/test_mach_shipped_effects.py::ReviewDeltaTest: a later round's delta after the build station merged main
 // into the branch at the revision holds only the revision's own work. The build station's merge is stood in for by
 // git and the record it writes (build-report.json main_merges.merges, as 0.38.1's build.py writes it).
 func TestMainMergedInAtTheRevisionIsNotThisRoundsChange(t *testing.T) {
@@ -122,7 +122,7 @@ func deltaFiles(v any) []string {
 	return out
 }
 
-// tests/test_mach_shipped_effects.py::TuningRecordTest: the merge station's change record on a factory-tuning
+// 0.38.1's tests/test_mach_shipped_effects.py::TuningRecordTest: the merge station's change record on a factory-tuning
 // ticket's branch is not judged as the ticket's change; any other file outside the tuning files is.
 func TestTheChangeRecordIsNotJudgedAsTheTuningTicketsChange(t *testing.T) {
 	t.Parallel()

@@ -7,7 +7,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// tests/test_mach_product_principles.py::IntakeTest, tests/test_mach_technical_needs.py::IntakeTest: the published
+// 0.38.1's tests/test_mach_product_principles.py::IntakeTest, 0.38.1's tests/test_mach_technical_needs.py::IntakeTest: the published
 // principles (product/ready/PRINCIPLES/) and technical needs (product/ready/NEEDS/) sit beside the slices' ready
 // folders, and intake never takes either for a slice nor lists it as not accepted.
 func TestThePrinciplesAndNeedsFoldersAreNotSlices(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"mach/internal/factory/supervise/executor"
 )
 
-// From tests/test_never_blocked.py SupervisorStopTest: the supervisor's own stop for one execution, for a take-over:
+// From 0.38.1's tests/test_never_blocked.py SupervisorStopTest: the supervisor's own stop for one execution, for a take-over:
 // not parked, no attempt counted, and the slice moves to the engineer so the supervisor does not start it again.
 
 func TestATakenOverExecutionIsNotParkedAndItsSliceMovesToTheEngineer(t *testing.T) {

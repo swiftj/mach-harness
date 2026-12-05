@@ -11,7 +11,7 @@ import (
 	"mach/internal/testkit"
 )
 
-// tests/test_jira.py::IntakeTest: intake checks a slice's Jira key again and writes it to the ledger and the ticket.
+// 0.38.1's tests/test_jira.py::IntakeTest: intake checks a slice's Jira key again and writes it to the ledger and the ticket.
 // The GitHub path's refusals (a malformed, an oversized, a changed or an added key) are the acceptance rules'
 // decisions: internal/issues/rules TestASliceIssuesJiraKeyIsCheckedAgainstItsApproval.
 

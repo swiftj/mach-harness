@@ -1,6 +1,6 @@
 package belt_test
 
-// tests/test_mach_loose_ends.py (M15), the belt's side: `next` stops a ticket held at spec-open only by a policy
+// 0.38.1's tests/test_mach_loose_ends.py (M15), the belt's side: `next` stops a ticket held at spec-open only by a policy
 // concern (needs policy-owner), through the real intent finalize and policy-accept on the whole command tree; and
 // `next`'s digest and `status` carry, one fixed line each, what the spec was answered under that has changed since,
 // with the route unchanged. The lines are the intent station's (work.RulesChanged), given as the belt's need the way
@@ -46,7 +46,7 @@ var looseBaseline = strings.Join([]string{"---", "status: accepted", "date: 2026
 	"Python 3 with the standard library only and no framework; tests use unittest under tests/; the project keeps no data and is never " +
 		"deployed; the code follows PEP 8.", ""}, "\n")
 
-// looseIntent is tests/test_cell.py INTENT.
+// looseIntent is 0.38.1's tests/test_cell.py INTENT.
 const looseIntent = `# Intent: Invite a teammate by email
 
 - **Ticket:** LOCAL-001 (local)

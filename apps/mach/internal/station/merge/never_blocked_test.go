@@ -11,7 +11,7 @@ import (
 	"mach/internal/work"
 )
 
-// From tests/test_never_blocked.py MeetingPointTest (E9): a person's merge of a second copy of a slice that already
+// From 0.38.1's tests/test_never_blocked.py MeetingPointTest (E9): a person's merge of a second copy of a slice that already
 // landed meets it on main; the Factory's own merge keeps its stop.
 
 // landedElsewhere is the approved fixture with another copy of its slice landed on main as files.

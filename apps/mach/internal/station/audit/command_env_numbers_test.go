@@ -13,7 +13,7 @@ import (
 	"mach/internal/config"
 )
 
-// tests/test_command_env_numbers.py FixedPortNoteTest: a fixed port in the project's test or server setup is named
+// 0.38.1's tests/test_command_env_numbers.py FixedPortNoteTest: a fixed port in the project's test or server setup is named
 // in a note that says how to build the port from MACH's number; the score does not move.
 
 func TestFixedPortsInTheTestAndServerSetupAreNamedInANote(t *testing.T) {

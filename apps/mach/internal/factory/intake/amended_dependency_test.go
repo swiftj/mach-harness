@@ -13,8 +13,8 @@ import (
 	"mach/internal/testkit"
 )
 
-// From tests/test_amended_dependency.py (AmendedDependencyTest, MergedOnTheRemoteOnlyTest) and
-// tests/test_merge_overlap.py IntakeDependsTest: intake's plan reads the dependencies a person's amendment added from the
+// From 0.38.1's tests/test_amended_dependency.py (AmendedDependencyTest, MergedOnTheRemoteOnlyTest) and
+// 0.38.1's tests/test_merge_overlap.py IntakeDependsTest: intake's plan reads the dependencies a person's amendment added from the
 // ticket's cell, says where each came from, and holds the slice for it without asking a person; where a slice stands is
 // read on the local main or on a newer commit the routing sheet gives; and dispatch records what the slice depends on.
 

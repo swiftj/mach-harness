@@ -13,7 +13,7 @@ import (
 
 // next-id also counts the specs on the shared main as last fetched: an engineer whose checkout has fetched another's
 // merged ticket, without pulling it, takes the next number. Not fetched, nothing on this computer says it is taken. From
-// tests/test_team_ids.py EngineerSliceIdTest.
+// 0.38.1's tests/test_team_ids.py EngineerSliceIdTest.
 func TestTheNextSliceIDCountsTheSharedMainAsLastFetched(t *testing.T) {
 	t.Parallel()
 	p := project(t)
@@ -58,7 +58,7 @@ func firstFree(t *testing.T, out string) string {
 }
 
 // On GitHub, next-id also counts every slice issue's ID, read through the ticket station; GitHub out of reach is said
-// plainly and the number is given from what this computer sees. From tests/test_team_ids.py GitHubSliceIdTest.
+// plainly and the number is given from what this computer sees. From 0.38.1's tests/test_team_ids.py GitHubSliceIdTest.
 func TestASliceIssueOnGitHubHoldsItsNumber(t *testing.T) {
 	p := project(t)
 	p.Git("remote", "add", "origin", "git@github.com:acme/app.git")

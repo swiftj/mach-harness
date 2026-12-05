@@ -10,7 +10,7 @@ import (
 
 // Ready folders carry no shared record of an epic: each product manager's EPIC-001 is what their own computer numbered
 // first. Intake takes in the first slice and refuses the folder whose EPIC-001 has another title, saying so, so the
-// Factory never treats two epics as one. From tests/test_team_ids.py FolderEpicTest.
+// Factory never treats two epics as one. From 0.38.1's tests/test_team_ids.py FolderEpicTest.
 func TestOneEpicIDWithTwoTitlesInReadyFoldersIsRefused(t *testing.T) {
 	t.Parallel()
 	p := testkit.New(t)
