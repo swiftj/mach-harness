@@ -535,6 +535,16 @@ func TestInstalledSaysWhatIsInstalledAndWhatChanged(t *testing.T) {
 		!slices.Equal(s.Missing, []string{".claude/agents/mach-builder.md"}) || !slices.Equal(s.NotRecorded, []string{".claude/skills/mach-intent/stray.md"}) || !s.Mixed {
 		t.Fatalf("%+v", s)
 	}
+	// The same count of MACH's own files as the doctor's; the rest the record lists are the project's settings and rules.
+	own := 0
+	for dest := range w.manifest().Files {
+		if ownCode(dest) {
+			own++
+		}
+	}
+	if s.OwnFiles != own || s.Files != len(w.manifest().Files) || s.OwnFiles >= s.Files {
+		t.Fatalf("files %d, own %d; the record lists %d, own %d", s.Files, s.OwnFiles, len(w.manifest().Files), own)
+	}
 	if len(s.Tickets) != 1 || s.Tickets[0].Stage != "building" {
 		t.Fatalf("%+v", s.Tickets)
 	}

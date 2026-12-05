@@ -226,7 +226,7 @@ func TestMACHsFilesFromDifferentVersionsWarn(t *testing.T) {
 	w.p.Record(ManifestPath, map[string]any{"version": "0.50.0", "files": map[string]string{
 		".claude/skills/mach-ticket/SKILL.md": sum("NEW\n"), ".claude/agents/mach-builder.md": sum("x"), "Makefile": sum("not MACH's own")}})
 	_, rows, _ := w.doctor()
-	if c := rows["install.files"]; c.Status != OK || !strings.Contains(c.Detail, "All 2 of MACH's installed files match the record for MACH 0.50.0.") {
+	if c := rows["install.files"]; c.Status != OK || !strings.Contains(c.Detail, "All 2 of MACH's own installed files match the record for MACH 0.50.0.") || !strings.Contains(c.Detail, "1 more") || !strings.Contains(c.Detail, "3 in all") {
 		t.Errorf("%+v", c)
 	}
 	w.p.Write(".claude/skills/mach-ticket/SKILL.md", "OLD\n")
