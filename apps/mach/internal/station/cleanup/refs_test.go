@@ -217,6 +217,10 @@ func TestARefusedRemovalSaysWhatHappenedAndTheNextRunIsNotStoppedByIt(t *testing
 	s.Commit("docs")
 	s.GitIn(s.work, "merge", "-q", "main")
 	s.mergedAndApproved()
+	// A person's own Claude Code settings are ignored by Git, as Claude Code sets a machine up.
+	common := strings.TrimSpace(s.GitIn(s.work, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+	_ = os.MkdirAll(filepath.Join(common, "info"), 0o755)
+	_ = os.WriteFile(filepath.Join(common, "info", "exclude"), []byte(".claude/settings.local.json\n"), 0o644)
 	claude := filepath.Join(s.work, ".claude")
 	_ = os.MkdirAll(claude, 0o755)
 	_ = os.WriteFile(filepath.Join(claude, "settings.local.json"), []byte("{}\n"), 0o644)

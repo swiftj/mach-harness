@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"mach/internal/cli"
@@ -249,6 +250,7 @@ func TestSaveNoteAndPathStayInTheChecksFolder(t *testing.T) {
 func TestWaitForAndPortOpen(t *testing.T) {
 	d := newDo(t)
 	site := d.app()
+	defer site.Close()
 	port := site.Listener.Addr().(*net.TCPAddr).Port
 	d.do("wait-for", "the list", "--url", "/items", "--status", "200", "--contains", "tea", "--timeout", "5")
 	d.do("wait-for", "the port", "--port", fmt.Sprint(port), "--timeout", "5")
@@ -261,8 +263,21 @@ func TestWaitForAndPortOpen(t *testing.T) {
 	has(t, observed, "[AC-07] waited for the list: yes\n")
 	has(t, observed, "[AC-07] waited 0.3 seconds for the missing page: it did not happen\n")
 	eq(t, d.words("port-open", fmt.Sprint(port)), "open\n")
-	site.Close()
-	has(t, d.not("port-closed", "port-open", fmt.Sprint(port)), "Nothing accepts a connection")
+	// A port that is taken and not listening: nothing accepts a connection, and no other program can take it meanwhile.
+	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fd)
+	if err := syscall.Bind(fd, &syscall.SockaddrInet4{Addr: [4]byte{127, 0, 0, 1}}); err != nil {
+		t.Fatal(err)
+	}
+	bound, err := syscall.Getsockname(fd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := bound.(*syscall.SockaddrInet4).Port
+	has(t, d.not("port-closed", "port-open", fmt.Sprint(closed)), "Nothing accepts a connection")
 }
 
 // A screenshot goes through the Playwright command line; here a stand-in, so no browser starts.

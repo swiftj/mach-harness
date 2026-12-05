@@ -170,7 +170,7 @@ func TestNothingChangesForATicketWithNoAmendment(t *testing.T) {
 func remoteAhead(t *testing.T, p *testkit.Project) string {
 	t.Helper()
 	bare := filepath.Join(t.TempDir(), "origin.git")
-	p.Git("init", "-q", "--bare", bare)
+	p.Git("init", "-q", "--bare", "--initial-branch=main", bare)
 	p.Git("remote", "add", "origin", bare)
 	p.Git("push", "-q", "-u", "origin", "main")
 	other := filepath.Join(filepath.Dir(bare), "other")
