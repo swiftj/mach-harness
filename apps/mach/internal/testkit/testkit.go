@@ -79,7 +79,10 @@ func bare(t testing.TB) *Project {
 		// GIT_CONFIG_NOSYSTEM also turns off the settings Apple's Git carries inside itself (init.defaultBranch), and
 		// core.excludesFile the ignore file a person keeps under ~/.config/git, so a test sees what a new machine does.
 		for k, v := range map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_SYSTEM": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1",
-			"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.excludesFile", "GIT_CONFIG_VALUE_0": os.DevNull,
+			"GIT_CONFIG_COUNT": "3", "GIT_CONFIG_KEY_0": "core.excludesFile", "GIT_CONFIG_VALUE_0": os.DevNull,
+			// Git tidies a repository in the background after a fetch or a commit; that would still be writing when a
+			// test's folder is removed.
+			"GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0", "GIT_CONFIG_KEY_2": "maintenance.auto", "GIT_CONFIG_VALUE_2": "false",
 			"GIT_AUTHOR_NAME": "Dana Test", "GIT_AUTHOR_EMAIL": "dana@example.test", "GIT_COMMITTER_NAME": "Dana Test",
 			"GIT_COMMITTER_EMAIL": "dana@example.test"} {
 			os.Setenv(k, v)
