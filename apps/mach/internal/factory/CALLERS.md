@@ -10,7 +10,7 @@ commit messages of the five Factory parts), so this is the first.
 
 ## How to read the rows
 
-- `RUN` is today's `python3 "${CLAUDE_SKILL_DIR}/scripts/run.py"`. `mach` is the project's own program, called by
+- `RUN` was 0.38.1's `python3 "${CLAUDE_SKILL_DIR}/scripts/run.py"`. `mach` is the project's own program, called by
   its absolute path: `"<project>/.factory/bin/mach"`.
 - **The command words come first.** `mach --project X decide` is not understood (exit 2, the tree's help): the tree is
   walked from the first argument. Write `mach decide --json --project X`. Flags and arguments after the command words
@@ -27,7 +27,7 @@ commit messages of the five Factory parts), so this is the first.
 
 ## 1. skills/run/SKILL.md
 
-| # | Line | Today | New | Fields read | Notes |
+| # | Line | 0.38.1 | 0.50.0 | Fields read | Notes |
 |---|---|---|---|---|---|
 | 1 | 6-7 | `allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/scripts/app.py" *)` | `Bash(<project>/.factory/bin/mach app *)` and `... mach floor *` | | Frontmatter grant for the first line below. |
 | 2 | 14 | `python3 .../app.py for-skill run <<stdin` | `mach app for-skill run <<stdin` | words: the lines between `MACH-ANSWER-BEGIN` and `MACH-ANSWER-END` | `NoProject`; never fails, prints nothing for anything but an app's own words. No `--json`. |
@@ -147,7 +147,7 @@ commit messages of the five Factory parts), so this is the first.
 
 The belt cannot run commands; a relay agent (`clerk`, line 345) runs the one line it is given and copies the JSON.
 
-| # | Line | Today | New | Fields read | Notes |
+| # | Line | 0.38.1 | 0.50.0 | Fields read | Notes |
 |---|---|---|---|---|---|
 | B1 | 327-338 | an agent runs `/mach:run where`, or finds `.claude/skills/mach/scripts/run.py` | `mach where --json` (from the skill) | `run_script`, `python`, `holder`, `project` | **RENAMED**: `run_script`/`python` are `mach`. The check `/run\.py$/` (lines 138, 336) must test the program instead. |
 | B2 | 22, 135-142 | `cleanPlace(args)`: `workflow_args` from `schedule`/`pull` | (same) | `run_script`, `project`, `python`, `holder` | **RENAMED** as B1: `workflow_args` holds `project`, `mach`, `holder` (belt/asked.go Place). |
@@ -168,7 +168,7 @@ The belt cannot run commands; a relay agent (`clerk`, line 345) runs the one lin
 
 `internal/act` runs four fixed vectors (act.go 1-7) and maps the exit code (act.go 293-313).
 
-| # | File:line | Today | New | Fields read | Notes |
+| # | File:line | 0.38.1 | 0.50.0 | Fields read | Notes |
 |---|---|---|---|---|---|
 | O1 | act.go:4, 141 | `python3 -I -B <run.py> --project=<root> decide --json` | `<mach> decide --json --project=<root>` | `tickets[].{ticket_id, options[].{key, do, takes}, show_first, situation.stopped.findings_file}`, `parked`, `order`, `data_fields`, `data_note` (server/needs.go) | |
 | O2 | act.go:5; args.go:257-281 | `... decide do <t> <o> [--by= --reason= --adr= --test-cmd= --answers-file= --guidance= --check=] --via=floor --json` | `<mach> decide do <t> <o> [same] --via=floor --json --project=<root>` | `ticket_id`, `option`, `done`, `now`, `in_conversation`, `command`, `why`, `note`, `supervisor`, `why_not`, `unparked`, `warnings`, `already_decided`, `decided.at`, `took_over.taken`, `by`, `busy` (status.go ParseDecided) | All present. `supervisor` may also be `converted`, `already-running` or `service`; the Floor's `supervisorStates` (status.go:149) knows only `started`, `woken`, `none` and shows the others as not known (unchanged from 0.38.1). |
@@ -180,7 +180,7 @@ The belt cannot run commands; a relay agent (`clerk`, line 345) runs the one lin
 
 ## 4. Product Studio's host, apps/studio, and the other skills
 
-| # | File:line | Today | New | Fields read | Notes |
+| # | File:line | 0.38.1 | 0.50.0 | Fields read | Notes |
 |---|---|---|---|---|---|
 | S1 | apps/studio | (none) | | | The Studio host runs only Studio's own engine (`epic current` is Studio's command, ops_product.go:173); it calls none of the Factory's scripts. README.md:66 names `skills/run/scripts/app.py`: now `mach app` (factory/doctor/apps). |
 | S2 | skills/studio/SKILL.md:7-8 | `allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/../run/scripts/app.py" *)` | `Bash(<project>/.factory/bin/mach app *)` | | |
@@ -243,7 +243,7 @@ above).
 | `notify` with words it does not know | exit 2, usage sentence on standard error | exit 1, refused `notify-usage` | `refused.message` |
 | `next --holder <bad>`, `lanes-start/-join/-hand-back --holder <bad>`, `interrupted` without `--step`/`--why` | exit 1, `refused:` | exit 2, usage | the exit code |
 | `review-tally` | exit 0 whenever review.py printed anything | the review station's own exit code | the exit code, then `outcome` |
-| `decide do` | `station.exit_code` in the answer (act.py) | not given: the station runs in this process | nothing reads it today (checked: SKILL, observer) |
+| `decide do` | `station.exit_code` in the answer (act.py) | not given: the station runs in this process | nothing reads it (checked: SKILL, observer) |
 
 Commands that kept a status in the answer and exit 0 in both versions, so a caller keeps reading the same field:
 `lanes-start`, `lanes-join`, `lanes-hand-back` (`status` REFUSED or WAIT, `then`), `factory resume` (`resumed`,

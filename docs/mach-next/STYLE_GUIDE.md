@@ -963,7 +963,7 @@ Keyboard: Space toggles. Without a visible label, pass `aria-label`.
 
 Do: say why a disabled option is disabled.
 
-**Radio group.** No general radio component is defined. The pattern in use (theme switch, workspace switch) is a `fieldset` with a visually hidden `legend` and real radio inputs, visually hidden, inside styled labels; arrow keys move and the choice is announced (7.13).
+**Radio group.** `@mach/ui` has `RadioGroup`. Where a styled choice is wanted, the pattern in use (theme switch, workspace switch) is a `fieldset` with a visually hidden `legend` and real radio inputs, visually hidden, inside styled labels; arrow keys move and the choice is announced (7.13).
 
 ### 7.6 Badges and status pills
 

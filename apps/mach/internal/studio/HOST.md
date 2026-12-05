@@ -24,7 +24,7 @@ change to `mach studio`, and regenerate the fixtures when the change is meant.
 Every operation's argument vector (`Args.Argv()` in `apps/studio/internal/engine/ops*.go`) keeps its words. Only the
 program and the common flags change:
 
-    today:  python3 -I -B studio.py --project P --app <argv>
+    0.38.1: python3 -I -B studio.py --project P --app <argv>
     now:    mach studio <argv> --app --json --project P
 
 Where the common flags go matters in `mach`:
@@ -53,7 +53,7 @@ Where the common flags go matters in `mach`:
 
 | Exit | 0.38.1 (`studio.py`) | `mach studio ... --json` | What the host must do now |
 | --- | --- | --- | --- |
-| 0 | The answer, one JSON object, on stdout. | The answer, one JSON object (indented), on stdout. Notes for a person may be on stderr. | Same as today: `OK(stdout)` when stdout is a JSON object. Ignore stderr. |
+| 0 | The answer, one JSON object, on stdout. | The answer, one JSON object (indented), on stdout. Notes for a person may be on stderr. | Same as 0.38.1: `OK(stdout)` when stdout is a JSON object. Ignore stderr. |
 | 1 | A refusal: `refused: <message>` on stderr, and with `--app`, when the refusal has a hint, a line `refused-hint: {"kind": K, "target": T}` before it. Four operations (`JSONOnFailure`) instead put a report on stdout. | A refusal: `{"refused": {"code": C, "message": M}}` on stdout (`answer.Out.Refuse`). Under `--app`, `studio.withApp` puts the next step at the end of the message, in the app's words, as 0.38.1's message had it, and `next` is left out. Nothing on stderr. | Read stdout. If it holds the key `refused`, the envelope is `Fail(refused, refused.message)` with the hint built from `refused.code` (section 4). Never pass this object on as data: with `JSONOnFailure` as it is today, `mapResult` would hand `{"refused": ...}` to the app as a successful answer. |
 | 2 | argparse did not accept the arguments: usage on stderr, last line `studio.py: error: <reason>`. | The command line was not understood: stderr is `mach: <reason>`, a blank line, then the command's help. Some Go verbs also answer their own argument checks this way (for example `idea stage X other`, `project import --plan --ready`, `idea lookups` without `--from`, `request pick` without `--epic`). | `Fail(invalid, ...)` with the reason taken from the FIRST stderr line after `mach: `, not the last line (`usageError` reads the last). |
 | 3 | not used (an uncaught Python error exited 1 with a traceback and no `refused: `, which the host reported as "failed unexpectedly"). | A fault: `{"fault": {"message": M}}` on stdout, and a fault record is written. | `Fail(internal, ...)`. Do not show M as a refusal. |
@@ -135,7 +135,7 @@ No refusal without a hint in 0.38.1 uses one of these codes in Go. `reconcile` i
 
 92 operations (`register(Operation{...})` in `apps/studio/internal/engine/ops*.go`). In every row:
 
-- **argv** is identical today and now. Today's line is `python3 -I -B studio.py --project P --app <argv>`; the new one is
+- **argv** is the same in 0.38.1 and now. 0.38.1's line was `python3 -I -B studio.py --project P --app <argv>`; the new one is
   `mach studio <argv> --app --json --project P` (for `idea add`, before the `--`; section 1).
 - **Answer** is the operation's `result` in `web/packages/ui/src/api/types.ts` `interface Operations`; the type is in
   the file named (all in `web/packages/ui/src/api/`). The host passes the answer to the app whole; section 10 lists
