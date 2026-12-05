@@ -1,9 +1,9 @@
-// Shared set-up for the Product Studio captures: the e2e world (real Go host, real engine, stand-in gh,
+// Shared set-up for the Product Studio captures: the e2e world (real Go host, MACH's program mach, stand-in gh,
 // scripted stand-in claude) with a seed of our own, and a recorder that gives crisp 1920x1080 footage.
 //
 // Nothing under web/e2e is edited; its libraries are imported read-only. Everything runs on 127.0.0.1.
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -58,7 +58,7 @@ export const turns = [
   { kind: "write_spec" },
 ];
 
-/** A project that reads like a real one: three epics, slices in every state. Built through the real engine. */
+/** A project that reads like a real one: three epics, slices in every state. Built through MACH's program (mach studio). */
 function seed(world) {
   const pm = world.pm;
   const ok = (...argv) => {
@@ -100,11 +100,7 @@ function seed(world) {
 export async function startStudio() {
   const { binary } = buildHost();
   const world = createWorld({ claude: "fake", turns });
-  // Our copy of the stand-in claude: the e2e one plus a "summary" turn (a message that asks to confirm).
-  const shebang = readFileSync(join(world.bin, "claude"), "utf8").split("\n")[0];
-  const copy = readFileSync(join(here, "fakes/claude.py"), "utf8").replace(/^#!.*\n/, shebang + "\n");
-  writeFileSync(join(world.bin, "claude"), copy);
-  chmodSync(join(world.bin, "claude"), 0o755);
+  // The e2e stand-in claude also plays the "summary" turn (a message that asks to confirm).
   seed(world);
   const host = await startHost(binary, world.pm, world.env);
   return {

@@ -27,7 +27,7 @@ type uploadRule struct {
 }
 
 var (
-	// prd.py MAX_BYTES and FORMATS.
+	// the engine's largest document and its formats.
 	prdDocument = uploadRule{maxBytes: 512 << 10, extensions: []string{".md", ".markdown", ".txt", ".text"}, what: "a Markdown (.md) or plain-text (.txt) document"}
 	// issue_rules.MOCK_MAX_BYTES; the engine decides the format by content.
 	mockPicture = uploadRule{maxBytes: 5 << 20, extensions: []string{".png", ".jpg", ".jpeg"}, what: "a PNG or JPEG picture"}
@@ -35,7 +35,7 @@ var (
 	jiraKeysFile = uploadRule{maxBytes: 8 << 20, extensions: []string{".csv"}, what: "a CSV file exported from Jira"}
 )
 
-// maxJSONInput is prd.py's MAX_INPUT_BYTES: the most a map or a set of drafted answers may be.
+// maxJSONInput is the engine's limit on an input file: the most a map or a set of drafted answers may be.
 const maxJSONInput = 1 << 20
 
 // bodyFor gives the largest JSON body an operation with this rule can need: the base64 text and

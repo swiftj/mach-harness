@@ -1,0 +1,17 @@
+{
+  "reviewer": "architecture",
+  "vote": "REJECT",
+  "summary": "Read the whole diff against the spec and the evidence, and checked every rule in the review guide.",
+  "findings": [
+    {
+      "severity": "blocker",
+      "title": "Email is never validated",
+      "detail": "The function ignores its argument; validate the address before sending anything.",
+      "file": "app/invite.py",
+      "line": 2,
+      "rule": "FR-01"
+    }
+  ],
+  "head": "0e66e071f8fad4799d1562c0f09df6817d3d501d",
+  "at": "2026-12-04T13:27:34+00:00"
+}

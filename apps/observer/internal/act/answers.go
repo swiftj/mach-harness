@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 )
 
-// writeAnswers writes the person's answers, as act.py reads them ([{"n", "answer"} or {"n",
-// "leave_open": true}]), to a new private file in the observer's own folder: created exclusively,
-// mode 0600, never through a link. The returned function removes it; the caller runs it once
-// run.py has read the file, whatever run.py answered.
+// writeAnswers writes the person's answers, as `decide do <ticket> answers --answers-file` reads
+// them ([{"n", "answer"} or {"n", "leave_open": true}]), to a new private file in the observer's
+// own folder: created exclusively, mode 0600, never through a link. The returned function removes
+// it; the caller runs it once mach has read the file, whatever mach answered.
 func writeAnswers(dir string, answers []Answer) (string, func(), error) {
 	info, err := os.Lstat(dir)
 	if err != nil || !info.IsDir() {

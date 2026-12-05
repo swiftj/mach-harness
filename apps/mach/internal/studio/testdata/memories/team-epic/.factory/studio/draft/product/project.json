@@ -1,0 +1,11 @@
+{
+  "name": "Team Space",
+  "outcomes": [
+    "Teams can work together"
+  ],
+  "project_id": "team-space",
+  "revision": 2,
+  "schema_version": 1,
+  "status": "draft",
+  "vision": "Teams work together."
+}

@@ -683,7 +683,7 @@
       },
       "title": "Invite a teammate by email",
       "shipped": {
-        "commit": "ed241c18f972fb0ce833dda72be8f6e9ff300f26",
+        "commit": "e745d9114eb90031144a947512c74b58072ef6b3",
         "branch": "main",
         "rules": 0,
         "notes": [
@@ -715,7 +715,10 @@
         "question": "2026-11-17T11:00:08Z",
         "shipped": null
       },
-      "progress": "question"
+      "progress": "question",
+      "approved_by": "ada-pm",
+      "approved_by_you": true,
+      "not_approved": null
     },
     "factory_authorized": false
   },

@@ -1,0 +1,143 @@
+{
+  "ticket_id": "LOCAL-001",
+  "slice_id": "SLICE-001",
+  "app_type": "library",
+  "head": "9c01822cab88588a3b92cfc392a9d5617af16da7",
+  "tools_available": [
+    "curl",
+    "xcrun",
+    "screencapture",
+    "node",
+    "npx"
+  ],
+  "review_loop": 0,
+  "started_at": "2026-12-04T13:27:31+00:00",
+  "started_epoch": 1796390851.707032,
+  "suite": {
+    "command": "@@PYTHON@@ -m unittest discover -s tests",
+    "exit_code": 0,
+    "passed": true,
+    "seconds": 0.0,
+    "log": "test-suite.log",
+    "has_output": true
+  },
+  "contracts": {
+    "valid": true,
+    "files": [],
+    "log": "contract-check.log"
+  },
+  "records": {
+    "AC-01": {
+      "kind": "scenario",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        {
+          "file": "consumer-run.log",
+          "sha256": "77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124",
+          "bytes": 8
+        }
+      ],
+      "at": "2026-12-04T13:27:31+00:00"
+    },
+    "AC-02": {
+      "kind": "scenario",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        {
+          "file": "consumer-run.log",
+          "sha256": "77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124",
+          "bytes": 8
+        }
+      ],
+      "at": "2026-12-04T13:27:31+00:00"
+    },
+    "AC-03": {
+      "kind": "scenario",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        {
+          "file": "consumer-run.log",
+          "sha256": "77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124",
+          "bytes": 8
+        }
+      ],
+      "at": "2026-12-04T13:27:31+00:00"
+    },
+    "R1": {
+      "kind": "matrix rule",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        {
+          "file": "consumer-run.log",
+          "sha256": "77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124",
+          "bytes": 8
+        }
+      ],
+      "at": "2026-12-04T13:27:31+00:00"
+    },
+    "R2": {
+      "kind": "matrix rule",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        {
+          "file": "consumer-run.log",
+          "sha256": "77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124",
+          "bytes": 8
+        }
+      ],
+      "at": "2026-12-04T13:27:31+00:00"
+    },
+    "R3": {
+      "kind": "matrix rule",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        {
+          "file": "consumer-run.log",
+          "sha256": "77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124",
+          "bytes": 8
+        }
+      ],
+      "at": "2026-12-04T13:27:31+00:00"
+    },
+    "R4": {
+      "kind": "matrix rule",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        {
+          "file": "consumer-run.log",
+          "sha256": "77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124",
+          "bytes": 8
+        }
+      ],
+      "at": "2026-12-04T13:27:31+00:00"
+    },
+    "R5": {
+      "kind": "matrix rule",
+      "result": "pass",
+      "note": "Called invite() as a consumer and observed the expected outcome and unchanged seat count.",
+      "evidence": [
+        {
+          "file": "consumer-run.log",
+          "sha256": "77c2ca150b61c7330da139378ffd3940d093f1bd74a1294689345d27e15b5124",
+          "bytes": 8
+        }
+      ],
+      "at": "2026-12-04T13:27:31+00:00"
+    }
+  },
+  "proof": {
+    "proof": "drive",
+    "source": "default",
+    "why": "Driving the running app is how MACH proves a change, unless the project sets verify.proof."
+  },
+  "tries": {},
+  "unproven": {},
+  "max_tries": 3
+}

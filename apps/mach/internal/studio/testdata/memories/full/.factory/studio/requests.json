@@ -1,0 +1,11 @@
+{
+  "items": {},
+  "nonce": "a3d6b69a96758bef7df2ba79ea705d0a",
+  "outbox": [],
+  "picked": {},
+  "problem": "GitHub could not be reached. The GitHub tool (gh) said: \"error connecting to api.github.com\".",
+  "refreshed_at": "2026-12-04T16:53:35Z",
+  "repository": "acme/team-space",
+  "schema_version": 1,
+  "truncated": false
+}

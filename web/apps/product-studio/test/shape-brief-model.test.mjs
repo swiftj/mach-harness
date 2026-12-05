@@ -180,7 +180,7 @@ test("shipped rules are grouped by the epic the lookups recorded, for How this e
 test("no brief yet is the engine's refusal, which the screen shows as an invitation, not an error", () => {
   const none = run("brief.show.refused-none");
   assert.equal(none.data, null);
-  assert.equal(none.refused, "IDEA-001 has no brief yet.");
+  assert.equal(none.refused, "IDEA-001 has no brief yet. Write it first.");
   const board = data("status.ideas").ideas.ideas;
   assert.equal(board.find((r) => r.idea_id === "IDEA-001").has_brief, false);
 });

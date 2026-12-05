@@ -1,6 +1,6 @@
 # EARS syntax and RFC 2119 keywords
 
-Read this file in Phase 4 only. It defines the sentence forms that `scripts/validate_slice.py` accepts in `## Invariants` and `## Functional requirements`. Rule codes in brackets match the validator's output.
+Read this file in Phase 4 only. It defines the sentence forms that the slice check (`mach slice check`) accepts in `## Invariants` and `## Functional requirements`. Rule codes in brackets match the validator's output.
 
 ## Line format
 
@@ -88,10 +88,10 @@ When the PM gives a technical instruction, translate it into the guarantee behin
 | "Cache the seat count" | A freshness guarantee: "The seat count shown MUST NOT be more than 60 seconds out of date." |
 | "Run a cron job" | A timing guarantee, such as "Expired invitations MUST release their seats within 1 hour of expiry." |
 
-The validator warns when an invariant, functional requirement, decision matrix row, or scenario step mentions implementation detail [implementation-detail]. It looks for terms such as HTTP, status code, API, endpoint, payload, JSON, database, SQL, schema, cache, TTL, Redis, and cron (full list: `IMPLEMENTATION_TERMS` in `scripts/validate_slice.py`). It also flags status codes after "return" or "respond", such as "return 429", and error-code identifiers such as `MEMBER_EXISTS`.
+The validator warns when an invariant, functional requirement, decision matrix row, or scenario step mentions implementation detail [implementation-detail]. It looks for terms such as HTTP, status code, API, endpoint, payload, JSON, database, SQL, schema, cache, TTL, Redis, and cron (full list: `IMPLEMENTATION_TERMS` in the slice check (`mach slice check`)). It also flags status codes after "return" or "respond", such as "return 429", and error-code identifiers such as `MEMBER_EXISTS`.
 
 ## Vague terms
 
-The validator warns when an invariant, functional requirement, or matrix row uses wording that cannot be tested [vague-term]. The full list is `VAGUE_TERMS` in `scripts/validate_slice.py`. Common examples: appropriate, as needed, as soon as possible, fast, quickly, easy, intuitive, seamless, robust, efficient, reasonable, sufficient, user-friendly, usually, etc., and/or.
+The validator warns when an invariant, functional requirement, or matrix row uses wording that cannot be tested [vague-term]. The full list is the slice check's own (`mach slice check`). Common examples: appropriate, as needed, as soon as possible, fast, quickly, easy, intuitive, seamless, robust, efficient, reasonable, sufficient, user-friendly, usually, etc., and/or.
 
 Replace each one with a number, a named state, or an exact message. If only the PM can supply the value, ask them.

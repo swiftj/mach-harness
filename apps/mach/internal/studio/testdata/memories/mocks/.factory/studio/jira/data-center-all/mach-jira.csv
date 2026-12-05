@@ -1,0 +1,33 @@
+"Issue Id","Issue Type","Summary","Epic Name","Epic Link","Description","Labels","Labels","Labels","MACH ID","GitHub issue"
+"2000002","Story","Remove a teammate","","","MACH slice SLICE-002, revision 1. Epic: EPIC-001 (Team membership), already in Jira as TEAM-2: set it as this item's parent there.
+Depends on: SLICE-001 (Jira TEAM-12).
+
+h3. Why
+* *Problem:* An admin cannot bring a colleague in.
+* *Who it is for:* A workspace admin.
+* *Success looks like:* The colleague receives an invitation.
+
+h3. Scenarios
+h4. AC-01: Admin invites a teammate
+
+* *Covers:* FR-01, FR-02, FR-09
+* *Given* the workspace ""Acme Design"" has 5 purchased seats and 3 members
+* *When* the admin invites ""<email>""
+* *Then* an invitation email arrives for ""<email>"" within 60 seconds
+* *And* the Members page shows 4 of 5 seats in use
+
+h4. AC-02: Invitation link expires
+
+* *Covers:* INV-03
+* *Given* an invitation was sent to ""<email>"" 7 days ago
+* *When* the invitee opens the invitation link
+* *Then* the system displays ""This invitation has expired. Ask your admin for a new one.""
+
+h4. AC-03: Email service failure releases the reserved seat
+
+* *Covers:* FR-06, FR-08
+* *Given* the workspace ""Acme Design"" has 5 purchased seats and 4 members
+* *And* the email service is not responding
+* *When* the admin invites ""<email>""
+* *Then* after 60 seconds the system displays ""We couldn't send the invitation. Try again in a few minutes.""
+* *And* the Members page shows 4 of 5 seats in use","mach","SLICE-002","mach-draft","SLICE-002",""

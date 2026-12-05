@@ -55,7 +55,7 @@ pnpm --filter @mach/factory-floor test:e2e:analytics   # Analytics: proof page, 
 
 - `-- --find "<pattern>"`, as often as needed: what to look for.
 - `-- --synth "<mach-synth flags>"`: another generated project, for example `"--approvals --stopped --cells 400"`.
-- `-- --project <folder>`: an existing project, which it only reads. `--real` lists decisions with this checkout's `run.py` in place of the stand-in.
+- `-- --project <folder>`: an existing project, which it only reads. `--real` lists decisions with this checkout's `mach` in place of the stand-in.
 - `-- --out <folder>` and `-- --cap <number>` (how many panes of each type).
 
 Use it to answer "does any screen still say X" before and after a change to wording.

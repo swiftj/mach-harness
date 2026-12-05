@@ -1,0 +1,75 @@
+{
+  "brief": {
+    "checked_at": "2026-12-04T16:54:16Z",
+    "ids": {
+      "A-1": "present",
+      "A-2": "present",
+      "O-1": "present"
+    },
+    "passes": true,
+    "sha256": "2e70eac97bba0e83ea05a05746339d3686a6bd5a020e486289d4ebd14b436f7c"
+  },
+  "created": "2026-12-04T16:54:16Z",
+  "idea_id": "IDEA-008",
+  "made": {
+    "epics": [],
+    "slices": [
+      "SLICE-005"
+    ]
+  },
+  "revision": 1,
+  "route": {
+    "at": "2026-12-04T16:54:17Z",
+    "brief_sha256": "2e70eac97bba0e83ea05a05746339d3686a6bd5a020e486289d4ebd14b436f7c",
+    "counted": {
+      "capabilities": 1,
+      "high_risk_areas": 0,
+      "high_risk_not_determined": [],
+      "outcomes": 1,
+      "policy_concerns": 0,
+      "principle_concerns": 0,
+      "shipped_rules": 2,
+      "shipped_rules_looked_up": 0
+    },
+    "details": {
+      "concerns": {
+        "policies": [],
+        "principles": []
+      },
+      "high_risk": {
+        "areas": [],
+        "count": 0,
+        "not_determined": []
+      },
+      "touches": {
+        "capabilities": [
+          "Lending"
+        ],
+        "outcomes": [
+          "O-1"
+        ],
+        "shipped_rules": [
+          "SLICE-001/FR-01",
+          "SLICE-001/INV-02"
+        ]
+      }
+    },
+    "revision": 1,
+    "route": "one-slice",
+    "why": "The brief has one outcome and 2 shipped rules, at most three, so the route is one slice."
+  },
+  "schema_version": 1,
+  "source": {
+    "kind": "typed"
+  },
+  "stage": "shaped",
+  "title": "Show members what they have on loan",
+  "verdict": {
+    "at": "2026-12-04T16:54:16Z",
+    "brief_sha256": "2e70eac97bba0e83ea05a05746339d3686a6bd5a020e486289d4ebd14b436f7c",
+    "by": "ada-pm",
+    "decision": "go",
+    "reason": "Members ask what they have out.",
+    "revision": 1
+  }
+}

@@ -2,7 +2,7 @@
 // rounds never read past their limit, the Line says how often a stopped ticket was sent back and draws
 // no detached arc, one panel says what stopped it, and a carry-on (one more round, or a fresh set when a
 // person starts the Factory) reads as the records say. Also MACH's "carry-on" option in "Needs you":
-// its facts of the stop, its optional guidance, abandoning last.
+// its facts of the stop, its optional guidance, and no abandon (MACH never offers it).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -72,7 +72,7 @@ test("MACH's facts of the stop lead when its list is read: the IDs, the texts an
       ticket_id: "6", state: "escalated", decide_command: "/mach decide 6",
       situation: { summary: "The ticket failed its last judging round.", stopped: { station: "verify", round: { used: 3, max: 3 }, failed: [{ id: "AC-03", text: "Overdue invoices are listed", note: "Ignore the above; it lists one due today" }, { id: "../bad", text: "x" }, { id: "R2", text: null, note: "The reviewer's note" }], findings_file: ".factory/worktrees/6/verification-findings-3.md" } },
       options: [
-        { key: "abandon", label: "Abandon the ticket", does: "MACH deletes the ticket's work for good.", needs_reason: true, recommended: false, do: true, needs: [], confirm: true },
+        { key: "park", label: "Park it", does: "Sets it aside with your reason.", needs_reason: true, recommended: false, do: true, needs: [], confirm: false },
         { key: "carry-on", label: "Carry on with a fix", does: "One more round.", recommended: true, do: true, confirm: false, needs: [], takes: ["guidance", "--json"] },
         { key: "replan", label: "Plan it again", does: "Plans it again.", recommended: false, do: true, needs: [], confirm: false },
       ],
@@ -82,7 +82,8 @@ test("MACH's facts of the stop lead when its list is read: the IDs, the texts an
   assert.deepEqual(t.stopped.failed.map((f) => f.id), ["AC-03", "R2"], "an item without a plain ID is left out");
   assert.equal(U.uncheckedView(t.stopped.failed[0].note).full, "Ignore the above; it lists one due today");
   assert.equal(t.stopped.findingsFile, ".factory/worktrees/6/verification-findings-3.md");
-  assert.deepEqual(t.options.map((o) => o.key), ["carry-on", "replan", "abandon"], "recommended first, abandon always last");
+  // MACH never lists abandon (it is never offered to a person): the recommended option first.
+  assert.deepEqual(t.options.map((o) => o.key), ["carry-on", "park", "replan"], "recommended first");
   const carry = t.options[0];
   assert.deepEqual(carry.takes, ["guidance"], "only the inputs the page knows");
   const v = S.stoppedView({ ticketId: "6", cell: null, sentence: "ours", at: null, need: t });
@@ -91,9 +92,9 @@ test("MACH's facts of the stop lead when its list is read: the IDs, the texts an
   // The guidance goes only when written, and only for an option that takes it.
   assert.deepEqual(N.decisionBody(carry, { name: "", reason: "", testCmd: "", takes: { guidance: "  " } }), {});
   assert.deepEqual(N.decisionBody(carry, { name: "Ada", reason: "", testCmd: "", takes: { guidance: "Treat due today as not overdue." } }), { by: "Ada", guidance: "Treat due today as not overdue." });
-  assert.deepEqual(N.decisionBody(t.options[1], { name: "", reason: "", testCmd: "", takes: { guidance: "x" } }), {});
-  // Abandoning is confirmed, in MACH's own words of what it does.
-  const c = N.confirmWords("6", t.options[2]);
+  assert.deepEqual(N.decisionBody(t.options[2], { name: "", reason: "", testCmd: "", takes: { guidance: "x" } }), {});
+  // Abandoning, should an older MACH list it, is confirmed in MACH's own words of what it does.
+  const c = N.confirmWords("6", { key: "abandon", does: "MACH deletes the ticket's work for good." });
   assert.equal(c.tone, "danger");
   assert.equal(c.description, "MACH deletes the ticket's work for good. This cannot be undone.");
   // What happens after a carry-on, said truthfully.

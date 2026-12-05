@@ -1,97 +1,43 @@
 package engine
 
 import (
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
 
-// Where studio.py lives, relative to a folder, in each way MACH is installed.
-var scriptLayouts = []struct{ Install, Relative string }{
-	{"plugin", filepath.Join("skills", "studio", "scripts", "studio.py")},                  // the plugin, or this repository
-	{"project", filepath.Join(".claude", "skills", "mach-studio", "scripts", "studio.py")}, // a script install into a project
-}
+// ProjectMach is where MACH's program is in a project where MACH is installed.
+var ProjectMach = filepath.Join(".factory", "bin", "mach")
 
-// Located says where the engine script was found and how.
+// Located says where MACH's program was found and how.
 type Located struct {
-	Script  string `json:"-"`
-	Install string `json:"install"` // explicit, plugin or project
+	Mach    string `json:"-"`
+	Install string `json:"install"` // explicit (--mach) or project (.factory/bin/mach)
 }
 
-// LocateScript resolves studio.py once, at start-up:
-//
-//  1. an explicit path (the --engine flag), used as given;
-//  2. next to the binary: the binary's folder and each folder above it (up to eight levels) is
-//     tried for skills/studio/scripts/studio.py (plugin or repository layout), then
-//     .claude/skills/mach-studio/scripts/studio.py (project install);
-//  3. the project itself: <project>/.claude/skills/mach-studio/scripts/studio.py.
-//
-// The binary is checked before the project so the host and engine come from the same install.
-func LocateScript(explicit, executable, project string) (Located, error) {
+// LocateMach resolves MACH's program once, at start-up: the path given with --mach (as `mach app
+// studio` starts the host, with the program it runs as), else <project>/.factory/bin/mach. It is
+// made absolute but not resolved through symbolic links. It must be a file this host can run.
+func LocateMach(explicit, project string) (Located, error) {
+	located := Located{Mach: filepath.Join(project, ProjectMach), Install: "project"}
 	if explicit != "" {
 		abs, err := filepath.Abs(explicit)
 		if err != nil {
 			return Located{}, err
 		}
-		if !isRegular(abs) {
-			return Located{}, fmt.Errorf("the engine script %s does not exist", abs)
-		}
-		return Located{Script: abs, Install: "explicit"}, nil
+		located = Located{Mach: abs, Install: "explicit"}
 	}
-	var tried []string
-	if executable != "" {
-		if resolved, err := filepath.EvalSymlinks(executable); err == nil {
-			executable = resolved
-		}
-		dir := filepath.Dir(executable)
-		for level := 0; level <= 8; level++ {
-			for _, layout := range scriptLayouts {
-				candidate := filepath.Join(dir, layout.Relative)
-				tried = append(tried, candidate)
-				if isRegular(candidate) {
-					return Located{Script: candidate, Install: layout.Install}, nil
-				}
-			}
-			parent := filepath.Dir(dir)
-			if parent == dir {
-				break
-			}
-			dir = parent
-		}
+	info, err := os.Stat(located.Mach)
+	switch {
+	case err != nil && explicit != "":
+		return Located{}, fmt.Errorf("MACH's program %s does not exist", located.Mach)
+	case err != nil:
+		return Located{}, fmt.Errorf("could not find MACH's program at %s; install MACH in this project, or pass --mach <path to mach>", located.Mach)
+	case !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0:
+		return Located{}, fmt.Errorf("MACH's program %s is not a program this computer can run", located.Mach)
 	}
-	if project != "" {
-		candidate := filepath.Join(project, scriptLayouts[1].Relative)
-		tried = append(tried, candidate)
-		if isRegular(candidate) {
-			return Located{Script: candidate, Install: "project"}, nil
-		}
-	}
-	return Located{}, fmt.Errorf("could not find the Product Studio engine (studio.py); looked in:\n  %s\nPass --engine <path to studio.py>", strings.Join(tried, "\n  "))
-}
-
-// LocatePython resolves the interpreter once: the explicit path, else python3 on PATH, made
-// absolute. It is not resolved through symlinks, so a virtual environment keeps working.
-func LocatePython(explicit string) (string, error) {
-	name := explicit
-	if name == "" {
-		name = "python3"
-	}
-	path, err := exec.LookPath(name)
-	if err != nil {
-		if errors.Is(err, exec.ErrNotFound) && explicit == "" {
-			return "", errors.New("python3 was not found on PATH; Product Studio's engine needs it (pass --python <path>)")
-		}
-		return "", fmt.Errorf("the interpreter %s cannot be used: %v", name, err)
-	}
-	return filepath.Abs(path)
-}
-
-func isRegular(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular()
+	return located, nil
 }
 
 // FindProject mirrors the engine's own rule for the project root (cell.find_project): inside a

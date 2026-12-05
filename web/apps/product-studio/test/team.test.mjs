@@ -1,7 +1,7 @@
 // Unit tests for several product managers sharing one GitHub repository (M20 A3 and A4): what the app says and offers
 // for a number taken at the same moment, a number held twice, shared text changed on both sides or taken in, the project
 // already on GitHub, and drafts numbered without GitHub (src/shared/team.ts, src/api/nextActions.ts), against the real
-// engine answers in web/fixtures/team_memory.py. Run: pnpm --filter @mach/product-studio test
+// engine answers in web/fixtures/scenarios/team.mjs. Run: pnpm --filter @mach/product-studio test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

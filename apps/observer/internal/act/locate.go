@@ -1,60 +1,72 @@
 package act
 
 import (
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
-// Where MACH's run.py lives, relative to a folder, in each way MACH is installed (bin/mach: the run
-// skill is installed into a project as .claude/skills/mach/).
-var scriptLayouts = []struct{ Install, Relative string }{
-	{"mach", filepath.Join("skills", "run", "scripts", "run.py")},                // the plugin, or MACH's own repository
-	{"project", filepath.Join(".claude", "skills", "mach", "scripts", "run.py")}, // installed into a project
+// ProgramName is mach's file name on this system.
+func ProgramName() string {
+	if runtime.GOOS == "windows" {
+		return "mach.exe"
+	}
+	return "mach"
 }
 
-// Located says where run.py was found and how.
+// Located says where mach was found and how.
 type Located struct {
-	Script  string
-	Install string // explicit, mach (the plugin or MACH's repository) or project
+	Program string
+	Install string // explicit, project, beside (this program's own folder) or checkout (MACH's repository)
 }
 
-// LocateScript resolves run.py once, at start-up:
+// LocateProgram resolves mach once, at start-up:
 //
-//  1. an explicit path (the --mach-run flag), used as given;
-//  2. beside the binary: its folder and each folder above it (up to eight levels) is tried for
-//     skills/run/scripts/run.py (the plugin or MACH's repository, where apps/observer/bin/ is),
-//     then .claude/skills/mach/scripts/run.py (a project install, where .factory/bin/ is);
-//  3. the project's own install: <project>/.claude/skills/mach/scripts/run.py.
+//  1. an explicit path (the --mach flag; `mach floor` passes its own path), used as given;
+//  2. the project's own: <project>/.factory/bin/mach;
+//  3. beside this program (a project's .factory/bin holds both);
+//  4. in MACH's own repository, where this program is apps/observer/bin/mach-observer: apps/mach/bin/mach
+//     in the folder it was built in, or any folder above it (up to eight levels).
 //
-// The binary's MACH comes first, so the Floor and the stations it runs are the same release.
-func LocateScript(explicit, executable, project string) (Located, error) {
+// Nothing else is searched: no PATH, no interpreter. A path that is not a program that can be run
+// is not used.
+func LocateProgram(explicit, executable, project string) (Located, error) {
 	if explicit != "" {
 		abs, err := filepath.Abs(explicit)
 		if err != nil {
 			return Located{}, err
 		}
-		if !isRegular(abs) || filepath.Base(abs) != "run.py" {
-			return Located{}, fmt.Errorf("%s is not MACH's run.py", abs)
+		if !isProgram(abs) {
+			return Located{}, fmt.Errorf("%s is not a program that can be run", abs)
 		}
-		return Located{Script: abs, Install: "explicit"}, nil
+		return Located{Program: abs, Install: "explicit"}, nil
 	}
 	var tried []string
+	try := func(candidate, install string) (Located, bool) {
+		tried = append(tried, candidate)
+		if isProgram(candidate) {
+			return Located{Program: candidate, Install: install}, true
+		}
+		return Located{}, false
+	}
+	if project != "" {
+		if found, ok := try(filepath.Join(project, ".factory", "bin", ProgramName()), "project"); ok {
+			return found, nil
+		}
+	}
 	if executable != "" {
 		if resolved, err := filepath.EvalSymlinks(executable); err == nil {
 			executable = resolved
 		}
 		dir := filepath.Dir(executable)
+		if found, ok := try(filepath.Join(dir, ProgramName()), "beside"); ok {
+			return found, nil
+		}
 		for level := 0; level <= 8; level++ {
-			for _, layout := range scriptLayouts {
-				candidate := filepath.Join(dir, layout.Relative)
-				tried = append(tried, candidate)
-				if isRegular(candidate) {
-					return Located{Script: candidate, Install: layout.Install}, nil
-				}
+			if found, ok := try(filepath.Join(dir, "apps", "mach", "bin", ProgramName()), "checkout"); ok {
+				return found, nil
 			}
 			parent := filepath.Dir(dir)
 			if parent == dir {
@@ -63,34 +75,14 @@ func LocateScript(explicit, executable, project string) (Located, error) {
 			dir = parent
 		}
 	}
-	if project != "" {
-		candidate := filepath.Join(project, scriptLayouts[1].Relative)
-		tried = append(tried, candidate)
-		if isRegular(candidate) {
-			return Located{Script: candidate, Install: "project"}, nil
-		}
-	}
-	return Located{}, fmt.Errorf("MACH's run.py was not found; looked in:\n  %s", strings.Join(tried, "\n  "))
+	return Located{}, fmt.Errorf("MACH's program was not found; looked in:\n  %s", strings.Join(tried, "\n  "))
 }
 
-// LocatePython resolves the interpreter once: the explicit path, else python3 on PATH, made
-// absolute (not through links, so a virtual environment keeps working).
-func LocatePython(explicit string) (string, error) {
-	name := explicit
-	if name == "" {
-		name = "python3"
-	}
-	path, err := exec.LookPath(name)
-	if err != nil {
-		if errors.Is(err, exec.ErrNotFound) && explicit == "" {
-			return "", errors.New("python3 was not found on PATH")
-		}
-		return "", fmt.Errorf("the interpreter %s cannot be used: %v", name, err)
-	}
-	return filepath.Abs(path)
-}
-
-func isRegular(path string) bool {
+// isProgram: a regular file (through links) that this user may run.
+func isProgram(path string) bool {
 	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular()
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	return runtime.GOOS == "windows" || info.Mode().Perm()&0o111 != 0
 }

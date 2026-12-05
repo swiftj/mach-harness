@@ -4,7 +4,8 @@ The local observer behind the MACH Factory Floor. It
 follows the Factory's own files, keeps a redacted index under `.factory/local/observer/`, projects
 it into the Factory's state, and serves a versioned API (GET everywhere, POST on two routes only), a
 server-sent event stream and the embedded Factory Floor on `127.0.0.1`. Since M23 it also runs
-MACH's own `run.py`, through `internal/act` and nothing else, for what a person does in the Floor:
+MACH's own program, `mach`, through `internal/act` and nothing
+else, for what a person does in the Floor:
 the "Needs you" list, a decision on one ticket in it, and the Factory's stop
 (`docs/mach-next/M23_ONE_PULL.md` section 4.1). Design: `docs/mach-next/M6_1_OBSERVER_DESIGN.md`; events:
 `docs/mach-next/M6_1_EVENT_CONTRACT.md`; Timeline, Evidence and Analytics data:
@@ -14,11 +15,14 @@ the "Needs you" list, a decision on one ticket in it, and the Factory's stop
     make host        # bin/mach-observer with a placeholder page
     make build       # bin/mach-observer with the Factory Floor embedded (build.sh)
     make smoke       # start it on a throwaway project and check it (smoke.sh)
-    bin/mach-observer --project <path>   # prints a one-time link; started by a skill, not a MACH command
-        [--mach-run <run.py>] [--python <python3>]   # where MACH's run.py and Python are, when not found
+    bin/mach-observer --project <path>   # prints a one-time link; `mach floor` starts it so
+        [--mach <path>]                  # MACH's program, when not <project>/.factory/bin/mach
+        [--port <n>] [--memory-events <n>] [--version]
+
+`mach floor` (and `mach app floor`) starts it as `mach-observer --project <root> --mach <its own path>`.
 
 Standard library only. It writes nothing outside its own folder, takes no MACH lock and connects to
-nothing. The only process it starts is MACH's `run.py` with one of four fixed argument vectors
+nothing. The only process it starts is MACH's program, `mach`, with one of four fixed argument vectors
 ([Decisions and the stop](#decisions-and-the-stop)); it never enables, starts or dispatches work:
 see [What it never does](#what-it-never-does).
 
@@ -32,7 +36,7 @@ see [What it never does](#what-it-never-does).
 | `internal/metrics` | serving | the analytics catalog and mergeable aggregates |
 | `internal/artifact` | serving | the evidence catalog and the guarded content reader |
 | `internal/server`, `security`, `webui` | serving | HTTP, sessions, CSRF, headers, the embedded app |
-| `internal/act` | serving | the one package that starts a process: MACH's `run.py`, four fixed vectors |
+| `internal/act` | serving | the one package that starts a process: MACH's program `mach`, four fixed vectors |
 | `cmd/mach-observer/adapt.go` | both | the one file where the serving side meets the store, ingest loop and factory reader |
 
 ## Restarts: the same page keeps working
@@ -82,10 +86,10 @@ means 3; any other value is 400 `invalid` with `supported: [3]`. Cursors are `<g
 
 | Route | Purpose | Limits and notes |
 |---|---|---|
-| `session` | versions (event schema 3, revision 2, the 54 kinds), generation, `display_policy {people: "role", named[{route, path, from, max, why}] (where a name is served: the approver), free_text {checked_for_names: false, note, artifact_field, artifact_header, event_fields[{kind, path, max}], projection_fields[{route, path, from}], render}}`, `csrf_token` (this browser session's token for `X-MACH-CSRF`), capabilities (`decisions` and `stop`: true when MACH's `run.py` was found; `host_stop`: true when `POST host/stop` stops this observer; `execution: false`, snapshot, artifacts, analytics, `evidence_media`, `stream_observations {policy: "structural", state, proven_versions, versions[{version, state, executions, records_refused}], ok, claude_code_version, reason}`), every limit below, session count, where the next link is kept | `state`: `proven`, `compatible-unproven`, `incompatible` or `unknown`, the worst over every stream ([Stream records](#stream-records-by-shape)) |
+| `session` | versions (event schema 3, revision 2, the 54 kinds), generation, `display_policy {people: "role", named[{route, path, from, max, why}] (where a name is served: the approver), free_text {checked_for_names: false, note, artifact_field, artifact_header, event_fields[{kind, path, max}], projection_fields[{route, path, from}], render}}`, `csrf_token` (this browser session's token for `X-MACH-CSRF`), capabilities (`decisions` and `stop`: true when MACH's program `mach` was found; `host_stop`: true when `POST host/stop` stops this observer; `execution: false`, snapshot, artifacts, analytics, `evidence_media`, `stream_observations {policy: "structural", state, proven_versions, versions[{version, state, executions, records_refused}], ok, claude_code_version, reason}`), every limit below, session count, where the next link is kept | `state`: `proven`, `compatible-unproven`, `incompatible` or `unknown`, the worst over every stream ([Stream records](#stream-records-by-shape)) |
 | `health` | `ok`/`degraded`, observer time, index head and floor, projection (position, lag, partial, `history` completeness by gap class), ingest (ticks, errors, `catching_up`, `late` and `backfill` counts, `runtime` (the streams' runtime summary), `delivery {settle_max_ms, adaptive, hold_ms_p50, hold_ms_p95, last_hold_ms, samples, released_by_bound}`), freshness (below), streams, sessions | degraded while the last tick erred, ingest has not ticked for 5 s, or the projection errs |
-| `factory/status` | the Factory's files and how fresh they are, and `running` (below); the exact shape is [below](#factorystatus) | files read at most once a second; `running` from `run.py factory status` at most every 10 s |
-| `needs` | "Needs you": MACH's own list, `run.py decide --json` (reads only), with every text scrubbed as a document; `{tickets, order, nothing_waiting, data_fields, data_note, by, read_at}` | read again when a new record is indexed, else after 20 s; 503 `unavailable` without `run.py` |
+| `factory/status` | the Factory's files and how fresh they are, and `running` (below); the exact shape is [below](#factorystatus) | files read at most once a second; `running` from `mach factory status --json` at most every 10 s |
+| `needs` | "Needs you": MACH's own list, `mach decide --json` (reads only), with every text scrubbed as a document; `{tickets, order, nothing_waiting, data_fields, data_note, by, read_at}` | read again when a new record is indexed, else after 20 s; 503 `unavailable` without `mach` |
 | `events` | v3 events after a cursor, in delivery order (`pos`) | `after`, `limit` 1–1000 (200), filters `ticket`, `execution`, `station`, `type` (prefix), `entity` (ref), `authority`; at most 10,000 events examined per request (`scanned`, then page on from `next`); 409 `cursor_reset`, 410 `cursor_expired`, 400 |
 | `history` | a window of history in ORDER (the `order` key), for replay and the Timeline (contract 14): late events appear where they belong; `{events, from_order, to_order, next_from_order, more, complete, capped, head, floor, watermark_ms, catching_up, limits}`. Example: `/api/v1/history?ticket=T-1&from_ms=1794454140000&limit=500` | `from_order`/`to_order` (an order key or its first 15 digits; `[from, to)`) or `from_ms`/`to_ms`; `entities` (up to 32 refs, comma-separated), `ticket`, `execution`, `type` (prefix); `limit` 1–5000 (1000); page on with `from_order=next_from_order` (a page never splits events sharing an order key). Reads the memory window through its order index and, for what has left it, the index's segments on disk through a per-minute chunk index; a page reads at most 10,000 lines from disk and may stop short of `limit` with `capped: true` (and `more: true`): page on. `complete: false` when retention may have dropped part of the window |
 | `series` | event counts per time bucket, by kind and authority, placed by `order_ms`, for drawing a long timeline without fetching every event: `{from_ms, to_ms, bucket_ms, buckets[{from_ms, count, kinds, authorities}], total, kinds, authorities, complete, source, head, floor, watermark_ms}`; empty buckets left out | `from_ms`, `to_ms` (default: everything counted), `bucket_ms` (a whole number of seconds; default the smallest clock step, 1 s to 1 day, that keeps the range within 500 buckets; at most 2,000 buckets, 400 beyond), `ticket`, `execution`. Whole-minute buckets with no filter come from counts kept per minute for everything indexed (`source: "minutes"`, rebuilt from the segments on a restart); whole-minute buckets with one filter (a `ticket` or an `execution`) come from per-ticket and per-execution minutes kept for the whole index (`source: "minutes"`); finer buckets or both filters are counted from the memory window (`source: "memory-window"`, `complete: false` when it no longer holds the whole range). Example: `/api/v1/series?ticket=T-1&bucket_ms=60000` |
@@ -104,7 +108,7 @@ means 3; any other value is 400 `invalid` with `supported: [3]`. Cursors are `<g
 | `marks` | instants worth jumping to: `failure`, `retry` (a revise visit), `attempt` (a cell's execution after its first, the cell's executions taken in start order; the recorded attempt number can repeat), `gate`, `review`, `human`, `recovery`, `interruption` (an execution interrupted, timed out or of unknown outcome; and, `reconstructed`, a visit closed without an exit record, at its bound, or closed only by cleanup), `gap`, `merge`; `{items[{id, kind, at_ms, at, until_ms, until, event_id, entity, label, verdict, authority}], total, truncated, order, offset, more, next_offset, kinds, cursor, live_ms, projection}`; the order is stable (time, then id), `total` counts every match, `truncated` is true whenever this reply does not hold all of them, and `offset=next_offset` pages to the end (`more: false`). Example: `/api/v1/marks?after_ms=1794454140000&kinds=failure,interruption&limit=1` | `from_ms`/`to_ms` (ascending), or `after_ms` (ascending) or `before_ms` (descending), nearest first; `kinds`; `limit` 1–1000 (200); `offset` |
 | `artifacts`, `artifacts/{id}` | the evidence catalog, metadata only: id, ref, path, kind, nature (`evidence`, `record`, `prose`), media type (sniffed), bytes, sha256, recorded sha256, integrity, `verified_evidence`, targets, round (and `round_basis`), commit, `visit_id` and `visit {visit_id, basis, rule}`, provenance, `content_access` | `ticket`, `kind`, `nature`, `limit`, `offset`; refreshed at most every 2 s. `visit.basis`: `recorded` when a verification check names the file with its hash (`rule: check-hash`); `reconstructed` when joined by its verification folder (`folder`), by round and file time (`round-and-time`) or by round only (`round`) |
 | `artifacts/{id}/content` | the bytes, by catalog id only | see below |
-| `analytics/metrics` | every metric of the shared catalog (M6.5 section 3.1): the common analytics envelope (`cursor`, `projection`, `generated_ms`, `window`, `filters`, `history`) and per metric value (unrounded) and `value_rounded` (observe.py's `round(v, 3)`), numerator and denominator, `sample_count`, `population`, `status` (available, partial, deferred, not-recorded, unavailable) with its reason, `basis_counts` (measured, bounded, inferred, open, unknown, not_recorded: durations are averaged over measured only), `bounds`, `coverage {eligible, counted, excluded[{reason, count}]}` (refused source records included), `target_check` decided on the unrounded value, `groups` (`keys` per dimension; a missing value is the group `unknown`), `buckets` (each `suspect` when it holds a `history.gap` conflict), `distribution` (p10–p90 from the log histogram, with the bucket bounds). Reads merge per-day cells; no event is rescanned | `ids`; `group_by` (up to two of `day`, `week`, `risk`, `app_type`, `station`, `round`, `seat`, `model`, `phase`, `epic`, `stage`, `gate`, `reason_code`, `kind`, `tool`, `rule`, `target_kind`, `stop_reason`, `writer`, `ticket`, `token_kind`, `outcome`); `bucket` (`day`, `week`); `distribution=1`; `from_ms`/`to_ms` (widened to whole UTC days); `last_runs` (the observe station's population, scorecard metrics only); `at` (a cursor); filters `risk`, `app_type`, `model`, `station`, `epic`, `outcome` (a metric that cannot honour one is `unavailable`); any other parameter is a 400. 2,000 groups per metric, 20,000 cells per metric (beyond: an `overflow` cell, totals stay exact) |
+| `analytics/metrics` | every metric of the shared catalog (M6.5 section 3.1): the common analytics envelope (`cursor`, `projection`, `generated_ms`, `window`, `filters`, `history`) and per metric value (unrounded) and `value_rounded` (to three places, as the observe station rounds), numerator and denominator, `sample_count`, `population`, `status` (available, partial, deferred, not-recorded, unavailable) with its reason, `basis_counts` (measured, bounded, inferred, open, unknown, not_recorded: durations are averaged over measured only), `bounds`, `coverage {eligible, counted, excluded[{reason, count}]}` (refused source records included), `target_check` decided on the unrounded value, `groups` (`keys` per dimension; a missing value is the group `unknown`), `buckets` (each `suspect` when it holds a `history.gap` conflict), `distribution` (p10–p90 from the log histogram, with the bucket bounds). Reads merge per-day cells; no event is rescanned | `ids`; `group_by` (up to two of `day`, `week`, `risk`, `app_type`, `station`, `round`, `seat`, `model`, `phase`, `epic`, `stage`, `gate`, `reason_code`, `kind`, `tool`, `rule`, `target_kind`, `stop_reason`, `writer`, `ticket`, `token_kind`, `outcome`); `bucket` (`day`, `week`); `distribution=1`; `from_ms`/`to_ms` (widened to whole UTC days); `last_runs` (the observe station's population, scorecard metrics only); `at` (a cursor); filters `risk`, `app_type`, `model`, `station`, `epic`, `outcome` (a metric that cannot honour one is `unavailable`); any other parameter is a 400. 2,000 groups per metric, 20,000 cells per metric (beyond: an `overflow` cell, totals stay exact) |
 | `analytics/runs` | `run.recorded` rows (the observe station's input) | `limit`, `offset` |
 
 ### History completeness (`snapshot` `state.history`, `project` `history`, `health` `projection.history`)
@@ -234,7 +238,7 @@ Exact shape (values from a supervised project whose supervisor's lease has expir
 {"ok": true, "data": {
   "factory_present": true,
   "summary": {"enabled": true, "paused": false, "mode": "supervised", "autonomy": "supervised", "policy_usable": true,
-              "note": "a reading of the machine-local policy; run.py decides whether execution is authorized"},
+              "note": "a reading of the machine-local policy; MACH decides whether execution is authorized"},
   "supervisor": {"lease_present": true, "heartbeat_fresh": false, "heartbeat_age_seconds": 44256.14, "lease_expired": true},
   "recorded_mode": {"state": "unknown", "scheduler_state": "", "autonomy": "", "since": null, "last_decision": null, "limits": null,
                     "allow_merge": null, "persistent": null, "paused_reason": "", "dispatched": [], "started": [], "held": []},
@@ -266,7 +270,7 @@ is no top-level `lease`. `report.policy` omits `reason` when the policy is usabl
 `enabled_by`, the machine, tools or paths; `report.lease` never carries the host or PID. A project
 with no `.factory/` answers `factory_present: false` and the same keys.
 
-`running` (M23), from `run.py factory status`, or `null` when `run.py` was not found or has not answered:
+`running` (M23), from `mach factory status --json`, or `null` when `mach` was not found or has not answered:
 `{"known": true, "running": true, "lifetime": "session" | "background" | null, "since": "<time>" | null, "executions": 2 | null, "mode": "supervised" | null, "read_at": "<time>"}`.
 Every field is read defensively (`internal/act/status.go`): one missing or not of a known value is `null`. The supervisor's pid is never passed on.
 
@@ -274,8 +278,9 @@ Every field is read defensively (`internal/act/status.go`): one missing or not o
 
 | Route | Runs | Reply |
 |---|---|---|
-| `POST needs/{ticket}/{option}` | `python3 -I -B <run.py> --project=<root> decide do <ticket> <option> [--by=…] [--reason=…] [--adr=…]… [--test-cmd=…] [--answers-file=…] --via=floor --json` | `{ticket_id, option, done, in_conversation, now, command, why, note, supervisor, unparked}`; the person's name is never sent back (run.py's sentences say "your" in its place) |
-| `POST factory/stop` | `python3 -I -B <run.py> --project=<root> factory stop` | `{stopped, supervisor_stopped, note}` (counts and run.py's sentence only) |
+| `GET needs` | `<mach> decide --json --project=<root>` | as `needs` [above](#api-apiv1) |
+| `POST needs/{ticket}/{option}` | `<mach> decide do <ticket> <option> [--by=…] [--reason=…] [--adr=…]… [--test-cmd=…] [--answers-file=…] [--guidance=…] [--check=…]… --via=floor --json --project=<root>` | `{ticket_id, option, done, in_conversation, now, command, why, note, supervisor, why_not, unparked, warnings, already_decided, decided_at, took_over}`; the person's name is never sent back (mach's sentences say "your" in its place) |
+| `POST factory/stop` | `<mach> factory stop --json --project=<root>` | `{stopped, supervisor_stopped, note}` (counts and mach's sentence only) |
 | `POST host/stop` | nothing: the observer itself stops, as on SIGTERM, once the reply is sent | `202 {stopping: true}`; `503 unavailable` when this observer cannot stop itself from the page |
 
 A write needs everything a read does, plus `Origin: http://<the Host>` and `X-MACH-CSRF` with this
@@ -283,18 +288,31 @@ session's token (403), `Content-Type: application/json` (415) and a body of at m
 decision's body is `{"by", "reason", "adrs", "test_cmd", "answers": [{"n", "answer"} | {"n", "leave_open": true}]}`,
 every field optional, unknown fields refused (400). The ticket must be a ticket ID, the option one
 of `approve`, `send-back`, `merge`, `accept`, `exception`, `replan`, `set-test-command`, `retry`,
-`run`, `revise`, `answers`, `abandon`, or another the last `needs` list offered for that ticket
-with `do: true` (`wait`); names at most 120 characters on one line, reasons and answers at most
+`run`, `revise`, `answers`, `take-over`, `carry-on`, `resolve-main`, `answer`, `ask`, `retry-merge`,
+`after-release`, `send-to-builder`, `verify-again`, `park`, `unpark`, or another the last `needs` list
+offered for that ticket with `do: true` (`wait`). Abandon is never offered to a person, so the Floor
+never sends it. Names at most 120 characters on one line, reasons and answers at most
 4,000, no control characters (400). Whether the option is on offer now, and which inputs it needs,
-`run.py` decides: its refusal comes back as `409 refused` with its own sentence; a second decision
-or stop while one runs is `409 conflict`. Answers go to `run.py` in a private file in this folder
-(`answers-<random>.json`, mode 0600), removed once it has run.
+`mach` decides.
 
-`internal/act` finds `run.py` beside the binary's MACH (`skills/run/scripts/run.py` in MACH's
-repository or plugin, `.claude/skills/mach/scripts/run.py` in a project install), then in the
-project's install, and `python3` on `PATH`. Each run: its own process group, killed whole on its
-time limit (90 s for reads, 3 min for a decision, 20 min for `approve`, `merge`,
-`set-test-command` and `abandon`, which can run the project's tests, 2 min for the stop), stdout
+How each run of `mach` is read (`internal/act` mapResult): exit 0 is done, its answer a JSON object;
+exit 1 is refused, `{"refused": {"code", "message", "next"}}` on stdout, which comes back as
+`409 refused` with mach's message and what to do next, as written; exit 2 is a command line mach did
+not understand (`mach: <message>` on stderr), `400 invalid`; exit 3 is a fault of mach itself,
+`{"fault": {"message"}}`, `502 unavailable` saying `/mach report` offers it. `decide do` may exit 0
+with `done: false` and record nothing: `busy` (another decision on the project holds its lock: the
+reply is `409 conflict` and the page sends the same decision again), `already_decided` (someone's
+decision came first; `now` says what), `in_conversation` (the option needs Claude Code; `command`
+says what to run), or a person's own resolution that did not pass its check (`now` says why). These
+are answers, not refusals. A second decision or stop while one runs here is `409 conflict`. Answers
+go to `mach` in a private file in this folder (`answers-<random>.json`, mode 0600), removed once it
+has run.
+
+`internal/act` finds `mach` as `--mach` names it, else at `<project>/.factory/bin/mach`, else beside
+this program, else (in MACH's repository) `apps/mach/bin/mach` above it; never an interpreter, never
+on `PATH`. Each run: its own process group, killed whole on its
+time limit (90 s for reads, 3 min for a decision, 20 min for `approve`, `merge`, `retry-merge` and
+`set-test-command`, which can run the project's tests, 2 min for the stop), stdout
 capped at 4 MB and stderr at 64 KB, no stdin, the project as its folder, and the environment
 without `GIT_*` and `MACH_EXECUTION_ID`. A decision that has started runs to its end even if the
 browser goes away.
@@ -337,7 +355,7 @@ browser goes away.
   every person field of a `human_approval` or `approval` object) becomes `"a person"`, unless it holds a role MACH
   wrote (R2): a role word, or a phrase whose first word after "a", "an" or "the" is a role (`agent`, `line`,
   `supervisor`, `engineer`, `reviewer`, `person`, ...) with no capitalised word after it and no known name in it, such
-  as review.py's `"recorded_by": "an agent, on the person's instruction in conversation"`, which is kept so an agent's
+  as the review station's `"recorded_by": "an agent, on the person's instruction in conversation"`, which is kept so an agent's
   act is not credited to a person. Role phrases are never learned as names. Known keys are scrubbed as
   text; an unknown key keeps its value only if the scrubber would leave it untouched (else `"[withheld]"`); key order
   is kept; `X-MACH-Redacted` counts all of it. A record that is not JSON, and any other file, is scrubbed as text.
@@ -430,12 +448,12 @@ Each line is held by the tests named after it (`cmd/mach-observer` unless anothe
 
 | Never | Proved by |
 |---|---|
-| Writes outside `.factory/local/observer/` with no decision made, or anything at all in a project that had no `.factory/` when it started | `TestIndexFolderLinkIsRefused` and `store.TestOpenRefusesALinkedFolder` (an index folder that is a link is refused before anything is written, and the store's files are opened without following links), `TestNothingChangesOverAFactoryTreeWithNoDecision` (every path's type, mode, size, mtime and contents hashed before and after a full run, every endpoint, "Needs you" and the running Factory read through the project's `run.py`, a stream and a restart), `TestNoFactoryMeansNoWrites`, `TestNoGitRepositoryAndAFactoryThatAppearsLater`, `TestKilledMidReadLeavesTheFactoryAlone`, and `TestSourceBoundary` (file-system writes only in `internal/store`, `internal/lock`, `internal/project/persist.go`, `internal/act/answers.go` (the answers file, in this folder) and `main.go`; the files that open MACH's read read-only). A decision is recorded by MACH's stations, under their own locks, never by the observer |
-| Runs anything but MACH's `run.py`, or any command of it but four | `TestSourceBoundary`: `os/exec` only in `internal/act`; no `plugin`, `unsafe`, `os.StartProcess`, `os.FindProcess`, `syscall.Exec`/`ForkExec`; `syscall.Kill` with a signal only in `internal/act/exec_unix.go` (its own process group, on a time limit), elsewhere only `kill(pid, 0)`; the only script named in `internal/act` is `run.py`, its argument vectors are built from `decide`, `do`, `--json`, `factory`, `status`, `stop`, `--via=floor` and `--name=value` only; no file names `factory enable`, `factory start` or `--persistent`, and `internal/act` no word such as `dispatch`, `pull`, `enable`, `start`, `resume` or `pause`. `act.TestFixedVectors` (each vector exactly, values as `--name=value`, in the project, without `GIT_*` or `MACH_EXECUTION_ID`), `act.TestTimeoutKillsTheGroup`, `act.TestOneDecisionAtATime`, `act.TestDecisionChecks` |
+| Writes outside `.factory/local/observer/` with no decision made, or anything at all in a project that had no `.factory/` when it started | `TestIndexFolderLinkIsRefused` and `store.TestOpenRefusesALinkedFolder` (an index folder that is a link is refused before anything is written, and the store's files are opened without following links), `TestNothingChangesOverAFactoryTreeWithNoDecision` (every path's type, mode, size, mtime and contents hashed before and after a full run, every endpoint, "Needs you" and the running Factory read through the project's `mach`, a stream and a restart), `TestNoFactoryMeansNoWrites`, `TestNoGitRepositoryAndAFactoryThatAppearsLater`, `TestKilledMidReadLeavesTheFactoryAlone`, and `TestSourceBoundary` (file-system writes only in `internal/store`, `internal/lock`, `internal/project/persist.go`, `internal/act/answers.go` (the answers file, in this folder) and `main.go`; the files that open MACH's read read-only). A decision is recorded by MACH's stations, under their own locks, never by the observer |
+| Runs anything but MACH's program `mach`, or any command of it but four | `TestSourceBoundary`: `os/exec` only in `internal/act`; no `plugin`, `unsafe`, `os.StartProcess`, `os.FindProcess`, `syscall.Exec`/`ForkExec`; `syscall.Kill` with a signal only in `internal/act/exec_unix.go` (its own process group, on a time limit), elsewhere only `kill(pid, 0)`; `internal/act` names no script or interpreter, its argument vectors are built from `decide`, `do`, `--json`, `factory`, `status`, `stop`, `--via=floor` and `--name=value` only; no file names `factory enable`, `factory start` or `--persistent`, and `internal/act` no word such as `dispatch`, `pull`, `enable`, `start`, `resume` or `pause`. `act.TestFixedVectors` (each vector exactly, values as `--name=value`, in the project, without `GIT_*` or `MACH_EXECUTION_ID`), `act.TestResultsMapped` (each exit of mach read as it is meant), `act.TestNotDoneIsAnAnswer`, `act.TestLocate`, `act.TestTimeoutKillsTheGroup`, `act.TestOneDecisionAtATime`, `act.TestDecisionChecks` |
 | Connects out | `TestSourceBoundary`: no `net.Dial*`, `net.Dialer`, resolver lookups, `tls.Dial`, `http.Client`, `http.Get`/`Post`/`Head`, `http.NewRequest`, default client or transport; `security.TestListenRefusesEverythingButLoopback` (it listens on `127.0.0.1` only, refusing every other address including the machine's real interfaces) |
 | Takes or holds a lock on a MACH file, or holds one open between polls | `TestNoLockOnMACHFiles` (while it runs, every MACH file, `.factory/intake/lock` included, can be locked exclusively by someone else; its own lock file, the control, cannot), `TestNothingHeldOpenBetweenPolls` (its open files sampled every 20 ms: no MACH file stays open), `TestSourceBoundary` (`syscall.Flock` only in `internal/lock`) |
-| Has a route that changes anything but a person's decision and the stop | `server.TestEveryOtherMethodIsRefused` (POST on every other route, and every other method anywhere: 405; the write routes answer POST only), `server.TestWritesNeedTheSessionOriginAndCSRF` (no cookie, a forged one, no or another Origin, another site or host, no, a guessed or another session's CSRF token, a token in the query, a form or text body, a body too large: refused, and `run.py` never runs), `server.TestDecisionBodyAndReply` (the body checked before `run.py`; the name never sent back) |
-| Offers a Factory capability that starts work | `server.TestSessionCapabilities` (`decisions` and `stop` only, true only with `run.py`; `execution: false`; no `read_only`; no capability that dispatches, enables, starts, pauses or resumes); `runner.json` and `supervisor.json` are read and summarised, never written (`TestNothingChangesOverAFactoryTreeWithNoDecision`) |
+| Has a route that changes anything but a person's decision and the stop | `server.TestEveryOtherMethodIsRefused` (POST on every other route, and every other method anywhere: 405; the write routes answer POST only), `server.TestWritesNeedTheSessionOriginAndCSRF` (no cookie, a forged one, no or another Origin, another site or host, no, a guessed or another session's CSRF token, a token in the query, a form or text body, a body too large: refused, and `mach` never runs), `server.TestDecisionBodyAndReply` (the body checked before `mach`; the name never sent back) |
+| Offers a Factory capability that starts work | `server.TestSessionCapabilities` (`decisions` and `stop` only, true only with `mach`; `execution: false`; no `read_only`; no capability that dispatches, enables, starts, pauses or resumes); `runner.json` and `supervisor.json` are read and summarised, never written (`TestNothingChangesOverAFactoryTreeWithNoDecision`) |
 | Forwards a secret of a recognised shape, a path outside the project, a tool's input or output, or a person's name that a record or git identity gives (a name only in free text is labelled, not withheld: [People](#people)) | `ingest.TestRedactionCoverage` (an adversarial corpus planted in every source and in served evidence: zero leaks in stored events, the index on disk and served content), `TestPeopleNeverReachTheBrowser` (14 names and e-mails planted in a decision's approval, findings, results, a vote, a build report, the intake log, `runner.json`, `.git/config`, a reflog and a run record: zero in events, history, snapshot, cells, runs, series, the artifact catalog and every served content, the stream, and the index on disk), `redact.TestScrubRecordByKind`, `ingest.Fuzz*` (any line: no panic, schema-valid output, no planted secret, the next line still read) |
 
 ## Times and the access log

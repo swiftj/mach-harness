@@ -1,6 +1,6 @@
 // Shared by host-check.mjs and capture.mjs: build the real Go host with this app embedded, in a
-// scratch copy (the committed placeholder in apps/studio/internal/webui/dist is never touched),
-// and start it for a project.
+// scratch copy (the committed placeholder in apps/studio/internal/webui/dist is never touched), and
+// MACH's program, and start the host for a project.
 import { spawn, execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 export const app = resolve(here, "..");
 export const repo = resolve(app, "../../..");
-export const engine = join(repo, "skills/studio/scripts/studio.py");
 
 /** Copies apps/studio to a scratch folder, puts dist/ in, builds, returns the binary path. */
 export function buildHost() {
@@ -23,13 +22,21 @@ export function buildHost() {
   cpSync(dist, join(source, "internal/webui/dist"), { recursive: true });
   const binary = join(scratch, "mach-studio");
   execFileSync("go", ["build", "-o", binary, "./cmd/mach-studio"], { cwd: source, stdio: "inherit" });
-  return { binary, scratch };
+  return { binary, scratch, mach: buildMach(scratch) };
 }
 
-/** Starts the host for a project; resolves with the one-time URL and a stop function. */
-export function startHost(binary, project, env = process.env) {
+/** MACH's program: $MACH_BIN when set, else built from apps/mach into the scratch folder. */
+export function buildMach(scratch) {
+  if (process.env.MACH_BIN) return resolve(process.env.MACH_BIN);
+  const mach = join(scratch, "mach");
+  execFileSync("go", ["build", "-o", mach, "./cmd/mach"], { cwd: join(repo, "apps/mach"), stdio: "inherit" });
+  return mach;
+}
+
+/** Starts the host for a project, with MACH's program; resolves with the one-time URL and a stop function. */
+export function startHost(binary, mach, project, env = process.env) {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(binary, ["--no-open", "--project", project, "--engine", engine], { env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(binary, ["--no-open", "--project", project, "--mach", mach], { env, stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
     const onData = (chunk) => {
       output += chunk.toString();
@@ -61,9 +68,9 @@ export function scratchProject(name = "host-check") {
   return folder;
 }
 
-/** Runs the engine directly (to seed a project), returns its JSON. */
-export function studio(project, ...args) {
-  const out = execFileSync("python3", ["-I", "-B", engine, "--project", project, ...args], { encoding: "utf8" });
+/** Runs `mach studio` directly (to seed a project), returns its JSON. */
+export function studio(mach, project, ...args) {
+  const out = execFileSync(mach, ["studio", ...args, "--json", "--project", project], { encoding: "utf8" });
   return JSON.parse(out);
 }
 

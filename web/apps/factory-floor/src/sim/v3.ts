@@ -140,7 +140,7 @@ type ByRole = "engineer" | "supervisor" | "person";
 type Counts = Readonly<Record<string, number | boolean>>;
 
 /**
- * A person changed a ticket's rounds (the build station's station.exited, rounds.py; the observer's
+ * A person changed a ticket's rounds (the build station's station.exited; the observer's
  * `carried_on`): a carry-on past its stop (`carried-on-by-person`) or a fresh count when a person started
  * the Factory (`rounds-reset`); the round a person reads and its limit, the round's own number since the
  * ticket began, the rounds that no longer count, who gave them and where it had stopped.
@@ -156,7 +156,7 @@ export interface CarriedOnData {
 }
 type Stage = CellStage | "spec-open";
 
-/** Revision 7: the routing sheet's stop codes (run.py `needs`, as of M14). A later code arrives as null. */
+/** Revision 7: the routing sheet's stop codes (mach next's `needs`, as of M14). A later code arrives as null. */
 export type StopCode =
   | "answers" | "policy-owner" | "human-approval" | "merge" | "person-to-take-over" | "repository-hardening" | "person" | "worker-in-cell"
   | "dispatch" | "product-answer" | "adr-decision" | "adr-acceptance" | "adr-fix" | "adr-baseline" | "security-exception-expired" | "main-conflict"
@@ -206,7 +206,7 @@ export interface V3DataMap {
   "review.verdict_submitted": { seat: ReviewSeat; vote: "APPROVE" | "REJECT"; blockers: number; notes: number; rules: string[]; model: string | null };
   "review.decided": { outcome: "APPROVED" | "AWAITING_HUMAN" | "REJECTED" | "ESCALATE"; approvals: number; approvals_needed: number; votes: Readonly<Record<string, "APPROVE" | "REJECT">>; blockers: number; security_veto: boolean; human_approval_required: boolean };
   "human.approval_recorded": { by_role: "person"; note_given: boolean; decision?: "APPROVED" | "SENT_BACK" | null };
-  "merge.completed": { method: "local" | "pr"; merge_commit: string | null; approved_commit: string | null; landed_commit: string | null; revalidated: boolean; pull_request: number | null; /** Revision 7 (M13): the change record merge.py wrote, from cell.json. */ change_record?: ChangeRecordRef | null };
+  "merge.completed": { method: "local" | "pr"; merge_commit: string | null; approved_commit: string | null; landed_commit: string | null; revalidated: boolean; pull_request: number | null; /** Revision 7 (M13): the change record mach merge wrote, from cell.json. */ change_record?: ChangeRecordRef | null };
   "cleanup.completed": { outcome: "merged" | "abandoned"; archive: string | null; bundle: boolean; uncommitted_saved: boolean };
   /** Revision 11 (0.37.0): a person parked the ticket ("not now"). Codes only: who and their words stay in cell.json (the observer's `/cells/{ticket}` `parked`). */
   "ticket.parked": { by_role: "person"; via: "terminal" | "floor" | null; stage: Stage | null; reason_given: boolean };

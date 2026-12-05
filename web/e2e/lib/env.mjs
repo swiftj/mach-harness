@@ -15,8 +15,10 @@ export const web = resolve(e2e, "..");
 export const repo = resolve(web, "..");
 export const appDir = join(web, "apps/product-studio");
 export const hostSource = join(repo, "apps/studio");
-export const engine = join(repo, "skills/studio/scripts/studio.py");
-export const machCli = join(repo, "bin/mach");
+/** MACH's program, built from here once per run (lib/build.mjs buildMach). */
+export const machSource = join(repo, "apps/mach");
+/** The valid slice spec every world's slices start from (the repository's test fixture, kept beside this file). */
+export const specFixture = join(here, "SLICE-001-invite-teammate.md");
 export const screenshots = join(e2e, "screenshots");
 
 const requireFromApp = createRequire(join(appDir, "package.json"));

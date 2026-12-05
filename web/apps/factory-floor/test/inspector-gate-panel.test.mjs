@@ -102,7 +102,7 @@ test("a code the table does not know is read as words, never dropped, guessed at
 });
 
 test("no reason recorded: the verdict once, and 'No reason was recorded', never 'Refused: refused'", () => {
-  // The intent station records `refused` when a command stops without a code of its own (cell.py main).
+  // The intent station records `refused` when a command stops without a code of its own.
   for (const code of [null, "", "refused", "REFUSED", "overridden"]) assert.equal(O.gateReasonOf(code), null, String(code));
   assert.equal(O.gatePositionWords({ state: "failed", reasonCode: "refused" }), "Refused");
   assert.equal(O.gatePositionWords({ state: "failed", reasonCode: null }), "Refused");
@@ -146,36 +146,46 @@ test("a gate's Decision: the reason of the evaluation that set it, its subject, 
 });
 
 test("every reason code a station writes into its gate record has words", () => {
-  const skills = new URL("../../../../skills/", import.meta.url);
-  const codes = new Set();
-  for (const station of readdirSync(skills)) {
-    const dir = join(skills.pathname, station, "scripts");
-    let files = [];
-    try {
-      files = readdirSync(dir).filter((f) => f.endsWith(".py") && statSync(join(dir, f)).isFile());
-    } catch {
-      continue;
+  // mach's own Go sources (apps/mach/internal), tests left out.
+  const internal = new URL("../../../../apps/mach/internal/", import.meta.url).pathname;
+  const goFiles = (dir, out = []) => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      if (statSync(p).isDirectory()) goFiles(p, out);
+      else if (name.endsWith(".go") && !name.endsWith("_test.go")) out.push(p);
     }
-    for (const f of files) for (const m of readFileSync(join(dir, f), "utf8").matchAll(/"reason_code": "([A-Za-z0-9_.-]+)"/g)) codes.add(m[1]);
+    return out;
+  };
+  // The codes a station writes into the record itself: a `code := "..."` it records with its gate, or a
+  // code given as written in a build station's b.Gate(gate, outcome, code, ...).
+  const codes = new Set();
+  for (const area of ["station", "work"]) {
+    for (const f of goFiles(join(internal, area))) {
+      const text = readFileSync(f, "utf8");
+      for (const m of text.matchAll(/\bcode := "([a-z0-9-]+)"/g)) codes.add(m[1]);
+      for (const m of text.matchAll(/\.Gate\("[a-z._-]+", "(?:pass|refuse|override)", "([A-Za-z0-9-]+)"/g)) codes.add(m[1]);
+    }
   }
   assert.ok(codes.size >= 15, `found ${codes.size}`);
   for (const code of codes) {
-    if (code === "refused") assert.equal(O.gateReasonOf(code), null, "only the verdict");
+    if (["refused", "refuse", "pass"].includes(code)) assert.equal(O.gateReasonOf(code), null, "only the verdict");
     else assert.ok(O.gateReasonOf(code)?.known, `${code} has words`);
   }
-  // The build station records every refusal's own code with its gate (build.py main: `build.<command>`
-  // refused with the BuildError's code), and the join's refusal with landing's code: each has words too.
-  const build = join(skills.pathname, "build", "scripts");
-  const refusals = new Set();
-  for (const f of readdirSync(build).filter((f) => f.endsWith(".py"))) {
-    for (const m of readFileSync(join(build, f), "utf8").matchAll(/\bcode="([a-z0-9-]+)"/g)) refusals.add(m[1]);
-  }
+  // A station call records the refusal it ends on with its gate, under the refusal's own code (work.Ticket
+  // recordRefusal): every build station refusal and landing failure has words too.
+  const refusalCodes = (dir) => {
+    const found = new Set();
+    for (const f of goFiles(dir)) {
+      for (const m of readFileSync(f, "utf8").matchAll(/(?:refusal\.Newf?|\.refused|\bfail)\("([a-z0-9]+(?:-[a-z0-9]+)*)"/g)) found.add(m[1]);
+    }
+    return found;
+  };
+  const refusals = refusalCodes(join(internal, "station", "build"));
   assert.ok(refusals.size >= 40, `found ${refusals.size}`);
   for (const code of refusals) assert.ok(O.gateReasonOf(code)?.known, `the build station's ${code} has words`);
-  // The cleanup station records its refusal's own code with cleanup.run (cleanup.py main).
-  const cleanups = new Set();
-  for (const m of readFileSync(join(skills.pathname, "cleanup", "scripts", "cleanup.py"), "utf8").matchAll(/\bcode="([a-z0-9-]+)"/g)) cleanups.add(m[1]);
-  assert.ok(cleanups.size >= 20, `found ${cleanups.size}`);
+  // The cleanup station records its refusal's own code with cleanup.run.
+  const cleanups = refusalCodes(join(internal, "station", "cleanup"));
+  assert.ok(cleanups.size >= 15, `found ${cleanups.size}`);
   for (const code of cleanups) assert.ok(O.gateReasonOf(code)?.known, `the cleanup station's ${code} has words`);
   // Codes written from a value: the audit tier, the verification status, the re-plan's and the join's.
   for (const code of ["gold", "silver", "bronze", "INCOMPLETE_EVIDENCE", "FAIL_WITH_EVIDENCE", "replanned", "lanes-interaction", "landing-failed", "branch-moved"]) assert.ok(O.gateReasonOf(code)?.known, code);

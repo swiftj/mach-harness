@@ -1,0 +1,18 @@
+{
+  "dependencies": [],
+  "epic_id": "EPIC-001",
+  "open_questions": [],
+  "origin": {
+    "kind": "github_issue",
+    "number": 43,
+    "repository": "acme/team-space"
+  },
+  "project_id": "team-space",
+  "revision": 1,
+  "schema_version": 1,
+  "slice_id": "SLICE-001",
+  "spec_path": null,
+  "spec_sha256": null,
+  "status": "interviewing",
+  "title": "Admins add colleagues"
+}

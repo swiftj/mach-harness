@@ -1,0 +1,27 @@
+{
+  "dependencies": [
+    "SLICE-005"
+  ],
+  "epic_id": "EPIC-001",
+  "open_questions": [],
+  "project_id": "team-space",
+  "revision": 1,
+  "schema_version": 1,
+  "slice_id": "SLICE-006",
+  "source": {
+    "kind": "prd",
+    "lines": [
+      [
+        11,
+        14
+      ]
+    ],
+    "map_slice": "M2",
+    "prd_id": "PRD-01",
+    "sha256": "583db8b59444029ca677edf8770e7166b67e64dadd0c177a3863a820c11d667f"
+  },
+  "spec_path": null,
+  "spec_sha256": null,
+  "status": "draft",
+  "title": "Remove a member"
+}

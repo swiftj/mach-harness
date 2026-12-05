@@ -3,10 +3,45 @@
 // people build there concurrently).
 //
 // Set E2E_BINARY to reuse a binary from `node web/e2e/build.mjs`.
+//
+// It also builds MACH's program, mach, the same way: apps/mach copied to a scratch folder, filled with the files
+// `mach install` writes (as apps/mach/build.sh fills it), and built there, so nothing under apps/mach is written.
+// Set E2E_MACH to reuse one from `node web/e2e/build.mjs mach` (or apps/mach/bin/mach from apps/mach/build.sh).
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { appDir, hostSource, scratch } from "./env.mjs";
+import { join, resolve } from "node:path";
+import { appDir, hostSource, keepScratch, machSource, repo, scratch } from "./env.mjs";
+
+let machBuilt = null;
+
+/**
+ * MACH's program: $E2E_MACH when set, else built once per process into a scratch folder (removed when the process
+ * ends, unless `keep` or E2E_KEEP=1). It must carry the install's files, as a build by apps/mach/build.sh does: the
+ * worlds install MACH with it.
+ */
+export function buildMach({ keep = false } = {}) {
+  if (process.env.E2E_MACH) {
+    const given = resolve(process.env.E2E_MACH);
+    if (!existsSync(given)) throw new Error(`E2E_MACH ${given} does not exist`);
+    return given;
+  }
+  if (machBuilt) return machBuilt;
+  const folder = scratch("mach-e2e-mach");
+  const source = join(folder, "src");
+  const files = join(machSource, "internal/setup/files");
+  // The module without its builds and without the files a build in the checkout filled (they are filled afresh below).
+  cpSync(machSource, source, {
+    recursive: true,
+    filter: (p) => p !== join(machSource, "bin") && !(p.startsWith(files + "/") && p !== join(files, "README.md")),
+  });
+  execFileSync("go", ["run", "./internal/setup/fill", repo, join(source, "internal/setup/files")], { cwd: source, stdio: ["ignore", "ignore", "inherit"] });
+  const binary = join(folder, "mach");
+  execFileSync("go", ["build", "-trimpath", "-o", binary, "./cmd/mach"], { cwd: source, stdio: ["ignore", "inherit", "inherit"] });
+  rmSync(source, { recursive: true, force: true });
+  if (!keep && !keepScratch) process.on("exit", () => rmSync(folder, { recursive: true, force: true }));
+  machBuilt = binary;
+  return binary;
+}
 
 function walk(folder) {
   return readdirSync(folder).flatMap((name) => {

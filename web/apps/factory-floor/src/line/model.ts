@@ -38,6 +38,8 @@ import {
   mockWaitsOf,
   recheckCount,
   type CellStop,
+  riskWhyOf,
+  type RiskWhy,
   type MockWait,
   costCompletenessOf,
   isKnown,
@@ -57,7 +59,7 @@ import { ageWords, durationWords } from "@mach/ui/datetime";
 
 // ---------------------------------------------------------------- the stations
 
-/** The model tier keys under `models` in `.factory/config.json` (run.py Project.model). */
+/** The model tier keys under `models` in `.factory/config.json`. */
 export type TierKey = "planning" | "contracts" | "build" | "utility";
 
 export interface LineStation {
@@ -150,8 +152,10 @@ export interface LineRow {
   /** The slice's GitHub issue number, when recorded; shown as text, never as a link. */
   readonly issue: number | null;
   readonly risk: Risk | null;
-  /** 0.38.1: what High risk means for it now (`highRiskWords`); null for other risks, and once it has landed. */
+  /** 0.38.1: what High risk means for it now (`highRiskWords`); null for other risks, and once it has landed. MACH's words only. */
   readonly riskNote?: string | null;
+  /** 0.50.0: why it is High, said after `riskNote` on the panel (`highRiskWhy`); null when nothing is recorded. Holds free text. */
+  readonly riskWhy?: HighRiskWhy | null;
   readonly state: LineState;
   /** The column the ticket stands at. */
   readonly column: number;
@@ -222,11 +226,6 @@ export function sentBackTimesWords(times: number): string {
 }
 
 /**
- * Whether a row draws its send-back arc: only where both ends are drawn, the marker at the station the
- * work went back to and the sending station's node. A stopped ticket draws none: the words under its
- * marker say how often it was sent back, and its panel lists every round.
- */
-/**
  * 0.38.1: what High risk means for this ticket, said from the moment it is on the line until a person has
  * approved it: a person's approval is needed after review, before it can merge. Null for other risks.
  */
@@ -238,6 +237,43 @@ export function highRiskWords(row: Pick<LineRow, "risk" | "state">, t?: Pick<Tic
   return "High risk: a person must approve it after review, before it can merge. MACH stops it there and lists it under Needs you.";
 }
 
+/**
+ * 0.50.0: why a High-risk ticket is High, said after what High risk means for it (`highRiskWords`), from MACH's record
+ * (`risk_reason`, `risk_by_person`, sim/people.ts): the rule's reason in its own words, and, when a person set the tier
+ * or lowered it before a later raise, who and their words. The reason and the person's words are free text, never
+ * checked for names: they are kept apart from MACH's own words here and shown only through UncheckedText, never in a
+ * title. Null when nothing is recorded (every ticket from before 0.50.0) or the record is for another tier: the note
+ * then reads exactly as before.
+ */
+export interface HighRiskWhy {
+  /** The rule's reason in its own words (free text), said after "Why it is High:"; null when none applies. */
+  readonly reason: string | null;
+  /** The file whose rule decided (data), when one did. */
+  readonly file: string | null;
+  /** The person: MACH's sentence naming them (`lead`), then their own words (free text), when recorded. */
+  readonly person: { readonly lead: string; readonly words: string | null } | null;
+}
+
+export function highRiskWhy(why: RiskWhy | null | undefined): HighRiskWhy | null {
+  if (!why) return null;
+  const p = why.person;
+  let person: HighRiskWhy["person"] = null;
+  if (p && !p.lapsed && p.to === "High" && why.setBy === "person") {
+    person = { lead: `${PersonWords(p.by)} set it to High${p.from && p.from !== "High" ? ` from ${p.from}` : ""}${p.why ? ", saying:" : "."}`, words: p.why };
+  } else if (p && p.lapsed && p.to && p.to !== "High") {
+    person = { lead: `${PersonWords(p.by)} had lowered it to ${p.to}; it was raised to High after that, so their decision no longer holds.${p.why ? " They said:" : ""}`, words: p.why };
+  }
+  // A person who set the tier says why in their own words; the rule's reason is said when a rule set it.
+  const ruled = why.tier === "High" && why.setBy !== null && why.setBy !== "person" && why.reason !== null;
+  if (!ruled && !person) return null;
+  return { reason: ruled ? why.reason : null, file: ruled ? why.file : null, person };
+}
+
+/**
+ * Whether a row draws its send-back arc: only where both ends are drawn, the marker at the station the
+ * work went back to and the sending station's node. A stopped ticket draws none: the words under its
+ * marker say how often it was sent back, and its panel lists every round.
+ */
 export function drawsSentBack(row: Pick<LineRow, "state" | "sentBack" | "column" | "beforeMerge">): boolean {
   return row.sentBack !== null && row.state !== "stopped" && !row.beforeMerge && row.sentBack.to === row.column && row.sentBack.from !== row.column;
 }
@@ -499,13 +535,16 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
   const title = cell.title.trim() && cell.title !== cell.ticketId ? cell.title : null;
   const t = ticketNow(scene, cell);
   const column = t.station === "human-approval" ? REVIEW : (columnOf(t.station) ?? (t.state === "stopped" ? BUILD : PLAN));
+  const risk = cell.meta.unknown.includes("risk") ? null : cell.risk;
+  const riskNote = highRiskWords({ risk, state: t.state }, t);
   const base = {
     ticketId: cell.ticketId,
     sliceId: cell.sliceId || null,
     title,
     ...epicOf(slice),
-    risk: cell.meta.unknown.includes("risk") ? null : cell.risk,
-    riskNote: highRiskWords({ risk: cell.meta.unknown.includes("risk") ? null : cell.risk, state: t.state }, t),
+    risk,
+    riskNote,
+    riskWhy: riskNote === null ? null : highRiskWhy(riskWhyOf(cell.ticketId)),
     times: stationTimes(cell, now, t.state === "working" ? t.since : null),
     roundsUsed: roundsUsed(cell),
     round: t.round,
@@ -638,7 +677,7 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
       return {
         ...base,
         why: `${by}. The project's settings leave merging it to a person.`,
-        needs: "Merge it, or abandon it.",
+        needs: "Merge it, or park it.",
         command: command("decide", cell.ticketId),
       };
     }

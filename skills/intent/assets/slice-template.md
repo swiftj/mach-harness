@@ -4,7 +4,7 @@ Keep every heading below, in this order. Replace every <placeholder> and delete
 every comment, including this one. The validator rejects leftover placeholders
 and comments.
 Save as specs/slices/SLICE-NNN-slice-name.md inside the cell's checkout. Get SLICE-NNN
-from 'cell.py next-id', which counts file names and "Deferred to" pointers in every
+from 'mach intent next-id', which counts file names and "Deferred to" pointers in every
 open cell and the project's own folder, unless an earlier spec reserved an ID for this slice. slice-name is
 lowercase kebab-case. The H1 must use the same SLICE-NNN as the file name.
 Describe business behavior only: no HTTP status codes, error codes, payloads,
@@ -68,7 +68,7 @@ or data schemas.
 
 ## Effects on shipped behaviour
 
-<!-- What this slice does to shipped rules (cell.py shipped, or the shipped rules in slice resume). Write "None." alone
+<!-- What this slice does to shipped rules (mach intent shipped, or the shipped rules in slice resume). Write "None." alone
      when it changes none: silence is never read as no effects. Otherwise one row per shipped rule found:
      kept names the scenario (AC-NN) proving it still holds with this slice's data; changed and replaced name the
      INV-NN, FR-NN or RN that takes its place; retired leaves "In this slice" empty and gives the product manager's

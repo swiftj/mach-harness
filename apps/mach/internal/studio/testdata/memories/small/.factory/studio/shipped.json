@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "slices": {
+    "SLICE-002": {
+      "commit": "7318f6f59020adc59fbfbc5c0ec6d63790a16d89",
+      "rules": 5
+    },
+    "SLICE-003": {
+      "commit": "7318f6f59020adc59fbfbc5c0ec6d63790a16d89",
+      "rules": 5
+    },
+    "SLICE-004": {
+      "commit": "7318f6f59020adc59fbfbc5c0ec6d63790a16d89",
+      "rules": 5
+    }
+  }
+}

@@ -189,7 +189,7 @@ export const stations: Record<StationKind, StationLook> = {
   build: { label: "Build", skill: "/mach-build", height: e.stationHigh, region: "floor" },
   verify: { label: "Verify", skill: "/mach-verify", height: 18, region: "floor" },
   review: { label: "Review", skill: "/mach-review", height: e.stationLow, region: "review" },
-  "human-approval": { label: "Person's approval", skill: "review.py approve-human", height: 30, region: "human" },
+  "human-approval": { label: "Person's approval", skill: "mach review approve-human", height: 30, region: "human" },
   merge: { label: "Merge", skill: "/mach-merge", height: 16, region: "integration" },
   cleanup: { label: "Clean-up", skill: "/mach-cleanup", height: 10, region: "archive" },
   observe: { label: "Observe", skill: "/mach-observe", height: 20, region: "archive" },

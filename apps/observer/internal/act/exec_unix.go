@@ -7,7 +7,7 @@ import (
 	"syscall"
 )
 
-// prepare runs run.py in its own process group, so a time limit stops the stations, Git and test
+// prepare runs mach in its own process group, so a time limit stops the stations, Git and test
 // commands it started as well.
 func prepare(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

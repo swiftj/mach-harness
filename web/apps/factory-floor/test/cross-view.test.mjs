@@ -7,8 +7,8 @@
 //
 // The fixture: mach-synth --events 14000 --approvals --verifying --stopped --m15, read from
 // mach-observer's /api/v1/events, /cells, /slices and /needs for the tickets it names (test/fixtures),
-// MACH's list from the observer's stand-in run.py (apps/observer/internal/testkit/standin), which lists
-// what run.py's decide lists for these tickets.
+// MACH's list from the observer's stand-in for mach (apps/observer/internal/testkit/standin), which lists
+// what mach's decide lists for these tickets (abandon taken out: mach never offers it).
 import "./_render.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";

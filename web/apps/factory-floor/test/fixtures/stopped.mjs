@@ -51,7 +51,7 @@ export function stoppedRun({ ticket = "6", carry = [], extraBuild = false, reset
   let judged = 3;
   for (const c of carry) {
     t += 3_600_000;
-    // The build station's record (rounds.py): station.exited, the round being judged as the envelope's round.
+    // The build station's record: station.exited, the round being judged as the envelope's round.
     const number = judged + 1;
     const base = c.by === "person-start" ? judged : 0;
     life("station.exited", "build", `${ticket}/build#${visits.build}`, judged, {

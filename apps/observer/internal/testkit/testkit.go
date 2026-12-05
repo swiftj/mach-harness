@@ -184,9 +184,9 @@ func ExecDir(root, execution string) string {
 // CellDir is a cell's folder.
 func CellDir(root, ticket string) string { return filepath.Join(root, ".factory", "worktrees", ticket) }
 
-// StreamFixture is the path of one of tests/fixtures/execution-streams/*.jsonl.
+// StreamFixture is the path of one of apps/observer/testdata/execution-streams/*.jsonl.
 func StreamFixture(name string) string {
-	return filepath.Join(RepoRoot(), "tests", "fixtures", "execution-streams", name)
+	return filepath.Join(RepoRoot(), "apps", "observer", "testdata", "execution-streams", name)
 }
 
 // Record is a lifecycle record with every field explicit.

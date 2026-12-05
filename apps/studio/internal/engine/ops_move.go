@@ -21,7 +21,7 @@ import (
 // setAsideKey, withKept), so a change to their fields is reconciled here.
 
 // projectArchive bounds a project file brought in through the browser. The archive format allows
-// up to 256 MiB (project_archive.py); the browser path takes a quarter of that, because the file
+// up to 256 MiB; the browser path takes a quarter of that, because the file
 // travels as base64 inside one JSON body held in the host's memory. A larger file is brought in
 // with /mach-studio in Claude Code, which reads it from disk.
 var projectArchive = uploadRule{maxBytes: 64 << 20, extensions: []string{".zip"}, what: "a project file made by MACH"}
@@ -296,13 +296,12 @@ func withKept(data json.RawMessage, key, name string, size int64) json.RawMessag
 
 func init() {
 	register(Operation{Name: "project.export", New: func() Args { return &ProjectExportArgs{} }, Network: true, Download: true, Timeout: moveTimeout})
-	// With `ready`, the import's report comes back even when marking ready stopped part way (exit 1, the report on stdout):
+	// With `ready`, the import's report comes back even when marking ready stopped part way (complete: false, exit 0):
 	// the project is in, and the report says where marking ready stopped.
 	register(Operation{Name: "project.import", New: func() Args { return &ProjectImportArgs{} }, Network: true, Timeout: moveTimeout,
-		MaxBody: bodyFor(projectArchive.maxBytes), TooLarge: tooLargeForApp, JSONOnFailure: true})
+		MaxBody: bodyFor(projectArchive.maxBytes), TooLarge: tooLargeForApp})
 	register(Operation{Name: "project.import.abandon", New: func() Args { return &ProjectAbandonArgs{} }})
 	register(Operation{Name: "project.imports", New: func() Args { return &ProjectImportsArgs{} }, ReadOnly: true})
-	// Marking ready publishes each slice to GitHub, as slice.ready does; a stop part way is a report (exit 1), not a refusal.
-	register(Operation{Name: "project.imports.ready", New: func() Args { return &ProjectImportsReadyArgs{} }, Network: true, Timeout: moveTimeout,
-		JSONOnFailure: true})
+	// Marking ready publishes each slice to GitHub, as slice.ready does; a stop part way is a report (complete: false), not a refusal.
+	register(Operation{Name: "project.imports.ready", New: func() Args { return &ProjectImportsReadyArgs{} }, Network: true, Timeout: moveTimeout})
 }

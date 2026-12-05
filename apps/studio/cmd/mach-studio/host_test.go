@@ -52,8 +52,9 @@ func startHost(t *testing.T, project string) *running {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &running{out: &lockedBuffer{}, errs: &lockedBuffer{}, done: make(chan error, 1), cancel: cancel}
+	mach := testkit.Mach(t) // built before the host starts: building it can take longer than the wait for a link
 	go func() {
-		r.done <- run(ctx, []string{"--project", project, "--engine", testkit.Script(t), "--python", testkit.Python(t), "--claude", "/nonexistent/claude", "--no-open"}, r.out, r.errs)
+		r.done <- run(ctx, []string{"--project", project, "--mach", mach, "--claude", "/nonexistent/claude", "--no-open"}, r.out, r.errs)
 	}()
 	t.Cleanup(func() { r.stop(t) })
 	return r
@@ -130,7 +131,7 @@ func TestTheHostKeepsOneLinkAndRunsOncePerProject(t *testing.T) {
 	// A second start for the same project stops at once with one plain line, and leaves the
 	// running host's link alone.
 	var out, errs strings.Builder
-	err := run(context.Background(), []string{"--project", project, "--engine", testkit.Script(t), "--python", testkit.Python(t), "--no-open"}, &out, &errs)
+	err := run(context.Background(), []string{"--project", project, "--mach", testkit.Mach(t), "--no-open"}, &out, &errs)
 	if !errors.Is(err, hostdir.ErrHeld) || err.Error() != "another Product Studio is already running for this project" {
 		t.Fatalf("a second host for the project: %v", err)
 	}

@@ -1,0 +1,23 @@
+{
+  "dependencies": [],
+  "epic_id": "EPIC-001",
+  "kind": "small",
+  "open_questions": [],
+  "project_id": "team-space",
+  "revision": 1,
+  "schema_version": 1,
+  "slice_id": "SLICE-004",
+  "small": {
+    "change": "adjustment",
+    "shipped_rule": null
+  },
+  "spec_path": "specs/slices/SLICE-004-expired-invitation-message.md",
+  "spec_sha256": null,
+  "status": "ready_for_approval",
+  "title": "Help text on the expired invitation page",
+  "widened": {
+    "at": "2026-12-04T16:55:19Z",
+    "reason": "This is not a small change: a small change has at most 3 functional requirements, and this one has more.",
+    "rule": "requirements"
+  }
+}

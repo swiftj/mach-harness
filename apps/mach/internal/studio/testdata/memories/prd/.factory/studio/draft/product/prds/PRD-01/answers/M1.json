@@ -1,0 +1,73 @@
+{
+  "answers": [
+    {
+      "answer": "Yes.",
+      "cites": [
+        [
+          7,
+          7
+        ]
+      ],
+      "kind": "drafted",
+      "n": 1,
+      "question": "Is this slice for a workspace admin inviting one teammate by email?",
+      "state": "accepted"
+    },
+    {
+      "answer": "Yes, after 7 days.",
+      "cites": [
+        [
+          8,
+          8
+        ]
+      ],
+      "kind": "drafted",
+      "n": 2,
+      "question": "Should an invitation expire after 7 days?",
+      "state": "discuss"
+    },
+    {
+      "answer": null,
+      "cites": [
+        [
+          8,
+          8
+        ],
+        [
+          14,
+          14
+        ]
+      ],
+      "kind": "contradiction",
+      "n": 3,
+      "question": "How long does an invitation last?",
+      "state": "discuss"
+    },
+    {
+      "answer": null,
+      "cites": [],
+      "kind": "not_settled",
+      "n": 4,
+      "question": "What message does a non-admin see?",
+      "state": "discuss"
+    }
+  ],
+  "confirmations": [
+    {
+      "accepted": [
+        1
+      ],
+      "at": "2026-12-04T16:53:53Z",
+      "discuss": [
+        2
+      ]
+    }
+  ],
+  "drafted_at": "2026-12-04T16:53:53Z",
+  "map_slice": "M1",
+  "prd_id": "PRD-01",
+  "prd_sha256": "583db8b59444029ca677edf8770e7166b67e64dadd0c177a3863a820c11d667f",
+  "revision": 1,
+  "schema_version": 1,
+  "slice_id": "SLICE-001"
+}

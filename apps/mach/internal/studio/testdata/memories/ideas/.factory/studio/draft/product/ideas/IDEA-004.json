@@ -1,0 +1,20 @@
+{
+  "created": "2026-12-04T16:54:15Z",
+  "idea_id": "IDEA-004",
+  "revision": 0,
+  "schema_version": 1,
+  "source": {
+    "kind": "fault",
+    "ticket": "AUTO-20261120T101500Z"
+  },
+  "stage": "decided",
+  "title": "Overdue fine shown twice at self-checkout",
+  "verdict": {
+    "at": "2026-12-04T16:54:15Z",
+    "brief_sha256": null,
+    "by": "ada-pm",
+    "decision": "no",
+    "reason": "The fine is shown twice by the kiosk's own screen; it is the supplier's fault, not ours.",
+    "revision": 0
+  }
+}

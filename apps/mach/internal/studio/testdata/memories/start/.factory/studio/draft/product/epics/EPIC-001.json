@@ -1,0 +1,11 @@
+{
+  "acceptance_criteria": [
+    "Only invited people join"
+  ],
+  "epic_id": "EPIC-001",
+  "project_id": "team-space",
+  "revision": 1,
+  "schema_version": 1,
+  "status": "open",
+  "title": "Workspace members"
+}

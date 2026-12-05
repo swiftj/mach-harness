@@ -1,0 +1,104 @@
+{
+  "archive": {
+    "exported_at": "2026-12-04T15:34:17Z",
+    "file": "lending-0381.zip",
+    "mach_version": "0.50.0",
+    "path": "/private/var/folders/jz/yhr6dzgn0yb1ld_cc5hh5ddh0000gn/T/mach-class-jhmgdrm3/t0/files/lending-0381.zip"
+  },
+  "archive_sha256": "f3f2feb0dbd8f3448ce26ce00b29feb1726823d57c4d97edfa5a73cf495b36ea",
+  "day": "2026-12-04",
+  "dependencies_added": [],
+  "facts": {
+    "epic_jira": {},
+    "idea_sources": {},
+    "jira": {},
+    "last_read_github_at": "2026-12-04T15:34:17Z",
+    "lookups_removed": {},
+    "project": null,
+    "requests": {},
+    "slices": {
+      "SLICE-001": {
+        "revision": 1,
+        "was": "ready_to_build"
+      },
+      "SLICE-002": {
+        "revision": 1,
+        "was": "ready_to_build"
+      },
+      "SLICE-003": {
+        "was": "draft"
+      }
+    },
+    "verdicts_from": null
+  },
+  "finished_at": "2026-12-04T15:34:18Z",
+  "from_project": "lending",
+  "from_project_name": "Lending",
+  "held_back": [],
+  "here_principles": [],
+  "into_project": "lending",
+  "kept_yours": [],
+  "map": {
+    "EPIC-001": "EPIC-001",
+    "EPIC-002": "EPIC-002",
+    "PP-01": "PP-01",
+    "SLICE-001": "SLICE-001",
+    "SLICE-002": "SLICE-002",
+    "SLICE-003": "SLICE-003"
+  },
+  "merges": {
+    "needs": [],
+    "principles": [
+      "PP-01"
+    ]
+  },
+  "mode": "new",
+  "notes": {
+    "SLICE-003": "Stopped at the second question."
+  },
+  "order": {
+    "EPIC-001": [
+      "SLICE-001",
+      "SLICE-002"
+    ],
+    "EPIC-002": [
+      "SLICE-003"
+    ]
+  },
+  "placed": {
+    "product/epics/EPIC-001.json": "6745f1f8b743afc1674f7d0354d5b43dce266f13abf4a1762bf4d0ef80ae860a",
+    "product/epics/EPIC-002.json": "276519bb35c2e9da0a5c0d43a3a0af0a837a7486c04d5d5288aa271d40ec0c7c",
+    "product/intents/SLICE-001.md": "1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803",
+    "product/intents/SLICE-002.md": "a537b66136ab5b2ec6abd8a7b1a44e800e6c1bbf86639e341022a657b1658206",
+    "product/principles.json#PP-01": "493429eafc4d7ce2335b7737cbe2baba7c1eb31244ed3497dbd941e5be612a61",
+    "product/project.json": "20558d3dac488920985022100767624eb359750da9f569960f009a04dc56805b",
+    "product/slices/SLICE-001.json": "6114065286def19cfa823d99f32b278080f683edd457d73c6ac0c196ddf3003d",
+    "product/slices/SLICE-002.json": "9816c31b0d70cb48ef293e3cd1301bef2693ae03541a1d287fd995b1c26e4a62",
+    "product/slices/SLICE-003.json": "530d7c47e6cc9ef847a8bd16ac9eb41a5b28dc6bb6566450cd140cbaea45569d",
+    "specs/slices/SLICE-001-invite-teammate.md": "9e25acf6b16c84bd3bbf1cd58a36f7a1883b90f7a7305dd72a8f32fdc8dc6ba7",
+    "specs/slices/SLICE-002-invite-teammate.md": "c3d3b270393bc111fafce4279b3677f3453d58ec2025c330885bd7ae7b6f8888"
+  },
+  "principles_matched": {},
+  "principles_not_assessed": [],
+  "schema_version": 1,
+  "shipped_there": [],
+  "started_at": "2026-12-04T15:34:18Z",
+  "structural_errors": [],
+  "targets": {
+    "product/epics/EPIC-001.json": "6745f1f8b743afc1674f7d0354d5b43dce266f13abf4a1762bf4d0ef80ae860a",
+    "product/epics/EPIC-002.json": "276519bb35c2e9da0a5c0d43a3a0af0a837a7486c04d5d5288aa271d40ec0c7c",
+    "product/intents/SLICE-001.md": "1cd88d9f9381b23cf2a09c9d81eba8ec683c2b2befa3cf7040bad742a139c803",
+    "product/intents/SLICE-002.md": "a537b66136ab5b2ec6abd8a7b1a44e800e6c1bbf86639e341022a657b1658206",
+    "product/project.json": "20558d3dac488920985022100767624eb359750da9f569960f009a04dc56805b",
+    "product/slices/SLICE-001.json": "6114065286def19cfa823d99f32b278080f683edd457d73c6ac0c196ddf3003d",
+    "product/slices/SLICE-002.json": "9816c31b0d70cb48ef293e3cd1301bef2693ae03541a1d287fd995b1c26e4a62",
+    "product/slices/SLICE-003.json": "530d7c47e6cc9ef847a8bd16ac9eb41a5b28dc6bb6566450cd140cbaea45569d",
+    "specs/slices/SLICE-001-invite-teammate.md": "9e25acf6b16c84bd3bbf1cd58a36f7a1883b90f7a7305dd72a8f32fdc8dc6ba7",
+    "specs/slices/SLICE-002-invite-teammate.md": "c3d3b270393bc111fafce4279b3677f3453d58ec2025c330885bd7ae7b6f8888"
+  },
+  "was_ready": {
+    "SLICE-001": true,
+    "SLICE-002": true
+  },
+  "why_numbered": []
+}

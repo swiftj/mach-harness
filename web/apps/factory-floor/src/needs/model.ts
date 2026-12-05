@@ -1,6 +1,6 @@
 /**
  * "Needs you" (design M23 3 and 4.2): MACH's own list of what waits for a person (`GET /api/v1/needs`,
- * which is run.py's `decide --json`), read into the page's model, and the words for deciding in the
+ * which is mach's `decide --json`), read into the page's model, and the words for deciding in the
  * Factory Floor. Pure: no React, no fetch, so tests read it directly.
  *
  * Text written by others (a spec's title, a reviewer's or the verifier's words, a stop's reason, an open
@@ -191,7 +191,7 @@ export function readStopped(value: unknown): StoppedFacts | null {
  */
 export const PARK = "park";
 export const UNPARK = "unpark";
-/** The most characters of a reason for parking MACH keeps (skills/intent/scripts/parking.py WHY_LIMIT). */
+/** The most characters of a reason for parking MACH keeps (mach's work.whyLimit). */
 export const PARK_REASON_MAX = 2000;
 
 /** MACH's key for abandoning a ticket: shown apart from the ways forward, and always confirmed. */
@@ -204,7 +204,7 @@ export function orderedOptions<T extends { readonly recommended: boolean; readon
   return [...options.filter((o) => o.recommended && !last(o)), ...options.filter((o) => !o.recommended && !last(o)), ...options.filter(last)];
 }
 
-/** The option a stopped ticket is carried on with (MACH's key; another agent's run.py offers it). */
+/** The option a stopped ticket is carried on with (MACH's key; mach offers it). */
 export const CARRY_ON = "carry-on";
 
 /**
@@ -401,7 +401,7 @@ export interface AnswerDraft {
 
 /**
  * The answers to send, or what is still missing, in words. Every question is answered or left open, and at
- * least one answered (MACH's own rule, act.py). The person's words are sent as written.
+ * least one answered (MACH's own rule, mach decide do answers). The person's words are sent as written.
  */
 export function answersPayload(questions: readonly NeedQuestion[], drafts: Readonly<Record<number, AnswerDraft>>): { readonly answers: NonNullable<DecisionBody["answers"]> | null; readonly problem: string | null } {
   const out: ({ readonly n: number; readonly answer: string } | { readonly n: number; readonly leave_open: true })[] = [];

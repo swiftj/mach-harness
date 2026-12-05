@@ -101,7 +101,7 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 		env["partial"] = st.Partial
 		env["suspect_days"] = st.Metrics.SuspectDays()
 		env["rules"] = "recorded values only; an empty denominator is null with a reason; nothing is estimated or apportioned; " +
-			"durations are averaged over measured spans only, the others counted apart; value is unrounded, value_rounded is observe.py's round(value, 3)"
+			"durations are averaged over measured spans only, the others counted apart; value is unrounded, value_rounded is rounded to three places, half to even"
 		return http.StatusOK, ok(env)
 	})
 }

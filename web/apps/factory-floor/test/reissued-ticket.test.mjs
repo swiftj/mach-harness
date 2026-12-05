@@ -1,5 +1,5 @@
 // A ticket taken in from a GitHub issue is named by the issue's number ("6"). When its work is
-// abandoned and the slice is reissued, intake uses the same ticket again (intake.py reissue): a new
+// abandoned and the slice is reissued, intake uses the same ticket again (intake Line.reissue): a new
 // cell folder .factory/worktrees/6/ with a new lifecycle log, which the observer names as the second
 // incarnation (cell:6~2, ids.cell_instance new). The events here were served by the real observer
 // over a project driven through the real stations: ticket 6 groomed, planned, started, abandoned by

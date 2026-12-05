@@ -157,7 +157,7 @@ test("adding: one line, trimmed, at most one source; empty and over-long titles 
 });
 
 test("adding refused: the engine's own words", () => {
-  assert.equal(run("idea.add.refused-twice").refused, "IDEA-001 was already started from #57.");
+  assert.equal(run("idea.add.refused-twice").refused, "IDEA-001 was already started from #57. Carry on with IDEA-001.");
   assert.match(run("idea.add.refused-not-template").refused, /not in the idea template/);
   assert.doesNotMatch(run("idea.add.refused-not-template").refused, /--from/, "the app's wording, not the terminal's");
 });

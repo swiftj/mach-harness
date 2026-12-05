@@ -1,0 +1,92 @@
+{
+  "items": {
+    "42": {
+      "author": "casey-customer",
+      "body": "Our admins need to bring colleagues in.\n\nToday they email support.",
+      "decided_at": "2026-12-04T16:53:57Z",
+      "decision": {
+        "event": {
+          "at": "2026-11-10T09:01:00Z",
+          "id": 2001,
+          "login": "erin-eng"
+        },
+        "labelled_by": "erin-eng",
+        "reason": null,
+        "state": "accepted"
+      },
+      "issue_state": "open",
+      "labels": [
+        "mach:request"
+      ],
+      "number": 42,
+      "picked_up_by": [],
+      "routing": "product",
+      "title": "Let admins invite a teammate",
+      "transient": false,
+      "truncated": false,
+      "updated_at": "2026-11-10T09:01:00Z"
+    },
+    "43": {
+      "author": "ada-pm",
+      "body": "<!-- mach:idea v1 -->\n\n## Problem\n\nAdmins email support to bring a colleague in, and wait a day.\n\n## Proposed outcome\n\nAn admin adds a colleague themselves, the same day.\n\n## Affected users and systems\n\nTeam admins; new colleagues; the support team.\n\n## Constraints\n\nOnly people in the company may be added.\nNot part of this idea: removing people.\n\n## Open questions\n\n- Should the colleague have to accept?\n- Is there a limit on team size?\n",
+      "decided_at": "2026-12-04T16:53:57Z",
+      "decision": {
+        "event": {
+          "at": "2026-11-10T09:01:00Z",
+          "id": 2001,
+          "login": "erin-eng"
+        },
+        "labelled_by": "erin-eng",
+        "reason": null,
+        "state": "accepted"
+      },
+      "issue_state": "open",
+      "labels": [
+        "mach:request"
+      ],
+      "number": 43,
+      "picked_up_by": [],
+      "routing": "product",
+      "title": "Admins add colleagues themselves",
+      "transient": false,
+      "truncated": false,
+      "updated_at": "2026-11-20T10:00:00Z"
+    }
+  },
+  "nonce": "b96d9befd0fe08de363782f7ee395701",
+  "outbox": [
+    {
+      "attempts": 1,
+      "done_at": "2026-12-04T16:53:57Z",
+      "key": "c2e4dff37ec62984",
+      "kind": "comment",
+      "moment": "picked",
+      "number": 43,
+      "reason": null,
+      "recorded_at": "2026-12-04T16:53:57Z",
+      "refs": [
+        "SLICE-001"
+      ],
+      "repository": "acme/team-space",
+      "state": "done",
+      "value": null
+    }
+  ],
+  "picked": {
+    "43": {
+      "body_sha256_at_pickup": "386f05c0091ced564524534756dc836a6d9e724be0a79251ff8b12f0afb76f1c",
+      "picked_at": "2026-12-04T16:53:57Z",
+      "slices": {
+        "SLICE-001": {
+          "sha256": "386f05c0091ced564524534756dc836a6d9e724be0a79251ff8b12f0afb76f1c",
+          "text": "43.md"
+        }
+      }
+    }
+  },
+  "problem": null,
+  "refreshed_at": "2026-12-04T16:53:57Z",
+  "repository": "acme/team-space",
+  "schema_version": 1,
+  "truncated": false
+}

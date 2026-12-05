@@ -28,7 +28,7 @@ func withClaude(t *testing.T, turns ...testkit.Turn) (*host, string) {
 	t.Helper()
 	claude := testkit.FakeClaude(t, turns...)
 	h := startWith(t, func(project string) interview.Bridge {
-		b, err := interview.New(interview.Config{Project: project, Python: testkit.Python(t), Script: testkit.Script(t),
+		b, err := interview.New(interview.Config{Project: project, Mach: testkit.Mach(t),
 			Claude: claude, TurnTimeout: 30 * time.Second, KillGrace: time.Second, HostEnv: os.Environ()})
 		if err != nil {
 			t.Fatal(err)
@@ -114,8 +114,8 @@ func TestAnInterviewOverHTTP(t *testing.T) {
 		Capabilities map[string]any `json:"capabilities"`
 	}
 	json.Unmarshal(env.Data, &session)
-	if session.Capabilities["interview"] != true || session.Capabilities["continue_command"] != "/mach:studio continue" ||
-		session.Capabilities["explore_command"] != "/mach:studio explore" || session.Capabilities["needs_command"] != "/mach:studio needs" {
+	if session.Capabilities["interview"] != true || session.Capabilities["continue_command"] != "/mach-studio continue" ||
+		session.Capabilities["explore_command"] != "/mach-studio explore" || session.Capabilities["needs_command"] != "/mach-studio needs" {
 		t.Fatalf("capabilities %v", session.Capabilities)
 	}
 	h.startSlice()
@@ -365,18 +365,7 @@ func TestEveryInterviewRouteNeedsTheSessionOriginAndCSRF(t *testing.T) {
 func holdLock(t *testing.T, project, slice string, pid int) *exec.Cmd {
 	t.Helper()
 	lock := testkit.Draft(project, "..", "interviews", slice+".lock")
-	os.MkdirAll(filepath.Dir(lock), 0o755)
-	holder := exec.Command(testkit.Python(t), "-c",
-		"import fcntl,json,os,sys,time; f=open(sys.argv[1],'a+'); fcntl.flock(f, fcntl.LOCK_EX); f.truncate(0); "+
-			"f.write(json.dumps({'pid': int(sys.argv[2]) or os.getpid(), 'since': '2026-11-11T12:00:00Z'})); f.flush(); print('held', flush=True); time.sleep(60)",
-		lock, strconv.Itoa(pid))
-	out, _ := holder.StdoutPipe()
-	if err := holder.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { holder.Process.Kill(); holder.Wait() })
-	out.Read(make([]byte, 5))
-	return holder
+	return testkit.HoldLock(t, lock, pid)
 }
 
 // Another live process holds the slice: the start is a warning with one action, and the same start

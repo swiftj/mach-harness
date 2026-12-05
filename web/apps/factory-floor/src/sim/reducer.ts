@@ -267,7 +267,7 @@ function reduceEvent(scene: Scene, event: AnySimEvent, definitions: ProductDefin
   const seq = event.seq;
   let s: Scene = { ...scene, cursor: scene.cursor + 1, at: t, lastSeq: seq, lastEventId: `sim:${seq}`, counters: bump(scene.counters, { events: 1 }) };
   const ticket = event.ticket_id;
-  // intake.py open_cell writes the cell's files and finalizes it before it records work.scheduled.
+  // mach product dispatch (intake Line.openCell) writes the cell's files and finalizes it before it records work.scheduled.
   if (ticket && !s.cells[ticket] && (event.type === "artifact.written" || event.type === "cell.stage_changed")) {
     s = { ...s, cells: put(s.cells, ticket, newCell(ticket, event.slice_id ?? "", definitions, t)) };
   }

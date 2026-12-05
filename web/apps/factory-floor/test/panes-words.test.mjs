@@ -263,8 +263,13 @@ test("a path is named for a person, and a tool call says what it did", async () 
   assert.equal(F.pathName(".factory/config.json"), "The project's Factory settings");
   assert.equal(F.pathName("docs/changes/SYN-001.md"), "Change record");
   assert.equal(F.toolCallWords("Read", ".factory/worktrees/SYN-012/cell.json"), "Read the ticket's own record");
+  // A project's older records name a station's script file: read the same way as mach's command words.
   assert.equal(F.toolCallWords("Bash", "run.py next 132 --headless"), "Run MACH's next step for 132");
   assert.equal(F.toolCallWords("Bash", "verify.py record 131 AC-01 --result pass"), "Run the verify station's record step for 131");
+  // 0.50.0: MACH is one program, mach, called by its path with its command words.
+  assert.equal(F.toolCallWords("Bash", "/p/.factory/bin/mach next 132 --headless --json"), "Run MACH's next step for 132");
+  assert.equal(F.toolCallWords("Bash", ".factory/bin/mach verify record 131 AC-01 --result pass"), "Run the verify station's record step for 131");
+  assert.equal(F.toolCallWords("Bash", "mach review-start 131 --json"), "Run MACH's review start step for 131");
   assert.equal(F.toolCallWords("Skill", "mach:intent 131 --headless"), "Use MACH's intent skill for 131");
   assert.equal(F.toolCallWords("Workflow", "workflow"), "Run a workflow");
   assert.equal(F.toolCallWords("Read", "review/round-1/packet.json"), "Read the review packet, round 1");

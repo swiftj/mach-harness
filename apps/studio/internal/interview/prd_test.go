@@ -35,13 +35,6 @@ func TestThePrdConversationMayOnlyReadAndRecordItsOwnMap(t *testing.T) {
 	r := newRig(t)
 	p := r.bridge.Paths()
 	allow, deny := prdRules(t, p, "PRD-02")
-	var scripts, pythons []string
-	for _, s := range p.Scripts {
-		scripts = append(scripts, regexp.QuoteMeta(s))
-	}
-	for _, py := range p.Pythons {
-		pythons = append(pythons, regexp.QuoteMeta(py))
-	}
 	input := p.PrdMapInput("PRD-02")
 	if input != filepath.Join(r.project, ".factory", "studio", "interviews", "inputs", "PRD-02.map.json") {
 		t.Fatalf("the map input is %s", input)
@@ -50,10 +43,10 @@ func TestThePrdConversationMayOnlyReadAndRecordItsOwnMap(t *testing.T) {
 		t.Fatal("the map input must not be inside the draft workspace, where the engine keeps the PRD's own map")
 	}
 	quoted := regexp.QuoteMeta(input)
-	bash := regexp.MustCompile(`^Bash\((` + strings.Join(pythons, "|") + `) "?(` + strings.Join(scripts, "|") + `)"? ` +
+	bash := regexp.MustCompile(`^Bash\(` + testkit.MachPrefix(p.Machs) + ` ` +
 		`(where|status|validate|refresh|prd list|principle list|policy list|` +
 		`prd status PRD-02|prd show PRD-02|prd show PRD-02 --lines[ =]\*|` +
-		`prd map PRD-02 --from[ =](` + quoted + `|"` + quoted + `"))\)$`)
+		`prd map PRD-02 --from[ =](` + quoted + `|"` + quoted + `"))( --json)?\)$`)
 	counts := map[string]int{}
 	for _, rule := range allow {
 		switch {
@@ -83,8 +76,8 @@ func TestThePrdConversationMayOnlyReadAndRecordItsOwnMap(t *testing.T) {
 	}
 	// 7 plain reads, 2 reads of this PRD, prd show with --lines in 2 spellings, and prd map in 4
 	// spellings, for 2 scripts x 2 spellings x each interpreter; exactly one file to edit.
-	if counts["edit"] != 1 || counts["bash"] != (7+2+2+4)*2*2*len(p.Pythons) {
-		t.Fatalf("counts %v with %d interpreters", counts, len(p.Pythons))
+	if counts["edit"] != 1 || counts["bash"] != ((7+2+4)*2+2)*testkit.MachSpellings(p.Machs) {
+		t.Fatalf("counts %v with %d spellings", counts, testkit.MachSpellings(p.Machs))
 	}
 	for _, op := range append(append([]string{}, prdActs...), "reconcile", "principle add", "policy accept", "jira", "request", "idea", "brief",
 		"case", "verdict", "lookback", "need", "design", "acceptance") {
@@ -133,13 +126,13 @@ func TestTheOtherModesReachNoPrdMap(t *testing.T) {
 }
 
 func TestThePrdConversationRunsWithItsOwnRulesAndRecordsTheMap(t *testing.T) {
-	script := testkit.Script(t)
+	mach := testkit.Mach(t)
 	prdFile := filepath.Join(".factory", "studio", "draft", "product", "prds", "PRD-01", "map.json")
 	r := newRig(t,
 		testkit.Turn{Text: "Here is the map I propose. Should I record it?", Tools: []testkit.FakeTool{
-			{ID: "toolu_1", Name: "Bash", Input: map[string]any{"command": `python3 "` + script + `" prd show PRD-01`}},
-			{ID: "toolu_2", Name: "Bash", Input: map[string]any{"command": `python3 "` + script + `" prd map PRD-01 --from x`}, Write: prdFile},
-			{ID: "toolu_3", Name: "Bash", Input: map[string]any{"command": `python3 "` + script + `" prd apply PRD-01`}, Denied: true},
+			{ID: "toolu_1", Name: "Bash", Input: map[string]any{"command": `'` + mach + `' studio prd show PRD-01 --json`}},
+			{ID: "toolu_2", Name: "Bash", Input: map[string]any{"command": `'` + mach + `' studio prd map PRD-01 --from x --json`}, Write: prdFile},
+			{ID: "toolu_3", Name: "Bash", Input: map[string]any{"command": `'` + mach + `' studio prd apply PRD-01 --json`}, Denied: true},
 		}},
 	)
 	os.MkdirAll(testkit.Draft(r.project, "product", "prds", "PRD-01"), 0o755)
@@ -173,7 +166,7 @@ func TestThePrdConversationRunsWithItsOwnRulesAndRecordsTheMap(t *testing.T) {
 	p := r.bridge.Paths()
 	first := calls[0].Argv
 	session := first[indexOf(first, "--session-id")+1]
-	want := p.Args("PRD-01", interview.TurnOptions{BudgetUSD: 2, SessionID: session}, "/mach:studio start from PRD-01. "+interview.PrdOpeningNote)
+	want := p.Args("PRD-01", interview.TurnOptions{BudgetUSD: 2, SessionID: session}, "/mach-studio start from PRD-01. "+interview.PrdOpeningNote)
 	if strings.Join(first, "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("argv\n got %q\nwant %q", first, want)
 	}

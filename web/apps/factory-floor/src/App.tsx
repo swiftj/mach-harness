@@ -13,7 +13,7 @@
  *
  * No command, no setting: nothing the person chooses can make a simulation read as real execution.
  * On the Live Factory a person can record a decision on a ticket in "Needs you" and stop the
- * Factory, where the observer can run MACH's run.py (session capabilities `decisions`, `stop`);
+ * Factory, where the observer can run MACH's program, mach (session capabilities `decisions`, `stop`);
  * nothing here starts, pauses or schedules work. The Simulation has no such control at all.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -112,7 +112,7 @@ export function App() {
     switchTo,
     // The evidence catalog is read for real history only (free-text labels, R1).
     client: target === "live" ? client : null,
-    // Deciding and stopping are for the Live Factory only, and only where the observer reaches MACH's run.py.
+    // Deciding and stopping are for the Live Factory only, and only where the observer reaches MACH's program.
     can: {
       decide: target === "live" && answer?.kind === "observer" && answer.session.decisions === true,
       stop: target === "live" && answer?.kind === "observer" && answer.session.stop === true,

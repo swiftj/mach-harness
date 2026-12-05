@@ -3,7 +3,7 @@
  * round follows, and the rounds since a person last started or carried the work on.
  *
  * The records number each round from the ticket's start (the lifecycle's `round`, build.json's loop + 1).
- * The build station records when a person changes the rounds (skills/intent/scripts/rounds.py): a
+ * The build station records when a person changes the rounds: a
  * carry-on of a stopped ticket ("carried-on-by-person": by a person's decision, one more round; by a
  * person starting the Factory, a fresh set) or a fresh count ("rounds-reset", a person started the
  * Factory). Each says the limit in force (`max_rounds`), the rounds that no longer count (`rounds_base`)

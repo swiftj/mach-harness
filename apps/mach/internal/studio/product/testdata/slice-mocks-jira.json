@@ -1,0 +1,28 @@
+{
+  "dependencies": [],
+  "epic_id": "EPIC-001",
+  "mocks": [
+    {
+      "binding": true,
+      "bytes": 69,
+      "for": "AC-01",
+      "format": "png",
+      "height": 3,
+      "note": "The invite form",
+      "sha256": "d3a67710b6bcc7b5cb13cfa10d2fd256d372a44903e1c4056f00fabba1a073c0",
+      "width": 4
+    }
+  ],
+  "open_questions": [],
+  "project_id": "team-space",
+  "revision": 5,
+  "schema_version": 1,
+  "slice_id": "SLICE-001",
+  "spec_path": null,
+  "spec_sha256": null,
+  "status": "draft",
+  "title": "Invite a teammate",
+  "tracking": {
+    "jira": "TEAM-12"
+  }
+}

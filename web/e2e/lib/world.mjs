@@ -1,15 +1,19 @@
 // A throwaway world for one run: a local bare repository as the shared remote, reached by the
-// product managers' clones through a github.com address (url.insteadOf), an engineer's clone with
-// MACH scaffolded (bin/mach scaffold, committed and pushed), the stand-in gh for GitHub issues the
-// Python suite uses, (optionally) a scripted stand-in claude first on PATH, and Git configuration
-// isolated from the person's own. Nothing reaches the network.
+// product managers' clones through a github.com address (url.insteadOf); an engineer's clone with
+// MACH installed (`mach install --share-settings`: the project's settings, REVIEW.md and AGENTS.md
+// committed and pushed); each product manager's clone with MACH installed for them as well
+// (`mach install`: .factory/bin/mach and the skills under .claude/skills, kept out of Git); the
+// stand-in gh for GitHub issues (fakes/gh.mjs); (optionally) the scripted stand-in claude
+// (fakes/claude.mjs) first on PATH; and Git configuration isolated from the person's own. Nothing
+// reaches the network: the installs skip the two apps, the only things an install would fetch.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { e2e, engine, keepScratch, machCli, repo, scratch } from "./env.mjs";
+import { buildMach } from "./build.mjs";
+import { e2e, keepScratch, scratch, specFixture } from "./env.mjs";
+import { SLICE_STATE_LABELS, approvalComment, parseSliceBody, questionComment, sliceIssueBody, textSha256 } from "./issues.mjs";
 
-const python = process.env.E2E_PYTHON || "python3";
 /** The GitHub repository the stand-in gh answers for, and the address the clones use for it. */
 export const REPO = "acme/team-space";
 const ADDRESS = `https://github.com/${REPO}.git`;
@@ -18,29 +22,37 @@ function git(cwd, env, ...args) {
   return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
 
+/** mach's argument vector for one `mach studio` operation: the common flags after the verb's words, before any `--`. */
+export function studioArgv(argv, project, { app = false } = {}) {
+  const common = [...(app ? ["--app"] : []), "--json", "--project", project];
+  const at = argv.indexOf("--");
+  return at < 0 ? ["studio", ...argv, ...common] : ["studio", ...argv.slice(0, at), ...common, ...argv.slice(at)];
+}
+
+const sleeper = new Int32Array(new SharedArrayBuffer(4));
+
 export function createWorld({ claude = "fake", turns, clones = ["pm"] } = {}) {
+  const mach = buildMach();
   const root = scratch("mach-e2e-world");
   const bin = join(root, "bin");
   mkdirSync(bin);
   const gitconfig = join(root, "gitconfig");
   writeFileSync(gitconfig, "[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n[advice]\n\tdetachedHead = false\n");
-  const pyShebang = `#!${execFileSync(python, ["-c", "import sys; print(sys.executable)"], { encoding: "utf8" }).trim()}\n`;
+  // The stand-ins are Node scripts, run by this very Node.
+  const shebang = `#!${process.execPath}\n`;
   const install = (source, name) => {
     const target = join(bin, name);
-    writeFileSync(target, readFileSync(source, "utf8").replace(/^#!.*\n/, pyShebang));
+    writeFileSync(target, readFileSync(source, "utf8").replace(/^#!.*\n/, shebang));
     chmodSync(target, 0o755);
     return target;
   };
-  install(join(e2e, "fakes/gh.py"), "gh");
-  // The Python suite's own stand-in for GitHub issues, reused as it is (fakes/gh.py wraps it).
-  const issuesStandIn = execFileSync(python, ["-I", "-B", "-c", `import sys; sys.path[:0] = [${JSON.stringify(join(repo, "tests"))}, ${JSON.stringify(join(repo, "skills/ticket/scripts"))}]
-from test_mach_product_issues import FAKE_GH; sys.stdout.write(FAKE_GH)`], { encoding: "utf8" });
-  writeFileSync(join(bin, "gh-issues"), issuesStandIn.replace(/^#!.*\n/, pyShebang), { mode: 0o755 });
+  install(join(e2e, "fakes/gh.mjs"), "gh");
   let claudePath = null;
   if (claude === "fake") {
-    // On PATH, as the host finds it by default. Its config and call log live beside it.
-    claudePath = install(join(e2e, "fakes/claude.py"), "claude");
-    writeFileSync(join(bin, "config.json"), JSON.stringify({ fixture: join(repo, "tests/fixtures/SLICE-001-invite-teammate.md"), engine, turns: turns ?? [] }));
+    // On PATH, as the host finds it by default. Its config and call log live beside it. It runs mach as the
+    // interviewer would: the program the host runs, which the interviewer's rules allow.
+    claudePath = install(join(e2e, "fakes/claude.mjs"), "claude");
+    writeFileSync(join(bin, "config.json"), JSON.stringify({ fixture: specFixture, mach, turns: turns ?? [] }));
   }
   const ghState = join(root, "gh.json");
   writeFileSync(ghState, JSON.stringify({ repo: REPO, me: "ada-pm", issues: {}, labels: [], fail: {}, calls: [] }));
@@ -55,7 +67,18 @@ from test_mach_product_issues import FAKE_GH; sys.stdout.write(FAKE_GH)`], { enc
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_TERMINAL_PROMPT: "0",
   };
-  for (const name of ["ANTHROPIC_API_KEY", "GH_TOKEN", "GITHUB_TOKEN"]) delete env[name];
+  for (const name of ["ANTHROPIC_API_KEY", "GH_TOKEN", "GITHUB_TOKEN", "GIT_DIR", "GIT_WORK_TREE"]) delete env[name];
+  // The person's own MACH settings (an isolation, a release mirror, a skipped app) never reach the world.
+  for (const name of Object.keys(env)) if (name.startsWith("MACH_")) delete env[name];
+
+  /** MACH installed in a clone, as a person installs it: no app fetched, so nothing leaves this machine. */
+  const installMach = (folder, ...flags) => {
+    const done = spawnSync(mach, ["install", "--no-studio", "--no-floor", ...flags, "--project", folder], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    if (done.status !== 0) throw new Error(`mach install in ${folder} failed (${done.status}):\n${done.stdout}${done.stderr}`);
+    for (const rel of [".factory/bin/mach", ".claude/skills/mach-studio/SKILL.md", ".claude/skills/mach-intent/SKILL.md"]) {
+      if (!existsSync(join(folder, rel))) throw new Error(`mach install left no ${rel} in ${folder}`);
+    }
+  };
 
   const origin = join(root, "origin.git");
   git(root, env, "init", "-q", "--bare", "-b", "main", origin);
@@ -72,15 +95,23 @@ from test_mach_product_issues import FAKE_GH; sys.stdout.write(FAKE_GH)`], { enc
   };
   const eng = clone("eng", "Erin Engineer", false);
   writeFileSync(join(eng, "README.md"), "# Team Space\n");
-  writeFileSync(join(eng, "app.py"), "print('hello')\n");
+  writeFileSync(join(eng, "app.js"), 'console.log("hello");\n');
   git(eng, env, "add", "-A");
   git(eng, env, "commit", "-q", "-m", "start");
-  execFileSync(python, [machCli, "scaffold", "--no-studio", "--project", eng], { env, stdio: "ignore" });
+  installMach(eng, "--isolation", "auto", "--share-settings");
   git(eng, env, "add", "-A");
-  git(eng, env, "commit", "-q", "-m", "scaffold MACH");
+  git(eng, env, "commit", "-q", "-m", "install MACH");
   git(eng, env, "push", "-q", "origin", "main");
   const people = { pm: "Ada PM", direct: "Dan Direct", other: "Ben PM" };
-  const projects = Object.fromEntries(clones.map((name) => [name, clone(name, people[name] || name)]));
+  const projects = Object.fromEntries(
+    clones.map((name) => {
+      const folder = clone(name, people[name] || name);
+      installMach(folder);
+      return [name, folder];
+    }),
+  );
+
+  const readGh = () => JSON.parse(readFileSync(ghState, "utf8"));
 
   const world = {
     root,
@@ -90,59 +121,85 @@ from test_mach_product_issues import FAKE_GH; sys.stdout.write(FAKE_GH)`], { enc
     eng,
     pm: projects.pm,
     projects,
+    /** MACH's program, as the host is given it (--mach). */
+    mach,
     claudePath,
     app: false,
     /** The stand-in gh's issues, labels and comments. */
-    gh: () => JSON.parse(readFileSync(ghState, "utf8")),
+    gh: readGh,
     /** Every gh call: { argv, cwd }. */
     ghCalls: () => (existsSync(`${ghState}.calls`) ? readFileSync(`${ghState}.calls`, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []),
     /** Issues carrying a label, by number. */
     issues(label) {
-      return Object.values(world.gh().issues)
+      return Object.values(readGh().issues)
         .filter((i) => !label || i.labels.some((l) => l.name === label))
         .sort((a, b) => a.number - b.number);
     },
     /**
-     * Changes GitHub the way someone else would, under the stand-in's own lock (fakes/gh.py): a
-     * Python body that edits `state` (the stand-in's state) with issue_rules at hand.
+     * Changes GitHub the way someone else would, under the stand-in's own lock (fakes/gh.mjs: the folder
+     * <state>.lock): `change(state)` edits the stand-in's state in place.
      */
-    onGithub(pythonBody, ...args) {
-      const script = `import fcntl, json, os, sys
-sys.path.insert(0, ${JSON.stringify(join(repo, "skills/ticket/scripts"))})
-import issue_rules
-path, args = sys.argv[1], json.loads(sys.argv[2])
-lock = open(path + ".lock", "a")
-fcntl.flock(lock, fcntl.LOCK_EX)
-state = json.load(open(path))
-${pythonBody}
-tmp = path + ".world.tmp"
-json.dump(state, open(tmp, "w"))
-os.replace(tmp, path)`;
-      execFileSync(python, ["-I", "-B", "-c", script, ghState, JSON.stringify(args)], { env });
+    onGithub(change) {
+      const lock = `${ghState}.lock`;
+      for (let tries = 0; ; tries++) {
+        try {
+          mkdirSync(lock);
+          break;
+        } catch (error) {
+          if (error.code !== "EEXIST" || tries > 3000) throw error;
+          Atomics.wait(sleeper, 0, 0, tries < 50 ? 5 : 20);
+        }
+      }
+      try {
+        const state = readGh();
+        change(state);
+        const tmp = `${ghState}.world.tmp`;
+        writeFileSync(tmp, JSON.stringify(state));
+        renameSync(tmp, ghState);
+      } finally {
+        rmdirSync(lock);
+      }
     },
     /** The builders' state label on a slice's issue, as the Factory would set it. */
     setStateLabel(number, label) {
-      world.onGithub(`issue = state["issues"][str(args[0])]
-issue["labels"] = [l for l in issue["labels"] if l["name"] not in issue_rules.SLICE_STATE_LABELS] + [{"name": args[1]}]`, number, label);
+      world.onGithub((state) => {
+        const issue = state.issues[String(number)];
+        issue.labels = [...issue.labels.filter((l) => !SLICE_STATE_LABELS.includes(l.name)), { name: label }];
+      });
     },
     /** Another product manager saves the next version of a slice, with their own approval. */
     newerVersion(number, extra) {
-      world.onGithub(`issue = state["issues"][str(args[0])]
-marker = issue_rules.parse_slice_body(issue["body"])
-spec = marker["spec"] + args[1]
-revision = marker["revision"] + 1
-issue["body"] = issue_rules.slice_issue_body(marker["slice_id"], revision, marker["epic"], marker["depends"], marker["why"], spec)
-issue["comments"].append({"login": "ben-pm", "body": issue_rules.approval_comment(marker["slice_id"], revision, "ben-pm", issue_rules.text_sha256_of(spec), marker["why_sha256"])})`, number, extra);
+      world.onGithub((state) => {
+        const issue = state.issues[String(number)];
+        const marker = parseSliceBody(issue.body);
+        const spec = marker.spec + extra;
+        const revision = marker.revision + 1;
+        issue.body = sliceIssueBody(marker.slice_id, revision, marker.epic, marker.depends, marker.why, spec);
+        issue.comments.push({ login: "ben-pm", body: approvalComment(marker.slice_id, revision, "ben-pm", textSha256(spec), marker.why_sha256) });
+      });
+    },
+    /** The builders ask the product manager a question on a slice's issue: their status comment and the question label. */
+    buildersAsk(number, question, at = "2026-11-17T12:00:00Z") {
+      world.onGithub((state) => {
+        const issue = state.issues[String(number)];
+        const marker = parseSliceBody(issue.body);
+        const body = questionComment(`${marker.slice_id}@r${marker.revision}`, "0".repeat(32), question);
+        issue.comments.push({ login: "erin-eng", body, created_at: at, updated_at: at });
+        issue.labels = [...issue.labels.filter((l) => !SLICE_STATE_LABELS.includes(l.name)), { name: "mach:question" }];
+      });
     },
     claudeCalls() {
       const folder = join(bin, "calls");
       if (!existsSync(folder)) return [];
       return readdirSync(folder).sort().map((name) => JSON.parse(readFileSync(join(folder, name), "utf8")));
     },
-    /** The engine run directly, as the terminal skill runs it. */
+    /**
+     * MACH's program run directly, as the terminal skill runs it: `mach studio <argv> --json --project <project>`.
+     * The answer is JSON on stdout; a refusal is {"refused": {code, message}} with exit 1.
+     */
     studio(project, ...args) {
-      // world.app: word reports as the host asks the engine to (--app); artifacts must not depend on it.
-      const done = spawnSync(python, ["-I", "-B", engine, "--project", project, ...(world.app ? ["--app"] : []), ...args], { env, encoding: "utf8" });
+      // world.app: word reports as the host asks the program to (--app); artifacts must not depend on it.
+      const done = spawnSync(mach, studioArgv(args, project, { app: world.app }), { env, encoding: "utf8" });
       let json = null;
       try {
         json = JSON.parse(done.stdout);
@@ -153,7 +210,7 @@ issue["comments"].append({"login": "ben-pm", "body": issue_rules.approval_commen
     },
     status(project = world.pm) {
       const r = world.studio(project, "status");
-      if (r.code !== 0) throw new Error(`status failed: ${r.stderr}`);
+      if (r.code !== 0) throw new Error(`status failed: ${r.stderr}${r.stdout}`);
       return r.json;
     },
     /**

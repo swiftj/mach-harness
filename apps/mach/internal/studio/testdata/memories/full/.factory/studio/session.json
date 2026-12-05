@@ -1,0 +1,29 @@
+{
+  "baseline": {},
+  "current_slice": "SLICE-009",
+  "github_ideas": [],
+  "github_kept_changed": [],
+  "github_not_taken": [
+    {
+      "id": "SLICE-005",
+      "issue": 77,
+      "reason": "#77 holds the marker of SLICE-005, but no approval Product Studio wrote for SLICE-005, so it is not a slice MACH brings in. It was left out.",
+      "what": "slice"
+    }
+  ],
+  "github_undecided": [],
+  "github_waiting": [],
+  "join_said": [
+    "#77 holds the marker of SLICE-005, but no approval Product Studio wrote for SLICE-005, so it is not a slice MACH brings in. It was left out."
+  ],
+  "notes": {
+    "SLICE-001": {
+      "note": "Settled who may invite and the seat limit. Next: do invitations expire?",
+      "saved_at": "2026-12-04T16:53:26Z"
+    }
+  },
+  "refreshed_at": "2026-12-04T16:53:35Z",
+  "resolutions": {},
+  "schema_version": 1,
+  "withdrawn": {}
+}

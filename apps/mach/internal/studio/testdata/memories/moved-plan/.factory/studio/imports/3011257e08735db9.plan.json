@@ -1,0 +1,13 @@
+{
+  "archive_sha256": "3011257e08735db9b35e171f2284ec68dee0653276c3e296c2495c1de9ea1b70",
+  "map": {
+    "EPIC-001": "EPIC-001",
+    "EPIC-002": "EPIC-002",
+    "PP-01": "PP-01",
+    "SLICE-001": "SLICE-001",
+    "SLICE-002": "SLICE-002",
+    "SLICE-003": "SLICE-003"
+  },
+  "planned_at": "2026-12-04T16:56:31Z",
+  "schema_version": 1
+}

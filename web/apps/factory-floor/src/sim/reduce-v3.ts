@@ -130,7 +130,7 @@ const DEFAULT_ACTION: Partial<Record<StationId, StepAction>> = { audit: "audit",
 
 /**
  * A visit's action when its record names none. A station's own action is identity (the build
- * station builds); the human-approval gate is where run.py answers `stop` (awaiting-human: stop, a
+ * station builds); the human-approval gate is where mach next answers `stop` (awaiting-human: stop, a
  * person decides), so that visit's action is `stop`, never a station's work. For a station with no
  * action of its own the action is `stop` and listed as not recorded.
  */

@@ -7,25 +7,21 @@ See `RELEASE_NOTES_DRAFT.md` for what is new in each release.
 ## 1. What you need on your Mac
 
 - **Claude Code**, signed in. Product Studio runs inside it.
-- **Git.** On a Mac, Terminal may ask to install the "command line tools". Click Install. They include Git and Python.
-- **Python 3.8 or later.** The same command line tools provide it.
+- **Git.** On a Mac, Terminal may ask to install the "command line tools". Click Install. They include Git.
 - **The GitHub command-line tool (`gh`), signed in.** Sending your work to engineering uses it. An engineer can set this up with you.
-- **A copy of the shared project.** An engineer gives you this once. After that you do not need Git commands for anything in this guide.
+- **A copy of the shared project, with MACH installed in it.** An engineer gives you this once. After that you do not need Git commands for anything in this guide.
 
-MACH is built for Apple silicon Macs and for Linux (arm64 and amd64). There is no build for Intel Macs or Windows. On an Intel Mac or Windows the terminal version of Product Studio still works, but the visual app is not available.
+On a Mac with Apple silicon that is all you need. MACH is released for Apple silicon Macs. On Linux or Windows, MACH is built from its source by an engineer, and the visual app is available on Linux (arm64 and amd64).
 
 ### If something is missing
 
-The installer says so and stops. These are its words:
-
-- No Python: "MACH needs Python 3.8 or later, and it is not installed on this computer (or is older)." It then tells you to run `xcode-select --install` in Terminal, click Install, and run the installer again.
-- No Git: "MACH needs Git, and Git is not installed on this computer." The same `xcode-select --install` step fixes it on a Mac.
+The installer says so and stops. With no Git, its words are: "MACH needs Git, and Git is not installed on this computer." It then tells you what to do: on a Mac, run `xcode-select --install` in Terminal, click Install in the window that appears, and run the installer again.
 
 If the visual app could not be downloaded, the install still succeeds and says so. Everything else works without it.
 
 ## 2. Starting Product Studio
 
-In Claude Code, in the project folder, ask for Product Studio. With the plugin the skill is `/mach:studio`. With the one-project install it is `/mach-studio`. With nothing after it, it opens the visual app in your browser. It always opens the release of MACH installed in the project, and replaces an older one that is still running. The link works once and only on your computer. Do not share it. For another browser, or if you closed the page, type `/mach-studio link` for a new one. `/mach-studio stop` stops the app.
+In Claude Code, in the project folder, ask for Product Studio: type `/mach-studio`. With nothing after it, it opens the visual app in your browser. It always opens the release of MACH installed in the project, and replaces an older one that is still running. The link works once and only on your computer. Do not share it. For another browser, or if you closed the page, type `/mach-studio link` for a new one. `/mach-studio stop` stops the app.
 
 To work in the conversation instead, type `/mach-studio status` (or say "where do things stand"): it shows where things stand and suggests the next step. Each time you start Product Studio this way, MACH also starts the visual app quietly on your own computer and shows you its link with where things stand. The app and the conversation work on the same drafts, so you can switch between them.
 

@@ -3,8 +3,8 @@
   "data": {
     "idea_id": "IDEA-002",
     "lookups": {
-      "recorded_at": "2026-11-24T13:28:48Z",
-      "shipped_commit": "5c2232a5918540e8fbd51d416f9804596cf1c4c5",
+      "recorded_at": "2026-12-04T23:25:32Z",
+      "shipped_commit": "0b51acdd92a2566a21a3d013f5fb32b2e69335ab",
       "counts": {
         "shipped_rules": 2,
         "similar": 2,

@@ -24,4 +24,4 @@ Each station runs as its own agent with its own context, model tier and permissi
 - Every agent is given the ticket's goal ancestry from `intent.md`, so a small task is always done in view of what it serves.
 - Agents load tool descriptions and reference files only when they need them, to keep their context small.
 
-`python3 .factory/bin/mach status` shows which skills are installed in this project.
+`.factory/bin/mach installed` shows which skills are installed in this project.

@@ -13,7 +13,7 @@
  * being recorded, a decision made here waits and is recorded after it ("Recording after another decision
  * finishes"); a decision someone else's made moot is said as information, with what is on offer now.
  *
- * Every decision is recorded by MACH (run.py decide do, through the observer); this page records nothing.
+ * Every decision is recorded by MACH (mach decide do, through the observer); this page records nothing.
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Badge, Banner, Button, Checkbox, CommandLine, ConfirmDialog, CopyPath, Field, Input, Textarea, cn } from "@mach/ui";

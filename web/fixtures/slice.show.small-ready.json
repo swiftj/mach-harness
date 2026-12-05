@@ -228,7 +228,7 @@
       },
       "title": "Clearer expired invitation message",
       "shipped": {
-        "commit": "ed77418656445638a3bd1226f278d8a09182825f",
+        "commit": "8e180d433940331302110bd0abbb997db4039e50",
         "branch": "main",
         "rules": 5,
         "notes": []
@@ -267,12 +267,15 @@
       "question_note": null,
       "shipped_issues": [],
       "times": {
-        "marked_ready": "2026-11-24T13:29:21Z",
+        "marked_ready": "2026-12-04T23:26:23Z",
         "building": null,
         "question": null,
         "shipped": null
       },
-      "progress": "ready_to_build"
+      "progress": "ready_to_build",
+      "approved_by": "ada-pm",
+      "approved_by_you": true,
+      "not_approved": null
     },
     "factory_authorized": false
   },

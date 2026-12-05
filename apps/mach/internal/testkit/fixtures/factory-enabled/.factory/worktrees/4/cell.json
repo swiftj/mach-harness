@@ -1,0 +1,40 @@
+{
+  "ticket_id": "4",
+  "title": "SLICE-003: Invite a teammate",
+  "mode": "interactive",
+  "stage": "spec-ready",
+  "isolation": "worktree",
+  "branch": "feature/4",
+  "slice_id": "SLICE-003",
+  "spec_path": "specs/slices/SLICE-003-invite-a-teammate-by-email.md",
+  "risk": "High",
+  "app_type": null,
+  "contracts": [],
+  "created_at": "2026-12-04T13:27:45+00:00",
+  "checkout": "worktree",
+  "updated_at": "2026-12-04T13:27:45+00:00",
+  "spec_sha256": "485b2cef251dc88bf9d55a9eedae7c10402765dbf22f4422710738e24043cc3c",
+  "shipped": {
+    "commit": "00249174431459f33d8dc5a25000c0769519b6df",
+    "branch": "main",
+    "rules": 0,
+    "checked_at": "2026-12-04T13:27:45+00:00"
+  },
+  "spec_commit": "d564b6f83c77166b8aea1960ab8567f951da9773",
+  "product": {
+    "slice_id": "SLICE-003",
+    "revision": 1,
+    "digest": "5466c852400f1fc754ac1893a28bbd5f4d97befe2a803368a3cd7d8a92f53033",
+    "spec_sha256": "0e1c287b6dac20ab73e16ec79907be5d246399bc3defa31c13a58b424ee38cee",
+    "source": "github",
+    "epic_id": "EPIC-001",
+    "epic_issue": 1,
+    "source_commit": "00249174431459f33d8dc5a25000c0769519b6df",
+    "issue": {
+      "repository": "acme/team-space",
+      "number": 4
+    },
+    "depends_on": [],
+    "jira": null
+  }
+}

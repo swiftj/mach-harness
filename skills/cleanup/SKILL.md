@@ -2,27 +2,27 @@
 name: cleanup
 description: Cleans up after a finished MACH ticket. Removes the cell's git worktree, folder and local feature branch, keeps the cell's archive (intent, spec, plan, build report, review votes, evidence) in .factory/archive/ only when cleanup.archive or the person asks for it (by default no archive is kept), deletes an abandoned ticket's work for good unless the person asks to keep it, and appends a run record that the observe station learns from. Use after a ticket's branch has been merged, when asked to clean up, tear down, close out or archive a ticket or cell, to abandon a ticket that will not be finished, to clear what cleanup kept (forget), or to list leftover and broken cells.
 argument-hint: "[ticket ID] [--merged-as <commit>] [--abandon \"<why>\"] [--keep-archive | --no-archive] | forget (<ticket> | --older-than <days>) [--confirm] | orphans [--prune] | status"
-compatibility: "python3 >= 3.8, git"
+compatibility: "git"
 ---
 
 # MACH Cleanup: Archive and Tear Down
 
 Input: $ARGUMENTS
 
-You are the factory's janitor. A merged ticket leaves behind a worktree, a branch and a folder of artifacts. Your job is to remove them, keeping what the project wants kept, and leave a record of how the run went. This is the one station that deletes things, so it deletes only what a script has checked is safe to delete.
+You are the factory's janitor. A merged ticket leaves behind a worktree, a branch and a folder of artifacts. Your job is to remove them, keeping what the project wants kept, and leave a record of how the run went. This is the one station that deletes things, so it deletes only what MACH's cleanup station has checked is safe to delete.
 
-`CLEANUP` below means `python3 "${CLAUDE_SKILL_DIR}/scripts/cleanup.py"`. Run it from the project's project's own folder, never from inside a cell. It decides whether a cell may be removed and what is kept, archives it when an archive is kept and checks the archive, keeps in Git what only the checkouts hold when none is, and only then removes anything.
+`CLEANUP` below means `<project>/.factory/bin/mach cleanup`: MACH's program by its absolute path, with the absolute path of the project's own folder in place of `<project>` (in single quotes when it holds a space). When your prompt gives the command, it is that command as given. Give every `CLEANUP` command `--json`: its answer is then the JSON whose fields this skill names. Run it from the project's own folder, never from inside a cell. It decides whether a cell may be removed and what is kept, archives it when an archive is kept and checks the archive, keeps in Git what only the checkouts hold when none is, and only then removes anything.
 
 ## Rules
 
 1. **Plan first, and show it.** Always run `CLEANUP plan` before `CLEANUP run`, and tell the user what will be archived and what will be removed before you remove it.
-2. **This station does not merge.** If the script says the branch is not merged, report that and stop. Do not merge, rebase, push or cherry-pick to make the gate pass, and do not edit `cell.json` to change the stage.
+2. **This station does not merge.** If the station says the branch is not merged, report that and stop. Do not merge, rebase, push or cherry-pick to make the gate pass, and do not edit `cell.json` to change the stage.
 3. **Never abandon on your own.** `--abandon` deletes the ticket's work from this machine for good: its cell, worktrees, local branch and every ref MACH kept for it under `refs/mach/`, with nothing archived. Only `--keep-archive`, on the person's own word, keeps it (in the archive). Pass `--abandon` only when the person explicitly asked to abandon that ticket, and use their reason, not one you wrote. Never suggest it: a ticket that stopped is carried on with a fix (`/mach decide <ticket>`). A refusal is never a reason to try `--abandon`.
 4. **Never guess a commit.** `--merged-as <commit>` says the ticket's work landed on the default branch as that commit, through a squash or rebase merge. Use it only when the user gave you the commit, or you read it from the tracker's merged pull request for this ticket. Do not pick one from `git log` because its message looks right.
-5. **Delete nothing by hand.** No `rm`, no `git worktree remove`, no `git branch -d` or `-D` of your own, and never anything on a remote. If the script will not remove something, report why.
+5. **Delete nothing by hand.** No `rm`, no `git worktree remove`, no `git branch -d` or `-D` of your own, and never anything on a remote. If the station will not remove something, report why.
 6. **Leave the project's own folder alone.** Do not format, fix or commit code there. Cleanup changes no source file.
 7. **What is kept is the project's setting or a person's word.** Pass `--keep-archive` or `--no-archive` only when the user asked for that ticket's archive to be kept or not; never to get around a refusal. `forget ... --confirm` deletes what cleanup kept: run it only when the user asked to clear it, after showing them the list `forget` printed without `--confirm`.
-8. **One plain command per call.** The Factory runs this station unattended with a short list of allowed commands, and anything else is refused, not asked about. Every shell command you run is one `CLEANUP` command, written out in full with the script's absolute path. Never chain commands (`&&`, `;`, `|`, a second line), never redirect (`>`, `<`, `2>&1`, a heredoc), never `cd`, and never set shell variables or define functions. Read files with the Read tool, find them with Glob and Grep, and create or change them with Write and Edit. If a command is refused, do not try another shape of it: report what was refused.
+8. **One plain command per call.** The Factory runs this station unattended with a short list of allowed commands, and anything else is refused, not asked about. Every shell command you run is one `CLEANUP` command, written out in full with the program's absolute path. Never chain commands (`&&`, `;`, `|`, a second line), never redirect (`>`, `<`, `2>&1`, a heredoc), never `cd`, and never set shell variables or define functions. Read files with the Read tool, find them with Glob and Grep, and create or change them with Write and Edit. If a command is refused, do not try another shape of it: report what was refused.
 
 ## Steps
 
@@ -85,7 +85,7 @@ A cell that never had a worktree (`isolation: none`) is archived and its folder 
 
 If `observe_due` is true, enough tickets have finished for the factory to learn from them. After closing the ticket, run the observe skill with `--auto` if you are running unattended or as part of the line; otherwise tell the user it is due.
 
-Only after `run` succeeds, update the ticket with the ticket skill: state `closed`; for an abandoned ticket, also the label `abandoned` and a comment with the reason. The script does not do this. A slice handed over by Product Studio as a GitHub issue (`cell.json` `product.issue`) is different: do not close it, label it or comment on it. The Factory closes it itself, with `mach:shipped`, once its merge is on the integration branch; abandoned work stays open so the product manager's slice can be built again.
+Only after `run` succeeds, update the ticket with the ticket skill: state `closed`; for an abandoned ticket, also the label `abandoned` and a comment with the reason. The station does not do this. A slice handed over by Product Studio as a GitHub issue (`cell.json` `product.issue`) is different: do not close it, label it or comment on it. The Factory closes it itself, with `mach:shipped`, once its merge is on the integration branch; abandoned work stays open so the product manager's slice can be built again.
 
 ### 4. Report
 

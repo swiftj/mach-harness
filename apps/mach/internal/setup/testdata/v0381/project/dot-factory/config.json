@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "app_type": null,
+  "tickets": {
+    "provider": "local",
+    "local_prefix": "LOCAL"
+  },
+  "telemetry": {
+    "provider": null
+  },
+  "models": {
+    "planning": "fable",
+    "contracts": "opus",
+    "build": "opus",
+    "utility": "haiku"
+  },
+  "review": {
+    "max_loops": 3,
+    "nit_cap": 5,
+    "security_exception_by": [],
+    "high": { "approvals": 3, "reviewers": 3, "human_approval": true },
+    "medium": { "approvals": 2, "reviewers": 3, "human_approval": false },
+    "low": { "approvals": 1, "reviewers": 1, "human_approval": false }
+  },
+  "security": {
+    "scan": { "enabled": true }
+  },
+  "intent": {
+    "small_change": { "requirements": 3, "scenarios": 4, "questions": 5, "changed_shipped_rules": 1 }
+  },
+  "verify": {
+    "screen_evidence": "prefer"
+  },
+  "audit": {
+    "gold": 90,
+    "silver": 70
+  },
+  "build": {
+    "update_from_main": true,
+    "suite": "checkpoints"
+  },
+  "workspace": {
+    "isolation": "auto"
+  },
+  "merge": {
+    "mode": "auto",
+    "method": "local",
+    "auto": { "low": true, "medium": true, "high": true },
+    "pr": { "inline_findings": true },
+    "revalidate_overlap": true
+  },
+  "records": {
+    "enabled": true,
+    "dir": "docs/changes"
+  },
+  "observe": {
+    "every": 5,
+    "bands": {
+      "enabled": true,
+      "window": 30,
+      "min_sample": 20,
+      "recent": 8,
+      "measures": ["average_rounds", "first_pass_rate", "escalation_rate", "abandonment_rate", "tests_failing_first_share", "deviations_per_ticket"],
+      "rules": { "1": 2, "2": 2, "3": 3, "4": 3 },
+      "tiers": { "1": ["record"], "2": ["record", "say"], "3": ["record", "say", "observe-pass"] }
+    }
+  },
+  "report": {
+    "enabled": true,
+    "repository": "swiftj/mach-harness"
+  },
+  "adr": {
+    "dir": "docs/adr",
+    "landing": "pull-request",
+    "required_topics": ["language", "framework", "storage", "testing", "deployment", "coding-standards"]
+  },
+  "policies": {
+    "dir": "policies",
+    "accept_by": []
+  },
+  "factory": {
+    "max_parallel": 4,
+    "max_parallel_high": 3
+  },
+  "product": {
+    "operator_decisions": "notify"
+  },
+  "git": {
+    "auto_commit": true
+  }
+}

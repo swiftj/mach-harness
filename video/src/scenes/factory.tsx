@@ -5,7 +5,7 @@ import { c, mono } from "../theme";
 
 const s = (n: number) => Math.round(n * 30);
 
-// The words `/mach pull` prints for a schedule (skills/run/scripts/pull.py, in_words).
+// The words `/mach pull` prints for a schedule (its in_words).
 const PULL = [
   "At most 3 ticket(s) at once, 1 of them High-risk.",
   "Took in: SLICE-004 (ticket 11), SLICE-005 (ticket 12), SLICE-006 (ticket 13).",

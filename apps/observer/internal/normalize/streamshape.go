@@ -16,7 +16,7 @@ package normalize
 //	unknown              no init record read yet
 
 // ProvenVersions are the Claude Code versions the stream fixtures were recorded with
-// (tests/fixtures/execution-streams/): 2.1.322 by the M6.1 stream proof, 2.1.323 by the M6.2
+// (apps/observer/testdata/execution-streams/): 2.1.322 by the M6.1 stream proof, 2.1.323 by the M6.2
 // acceptance run.
 var ProvenVersions = []string{"2.1.322", "2.1.323"}
 

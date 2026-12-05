@@ -1,7 +1,9 @@
 #!/bin/sh
 # Smoke-test a built mach-studio: start it on a throwaway project, open the one-time link, and ask
-# the engine for the project's status through the API. Proves the program runs on this machine,
-# serves the embedded app, and reaches the engine.   Usage: smoke.sh <path to mach-studio>
+# MACH's program for the project's status through the API. Proves the program runs on this machine,
+# serves the embedded app, and reaches `mach studio`.
+#   Usage: smoke.sh <path to mach-studio> [<path to mach>]
+# Without a mach, one is built from apps/mach (this needs Go).
 set -eu
 BIN=$1
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -14,8 +16,14 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+MACH=${2:-}
+if [ -z "$MACH" ]; then
+    MACH="$WORK/mach"
+    (cd "$ROOT/apps/mach" && go build -o "$MACH" ./cmd/mach)
+fi
+
 git init -q "$WORK/project"
-"$BIN" --project "$WORK/project" --engine "$ROOT/skills/studio/scripts/studio.py" --no-open >"$WORK/log" 2>&1 &
+"$BIN" --project "$WORK/project" --mach "$MACH" --no-open >"$WORK/log" 2>&1 &
 PID=$!
 LINK=""
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
@@ -32,7 +40,10 @@ JAR="$WORK/cookies"
 PAGE=$(curl -fsS -L -c "$JAR" -b "$JAR" "$LINK")
 echo "$PAGE" | grep -q '<div id="root"' || { echo "smoke: the page is not the app" >&2; exit 1; }
 SESSION=$(curl -fsS -b "$JAR" "$ORIGIN/api/session")
-TOKEN=$(printf '%s' "$SESSION" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"], d; print(d["data"]["csrf_token"])')
+printf '%s' "$SESSION" | grep -q '"ok": *true' || { echo "smoke: the session failed: $SESSION" >&2; exit 1; }
+TOKEN=$(printf '%s' "$SESSION" | sed -n 's/.*"csrf_token": *"\([^"]*\)".*/\1/p')
+[ -n "$TOKEN" ] || { echo "smoke: no CSRF token in the session: $SESSION" >&2; exit 1; }
 STATUS=$(curl -fsS -b "$JAR" -X POST -H "Origin: $ORIGIN" -H "X-MACH-CSRF: $TOKEN" -H "Content-Type: application/json" -d '{}' "$ORIGIN/api/ops/status")
-printf '%s' "$STATUS" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] and d["data"]["factory_authorized"] is False, d'
-echo "smoke: ok ($(basename "$BIN"): page, session and engine status on $ORIGIN)"
+printf '%s' "$STATUS" | grep -q '"ok": *true' && printf '%s' "$STATUS" | grep -q '"factory_authorized": *false' ||
+    { echo "smoke: status failed: $STATUS" >&2; exit 1; }
+echo "smoke: ok ($(basename "$BIN"): page, session and status from mach on $ORIGIN)"

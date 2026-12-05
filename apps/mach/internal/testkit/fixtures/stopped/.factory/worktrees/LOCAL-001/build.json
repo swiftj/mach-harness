@@ -1,0 +1,264 @@
+{
+  "ticket_id": "LOCAL-001",
+  "slice_id": "SLICE-001",
+  "loop": 1,
+  "started_at": "2026-12-04T13:27:33+00:00",
+  "baseline": "13ee604d94840280bff711003d515ad4d3d4f1c8",
+  "audit": {
+    "tier": "Gold",
+    "human_review_required": false,
+    "note": "Gold."
+  },
+  "hardening": false,
+  "test_cmd": "@@PYTHON@@ -m unittest discover -s tests",
+  "lint_cmd": null,
+  "suite": "green",
+  "tasks": [
+    {
+      "id": "T01",
+      "kind": "test",
+      "text": "Table-driven test of rules R1 to R5 — `tests/test_invite.py` (FR-01, FR-02, FR-03, FR-04, FR-05, FR-07, INV-01, INV-02, INV-04)",
+      "ids": [
+        "FR-01",
+        "FR-02",
+        "FR-03",
+        "FR-04",
+        "FR-05",
+        "FR-07",
+        "INV-01",
+        "INV-02",
+        "INV-04"
+      ],
+      "status": "done",
+      "files": [
+        "tests/test_invite.py"
+      ],
+      "tests_first_run": {
+        "failed": [
+          "T.test_invite"
+        ],
+        "passed": []
+      },
+      "first_run": "fail",
+      "failure_tail": "E\n======================================================================\nERROR: test_invite (unittest.loader._FailedTest.test_invite)\n----------------------------------------------------------------------\nImportError: Failed to import test module: test_invite\nTraceback (most recent call last):\n  File \"@@PYTHONHOME@@/lib/python3.15/unittest/loader.py\", line 141, in loadTestsFromName\n    module = __import__(module_name)\n  File \"@@PROJECT@@/.factory/worktrees/LOCAL-001/repo/tests/test_invite.py\", line 2, in <module>\n    from app.invite import invite\nModuleNotFoundError: No module named 'app.invite'\n\n\n---------------------------------------------------",
+      "commit": "9b3b6d6c19cb6993f55377ffaf769cdc0ed1df33",
+      "files_changed": [
+        "tests/test_invite.py"
+      ],
+      "note": "Seen failing before the implementation.",
+      "at": "2026-12-04T13:27:33+00:00",
+      "loop": 0,
+      "test_run": {
+        "exit_code": 1,
+        "seconds": 0.0,
+        "scope": "new tests only",
+        "command": null
+      }
+    },
+    {
+      "id": "T02",
+      "kind": "impl",
+      "text": "Invitation service — `app/invite.py` (FR-01, FR-02)",
+      "ids": [
+        "FR-01",
+        "FR-02"
+      ],
+      "status": "done",
+      "files": [
+        "app/invite.py"
+      ],
+      "commit": "3dd569c15d2cbb4d8411334fe7c6453c5e763014",
+      "files_changed": [
+        "app/invite.py"
+      ],
+      "note": "Suite green.",
+      "at": "2026-12-04T13:27:33+00:00",
+      "loop": 0,
+      "test_run": {
+        "exit_code": 0,
+        "seconds": 0.0,
+        "scope": "whole suite",
+        "command": "@@PYTHON@@ -m unittest discover -s tests"
+      }
+    },
+    {
+      "id": "T03",
+      "kind": "test",
+      "text": "Scenarios (AC-01, AC-02, AC-03, FR-06, FR-08, FR-09, INV-03)",
+      "ids": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "FR-06",
+        "FR-08",
+        "FR-09",
+        "INV-03"
+      ],
+      "status": "done",
+      "files": [
+        "tests/test_scenarios.py"
+      ],
+      "tests_first_run": {
+        "failed": [
+          "S.test_release"
+        ],
+        "passed": []
+      },
+      "first_run": "fail",
+      "failure_tail": "E\n======================================================================\nERROR: test_scenarios (unittest.loader._FailedTest.test_scenarios)\n----------------------------------------------------------------------\nImportError: Failed to import test module: test_scenarios\nTraceback (most recent call last):\n  File \"@@PYTHONHOME@@/lib/python3.15/unittest/loader.py\", line 141, in loadTestsFromName\n    module = __import__(module_name)\n  File \"@@PROJECT@@/.factory/worktrees/LOCAL-001/repo/tests/test_scenarios.py\", line 2, in <module>\n    from app.invite import invite, release\nImportError: cannot import name 'release' from 'app.invite' (/private/var/folders/",
+      "commit": "8a6584a1d11e83956f599652b062f4798c91df10",
+      "files_changed": [
+        "tests/test_scenarios.py"
+      ],
+      "note": "Seen failing before the implementation.",
+      "at": "2026-12-04T13:27:33+00:00",
+      "loop": 0,
+      "test_run": {
+        "exit_code": 1,
+        "seconds": 0.0,
+        "scope": "new tests only",
+        "command": null
+      }
+    },
+    {
+      "id": "T04",
+      "kind": "impl",
+      "text": "Failure handling (FR-06, FR-08)",
+      "ids": [
+        "FR-06",
+        "FR-08"
+      ],
+      "status": "done",
+      "files": [
+        "app/invite.py"
+      ],
+      "commit": "d0ca0e9800c1e3add7d17bb10419ae1615b185f5",
+      "files_changed": [
+        "app/invite.py"
+      ],
+      "note": "Suite green.",
+      "at": "2026-12-04T13:27:33+00:00",
+      "loop": 0,
+      "test_run": {
+        "exit_code": 0,
+        "seconds": 0.0,
+        "scope": "whole suite",
+        "command": "@@PYTHON@@ -m unittest discover -s tests"
+      }
+    },
+    {
+      "id": "T05",
+      "kind": "docs",
+      "text": "Describe invitations in the README (FR-01)",
+      "ids": [
+        "FR-01"
+      ],
+      "status": "done",
+      "files": [
+        "README.md"
+      ],
+      "commit": "0e66e071f8fad4799d1562c0f09df6817d3d501d",
+      "files_changed": [
+        "README.md"
+      ],
+      "note": "Suite still green.",
+      "at": "2026-12-04T13:27:34+00:00",
+      "loop": 0,
+      "test_run": {
+        "exit_code": 0,
+        "seconds": 0.0,
+        "scope": "whole suite",
+        "command": "@@PYTHON@@ -m unittest discover -s tests"
+      }
+    },
+    {
+      "id": "R1-T01",
+      "kind": "docs",
+      "text": "Explain round 1 (FR-01)",
+      "ids": [
+        "FR-01"
+      ],
+      "files": [
+        "README.md"
+      ],
+      "status": "done",
+      "commit": "0da751a4b2c2abfc506c1f052081cef117d99996",
+      "files_changed": [
+        "README.md"
+      ],
+      "note": "Suite still green.",
+      "at": "2026-12-04T13:27:34+00:00",
+      "loop": 1,
+      "test_run": {
+        "exit_code": 0,
+        "seconds": 0.0,
+        "scope": "whole suite",
+        "command": "@@PYTHON@@ -m unittest discover -s tests"
+      }
+    }
+  ],
+  "test_files": [
+    "tests/test_invite.py",
+    "tests/test_scenarios.py"
+  ],
+  "deviations": [],
+  "main_merges": [],
+  "update_from_main": true,
+  "main_fetch": {
+    "at": "2026-12-04T13:27:34+00:00",
+    "ok": null,
+    "upstream": null
+  },
+  "whole_suite": {
+    "runs": 5,
+    "seconds_total": 0.0,
+    "last_at": "2026-12-04T13:27:34+00:00",
+    "last_seconds": 0.0,
+    "last_passed": true,
+    "limit_seconds": 300
+  },
+  "test_file_cmd": "@@PYTHON@@ -m unittest {files}",
+  "test_one": "unittest",
+  "test_file_check": {
+    "trusted": true,
+    "checked_with": "tests/test_base.py",
+    "seconds": 0.0,
+    "command": "@@PYTHON@@ -m unittest {files}",
+    "one_test_at_a_time": true
+  },
+  "focused": {
+    "python": {
+      "trusted": true,
+      "command": "@@PYTHON@@ -m unittest {files}",
+      "checked_with": "tests/test_base.py",
+      "seconds": 0.0
+    }
+  },
+  "suite_mode": "checkpoints",
+  "test_time": {
+    "focused_runs": 2,
+    "focused_seconds": 0.0
+  },
+  "baseline_run": {
+    "command": "@@PYTHON@@ -m unittest discover -s tests",
+    "exit_code": 0,
+    "passed": true,
+    "seconds": 0.0
+  },
+  "estimate": {
+    "at": "2026-12-04T13:27:33+00:00",
+    "tasks": 5,
+    "whole_suite_seconds": 0.0,
+    "expected_whole_runs": 5,
+    "expected_test_seconds": 0.0,
+    "old_way_seconds": 0.0,
+    "says": "5 tasks; one whole run of the tests takes under a second, so this build should spend about under a second on tests (5 whole runs, one at every step), where running the whole suite at every task would cost about under a second (5 whole runs)."
+  },
+  "brief": {
+    "path": "build-brief.md",
+    "sha256": "df63683dd025412437fec0a9f064c3b5a405ffca40f66deda799d23b1fb1fea5",
+    "at": "2026-12-04T13:27:33+00:00",
+    "adrs": []
+  },
+  "updated_at": "2026-12-04T13:27:34+00:00"
+}

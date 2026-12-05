@@ -683,7 +683,7 @@
       },
       "title": "Invite a teammate by email",
       "shipped": {
-        "commit": "664e7cfa494647aa17f11c302629c67e75be15fc",
+        "commit": "1407ea0e663704bcbe7297cba93e07862c14a404",
         "branch": "main",
         "rules": 0,
         "notes": [
@@ -710,7 +710,7 @@
         "issue": 4,
         "holder": 3,
         "by": null,
-        "at": "2026-11-26T01:31:44Z",
+        "at": "2026-12-04T23:26:40Z",
         "issue_url": "https://github.com/acme/team-space/issues/4",
         "holder_url": "https://github.com/acme/team-space/issues/3"
       },
@@ -724,7 +724,8 @@
         "question": null,
         "shipped": null
       },
-      "progress": "ready_for_approval"
+      "progress": "ready_for_approval",
+      "approved_by_you": true
     },
     "factory_authorized": false
   },

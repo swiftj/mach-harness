@@ -1,0 +1,31 @@
+{
+  "needs": [
+    {
+      "kind": "people",
+      "need_id": "TN-01",
+      "revision": 1,
+      "statement": "About three hundred staff use it from two offices, busiest on Monday mornings.",
+      "status": "active",
+      "why": "It sets how large it must be."
+    },
+    {
+      "kind": "data",
+      "need_id": "TN-02",
+      "revision": 1,
+      "statement": "Invitations are kept at most one year; member names and email addresses are personal data.",
+      "status": "active",
+      "why": "Privacy law."
+    },
+    {
+      "kind": "priority",
+      "need_id": "TN-03",
+      "revision": 1,
+      "statement": "When safety and speed of change conflict, safety wins.",
+      "status": "active",
+      "why": "A mistake costs more than a delay."
+    }
+  ],
+  "none": [],
+  "project_id": "team-space",
+  "schema_version": 1
+}

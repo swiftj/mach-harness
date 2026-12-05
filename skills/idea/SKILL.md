@@ -2,7 +2,7 @@
 name: idea
 description: Helps anyone, not only engineers, put an idea, a problem or a wish for a product into words and send it to the product team as a GitHub issue. Asks plain questions one at a time about the problem, who it affects, what better would look like, any limits, and what is still unknown; shows the result to correct; then files it (with the person's yes), or gives the text to paste. Use when someone says they have an idea, a suggestion, a feature request, or a problem they want the product team to look at. Not for engineers grooming a ticket (that is the intent skill) or product managers writing slices (that is Product Studio).
 argument-hint: "[the idea, in your own words, or nothing to start]"
-compatibility: "Works anywhere. Filing directly needs either Claude Code with gh signed in and python3, or a GitHub connector; otherwise you get the text to paste."
+compatibility: "Works anywhere. Filing directly needs either Claude Code with gh signed in, in a project MACH is installed in, or a GitHub connector; otherwise you get the text to paste."
 ---
 
 # MACH Idea: say what you want, in your own words
@@ -81,7 +81,7 @@ The first line is hidden on GitHub; it lets the product team's tools recognise t
 
 Choose the first way that works where you are running.
 
-**A. In Claude Code, in a project folder, with python3.** `IDEA` means `python3 "${CLAUDE_SKILL_DIR}/scripts/idea.py"`, run from the project.
+**A. In Claude Code, in a project MACH is installed in** (it has `.factory/bin/mach`). `IDEA` below means `<project>/.factory/bin/mach idea`: MACH's program by its absolute path, with the absolute path of the project's own folder in place of `<project>` (in single quotes when it holds a space). Give every `IDEA` command `--json`: its answer is then the JSON whose fields this skill names.
 
 1. Write the filled text to a temporary file. Run `IDEA check --title "<title>" --body-file <file>`. It changes nothing.
 2. If it refuses, tell the person in plain words: something that looks like a password or key must come out, or the text did not keep the shape above (fix it yourself and run check again).
@@ -89,7 +89,7 @@ Choose the first way that works where you are running.
 4. If `can_file` is false, use way C and give `why_not` in one line.
 5. Only on a clear yes: `IDEA file --title "<title>" --body-file <file> --sha256 <the sha256 check printed>`. Give them the `url` it prints.
 
-**B. On claude.ai or Cowork with a GitHub connector** (no scripts run). Ask which repository the product team uses if you do not know it. Show the exact title and the filled text, and ask the same question. Only on a clear yes, create the issue through the connector with that exact title and text, in that repository, with **no label**, and give them its address. If the connector refuses or is not there, use way C.
+**B. On claude.ai or Cowork with a GitHub connector** (no MACH program runs). Ask which repository the product team uses if you do not know it. Show the exact title and the filled text, and ask the same question. Only on a clear yes, create the issue through the connector with that exact title and text, in that repository, with **no label**, and give them its address. If the connector refuses or is not there, use way C.
 
 **C. Otherwise.** Give them the title and the text in one code block each, and say: open a new issue on the product team's GitHub repository, paste the title and the text, and submit it. If they do not use GitHub, they can send the text to the product team any way they like.
 

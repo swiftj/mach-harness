@@ -187,10 +187,10 @@ export interface FactoryStatus {
   /**
    * Whether a Factory runs here, as MACH's own `factory status` says (`running`, observer M23): how it was
    * started (`session`: with a Claude Code session; `background`), since when, how many executions run.
-   * Null or absent: not said (no run.py beside the observer, or an older observer).
+   * Null or absent: not said (no mach for the observer, or an older observer).
    */
   /**
-   * The tickets a driver holds a fresh claim on (`claims`, observer: claim.json fresh by claim.py's rule): a
+   * The tickets a driver holds a fresh claim on (`claims`, observer: claim.json fresh by mach's claim rule): a
    * Claude Code conversation running `/mach <ticket>`, a belt run. Absent: not reported (an older observer).
    */
   readonly claims?: readonly { readonly ticketId: string; readonly step: string | null; readonly since: number | null; readonly renewedAt: number | null }[] | null;

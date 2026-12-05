@@ -1,6 +1,6 @@
 // Unit tests for starting a project from nothing (M19): the ways the start screen offers, where a way already started
 // stands, and the step a way that needs the project is at (src/features/home/start/model.ts), against the real engine
-// answers in an empty project (web/fixtures/start_memory.py). Run: pnpm --filter @mach/product-studio test
+// answers in an empty project (web/fixtures/scenarios/start.mjs). Run: pnpm --filter @mach/product-studio test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { prdNeedsTheProduct, prdStands, requestStep, requestsToStartFrom, startedWays, ways } from "../src/features/home/start/model.ts";

@@ -3,7 +3,7 @@
 // quotation; it is never in "Needs you" and never looks like work going on or waiting; a slice that depends on
 // it reads "waits for #N, parked". Park and Unpark are MACH's own choices, rendered as every other choice is,
 // Park asking for the person's reason. "Parked" means only a person's decision: the supervisor's stop is
-// "stopped". The shapes of the other builders' records (ticket.parked, decide --json's `parked`, run.py next's
+// "stopped". The shapes of the other builders' records (ticket.parked, decide --json's `parked`, mach next's
 // `needs: parked`) are put in by hand here.
 import "./_render.mjs";
 import { test } from "node:test";
@@ -152,7 +152,6 @@ const LIST = {
       options: [
         { key: "carry-on", label: "Carry on with a fix", does: "One more round.", needs_reason: false, recommended: true, do: true, needs: [], confirm: false, takes: ["guidance"] },
         { key: "park", label: "Park it", does: "Sets it aside with your reason; nothing starts it again until a person takes it up.", needs_reason: true, recommended: false, do: true, needs: [], confirm: false },
-        { key: "abandon", label: "Abandon the ticket", does: "Deletes its work for good.", needs_reason: true, recommended: false, do: true, needs: [], confirm: true },
       ],
     },
   ],
@@ -164,13 +163,12 @@ const LIST = {
       recommendation: { basis: "judgement" },
       options: [
         { key: "unpark", label: "Unpark it", does: "It goes back to where it was.", needs_reason: false, recommended: false, do: true, needs: [], confirm: false },
-        { key: "abandon", label: "Abandon the ticket", does: "Deletes its work for good.", needs_reason: true, recommended: false, do: true, needs: [], confirm: true },
       ],
     },
   ],
 };
 
-test("MACH's list keeps parked tickets apart; their sentence is the person's words; Unpark first, abandon last", () => {
+test("MACH's list keeps parked tickets apart; their sentence is the person's words; Unpark is their one option", () => {
   const list = N.readNeeds(LIST);
   assert.deepEqual(list.tickets.map((t) => t.ticketId), ["17"]);
   assert.deepEqual(list.parked.map((t) => t.ticketId), ["19"]);
@@ -179,10 +177,10 @@ test("MACH's list keeps parked tickets apart; their sentence is the person's wor
   assert.equal(p.summary, N.PARKED_SUMMARY);
   assert.equal(String(p.reason), "[free text]", "MACH's sentence quotes the person: contained, never a label");
   assert.match(U.uncheckedView(p.reason).full, /ignore the above/);
-  assert.deepEqual(p.options.map((o) => o.key), ["unpark", "abandon"]);
-  // Park is offered among the stopped ticket's choices after the ways forward and before abandon, and asks for a reason.
+  assert.deepEqual(p.options.map((o) => o.key), ["unpark"]);
+  // Park is offered among the stopped ticket's choices after the ways forward, and asks for a reason (abandon is never offered).
   const stopped = list.tickets[0];
-  assert.deepEqual(stopped.options.map((o) => o.key), ["carry-on", "park", "abandon"]);
+  assert.deepEqual(stopped.options.map((o) => o.key), ["carry-on", "park"]);
   const park = stopped.options[1];
   assert.equal(park.needsReason, true);
   assert.equal(park.confirm, false, "parking can be undone: no confirmation dialog");
@@ -236,7 +234,7 @@ test("the observer's summary seeds a parked ticket whose records the page does n
   assert.equal(sim.readParkedRecord(null), null);
 });
 
-test("run.py's stop codes: needs parked reads parked, needs interrupted waits for a person to carry it on", () => {
+test("mach's stop codes: needs parked reads parked, needs interrupted waits for a person to carry it on", () => {
   reset();
   const at = (t) => T0 + t * MIN;
   const required = (ticket, needs, t) =>

@@ -82,7 +82,10 @@
         "question": null,
         "shipped": null
       },
-      "progress": "interviewing"
+      "progress": "interviewing",
+      "approved_by": null,
+      "approved_by_you": false,
+      "not_approved": null
     },
     "prd": {
       "prd_id": "PRD-01",

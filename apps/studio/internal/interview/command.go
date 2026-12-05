@@ -131,8 +131,8 @@ const HostNote = "You are the interviewer inside MACH Product Studio's local app
 	"are the product manager's own acts, done with the app's buttons; you cannot run them here, so " +
 	"if asked, tell the PM which button to use. For a small change, when an answer shows that a rule of a small change " +
 	"does not hold, run slice widen with --by-rule and that rule; making it a full slice for the PM's own reason is their " +
-	"button. Run the studio script as a plain command, one per Bash call, " +
-	"exactly as the skill spells it: no shell variables, functions, cd or chained commands. If one command is " +
+	"button. Run each MACH command as a plain command, one per Bash call, " +
+	"exactly as the skill spells it, with --json: no shell variables, functions, cd or chained commands. If one command is " +
 	"refused, only that operation is unavailable; the others still work."
 
 // IdeaHostNote is the Shape conversation's note: the same rules, with the one file it records its
@@ -144,8 +144,8 @@ func IdeaHostNote(lookups string) string {
 		" and running idea lookups with --from and that path; no other file can be written or read as input. Setting the stage, " +
 		"recording the verdict, sizing, the map and its settlements, making the drafts, a change to a shipped rule, publishing and " +
 		"looking back are the product manager's own acts, done with the app's buttons; you cannot run them here, so if asked, tell " +
-		"the PM which button to use. Never recommend a verdict. Run the studio script as a plain command, one per Bash call, exactly " +
-		"as the skill spells it: no shell variables, functions, cd or chained commands. If one command is refused, only that " +
+		"the PM which button to use. Never recommend a verdict. Run each MACH command as a plain command, one per Bash call, exactly " +
+		"as the skill spells it, with --json: no shell variables, functions, cd or chained commands. If one command is refused, only that " +
 		"operation is unavailable; the others still work."
 }
 
@@ -159,8 +159,8 @@ func NeedsHostNote(mapInput string) string {
 		"no other file can be written or read as input. Retiring and publishing the needs, choosing between versions of them, " +
 		"bringing in a design, settling its conflicts and publishing it are the product manager's own acts, done with the app's " +
 		"buttons; you cannot run them here, so if asked, tell the PM which button to use. Never offer a technology, never settle a " +
-		"conflict or recommend how, and never accept or recommend an architecture decision. Run the studio script as a plain " +
-		"command, one per Bash call, exactly as the skill spells it: no shell variables, functions, cd or chained commands. If one " +
+		"conflict or recommend how, and never accept or recommend an architecture decision. Run each MACH command as a plain " +
+		"command, one per Bash call, exactly as the skill spells it, with --json: no shell variables, functions, cd or chained commands. If one " +
 		"command is refused, only that operation is unavailable; the others still work."
 }
 
@@ -176,7 +176,7 @@ func PrdHostNote(mapInput string) string {
 		"with the app's buttons; you cannot run them here, so if asked, tell the PM which button to use. When status shows no project " +
 		"yet, also propose a name, a one-sentence vision and one to three outcomes, in your own plain words and never copied from the " +
 		"PRD, as a suggestion the product manager may write into the app's form for naming the product, or change, or ignore. Run the " +
-		"studio script as a plain command, one per Bash call, exactly as the skill spells it: no shell variables, functions, cd or " +
+		"MACH command as a plain command, one per Bash call, exactly as the skill spells it, with --json: no shell variables, functions, cd or " +
 		"chained commands. If one command is refused, only that operation is unavailable; the others still work."
 }
 
@@ -197,19 +197,19 @@ const AnswerQuestionNote = "The builders have asked a question about this slice.
 
 // Paths are the fixed paths one project's interviews use, resolved once.
 type Paths struct {
-	Project    string   // the project's real path; the interviewer's working folder
-	Draft      string   // the draft workspace
-	Home       string   // the interviews folder next to it
-	PluginDir  string   // <Home>/plugin, stable per project
-	SkillDir   string   // the installed studio skill folder (real path)
-	Scripts    []string // studio.py through the plugin link, and its real path
-	Pythons    []string // "python3" and the absolute interpreters it resolves to
-	LinkScript string
-	RealScript string
+	Project string // the project's real path; the interviewer's working folder
+	Draft   string // the draft workspace
+	Home    string // the interviews folder next to it
+	// SkillDir is the studio skill as MACH installs it in the project, .claude/skills/mach-studio:
+	// the interviewer opens it as /mach-studio, and it names MACH's program by its absolute path.
+	SkillDir string
+	// Machs are the absolute paths of MACH's program the model may type: the project's own
+	// .factory/bin/mach (as the skill spells it), the program this host runs, and their real paths.
+	Machs []string
 	// ReadDirs are skill folders outside the project the interview must read (the interview method,
-	// the templates and spec rules that `studio.py where` names). --restricted confines the file
+	// the templates and spec rules that `mach studio where` names). --restricted confines the file
 	// tools to the working folders, so each is added with --add-dir; no rule lets anything there be
-	// written or run.
+	// written or run. An install keeps them inside the project, so there are usually none.
 	ReadDirs []string
 	// Inputs is where the Shape conversation writes the one file it may hand the engine: its idea's
 	// lookups (<Home>/inputs/IDEA-NNN.lookups.json). It is outside the draft workspace, so it can never
@@ -255,8 +255,8 @@ func (p Paths) LookupsInput(ideaID string) string {
 }
 
 // PermissionArgs builds the allow and deny lists for one slice or one idea (POC section 4.5): every
-// rule in each spelling the model may use, the script path quoted and unquoted, through the plugin
-// link and its real path, with each interpreter name.
+// rule in each spelling the model may use: each path of MACH's program, bare and quoted, followed by
+// "studio"; an exact rule both as it is and with --json after it.
 func (p Paths) PermissionArgs(subject string) []string {
 	if IsIdea(subject) {
 		return p.ideaPermissionArgs(subject)
@@ -273,10 +273,10 @@ func (p Paths) PermissionArgs(subject string) []string {
 	var deny []string
 	for _, prefix := range p.prefixes() {
 		for _, op := range allowedOps {
-			allow = append(allow, "Bash("+prefix+op+")")
+			allow = append(allow, exact(prefix+op)...)
 		}
 		for _, op := range allowedSliceOps {
-			allow = append(allow, "Bash("+prefix+fmt.Sprintf(op, sliceID)+")")
+			allow = append(allow, exact(prefix+fmt.Sprintf(op, sliceID))...)
 		}
 		for _, op := range allowedSliceOpsArgs {
 			allow = append(allow, "Bash("+prefix+fmt.Sprintf(op, sliceID)+" *)")
@@ -284,7 +284,8 @@ func (p Paths) PermissionArgs(subject string) []string {
 		if small {
 			widen := prefix + "slice widen " + sliceID
 			for _, rule := range smallChangeRules {
-				allow = append(allow, "Bash("+widen+" --by-rule "+rule+")", "Bash("+widen+" --by-rule="+rule+")")
+				allow = append(allow, exact(widen+" --by-rule "+rule)...)
+				allow = append(allow, exact(widen+" --by-rule="+rule)...)
 			}
 		}
 		deny = append(deny, denyRules(prefix, deniedOps)...)
@@ -308,17 +309,17 @@ func (p Paths) ideaPermissionArgs(ideaID string) []string {
 	input := p.LookupsInput(ideaID)
 	for _, prefix := range p.prefixes() {
 		for _, op := range allowedIdeaOps {
-			allow = append(allow, "Bash("+prefix+op+")")
+			allow = append(allow, exact(prefix+op)...)
 		}
 		for _, op := range allowedIdeaOpsArgs {
 			allow = append(allow, "Bash("+prefix+op+" *)")
 		}
 		for _, op := range allowedIdeaOpsWithID {
-			allow = append(allow, "Bash("+prefix+fmt.Sprintf(op, ideaID)+")")
+			allow = append(allow, exact(prefix+fmt.Sprintf(op, ideaID))...)
 		}
 		for _, spelled := range []string{input, `"` + input + `"`} {
-			allow = append(allow, "Bash("+prefix+"idea lookups "+ideaID+" --from "+spelled+")",
-				"Bash("+prefix+"idea lookups "+ideaID+" --from="+spelled+")")
+			allow = append(allow, exact(prefix+"idea lookups "+ideaID+" --from "+spelled)...)
+			allow = append(allow, exact(prefix+"idea lookups "+ideaID+" --from="+spelled)...)
 		}
 		deny = append(deny, denyRules(prefix, deniedIdeaOps)...)
 	}
@@ -341,15 +342,15 @@ func (p Paths) needsPermissionArgs() []string {
 	designs := p.designIDs()
 	for _, prefix := range p.prefixes() {
 		for _, op := range allowedNeedsOps {
-			allow = append(allow, "Bash("+prefix+op+")")
+			allow = append(allow, exact(prefix+op)...)
 		}
 		for _, op := range allowedNeedsOpsArgs {
 			allow = append(allow, "Bash("+prefix+op+" *)")
 		}
 		for _, id := range designs {
 			for _, spelled := range []string{input, `"` + input + `"`} {
-				allow = append(allow, "Bash("+prefix+"design map "+id+" --from "+spelled+")",
-					"Bash("+prefix+"design map "+id+" --from="+spelled+")")
+				allow = append(allow, exact(prefix+"design map "+id+" --from "+spelled)...)
+				allow = append(allow, exact(prefix+"design map "+id+" --from="+spelled)...)
 			}
 		}
 		deny = append(deny, denyRules(prefix, deniedNeedsOps)...)
@@ -368,16 +369,16 @@ func (p Paths) prdPermissionArgs(prdID string) []string {
 	input := p.PrdMapInput(prdID)
 	for _, prefix := range p.prefixes() {
 		for _, op := range allowedPrdOps {
-			allow = append(allow, "Bash("+prefix+op+")")
+			allow = append(allow, exact(prefix+op)...)
 		}
 		for _, op := range allowedPrdOpsWithID {
-			allow = append(allow, "Bash("+prefix+fmt.Sprintf(op, prdID)+")")
+			allow = append(allow, exact(prefix+fmt.Sprintf(op, prdID))...)
 		}
 		show := prefix + "prd show " + prdID
 		allow = append(allow, "Bash("+show+" --lines *)", "Bash("+show+" --lines=*)")
 		for _, spelled := range []string{input, `"` + input + `"`} {
-			allow = append(allow, "Bash("+prefix+"prd map "+prdID+" --from "+spelled+")",
-				"Bash("+prefix+"prd map "+prdID+" --from="+spelled+")")
+			allow = append(allow, exact(prefix+"prd map "+prdID+" --from "+spelled)...)
+			allow = append(allow, exact(prefix+"prd map "+prdID+" --from="+spelled)...)
 		}
 		deny = append(deny, denyRules(prefix, deniedPrdOps)...)
 	}
@@ -385,17 +386,26 @@ func (p Paths) prdPermissionArgs(prdID string) []string {
 	return append(append([]string{"--allowedTools"}, allow...), append([]string{"--disallowedTools"}, deny...)...)
 }
 
-// prefixes is every spelling of "<python> <studio.py> " the model may type.
+// prefixes is every spelling of "<mach> studio " the model may type: each path of the program, bare,
+// in single quotes (as the skill quotes a path with a space) and in double quotes.
 func (p Paths) prefixes() []string {
 	var out []string
-	for _, script := range p.Scripts {
-		for _, spelled := range []string{script, `"` + script + `"`} {
-			for _, py := range p.Pythons {
-				out = append(out, py+" "+spelled+" ")
-			}
+	for _, mach := range p.Machs {
+		for _, spelled := range spellings(mach) {
+			out = append(out, spelled+" studio ")
 		}
 	}
 	return out
+}
+
+func spellings(path string) []string {
+	return []string{path, "'" + path + "'", `"` + path + `"`}
+}
+
+// exact is an exact allow rule for a command, as it is and with --json after it: the skill gives
+// every MACH command --json.
+func exact(command string) []string {
+	return []string{"Bash(" + command + ")", "Bash(" + command + " --json)"}
 }
 
 func denyRules(prefix string, ops []string) []string {
@@ -421,7 +431,7 @@ type TurnOptions struct {
 // so it can never be read as an option.
 func (p Paths) Args(subject string, o TurnOptions, message string) []string {
 	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-		"--restricted", "--plugin-dir", p.PluginDir}
+		"--restricted"}
 	for _, dir := range p.ReadDirs {
 		args = append(args, "--add-dir", dir)
 	}
@@ -450,7 +460,7 @@ func (p Paths) Args(subject string, o TurnOptions, message string) []string {
 	return append(args, "--", message)
 }
 
-// keptEnvironment is all the interviewer inherits: enough to find itself, Python and Git, and the
+// keptEnvironment is all the interviewer inherits: enough to find itself, MACH's program and Git, and the
 // person's own Claude Code sign-in. Never a key, a token or the host's other variables.
 var keptEnvironment = []string{"HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "TMPDIR", "SHELL", "TERM"}
 
@@ -533,28 +543,36 @@ var twoWordCommands = map[string]bool{"slice": true, "epic": true, "wave": true,
 	"need": true, "design": true, "prd": true}
 
 // studioOp finds the engine operation in a shell command, or "" with ok=false when the command
-// does not run the studio script.
+// does not run `mach studio`.
 func (p Paths) studioOp(command string) (string, bool) {
-	for _, script := range []string{p.RealScript, p.LinkScript} {
-		for _, spelled := range []string{`"` + script + `"`, script} { // quoted first: the skill quotes it
-			if idx := strings.Index(command, spelled); idx >= 0 {
-				var words []string
-				for _, w := range strings.Fields(command[idx+len(spelled):]) {
-					if !strings.HasPrefix(w, "--project") {
-						words = append(words, w)
-					}
-				}
-				switch {
-				case len(words) > 1 && twoWordCommands[words[0]]:
-					return words[0] + " " + words[1], true
-				case len(words) > 0:
-					return words[0], true
-				}
-				return "", true
+	for _, mach := range p.Machs {
+		for _, spelled := range spellings(mach)[1:] { // quoted first: the skill quotes a path with a space
+			if idx := strings.Index(command, spelled+" studio"); idx >= 0 {
+				return studioWords(command[idx+len(spelled+" studio"):]), true
 			}
+		}
+		if idx := strings.Index(command, mach+" studio"); idx >= 0 {
+			return studioWords(command[idx+len(mach+" studio"):]), true
 		}
 	}
 	return "", false
+}
+
+// studioWords is the operation named by the words after `mach studio`, without the common flags.
+func studioWords(rest string) string {
+	var words []string
+	for _, w := range strings.Fields(rest) {
+		if !strings.HasPrefix(w, "--project") && w != "--json" && w != "--app" {
+			words = append(words, w)
+		}
+	}
+	switch {
+	case len(words) > 1 && twoWordCommands[words[0]]:
+		return words[0] + " " + words[1]
+	case len(words) > 0:
+		return words[0]
+	}
+	return ""
 }
 
 func inputString(input map[string]any, key string) string {

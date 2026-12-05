@@ -1,0 +1,113 @@
+{
+  "epics": {},
+  "form": null,
+  "needs": {
+    "approved_by": "ada-pm",
+    "base_revision": 4,
+    "issue": 1,
+    "none": [],
+    "published": [
+      {
+        "kind": "people",
+        "need_id": "TN-01",
+        "revision": 1,
+        "statement": "About three hundred staff use it from two offices, busiest on Monday mornings.",
+        "status": "active",
+        "why": "It sets how large it must be."
+      },
+      {
+        "kind": "data",
+        "need_id": "TN-02",
+        "revision": 1,
+        "statement": "Invitations are kept at most one year; member names and email addresses are personal data.",
+        "status": "active",
+        "why": "Privacy law."
+      },
+      {
+        "kind": "priority",
+        "need_id": "TN-03",
+        "revision": 1,
+        "statement": "When safety and speed of change conflict, safety wins.",
+        "status": "active",
+        "why": "A mistake costs more than a delay."
+      }
+    ],
+    "published_at": "2026-12-04T16:55:14Z",
+    "revision": 4,
+    "run": null,
+    "saved": "github",
+    "sha256": "657f4940fd6e807b9f957f3e264a251947580094c64b43ee07e665b3c981a916"
+  },
+  "order": {},
+  "principles": {},
+  "project": {
+    "number": 1,
+    "pin_tried": true,
+    "pinned": true,
+    "text_sha256": "fc93777c1fce8e03a75f061304d554f19387926f9719fa6508abd4851bb1e7e4"
+  },
+  "repository": "acme/team-space",
+  "schema_version": 1,
+  "seen": {
+    "clashes": [],
+    "epics": [],
+    "needs": {
+      "approved": true,
+      "approved_by": "ada-pm",
+      "intact": true,
+      "issue": 1,
+      "needs": [
+        {
+          "kind": "people",
+          "need_id": "TN-01",
+          "revision": 1,
+          "statement": "About three hundred staff use it from two offices, busiest on Monday mornings.",
+          "status": "active",
+          "why": "It sets how large it must be."
+        },
+        {
+          "kind": "data",
+          "need_id": "TN-02",
+          "revision": 1,
+          "statement": "Invitations are kept at most one year; member names and email addresses are personal data.",
+          "status": "active",
+          "why": "Privacy law."
+        },
+        {
+          "kind": "priority",
+          "need_id": "TN-03",
+          "revision": 1,
+          "statement": "When safety and speed of change conflict, safety wins.",
+          "status": "active",
+          "why": "A mistake costs more than a delay."
+        }
+      ],
+      "none": [],
+      "read_at": "2026-12-04T16:55:14Z",
+      "revision": 4,
+      "sha256": "657f4940fd6e807b9f957f3e264a251947580094c64b43ee07e665b3c981a916"
+    },
+    "order_not_read": [],
+    "order_taken": [],
+    "principles": {
+      "issue": 1,
+      "read_at": "2026-12-04T16:55:12Z",
+      "revision": null
+    },
+    "problem": null,
+    "problem_at": null,
+    "project": [
+      {
+        "name": "Team Space",
+        "number": 1,
+        "project_id": "team-space",
+        "state": "open"
+      }
+    ],
+    "refreshed_at": "2026-12-04T16:55:12Z",
+    "slices": {},
+    "taken": [],
+    "text_changed": {}
+  },
+  "slices": {}
+}

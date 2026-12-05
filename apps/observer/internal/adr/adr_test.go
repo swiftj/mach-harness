@@ -9,10 +9,10 @@ import (
 	"testing"
 )
 
-// The shared fixture (tests/fixtures/adr-parity): tests/test_adr_floor_parity.py holds adr.py to the
-// same expected.json, so this reader cannot drift from adr.py silently.
-func TestParityWithAdrPy(t *testing.T) {
-	root := filepath.Join("..", "..", "..", "..", "tests", "fixtures", "adr-parity")
+// The shared fixture (apps/mach/internal/adr/testdata/adr-parity): mach's own ADR reader is held to the
+// same expected.json, so this reader cannot drift from it silently.
+func TestParityWithMachsReader(t *testing.T) {
+	root := filepath.Join("..", "..", "..", "mach", "internal", "adr", "testdata", "adr-parity")
 	raw, err := os.ReadFile(filepath.Join(root, "expected.json"))
 	if err != nil {
 		t.Fatal(err)

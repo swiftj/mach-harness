@@ -1,0 +1,14 @@
+{
+  "principles": [
+    {
+      "id": "PP-01",
+      "reason": "Members trust a reason.",
+      "revision": 1,
+      "statement": "A member MUST be told why a renewal is refused.",
+      "status": "active",
+      "title": "Tell before refusing"
+    }
+  ],
+  "project_id": "team-space",
+  "schema_version": 1
+}

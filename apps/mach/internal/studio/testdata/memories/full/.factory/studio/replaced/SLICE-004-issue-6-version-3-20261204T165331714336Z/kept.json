@@ -1,0 +1,16 @@
+{
+  "at": null,
+  "by": "ben-pm",
+  "files": [
+    "issue.md",
+    "spec.md",
+    "why.md"
+  ],
+  "issue": 6,
+  "kept_at": "2026-12-04T16:53:31Z",
+  "name": "SLICE-004-issue-6-version-3-20261204T165331714336Z",
+  "revision": 3,
+  "schema_version": 1,
+  "slice_id": "SLICE-004",
+  "what": "slice"
+}

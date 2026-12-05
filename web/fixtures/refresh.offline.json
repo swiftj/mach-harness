@@ -6,7 +6,7 @@
     "requests": {
       "repository": "acme/team-space",
       "refreshed": false,
-      "refreshed_at": "2026-11-24T13:28:24Z",
+      "refreshed_at": "2026-12-04T23:24:24Z",
       "problem": "GitHub could not be reached. The GitHub tool (gh) said: \"error connecting to api.github.com\".",
       "truncated": false,
       "truncated_note": null,
@@ -20,7 +20,7 @@
       "repository": null,
       "refreshed": false,
       "problem": "GitHub could not be reached. The GitHub tool (gh) said: \"error connecting to api.github.com\".",
-      "refreshed_at": "2026-11-24T13:28:24Z",
+      "refreshed_at": "2026-12-04T23:24:24Z",
       "form": "sub_issues",
       "project_issue": 1,
       "project_url": "https://github.com/acme/team-space/issues/1",
@@ -66,7 +66,10 @@
               "question": null
             }
           ],
-          "title": "Invite a teammate"
+          "title": "Invite a teammate",
+          "approved_by": "ada-pm",
+          "approved_by_you": true,
+          "not_approved": null
         },
         {
           "slice_id": "SLICE-002",
@@ -103,7 +106,10 @@
               "question": "FR-02 says a pending invitation holds a seat, but INV-03 says only accepted members count against the seat limit. Which one wins?"
             }
           ],
-          "title": "Remove a teammate"
+          "title": "Remove a teammate",
+          "approved_by": "ada-pm",
+          "approved_by_you": true,
+          "not_approved": null
         },
         {
           "slice_id": "SLICE-003",
@@ -140,17 +146,20 @@
               "question": null
             }
           ],
-          "title": "Resend an invitation"
+          "title": "Resend an invitation",
+          "approved_by": "ada-pm",
+          "approved_by_you": true,
+          "not_approved": null
         },
         {
           "slice_id": "SLICE-004",
           "in_workspace": true,
-          "saved": null,
+          "saved": "github",
           "unfinished": false,
           "issue": 6,
           "url": "https://github.com/acme/team-space/issues/6",
-          "state_label": null,
-          "revision": 2,
+          "state_label": "mach:ready",
+          "revision": 4,
           "changed_on_github": false,
           "newer_elsewhere": false,
           "number_taken": false,
@@ -159,25 +168,28 @@
           "question_note": null,
           "shipped_issues": [],
           "times": {
-            "marked_ready": null,
+            "marked_ready": "2026-11-17T14:00:26Z",
             "building": null,
             "question": null,
             "shipped": null
           },
-          "progress": "ready_for_approval",
+          "progress": "ready_to_build",
           "on_github": [
             {
               "issue": 6,
               "state": "open",
-              "state_label": null,
-              "revision": 2,
+              "state_label": "mach:ready",
+              "revision": 4,
               "title": "Rename a teammate",
               "matches_approval": true,
-              "approved_by": "ben-pm",
+              "approved_by": "ada-pm",
               "question": null
             }
           ],
-          "title": "Rename a teammate"
+          "title": "Rename a teammate",
+          "approved_by": "ada-pm",
+          "approved_by_you": true,
+          "not_approved": null
         },
         {
           "slice_id": "SLICE-005",
@@ -214,15 +226,60 @@
               "question": null
             }
           ],
-          "title": "Someone else's slice"
+          "title": "Someone else's slice",
+          "approved_by": null,
+          "approved_by_you": false,
+          "not_approved": null
+        },
+        {
+          "slice_id": "SLICE-006",
+          "in_workspace": true,
+          "saved": "github",
+          "unfinished": false,
+          "issue": 7,
+          "url": "https://github.com/acme/team-space/issues/7",
+          "state_label": "mach:ready",
+          "revision": 1,
+          "changed_on_github": false,
+          "newer_elsewhere": false,
+          "number_taken": false,
+          "same_moment": null,
+          "question": null,
+          "question_note": null,
+          "shipped_issues": [],
+          "times": {
+            "marked_ready": "2026-11-17T14:00:30Z",
+            "building": null,
+            "question": null,
+            "shipped": null
+          },
+          "progress": "ready_to_build",
+          "on_github": [
+            {
+              "issue": 7,
+              "state": "open",
+              "state_label": "mach:ready",
+              "revision": 1,
+              "title": "Invite by link",
+              "matches_approval": true,
+              "approved_by": "ada-pm",
+              "question": null
+            }
+          ],
+          "title": "Invite by link",
+          "approved_by": "ada-pm",
+          "approved_by_you": true,
+          "not_approved": null
         },
         {
           "slice_id": "SLICE-009",
           "in_workspace": true,
           "saved": null,
           "unfinished": true,
-          "issue": 7,
-          "url": "https://github.com/acme/team-space/issues/7",
+          "issue": 8,
+          "url": "https://github.com/acme/team-space/issues/8",
+          "approved_by": null,
+          "approved_by_you": false,
           "state_label": null,
           "revision": null,
           "changed_on_github": false,
@@ -232,6 +289,7 @@
           "question": null,
           "question_note": null,
           "shipped_issues": [],
+          "not_approved": null,
           "times": {
             "marked_ready": null,
             "building": null,
@@ -274,14 +332,14 @@
               "title": "Rename a teammate",
               "in_workspace": true,
               "issue": 6,
-              "state_label": null
+              "state_label": "mach:ready"
             },
             {
               "slice_id": "SLICE-006",
               "title": "Invite by link",
               "in_workspace": true,
-              "issue": null,
-              "state_label": null
+              "issue": 7,
+              "state_label": "mach:ready"
             },
             {
               "slice_id": "SLICE-007",
@@ -294,7 +352,7 @@
               "slice_id": "SLICE-009",
               "title": "Invite with a message",
               "in_workspace": true,
-              "issue": 7,
+              "issue": 8,
               "state_label": null
             }
           ],
@@ -303,9 +361,10 @@
             "SLICE-003",
             "SLICE-001",
             "SLICE-002",
-            "SLICE-004"
+            "SLICE-004",
+            "SLICE-006"
           ],
-          "github_read_at": "2026-11-24T13:28:24Z",
+          "github_read_at": "2026-12-04T23:24:26Z",
           "matches_github": true,
           "unfinished": false,
           "taken_from_github": false,
@@ -347,7 +406,7 @@
           "revision": null,
           "approved": null,
           "approved_by": null,
-          "read_at": "2026-11-24T13:28:24Z"
+          "read_at": "2026-12-04T23:24:24Z"
         },
         "newer_elsewhere": false,
         "changed_on_github": false
@@ -356,7 +415,29 @@
       "changed_elsewhere": [],
       "text_taken": []
     },
-    "factory_authorized": false
+    "factory_authorized": false,
+    "joined": {
+      "factory_authorized": false,
+      "github": {
+        "advice": null,
+        "checked": false,
+        "connected": true,
+        "kind": null,
+        "problem": "GitHub could not be reached. The GitHub tool (gh) said: \"error connecting to api.github.com\"."
+      },
+      "joined": false,
+      "note": "MACH could not check GitHub at 2026-12-04 23:24 UTC: GitHub could not be reached. The GitHub tool (gh) said: \"error connecting to api.github.com\". What you see is from the last check that worked, at 2026-12-04 23:24 UTC. Nothing of yours is lost; MACH checks again when you refresh. Nothing here was changed.",
+      "project": null,
+      "remaining": null,
+      "taken": {
+        "epics": [],
+        "ideas": [],
+        "needs": false,
+        "principles": false,
+        "project": false,
+        "slices": []
+      }
+    }
   },
   "refused": null,
   "hint": null

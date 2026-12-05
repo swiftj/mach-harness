@@ -1,7 +1,7 @@
 package server
 
 // "Needs you" and the Factory's stop (design M23 3 and 4.1): the observer's only routes that run
-// anything, and its only two that change anything. Each runs MACH's own run.py through
+// anything, and its only two that change anything. Each runs MACH's own program, mach, through
 // internal/act, the one package that starts a process, with a fixed argument vector:
 //
 //	GET  /api/v1/needs                    decide --json (reads only), cached briefly; the tickets a
@@ -12,7 +12,7 @@ package server
 //
 // A write passes every check a read does, then CheckStateChange (Origin and the session's CSRF
 // token), a JSON content type and a capped body (ServeHTTP and readBody). The person's name sent
-// with a decision goes to run.py and is never sent back; run.py's sentences come back with it taken
+// with a decision goes to mach and is never sent back; mach's sentences come back with it taken
 // out (act.ParseDecided).
 
 import (
@@ -31,7 +31,7 @@ import (
 	"mach/observer/internal/redact"
 )
 
-// Actor runs MACH's run.py for the Floor (*act.Runner).
+// Actor runs MACH's program for the Floor (*act.Runner).
 type Actor interface {
 	Needs(ctx context.Context) act.Reply
 	Status(ctx context.Context) act.Reply
@@ -39,7 +39,7 @@ type Actor interface {
 	Decide(ctx context.Context, d act.Decision, allowed func(ticket, option string) bool) act.Reply
 }
 
-// How long a read of run.py is used again: a new record in the index reads "Needs you" again at
+// How long a read of mach is used again: a new record in the index reads "Needs you" again at
 // once; with none, it is read again after needsTTL. The Factory's running state is read again
 // after runningTTL (in the background once one is known).
 const (
@@ -55,7 +55,7 @@ const (
 // writeRoute: the only paths a POST may reach. Everything else answers GET only.
 var writeRoute = regexp.MustCompile(`^/api/v1/(needs/[^/]+/[^/]+|factory/stop|host/stop)$`)
 
-// unavailableWords: what the page is told when run.py was not found.
+// unavailableWords: what the page is told when mach was not found.
 const unavailableWords = "MACH was not found beside the observer or in this project, so the Factory Floor cannot record decisions here. The commands to run in Claude Code are shown instead."
 
 // needsCache is the last "Needs you" read and the decisions it offered.
@@ -79,7 +79,7 @@ func (s *Server) unavailable(w http.ResponseWriter) {
 	writeJSON(w, http.StatusServiceUnavailable, fail(KindUnavailable, unavailableWords))
 }
 
-// replyError maps a run of run.py that gave no JSON object to the envelope.
+// replyError maps a run of mach that gave no answer (a refusal, a conflict, a failure) to the envelope.
 func replyError(w http.ResponseWriter, reply act.Reply) {
 	switch reply.Kind {
 	case act.KindRefused:
@@ -339,8 +339,8 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
 }
 
 // running is `factory status`'s answer on whether a supervisor runs, for /factory/status. The first
-// read waits for run.py; after that a stale answer is served while it is read again in the
-// background. Nil when run.py is not there or has not answered.
+// read waits for mach; after that a stale answer is served while it is read again in the
+// background. Nil when mach is not there or has not answered.
 func (s *Server) running(ctx context.Context) *act.Running {
 	if s.opts.Act == nil {
 		return nil
@@ -382,7 +382,7 @@ func (s *Server) running(ctx context.Context) *act.Running {
 func (s *Server) forgetRunning() {
 	s.runningCache.mu.Lock()
 	if !s.runningCache.reading {
-		s.runningCache.data = nil // the next read waits for run.py: what the page shows next is after the act
+		s.runningCache.data = nil // the next read waits for mach: what the page shows next is after the act
 	}
 	s.runningCache.at = time.Time{}
 	s.runningCache.mu.Unlock()
@@ -393,7 +393,7 @@ func (s *Server) forgetRunning() {
 var needsFreeText = []map[string]any{
 	{"route": "/api/v1/needs", "path": "tickets[].situation.title", "from": "cell.json title", "max": 120},
 	{"route": "/api/v1/needs", "path": "tickets[].situation.reason", "from": "the line's reason for the stop, quoting station records", "max": 300},
-	{"route": "/api/v1/needs", "path": "tickets[].situation.causes[]", "from": "reviewers, the verifier and test runs (explain.py)", "max": 300},
+	{"route": "/api/v1/needs", "path": "tickets[].situation.causes[]", "from": "reviewers, the verifier and test runs (mach explain)", "max": 300},
 	{"route": "/api/v1/needs", "path": "tickets[].situation.parked.reason", "from": "the supervisor's record", "max": 300},
 	{"route": "/api/v1/needs", "path": "tickets[].situation.approval_reasons[]", "from": "review decision.json", "max": 200},
 	{"route": "/api/v1/needs", "path": "tickets[].situation.adr", "from": "the ADR and the planner's conflict record", "max": 300},
@@ -405,8 +405,8 @@ var needsFreeText = []map[string]any{
 	{"route": "/api/v1/needs", "path": "tickets[].situation.merge_retry.tests[]", "from": "the test runner's names for the tests that failed twice at the merge (cell.json merge_retry)", "max": 200},
 	{"route": "/api/v1/needs", "path": "tickets[].questions[].text", "from": "the spec's Open questions", "max": 300},
 	{"route": "/api/v1/needs", "path": "tickets[].questions[].follow_up", "from": "the spec's Open questions", "max": 300},
-	{"route": "/api/v1/needs", "path": "tickets[] (every path the reply's data_fields lists)", "from": "decide.py DATA_FIELDS", "max": 300},
+	{"route": "/api/v1/needs", "path": "tickets[] (every path the reply's data_fields lists)", "from": "mach decide's data_fields", "max": 300},
 	{"route": "/api/v1/needs", "path": "parked[].situation.title", "from": "cell.json title", "max": 120},
 	{"route": "/api/v1/needs", "path": "parked[].situation.summary", "from": "the parking record's sentence: who parked the ticket, when, and their words (cell.json parked)", "max": 1000},
-	{"route": "/api/v1/needs", "path": "parked[] (every path the reply's data_fields lists)", "from": "decide.py DATA_FIELDS", "max": 2000},
+	{"route": "/api/v1/needs", "path": "parked[] (every path the reply's data_fields lists)", "from": "mach decide's data_fields", "max": 2000},
 }

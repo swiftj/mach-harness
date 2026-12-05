@@ -1,7 +1,7 @@
 /**
  * DEVELOPMENT ONLY. Several product managers sharing one GitHub repository (M20 A3 and A4), used by fixtureTransport under
  * `vite --mode fixtures` when the address has `?team=`. Every answer is a real engine run from web/fixtures, written by
- * web/fixtures/team_memory.py on two product managers' clones of one repository (Ada and Ben; the app is Ben's unless
+ * web/fixtures/scenarios/team.mjs on two product managers' clones of one repository (Ada and Ben; the app is Ben's unless
  * said). It remembers what the person did on the page, so each state can be walked to its end; reloading starts again.
  *
  *   ?team=same-moment#/slices/SLICE-001      Ben marks SLICE-001 ready at the same moment as Ada's, which GitHub made first and

@@ -1,5 +1,5 @@
 // Screenshots and accessibility checks of the shell owner's screens, in the real Go host, against
-// real projects built through the engine (scripts/scenario.py).
+// real projects built through MACH's program (scripts/scenario.mjs).
 //
 //   pnpm --filter @mach/product-studio build && node scripts/capture.mjs
 //
@@ -50,12 +50,12 @@ async function settle(page) {
   await page.waitForTimeout(500);
 }
 
-const { binary, scratch } = buildHost();
+const { binary, scratch, mach } = buildHost();
 const browser = await chromium.launch();
 
 for (const scenario of ["empty", "established"]) {
-  const built = JSON.parse(execFileSync("python3", [join(app, "scripts/scenario.py"), scenario], { encoding: "utf8" }));
-  const host = await startHost(binary, built.project, { ...process.env, ...built.env });
+  const built = JSON.parse(execFileSync(process.execPath, [join(app, "scripts/scenario.mjs"), scenario], { encoding: "utf8", env: { ...process.env, MACH_BIN: mach } }));
+  const host = await startHost(binary, mach, built.project, { ...process.env, ...built.env });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   const watcher = await watch(page, host.origin);

@@ -4,7 +4,7 @@
  */
 import { approverName, eventTypeWords, gateStateWords, outcomeWords, personWords, reasonWords, visitStatusOf, type GateEvaluation, type GateState, type StationVisit } from "../../sim";
 
-/** The stations' own outcome words (review.py, verify.py) in plain words; the raw word stays beside them. */
+/** The stations' own outcome words (mach review, mach verify) in plain words; the raw word stays beside them. */
 const STATION_OUTCOME_WORDS: Readonly<Record<string, string>> = {
   AWAITING_HUMAN: "review approved; waiting for a person's approval",
   APPROVED: "approved",
@@ -58,13 +58,13 @@ export function visitStateWords(visit: Pick<StationVisit, "station" | "leftAt" |
 }
 
 /**
- * The reason codes the stations record with `gate.evaluated` (skills/<station>/scripts: the codes
+ * The reason codes the stations record with `gate.evaluated` (mach, a station at a time: the codes
  * written in the record itself and the `code` of each refusal the station raises), in plain words.
  * Each is read from the station's own message for that code; a code not listed here is shown as
  * recorded, never guessed at.
  */
 export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
-  // intent station: groom and plan (cell.py)
+  // intent station: groom and plan (mach intent)
   "spec-invalid": "the slice's spec did not pass its check",
   "open-questions": "the spec still has open questions",
   "plan-invalid": "the plan did not pass its check",
@@ -83,7 +83,7 @@ export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
   "adr-exception": "an engineer recorded an exception to an architecture decision",
   "adr-accepted": "an engineer accepted the architecture decision the plan proposes",
   "adr-not-accepted": "the plan proposes an architecture decision no engineer has accepted yet",
-  // intent station: its other refusals (the code of each CellError in cell.py); not-recorded is the last resort
+  // intent station: its other refusals (mach intent: the code of each refusal); not-recorded is the last resort
   "adr-accept-failed": "the architecture decision could not be marked accepted",
   "adr-baseline-missing": "a required architecture decision has not been accepted yet",
   "adr-exists": "an architecture decision with that name already exists",
@@ -142,11 +142,11 @@ export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
   "work-on-main": "the ticket's work is already on main",
   "worktree-not-removed": "git would not remove a lane's workspace",
   "not-recorded": "no reason was recorded",
-  // audit station: the readiness tier (audit.py)
+  // audit station: the readiness tier (mach audit)
   gold: "readiness tier Gold",
   silver: "readiness tier Silver",
   bronze: "readiness tier Bronze",
-  // build station: what a recorded override let through (build.py OVERRIDDEN_GATE)
+  // build station: what a recorded override let through (the build station's OverriddenGate)
   "test-amended": "a committed test was changed",
   "files-outside-plan": "files outside the plan were changed",
   "test-passed-first-run": "a new test passed before any code was written",
@@ -155,7 +155,7 @@ export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
   "no-baseline": "the project has no test suite yet",
   "impl-already-done": "the work was already done",
   "not-a-secret": "what looked like a secret is not one",
-  // build station: its own records and refusals (build.py, landing.py)
+  // build station: its own records and refusals, the join's landing included (mach build)
   "not-finished": "not every task is finished, or a spec ID has no test",
   "round-limit": "the ticket has used every round it is allowed",
   "commands-set": "the build's commands were set",
@@ -169,7 +169,7 @@ export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
   "landed-on-moved-branch": "the lanes landed on the ticket's branch, which moved while they were open",
   "step-recovered": "an interrupted step was recovered: its commit was found and recorded",
   "lane-made-fresh": "a lane was made fresh, because its folder, branch or record belonged to another build",
-  // build station: refusals of the lanes and the join (build.py, landing.py)
+  // build station: refusals of the lanes and the join (mach build)
   "already-handed-back": "the lane was already handed back",
   "already-joined": "the lanes are already joined",
   "lanes-not-open": "the lanes are not open",
@@ -235,7 +235,14 @@ export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
   "join-worktree-failed": "the join's worktree could not be made",
   "join-worktree-foreign": "the join's folder holds another worktree",
   "join-worktree-stuck": "an earlier join's worktree could not be removed",
-  // build station: other refusals (build.py)
+  "one-lane": "lanes are joined only when two or more were opened and every task names its lane",
+  "suite-moved-head": "the test command changed the checked-out commit, so its result is not a run of the landed work",
+  "set-aside-failed": "a working copy's uncommitted files could not be set aside",
+  "no-plan": "the plan named is not a file",
+  "not-a-project": "the folder named is not a project where MACH has run",
+  "not-joined": "the build station's test runner was not available for this step",
+  "settings-unreadable": "the project's settings could not be read",
+  // build station: other refusals (mach build)
   "no-reason": "no reason was given",
   "nothing-to-set": "no command was named to set",
   "command-empty": "the command given is empty",
@@ -283,7 +290,7 @@ export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
   "baseline-red": "the tests already failed before any change",
   "baseline-red-after-main": "the tests fail once the latest main is merged in",
   "main-conflict": "bringing the branch up to date with main conflicts",
-  // the builder's resolution of a conflict with main (build.py resolve-main, 0.31.0)
+  // the builder's resolution of a conflict with main (mach build resolve-main)
   "backed-out": "the builder backed its merge of main out, and the branch is as it was",
   "needs-the-spec-changed": "the builder could not resolve the conflict with main without changing what the spec asks",
   "tests-fail": "the tests fail on the resolved merge",
@@ -332,7 +339,8 @@ export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
   "lanes-not-done": "not every lane is done",
   "lanes-not-ready": "the tasks before the lanes are not done yet",
   "no-free-place": "no place is free for another builder",
-  // merge station (merge.py)
+  // merge station (mach merge)
+  "merge-refused": "merging is not allowed yet: each reason is named",
   "landed-overlap": "what landed on main since approval touches the same ground",
   "main-moved": "main moved on since the ticket was tested",
   "main-moving": "main kept moving while the ticket was being merged",
@@ -347,14 +355,14 @@ export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
   "tests-outside-ticket": "tests outside this ticket's files failed twice, so it waits for a person to try the merge again; no round was used",
   "suspected-flaky": "tests outside this ticket's files failed, then passed when run again, so they are suspected flaky",
   "no-stopped-merge": "there is no stopped merge to try again or send back",
-  // review station (review.py)
+  // review station (mach review)
   "no-passing-verification": "there is no passing verification",
   "evidence-missing": "evidence the verification lists is missing",
   "votes-missing": "not every seat has voted",
   "scan-unanswered": "the security scan has items no one answered",
   "still-rejected": "the round would still be rejected",
   "not-awaiting-human": "the ticket is not waiting for a person's approval",
-  // verify station (verify.py)
+  // verify station (mach verify)
   "cannot-drive": "the app could not be driven here, for a reason outside the build",
   "verify-again": "a person set the verification aside, to verify again from the start",
   "incomplete-evidence": "the evidence is incomplete",

@@ -1,0 +1,11 @@
+{
+  "acceptance_criteria": [
+    "Invoices are sent"
+  ],
+  "epic_id": "EPIC-002",
+  "project_id": "team-space",
+  "revision": 1,
+  "schema_version": 1,
+  "status": "open",
+  "title": "Billing"
+}

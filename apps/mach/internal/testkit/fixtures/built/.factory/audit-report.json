@@ -1,0 +1,1 @@
+{"timestamp": "2026-12-04T13:27:23+00:00", "head": "753276840e17789e7ca81ee4bd6401dcadceb23c", "readiness_tier": "Gold", "blockers": [], "commands": {"test": {"command": "@@PYTHON@@ -m unittest discover -s tests"}, "lint": {"command": null}}}

@@ -1,0 +1,594 @@
+{
+  "ticket_id": "2",
+  "risk": "High",
+  "spec_path": "specs/slices/SLICE-001-invite-a-teammate-by-email.md",
+  "slice_id": "SLICE-001",
+  "title": "Invite a teammate by email",
+  "summary": {
+    "actor": "Workspace admin",
+    "trigger": "The admin submits one email address on the Members page",
+    "outcome": "The invitee receives an invitation email and one seat is held for them"
+  },
+  "in_scope": [
+    "Inviting one teammate by email from the Members page",
+    "Holding a seat for the invitee as soon as the invitation is sent",
+    "Refusing invitations that break a seat, duplicate, or email rule"
+  ],
+  "out_of_scope": [],
+  "preconditions": [
+    "The admin is signed in to a workspace with at least one purchased seat",
+    "The workspace's purchased seat count is known"
+  ],
+  "invariants": [
+    {
+      "id": "INV-01",
+      "text": "A workspace MUST NOT have more members and pending invitations than purchased seats."
+    },
+    {
+      "id": "INV-02",
+      "text": "An email address MUST NOT hold more than one membership or pending invitation in the same workspace."
+    },
+    {
+      "id": "INV-03",
+      "text": "An invitation link MUST stop working 7 days after it is sent."
+    },
+    {
+      "id": "INV-04",
+      "text": "An invitation MUST be sent only to an email address that has text before and after a single at sign."
+    }
+  ],
+  "functional_requirements": [
+    {
+      "id": "FR-01",
+      "pattern": "event-driven",
+      "text": "When the admin submits an invitation that passes every check, the system SHALL reserve one seat for the invitee."
+    },
+    {
+      "id": "FR-02",
+      "pattern": "event-driven",
+      "text": "When a seat is reserved for an invitee, the system SHALL send the invitation email to the invitee within 60 seconds."
+    },
+    {
+      "id": "FR-03",
+      "pattern": "unwanted-behavior",
+      "text": "If the email address is not valid, then the system SHALL reject the invitation and display \"Enter a valid email address.\""
+    },
+    {
+      "id": "FR-04",
+      "pattern": "unwanted-behavior",
+      "text": "If every purchased seat is in use, then the system SHALL reject the invitation and display \"All seats are in use. Add seats to invite more people.\""
+    },
+    {
+      "id": "FR-05",
+      "pattern": "unwanted-behavior",
+      "text": "If the email address already belongs to a member or a pending invitation, then the system SHALL reject the invitation and display \"This person is already a member or has a pending invitation.\""
+    },
+    {
+      "id": "FR-06",
+      "pattern": "unwanted-behavior",
+      "text": "If the email service does not accept the invitation email within 60 seconds, then the system SHALL display \"We couldn't send the invitation. Try again in a few minutes.\""
+    },
+    {
+      "id": "FR-07",
+      "pattern": "unwanted-behavior",
+      "text": "If the admin's account is suspended, then the system SHALL reject the invitation and display \"Your account is suspended. Contact your workspace owner.\""
+    },
+    {
+      "id": "FR-08",
+      "pattern": "unwanted-behavior",
+      "text": "If the invitation email cannot be sent, then the system SHALL release the reserved seat."
+    },
+    {
+      "id": "FR-09",
+      "pattern": "ubiquitous",
+      "text": "The system SHALL show the number of seats in use on the Members page."
+    }
+  ],
+  "decision_matrix": {
+    "conditions": [
+      {
+        "name": "Admin active",
+        "values": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "name": "Email valid",
+        "values": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "name": "Already member or invited",
+        "values": [
+          "Yes",
+          "No"
+        ]
+      },
+      {
+        "name": "Seat available",
+        "values": [
+          "Yes",
+          "No"
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "R1",
+        "conditions": {
+          "Admin active": [
+            "No"
+          ],
+          "Email valid": [
+            "Yes",
+            "No"
+          ],
+          "Already member or invited": [
+            "Yes",
+            "No"
+          ],
+          "Seat available": [
+            "Yes",
+            "No"
+          ]
+        },
+        "expected_outcome": "Rejected with \"Your account is suspended. Contact your workspace owner.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-07"
+        ]
+      },
+      {
+        "id": "R2",
+        "conditions": {
+          "Admin active": [
+            "Yes"
+          ],
+          "Email valid": [
+            "No"
+          ],
+          "Already member or invited": [
+            "Yes",
+            "No"
+          ],
+          "Seat available": [
+            "Yes",
+            "No"
+          ]
+        },
+        "expected_outcome": "Rejected with \"Enter a valid email address.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-03",
+          "INV-04"
+        ]
+      },
+      {
+        "id": "R3",
+        "conditions": {
+          "Admin active": [
+            "Yes"
+          ],
+          "Email valid": [
+            "Yes"
+          ],
+          "Already member or invited": [
+            "Yes"
+          ],
+          "Seat available": [
+            "Yes",
+            "No"
+          ]
+        },
+        "expected_outcome": "Rejected with \"This person is already a member or has a pending invitation.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-05",
+          "INV-02"
+        ]
+      },
+      {
+        "id": "R4",
+        "conditions": {
+          "Admin active": [
+            "Yes"
+          ],
+          "Email valid": [
+            "Yes"
+          ],
+          "Already member or invited": [
+            "No"
+          ],
+          "Seat available": [
+            "No"
+          ]
+        },
+        "expected_outcome": "Rejected with \"All seats are in use. Add seats to invite more people.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-04",
+          "INV-01"
+        ]
+      },
+      {
+        "id": "R5",
+        "conditions": {
+          "Admin active": [
+            "Yes"
+          ],
+          "Email valid": [
+            "Yes"
+          ],
+          "Already member or invited": [
+            "No"
+          ],
+          "Seat available": [
+            "Yes"
+          ]
+        },
+        "expected_outcome": "Invitation sent",
+        "side_effects": "One seat reserved; invitation email sent to the invitee",
+        "covers": [
+          "FR-01",
+          "FR-02"
+        ]
+      }
+    ],
+    "complete": true,
+    "cases": [
+      {
+        "id": "R1-1",
+        "rule": "R1",
+        "conditions": {
+          "Admin active": "No",
+          "Email valid": "Yes",
+          "Already member or invited": "Yes",
+          "Seat available": "Yes"
+        },
+        "expected_outcome": "Rejected with \"Your account is suspended. Contact your workspace owner.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-07"
+        ]
+      },
+      {
+        "id": "R1-2",
+        "rule": "R1",
+        "conditions": {
+          "Admin active": "No",
+          "Email valid": "Yes",
+          "Already member or invited": "Yes",
+          "Seat available": "No"
+        },
+        "expected_outcome": "Rejected with \"Your account is suspended. Contact your workspace owner.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-07"
+        ]
+      },
+      {
+        "id": "R1-3",
+        "rule": "R1",
+        "conditions": {
+          "Admin active": "No",
+          "Email valid": "Yes",
+          "Already member or invited": "No",
+          "Seat available": "Yes"
+        },
+        "expected_outcome": "Rejected with \"Your account is suspended. Contact your workspace owner.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-07"
+        ]
+      },
+      {
+        "id": "R1-4",
+        "rule": "R1",
+        "conditions": {
+          "Admin active": "No",
+          "Email valid": "Yes",
+          "Already member or invited": "No",
+          "Seat available": "No"
+        },
+        "expected_outcome": "Rejected with \"Your account is suspended. Contact your workspace owner.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-07"
+        ]
+      },
+      {
+        "id": "R1-5",
+        "rule": "R1",
+        "conditions": {
+          "Admin active": "No",
+          "Email valid": "No",
+          "Already member or invited": "Yes",
+          "Seat available": "Yes"
+        },
+        "expected_outcome": "Rejected with \"Your account is suspended. Contact your workspace owner.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-07"
+        ]
+      },
+      {
+        "id": "R1-6",
+        "rule": "R1",
+        "conditions": {
+          "Admin active": "No",
+          "Email valid": "No",
+          "Already member or invited": "Yes",
+          "Seat available": "No"
+        },
+        "expected_outcome": "Rejected with \"Your account is suspended. Contact your workspace owner.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-07"
+        ]
+      },
+      {
+        "id": "R1-7",
+        "rule": "R1",
+        "conditions": {
+          "Admin active": "No",
+          "Email valid": "No",
+          "Already member or invited": "No",
+          "Seat available": "Yes"
+        },
+        "expected_outcome": "Rejected with \"Your account is suspended. Contact your workspace owner.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-07"
+        ]
+      },
+      {
+        "id": "R1-8",
+        "rule": "R1",
+        "conditions": {
+          "Admin active": "No",
+          "Email valid": "No",
+          "Already member or invited": "No",
+          "Seat available": "No"
+        },
+        "expected_outcome": "Rejected with \"Your account is suspended. Contact your workspace owner.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-07"
+        ]
+      },
+      {
+        "id": "R2-1",
+        "rule": "R2",
+        "conditions": {
+          "Admin active": "Yes",
+          "Email valid": "No",
+          "Already member or invited": "Yes",
+          "Seat available": "Yes"
+        },
+        "expected_outcome": "Rejected with \"Enter a valid email address.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-03",
+          "INV-04"
+        ]
+      },
+      {
+        "id": "R2-2",
+        "rule": "R2",
+        "conditions": {
+          "Admin active": "Yes",
+          "Email valid": "No",
+          "Already member or invited": "Yes",
+          "Seat available": "No"
+        },
+        "expected_outcome": "Rejected with \"Enter a valid email address.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-03",
+          "INV-04"
+        ]
+      },
+      {
+        "id": "R2-3",
+        "rule": "R2",
+        "conditions": {
+          "Admin active": "Yes",
+          "Email valid": "No",
+          "Already member or invited": "No",
+          "Seat available": "Yes"
+        },
+        "expected_outcome": "Rejected with \"Enter a valid email address.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-03",
+          "INV-04"
+        ]
+      },
+      {
+        "id": "R2-4",
+        "rule": "R2",
+        "conditions": {
+          "Admin active": "Yes",
+          "Email valid": "No",
+          "Already member or invited": "No",
+          "Seat available": "No"
+        },
+        "expected_outcome": "Rejected with \"Enter a valid email address.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-03",
+          "INV-04"
+        ]
+      },
+      {
+        "id": "R3-1",
+        "rule": "R3",
+        "conditions": {
+          "Admin active": "Yes",
+          "Email valid": "Yes",
+          "Already member or invited": "Yes",
+          "Seat available": "Yes"
+        },
+        "expected_outcome": "Rejected with \"This person is already a member or has a pending invitation.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-05",
+          "INV-02"
+        ]
+      },
+      {
+        "id": "R3-2",
+        "rule": "R3",
+        "conditions": {
+          "Admin active": "Yes",
+          "Email valid": "Yes",
+          "Already member or invited": "Yes",
+          "Seat available": "No"
+        },
+        "expected_outcome": "Rejected with \"This person is already a member or has a pending invitation.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-05",
+          "INV-02"
+        ]
+      },
+      {
+        "id": "R4-1",
+        "rule": "R4",
+        "conditions": {
+          "Admin active": "Yes",
+          "Email valid": "Yes",
+          "Already member or invited": "No",
+          "Seat available": "No"
+        },
+        "expected_outcome": "Rejected with \"All seats are in use. Add seats to invite more people.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-04",
+          "INV-01"
+        ]
+      },
+      {
+        "id": "R5-1",
+        "rule": "R5",
+        "conditions": {
+          "Admin active": "Yes",
+          "Email valid": "Yes",
+          "Already member or invited": "No",
+          "Seat available": "Yes"
+        },
+        "expected_outcome": "Invitation sent",
+        "side_effects": "One seat reserved; invitation email sent to the invitee",
+        "covers": [
+          "FR-01",
+          "FR-02"
+        ]
+      }
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "AC-01",
+      "title": "Admin invites a teammate",
+      "covers": [
+        "FR-01",
+        "FR-02",
+        "FR-09"
+      ],
+      "steps": [
+        {
+          "keyword": "Given",
+          "text": "the workspace \"Acme Design\" has 5 purchased seats and 3 members"
+        },
+        {
+          "keyword": "When",
+          "text": "the admin invites \"sam@example.com\""
+        },
+        {
+          "keyword": "Then",
+          "text": "an invitation email arrives for \"sam@example.com\" within 60 seconds"
+        },
+        {
+          "keyword": "And",
+          "text": "the Members page shows 4 of 5 seats in use"
+        }
+      ]
+    },
+    {
+      "id": "AC-02",
+      "title": "Invitation link expires",
+      "covers": [
+        "INV-03"
+      ],
+      "steps": [
+        {
+          "keyword": "Given",
+          "text": "an invitation was sent to \"sam@example.com\" 7 days ago"
+        },
+        {
+          "keyword": "When",
+          "text": "the invitee opens the invitation link"
+        },
+        {
+          "keyword": "Then",
+          "text": "the system displays \"This invitation has expired. Ask your admin for a new one.\""
+        }
+      ]
+    },
+    {
+      "id": "AC-03",
+      "title": "Email service failure releases the reserved seat",
+      "covers": [
+        "FR-06",
+        "FR-08"
+      ],
+      "steps": [
+        {
+          "keyword": "Given",
+          "text": "the workspace \"Acme Design\" has 5 purchased seats and 4 members"
+        },
+        {
+          "keyword": "And",
+          "text": "the email service is not responding"
+        },
+        {
+          "keyword": "When",
+          "text": "the admin invites \"sam@example.com\""
+        },
+        {
+          "keyword": "Then",
+          "text": "after 60 seconds the system displays \"We couldn't send the invitation. Try again in a few minutes.\""
+        },
+        {
+          "keyword": "And",
+          "text": "the Members page shows 4 of 5 seats in use"
+        }
+      ]
+    }
+  ],
+  "effects": [],
+  "external_dependencies": [
+    {
+      "name": "Email delivery service, which sends the invitation email",
+      "failure_requirements": [
+        "FR-06"
+      ]
+    }
+  ],
+  "required_permissions": "Workspace admin role in the invited workspace",
+  "assumptions": [
+    "The Members page already shows the seat count; found in docs/members-page.md."
+  ],
+  "accepted_defaults": [
+    {
+      "default": "Invitation links expire 7 days after they are sent",
+      "requirements": [
+        "INV-03"
+      ]
+    }
+  ],
+  "open_questions": []
+}

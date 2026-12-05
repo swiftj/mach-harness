@@ -198,7 +198,7 @@
     "autonomy": "",
     "enabled": false,
     "mode": "disabled",
-    "note": "a reading of the machine-local policy; run.py decides whether execution is authorized",
+    "note": "a reading of the machine-local policy; MACH decides whether execution is authorized",
     "paused": false,
     "policy_usable": false
    },

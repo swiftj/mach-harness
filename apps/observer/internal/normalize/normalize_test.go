@@ -79,7 +79,7 @@ func TestSequencerKeepsEachSourceMonotonic(t *testing.T) {
 // Every record of every kept fixture (2.1.322 and 2.1.323) matches the known shapes: a shape rule
 // that refused a real record would hide a real run.
 func TestEveryFixtureRecordHasAKnownShape(t *testing.T) {
-	files, _ := filepath.Glob(filepath.Join(testkit.RepoRoot(), "tests", "fixtures", "execution-streams", "*.jsonl"))
+	files, _ := filepath.Glob(filepath.Join(testkit.RepoRoot(), "apps", "observer", "testdata", "execution-streams", "*.jsonl"))
 	if len(files) < 7 {
 		t.Fatalf("%d fixtures", len(files))
 	}

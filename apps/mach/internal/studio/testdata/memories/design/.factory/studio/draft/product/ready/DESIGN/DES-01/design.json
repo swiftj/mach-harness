@@ -1,0 +1,73 @@
+{
+  "conflicts": [
+    {
+      "against": "TN-01",
+      "at": "2026-12-04T16:55:15Z",
+      "by": "the product manager",
+      "lines": [
+        [
+          22,
+          22
+        ]
+      ],
+      "n": 1,
+      "note": "Kept forever, against keeping invitations at most a year.",
+      "reason": "The design predates the privacy review; invitations go after a year.",
+      "settled": "design-is-wrong"
+    }
+  ],
+  "design_id": "DES-01",
+  "file": "design.md",
+  "lines": 22,
+  "other": [
+    {
+      "applies_to": [
+        "topic:search"
+      ],
+      "lines": [
+        [
+          18,
+          18
+        ]
+      ],
+      "summary": "A separate search index, rebuilt hourly."
+    }
+  ],
+  "schema_version": 1,
+  "sha256": "f2b9dbe5d56e4e573ebe1d492c6643a0a533138348aba180da50e37b5c7779a7",
+  "topics": {
+    "coding-standards": {
+      "state": "silent"
+    },
+    "deployment": {
+      "state": "silent"
+    },
+    "framework": {
+      "state": "silent"
+    },
+    "language": {
+      "state": "silent"
+    },
+    "storage": {
+      "lines": [
+        [
+          7,
+          9
+        ]
+      ],
+      "state": "decided",
+      "summary": "One relational store for workspaces, members and invitations."
+    },
+    "testing": {
+      "lines": [
+        [
+          13,
+          13
+        ]
+      ],
+      "missing": "No word on end-to-end tests.",
+      "state": "partly",
+      "summary": "Unit tests beside the code."
+    }
+  }
+}

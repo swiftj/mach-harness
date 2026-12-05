@@ -312,7 +312,7 @@ export function ChamberWorks() {
           <path d={`M${R.seats[s].x + 18} ${R.seats[s].y - 7}h5M${R.seats[s].x + 18} ${R.seats[s].y - 3}h5M${R.seats[s].x + 18} ${R.seats[s].y + 1}h3`} style={{ stroke: fc("ink-soft"), strokeWidth: 0.6 * planeStroke }} />
         </Prism>
       ))}
-      {/* The rule board: the panel thresholds by risk tier, as review.py PANELS sets them. */}
+      {/* The rule board: the panel thresholds by risk tier, as mach review sets them. */}
       <RuleBoard L={L} lod={lod} risk={round_?.risk ?? null} />
       {/* The packet table at the entry: the review packet stands on it while the panel sits. */}
       <Prism box={{ x: R.packetTable.x - 12, y: R.packetTable.y - 8, w: 24, d: 16, z: PLATE_Z, h: 6 }} hatch="shade" />
@@ -444,7 +444,7 @@ export function GatehouseWorks() {
       {lod !== "far" ? (
         <FloorLettering at={{ x: L.regions.human.x + 12, y: L.regions.human.y + 18, z: PLATE_Z }} text={waiting ? `HELD FOR A PERSON · ${gate?.ticketId ?? ""}` : "HIGH RISK STOPS HERE"} size={7.5} font="mono" tone={waiting ? "human" : "subtle"} weight={600} decorative />
       ) : null}
-      {/* The register: who approved what, as review.py approve-human records it. */}
+      {/* The register: who approved what, as mach review approve-human records it. */}
       {lod !== "far" ? (
         <>
           <Prism box={{ x: L.regions.human.x + 16, y: L.regions.human.y + 26, w: 46, d: 16, z: PLATE_Z, h: 4 }} top="machine-top" hatch="shade" rim={false} />
@@ -639,7 +639,7 @@ export function AwayAgents() {
 
 export type { Scene };
 
-/** The chamber's rule board: what each risk tier needs to pass, lettered from review.py's PANELS. */
+/** The chamber's rule board: what each risk tier needs to pass, lettered from mach review's panels. */
 function RuleBoard({ L, lod, risk }: { L: PlantLayout; lod: Lod; risk: Risk | null }) {
   const R = L.regions.review;
   const x = R.x + 132;

@@ -1,8 +1,8 @@
 <!--
 MACH plan template (mach-intent, stage 2). plan.md is the "how" for one ticket.
 Keep every heading below. Replace every <placeholder> and delete every comment,
-including this one; 'cell.py check-plan' rejects leftovers.
-Save as plan.md in the cell folder (the "plan_path" that 'cell.py open' prints).
+including this one; 'mach intent check-plan' rejects leftovers.
+Save as plan.md in the cell folder (the "plan_path" that 'mach intent open' prints).
 Paths are relative to the cell's working folder ("workdir").
 -->
 
@@ -50,7 +50,7 @@ Paths are relative to the cell's working folder ("workdir").
 ## Dependencies
 
 <!-- Every package this plan adds to the project, one line each, given to the task that first needs it and pinned to one exact
-     version: no range (^, ~, >=), wildcard (1.x, *) or tag (latest). The builder installs exactly these with 'build.py install'
+     version: no range (^, ~, >=), wildcard (1.x, *) or tag (latest). The builder installs exactly these with the build station's 'install'
      and nothing else. In brackets after it, when needed: dev (only the tests or tooling use it), a package manager's name (when
      the folder holds the manifests of more than one), in <folder> (when the manifest is not at the top). Name the manifest and
      lockfile in that task's files and the file touch map. Write "- None." when the plan adds none. -->
@@ -61,5 +61,5 @@ Paths are relative to the cell's working folder ("workdir").
 <!-- Technical choices made while planning that the spec left to engineering, each with its reason,
      so reviewers can challenge them. A choice an accepted ADR already makes is not repeated here: name
      the ADR under 'ADRs'. A new library, language or framework no ADR covers gets a proposed ADR
-     (cell.py adr-draft), listed under 'ADRs'. Use "- None." if there were none. -->
+     (mach intent adr-draft), listed under 'ADRs'. Use "- None." if there were none. -->
 - <Decision, and why>

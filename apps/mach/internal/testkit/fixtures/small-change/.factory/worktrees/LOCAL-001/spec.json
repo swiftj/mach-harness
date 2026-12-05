@@ -1,0 +1,136 @@
+{
+  "ticket_id": "LOCAL-001",
+  "risk": "Low",
+  "spec_path": "specs/slices/SLICE-001-expired-invitation-message.md",
+  "slice_id": "SLICE-001",
+  "title": "Clearer expired invitation message",
+  "summary": {
+    "actor": "Invitee",
+    "trigger": "The invitee opens an invitation link that has expired",
+    "outcome": "The invitee is told who to ask for a new invitation"
+  },
+  "in_scope": [
+    "The message shown when an expired invitation link is opened"
+  ],
+  "out_of_scope": [],
+  "preconditions": [
+    "The invitation link was sent more than 7 days ago"
+  ],
+  "invariants": [
+    {
+      "id": "INV-01",
+      "text": "An expired invitation link MUST NOT add the invitee to the workspace."
+    }
+  ],
+  "functional_requirements": [
+    {
+      "id": "FR-01",
+      "pattern": "unwanted-behavior",
+      "text": "If the invitee opens an expired invitation link, then the system SHALL display \"This invitation has expired. Ask the person who invited you for a new one.\""
+    }
+  ],
+  "decision_matrix": {
+    "conditions": [
+      {
+        "name": "Link expired",
+        "values": [
+          "Yes",
+          "No"
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "R1",
+        "conditions": {
+          "Link expired": [
+            "Yes"
+          ]
+        },
+        "expected_outcome": "Shows \"This invitation has expired. Ask the person who invited you for a new one.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-01",
+          "INV-01"
+        ]
+      },
+      {
+        "id": "R2",
+        "conditions": {
+          "Link expired": [
+            "No"
+          ]
+        },
+        "expected_outcome": "Not possible: this slice covers only expired links",
+        "side_effects": "None",
+        "covers": [
+          "INV-01"
+        ]
+      }
+    ],
+    "complete": true,
+    "cases": [
+      {
+        "id": "R1-1",
+        "rule": "R1",
+        "conditions": {
+          "Link expired": "Yes"
+        },
+        "expected_outcome": "Shows \"This invitation has expired. Ask the person who invited you for a new one.\"",
+        "side_effects": "None",
+        "covers": [
+          "FR-01",
+          "INV-01"
+        ]
+      },
+      {
+        "id": "R2-1",
+        "rule": "R2",
+        "conditions": {
+          "Link expired": "No"
+        },
+        "expected_outcome": "Not possible: this slice covers only expired links",
+        "side_effects": "None",
+        "covers": [
+          "INV-01"
+        ]
+      }
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "AC-01",
+      "title": "An expired link says who to ask",
+      "covers": [
+        "FR-01",
+        "INV-01"
+      ],
+      "steps": [
+        {
+          "keyword": "Given",
+          "text": "an invitation was sent to \"sam@example.com\" 8 days ago"
+        },
+        {
+          "keyword": "When",
+          "text": "the invitee opens the invitation link"
+        },
+        {
+          "keyword": "Then",
+          "text": "the system displays \"This invitation has expired. Ask the person who invited you for a new one.\""
+        },
+        {
+          "keyword": "And",
+          "text": "\"sam@example.com\" is not a member of the workspace"
+        }
+      ]
+    }
+  ],
+  "effects": [],
+  "external_dependencies": [],
+  "required_permissions": "None.",
+  "assumptions": [],
+  "accepted_defaults": [],
+  "open_questions": [],
+  "kind": "small",
+  "app_type": "web"
+}

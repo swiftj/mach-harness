@@ -1,0 +1,8 @@
+{
+  "reviewer": "security",
+  "vote": "APPROVE",
+  "summary": "Read the whole diff against the spec and the evidence, and checked every rule in the review guide.",
+  "findings": [],
+  "head": "0e66e071f8fad4799d1562c0f09df6817d3d501d",
+  "at": "2026-12-04T13:27:34+00:00"
+}

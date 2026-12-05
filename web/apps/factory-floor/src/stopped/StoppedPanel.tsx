@@ -7,7 +7,7 @@
  *
  * Where the Factory Floor can record decisions (M23) the decision is MACH's own list for the ticket, its
  * recommended option open: "Carry on with a fix", with an optional box for what the builder should do
- * differently. Elsewhere (the Simulation, or no run.py) the command to run in Claude Code.
+ * differently. Elsewhere (the Simulation, or no mach) the command to run in Claude Code.
  */
 import { CommandLine, CopyPath } from "@mach/ui";
 import { pathName, pathNameInline } from "../text/files";

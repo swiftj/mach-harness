@@ -1,0 +1,30 @@
+{
+  "principles": [
+    {
+      "id": "PP-01",
+      "reason": "Readers rely on what they saw, and so do auditors.",
+      "revision": 1,
+      "statement": "A published version MUST NOT be edited in place.",
+      "status": "active",
+      "title": "Versions stay as published"
+    },
+    {
+      "id": "PP-02",
+      "reason": "People trust a name.",
+      "revision": 1,
+      "statement": "An invitation MUST name the person who sent it.",
+      "status": "active",
+      "title": "Senders are named"
+    },
+    {
+      "id": "PP-03",
+      "reason": "Billing.",
+      "revision": 1,
+      "statement": "A pending invitation MUST hold a seat.",
+      "status": "active",
+      "title": "Seats are counted"
+    }
+  ],
+  "project_id": "team-space",
+  "schema_version": 1
+}

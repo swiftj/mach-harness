@@ -31,7 +31,7 @@
     },
     "slices_answered_under_older": [],
     "next": "The principles have changes that are not published: publish them so the builders get them.",
-    "note": "A principle is one sentence that must hold in every slice. Each slice's spec answers every active one; a principle added or changed binds slices marked ready afterwards.",
+    "note": "A principle is one sentence that must hold in every slice. A principle added or changed binds slices marked ready afterwards; slices answered under an older revision are named here, and work the builders already took is never restarted.",
     "factory_authorized": false
   },
   "refused": null,

@@ -1,0 +1,29 @@
+{
+  "brief": {
+    "checked_at": "2026-12-04T16:54:15Z",
+    "ids": {
+      "A-1": "present",
+      "A-2": "present",
+      "O-1": "present"
+    },
+    "passes": true,
+    "sha256": "915f24d88dc658da1c1fa15068524bda867eec965a5ad759566c4d42748b7536"
+  },
+  "created": "2026-12-04T16:54:15Z",
+  "idea_id": "IDEA-006",
+  "revision": 1,
+  "schema_version": 1,
+  "source": {
+    "kind": "typed"
+  },
+  "stage": "decided",
+  "title": "Members pay fines online",
+  "verdict": {
+    "at": "2026-12-04T16:54:15Z",
+    "brief_sha256": "915f24d88dc658da1c1fa15068524bda867eec965a5ad759566c4d42748b7536",
+    "by": "ada-pm",
+    "decision": "go",
+    "reason": "Members ask for it at every desk, and the payment provider is already approved.",
+    "revision": 1
+  }
+}

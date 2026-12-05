@@ -1,0 +1,23 @@
+{
+  "dependencies": [],
+  "epic_id": "EPIC-001",
+  "kind": "small",
+  "open_questions": [],
+  "project_id": "team-space",
+  "revision": 2,
+  "schema_version": 1,
+  "slice_id": "SLICE-005",
+  "small": {
+    "change": "adjustment",
+    "shipped_rule": null
+  },
+  "spec_path": null,
+  "spec_sha256": null,
+  "status": "draft",
+  "title": "Shorter reminder wording",
+  "widened": {
+    "at": "2026-12-04T16:55:20Z",
+    "reason": "It should also change the reminder email, which is a second message.",
+    "rule": null
+  }
+}

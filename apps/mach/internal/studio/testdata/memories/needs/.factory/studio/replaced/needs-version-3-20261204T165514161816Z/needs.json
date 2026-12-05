@@ -1,0 +1,26 @@
+{
+  "issue": 1,
+  "needs": [
+    {
+      "kind": "people",
+      "need_id": "TN-01",
+      "revision": 1,
+      "statement": "About three hundred staff use it from two offices, busiest on Monday mornings.",
+      "status": "active",
+      "why": "It sets how large it must be, and who pays."
+    },
+    {
+      "kind": "data",
+      "need_id": "TN-02",
+      "revision": 1,
+      "statement": "Invitations are kept at most one year; member names and email addresses are personal data.",
+      "status": "active",
+      "why": "Privacy law."
+    }
+  ],
+  "none": [],
+  "published_by": "ben-pm",
+  "revision": 3,
+  "schema_version": 1,
+  "sha256": "e61e1864799e2ef23b487bc02df73b6ba69ab1d078e458749c36eb648d645c8e"
+}

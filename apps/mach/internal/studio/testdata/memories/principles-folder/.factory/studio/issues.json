@@ -1,0 +1,30 @@
+{
+  "epics": {},
+  "form": null,
+  "order": {},
+  "principles": {
+    "approved_by": null,
+    "base_revision": 1,
+    "issue": null,
+    "published": [
+      {
+        "id": "PP-01",
+        "reason": "Readers rely on what they saw.",
+        "revision": 1,
+        "statement": "A published version MUST NOT be edited in place.",
+        "status": "active",
+        "title": "Versions stay as published"
+      }
+    ],
+    "published_at": "2026-12-04T16:54:02Z",
+    "revision": 1,
+    "run": null,
+    "saved": "folder",
+    "sha256": "4b3eb5956520dd8c3bbfba31f2514f637ffa076ae7e7b234387bdb686b6d73c3"
+  },
+  "project": null,
+  "repository": null,
+  "schema_version": 1,
+  "seen": {},
+  "slices": {}
+}

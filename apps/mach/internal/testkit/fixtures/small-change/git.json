@@ -1,0 +1,70 @@
+{
+ "about": "A small change on an engineer's word (cell.py open --small), Low risk, planned and still small.",
+ "config": {
+  "user.email": "t@example.com",
+  "user.name": "t"
+ },
+ "head": "refs/heads/main",
+ "objects": {
+  "1549b67ca5936e6893c89221d508697e7e97d42b": {
+   "text": "demo\n",
+   "type": "blob"
+  },
+  "34c6a28f9ed30dab6e9de63810c71f43a718f5c5": {
+   "text": "# SLICE-001: Clearer expired invitation message\n\n## Summary\n\n- **Actor:** Invitee\n- **Trigger:** The invitee opens an invitation link that has expired\n- **Outcome:** The invitee is told who to ask for a new invitation\n\n## Scope\n\n### In scope\n\n- The message shown when an expired invitation link is opened\n\n### Out of scope\n\n- None.\n\n## Preconditions\n\n- The invitation link was sent more than 7 days ago\n\n## Invariants\n\n- **INV-01:** An expired invitation link MUST NOT add the invitee to the workspace.\n\n## Functional requirements\n\n- **FR-01:** [Unwanted behavior] If the invitee opens an expired invitation link, then the system SHALL display \"This invitation has expired. Ask the person who invited you for a new one.\"\n\n## Acceptance criteria\n\n### Decision matrix\n\n| Rule | Link expired (Yes / No) | Expected outcome | Side effects | Covers |\n|---|---|---|---|---|\n| R1 | Yes | Shows \"This invitation has expired. Ask the person who invited you for a new one.\" | None | FR-01, INV-01 |\n| R2 | No | Not possible: this slice covers only expired links | None | INV-01 |\n\n### Scenarios\n\n#### AC-01: An expired link says who to ask\n\n- **Covers:** FR-01, INV-01\n- **Given** an invitation was sent to \"sam@example.com\" 8 days ago\n- **When** the invitee opens the invitation link\n- **Then** the system displays \"This invitation has expired. Ask the person who invited you for a new one.\"\n- **And** \"sam@example.com\" is not a member of the workspace\n\n## Effects on shipped behaviour\n\nNone.\n\n## Dependencies and permissions\n\n- **External dependencies:** None.\n- **Required permissions:** None.\n\n## Assumptions\n\n- None.\n\n## Accepted defaults\n\n- None.\n\n## Open questions\n\n- None.\n",
+   "type": "blob"
+  },
+  "4b534821fc93c2ef985cfea663f599924f277f16": {
+   "text": "---\nstatus: accepted\ndate: 2026-11-18\napplies-to:\n  - topic:language\n  - topic:framework\n  - topic:storage\n  - topic:testing\n  - topic:deployment\n  - topic:coding-standards\n---\n\n# Test project: Python standard library, unittest, no storage, not deployed\n\n## Context and Problem Statement\n\nA throwaway project made by a test needs its basic technical decisions written down before it is planned.\n\n## Decision Outcome\n\nPython 3 with the standard library only and no framework; tests use unittest under tests/; the project keeps no data and is never deployed; the code follows PEP 8.\n",
+   "type": "blob"
+  },
+  "4efb440faf09c127ea605ac637d145fdfd30f212": {
+   "text": "tree ad7e5145d74d1468e33188603df8d59317a8a78e\nauthor t <t@example.com> 1796390859 -0500\ncommitter t <t@example.com> 1796390859 -0500\n\ninit\n",
+   "type": "commit"
+  },
+  "731f77040f54cee8b0c3c4fd0ba45fc97c70d9c1": {
+   "text": "tree f6e796f19e73d17cd16bb268f839ccc9a275b0a3\nparent 4efb440faf09c127ea605ac637d145fdfd30f212\nauthor t <t@example.com> 1796390859 -0500\ncommitter t <t@example.com> 1796390859 -0500\n\nspec(SLICE-001): Clearer expired invitation message [LOCAL-001]\n",
+   "type": "commit"
+  },
+  "a1845eab99533a36f2a2f4c122dd3b0e3aebbd68": {
+   "base64": "NDAwMDAgYWRyAObPSzQ9pKsHyRweGhVs+1n0IBKA",
+   "type": "tree"
+  },
+  "ad7e5145d74d1468e33188603df8d59317a8a78e": {
+   "base64": "MTAwNjQ0IFJFQURNRS5tZAAVSbZ8pZNuaJPIkiHVCGl+fpfUKzQwMDAwIGRvY3MAoYReq5lTOjbyovTBIt07DjrrvWg=",
+   "type": "tree"
+  },
+  "d9d7b67a7ba6227af95ace509554213c94f965d8": {
+   "base64": "MTAwNjQ0IFNMSUNFLTAwMS1leHBpcmVkLWludml0YXRpb24tbWVzc2FnZS5tZAA0xqKPntMNq26d5jgQxx9Dpxj1xQ==",
+   "type": "tree"
+  },
+  "e643faf58ae67b6ef3a805f09ae7282ccb65b68f": {
+   "base64": "NDAwMDAgc2xpY2VzANnXtnp7piJ6+VrOUJVUITyU+WXY",
+   "type": "tree"
+  },
+  "e6cf4b343da4ab07c91c1e1a156cfb59f4201280": {
+   "base64": "MTAwNjQ0IDAwMDAtdGVzdC1wcm9qZWN0LWJhc2VsaW5lLm1kAEtTSCH8k8LvmFz+pmP1mZJPJ38W",
+   "type": "tree"
+  },
+  "f6e796f19e73d17cd16bb268f839ccc9a275b0a3": {
+   "base64": "MTAwNjQ0IFJFQURNRS5tZAAVSbZ8pZNuaJPIkiHVCGl+fpfUKzQwMDAwIGRvY3MAoYReq5lTOjbyovTBIt07DjrrvWg0MDAwMCBzcGVjcwDmQ/r1iuZ7bvOoBfCa5ygsy2W2jw==",
+   "type": "tree"
+  }
+ },
+ "refs": {
+  "refs/heads/feature/LOCAL-001": "731f77040f54cee8b0c3c4fd0ba45fc97c70d9c1",
+  "refs/heads/main": "4efb440faf09c127ea605ac637d145fdfd30f212"
+ },
+ "worktrees": [
+  {
+   "branch": "refs/heads/feature/LOCAL-001",
+   "head": "731f77040f54cee8b0c3c4fd0ba45fc97c70d9c1",
+   "path": ".factory/worktrees/LOCAL-001/repo",
+   "sparse": [
+    "/*",
+    "!.claude/",
+    "!.mcp.json"
+   ]
+  }
+ ]
+}

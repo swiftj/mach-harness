@@ -1,0 +1,200 @@
+{
+  "ticket_id": "LOCAL-001",
+  "slice_id": "SLICE-001",
+  "status": "BUILT",
+  "finished_at": "2026-12-04T13:27:34+00:00",
+  "branch": "feature/LOCAL-001",
+  "baseline": "13ee604d94840280bff711003d515ad4d3d4f1c8",
+  "head": "0da751a4b2c2abfc506c1f052081cef117d99996",
+  "review_loop": 1,
+  "risk": "Medium",
+  "human_review_required": false,
+  "tests": {
+    "command": "@@PYTHON@@ -m unittest discover -s tests",
+    "exit_code": 0,
+    "passed": true,
+    "seconds": 0.0,
+    "scope": "whole suite",
+    "reused_from": "R1-T01",
+    "reused_run_seconds": 0.0,
+    "note": "Not run again: the whole suite passed on exactly this code when R1-T01 was completed.",
+    "ran_on": "0da751a4b2c2abfc506c1f052081cef117d99996"
+  },
+  "lint": {
+    "command": null,
+    "status": "none configured"
+  },
+  "tasks": [
+    {
+      "id": "T01",
+      "kind": "test",
+      "status": "done",
+      "commit": "9b3b6d6c19cb6993f55377ffaf769cdc0ed1df33",
+      "note": "Seen failing before the implementation.",
+      "first_run": "fail",
+      "loop": 0
+    },
+    {
+      "id": "T02",
+      "kind": "impl",
+      "status": "done",
+      "commit": "3dd569c15d2cbb4d8411334fe7c6453c5e763014",
+      "note": "Suite green.",
+      "first_run": null,
+      "loop": 0
+    },
+    {
+      "id": "T03",
+      "kind": "test",
+      "status": "done",
+      "commit": "8a6584a1d11e83956f599652b062f4798c91df10",
+      "note": "Seen failing before the implementation.",
+      "first_run": "fail",
+      "loop": 0
+    },
+    {
+      "id": "T04",
+      "kind": "impl",
+      "status": "done",
+      "commit": "d0ca0e9800c1e3add7d17bb10419ae1615b185f5",
+      "note": "Suite green.",
+      "first_run": null,
+      "loop": 0
+    },
+    {
+      "id": "T05",
+      "kind": "docs",
+      "status": "done",
+      "commit": "0e66e071f8fad4799d1562c0f09df6817d3d501d",
+      "note": "Suite still green.",
+      "first_run": null,
+      "loop": 0
+    },
+    {
+      "id": "R1-T01",
+      "kind": "docs",
+      "status": "done",
+      "commit": "0da751a4b2c2abfc506c1f052081cef117d99996",
+      "note": "Suite still green.",
+      "first_run": null,
+      "loop": 1
+    }
+  ],
+  "tests_seen_failing_first": 2,
+  "new_tests_first_run": {
+    "seen_failing": 2,
+    "already_passing": {},
+    "tasks_checked_test_by_test": [
+      "T01",
+      "T03"
+    ]
+  },
+  "tests_passing_on_first_run": [],
+  "tests_written_early": [],
+  "impls_already_done": [],
+  "deviations": [],
+  "files_changed": [
+    "README.md",
+    "app/invite.py",
+    "tests/test_invite.py",
+    "tests/test_scenarios.py"
+  ],
+  "diff": "4 files changed, 22 insertions(+)",
+  "compared_with": "13ee604d94840280bff711003d515ad4d3d4f1c8",
+  "main_merges": {
+    "enabled": true,
+    "merges": [],
+    "note": "Each merge brought the latest commit in the project's own folder into the branch at the start of the build or of a revision. A merge is not a task: what it brought came from main, so it is not in files_changed or diff and was not scanned for secrets as this ticket's added lines."
+  },
+  "test_files": [
+    "tests/test_invite.py",
+    "tests/test_scenarios.py"
+  ],
+  "styling_findings": [],
+  "timing": {
+    "started_at": "2026-12-04T13:27:33+00:00",
+    "finished_at": "2026-12-04T13:27:34+00:00",
+    "elapsed_seconds": 1.0,
+    "test_seconds_total": 0.0,
+    "test_runs": 7,
+    "whole_suite_runs": 5,
+    "new_tests_only_runs": 2,
+    "baseline_test_seconds": 0.0,
+    "final_test_seconds": null,
+    "final_run_reused_from": "R1-T01",
+    "new_tests_run_alone": {
+      "trusted": true,
+      "checked_with": "tests/test_base.py",
+      "seconds": 0.0,
+      "command": "@@PYTHON@@ -m unittest {files}",
+      "one_test_at_a_time": true
+    },
+    "note": "Elapsed time is the clock from start to finish and includes any time the build sat idle or was resumed later.",
+    "steps": [
+      {
+        "task": "T01",
+        "kind": "test",
+        "loop": 0,
+        "tests": "new tests only",
+        "test_seconds": 0.0,
+        "seconds_since_previous_step": 0.0
+      },
+      {
+        "task": "T02",
+        "kind": "impl",
+        "loop": 0,
+        "tests": "whole suite",
+        "test_seconds": 0.0,
+        "seconds_since_previous_step": 0.0
+      },
+      {
+        "task": "T03",
+        "kind": "test",
+        "loop": 0,
+        "tests": "new tests only",
+        "test_seconds": 0.0,
+        "seconds_since_previous_step": 0.0
+      },
+      {
+        "task": "T04",
+        "kind": "impl",
+        "loop": 0,
+        "tests": "whole suite",
+        "test_seconds": 0.0,
+        "seconds_since_previous_step": 0.0
+      },
+      {
+        "task": "T05",
+        "kind": "docs",
+        "loop": 0,
+        "tests": "whole suite",
+        "test_seconds": 0.0,
+        "seconds_since_previous_step": 1.0
+      },
+      {
+        "task": "R1-T01",
+        "kind": "docs",
+        "loop": 1,
+        "tests": "whole suite",
+        "test_seconds": 0.0,
+        "seconds_since_previous_step": 0.0
+      }
+    ],
+    "whole_suite_seconds": 0.0,
+    "focused_runs": 2,
+    "focused_seconds": 0.0,
+    "struggling": [],
+    "suite_mode": "checkpoints"
+  },
+  "adrs": {
+    "in_force": [],
+    "exceptions": [],
+    "proposed": [],
+    "accepted_on_branch": []
+  },
+  "secret_scan": {
+    "enabled": true,
+    "not_a_secret": []
+  },
+  "test_file_command": "@@PYTHON@@ -m unittest {files}"
+}

@@ -44,16 +44,9 @@ func TestASmallChangesInterviewMayWidenItByARuleOnly(t *testing.T) {
 	split := indexOf(args, "--disallowedTools")
 	allow, deny := args[1:split], args[split+1:]
 
-	var scripts, pythons []string
-	for _, s := range p.Scripts {
-		scripts = append(scripts, regexp.QuoteMeta(s))
-	}
-	for _, py := range p.Pythons {
-		pythons = append(pythons, regexp.QuoteMeta(py))
-	}
 	codes := strings.Join(interview.SmallChangeRules(), "|")
-	exact := regexp.MustCompile(`^Bash\((` + strings.Join(pythons, "|") + `) "?(` + strings.Join(scripts, "|") + `)"? ` +
-		`slice widen SLICE-007 --by-rule[ =](` + codes + `)\)$`)
+	exact := regexp.MustCompile(`^Bash\(` + testkit.MachPrefix(p.Machs) + ` ` +
+		`slice widen SLICE-007 --by-rule[ =](` + codes + `)( --json)?\)$`)
 	widen := widenRules(allow)
 	for _, rule := range widen {
 		if !exact.MatchString(rule) {
@@ -63,8 +56,8 @@ func TestASmallChangesInterviewMayWidenItByARuleOnly(t *testing.T) {
 			t.Errorf("a widen rule with a wildcard or a reason: %s", rule)
 		}
 	}
-	// 13 rules x 2 spellings of the option x 2 scripts x 2 spellings of the script x each interpreter.
-	if want := 13 * 2 * 2 * 2 * len(p.Pythons); len(widen) != want || len(interview.SmallChangeRules()) != 13 {
+	// 13 rules x 2 spellings of the option x with and without --json x each spelling of the program.
+	if want := 13 * 2 * 2 * testkit.MachSpellings(p.Machs); len(widen) != want || len(interview.SmallChangeRules()) != 13 {
 		t.Fatalf("%d widen rules, want %d", len(widen), want)
 	}
 	for _, code := range []string{"actor", "questions", "risk", "changed-rules", "unshipped-dependency"} {
@@ -90,7 +83,7 @@ func TestASmallChangesInterviewMayWidenItByARuleOnly(t *testing.T) {
 			whyDenied++
 		}
 	}
-	if whyDenied != 2*2*2*len(p.Pythons) {
+	if whyDenied != 2*testkit.MachSpellings(p.Machs) {
 		t.Fatalf("%d deny rules for widening on the product manager's word", whyDenied)
 	}
 	if !strings.Contains(interview.HostNote, "--by-rule") || !strings.Contains(interview.HostNote, "their button") {
@@ -135,7 +128,7 @@ func TestAFullSlicesInterviewMayNotWiden(t *testing.T) {
 func TestWideningIsDescribedInPlainWords(t *testing.T) {
 	r := newRig(t)
 	p := r.bridge.Paths()
-	kind, text := p.Describe("Bash", map[string]any{"command": "python3 " + p.Scripts[0] + " slice widen SLICE-007 --by-rule actor"})
+	kind, text := p.Describe("Bash", map[string]any{"command": p.Machs[0] + " studio slice widen SLICE-007 --by-rule actor --json"})
 	if kind != "save" || text != "made this small change a full slice" {
 		t.Fatalf("describe: %s %q", kind, text)
 	}

@@ -39,6 +39,15 @@
         "from": "EPIC-001",
         "to": "EPIC-002"
       }
+    ],
+    "shared_text": [
+      {
+        "issue": 1,
+        "kind": "project",
+        "note": "The project on GitHub (#1) holds text someone else wrote. MACH took it into your workspace instead of writing yours over it.",
+        "taken": true,
+        "target": "project"
+      }
     ]
   },
   "refused": null,

@@ -1,7 +1,7 @@
 export const meta = {
   name: 'belt',
   description: 'Run MACH tickets through the factory unattended: build, verify and review each in its own cell, several at once as the schedule allows',
-  whenToUse: 'Several groomed MACH tickets should move through build, verification and review without a person driving each one. Pass the ticket IDs as args, e.g. ["LOCAL-001", "LOCAL-002"], or {"tickets": ["LOCAL-001", "LOCAL-002"], "until": "merge", "limit": 2, "sequential": false, "by_person": false}. run.py schedule decides which may run together. Stops each ticket wherever a person is needed.',
+  whenToUse: 'Several groomed MACH tickets should move through build, verification and review without a person driving each one. Pass the ticket IDs as args, e.g. ["LOCAL-001", "LOCAL-002"], or {"tickets": ["LOCAL-001", "LOCAL-002"], "until": "merge", "limit": 2, "sequential": false, "by_person": false}. mach schedule decides which may run together. Stops each ticket wherever a person is needed.',
   phases: [
     { title: 'Preflight', detail: 'read the status, refresh the readiness audit once' },
     { title: 'Groom', detail: 'headless grooming for tickets that need it' },
@@ -13,11 +13,13 @@ export const meta = {
   ],
 }
 
-// The order of work is decided by run.py, never here: this script only asks "what next?",
+// The order of work is decided by mach, MACH's program, never here: this script only asks "what next?",
 // starts the worker it names, and asks again. Workflow scripts cannot run commands themselves,
-// so a relay agent ("clerk") runs run.py. The script's location comes in the arguments (run.py schedule and pull
+// so a relay agent ("clerk") runs mach. The program's path comes in the arguments (mach schedule and pull
 // print it in workflow_args), and every relay is given the exact command, so no relay has to find or load anything.
-// Only when the arguments do not carry it does one agent look for it first.
+// Only when the arguments do not carry it does one agent ask the program first (mach where). A supervised execution is
+// always given it (the Factory's executor writes it into the run's arguments): its tool rules allow the program only by
+// its absolute path, so that relative lookup would be refused there.
 
 const options = !Array.isArray(args) && args && typeof args === 'object' ? args : {}
 const tickets = [...new Set((Array.isArray(args) ? args : options.tickets || []).map(value => String(value).trim()).filter(Boolean))]
@@ -27,7 +29,7 @@ const until = typeof options.until === 'string' ? options.until : ''
 const limit = Number.isInteger(options.limit) && options.limit >= 1 ? options.limit : 0
 const sequential = options.sequential === true
 const byPerson = options.by_person === true && limit > 0
-// A person named these tickets (run.py schedule --named put it in workflow_args): each ticket's first `next` says so (--by-person),
+// A person named these tickets (mach schedule --named put it in workflow_args): each ticket's first `next` says so (--by-person),
 // so work another worker has is taken over once, with a warning. Later calls are routine and take nothing over.
 const named = options.named === true
 // The person's word is passed once per ticket per run: a ticket taken over by someone else later in this run is stopped and
@@ -42,9 +44,11 @@ const MAX_AT_ONCE = 8 // the belt's own fixed maximum, whatever a relay reports
 const MAX_STEPS = 16 // three judging rounds need at most 11 steps; this is a backstop
 const PHASE = { audit: 'Preflight', groom: 'Groom', plan: 'Groom', build: 'Build', 'build-lanes': 'Build', revise: 'Build', 'resolve-main': 'Build', verify: 'Verify', review: 'Review', merge: 'Wrap up', cleanup: 'Wrap up' }
 const text = { type: 'string' }
-// The fixed set of steps run.py names and of workers the factory ships, under both install forms (plugin, project).
+// The fixed set of steps mach names and of workers the factory ships, by both their names: mach-builder in a project
+// install (a person's run), and the same name with a colon for the dash in the plugin a supervised execution loads,
+// where mach names them so.
 const ACTIONS = ['audit', 'groom', 'plan', 'build', 'build-lanes', 'revise', 'resolve-main', 'verify', 'review', 'merge', 'cleanup', 'stop', 'ERROR']
-const AGENT_TYPES = ['builder', 'contract-engineer', 'verifier', 'reviewer'].flatMap(name => [`mach:${name}`, `mach-${name}`])
+const AGENT_TYPES = ['builder', 'contract-engineer', 'verifier', 'reviewer'].flatMap(name => [`mach-${name}`, `mach:${name}`])
 const STEP = {
   type: 'object',
   properties: {
@@ -61,18 +65,18 @@ const STEP = {
   required: ['action', 'stop', 'reason', 'agent_type'],
 }
 
-// BEGIN cleanStep: a pure function, evaluated on its own by tests/test_run.py.
-// A relay copies run.py's step, and a model's copy is not trusted: a blank, whitespace-only or quote-only value is
+// BEGIN cleanStep: a pure function, evaluated on its own by the Go tests (apps/mach/internal/factory/belt, beltjs_test.go).
+// A relay copies mach's step, and a model's copy is not trusted: a blank, whitespace-only or quote-only value is
 // absent, an agent type outside AGENT_TYPES falls back to the default worker with a note, and a step that names no
 // known action, or work with no prompt, is refused so that no agent is started with empty fields. Review and build-lanes
 // have no prompt: their workers' prompts come from review-start and lanes-start.
 function cleanStep(step, agentTypes) {
   const clean = value => (typeof value === 'string' ? value.trim().replace(/^["'`\s]+|["'`\s]+$/g, '') : '')
-  if (!step || typeof step !== 'object') return { error: 'run.py next returned nothing usable' }
+  if (!step || typeof step !== 'object') return { error: 'mach next returned nothing usable' }
   const action = clean(step.action)
-  if (!action || action === 'ERROR') return { error: clean(step.reason) || 'run.py next failed' }
+  if (!action || action === 'ERROR') return { error: clean(step.reason) || 'mach next failed' }
   if (!['audit', 'groom', 'plan', 'build', 'build-lanes', 'revise', 'resolve-main', 'verify', 'review', 'merge', 'cleanup', 'stop'].includes(action)) {
-    return { error: `run.py next named an unknown step '${action.slice(0, 40)}'` }
+    return { error: `mach next named an unknown step '${action.slice(0, 40)}'` }
   }
   const out = { action, stop: step.stop === true || action === 'stop', reason: clean(step.reason), stage: clean(step.stage), needs: clean(step.needs),
     agent_type: clean(step.agent_type), model: clean(step.model), prompt: typeof step.prompt === 'string' ? step.prompt.trim() : '' }
@@ -81,18 +85,19 @@ function cleanStep(step, agentTypes) {
     note = `unknown agent type '${out.agent_type.slice(0, 40)}' ignored; the default worker runs this step`
     out.agent_type = ''
   }
-  if (!out.stop && out.action !== 'review' && out.action !== 'build-lanes' && !out.prompt) return { error: `run.py next gave the ${action} step no prompt` }
+  if (!out.stop && out.action !== 'review' && out.action !== 'build-lanes' && !out.prompt) return { error: `mach next gave the ${action} step no prompt` }
   return { step: out, note }
 }
 // END cleanStep
-// BEGIN cleanSchedule: a pure function, evaluated on its own by tests/test_run.py.
-// A relay copies run.py schedule's answer, and a model's copy is not trusted. Only tickets still pending are started,
+// BEGIN cleanSchedule: a pure function, evaluated on its own by the Go tests (apps/mach/internal/factory/belt, beltjs_test.go).
+// A relay copies mach schedule's answer, and a model's copy is not trusted. Only tickets still pending are started,
 // each once; running never exceeds the ceiling the relay read, nor `most`; an unreadable ceiling counts as 1. A ticket
 // to be prepared stops before build; an "until" that is neither empty nor "build" stops it there too (fewer, never more).
 function cleanSchedule(plan, pending, running, most) {
   const clean = value => (typeof value === 'string' ? value.trim().replace(/^["'`\s]+|["'`\s]+$/g, '') : '')
-  if (!plan || typeof plan !== 'object') return { error: 'run.py schedule returned nothing usable', start: [], held: [] }
-  const refused = clean(plan.refused)
+  if (!plan || typeof plan !== 'object') return { error: 'mach schedule returned nothing usable', start: [], held: [] }
+  // A refusal is an object ({code, message, next}); its message is what is said.
+  const refused = plan.refused && typeof plan.refused === 'object' ? clean(plan.refused.message) || clean(plan.refused.code) || 'mach schedule refused' : clean(plan.refused)
   if (refused) return { error: refused, start: [], held: [] }
   const read = typeof plan.in_force === 'string' ? Number(clean(plan.in_force)) : plan.in_force
   const ceiling = Math.min(Number.isInteger(read) && read >= 1 ? read : 1, most)
@@ -120,49 +125,48 @@ function cleanSchedule(plan, pending, running, most) {
   return { start, held, ceiling }
 }
 // END cleanSchedule
-// BEGIN cleanHolder: a pure function, evaluated on its own by tests/test_run.py.
-// The holder token the first relay copied from run.py where. A model's copy is not trusted: only lowercase hex of a
+// BEGIN cleanHolder: a pure function, evaluated on its own by the Go tests (apps/mach/internal/factory/belt, beltjs_test.go).
+// The holder token the first relay copied from mach where. A model's copy is not trusted: only lowercase hex of a
 // bounded length is used; anything else counts as no holder, and the run then claims nothing.
 function cleanHolder(value) {
   const read = typeof value === 'string' ? value.trim().replace(/^["'`\s]+|["'`\s]+$/g, '') : ''
   return /^[0-9a-f]{8,64}$/.test(read) ? read : ''
 }
 // END cleanHolder
-// BEGIN cleanPlace: a pure function, evaluated on its own by tests/test_run.py.
-// Where run.py is, from the workflow's arguments (run.py schedule and pull print them in workflow_args). They reach a
-// command line, so they are used only when each is a plain absolute path with nothing a shell reads: otherwise the
-// answer is null and one agent looks for the script, as before.
+// BEGIN cleanPlace: a pure function, evaluated on its own by the Go tests (apps/mach/internal/factory/belt, beltjs_test.go).
+// Where MACH's program is, from the workflow's arguments (mach schedule and pull print them in workflow_args: project,
+// mach, holder). They reach a command line, so they are used only when each is a plain absolute path with nothing a shell
+// reads, and the program's is a file named mach: otherwise the answer is null and one agent asks the program, as before.
 function cleanPlace(given) {
   if (!given || typeof given !== 'object') return null
   const plain = value => typeof value === 'string' && /^\/[A-Za-z0-9 _.,@+=:~\/-]{1,1000}$/.test(value) && !/\/\.\.?(\/|$)/.test(value)
-  if (!plain(given.run_script) || !/\/run\.py$/.test(given.run_script) || !plain(given.project)) return null
-  const python = given.python === undefined || given.python === '' ? 'python3' : given.python
-  if (python !== 'python3' && !plain(python)) return null
-  return { run_script: given.run_script, project: given.project.replace(/\/+$/, '') || '/', python, holder: typeof given.holder === 'string' ? given.holder : '' }
+  if (!plain(given.mach) || !/\/mach$/.test(given.mach) || !plain(given.project)) return null
+  return { mach: given.mach, project: given.project.replace(/\/+$/, '') || '/', holder: typeof given.holder === 'string' ? given.holder : '' }
 }
 // END cleanPlace
-// BEGIN cleanLanes: a pure function, evaluated on its own by tests/test_run.py.
-// A relay copies run.py lanes-start's answer, and a model's copy is not trusted. The whole answer is refused, and no builder
+// BEGIN cleanLanes: a pure function, evaluated on its own by the Go tests (apps/mach/internal/factory/belt, beltjs_test.go).
+// A relay copies mach lanes-start's answer, and a model's copy is not trusted. The whole answer is refused, and no builder
 // is started, when it names a status or a next command this line does not know, lanes with any status but OPEN, an OPEN
 // with no lane or with more lanes than `most`, a lane twice or by an unusable name, an agent type that is not the builder,
 // an empty prompt, a workdir that is not exactly <project>/.factory/worktrees/<ticket>/lanes/<lane>/repo for this run's own
-// project folder (`projects`: the folder the run started in, and the one run.py where reported for it, which may be the same
+// project folder (`projects`: the folder the run started in, and the one mach where reported for it, which may be the same
 // folder with its links resolved), or a prompt that is not exactly the build station's own words for this ticket, lane, workdir
-// and holder (build.py lane_prompt): a prompt that merely mentions the folder is refused.
+// and holder (the build station's lane prompt, apps/mach/internal/station/build/lanework lanePrompt): a prompt that merely
+// mentions the folder, or adds anything to those words, is refused.
 function cleanLanes(answer, most, ticket, projects, holder) {
   const clean = value => (typeof value === 'string' ? value.trim().replace(/^["'`\s]+|["'`\s]+$/g, '') : '')
-  if (!answer || typeof answer !== 'object') return { error: 'run.py lanes-start returned nothing usable' }
+  if (!answer || typeof answer !== 'object') return { error: 'mach lanes-start returned nothing usable' }
   const status = clean(answer.status).toUpperCase()
   const reason = clean(answer.reason).slice(0, 600)
-  if (!status || status === 'ERROR') return { error: reason || 'run.py lanes-start failed' }
-  if (!['OPEN', 'SEQUENTIAL', 'NONE_LEFT', 'WAIT', 'REFUSED'].includes(status)) return { error: `run.py lanes-start answered an unknown status '${status.slice(0, 40)}'` }
+  if (!status || status === 'ERROR') return { error: reason || 'mach lanes-start failed' }
+  if (!['OPEN', 'SEQUENTIAL', 'NONE_LEFT', 'WAIT', 'REFUSED'].includes(status)) return { error: `mach lanes-start answered an unknown status '${status.slice(0, 40)}'` }
   const then = clean(answer.then)
-  if (!['lanes-start', 'lanes-join', 'next', 'wait', 'person'].includes(then)) return { error: `run.py lanes-start named an unknown next command '${then.slice(0, 40)}'` }
+  if (!['lanes-start', 'lanes-join', 'next', 'wait', 'person'].includes(then)) return { error: `mach lanes-start named an unknown next command '${then.slice(0, 40)}'` }
   const out = { status, then, reason, needs: clean(answer.needs).slice(0, 60), next: clean(answer.next).slice(0, 600), holder: clean(answer.holder), lanes: [] }
   const lanes = Array.isArray(answer.lanes) ? answer.lanes : []
-  if (status !== 'OPEN') return lanes.length ? { error: `run.py lanes-start listed lanes to start with the status ${status}` } : { answer: out }
-  if (!lanes.length) return { error: 'run.py lanes-start answered OPEN with no lane to start' }
-  if (lanes.length > most) return { error: `run.py lanes-start listed ${lanes.length} lanes, more than the ${most} this line starts at once` }
+  if (status !== 'OPEN') return lanes.length ? { error: `mach lanes-start listed lanes to start with the status ${status}` } : { answer: out }
+  if (!lanes.length) return { error: 'mach lanes-start answered OPEN with no lane to start' }
+  if (lanes.length > most) return { error: `mach lanes-start listed ${lanes.length} lanes, more than the ${most} this line starts at once` }
   const roots = (Array.isArray(projects) ? projects : []).map(clean).filter(root => root.startsWith('/') && !/\/\.\.?(\/|$)/.test(root))
     .map(root => root.replace(/\/+$/, ''))
   const owner = clean(holder)
@@ -170,21 +174,24 @@ function cleanLanes(answer, most, ticket, projects, holder) {
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(owner)) return { error: 'this run has no usable holder for the lanes, so no lane prompt can be checked' }
   const seen = new Set()
   for (const item of lanes) {
-    if (!item || typeof item !== 'object') return { error: 'run.py lanes-start listed a lane that cannot be read' }
+    if (!item || typeof item !== 'object') return { error: 'mach lanes-start listed a lane that cannot be read' }
     const lane = clean(item.lane)
-    if (!/^L[0-9]{1,3}$/.test(lane) || seen.has(lane)) return { error: `run.py lanes-start listed an unusable or repeated lane '${lane.slice(0, 20)}'` }
+    if (!/^L[0-9]{1,3}$/.test(lane) || seen.has(lane)) return { error: `mach lanes-start listed an unusable or repeated lane '${lane.slice(0, 20)}'` }
     seen.add(lane)
     const agentType = clean(item.agent_type)
-    if (!['mach:builder', 'mach-builder'].includes(agentType)) return { error: `lane ${lane} names the agent type '${agentType.slice(0, 40)}', not the builder` }
+    if (agentType.replace(':', '-') !== 'mach-builder') return { error: `lane ${lane} names the agent type '${agentType.slice(0, 40)}', not the builder` }
     const workdir = clean(item.workdir)
-    if (!clean(ticket) || !roots.some(root => workdir === `${root}/.factory/worktrees/${clean(ticket)}/lanes/${lane}/repo`)) {
+    const home = clean(ticket) ? roots.find(root => workdir === `${root}/.factory/worktrees/${clean(ticket)}/lanes/${lane}/repo`) : undefined
+    if (!home) {
       return { error: `lane ${lane}'s workdir is not its own folder in ${clean(ticket) || 'this ticket'}'s cell in this project` }
     }
     const prompt = typeof item.prompt === 'string' ? item.prompt.trim() : ''
     if (!prompt) return { error: `lane ${lane} has no prompt` }
     const t = clean(ticket)
+    // The build station names the program by its full path in the project, written as one shell word.
+    const shellWord = word => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'"'"'`)}'`)
     const expected = `Build lane ${lane} of MACH ticket ${t}. Follow the build skill's section 'Building one lane': run ` +
-      `build.py next ${t} --lane ${lane} --holder ${owner}, give the same --holder ${owner} to red, green, done and ` +
+      `${shellWord(`${home}/.factory/bin/mach`)} build next ${t} --lane ${lane} --holder ${owner}, give the same --holder ${owner} to red, green, done and ` +
       `hand-back, work only in ${workdir}, and stop when it answers LANE_DONE.`
     if (prompt !== expected) return { error: `lane ${lane}'s prompt is not the build station's own prompt for that lane` }
     const done = Number.isInteger(item.done) && item.done >= 0 ? item.done : 0
@@ -194,28 +201,28 @@ function cleanLanes(answer, most, ticket, projects, holder) {
   return { answer: out }
 }
 // END cleanLanes
-// BEGIN cleanJoin: a pure function, evaluated on its own by tests/test_run.py.
-// The relay's copy of run.py lanes-join's (or lanes-hand-back's) answer. An unknown status or next command is refused; what
+// BEGIN cleanJoin: a pure function, evaluated on its own by the Go tests (apps/mach/internal/factory/belt, beltjs_test.go).
+// The relay's copy of mach lanes-join's (or lanes-hand-back's) answer. An unknown status or next command is refused; what
 // the station did is kept only as plain, bounded text, for the log and the ticket's result.
 function cleanJoin(answer) {
   const clean = value => (typeof value === 'string' ? value.trim().replace(/^["'`\s]+|["'`\s]+$/g, '') : '')
-  if (!answer || typeof answer !== 'object') return { error: 'run.py lanes-join returned nothing usable' }
+  if (!answer || typeof answer !== 'object') return { error: 'mach lanes-join returned nothing usable' }
   const status = clean(answer.status).toUpperCase()
   const reason = clean(answer.reason).slice(0, 600)
-  if (!status || status === 'ERROR') return { error: reason || 'run.py lanes-join failed' }
-  if (!['JOINED', 'INTERACTION', 'HANDED_BACK', 'REFUSED', 'WAIT'].includes(status)) return { error: `run.py lanes-join answered an unknown status '${status.slice(0, 40)}'` }
+  if (!status || status === 'ERROR') return { error: reason || 'mach lanes-join failed' }
+  if (!['JOINED', 'INTERACTION', 'HANDED_BACK', 'REFUSED', 'WAIT'].includes(status)) return { error: `mach lanes-join answered an unknown status '${status.slice(0, 40)}'` }
   const then = clean(answer.then)
-  if (!['lanes-start', 'next', 'wait', 'person'].includes(then)) return { error: `run.py lanes-join named an unknown next command '${then.slice(0, 40)}'` }
-  if ((status === 'JOINED' || status === 'INTERACTION') && then !== 'next') return { error: `run.py lanes-join answered ${status} but not to go on in the cell` }
-  if (status === 'HANDED_BACK' && then !== 'lanes-start') return { error: 'run.py lanes-hand-back answered HANDED_BACK but not to ask for the lanes again' }
+  if (!['lanes-start', 'next', 'wait', 'person'].includes(then)) return { error: `mach lanes-join named an unknown next command '${then.slice(0, 40)}'` }
+  if ((status === 'JOINED' || status === 'INTERACTION') && then !== 'next') return { error: `mach lanes-join answered ${status} but not to go on in the cell` }
+  if (status === 'HANDED_BACK' && then !== 'lanes-start') return { error: 'mach lanes-hand-back answered HANDED_BACK but not to ask for the lanes again' }
   return { status, then, reason, needs: clean(answer.needs).slice(0, 60), next: clean(answer.next).slice(0, 600) }
 }
 // END cleanJoin
-// BEGIN cleanPickUp: a pure function, evaluated on its own by tests/test_picked_up_again.py.
+// BEGIN cleanPickUp: a pure function, evaluated on its own by the Go tests (apps/mach/internal/factory/belt, beltjs_test.go).
 // A worker agent that answers null died on an API or network error after the runtime's own retries (or was skipped): that is all
-// this script can see, and it is not about the work. `answer` is the relay's copy of run.py interrupted's answer; `tries` this run's
+// this script can see, and it is not about the work. `answer` is the relay's copy of mach interrupted's answer; `tries` this run's
 // own count for the same step, this ending included. The step starts again only while both say so, never more than `most` times:
-// { go, recorded, reason }. `recorded` says whether run.py wrote the ending down (a null relay could not).
+// { go, recorded, reason }. `recorded` says whether mach wrote the ending down (a null relay could not).
 function cleanPickUp(answer, tries, most) {
   const clean = value => (typeof value === 'string' ? value.trim().replace(/^["'`\s]+|["'`\s]+$/g, '') : '')
   const said = answer && typeof answer === 'object' ? clean(answer.said).slice(0, 600) : ''
@@ -229,8 +236,8 @@ function cleanPickUp(answer, tries, most) {
   return { go: true, recorded: true, reason: said || 'its agent ended without an answer; the same step starts again after a wait' }
 }
 // END cleanPickUp
-const PICKUP_TRIES = 3 // run.py's own limit too (pickup.TRIES): the same step is started again at most this many times
-const MAX_WAIT_CALLS = 12 // each wait asks run.py to wait at most 110 s; 15 minutes takes 9
+const PICKUP_TRIES = 3 // mach's own limit too (mach interrupted): the same step is started again at most this many times
+const MAX_WAIT_CALLS = 12 // each wait asks mach to wait at most 110 s; 15 minutes takes 9
 const STATUS = {
   type: 'object',
   properties: {
@@ -244,13 +251,14 @@ const STATUS = {
 const PANEL = {
   type: 'object',
   properties: {
-    refused: { type: 'string', description: 'the refusal text if the command refused, otherwise empty' },
+    refused: { type: 'object', description: 'the "refused" object exactly ({code, message, next}) when the command refused; absent otherwise',
+      properties: { code: text, message: text, next: text } },
     seats: {
       type: 'array',
       items: { type: 'object', properties: { role: text, model: text, agent_type: text, prompt: text }, required: ['role', 'model', 'agent_type', 'prompt'] },
     },
   },
-  required: ['refused', 'seats'],
+  required: ['seats'],
 }
 const TALLY = {
   type: 'object',
@@ -261,7 +269,7 @@ const TALLY = {
 const LANES = {
   type: 'object',
   properties: {
-    status: { type: 'string', description: 'the "status" field exactly (OPEN, SEQUENTIAL, NONE_LEFT, WAIT or REFUSED); "ERROR" only if the command printed no JSON' },
+    status: { type: 'string', description: 'the "status" field exactly (OPEN, SEQUENTIAL, NONE_LEFT, WAIT or REFUSED); "ERROR" only if the command refused or printed no JSON' },
     then: text, reason: text, needs: text, next: text, holder: text,
     lanes: {
       type: 'array',
@@ -277,7 +285,7 @@ const LANES = {
 const JOIN = {
   type: 'object',
   properties: {
-    status: { type: 'string', description: 'the "status" field exactly (JOINED, INTERACTION, REFUSED or WAIT); "ERROR" only if the command printed no JSON' },
+    status: { type: 'string', description: 'the "status" field exactly (JOINED, INTERACTION, REFUSED or WAIT); "ERROR" only if the command refused or printed no JSON' },
     then: text, reason: text, needs: text, next: text,
   },
   required: ['status', 'then', 'reason'],
@@ -286,7 +294,8 @@ const JOIN = {
 const SCHEDULE = {
   type: 'object',
   properties: {
-    refused: { type: 'string', description: 'the refusal text if the command refused, otherwise empty' },
+    refused: { type: 'object', description: 'the "refused" object exactly ({code, message, next}) when the command refused; absent otherwise',
+      properties: { code: text, message: text, next: text } },
     in_force: { type: 'number', description: 'the "in_force" field of the "ceiling" object' },
     start: {
       type: 'array',
@@ -297,7 +306,7 @@ const SCHEDULE = {
       items: { type: 'object', properties: { ticket_id: text, given: text, why: text, after: { type: 'array', items: text } }, required: ['ticket_id', 'why'] },
     },
   },
-  required: ['refused', 'in_force', 'start', 'held'],
+  required: ['in_force', 'start', 'held'],
 }
 
 const PICKUP = {
@@ -313,41 +322,46 @@ const WAITED = {
 
 const WHERE = {
   type: 'object',
-  properties: { project: text, run_script: text, python: text, holder: text },
-  required: ['project', 'run_script'],
+  properties: { project: text, mach: text, holder: text },
+  required: ['project', 'mach'],
 }
 
 phase('Preflight')
-const where = cleanPlace(options) || await agent(
+const where = cleanPlace(options) || cleanPlace(await agent(
   'Do these two things in order, and do not change directory at any point.\n' +
     '1. Run `pwd` as your very first command and note its output: that folder is the project. Report it as "project".\n' +
-    '2. Find the MACH conveyor-belt script: use the MACH run skill with the single word "where": /mach:run where\n' +
-    '   It prints a small JSON object; report its "run_script", "python" and "holder" fields exactly. Ignore its "project" field: use the folder from step 1.\n' +
-    '   If that skill cannot be loaded, look for .claude/skills/mach/scripts/run.py under the project folder; if it exists, report its ' +
-    'absolute path as run_script and "python3" as python. If neither works, report an empty run_script.',
-  { label: 'locate the belt script', phase: 'Preflight', schema: WHERE, model: 'haiku', effort: 'low' },
-)
-if (!where || !/run\.py$/.test(where.run_script || '') || !where.project) {
-  return { error: 'The MACH run script could not be located, so nothing was started. Check that MACH is installed in this project (the plugin, or .claude/skills/mach).' }
+    '2. Ask MACH\'s program where it is: run exactly `.factory/bin/mach where --json` and nothing else.\n' +
+    '   It prints a small JSON object; report its "mach" and "holder" fields exactly. Ignore its "project" field: use the folder from step 1.\n' +
+    '   If the command cannot be run, report an empty "mach".',
+  { label: 'locate mach', phase: 'Preflight', schema: WHERE, model: 'haiku', effort: 'low' },
+))
+if (!where) {
+  return { error: "MACH's program could not be found, so nothing was started. Run the workflow from the project's own folder, where MACH is installed (.factory/bin/mach); if it is not there, install MACH with install.sh." }
 }
-const RUN = `${where.python || 'python3'} "${where.run_script}" --project "${where.project}"`
+// A word for the shell, written as mach writes it (proc.Quote): as it is when it holds only plain characters, else in
+// single quotes. The program's path is written exactly so, because the Factory's consented tool rule for MACH is
+// `Bash(<that same word> *)`: a path written another way is not allowed in a supervised execution.
+const quote = word => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'"'"'`)}'`)
+const MACH = quote(where.mach)
+const PROJECT = quote(where.project)
 // One holder for this whole run: every `next` claims its step for it, and `schedule` holds only tickets another
-// worker has claimed. Without a usable one the run claims nothing, and run.py still refuses a step another worker holds.
+// worker has claimed. Without a usable one the run claims nothing, and mach still refuses a step another worker holds.
 const HOLDER = cleanHolder(where.holder)
 if (!HOLDER) log('This run was given no usable holder, so each step is claimed for a new holder only when another worker has it.')
 
 function clerk(command, schema, label, phase) {
   return agent(
     'Run exactly the one command in the code block below, complete and unchanged, including its last words, and nothing else:\n\n' +
-      '```bash\n' + `${RUN} ${command}${HOLDER && /^(next|schedule|lanes-start|lanes-join|lanes-hand-back) /.test(command) ? ' --holder ' + HOLDER : ''}` + '\n```\n\n' +
+      '```bash\n' + `${MACH} ${command}${HOLDER && /^(next|schedule|lanes-start|lanes-join|lanes-hand-back) /.test(command) ? ' --holder ' + HOLDER : ''} --project ${PROJECT} --json` + '\n```\n\n' +
       'Report the fields of the JSON it prints, copied exactly; use an empty string where a field is null or absent. ' +
-      'If the command prints no JSON or fails, set "action" (or "outcome", or "refused") to "ERROR", set any true/false field to false, and put its error text in "reason" (or "detail"). ' +
+      'If the JSON has a "refused" object, the command refused: copy that object as "refused" where the report has that field, set "action" (or "outcome", or "status") to "ERROR", set any true/false field to false, and put the refusal\'s "message" in "reason" (or "detail"). ' +
+      'If it prints a "fault" object, prints no JSON, or fails, do the same with its error text. ' +
       'Do not run any other command, load any skill, or try another way.',
     { label, phase, schema, model: 'haiku', effort: 'low' },
   )
 }
 
-// An agent ended with no answer: record it with run.py interrupted, wait as it says (1, 5, then 15 minutes), and say whether to start
+// An agent ended with no answer: record it with mach interrupted, wait as it says (1, 5, then 15 minutes), and say whether to start
 // the same step again. Each try is counted for the same step only; a step whose worker answered starts the count again.
 const interruptions = {}
 async function pickUp(ticket, action, key, phaseName) {
@@ -370,10 +384,15 @@ function interrupted(ticket, stage, read, stations) {
     reason: read.reason, recorded: read.recorded, stations }
 }
 
-// `seated` is the panel that came with the step (run.py next --seat started the round); without one, a relay asks for it.
+// `seated` is the panel that came with the step (mach next --seat started the round); without one, a relay asks for it.
 async function review(ticket, seated) {
   const panel = seated || await clerk(`review-start ${ticket}`, PANEL, `${ticket}: seat the panel`, 'Review')
-  if (!panel || !panel.seats || !panel.seats.length) return panel && panel.refused ? panel.refused : 'the review panel could not be seated'
+  if (!panel || !panel.seats || !panel.seats.length) {
+    // A refusal is an object ({code, message, next}) from review-start, or the step's own seat_refused words.
+    const refused = panel && panel.refused
+    const said = refused && typeof refused === 'object' ? refused.message : refused
+    return typeof said === 'string' && said.trim() ? said.trim() : 'the review panel could not be seated'
+  }
   // Every seat is a fresh agent that sees only its own prompt: a role, and where to look. A seat whose agent ended with no
   // answer is started again, alone, after a wait.
   let seats = panel.seats
@@ -487,7 +506,7 @@ async function runTicket(ticket, prepare) {
       // The relay itself ended with no answer: the API or the network is likely down, and this script cannot wait without an agent.
       return interrupted(ticket, '', { recorded: false, reason: 'the relay that asks for the next step ended without an answer: the API or the network is likely down. Nothing done so far is lost.' }, done)
     }
-    // A ticket a person named is never refused because another worker has it: run.py takes the step over and says so first.
+    // A ticket a person named is never refused because another worker has it: mach takes the step over and says so first.
     for (const warning of (asked && Array.isArray(asked.warnings) ? asked.warnings : []).slice(0, 5)) log(`${ticket}: ${String(warning).slice(0, 400)}`)
     const read = cleanStep(asked, AGENT_TYPES)
     if (read.error) {
@@ -557,22 +576,23 @@ const check = await clerk('preflight', STATUS, 'check the project', 'Preflight')
 if (!check || check.is_mach_project !== true) {
   return { error: `${where.project} is not a MACH project (no .factory folder), so nothing was started. Run the workflow from the project's folder.` }
 }
-// This run's own project folder, as the run started in it and as run.py names it (its links resolved): a lane's workdir must be in it.
+// This run's own project folder, as the run started in it and as mach names it (its links resolved): a lane's workdir must be in it.
 const PROJECTS = [where.project, check.project].filter(value => typeof value === 'string' && value.trim())
 
 // The audit measures the whole repository, so refresh it once here rather than once per ticket.
 const status = check
 if (status && (status.audit_state === 'missing' || status.audit_state === 'stale')) {
   log(`The readiness audit is ${status.audit_state}; running it once before any ticket starts.`)
-  await agent("Use the MACH audit skill in the project's own folder: /mach:audit", { label: 'readiness audit', phase: 'Preflight', model: 'sonnet' })
+  await agent("Use the MACH audit skill in the project's own folder: /mach-audit", { label: 'readiness audit', phase: 'Preflight', model: 'sonnet' })
 }
 
 // Each ticket lives in its own cell on its own branch, but tickets that touch the same files, or several High-risk
-// ones, do not run together. run.py schedule decides what may start; this pool only asks it again whenever a ticket
+// ones, do not run together. mach schedule decides what may start; this pool only asks it again whenever a ticket
 // finishes, and starts what it names.
 function scheduleCommand(pending, running) {
   const flags = (sequential ? ' --sequential' : limit ? ` --limit ${limit}${byPerson ? ' --by-person' : ''}` : '') + (named ? ' --named' : '')
-  return `schedule ${pending.join(' ')}${running.length ? ' --running ' + running.join(' ') : ''}${flags}`
+  // One --running per ticket: `--running A B` would make B a ticket to schedule.
+  return `schedule ${pending.join(' ')}${running.map(ticket => ' --running ' + ticket).join('')}${flags}`
 }
 
 async function pool(list) {
@@ -635,13 +655,13 @@ for (const result of report) {
 
 // Learn: when enough tickets have finished, the observe station measures them and files one tuning ticket,
 // and that ticket runs through the same line. Rule changes are never written directly.
-// Inside a supervised Factory execution, run.py's status reports no pass due and no tuning ticket, and refuses every
+// Inside a supervised Factory execution, mach's status reports no pass due and no tuning ticket, and refuses every
 // ticket but the execution's own: the pass is separate work that the supervisor leaves for a person.
 phase('Learn')
 let learned = 'no observe pass was due'
 const after = await clerk('preflight', STATUS, 'is an observe pass due?', 'Learn')
 if (after && after.observe_due === true) {
-  await agent('Use the MACH observe skill unattended: /mach:observe --auto', { label: 'observe pass', phase: 'Learn' })
+  await agent('Use the MACH observe skill unattended: /mach-observe --auto', { label: 'observe pass', phase: 'Learn' })
   learned = 'an observe pass ran'
 }
 const settled = after && after.observe_due === true ? await clerk('preflight', STATUS, 'any tuning ticket to run?', 'Learn') : after

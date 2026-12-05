@@ -121,8 +121,8 @@ The line supervisor and the scheduler act in the record without being agents, so
 
 | Actor | Real code | Kinds |
 |---|---|---|
-| `actor:supervisor` | `supervisor.py` (`Supervisor.once`, `observe`, `decided`, `start`, `recover`, `finish`, `park`) | `revision.discovered`, `scheduling.decided`, `work.claimed`, `execution.started`, `station.observed`, `recovery.started`, `execution.completed`, `execution.failed`; `human.required` when the supervisor parks a ticket |
-| `actor:scheduler` | `intake.py` (`Factory.plan`, `record`, `dispatch`, `open_cell`) | `dependency.resolved`, `dependency.blocked`, `slice.integrated`, `work.scheduled`; `human.required` from the recorded plan (reason `waiting for ...`) |
+| `actor:supervisor` | mach's supervisor, `mach factory serve` (`Factory.onePass`, `observe`, `decided`, `start`, `recover`, `finish`, `parkCode`) | `revision.discovered`, `scheduling.decided`, `work.claimed`, `execution.started`, `station.observed`, `recovery.started`, `execution.completed`, `execution.failed`; `human.required` when the supervisor parks a ticket |
+| `actor:scheduler` | mach's intake, `mach product plan` and `dispatch` (`Line.Plan`, `record`, `Dispatch`, `openCell`) | `dependency.resolved`, `dependency.blocked`, `slice.integrated`, `work.scheduled`; `human.required` from the recorded plan (reason `waiting for ...`) |
 
 Intake's own kinds (`intake.validated`, `slice.materialized`), the engineer's commands and the stations' facts belong to no actor. In the fixture every attributed event has `source: "supervisor"`, because both act inside the supervisor's tick.
 
@@ -134,11 +134,11 @@ Intake's own kinds (`intake.validated`, `slice.materialized`), the engineer's co
 
 ## 3. The event model
 
-The envelope is the real Factory event, version 3 since M11 (`docs/mach-next/schemas/factory-event.schema.json`, written by `intake.py Factory.emit`), field for field: `schema_version`, `seq`, `at`, `type`, `source_commit`, `epic_id`, `issue`, `slice_id`, `revision`, `ticket_id`, `runner_id`, `execution_id`, `source`, `cause`, `refs`, `data`. These are the schema's names, which M6_0_CONTRACT.md section 4 also uses.
+The envelope is the real Factory event, version 3 since M11 (`docs/mach-next/schemas/factory-event.schema.json`, written by mach's intake, `Line.Emit`), field for field: `schema_version`, `seq`, `at`, `type`, `source_commit`, `epic_id`, `issue`, `slice_id`, `revision`, `ticket_id`, `runner_id`, `execution_id`, `source`, `cause`, `refs`, `data`. These are the schema's names, which M6_0_CONTRACT.md section 4 also uses.
 
 The simulation adds one field, `t`: milliseconds since the scenario's start. `at` is what MACH writes (UTC, whole seconds, `YYYY-MM-DDTHH:MM:SSZ`) and is too coarse to order or animate by, so the engine uses `t`. Tests check that removing `t` leaves exactly the schema's required fields.
 
-- **Real kinds** (`REAL_KINDS`, 21) are used unchanged, with exactly the `data` fields their real emitter writes (checked by test against `intake.py`). Their `cause` is `null`, because no MACH emitter sets it today.
+- **Real kinds** (`REAL_KINDS`, 21) are used unchanged, with exactly the `data` fields their real emitter writes (checked by test against mach's intake `EventTypes`). Their `cause` is `null`, because no MACH emitter sets it today.
 - **Simulation kinds** (`SIM_KINDS`, 29) are what the experience needs and MACH does not emit: workflow, station, stage, agent, tool, artifact, gate, task, test, verification, review, merge and cleanup events. They set `cause` where one event led to another. Their `source` stays within the schema's enum (`supervisor` for work inside an execution, `engineer` for the person's approval).
 - `switch (event.type)` narrows `event.data` (`AnySimEvent` is a discriminated union).
 
@@ -155,7 +155,7 @@ The beats the brief names, and the kind that carries each:
 | Agent started / finished (role, seat, tier) | `agent.started`, `agent.finished` |
 | Tool call started / finished | `tool.started`, `tool.finished` |
 | Artifact written | `artifact.written` |
-| Gates with no event of their own | `gate.checked` (audit at build start, `cell.py check-plan`) |
+| Gates with no event of their own | `gate.checked` (audit at build start, `mach intent check-plan`) |
 | TDD red / green | `task.started`, `task.red`, `task.green`, `task.done` |
 | Test result | `test.result` |
 | Return to build | `build.revised` |
@@ -262,7 +262,7 @@ sim.useLiveClock();             // back to browser frames; time continues withou
 
 | Kind | Telemetry | Where it exists or could come from |
 |---|---|---|
-| 22 real kinds | exists | `intake.py` (`_intake`, `materialize`, `record`, `open_cell`), `supervisor.py` (`once`, `decided`, `start`, `observe`, `recover`, `finish`, `park`), `activation.py` |
+| 21 real kinds | exists | mach's intake (`takeRevision`, `materialize`, `record`, `openCell`), its supervisor (`onePass`, `decided`, `start`, `observe`, `recover`, `finish`, `parkCode`), and `mach factory start`, `pause`, `resume`, `disable` |
 | `workflow.started` | derivable | `stream.jsonl` tool_use named `Workflow` |
 | `workflow.phase` | missing | belt.js `phase()` is not persisted; whether it reaches the stream is unverified |
 | `workflow.finished` | derivable | the stream's result; `executor.outcome` keeps 4 fields per ticket |
@@ -271,7 +271,7 @@ sim.useLiveClock();             // back to browser frames; time continues withou
 | `agent.started`, `agent.finished`, `tool.started`, `tool.finished` | derivable | `stream.jsonl` (`task_*`, `parent_tool_use_id`, `tool_use`/`tool_result`), if the Workflow tool's agents appear there: unverified |
 | `artifact.written` | derivable | file mtimes, commits; the writer only from the stream |
 | `gate.checked` | derivable | `build.json audit`, `audit-report.json`; `cell.json` stage `planned` |
-| `task.started` | missing | `build.py next` records nothing |
+| `task.started` | missing | `mach build next` records nothing |
 | `task.red`, `task.green`, `task.done`, `build.revised` | derivable | `build.json tasks[]`, commits, `review-findings-N.md` |
 | `test.result` | derivable | `build.json test_run`; counts only in raw logs |
 | `verification.started`, `evidence.captured`, `verification.verdict` | derivable | `evidence/results.json`, `summary.json` |
@@ -294,7 +294,7 @@ Five slices of one epic, `EPIC-004` "Collect what customers owe" (issue #130), e
 | SLICE-024 Email a reminder when an invoice becomes overdue | 134 | Medium | SLICE-021 | Waits; becomes eligible and is dispatched on the tick after SLICE-021 is integrated; still building at the end |
 | SLICE-025 Pay-now link in overdue reminders | 135 | High | SLICE-022, SLICE-024 | Waits throughout |
 
-Each execution runs `mach:belt` for one ticket, as the supervisor starts it: preflight clerks (locate run.py, check the project, read the status), then for every step a Haiku clerk running `run.py next <ticket> --headless`, then the worker it names: the plan worker on Opus with the `contract-engineer` sub-agent; `mach:builder` on Sonnet doing red and green task by task through `build.py`; `mach:verifier` on Sonnet driving Playwright and recording each scenario and matrix rule through `verify.py`; a clerk seating the panel, three `mach:reviewer` seats at once (Opus for High risk, Sonnet otherwise), a clerk tallying; Haiku workers for merge and cleanup; then the Learn phase's clerk. The supervisor's records (`station.observed`, `execution.completed`, `slice.integrated`, `dependency.*`, `human.required`, claims and starts, `scheduling.decided`) fall on its 60-second ticks.
+Each execution runs `mach:belt` for one ticket, as the supervisor starts it: preflight clerks (find mach, check the project, read the status), then for every step a Haiku clerk running `mach next <ticket> --headless`, then the worker it names: the plan worker on Opus with the `contract-engineer` sub-agent; `mach:builder` on Sonnet doing red and green task by task through `mach build`; `mach:verifier` on Sonnet driving Playwright and recording each scenario and matrix rule through `mach verify`; a clerk seating the panel, three `mach:reviewer` seats at once (Opus for High risk, Sonnet otherwise), a clerk tallying; Haiku workers for merge and cleanup; then the Learn phase's clerk. The supervisor's records (`station.observed`, `execution.completed`, `slice.integrated`, `dependency.*`, `human.required`, claims and starts, `scheduling.decided`) fall on its 60-second ticks.
 
 Scenario time zero is 2026-11-10T14:00:00Z. Duration 55:50 (last event 55:30, plus a 20-second hold). 2,129 events, 93 agents (up to 6 at once), 690 tool calls, 171 artifacts.
 
@@ -369,5 +369,5 @@ Exact times are in `SCENARIO.chapters` (use those, not this table, in the captur
 
 - **Cost** (measured by `test/reducer.test.mjs`, Node 25, Apple silicon): indexing the 2,129-event fixture takes about 5 ms, once, on first use; `sceneAt` is a binary search into precomputed scenes, about 0.07 µs per call; the index keeps about 4 MB of heap (scenes share every part an event did not touch). Calling it every frame for the whole run is free.
 - **Determinism**: no `Math.random`, `Date.now`, timers or wall clock anywhere in `src/sim` (source-scanned by test); hashes and IDs come from FNV-1a over labels. `buildScenario()` twice gives identical JSON. The scene for a given `t` is the same however it is reached.
-- **Tests** (`pnpm --filter @mach/factory-floor test`, `node --test`, no dependencies): `test/scenario.test.mjs` (envelope, seq, causes, real data fields, catalog coverage, every beat, durations, agent and tool-call lifetimes, artifact writers, station order against `run.py`'s table, stage transitions, three-round limit and round numbering, vote and decision rules, dependency dispatch order, the human gate, commit-bound merges, supervisor ticks); `test/reducer.test.mjs` (the reducer, selectors and the highlight sets); `test/no-early-outcomes.test.mjs` (nothing at `t` is derived from a later event); `test/store.test.mjs`; `test/pass2.test.mjs` (the capture hook's driving controls and manual clock, camera follow, the actors, known timing); `test/purity.test.mjs` (source scans, and the catalog and agents checked against MACH's own files); `test/inspector-wording.test.mjs` (the inspector's "Finished at" times and review tallies, such as "3 of 3 approved, 2 needed"; a decided review gate's detail reads "<outcome>: N approved, M needed", never approvals over approvals needed).
+- **Tests** (`pnpm --filter @mach/factory-floor test`, `node --test`, no dependencies): `test/scenario.test.mjs` (envelope, seq, causes, real data fields, catalog coverage, every beat, durations, agent and tool-call lifetimes, artifact writers, station order against `mach next`'s table, stage transitions, three-round limit and round numbering, vote and decision rules, dependency dispatch order, the human gate, commit-bound merges, supervisor ticks); `test/reducer.test.mjs` (the reducer, selectors and the highlight sets); `test/no-early-outcomes.test.mjs` (nothing at `t` is derived from a later event); `test/store.test.mjs`; `test/pass2.test.mjs` (the capture hook's driving controls and manual clock, camera follow, the actors, known timing); `test/purity.test.mjs` (source scans, and the catalog and agents checked against MACH's own files); `test/inspector-wording.test.mjs` (the inspector's "Finished at" times and review tallies, such as "3 of 3 approved, 2 needed"; a decided review gate's detail reads "<outcome>: N approved, M needed", never approvals over approvals needed).
 - **TypeScript for node**: the sources use erasable syntax only and import without extensions (the app's tsconfig has `allowImportingTsExtensions: false`). `test/_load.mjs` registers a resolve hook that adds `.ts`, so node runs the same files tsc checks.

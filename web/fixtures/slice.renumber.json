@@ -1,19 +1,6 @@
 {
-  "exit_code": 0,
-  "data": {
-    "renumbered": {
-      "from": "SLICE-005",
-      "to": "SLICE-006"
-    },
-    "changed": [
-      "product/intents/SLICE-006.md",
-      "product/slices/SLICE-006.json",
-      "specs/slices/SLICE-006-invite-teammate.md"
-    ],
-    "needs_approval_again": [],
-    "structurally_valid": true,
-    "structural_errors": []
-  },
-  "refused": null,
+  "exit_code": 1,
+  "data": null,
+  "refused": "No draft uses SLICE-005. Name a draft of yours.",
   "hint": null
 }

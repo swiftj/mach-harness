@@ -1,0 +1,63 @@
+{
+  "repo": "acme/team-space",
+  "me": "ada-pm",
+  "issues": {
+    "1": {
+      "number": 1,
+      "id": 9001,
+      "title": "Lending",
+      "body": "<!-- mach:project id=lending -->\n## Vision\nMembers borrow what they need.\n\n## Outcomes\n- Members can borrow books\n\n## Product principles\n\n<!-- mach:principles revision=1 sha256=66388b1b50faa776c4863489fc820cc62c9b45a48ecdc27c2ec88eb79907758f -->\n\n- **PP-01: Versions stay as published** (revision 1, active)\n  - Statement: A published version MUST NOT be changed in place.\n  - Why: Readers rely on it.\n\nWritten by MACH Product Studio.\n",
+      "state": "OPEN",
+      "labels": [
+        {
+          "name": "mach:project"
+        }
+      ],
+      "comments": [
+        {
+          "login": "ada-pm",
+          "id": 3001,
+          "cid": 70001,
+          "body": "Product principles approved in MACH Product Studio by ada-pm: revision 1.\n\n- Principles SHA-256: `66388b1b50faa776c4863489fc820cc62c9b45a48ecdc27c2ec88eb79907758f`\n\n<!-- mach:principles-approval revision=1 by=ada-pm sha256=66388b1b50faa776c4863489fc820cc62c9b45a48ecdc27c2ec88eb79907758f -->",
+          "created_at": "2026-11-17T10:00:03Z",
+          "updated_at": "2026-11-17T10:00:03Z"
+        }
+      ],
+      "events": [
+        {
+          "event": "labeled",
+          "label": "mach:project",
+          "login": "ada-pm",
+          "id": 3001,
+          "type": "User",
+          "app": false,
+          "at": "2026-11-17T10:00:02Z"
+        }
+      ],
+      "sub_issues": [],
+      "author": {
+        "login": "ada-pm"
+      },
+      "updatedAt": "2026-11-17T10:00:03Z",
+      "pinned": true
+    }
+  },
+  "labels": [
+    "mach:project"
+  ],
+  "accounts": {
+    "ada-pm": {
+      "id": 3001,
+      "role": "write"
+    },
+    "ben-pm": {
+      "id": 3002,
+      "role": "write"
+    },
+    "erin-eng": {
+      "id": 2001,
+      "role": "admin"
+    }
+  },
+  "next_number": 2
+}

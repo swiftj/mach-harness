@@ -1,0 +1,11 @@
+{
+  "acceptance_criteria": [
+    "A loan has a due date"
+  ],
+  "epic_id": "EPIC-001",
+  "project_id": "lending",
+  "revision": 1,
+  "schema_version": 1,
+  "status": "open",
+  "title": "Loans"
+}

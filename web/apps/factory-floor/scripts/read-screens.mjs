@@ -5,9 +5,10 @@
 //   pnpm --filter @mach/factory-floor screens -- --project /path/to/a/project --out /tmp/floor
 //   pnpm --filter @mach/factory-floor screens -- --synth "--approvals --stopped --cells 400"
 //
-// It builds nothing: run `pnpm build` here and `make build` in apps/observer first. It makes a project with
-// mach-synth (or takes yours with --project, which it only reads), starts the observer on a free port with
-// the tests' stand-in for MACH (--real uses this checkout's run.py, which only lists), opens the Line, each
+// Run `pnpm build` here and `make build` in apps/observer first. It makes a project with mach-synth (or takes
+// yours with --project, which it only reads), builds the tests' stand-in for mach (apps/observer/internal/
+// testkit/standin) into a scratch folder, and starts the observer on a free port with it as --mach (--real
+// builds this checkout's own mach, apps/mach, instead, which only lists here), opens the Line, each
 // ticket's panel and full record, the Evidence Tracker, the Floor at fit and zoomed, every pane the panes
 // link to, Analytics, Decisions and Help, and writes all of it to <out>/screens.txt. Then it counts, screen
 // by screen, each pattern given with --find (default: the words the style guide keeps off the screen) into
@@ -28,7 +29,6 @@ const many = (name) => argv.flatMap((a, i) => (a === name ? [argv[i + 1]] : []))
 const out = resolve(one("--out", join(tmpdir(), "mach-floor-screens")));
 const cap = Number(one("--cap", "40"));
 const synth = one("--synth", "--approvals --verifying --stopped --m15 --events 14000");
-const machRun = argv.includes("--real") ? join(REPO, "skills/run/scripts/run.py") : join(OBSERVER, "internal/testkit/standin/run.py");
 const program = join(OBSERVER, "bin/mach-observer");
 if (!existsSync(program)) {
   console.error("The observer is not built. Run `pnpm build` in web/apps/factory-floor, then `make build` in apps/observer.");
@@ -48,9 +48,19 @@ if (!project) {
   }
 }
 project = resolve(project);
+// The program the observer runs for "Needs you" and decisions: the stand-in, or (--real) this checkout's mach.
+const machDir = mkdtempSync(join(tmpdir(), "mach-floor-program-"));
+const mach = join(machDir, process.platform === "win32" ? "mach.exe" : "mach");
+const built = argv.includes("--real")
+  ? spawnSync("go", ["build", "-o", mach, "./cmd/mach"], { cwd: join(REPO, "apps/mach"), encoding: "utf8" })
+  : spawnSync("go", ["build", "-o", mach, "./internal/testkit/standin"], { cwd: OBSERVER, encoding: "utf8" });
+if (built.status !== 0) {
+  console.error(built.stderr || built.stdout);
+  process.exit(2);
+}
 const linkFile = join(project, ".factory/local/observer/link");
 rmSync(linkFile, { force: true });
-const host = spawn(program, ["--project", project, "--mach-run", machRun], { stdio: ["ignore", "ignore", "ignore"] });
+const host = spawn(program, ["--project", project, "--mach", mach], { stdio: ["ignore", "ignore", "ignore"], env: { ...process.env, MACH_FACTORY_NO_START: "1" } });
 const stop = () => {
   try {
     host.kill();
@@ -58,6 +68,7 @@ const stop = () => {
     /* already gone */
   }
   if (made) rmSync(made, { recursive: true, force: true });
+  rmSync(machDir, { recursive: true, force: true });
 };
 process.on("exit", stop);
 process.on("SIGINT", () => process.exit(130));

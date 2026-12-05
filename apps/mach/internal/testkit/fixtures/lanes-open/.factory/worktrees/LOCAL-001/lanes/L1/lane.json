@@ -1,0 +1,133 @@
+{
+  "ticket_id": "LOCAL-001",
+  "lane": "L1",
+  "branch": "mach-lane/LOCAL-001/L1",
+  "fork": "974556249c3356beaa0aa11ed777773d38f9d757",
+  "status": "done",
+  "opened_at": "2026-12-04T13:27:38+00:00",
+  "made_at": "2026-12-04T13:27:38+00:00",
+  "build": "2026-12-04T13:27:38+00:00",
+  "loop": 0,
+  "hardening": false,
+  "baseline": "974556249c3356beaa0aa11ed777773d38f9d757",
+  "test_cmd": "@@PYTHON@@ -m unittest discover -s tests",
+  "lint_cmd": null,
+  "test_file_cmd": "@@PYTHON@@ -m unittest {files}",
+  "test_one": "unittest",
+  "test_file_check": {
+    "trusted": true,
+    "checked_with": "tests/test_base.py",
+    "seconds": 0.0,
+    "command": "@@PYTHON@@ -m unittest {files}",
+    "one_test_at_a_time": true
+  },
+  "focused": {
+    "python": {
+      "trusted": true,
+      "command": "@@PYTHON@@ -m unittest {files}",
+      "checked_with": "tests/test_base.py",
+      "seconds": 0.0
+    }
+  },
+  "suite_mode": "checkpoints",
+  "whole_suite": {
+    "runs": 1,
+    "seconds_total": 0.0,
+    "last_at": "2026-12-04T13:27:38+00:00",
+    "last_seconds": 0.0,
+    "last_passed": true,
+    "limit_seconds": 300
+  },
+  "test_time": {
+    "focused_runs": 1,
+    "focused_seconds": 0.0
+  },
+  "suite": "green",
+  "test_files": [
+    "tests/test_invite.py"
+  ],
+  "deviations": [],
+  "tasks": [
+    {
+      "id": "T01",
+      "kind": "test",
+      "text": "Table-driven test of rules R1 to R5 — `tests/test_invite.py` (FR-01, FR-02, FR-03, FR-04, FR-05, FR-07, INV-01, INV-02, INV-04)",
+      "ids": [
+        "FR-01",
+        "FR-02",
+        "FR-03",
+        "FR-04",
+        "FR-05",
+        "FR-07",
+        "INV-01",
+        "INV-02",
+        "INV-04"
+      ],
+      "status": "done",
+      "files": [
+        "tests/test_invite.py"
+      ],
+      "tests_first_run": {
+        "failed": [
+          "T.test_invite"
+        ],
+        "passed": []
+      },
+      "first_run": "fail",
+      "failure_tail": "E\n======================================================================\nERROR: test_invite (unittest.loader._FailedTest.test_invite)\n----------------------------------------------------------------------\nImportError: Failed to import test module: test_invite\nTraceback (most recent call last):\n  File \"@@PYTHONHOME@@/lib/python3.15/unittest/loader.py\", line 141, in loadTestsFromName\n    module = __import__(module_name)\n  File \"@@PROJECT@@/.factory/worktrees/LOCAL-001/lanes/L1/repo/tests/test_invite.py\", line 2, in <module>\n    from app.invite import invite\nModuleNotFoundError: No module named 'app.invite'\n\n\n------------------------------------------",
+      "commit": "318b23a24a0d5da2887e6725f4fca616a0544858",
+      "files_changed": [
+        "tests/test_invite.py"
+      ],
+      "note": "Seen failing before the implementation.",
+      "at": "2026-12-04T13:27:38+00:00",
+      "loop": 0,
+      "test_run": {
+        "exit_code": 1,
+        "seconds": 0.0,
+        "scope": "new tests only",
+        "command": null
+      },
+      "lane": "L1",
+      "lane_commit": "318b23a24a0d5da2887e6725f4fca616a0544858",
+      "ran_on": "318b23a24a0d5da2887e6725f4fca616a0544858"
+    },
+    {
+      "id": "T02",
+      "kind": "impl",
+      "text": "Invitation service — `app/invite.py` (FR-01, FR-02)",
+      "ids": [
+        "FR-01",
+        "FR-02"
+      ],
+      "status": "done",
+      "files": [
+        "app/invite.py"
+      ],
+      "commit": "3e280dfd93c1df02b99a831afcb58e63d4033150",
+      "files_changed": [
+        "app/invite.py"
+      ],
+      "note": "Suite green.",
+      "at": "2026-12-04T13:27:38+00:00",
+      "loop": 0,
+      "test_run": {
+        "exit_code": 0,
+        "seconds": 0.0,
+        "scope": "whole suite",
+        "command": "@@PYTHON@@ -m unittest discover -s tests"
+      },
+      "lane": "L1",
+      "lane_commit": "3e280dfd93c1df02b99a831afcb58e63d4033150",
+      "ran_on": "3e280dfd93c1df02b99a831afcb58e63d4033150"
+    }
+  ],
+  "worktree_seconds": 0.1,
+  "started_at": "2026-12-04T13:27:38+00:00",
+  "last_step_at": "2026-12-04T13:27:38+00:00",
+  "holder": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "handed_at": "2026-12-04T13:27:38+00:00",
+  "updated_at": "2026-12-04T13:27:38+00:00",
+  "finished_at": "2026-12-04T13:27:38+00:00",
+  "final_suite": "green"
+}

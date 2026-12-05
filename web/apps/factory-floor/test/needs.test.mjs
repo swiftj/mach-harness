@@ -14,7 +14,7 @@ const live = await import("../src/live/observer.ts");
 const src = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
 const view = (t) => (t ? U.uncheckedView(t).full : null);
 
-/** A list as the observer serves it (run.py decide --json, scrubbed). */
+/** A list as the observer serves it (mach decide --json, scrubbed). */
 const LIST = {
   read_at: "2026-11-24T10:00:00Z",
   order: ["T-1", "T-2"],
@@ -104,7 +104,7 @@ test("the confirm dialogs say what happens and that it cannot be undone", () => 
   assert.equal(N.startedWords(null), null);
 });
 
-/** A ticket another worker holds: every option its state offers, and MACH's warning (run.py decide --json). */
+/** A ticket another worker holds: every option its state offers, and MACH's warning (mach decide --json). */
 const CLAIMED = {
   tickets: [
     {

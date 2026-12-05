@@ -2,7 +2,7 @@
  * The observer's HTTP API (`/api/v1`, docs/mach-next/M6_1_OBSERVER_DESIGN.md section 12,
  * contract section 14), as the Factory Floor reads it, and its two writes (M23 4.1): a person's
  * decision on a ticket in "Needs you" and the Factory's stop, each sent with this session's CSRF
- * token (`X-MACH-CSRF`, from `/session`) and run by the observer through MACH's own run.py. `fetch` is injected so tests run against an
+ * token (`X-MACH-CSRF`, from `/session`) and run by the observer through MACH's own program, mach. `fetch` is injected so tests run against an
  * in-memory fake; the browser passes its own (same origin, cookie credentials).
  *
  * Every response is M5's envelope: `{ok: true, data}` or `{ok: false, error: {kind, message, ...}}`.
@@ -13,7 +13,7 @@
 import type { FactoryStatus, RuntimeState, RuntimeSummary } from "../scene/connection";
 import type { LostRange, ObserverHistory } from "../sim/provenance";
 import type { ObserverSnapshotState } from "../sim/v3";
-import { readApprovers, readParkedRecord, type Approver, type ParkedRecord } from "../sim/people";
+import { readApprovers, readParkedRecord, readRiskWhy, type Approver, type ParkedRecord, type RiskWhy } from "../sim/people";
 
 export type { FactoryStatus, RuntimeState, RuntimeSummary };
 
@@ -71,7 +71,7 @@ export interface ObserverSession {
   readonly nowMs: number | null;
   /** `capabilities.evidence_media` (M6.4): screenshots and recordings are served; null when the session does not say. */
   readonly evidenceMedia?: boolean | null;
-  /** `capabilities.decisions` (M23): a person's decision can be recorded here (MACH's run.py was found). */
+  /** `capabilities.decisions` (M23): a person's decision can be recorded here (MACH's program was found). */
   readonly decisions?: boolean;
   /** `capabilities.stop` (M23): the Factory's running work can be stopped here. */
   readonly stop?: boolean;
@@ -145,6 +145,11 @@ export interface ObserverCell {
    * their words; null when it is not parked (or an observer from before it).
    */
   readonly parked?: ParkedRecord | null;
+  /**
+   * 0.50.0: why the ticket's risk tier is what it is, from its cell.json (`risk_reason`, `risk_by_person`); null when
+   * the record holds neither (every ticket from before 0.50.0, or an observer from before it).
+   */
+  readonly riskWhy?: RiskWhy | null;
   /** The projection's cursor the reply describes. */
   readonly cursor: string | null;
 }
@@ -520,7 +525,7 @@ export interface ObserverClient {
   /** `GET /api/v1/decisions/{adr}`: one decision's page. */
   decision?(id: string, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>>;
   // ---- M23: "Needs you" and the stop. Each returns the reply's `data` unparsed (src/needs/model.ts reads it).
-  /** `GET /api/v1/needs`: MACH's own list of what waits for a person (run.py decide --json). */
+  /** `GET /api/v1/needs`: MACH's own list of what waits for a person (mach decide --json). */
   needs?(signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>>;
   /** `POST /api/v1/needs/{ticket}/{option}`: one person's decision; a refusal throws with kind `refused` and MACH's sentence. */
   decide?(ticket: string, option: string, body: DecisionBody): Promise<Readonly<Record<string, unknown>>>;
@@ -643,7 +648,7 @@ export function readFactoryStatus(data: unknown): FactoryStatus {
 
 /**
  * `/factory/status` `running` (M23): whether a Factory supervisor runs here, as MACH's `factory status` says, and
- * how it was started. Null when the observer does not say (no run.py, an older observer); each part null when unknown.
+ * how it was started. Null when the observer does not say (no mach, an older observer); each part null when unknown.
  */
 function readRunning(value: unknown): FactoryStatus["running"] {
   if (!value || typeof value !== "object") return null;
@@ -1117,7 +1122,7 @@ export function createObserverClient(options: { readonly fetch: FetchLike; reado
     },
     async cell(ticket) {
       const d = await get(`/cells/${encodeURIComponent(ticket)}`);
-      return { ticketId: str(d.ticket_id) ?? ticket, sliceId: str(d.slice_id) || null, stage: str(d.stage) || null, risk: str(d.risk) || null, appType: str(d.app_type) || null, round: num(d.round), plan: planOf(d.plan), approvers: readApprovers(d.approvers), parked: readParkedRecord(d.parked), cursor: str(d.cursor) };
+      return { ticketId: str(d.ticket_id) ?? ticket, sliceId: str(d.slice_id) || null, stage: str(d.stage) || null, risk: str(d.risk) || null, appType: str(d.app_type) || null, round: num(d.round), plan: planOf(d.plan), approvers: readApprovers(d.approvers), parked: readParkedRecord(d.parked), riskWhy: readRiskWhy(d.risk_reason, d.risk_by_person), cursor: str(d.cursor) };
     },
     async artifacts(query = {}) {
       const q = new URLSearchParams();

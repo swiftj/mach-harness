@@ -65,7 +65,6 @@ export function RadioGroup<V extends string>({
   const name = useId();
   const errorId = useId();
   const described = [error ? errorId : null, describedBy ?? null].filter(Boolean).join(" ") || undefined;
-  const focus = "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus";
   return (
     <fieldset className={cn("flex flex-col gap-2", className)} aria-describedby={described}>
       <legend className="pb-1 text-label text-ink">{legend}</legend>
@@ -82,7 +81,8 @@ export function RadioGroup<V extends string>({
               checked={chosen}
               onChange={() => onValueChange(option.value)}
               className={cn(
-                "size-4 shrink-0 focus-visible:outline-none",
+                // The global focus ring, on the radio itself, as every other input has it (style guide 7: Global focus).
+                "size-4 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
                 tone === "accent" ? "accent-accent-fill" : "accent-ink",
                 layout === "cards" && "row-span-2 mt-1",
               )}
@@ -95,7 +95,6 @@ export function RadioGroup<V extends string>({
                 className={cn(
                   "flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-line bg-surface px-3 py-1.5 text-body-sm text-ink",
                   "hover:border-line-strong has-[:checked]:border-line-strong has-[:checked]:bg-surface-sunken has-[:checked]:font-semibold",
-                  focus,
                 )}
               >
                 {input}
@@ -112,7 +111,6 @@ export function RadioGroup<V extends string>({
                 tone === "accent"
                   ? "border-line hover:border-line-strong has-[:checked]:border-accent has-[:checked]:bg-accent-soft"
                   : "border-line-control hover:bg-surface-sunken has-[:checked]:border-ink has-[:checked]:ring-1 has-[:checked]:ring-inset has-[:checked]:ring-ink",
-                focus,
               )}
             >
               {input}

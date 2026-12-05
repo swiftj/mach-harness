@@ -1,0 +1,188 @@
+{
+  "after": [
+    "Publish the principles before any slice can be marked ready: 1 came with the project (PP-01)."
+  ],
+  "already_there": 0,
+  "archive": {
+    "exported_at": "2026-12-04T15:34:17Z",
+    "file": "lending-0381.zip",
+    "mach_version": "0.50.0",
+    "sha256": "f3f2feb0dbd8f3448ce26ce00b29feb1726823d57c4d97edfa5a73cf495b36ea"
+  },
+  "check_by_hand": [],
+  "counts": {
+    "designs": 0,
+    "epics": 2,
+    "files": 10,
+    "ideas": 0,
+    "mocks": 0,
+    "needs": 0,
+    "prds": 0,
+    "principles": 1,
+    "slices": 3
+  },
+  "dependencies_added": [],
+  "factory_authorized": false,
+  "from_project": "lending",
+  "from_project_name": "Lending",
+  "imported": true,
+  "into_project": "lending",
+  "kept_yours": [],
+  "left_behind": {
+    "accepted_concerns": [],
+    "approvals": "never carried",
+    "epic_jira": {},
+    "github_issues": "stay in the old repository",
+    "idea_sources": {},
+    "jira": {},
+    "lookups_removed": {},
+    "project": null,
+    "requests": {}
+  },
+  "links_dropped": [],
+  "map": {
+    "DES": [],
+    "EPIC": [
+      [
+        "EPIC-001",
+        "EPIC-001"
+      ],
+      [
+        "EPIC-002",
+        "EPIC-002"
+      ]
+    ],
+    "IDEA": [],
+    "PP": [
+      [
+        "PP-01",
+        "PP-01"
+      ]
+    ],
+    "PRD": [],
+    "SLICE": [
+      [
+        "SLICE-001",
+        "SLICE-001"
+      ],
+      [
+        "SLICE-002",
+        "SLICE-002"
+      ],
+      [
+        "SLICE-003",
+        "SLICE-003"
+      ]
+    ],
+    "TN": []
+  },
+  "mode": "new",
+  "needs_none_left_behind": [],
+  "not_in_archive": [],
+  "note": "Brought in 3 slices in 2 epics from the project 'Lending'. Every slice is a draft here: in the old repository 2 were ready to build. Nothing was sent to GitHub. 2 of them were ready in the old repository and can be marked ready here in one step, on your word, which first publishes the principles and technical needs that came with them.",
+  "notes": [],
+  "numbers_counted": {
+    "DES": {
+      "github_read": null,
+      "highest_used": 0,
+      "reserved_by_unfinished_import": []
+    },
+    "EPIC": {
+      "github_read": true,
+      "highest_used": 0,
+      "reserved_by_unfinished_import": []
+    },
+    "IDEA": {
+      "github_read": true,
+      "highest_used": 0,
+      "reserved_by_unfinished_import": []
+    },
+    "PP": {
+      "github_read": true,
+      "highest_used": 0,
+      "reserved_by_unfinished_import": []
+    },
+    "PRD": {
+      "github_read": null,
+      "highest_used": 0,
+      "reserved_by_unfinished_import": []
+    },
+    "SLICE": {
+      "github_read": true,
+      "highest_used": 0,
+      "notes": [],
+      "origin_main_read": true,
+      "reserved_by_unfinished_import": []
+    },
+    "TN": {
+      "github_read": true,
+      "highest_used": 0,
+      "reserved_by_unfinished_import": []
+    }
+  },
+  "numbers_moved": [],
+  "numbers_note": null,
+  "placed": {
+    "epics": 2,
+    "notes": 1,
+    "order": 2,
+    "principles": 1,
+    "project": 1,
+    "slices": 3,
+    "specs": 4
+  },
+  "principles_aligned": [],
+  "principles_not_assessed": [],
+  "principles_not_assessed_unvouched": [],
+  "ready_in_source": {
+    "count": 2,
+    "held_back": [],
+    "shipped_there": [],
+    "slices": [
+      "SLICE-001",
+      "SLICE-002"
+    ],
+    "words": "2 slices were ready in the old repository (SLICE-001 and SLICE-002). On your word, MACH can mark them ready here in one step, dependencies first, each checked as marking ready checks it; it stops at the first that is not ready yet. That step first publishes the product principles and technical needs that came with the project, as they then stand here."
+  },
+  "record": ".factory/studio/imports/f3f2feb0dbd8f344.json",
+  "renumbered": false,
+  "renumbered_on_resume": [],
+  "resumed": false,
+  "same_principles": [],
+  "shipped_rules": [],
+  "slices": [
+    {
+      "epic": "EPIC-001",
+      "from": "SLICE-001",
+      "revision_there": 1,
+      "status_here": "draft",
+      "title": "Borrow a book",
+      "to": "SLICE-001",
+      "was": "ready_to_build",
+      "was_words": "ready to build in the old repository"
+    },
+    {
+      "epic": "EPIC-001",
+      "from": "SLICE-002",
+      "revision_there": 1,
+      "status_here": "draft",
+      "title": "Return a book",
+      "to": "SLICE-002",
+      "was": "ready_to_build",
+      "was_words": "ready to build in the old repository"
+    },
+    {
+      "epic": "EPIC-002",
+      "from": "SLICE-003",
+      "revision_there": null,
+      "status_here": "draft",
+      "title": "Renew a loan",
+      "to": "SLICE-003",
+      "was": "draft",
+      "was_words": "a draft in the old repository"
+    }
+  ],
+  "structural_errors": [],
+  "superseded": [],
+  "why_numbered": []
+}
