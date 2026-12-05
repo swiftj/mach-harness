@@ -99,11 +99,13 @@ func Run(ctx context.Context, root *Command, argv []string, sys IO) int {
 		}
 	}
 	cmd, path, rest := find(root, argv)
+	// A word under a group that names none of its commands is a usage error, with or without --help after it.
+	unknown := cmd.Run == nil && len(rest) > 0 && !strings.HasPrefix(rest[0], "-") && !(len(rest) == 1 && rest[0] == "help")
 	if cmd.Run == nil || wantsHelp(rest) {
 		code := answer.Done
-		if cmd.Run == nil && !wantsHelp(rest) {
+		if unknown || (cmd.Run == nil && !wantsHelp(rest)) {
 			code = answer.Usage
-			if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+			if unknown {
 				fmt.Fprintf(sys.Stderr, "mach: '%s' is not a command of %s.\n\n", rest[0], strings.Join(path, " "))
 			}
 		}
@@ -138,6 +140,11 @@ func Run(ctx context.Context, root *Command, argv []string, sys IO) int {
 	if project != "" {
 		if call.Project, err = filepath.Abs(project); err != nil {
 			return out.Refuse(folderGone())
+		}
+		// The folder as it really is, links followed, as a project found from the current folder is: the same project
+		// named two ways (macOS's /var and /private/var) is one path in every answer. 0.38.1: Path.resolve().
+		if real, err := filepath.EvalSymlinks(call.Project); err == nil {
+			call.Project = real
 		}
 		if !cmd.NoProject && !isDir(call.Project) {
 			return out.Refuse(notAFolder(call.Project, project))

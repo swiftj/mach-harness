@@ -564,7 +564,7 @@ A ticket that stops is carried on from where it stands, never started again, and
 | A fresh set of rounds when you start | `/mach pull`, starting or resuming the Factory, or naming a ticket gives every ticket its full rounds again. A ticket that had stopped for its rounds is carried on by itself from the last findings. The Factory's own unattended passes never do this, so a ticket that keeps failing still stops for a person. |
 | Your send-back is the guidance | Sending a ticket back in its last round no longer stops it. The builder gets the round with your reason. |
 | MACH never proposes giving up | MACH does not suggest abandoning a ticket, building a slice again from the start, or fixing a branch by hand. Abandoning is done only when you ask for it, and it is never the only choice or the first. |
-| Abandoning deletes | An abandoned ticket's cell, its branch on this computer and everything MACH kept for it are deleted. Nothing is archived unless you ask (`--keep-archive`). |
+| Abandoning deletes | An abandoned ticket's folder, its branch on this computer and everything MACH kept for it are deleted. Nothing is archived unless you ask (`--keep-archive`). |
 | No archive unless you ask | Finished tickets keep no archive by default. `cleanup.archive` in `.factory/config.json` turns archives on (`raised` or `all`). |
 | `/mach pull` runs the work | A computer whose older setting kept the Factory to observing no longer holds a pull in the conversation: MACH sets it to run work and says so. A project's own setting (`factory.autonomy_ceiling`, `factory.supervisor`) still holds, and MACH names it. `/mach pull --here` keeps the work in the conversation. |
 

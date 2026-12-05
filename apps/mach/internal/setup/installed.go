@@ -25,7 +25,8 @@ type Status struct {
 	Components  []string        `json:"components"`
 	Git         string          `json:"git"`
 	Skills      []string        `json:"skills"`
-	Files       int             `json:"files"`
+	Files       int             `json:"files"`     // every file the install record lists
+	OwnFiles    int             `json:"own_files"` // of those, MACH's own (the doctor's count); the rest are the project's settings and rules
 	Changed     []string        `json:"changed"`
 	Missing     []string        `json:"missing"`
 	NotRecorded []string        `json:"not_recorded"` // files in MACH's own folders the record does not list
@@ -70,7 +71,8 @@ func (a Status) Words() string {
 		skills = strings.Join(shown, ", ")
 	}
 	fmt.Fprintf(&b, "  Skills:     %s\n", skills)
-	fmt.Fprintf(&b, "  Files:      %d installed, %d changed by you, %d missing\n", a.Files, len(a.Changed), len(a.Missing))
+	fmt.Fprintf(&b, "  Files:      %d installed (%d of MACH's own, %d of the project's settings and rules), %d changed by you, %d missing\n",
+		a.Files, a.OwnFiles, a.Files-a.OwnFiles, len(a.Changed), len(a.Missing))
 	for _, d := range a.Changed {
 		fmt.Fprintf(&b, "    changed  %s\n", d)
 	}
@@ -117,6 +119,9 @@ func installed(c *cli.Call, n Needs) (any, error) {
 	skills := map[string]bool{}
 	for _, dest := range sortedKeys(m.Files) {
 		a.Files++
+		if ownCode(dest) {
+			a.OwnFiles++
+		}
 		current, there := fileSHA(project, dest)
 		switch {
 		case !there:

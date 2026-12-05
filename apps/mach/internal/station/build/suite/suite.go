@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"mach/internal/num"
 	"mach/internal/refusal"
 	"mach/internal/station/build/core"
 	"mach/internal/store"
@@ -168,7 +169,7 @@ func (s *Suite) LimitAfterBaseline(baseline float64) int {
 }
 
 func threeTimes(x float64) int {
-	return max(DefaultTestLimit, int(math.RoundToEven(3*x+0.5)))
+	return max(DefaultTestLimit, num.Whole(3*x+0.5))
 }
 
 // recordWholeRun counts a whole-suite run in this working copy's whole_suite record. A run the limit stopped counts, but
@@ -202,11 +203,11 @@ func DurationWords(secs float64) string {
 	if secs < 1 {
 		return "under a second"
 	}
-	whole := int(math.RoundToEven(secs))
+	whole := num.Whole(secs)
 	if whole < 90 {
 		return fmt.Sprintf("%d second%s", whole, plural(whole))
 	}
-	minutes := int(math.RoundToEven(float64(whole) / 60))
+	minutes := num.Whole(float64(whole) / 60)
 	if minutes < 90 {
 		return fmt.Sprintf("%d minutes", minutes)
 	}

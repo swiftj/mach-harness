@@ -10,7 +10,7 @@
 //                [--base <folder>]                     ... or with another folder
 //   [--volatile] [name ...]
 //
-// --volatile also lists what differs from run to run by nature (times, SHA-256 digests of texts with a time in them,
+// --volatile also lists what differs from run to run by nature (times, the day of the run in words, SHA-256 digests of texts with a time in them,
 // commit hashes, an import record's name, an archive's size); without it those are left out. Names are fixture names without .json; none means every fixture.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -43,7 +43,18 @@ const isVolatile = (a, b) =>
     (STAMP.test(a) && STAMP.test(b) && a.replace(STAMP, "") === b.replace(STAMP, "")) ||
     // A sentence or a file name with a time, a commit or a digest in it (an export's name, a refusal naming when
     // something happened, data fenced with the commit it was read at).
-    (plain(a) === plain(b) && sameZones(a, b)));
+    (plain(a) === plain(b) && sameZones(a, b)) ||
+    // A day in words that is the day the fixtures were made ("brought in here on 2026-12-04"): regenerated, it is the
+    // day of this run, in UTC or here. Any other day that differs is a difference.
+    (sameZones(a, b) && sameButTheRunDay(plain(a), plain(b))));
+const DAY = /\b\d{4}-\d{2}-\d{2}\b/g;
+const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const RUN_DAYS = new Set([new Date().toISOString().slice(0, 10), localDay(new Date())]);
+const sameButTheRunDay = (a, b) => {
+  const was = a.match(DAY) ?? [];
+  const now = b.match(DAY) ?? [];
+  return was.length > 0 && was.length === now.length && a.replace(DAY, "D") === b.replace(DAY, "D") && now.every((d, i) => d === was[i] || RUN_DAYS.has(d));
+};
 // An import's record is named by the start of the archive's digest (16 hex digits).
 const plain = (s) => s.replace(TIMES, "T").replace(/\b[0-9a-f]{40}\b|\b[0-9a-f]{64}\b|\b[0-9a-f]{16}\b/g, "H");
 const TIMES = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})|\d{8}T\d{6}(\d{6})?Z(-\d+)?|(\d{4}-\d{2}-\d{2} )?\d{2}:\d{2} UTC( on \d{4}-\d{2}-\d{2})?/g;

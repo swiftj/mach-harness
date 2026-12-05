@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 
+	"mach/internal/num"
 	"mach/internal/station/build/core"
 )
 
@@ -164,7 +165,7 @@ func (s *Suite) LimitAtStart(baseline *Run) LimitSaid {
 	if baseline.Seconds > LimitWarningShare*float64(limit) {
 		said.Warning = fmt.Sprintf("The baseline took %s, %d%% of the %d-second limit for one whole run, so a slower run may be stopped by it: "+
 			"set audit.timeouts.test in .factory/config.json higher (to %d seconds, say).", DurationWords(baseline.Seconds),
-			int(math.RoundToEven(100*baseline.Seconds/float64(limit))), limit, MoreTime(float64(limit), baseline.Seconds))
+			num.Whole(100*baseline.Seconds/float64(limit)), limit, MoreTime(float64(limit), baseline.Seconds))
 	}
 	return said
 }

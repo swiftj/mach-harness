@@ -10,11 +10,14 @@ import type { EntityRef, Moment } from "../sim";
 import { useSceneStore } from "../scene";
 import { FreeText, KindWords } from "../shell/inspector/FreeText";
 import { momentText, quotingKindOf } from "../shell/history";
-import { usePeopleVersion } from "../live/people";
+import { usePeopleVersion, useRiskWhy } from "../live/people";
+import { useSource } from "../shell/source/context";
+import { unchecked } from "../text/unchecked";
+import { UncheckedText } from "../text/UncheckedText";
 import { duration, getTimeBase, timecode, wallMoment } from "../shell/time";
 import { ageWords } from "@mach/ui/datetime";
 import { When } from "../shell/When";
-import { LINE_STATIONS, sentBackWords, smallChangeWords, timesWords, type LineRow, type StationStat, type StationTime } from "./model";
+import { LINE_STATIONS, sentBackWords, smallChangeWords, timesWords, type HighRiskWhy, type LineRow, type StationStat, type StationTime } from "./model";
 import { StatePill } from "./Marks";
 import { costWords, feedParts, modelWords } from "./words";
 import { EpicName, issueWords } from "./Epic";
@@ -28,6 +31,45 @@ export function Back({ onBack }: { onBack: () => void }) {
       <ArrowLeft aria-hidden="true" className="size-3.5" />
       Back to what just happened
     </button>
+  );
+}
+
+/** Characters of the rule's reason and of a person's words shown before "Show all" (the observer keeps 600 and 2,000). */
+const RISK_REASON_MAX = 600;
+const RISK_WORDS_MAX = 600;
+
+/**
+ * 0.38.1: what High risk means for this ticket, said first and in full; then, from 0.50.0, why it is High: the rule's
+ * reason in its own words, and the person who set the tier with their words as a quotation (STYLE_GUIDE principle 4).
+ * Why is asked of the observer while the panel shows it; a ticket with no reason recorded reads exactly as before.
+ */
+function HighRiskNote({ ticketId, note, why }: { ticketId: string; note: string; why: HighRiskWhy | null }) {
+  const { client } = useSource();
+  useRiskWhy(client, ticketId, "panel");
+  const reason = why?.reason ? unchecked(why.reason, "risk reason", RISK_REASON_MAX) : null;
+  const words = why?.person?.words ? unchecked(why.person.words, "risk why", 2000) : null;
+  return (
+    <div data-high-risk-note="" className="mt-3 rounded-sm border border-factory-human px-3 py-2 text-body-sm text-ink">
+      <p>{note}</p>
+      {reason ? (
+        <p className="mt-1" data-high-risk-why="">
+          Why it is High: <UncheckedText text={reason} max={RISK_REASON_MAX} />
+          {why?.file ? <span className="text-ink-muted"> ({why.file})</span> : null}
+        </p>
+      ) : null}
+      {why?.person ? (
+        <>
+          <p className="mt-1" data-high-risk-person="">
+            {why.person.lead}
+          </p>
+          {words ? (
+            <blockquote className="mt-1 border-l-2 border-line-strong pl-2 italic" data-high-risk-words="">
+              <UncheckedText text={words} max={RISK_WORDS_MAX} />
+            </blockquote>
+          ) : null}
+        </>
+      ) : null}
+    </div>
   );
 }
 
@@ -142,11 +184,7 @@ export function TicketPanel({
         {(row.state === "working" && row.activity && !row.beforeMerge) || stopped ? null : <span className="text-body-sm text-ink-muted">{row.beforeMerge ? `at ${station}, before Merge` : `at ${station}`}</span>}
       </p>
       {/* 0.38.1: what High risk means for this ticket, said first and in full. */}
-      {row.riskNote ? (
-        <p data-high-risk-note="" className="mt-3 rounded-sm border border-factory-human px-3 py-2 text-body-sm text-ink">
-          {row.riskNote}
-        </p>
-      ) : null}
+      {row.riskNote ? <HighRiskNote ticketId={row.ticketId} note={row.riskNote} why={row.riskWhy ?? null} /> : null}
       {stopped ? (
         <div className="mt-5">{stopped}</div>
       ) : (

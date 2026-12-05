@@ -12,6 +12,7 @@ import (
 	"mach/internal/config"
 	"mach/internal/factory/decide/loose"
 	"mach/internal/factory/decide/timing"
+	"mach/internal/num"
 	"mach/internal/store"
 	"mach/internal/work"
 )
@@ -149,7 +150,7 @@ func RecordedCost(project string, tickets []string) Cost {
 	if without > 0 {
 		text += fmt.Sprintf(" (%d more with no cost recorded)", without)
 	}
-	rounded := math.Round(total*1e6) / 1e6
+	rounded := num.Round(total, 6)
 	return Cost{USD: &rounded, Text: text}
 }
 

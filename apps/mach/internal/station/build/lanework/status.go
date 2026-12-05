@@ -3,10 +3,10 @@ package lanework
 import (
 	"encoding/json/jsontext"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 
+	"mach/internal/num"
 	"mach/internal/station/build/core"
 	"mach/internal/station/build/report"
 	"mach/internal/station/build/suite"
@@ -195,7 +195,7 @@ func TimingOf(l *core.Lanes) Timing {
 		if wall, ok := suite.SecondsBetween(l.OpenedAt, last); ok {
 			t.WallSeconds = &wall
 			if wall != 0 {
-				ratio := math.Round(t.SummedLaneSeconds/wall*100) / 100
+				ratio := num.Round(t.SummedLaneSeconds/wall, 2)
 				t.Ratio = &ratio
 			}
 		}

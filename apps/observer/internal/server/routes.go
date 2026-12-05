@@ -423,6 +423,10 @@ func (s *Server) cell(w http.ResponseWriter, r *http.Request) {
 	lanes, commands := s.cellLanes(t)
 	approvers, names := s.cellApprovers(t)
 	parked, parkedNames := s.cellParked(t)
+	riskReason, riskByPerson, riskNames := s.cellRisk(t)
+	for token, name := range riskNames {
+		parkedNames = setName(parkedNames, token, name)
+	}
 	for token, name := range parkedNames {
 		if names == nil {
 			names = map[string]string{}
@@ -443,6 +447,13 @@ func (s *Server) cell(w http.ResponseWriter, r *http.Request) {
 		}
 		if parked != nil { // 0.37.0: only for a ticket a person parked: who, when and their words
 			v["parked"] = parked
+		}
+		// 0.50.0: only for a ticket whose record says why its tier is what it is; any other reply is as before.
+		if riskReason != nil {
+			v["risk_reason"] = riskReason
+		}
+		if len(riskByPerson) > 0 {
+			v["risk_by_person"] = riskByPerson
 		}
 		if lanes != nil { // M22: only for a build in lanes; any other cell's reply is as before
 			v["lanes"] = lanesOf(lanes, c)

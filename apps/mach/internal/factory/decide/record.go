@@ -11,6 +11,7 @@ import (
 	"mach/internal/factory/decide/explain"
 	"mach/internal/factory/decide/loose"
 	"mach/internal/factory/decide/timing"
+	"mach/internal/num"
 	"mach/internal/station/review"
 	"mach/internal/work"
 )
@@ -227,7 +228,7 @@ func (l *lister) suiteTimeFacts(t *work.Ticket, gate loose.Obj) *SuiteTime {
 		where = "task " + explain.Clean(task, 20)
 	}
 	summary := fmt.Sprintf("The build stopped at the %s: the whole suite was stopped at %d seconds by its time limit (audit.timeouts.test). "+
-		"That is not a test failure, and it used no round. ", where, int(math.Round(limit)))
+		"That is not a test failure, and it used no round. ", where, num.Whole(limit))
 	if last != nil {
 		summary += "The last full run took " + timing.Span(last) + "."
 	} else {

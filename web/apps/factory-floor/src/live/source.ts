@@ -53,7 +53,7 @@ import type { SceneStore } from "../scene/store";
 import { createSceneStore } from "../scene/store";
 import type { ObserverClient } from "./observer";
 import { ObserverError, parseCursor, timeOf } from "./observer";
-import { learnApprovers, learnParked } from "./people";
+import { learnApprovers, learnParked, learnRisk } from "./people";
 import { clientEvent } from "./markers";
 import { recordSilenceFrom, setRecordSilence } from "../sim/now";
 
@@ -170,6 +170,9 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
     // 0.37.0: a person parked a ticket or took it up again: who, when and their words are read from its cell.json.
     const parkings: { readonly ticket: string; readonly at: number }[] = [];
     for (const e of events) if (isV3(e) && (e.type === "ticket.parked" || e.type === "ticket.unparked") && e.ids.ticket_id && !log.entry(e.id)) parkings.push({ ticket: e.ids.ticket_id, at: e.time.order_ms });
+    // 0.50.0: a ticket set High: why it is High is read from its cell.json.
+    const highs: { readonly ticket: string; readonly at: number }[] = [];
+    for (const e of events) if (isV3(e) && e.ids.ticket_id && (e.data as { risk?: unknown } | null)?.risk === "High" && !log.entry(e.id)) highs.push({ ticket: e.ids.ticket_id, at: e.time.order_ms });
     const result = log.ingest(events);
     if (result.added) store.logChanged();
     for (const ticket of answered) {
@@ -178,6 +181,7 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
       learnApprovers(client, ticket, n);
     }
     for (const p of parkings) learnParked(client, p.ticket, p.at);
+    for (const h of highs) learnRisk(client, h.ticket, String(h.at));
     const head = log.headTime();
     publish({
       received: status.received + result.added,
@@ -262,6 +266,8 @@ export function createLiveSource(options: LiveSourceOptions): LiveSource {
       if (n > 0) learnApprovers(client, cell.ticketId, n);
       // A ticket a person parked: who parked it, when and their words (0.37.0).
       if (cell.parking) learnParked(client, cell.ticketId, cell.parking.at);
+      // A High-risk ticket: why it is High (0.50.0).
+      if (cell.risk === "High") learnRisk(client, cell.ticketId, "loaded");
     }
   };
 

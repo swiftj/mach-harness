@@ -2,12 +2,13 @@ package observe
 
 import (
 	"fmt"
-	"math"
 	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+
+	rounding "mach/internal/num"
 )
 
 // What collect uses when its flags do not say otherwise.
@@ -40,8 +41,7 @@ type Measure struct {
 type Scorecard map[string]Measure
 
 func round(v float64, places int) float64 {
-	p := math.Pow(10, float64(places))
-	return math.Round(v*p) / p
+	return rounding.Round(v, places)
 }
 
 func rate(part, whole float64) *float64 {
@@ -341,7 +341,7 @@ func secondsWords(s float64) string {
 	if s < 10 {
 		return strconv.FormatFloat(round(s, 1), 'f', -1, 64) + " s"
 	}
-	return strconv.Itoa(int(math.Round(s))) + " s"
+	return strconv.Itoa(rounding.Whole(s)) + " s"
 }
 
 func slowTests(records []Run, analyzed, minTickets int, minShare float64) []SlowTest {

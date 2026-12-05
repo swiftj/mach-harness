@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"mach/internal/gitx"
+	"mach/internal/num"
 	"mach/internal/store"
 )
 
@@ -324,8 +325,7 @@ type PlanRequest struct {
 }
 
 func roundTo(v float64, places int) float64 {
-	p := math.Pow(10, float64(places))
-	return math.Round(v*p) / p
+	return num.Round(v, places)
 }
 
 func (e *Evals) selectCases(chosen []string, limit int) ([]*Case, []Blocked, error) {

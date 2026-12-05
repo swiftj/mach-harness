@@ -172,7 +172,12 @@ func (s *session) checkOwnFiles() Row {
 		version = "(version not recorded)"
 	}
 	if len(changed)+len(missing) == 0 {
-		return row("install.files", "MACH's files", OK, fmt.Sprintf("All %d of MACH's installed files match the record for MACH %s.", len(names), version), "")
+		detail := fmt.Sprintf("All %d of MACH's own installed files match the record for MACH %s.", len(names), version)
+		// The same counts as `mach installed`: every file the record lists, of which these are MACH's own.
+		if others := len(s.manifest.Files) - len(names); others > 0 {
+			detail += fmt.Sprintf(" The record lists %d more, the project's own settings and rules, which are the project's to change: %d in all, as  mach installed  counts them.", others, len(s.manifest.Files))
+		}
+		return row("install.files", "MACH's files", OK, detail, "")
 	}
 	var counts []string
 	if len(changed) > 0 {

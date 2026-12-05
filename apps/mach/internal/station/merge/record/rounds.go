@@ -2,10 +2,11 @@ package record
 
 import (
 	"fmt"
-	"math"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"mach/internal/num"
 )
 
 func verificationSection(t text, root string) []string {
@@ -428,7 +429,7 @@ func duration(v V) string {
 	}
 	out := fmt.Sprintf("%.1f seconds", f)
 	if f >= 90 {
-		out += fmt.Sprintf(" (about %d min)", int(math.RoundToEven(f/60)))
+		out += fmt.Sprintf(" (about %d min)", num.Whole(f/60))
 	}
 	return out
 }
@@ -568,7 +569,7 @@ func lanesLines(t text, report V, deviations []V) []string {
 	}
 	summed := V{}
 	if counted > 0 {
-		summed = Of(math.Round(sum*10) / 10)
+		summed = Of(num.Round(sum, 1))
 	}
 	line := fmt.Sprintf("- Time: the lanes took %s of wall time, and their own times add up to %s. The whole build took %s from start to finish, "+
 		"and its tasks' recorded times add up to %s", duration(part.Get("wall_seconds")), duration(part.Get("summed_lane_seconds")),
