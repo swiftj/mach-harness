@@ -41,6 +41,10 @@ type Running struct {
 // Lease is ownership of one project by one supervisor process on this machine. A second supervisor is refused while the
 // first is alive and its lease has not expired; a lease whose process is gone, or which has expired, is taken over. It
 // coordinates processes on one machine, not two engineers' machines.
+//
+// Taking, renewing and giving up the lease each happen under one lock file beside it (supervisor.json.lock): without it
+// two supervisors starting together could each find no owner, each write its own record and each read it back, and a
+// supervisor giving the lease up could remove the record a newer owner had just written.
 type Lease struct {
 	f          *Factory
 	Path       string
@@ -107,8 +111,22 @@ func (l *Lease) Holder() string {
 	return ""
 }
 
+// lock holds the lease's lock file until the returned function is called.
+func (l *Lease) lock() (func(), error) {
+	unlock, err := store.Lock(l.Path + ".lock")
+	if err != nil {
+		return nil, fmt.Errorf("locking the supervisor's lease: %w", err)
+	}
+	return unlock, nil
+}
+
 // Acquire takes ownership, and returns the previous, dead owner's record if one was taken over.
 func (l *Lease) Acquire(seconds int) (*LeaseRecord, error) {
+	unlock, err := l.lock()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	if other := l.Holder(); other != "" {
 		return nil, refusal.New("supervisor-running", "Another supervisor already owns this project: "+other+".").
 			Then("/mach factory stop ends it; /mach pull wakes it.")
@@ -156,6 +174,11 @@ var errLostLease = refusal.New("lease-lost", "This supervisor no longer owns the
 
 // Heartbeat renews the lease.
 func (l *Lease) Heartbeat(seconds int) error {
+	unlock, err := l.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if !l.Owned() {
 		return errLostLease
 	}
@@ -164,6 +187,11 @@ func (l *Lease) Heartbeat(seconds int) error {
 
 // Release gives the lease up, if it is still this supervisor's.
 func (l *Lease) Release() {
+	unlock, err := l.lock()
+	if err != nil {
+		return
+	}
+	defer unlock()
 	if r := l.Read(); r != nil && r.Instance == l.Instance {
 		_ = os.Remove(l.Path)
 	}
