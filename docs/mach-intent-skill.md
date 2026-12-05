@@ -1,4 +1,4 @@
-> **Superseded.** The built skill is `skills/intent/`, which follows the prd-slice design (`docs/prd-slice-skill/`) instead of the grilling loop described here. This file is kept for history; `CLAUDE.md` section 4.3 describes the current behavior.
+> **Superseded.** The built skill is `skills/intent/`, which follows the prd-slice design instead of the grilling loop described here. This file is kept for history; `CLAUDE.md` section 4.3 describes the current behavior.
 
 # `/mach-intent` — MACH Requirements Grooming & Intent Synthesis Skill
 

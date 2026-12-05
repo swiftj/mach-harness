@@ -40,6 +40,7 @@ func (s setupTool) ranIn(t *testing.T) []string {
 
 // 0.38.1: test_build_setup.py SetupAtStartTest.
 func TestSetupRunsOnceWhileTheDependencyFilesAreUnchanged(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, s := building(t)
 	tool := newSetupTool(t)
@@ -88,6 +89,7 @@ func TestSetupRunsOnceWhileTheDependencyFilesAreUnchanged(t *testing.T) {
 }
 
 func TestAFailingSetupIsSaidAsTheSetup(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, s := building(t)
 	tool := newSetupTool(t)
@@ -137,6 +139,7 @@ func TestABaselineThatCannotRunIsAWorkingCopyNotSetUp(t *testing.T) {
 }
 
 func TestAMissingDependencyAfterASetupIsNamed(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, s := building(t)
 	tool := newSetupTool(t)
@@ -149,6 +152,7 @@ func TestAMissingDependencyAfterASetupIsNamed(t *testing.T) {
 }
 
 func TestAFailingTestIsStillAFailingSuite(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, s := building(t)
 	put(t, work(p), map[string]string{"tests/test_broken.py": "import unittest\n\nclass N(unittest.TestCase):\n    def test_n(self):\n" +

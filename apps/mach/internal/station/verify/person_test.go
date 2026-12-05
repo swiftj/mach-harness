@@ -2,6 +2,7 @@ package verify
 
 import (
 	"encoding/json/v2"
+	"mach/internal/testkit"
 	"os"
 	"strings"
 	"testing"
@@ -50,6 +51,7 @@ func (f *fx) stopFor(unproven, failed []string, verify map[string]any) map[strin
 }
 
 func TestAPersonMarksTheNamedChecksAndVerificationCountsThemAsDeferred(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	done := f.stopFor([]string{"R1", "R2"}, nil, nil)
@@ -89,6 +91,7 @@ func TestAPersonMarksTheNamedChecksAndVerificationCountsThemAsDeferred(t *testin
 }
 
 func TestAFailedCheckOrOneThatIsNotUnprovenIsNeverLetThrough(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	eq(t, f.stopFor([]string{"R1"}, nil, nil)["status"], any(NeedsPerson))
@@ -112,6 +115,7 @@ func TestAFailureBesideItIsAFailureAndNothingIsOfferedToDefer(t *testing.T) {
 }
 
 func TestALaterVerificationKeepsThePersonsDecision(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	f.stopFor([]string{"R1"}, nil, nil)
@@ -124,12 +128,14 @@ func TestALaterVerificationKeepsThePersonsDecision(t *testing.T) {
 }
 
 func TestOffByDefault(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	eq(t, f.stopFor([]string{"R1"}, nil, map[string]any{})["status"], any(NeedsPerson))
 }
 
 func TestOnItLetsUnprovenChecksThroughMarkedAsTheSetting(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	done := f.stopFor([]string{"R1"}, nil, map[string]any{"merge_with_unproven": true})
@@ -171,6 +177,7 @@ func TestAPersonSetsAFailedVerdictAsideAndTheSameBuildIsVerifiedAgain(t *testing
 }
 
 func TestOpenDrivenChecksBecomeUnprovenAndTheTicketStopsForAPerson(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	has(t, f.refused("no-reason", "cannot-drive", ticket, "--why", "503"), "--why must say")
@@ -204,6 +211,7 @@ func TestOpenDrivenChecksBecomeUnprovenAndTheTicketStopsForAPerson(t *testing.T)
 }
 
 func TestTheSettingThatLetsUnprovenChecksMergeNeverLetsTheseThrough(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	f.configure(map[string]any{"merge_with_unproven": true})

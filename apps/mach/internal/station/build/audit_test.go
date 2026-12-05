@@ -1,6 +1,7 @@
 package build
 
 import (
+	"mach/internal/testkit"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 // tests/test_audit_state.py BuildStartTest: the start reads the audit through the one rule.
 
 func TestASilverAuditLetsTheBuildStartAfterMainMoves(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "planned")
 	f.Record(".factory/audit-report.json", map[string]any{"timestamp": store.Stamp(f.Now()), "head": strings.TrimSpace(f.Git("rev-parse", "HEAD")),
@@ -24,6 +26,7 @@ func TestASilverAuditLetsTheBuildStartAfterMainMoves(t *testing.T) {
 }
 
 func TestAFailedBaselineMakesTheAuditDueUnlessTheGateIsOff(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "planned")
 	f.config(map[string]any{"build": map[string]any{"commands": map[string]any{"test": "python3 -c 'raise SystemExit(3)'"}}})
@@ -46,6 +49,7 @@ func TestAFailedBaselineMakesTheAuditDueUnlessTheGateIsOff(t *testing.T) {
 
 // tests/test_cell_workspace.py BuildTest: a task never writes Claude Code's configuration, and no override allows it.
 func TestATaskThatWritesClaudeConfigurationIsRefused(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	before := f.log()[0]
@@ -62,6 +66,7 @@ func TestATaskThatWritesClaudeConfigurationIsRefused(t *testing.T) {
 // tests/test_mach_claim.py StationsIgnoreTheClaimTest: another holder's claim is no gate on the station itself.
 
 func TestTheBuildRunsTheSameWithAClaimInTheTicket(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "planned")
 	f.Record(".factory/worktrees/LOCAL-001/claim.json", map[string]any{"holder": "bbbbbbbbbbbbbbbb", "stage": "planned", "step": "build",

@@ -1,6 +1,7 @@
 package build
 
 import (
+	"mach/internal/testkit"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,7 @@ const adrLBaseline = "docs/adr/0000-test-project-baseline.md"
 
 // No task changes an ADR, and no override allows it.
 func TestNoTaskChangesAnADRAndNoOverrideAllowsIt(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.put(map[string]string{"tests/test_invite.py": redTest, adrLBaseline: "changed"})
@@ -28,6 +30,7 @@ func TestNoTaskChangesAnADRAndNoOverrideAllowsIt(t *testing.T) {
 
 // A revision task may not name an ADR file.
 func TestARevisionTaskMayNotNameAnADRFile(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T05")

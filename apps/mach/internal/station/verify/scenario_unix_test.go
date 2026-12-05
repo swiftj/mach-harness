@@ -2,7 +2,11 @@
 
 package verify
 
-import "testing"
+import (
+	"testing"
+
+	"mach/internal/testkit"
+)
 
 // A whole scenario, as a verifier writes it: a shell driver of a dozen lines against the app MACH starts, captured,
 // recorded from its folder, and the verdict.
@@ -18,6 +22,7 @@ mach verify do note "checked with item 42"
 `
 
 func TestAShellDriverCapturesAScenarioAgainstTheApp(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := apiTicket(t)
 	recipe, _, _ := f.servedRecipe(30, 0)
 	f.configure(map[string]any{"run": recipe})

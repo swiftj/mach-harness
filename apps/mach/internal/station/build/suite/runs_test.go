@@ -2,6 +2,7 @@ package suite
 
 import (
 	"encoding/json/jsontext"
+	"mach/internal/testkit"
 	"strings"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 
 // A whole run counts in whole_suite, keeps the limit the start recorded, and reads the fixture's records.
 func TestRunTestsCountsAWholeRun(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	_, s := building(t)
 	before := *s.B.Record.WholeSuite
@@ -43,6 +45,7 @@ func TestNoTestCommandIsRefused(t *testing.T) {
 
 // 0.38.1: test_fast_builds.py TimeLimitTest, StartTest (the baseline stopped by the limit).
 func TestTheTimeLimitStopsARunWithoutCallingItAFailure(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, s := building(t)
 	config(t, p, `{"audit": {"timeouts": {"test": 1}}}`)
@@ -140,6 +143,7 @@ func TestLimitAtStart(t *testing.T) {
 
 // 0.38.1: test_fast_builds.py CheckpointTest.
 func TestJudgeStepRunsTheTicketsTestsAndTheWholeSuiteWhenDue(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, s := building(t)
 	task := s.B.Record.Task("T04")

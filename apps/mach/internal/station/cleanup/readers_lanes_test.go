@@ -2,6 +2,7 @@ package cleanup
 
 import (
 	"encoding/json/v2"
+	"mach/internal/testkit"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -145,6 +146,7 @@ func (s *scene) noCheckoutArchived(names []string) {
 // 0.38.1's tests/test_readers_lanes.py CleanupTest.test_a_merged_ticket_built_in_lanes: the plan names the lane's working copy
 // and branch; the run removes them, archives every lane's state and a bundle of the lanes, never a checked-out tree.
 func TestAMergedTicketBuiltInLanesIsCleanedUp(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	s := lanesFixture(t)
 	s.mergedWithALaneLeft()
@@ -247,6 +249,7 @@ func TestALanesWorkAbandonedWithItsArchiveKeptComesBack(t *testing.T) {
 // 0.38.1's tests/test_readers_lanes.py CleanupTest.test_with_no_archive_the_lanes_work_stays_in_git_for_a_merged_ticket: with
 // no archive, a lane commit the join never took is kept under MACH's own refs with a command that brings it back.
 func TestWithNoArchiveALanesUnjoinedCommitStaysInGit(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	s := lanesFixture(t)
 	s.finishedInTwoLanes()

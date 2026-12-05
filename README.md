@@ -588,7 +588,7 @@ The web apps' checks run from `web/`: `pnpm typecheck`, `pnpm lint`, `pnpm build
 | `apps/studio/`, `apps/observer/` | The Product Studio host and the Factory Floor's observer (Go), each with `build.sh` (embeds its web app) and `smoke.sh`. |
 | `web/` | The two web apps and what they share (a pnpm workspace). |
 | `install.sh` | The one-line installer: fetches `mach`, checks it and runs `mach install`. |
-| `docs/` | The guides (`docs/guides/`), the blueprint, the milestone designs (`docs/mach-next/`), and the prd-slice skill the interview is adapted from. |
+| `docs/` | The guides (`docs/guides/`), the blueprint and the milestone designs (`docs/mach-next/`). |
 
 The skill files, agents, templates and workflow are carried inside `mach` (`make mach` copies them in before it builds), so a change to them reaches a project with the next build of the program.
 

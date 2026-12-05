@@ -1,6 +1,7 @@
 package build
 
 import (
+	"mach/internal/testkit"
 	"os"
 	"path/filepath"
 	"slices"
@@ -58,6 +59,7 @@ func (f *fixture) during(kind string) []string {
 // takes the new command from its next step, a step done before keeps its record, and the join and the finish run it.
 // After the join it runs the whole suite on the ticket's branch at once.
 func TestTheTestCommandSetWhileTheLanesAreOpenOrJoined(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	t.Run("lanes open", func(t *testing.T) {
 		t.Parallel()

@@ -193,6 +193,7 @@ func saysNot(t *testing.T, text string, wants ...string) {
 // 0.38.1's tests/test_readers_lanes.py ChangeRecordTest.test_two_lanes_joined: the lanes, what each held, the join, the time,
 // nothing set aside; the same files give the same record.
 func TestTheChangeRecordOfABuildInTwoLanes(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	sc := finishedInTwoLanes(t)
 	text := sc.render()
@@ -237,6 +238,7 @@ func TestTheChangeRecordOfABuildInTwoLanes(t *testing.T) {
 // 0.38.1's tests/test_readers_lanes.py ChangeRecordTest.test_a_lane_set_aside: the lane set aside, why, and that its tasks were
 // built again on the ticket's branch; the builder's override and the station's own record listed with their reasons.
 func TestTheChangeRecordOfALaneSetAside(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	sc := lanesScene(t, true)
 	sc.open()
@@ -262,6 +264,7 @@ func TestTheChangeRecordOfALaneSetAside(t *testing.T) {
 // 0.38.1's tests/test_readers_lanes.py ChangeRecordTest: a failure only the joined result showed, the fix task that made the
 // lanes pass together, and a fix task not done.
 func TestTheChangeRecordOfLanesThatFailedTogether(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	sc := joinedWithAnInteraction(t, true)
 	text := sc.render()
@@ -290,6 +293,7 @@ func TestTheChangeRecordOfLanesThatFailedTogether(t *testing.T) {
 // 0.38.1's tests/test_readers_lanes.py ChangeRecordTest: a lane handed back is named with its reason and where each of its tasks
 // was built; a report from before handed_back was recorded on the lane is read from the deviations.
 func TestTheChangeRecordOfALaneHandedBack(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	sc := finishedAfterAHandBack(t)
 	text := sc.render()
@@ -315,6 +319,7 @@ func TestTheChangeRecordOfALaneHandedBack(t *testing.T) {
 
 // 0.38.1's tests/test_readers_lanes.py ChangeRecordTest.test_a_command_set_during_the_build_is_named_with_old_new_reason_and_when.
 func TestTheChangeRecordNamesACommandSetDuringTheBuild(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	sc := lanesScene(t, true)
 	rec, err := core.ReadRecord(filepath.Join(sc.root, "build.json"))
@@ -353,6 +358,7 @@ func TestTheChangeRecordNamesACommandSetDuringTheBuild(t *testing.T) {
 
 // 0.38.1's tests/test_readers_lanes.py ChangeRecordTest.test_lanes_planned_but_not_run.
 func TestTheChangeRecordOfLanesPlannedButNotRun(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	sc := lanesScene(t, true)
 	if got := sc.ok("lanes-open", ticket, "--holder", laneHolder, "--grant", "1"); got["status"] != "SEQUENTIAL" {

@@ -449,6 +449,7 @@ func TestAPersonTakesLiveLanesOverAndTheOldLaneBuilderStops(t *testing.T) {
 
 // LanesTest E2: the lanes' join after a take-over is a station's commit, stays, and the records agree with the branch.
 func TestALanesJoinAfterATakeOverStaysAndTheRecordsAgreeWithTheBranch(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, _, second := takeLanesOver(t)
 	var next struct {

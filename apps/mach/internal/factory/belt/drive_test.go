@@ -90,6 +90,7 @@ func (d *driver) review() map[string]any {
 // a stand-in for its agent: build, verify, review, merge, cleanup, in that order, each step claimed for one holder. From
 // tests/test_run.py BeltTest and tests/test_lifecycle.py WholeBeltTest.
 func TestAPlannedTicketDrivenToMergedThroughTheBelt(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p := fixture(t, "planned")
 	audit(p)

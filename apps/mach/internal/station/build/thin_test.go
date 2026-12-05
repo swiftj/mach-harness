@@ -1,6 +1,7 @@
 package build
 
 import (
+	"mach/internal/testkit"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,7 @@ const laneHolder = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 // A ticket 0.38.1 left with its lanes open (L1 done, L2 at T04) is carried on to built: the lane's last step, the
 // join, the task after the lanes, and the finish.
 func TestFixtureLanesOpenIsCarriedOnToBuilt(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "lanes-open")
 	f.refused("lanes-open", "build", "next", ticket)

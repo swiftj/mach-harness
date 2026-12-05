@@ -2,6 +2,7 @@ package verify
 
 import (
 	"fmt"
+	"mach/internal/testkit"
 	"os"
 	"strings"
 	"testing"
@@ -24,6 +25,7 @@ func TestOnlyAnUnchangedBuiltTicketCanBeVerified(t *testing.T) {
 }
 
 func TestStartRerunsTheSuiteAndListsWhatToProve(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.write(f.p.Path(".factory/holdouts/LOCAL-001/edge case.md"), "Invite with an upper-case address.")
 	started := f.start()
@@ -102,6 +104,7 @@ exit "${DRIVER_EXIT:-0}"
 `
 
 func TestCaptureRunsTheDriverAsAConsumerAndSavesItsTranscript(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	has(t, f.refused("not-started", "capture", ticket, "driver.sh", "--out", "consumer-run.log"), "has not started")
 	f.start()
@@ -141,6 +144,7 @@ func TestAFailingDriverIsCapturedNotHidden(t *testing.T) {
 }
 
 func TestCaptureRunsOnlyAScriptInTheEvidenceFolderAndWritesOnlyThere(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	f.capture("driver.sh", driverText)
@@ -251,6 +255,7 @@ func TestTheRecordsFileIsNeverEvidence(t *testing.T) {
 }
 
 func TestIncompleteUntilEverythingIsProven(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	f.record("AC-01")
@@ -264,6 +269,7 @@ func TestIncompleteUntilEverythingIsProven(t *testing.T) {
 }
 
 func TestPass(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	f.proveAll()
@@ -306,6 +312,7 @@ func TestFailureWritesFindingsAndReturnsToBuild(t *testing.T) {
 }
 
 func TestTamperedEvidenceAndEditedCodeAreCaught(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	f.proveAll()
@@ -317,6 +324,7 @@ func TestTamperedEvidenceAndEditedCodeAreCaught(t *testing.T) {
 }
 
 func TestRequiredEvidenceDependsOnAppType(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	f.setCell(map[string]any{"app_type": "web"})
@@ -330,6 +338,7 @@ func TestRequiredEvidenceDependsOnAppType(t *testing.T) {
 }
 
 func TestCLIExitCodesMustBeRealAndCoverEveryCheck(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.setCell(map[string]any{"app_type": "cli"})
 	f.start() // the app type is fixed when verification starts
@@ -354,6 +363,7 @@ func TestCLIExitCodesMustBeRealAndCoverEveryCheck(t *testing.T) {
 }
 
 func TestRequiredEvidenceCanBeSetInConfig(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	f.configure(map[string]any{"required_evidence": map[string]any{"library": []string{"api-surface.txt"}}})
@@ -386,6 +396,7 @@ func TestFailingSuiteOrBadContractFailsVerification(t *testing.T) {
 // The 0.38.1 records of a verified ticket are read and written back with nothing lost, and the station carries a
 // verified ticket on: verifying it again keeps the earlier run in previous-1/.
 func TestThe0381VerifiedRecordsSurviveAndAreVerifiedAgain(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := from(t, "verified")
 	for _, name := range []string{ResultsFile, SummaryFile} {
 		before := f.read(f.ev(name))

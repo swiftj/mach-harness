@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"mach/internal/testkit"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -85,6 +86,7 @@ func (f *fx) web(appType string, verify map[string]any) {
 }
 
 func TestScreenshotsStayTheDefaultWhenABrowserStarts(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.web("web", nil)
 	started := f.start()
@@ -110,6 +112,7 @@ func TestScreenshotsStayTheDefaultWhenABrowserStarts(t *testing.T) {
 }
 
 func TestNoBrowserHereFallsBackAndPasses(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.web("web", nil)
 	f.screen.set(1, false, sandboxSaid)
@@ -138,6 +141,7 @@ func TestNoBrowserHereFallsBackAndPasses(t *testing.T) {
 }
 
 func TestTheFallbackStillNeedsAFileAndSaysWhatToCapture(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.web("web", nil)
 	f.screen.set(1, false, sandboxSaid)
@@ -155,6 +159,7 @@ func TestTheFallbackStillNeedsAFileAndSaysWhatToCapture(t *testing.T) {
 }
 
 func TestABrowserThatStopsStartingDuringTheRun(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.web("web", nil)
 	eq(t, f.start()["evidence_mode"], any("screen"))
@@ -180,6 +185,7 @@ func TestBrowserCheckDuringTheRunRecordsTheAnswer(t *testing.T) {
 }
 
 func TestRequireWaitsForAPersonAndNeverGoesToTheBuilder(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.web("web", map[string]any{"screen_evidence": "require"})
 	f.screen.set(1, false, sandboxSaid)
@@ -201,6 +207,7 @@ func TestRequireWaitsForAPersonAndNeverGoesToTheBuilder(t *testing.T) {
 }
 
 func TestNeverTriesNoBrowser(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.web("web", map[string]any{"screen_evidence": "never"})
 	started := f.start()
@@ -217,6 +224,7 @@ func TestNeverTriesNoBrowser(t *testing.T) {
 }
 
 func TestRequiredEvidenceInTheSettingsStillWins(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.web("web", map[string]any{"required_evidence": map[string]any{"web": []string{"*.log"}}, "screen_evidence": "require"})
 	f.screen.set(1, false, sandboxSaid)
@@ -230,6 +238,7 @@ func TestRequiredEvidenceInTheSettingsStillWins(t *testing.T) {
 }
 
 func TestDesktopAndMobileAreTreatedTheSame(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	for _, c := range []struct{ appType, tool string }{{"desktop", "screencapture"}, {"mobile", "xcrun"}} {
 		f.web(c.appType, nil) // a verified ticket may be verified again
@@ -332,6 +341,7 @@ func (f *fx) screenshot(name string) string {
 }
 
 func TestEachMockNeedsASideBySideRecord(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	started := f.withMocks("web", mockItem{pngBytes, "AC-01", true})
 	mock := started["compare_with_mocks"].([]any)[0].(map[string]any)
@@ -381,6 +391,7 @@ func TestABindingMockThatDiffersFailsTheCheck(t *testing.T) {
 }
 
 func TestANonBindingDifferenceOrNoComparisonGoesToTheProductSeat(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.withMocks("web", mockItem{pngBytes, "AC-01", false}, mockItem{jpegBytes, nil, false})
 	f.proveAllWithVideo()
@@ -400,6 +411,7 @@ func TestANonBindingDifferenceOrNoComparisonGoesToTheProductSeat(t *testing.T) {
 }
 
 func TestABindingMockThatCouldNotBeComparedIsNotProven(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.withMocks("web", mockItem{pngBytes, "AC-01", true})
 	f.proveAllWithVideo()
@@ -410,6 +422,7 @@ func TestABindingMockThatCouldNotBeComparedIsNotProven(t *testing.T) {
 }
 
 func TestWithoutAScreenABindingMockGoesToTheProductSeat(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.screen.set(1, false, sandboxSaid)
 	eq(t, f.withMocks("web", mockItem{pngBytes, "AC-01", true})["evidence_mode"], any("headless"))
@@ -430,6 +443,7 @@ func TestAChangedMockInTheTicketStopsVerification(t *testing.T) {
 }
 
 func TestOtherAppTypesAndSlicesWithoutMocksAreUnchanged(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	started := f.withMocks("library", mockItem{pngBytes, "AC-01", true})
 	if _, ok := started["compare_with_mocks"]; ok {

@@ -81,7 +81,7 @@ MACH maps its sub-agent roles to four tiers. Which model each tier uses is set i
 ├── workflows/
 │   └── belt.js                 # The one Dynamic Workflow, `mach-belt` in a project: several tickets at once
 ├── video/                      # The two demo films: Remotion scenes, capture scripts for the footage, and the timing model; audio, footage and renders are git-ignored
-└── docs/                       # This file, guides/ (release notes and how-tos), factory-skills/ (original design notes per station), prd-slice-skill/ (reference), mach-next/ (milestone designs, reports and the family style guide), and images/ (the README's screenshots)
+└── docs/                       # This file, guides/ (release notes and how-tos), factory-skills/ (original design notes per station), mach-next/ (milestone designs, reports and the family style guide), and images/ (the README's screenshots)
 ```
 
 Skill folders are named for the station (`skills/intent/`). `mach` carries every skill file, agent definition, template and the belt workflow inside itself, and `mach install` writes them into a project: `skills/intent/` becomes `.claude/skills/mach-intent/` and the command is `/mach-intent`; agents become `.claude/agents/mach-<name>.md` (`mach-contract-engineer`); the belt becomes `.claude/workflows/mach-belt.js`. One skill is the exception: the run skill (`skills/run/`) is the factory's one command, installed as `.claude/skills/mach/`, and the command is `/mach`. A project install is the only form MACH takes.

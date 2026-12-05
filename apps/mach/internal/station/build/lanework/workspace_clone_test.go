@@ -128,6 +128,7 @@ func TestOnACloneAFolderThatIsNotTheLanesWorkingCopyIsLeftForAPerson(t *testing.
 }
 
 func TestOnACloneAJoinStoppedWhileLandingStartsAgainFromTheForkPoint(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p := cloneFixture(t)
 	build(t, p, "L2", "T04", map[string]string{"app/release.py": release})

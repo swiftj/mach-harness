@@ -2,6 +2,7 @@ package joined_test
 
 import (
 	"fmt"
+	"mach/internal/testkit"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -76,6 +77,7 @@ func planningLine(t *testing.T, b *belt) string {
 // check on the skeleton as it was written (refused for its fill marks only), the stand-in engineer's filled skeleton
 // accepted, the time on record, and the build station building from it.
 func TestPlanningFromTheSkeletonToTheBuild(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	b := onBelt(t, "groomed")
 	b.ok("intent", "claim", ticketID, "plan")

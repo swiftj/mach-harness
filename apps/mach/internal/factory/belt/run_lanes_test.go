@@ -207,6 +207,7 @@ func TestTheDigestSaysHowTheLanesStandOnlyForABuildInLanes(t *testing.T) {
 // 0.38.1's tests/test_run_lanes.py JoinTest.test_joined: a join before every lane is done is sent back to lanes-start; once
 // joined, four task commits landed and the build goes on; a second join is refused.
 func TestLanesJoinedThroughTheBelt(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p := lanesFixture(t)
 	early := answer(p.Mach("lanes-join", ticketID))
@@ -235,6 +236,7 @@ func TestLanesJoinedThroughTheBelt(t *testing.T) {
 // 0.38.1's tests/test_run_lanes.py JoinTest: lanes that pass alone and fail together get a fix task the ticket's builder does
 // next; a lane that changed another lane's file is set aside and its tasks built on the ticket's branch.
 func TestWhatAJoinThatDidNotLandEverythingSays(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	t.Run("interaction", func(t *testing.T) {
 		t.Parallel()
@@ -283,6 +285,7 @@ func TestWhatAJoinThatDidNotLandEverythingSays(t *testing.T) {
 // 0.38.1's tests/test_run_lanes.py JoinTest: a lane whose record does not match its commits, and stray files in a lane, are
 // never for a person: the join goes on and says what it kept, and where.
 func TestALaneTheJoinCannotTakeWholeIsNotForAPerson(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	t.Run("record not matching its commits", func(t *testing.T) {
 		t.Parallel()
@@ -338,6 +341,7 @@ func TestALaneTheJoinCannotTakeWholeIsNotForAPerson(t *testing.T) {
 // after the join, a second hand-back is refused back to lanes-start, and a driver whose lanes were taken over cannot
 // hand one back.
 func TestALaneHandedBackThroughTheBelt(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p := lanesPlanned(t, false)
 	answer(p.Mach("lanes-start", ticketID, "--holder", laneHolder))
@@ -386,6 +390,7 @@ func TestALaneHandedBackThroughTheBelt(t *testing.T) {
 // 0.38.1's tests/test_run_lanes.py TestCommandTest: with no test command known the build start is refused, and the routing sheet
 // sends the builder back with the way forward, never a stop; once one is given nothing more is said.
 func TestNoTestCommandSendsTheBuilderBackWithTheWayForward(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p := fixture(t, "planned")
 	audit(p)
@@ -413,6 +418,7 @@ func TestNoTestCommandSendsTheBuilderBackWithTheWayForward(t *testing.T) {
 // went stale; a person's driver takes live lanes over and the old builders stop; a dead lane builder is taken over by
 // the next driver and resumes; an interrupted conversation carries on with its own lanes.
 func TestTwoDriversAndTheLanes(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	claimPath := func(p *testkit.Project) string { return p.Path(".factory", "worktrees", ticketID, "claim.json") }
 	opened := func(t *testing.T) *testkit.Project {
@@ -758,6 +764,7 @@ func (d *laneDriver) run() {
 // belt workflow and its builders: one build-lanes step between two builds, each lane started with its station's prompt,
 // a lane whose builder gets nowhere handed back, and a builder that died started again in the next batch.
 func TestLanesThroughTheBelt(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	t.Run("two lanes", func(t *testing.T) {
 		t.Parallel()

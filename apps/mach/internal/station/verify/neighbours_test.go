@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"fmt"
+	"mach/internal/testkit"
 	"strings"
 	"testing"
 )
@@ -136,6 +137,7 @@ func (f *fx) inEpic(risk string, dependsOn ...string) {
 }
 
 func TestStartListsTheNeighboursWithTheShippedScenarioTextAndRecordsTheChoice(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	s := f.ship("EPIC-001", 2, 3, 4)
 	f.inEpic("High", "SLICE-002")
@@ -176,6 +178,7 @@ func TestStartListsTheNeighboursWithTheShippedScenarioTextAndRecordsTheChoice(t 
 }
 
 func TestANeighbourMustBeProvenAndOneThatFailsGoesBackWithItsOwnWording(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.ship("EPIC-001", 2, 3)
 	f.inEpic("High")

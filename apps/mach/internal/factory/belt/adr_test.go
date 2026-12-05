@@ -248,6 +248,7 @@ func TestAnUnfinishedOrSelfAcceptedProposalIsRefused(t *testing.T) {
 
 // A Medium-risk ticket is built with its proposal not accepted.
 func TestAMediumRiskTicketGoesOnWithItsProposal(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := newADRFx(t)
 	f.draft()
 	f.planned(adrLProposing)
@@ -260,6 +261,7 @@ func TestAMediumRiskTicketGoesOnWithItsProposal(t *testing.T) {
 // A High-risk ticket's build waits for an engineer to accept its proposal; the acceptance is a person's act, refused
 // inside a supervised execution and for an ADR the plan does not propose, and once made the build starts under both.
 func TestAHighRiskTicketWaitsForAnEngineerToAcceptItsProposal(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := newADRFx(t)
 	f.draft()
 	got := f.planned(strings.Replace(adrLProposing, "**Risk tier:** Medium", "**Risk tier:** High", 1))
@@ -404,6 +406,7 @@ func TestAConflictNeedsABindingADRAndAReason(t *testing.T) {
 // An exception is a person's act: refused inside a supervised execution, it clears the conflict, the plan goes on under
 // it without naming the ADR, the builder is shown it, and it is recorded only before the ticket is planned.
 func TestAnExceptionIsAPersonsActAndLetsThePlanGoOn(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := newADRFx(t)
 	f.conflict()
 	args := []string{"intent", "adr-exception", ticketID, "--adr", "ADR-0001", "--by", "Dana Smith", "--reason", "The job runner is Go; this one worker may be Go."}
@@ -458,6 +461,7 @@ func TestRePlanningNeedsTheADRSupersededFirst(t *testing.T) {
 // An ADR accepted on the main branch after the ticket was planned is flagged in the step's digest and the status, and
 // never blocks or re-plans it; a changed ADR is flagged as changed; nothing is flagged when nothing changed.
 func TestAnADRDecidedAfterPlanningIsFlaggedAndNeverBlocks(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Run("accepted", func(t *testing.T) {
 		f := newADRFx(t)
 		f.planned(adrLPlanADR)
@@ -560,6 +564,7 @@ func (f *adrFx) build(from int) {
 // The build starts with the ADRs the plan applies, each with a file to read, and the build report lists them.
 // (0.38.1's tests/test_adr.py BuildTest; the builder's refusals are in internal/station/build.)
 func TestTheBuildReportListsTheADRsInForce(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := newADRFx(t)
 	f.planned(adrLPlanADR)
 	started := answer(f.p.Mach("build", "start", ticketID))

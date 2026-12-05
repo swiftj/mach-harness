@@ -45,6 +45,7 @@ func quotePy(s string) string { return "'" + strings.ReplaceAll(s, "'", `\'`) + 
 
 // 0.38.1: test_heavy_tests.py CheckpointTest.
 func TestACheckpointLeavesTheHeavyTestsOutUnlessATaskTouchedWhatTheyGuard(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, s, runs := heavyBuild(t)
 	configure(t, p, s, `{"build": {"heavy_tests": [`+guarded+`]}}`)

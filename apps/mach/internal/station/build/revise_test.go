@@ -1,6 +1,7 @@
 package build
 
 import (
+	"mach/internal/testkit"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 // tests/test_build.py RevisionTest
 
 func TestTwoRevisionsThenTheThirdFailureEscalates(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.refused("not-revising", "build", "add-task", ticket, "--kind", "impl", "--text", "x")
@@ -99,6 +101,7 @@ func TestAStoppedTicketIsCarriedOnThenRevisedWithThePersonsGuidance(t *testing.T
 }
 
 func TestCarryOnIsRefusedWhereNothingStoppedAndInsideAnExecution(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "stopped")
 	f.Env = map[string]string{work.ExecutionEnv: "x0123456789ab"}
@@ -138,6 +141,7 @@ func inRevision(t *testing.T) *fixture {
 }
 
 func TestAddTaskRefusesAnIDTheSpecDoesNotHave(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := inRevision(t)
 	words := f.refused("unknown-requirement-id", "build", "add-task", ticket, "--kind", "docs", "--text", "Explain (FR-99, FR-01)", "--file", "README.md")
@@ -156,6 +160,7 @@ func TestAddTaskRefusesAnIDTheSpecDoesNotHave(t *testing.T) {
 }
 
 func TestEditTaskCorrectsAPendingRevisionTask(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := inRevision(t)
 	f.Mach("build", "add-task", ticket, "--kind", "docs", "--text", "Explain (FR-01)", "--file", "README.md").OK()
@@ -192,6 +197,7 @@ func TestEditTaskCorrectsAPendingRevisionTask(t *testing.T) {
 }
 
 func TestEditTaskIsOnlyForRevisionTasks(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := inRevision(t)
 	if !strings.Contains(f.refused("not-a-revision-task", "build", "edit-task", ticket, "T05", "--text", "x (FR-01)"), "not one added in a revision round") {
@@ -202,6 +208,7 @@ func TestEditTaskIsOnlyForRevisionTasks(t *testing.T) {
 
 // The revise of 0.38.1's revising fixture's ticket reads its records: the round is carried on from where it is.
 func TestFixtureRevisingCarriesOnItsRevisionTask(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "revising")
 	var next NextAnswer

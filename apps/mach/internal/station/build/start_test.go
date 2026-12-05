@@ -1,6 +1,7 @@
 package build
 
 import (
+	"mach/internal/testkit"
 	"os"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 // tests/test_build.py StartTest
 
 func TestStartRecordsThePlanAndTheBaseline(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "planned")
 	var a StartAnswer
@@ -36,6 +38,7 @@ func TestStartRecordsThePlanAndTheBaseline(t *testing.T) {
 }
 
 func TestStartDoesNotTrustASingleFileCommandThatFailsItsCheck(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "planned")
 	f.config(map[string]any{"build": map[string]any{"commands": map[string]any{"test_file": "python3 -c 'import sys; sys.exit(3)' {files}"}}})
@@ -52,6 +55,7 @@ func TestStartDoesNotTrustASingleFileCommandThatFailsItsCheck(t *testing.T) {
 }
 
 func TestNextGivesTheTaskAndItsSpecText(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	var a struct {
@@ -86,6 +90,7 @@ func TestNextGivesTheTaskAndItsSpecText(t *testing.T) {
 }
 
 func TestStartGates(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "planned")
 	auditAt := func(tier string, ago time.Duration, head string) {
@@ -128,6 +133,7 @@ func TestStartGates(t *testing.T) {
 }
 
 func TestHighRiskAlwaysNeedsAPerson(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "planned")
 	b := f.build()
@@ -141,6 +147,7 @@ func TestHighRiskAlwaysNeedsAPerson(t *testing.T) {
 }
 
 func TestStartBringsTheBranchUpToDateWithMain(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "planned")
 	f.Write("app/later.py", "VALUE = 1\n")
@@ -182,6 +189,7 @@ func TestStartWithAConflictIsTheBuildersToResolve(t *testing.T) {
 const hardeningTicket = "---\nid: LOCAL-001\ntitle: \"Harden\"\nstate: open\nlabels: [\"repo-hardening\"]\n---\n"
 
 func TestBronzeAllowsOnlyHardeningTickets(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "planned")
 	f.Record(".factory/audit-report.json", map[string]any{"timestamp": store.Stamp(f.Now()), "head": strings.TrimSpace(f.Git("rev-parse", "HEAD")),
@@ -200,6 +208,7 @@ func TestBronzeAllowsOnlyHardeningTickets(t *testing.T) {
 }
 
 func TestHardeningTicketRecordsASuiteThatWasAlreadyFailing(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "planned")
 	f.Write(".factory/tickets/LOCAL-001.md", hardeningTicket)
@@ -213,6 +222,7 @@ func TestHardeningTicketRecordsASuiteThatWasAlreadyFailing(t *testing.T) {
 }
 
 func TestAuditGateOffAndAFailingBaseline(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "planned")
 	f.config(map[string]any{"build": map[string]any{"require_audit": false, "commands": map[string]any{"test": "python3 -c 'raise SystemExit(3)'"}}})
@@ -263,6 +273,7 @@ func TestAChangedSpecOrAnUngroomedTicketRefuses(t *testing.T) {
 // tests/test_build.py LateIsolationTest: a ticket groomed before the repository had history gets its working copy at the
 // start.
 func TestATicketWithoutAWorkingCopyGetsOneAtTheStart(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "planned")
 	spec := work.Val(f.cell().SpecPath)
@@ -333,6 +344,7 @@ func TestACommandSetInTheSettingsIsEnough(t *testing.T) {
 }
 
 func TestABuildWithNoTestCommandIsGivenOneAndFinishes(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := hardeningWithoutCommand(t)
 	f.Mach("build", "start", ticket, "--test-cmd", testCmd).OK()

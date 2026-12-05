@@ -2,6 +2,7 @@ package joined_test
 
 import (
 	"encoding/json/v2"
+	"mach/internal/testkit"
 	"slices"
 	"strings"
 	"testing"
@@ -28,6 +29,7 @@ type f1StepClaim struct {
 // conversation's holder, and the worker's prompt carries that holder; the stations come in the belt's order, and at the
 // end the ticket is merged, cleaned up and needs nothing.
 func TestWholeBeltAsTheRunSkillDrivesIt(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, m, notices := f1Fixture(t, "planned")
 	w := f1OnBelt(t, p)
@@ -114,6 +116,7 @@ func TestWholeBeltAsTheRunSkillDrivesIt(t *testing.T) {
 // then next --headless --belt --seat --holder until it stops, each step done as belt.js does it. One builder ends with
 // no answer: interrupted records it, --wait says when to start again, and the same step is asked for again.
 func TestWholeBeltAsTheBeltWorkflowDrivesIt(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, m, notices := f1Fixture(t, "planned")
 	w := f1OnBelt(t, p)
@@ -182,6 +185,7 @@ func TestWholeBeltAsTheBeltWorkflowDrivesIt(t *testing.T) {
 // claim has lapsed, lanes-start hands L2 to this run, its builder finishes it, the lanes are joined, and the ticket goes
 // on through the cell's last task, verify, review, merge and cleanup.
 func TestWholeBeltBuildsInLanesAsTheBeltWorkflowDoes(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, m, notices := f1Fixture(t, "lanes-open")
 	tick := time.Date(2026, 12, 4, 13, 30, 0, 0, time.UTC) // three minutes after the other driver's last lane step

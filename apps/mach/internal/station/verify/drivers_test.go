@@ -3,6 +3,7 @@ package verify
 import (
 	"encoding/json/v2"
 	"fmt"
+	"mach/internal/testkit"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -131,6 +132,7 @@ func TestANotSeenOrAFailedDriverIsNeverAPass(t *testing.T) {
 }
 
 func TestFinishNeverPassesOverAContradictedPass(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	f.proveAll()
@@ -157,6 +159,7 @@ func (f *fx) crash(check string, times int) map[string]any {
 }
 
 func TestADriverThatCrashesFallsBackToTheTestsThatNameIt(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	eq(t, f.crash("AC-01", 3)["status"], any("PROVEN_BY_TESTS"))
@@ -194,6 +197,7 @@ func TestAContradictionSeenAtTheCapIsAFailureForTheBuilder(t *testing.T) {
 }
 
 func TestNothingToProveItWithStopsForAPersonNeverASendBack(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	eq(t, f.crash("R1", 3)["status"], any("UNPROVEN")) // no test names R1
@@ -220,6 +224,7 @@ func TestTheCapIsASetting(t *testing.T) {
 }
 
 func TestACheckCapturedAgainLeavesTheOthersRecorded(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	for _, c := range []string{"AC-01", "AC-02", "AC-03"} {
@@ -276,6 +281,7 @@ func TestA0381KitFileIsSaidToBeForAnEarlierVersion(t *testing.T) {
 // A check's driver that MACH 0.38.1 wrote (driver.py) is never run. The check is one with no driver yet, MACH says
 // why, and verification goes on.
 func TestA0381DriverIsNotRunAndTheCheckHasNoDriverYet(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.start()
 	ran := filepath.Join(t.TempDir(), "ran")
@@ -339,6 +345,7 @@ func TestARecordingOnlyWhenTheProjectAsks(t *testing.T) {
 }
 
 func TestTagsInTheSpecChooseHowEachCheckIsProven(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	spec := f.readJSON(f.cell("spec.json"))
 	scenario := spec["scenarios"].([]any)[1].(map[string]any)
@@ -377,6 +384,7 @@ func TestTheOldTemplateValueNoLongerDrivesNeighboursAtEveryRisk(t *testing.T) {
 }
 
 func TestAReusedRunNeedsRealOutput(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	started := f.start()
 	if _, ok := started["suite"].(map[string]any)["reused"]; ok {
@@ -411,6 +419,7 @@ func rulesFile(failR2 bool) string {
 }
 
 func TestEachNamedTestWithItsResult(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.commitInWork(map[string]string{"tests/test_rules.py": rulesFile(true)})
 	f.configure(map[string]any{"proof": "tests"})
@@ -426,6 +435,7 @@ func TestEachNamedTestWithItsResult(t *testing.T) {
 
 // The tests are the proof from start to verdict (tests/test_verify_faster.py ThroughReviewTest, its verify half).
 func TestTestsAreTheProofThroughTheVerdict(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := built(t)
 	f.commitInWork(map[string]string{"tests/test_rules.py": rulesFile(false), "specs/notes.md": "[proof: tests] AC-03\n"})
 	f.setCell(map[string]any{"app_type": "web"})

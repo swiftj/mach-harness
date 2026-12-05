@@ -1,6 +1,7 @@
 package joined_test
 
 import (
+	"mach/internal/testkit"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,7 @@ import (
 // Main moved cleanly: the merge brings main into the branch, runs the project's suite on the result and lands it with
 // the change record on top of the brought-up-to-date commit.
 func TestMainMovedCleanlyIsBroughtInRetestedAndMerged(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	b := onBelt(t, "approved")
 	approved := strings.TrimSpace(b.GitIn(b.work, "rev-parse", "HEAD"))
@@ -40,6 +42,7 @@ func TestMainMovedCleanlyIsBroughtInRetestedAndMerged(t *testing.T) {
 // Main moved with a conflict: the approval is void, the builder resolves it with build resolve-main (no round used),
 // and the ticket is verified and reviewed again on the resolved merge before it lands.
 func TestAConflictWithMainIsResolvedByTheBuilderThenVerifiedReviewedAndMerged(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	b := onBelt(t, "approved")
 	approved := strings.TrimSpace(b.GitIn(b.work, "rev-parse", "HEAD"))
@@ -98,6 +101,7 @@ func TestAConflictWithMainIsResolvedByTheBuilderThenVerifiedReviewedAndMerged(t 
 // Main moved and a test outside the ticket's files now fails: nothing is merged and no round is used; a person sends it
 // back to the builder (merge send-back), whose revision takes the merge's findings.
 func TestATestFailingOutsideTheTicketIsSentBackToTheBuilder(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	b := onBelt(t, "approved")
 	b.Write("tests/test_clash.py", "import unittest\n\nclass C(unittest.TestCase):\n    def test_clash(self):\n        import app.invite\n        self.fail('main now disagrees with this ticket')\n")

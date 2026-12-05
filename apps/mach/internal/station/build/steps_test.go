@@ -2,6 +2,7 @@ package build
 
 import (
 	"encoding/json/v2"
+	"mach/internal/testkit"
 	"os"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 // tests/test_build.py StepTest
 
 func TestOrderAndStepKindAreEnforced(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.put(map[string]string{"app/invite.py": impl})
@@ -26,6 +28,7 @@ func TestOrderAndStepKindAreEnforced(t *testing.T) {
 }
 
 func TestRedNeedsAChangeInsideThePlanAndAFailingTest(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.refused("changed-no-files", "build", "red", ticket, "T01")
@@ -58,6 +61,7 @@ func TestRedNeedsAChangeInsideThePlanAndAFailingTest(t *testing.T) {
 }
 
 func TestATestTaskRunsOnlyItsNewTestWhereThatIsTrusted(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	var check map[string]any
@@ -73,6 +77,7 @@ func TestATestTaskRunsOnlyItsNewTestWhereThatIsTrusted(t *testing.T) {
 }
 
 func TestTheWholeSuiteRunsWhereASingleFileRunIsNotTrusted(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.edit(func(r *core.Record) { r.TestFileCmd = nil })
@@ -87,6 +92,7 @@ const mixedTests = "import unittest\nfrom app.invite import invite\n\nclass S(un
 	"    def test_not_built_yet(self):\n        from app.invite import release\n        self.assertEqual(release('x'), 'released')\n"
 
 func TestEachNewTestIsJudgedOnItsOwn(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T02")
@@ -112,6 +118,7 @@ func TestEachNewTestIsJudgedOnItsOwn(t *testing.T) {
 }
 
 func TestCoveredGivenForTestsThatAllFailIsSaidNotRecorded(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.put(map[string]string{"tests/test_invite.py": redTest})
@@ -123,6 +130,7 @@ func TestCoveredGivenForTestsThatAllFailIsSaidNotRecorded(t *testing.T) {
 }
 
 func TestRedMustInvolveTheNewTest(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.edit(func(r *core.Record) {
@@ -142,6 +150,7 @@ func TestRedMustInvolveTheNewTest(t *testing.T) {
 }
 
 func TestGreenNeedsPassingTestsAndUntouchedCommittedTests(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T01")
@@ -169,6 +178,7 @@ func TestGreenNeedsPassingTestsAndUntouchedCommittedTests(t *testing.T) {
 }
 
 func TestATestThatPassesTheFirstTimeNeedsAReason(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T02")
@@ -188,6 +198,7 @@ func TestATestThatPassesTheFirstTimeNeedsAReason(t *testing.T) {
 }
 
 func TestATestCommittedByAnEarlierTaskIsRecordedNotPadded(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.refused("written-early-no-test", "build", "red", ticket, "T01", "--written-early", "x")
@@ -208,6 +219,7 @@ func TestATestCommittedByAnEarlierTaskIsRecordedNotPadded(t *testing.T) {
 }
 
 func TestDoneKeepsAGreenSuiteGreen(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T04")
@@ -229,6 +241,7 @@ func TestDoneKeepsAGreenSuiteGreen(t *testing.T) {
 }
 
 func TestStepsKeepByproductsOutOfTheChange(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	os.Remove(f.work + "/.gitignore")
@@ -261,6 +274,7 @@ func throughCoveredScenarios(t *testing.T, scenario string) *fixture {
 }
 
 func TestATaskAlreadyImplementedCompletesWithoutACommit(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := throughCoveredScenarios(t, scenarioTest)
 	f.refused("changed-no-files", "build", "green", ticket, "T04")
@@ -312,6 +326,7 @@ func TestATaskAlreadyImplementedCompletesWithoutACommit(t *testing.T) {
 }
 
 func TestAlreadyDoneIsRefusedWhenTheTaskChangedFiles(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := throughCoveredScenarios(t, scenarioTest)
 	f.put(map[string]string{"app/invite.py": impl2 + "\n# more\n"})
@@ -327,6 +342,7 @@ func TestAlreadyDoneIsRefusedWhenTheTaskChangedFiles(t *testing.T) {
 }
 
 func TestAlreadyDoneIsRefusedWhenNoCommittedTestNamesAnID(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := throughCoveredScenarios(t, scenarioTest)
 	f.edit(func(r *core.Record) { r.Tasks[3].IDs = append(r.Tasks[3].IDs, "FR-99") })
@@ -336,6 +352,7 @@ func TestAlreadyDoneIsRefusedWhenNoCommittedTestNamesAnID(t *testing.T) {
 }
 
 func TestRedRefusesATestThatLeavesOutOrRespellsAnID(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T01")
@@ -351,6 +368,7 @@ func TestRedRefusesATestThatLeavesOutOrRespellsAnID(t *testing.T) {
 }
 
 func TestAlreadyDoneIsRefusedWhenTheSuiteFails(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T01")
@@ -363,6 +381,7 @@ func TestAlreadyDoneIsRefusedWhenTheSuiteFails(t *testing.T) {
 }
 
 func TestAlreadyDoneIsForGreenAlone(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	for _, step := range [][2]string{{"red", "T01"}, {"done", "T05"}} {
@@ -376,6 +395,7 @@ func TestAlreadyDoneIsForGreenAlone(t *testing.T) {
 // tests/test_build.py AlreadyDoneWithoutIdsTest
 
 func TestAlreadyDoneIsRefusedWhenThePlanGivesTheTaskNoIDs(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := throughCoveredScenarios(t, scenarioTest)
 	f.edit(func(r *core.Record) { r.Tasks[3].IDs = []string{} })
@@ -387,6 +407,7 @@ func TestAlreadyDoneIsRefusedWhenThePlanGivesTheTaskNoIDs(t *testing.T) {
 // tests/test_build.py RefusalCodeTest
 
 func TestRefusalsAreLoggedWithTheirOwnCode(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.Mach("build", "start", ticket)

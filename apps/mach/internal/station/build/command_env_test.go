@@ -1,6 +1,7 @@
 package build
 
 import (
+	"mach/internal/testkit"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 // elsewhere because the person's usual one cannot be written from here.
 
 func TestTheBuildsStartSaysAMovedCacheInItsAnswer(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("as root, a read-only folder refuses nothing")

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -36,9 +35,7 @@ func hardened() map[string]string {
 
 func needPython(t *testing.T) {
 	t.Helper()
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 is not installed here")
-	}
+	testkit.NeedsPython(t)
 }
 
 func project(t *testing.T, files map[string]string, changes ...string) *testkit.Project {
@@ -89,6 +86,7 @@ func audit(t *testing.T, p *testkit.Project, args ...string) got {
 }
 
 func TestAHardenedRepositoryIsGold(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	needPython(t)
 	p := project(t, hardened())
@@ -114,6 +112,7 @@ func TestAHardenedRepositoryIsGold(t *testing.T) {
 }
 
 func TestFailingTestsBlockWhateverTheScore(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	needPython(t)
 	r := audit(t, project(t, hardened(), "tests/test_core.py", failingTest))
@@ -129,6 +128,7 @@ func TestFailingTestsBlockWhateverTheScore(t *testing.T) {
 }
 
 func TestNoTestsAndABrokenBuildAreBlockers(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	needPython(t)
 	files := hardened()
@@ -144,6 +144,7 @@ func TestNoTestsAndABrokenBuildAreBlockers(t *testing.T) {
 }
 
 func TestSilverNeedsAPersonAndStrictRefusesIt(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	needPython(t)
 	files := hardened()
@@ -164,6 +165,7 @@ func TestSilverNeedsAPersonAndStrictRefusesIt(t *testing.T) {
 }
 
 func TestThresholdsComeFromTheSettings(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	needPython(t)
 	p := project(t, hardened())
@@ -219,6 +221,7 @@ func TestWithoutGitAndFixMakesAGitignore(t *testing.T) {
 }
 
 func TestNoRunMarksTheChecksUnknown(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	needPython(t)
 	r := audit(t, project(t, hardened()), "--no-run")
@@ -231,6 +234,7 @@ func TestNoRunMarksTheChecksUnknown(t *testing.T) {
 }
 
 func TestCommandsGivenAndToolsMissing(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	needPython(t)
 	p := project(t, hardened())
@@ -246,6 +250,7 @@ func TestCommandsGivenAndToolsMissing(t *testing.T) {
 }
 
 func TestATestTimeoutIsABlocker(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	needPython(t)
 	p := project(t, hardened())
@@ -357,6 +362,7 @@ func TestAnEmptyFolder(t *testing.T) {
 }
 
 func TestTheGateFollowsTheReport(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	needPython(t)
 	p := project(t, hardened())
@@ -379,6 +385,7 @@ func TestTheGateFollowsTheReport(t *testing.T) {
 }
 
 func TestTheGateRefusesBronzeAndFlagsSilver(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	needPython(t)
 	p := project(t, hardened(), "tests/test_core.py", failingTest)

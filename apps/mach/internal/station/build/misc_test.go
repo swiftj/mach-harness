@@ -2,6 +2,7 @@ package build
 
 import (
 	"context"
+	"mach/internal/testkit"
 	"os"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 // tests/test_build.py MessagesTest
 
 func TestAFailingBaselineAfterMainNamesTheReplanNeverAbandoning(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "planned")
 	f.Write("tests/test_main.py", "import unittest\n\nclass M(unittest.TestCase):\n    def test_fails(self):\n        self.fail('main')\n")
@@ -104,6 +106,7 @@ var (
 )
 
 func TestACommitHoldingASecretIsRefusedWithFileLineAndKind(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.put(map[string]string{"tests/test_invite.py": redTest + "\nFAKE = '" + fakeGitHub + "'\n"})
@@ -119,6 +122,7 @@ func TestACommitHoldingASecretIsRefusedWithFileLineAndKind(t *testing.T) {
 }
 
 func TestNewFilesAndEveryStepAreCheckedForSecrets(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T01")
@@ -129,6 +133,7 @@ func TestNewFilesAndEveryStepAreCheckedForSecrets(t *testing.T) {
 }
 
 func TestTheNotASecretOverrideIsRecordedWithoutTheValue(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.put(map[string]string{"tests/test_invite.py": redTest + "\nFAKE = '" + fakeGitHub + "'\n"})
@@ -162,6 +167,7 @@ func TestTheNotASecretOverrideIsRecordedWithoutTheValue(t *testing.T) {
 }
 
 func TestTheSecretsGateSwitchedOffLetsItThroughAndTheReportSaysSo(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "planned")
 	f.config(map[string]any{"security": map[string]any{"scan": map[string]any{"enabled": false}}})
@@ -198,6 +204,7 @@ func TestTheFactorysCallsReadTheBuild(t *testing.T) {
 }
 
 func TestStationRunGoesThroughTheCommandsWiring(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	st := New(Needs{})

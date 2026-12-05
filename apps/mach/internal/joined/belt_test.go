@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"encoding/json/v2"
 	"io"
+	"mach/internal/testkit"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,6 +31,7 @@ func (b *belt) revise(findings string, round int) {
 // merge and a cleanup that keeps the archive. The history replayed from the archive holds every station's visit in
 // order with its outcome.
 func TestTheWholeBeltInOneHistory(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	b := onBelt(t, "planned")
 	b.Record(".factory/config.json", map[string]any{"review": map[string]any{"medium": map[string]any{"human_approval": true}}})

@@ -227,6 +227,7 @@ func str(m map[string]any, key string) string { s, _ := m[key].(string); return 
 // From the planned fixture, one Medium-risk ticket through build, verify, review, merge and cleanup; before cleanup the
 // project holds what 0.38.1's merged fixture holds, and cleanup leaves what 0.38.1's cleanup left.
 func TestAPlannedTicketThroughEveryStation(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	b := onBelt(t, "planned")
 	b.audit()

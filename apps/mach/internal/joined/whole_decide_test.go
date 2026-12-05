@@ -317,6 +317,7 @@ func TestF2ARejectingTallyWithNoRoundsLeft(t *testing.T) {
 // A built ticket whose checks the verifier could not drive: verification's NEEDS_PERSON. Carry it on with a fix, mark
 // the checks proven after release, verify again, or park it.
 func TestF2AVerificationThatNeedsAPerson(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	listed := func(t *testing.T) *testkit.Project {
 		p, _ := f2Project(t, "built")

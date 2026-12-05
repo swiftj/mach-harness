@@ -1,6 +1,7 @@
 package lanework
 
 import (
+	"mach/internal/testkit"
 	"os"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 // 0.38.1: test_build_lanes.py JoinRefusedTest: a lane whose record does not match its commits is set aside, its work
 // kept under its ref; the join never stops for it.
 func TestALaneWhoseRecordDoesNotMatchItsCommitsIsSetAside(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p := fixture(t)
 	build(t, p, "L2", "T04", map[string]string{"app/release.py": release})
@@ -49,6 +51,7 @@ func TestALaneWhoseRecordDoesNotMatchItsCommitsIsSetAside(t *testing.T) {
 // 0.38.1: test_build_lanes.py TwoLanesTest.test_a_build_in_two_lanes, from the lanes open: L2 finishes, the join lands
 // every task in plan order on the ticket's branch, the whole suite passes there, and the lanes are cleaned away.
 func TestABuildInTwoLanesIsJoinedInPlanOrder(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p := fixture(t)
 	build(t, p, "L2", "T04", map[string]string{"app/release.py": release})
@@ -157,6 +160,7 @@ func TestUncommittedChangesInTheTicketsCopyStopTheJoinAndNameBothWaysOn(t *testi
 
 // 0.38.1: test_build_lanes.py ResumeTest.test_stray_files_in_a_lane_are_set_aside_by_the_station_and_the_join_goes_on.
 func TestStrayFilesInALaneAreKeptUnderARefAndTheJoinGoesOn(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p := fixture(t)
 	build(t, p, "L2", "T04", map[string]string{"app/release.py": release})
@@ -279,6 +283,7 @@ func TestLanesThatFailTogetherGetAFixTask(t *testing.T) {
 
 // 0.38.1: test_fast_builds.py JoinTimeLimitTest.test_a_join_stopped_by_the_limit_lands_nothing_and_says_so.
 func TestAJoinStoppedByTheTimeLimitLandsNothingAndSaysSo(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p := fixture(t)
 	build(t, p, "L2", "T04", map[string]string{"app/release.py": release})

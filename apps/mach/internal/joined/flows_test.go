@@ -42,6 +42,7 @@ func (b *belt) merged() map[string]any {
 // person approves through review approve-human; then it merges. From tests/test_lifecycle.py WholeBeltTest (the
 // human-approval part) and tests/test_review.py HumanApprovalTest (sign-off).
 func TestAHighRiskTicketWaitsForAPersonThenMerges(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	b := onBelt(t, "planned")
 	b.audit()
@@ -120,6 +121,7 @@ func TestTheAwaitingHumanFixtureIsApprovedAndMerged(t *testing.T) {
 // verified again, and the second round approves; then it merges. From tests/test_lifecycle.py WholeBeltTest (the
 // rejected round) and the 0.38.1 revising and approved fixtures.
 func TestARejectedReviewIsRevisedAndApprovedInRoundTwo(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	b := onBelt(t, "planned")
 	b.audit()
@@ -215,6 +217,7 @@ func TestARejectedReviewIsRevisedAndApprovedInRoundTwo(t *testing.T) {
 // A person parks a ticket mid-build and unparks it; the build goes on where it was, through to the finish. Parking
 // moves nothing. From the planned fixture through the commands, and from 0.38.1's own parked fixture.
 func TestAParkedBuildIsUnparkedAndBuiltOn(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	t.Run("parked here", func(t *testing.T) {
 		t.Parallel()
@@ -274,6 +277,7 @@ func TestAParkedBuildIsUnparkedAndBuiltOn(t *testing.T) {
 // every lane's commit on the ticket's branch in plan order with no lane worktree left, the task after the lanes, the
 // finish, and the joined build verified. From tests/test_build_lanes.py TwoLanesTest.
 func TestALaneBuildIsJoinedAndVerified(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	b := onBelt(t, "lanes-open")
 	holder := strings.Repeat("a", 32)

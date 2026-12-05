@@ -2,6 +2,7 @@ package build
 
 import (
 	"encoding/json/v2"
+	"mach/internal/testkit"
 	"os"
 	"path/filepath"
 	"slices"
@@ -32,6 +33,7 @@ func (f *fixture) commandDeviations(kind string) []map[string]any {
 // tests/test_build.py SetCommandsTest
 
 func TestChangingTheCommandMidBuildUndoesNothing(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T02")
@@ -72,6 +74,7 @@ func TestChangingTheCommandMidBuildUndoesNothing(t *testing.T) {
 }
 
 func TestSetCommandsInARevisionRound(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T05")
@@ -95,6 +98,7 @@ func TestSetCommandsInARevisionRound(t *testing.T) {
 }
 
 func TestOnABuiltTicketAPassingCommandLeavesTheFinishStanding(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T05")
@@ -119,6 +123,7 @@ func TestOnABuiltTicketAPassingCommandLeavesTheFinishStanding(t *testing.T) {
 }
 
 func TestOnABuiltTicketAFailingCommandReopensTheBuild(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T05")
@@ -162,6 +167,7 @@ func TestOnABuiltTicketAFailingCommandReopensTheBuild(t *testing.T) {
 }
 
 func TestOnABuiltTicketUncommittedFilesAreSetAsideByAPersonFirst(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T05")
@@ -174,6 +180,7 @@ func TestOnABuiltTicketUncommittedFilesAreSetAsideByAPersonFirst(t *testing.T) {
 }
 
 func TestSetCommandsRefusalsSayWhatToDo(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.refused("no-reason", "build", "set-commands", ticket, "--test-cmd", newCmd, "--reason", "  ")
@@ -188,6 +195,7 @@ func TestSetCommandsRefusalsSayWhatToDo(t *testing.T) {
 }
 
 func TestACommandThatCannotRunYetIsAcceptedAndSaid(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	var a CommandsAnswer
@@ -247,6 +255,7 @@ func (s setupTools) ranIn(t *testing.T) []string {
 }
 
 func TestSetCommandsRecordsAndRunsTheSetupCommand(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	s := newSetupTools(t)
@@ -269,6 +278,7 @@ func TestSetCommandsRecordsAndRunsTheSetupCommand(t *testing.T) {
 }
 
 func TestAFailingSetupIsRecordedSaidAndTheBuildCarriesOn(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	s := newSetupTools(t)
@@ -291,6 +301,7 @@ func TestAFailingSetupIsRecordedSaidAndTheBuildCarriesOn(t *testing.T) {
 }
 
 func TestSetupWithATestCommandSetsBoth(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	s := newSetupTools(t)

@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -242,4 +243,14 @@ func (r *Ran) Refused(code string) (message, next string) {
 		r.T.Fatalf("wanted a refusal under %q; the command ended with %d\nstdout: %s\nstderr: %s", code, r.Code, r.Stdout, r.Stderr)
 	}
 	return got.Refused.Message, got.Refused.Next
+}
+
+// NeedsPython skips a test that runs the sample project's own tests where python3 is not installed. The sample
+// project is the one MACH 0.38.1's records were written for, and it is written in Python, so carrying one of its
+// tickets on means running Python. MACH_TEST_NO_PYTHON=1 skips these tests on a machine that has Python.
+func NeedsPython(t testing.TB) {
+	t.Helper()
+	if _, err := exec.LookPath("python3"); err != nil || os.Getenv("MACH_TEST_NO_PYTHON") != "" {
+		t.Skip("Skipped: this test runs the sample project's own tests, which are written in Python, and python3 is not on PATH. Install Python 3 to run it.")
+	}
 }

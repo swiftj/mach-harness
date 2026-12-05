@@ -121,6 +121,8 @@ a task added or changed.
 - **Taking over a 0.38.1 project:** `testkit/fixtures` holds `.factory` trees MACH 0.38.1 wrote at each point in a
   ticket's life. Each package that owns a record reads them and writes them back losing nothing; the stations carry
   their tickets on. `setup` installs over a 0.38.1 install and checks what is removed, kept and backed up.
+  The fixtures' sample project is written in Python: the tests that run its tests (`testkit.NeedsPython`) need
+  `python3` and skip without it. Nothing else in the suite, and nothing in MACH, needs Python.
 - **Whole flows** (`internal/joined`): a ticket from intake to merged, a parked ticket, a High-risk approval, lanes, a
   conflict with main, a background Factory, against the stand-in `claude` and `gh`.
 - **The texts:** `internal/tree`'s tests hold every skill file, agent, template and the belt workflow to the commands
@@ -135,6 +137,6 @@ a task added or changed.
 
 - **Other platforms.** Linux, Windows and Intel Macs have no released program. The release workflow compiles `mach`
   for Linux and Windows on every run, so those builds keep working, and publishes neither.
-- **Signing.** The released program is not signed with a Developer ID or notarised. A managed Mac may refuse it. Open
-  with the owner.
+- **Signing.** The released program is not signed with a Developer ID or notarised. A managed Mac may refuse it. The
+  owner decided on 2026-12-05 that 0.50.0 ships unsigned, to be looked at again later.
 - **A bad release** is answered by `mach upgrade --back`, or by installing the release before it.

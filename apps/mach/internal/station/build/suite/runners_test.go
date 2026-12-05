@@ -182,6 +182,7 @@ func TestCalibratingARunner(t *testing.T) {
 
 // The start's check of the Python runner: trusted with the fixture's unittest, one test at a time known.
 func TestCalibrateTestFile(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	_, s := building(t)
 	s.B.Record.TestFileCmd, s.B.Record.TestOne = nil, nil
@@ -228,6 +229,7 @@ func TestCalibrateTestFile(t *testing.T) {
 
 // red's question, asked of this task's own tests: which it added or changed, each run on its own.
 func TestRunThisTasksTests(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, s := building(t)
 	put(t, work(p), map[string]string{"tests/test_scenarios.py": redScenarios + "\n    def test_passes(self):\n        pass\n"})
@@ -296,6 +298,7 @@ func TestRunnersAtStart(t *testing.T) {
 
 // 0.38.1: test_fast_builds.py TryTest.
 func TestTryRunsTheTasksTestsAndRecordsNothing(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, s := building(t)
 	put(t, work(p), map[string]string{"tests/test_scenarios.py": redScenarios})

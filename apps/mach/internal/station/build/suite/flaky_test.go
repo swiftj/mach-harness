@@ -53,6 +53,7 @@ func flakyBuild(t *testing.T) (*testkit.Project, flags) {
 
 // 0.38.1: test_build_flaky.py FlakyTest.
 func TestAFailureOutsideTheTicketThatPassesAgainIsSuspectedFlaky(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, f := flakyBuild(t)
 	put(t, "/", map[string]string{f.once: ""})
@@ -94,6 +95,7 @@ func TestAFailureOutsideTheTicketThatPassesAgainIsSuspectedFlaky(t *testing.T) {
 }
 
 func TestASecondFailureIsARealFailure(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, f := flakyBuild(t)
 	put(t, "/", map[string]string{f.always: ""})
@@ -112,6 +114,7 @@ func TestASecondFailureIsARealFailure(t *testing.T) {
 }
 
 func TestAFailureInTheTicketsOwnTestsIsNeverRunAgain(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, f := flakyBuild(t)
 	put(t, "/", map[string]string{f.once: ""})

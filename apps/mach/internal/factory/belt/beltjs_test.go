@@ -1227,6 +1227,7 @@ func lanesBelt(t *testing.T, p *testkit.Project, d *laneDriver) *realRun {
 }
 
 func TestBeltJSRunsLanesAgainstTheRealProgram(t *testing.T) {
+	testkit.NeedsPython(t)
 	needNode(t)
 	t.Run("two lanes", func(t *testing.T) {
 		p := lanesPlanned(t, false)

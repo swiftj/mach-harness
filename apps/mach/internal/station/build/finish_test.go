@@ -1,6 +1,7 @@
 package build
 
 import (
+	"mach/internal/testkit"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 // tests/test_build.py FinishTest
 
 func TestFinishRefusesUnfinishedWork(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T02")
@@ -33,6 +35,7 @@ func TestFinishRefusesUnfinishedWork(t *testing.T) {
 }
 
 func TestFinishWritesTheReport(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T05")
@@ -66,6 +69,7 @@ func TestFinishWritesTheReport(t *testing.T) {
 }
 
 func TestTheBuildReportSaysWhereTheTimeWent(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T05")
@@ -90,6 +94,7 @@ func TestTheBuildReportSaysWhereTheTimeWent(t *testing.T) {
 }
 
 func TestTheFinalRunIsMadeAgainWhenTheCodeIsNotWhatTheLastStepRan(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T05")
@@ -107,6 +112,7 @@ func TestTheFinalRunIsMadeAgainWhenTheCodeIsNotWhatTheLastStepRan(t *testing.T) 
 }
 
 func TestTheReportCountsNewTestsSeenFailingOneByOne(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.through("T01", "T05")
@@ -118,6 +124,7 @@ func TestTheReportCountsNewTestsSeenFailingOneByOne(t *testing.T) {
 }
 
 func TestALintFailureOpensAFixTaskAndStylingIsReported(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := started(t)
 	f.edit(func(r *core.Record) { cmd := "python3 -c 'raise SystemExit(1)'"; r.LintCmd = &cmd })

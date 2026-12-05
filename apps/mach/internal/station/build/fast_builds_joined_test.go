@@ -2,6 +2,7 @@ package build
 
 import (
 	"encoding/json/v2"
+	"mach/internal/testkit"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,6 +69,7 @@ func (f *fixture) scopeOf(task string) string {
 }
 
 func TestASlowSuiteRunsAtTheCheckpointsAndThePersonIsToldWhereTheTimeWent(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := slowGradleProject(t, map[string]any{"commands": map[string]string{"test": "make test"}})
 
@@ -131,6 +133,7 @@ func TestASlowSuiteRunsAtTheCheckpointsAndThePersonIsToldWhereTheTimeWent(t *tes
 }
 
 func TestTheOldWayIsStillThereForAProjectThatAsksForIt(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := slowGradleProject(t, map[string]any{"commands": map[string]string{"test": "make test"}, "suite": "every-task"})
 	f.Mach("build", "start", ticket).OK()

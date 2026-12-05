@@ -2,6 +2,7 @@ package belt_test
 
 import (
 	"encoding/json/v2"
+	"mach/internal/testkit"
 	"os"
 	"path/filepath"
 	"slices"
@@ -122,6 +123,7 @@ func (f *adrFx) setStage(stage work.Stage) {
 
 // Accepted while it is built: the build carries the acceptance on, and it is verified as usual.
 func TestAnADRAcceptedWhileTheTicketIsBuiltIsCarriedByTheBuild(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := newADRFx(t)
 	f.proposing()
 	answer(f.p.Mach("build", "start", ticketID))
@@ -146,6 +148,7 @@ func TestAnADRAcceptedWhileTheTicketIsBuiltIsCarriedByTheBuild(t *testing.T) {
 
 // Accepted once built: the acceptance is the only change, the build record moves to it, and it is verified again.
 func TestAnADRAcceptedOnceBuiltIsVerifiedAgainOnTopOfIt(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := newADRFx(t)
 	f.proposing()
 	answer(f.p.Mach("build", "start", ticketID))
@@ -172,6 +175,7 @@ func TestAnADRAcceptedOnceBuiltIsVerifiedAgainOnTopOfIt(t *testing.T) {
 // Accepted during a review: the open round's packet keeps what it saw, a vote on the earlier commit is refused, and the
 // next round's packet shows the acceptance.
 func TestAnADRAcceptedDuringReviewShowsInTheNextRound(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := newADRFx(t)
 	f.proposing()
 	answer(f.p.Mach("build", "start", ticketID))
@@ -201,6 +205,7 @@ func TestAnADRAcceptedDuringReviewShowsInTheNextRound(t *testing.T) {
 // Accepted after the review approved it: the approval is void (its round kept, marked void), and the ticket is
 // verified and reviewed again at the acceptance commit.
 func TestAnADRAcceptedAfterApprovalVoidsTheApproval(t *testing.T) {
+	testkit.NeedsPython(t)
 	f := newADRFx(t)
 	f.proposing()
 	answer(f.p.Mach("build", "start", ticketID))
@@ -261,6 +266,7 @@ func TestAnADRAcceptedAfterApprovalVoidsTheApproval(t *testing.T) {
 // The refusals say what can be done, and change nothing: inside a supervised execution, while the ticket waits for a
 // person's decision, once merged, and before the plan is checked.
 func TestAcceptingAProposalLaterIsRefusedWhereItCannotBeDone(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Run("built", func(t *testing.T) {
 		f := newADRFx(t)
 		f.proposing()

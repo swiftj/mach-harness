@@ -72,6 +72,9 @@ Standard library only. No new module dependency.
 - Reading 0.38.1's records: `testkit/fixtures` holds `.factory` trees 0.38.1 wrote at each point in a ticket's life. A
   package that owns a record has a test that reads the fixture, writes it back, and finds nothing lost; a station's
   tests carry a fixture's ticket on.
+- The fixtures' sample project is written in Python, so a test that runs its tests starts with
+  `testkit.NeedsPython(t)`: it skips, with a line saying why, on a machine without `python3`. `MACH_TEST_NO_PYTHON=1`
+  skips those tests where Python is installed. A test that only needs a command that passes, fails or waits uses `sh`.
 - The whole flows (`internal/joined`) run tickets through every station in-process; they are also what the
   profile-guided build's profile is recorded from (`build.sh` says how).
 - Run `gofmt -l .`, `go vet ./...` and the tests of the packages you changed before you finish. The whole suite is

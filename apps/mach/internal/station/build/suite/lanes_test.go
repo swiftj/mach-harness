@@ -30,6 +30,7 @@ func laneL2(t *testing.T) (*testkit.Project, *Suite) {
 // 0.38.1: test_fast_builds.py LaneCheckpointTest and test_build_setup.py LaneSetupTest, on the functions a lane's step
 // calls.
 func TestALanesLastStepRunsTheWholeSuiteAndItsSetupIsItsOwn(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	p, s := laneL2(t)
 	task := s.B.Record.Task("T04")

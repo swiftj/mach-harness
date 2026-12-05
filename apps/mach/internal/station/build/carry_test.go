@@ -1,6 +1,7 @@
 package build
 
 import (
+	"mach/internal/testkit"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 
 // A ticket 0.38.1 planned is carried on to built by this station's commands: start, then each task's step, then finish.
 func TestFixturePlannedIsBuiltByTheseCommands(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "planned")
 	var started StartAnswer
@@ -32,6 +34,7 @@ func TestFixturePlannedIsBuiltByTheseCommands(t *testing.T) {
 
 // A ticket 0.38.1 left building (T01 and T02 done) is carried on by these commands to built.
 func TestFixtureBuildingIsCarriedOnToBuilt(t *testing.T) {
+	testkit.NeedsPython(t)
 	t.Parallel()
 	f := newFixture(t, "building")
 	carryFromBuilding(t, f, false)
