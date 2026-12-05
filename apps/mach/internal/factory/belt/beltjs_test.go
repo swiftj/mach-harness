@@ -216,8 +216,10 @@ func TestBeltJSIsAWorkflowScript(t *testing.T) {
 			t.Errorf("the script still names %q", gone)
 		}
 	}
-	// A plugin name (mach:builder, /mach:audit); `mach: ` with a space is the field of that name.
-	if m := regexp.MustCompile(`mach:[a-z]`).FindString(script); m != "" {
+	// A plugin name of a skill (/mach:audit) is never written here: the execution's plugin copy is made by renaming the
+	// install's. The workers are known by both names (AGENT_TYPES), because mach names them by the plugin's inside an
+	// execution (work.Names).
+	if m := regexp.MustCompile(`/mach:[a-z]`).FindString(script); m != "" {
 		t.Errorf("the script still names a plugin form: %q", m)
 	}
 	// The where relay's own command is one the program understands.
@@ -233,7 +235,7 @@ func TestBeltJSIsAWorkflowScript(t *testing.T) {
 func TestBeltJSKnowsEveryShippedAgentAndItsLimits(t *testing.T) {
 	script := beltSource(t)
 	for _, want := range []string{
-		"const AGENT_TYPES = ['builder', 'contract-engineer', 'verifier', 'reviewer'].map(name => `mach-${name}`)",
+		"const AGENT_TYPES = ['builder', 'contract-engineer', 'verifier', 'reviewer'].flatMap(name => [`mach-${name}`, `mach:${name}`])",
 		"'build-lanes': 'Build'", "const ACTIONS = ['audit', 'groom', 'plan', 'build', 'build-lanes',", "if (step.action === 'build-lanes') {",
 		"const read = cleanLanes(asked, MAX_LANES_AT_ONCE, ticket, PROJECTS, HOLDER || own || cleanHolder(asked && asked.holder))",
 		"const MAX_LANES_AT_ONCE = 8", "const plan = cleanSchedule(asked, pending, [...running.keys()], MAX_AT_ONCE)", "const MAX_AT_ONCE = 8",
@@ -288,10 +290,10 @@ func TestBeltJSCleansARelayedStep(t *testing.T) {
 	if s := step("quotes"); s["agent_type"] != "" || s["model"] != "opus" || obj(got["quotes"])["note"] != "" {
 		t.Errorf("quotes: %v", got["quotes"])
 	}
-	if step("blank_lines")["agent_type"] != "" || step("known")["agent_type"] != "mach-builder" {
-		t.Errorf("blank %v, known %v", got["blank_lines"], got["known"])
+	if step("blank_lines")["agent_type"] != "" || step("known")["agent_type"] != "mach-builder" || step("plugin_form")["agent_type"] != "mach:builder" {
+		t.Errorf("blank %v, known %v, as an execution's plugin names it %v", got["blank_lines"], got["known"], got["plugin_form"])
 	}
-	for _, k := range []string{"unknown", "plugin_form"} {
+	for _, k := range []string{"unknown"} {
 		if step(k)["agent_type"] != "" || !strings.Contains(str(obj(got[k])["note"]), "unknown agent type") {
 			t.Errorf("%s: %v", k, got[k])
 		}
@@ -524,7 +526,7 @@ func TestBeltJSCleansARelayedLanesAnswer(t *testing.T) {
 		t.Errorf("open: %v", open)
 	}
 	for k, words := range map[string]string{
-		"plugin_form": "names the agent type 'mach:builder', not the builder", "unknown_agent": "names the agent type 'general-purpose', not the builder",
+		"unknown_agent":  "names the agent type 'general-purpose', not the builder",
 		"reviewer_agent": "not the builder", "empty_prompt": "lane L1 has no prompt", "outside_the_cell": "is not its own folder in A's cell",
 		"climbs_out": "not its own folder", "relative": "not its own folder", "another_lanes_folder": "not its own folder",
 		"prompt_for_another_lane": "not the build station's own prompt", "another_project": "not its own folder in A's cell in this project",
@@ -540,6 +542,9 @@ func TestBeltJSCleansARelayedLanesAnswer(t *testing.T) {
 		if !strings.Contains(str(g["error"]), words) || g["answer"] != nil {
 			t.Errorf("%s: %v", k, g)
 		}
+	}
+	if a := obj(obj(got["plugin_form"])["answer"]); a == nil || obj(list(a["lanes"])[0])["agent_type"] != "mach:builder" {
+		t.Errorf("the builder as an execution's plugin names it: %v", got["plugin_form"])
 	}
 	if len(list(obj(obj(got["eight"])["answer"])["lanes"])) != 8 {
 		t.Errorf("eight: %v", got["eight"])
@@ -1066,6 +1071,10 @@ type realRun struct {
 	relays  [][]string // each relay's words after the program
 	workers []beltRequest
 	worker  func(r beltRequest) any
+	// refuse, when set, is why a relay's command line would be refused before it runs ("" for none): the relay then
+	// reports a failure with no JSON, as a relay whose command Claude Code refused does.
+	refuse  func(line string) string
+	refused []string
 	result  map[string]any
 	logs    []string
 	most    int
@@ -1073,6 +1082,12 @@ type realRun struct {
 
 func (r *realRun) relay(req beltRequest) any {
 	t, p := r.t, r.p
+	if r.refuse != nil {
+		if why := r.refuse(req.Line); why != "" {
+			r.refused = append(r.refused, req.Line+": "+why)
+			return map[string]any{"code": 1}
+		}
+	}
 	argv := relayParses(t, p.Root, req.Line, r.program, p.Dir)
 	if argv == nil {
 		return map[string]any{"code": 2}

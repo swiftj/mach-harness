@@ -71,7 +71,7 @@ func EvalExecute(ctx context.Context, e evals.Execution) (evals.Executed, error)
 	}
 	id, session := newExecutionID(), newSessionID()
 	limit := e.LimitUSD
-	argv, err := executor.Command(e.Claude, b.Workflow, []string{e.Ticket}, e.Until, tools, &limit, session, b)
+	argv, err := executor.Command(e.Claude, b.Workflow, []string{e.Ticket}, e.Until, executor.PlaceFor(e.Clone, id), tools, &limit, session, b)
 	if err != nil {
 		return evals.Executed{}, err
 	}

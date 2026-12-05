@@ -17,9 +17,12 @@ func boundary(t *testing.T) Boundary {
 	return Boundary{Kind: "project", PluginDir: "/p/.factory/local/claude-plugin", Workflow: Workflow, AddDirs: []string{}, Denied: Protected("/p", "/p/.factory/local/claude-plugin")}
 }
 
+// place is where the belt of an execution in /p starts.
+var place = PlaceFor("/p", "x0123456789ab")
+
 func TestTheCommandIsRestrictedAndTheConsentedListComesLast(t *testing.T) {
 	tools := []string{"Read", "Bash(git log *)", "Bash(/p/.factory/bin/mach *)"}
-	argv, err := Command("claude", Workflow, []string{"LOCAL-001"}, "merge", tools, nil, "s-1", boundary(t))
+	argv, err := Command("claude", Workflow, []string{"LOCAL-001"}, "merge", place, tools, nil, "s-1", boundary(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,23 +40,23 @@ func TestTheCommandIsRestrictedAndTheConsentedListComesLast(t *testing.T) {
 		t.Error("no budget asked, none passed; nothing skips the permission checks")
 	}
 	limit := 2.5
-	argv, _ = Command("claude", Workflow, []string{"LOCAL-001"}, "", tools, &limit, "s-1", boundary(t))
+	argv, _ = Command("claude", Workflow, []string{"LOCAL-001"}, "", place, tools, &limit, "s-1", boundary(t))
 	if !strings.Contains(strings.Join(argv, " "), "--max-budget-usd 2.5") {
 		t.Error("a budget is passed when set")
 	}
 	for _, every := range []string{"Bash", "Bash(*)", "*", "Bash(--dangerously-skip-permissions)"} {
-		if _, err := Command("claude", Workflow, []string{"1"}, "", []string{every}, nil, "s", boundary(t)); err == nil {
+		if _, err := Command("claude", Workflow, []string{"1"}, "", place, []string{every}, nil, "s", boundary(t)); err == nil {
 			t.Errorf("%s allows every shell command and is refused", every)
 		}
 	}
 }
 
 func TestThePromptCarriesTicketIDsOnly(t *testing.T) {
-	p, err := Prompt(Workflow, []string{"14", "LOCAL-002"}, "review")
-	if err != nil || !strings.Contains(p, `{"tickets":["14","LOCAL-002"],"until":"review"}`) {
+	p, err := Prompt(Workflow, []string{"14", "LOCAL-002"}, "review", place)
+	if err != nil || !strings.Contains(p, `{"tickets":["14","LOCAL-002"],"until":"review",`) {
 		t.Fatalf("%v %s", err, p)
 	}
-	if _, err := Prompt(Workflow, []string{"14; rm -rf /"}, ""); err == nil {
+	if _, err := Prompt(Workflow, []string{"14; rm -rf /"}, "", place); err == nil {
 		t.Error("anything that is not a ticket ID is refused")
 	}
 }

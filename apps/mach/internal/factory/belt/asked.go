@@ -32,10 +32,11 @@ func (b *Belt) PersonDriving(c *cli.Call, holder string) bool {
 }
 
 // Place is what a belt run starts with, so it looks for nothing: the project, the mach program and the holder it works
-// under (the same as `where`). 0.38.1: run.py belt_place.
+// under (the same as `where`), in the one shape an execution's belt run is given it too (work.Place). 0.38.1: run.py
+// belt_place.
 func (b *Belt) Place(c *cli.Call) map[string]any {
 	w, _ := b.where(c)
-	return map[string]any{"project": w.Project, "mach": w.Mach, "holder": w.Holder}
+	return work.Place{Project: w.Project, Mach: w.Mach, Holder: w.Holder}.Args()
 }
 
 // FreshWords is what a person's start did to each ticket's rounds, said once the caller knows where each ticket that had

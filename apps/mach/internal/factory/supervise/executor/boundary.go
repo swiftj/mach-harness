@@ -3,7 +3,7 @@
 //
 // One execution is one `claude -p` process that launches MACH's belt workflow for one ticket. The command is fixed:
 //
-//	claude -p "<a fixed prompt naming the workflow and the ticket>"
+//	claude -p "<a fixed prompt naming the workflow, the ticket and where MACH is (Prompt)>"
 //	    --output-format stream-json --verbose     structured events and a final result
 //	    --restricted                              the person's own settings, plugins, agents and hooks are not loaded
 //	    --strict-mcp-config                       no MCP server is loaded at all
@@ -28,11 +28,13 @@ import (
 	"errors"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"mach/internal/proc"
 	"mach/internal/store"
+	"mach/internal/work"
 )
 
 var (
@@ -78,18 +80,51 @@ func Folder(project, id string) (string, error) {
 	return store.In(project).Local("executions", id), nil
 }
 
-// Prompt is the whole instruction given to the unattended run. It contains ticket IDs and nothing a product manager or
-// a ticket wrote.
-func Prompt(workflow string, tickets []string, until string) (string, error) {
+// PlaceFor is where an execution's belt run finds MACH: the project's folder, its program by its absolute path (the one
+// the execution's MachRule allows) and the execution's own holder, the one `where` would answer inside it.
+func PlaceFor(project, executionID string) work.Place {
+	return work.Place{Project: project, Mach: MachProgram(project), Holder: work.ExecutionHolder(executionID)}
+}
+
+// plainPathRE is a path the belt workflow puts on a command line (belt.js cleanPlace): absolute, and only characters a
+// shell reads as they are or inside single quotes.
+var (
+	plainPathRE = regexp.MustCompile(`^/[A-Za-z0-9 _.,@+=:~/-]{1,1000}$`)
+	holderRE    = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
+)
+
+func plainPath(p string) bool {
+	return plainPathRE.MatchString(p) && !slices.Contains(strings.Split(p, "/"), ".") && !slices.Contains(strings.Split(p, "/"), "..")
+}
+
+// Prompt is the whole instruction given to the unattended run. It contains ticket IDs, the place the belt starts from
+// (PlaceFor) and nothing a product manager or a ticket wrote.
+//
+// The place is not optional. Without it the belt asks an agent to run `pwd` and then `.factory/bin/mach where`, a
+// relative command no rule of an execution allows, and the run stops before its first step. So a project folder the
+// belt would not put on a command line is refused here, before anything is started.
+func Prompt(workflow string, tickets []string, until string, place work.Place) (string, error) {
 	for _, t := range tickets {
 		if !ValidTicketID(t) {
 			return "", errors.New("'" + t + "' is not a usable ticket ID")
 		}
 	}
+	if !plainPath(place.Project) || !plainPath(place.Mach) || !strings.HasSuffix(place.Mach, "/mach") {
+		return "", errors.New("the project's folder, " + place.Project + ", has a character the belt workflow does not put on a command line " +
+			"(it takes letters, digits, spaces and _ . , @ + = : ~ / -), so an execution could not find MACH there. Move the project to a folder " +
+			"whose path has only those, or run its tickets in Claude Code with /mach")
+	}
+	if !holderRE.MatchString(place.Holder) { // belt.js cleanHolder
+		return "", errors.New("the execution has no usable holder")
+	}
+	// The place's three fields as work.Place names them, beside the tickets.
 	args := struct {
 		Tickets []string `json:"tickets"`
 		Until   string   `json:"until,omitzero"`
-	}{tickets, until}
+		Project string   `json:"project"`
+		Mach    string   `json:"mach"`
+		Holder  string   `json:"holder"`
+	}{tickets, until, place.Project, place.Mach, place.Holder}
 	data, err := json.Marshal(args)
 	if err != nil {
 		return "", err
@@ -152,7 +187,7 @@ func AllowsEveryShellCommand(tool string) bool {
 
 // Command is one execution's argv. budget nil: no spending limit was set on this machine or in the project, so Claude
 // is given none.
-func Command(claude, workflow string, tickets []string, until string, tools []string, budget *float64, sessionID string, b Boundary) ([]string, error) {
+func Command(claude, workflow string, tickets []string, until string, place work.Place, tools []string, budget *float64, sessionID string, b Boundary) ([]string, error) {
 	for _, t := range tools {
 		if AllowsEveryShellCommand(t) {
 			return nil, errors.New("the tool list may not allow every shell command")
@@ -161,7 +196,7 @@ func Command(claude, workflow string, tickets []string, until string, tools []st
 	if !filepath.IsAbs(b.PluginDir) {
 		return nil, errors.New("the MACH plugin folder must be an absolute path")
 	}
-	prompt, err := Prompt(workflow, tickets, until)
+	prompt, err := Prompt(workflow, tickets, until, place)
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +251,7 @@ func Environment(environ []string) []string {
 }
 
 // MachProgram is the one program an execution may run: <project>/.factory/bin/mach.
-func MachProgram(project string) string { return filepath.Join(store.In(project).Bin(), "mach") }
+func MachProgram(project string) string { return work.MachProgram(project) }
 
 // MachRule is the allowed-tool rule that lets an execution run MACH: `Bash(<project>/.factory/bin/mach *)`, the
 // program's path written as a shell is given it (quoted only when it needs to be), so the rule's prefix is exactly that

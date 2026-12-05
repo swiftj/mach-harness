@@ -1,8 +1,6 @@
 package belt
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json/jsontext"
 	"fmt"
 	"os"
@@ -149,10 +147,7 @@ func (r *run) handedOver(id string) string {
 // ExecutionHolder is the holder token of a supervised execution: one per execution, worked out from its ID, so the
 // supervisor's next execution of the same ticket can tell its predecessor's claims and lanes from anyone else's. A holder
 // is a coordination token, not a secret.
-func ExecutionHolder(executionID string) string {
-	sum := sha256.Sum256([]byte("mach execution holder " + executionID))
-	return hex.EncodeToString(sum[:])[:32]
-}
+func ExecutionHolder(executionID string) string { return work.ExecutionHolder(executionID) }
 
 // executionHolders is every supervised execution's holder on this machine: holder -> execution ID. A holder in here is
 // never a person's.
