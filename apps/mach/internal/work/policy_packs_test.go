@@ -240,3 +240,23 @@ func TestAPlanTaskNeverChangesAPack(t *testing.T) {
 		t.Fatal(msg)
 	}
 }
+
+// A hardening ticket changes how the project is built and tested, not what the product does: no pack is asked of it.
+func TestAHardeningTicketAnswersNoPolicyPack(t *testing.T) {
+	t.Parallel()
+	unanswered := sliceFixture(t) // no Policies section, though the privacy pack applies to an invitation by email
+
+	p := packProject(t)
+	groomWith(t, p, unanswered)
+	if ran := finalizeRan(p); ran.Code == 0 {
+		t.Fatalf("an ordinary ticket finalized without answering the pack that applies: %s", ran.Stdout)
+	}
+
+	p = packProject(t)
+	p.Record(".factory/inbox/LOCAL-001.json", map[string]any{"labels": []string{"repo-hardening"}})
+	groomWith(t, p, unanswered)
+	finalizeRan(p).OK()
+	if got := cellMap(t, p)["policies"]; got != nil {
+		t.Errorf("a hardening ticket's record holds policy answers: %v", got)
+	}
+}

@@ -143,7 +143,7 @@ If the input is exactly `where`, an automated workflow is asking where MACH's pr
 | Needs | Tell the user |
 |-------|---------------|
 | `answers` | The spec has open questions. List them and offer to continue the interview now. |
-| `repository-hardening` | The repository is not ready for autonomous work. Give the audit's blockers and offer to file a hardening ticket. |
+| `repository-hardening` | The repository is not ready for autonomous work. Give the audit's blockers. Where a blocker or a failed check needs only a change to a tooling file, offer to make it now (**A tooling change**); offer a hardening ticket only for what is left. |
 | `human-approval` | The panel approved a change that needs a person. Show the outcome and the findings file, then go to **Walking the person through decisions**. |
 | `merge` | The ticket is approved and its branch is ready, and this project's settings leave the merge to a person (`merge.mode` or `merge.auto` in `.factory/config.json`). They can merge it themselves, or tell you to run the merge skill with `--by-person`. After they merge, running this skill again cleans up. If they squash or rebase when merging, the line cannot see it: they run the cleanup skill with `--merged-as <commit>`. |
 | `nothing` | The ticket is finished or closed. Say so; there is nothing to run. |
@@ -216,6 +216,18 @@ These are the things a person asks for by name. Each is carried out by the stati
 Never infer one of these from a status: a ticket awaiting approval is not approved because it is waiting. Exceptions to an ADR, acceptance of one, and exceptions to a security blocker are refused inside a supervised Factory execution (`MACH_EXECUTION_ID` is set): nobody is there to decide.
 
 **Security exceptions.** A round rejected by the security veto (a high or critical security blocker from any seat, or a blocker from the security seat) normally goes back to the builder like any rejection. An exception also clears the reject vote of a reviewer whose only blockers it excepts, so it can apply at any risk tier; MACH refuses it while any other blocker would still fail the round, and a High-risk change still needs a person's approval afterwards. The `except` route is for a person who has read the finding and decides to accept it for this commit. Where the project lists names under `review.security_exception_by` in `.factory/config.json`, only those people may grant one; MACH refuses anyone else. It guards against accident, not forgery. When `RUN next` stops with `needs: security-exception-expired`, the approval no longer holds: the person records a new exception through the same route, or carries it on so the builder fixes the finding (`carry-on <ticket>`).
+
+### A tooling change
+
+A change to the project's tooling is never a ticket. Tooling is how the project is built, checked and tested, and none of its product: ignore files (`.gitignore`, `.prettierignore`), a formatter's, linter's or editor's settings, a tool's version file, build scripts (a `Makefile`, a `justfile`), CI workflows, and `package.json`'s scripts and tool settings. `RUN tooling check <file>...` says whether each file counts (`tooling`, and for each of `files` its `kind`, or `why` it does not).
+
+When the person asks for such a change, or a formatter, linter, build or CI step fails for want of one:
+
+1. Make the edit in the project's own folder. Change only what was asked.
+2. Run `RUN tooling land <file>... --why "<what the change does, one sentence>"`. It refuses a file that is not tooling (`not-tooling`: land the rest without it, and that file's change goes through a ticket), runs the project's lint and test commands with the change in place, and commits the named files alone. Where the project merges by pull request it puts the change on its own branch, opens the pull request and returns this folder to its branch; say `next` as it is.
+3. If it refuses with `tooling-checks-failed`, show what failed. Correct the change when the failure is the change's. When it is not (the tests already failed before it), ask the person; on their word run it again with `--anyway "<their reason>"`.
+
+Do not file a ticket, open an interview, write an intent, a spec or a plan, read policy packs or start a review for it. Say what was changed and the commit in one or two lines.
 
 ### Architecture decisions
 

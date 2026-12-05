@@ -72,14 +72,16 @@ type Check struct {
 
 // CommandRun is how one of the project's commands was found and how it ran.
 type CommandRun struct {
-	Command    *string    `json:"command"`
-	Source     *string    `json:"source"` // argument, config, Makefile, or the stack it came from
-	Status     string     `json:"status"` // pass, fail, missing, skipped, unavailable, timeout
-	ExitCode   *int       `json:"exit_code"`
-	Seconds    *float64   `json:"seconds"`
-	OutputTail string     `json:"output_tail"`
-	Hint       string     `json:"hint,omitzero"`
-	Rest       store.Rest `json:"-"`
+	Command    *string  `json:"command"`
+	Source     *string  `json:"source"` // argument, config, Makefile, or the stack it came from
+	Status     string   `json:"status"` // pass, fail, missing, skipped, unavailable, timeout
+	ExitCode   *int     `json:"exit_code"`
+	Seconds    *float64 `json:"seconds"`
+	OutputTail string   `json:"output_tail"`
+	Hint       string   `json:"hint,omitzero"`
+	// Failing is the lines of a failed command's whole output that name a failure, in order, a few at most.
+	Failing []string   `json:"failing,omitzero"`
+	Rest    store.Rest `json:"-"`
 }
 
 // Port is a fixed port the project's test or server setup names.

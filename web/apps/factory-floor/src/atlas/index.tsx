@@ -64,7 +64,7 @@ function captionsOf(scene: Scene, stale: boolean, t: number, quiet = false): { c
       // Quiet records (the connection live) are "as at the last record"; a lost connection, "as last seen".
       floor: `${counts.inLine} ticket${counts.inLine === 1 ? "" : "s"} in the line · ${quiet ? "as at the last record" : stale ? "as last seen" : `${counts.ticketsWorking} at work`}`,
       review: reviewing ? `${reviewing.ticketId} under review` : lastDecided ? `Last: ${lastDecided.c.ticketId} ${outcomeWords(lastDecided.r.outcome)}` : "No panel sitting yet",
-      human: human ? `${human.ticketId} waiting for a person's approval` : "Clear",
+      human: human ? `Ticket ${human.ticketId} needs approval` : "Clear",
       integration: `${integrationBranchOf(scene) ?? "Integration branch"} · ${merged} merged`,
       archive: `${finishedCount} finished`,
     },
