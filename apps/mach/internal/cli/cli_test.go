@@ -117,6 +117,25 @@ func TestExitCodes(t *testing.T) {
 	}
 }
 
+// An unknown command is a usage error whether or not --help follows it; help for the program, a group or a command
+// is not.
+func TestHelpForAnUnknownCommandIsAUsageError(t *testing.T) {
+	dir := project(t)
+	for _, c := range []struct {
+		word string
+		args []string
+	}{{"nope", []string{"nope", "--help"}}, {"nope", []string{"nope", "-h"}}, {"finish", []string{"build", "finish", "--help"}}, {"nope", []string{"nope"}}} {
+		if code, out, errs := run(t, dir, c.args...); code != 2 || out != "" || !strings.Contains(errs, "'"+c.word+"' is not a command") {
+			t.Errorf("%v: %d %q %q", c.args, code, out, errs)
+		}
+	}
+	for _, args := range [][]string{{"--help"}, {"help"}, {"build", "--help"}, {"build", "start", "--help"}, {"version", "-h"}} {
+		if code, out, _ := run(t, dir, args...); code != 0 || out == "" {
+			t.Errorf("%v: %d %q", args, code, out)
+		}
+	}
+}
+
 func TestTheProject(t *testing.T) {
 	dir := project(t)
 	inside := filepath.Join(dir, ".factory", "worktrees", "14", "work", "src")

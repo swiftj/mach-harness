@@ -99,11 +99,13 @@ func Run(ctx context.Context, root *Command, argv []string, sys IO) int {
 		}
 	}
 	cmd, path, rest := find(root, argv)
+	// A word under a group that names none of its commands is a usage error, with or without --help after it.
+	unknown := cmd.Run == nil && len(rest) > 0 && !strings.HasPrefix(rest[0], "-") && !(len(rest) == 1 && rest[0] == "help")
 	if cmd.Run == nil || wantsHelp(rest) {
 		code := answer.Done
-		if cmd.Run == nil && !wantsHelp(rest) {
+		if unknown || (cmd.Run == nil && !wantsHelp(rest)) {
 			code = answer.Usage
-			if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+			if unknown {
 				fmt.Fprintf(sys.Stderr, "mach: '%s' is not a command of %s.\n\n", rest[0], strings.Join(path, " "))
 			}
 		}
