@@ -12,8 +12,45 @@
 //	    --permission-prompts none                 anything that would ask is refused, never asked
 //	    --tools <the built-in tools the list names>
 //	    [--max-budget-usd <limit>]  --session-id <a new id>  [--add-dir ...]
-//	    --disallowedTools <edits to MACH itself and to the Factory's local state>
+//	    --disallowedTools <edits to MACH itself, the Factory's local state, MACH's records and Git's folders>
 //	    --allowedTools <the list a person consented to>
+//
+// # What the file tools may write
+//
+// The run has Write and Edit. In a ticket's folder (.factory/worktrees/<ticket>/) some files are an agent's to write
+// with them and the rest are MACH's records, which only `mach` writes and the gates read (review/decision.json is the
+// approval the merge station takes). The table is read from the skills, their references and the agents (what an agent
+// is told to write) and from the stations (what `mach` writes); Protected denies the right-hand column, one rule each
+// (ticketRecords), and nothing in the left-hand one. A deny rule wins over any allow rule.
+//
+//	an agent writes, with the file tools            | only mach writes
+//	------------------------------------------------+-----------------------------------------------------------------
+//	repo/** and lanes/<L>/repo/**, the working      | repo/.git, lanes/<L>/repo/.git (a working copy's Git folder or
+//	  copies (code, tests, contracts, the slice     |   its pointer to one), lanes/join/**
+//	  spec in <specs_dir>, a proposed ADR)          |
+//	intent.md (intent skill)                        | cell.json, lifecycle.jsonl, rounds.json, claim.json,
+//	plan.md (contract engineer; mach writes its     |   displaced.json, takeover.json, takeovers.jsonl, *.lock
+//	  skeleton and ticks tasks)                     | spec.json, spec.md, principles.json, policies/**, adrs/**,
+//	entry-points-draft.md (builder)                 |   amendments/**, plan-brief.md, plan-history/**
+//	verify-records.json (verifier, for `verify      | build.json, build-report.json, build-brief.md, build-suite.log,
+//	  record --from`)                               |   entry-points.md, resolve-main-guidance.md,
+//	evidence/checks/<ID>/driver.sh, run.json and    |   person-guidance-<n>.md, review-findings-<n>.md
+//	  any other file of the verifier's under        | lanes/<L>/lane.json, lanes/*.lock
+//	  evidence/ but the names on the right          | verify-start.json, evidence/results.json, evidence/summary.json,
+//	review/<round>/findings-<seat>.json (a          |   evidence/findings.md, evidence/*.log, evidence/previous-*/**,
+//	  reviewer, for `review submit`)                |   evidence/mocks/**, evidence/checks/<ID>/{run.log, app.log,
+//	                                                |   tests.log, observed.txt, exit-codes.json}
+//	                                                | review/decision.json, review/merge-*.md, and in each round's
+//	                                                |   folder packet.json, diff.patch, delta.patch, votes/**,
+//	                                                |   decision.json, findings.md, ratings.json, person-findings.md
+//
+// Outside a ticket's folder no agent is told to write anything of MACH's or Git's, and the file tools are denied: the
+// project's .git (its hooks and config run the next time anyone runs Git), .factory/intake/** (the ledger that says which ticket an execution is for), .factory/audit-report.json
+// and audit-due.json (the readiness gate), .factory/inbox/** and .factory/tickets/** (the tickets as taken in),
+// .factory/local/** (MACH's machine-local state and the plugin the run loads), .factory/bin/** (the program the run is
+// allowed to run) and .claude/**. Files `mach verify do` and `capture` write under evidence/checks/<ID>/ are written by
+// the program the run runs, not by the file tools, so these rules do not reach them. A second layer only: the stations
+// check what they read.
 //
 // Nothing here ever passes a flag that skips permission checks. The run gets a minimal environment (Environment): it
 // signs in with the person's own Claude Code login, and no API key, token or other credential reaches it.
@@ -148,19 +185,51 @@ func BuiltinTools(tools []string) []string {
 	return out
 }
 
+// ticketRecords is the right-hand column of the package comment's table: in a ticket's folder, what only mach writes.
+// Each is a pattern relative to the ticket's folder, as Claude Code reads a permission rule's path (gitignore patterns:
+// `*` is one path segment or part of one, `**` any number of segments).
+var ticketRecords = []string{
+	"repo/.git", "repo/.git/**", "lanes/*/repo/.git", "lanes/*/repo/.git/**", "lanes/join/**",
+	"cell.json", "lifecycle.jsonl", "rounds.json", "claim.json", "displaced.json", "takeover.json", "takeovers.jsonl", "*.lock",
+	"spec.json", "spec.md", "principles.json", "policies/**", "adrs/**", "amendments/**", "plan-brief.md", "plan-history/**",
+	"build.json", "build-report.json", "build-brief.md", "build-suite.log", "entry-points.md", "resolve-main-guidance.md",
+	"person-guidance-*.md", "review-findings-*.md",
+	"lanes/*/lane.json", "lanes/*.lock",
+	"verify-start.json", "evidence/results.json", "evidence/summary.json", "evidence/findings.md", "evidence/*.log", "evidence/*.lock",
+	"evidence/previous-*/**", "evidence/mocks/**", "evidence/checks/*/run.log", "evidence/checks/*/app.log", "evidence/checks/*/tests.log",
+	"evidence/checks/*/observed.txt", "evidence/checks/*/exit-codes.json",
+	"review/decision.json", "review/*.lock", "review/merge-*.md", "review/*/packet.json", "review/*/diff.patch", "review/*/delta.patch",
+	"review/*/votes/**", "review/*/decision.json", "review/*/findings.md", "review/*/ratings.json", "review/*/person-findings.md", "review/*/*.lock",
+}
+
+// projectRecords is what the file tools may not edit in the project outside a ticket's folder, relative to the project:
+// Git's folder, and MACH's records no agent is told to write.
+var projectRecords = []string{".git", ".git/**", ".factory/intake/**", ".factory/audit-report.json", ".factory/audit-due.json",
+	".factory/inbox/**", ".factory/tickets/**"}
+
 // Protected is the edits no run may make with the file tools, whatever the allow list says: MACH's own files, the
-// Factory's machine-local state, and the folder that holds mach itself. The last matters because a run is allowed to
-// run .factory/bin/mach: a run that could write there could replace the program and then run its replacement.
-// A second layer only.
+// Factory's machine-local state, the folder that holds mach itself, MACH's records and Git's folders (the package
+// comment's table). The program's folder matters because a run is allowed to run .factory/bin/mach: a run that could
+// write there could replace the program and then run its replacement. A second layer only.
 func Protected(project, pluginDir string) []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, p := range []string{pluginDir, store.In(project).Local(), store.In(project).Bin(), filepath.Join(project, ".claude")} {
-		rule := "Edit(/" + p + "/**)"
+	add := func(path string) {
+		rule := "Edit(/" + filepath.ToSlash(path) + ")"
 		if !seen[rule] {
 			seen[rule] = true
 			out = append(out, rule)
 		}
+	}
+	for _, p := range []string{pluginDir, store.In(project).Local(), store.In(project).Bin(), filepath.Join(project, ".claude")} {
+		add(p + "/**")
+	}
+	for _, p := range projectRecords {
+		add(project + "/" + p)
+	}
+	tickets := store.In(project).Tickets() + "/*/"
+	for _, p := range ticketRecords {
+		add(tickets + p)
 	}
 	return out
 }
