@@ -1,6 +1,16 @@
-# MACH release notes: 0.50.0
+# MACH release notes: 0.50.1
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.50.1
+
+Two fixes to `/mach doctor`, from a report on a company's Mac.
+
+- **An account your company manages is read.** GitHub gives such an account a name with an underscore and the company's short code (`name_company`). The doctor took that for no name at all, so "Requests: permission" said the signed-in account's name could not be read. It now reads it and checks the account's permission.
+- **The models check says what to do when Claude Code's sandbox stops it.** When Claude Code runs the doctor in its sandbox, the Claude Code that the doctor starts to ask each model may reach none of them, and the row said only that no model answered within 60 seconds. The row now says that this happens inside Claude Code and gives the command to run in a terminal instead: `.factory/bin/mach doctor --models`. What that finds is kept for the machine. A model that is stopped at the time limit also has what Claude Code printed in its row.
+- **A background run trusts the certificates your shell trusts.** The Factory gives its runs a small environment. It now passes on which certificate authorities to trust (`NODE_EXTRA_CA_CERTS`, `NODE_USE_SYSTEM_CA`, `SSL_CERT_FILE`, `SSL_CERT_DIR`) and `ALL_PROXY`, which a company's network may need. No credential is passed, as before.
+
+To update: `.factory/bin/mach upgrade` in the project.
 
 ## What changed in 0.50.0
 

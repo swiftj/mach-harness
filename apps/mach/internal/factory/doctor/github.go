@@ -137,9 +137,9 @@ func (s *session) checkGH() []Row {
 	return []Row{row(id, title, OK, "merge.method is \"pr\", and the GitHub CLI ('gh') is on PATH to open and merge each ticket's pull request.", "")}
 }
 
-var (
-	loginRE = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
-)
+// loginRE is a GitHub account name: letters, digits and hyphens, and for an account an enterprise manages, an
+// underscore and the enterprise's short code after it (CVL288_cof).
+var loginRE = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:_[A-Za-z0-9-]{1,39})?$`)
 
 // checkRequests: GitHub Issues as requests. Only for a github.com origin; read only; creates nothing.
 func (s *session) checkRequests() []Row {

@@ -94,11 +94,36 @@ const ExecutionEnv = "MACH_EXECUTION_ID"
 const Grace = 20 // seconds
 
 // passedEnv is what the run inherits from the supervisor's environment, and nothing else. CLAUDE_CONFIG_DIR is a folder,
-// needed to find the person's login.
-var passedEnv = []string{"HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "SHELL", "TERM", "CLAUDE_CONFIG_DIR"}
+// needed to find the person's login. The last four say which certificate authorities to trust: where a company's
+// network reads its own traffic, Claude Code reaches nothing without them and tries again until it is stopped.
+var passedEnv = []string{"HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "SHELL", "TERM", "CLAUDE_CONFIG_DIR",
+	"NODE_EXTRA_CA_CERTS", "NODE_USE_SYSTEM_CA", "SSL_CERT_FILE", "SSL_CERT_DIR"}
 
 // proxyEnv is passed only without a user:password part.
-var proxyEnv = []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy"}
+var proxyEnv = []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"}
+
+// reachRE is the names of variables Claude Code may read to reach its models: which service to ask and where, the
+// network between, and what to trust.
+var reachRE = regexp.MustCompile(`^(ANTHROPIC_|AWS_|CLAUDE_CODE_USE_|CLOUD_ML_|NODE_|SSL_)|PROXY|CA_CERT|CA_BUNDLE`)
+
+// LeftOut is the names, never the values, of the variables set in environ that Claude Code may read to reach its
+// models and that Environment does not pass on, in order. It is what to look at when Claude Code answers in a
+// person's shell and not in a run.
+func LeftOut(environ []string) []string {
+	passed := map[string]bool{}
+	for _, kv := range Environment(environ) {
+		name, _, _ := strings.Cut(kv, "=")
+		passed[name] = true
+	}
+	var names []string
+	for _, kv := range environ {
+		if name, value, ok := strings.Cut(kv, "="); ok && value != "" && !passed[name] && reachRE.MatchString(name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
 
 // RequiredFlags are the flags the boundary depends on. A Claude Code whose --help lacks any of them cannot run an
 // execution.

@@ -2,6 +2,7 @@ package joined
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"mach/internal/config"
@@ -49,9 +50,22 @@ func (f *Factory) doctorNeeds() doctor.Needs {
 		Models: func(ctx context.Context, ask doctor.ModelsAsk) (doctor.ModelsFound, error) {
 			environment := executor.Environment(ask.Environ)
 			return models.Check(ask.Project, ask.Config, ask.Mode, ask.Automatic, ask.Claude, ask.Now, func(names []string) map[string]models.Answer {
-				return models.ProbeAll(names, func(name string) models.Answer {
+				answers := models.ProbeAll(names, func(name string) models.Answer {
 					return models.Probe(ctx, ask.Claude, name, ask.Project, environment)
 				})
+				// A model that never answered was asked as a run of the Factory would ask it. Say what that leaves out
+				// of the person's own environment, where the same question may be answered at once.
+				if left := executor.LeftOut(ask.Environ); len(left) > 0 {
+					for name, a := range answers {
+						if a.TimedOut {
+							a.Why += " in the environment MACH gives the Factory's runs, which leaves out these variables your shell sets: " +
+								strings.Join(left, ", ") + ". If Claude Code needs one of them to reach its models, set it under \"env\" in " +
+								"Claude Code's settings.json, which every run reads"
+							answers[name] = a
+						}
+					}
+				}
+				return answers
 			})
 		},
 		Browser: func(ctx context.Context, project, appType string, environ []string, timeout time.Duration) (bool, string, error) {

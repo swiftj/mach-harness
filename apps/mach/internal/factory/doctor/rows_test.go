@@ -71,6 +71,15 @@ func TestRequests(t *testing.T) {
 			t.Error("the origin's credential was shown, or the repository was not named")
 		}
 	})
+	t.Run("an account an enterprise manages has an underscore in its name", func(t *testing.T) {
+		t.Parallel()
+		w, log := githubWorld(t, map[string]any{"tickets": map[string]any{"provider": "github"}})
+		fakeGH(w, log, allLabels, "admin", `case "$1 $2" in "api user") echo CVL288_cof; exit 0;; esac`)
+		_, rows, _ := w.doctor()
+		if rows["requests.permission"].Status != OK || !strings.Contains(calls(log), "collaborators/CVL288_cof/permission") {
+			t.Errorf("requests.permission: %+v\n%s", rows["requests.permission"], calls(log))
+		}
+	})
 	t.Run("missing labels warn with one create line each and create none", func(t *testing.T) {
 		t.Parallel()
 		w, log := githubWorld(t, nil)
@@ -398,6 +407,17 @@ func TestTheModelsRow(t *testing.T) {
 	if got := check(Options{}); got.Status != Warn || got.Fix == "" {
 		t.Errorf("%+v", got)
 	}
+	// No model answered in time: inside Claude Code the row sends the person to a terminal, where the sandbox is not around it.
+	found = ModelsFound{NotChecked: "it did not answer within 60 seconds"}
+	w.p.Env["CLAUDECODE"] = ""
+	if got := check(Options{Models: "ask"}); got.Status != NotChecked || strings.Contains(got.Fix, "terminal") {
+		t.Errorf("outside Claude Code: %+v", got)
+	}
+	w.p.Env["CLAUDECODE"] = "1"
+	if got := check(Options{Models: "ask"}); got.Status != NotChecked || !strings.Contains(got.Fix, ".factory/bin/mach doctor --models in a terminal") {
+		t.Errorf("inside Claude Code: %+v", got)
+	}
+	w.p.Env["CLAUDECODE"] = ""
 	w.needs.Models = func(context.Context, ModelsAsk) (ModelsFound, error) {
 		return ModelsFound{}, errors.New("broken")
 	}
