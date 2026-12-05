@@ -1,6 +1,21 @@
-# MACH release notes: 0.50.1
+# MACH release notes: 0.50.2
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.50.2
+
+A change to your project's tooling no longer needs a ticket.
+
+- **Tooling changes are made directly.** Tooling is how the project is built, checked and tested, and none of its product: ignore files (`.gitignore`, `.prettierignore`), a formatter's, linter's or editor's settings, a tool's version file, build scripts (a `Makefile`, a `justfile`), CI workflows, and `package.json`'s scripts. Ask for such a change and the agent makes the edit in the project's own folder and lands it with `mach tooling land <file>... --why "<what it does>"`. There is no ticket, interview, intent, spec, plan, policy pack or review.
+- **What the command does.** It checks that every named file is a tooling file, runs the project's lint and test commands with the change in place, and commits those files alone; your other uncommitted files are left as they were. Where the project merges by pull request (`merge.method` is `pr`), the change goes on its own branch with a pull request, and the folder returns to its branch. Each landing is one line in `.factory/tooling.jsonl`.
+- **What counts is fixed.** The file's name decides, never the agent's judgement. `mach tooling check <file>...` says which each file is. A `package.json` counts only when nothing but its scripts and tool settings changed; a dependency change, source, tests, contracts, specs and migrations go through a ticket as before.
+- **When lint or the tests fail.** Nothing is committed and the failing lines are shown. If the failure is not the change's to fix, you can land it on your word with `--anyway "<why>"`, which is recorded.
+- **The audit fixes tooling this way.** When the readiness audit fails on something a tooling file would fix, MACH offers to make that change now. A hardening ticket is for what is left, such as adding a test suite.
+- **A hardening ticket answers no policy pack.** It changes how the project is built and tested, not what the product does.
+- **A failed audit says what failed.** The audit's notes now give the lines of a failed test or lint command that name a failure. When the project's own folder has uncommitted or untracked files, the notes name them and say the command saw them too, since a ticket is built from a checkout that does not have them.
+- **The Factory Floor's words at the approval gate.** The isometric view says "Review Panel", "HITL APPROVAL", "Ticket 44 needs approval", "Approval Gate", and on the gate's note "Ticket 44 waiting" and "Must be approved".
+
+To update: `.factory/bin/mach upgrade` in the project, then restart Claude Code there so agents read the new rule.
 
 ## What changed in 0.50.1
 

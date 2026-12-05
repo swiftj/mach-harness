@@ -111,6 +111,24 @@ func TestAHardenedRepositoryIsGold(t *testing.T) {
 	}
 }
 
+func TestAFailedSuiteNamesWhatFailedAndTheUncommittedFilesItSaw(t *testing.T) {
+	testkit.NeedsPython(t)
+	t.Parallel()
+	needPython(t)
+	p := project(t, hardened(), "tests/test_core.py", failingTest)
+	p.Write("design/waiting-for-a-ticket.txt", "not committed\n")
+	r := audit(t, p)
+	if !slices.Equal(r.Blockers, []string{"The baseline tests do not pass."}) || len(r.Commands["test"].Failing) == 0 {
+		t.Fatalf("%v %+v", r.Blockers, r.Commands["test"])
+	}
+	notes := strings.Join(r.Notes, "\n")
+	for _, said := range []string{"The test command (", "name a failure", "design/", "A ticket is built from a checkout of what is committed"} {
+		if !strings.Contains(notes, said) {
+			t.Errorf("the notes do not say %q:\n%s", said, notes)
+		}
+	}
+}
+
 func TestFailingTestsBlockWhateverTheScore(t *testing.T) {
 	testkit.NeedsPython(t)
 	t.Parallel()

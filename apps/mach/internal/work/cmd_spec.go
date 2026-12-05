@@ -222,7 +222,11 @@ func (s *station) specChecks(c cliContext, t *Ticket, cell *Cell, spec string, s
 		return nil, err
 	}
 	out := &specCheck{found: s.shippedRules(c, t.Project)}
-	out.listing, out.packs = s.policyListing(c, t.Project, cell)
+	// A hardening ticket changes how the project is built, checked and tested, not what the product does: no policy
+	// pack (brand, privacy, compliance, UX) has anything to say about it, so its spec answers none.
+	if !contains(Labels(t.Project, t.ID), hardeningLabel) {
+		out.listing, out.packs = s.policyListing(c, t.Project, cell)
+	}
 	findings, raw, err := s.n.CheckSpec(c, SpecInput{Text: text, Name: filepath.Base(spec), Others: SpecsSharingIDs(t.Project, spec, sameSlice),
 		Ready: true, Principles: principles, Shipped: out.found.Rules, Packs: out.packs})
 	if err != nil {

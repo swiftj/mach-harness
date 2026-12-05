@@ -18,6 +18,7 @@ import (
 	"mach/internal/station/review"
 	"mach/internal/station/verify"
 	"mach/internal/studio"
+	"mach/internal/tooling"
 	"mach/internal/work"
 )
 
@@ -50,6 +51,7 @@ func RootWith(opts joined.Options) *cli.Command {
 		merge.Commands(joined.Merge(tickets)),
 		cleanup.Commands(),
 		audit.Commands(),
+		tooling.Commands(),
 		observe.Commands(observeNeeds, evalsNeeds),
 		idea.Commands(),
 		factory.Commands(),

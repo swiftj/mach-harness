@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
 	"mach/internal/commandenv"
+	"mach/internal/config"
 	"mach/internal/num"
 	"mach/internal/proc"
 )
@@ -129,6 +131,38 @@ func execute(ctx context.Context, r *repo, env *commandenv.Env, kind string, f f
 	if !res.OK() {
 		run.Status = "fail"
 		run.Hint = commandenv.NetworkHint(res.Stdout + "\n" + res.Stderr)
+		run.Failing = failingLines(out)
 	}
 	return run
+}
+
+var failingRE = regexp.MustCompile(`(?i)\bfail(ed|ure|ures|ing|s)?\b|^\s*not ok\b|\berrors?\b|\[warn\]|[✗✖✘×]`)
+
+// failingLines is the lines of a failed command's output that name a failure: the failing tests, the files a linter
+// or formatter refused. The end of the output alone often holds only a count. At most 12, each once.
+func failingLines(output string) []string {
+	var lines []string
+	seen := map[string]bool{}
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || seen[line] || !failingRE.MatchString(line) {
+			continue
+		}
+		seen[line] = true
+		if r := []rune(line); len(r) > 200 {
+			line = string(r[:200])
+		}
+		if lines = append(lines, line); len(lines) == 12 {
+			break
+		}
+	}
+	return lines
+}
+
+// RunCommand finds the project's command of one kind ("build", "test" or "lint") as the audit does and runs it in the
+// project's own folder, as the audit runs it. Status "missing" when the project has none. A tooling change is checked
+// with it before it lands.
+func RunCommand(ctx context.Context, project string, cfg *config.Config, kind string, environ []string, now func() time.Time) CommandRun {
+	r := inspect(ctx, project, cfg)
+	return execute(ctx, r, commandenv.New(project, environ, now), kind, r.detect(nil)[kind], commandLimits(cfg)[kind], false)
 }

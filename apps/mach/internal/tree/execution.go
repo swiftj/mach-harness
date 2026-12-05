@@ -70,6 +70,7 @@ func byStation(code string) refused { return refused{refusedBy: code} }
 // and later.
 var personOnly = map[string]refused{
 	// a person's decision or word
+	"tooling *":            here("Changing the project's tooling"), // work for the project as a whole, in the project's own folder
 	"intent replan":        here("Planning a ticket again"),
 	"intent ticket-new":    here("Filing a new ticket"),
 	"review approve-human": here("A person's approval of a ticket"),

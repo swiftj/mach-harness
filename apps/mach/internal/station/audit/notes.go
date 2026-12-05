@@ -148,3 +148,33 @@ func (r *repo) fixGitignore() (string, error) {
 	}
 	return "Created .gitignore for: " + or(strings.Join(r.stacks, ", "), "general use") + ".", nil
 }
+
+// failureNotes say what a failed test or lint command named as failing, and, when the project's own folder holds
+// uncommitted or untracked files, that the command saw those too: the audit runs in that folder as it is, and a ticket
+// is built from a checkout of what is committed.
+func failureNotes(runs map[string]CommandRun, dirty []string) []string {
+	var notes, failed []string
+	for _, kind := range []string{"test", "lint"} {
+		run := runs[kind]
+		if run.Status != "fail" {
+			continue
+		}
+		failed = append(failed, kind)
+		if len(run.Failing) > 0 {
+			notes = append(notes, fmt.Sprintf("The %s command (%s) failed. The lines of its output that name a failure:\n      %s", kind,
+				commandText(run), strings.Join(run.Failing, "\n      ")))
+		}
+	}
+	if len(failed) > 0 && len(dirty) > 0 {
+		shown := dirty[:min(5, len(dirty))]
+		more := ""
+		if len(dirty) > len(shown) {
+			more = fmt.Sprintf(" and %d more", len(dirty)-len(shown))
+		}
+		notes = append(notes, fmt.Sprintf("The audit runs the project's commands in the project's own folder as it is, and that folder has %d "+
+			"uncommitted or untracked path(s): %s%s. The %s command saw them too. A ticket is built from a checkout of what is committed, "+
+			"which does not have them. If the failure comes from these files, commit them, add them to .gitignore or move them out of the "+
+			"folder, then run the audit again.", len(dirty), strings.Join(shown, ", "), more, strings.Join(failed, " and ")))
+	}
+	return notes
+}

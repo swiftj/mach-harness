@@ -442,7 +442,7 @@ export function GatehouseWorks() {
         </g>
       </Prism>
       {lod !== "far" ? (
-        <FloorLettering at={{ x: L.regions.human.x + 12, y: L.regions.human.y + 18, z: PLATE_Z }} text={waiting ? `HELD FOR A PERSON · ${gate?.ticketId ?? ""}` : "HIGH RISK STOPS HERE"} size={7.5} font="mono" tone={waiting ? "human" : "subtle"} weight={600} decorative />
+        <FloorLettering at={{ x: L.regions.human.x + 12, y: L.regions.human.y + 18, z: PLATE_Z }} text={waiting ? `HITL APPROVAL · ${gate?.ticketId ?? ""}` : "HIGH RISK STOPS HERE"} size={7.5} font="mono" tone={waiting ? "human" : "subtle"} weight={600} decorative />
       ) : null}
       {/* The register: who approved what, as mach review approve-human records it. */}
       {lod !== "far" ? (
@@ -454,8 +454,8 @@ export function GatehouseWorks() {
           ))}
         </>
       ) : null}
-      <Hit entity={gate ? `gate:${gate.id}` : "gate:human-approval"} label={`${STATION_NAMES["human-approval"]} gate${gate ? `, ${gate.ticketId}` : ""}: ${gateWord(gate)}`}>
-        <GateGlyph kind="human" position={v.position} from={v.from} progress={v.progress} overridden={v.overridden} at={H.gate} axis="x" lod={lod} showLabel={false} floorLabel={STATION_NAMES["human-approval"]} planned={!gate} />
+      <Hit entity={gate ? `gate:${gate.id}` : "gate:human-approval"} label={`Approval Gate${gate ? `, ${gate.ticketId}` : ""}: ${gateWord(gate)}`}>
+        <GateGlyph kind="human" position={v.position} from={v.from} progress={v.progress} overridden={v.overridden} at={H.gate} axis="x" lod={lod} showLabel={false} floorLabel="Approval Gate" planned={!gate} />
       </Hit>
     </g>
   );

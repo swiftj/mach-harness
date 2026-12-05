@@ -149,7 +149,7 @@ func Run(ctx context.Context, project string, cfg *config.Config, opts Options, 
 			first = append(first, runs[kind].Hint)
 		}
 	}
-	report.Notes = append(first, report.Notes...)
+	report.Notes = append(append(first, failureNotes(runs, dirty)...), report.Notes...)
 	for _, list := range []*[]string{&report.Stacks, &report.Blockers, &report.Unverified, &report.Recommendations, &report.Fixed, &report.Notes} {
 		if *list == nil {
 			*list = []string{}

@@ -519,7 +519,7 @@ function calloutOffers(L: PlantLayout, scene: Scene, t: number, reduced: boolean
     const at = { ...L.human.gate, z: PLATE_Z + 50 };
     if (hg.state === "waiting") {
       const reasons = cell?.reviews[cell.reviews.length - 1]?.humanApprovalReasons ?? [];
-      put("hw", at, `${hg.ticketId} waits for a person`, reasons.length ? `Because ${reasons.join("; ")}` : "A person must approve", "human", 1, 2);
+      put("hw", at, `Ticket ${hg.ticketId} waiting`, reasons.length ? `Because ${reasons.join("; ")}` : "Must be approved", "human", 1, 2);
     } else if (hg.state === "passed" && hg.decidedAt !== null && !(cell?.archived)) {
       const r = cell ? [...cell.reviews].reverse().find((x) => x.humanApproval) : undefined;
       const by = personWords(cell && r ? approverName(cell.ticketId, r.round, "approved", r.humanApproval!.by) : null);
