@@ -23,6 +23,10 @@ var (
 // ExecutionEnv is set by the Factory's executor for work it supervises; it is absent when a person drives.
 const ExecutionEnv = "MACH_EXECUTION_ID"
 
+// ExecutionProjectEnv is set beside ExecutionEnv: the folder of the one project the execution works in. Every mach
+// command inside the execution is refused for any other project (the command tree checks it once).
+const ExecutionProjectEnv = "MACH_EXECUTION_PROJECT"
+
 // Env is what a ticket's code takes from the outside world: the clock and the environment. A command passes its
 // *cli.Call's (EnvOf); a test passes its own.
 type Env struct {

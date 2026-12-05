@@ -13,6 +13,7 @@ import (
 	"mach/internal/factory/supervise/detach"
 	"mach/internal/proc"
 	"mach/internal/store"
+	"mach/internal/work"
 )
 
 // How an execution ended, as result.json and the ledger record it.
@@ -152,7 +153,9 @@ func Wrap(ctx context.Context, m Machine, project, id string, environ []string) 
 	if store.Read(filepath.Join(home, "spec.json"), &spec) != nil || exists(filepath.Join(home, "result.json")) || exists(filepath.Join(home, "started.json")) {
 		return false, nil
 	}
-	env := append(Environment(environ), ExecutionEnv+"="+id)
+	// The execution's ID and its one project, so the stations scope themselves to its ticket and every mach command in it
+	// refuses another project.
+	env := append(Environment(environ), ExecutionEnv+"="+id, work.ExecutionProjectEnv+"="+spec.Cwd)
 	stream, err := os.OpenFile(filepath.Join(home, "stream.jsonl"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return false, err
