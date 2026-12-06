@@ -66,7 +66,7 @@ func TestAnUnreadableADROnMainOffersCheckAgainOrPark(t *testing.T) {
 	f.adrLMain("0002-broken.md", "---\nstatus: acepted\n---\n\n# Broken\n")
 	f.adrLStop("adr-fix", "An architecture decision record on the main branch cannot be read.")
 	item := f.one()
-	if item.State != "adr-fix" || !slices.Equal(adrLKeys(item), []string{"run", "park"}) {
+	if item.State != "adr-fix" || !slices.Equal(adrLKeys(item), []string{"run", "amend", "park"}) {
 		t.Fatalf("%s %v", item.State, adrLKeys(item))
 	}
 	if facts := item.Situation.ADRProblems; len(facts) == 0 || !strings.Contains(facts[0], "status 'acepted' is not one of") {
@@ -109,7 +109,7 @@ func TestAConflictOffersAnExceptionAndAReplanOnlyOnceTheADRChanged(t *testing.T)
 	})
 	f.adrLStop("adr-decision", "The plan cannot follow ADR-0001.")
 	item := f.one()
-	if item.State != "adr-conflict" || !slices.Equal(adrLKeys(item), []string{"exception", "park"}) {
+	if item.State != "adr-conflict" || !slices.Equal(adrLKeys(item), []string{"exception", "amend", "park"}) {
 		t.Fatalf("%s %v", item.State, adrLKeys(item))
 	}
 	if o := item.Options[0]; explain.Val(o.Route) != `adr except LOCAL-001 ADR-0001 "<why>"` || !o.NeedsReason {
@@ -128,7 +128,7 @@ func TestAConflictOffersAnExceptionAndAReplanOnlyOnceTheADRChanged(t *testing.T)
 	f.adrLMain("0001-use-python.md", strings.Replace(adrLPython, "status: accepted", "status: superseded by ADR-0002", 1))
 	f.adrLMain("0002-python-or-go.md", strings.Replace(adrLPython, "Write the service in Python", "Write services in Python or Go", 1))
 	item = f.one()
-	if !slices.Equal(adrLKeys(item), []string{"exception", "replan", "park"}) || explain.Val(item.Options[1].Route) != `replan LOCAL-001 "<why>"` {
+	if !slices.Equal(adrLKeys(item), []string{"exception", "replan", "amend", "park"}) || explain.Val(item.Options[1].Route) != `replan LOCAL-001 "<why>"` {
 		t.Fatalf("%v %+v", adrLKeys(item), item.Options)
 	}
 }

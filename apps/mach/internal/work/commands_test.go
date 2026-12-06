@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"context"
+	"mach/internal/cli"
 	"mach/internal/store"
 	"mach/internal/testkit"
 )
@@ -461,7 +463,15 @@ func TestSpecQuestionAndAnswer(t *testing.T) {
 	t.Parallel()
 	p := project(t)
 	finalized(t, p)
-	p.Mach("intent", "spec-question", "LOCAL-001", "--question", "FR-01 and FR-02 contradict each other.").Refused("not-from-studio")
+	// A ticket groomed here stops for a person's answer the same way: the answer amends its spec.
+	local := ticket(t, p, "LOCAL-001")
+	if got := answerOf(p.Mach("intent", "spec-question", "LOCAL-001", "--question", "FR-01 and FR-02 contradict each other.")); got["status"] != "STOPPED" {
+		t.Fatal(got)
+	}
+	if ans := answerOf(p.Mach("intent", "spec-answer", "LOCAL-001", "--by", "Dana Smith", "--answer", "Keep FR-01 and drop FR-02.")); ans["amendment_open"] != true ||
+		cellOf(t, local).AmendmentOpen == nil {
+		t.Fatalf("%v", ans)
+	}
 	q := project(t)
 	tk := studioTicket(t, q)
 	q.Mach("intent", "spec-question", "LOCAL-001", "--question", "short").Refused("question-missing")
@@ -561,5 +571,92 @@ func TestRefusalsAreRecordedWithTheirCodes(t *testing.T) {
 	// The plan station's first check opens its visit.
 	if !contains(types(e), "station.entered plan") {
 		t.Errorf("%v", types(e))
+	}
+}
+
+// A person who changes their mind after a re-plan replaces its reason while the ticket waits to be planned: no plan is
+// written to the earlier one, and the plan brief gives the planner the last word with the first beside it.
+func TestAPersonReplacesTheReplanReasonBeforeThePlanIsWritten(t *testing.T) {
+	t.Parallel()
+	p := project(t)
+	tk := checkPlanReady(t, p, testPlan)
+	answerOf(p.Mach("intent", "check-plan", "LOCAL-001"))
+	answerOf(p.Mach("intent", "replan", "LOCAL-001", "--reason", "Add the two files to the allowed list.", "--by", "Dana Smith"))
+
+	got := answerOf(p.Mach("intent", "replan", "LOCAL-001", "--reason", "Remove the allowed list in this ticket.", "--by", "Dana Smith"))
+	if got["status"] != "PLAN-TO" || got["replaced"] != true || got["stage"] != "spec-ready" {
+		t.Fatalf("%v", got)
+	}
+	if cell := cellOf(t, tk); cell.Stage != SpecReady || cell.Replans != 1 {
+		t.Errorf("one re-plan, still waiting to be planned: %+v", cell)
+	}
+	words := tk.PlanWords()
+	if len(words) != 1 || words[0].Reason != "Remove the allowed list in this ticket." || len(words[0].Earlier) != 1 ||
+		words[0].Earlier[0] != "Add the two files to the allowed list." {
+		t.Fatalf("%+v", words)
+	}
+	answerOf(p.Mach("intent", "plan-brief", "LOCAL-001"))
+	brief, _ := os.ReadFile(tk.Path("plan-brief.md"))
+	for _, said := range []string{"## What a person said this plan must answer", "Remove the allowed list in this ticket. (the last word: plan to this)",
+		"Said first, and replaced by the line above: Add the two files to the allowed list."} {
+		if !strings.Contains(string(brief), said) {
+			t.Errorf("the brief does not say %q:\n%s", said, brief)
+		}
+	}
+}
+
+// The plan brief gives the planner the invariants shipped slices hold in force, so a plan that would break one is
+// stopped for a person before anything is built, not found by the whole suite after the build.
+func TestThePlanBriefListsTheShippedInvariantsAPlanMustLeaveTrue(t *testing.T) {
+	t.Parallel()
+	p := testkit.New(t)
+	n := standIns()
+	n.ShippedRules = func(context.Context, string) Shipped {
+		return Shipped{Rules: []ShippedRule{}, Notes: []string{}, InForce: []InForceRule{
+			{Rule: "SLICE-002/INV-01", Kind: "invariant", Status: "in force", Text: "Only the three listed test files may use the simulated browser."},
+			{Rule: "SLICE-002/FR-03", Kind: "requirement", Status: "in force", Text: "A member can leave a team."},
+		}}
+	}
+	p.Root = &cli.Command{Name: "mach", Sub: Commands(n)}
+	tk := checkPlanReady(t, p, testPlan)
+	answerOf(p.Mach("intent", "plan-brief", "LOCAL-001"))
+	brief, _ := os.ReadFile(tk.Path("plan-brief.md"))
+	for _, said := range []string{"## Shipped invariants this plan must leave true", "SLICE-002/INV-01: Only the three listed test files may use the simulated browser.", "spec-question"} {
+		if !strings.Contains(string(brief), said) {
+			t.Errorf("the brief does not say %q:\n%s", said, brief)
+		}
+	}
+	if strings.Contains(string(brief), "A member can leave a team.") {
+		t.Error("a requirement is not an invariant the plan is checked against here")
+	}
+}
+
+// A person's decision changes the scope of a ticket groomed here, as it does a Product Studio slice's: recorded, the
+// spec amended to it, the plan written again, and no return to the interview.
+func TestAPersonsDecisionAmendsALocallyGroomedTicket(t *testing.T) {
+	t.Parallel()
+	p := project(t)
+	tk := checkPlanReady(t, p, testPlan)
+	answerOf(p.Mach("intent", "check-plan", "LOCAL-001"))
+	if cellOf(t, tk).FromStudio() {
+		t.Fatal("this ticket was groomed here")
+	}
+	got := answerOf(p.Mach("intent", "amend-open", "LOCAL-001", "--by", "Dana Smith", "--words", "Drop the second rule in this ticket."))
+	if got["status"] != "RECORDED" || got["stage"] != "spec-ready" {
+		t.Fatalf("%v", got)
+	}
+	spec := tk.Path("repo", "specs", "slices", "SLICE-001-invite-teammate.md")
+	os.WriteFile(spec, []byte(strings.Replace(testSpec, "- **FR-02** The system SHALL refuse a second.\n", "", 1)), 0o644)
+	amended := answerOf(p.Mach("intent", "spec-amend", "LOCAL-001", "--summary", "Dropped FR-02."))
+	if amended["status"] != "AMENDED" {
+		t.Fatalf("%v", amended)
+	}
+	cell := cellOf(t, tk)
+	if len(cell.Amendments) != 1 || cell.AmendmentOpen != nil || cell.Stage != SpecReady {
+		t.Errorf("%+v", cell)
+	}
+	undo := answerOf(p.Mach("intent", "amend-undo", "LOCAL-001", "--by", "Dana Smith", "--words", "Keep it after all."))
+	if undo["status"] != "UNDONE" {
+		t.Errorf("%v", undo)
 	}
 }

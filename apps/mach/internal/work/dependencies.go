@@ -318,10 +318,7 @@ func (d AddedDependency) Source() string {
 // AmendmentsInForce is the amendments that hold for the spec as it is: not undone, and made to the product manager's
 // revision the ticket has now (a new revision replaces the spec, and the amendments made to the old one with it).
 func (c *Cell) AmendmentsInForce() []Amendment {
-	revision := ""
-	if c.Product != nil {
-		revision = compactJSON(c.Product.Revision)
-	}
+	revision := compactJSON(c.revision()) // a ticket groomed here has no revision: its amendments hold until undone
 	var found []Amendment
 	for _, a := range c.Amendments {
 		if a.Undone == nil && compactJSON(a.BaseRevision) == revision {

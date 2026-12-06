@@ -243,12 +243,15 @@ func TestANewestAmendmentUndoneOffersNoUndoAndAScopeChangeOnlyBeforeTheMerge(t *
 	}
 }
 
-func TestATicketNotFromProductStudioIsNeverOfferedAScopeChange(t *testing.T) {
+// The person running the Factory decides any ticket's scope where it stands, one groomed here as much as a Product
+// Studio slice (the owner, 2026-12-06): no return to the interview.
+func TestATicketGroomedHereIsOfferedAScopeChangeToo(t *testing.T) {
 	f := newFx(t)
 	f.productCell(map[string]any{"spec_question": nil, "product": nil})
 	f.stopFor("adr-fix", "spec-ready")
-	if _, item := f.listed(); optionOf(item, "amend") != nil {
-		t.Errorf("%v", keys(item))
+	_, item := f.listed()
+	if o := optionOf(item, "amend"); o == nil || strings.Contains(o.Does, "product manager") || !strings.Contains(o.Does, "no return to the interview") {
+		t.Errorf("%v %+v", keys(item), o)
 	}
 }
 

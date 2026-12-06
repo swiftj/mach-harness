@@ -421,7 +421,7 @@ func (l *lister) record(id, state string, step explain.Step, report *explain.Rep
 			extra = append(extra, amendUndoOption(id, all[n-1].I("n")))
 		}
 		if state != "product-answer" && !pending { // answering the question is how its scope changes there
-			extra = append(extra, amendOption(id))
+			extra = append(extra, amendOption(id, cell.IsObj("product")))
 		}
 		at := slices.IndexFunc(options, func(o Option) bool { return o.Key == "abandon" })
 		if at < 0 {

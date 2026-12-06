@@ -165,7 +165,7 @@ func TestAFinishGateRefusedWithEveryTaskDoneOffersReplanOnly(t *testing.T) {
 	f.write(ticket, "build.json", map[string]any{"loop": 0, "tasks": []any{map[string]any{"id": "T01", "status": "done"}, map[string]any{"id": "T02", "status": "done"}}})
 	f.lifecycle(ticket, map[string]any{"station": "build", "type": "gate.evaluated", "data": map[string]any{"gate": "build.finish", "outcome": "refuse", "reason_code": "not-finished"}})
 	item := f.one()
-	if item.State != "build-gate" || !slices.Equal(keys(item), []string{"replan"}) {
+	if item.State != "build-gate" || !slices.Equal(keys(item), []string{"replan", "amend"}) {
 		t.Fatalf("%s %v", item.State, keys(item))
 	}
 	if g := item.Situation.Gate; explain.Val(g.Gate) != "build.finish" || explain.Val(g.ReasonCode) != "not-finished" || g.Task != nil {
@@ -173,7 +173,7 @@ func TestAFinishGateRefusedWithEveryTaskDoneOffersReplanOnly(t *testing.T) {
 	}
 	// With a task left it can be run again.
 	f.write(ticket, "build.json", map[string]any{"loop": 0, "tasks": []any{map[string]any{"id": "T01", "status": "done"}, map[string]any{"id": "T02", "status": "pending"}}})
-	if k := keys(f.one()); !slices.Equal(k, []string{"run", "replan"}) {
+	if k := keys(f.one()); !slices.Equal(k, []string{"run", "replan", "amend"}) {
 		t.Error(k)
 	}
 }
@@ -198,7 +198,7 @@ func TestAFailingBaselinePointsAtTheAudit(t *testing.T) {
 	f.config(map[string]any{"build": map[string]any{"require_audit": false}})
 	f.cell(ticket, map[string]any{"stage": "planned"})
 	f.lifecycle(ticket, map[string]any{"station": "build", "type": "gate.evaluated", "data": map[string]any{"gate": "build.start", "outcome": "refuse", "reason_code": "baseline-red"}})
-	if k := keys(f.one()); !slices.Equal(k, []string{"audit", "replan"}) {
+	if k := keys(f.one()); !slices.Equal(k, []string{"audit", "replan", "amend"}) {
 		t.Error(k)
 	}
 }
@@ -271,7 +271,7 @@ func TestAnUnknownStageAndABronzeRepository(t *testing.T) {
 	g := newFx(t)
 	g.cell(ticket, map[string]any{"stage": "planned"})
 	g.steps[ticket] = explain.Step{Stage: explain.Ptr("planned"), Action: "stop", Stop: true, Needs: explain.Ptr("repository-hardening"), Reason: "Bronze."}
-	if item := g.one(); item.State != "bronze" || !slices.Equal(keys(item), []string{"audit"}) {
+	if item := g.one(); item.State != "bronze" || !slices.Equal(keys(item), []string{"audit", "amend"}) {
 		t.Errorf("%s %v", item.State, keys(item))
 	}
 }
@@ -281,14 +281,14 @@ func TestAStoppedTicketOffersRetryOrRunHere(t *testing.T) {
 	f.cell(ticket, map[string]any{"stage": "building"})
 	f.p.Record(".factory/intake/ledger.json", map[string]any{"supervisor": map[string]any{"parked": map[string]any{ticket: map[string]any{"reason": "It made no progress.", "at": "2026-12-04T08:00:00Z"}}}})
 	item := f.one()
-	if item.State != "stopped" || !slices.Equal(keys(item), []string{"retry", "run"}) || explain.Val(item.Situation.Parked.Reason) != "It made no progress." {
+	if item.State != "stopped" || !slices.Equal(keys(item), []string{"retry", "run", "amend"}) || explain.Val(item.Situation.Parked.Reason) != "It made no progress." {
 		t.Fatalf("%s %v %+v", item.State, keys(item), item.Situation.Parked)
 	}
 	if o := optionOf(item, "run"); o.Do {
 		t.Error("running a stopped ticket here is a conversation's")
 	}
 	f.p.Record(".factory/intake/ledger.json", map[string]any{"supervisor": map[string]any{"parked": map[string]any{ticket: map[string]any{"reason": "Its risk tier is High.", "at": "2026-12-04T08:00:00Z"}}}})
-	if k := keys(f.one()); !slices.Equal(k, []string{"run"}) {
+	if k := keys(f.one()); !slices.Equal(k, []string{"run", "amend"}) {
 		t.Errorf("a ticket stopped for its risk tier is not offered a retry: %v", k)
 	}
 	// Listed by default with nothing else about it.
@@ -378,7 +378,7 @@ func TestATakenOverDriverIsNotInNeedsYouAndLandedCopies(t *testing.T) {
 	}
 	f.cell(ticket, map[string]any{"stage": "building"})
 	f.steps[ticket] = explain.Step{Stage: explain.Ptr("building"), Action: "stop", Stop: true, Needs: explain.Ptr("landed-elsewhere")}
-	if item := f.one(); !slices.Equal(keys(item), []string{"run"}) || optionOf(item, "run").Do {
+	if item := f.one(); !slices.Equal(keys(item), []string{"run", "amend"}) || optionOf(item, "run").Do {
 		t.Errorf("a copy still being built is carried on by a person, in a conversation: %v", keys(item))
 	}
 	f.cell(ticket, map[string]any{"stage": "merged", "merged": map[string]any{"already_on_main": true}})
@@ -512,7 +512,7 @@ func TestInterruptedAndMainConflict(t *testing.T) {
 	f.steps[ticket] = explain.Step{Stage: explain.Ptr("building"), Action: "stop", Stop: true, Needs: explain.Ptr("interrupted"), Reason: "Its agent kept ending on errors.",
 		StoppedAt: "2026-12-04T08:00:00Z", Why: "api"}
 	item := f.one()
-	if item.State != "interrupted" || !slices.Equal(keys(item), []string{"resume"}) || item.Recommendation.Basis != "rule" || item.Situation.Summary != "Its agent kept ending on errors." {
+	if item.State != "interrupted" || !slices.Equal(keys(item), []string{"resume", "amend"}) || item.Recommendation.Basis != "rule" || item.Situation.Summary != "Its agent kept ending on errors." {
 		t.Errorf("%s %v", item.State, keys(item))
 	}
 	f.cell(ticket, map[string]any{"stage": "built", "main_conflict": map[string]any{"files": []string{"a.go"}, "during": "between tasks",

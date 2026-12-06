@@ -329,9 +329,7 @@ func orStr(a, b string) string {
 // amendAllowed: a Product Studio ticket before it is merged, at a stage where the plan can be set aside and written
 // again: spec-ready, or what replan accepts.
 func amendAllowed(t *work.Ticket, cell loose.Obj) bool {
-	if cell.Null("product") || !cell.IsObj("product") {
-		return false
-	}
+	// Any ticket, groomed here or handed over by Product Studio: the person running the Factory decides its scope.
 	stage := cell.S("stage")
 	return stage == "spec-ready" || replanAllowed(t, stage)
 }

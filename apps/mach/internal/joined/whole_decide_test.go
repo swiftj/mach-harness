@@ -404,7 +404,7 @@ func TestF2AHighRiskTicketWaitingOnItsOwnADR(t *testing.T) {
 		p.Write(".factory/worktrees/LOCAL-001/plan.md", f2Plan)
 		p.Mach("intent", "check-plan", ticketID).OK()
 		item := f2Decide(t, p, ticketID)
-		f2Listed(t, item, "adr-acceptance", "accept", "replan", "park")
+		f2Listed(t, item, "adr-acceptance", "accept", "replan", "amend", "park")
 		if o := f2OptionOf(t, item, "accept"); !o.Do || o.NeedsReason {
 			t.Errorf("accept: %+v", o)
 		}
@@ -558,7 +558,7 @@ func TestF2ATicketTheFactoryStopped(t *testing.T) {
 		"parked":   map[string]any{ticketID: map[string]any{"reason": "It made no progress.", "at": "2026-12-04T08:00:00Z"}},
 		"attempts": map[string]any{ticketID: map[string]any{"count": 3, "at": "building@build"}}}}) // as 0.38.1 supervisor.py writes them
 	item := f2Decide(t, p, ticketID)
-	f2Listed(t, item, "stopped", "retry", "run", "park")
+	f2Listed(t, item, "stopped", "retry", "run", "amend", "park")
 	if o := f2OptionOf(t, item, "run"); o.Do {
 		t.Errorf("run here is carried out in a conversation: %+v", o)
 	}
