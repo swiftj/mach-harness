@@ -132,9 +132,6 @@ func (s *station) specQuestion() verb {
 				if cell.Stage != SpecReady {
 					return stageRefusal(t.ID, cell.Stage, "A question about the spec is asked while the plan is written, when the ticket is spec-ready")
 				}
-				if cell.Product == nil {
-					return refusal.Newf("not-from-studio", "%s was not handed over by Product Studio.", t.ID).Then("Put the question to the product manager in the grooming interview instead.")
-				}
 				if len([]rune(question)) < 20 {
 					return refusal.New("question-missing", "--question must say what in the spec contradicts itself or cannot be built, and what needs deciding.")
 				}
@@ -308,10 +305,9 @@ func (s *station) amendOpen() verb {
 				return nil, err
 			}
 			switch {
-			case !cell.FromStudio():
-				return nil, refusal.Newf("not-from-studio", "%s was not handed over by Product Studio: its spec is the engineers' own, changed by editing it and "+
-					"finalizing it again (mach intent finalize), which sets a plan written for the old spec aside.", t.ID)
-			case operatorDecisions(t) == "product-manager":
+			// A person decides about any ticket's scope, a locally groomed one as much as a Product Studio slice: the
+			// decision is recorded and the spec amended to it, with no return to the interview.
+			case cell.FromStudio() && operatorDecisions(t) == "product-manager":
 				return nil, refusal.New("decisions-to-product-manager", "This project sends decisions about a slice's scope to the product manager "+
 					"(product.operator_decisions is 'product-manager' in .factory/config.json), so the spec is not amended here and nothing was changed.").
 					Then("To decide in the Factory, set it to 'notify' or 'ask'.")

@@ -185,8 +185,8 @@ func (d *doer) carryOut(t *work.Ticket, item *Ticket, choice Option, key, name s
 		if r.Station, _, err = d.station("intent", "amend-open", id, opt("by", name), opt("words", reason), via); err != nil {
 			return nil, nil, err
 		}
-		done, what = fmt.Sprintf("%s's decision to change the scope of %s's slice is recorded. It amends the slice's spec, and the product manager is "+
-			"told on the slice's issue once the amendment is recorded.", name, id),
+		done, what = fmt.Sprintf("%s's decision to change the scope of %s's slice is recorded. It amends the slice's spec; where the slice came "+
+			"from Product Studio, the product manager is told on its issue once the amendment is recorded.", name, id),
 			"the contract engineer writes their decision into the spec as an amendment, then plans the ticket again"
 	case "amend-undo":
 		argv := []string{"amend-undo", id, opt("by", name), via}

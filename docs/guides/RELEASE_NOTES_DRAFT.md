@@ -1,6 +1,18 @@
-# MACH release notes: 0.50.2
+# MACH release notes: 0.50.3
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.50.3
+
+You decide a ticket's scope where it stands, and MACH records it.
+
+- **Change any ticket's scope without going back to grooming.** "Change the slice's scope here" in `/mach decide` was offered only for a slice from Product Studio. It is now offered for a ticket groomed in the project too, in the same situations, including a build that stopped at its finish. Say what you decided: it is recorded under your name, the contract engineer writes it into the spec as an amendment and plans again from it, and "Undo the amendment" takes it back. There is no interview. You can also just tell the agent; it records the decision the same way.
+- **A planner's question about a local ticket stops for you.** When the contract engineer finds something in a spec it cannot plan around, the ticket stops for your answer and your answer amends the spec. For a ticket groomed in the project this was refused, and the agent was sent back to the interview.
+- **Change your mind after a re-plan.** When you send a ticket to be planned again and then think better of your reason, give the new one before the plan is written (`mach intent replan <ticket> --reason "..."`, or tell the agent). It replaces the first, which is kept beside it, and no plan is written to the first.
+- **The planner is given your reason.** A re-plan's reason was recorded and reached the new plan only if the agent repeated it. The plan brief now carries it, marked as what the plan must answer.
+- **Conflicts with shipped rules are looked for before the build.** The plan brief lists the invariants in force from shipped slices that the ticket does not change. The contract engineer checks its plan against each and stops for you where the ticket cannot be built without breaking one. Such a conflict was found before only when the whole suite ran, after everything was built. This is the planner's reading, not a mechanical check, so one can still be missed.
+
+To update: `.factory/bin/mach upgrade` in the project, then restart Claude Code there.
 
 ## What changed in 0.50.2
 

@@ -159,10 +159,14 @@ func exceptionOption(ticket, mode string, open []string) Option {
 	return option("exception", "Record a security exception", does, fmt.Sprintf(`except %s %s "<why>"`, ticket, strings.Join(refs, " ")), true)
 }
 
-func amendOption(ticket string) Option {
+func amendOption(ticket string, fromStudio bool) Option {
+	told := " There is no return to the interview."
+	if fromStudio {
+		told = " The product manager is told on the slice's issue."
+	}
 	return option("amend", "Change the slice's scope here", "Your decision is recorded under your name and amends the slice's spec: the contract "+
-		"engineer writes the change into the spec as a recorded amendment and plans the ticket again from it, and the product manager is told on "+
-		"the slice's issue.", fmt.Sprintf(`decide do %s amend --reason "<your decision>"`, ticket), true)
+		"engineer writes the change into the spec as a recorded amendment and plans the ticket again from it."+told,
+		fmt.Sprintf(`decide do %s amend --reason "<your decision>"`, ticket), true)
 }
 
 func amendUndoOption(ticket string, n int) Option {

@@ -801,7 +801,7 @@ func (t *Ticket) keepPlanAside(cell *Cell, reason string, fromPlanned bool) (map
 
 func (s *station) replan() verb {
 	return verb{name: "replan", args: "<ticket>", ticket: true, changes: true, station: "plan", gate: "plan.replan",
-		summary: "return a planned or building ticket to spec-ready to plan it again; only on a person's instruction",
+		summary: "return a planned or building ticket to spec-ready to plan it again, or say what a spec-ready ticket's plan must answer; only on a person's instruction",
 		flags:   viaFlags("reason", "why the plan is wrong", "by", "the name of the person who decided"),
 		run: func(c *cli.Call) (any, error) {
 			f := fl(c)
@@ -829,8 +829,13 @@ func (s *station) replan() verb {
 			if cell.Stage == SpecReady && cell.ADRConflict != nil {
 				return s.replanAfterADR(c, t, cell, reason, by, recordedVia[where])
 			}
+			if cell.Stage == SpecReady {
+				// Nothing is planned yet: the person's word is what the next plan is written to. It replaces the reason of
+				// a re-plan just made, so a changed mind costs no plan written to the earlier one.
+				return t.planTo(cell, reason, who)
+			}
 			if !cell.Stage.In(replanStages...) {
-				return nil, refusal.Newf("wrong-stage", "Only a planned or building ticket can be planned again; %s is '%s'.", t.ID, cell.Stage)
+				return nil, refusal.Newf("wrong-stage", "Only a spec-ready, planned or building ticket can be planned again; %s is '%s'.", t.ID, cell.Stage)
 			}
 			if t.Judged() {
 				return nil, refusal.New("judged", "This ticket has been through a judging round, and its rounds must stand, so it cannot be re-planned; nothing was changed.").
@@ -851,6 +856,73 @@ func (s *station) replan() verb {
 			out["next"] = strings.Join(append([]string{"plan: the contract engineer writes a new plan.md and 'mach intent check-plan' checks it."}, done.told...), " ")
 			return answer(out), nil
 		}}
+}
+
+// PlanWord is one thing a person said the next plan must answer: a re-plan's reason, or a word given while the ticket
+// waited to be planned. Earlier is what the same record said before the person changed it, oldest first.
+type PlanWord struct {
+	Replan  int
+	Reason  string
+	By      string
+	At      string
+	Earlier []string
+}
+
+// PlanWords are a ticket's PlanWord records (plan-history/<n>/replan.json), oldest first. One MACH wrote by itself
+// when it set an unbuilt plan aside for a person's decision about the slice ("automatic") is left out: the decision
+// is in the spec.
+func (t *Ticket) PlanWords() []PlanWord {
+	var words []PlanWord
+	for n := 1; n < t.nextReplan(); n++ {
+		var rec struct {
+			Reason    string `json:"reason"`
+			By        string `json:"by"`
+			At        string `json:"at"`
+			Automatic bool   `json:"automatic"`
+			Earlier   []struct {
+				Reason string `json:"reason"`
+			} `json:"earlier_reasons"`
+		}
+		if store.Read(t.Path("plan-history", strconv.Itoa(n), "replan.json"), &rec) != nil || rec.Automatic || strings.TrimSpace(rec.Reason) == "" {
+			continue
+		}
+		w := PlanWord{Replan: n, Reason: strings.TrimSpace(rec.Reason), By: rec.By, At: rec.At}
+		for _, e := range rec.Earlier {
+			w.Earlier = append(w.Earlier, strings.TrimSpace(e.Reason))
+		}
+		words = append(words, w)
+	}
+	return words
+}
+
+// planTo records what a person says the next plan must answer, while the ticket is spec-ready. Where the newest
+// record is a re-plan's, its reason is replaced and the earlier one kept beside it; else a record is made with
+// nothing set aside. Nothing is built or planned, so nothing else changes.
+func (t *Ticket) planTo(cell *Cell, reason string, who map[string]any) (any, error) {
+	number := t.nextReplan() - 1
+	name := t.Path("plan-history", strconv.Itoa(number), "replan.json")
+	record := map[string]any{}
+	replaced := false
+	if number > 0 && store.Read(name, &record) == nil && record["automatic"] != true {
+		earlier, _ := record["earlier_reasons"].([]any)
+		record["earlier_reasons"] = append(earlier, map[string]any{"reason": record["reason"], "at": record["at"], "by": record["by"]})
+		replaced = true
+	} else {
+		number = t.nextReplan()
+		name = t.Path("plan-history", strconv.Itoa(number), "replan.json")
+		record = map[string]any{"replan": number, "from_stage": SpecReady, "kept": []string{}, "reset": nil}
+	}
+	record["reason"], record["at"] = reason, t.Env.stamp()
+	merge(record, who)
+	if err := store.Write(name, record); err != nil {
+		return nil, err
+	}
+	if _, err := t.Update(func(fresh *Cell) error { fresh.Replans = max(fresh.Replans, number); return nil }); err != nil {
+		return nil, err
+	}
+	out := map[string]any{"status": "PLAN-TO", "ticket_id": t.ID, "stage": SpecReady, "replan": number, "reason": reason, "replaced": replaced,
+		"next": "plan: the contract engineer writes plan.md to this reason, which the plan brief gives it, and 'mach intent check-plan' checks it."}
+	return answer(out), nil
 }
 
 // planAgain sets a plan written for the slice aside because a person's decision changes the slice: an unaccepted
