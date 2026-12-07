@@ -223,12 +223,14 @@ func (s *Suite) RunSuiteToPass(step string, task *core.Task, light *Light) (*Run
 	if failing == nil || !s.OutsideTicket(failing) {
 		return first, nil
 	}
-	second, err := s.RunTests(light)
+	// The second run has the machine to itself: tests that fail only because several builds run their suites at once
+	// (a file that times out under load) pass then, and are recorded as suspected flaky, not as this ticket's failure.
+	second, err := s.runTests(light, true)
 	if err != nil {
 		return nil, err
 	}
 	if !second.Passed {
-		second.RanTwice = "The whole suite failed in tests outside this ticket's changes and was run once more; it failed again, so it is a real failure."
+		second.RanTwice = "The whole suite failed in tests outside this ticket's changes and was run once more, with no other build's tests running; it failed again, so it is a real failure."
 		return second, nil
 	}
 	tail := lastRunes(first.OutputTail, 1500)

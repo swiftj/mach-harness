@@ -524,6 +524,10 @@ export interface ObserverClient {
   decisions?(signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>>;
   /** `GET /api/v1/decisions/{adr}`: one decision's page. */
   decision?(id: string, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>>;
+  // ---- MACH 0.50.2: tooling changes landed without a ticket. Returns the reply's `data` unparsed (src/tooling/model.ts
+  // reads it). A 404 (`not_found`) means an observer from before the route.
+  /** `GET /api/v1/tooling`: the recent changes to the project's tooling `mach tooling land` landed, newest first. */
+  tooling?(signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>>;
   // ---- M23: "Needs you" and the stop. Each returns the reply's `data` unparsed (src/needs/model.ts reads it).
   /** `GET /api/v1/needs`: MACH's own list of what waits for a person (mach decide --json). */
   needs?(signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>>;
@@ -1276,6 +1280,9 @@ export function createObserverClient(options: { readonly fetch: FetchLike; reado
     },
     async needs(signal) {
       return get("/needs", signal);
+    },
+    async tooling(signal) {
+      return get("/tooling", signal);
     },
     async decide(ticket, option, body) {
       if (!/^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/.test(ticket) || !/^[a-z][a-z-]{0,31}$/.test(option)) {

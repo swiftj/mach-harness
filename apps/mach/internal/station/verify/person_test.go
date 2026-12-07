@@ -256,3 +256,60 @@ func TestACheckRecordedAsFailedStaysFailed(t *testing.T) {
 	}
 	has(t, f.refused("nothing-open", append([]string{"cannot-drive", ticket, "--why", why}, tried...)...), "already has a result")
 }
+
+// A check marked as not drivable here before its driver ever ran has no command to show, while another check's driver
+// did run and left its exit codes. The finish takes the mark as the answer for the first and stops for a person; it
+// must not ask for the exit code of a command that cannot be run (a report on 0.50.2: the verification could neither
+// finish nor be set aside).
+func TestACheckMarkedNotDrivableBeforeItsDriverRanStillFinishes(t *testing.T) {
+	testkit.NeedsPython(t)
+	f := built(t)
+	f.setCell(map[string]any{"app_type": "cli"}) // a command-line project's finish asks for every driven check's exit code
+	f.start()
+	done := f.ok(append([]string{"cannot-drive", ticket, "--why", why}, tried...)...)
+	driven := strs(done["unproven"])
+	if len(driven) < 2 {
+		t.Skip("this fixture drives fewer than two checks")
+	}
+	// One check's driver had run before the mark, and left its exit codes; the other's never ran.
+	ran := driven[0]
+	if err := os.MkdirAll(f.ev(checksDir, ran), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.ev(checksDir, ran, exitCodesFile), []byte(`[{"command":"sh driver.sh","exit_code":1,"check":"`+ran+`"}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var codes []map[string]any
+	for _, c := range targets {
+		if !contains(driven, c) {
+			f.record(c)
+			codes = append(codes, map[string]any{"command": "tool check " + c, "exit_code": 0, "check": c})
+		}
+	}
+	if len(codes) > 0 {
+		f.write(f.ev(exitCodesFile), codes)
+	}
+	finished, refusal := f.finish()
+	if finished == nil {
+		t.Fatalf("the finish was refused: %s", refusal)
+	}
+	eq(t, finished["status"], any(NeedsPerson))
+}
+
+// A verification under way that cannot be finished is begun again with start: what it had is kept beside the new, and
+// the marks of the first go with it.
+func TestAVerificationUnderWayIsBegunAgainWithStart(t *testing.T) {
+	testkit.NeedsPython(t)
+	f := built(t)
+	f.start()
+	f.ok(append([]string{"cannot-drive", ticket, "--why", why}, tried...)...)
+	has(t, f.refused("no-verdict", "again", ticket, "--by", "Dana Smith"), "mach verify start")
+	f.start()
+	if _, err := os.Stat(f.ev("previous-1")); err != nil {
+		t.Fatal("the evidence so far was not kept")
+	}
+	status := f.status()
+	if n, _ := status["unproven"].([]any); len(n) != 0 {
+		t.Fatalf("the earlier marks carried over: %v", status["unproven"])
+	}
+}

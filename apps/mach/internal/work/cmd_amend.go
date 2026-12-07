@@ -34,12 +34,15 @@ const (
 )
 
 var (
-	movedRE      = regexp.MustCompile(`^\s*([^=]+?)\s*=\s*(\S+)\s*$`)
-	movableIDRE  = regexp.MustCompile(`^(?:(?:FR|INV|AC)-\d{2,}|R\d+)$`)
-	FieldRE      = regexp.MustCompile(`^[-*+]\s+\*\*([A-Za-z ]+):\*\*\s*(.*)$`)
-	sliceAnyRE   = regexp.MustCompile(`\bSLICE-\d{3,}\b`)
-	amendStages  = []Stage{SpecReady, Planned, Building}
-	replanStages = []Stage{Planned, Building}
+	movedRE     = regexp.MustCompile(`^\s*([^=]+?)\s*=\s*(\S+)\s*$`)
+	movableIDRE = regexp.MustCompile(`^(?:(?:FR|INV|AC)-\d{2,}|R\d+)$`)
+	FieldRE     = regexp.MustCompile(`^[-*+]\s+\*\*([A-Za-z ]+):\*\*\s*(.*)$`)
+	sliceAnyRE  = regexp.MustCompile(`\bSLICE-\d{3,}\b`)
+	amendStages = []Stage{SpecReady, Planned, Building}
+	// replanStages are the stages a person may have a ticket planned again from, or change its scope in: any from the
+	// plan to a person's approval. A ticket that was verified or reviewed has those records kept with the old plan
+	// (setAsideBuild) and starts fresh; once it is approved for merge, merging or merged, the change is a new ticket's.
+	replanStages = []Stage{Planned, Building, Built, Verified, AwaitingHuman, Blocked}
 )
 
 func textSHA(text string) string {

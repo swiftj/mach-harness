@@ -134,7 +134,7 @@ func TestF2AwaitingHumanEveryOption(t *testing.T) {
 	listed := func(t *testing.T) *testkit.Project {
 		p, _ := f2Project(t, "awaiting-human")
 		item := f2Decide(t, p, ticketID)
-		f2Listed(t, item, "approval", "approve", "send-back", "park")
+		f2Listed(t, item, "approval", "approve", "send-back", "amend", "park")
 		if o := f2OptionOf(t, item, "approve"); !o.Do || !o.Confirm || o.NeedsReason {
 			t.Errorf("approve: %+v", o)
 		}
@@ -193,7 +193,7 @@ func TestF2StoppedEveryOption(t *testing.T) {
 	listed := func(t *testing.T) *testkit.Project {
 		p, _ := f2Project(t, "stopped")
 		item := f2Decide(t, p, ticketID)
-		f2Listed(t, item, "escalated", "carry-on", "park")
+		f2Listed(t, item, "escalated", "carry-on", "amend", "park")
 		if o := f2OptionOf(t, item, "carry-on"); !o.Do || !o.Recommended || !slices.Equal(o.Takes, []string{"guidance"}) || o.NeedsReason {
 			t.Errorf("carry-on: %+v", o)
 		}
@@ -302,7 +302,7 @@ func TestF2ARejectingTallyWithNoRoundsLeft(t *testing.T) {
 		t.Fatalf("tally: %v", tally)
 	}
 	item := f2Decide(t, p, ticketID)
-	f2Listed(t, item, "escalated", "carry-on", "park")
+	f2Listed(t, item, "escalated", "carry-on", "amend", "park")
 	d := f2Do(t, p, ticketID, "carry-on")
 	if d.Station == nil || d.Station.Answer["status"] != "CARRIED_ON" {
 		t.Fatalf("%+v", d)

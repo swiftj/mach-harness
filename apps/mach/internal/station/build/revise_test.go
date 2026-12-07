@@ -110,7 +110,7 @@ func TestCarryOnIsRefusedWhereNothingStoppedAndInsideAnExecution(t *testing.T) {
 	}
 	f.Env = nil
 	g := started(t)
-	if !strings.Contains(g.refused("not-stopped", "build", "carry-on", ticket, "--by", "Dana Smith"), "has not stopped for a person") {
+	if !strings.Contains(g.refused("not-stopped", "build", "carry-on", ticket, "--by", "Dana Smith"), "no finished build to carry on yet") {
 		t.Fatal("a building ticket")
 	}
 }

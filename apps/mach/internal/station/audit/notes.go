@@ -152,7 +152,7 @@ func (r *repo) fixGitignore() (string, error) {
 // failureNotes say what a failed test or lint command named as failing, and, when the project's own folder holds
 // uncommitted or untracked files, that the command saw those too: the audit runs in that folder as it is, and a ticket
 // is built from a checkout of what is committed.
-func failureNotes(runs map[string]CommandRun, dirty []string) []string {
+func failureNotes(runs map[string]CommandRun, dirty []string, clean bool) []string {
 	var notes, failed []string
 	for _, kind := range []string{"test", "lint"} {
 		run := runs[kind]
@@ -165,7 +165,7 @@ func failureNotes(runs map[string]CommandRun, dirty []string) []string {
 				commandText(run), strings.Join(run.Failing, "\n      ")))
 		}
 	}
-	if len(failed) > 0 && len(dirty) > 0 {
+	if len(failed) > 0 && len(dirty) > 0 && !clean {
 		shown := dirty[:min(5, len(dirty))]
 		more := ""
 		if len(dirty) > len(shown) {
@@ -174,7 +174,8 @@ func failureNotes(runs map[string]CommandRun, dirty []string) []string {
 		notes = append(notes, fmt.Sprintf("The audit runs the project's commands in the project's own folder as it is, and that folder has %d "+
 			"uncommitted or untracked path(s): %s%s. The %s command saw them too. A ticket is built from a checkout of what is committed, "+
 			"which does not have them. If the failure comes from these files, commit them, add them to .gitignore or move them out of the "+
-			"folder, then run the audit again.", len(dirty), strings.Join(shown, ", "), more, strings.Join(failed, " and ")))
+			"folder, then run the audit again. To see first whether what is committed passes without them, run the audit with --clean-checkout: "+
+			"it runs the commands in a checkout of the commit alone and changes nothing here.", len(dirty), strings.Join(shown, ", "), more, strings.Join(failed, " and ")))
 	}
 	return notes
 }

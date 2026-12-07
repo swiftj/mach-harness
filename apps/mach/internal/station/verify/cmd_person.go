@@ -263,7 +263,8 @@ func (v *vt) again(by, where string) (any, error) {
 	waiting := (stage == work.Blocked && status == NeedsPerson) || (stage == work.Built && status == FailWithEvidence)
 	if !waiting || summary.SetAside != nil {
 		return nil, refused("no-verdict", "%s has no verdict to set aside: its last verification neither failed nor stopped for a check that could "+
-			"not be proven. Nothing was recorded; /mach decide %s shows what it waits for.", v.t.ID, v.t.ID)
+			"not be proven. Nothing was recorded; /mach decide %s shows what it waits for. A verification that is under way and cannot be finished "+
+			"is begun again with 'mach verify start %s': it keeps the evidence so far beside the new and uses no round.", v.t.ID, v.t.ID, v.t.ID)
 	}
 	if summary.Head != v.head() {
 		return nil, refused("code-changed", "The ticket's code changed after it was verified, so the build is verified again as its next step anyway. Nothing was recorded.")

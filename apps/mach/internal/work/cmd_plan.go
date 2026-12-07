@@ -835,11 +835,7 @@ func (s *station) replan() verb {
 				return t.planTo(cell, reason, who)
 			}
 			if !cell.Stage.In(replanStages...) {
-				return nil, refusal.Newf("wrong-stage", "Only a spec-ready, planned or building ticket can be planned again; %s is '%s'.", t.ID, cell.Stage)
-			}
-			if t.Judged() {
-				return nil, refusal.New("judged", "This ticket has been through a judging round, and its rounds must stand, so it cannot be re-planned; nothing was changed.").
-					Then("The build carries on in its current round, answering the judges' findings, and a person can settle the ticket in the walkthrough (/mach decide).")
+				return nil, refusal.Newf("wrong-stage", "A ticket is planned again from spec-ready up to a person's approval; %s is '%s', so the change goes in a new ticket.", t.ID, cell.Stage)
 			}
 			stage := cell.Stage
 			done, err := t.setAsideBuild(c, cell, reason, stage, "replanned", who)
@@ -938,9 +934,6 @@ func (s *station) planAgain(c cliContext, t *Ticket, cell *Cell, reason, code st
 	case !cell.Stage.In(replanStages...):
 		return nil, refusal.Newf("wrong-stage", "%s is '%s': its build is finished, so its slice is no longer changed in this ticket, and nothing was changed.", t.ID, cell.Stage).
 			Then("A person settles the ticket in the walkthrough (/mach decide), and the change goes in a new ticket.")
-	case t.Judged():
-		return nil, refusal.Newf("judged", "%s has been through a judging round, and its rounds must stand, so its plan cannot be set aside for a change to its "+
-			"slice; nothing was changed.", t.ID).Then("The build carries on in its current round, a person can settle the ticket in the walkthrough (/mach decide), and the change goes in a new ticket.")
 	}
 	done, err := t.setAsideBuild(c, cell, reason, cell.Stage, code, who)
 	if err != nil {
@@ -1182,6 +1175,18 @@ func (t *Ticket) setAsideBuild(c cliContext, cell *Cell, reason string, stage St
 			return nil, err
 		}
 	}
+	// A ticket that was verified or reviewed: what those stations recorded was about the build now set aside, so it is
+	// kept with it and the ticket starts fresh, with its rounds whole. A person's word is what brought it here, and
+	// nothing is lost.
+	judged, err := t.keepJudgingAside(cell, keep)
+	if err != nil {
+		return nil, err
+	}
+	done.moved = append(done.moved, judged...)
+	if len(judged) > 0 {
+		done.told = append(done.told, fmt.Sprintf("The ticket had been verified or reviewed: that evidence, its reviews and its rounds are kept in %s, "+
+			"and the new build is verified and reviewed from the start.", keep))
+	}
 	if found != nil {
 		where := fmt.Sprintf("git -C %q", work)
 		notRecognised := []map[string]any{}
@@ -1238,6 +1243,42 @@ func (t *Ticket) setAsideBuild(c cliContext, cell *Cell, reason string, stage St
 	}
 	cell.Replans = number
 	return done, nil
+}
+
+// keepJudgingAside moves what verification and review recorded about a build into keep, clears their verdicts on the
+// ticket (in cell and on disk), and returns the names moved. Nothing when the ticket was never judged.
+func (t *Ticket) keepJudgingAside(cell *Cell, keep string) ([]string, error) {
+	names := []string{"evidence", "review", roundsFile, "verify-start.json", "verify-records.json", "entry-points.md"}
+	for _, pattern := range []string{"review-findings-*.md", "person-guidance-*.md"} {
+		found, _ := filepath.Glob(t.Path(pattern))
+		for _, f := range found {
+			names = append(names, filepath.Base(f))
+		}
+	}
+	var moved []string
+	for _, name := range names {
+		if !exists(t.Path(name)) {
+			continue
+		}
+		if err := os.Rename(t.Path(name), filepath.Join(keep, name)); err != nil {
+			return nil, err
+		}
+		moved = append(moved, name)
+	}
+	if len(moved) == 0 && cell.Review == "" && cell.Verification.IsZero() {
+		return nil, nil
+	}
+	clear := func(c *Cell) {
+		c.Review, c.ProvenAfterRelease = "", nil
+		if !c.Verification.IsZero() {
+			c.Verification = Cleared
+		}
+	}
+	clear(cell)
+	if _, err := t.Update(func(fresh *Cell) error { clear(fresh); return nil }); err != nil {
+		return nil, err
+	}
+	return moved, nil
 }
 
 // restoreSpec writes the ticket's copy of the spec back after the reset when the branch does not hold it as finalized

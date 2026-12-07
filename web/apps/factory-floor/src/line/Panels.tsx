@@ -1,5 +1,6 @@
 /**
- * The Line's side panel: what just happened (nothing selected), one ticket (why it is here, what it
+ * The Line's side panel: what just happened (nothing selected), with the recent tooling changes landed without a
+ * ticket under it, one ticket (why it is here, what it
  * needs from a person, where the time went, facts, the command to copy), or one station (who works
  * there, how long it takes, how often it sends work back, where its model is set).
  */
@@ -23,6 +24,7 @@ import { costWords, feedParts, modelWords } from "./words";
 import { EpicName, issueWords } from "./Epic";
 import { CommandsPart, LanesPart } from "./Lanes";
 import { ParkedPart } from "../parked/ParkedPart";
+import { ToolingChanges } from "../tooling/ToolingChanges";
 import type { CommandsPanel, LanesPanel } from "./lanesModel";
 
 export function Back({ onBack }: { onBack: () => void }) {
@@ -396,6 +398,7 @@ export function Feed({ moments, onTicket }: { moments: readonly Moment[]; onTick
           })}
         </ul>
       )}
+      <ToolingChanges />
     </div>
   );
 }

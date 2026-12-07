@@ -1,6 +1,20 @@
-# MACH release notes: 0.50.4
+# MACH release notes: 0.50.5
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.50.5
+
+You have the last word at every stage, and fewer things stop for you. This release also carries everything in 0.50.4, which was tagged and not published.
+
+- **Plan again or change scope at any stage up to your approval.** "Plan it again" and "Change the slice's scope here" were refused once a ticket had been verified or reviewed. They now work from the plan up to your approval. What verification and the reviewers recorded is kept with the old plan, and the ticket starts fresh with all its rounds. Once a ticket is approved for merge, a change is a new ticket's.
+- **Carry on works on any built ticket.** You can send a built ticket back to its builder with your guidance whether or not it had stopped for you.
+- **A verification is never stuck on a check that cannot be driven.** A check marked as not drivable before its driver ran left a command-line project's verification unable to finish or begin again. The finish now accepts the mark and stops for you over that check. Naming a check's own driver by its file runs that check. `mach verify start` begins a verification that is under way again and keeps its evidence.
+- **Checks that need a real password or API key.** The app under test gets whatever your session has set, so such a check is driven like any other when the setting is there. When it is not, the verifier names the setting and says what to do: set it in the shell you start Claude Code from, then verify again.
+- **Tests that fail only because the machine is busy.** When a build's suite fails in tests outside the ticket's changes, MACH runs it once more. That second run now waits for other builds' test runs to end and has the machine to itself, so a test file that timed out under load passes and is recorded as suspected flaky. Not on Windows.
+- **The readiness audit can use a clean checkout when you ask.** It runs in the project's own folder as before. When it fails and the folder has uncommitted files, the notes name them and suggest `mach audit run --clean-checkout`, which runs the build, tests and lint on the committed code alone and changes nothing in your folder. Set `audit.commands.setup` if the tests need installed packages.
+- **The Factory Floor shows tooling changes.** A "Tooling changes" section under "What just happened" lists each change made without a ticket: who, when, what it did, the files, the commit, how lint and tests ended, and its pull request.
+
+To update: `.factory/bin/mach upgrade` in the project, then restart Claude Code there.
 
 ## What changed in 0.50.4
 

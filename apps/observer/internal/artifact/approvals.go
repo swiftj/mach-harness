@@ -258,6 +258,9 @@ func changeRecordApproval(r *os.Root, ticket string) []Approval {
 	return []Approval{{Round: round, Decision: "approved", By: nameOf(p.By), At: textOf(p.RecordedAt), Source: "change-record"}}
 }
 
+// NameOf is a recorded name as one plain line, cut to MaxApproverName characters; nil when none.
+func NameOf(v any) *string { return nameOf(v) }
+
 // nameOf is a recorded name as one plain line, cut to MaxApproverName characters; nil when none.
 func nameOf(v any) *string {
 	s, ok := v.(string)

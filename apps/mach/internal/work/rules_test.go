@@ -326,7 +326,7 @@ func TestCarryOnGivesOneMoreRoundEveryTime(t *testing.T) {
 func TestCarryOnIsRefusedWhereNothingStoppedOrUnattended(t *testing.T) {
 	t.Parallel()
 	tk, cfg := carryOnTicket(t, Building, 1)
-	if _, err := tk.CarryOn(cfg, CarryOnArgs{By: "Dana Smith"}); err == nil || !strings.Contains(err.Error(), "has not stopped") {
+	if _, err := tk.CarryOn(cfg, CarryOnArgs{By: "Dana Smith"}); err == nil || !strings.Contains(err.Error(), "no finished build to carry on yet") {
 		t.Errorf("%v", err)
 	}
 	tk.Update(func(c *Cell) error { c.Stage = Blocked; return nil })

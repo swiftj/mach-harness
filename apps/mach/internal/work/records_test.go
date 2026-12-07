@@ -153,8 +153,8 @@ func TestCarryOnFromTheStoppedFixture(t *testing.T) {
 	if last.Type != Exited || last.Station != "build" || last.Data["outcome"] != "carried-on-by-person" {
 		t.Errorf("last record: %+v", last)
 	}
-	// Carrying on what has not stopped is refused, nothing changed.
-	if _, err := tk.CarryOn(cfg, CarryOnArgs{By: "Dana Smith"}); err == nil || !strings.Contains(err.Error(), "has not stopped") {
+	// A second carry-on before the builder has started on the first is refused, nothing changed.
+	if _, err := tk.CarryOn(cfg, CarryOnArgs{By: "Dana Smith"}); err == nil || !strings.Contains(err.Error(), "has already been carried on") {
 		t.Errorf("a second carry-on: %v", err)
 	}
 }

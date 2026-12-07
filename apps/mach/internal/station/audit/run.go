@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"mach/internal/gitx"
+	"mach/internal/store"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -166,3 +169,45 @@ func RunCommand(ctx context.Context, project string, cfg *config.Config, kind st
 	r := inspect(ctx, project, cfg)
 	return execute(ctx, r, commandenv.New(project, environ, now), kind, r.detect(nil)[kind], commandLimits(cfg)[kind], false)
 }
+
+// cleanCheckout makes a checkout of commit in a folder of its own under the project's cache, holding only what is
+// committed, and returns it with the function that removes it. A clone that shares the project's objects, so it is
+// quick, takes little room, and adds nothing to the project's own repository (no worktree is recorded).
+func cleanCheckout(ctx context.Context, project, commit string) (dir string, remove func(), err error) {
+	if commit == "" {
+		return "", nil, errors.New("the project has no commit")
+	}
+	dir = store.In(project).Cache("audit-checkout")
+	if err := os.RemoveAll(dir); err != nil {
+		return "", nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		return "", nil, err
+	}
+	remove = func() { _ = os.RemoveAll(dir) }
+	if err := gitx.At(project).Do(ctx, "clone", "--quiet", "--shared", "--no-checkout", project, dir); err != nil {
+		remove()
+		return "", nil, err
+	}
+	if err := gitx.At(dir).Do(ctx, "checkout", "--quiet", "--detach", commit); err != nil {
+		remove()
+		return "", nil, err
+	}
+	return dir, remove, nil
+}
+
+func cut(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+func headOf(r *repo) string {
+	if r.head == nil {
+		return ""
+	}
+	return *r.head
+}
+
+func setupCommand(command string) found { return found{command, "config"} }

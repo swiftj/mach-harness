@@ -234,6 +234,7 @@ func New(opts Options) *Server {
 		"decisions":                     s.decisions,
 		"decisions/{adr}":               s.decision,
 		"needs":                         s.needs,
+		"tooling":                       s.tooling,
 	} {
 		s.api.HandleFunc("GET /api/v1/"+route, h)
 	}

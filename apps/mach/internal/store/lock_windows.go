@@ -40,3 +40,7 @@ func TryLock(path string) (unlock func(), held bool, err error) {
 	f.Close()
 	return func() { _ = os.Remove(held_) }, false, nil
 }
+
+// RunLock on Windows holds nothing: the lock file here is not released when a process dies and is taken as left over
+// after a minute, which a test run outlasts. Runs are not kept apart on Windows.
+func RunLock(path string, alone bool) (unlock func(), err error) { return func() {}, nil }

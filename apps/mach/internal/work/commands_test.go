@@ -287,10 +287,28 @@ func TestReplan(t *testing.T) {
 	if record["by"] != "Dana Smith" || record["from_stage"] != "building" {
 		t.Errorf("%v", record)
 	}
-	// A judged ticket is never re-planned.
-	tk.Update(func(c *Cell) error { c.Stage = Building; return nil })
+	// A ticket that was verified and reviewed is planned again on a person's word too: what those stations recorded is
+	// kept with the old plan, their verdicts are cleared, and it starts fresh.
+	tk.Update(func(c *Cell) error {
+		c.Stage = Building
+		c.Review = "REJECTED"
+		c.Verification = VerifiedAs("PASS")
+		return nil
+	})
 	store.Write(tk.Path("build.json"), map[string]any{"loop": 1, "tasks": []any{}})
-	p.Mach("intent", "replan", "LOCAL-001", "--reason", "again").Refused("judged")
+	store.WriteFile(tk.Path("review", "round-1", "findings.md"), []byte("x\n"), 0o644)
+	store.WriteFile(tk.Path("evidence", "summary.json"), []byte("{}\n"), 0o644)
+	again := answerOf(p.Mach("intent", "replan", "LOCAL-001", "--reason", "again"))
+	if again["status"] != "REPLANNED" {
+		t.Fatalf("%v", again)
+	}
+	if exists(tk.Path("review")) || exists(tk.Path("evidence")) || !exists(tk.Path("plan-history", "2", "review", "round-1", "findings.md")) ||
+		!exists(tk.Path("plan-history", "2", "evidence", "summary.json")) {
+		t.Error("the reviews and the evidence were not kept with the old plan")
+	}
+	if cell := cellOf(t, tk); cell.Review != "" || cell.Verification.Value != "" || cell.Stage != SpecReady || tk.Judged() {
+		t.Errorf("the ticket starts fresh: %+v", cell.StationFields)
+	}
 }
 
 func TestReplanSetsLanesAside(t *testing.T) {

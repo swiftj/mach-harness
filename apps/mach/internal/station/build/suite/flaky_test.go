@@ -107,7 +107,7 @@ func TestASecondFailureIsARealFailure(t *testing.T) {
 	if run.Passed || f.runs(t) != 2 || run.SuspectedFlaky != nil {
 		t.Fatalf("%+v", run)
 	}
-	contains(t, run.RanTwice, "was run once more; it failed again, so it is a real failure")
+	contains(t, run.RanTwice, "it failed again, so it is a real failure")
 	if len(FlakyReport(s.B.Record)) != 0 {
 		t.Error("nothing recorded")
 	}
