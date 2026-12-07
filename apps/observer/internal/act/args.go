@@ -33,6 +33,8 @@ var Options = map[string]bool{
 	"retry-merge": true, "after-release": true, "send-to-builder": true, "verify-again": true,
 	// 0.37.0: a person parks a ticket ("not now", with their reason) or takes it up again.
 	"park": true, "unpark": true,
+	// 0.50.4: a build whose tasks are all done is repaired where it stands.
+	"repair": true,
 }
 
 // Takes are the optional free-text inputs an option may take (decide --json's `takes`), each sent as

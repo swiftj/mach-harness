@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"fmt"
+	"mach/internal/station/build/checks"
 	"mach/internal/station/build/core"
 	"mach/internal/station/build/report"
 	"mach/internal/work"
@@ -149,4 +151,72 @@ func TestFinishIsRefusedWhileTheLanesAreOpen(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "lanes-open")
 	f.refused("lanes-open", "build", "finish", ticket)
+}
+
+// A finished build whose whole suite fails on a test outside its plan repairs itself in place: the finish opens a
+// repair task, nothing built is set aside, a builder fixes it and finishes. No re-plan and no person.
+func TestAFinishedBuildWithAFailingSuiteOpensARepairTaskAndCarriesOn(t *testing.T) {
+	testkit.NeedsPython(t)
+	t.Parallel()
+	f := started(t)
+	f.through("T01", "T05")
+	// An earlier slice's test holds a list this ticket outdated; no task of the plan names either file.
+	f.put(map[string]string{"ROUTES.txt": "home\n", "tests/test_route_list.py": "import unittest\n\nclass Routes(unittest.TestCase):\n    def test_every_route_is_listed(self):\n        self.assertEqual(open('ROUTES.txt').read().split(), ['home', 'invite'])\n"})
+	f.GitIn(f.work, "add", "-A")
+	f.GitIn(f.work, "commit", "-q", "-m", "an earlier slice's list")
+	words := f.refused(NotFinished, "build", "finish", ticket)
+	if !strings.Contains(words, "R-T01") || !strings.Contains(words, "nothing built is set aside") || !strings.Contains(words, "test_every_route_is_listed") {
+		t.Fatalf("the refusal: %s", words)
+	}
+	done := 0
+	for _, task := range f.build().Record.Tasks {
+		if task.Done() {
+			done++
+		}
+	}
+	if done != 5 || len(f.build().Record.Tasks) != 6 {
+		t.Fatalf("the five built tasks stand and one repair task is open: %d done of %d", done, len(f.build().Record.Tasks))
+	}
+	gates := f.events("gate.evaluated")
+	if last := gates[len(gates)-1]; last.Data["gate"] != "build.finish" || last.Data["opened_task"] != "R-T01" {
+		t.Fatalf("the gate says which task it opened: %v", last.Data)
+	}
+	f.put(map[string]string{"ROUTES.txt": "home\ninvite\n"})
+	f.Mach("build", "green", ticket, "R-T01").OK()
+	var a BuiltAnswer
+	f.Mach("build", "finish", ticket).OK().Into(&a)
+	if a.Status != "BUILT" || a.Tasks != 6 {
+		t.Fatalf("finish answered %+v", a)
+	}
+}
+
+// After three repairs in a round the station opens no more by itself; a person's word opens another.
+func TestAPersonsWordOpensAnotherRepairTaskAfterTheStationsOwn(t *testing.T) {
+	testkit.NeedsPython(t)
+	t.Parallel()
+	f := started(t)
+	f.through("T01", "T05")
+	f.put(map[string]string{"tests/test_always_red.py": "import unittest\n\nclass Red(unittest.TestCase):\n    def test_red(self):\n        self.fail('nothing fixes this')\n"})
+	f.GitIn(f.work, "add", "-A")
+	f.GitIn(f.work, "commit", "-q", "-m", "a test nothing fixes")
+	f.edit(func(r *core.Record) {
+		for i := 1; i <= checks.MaxRepairs; i++ {
+			loop := r.Loop
+			r.Tasks = append(r.Tasks, core.Task{ID: fmt.Sprintf("R-T%02d", i), Kind: "impl", Status: "done", AddedBy: checks.RepairAddedBy, TaskLoop: &loop, IDs: []string{}, Files: []string{}})
+		}
+	})
+	words := f.refused(NotFinished, "build", "finish", ticket)
+	if !strings.Contains(words, "repair "+ticket) || strings.Contains(words, "R-T04") {
+		t.Fatalf("the refusal: %s", words)
+	}
+	var a RepairAnswer
+	f.Mach("build", "repair", ticket, "--by", "Dana Smith", "--guidance", "Add the three routes to the route list test.").OK().Into(&a)
+	if a.Status != "REPAIR-OPEN" || a.Task != "R-T04" {
+		t.Fatalf("a person's word opens another: %+v", a)
+	}
+	tasks := f.build().Record.Tasks
+	if last := tasks[len(tasks)-1]; last.Done() || !strings.Contains(last.Text, "Dana Smith said: Add the three routes") {
+		t.Fatalf("the task carries the person's words: %+v", last)
+	}
+	f.refused("task-open", "build", "repair", ticket)
 }

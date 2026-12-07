@@ -164,7 +164,7 @@ func (r *Result) Words() string {
 
 // wordsDecided is how a decision is said to a second person whose own decision it made moot.
 var decidedWords = map[string]string{
-	"approve": "Approved", "send-back": "Sent back", "merge": "Merged", "abandon": "Abandoned", "replan": "Sent back to be planned again",
+	"approve": "Approved", "send-back": "Sent back", "merge": "Merged", "abandon": "Abandoned", "replan": "Sent back to be planned again", "repair": "Repaired in place",
 	"accept": "Its ADR was accepted", "exception": "An exception to its ADR was recorded", "set-test-command": "Its test command was set",
 	"retry": "Released to run again", "run": "Released to run again", "revise": "Released to be revised", "answers": "Its open questions were answered",
 	"answer": "Its question about the spec was answered", "ask": "Its question was sent to the product manager",

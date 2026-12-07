@@ -618,7 +618,7 @@ func (l *lister) classify(id string, step explain.Step, report *explain.Report, 
 	// once nobody holds the ticket.
 	atWork := hasCell && l.freshClaim(t, stage, "") != nil
 	if (stage == "planned" || stage == "building") && (stage == "building" || step.Action == "build") && !atWork {
-		if explain.RefusedGate(loose.Lines(t.Path("lifecycle.jsonl")), "build") != nil {
+		if gate := explain.RefusedGate(loose.Lines(t.Path("lifecycle.jsonl")), "build"); gate != nil && !carriesOnByItself(t, gate) {
 			return "build-gate"
 		}
 	}
@@ -676,4 +676,20 @@ func relTo(project, path string) string {
 func isFile(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
+}
+
+// carriesOnByItself reports whether a refused build gate left the build a task to carry on with: the finish found
+// only lint, the format check or the whole suite failing and opened a fix or repair task for it, which is still open.
+// That is the build healing itself, not a stop: the line runs a builder again and no person is asked.
+func carriesOnByItself(t *work.Ticket, gate loose.Obj) bool {
+	opened := gate.S("opened_task")
+	if gate.S("gate") != "build.finish" || opened == "" {
+		return false
+	}
+	for _, task := range loose.Read(t.Path("build.json")).Objs("tasks") {
+		if task.S("id") == opened {
+			return task.S("status") != "done"
+		}
+	}
+	return false
 }

@@ -228,6 +228,12 @@ func (s *station) verbs() []verb {
 				viaFlag(fs, o)
 				fs.StringVar(&o.Guidance, "guidance", "", "what the builder should do differently, in the person's words")
 			}, run: s.runCarryOn},
+		{name: "repair", summary: "a person has a build whose tasks are all done repaired in place: opens a repair task, sets nothing aside", args: "<ticket>",
+			flags: func(fs *flag.FlagSet, o *Options) {
+				optFlag(fs, &o.By, "by", "the person who said so")
+				viaFlag(fs, o)
+				fs.StringVar(&o.Guidance, "guidance", "", "what to repair, in the person's words")
+			}, run: s.runRepair},
 		{name: "next", summary: "the next task and the spec text it must satisfy", args: "<ticket>", reads: true, unlogged: true,
 			flags: laneFlag, run: s.runNext},
 		{name: "finish", summary: "the final gate; writes build-report.json", args: "<ticket>", ownGate: []string{NotFinished, suite.LimitCode},

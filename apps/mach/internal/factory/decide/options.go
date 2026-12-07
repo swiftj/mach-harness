@@ -34,7 +34,7 @@ func option(key, label, does, route string, needsReason bool) Option {
 
 // carriedOut is what decide do carries out by itself, per option key. The rest need an agent or a conversation:
 // decide do answers them with the command to run, and changes nothing.
-var carriedOut = []string{"approve", "send-back", "merge", "abandon", "replan", "retry", "run", "revise", "answers", "wait", "take-over",
+var carriedOut = []string{"approve", "send-back", "merge", "abandon", "replan", "repair", "retry", "run", "revise", "answers", "wait", "take-over",
 	"carry-on", "resolve-main", "answer", "ask", "retry-merge", "after-release", "send-to-builder", "verify-again", "amend", "amend-undo",
 	"resume", "suite-time", "park", "unpark", "build-anyway"}
 

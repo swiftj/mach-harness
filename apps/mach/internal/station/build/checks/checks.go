@@ -39,6 +39,13 @@ const (
 	LintTimeout = 300 * time.Second
 	// FixAddedBy is the added_by of the finish's style fix task (L-Tnn).
 	FixAddedBy = "finish-lint"
+	// RepairAddedBy is the added_by of the finish's repair task (R-Tnn): opened when every task is done and the whole
+	// suite fails.
+	RepairAddedBy = "finish-suite"
+	// RepairTaskText is the repair task's text.
+	RepairTaskText = "Make the whole suite pass: the smallest change that fixes the tests that fail with every task done, in whatever file it belongs"
+	// MaxRepairs is how many repair tasks one round opens by itself; a person's word opens another.
+	MaxRepairs = 3
 	// FixTaskText is the style fix task's text.
 	FixTaskText = "Make the lint command and the format check pass: style, lint and type fixes only, with no change in behaviour"
 	// LintFailingAtStart is what is said of a lint failure the build started with.
@@ -479,6 +486,53 @@ func OpenStyleFixTask(b *core.Build, lintFailed, formatFailed bool) (string, err
 		"again.%s %s lint %s shows the findings at any time. It may change any file; a committed test changes only with --amend-test "+
 		`"<what the linter asked>". No review round is used, and the reviewers see the task.`,
 		what, id, b.Command(), b.ID, id, b.Command(), b.ID, formatting, b.Command(), b.ID), nil
+}
+
+// Repairs is how many repair tasks the current round has opened.
+func Repairs(b *core.Build) int {
+	count := 0
+	for _, t := range b.Record.Tasks {
+		if t.AddedBy == RepairAddedBy && t.TaskLoop != nil && *t.TaskLoop == b.Record.Loop {
+			count++
+		}
+	}
+	return count
+}
+
+// OpenRepairTask opens, when every task is done and committed and the whole suite fails, one repair task (R-Tnn
+// [impl]) the builder completes with the ordinary green step, where the whole suite must pass. The build carries on
+// from where it is: nothing is set aside, no round is used, and no plan is written again. It names no file, so it may
+// change any; a committed test that the ticket rightly outdates (a list of routes, a count, a line of the README)
+// changes with --amend-test, recorded for the reviewers. It is added to the record and to plan.md and recorded as a
+// deviation (the caller saves). byPerson says a person asked for it after MaxRepairs. Returns the words.
+func OpenRepairTask(b *core.Build, byPerson bool) (string, error) {
+	count := 0
+	for _, t := range b.Record.Tasks {
+		if t.AddedBy == RepairAddedBy {
+			count++
+		}
+	}
+	id := fmt.Sprintf("R-T%02d", count+1)
+	b.Record.Tasks = append(b.Record.Tasks, core.Task{ID: id, Kind: "impl", Text: RepairTaskText, IDs: []string{}, Files: []string{}, Status: "pending",
+		AddedBy: RepairAddedBy, TaskLoop: ptr(b.Record.Loop)})
+	if err := addPlanLine(b, fmt.Sprintf("- [ ] %s [impl] %s", id, RepairTaskText)); err != nil {
+		return "", err
+	}
+	d := b.Deviation("", "suite-repair-task", fmt.Sprintf("The finish found the whole suite failing with every task done, so the station opened %s "+
+		"to repair it in place. Nothing built was set aside, and it is not a revision round and used no round.", id))
+	d.By = "build station"
+	if d.Rest == nil {
+		d.Rest = store.Rest{}
+	}
+	d.Rest["opened_task"] = core.Raw(id)
+	d.Rest["by_person"] = core.Raw(byPerson)
+	return fmt.Sprintf("Every task is done and the whole suite fails, so the station opened %s [impl] to repair it in place: nothing built is set "+
+		"aside and no plan is written again. Read the failures above and make the smallest change that fixes them, in whatever file it belongs. "+
+		"Where a test from an earlier slice holds something this ticket rightly changes (a list of routes or files, a count, a line of the README), "+
+		`bring that test up to date and pass --amend-test "<what changed and why>"; never weaken a test to hide a real fault in this ticket's code. `+
+		"A test that only timed out under load needs no change: run the step again. Complete it with %s green %s %s (the whole suite must pass) and "+
+		"run %s finish %s again. No review round is used, and the reviewers see the task and every reason you give.",
+		id, b.Command(), b.ID, id, b.Command(), b.ID), nil
 }
 
 // addPlanLine puts a task line into plan.md: before its file touch map when it has one, else at its end.

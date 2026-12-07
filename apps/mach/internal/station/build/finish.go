@@ -132,14 +132,36 @@ func (s *station) Finish(b *core.Build, entryPoints, dir string) (*BuiltAnswer, 
 			problems = append(problems, "No test names these spec IDs: "+strings.Join(untraced, ", ")+also+". "+IDSpelling)
 		}
 	}
+	// openedTask is the task this finish opened for a builder to carry on with (a style fix or a repair): the line
+	// reads it from the gate's record and runs a builder again instead of stopping for a person.
+	var openedTask any
 	if len(style) > 0 && len(problems) == 0 {
 		opened, err := checks.OpenStyleFixTask(b, lint.Status == "fail", formatting.Status == "fail")
 		if err != nil {
 			return nil, err
 		}
 		style = append(style, opened)
+		openedTask = b.Record.Tasks[len(b.Record.Tasks)-1].ID
 	}
 	problems = append(problems, style...)
+	// Every task done and committed, and the suite fails: the build repairs itself in place. The station opens a
+	// repair task and a builder carries on from here; nothing is set aside and nobody is asked. After MaxRepairs in
+	// one round a person says whether to go on (--repair), so a build that cannot be repaired does not run for ever.
+	suiteFails := ran != nil && !ran.Passed && !stopped
+	if suiteFails && len(pending) == 0 && len(dirty) == 0 {
+		if checks.Repairs(b) < checks.MaxRepairs {
+			opened, err := checks.OpenRepairTask(b, false)
+			if err != nil {
+				return nil, err
+			}
+			problems = append(problems, opened)
+			openedTask = b.Record.Tasks[len(b.Record.Tasks)-1].ID
+		} else {
+			problems = append(problems, fmt.Sprintf("%d repair tasks in this round have not made the suite pass, so the station opened no more by "+
+				"itself. Nothing built is set aside. On a person's word, %s repair %s opens another and the build carries on.",
+				checks.MaxRepairs, b.Command(), b.ID))
+		}
+	}
 	if len(problems) > 0 {
 		if err := b.Save(); err != nil {
 			return nil, err
@@ -148,7 +170,7 @@ func (s *station) Finish(b *core.Build, entryPoints, dir string) (*BuiltAnswer, 
 		if stopped {
 			code = suite.LimitCode
 		}
-		b.Gate("build.finish", "refuse", code, false, map[string]any{"problems": len(problems), "tasks_pending": len(pending)})
+		b.Gate("build.finish", "refuse", code, false, map[string]any{"problems": len(problems), "tasks_pending": len(pending), "opened_task": openedTask})
 		return nil, refusal.New(code, "Not finished:\n- "+strings.Join(problems, "\n- "))
 	}
 	return s.writeReport(b, final, ran, lint, formatting, entryPoints, dir)
@@ -338,4 +360,60 @@ func focusedOnlySince(b *core.Build) []string {
 		}
 	}
 	return out
+}
+
+// RepairAnswer is what `build repair` answers.
+type RepairAnswer struct {
+	Status string `json:"status"` // "REPAIR-OPEN"
+	Task   string `json:"task"`
+	By     string `json:"by"`
+	Next   string `json:"next"`
+}
+
+func (a *RepairAnswer) Words() string {
+	return lines("Repair task "+a.Task+" is open. Nothing built is set aside.", "Next: "+a.Next)
+}
+
+// runRepair opens a repair task on a person's word: the build's tasks are all done, something is still wrong (the
+// suite, a file the plan left out, a line of the README), and the person wants it put right where the build stands.
+// Nothing is set aside, no plan is written again, and no round is used. With a task still open that task's own step
+// takes the change (--allow-extra, --amend-test), so there is nothing to open.
+func (s *station) runRepair(c *cli.Call, o *Options) (any, error) {
+	b, err := s.open(c, o.Ticket)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.RequireStarted(); err != nil {
+		return nil, err
+	}
+	if b.Info.Stage == work.Built {
+		return nil, refusal.New("wrong-stage", "This ticket is already built.").
+			Then("A person changes it from here in the walkthrough (/mach decide): send it back to the builder with what to change.")
+	}
+	if record := lanework.Record(b); record != nil && record.State == "open" {
+		return nil, lanework.LanesOpenRefusal(b)
+	}
+	for _, t := range b.Record.Tasks {
+		if !t.Done() {
+			return nil, refusal.Newf("task-open", "%s is still open, so the repair goes in its own step: nothing more needs opening.", t.ID).
+				Then(fmt.Sprintf(`Make the change and complete %s; where it touches a file the plan did not give it, add --allow-extra "<why>", and `+
+					`for an existing test, --amend-test "<why>".`, t.ID))
+		}
+	}
+	if _, err := checks.OpenRepairTask(b, true); err != nil {
+		return nil, err
+	}
+	task := &b.Record.Tasks[len(b.Record.Tasks)-1]
+	by := strings.TrimSpace(o.By.Value)
+	if by == "" {
+		by = "a person"
+	}
+	if words := strings.Join(strings.Fields(o.Guidance), " "); words != "" {
+		task.Text += ". " + by + " said: " + words
+	}
+	if err := b.Save(); err != nil {
+		return nil, err
+	}
+	return &RepairAnswer{Status: "REPAIR-OPEN", Task: task.ID, By: by,
+		Next: fmt.Sprintf("a builder completes %s with %s green %s %s and runs %s finish %s.", task.ID, b.Command(), b.ID, task.ID, b.Command(), b.ID)}, nil
 }
