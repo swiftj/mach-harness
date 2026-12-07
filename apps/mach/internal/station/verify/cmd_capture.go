@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -34,6 +35,8 @@ func (s *station) capture() verb {
 		run: func(v *vt, f any) (any, error) { return v.capture(f.(*captureFlags)) }}
 }
 
+var ownDriverRE = regexp.MustCompile(`(?:^|/)` + checksDir + `/([^/]+)/` + regexp.QuoteMeta(driverFile) + `$`)
+
 func (v *vt) capture(f *captureFlags) (any, error) {
 	if err := v.requireStarted(); err != nil {
 		return nil, err
@@ -44,6 +47,14 @@ func (v *vt) capture(f *captureFlags) (any, error) {
 	items := v.c.Args[1:]
 	if len(items) == 0 {
 		return nil, refused("no-driver", "Name the checks to capture (AC-01 R2 ..., or all), or one driver with --out.")
+	}
+	// A check's own driver named by its file (checks/AC-01/driver.sh) is that check: it runs as the check's capture
+	// and files what it writes under the check, whatever --out says. Run as a loose driver it knew no check, and its
+	// output went to a folder named "check".
+	if m := ownDriverRE.FindStringSubmatch(filepath.ToSlash(items[0])); m != nil && len(items) == 1 {
+		if _, ok := v.targetByID()[m[1]]; ok {
+			return v.captureChecks(f, []string{m[1]})
+		}
 	}
 	// A driver named by its file: everything after it (written after "--") is its arguments.
 	if strings.HasSuffix(items[0], ".sh") || strings.HasSuffix(items[0], ".py") || *f.out != "" {
@@ -150,8 +161,14 @@ func (v *vt) captureChecks(f *captureFlags, items []string) (any, error) {
 	var runnable []string
 	for _, id := range ids {
 		if u, ok := v.res.Unproven[id]; ok {
-			outcomes = append(outcomes, map[string]any{"id": id, "status": "UNPROVEN", "said": fmt.Sprintf("%s is marked unproven after %d tries. MACH does not "+
-				"run it again; carry on with the other checks. finish says what happens to it.", id, u.Tries)})
+			said := fmt.Sprintf("%s is marked unproven after %d tries. MACH does not run it again; carry on with the other checks. finish says "+
+				"what happens to it.", id, u.Tries)
+			if u.Tries == 0 {
+				said = fmt.Sprintf("%s was marked as not drivable here before its driver ran, so there is nothing to run and nothing more to capture "+
+					"for it: it needs no exit code. Record the other checks and run finish, which stops for a person over it. To drive it after "+
+					"all, a person has the build verified again (/mach decide), or run verify start again.", id)
+			}
+			outcomes = append(outcomes, map[string]any{"id": id, "status": "UNPROVEN", "said": said})
 		} else if nd, ok := v.res.NotDriven[id]; ok {
 			outcomes = append(outcomes, map[string]any{"id": id, "status": "PROVEN_BY_TESTS", "said": fmt.Sprintf("%s is no longer driven (%s). "+
 				"Read evidence/%s/%s/%s and record it.", id, nd.Reason, checksDir, id, testsLog)})

@@ -131,7 +131,8 @@ func TestTheSessionSaysWhereANameIsServed(t *testing.T) {
 		} `json:"display_policy"`
 	}
 	json.Unmarshal(data, &s)
-	if s.DisplayPolicy.People != "role" || len(s.DisplayPolicy.Named) != 3 || s.DisplayPolicy.Named[0]["path"] != "approvers[].by" || s.DisplayPolicy.Named[1]["path"] != "parked.by" || s.DisplayPolicy.Named[2]["path"] != "risk_by_person[].by" {
+	if s.DisplayPolicy.People != "role" || len(s.DisplayPolicy.Named) != 4 || s.DisplayPolicy.Named[0]["path"] != "approvers[].by" || s.DisplayPolicy.Named[1]["path"] != "parked.by" || s.DisplayPolicy.Named[2]["path"] != "risk_by_person[].by" ||
+		s.DisplayPolicy.Named[3]["path"] != "items[].by" {
 		t.Fatalf("display_policy: %s", data)
 	}
 	found := false

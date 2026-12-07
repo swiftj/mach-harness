@@ -536,15 +536,13 @@ func answersPending(project, ticket string, cell loose.Obj) bool {
 // replanAllowed is what replan checks from the ticket's files: a planned or building ticket that has had no judging
 // round. It also checks the branch when it runs.
 func replanAllowed(t *work.Ticket, stage string) bool {
-	if stage != "planned" && stage != "building" {
-		return false
+	// Any stage from the plan to a person's approval (work's replanStages): a person decides, and a ticket that was
+	// verified or reviewed has those records kept and starts fresh.
+	switch stage {
+	case "planned", "building", "built", "verified", "awaiting-human", "blocked":
+		return true
 	}
-	if loose.Read(t.Path("build.json")).I("loop") > 0 {
-		return false
-	}
-	_, reviewErr := os.Stat(t.Path("review"))
-	_, summaryErr := os.Stat(t.Path("evidence", "summary.json"))
-	return reviewErr != nil && summaryErr != nil
+	return false
 }
 
 func operatorDecisions(cfg *config.Config) string {

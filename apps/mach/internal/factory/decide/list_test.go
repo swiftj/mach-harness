@@ -27,10 +27,10 @@ func TestWaitingForApprovalShowsTheFindingsFirstAndOffersApproveOrSendBack(t *te
 	f.cell(ticket, map[string]any{"stage": "awaiting-human"})
 	findings(f, 1)
 	item := f.one()
-	if item.State != "approval" || !slices.Equal(keys(item), []string{"approve", "send-back"}) {
+	if item.State != "approval" || !slices.Equal(keys(item), []string{"approve", "send-back", "amend"}) {
 		t.Fatalf("state %s, options %v", item.State, keys(item))
 	}
-	if want := []string{"approve " + ticket, `send-back ` + ticket + ` "<why>"`}; !slices.Equal(routes(item), want) {
+	if want := []string{"approve " + ticket, `send-back ` + ticket + ` "<why>"`, `decide do ` + ticket + ` amend --reason "<your decision>"`}; !slices.Equal(routes(item), want) {
 		t.Errorf("routes %v", routes(item))
 	}
 	if !slices.Equal(item.ShowFirst, []string{".factory/worktrees/" + ticket + "/review/round-1/findings.md"}) {
@@ -61,7 +61,7 @@ func TestApproveIsNotOfferedWithoutTheFindingsFile(t *testing.T) {
 	f.cell(ticket, map[string]any{"stage": "awaiting-human"})
 	f.write(ticket, "review/decision.json", map[string]any{"outcome": "AWAITING_HUMAN", "round": 1})
 	item := f.one()
-	if !slices.Equal(keys(item), []string{"send-back"}) || len(item.ShowFirst) != 0 {
+	if !slices.Equal(keys(item), []string{"send-back", "amend"}) || len(item.ShowFirst) != 0 {
 		t.Fatalf("sending it back stays a way forward: %v %v", keys(item), item.ShowFirst)
 	}
 	if !strings.Contains(item.Situation.Note, "the review findings for this round are missing") || !strings.Contains(item.Situation.Note, "Send it back") {
@@ -179,14 +179,16 @@ func TestAFinishGateRefusedWithEveryTaskDoneOffersRepairInPlaceFirst(t *testing.
 	}
 }
 
-func TestATaskGateInARevisionRoundCannotBeReplanned(t *testing.T) {
+// A person may have a ticket planned again, or change its scope, in a revision round too: its reviews are kept and it
+// starts fresh (the owner, 2026-12-07: the person has ultimate authority).
+func TestATaskGateInARevisionRoundCanStillBeReplannedByAPerson(t *testing.T) {
 	f := newFx(t)
 	f.cell(ticket, map[string]any{"stage": "building"})
 	f.write(ticket, "build.json", map[string]any{"loop": 1, "tasks": []any{map[string]any{"id": "T01", "status": "done"}}})
 	f.write(ticket, "review/round-1/findings.md", "x")
 	f.lifecycle(ticket, map[string]any{"station": "build", "type": "gate.evaluated", "data": map[string]any{"gate": "build.green", "outcome": "refuse", "reason_code": "frozen-tests", "task": "R1-T01"}})
 	item := f.one()
-	if !slices.Equal(keys(item), []string{"run"}) || explain.Val(item.Situation.Gate.Task) != "R1-T01" {
+	if !slices.Equal(keys(item), []string{"run", "replan", "amend"}) || explain.Val(item.Situation.Gate.Task) != "R1-T01" {
 		t.Fatalf("%v %+v", keys(item), item.Situation.Gate)
 	}
 	if r := item.Situation.Round; *r.Used != 2 || *r.Left != 1 {
@@ -221,7 +223,7 @@ func TestAnEscalatedTicketIsCarriedOnFirstAndItsFindingsComeFirst(t *testing.T) 
 	f.write(ticket, "review/round-3/findings.md", "x")
 	f.write(ticket, "review/decision.json", map[string]any{"outcome": "ESCALATE", "round": 3, "findings": f.p.Path(".factory/worktrees/" + ticket + "/review/round-3/findings.md")})
 	item := f.one()
-	if item.State != "escalated" || !slices.Equal(keys(item), []string{"carry-on"}) {
+	if item.State != "escalated" || !slices.Equal(keys(item), []string{"carry-on", "amend"}) {
 		t.Fatalf("%s %v", item.State, keys(item))
 	}
 	carry := item.Options[0]
@@ -520,7 +522,7 @@ func TestInterruptedAndMainConflict(t *testing.T) {
 		"builder_stopped": map[string]any{"reason": "Both change the same rule."}}})
 	f.steps[ticket] = explain.Step{Stage: explain.Ptr("built"), Action: "stop", Stop: true, Needs: explain.Ptr("main-conflict")}
 	item = f.one()
-	if !slices.Equal(keys(item), []string{"resolve-main", "run"}) || !item.Options[0].Recommended || item.Options[0].Label != "Let the builder try again" ||
+	if !slices.Equal(keys(item), []string{"resolve-main", "run", "replan"}) || !item.Options[0].Recommended || item.Options[0].Label != "Let the builder try again" ||
 		explain.Val(item.Situation.Conflict.BuilderSaid) != "Both change the same rule." {
 		t.Errorf("%v %+v", keys(item), item.Options[0])
 	}

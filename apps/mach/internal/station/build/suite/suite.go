@@ -102,7 +102,21 @@ func seconds(n int) time.Duration { return time.Duration(n) * time.Second }
 // it has one, runs instead of the test command. A run of the test command itself may carry the runner's report flags
 // (ReportFlags); the result names the test command, and holds what the run printed without them.
 // 0.38.1: build.py run_tests.
-func (s *Suite) RunTests(light *Light) (*Run, error) {
+func (s *Suite) RunTests(light *Light) (*Run, error) { return s.runTests(light, false) }
+
+// suiteLock is the lock every run of the project's whole suite on this machine holds (store.RunLock): shared by the
+// builds of every ticket and lane, and held alone by a run made again after a failure outside the ticket's changes.
+func (s *Suite) suiteLock(alone bool) func() {
+	unlock, err := store.RunLock(store.In(s.B.Project).Local("suite.lock"), alone)
+	if err != nil {
+		return func() {} // a lock that cannot be taken never holds a build
+	}
+	return unlock
+}
+
+// runTests is RunTests; alone waits for every other suite run on this machine to end and keeps new ones waiting, so
+// the run has the machine to itself.
+func (s *Suite) runTests(light *Light, alone bool) (*Run, error) {
 	b := s.B
 	command := str(b.Record.TestCmd)
 	if command == "" {
@@ -126,7 +140,9 @@ func (s *Suite) RunTests(light *Light) (*Run, error) {
 		ran, report = s.ReportFlags(command)
 	}
 	before := s.reportsBefore(report)
+	unlock := s.suiteLock(alone)
 	res, err := b.RunCommand(ran, seconds(limit), "")
+	unlock()
 	if err != nil {
 		return nil, err
 	}

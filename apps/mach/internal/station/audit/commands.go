@@ -88,6 +88,7 @@ func Gate(ctx context.Context, project string, cfg *config.Config, now time.Time
 
 type runFlags struct {
 	strict, fix, noRun *bool
+	clean              *bool
 	build, test, lint  *string
 }
 
@@ -99,6 +100,7 @@ func Commands() []*cli.Command {
 				return &runFlags{strict: fs.Bool("strict", false, "refuse unless the tier is Gold"),
 					fix:   fs.Bool("fix", false, "create a missing .gitignore before auditing"),
 					noRun: fs.Bool("no-run", false, "inspect only; do not run the build, tests or linter (their checks score 0)"),
+					clean: fs.Bool("clean-checkout", false, "run the build, tests and linter in a clean checkout of what is committed, not in the project's own folder"),
 					build: fs.String("build-cmd", "", "the build command to use instead of the one found"),
 					test:  fs.String("test-cmd", "", "the test command to use instead of the one found"),
 					lint:  fs.String("lint-cmd", "", "the lint command to use instead of the one found")}
@@ -132,7 +134,7 @@ func runCommand(c *cli.Call) (any, error) {
 	if err != nil {
 		return nil, settingsRefusal(err)
 	}
-	opts := Options{Fix: *f.fix, NoRun: *f.noRun, Given: map[string]string{"build": *f.build, "test": *f.test, "lint": *f.lint}}
+	opts := Options{Fix: *f.fix, NoRun: *f.noRun, Clean: *f.clean, Given: map[string]string{"build": *f.build, "test": *f.test, "lint": *f.lint}}
 	report, err := Run(c, c.Project, cfg, opts, c.Environ, work.EnvOf(c))
 	if err != nil {
 		return nil, err

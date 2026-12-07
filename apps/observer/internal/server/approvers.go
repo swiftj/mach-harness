@@ -35,6 +35,7 @@ var namedPeople = []map[string]any{
 		"max": artifact.MaxApproverName, "why": "the person who approved or sent back the change, as MACH recorded them"},
 	parkedNamed,
 	riskNamed,
+	toolingNamed,
 }
 
 // approverFreeText declares the note in the approvers reply as free text (display_policy.free_text).

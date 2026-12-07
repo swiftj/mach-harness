@@ -569,3 +569,27 @@ func TestFixtureReportReadsAndWritesBack(t *testing.T) {
 	}
 	_ = filepath.Join
 }
+
+// The audit runs in the project's own folder as it is. When a file that is not committed fails it, the notes suggest
+// a clean checkout, and the audit run that way passes on what is committed and leaves nothing behind.
+func TestAFailedAuditSuggestsACleanCheckoutAndOneRunsOnWhatIsCommitted(t *testing.T) {
+	testkit.NeedsPython(t)
+	t.Parallel()
+	needPython(t)
+	p := project(t, hardened())
+	p.Write("tests/test_not_committed.py", failingTest)
+	r := audit(t, p)
+	if r.Commands["test"].Status != "fail" || !strings.Contains(strings.Join(r.Notes, "\n"), "--clean-checkout") {
+		t.Fatalf("%s\n%s", r.Commands["test"].Status, strings.Join(r.Notes, "\n"))
+	}
+	r = audit(t, p, "--clean-checkout")
+	if r.Commands["test"].Status != "pass" || len(r.Blockers) != 0 {
+		t.Fatalf("on what is committed the tests pass: %s %v\n%s", r.Commands["test"].Status, r.Blockers, strings.Join(r.Notes, "\n"))
+	}
+	if !strings.Contains(strings.Join(r.Notes, "\n"), "ran in a clean checkout of commit") {
+		t.Errorf("the notes say where the commands ran:\n%s", strings.Join(r.Notes, "\n"))
+	}
+	if p.Exists(".factory/cache/audit-checkout") {
+		t.Error("the clean checkout was left behind")
+	}
+}

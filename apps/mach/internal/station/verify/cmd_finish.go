@@ -71,6 +71,12 @@ func (v *vt) checkExitCodes(targets []Target) []string {
 	}
 	var missing []string
 	for _, t := range targets {
+		// A check marked unproven with no try (the app cannot be driven here, said before its driver ran) has no
+		// command to show: the mark is its answer, and the finish stops for a person over it. Asking for an exit code
+		// there left a verification that could neither finish nor be set aside.
+		if u, unproven := v.res.Unproven[t.ID]; unproven && u.Tries == 0 {
+			continue
+		}
 		if t.Proof == "drive" && !covered[t.ID] {
 			missing = append(missing, t.ID)
 		}

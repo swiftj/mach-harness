@@ -423,8 +423,9 @@ func (t *Ticket) sayCarried(entry CarryOn, extra int, where string) *Carried {
 	return out
 }
 
-// CarryOn is a person's carry-on of a stopped ticket (stage blocked, a stage the line does not know once building
-// started, or an approval whose security exception expired): one more round on the same branch, the person's guidance
+// CarryOn is a person sending a built ticket back to its builder: any stage from built to approved, stopped for a person
+// or not (their word is enough), or a stage the line does not know once building started. One more round on the same
+// branch, the person's guidance
 // kept in their words, and the ticket back at built, whose next step is the build station's revision. With Fresh (a
 // person's start) its rounds also count from zero again. Refused, with nothing changed, when it cannot be carried on.
 func (t *Ticket) CarryOn(cfg *config.Config, args CarryOnArgs) (*Carried, error) {
@@ -440,14 +441,27 @@ func (t *Ticket) CarryOn(cfg *config.Config, args CarryOnArgs) (*Carried, error)
 	var decision reviewDecision
 	_ = store.Read(t.Path("review", "decision.json"), &decision)
 	expired := stage.In(Approved, AwaitingHuman) && lapsed(decision, t.Env.now())
-	if stage != Blocked && stage.Known() && !expired {
-		return nil, refusal.Newf("not-stopped", "%s has not stopped for a person (its stage is '%s'), so there is nothing to carry on: the line "+
-			"carries it on by itself. Nothing was changed.", t.ID, stage)
+	// A person may send a built ticket back to its builder at any point up to the merge, stopped or not: their word is
+	// enough. While it is still being planned or built there is no finished build to revise, and the refusal says
+	// which command takes their words there.
+	_ = expired
+	if stage.Known() && !stage.In(Blocked, Built, Verified, AwaitingHuman, Approved) {
+		next := fmt.Sprintf("While it is being built, a person's words reach the builder with 'mach build repair %s --guidance \"<what to do>\"' "+
+			"once its tasks are done, or change what it builds with /mach decide (Change the slice's scope here, or Plan it again).", t.ID)
+		if !stage.In(Planned, Building) {
+			next = "A person changes what it will build with /mach decide, or by telling the agent what they decided."
+		}
+		return nil, refusal.Newf("not-stopped", "%s has no finished build to carry on yet (its stage is '%s'). Nothing was changed.", t.ID, stage).Then(next)
 	}
 	if t.MissingBuild() != "" {
 		return nil, refusal.New("not-started", t.CannotCarryOn()+" Nothing was changed.")
 	}
 	state, _ := t.Build()
+	if t.Allowance().Pending(state.Loop) != nil && stage == Built {
+		return nil, refusal.Newf("not-stopped", "%s has already been carried on and its builder has not started on that yet, so a second round would "+
+			"be granted for nothing. Nothing was changed.", t.ID).
+			Then("Its next step is the builder's revision, with the words already given. To add to them, carry it on again once that revision has started.")
+	}
 	failure := t.LastFailure()
 	why := args.Why
 	if why == "" {

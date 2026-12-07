@@ -167,7 +167,7 @@ func routes() []string {
 		"/api/v1/cells/T-1/visits/build%231", "/api/v1/cells/T-1/evidence", "/api/v1/runs", "/api/v1/runs/x0123456789ab",
 		"/api/v1/runs/x0123456789ab/agents", "/api/v1/runs/x0123456789ab/tools", "/api/v1/spans", "/api/v1/artifacts",
 		"/api/v1/analytics/metrics", "/api/v1/analytics/runs", "/api/v1/history", "/api/v1/series", "/api/v1/concurrency", "/api/v1/marks",
-		"/api/v1/decisions", "/api/v1/decisions/ADR-0001"}
+		"/api/v1/decisions", "/api/v1/decisions/ADR-0001", "/api/v1/tooling"}
 }
 
 // ---- security ----
@@ -309,6 +309,7 @@ func TestEveryEndpointShape(t *testing.T) {
 		"/api/v1/analytics/metrics":          {"metrics", "definitions_version"},
 		"/api/v1/analytics/runs":             {"items", "total"},
 		"/api/v1/decisions":                  {"basis", "source", "adrs", "problems", "baseline", "waiting", "cells"},
+		"/api/v1/tooling":                    {"items", "more", "unreadable", "basis"},
 	}
 	for path, keys := range want {
 		d := h.get(t, path)

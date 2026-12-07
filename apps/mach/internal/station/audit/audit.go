@@ -32,6 +32,7 @@ var pipelineStatus = map[string]string{"Gold": "APPROVED", "Silver": "APPROVED_W
 type Options struct {
 	Fix   bool              // create a missing .gitignore first
 	NoRun bool              // inspect only: the build, tests and linter are not run, and their checks are unknown
+	Clean bool              // run the commands in a clean checkout of what is committed, not in the project's own folder
 	Given map[string]string // a command by kind ("build", "test", "lint") to use instead of the one found
 }
 
@@ -80,9 +81,34 @@ func Run(ctx context.Context, project string, cfg *config.Config, opts Options, 
 	limits := commandLimits(cfg)
 	commandEnv := commandenv.New(project, environ, env.Now)
 	found := r.detect(opts.Given)
+	// The commands run in the project's own folder as it is, unless the person asked for a clean checkout: only what
+	// is committed, made for this run and removed after it.
+	runIn, cleanNote := r, ""
+	if opts.Clean && !opts.NoRun {
+		dir, remove, err := cleanCheckout(ctx, project, headOf(r))
+		if err != nil {
+			cleanNote = fmt.Sprintf("A clean checkout could not be made (%v), so the commands ran in the project's own folder.", err)
+		} else {
+			defer remove()
+			in := *r
+			in.project = dir
+			runIn = &in
+			cleanNote = fmt.Sprintf("As asked (--clean-checkout), the build, test and lint commands ran in a clean checkout of commit %s: only what is "+
+				"committed, with nothing that is installed or left in the project's own folder.", cut(headOf(r), 12))
+			if setup := strings.TrimSpace(auditCommands(cfg)["setup"]); setup != "" {
+				if ran := execute(ctx, runIn, commandEnv, "setup", setupCommand(setup), 1800, false); ran.Status != "pass" {
+					cleanNote += fmt.Sprintf(" The setup command (%s) did not pass there (%s), so what the commands need may be missing: %s", setup, ran.Status,
+						strings.Join(strings.Fields(tail(ran.OutputTail, 300)), " "))
+				}
+			} else {
+				cleanNote += " No setup command is set (audit.commands.setup in .factory/config.json), so a project whose tests need installed " +
+					"packages will fail there for want of them."
+			}
+		}
+	}
 	runs := map[string]CommandRun{}
 	for _, kind := range Kinds {
-		runs[kind] = execute(ctx, r, commandEnv, kind, found[kind], limits[kind], opts.NoRun)
+		runs[kind] = execute(ctx, runIn, commandEnv, kind, found[kind], limits[kind], opts.NoRun)
 	}
 	c := r.score(ctx, runs, dirty, r.isGit)
 
@@ -149,7 +175,10 @@ func Run(ctx context.Context, project string, cfg *config.Config, opts Options, 
 			first = append(first, runs[kind].Hint)
 		}
 	}
-	report.Notes = append(append(first, failureNotes(runs, dirty)...), report.Notes...)
+	if cleanNote != "" {
+		first = append(first, cleanNote)
+	}
+	report.Notes = append(append(first, failureNotes(runs, dirty, opts.Clean)...), report.Notes...)
 	for _, list := range []*[]string{&report.Stacks, &report.Blockers, &report.Unverified, &report.Recommendations, &report.Fixed, &report.Notes} {
 		if *list == nil {
 			*list = []string{}
