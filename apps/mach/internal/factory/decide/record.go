@@ -364,6 +364,13 @@ func buildGateOptions(t *work.Ticket, stage string, gate loose.Obj) []Option {
 		options = append(options, runAgain(t.ID, "A fresh builder continues from the refused step under the same gates; any override it uses is recorded for the reviewers.",
 			"Run the builder again"))
 	}
+	if name == "build.finish" && !pending {
+		// Every task is done and the finish still refuses: the build is repaired where it stands. One yes, and nothing
+		// built is set aside.
+		options = append(options, option("repair", "Repair it in place", "The build station opens a repair task and a builder fixes what the "+
+			"finish found, in whatever file it belongs. Every task already built is kept, no plan is written again, and the reviewers see the "+
+			"repair. Say what to fix if you know; the builder reads the failures either way.", "build repair "+t.ID, false))
+	}
 	if replanAllowed(t, stage) {
 		options = append(options, replanOption(t.ID))
 	}

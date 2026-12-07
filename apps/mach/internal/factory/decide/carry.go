@@ -250,6 +250,16 @@ func (d *doer) carryOut(t *work.Ticket, item *Ticket, choice Option, key, name s
 			return nil, nil, err
 		}
 		done, what = fmt.Sprintf("%s goes back to be planned again, with %s's reason.", id, name), "the contract engineer writes a new plan"
+	case "repair":
+		argv := []string{"repair", id, opt("by", name), via}
+		if reason != "" {
+			argv = append(argv, opt("guidance", reason))
+		}
+		if r.Station, _, err = d.station("build", argv...); err != nil {
+			return nil, nil, err
+		}
+		done, what = fmt.Sprintf("A repair task is open on %s, on %s's word. Everything already built is kept.", id, name),
+			"a builder fixes what the finish found and finishes the build"
 	case "carry-on":
 		words := strings.TrimSpace(explain.Val(a.Guidance))
 		argv := []string{"carry-on", id, opt("by", name), via}

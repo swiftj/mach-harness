@@ -144,6 +144,7 @@ If the input is exactly `where`, an automated workflow is asking where MACH's pr
 |-------|---------------|
 | `answers` | The spec has open questions. List them and offer to continue the interview now. |
 | `repository-hardening` | The repository is not ready for autonomous work. Give the audit's blockers. Where a blocker or a failed check needs only a change to a tooling file, offer to make it now (**A tooling change**); offer a hardening ticket only for what is left. |
+| `build-gate` choices | When `decide` offers `repair` ("Repair it in place") for a build stopped at its finish, that is the choice to put first: one yes, every built task is kept, and a builder fixes what the finish found. Never present planning again as the only way on. A finish that opened a repair or fix task by itself is not a stop at all: run the builder again without asking. |
 | `human-approval` | The panel approved a change that needs a person. Show the outcome and the findings file, then go to **Walking the person through decisions**. |
 | `merge` | The ticket is approved and its branch is ready, and this project's settings leave the merge to a person (`merge.mode` or `merge.auto` in `.factory/config.json`). They can merge it themselves, or tell you to run the merge skill with `--by-person`. After they merge, running this skill again cleans up. If they squash or rebase when merging, the line cannot see it: they run the cleanup skill with `--merged-as <commit>`. |
 | `nothing` | The ticket is finished or closed. Say so; there is nothing to run. |

@@ -1,6 +1,21 @@
-# MACH release notes: 0.50.3
+# MACH release notes: 0.50.4
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.50.4
+
+A build that is nearly done repairs itself and keeps going.
+
+- **A finished build whose tests fail is repaired in place.** When every task is built and the whole suite fails, often on one test from an earlier slice (a list of routes that needs a new entry, a line of the README), the build station opens a repair task by itself. Everything already built is kept, no plan is written again, and no review round is used. Before, the only ways on were to plan the ticket again or park it.
+- **Nobody is asked.** A ticket whose finish opened a repair task does not stop for you: the line runs a builder again, which fixes what failed and finishes the build. The reviewers see the repair and every reason the builder gave.
+- **A test from an earlier slice can be brought up to date.** Where an old test holds something the ticket rightly changes, the builder updates it with a recorded reason. It may not weaken a test to hide a fault in the ticket's own code.
+- **A file the plan left out no longer stops a build.** A builder that finds a file must change with the work, though the plan did not list it, changes it with a recorded reason and carries on. It stops for a plan defect only when the plan cannot be followed at all.
+- **One yes when you are needed.** After three repairs in a round the station opens no more by itself. `/mach decide` then offers "Repair it in place" first, and the Factory Floor has the same choice. You can add what to fix in your own words. `mach build repair <ticket>` does the same from a terminal.
+- **The planner looks for tests that list things.** When a ticket adds a route, a page, a command or a documented item, the contract engineer looks for the tests and docs that list them one by one and puts them in the plan, so the builder updates them as part of the work.
+
+Still to come: a test file that times out only because several builds are running at once still counts as a failure until it is run again.
+
+To update: `.factory/bin/mach upgrade` in the project, then restart Claude Code there.
 
 ## What changed in 0.50.3
 

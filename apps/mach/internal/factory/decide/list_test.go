@@ -159,13 +159,14 @@ func TestAStepTheBuilderWasRefusedIsNoStopWhileTheBuilderHasTheTicket(t *testing
 	}
 }
 
-func TestAFinishGateRefusedWithEveryTaskDoneOffersReplanOnly(t *testing.T) {
+// With every task done, the first choice repairs the build where it stands; planning again is never the only one.
+func TestAFinishGateRefusedWithEveryTaskDoneOffersRepairInPlaceFirst(t *testing.T) {
 	f := newFx(t)
 	f.cell(ticket, map[string]any{"stage": "building"})
 	f.write(ticket, "build.json", map[string]any{"loop": 0, "tasks": []any{map[string]any{"id": "T01", "status": "done"}, map[string]any{"id": "T02", "status": "done"}}})
 	f.lifecycle(ticket, map[string]any{"station": "build", "type": "gate.evaluated", "data": map[string]any{"gate": "build.finish", "outcome": "refuse", "reason_code": "not-finished"}})
 	item := f.one()
-	if item.State != "build-gate" || !slices.Equal(keys(item), []string{"replan", "amend"}) {
+	if item.State != "build-gate" || !slices.Equal(keys(item), []string{"repair", "replan", "amend"}) {
 		t.Fatalf("%s %v", item.State, keys(item))
 	}
 	if g := item.Situation.Gate; explain.Val(g.Gate) != "build.finish" || explain.Val(g.ReasonCode) != "not-finished" || g.Task != nil {
@@ -522,5 +523,25 @@ func TestInterruptedAndMainConflict(t *testing.T) {
 	if !slices.Equal(keys(item), []string{"resolve-main", "run"}) || !item.Options[0].Recommended || item.Options[0].Label != "Let the builder try again" ||
 		explain.Val(item.Situation.Conflict.BuilderSaid) != "Both change the same rule." {
 		t.Errorf("%v %+v", keys(item), item.Options[0])
+	}
+}
+
+// A finish that found only the suite (or lint) failing opens a task for a builder to carry on with. That is the build
+// repairing itself: nobody is asked, and the ticket waits for no person while that task is open.
+func TestAFinishThatOpenedARepairTaskWaitsForNoPerson(t *testing.T) {
+	f := newFx(t)
+	f.cell(ticket, map[string]any{"stage": "building"})
+	f.write(ticket, "build.json", map[string]any{"loop": 0, "tasks": []any{map[string]any{"id": "T01", "status": "done"}, map[string]any{"id": "R-T01", "status": "pending"}}})
+	f.lifecycle(ticket, map[string]any{"station": "build", "type": "gate.evaluated", "data": map[string]any{"gate": "build.finish", "outcome": "refuse",
+		"reason_code": "not-finished", "opened_task": "R-T01"}})
+	if l := f.decide(); len(l.Tickets) != 0 {
+		t.Fatalf("a self-repairing build is listed for a person: %s", l.Tickets[0].State)
+	}
+	// Once that task is done and the finish is refused again with none opened, a person is asked.
+	f.write(ticket, "build.json", map[string]any{"loop": 0, "tasks": []any{map[string]any{"id": "T01", "status": "done"}, map[string]any{"id": "R-T01", "status": "done"}}})
+	f.lifecycle(ticket, map[string]any{"station": "build", "type": "gate.evaluated", "data": map[string]any{"gate": "build.finish", "outcome": "refuse",
+		"reason_code": "not-finished"}})
+	if item := f.one(); item.State != "build-gate" {
+		t.Fatalf("%s", item.State)
 	}
 }
