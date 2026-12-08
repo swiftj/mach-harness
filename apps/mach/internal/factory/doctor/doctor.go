@@ -85,6 +85,7 @@ func Diagnose(ctx context.Context, in Input, n Needs, opts Options) *Report {
 	add("session", "This Claude Code session", func() []Row { return s.checkSession(ctx) })
 	add("managed_settings", "Organization settings", s.checkManagedSettings)
 	add("workflows", "Workflows", s.checkWorkflows)
+	add("factory_tools", "Factory tools", func() []Row { return s.checkFactoryTools(ctx) })
 	add("factory_executions", "Factory executions", s.checkExecutionsStart)
 	install := guarded("install", "MACH install", s.checkInstall)
 	add("tracker", "Ticket tracker", s.checkTracker)

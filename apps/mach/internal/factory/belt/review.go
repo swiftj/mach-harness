@@ -76,7 +76,7 @@ func (p *Panel) Words() string {
 
 // SeatPanel starts the review round and names its seats (the review station's start): review-start says it, and next
 // --seat carries the seats in its own answer so the belt asks once.
-func (b *Belt) SeatPanel(c *cli.Call, id string) (*Panel, error) {
+func (b *Belt) SeatPanel(c *cli.Call, id, holder string) (*Panel, error) {
 	if b.n.Review == nil {
 		return nil, notJoined("the review station")
 	}
@@ -84,7 +84,7 @@ func (b *Belt) SeatPanel(c *cli.Call, id string) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	value, err := invoke(c, b.n.Review.Commands(), []string{"review", "start"}, id)
+	value, err := invoke(c, b.n.Review.Commands(), []string{"review", "start"}, held(holder, id)...)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +95,7 @@ func (b *Belt) SeatPanel(c *cli.Call, id string) (*Panel, error) {
 	home := skillDir(r.project, "review")
 	p := &Panel{Round: started.Round, MaxRounds: started.MaxRounds, Risk: started.Risk, ApprovalsNeeded: started.ApprovalsNeeded,
 		HumanApprovalRequired: started.HumanApprovalRequired, DiffStat: started.DiffStat, Seats: []Seat{},
-		Next: "Start every seat at once, each a fresh sub-agent on its model, with exactly its prompt. Then run review-tally."}
+		Next: "Start every seat at once, each a fresh sub-agent of its agent_type on its model, with exactly its prompt. Then run review-tally."}
 	for _, seat := range started.Panel {
 		prompt := started.Prompts[seat.Role]
 		if prompt == "" { // the review station's own words; built here only for a station that gives none
@@ -126,9 +126,9 @@ func (b *Belt) SeatPanel(c *cli.Call, id string) (*Panel, error) {
 }
 
 // tally counts the votes (the review station's tally) and answers what it said.
-func (b *Belt) tally(c *cli.Call, id string) (any, error) {
+func (b *Belt) tally(c *cli.Call, id, holder string) (any, error) {
 	if b.n.Review == nil {
 		return nil, notJoined("the review station")
 	}
-	return invoke(c, b.n.Review.Commands(), []string{"review", "tally"}, id)
+	return invoke(c, b.n.Review.Commands(), []string{"review", "tally"}, held(holder, id)...)
 }

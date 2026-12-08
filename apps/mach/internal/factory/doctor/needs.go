@@ -42,7 +42,10 @@ type Needs struct {
 	// Workflows is where Claude Code's dynamic workflows are switched off on this computer (a managed settings file, or
 	// the environment variable's name); "" when they are not, or nil when this is not joined.
 	Workflows func(env func(string) string) string
-	Models    func(ctx context.Context, ask ModelsAsk) (ModelsFound, error)
+	// ConsentOutdated reports whether the Factory was turned on here by an earlier MACH with tools this version no longer
+	// has, so no supervisor can start until it is carried over.
+	ConsentOutdated func(ctx context.Context, project string) bool
+	Models          func(ctx context.Context, ask ModelsAsk) (ModelsFound, error)
 
 	// Browser is the verify station's check of whether a headless browser starts here (verify.CheckScreen), run with
 	// environ for at most timeout. 0.38.1: verify/browser.py check.

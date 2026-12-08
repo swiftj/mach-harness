@@ -264,3 +264,32 @@ func TestRecordsWrittenBack(t *testing.T) {
 		t.Error("an older file's field is kept as written")
 	}
 }
+
+// A person's install carries an earlier MACH's grant over: the Python scripts go, MACH's one program takes their place,
+// and whatever else was allowed stays. A grant that is in order, or a person's disable, is left as it is.
+func TestInstallCarriesAnOutdatedConsentOver(t *testing.T) {
+	t.Parallel()
+	p := project(t)
+	grant(t, p, func(r map[string]any) {
+		r["allowed_tools"] = []any{"Read", "Bash(python3 *)", "Bash(" + p.Dir + "/scripts/belt.py *)", "Bash(make lint)"}
+	})
+	before := Read(context.Background(), here, p.Dir)
+	renewed, err := Renew(context.Background(), here, p.Dir)
+	if err != nil || !renewed {
+		t.Fatalf("%v %v", renewed, err)
+	}
+	pol := Read(context.Background(), here, p.Dir)
+	if pol.Source != LocalFile || !pol.Running() || pol.Outdated || pol.RunnerID != before.RunnerID {
+		t.Fatalf("%+v", pol)
+	}
+	if !slices.Contains(pol.AllowedTools, "Bash(make lint)") || slices.ContainsFunc(pol.AllowedTools, func(s string) bool { return strings.Contains(s, "py") }) {
+		t.Fatalf("%v", pol.AllowedTools)
+	}
+	if again, err := Renew(context.Background(), here, p.Dir); err != nil || again {
+		t.Fatalf("a grant in order was renewed: %v %v", again, err)
+	}
+	grant(t, p, func(r map[string]any) { r["enabled"] = false; r["allowed_tools"] = []any{"Read", "Bash(python3 *)"} })
+	if off, _ := Renew(context.Background(), here, p.Dir); off || Read(context.Background(), here, p.Dir).Enabled {
+		t.Fatal("a person's disable was turned back on")
+	}
+}

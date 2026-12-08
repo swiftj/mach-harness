@@ -171,7 +171,7 @@ func relayLines(t *testing.T, src, project string) []string {
 			held = " --holder " + beltHolder
 		}
 		extra := map[string][]string{"MACH": {quotedMach}, "PROJECT": {quotedProject}, "command": {command},
-			"HOLDER && /^(next|schedule|lanes-start|lanes-join|lanes-hand-back) /.test(command) ? ' --holder ' + HOLDER : ''": {held}}
+			"HOLDER && /^(next|schedule|review-start|review-tally|lanes-start|lanes-join|lanes-hand-back) /.test(command) ? ' --holder ' + HOLDER : ''": {held}}
 		lines = append(lines, fill(t, line, extra)...)
 	}
 	// The build station's lane prompt, as cleanLanes holds it to: the command a lane's builder is told to run.

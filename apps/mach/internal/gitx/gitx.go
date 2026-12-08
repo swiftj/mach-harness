@@ -6,6 +6,7 @@ package gitx
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -35,8 +36,47 @@ var env = []string{"GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C", 
 const Timeout = 2 * time.Minute
 
 // Run runs git with args and returns how it ended, whatever the exit code. The error is only for Git not being there.
+//
+// Git deletes its own worktrees folder (.git/worktrees) when the last worktree is removed or pruned, and a sandbox that
+// protects a worktree's Git folder then refuses to let Git make it again, so no worktree can be added. The folder is
+// therefore put back after every remove and prune, and looked for before every add.
 func (r Repo) Run(ctx context.Context, args ...string) (proc.Result, error) {
+	if len(args) >= 2 && args[0] == "worktree" {
+		switch args[1] {
+		case "add":
+			r.KeepWorktrees(ctx)
+		case "remove", "prune":
+			defer r.KeepWorktrees(ctx)
+		}
+	}
+	return r.run(ctx, args...)
+}
+
+func (r Repo) run(ctx context.Context, args ...string) (proc.Result, error) {
 	return proc.Run(ctx, proc.Cmd{Argv: append([]string{"git"}, args...), Dir: r.Dir, Env: proc.Env(env...), Timeout: Timeout})
+}
+
+// WorktreesDir is Git's own folder for this repository's worktrees (.git/worktrees); "" where there is no repository.
+func (r Repo) WorktreesDir(ctx context.Context) string {
+	res, err := r.run(ctx, "rev-parse", "--git-common-dir")
+	out := strings.TrimSpace(res.Stdout)
+	if err != nil || !res.OK() || out == "" {
+		return ""
+	}
+	if !filepath.IsAbs(out) {
+		out = filepath.Join(r.Dir, out)
+	}
+	return filepath.Join(filepath.Clean(out), "worktrees")
+}
+
+// KeepWorktrees makes Git's worktrees folder when it is missing and reports whether it is there. It changes nothing Git
+// reads: an empty folder there means no worktrees.
+func (r Repo) KeepWorktrees(ctx context.Context) bool {
+	dir := r.WorktreesDir(ctx)
+	if dir == "" {
+		return false
+	}
+	return os.MkdirAll(dir, 0o755) == nil
 }
 
 // Out is the trimmed standard output of a Git command that must succeed; a *Failed error if it does not.
