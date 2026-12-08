@@ -527,14 +527,7 @@ func Problems(text string, tasks []plan.Task) []string {
 			open = append(open, id)
 		}
 	}
-	if len(open) > 0 {
-		pronoun := "them"
-		if len(open) == 1 {
-			pronoun = "it"
-		}
-		found = append(found, fmt.Sprintf("The tasks before the lanes test %s but no [impl] task before the lanes names %s, so the suite would be red "+
-			"where the lanes start and no lane could go green. Move the [impl] task before the lanes, or the test into the lanes.", strings.Join(open, ", "), pronoun))
-	}
+	_ = open // tests before the lanes whose code is in the lanes are the plan's ordinary shape now (tests first, 0.50.6)
 
 	for _, lane := range Make(text, tasks).Lanes {
 		var sequence []Annotated

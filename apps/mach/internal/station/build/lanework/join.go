@@ -261,7 +261,11 @@ func runJoinSuite(b *core.Build, h Hooks, folder string) (*core.Result, error) {
 	if ran.TimedOut() {
 		return nil, &landing.Error{Code: LimitCode, Message: s.LimitWords(ran, fmt.Sprintf("run %s join %s again", b.Command(), b.ID), "")}
 	}
-	return &core.Result{Command: ran.Command, ExitCode: ran.ExitCode, Passed: ran.Passed, Seconds: ran.Seconds, OutputTail: ran.OutputTail, Output: ran.Output}, nil
+	passed := ran.Passed
+	if !passed && h.ExpectedRed != nil && h.ExpectedRed(b, ran) {
+		passed = true // only tests whose code comes after the lanes still fail: the lanes work together
+	}
+	return &core.Result{Command: ran.Command, ExitCode: ran.ExitCode, Passed: passed, Seconds: ran.Seconds, OutputTail: ran.OutputTail, Output: ran.Output}, nil
 }
 
 func ownTasks(views map[string]*core.Build) map[string]*core.Task {

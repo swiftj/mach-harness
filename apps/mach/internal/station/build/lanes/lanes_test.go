@@ -396,10 +396,10 @@ func TestGrammar(t *testing.T) {
 	t.Run("a task above the first heading counts as before", func(t *testing.T) {
 		same(t, "before", lanesOf(makePlan([]string{"- [ ] T01 [docs] A — `a.md`", "### Lanes", "- [ ] T02 [docs] B — `b.md`"})).Before, ids("T01"))
 	})
-	t.Run("before the lanes must end green", func(t *testing.T) {
+	t.Run("tests before the lanes may wait for code in the lanes", func(t *testing.T) { // tests first, 0.50.6
 		found := problemsOf(makePlan([]string{"### Before the lanes", "- [ ] T01 [test] Model — `tests/test_m.py` (FR-01, AC-01, INV-01)",
 			"- [ ] T02 [impl] Model — `app/m.py` (FR-01)", "### Lanes", "- [ ] T03 [impl] Scenario — `app/s.py` (AC-01)"}))
-		if len(found) != 1 || !strings.Contains(found[0], "test AC-01 but no [impl] task before the lanes names it") {
+		if len(found) != 0 {
 			t.Error(found)
 		}
 	})

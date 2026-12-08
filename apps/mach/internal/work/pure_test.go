@@ -177,11 +177,12 @@ func TestLaneParts(t *testing.T) {
 	if p := laneProblems(r, nil); len(p) != 0 {
 		t.Errorf("%v", p)
 	}
+	// Tests before the lanes whose code is in the lanes are the plan's ordinary shape (tests first): never a problem.
 	wrong := "## Tasks\n\n- [ ] T00 [test] z (FR-03)\n### Lanes\n\n- [ ] T01 [test] a (FR-01) (after T09)\n### Before the lanes\n\n- [ ] T02 [test] b (FR-02)\n### Odd\n"
 	p := laneProblems(readLaneParts(planTaskLines(wrong)), map[string][]string{"T00": {"x.py"}})
 	joined := strings.Join(p, "\n")
 	for _, want := range []string{"is not one of the plan's parts", "comes after '### Lanes'", "comes before the first part heading", "(`x.py`)",
-		"the plan has no task T09", "no [impl] task before the lanes"} {
+		"the plan has no task T09"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("lacks %q:\n%s", want, joined)
 		}

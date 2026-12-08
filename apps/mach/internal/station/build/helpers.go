@@ -40,7 +40,8 @@ func laneHooks() lanework.Hooks {
 	return lanework.Hooks{Suite: SuiteHooks(),
 		SpecExcerpt: func(b *core.Build, ids []string) any { return brief.SpecExcerpt(b, ids) },
 		BriefPath:   brief.Path,
-		ADRsForTask: func(b *core.Build, t *core.Task) any { return brief.ForTask(b, t) }}
+		ADRsForTask: func(b *core.Build, t *core.Task) any { return brief.ForTask(b, t) },
+		ExpectedRed: joinedRedAsExpected}
 }
 
 // mainHooks are what resolve-main takes from the rest of the build station: the whole suite run on the resolved merge,

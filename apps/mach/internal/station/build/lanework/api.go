@@ -40,6 +40,9 @@ type Hooks struct {
 	SpecExcerpt func(b *core.Build, ids []string) any
 	BriefPath   func(b *core.Build) string
 	ADRsForTask func(b *core.Build, t *core.Task) any
+	// ExpectedRed reports whether a joined suite that did not pass fails only in tests whose code comes after the lanes
+	// (tests first): the join then holds, and that code is written next. Nil: a joined suite must pass.
+	ExpectedRed func(b *core.Build, run *suite.Run) bool
 }
 
 // Constants 0.38.1 named.

@@ -320,6 +320,28 @@ const WAITED = {
   required: ['ready'],
 }
 
+// What `mach intent plan-scouts` reports to the belt: which parts of the plan a scout looks up, and which already have
+// a note. Each scout reads its own instructions from the same command, so they are never copied through a clerk.
+const SCOUTS = {
+  type: 'object',
+  properties: {
+    wanted: { type: 'boolean' },
+    units: { type: 'array', items: { type: 'object', properties: { unit: text, have: { type: 'boolean' } }, required: ['unit'] } },
+  },
+  required: ['wanted'],
+}
+
+// What `mach build tests` reports to the belt: the test tasks to write at the same time, and which are written already.
+// Each writer reads its own instructions from the same command.
+const TESTS = {
+  type: 'object',
+  properties: {
+    status: text,
+    units: { type: 'array', items: { type: 'object', properties: { task: text, written: { type: 'boolean' } }, required: ['task'] } },
+  },
+  required: ['status'],
+}
+
 const WHERE = {
   type: 'object',
   properties: { project: text, mach: text, holder: text },
@@ -348,6 +370,40 @@ const PROJECT = quote(where.project)
 // worker has claimed. Without a usable one the run claims nothing, and mach still refuses a step another worker holds.
 const HOLDER = cleanHolder(where.holder)
 if (!HOLDER) log('This run was given no usable holder, so each step is claimed for a new holder only when another worker has it.')
+
+async function scoutPlan(ticket) {
+  await clerk(`intent plan-brief ${ticket}`, { type: 'object', properties: { path: text } }, `${ticket}: plan brief`, 'Groom')
+  const laid = await clerk(`intent plan-scouts ${ticket}`, SCOUTS, `${ticket}: lay out scouts`, 'Groom')
+  const units = laid && laid.wanted === true && Array.isArray(laid.units)
+    ? laid.units.filter(item => item && /^U[0-9]{2}$/.test(String(item.unit || '')) && item.have !== true).map(item => String(item.unit))
+    : []
+  if (!units.length) return
+  await parallel(units.map(unit => () =>
+    agent(
+      'You are one scout for a plan. First run exactly the one command in the code block below, complete and unchanged, and nothing else:\n\n' +
+        '```bash\n' + `${MACH} intent plan-scouts ${ticket} --project ${PROJECT} --json` + '\n```\n\n' +
+        `It prints JSON with a list "units". Find the one whose "unit" is "${unit}" and do exactly what its "prompt" says, and only that. ` +
+        'Use the Read, Glob and Grep tools to look, and the Write tool for the one note it names. Run no other command and load no skill.',
+      { label: `${ticket}: scout ${unit}`, phase: 'Groom', model: 'sonnet', effort: 'low' },
+    )))
+  await clerk(`intent plan-merge ${ticket}`, { type: 'object', properties: { ticket_id: text } }, `${ticket}: merge scouts' lines`, 'Groom')
+}
+
+async function testsAtOnce(ticket) {
+  const handed = await clerk(`build tests ${ticket}`, TESTS, `${ticket}: hand out the tests`, 'Build')
+  const tasks = handed && handed.status === 'TESTS' && Array.isArray(handed.units)
+    ? handed.units.filter(item => item && /^T[0-9]{2,3}$/.test(String(item.task || '')) && item.written !== true).map(item => String(item.task))
+    : []
+  if (!tasks.length) return
+  await parallel(tasks.map(task => () =>
+    agent(
+      'You write one test of a build. First run exactly the one command in the code block below, complete and unchanged, and nothing else:\n\n' +
+        '```bash\n' + `${MACH} build tests ${ticket} --project ${PROJECT} --json` + '\n```\n\n' +
+        `It prints JSON with a list "units". Find the one whose "task" is "${task}" and do exactly what its "prompt" says, and only that. ` +
+        'Run no other MACH command, no git command, and load no skill.',
+      { label: `${ticket}: test ${task}`, phase: 'Build', model: 'sonnet' },
+    )))
+}
 
 function clerk(command, schema, label, phase) {
   return agent(
@@ -531,7 +587,9 @@ async function runTicket(ticket, prepare) {
     const key = `${step.action}@${step.stage || ''}`
     repeats = key === last ? repeats + 1 : 0
     last = key
-    if (repeats >= 2) {
+    // A build comes round more than once by design: it stops where its tests are handed out, and a finish that fails
+    // opens a repair task for a builder up to three times.
+    if (repeats >= (step.action === 'build' ? 5 : 2)) {
       return { ticket, outcome: 'stuck', stage: step.stage || '', reason: `the ${step.action} station ran twice without moving the ticket on`, last_report: said, stations: done }
     }
     done.push(step.action)
@@ -548,6 +606,14 @@ async function runTicket(ticket, prepare) {
       if (stopped) return { ticket, ...stopped, stations: done }
       continue
     }
+    // Before a plan is written, scouts look up where each part of it belongs, all at the same time, and MACH writes
+    // their lines into the plan's skeleton. Whatever they miss the contract engineer looks up itself, so nothing here
+    // ever stops the plan step.
+    if (step.action === 'plan') await scoutPlan(ticket)
+    // A build's tests are written at the same time, one agent each, before the builder carries on: a builder cannot
+    // start agents, so it stops where several tests come next and the belt hands them out here. When none are due this
+    // asks once and starts nothing.
+    if (step.action === 'build') await testsAtOnce(ticket)
     const opts = { label: `${ticket}: ${step.action}`, phase: PHASE[step.action] || 'Build' }
     // The worker and the model are both the station's choice: the model is the project's setting, or the one this machine
     // stepped down to, and it is passed whether or not the step names an agent type.

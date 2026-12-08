@@ -1,6 +1,31 @@
-# MACH release notes: 0.50.5
+# MACH release notes: 0.50.6
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.50.6
+
+Planning and building are done by several agents at once.
+
+**Building**
+
+- **Tests first, all at once.** A build no longer writes a test, then its code, then the next test. The plan's first task creates the files and empty signatures the plan pins; then every test is written at the same time, one agent each; then the code is written. A plan with fewer than two tests is built as before, and so is a plan written before this version.
+- **A code task is done when its own tests pass.** Tests whose code is still to come are expected to fail and no longer hold a task up. The whole suite must still pass when the lanes are joined and at the finish, where a failure opens a repair task.
+- **More lanes.** A plan comes with its parts marked: the stubs and the tests first, then each code task in its own lane, built at the same time. Two code tasks share a lane only when they change the same file or one needs the other.
+- **A wrong stub costs a correction.** The builder corrects the stub and the tests that call it, with a recorded reason. It is never a new plan.
+- **The decision table's test is built from data.** MACH writes every case of a spec's decision table to `matrix-cases.json`; the test's table is built from that file, not retyped from the spec.
+
+**Planning**
+
+- **Scouts write the parts of a plan at once.** For a plan of 8 tasks or more, one fast agent per part finds where that part belongs in the repository and proposes its task lines and signatures. MACH writes them into the plan, and the contract engineer checks and integrates them.
+- **Interfaces are pinned.** A plan has an Interfaces section with every name and signature the tests call, so tests and code written by different agents agree.
+- **MACH writes the file map** at the end of a plan.
+
+**From a conversation**
+
+- **`/mach pull` runs through the workflow for one ticket too.** The workflow starts the scouts, the tests, the lanes and the review seats at the same time. It needs no `--plugin-dir`, so it runs where an organization switches that off and no background Factory can start.
+- **Where workflows are switched off,** the conversation says so in one line and starts the same work as sub-agents, still at the same time. `/mach doctor` says when an organization's settings switch workflows off.
+
+To update: `.factory/bin/mach upgrade` in the project, then restart Claude Code there.
 
 ## What changed in 0.50.5
 

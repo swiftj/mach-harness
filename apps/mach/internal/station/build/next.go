@@ -11,6 +11,7 @@ import (
 	"mach/internal/station/build/mainline"
 	"mach/internal/station/build/plan"
 	"mach/internal/work"
+	"os"
 )
 
 // NextAnswer is what next answers: the next task with the spec text it must satisfy, or that the lanes come next
@@ -30,7 +31,10 @@ type NextAnswer struct {
 	Spec         *brief.Excerpt     `json:"spec,omitzero"`
 	Brief        *string            `json:"brief,omitzero"`
 	ADRsForTask  []brief.TaskADR    `json:"adrs_for_task,omitzero"`
-	Next         string             `json:"next,omitzero"`
+	// MatrixCases is the decision matrix's cases as data (work.MatrixCasesFile), on the test task that tests the matrix:
+	// the test's table is built from this file, not retyped from the spec.
+	MatrixCases *string `json:"matrix_cases,omitzero"`
+	Next        string  `json:"next,omitzero"`
 }
 
 func (a *NextAnswer) Words() string {
@@ -41,6 +45,8 @@ func (a *NextAnswer) Words() string {
 	switch a.Status {
 	case "LANES":
 		out = append(out, "The lanes come next: "+strings.Join(a.Lanes, ", ")+".", a.Next)
+	case "TESTS":
+		out = append(out, "The tests come next, all at the same time: "+strings.Join(a.Lanes, ", ")+".", a.Next)
 	case "ALL_TASKS_DONE":
 		out = append(out, "Every task is done.", "Next: "+a.Next)
 	default:
@@ -48,6 +54,9 @@ func (a *NextAnswer) Words() string {
 			fmt.Sprintf("Files: %v", a.Files), "Work in "+a.Workdir+". The suite is "+a.Suite+".")
 		if a.Brief != nil {
 			out = append(out, "Brief: "+*a.Brief)
+		}
+		if a.MatrixCases != nil {
+			out = append(out, "The matrix's cases, as data to build the test's table from: "+*a.MatrixCases)
 		}
 	}
 	return lines(out...)
@@ -91,6 +100,17 @@ func (s *station) Next(b *core.Build, lane, holder string) (any, error) {
 	if task == nil {
 		return &NextAnswer{Status: "ALL_TASKS_DONE", Main: said, Next: fmt.Sprintf("%s finish %s", b.Command(), b.ID)}, nil
 	}
+	// Several test tasks in a row are written at the same time, each by its own agent, and a builder cannot start
+	// agents: it stops here, and whoever drives the build hands them out (build tests) and starts a builder again.
+	if stretch := testStretch(b); len(stretch) >= 2 && (b.Record.TestsAtOnce == nil || b.Record.TestsAtOnce.First != stretch[0].ID) {
+		var ids []string
+		for _, t := range stretch {
+			ids = append(ids, t.ID)
+		}
+		return &NextAnswer{Status: "TESTS", Lanes: ids, Main: said, Next: fmt.Sprintf("Stop here and report that the tests come next: %s are "+
+			"written at the same time, each by its own agent, and whoever started you hands them out with %s tests %s and then starts a builder "+
+			"again. Write none of them yourself.", strings.Join(ids, ", "), b.Command(), b.ID)}, nil
+	}
 	written, err := brief.Refresh(b)
 	if err != nil {
 		return nil, err
@@ -103,6 +123,11 @@ func (s *station) Next(b *core.Build, lane, holder string) (any, error) {
 	a := &NextAnswer{Task: task.ID, Kind: task.Kind, CompleteWith: plan.StepFor[task.Kind], Text: task.Text, Files: files,
 		Progress: fmt.Sprintf("%d of %d done", b.Record.DoneCount(), len(b.Record.Tasks)), Suite: b.Record.Suite, Workdir: b.Work(),
 		Main: said, Spec: &excerpt, ADRsForTask: nonNil(brief.ForTask(b, task))}
+	if cases := b.File(work.MatrixCasesFile); task.Kind == "test" && strings.Contains(strings.ToLower(task.Text), "decision matrix") {
+		if _, err := os.Stat(cases); err == nil {
+			a.MatrixCases = &cases
+		}
+	}
 	if written != nil {
 		path := b.File(brief.File)
 		a.Brief = &path

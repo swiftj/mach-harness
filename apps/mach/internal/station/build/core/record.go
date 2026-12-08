@@ -78,8 +78,10 @@ type Record struct {
 	WholeSuite *WholeSuite `json:"whole_suite,omitzero"`
 	TestTime   *TestTime   `json:"test_time,omitzero"`
 
-	Lanes       *Lanes   `json:"lanes,omitzero"` // the ticket's build only: its lane plan, or nil for a build without lanes
-	LanesFolded []string `json:"lanes_folded,omitzero"`
+	Lanes *Lanes `json:"lanes,omitzero"` // the ticket's build only: its lane plan, or nil for a build without lanes
+	// TestsAtOnce records that the test tasks from First on were handed out to be written at the same time (0.50.6).
+	TestsAtOnce *TestsAtOnce `json:"tests_at_once,omitzero"`
+	LanesFolded []string     `json:"lanes_folded,omitzero"`
 
 	CommandChanges []jsontext.Value `json:"command_changes,omitzero"`
 	Brief          *Brief           `json:"brief,omitzero"`
@@ -383,4 +385,11 @@ func (r *Record) Whole() *WholeSuite {
 		r.WholeSuite = &WholeSuite{}
 	}
 	return r.WholeSuite
+}
+
+// TestsAtOnce is build.json's tests_at_once: the stretch of test tasks handed out to be written at the same time.
+type TestsAtOnce struct {
+	First string   `json:"first"` // the first test task of the stretch
+	Tasks []string `json:"tasks"`
+	At    string   `json:"at"`
 }

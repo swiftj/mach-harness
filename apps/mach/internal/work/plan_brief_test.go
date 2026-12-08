@@ -78,6 +78,9 @@ var taskFillRE = regexp.MustCompile(`^- \[ \] (T\d+) \[(\w+)\]`)
 func filled(text string) string {
 	var lines, touch []string
 	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(line, "### ") {
+			continue // the parts need the build station's lane planner, which these tests' stand-ins do not carry
+		}
 		if m := taskFillRE.FindStringSubmatch(line); m != nil {
 			name := strings.ToLower(m[1])
 			test, module := "tests/test_"+name+".py", "app/"+name+".py"
@@ -85,7 +88,7 @@ func filled(text string) string {
 			line = strings.Replace(line, fillChange, "the code it needs", 1)
 			line = strings.Replace(line, fillFiles, "`"+module+"`", 1)
 			file := test
-			if m[2] == "impl" {
+			if m[2] == "impl" || m[2] == "contract" {
 				file = module
 			}
 			touch = append(touch, fmt.Sprintf("| `%s` | create | %s |", file, m[1]))
@@ -100,6 +103,7 @@ func filled(text string) string {
 		for _, mark := range []string{fillContracts, fillDependencies, fillDecisions} {
 			line = strings.Replace(line, mark, "None.", 1)
 		}
+		line = strings.Replace(line, fillInterfaces, "`app/t.py`\n\n```\ndef invite(email): ...\n```", 1)
 		line = strings.Replace(line, fillAppType, "library", 1)
 		line = strings.Replace(line, fillRisk, "Medium", 1)
 		line = strings.Replace(line, fillTestCommand, "`python3 -m unittest`", 1)
@@ -161,14 +165,14 @@ func TestTheSkeletonPassesEveryMechanicalCheck(t *testing.T) {
 		cell  func(*Cell)
 		tasks int
 	}{
-		{"groomed", nil, nil, 8},
-		{"one requirement, one scenario", sized(1, 0, 1, 2, nil), nil, 4},
-		{"a dozen of each", sized(12, 12, 12, 3, nil), nil, 26},
-		{"no matrix", sized(3, 1, 2, 0, nil), nil, 6},
-		{"changes a shipped rule", sized(2, 1, 2, 2, changed), nil, 6},
-		{"High risk", sized(2, 1, 2, 2, nil), func(c *Cell) { c.Risk = Str("High") }, 6},
-		{"no tier yet", sized(2, 1, 1, 1, nil), func(c *Cell) { c.Risk = nil }, 4},
-		{"a small change", sized(1, 0, 1, 2, nil), func(c *Cell) { c.Kind, c.Small, c.Risk = KindSmall, &Small{From: "engineer"}, Str("Low") }, 4},
+		{"groomed", nil, nil, 9},
+		{"one requirement, one scenario", sized(1, 0, 1, 2, nil), nil, 5},
+		{"a dozen of each", sized(12, 12, 12, 3, nil), nil, 27},
+		{"no matrix", sized(3, 1, 2, 0, nil), nil, 7},
+		{"changes a shipped rule", sized(2, 1, 2, 2, changed), nil, 7},
+		{"High risk", sized(2, 1, 2, 2, nil), func(c *Cell) { c.Risk = Str("High") }, 7},
+		{"no tier yet", sized(2, 1, 1, 1, nil), func(c *Cell) { c.Risk = nil }, 5},
+		{"a small change", sized(1, 0, 1, 2, nil), func(c *Cell) { c.Kind, c.Small, c.Risk = KindSmall, &Small{From: "engineer"}, Str("Low") }, 5},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -188,6 +192,20 @@ func TestTheSkeletonPassesEveryMechanicalCheck(t *testing.T) {
 				t.Fatalf("%+v", made)
 			}
 			text := p.Read(".factory/worktrees/LOCAL-001/plan.md")
+			if strings.Contains(text, "### Lanes") {
+				// The parts need the build station's lane planner, which these tests' stand-ins do not carry: the
+				// mechanical checks are made on the same skeleton without its part headings.
+				var kept []string
+				for _, line := range strings.Split(text, "\n") {
+					if !strings.HasPrefix(line, "### ") {
+						kept = append(kept, line)
+					}
+				}
+				text = strings.Join(kept, "\n")
+				if err := os.WriteFile(tk.Path("plan.md"), []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
 			marks := fillRE.FindAllString(text, -1)
 			problems := planProblems(t, p)
 			if len(problems) != len(marks) {
@@ -231,14 +249,18 @@ func TestTheGroomedSkeleton(t *testing.T) {
 		"Test command: `python3 -m unittest`",
 		"16 cases: R1-1 to R1-8; R2-1 to R2-4; R3-1, R3-2; R4-1; R5-1",
 		"— " + fillTestFile + " (FR-01, FR-02, FR-03, FR-04, FR-05, FR-07, INV-01, INV-02, INV-04)",
-		"- [ ] T02 [impl] Make the decision matrix's rules pass: " + fillChange + " — " + fillFiles + " (FR-01, FR-02, FR-03, FR-04, FR-05, FR-07)",
+		// Tests first (0.50.6): the stubs, every test, then the code.
+		"## Interfaces",
+		"- [ ] T01 [contract] Create the files and the empty signatures the Interfaces section names",
+		"- [ ] T02 [test] The decision matrix:",
 		"- [ ] T03 [test] Scenario AC-01, Admin invites a teammate:",
 		"(AC-01, FR-01, FR-02, FR-09)",
-		"- [ ] T04 [impl] Make scenario AC-01 pass: " + fillChange + " — " + fillFiles + " (AC-01, FR-09)",
-		"- [ ] T06 [impl] Make scenario AC-02 pass: " + fillChange + " — " + fillFiles + " (AC-02)",
-		"- [ ] T08 [impl] Make scenario AC-03 pass: " + fillChange + " — " + fillFiles + " (AC-03, FR-06, FR-08)",
+		"- [ ] T06 [impl] Make the decision matrix's rules pass: " + fillChange + " — " + fillFiles + " (FR-01, FR-02, FR-03, FR-04, FR-05, FR-07)",
+		"- [ ] T07 [impl] Make scenario AC-01 pass: " + fillChange + " — " + fillFiles + " (AC-01, FR-09)",
+		"- [ ] T08 [impl] Make scenario AC-02 pass: " + fillChange + " — " + fillFiles + " (AC-02)",
+		"- [ ] T09 [impl] Make scenario AC-03 pass: " + fillChange + " — " + fillFiles + " (AC-03, FR-06, FR-08)",
 		"- **ADRs:** ADR-0000",
-		"Lanes: worth a look. The skeleton has 8 tasks",
+		"Lanes: worth a look. The skeleton has 9 tasks",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the skeleton does not say %q:\n%s", want, text)
@@ -267,7 +289,7 @@ func TestLanesOnlyWhenTheyCanMatter(t *testing.T) {
 	}{
 		{"max_lanes 1", map[string]any{"build": map[string]any{"max_lanes": 1}}, nil, false},
 		{"few tasks", nil, sized(1, 0, 1, 1, nil), false},
-		{"a higher threshold", map[string]any{"intent": map[string]any{"lanes_from_tasks": 9}}, nil, false},
+		{"a higher threshold", map[string]any{"intent": map[string]any{"lanes_from_tasks": 10}}, nil, false},
 		{"enough tasks", nil, nil, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {

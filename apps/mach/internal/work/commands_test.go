@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"context"
+	"fmt"
 	"mach/internal/cli"
 	"mach/internal/store"
 	"mach/internal/testkit"
@@ -676,5 +677,190 @@ func TestAPersonsDecisionAmendsALocallyGroomedTicket(t *testing.T) {
 	undo := answerOf(p.Mach("intent", "amend-undo", "LOCAL-001", "--by", "Dana Smith", "--words", "Keep it after all."))
 	if undo["status"] != "UNDONE" {
 		t.Errorf("%v", undo)
+	}
+}
+
+// The file touch map follows from the tasks' own lines, so MACH writes it when the plan is checked and the engineer
+// left the skeleton's mark there; a map the engineer wrote is left alone.
+func TestMACHWritesTheFileTouchMapFromTheTasks(t *testing.T) {
+	t.Parallel()
+	p := project(t)
+	frame := strings.Replace(testPlan, "| `app/invite.py` | create | T02 |", "| "+fillTouch+" | | |", 1)
+	tk := checkPlanReady(t, p, frame)
+	os.MkdirAll(tk.Path("repo", "app"), 0o755)
+	os.WriteFile(tk.Path("repo", "app", "invite.py"), []byte("x = 1\n"), 0o644)
+	got := answerOf(p.Mach("intent", "check-plan", "LOCAL-001"))
+	if got["status"] != "PLANNED" {
+		t.Fatalf("%v", got)
+	}
+	plan, _ := os.ReadFile(tk.Path("plan.md"))
+	for _, row := range []string{"| `tests/invite_test.py` | create | T01 |", "| `app/invite.py` | modify | T02 |"} {
+		if !strings.Contains(string(plan), row) {
+			t.Errorf("the map lacks %q:\n%s", row, plan)
+		}
+	}
+	if strings.Contains(string(plan), fillTouch) {
+		t.Error("the mark is still there")
+	}
+	if _, ok := FillTouchMap(testPlan, tk.Path("repo")); ok {
+		t.Error("a map the engineer wrote was written again")
+	}
+}
+
+// A slice too small for scouts gets none; the command says so and changes nothing.
+func TestScoutsAreLaidOutOnlyForAPlanBigEnough(t *testing.T) {
+	t.Parallel()
+	p := project(t)
+	finalized(t, p)
+	tk := ticket(t, p, "LOCAL-001")
+	got := answerOf(p.Mach("intent", "plan-scouts", "LOCAL-001"))
+	spec, err := readPlanSpec(tk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := len(skeletonTasks(spec))
+	units, _ := got["units"].([]any)
+	if n < ScoutsFromTasks {
+		if got["wanted"] != false || len(units) != 0 || exists(tk.Path(notesDir)) {
+			t.Fatalf("%d tasks: %v", n, got)
+		}
+		return
+	}
+	if got["wanted"] != true || len(units) == 0 {
+		t.Fatalf("%d tasks: %v", n, got)
+	}
+	first := units[0].(map[string]any)
+	if !strings.Contains(first["prompt"].(string), "You only read") || !strings.HasSuffix(first["note"].(string), "U01.md") {
+		t.Errorf("%v", first)
+	}
+}
+
+// A plan big enough gets one scout per part of the skeleton: a test task with the [impl] stub after it, each told what
+// to find and where to write, and told to change nothing.
+func TestOneScoutPerPartOfABigSkeleton(t *testing.T) {
+	t.Parallel()
+	p := project(t)
+	finalized(t, p)
+	tk := ticket(t, p, "LOCAL-001")
+	var spec map[string]any
+	if err := store.Read(tk.Path("spec.json"), &spec); err != nil {
+		t.Fatal(err)
+	}
+	scenarios, _ := spec["scenarios"].([]any)
+	for i := len(scenarios) + 1; i <= 6; i++ {
+		scenarios = append(scenarios, map[string]any{"id": fmt.Sprintf("AC-%02d", i), "title": fmt.Sprintf("Scenario %d", i)})
+	}
+	spec["scenarios"] = scenarios
+	if err := store.Write(tk.Path("spec.json"), spec); err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(tk.Path(notesDir), 0o755)
+	os.WriteFile(tk.Path(notesDir, "U02.md"), []byte("already looked up\n"), 0o644)
+	var got Scouts
+	p.Mach("intent", "plan-scouts", "LOCAL-001").OK().Into(&got)
+	if !got.Wanted || len(got.Units) < 4 {
+		t.Fatalf("%+v", got)
+	}
+	seen := map[string]bool{}
+	for _, u := range got.Units {
+		if len(u.Tasks) == 0 || !strings.Contains(u.Prompt, u.Note) || !strings.Contains(u.Prompt, "change, create and delete nothing") {
+			t.Errorf("%+v", u)
+		}
+		for _, id := range u.Tasks {
+			if seen[id] {
+				t.Errorf("%s is in two units", id)
+			}
+			seen[id] = true
+		}
+	}
+	// A unit whose note is already written needs no scout: asking twice starts none twice.
+	if got.Units[0].Have || !got.Units[1].Have {
+		t.Errorf("which units have a note: %v %v", got.Units[0].Have, got.Units[1].Have)
+	}
+}
+
+// The scouts' proposed lines are written into the skeleton for their own tasks only, where the line is still blank; the
+// task's number, kind and spec IDs stay MACH's, and a line that cannot stand is left for the engineer.
+func TestScoutsLinesAreMergedIntoTheSkeleton(t *testing.T) {
+	t.Parallel()
+	p := project(t)
+	finalized(t, p)
+	tk := ticket(t, p, "LOCAL-001")
+	answerOf(p.Mach("intent", "plan-brief", "LOCAL-001")) // writes the skeleton
+	before, _ := os.ReadFile(tk.Path("plan.md"))
+	if !strings.Contains(string(before), "- [ ] T01 [") || !strings.Contains(string(before), FillMark) {
+		t.Fatalf("no skeleton:\n%s", before)
+	}
+	os.MkdirAll(tk.Path(notesDir), 0o755)
+	// The skeleton is tests first: T01 creates the stubs, the tests follow, then the code. The first unit is the first
+	// test task and the code task that makes it pass.
+	var laid Scouts
+	spec, _ := readPlanSpec(tk)
+	tasks := skeletonTasks(spec)
+	test, code := "", ""
+	for i, task := range tasks {
+		id := fmt.Sprintf("T%02d", i+1)
+		if task.unit == 1 && task.kind == "test" {
+			test = id
+		}
+		if task.unit == 1 && task.kind == "impl" && code == "" {
+			code = id
+		}
+	}
+	_ = laid
+	if test == "" || code == "" || !isTestsFirst(tasks) {
+		t.Fatalf("the skeleton's first unit: %q %q", test, code)
+	}
+	os.WriteFile(tk.Path(notesDir, "U01.md"), []byte("## Files to change\n- None found.\n\n## Signatures\n`app/invite/rules.py`\n\n```\ndef may_invite(admin, email): ...\n```\n\n## Task lines\n"+
+		"- "+test+": The invitation rules, one table-driven test — `tests/test_invite_rules.py` (FR-99)\n"+
+		"- "+code+": Make the invitation rules pass: add the rule check — `app/invite/rules.py`, `app/invite/__init__.py`\n"+
+		"- T99: Not this unit's task — `app/other.py`\n"), 0o644)
+	var got LinesMerged
+	p.Mach("intent", "plan-merge", "LOCAL-001").OK().Into(&got)
+	if !contains(got.Filled, test) || !contains(got.Filled, code) || contains(got.Filled, "T99") {
+		t.Fatalf("%+v", got)
+	}
+	plan, _ := os.ReadFile(tk.Path("plan.md"))
+	for _, said := range []string{"- [ ] " + test + " [test] The invitation rules, one table-driven test — `tests/test_invite_rules.py` (",
+		"- [ ] " + code + " [impl] Make the invitation rules pass: add the rule check — `app/invite/rules.py`, `app/invite/__init__.py` (",
+		"def may_invite(admin, email): ..."} {
+		if !strings.Contains(string(plan), said) {
+			t.Errorf("the plan lacks %q:\n%s", said, plan)
+		}
+	}
+	if strings.Contains(string(plan), "FR-99") || strings.Contains(string(plan), "app/other.py") || strings.Contains(string(plan), fillInterfaces) {
+		t.Errorf("a scout's own IDs or another unit's task reached the plan, or the signatures did not:\n%s", plan)
+	}
+	// A second merge finds those lines written and touches nothing.
+	p.Mach("intent", "plan-merge", "LOCAL-001").OK().Into(&got)
+	if len(got.Filled) != 0 {
+		t.Errorf("merged twice: %+v", got)
+	}
+}
+
+// The decision matrix's cases are written out as data when the plan brief is, with each case's exact message taken out
+// of its outcome, so the matrix's test is built from them and not retyped from the spec.
+func TestTheDecisionMatrixsCasesAreWrittenAsData(t *testing.T) {
+	t.Parallel()
+	p := project(t)
+	finalized(t, p)
+	tk := ticket(t, p, "LOCAL-001")
+	var spec map[string]any
+	if err := store.Read(tk.Path("spec.json"), &spec); err != nil {
+		t.Fatal(err)
+	}
+	spec["decision_matrix"] = map[string]any{"rules": []any{map[string]any{"id": "R1", "covers": []string{"FR-01"}}},
+		"cases": []any{map[string]any{"id": "R1-1", "rule": "R1", "conditions": map[string]any{"Admin active": "No"},
+			"expected_outcome": `Rejected with "Your account is suspended."`, "side_effects": "None", "covers": []string{"FR-01"}}}}
+	if err := store.Write(tk.Path("spec.json"), spec); err != nil {
+		t.Fatal(err)
+	}
+	answerOf(p.Mach("intent", "plan-brief", "LOCAL-001"))
+	var cases []MatrixCase
+	if err := store.Read(tk.Path(MatrixCasesFile), &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) != 1 || cases[0].ID != "R1-1" || cases[0].Message != "Your account is suspended." || cases[0].Conditions["Admin active"] != "No" {
+		t.Fatalf("%+v", cases)
 	}
 }
