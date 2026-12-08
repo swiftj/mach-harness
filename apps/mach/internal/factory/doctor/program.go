@@ -266,6 +266,17 @@ func (s *session) checkWorkflows() []Row {
 		"Nothing to fix for the work to go on. To run through the workflow, workflows need allowing (disableWorkflows in the organization's managed settings).")}
 }
 
+// checkFactoryTools is said only when the Factory's allowed tools are an earlier MACH's.
+func (s *session) checkFactoryTools(ctx context.Context) []Row {
+	if s.needs.ConsentOutdated == nil || !s.needs.ConsentOutdated(ctx, s.project) {
+		return nil
+	}
+	return []Row{row("factory_tools", "Factory tools", Fail, "The Factory was turned on here by an earlier MACH, and the tools it was allowed then "+
+		"name Python scripts this version no longer has, so nothing can run in the background until they are carried over.",
+		"Run: .factory/bin/mach install  (it replaces those scripts with MACH's one program and keeps everything else you allowed), "+
+			"or /mach factory start to choose again.")}
+}
+
 // checkExecutionsStart is said only when the Factory recorded that no execution can start here.
 func (s *session) checkExecutionsStart() []Row {
 	if !s.factory || s.needs.CannotStart == nil {

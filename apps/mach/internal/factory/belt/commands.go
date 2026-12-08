@@ -1,6 +1,7 @@
 package belt
 
 import (
+	"cmp"
 	"flag"
 	"fmt"
 	"regexp"
@@ -29,7 +30,8 @@ func (b *Belt) Commands() []*cli.Command {
 			Run: func(c *cli.Call) (any, error) { return b.where(c) }},
 		{Name: "preflight", Summary: "for the belt: is this a MACH project, the audit's state, an observe pass due, tuning tickets ready; reads only",
 			NoProject: true, Run: func(c *cli.Call) (any, error) { return b.preflight(c) }},
-		{Name: "review-start", Summary: "start the review round and name its seats, one prompt each", Args: "<ticket>",
+		{Name: "review-start", Summary: "start the review round and name its seats, one prompt each", Args: "<ticket> [--holder <H>]",
+			Flags: stepHolder,
 			Run: func(c *cli.Call) (any, error) {
 				r, id, err := b.oneTicket(c)
 				if err != nil {
@@ -38,9 +40,10 @@ func (b *Belt) Commands() []*cli.Command {
 				if s, err := r.outOfScope(id); err != nil || s != nil {
 					return nil, scopeRefusal(s, err)
 				}
-				return b.SeatPanel(c, id)
+				return b.SeatPanel(c, id, *c.Flags.(*string))
 			}},
-		{Name: "review-tally", Summary: "count the review votes", Args: "<ticket>",
+		{Name: "review-tally", Summary: "count the review votes", Args: "<ticket> [--holder <H>]",
+			Flags: stepHolder,
 			Run: func(c *cli.Call) (any, error) {
 				r, id, err := b.oneTicket(c)
 				if err != nil {
@@ -49,7 +52,7 @@ func (b *Belt) Commands() []*cli.Command {
 				if s, err := r.outOfScope(id); err != nil || s != nil {
 					return nil, scopeRefusal(s, err)
 				}
-				return b.tally(c, id)
+				return b.tally(c, id, *c.Flags.(*string))
 			}},
 		{Name: "lanes-start", Summary: "the lanes to start now, one builder each, with the grant from the free places", Args: "<ticket> --holder <H|new>",
 			Flags: func(fs *flag.FlagSet) any { return laneFlagSet(fs, true) },
@@ -249,7 +252,7 @@ func (b *Belt) nextFor(c *cli.Call, given string, headless bool, holder string, 
 	}
 	if seat && found.Action == "review" && !found.Stop {
 		// The belt's one question: the round is started here and its seats come back with the step.
-		if panel, err := b.SeatPanel(c, id); err != nil {
+		if panel, err := b.SeatPanel(c, id, cmp.Or(found.Holder, holder)); err != nil {
 			if _, ok := refusal.As(err); !ok && !strings.Contains(err.Error(), work.NotJoined) {
 				return nil, err
 			}
@@ -280,6 +283,20 @@ func (b *Belt) notifyWait(r *run, headless bool, s *Step) {
 		return
 	}
 	b.n.NotifyWait(r.c, s.TicketID, s.StageOf(), s.NeedsOf())
+}
+
+// stepHolder is --holder on review-start and review-tally: the holder the review step was claimed for, passed on to the
+// review station, which needs it once a person has taken the ticket over.
+func stepHolder(fs *flag.FlagSet) any {
+	return fs.String("holder", "", "the holder this step was claimed for (from next)")
+}
+
+// held is a station command's words with the holder passed on, when there is one.
+func held(holder string, args ...string) []string {
+	if holder == "" {
+		return args
+	}
+	return append([]string{"--holder", holder}, args...)
 }
 
 type interruptedFlags struct {

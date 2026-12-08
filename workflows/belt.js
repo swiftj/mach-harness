@@ -89,6 +89,26 @@ function cleanStep(step, agentTypes) {
   return { step: out, note }
 }
 // END cleanStep
+// BEGIN cleanSeats: a pure function, evaluated on its own by the Go tests (apps/mach/internal/factory/belt, beltjs_test.go).
+// A relay copies the panel's seats, and a model's copy is not trusted: a seat is only ever a reviewer, so a seat whose
+// agent type is absent, or is anything but the reviewer's two names, runs as the reviewer this install has. A seat with
+// no prompt is left out.
+function cleanSeats(seats, reviewer) {
+  const clean = value => (typeof value === 'string' ? value.trim().replace(/^["'`\s]+|["'`\s]+$/g, '') : '')
+  const out = []
+  const notes = []
+  for (const seat of Array.isArray(seats) ? seats : []) {
+    if (!seat || typeof seat.prompt !== 'string' || !seat.prompt.trim()) continue
+    let agentType = clean(seat.agent_type)
+    if (agentType.replace(':', '-') !== 'mach-reviewer') {
+      if (agentType) notes.push(`the ${clean(seat.role) || 'review'} seat named the agent type '${agentType.slice(0, 40)}', which is not the reviewer; it runs as ${reviewer}`)
+      agentType = reviewer
+    }
+    out.push({ role: clean(seat.role) || 'review', model: clean(seat.model), agent_type: agentType, prompt: seat.prompt })
+  }
+  return { seats: out, notes }
+}
+// END cleanSeats
 // BEGIN cleanSchedule: a pure function, evaluated on its own by the Go tests (apps/mach/internal/factory/belt, beltjs_test.go).
 // A relay copies mach schedule's answer, and a model's copy is not trusted. Only tickets still pending are started,
 // each once; running never exceeds the ceiling the relay read, nor `most`; an unreadable ceiling counts as 1. A ticket
@@ -405,10 +425,28 @@ async function testsAtOnce(ticket) {
     )))
 }
 
+// A worker that cannot start at all because this install has no agent of its type is a fault in the setup, not an ending
+// to wait out: starting it again would fail the same way. `start` answers a NotStarted for it, and anything else as agent does.
+class NotStarted { constructor(why) { this.why = why } }
+const notInstalled = error => /agent type .*(not found|unknown|does not exist)|(unknown|no such) (sub)?agent type/i.test(String((error && error.message) || error || ''))
+function start(prompt, opts) {
+  return Promise.resolve().then(() => agent(prompt, opts)).catch(error => {
+    if (notInstalled(error)) return new NotStarted(String((error && error.message) || error).slice(0, 300))
+    throw error
+  })
+}
+function setupFault(ticket, stage, what, notStarted, stations) {
+  return { ticket, outcome: 'error', stage: stage || '', waiting_for: 'a person: MACH\'s agents are not all installed here',
+    reason: `${what} could not start: ${notStarted.why}. This is the setup, not the work, and nothing done so far is lost. ` +
+      'Run .factory/bin/mach upgrade in the project\'s own folder, restart Claude Code so it loads the agents, then run the ticket again.', stations }
+}
+// The reviewer as this install names it: with a colon once any step named a worker so (the plugin a supervised execution loads).
+let REVIEWER = 'mach-reviewer'
+
 function clerk(command, schema, label, phase) {
   return agent(
     'Run exactly the one command in the code block below, complete and unchanged, including its last words, and nothing else:\n\n' +
-      '```bash\n' + `${MACH} ${command}${HOLDER && /^(next|schedule|lanes-start|lanes-join|lanes-hand-back) /.test(command) ? ' --holder ' + HOLDER : ''} --project ${PROJECT} --json` + '\n```\n\n' +
+      '```bash\n' + `${MACH} ${command}${HOLDER && /^(next|schedule|review-start|review-tally|lanes-start|lanes-join|lanes-hand-back) /.test(command) ? ' --holder ' + HOLDER : ''} --project ${PROJECT} --json` + '\n```\n\n' +
       'Report the fields of the JSON it prints, copied exactly; use an empty string where a field is null or absent. ' +
       'If the JSON has a "refused" object, the command refused: copy that object as "refused" where the report has that field, set "action" (or "outcome", or "status") to "ERROR", set any true/false field to false, and put the refusal\'s "message" in "reason" (or "detail"). ' +
       'If it prints a "fault" object, prints no JSON, or fails, do the same with its error text. ' +
@@ -451,10 +489,18 @@ async function review(ticket, seated) {
   }
   // Every seat is a fresh agent that sees only its own prompt: a role, and where to look. A seat whose agent ended with no
   // answer is started again, alone, after a wait.
-  let seats = panel.seats
+  const read = cleanSeats(panel.seats, REVIEWER)
+  for (const note of read.notes) log(`${ticket}: ${note}`)
+  let seats = read.seats
+  if (!seats.length) return 'the review panel could not be seated'
   for (;;) {
-    const said = await parallel(seats.map(seat => () =>
-      agent(seat.prompt, { agentType: seat.agent_type, model: seat.model, label: `${ticket}: ${seat.role} reviewer`, phase: 'Review' })))
+    const said = await parallel(seats.map(seat => () => {
+      const opts = { agentType: seat.agent_type, label: `${ticket}: ${seat.role} reviewer`, phase: 'Review' }
+      if (seat.model) opts.model = seat.model
+      return start(seat.prompt, opts)
+    }))
+    const missing = (said || []).find(item => item instanceof NotStarted)
+    if (missing) return missing
     const ended = seats.filter((seat, index) => (said || [])[index] === null || (said || [])[index] === undefined)
     if (!ended.length) break
     const read = await pickUp(ticket, 'review', 'review@seats', 'Review')
@@ -512,8 +558,10 @@ async function buildLanes(ticket) {
       const reports = await parallel(answer.lanes.map(lane => () => {
         const opts = { agentType: lane.agent_type, label: `${ticket}: lane ${lane.lane}`, phase: 'Build' }
         if (lane.model) opts.model = lane.model
-        return agent(lane.prompt, opts)
+        return start(lane.prompt, opts)
       }))
+      const missing = (reports || []).find(item => item instanceof NotStarted)
+      if (missing) return setupFault(ticket, 'building', 'A lane\'s builder', missing)
       answer.lanes.forEach((lane, index) => { said[lane.lane] = typeof (reports || [])[index] === 'string' ? reports[index].slice(0, 1500) : '' })
       const ended = answer.lanes.filter((lane, index) => (reports || [])[index] === null || (reports || [])[index] === undefined)
       if (ended.length) {
@@ -595,8 +643,9 @@ async function runTicket(ticket, prepare) {
     done.push(step.action)
     if (step.action === 'review') {
       const refused = seat && typeof asked.seat_refused === 'string' ? asked.seat_refused.trim() : ''
-      const seats = seat && Array.isArray(asked.seats) ? asked.seats.filter(item => item && AGENT_TYPES.includes(item.agent_type) && typeof item.prompt === 'string' && item.prompt.trim()) : []
+      const seats = seat && Array.isArray(asked.seats) ? asked.seats.filter(item => item && typeof item.prompt === 'string' && item.prompt.trim()) : []
       const problem = await review(ticket, refused ? { refused, seats: [] } : seats.length ? { seats } : null)
+      if (problem instanceof NotStarted) return setupFault(ticket, step.stage, 'The review panel', problem, done)
       if (problem && typeof problem === 'object') return interrupted(ticket, step.stage, problem, done)
       if (problem) return { ticket, outcome: 'error', reason: problem, stations: done }
       continue
@@ -618,8 +667,10 @@ async function runTicket(ticket, prepare) {
     // The worker and the model are both the station's choice: the model is the project's setting, or the one this machine
     // stepped down to, and it is passed whether or not the step names an agent type.
     if (step.agent_type) opts.agentType = step.agent_type
+    if (step.agent_type.includes(':')) REVIEWER = step.agent_type.split(':')[0] + ':reviewer'
     if (step.model) opts.model = step.model
-    const reported = await agent(step.prompt, opts)
+    const reported = await start(step.prompt, opts)
+    if (reported instanceof NotStarted) return setupFault(ticket, step.stage, `The ${step.action} step's worker`, reported, done)
     if (reported === null || reported === undefined) {
       // Its agent died on an API or network error (or was skipped): not about the work. Wait, then ask for the same step again; this
       // start again is not a repeat of the step and costs no step.

@@ -94,6 +94,21 @@ var (
 	realWords = []string{"already checked out", "already exists", "already used by worktree", "invalid reference", "not a valid", "is not a commit"}
 )
 
+// WorktreesFolderFix is what to do when Git's own worktrees folder (.git/worktrees) is missing and could not be made from
+// here; "" when the folder is there. Git deletes that folder with the last worktree, and a sandbox that protects a
+// worktree's Git folder refuses to let Git make it again. MACH puts it back after every removal, so this is only met in a
+// repository where something else removed the last worktree.
+func WorktreesFolderFix(ctx context.Context, project string) string {
+	repo := gitx.At(project)
+	dir := repo.WorktreesDir(ctx)
+	if dir == "" || repo.KeepWorktrees(ctx) {
+		return ""
+	}
+	return "Git's own folder for worktrees is missing (" + dir + "), and it could not be made from here: Git deletes it with the last " +
+		"worktree, and a sandbox then refuses to let it be made again. Make it once, in a terminal outside Claude Code: mkdir -p " +
+		proc.Quote(dir) + ", then run this again."
+}
+
 // Error is a checkout that could not be made or kept in line. Its message says what Git said and what to do; nothing was
 // left behind unless it says so. Step is the step that failed ("version", "exists", "setting", "add", "sparse", "reset",
 // "clone", "sync") and Said is Git's words, so CreateCheckout can tell a sandbox's refusal from a real error.
@@ -387,6 +402,10 @@ func Create(ctx context.Context, project, repo, branch, start string) error {
 		if left := undo(ctx, project, repo, branch, madeBranch); len(left) > 0 {
 			tail = " These could not be removed and need a person: " + strings.Join(left, "; ") + "."
 		}
+		if fix := WorktreesFolderFix(ctx, project); fix != "" && s.step == "add" {
+			return &Error{Message: fmt.Sprintf("Git could not make the ticket's workspace: %s said: %s.%s %s", s.label, said(res), tail, fix),
+				Step: s.step, Said: said(res)}
+		}
 		return &Error{Message: fmt.Sprintf("Git could not make the ticket's workspace: %s said: %s.%s "+
 			"Fix what Git reports (run /mach doctor: it makes a throwaway workspace the same way), then run this again.", s.label, said(res), tail),
 			Step: s.step, Said: said(res)}
@@ -635,8 +654,13 @@ func CreateClone(ctx context.Context, project, repo, branch, start string) error
 		if present(repo) {
 			tail = " The folder " + repo + " could not be removed and needs a person."
 		}
-		return &Error{Message: fmt.Sprintf("Git could not make the ticket's clone: %s said: %s.%s Fix what Git reports, then run this again.",
-			s.label, said(res), tail), Step: "clone", Said: said(res)}
+		fix := "Fix what Git reports, then run this again."
+		if strings.Contains(strings.ToLower(said(res)), "could not lock config file") {
+			fix = "A sandbox that protects every repository's .git/config refuses a new clone its own settings, so a clone cannot be made " +
+				"while that sandbox is on: a worktree is the way here."
+		}
+		return &Error{Message: fmt.Sprintf("Git could not make the ticket's clone: %s said: %s.%s %s", s.label, said(res), tail, fix),
+			Step: "clone", Said: said(res)}
 	}
 	keepOut(ctx, project, repo)
 	err := SyncIn(ctx, project, repo, nil)

@@ -213,6 +213,36 @@ const OutdatedConsent = "The Factory was turned on here by an earlier MACH, and 
 	"this version no longer has. MACH does not change what you allowed by itself: /mach factory start turns the Factory on again with the " +
 	"tools this version runs with, and says what they allow."
 
+// Renew carries an outdated grant over to the tools this version runs with: every rule that names a Python script goes,
+// MACH's one program takes their place, and whatever else a person allowed is kept, as are the limits and every other
+// choice. It is only ever a person's own step (mach install, which an upgrade runs), never the Factory's: reading a grant
+// widens nothing. It reports whether the grant was renewed.
+func Renew(ctx context.Context, m Machine, project string) (bool, error) {
+	p := Read(ctx, m, project)
+	if !p.Outdated {
+		return false, nil
+	}
+	r := p.Record
+	tools := DefaultTools(project)
+	for _, t := range r.AllowedTools {
+		lower := strings.ToLower(t)
+		if t = strings.TrimSpace(t); t == "" || strings.Contains(lower, ".py") || strings.Contains(lower, "python") || slices.Contains(tools, t) {
+			continue
+		}
+		tools = append(tools, t)
+	}
+	r.Enabled, r.AllowedTools = true, tools
+	if err := Save(ctx, project, r); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// RenewedConsent is what install says after Renew.
+const RenewedConsent = "factory  the Factory was turned on here by an earlier MACH, and the tools it was allowed named Python scripts this " +
+	"version no longer has. They are replaced by MACH's one program (.factory/bin/mach), which does the same work; the limits and " +
+	"everything else you allowed are as they were. /mach factory status says what is allowed, and /mach factory disable turns it off."
+
 // Read is the policy in force on this machine for this project folder: disabled unless everything checks out.
 func Read(ctx context.Context, m Machine, project string) Policy {
 	disabled := Policy{Record: Record{Autonomy: "observe"}, Source: DefaultDisabled, Problems: []string{}}

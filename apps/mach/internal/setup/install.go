@@ -3,6 +3,7 @@ package setup
 import (
 	"fmt"
 	"io/fs"
+	"mach/internal/factory/supervise/policy"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -262,6 +263,14 @@ func install(c *cli.Call, n Needs, f *installFlags) (any, error) {
 	for _, note := range []string{worktreeSetting(c, project, s.dry), clearOldErrors(project, n.Version, s.dry)} {
 		if note != "" {
 			answer.Notes = append(answer.Notes, note)
+		}
+	}
+	if !s.dry {
+		// A Factory an earlier MACH turned on here is carried over, so nobody first hears of it when a decision is recorded.
+		if renewed, err := policy.Renew(c, policy.System(), project); err != nil {
+			answer.Notes = append(answer.Notes, "factory  the Factory's allowed tools could not be carried over to this version ("+err.Error()+"). /mach factory start turns it on again.")
+		} else if renewed {
+			answer.Notes = append(answer.Notes, policy.RenewedConsent)
 		}
 	}
 	if scaffold {

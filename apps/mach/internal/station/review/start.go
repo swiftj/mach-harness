@@ -35,6 +35,7 @@ type Started struct {
 	HumanApprovalRequired bool              `json:"human_approval_required"`
 	HumanApprovalReasons  []string          `json:"human_approval_reasons"`
 	Panel                 []Seat            `json:"panel"`
+	AgentType             string            `json:"agent_type,omitzero"` // the sub-agent every seat is started as
 	DiffStat              string            `json:"diff_stat"`
 	OwedAfterRelease      []string          `json:"owed_after_release,omitzero"`
 	SecurityScan          StartedScan       `json:"security_scan"`
@@ -326,7 +327,7 @@ func (s *Station) Start(ctx context.Context, t *work.Ticket) (*Started, error) {
 		SecurityScan: StartedScan{Enabled: found.Enabled, Flagged: found.Flagged, Secrets: len(found.Secrets), Dependencies: len(found.Dependencies),
 			ToAnswer: toAnswer, AnsweringSeat: found.AnsweringSeat, PanelChange: found.PanelChange},
 		Prompts: s.prompts(t, rules.panel, out0(r.folder)),
-		Next:    "Start one fresh reviewer per panel seat, in parallel, each on its seat's model, with exactly its prompt from `prompts`. Then run tally."}
+		Next:    "Start one fresh reviewer per panel seat, in parallel, each as the sub-agent in `agent_type`, on its seat's model, with exactly its prompt from `prompts`. Then run tally."}
 	if p.OwedAfterRelease != nil {
 		out.OwedAfterRelease = p.OwedAfterRelease.Said
 	}

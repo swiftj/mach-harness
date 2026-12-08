@@ -43,7 +43,15 @@ func (s *Station) Commands() []*cli.Command {
 	}
 	verbs := []verb{
 		{name: "start", summary: "check the gates and write the review packet", args: "<ticket>", changes: true, station: "review",
-			run: func(c *cli.Call, t *work.Ticket, _ *flags) (any, error) { return s.Start(c, t) }},
+			run: func(c *cli.Call, t *work.Ticket, _ *flags) (any, error) {
+				out, err := s.Start(c, t)
+				if err != nil {
+					return nil, err
+				}
+				// Every seat is the reviewer, by the name this install gives it: said so a seat is never started as anything else.
+				out.AgentType = work.NamesFor(c.Env).Agent("reviewer")
+				return out, nil
+			}},
 		{name: "submit", summary: "record one reviewer's findings; the vote follows from them", args: "<ticket> --reviewer <seat>", station: "review",
 			flags: func(fs *flag.FlagSet, f *flags) {
 				f.reviewer = fs.String("reviewer", "", "the seat: architecture, security, product or general")

@@ -92,6 +92,9 @@ func (s *session) checkWorkspace() []Row {
 	// turnOn names the setting only while it is off: when it is on already, turning it on changes nothing, so what
 	// Git was refused is what to allow.
 	turnOn := func() string {
+		if fix := workspace.WorktreesFolderFix(ctx, s.project); fix != "" {
+			return fix + " Until then no ticket can be opened."
+		}
 		if workspace.SettingOn(ctx, s.project) {
 			return workspace.Setting + " is already on in this repository, so turning it on would change nothing. Git itself was " +
 				"refused a write it needs, in its own words above: let Git write in this repository's .git/worktrees folder and " +

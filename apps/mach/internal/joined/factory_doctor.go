@@ -13,6 +13,7 @@ import (
 	"mach/internal/factory/intake/specs"
 	"mach/internal/factory/models"
 	"mach/internal/factory/supervise/executor"
+	"mach/internal/factory/supervise/policy"
 	"mach/internal/issues"
 	"mach/internal/setup"
 	"mach/internal/station/audit"
@@ -46,6 +47,9 @@ func (f *Factory) doctorNeeds() doctor.Needs {
 			}
 			found := f.System.Procs(env).SessionLookup(ctx)
 			return doctor.SessionFound{By: found.By, PSRead: found.PSRead}
+		},
+		ConsentOutdated: func(ctx context.Context, project string) bool {
+			return policy.Read(ctx, policy.System(), project).Outdated
 		},
 		Workflows: func(env func(string) string) string {
 			return executor.WorkflowsSwitchedOff(env, executor.ManagedSettingsFiles())

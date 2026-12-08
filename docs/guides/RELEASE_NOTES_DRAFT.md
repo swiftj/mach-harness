@@ -2,6 +2,28 @@
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
+## What changed in 0.50.7
+
+Fixes from two reports on 0.50.6.
+
+**Review**
+
+- **A review seat always starts as the reviewer.** When the workflow was handed a seat with a missing or made-up agent type, every seat failed to start. The workflow now starts such a seat as the reviewer and says so.
+- **`mach review start` names the agent.** Its answer carries `agent_type`, the agent every seat is started as.
+- **Review works on a ticket a person took over.** `mach review-start` and `mach review-tally` take `--holder` and pass it to the review station.
+- **An agent that is not installed is a setup problem.** The ticket ends saying what to do: run `.factory/bin/mach upgrade`, then restart Claude Code. It is no longer recorded as an interruption and started again.
+
+**The Factory**
+
+- **An upgrade carries the Factory's allowed tools over.** A Factory turned on by MACH 0.38 was allowed Python scripts that no longer exist, and a person found out only when a decision was recorded. `mach install`, which every upgrade runs, now replaces those scripts with MACH's one program. Your limits, any other tools you allowed, and a Factory you turned off stay as they were.
+- **The doctor says so.** `/mach doctor` has a "Factory tools" row while the allowed tools are still an earlier version's.
+
+**Ticket workspaces**
+
+- **Tickets can be opened after the last one is cleaned up.** Git deletes its `.git/worktrees` folder with the last worktree, and Claude Code's sandbox then refused to let Git make it again. MACH now puts the folder back after every worktree it removes and looks for it before it makes one.
+- **The error names the fix.** If the folder is still missing and cannot be made, the error and the doctor's "Ticket workspaces" row name the folder and the one `mkdir -p` command that makes it.
+- **A clone that cannot be made says why.** When the sandbox refuses a new clone its `.git/config`, the error says a clone cannot be made under that sandbox.
+
 ## What changed in 0.50.6
 
 Planning and building are done by several agents at once.

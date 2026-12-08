@@ -781,7 +781,7 @@ func TestBeltJSPassesOneHolderOnEveryNextAndSchedule(t *testing.T) {
 		switch strings.Split(a, " ")[0] {
 		case "next", "schedule":
 			claimed = append(claimed, a)
-		case "where", "preflight", "status", "review-start", "review-tally":
+		case "where", "preflight", "status":
 			others = append(others, a)
 		}
 	}
@@ -1359,5 +1359,39 @@ func TestBeltJSTakesTheRealLanesAnswerAsPrinted(t *testing.T) {
 	}
 	if e := str(obj(got["one_more_sentence"])["error"]); e != "lane L1's prompt is not the build station's own prompt for that lane" {
 		t.Errorf("one more sentence: %v", got["one_more_sentence"])
+	}
+}
+
+// A seat is only ever the reviewer: a relay's copy that names anything else, or nothing, runs as the reviewer this install
+// has, and a seat with no prompt is left out.
+func TestBeltJSSeatsOnlyEverRunAsTheReviewer(t *testing.T) {
+	cases := js{
+		"invented": []js{{"role": "security", "model": "opus", "agent_type": "task-executor", "prompt": "look"}},
+		"absent":   []js{{"role": "product", "model": "sonnet", "prompt": "look"}},
+		"plugin":   []js{{"role": "product", "model": "sonnet", "agent_type": "mach:reviewer", "prompt": "look"}},
+		"empty":    []js{{"role": "product", "model": "sonnet", "agent_type": "mach-reviewer", "prompt": " "}},
+	}
+	got := evalCases(t, section(t, beltSource(t), "cleanSeats"), cases, "cleanSeats(v, 'mach-reviewer')")
+	for name, want := range map[string]string{"invented": "mach-reviewer", "absent": "mach-reviewer", "plugin": "mach:reviewer"} {
+		seats := list(obj(got[name])["seats"])
+		if len(seats) != 1 || obj(seats[0])["agent_type"] != want {
+			t.Errorf("%s: %v", name, got[name])
+		}
+	}
+	if notes := list(obj(got["invented"])["notes"]); len(notes) != 1 || !strings.Contains(str(notes[0]), "task-executor") {
+		t.Errorf("the invented type is not said: %v", got["invented"])
+	}
+	if len(list(obj(got["empty"])["seats"])) != 0 || len(list(obj(got["absent"])["notes"])) != 0 {
+		t.Errorf("%v %v", got["empty"], got["absent"])
+	}
+}
+
+// The review's own commands carry the run's holder, which the review station needs once a person has taken the ticket.
+func TestBeltJSPassesItsHolderToTheReview(t *testing.T) {
+	needNode(t)
+	holder := strings.Repeat("0123456789abcdef", 2)
+	got := runScripted(t, []string{"A"}, js{"A": "verified"}, js{"holder": holder})
+	if !slices.Contains(got.Asked, "review-tally A --holder "+holder) {
+		t.Errorf("asked %v", got.Asked)
 	}
 }
