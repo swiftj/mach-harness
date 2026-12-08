@@ -228,7 +228,8 @@ func (s *session) checkSession(ctx context.Context) []Row {
 const sideloadKey = "disableSideloadFlags"
 
 const factoryNeedsPluginDir = "The Factory starts every execution with Claude Code's --plugin-dir, so it can run none here, in the " +
-	"background or tied to this session. /mach pull and /mach <ticket> still do the work in this conversation, step by step."
+	"background or tied to this session. /mach pull and /mach <ticket> still do the work from this conversation, through the belt workflow, " +
+	"which needs no --plugin-dir."
 
 func (s *session) checkManagedSettings() []Row {
 	const id, title = "managed_settings", "Organization settings"
@@ -248,6 +249,21 @@ func (s *session) checkManagedSettings() []Row {
 	}
 	return []Row{row(id, title, OK, "No managed settings file is on this computer. An organization can also send its settings from its "+
 		"account, which the doctor cannot read; /mach factory start says so if --plugin-dir is switched off.", "")}
+}
+
+// checkWorkflows: a pull from a conversation runs through the belt workflow, which builds a ticket's parts at the same
+// time. Where an organization switches workflows off, the conversation does the same with sub-agents; said only then.
+func (s *session) checkWorkflows() []Row {
+	if s.needs.Workflows == nil {
+		return nil
+	}
+	where := s.needs.Workflows(s.env)
+	if where == "" {
+		return nil
+	}
+	return []Row{row("workflows", "Workflows", Warn, fmt.Sprintf("Claude Code's workflows are switched off here (%s). /mach pull and /mach <ticket> "+
+		"then run from the conversation with sub-agents, still building a ticket's parts at the same time, and say so in one line.", where),
+		"Nothing to fix for the work to go on. To run through the workflow, workflows need allowing (disableWorkflows in the organization's managed settings).")}
 }
 
 // checkExecutionsStart is said only when the Factory recorded that no execution can start here.

@@ -47,6 +47,9 @@ func (f *Factory) doctorNeeds() doctor.Needs {
 			found := f.System.Procs(env).SessionLookup(ctx)
 			return doctor.SessionFound{By: found.By, PSRead: found.PSRead}
 		},
+		Workflows: func(env func(string) string) string {
+			return executor.WorkflowsSwitchedOff(env, executor.ManagedSettingsFiles())
+		},
 		Models: func(ctx context.Context, ask doctor.ModelsAsk) (doctor.ModelsFound, error) {
 			environment := executor.Environment(ask.Environ)
 			return models.Check(ask.Project, ask.Config, ask.Mode, ask.Automatic, ask.Claude, ask.Now, func(names []string) map[string]models.Answer {

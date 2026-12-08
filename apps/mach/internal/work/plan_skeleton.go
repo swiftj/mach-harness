@@ -88,12 +88,52 @@ type SkeletonHeader struct {
 	ADRs        []string
 	TestCommand string
 	Lanes       string // the lanes sentence, said under the test command
+	// LanesWanted: lanes are worth planning for this skeleton. A tests-first skeleton then comes with its parts already
+	// marked: the stubs and every test before the lanes, the code tasks in the lanes, each its own lane until two share
+	// a file.
+	LanesWanted bool
 }
 
 // skeletonTask is one task the skeleton writes.
 type skeletonTask struct {
 	kind, text string
 	ids        []string
+	// unit is the part of the slice the task belongs to: a test task and the [impl] stubs that make it pass share one
+	// (1, 2, ...). 0 for the task that creates the stubs, which belongs to all of them.
+	unit int
+}
+
+// TestsFirstFrom is the fewest test tasks a skeleton holds before it is laid out tests first: the stubs, then every
+// test, then the code. Below it a test and its code are one after the other, as they always were.
+const TestsFirstFrom = 2
+
+const (
+	fillInterfaces = "<fill: for each file the code tasks create or change, the names the tests call, exactly as they will be written: every function, method, class, route or command with its parameters and what it returns. One fenced block per file, under a line naming the file>"
+	stubText       = "Create the files and the empty signatures the Interfaces section names, exactly as written there and doing nothing yet, so every test and every code task agrees on the names — "
+)
+
+// testsFirst lays the skeleton's tasks out tests first when it has TestsFirstFrom test tasks or more: one [contract]
+// task that creates the stubs, every [test] task, then every [impl] stub, each group in its own order. The tests can
+// then be written at the same time, and the code after them in lanes.
+func testsFirst(tasks []skeletonTask) []skeletonTask {
+	var tests, impls []skeletonTask
+	for _, t := range tasks {
+		if t.kind == "test" {
+			tests = append(tests, t)
+		} else {
+			impls = append(impls, t)
+		}
+	}
+	if len(tests) < TestsFirstFrom {
+		return tasks
+	}
+	out := []skeletonTask{{kind: "contract", text: stubText + fillFiles}}
+	return append(append(out, tests...), impls...)
+}
+
+// isTestsFirst reports whether the skeleton's tasks are laid out tests first.
+func isTestsFirst(tasks []skeletonTask) bool {
+	return len(tasks) > 0 && tasks[0].kind == "contract" && tasks[0].unit == 0
 }
 
 // skeletonTasks are the skeleton's tasks: the decision matrix's test and its [impl] stub, each scenario's test and its
@@ -129,6 +169,17 @@ func skeletonTasks(s PlanSpec) []skeletonTask {
 			own = kept
 		}
 		tasks = append(tasks, skeletonTask{kind: "impl", text: "Make " + what + " pass: " + fillChange + " — " + fillFiles, ids: own})
+	}
+	// Each test task opens a unit; the stubs after it belong to it.
+	number := func() []skeletonTask {
+		unit := 0
+		for i := range tasks {
+			if tasks[i].kind == "test" {
+				unit++
+			}
+			tasks[i].unit = max(unit, 1)
+		}
+		return testsFirst(tasks)
 	}
 	if m := s.Matrix; m != nil && len(m.Rules) > 0 {
 		var covers, rules []string
@@ -173,7 +224,7 @@ func skeletonTasks(s PlanSpec) []skeletonTask {
 		tasks = append(tasks, skeletonTask{kind: "test", text: "What no rule and no scenario covers: a test for each requirement and invariant named here — " + fillTestFile, ids: rest})
 		stub("these requirements", rest)
 	}
-	return tasks
+	return number()
 }
 
 // orderIDs is ids in the order the spec defines them.
@@ -294,13 +345,23 @@ func RenderSkeleton(s PlanSpec, h SkeletonHeader) (string, int) {
 		"- **Risk tier:** " + or(h.Risk, fillRisk),
 		"- **Contracts:** " + fillContractsLine,
 		"- **ADRs:** " + adrs, "",
-		"## Contracts", "", "- " + fillContracts, "",
-		"## Tasks", "", "Test command: " + command, ""}
+		"## Contracts", "", "- " + fillContracts, ""}
+	if isTestsFirst(skeletonTasks(s)) {
+		out = append(out, "## Interfaces", "", fillInterfaces, "")
+	}
+	out = append(out, "## Tasks", "", "Test command: "+command, "")
 	if h.Lanes != "" {
 		out = append(out, h.Lanes, "")
 	}
 	tasks := skeletonTasks(s)
+	parts := h.LanesWanted && isTestsFirst(tasks)
+	if parts {
+		out = append(out, "### Before the lanes", "")
+	}
 	for i, task := range tasks {
+		if parts && task.kind == "impl" && tasks[i-1].kind != "impl" {
+			out = append(out, "", "### Lanes", "")
+		}
 		line := fmt.Sprintf("- [ ] T%02d [%s] %s", i+1, task.kind, task.text)
 		if len(task.ids) > 0 {
 			line += " (" + strings.Join(task.ids, ", ") + ")"

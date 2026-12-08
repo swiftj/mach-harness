@@ -39,7 +39,10 @@ type Needs struct {
 	// recent check and automatic is true (""), records on this machine (.factory/local/models.json) what it learnt,
 	// and says what it found. 0.38.1: doctor.check_models over models.py; the check is models.Check, and the need is
 	// here so a test asks no real model.
-	Models func(ctx context.Context, ask ModelsAsk) (ModelsFound, error)
+	// Workflows is where Claude Code's dynamic workflows are switched off on this computer (a managed settings file, or
+	// the environment variable's name); "" when they are not, or nil when this is not joined.
+	Workflows func(env func(string) string) string
+	Models    func(ctx context.Context, ask ModelsAsk) (ModelsFound, error)
 
 	// Browser is the verify station's check of whether a headless browser starts here (verify.CheckScreen), run with
 	// environ for at most timeout. 0.38.1: verify/browser.py check.

@@ -64,3 +64,35 @@ func truthy(x any) bool {
 	}
 	return true
 }
+
+// WorkflowsKey is the managed setting that switches off Claude Code's dynamic workflows, and WorkflowsEnv the
+// environment variable that does the same. A foreground pull runs through the belt workflow; where workflows are off
+// it runs from the conversation with sub-agents.
+const (
+	WorkflowsKey = "disableWorkflows"
+	WorkflowsEnv = "CLAUDE_CODE_DISABLE_WORKFLOWS"
+)
+
+// WorkflowsSwitchedOff is where workflows are switched off on this computer: the managed settings file that sets
+// disableWorkflows, or the environment variable's name; "" when neither does. Reads files only.
+func WorkflowsSwitchedOff(getenv func(string) string, files []string) string {
+	if getenv != nil {
+		if v := getenv(WorkflowsEnv); v != "" && v != "0" && v != "false" {
+			return WorkflowsEnv
+		}
+		if named := getenv(ManagedSettingsEnv); named != "" {
+			files = []string{named}
+		}
+	}
+	for _, path := range files {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var settings map[string]any
+		if json.Unmarshal(data, &settings) == nil && truthy(settings[WorkflowsKey]) {
+			return path
+		}
+	}
+	return ""
+}

@@ -304,15 +304,7 @@ func laneProblems(r laneReading, files map[string][]string) []string {
 			}
 		}
 		sort.Strings(open)
-		if len(open) > 0 {
-			it := "them"
-			if len(open) == 1 {
-				it = "it"
-			}
-			problems = append(problems, fmt.Sprintf("%s [test]%s is before the lanes and tests %s, but no [impl] task before the lanes names %s, so every lane "+
-				"would start from a failing suite. Put the [impl] task that makes %s pass before the lanes too, or move %s into '### Lanes' beside its code",
-				t.id, namedFiles(t.id, files), strings.Join(open, ", "), it, t.id, t.id))
-		}
+		_ = open // tests before the lanes whose code is in the lanes are the plan's ordinary shape now (tests first)
 	}
 	return problems
 }
@@ -407,6 +399,14 @@ func (s *station) runCheckPlan(c *cli.Call) (any, error) {
 		return nil, err
 	}
 	text, err := readText(t.Path("plan.md"))
+	if err == nil {
+		// The file touch map follows from the tasks' own lines: MACH writes it where the engineer left the mark.
+		if filled, ok := FillTouchMap(text, work); ok {
+			if werr := store.WriteFile(t.Path("plan.md"), []byte(filled), 0o644); werr == nil {
+				text = filled
+			}
+		}
+	}
 	if err != nil {
 		return nil, refusal.Newf("plan-missing", "%s is missing.", t.Path("plan.md"))
 	}
@@ -514,12 +514,12 @@ func (s *station) runCheckPlan(c *cli.Call) (any, error) {
 	}
 	if len(taskLines) == 0 {
 		problems = append(problems, "'## Tasks' needs at least one checklist item, such as '- [ ] T01 [test] ...'")
-	} else if !strings.Contains(taskLines[0], "[test]") {
-		problems = append(problems, "the first task must be a [test] task: tests are written before implementation")
+	} else if !strings.Contains(taskLines[0], "[test]") && !strings.Contains(taskLines[0], "[contract]") {
+		problems = append(problems, "the first task must be a [test] task, or the [contract] task that creates the stubs the tests call: tests are written before implementation")
 	}
-	stranded := UnreachableGreen(taskLines)
-	problems = append(problems, stranded...)
-	lanePlan, err := s.planLanes(c, t, text, &problems, len(stranded) == 0)
+	// Tests first (0.50.6): a code task is completed when its own tests pass, with the tests of code still to come
+	// failing as expected, so a plan may put every test before any code and no order of tasks is refused for it.
+	lanePlan, err := s.planLanes(c, t, text, &problems, true)
 	if err != nil {
 		return nil, err
 	}
@@ -690,9 +690,7 @@ func (s *station) planLanes(c cliContext, t *Ticket, text string, problems *[]st
 					lines = append(lines, l)
 				}
 			}
-			for _, p := range UnreachableGreen(lines) {
-				*problems = append(*problems, "in lane "+lane.Lane+": "+p)
-			}
+			_ = lines // each lane's code is judged by its own tests (tests first), so no order within a lane is refused
 		}
 	}
 	if MaxLanes(t) > 1 {
@@ -786,6 +784,9 @@ func (t *Ticket) keepPlanAside(cell *Cell, reason string, fromPlanned bool) (map
 	}
 	if err := os.Rename(t.Path("plan.md"), filepath.Join(keep, "plan.md")); err != nil {
 		return nil, err
+	}
+	if exists(t.Path(notesDir)) { // the scouts' notes were about this plan
+		_ = os.Rename(t.Path(notesDir), filepath.Join(keep, notesDir))
 	}
 	from := string(cell.Stage)
 	if fromPlanned {
@@ -1162,8 +1163,8 @@ func (t *Ticket) setAsideBuild(c cliContext, cell *Cell, reason string, stage St
 		return nil, err
 	}
 	done.moved = []string{}
-	for _, name := range []string{"plan.md", "build.json", "build-report.json"} {
-		if isFile(t.Path(name)) {
+	for _, name := range []string{"plan.md", "build.json", "build-report.json", notesDir} { // the scouts' notes were about this plan
+		if exists(t.Path(name)) {
 			if err := os.Rename(t.Path(name), filepath.Join(keep, name)); err != nil {
 				return nil, err
 			}

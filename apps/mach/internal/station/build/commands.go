@@ -228,6 +228,8 @@ func (s *station) verbs() []verb {
 				viaFlag(fs, o)
 				fs.StringVar(&o.Guidance, "guidance", "", "what the builder should do differently, in the person's words")
 			}, run: s.runCarryOn},
+		{name: "tests", summary: "hand out the test tasks to do now, to be written at the same time by one agent each", args: "<ticket>",
+			unlogged: true, run: s.runTests},
 		{name: "repair", summary: "a person has a build whose tasks are all done repaired in place: opens a repair task, sets nothing aside", args: "<ticket>",
 			flags: func(fs *flag.FlagSet, o *Options) {
 				optFlag(fs, &o.By, "by", "the person who said so")

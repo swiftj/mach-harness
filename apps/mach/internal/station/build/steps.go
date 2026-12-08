@@ -76,7 +76,7 @@ func (s *station) Red(ticket *core.Build, o *Options) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	files := b.ChangedFiles()
+	files, _ := writtenAhead(b, task, b.ChangedFiles())
 	if o.WrittenEarly != "" {
 		// An earlier task committed this task's test along with its own. Nothing is left to write; the reviewers are told.
 		if len(files) > 0 {
@@ -252,7 +252,7 @@ func (s *station) withAttempts(ticket *core.Build, o *Options, step string, run 
 }
 
 func (s *station) greenStep(b *core.Build, task *core.Task, o *Options) (any, error) {
-	files := b.ChangedFiles()
+	files, _ := writtenAhead(b, task, b.ChangedFiles())
 	if o.AlreadyDone != "" {
 		return s.greenAlreadyDone(b, task, files, o.AlreadyDone)
 	}
@@ -263,9 +263,13 @@ func (s *station) greenStep(b *core.Build, task *core.Task, o *Options) (any, er
 	if err != nil {
 		return nil, err
 	}
+	// Tests first: failing tests whose code is still to come do not hold this task; its own must pass.
+	expected, stillRed := "", false
 	if !result.Passed {
-		return nil, refusal.New("suite-red", task.ID+": "+suite.JudgedWords(result, "the suite does not pass yet", "the ticket's tests do not pass yet")+
-			", so nothing was committed."+spaced(result.RanTwice)+result.SinceWords+"\n"+result.OutputTail)
+		if expected, stillRed = s.redAsExpected(b, task, result); !stillRed {
+			return nil, refusal.New("suite-red", task.ID+": "+suite.JudgedWords(result, "the suite does not pass yet", "the ticket's tests do not pass yet")+
+				", so nothing was committed."+spaced(result.RanTwice)+result.SinceWords+"\n"+result.OutputTail)
+		}
 	}
 	checked, err := s.checksAtGreen(b, task) // the lint command (and, for a fix task, the format check); refuses before any commit
 	if err != nil {
@@ -274,11 +278,15 @@ func (s *station) greenStep(b *core.Build, task *core.Task, o *Options) (any, er
 	b.Record.Suite = "green"
 	note := suite.JudgedWords(result, "Suite green.", "The ticket's tests pass; the whole suite runs at the next checkpoint.") +
 		suite.FlakyWords(result) + result.HeavyWords + checked
+	if stillRed {
+		b.Record.Suite = "red"
+		note = strings.TrimSpace(expected) + checked
+	}
 	return s.complete(b, task, files, result, note)
 }
 
 func (s *station) doneStep(b *core.Build, task *core.Task, o *Options) (any, error) {
-	files := b.ChangedFiles()
+	files, _ := writtenAhead(b, task, b.ChangedFiles())
 	if err := s.checkScope(b, task, files, o); err != nil {
 		return nil, err
 	}
@@ -289,6 +297,10 @@ func (s *station) doneStep(b *core.Build, task *core.Task, o *Options) (any, err
 		var err error
 		if result, err = s.suite(b).JudgeStep("done", task, files); err != nil {
 			return nil, err
+		}
+		if expected, stillRed := s.redAsExpected(b, task, result); !result.Passed && stillRed {
+			note = strings.TrimSpace(expected)
+			break
 		}
 		if !result.Passed {
 			return nil, refusal.New("suite-broken", task.ID+": "+suite.JudgedWords(result, "the suite was green and this change broke it",

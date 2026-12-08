@@ -232,7 +232,7 @@ func (s *station) gatherPlan(c *cli.Call, t *Ticket, cell *Cell) (*planFacts, er
 
 // header is what MACH knows of the skeleton's header.
 func (f *planFacts) header() SkeletonHeader {
-	h := SkeletonHeader{AppType: f.appType, Risk: f.risk, TestCommand: f.tests.Command, Lanes: f.lanes.Why}
+	h := SkeletonHeader{AppType: f.appType, Risk: f.risk, TestCommand: f.tests.Command, Lanes: f.lanes.Why, LanesWanted: f.lanes.Wanted}
 	for _, r := range f.apply {
 		h.ADRs = append(h.ADRs, r.IDText())
 	}
@@ -747,6 +747,10 @@ func (s *station) runPlanBrief(c *cli.Call) (any, error) {
 		// Planning starts here: the plan station's visit opens when the brief is written, so its time on the record
 		// is the contract engineer's whole time, not only from its first plan check.
 		t.Log().Enter("plan", map[string]any{"stage": cell.Stage, "brief": true})
+	}
+	// The decision matrix's cases as data, for the test that is built from them.
+	if _, err := t.WriteMatrixCases(); err != nil {
+		return nil, err
 	}
 	skeleton := map[string]any{"path": t.Path("plan.md"), "written": false}
 	said := ""

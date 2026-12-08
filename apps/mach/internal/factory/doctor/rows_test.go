@@ -283,7 +283,7 @@ func TestManagedSettings(t *testing.T) {
 	}
 	got := s.checkManagedSettings()[0]
 	if got.ID != "managed_settings" || got.Status != Warn || !strings.Contains(got.Detail, "--plugin-dir") ||
-		!strings.Contains(got.Detail, "still do the work in this conversation") || !strings.Contains(got.Fix, "managed settings") {
+		!strings.Contains(got.Detail, "still do the work from this conversation, through the belt workflow") || !strings.Contains(got.Fix, "managed settings") {
 		t.Errorf("%+v", got)
 	}
 	s.needs.Sideload = func(func(string) string) (string, []string) {
@@ -677,4 +677,23 @@ func TestTicketWorkspaces(t *testing.T) {
 			t.Errorf("%+v", got)
 		}
 	})
+}
+
+// Where an organization switches Claude Code's workflows off, the doctor says so and that the work still runs in
+// parallel from the conversation; where it does not, the row is not shown at all.
+func TestWorkflowsSwitchedOffIsSaidOnlyThen(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.healthy(nil)
+	w.needs.Workflows = func(func(string) string) string { return "" }
+	if rows := w.session(Options{}).checkWorkflows(); len(rows) != 0 {
+		t.Fatalf("%+v", rows)
+	}
+	w.needs.Workflows = func(func(string) string) string {
+		return "/Library/Application Support/ClaudeCode/managed-settings.json"
+	}
+	rows := w.session(Options{}).checkWorkflows()
+	if len(rows) != 1 || rows[0].Status != Warn || !strings.Contains(rows[0].Detail, "at the same time") || !strings.Contains(rows[0].Fix, "Nothing to fix") {
+		t.Fatalf("%+v", rows)
+	}
 }

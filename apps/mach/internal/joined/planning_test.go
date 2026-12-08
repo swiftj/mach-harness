@@ -24,7 +24,7 @@ func fillSkeleton(text string) string {
 		if m := skeletonTaskRE.FindStringSubmatch(line); m != nil {
 			name := strings.ToLower(m[1])
 			file := "tests/test_" + name + ".py"
-			if m[2] == "impl" {
+			if m[2] != "test" { // the code, and the task that creates its stubs
 				file = "app/" + name + ".py"
 			}
 			line = strings.Replace(line, "<fill: the test file>", "`"+file+"`", 1)
@@ -33,6 +33,8 @@ func fillSkeleton(text string) string {
 			touch = append(touch, fmt.Sprintf("| `%s` | create | %s |", file, m[1]))
 		}
 		switch {
+		case strings.HasPrefix(line, "<fill: for each file"): // the Interfaces section
+			line = "`app/invite.py`\n\n```\ndef invite(email): ...\n```"
 		case strings.HasPrefix(line, "| <fill: "):
 			out = append(out, touch...)
 			continue
@@ -101,7 +103,7 @@ func TestPlanningFromTheSkeletonToTheBuild(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(b.cell, "plan.md"), []byte(fillSkeleton(skeleton)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if planned := b.ok("intent", "check-plan", ticketID); planned["status"] != "PLANNED" || planned["tasks"] != float64(8) {
+	if planned := b.ok("intent", "check-plan", ticketID); planned["status"] != "PLANNED" || planned["tasks"] != float64(9) {
 		t.Fatalf("%v", planned)
 	}
 	if line := planningLine(t, b); !strings.HasSuffix(line, "; the plan check refused 1 time before it passed.") {
@@ -109,7 +111,7 @@ func TestPlanningFromTheSkeletonToTheBuild(t *testing.T) {
 	}
 	b.audit()
 	b.ok("build", "start", ticketID)
-	if next := b.ok("build", "next", ticketID); !strings.Contains(fmt.Sprint(next), "T01") || !strings.Contains(fmt.Sprint(next), "tests/test_t01.py") {
+	if next := b.ok("build", "next", ticketID); !strings.Contains(fmt.Sprint(next), "T01") || !strings.Contains(fmt.Sprint(next), "app/t01.py") { // tests first: the stubs' task
 		t.Fatalf("the build does not start from the skeleton's first task: %v", next)
 	}
 }
