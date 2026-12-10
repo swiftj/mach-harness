@@ -548,6 +548,7 @@ A high-risk change always needs a person's approval in review unless you change 
 
 | Guide | For |
 |---|---|
+| [MACH in one page](docs/MACH_OVERVIEW.md) | What MACH is, who it is for and why it is worth using |
 | [Quick start for product managers](docs/guides/PRODUCT_MANAGER_QUICK_START.md) | New to MACH and Claude Code: set up, then a first slice from a PRD or from an idea |
 | [Product Manager Guide](docs/guides/PRODUCT_MANAGER_GUIDE.md) | Product Studio from first project to recorded acceptance |
 | [Engineer Guide](docs/guides/ENGINEER_GUIDE.md) | Intake, the supervisor, human gates, recovery, release qualification |
