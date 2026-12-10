@@ -196,6 +196,12 @@ func (b *Belt) nextFor(c *cli.Call, given string, headless bool, holder string, 
 	if named { // a person named it: its rounds count from zero again
 		fresh = b.freshRounds(r, []string{id}, "terminal", "ticket")
 	}
+	var elsewhere *Elsewhere
+	if named && person && b.n.TakenElsewhere != nil {
+		// Asked before anything below writes: the status sync records this copy as seen now, and "has the other copy moved
+		// since this one last did" must be judged against when this copy really last moved.
+		elsewhere = b.n.TakenElsewhere(c, id)
+	}
 	if person {
 		if b.n.TellAmendments != nil {
 			b.n.TellAmendments(c, id)
@@ -240,6 +246,19 @@ func (b *Belt) nextFor(c *cli.Call, given string, headless bool, holder string, 
 	}
 	if made && found.Holder == "" {
 		found.Holder = holder
+	}
+	{
+		// The person may have been away: another engineer's Factory may have taken this ticket's slice over meanwhile, which
+		// only the slice's issue says. Said first; the step is handed out all the same, as the person asked.
+		// A look-up that could not be made is one line after the others: it is no news about the ticket.
+		if other := elsewhere; other != nil && other.Words != "" {
+			found.TakenElsewhere = other
+			if other.Unknown != "" {
+				found.Warnings = append(found.Warnings, other.Words)
+			} else {
+				found.Warnings = append([]string{other.Words}, found.Warnings...)
+			}
+		}
 	}
 	if found.AgentType != nil && found.Model == nil && !found.Stop {
 		// A builder starts on the project's build model, a verifier on its own (models.verify), with the same substitution as

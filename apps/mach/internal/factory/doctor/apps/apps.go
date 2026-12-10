@@ -454,6 +454,15 @@ func wordsOf(version string) string {
 	return version
 }
 
+// machOf is the release an app came with, for a sentence that would say "MACH <version>": "MACH 0.26.0", "a local build
+// of MACH", "an earlier release of MACH".
+func machOf(version string) string {
+	if version == "dev" || version == "" {
+		return wordsOf(version) + " of MACH"
+	}
+	return "MACH " + version
+}
+
 // named is "Product Studio 0.26.0", "Product Studio (a local build)", or "Product Studio" when its release is not known.
 func named(a App, version string) string {
 	switch version {
@@ -500,8 +509,12 @@ func (w *worker) act(a App, action string, browser, newer bool) (Result, error) 
 		if prog.problem != "" {
 			why = " (" + strings.TrimRight(prog.problem, ".") + ")"
 		}
-		notes = append(notes, fmt.Sprintf("This %s is for MACH %s, not %s%s. Running .factory/bin/mach programs in this project brings it up to date.",
-			a.short(), wordsOf(prog.version), version, why))
+		than := version
+		if version == "dev" || version == "" {
+			than = wordsOf(version)
+		}
+		notes = append(notes, fmt.Sprintf("This %s is for %s, not %s%s. Running .factory/bin/mach programs in this project brings it up to date.",
+			a.short(), machOf(prog.version), than, why))
 	}
 	if prog.newer != "" {
 		notes = append(notes, fmt.Sprintf("MACH %s is available; this project has %s. Running .factory/bin/mach upgrade in this project updates it.", prog.newer, version))
@@ -515,8 +528,10 @@ func (w *worker) act(a App, action string, browser, newer bool) (Result, error) 
 			res.Running = "already"
 		} else if why := w.stopRunning(a); why != "" {
 			res.Running = "already"
-			notes = append(notes, fmt.Sprintf("%s from MACH %s is running for this project, and MACH left it running because %s. "+
-				"To start %s, stop that one, then %s again.", a.Title, wordsOf(run.version), why, wordsOf(prog.version), command))
+			// The command is the one `stop` gives: the process MACH identified, else whichever holds this project's lock.
+			notes = append(notes, fmt.Sprintf("%s from %s is running for this project, and MACH left it running because %s. "+
+				"To start the one from %s, stop that one (run this in a terminal: %s), then %s again.",
+				a.Title, machOf(run.version), why, machOf(prog.version), w.stopCommand(a, run.pid), command))
 		} else {
 			replaced, replacedFrom, run = true, run.version, nil
 		}

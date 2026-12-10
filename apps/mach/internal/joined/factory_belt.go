@@ -57,6 +57,18 @@ func (f *Factory) beltNeeds() belt.Needs {
 				line.TellAmendments(nil, ticket)
 			}
 		},
+		TakenElsewhere: func(c *cli.Call, ticket string) *belt.Elsewhere {
+			line, err := f.line(c)
+			if err != nil {
+				return nil
+			}
+			e := line.TakenElsewhere(ticket)
+			if e == nil {
+				return nil
+			}
+			return &belt.Elsewhere{SliceID: e.SliceID, Issue: e.Issue, By: e.By, At: e.At, ActiveAt: e.ActiveAt, Stage: e.Stage, TakeOver: e.TakeOver,
+				MovedHere: e.MovedHere, Unknown: e.Unknown, Words: e.Words}
+		},
 		ReleaseHolds: func(c *cli.Call, tickets []string) {
 			if s, err := f.supervisor(c); err == nil {
 				_ = s.ReleaseHolds(tickets) // the rounds are fresh either way; a hold left is lifted by factory resume --retry

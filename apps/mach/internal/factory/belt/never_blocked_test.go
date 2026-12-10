@@ -593,18 +593,35 @@ func printed(t *testing.T, dirs ...string) []printedString {
 
 var sentenceEnd = regexp.MustCompile(`([.!?])\s+`)
 
-// skillSentences is every sentence of a skill's SKILL.md, with where it is.
+// skillFiles is a skill's SKILL.md and, for the run skill, the files of its references folder, where each input's
+// steps are: the run skill's words are all of them.
+func skillFiles(t *testing.T, name string) []string {
+	t.Helper()
+	dir := filepath.Join("..", "..", "..", "..", "..", "skills", name)
+	files := []string{filepath.Join(dir, "SKILL.md")}
+	if name == "run" {
+		references, _ := filepath.Glob(filepath.Join(dir, "references", "*.md"))
+		if len(references) == 0 {
+			t.Fatal("the run skill's references were not found")
+		}
+		files = append(files, references...)
+	}
+	return files
+}
+
+// skillSentences is every sentence of a skill's SKILL.md (and of the run skill's references), with where it is.
 func skillSentences(t *testing.T, name string) []printedString {
 	t.Helper()
-	path := filepath.Join("..", "..", "..", "..", "..", "skills", name, "SKILL.md")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var out []printedString
-	for i, line := range strings.Split(string(data), "\n") {
-		for _, sentence := range strings.Split(sentenceEnd.ReplaceAllString(line, "$1\x00"), "\x00") {
-			out = append(out, printedString{name + "/SKILL.md:" + strconv.Itoa(i+1), sentence})
+	for _, path := range skillFiles(t, name) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			for _, sentence := range strings.Split(sentenceEnd.ReplaceAllString(line, "$1\x00"), "\x00") {
+				out = append(out, printedString{name + "/" + filepath.Base(path) + ":" + strconv.Itoa(i+1), sentence})
+			}
 		}
 	}
 	return out
@@ -672,6 +689,7 @@ func TestNoSentenceSendsAPersonElsewhere(t *testing.T) {
 // WordsTest: the skills state the rule and keep no refusal for another person's hold.
 func TestTheSkillsStateTheRuleAndKeepNoRefusalForAnotherPersonsHold(t *testing.T) {
 	t.Parallel()
+	// read is the skill's own file, which is always loaded; whole adds the run skill's references.
 	read := func(name string) string {
 		data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "skills", name, "SKILL.md"))
 		if err != nil {
@@ -679,11 +697,22 @@ func TestTheSkillsStateTheRuleAndKeepNoRefusalForAnotherPersonsHold(t *testing.T
 		}
 		return string(data)
 	}
+	whole := func(name string) string {
+		var text strings.Builder
+		for _, path := range skillFiles(t, name) {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text.Write(data)
+		}
+		return text.String()
+	}
 	for _, name := range []string{"run", "intent"} {
-		text := read(name)
-		if !strings.Contains(text, "A person's request is carried out") {
+		if !strings.Contains(read(name), "A person's request is carried out") {
 			t.Errorf("%s does not state the rule", name)
 		}
+		text := whole(name)
 		for _, phrase := range []string{"Do not start a worker", "Never work around a hold", "ask for a yes, and only on that yes dispatch with `--take-over`",
 			"You can wait, or tell me to take over"} {
 			if strings.Contains(text, phrase) {
@@ -691,7 +720,7 @@ func TestTheSkillsStateTheRuleAndKeepNoRefusalForAnotherPersonsHold(t *testing.T
 			}
 		}
 	}
-	run := read("run")
+	run := whole("run")
 	for _, want := range []string{"never on a look", "`RUN schedule <a> <b> <c> --named`", "A stopped ticket is carried on, never given up.",
 		"`carry-on <ticket> [\"<guidance>\"]`"} {
 		if !strings.Contains(run, want) {

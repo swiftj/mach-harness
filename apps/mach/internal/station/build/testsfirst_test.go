@@ -1,6 +1,7 @@
 package build
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -51,6 +52,49 @@ func TestACodeTaskWhoseOwnTestFailsIsStillRefused(t *testing.T) {
 	f.Mach("build", "red", ticket, "T01").OK()
 	f.put(map[string]string{"app/invite.py": "def invite(email):\n    return 'wrong'\n"})
 	f.refused("suite-red", "build", "green", ticket, "T02")
+}
+
+// A test task's line may name more than its test: code written later, a document. Its test is written when its test
+// files are there, whatever else the line names; and its writer is told which of the files are its tests.
+func TestATestIsWrittenWhenItsTestFilesAreThere(t *testing.T) {
+	testkit.NeedsPython(t)
+	t.Parallel()
+	f := started(t)
+	f.edit(func(r *core.Record) {
+		byID := map[string]core.Task{}
+		for _, task := range r.Tasks {
+			byID[task.ID] = task
+		}
+		first, second := byID["T01"], byID["T03"]
+		first.Files = append(slices.Clone(first.Files), "app/later.py", "CLAUDE.md")
+		second.Files = []string{"docs/cases.txt"} // no test file MACH knows: every file it names counts, as before
+		r.Tasks = []core.Task{first, second, byID["T02"], byID["T04"], byID["T05"]}
+	})
+	var handed TestsAnswer
+	f.Mach("build", "tests", ticket).OK().Into(&handed)
+	if len(handed.Units) != 2 || handed.Units[0].Written || handed.Units[1].Written {
+		t.Fatalf("nothing is written yet: %+v", handed)
+	}
+	if got := strings.Join(handed.Units[0].Files, ","); got != "tests/test_invite.py,app/later.py,CLAUDE.md" {
+		t.Errorf("the unit still names every file of the task's line: %s", got)
+	}
+	prompt := handed.Units[0].Prompt
+	if !strings.Contains(prompt, "Create or change only `tests/test_invite.py`.") || !strings.Contains(prompt, "also names `app/later.py`, `CLAUDE.md`") {
+		t.Errorf("the writer is told which file is its test and which are not: %s", prompt)
+	}
+	if !strings.Contains(handed.Units[1].Prompt, "Create or change only `docs/cases.txt`. Touch no other file") {
+		t.Errorf("a task with no test file MACH knows is told its files as before: %s", handed.Units[1].Prompt)
+	}
+	f.put(map[string]string{"tests/test_invite.py": redTest})
+	f.Mach("build", "tests", ticket).OK().Into(&handed)
+	if !handed.Units[0].Written || handed.Units[1].Written {
+		t.Fatalf("T01's test is there, though the code and the document its line names are not; T03's file is not: %+v", handed.Units)
+	}
+	f.put(map[string]string{"docs/cases.txt": "cases\n"})
+	f.Mach("build", "tests", ticket).OK().Into(&handed)
+	if !handed.Units[1].Written {
+		t.Fatalf("T03's only file is there: %+v", handed.Units[1])
+	}
 }
 
 // A plan that puts its tests first: the builder is stopped at them, they are handed out to be written at the same

@@ -270,10 +270,19 @@ func (s *station) runTests(c *cli.Call, o *Options) (any, error) {
 	spec := b.File("spec.json")
 	plan := b.File("plan.md")
 	var ids []string
+	tests := s.suite(b)
 	for _, t := range stretch {
 		ids = append(ids, t.ID)
-		u := TestUnit{Task: t.ID, Files: nonNilStrings(t.Files), IDs: nonNilStrings(t.IDs), Written: len(t.Files) > 0}
-		for _, f := range t.Files {
+		// A task's line names every file the task has to do with: its test, and often the code written later or a document.
+		// Its test is written when its test files are there (the files the red step would run: suite.TestKind). A task
+		// that names no test file MACH knows is judged by every file it names, as before.
+		mine, others := t.Files, []string(nil)
+		if known := slices.DeleteFunc(slices.Clone(t.Files), func(f string) bool { return tests.TestKind(f, false) == "" }); len(known) > 0 {
+			mine = known
+			others = slices.DeleteFunc(slices.Clone(t.Files), func(f string) bool { return slices.Contains(known, f) })
+		}
+		u := TestUnit{Task: t.ID, Files: nonNilStrings(t.Files), IDs: nonNilStrings(t.IDs), Written: len(mine) > 0}
+		for _, f := range mine {
 			if _, err := os.Stat(filepath.Join(b.Work(), filepath.FromSlash(f))); err != nil {
 				u.Written = false
 			}
@@ -285,8 +294,13 @@ func (s *station) runTests(c *cli.Call, o *Options) (any, error) {
 				"test. Never retype, drop or merge a case.", b.File(work.MatrixCasesFile))
 		}
 		files := "the test file the task names (the plan gives it none: choose it as the project's tests are laid out)"
-		if len(t.Files) > 0 {
-			files = "`" + strings.Join(t.Files, "`, `") + "`"
+		if len(mine) > 0 {
+			files = "`" + strings.Join(mine, "`, `") + "`"
+		}
+		if len(others) > 0 {
+			// Not offered as the writer's own: another task's code or a shared document. A helper its test needs is still allowed.
+			files += ". The task's line also names `" + strings.Join(others, "`, `") + "`: change one of those only if it is a helper or " +
+				"fixture your test cannot do without, never the code the test checks or a document"
 		}
 		u.Prompt = fmt.Sprintf("You write the test of one task of MACH ticket %s, and nothing else: task %s, \"%s\". Other agents are writing the "+
 			"ticket's other tests at this same moment in the same working copy, so keep strictly to your own files.\n\n"+

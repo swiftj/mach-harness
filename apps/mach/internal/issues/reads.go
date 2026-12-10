@@ -159,6 +159,9 @@ type SliceCheck struct {
 	BuildingSince string              `json:"building_since,omitzero"`
 	BuildingBy    string              `json:"building_by,omitzero"`
 	Claims        []ClaimView         `json:"claims,omitzero"`
+	// Moments are the status comments on the issue (moment, account, time), for `mach progress`: where the holder's
+	// work stands as far as the issue says.
+	Moments []rules.StatusSeen `json:"moments,omitzero"`
 }
 
 func (s *Station) runSliceCheck(c *cli.Call, t *Tracker, f *flags) (any, error) {
@@ -227,6 +230,7 @@ func (t *Tracker) SliceCheck(number int64, taken bool) SliceCheck {
 					At: claim.At, ActiveAt: claim.ActiveAt, Takeover: claim.Takeover, CommentID: claim.CommentID})
 			}
 		}
+		report.Moments = rules.StatusMoments(comments)
 		building := issue.HasLabel(rules.BuildingLabel)
 		report.Building = &building
 		if e := rules.DecidingEvent(events, rules.BuildingLabel); building && e != nil {
@@ -240,6 +244,50 @@ func (t *Tracker) SliceCheck(number int64, taken bool) SliceCheck {
 		}
 	}
 	report.Decision = decision
+	return report
+}
+
+// SliceStanding is who has claimed a slice's issue and which status comments it carries, from one read of its comments.
+type SliceStanding struct {
+	Repository string             `json:"repository"`
+	Number     int64              `json:"number"`
+	Claims     []ClaimView        `json:"claims"`
+	Moments    []rules.StatusSeen `json:"moments"`
+	Failure    *rules.Failure     `json:"failure"`
+}
+
+// SliceStanding reads the comments of slice issue number in repository, once, and gives the claims on sliceID that can
+// count and the status comments. As in SliceCheck, a claim counts only when its author's role does (one more read for
+// each account that claimed; a role that could not be read may count): anyone may comment on a public issue, and a
+// person is never told a stranger has taken their slice over.
+func (t *Tracker) SliceStanding(number int64, repository, sliceID string) SliceStanding {
+	report := SliceStanding{Repository: repository, Number: number, Claims: []ClaimView{}, Moments: []rules.StatusSeen{}}
+	if !rules.IsRepository(repository) || !rules.IsIssueNumber(number) {
+		report.Failure = &rules.Failure{Kind: "other", Reason: "the slice's issue is not named"}
+		return report
+	}
+	comments, failure := t.readComments(repository, number)
+	if failure != nil {
+		report.Failure = failure
+		return report
+	}
+	roles := map[string]bool{}
+	for _, claim := range rules.Claims(comments) {
+		if claim.SliceID != sliceID {
+			continue
+		}
+		counts, asked := roles[claim.Login]
+		if !asked {
+			answer, failed := t.readPermission(repository, claim.Login)
+			counts = failed != nil || rules.RoleCounts(answer)
+			roles[claim.Login] = counts
+		}
+		if counts {
+			report.Claims = append(report.Claims, ClaimView{SliceID: claim.SliceID, Revision: claim.Revision, Token: claim.Token, Login: claim.Login,
+				At: claim.At, ActiveAt: claim.ActiveAt, Takeover: claim.Takeover, CommentID: claim.CommentID})
+		}
+	}
+	report.Moments = rules.StatusMoments(comments)
 	return report
 }
 

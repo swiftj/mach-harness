@@ -44,6 +44,7 @@ var Groups = []Group{
 	{"Product Studio and slices", []Command{
 		{"/mach studio", "Open Product Studio in your browser."},
 		{"/mach pull", "Take in every slice marked ready and hand the next batch to the Factory."},
+		{"/mach progress", "Every epic's slices, here and on other machines: who has each, its stage, what is stale."},
 		{"/mach product", "The slices marked ready and the plan for them (intake, plan, dispatch)."},
 		{"/mach current [<epic>]", "How each epic works today, from the shipped slices."},
 	}},

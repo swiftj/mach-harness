@@ -203,6 +203,31 @@ func Pickers(comments []Comment) []string {
 	return seen
 }
 
+// StatusSeen is one status comment as an issue shows it: its moment, the account that wrote it and when. Anyone who may
+// comment can write a marker, so what it says is information for a person about that account's work, never a rule.
+type StatusSeen struct {
+	Moment string `json:"moment"`
+	Login  string `json:"login"`
+	At     string `json:"at"`
+}
+
+// StatusMoments are the status comments a person's account wrote on an issue, in the order listed: the moments MACH
+// knows only, with no text of the comment.
+func StatusMoments(comments []Comment) []StatusSeen {
+	found := []StatusSeen{}
+	for _, c := range comments {
+		if c.App || c.Type != "User" || !IsLogin(c.Login) || c.CreatedAt == "" {
+			continue
+		}
+		for _, m := range StatusMarkerRE.FindAllStringSubmatch(c.Body, -1) {
+			if contains(Moments, m[1]) {
+				found = append(found, StatusSeen{Moment: m[1], Login: c.Login, At: c.CreatedAt})
+			}
+		}
+	}
+	return found
+}
+
 // splitLines is text's lines without their endings, as Python's str.splitlines gives them for \n, \r\n and \r.
 func splitLines(text string) []string {
 	if text == "" {

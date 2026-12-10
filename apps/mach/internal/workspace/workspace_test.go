@@ -893,3 +893,173 @@ func TestWithoutTheBranchNothingIsMade(t *testing.T) {
 		t.Errorf("%+v %v", r, err)
 	}
 }
+
+// Git names a worktree's own record (.git/worktrees/<name>) after the folder's last name, and every ticket's checkout is
+// <ticket>/repo, so the name "repo" went from one ticket to the next. Each record is named after its ticket instead.
+
+// recordOf is the name of the record Git keeps for the worktree at repo.
+func recordOf(t *testing.T, p *testkit.Project, repo string) string {
+	t.Helper()
+	return filepath.Base(p.GitIn(repo, "rev-parse", "--absolute-git-dir"))
+}
+
+func records(t *testing.T, p *testkit.Project) []string {
+	t.Helper()
+	entries, _ := os.ReadDir(gitx.At(p.Dir).WorktreesDir(ctx))
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+func TestEachTicketsWorktreeRecordIsNamedAfterItsTicket(t *testing.T) {
+	t.Parallel()
+	p := testkit.New(t)
+	first, second := repoOf(p, "LOCAL-001"), repoOf(p, "LOCAL-002")
+	if err := Create(ctx, p.Dir, first, "feature/LOCAL-001", ""); err != nil {
+		t.Fatal(err)
+	}
+	firstRecord := recordOf(t, p, first)
+	if err := Remove(ctx, p.Dir, first); err != nil {
+		t.Fatal(err)
+	}
+	if got := records(t, p); len(got) != 0 {
+		t.Errorf("the first ticket's record is gone with its worktree: %v", got)
+	}
+	if err := Create(ctx, p.Dir, second, "feature/LOCAL-002", ""); err != nil {
+		t.Fatal(err)
+	}
+	secondRecord := recordOf(t, p, second)
+	if firstRecord != "LOCAL-001-repo" || secondRecord != "LOCAL-002-repo" || firstRecord == secondRecord {
+		t.Errorf("records %q and %q, want each named after its ticket", firstRecord, secondRecord)
+	}
+	// The checkout is where it always was, the sparse way, and nothing else was left in the ticket's folder.
+	if !registered(ctx, p.Dir, second) || !IsSparse(ctx, second) || p.GitIn(second, "symbolic-ref", "--short", "HEAD") != "feature/LOCAL-002" {
+		t.Errorf("the checkout is at %s on its branch: %s", second, p.Git("worktree", "list", "--porcelain"))
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(second)); len(entries) != 1 || entries[0].Name() != "repo" {
+		t.Errorf("only repo is in the ticket's folder: %v", entries)
+	}
+	clean(t, second)
+	if err := Remove(ctx, p.Dir, second); err != nil || present(second) || len(records(t, p)) != 0 {
+		t.Errorf("removed by its path: %v %v", err, records(t, p))
+	}
+}
+
+func TestRecordNames(t *testing.T) {
+	t.Parallel()
+	tickets := filepath.Join("p", ".factory", "worktrees")
+	for path, want := range map[string]string{
+		filepath.Join(tickets, "LOCAL-001", "repo"):                  "LOCAL-001-repo",
+		filepath.Join(tickets, "14", "repo"):                         "14-repo",
+		filepath.Join(tickets, "v1.2_a.lock", "repo"):                "v1.2_a.lock-repo",
+		filepath.Join(tickets, "LOCAL-001", "lanes", "L1", "repo"):   "LOCAL-001-lane-L1",
+		filepath.Join(tickets, "LOCAL-001", "lanes", "join", "repo"): "LOCAL-001-lane-join",
+		filepath.Join(tickets, "lanes", "repo"):                      "lanes-repo",
+		filepath.Join(tickets, ".doctor-12-abcdef"):                  ".doctor-12-abcdef-made", // made and moved as a ticket's is
+		filepath.Join("p", "elsewhere"):                              "elsewhere-made",
+	} {
+		if got := recordName(path); got != want {
+			t.Errorf("%s: %q, want %q", path, got, want)
+		}
+	}
+}
+
+func TestATicketsLanesAndAnOddIDHaveTheirOwnRecords(t *testing.T) {
+	t.Parallel()
+	p := testkit.New(t)
+	for _, ticket := range []string{"LOCAL-001", "v1.2_a.lock", "a"} {
+		repo := repoOf(p, ticket)
+		lane := store.In(p.Dir).Ticket(ticket, "lanes", "L1", "repo")
+		// Git takes no branch whose name ends in ".lock", so the branch is not named after such a ticket here.
+		branch := "feature/" + strings.ReplaceAll(ticket, ".", "_")
+		laneBranch := "mach-lane/" + strings.ReplaceAll(ticket, ".", "_") + "/L1"
+		if err := Create(ctx, p.Dir, repo, branch, ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := Create(ctx, p.Dir, lane, laneBranch, branch); err != nil {
+			t.Fatal(err)
+		}
+		if got := recordOf(t, p, repo); got != ticket+"-repo" {
+			t.Errorf("%s: record %q", ticket, got)
+		}
+		if got := recordOf(t, p, lane); got != ticket+"-lane-L1" {
+			t.Errorf("%s lane: record %q", ticket, got)
+		}
+		if !IsSparse(ctx, lane) || p.GitIn(lane, "symbolic-ref", "--short", "HEAD") != laneBranch {
+			t.Errorf("%s: the lane is on its branch, the sparse way", ticket)
+		}
+	}
+}
+
+func TestAWorktreeThatCannotBeMovedIntoPlaceIsUndone(t *testing.T) {
+	p := testkit.New(t)
+	standIn(t, p, `if [ "$1" = worktree ] && [ "$2" = move ]; then echo "fatal: simulated refusal" >&2; exit 128; fi`)
+	err := Create(ctx, p.Dir, repoOf(p, "LOCAL-001"), "feature/LOCAL-001", "")
+	if e := asError(t, err); !strings.Contains(e.Message, "git worktree move said: fatal: simulated refusal.") || e.Step != "move" || RefusedBySandbox(err) ||
+		!strings.Contains(e.Message, "Nothing was left behind.") {
+		t.Error(e.Message)
+	}
+	if got := leftovers(p, "LOCAL-001"); got != [3]bool{} {
+		t.Errorf("leftovers: %v", got)
+	}
+	if p.Exists(".factory/worktrees/LOCAL-001/LOCAL-001-repo") || len(records(t, p)) != 0 {
+		t.Errorf("the folder it was made in and its record are gone: %v", records(t, p))
+	}
+}
+
+func TestAMoveASandboxRefusesCountsAsRefusedAndAnyOtherDoesNot(t *testing.T) {
+	t.Parallel()
+	if !RefusedBySandbox(&Error{Step: "move", Said: "fatal: failed to move: Operation not permitted"}) {
+		t.Error("a move Git was not permitted is a sandbox's refusal")
+	}
+	if RefusedBySandbox(&Error{Step: "move", Said: "fatal: 'repo' is a missing but already registered worktree"}) {
+		t.Error("a move Git gives its own reason for is not a sandbox's refusal")
+	}
+}
+
+func TestAWorktreeIsNotLeftLockedOnceItIsInPlace(t *testing.T) {
+	p := testkit.New(t)
+	if err := Create(ctx, p.Dir, repoOf(p, "LOCAL-001"), "feature/LOCAL-001", ""); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(p.Git("worktree", "list", "--porcelain"), "locked") {
+		t.Error("the worktree is still locked")
+	}
+}
+
+func TestAFolderLeftFromAnAttemptThatWasCutShortDoesNotStopTheNext(t *testing.T) {
+	t.Parallel()
+	p := testkit.New(t)
+	repo := repoOf(p, "LOCAL-001")
+	p.Git("worktree", "add", "-q", "--detach", filepath.Join(filepath.Dir(repo), "LOCAL-001-repo"))
+	if err := Create(ctx, p.Dir, repo, "feature/LOCAL-001", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := recordOf(t, p, repo); got != "LOCAL-001-repo" || len(records(t, p)) != 1 {
+		t.Errorf("record %q of %v", got, records(t, p))
+	}
+}
+
+func TestAWorktreeAnEarlierMACHMadeIsListedAndRemovedAsBefore(t *testing.T) {
+	t.Parallel()
+	p := testkit.New(t)
+	repo := repoOf(p, "LOCAL-001")
+	p.Git("worktree", "add", "-q", "-b", "feature/LOCAL-001", repo)
+	if got := recordOf(t, p, repo); got != "repo" {
+		t.Fatalf("an earlier MACH's record is named repo: %q", got)
+	}
+	if err := Create(ctx, p.Dir, repoOf(p, "LOCAL-002"), "feature/LOCAL-002", ""); err != nil {
+		t.Fatal(err)
+	}
+	if !registered(ctx, p.Dir, repo) || recordOf(t, p, repo) != "repo" {
+		t.Error("the earlier worktree is untouched")
+	}
+	if err := Remove(ctx, p.Dir, repo); err != nil || present(repo) {
+		t.Errorf("removed as before: %v", err)
+	}
+	if got := records(t, p); len(got) != 1 || got[0] != "LOCAL-002-repo" {
+		t.Errorf("records %v", got)
+	}
+}

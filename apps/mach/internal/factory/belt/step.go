@@ -60,7 +60,10 @@ type Step struct {
 	TookOver   *work.ClaimView `json:"took_over,omitzero"`
 	OtherClaim *OtherClaim     `json:"other_claim,omitzero"`
 	TakenOver  *TakenOver      `json:"taken_over,omitzero"`
-	Warnings   []string        `json:"warnings,omitzero"`
+	// TakenElsewhere is another engineer's Factory on this ticket's slice, by the slice's issue, when a person named the
+	// ticket; its words are the first warning.
+	TakenElsewhere *Elsewhere `json:"taken_elsewhere,omitzero"`
+	Warnings       []string   `json:"warnings,omitzero"`
 
 	// The review panel, when the belt asked for it with the step (next --seat).
 	Seats       []Seat `json:"seats,omitzero"`

@@ -50,7 +50,7 @@ var executionMay = []string{
 	"observe eval status", "observe eval compare", "observe eval show", "eval status", "eval compare", "eval show",
 	"idea check",
 	"adr list", "adr overview", "policy list",
-	"product status", "product plan", "product events",
+	"product status", "product plan", "product events", "progress",
 	"factory status", "factory wake",
 	"release status", "release show",
 	"app for-skill",

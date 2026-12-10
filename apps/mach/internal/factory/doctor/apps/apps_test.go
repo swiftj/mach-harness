@@ -289,6 +289,16 @@ func (w *world) refused(code string, args ...string) string {
 
 func said(r Result) string { return strings.Join(r.InWords, "\n") }
 
+// A release is named so that the sentence around it reads, whether it is a version, a local build or not known.
+func TestAReleaseIsNamedSoTheSentenceReads(t *testing.T) {
+	t.Parallel()
+	for version, want := range map[string]string{"0.50.6": "MACH 0.50.6", "dev": "a local build of MACH", "": "an earlier release of MACH"} {
+		if got := machOf(version); got != want {
+			t.Errorf("%q: %q, want %q", version, got, want)
+		}
+	}
+}
+
 func TestTheInstalledReleaseIsStartedAndOpened(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -466,6 +476,14 @@ func TestRunningOne(t *testing.T) {
 		if len(w.signalled)+len(w.started) != 0 || r.Running != "already" ||
 			!strings.Contains(said(r), "MACH left it running because MACH cannot tell which process it is") {
 			t.Fatalf("%+v", r)
+		}
+		// Which release it is cannot be read either, and the sentence still reads as one; it says how to stop it by hand.
+		lock := filepath.Join(w.folder(Studio), "lock")
+		want := "Product Studio from an earlier release of MACH is running for this project, and MACH left it running because MACH cannot " +
+			"tell which process it is. To start the one from MACH 0.26.0, stop that one (run this in a terminal: kill $(lsof -t -- " +
+			shellQuote(lock) + ")), then /mach-studio again."
+		if !slices.Contains(r.InWords, want) {
+			t.Fatalf("want %q in %q", want, r.InWords)
 		}
 	})
 	t.Run("another project's studio is never signalled", func(t *testing.T) {
