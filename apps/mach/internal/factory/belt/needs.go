@@ -40,6 +40,11 @@ type Needs struct {
 	SyncStatus func(c *cli.Call)
 	// TellAmendments is intake.Factory.tell_amendments for one ticket. nil: told on the next pull instead.
 	TellAmendments func(c *cli.Call, ticket string)
+	// TakenElsewhere is intake's Line.TakenElsewhere for a ticket a person named: whether another engineer's Factory has
+	// claimed or moved the ticket's slice, by its issue, since this copy last moved; or a line saying that could not be
+	// looked up. At most one read of the issue. Asked only on a person's word, never by a supervised execution or a
+	// routine call. nil, or a nil answer: nothing is said.
+	TakenElsewhere func(c *cli.Call, ticket string) *Elsewhere
 	// ReleaseHolds is run.py release_holds: the supervisor's attempt count and hold for these tickets cleared under the
 	// intake lock after a person's start (a hold for its risk tier, or a merge or cleanup of unknown outcome, stays). nil:
 	// left for factory resume --retry.
@@ -118,6 +123,23 @@ type Standing struct {
 	Status     string  `json:"status"` // "active", "merged-unverified", "abandoned", ...
 	Stage      string  `json:"stage"`
 	TicketID   *string `json:"ticket_id"`
+}
+
+// Elsewhere is another engineer's Factory on this ticket's slice, as the slice's issue says: the account whose claim
+// holds it now (a GitHub account, which the issue shows to everyone; never a holder token), when it claimed, its last
+// activity and where its copy stands. Unknown says why the issue could not be read, when it could not. Words is the
+// warning, said first.
+type Elsewhere struct {
+	SliceID   string `json:"slice_id"`
+	Issue     *int   `json:"issue"`
+	By        string `json:"by,omitzero"`
+	At        string `json:"at,omitzero"`
+	ActiveAt  string `json:"active_at,omitzero"`
+	Stage     string `json:"stage,omitzero"`
+	TakeOver  bool   `json:"take_over,omitzero"`
+	MovedHere string `json:"moved_here,omitzero"`
+	Unknown   string `json:"unknown,omitzero"`
+	Words     string `json:"words"`
 }
 
 // CannotStart is why no Factory execution can start on this machine.

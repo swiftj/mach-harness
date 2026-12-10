@@ -12,7 +12,7 @@ import (
 )
 
 // The whole belt, driven as its two callers drive it: the run skill in a conversation (`mach next <ticket> --holder`,
-// skills/run/SKILL.md "One ticket") and the belt workflow (workflows/belt.js, with the mach command lines of
+// skills/run/references/one-ticket.md "One ticket") and the belt workflow (workflows/belt.js, with the mach command lines of
 // internal/factory/CALLERS.md section 2). Nothing is stood in for but the agents: a stand-in plays the builder, the
 // verifier and each review seat by running the station commands the step's prompt names, and the merge and cleanup
 // skills by running their stations; the project's test command is python3 on the sample project's own tests.

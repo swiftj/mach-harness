@@ -637,8 +637,9 @@ async function runTicket(ticket, prepare) {
     last = key
     // A build comes round more than once by design: it stops where its tests are handed out, and a finish that fails
     // opens a repair task for a builder up to three times.
-    if (repeats >= (step.action === 'build' ? 5 : 2)) {
-      return { ticket, outcome: 'stuck', stage: step.stage || '', reason: `the ${step.action} station ran twice without moving the ticket on`, last_report: said, stations: done }
+    const most = step.action === 'build' ? 5 : 2
+    if (repeats >= most) {
+      return { ticket, outcome: 'stuck', stage: step.stage || '', reason: `the ${step.action} station ran ${most === 2 ? 'twice' : `${most} times`} without moving the ticket on`, last_report: said, stations: done }
     }
     done.push(step.action)
     if (step.action === 'review') {

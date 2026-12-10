@@ -1,0 +1,13 @@
+# MACH Run: Reporting a problem in MACH
+
+Part of the run skill, read when its table of steps names this file. `RUN`, the Rules, how to say things to the person, and every section named in bold that is not in this file are in the run skill itself and in the files its table names.
+
+### Reporting a problem in MACH
+
+For `report`, or when the person asks to report a bug in MACH itself. This sends text to a public repository, so it happens only on the person's explicit yes after they have read every word of it. Never inside a supervised Factory execution, never headless, and never on your own initiative: MACH refuses inside a supervised execution and when `report.enabled` is false.
+
+1. Run `RUN report` for the latest unreported internal error, or `RUN report <fault-id>` for one the doctor listed. When there is more to say than the error, or no error was recorded, **write the description yourself**: what the person was doing, what MACH did, what they expected, and anything you found about the cause, in plain words and a few short paragraphs. The person does not have to write anything first. Leave out repository, ticket and file names, specification text and anything secret; MACH redacts and bounds it as well. Run `RUN report --drafted "<your description>"` (with a fault ID first if both). The person's own words are optional: when they give some, pass theirs exactly as given with `RUN report "<their words>"`, or work them into your draft and say you did.
+2. If it answers `can_file: false`, say `why` in one sentence, and offer the `title` and `body` to file by hand at `by_hand`. Nothing was sent.
+3. Otherwise show the person the `title` and the `body` in full, exactly as printed, in a code block; for `kind: comment`, show the `duplicate` issue's address and the comment in full and say that an open issue there already has this fault, and that `new_issue_instead` would open a new one. Say plainly that it goes to `repository`, a public repository on GitHub that anyone can read. Ask whether to send it.
+4. Only on their clear yes, run `RUN report --confirm <confirm_with>`. It files exactly the text that was shown, checked by its hash, and gives the issue's address (`url`); give it to them. If they say no, nothing is sent and nothing more is done. The code expires after ten minutes.
+5. The person accepts the text as it is or changes it. When they ask for a change, or tell you what to add, run `RUN report --drafted "<the changed description>"` again and show the new text in full: every version filed is one they read. After their yes: Never add anything to the text, never file it with `gh` yourself and never paste it anywhere else. `RUN report --print` prints the text and sends nothing, for filing by hand.

@@ -68,7 +68,8 @@ func TestInstallIntoAnEmptyProject(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 	p := w.p
-	for _, name := range []string{".claude/skills/mach/SKILL.md", ".claude/skills/mach-intent/SKILL.md", ".claude/skills/mach-intent/references/ears-syntax.md",
+	for _, name := range []string{".claude/skills/mach/SKILL.md", ".claude/skills/mach/references/doctor.md", ".claude/skills/mach-intent/SKILL.md",
+		".claude/skills/mach-intent/references/ears-syntax.md",
 		".claude/skills/mach-studio/assets/intent-template.md", ".claude/agents/mach-builder.md", ".claude/workflows/mach-belt.js",
 		".factory/bin/mach", ".factory/config.json", "REVIEW.md", "AGENTS.md", "CLAUDE.local.md"} {
 		if !p.Exists(name) {

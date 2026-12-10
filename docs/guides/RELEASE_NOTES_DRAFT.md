@@ -1,6 +1,36 @@
-# MACH release notes: 0.50.6
+# MACH release notes: 0.50.8
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.50.8
+
+From two more reports on 0.50.6 and 0.50.7.
+
+**The `/mach` command**
+
+- **`/mach` loads far less.** The run skill was about 25,000 words, read in full on every `/mach` command. It is now a short guide of under 5,000 words, and the steps for each input are read only when that input is used. `/mach doctor` reads the guide and one short page. Nothing you type changes.
+- **`/mach floor` and `/mach studio` are as quick as before.** Where an organisation's settings stop the skill's start-up command, MACH opens the Factory Floor or Product Studio from the conversation instead.
+- **A few rules are said more plainly.** When you name a ticket, MACH reassigns the step to your conversation and tells you who had it. What MACH does is the same.
+
+**Working as a team**
+
+- **`/mach progress` shows every epic.** For each slice: who has it, its stage, its last activity, whether it has gone quiet, and what it waits on or holds up. It reads the slices' issues on GitHub or the ready folders in Git, and this machine's tickets. It changes nothing.
+- **MACH says when a teammate has taken your slice over.** When you name a ticket and a teammate's Factory claimed its slice after your copy last moved, MACH says who and when before it carries on, and how to park your copy. Only an account with a role on the repository counts.
+
+**Ticket workspaces**
+
+- **Each ticket's worktree has its own record in Git.** Every ticket's record was named `repo`, so a path Claude Code's sandbox protected for one ticket could stop the cleanup of the next. A ticket's record is now `<ticket>-repo` and a lane's `<ticket>-lane-<lane>`. Worktrees made by an earlier MACH are untouched.
+- **Cleanup carries on once you have removed a checkout.** When only a person can remove a checkout, MACH gives the command and finishes the cleanup when you say it is done. You no longer name the ticket again.
+
+**Building**
+
+- **`mach build tests` knows when a test is written.** It counted every file a task names, so a test whose code file did not exist yet was reported as not written. It now looks at the task's test files.
+- **Tests for rule files no longer freeze them.** A plan that changes `REVIEW.md`, `CLAUDE.md` or `AGENTS.md` proves that nothing else changed from the slice's own commits, so the next edit to the file does not fail an earlier slice's test.
+- **The workflow says how many times a station ran.** A build that made no progress was reported as having run twice when it had run five times.
+
+**The Factory Floor and Product Studio**
+
+- **The note about an older running app reads correctly,** and gives the command that stops it.
 
 ## What changed in 0.50.7
 

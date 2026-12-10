@@ -50,6 +50,7 @@ func (f *Factory) intakeNeeds() *intake.Needs {
 		StoppedHolders: f.Belt.StoppedHolders,
 		BeltPlace:      f.Belt.Place,
 		PersonDriving:  f.Belt.PersonDriving,
+		OpenTickets:    f.Belt.OpenTickets,
 		OutdatedApps:   f.outdatedApps,
 	}
 }

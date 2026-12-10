@@ -28,7 +28,7 @@ func contains(t *testing.T, file string, words ...string) {
 // tests/test_diagrams.py::InstructionsTest
 func TestTheBriefsSayWhenADiagramBelongsAndThatSpecsCarryNone(t *testing.T) {
 	contains(t, "skills/intent/references/contracts-and-plan.md", "A diagram, only where a picture carries the decision.", "Never put a diagram in the slice spec")
-	contains(t, "skills/run/SKILL.md", "Never ask the engineer to write Mermaid.")
+	contains(t, "skills/run/references/adr.md", "Never ask the engineer to write Mermaid.")
 	for _, kind := range []string{"flowchart", "sequenceDiagram", "stateDiagram-v2", "erDiagram", "classDiagram"} {
 		contains(t, "skills/intent/references/contracts-and-plan.md", kind)
 		if !strings.Contains(" "+strings.Join(adr.DiagramKinds, " ")+" ", " "+kind+" ") {
@@ -90,7 +90,7 @@ func TestTheInterviewHeadlessThePlanAndTheReviewersSayWhatToDoWithPolicyPacks(t 
 	contains(t, "skills/intent/assets/slice-template.md", "## Policies")
 	contains(t, "skills/intent/SKILL.md", "CELL policies")
 	contains(t, "skills/studio/SKILL.md", "policy accept")
-	contains(t, "skills/run/SKILL.md", "policy accept")
+	contains(t, "skills/run/references/person.md", "policy accept")
 	contains(t, "agents/contract-engineer.md", "Policies")
 	for _, file := range []string{"skills/review/references/security.md", "skills/review/references/product.md", "skills/review/references/reviewer-brief.md",
 		"agents/reviewer.md", "templates/REVIEW.md"} {
@@ -126,8 +126,8 @@ func TestTheSlicesIntentTemplateKeepsTheIntentSectionsWithoutATicket(t *testing.
 	}
 }
 
-// The first command of the run and studio skills: Claude Code runs the fenced `!` block before the model reads the
-// skill, with the person's words in place of $ARGUMENTS.
+// The one `!` command of the run and studio skills: Claude Code runs the fenced `!` block before the model reads the
+// skill, with the person's words in place of $ARGUMENTS. The run skill's stands after its opening paragraphs.
 var fencedRE = regexp.MustCompile("```!\\s*\\n?([\\s\\S]*?)\\n?```") // Claude Code's own pattern for a skill's fenced `!` command
 
 func skillBlock(t *testing.T, skill string) (command, before string) {
@@ -256,7 +256,7 @@ func TestEachSkillRunsMACHFirstAndIsToldToReplyWithItsAnswerAndStop(t *testing.T
 // tests/test_mach_floor.py::TheSkillStepTest (the skill's half; how the program starts the Factory Floor is
 // internal/factory/doctor/apps's).
 func TestTheRunSkillOpensTheFactoryFloorThroughMACHAndSaysWhatItDoes(t *testing.T) {
-	text := readText(t, "skills/run/SKILL.md")
+	text := readText(t, "skills/run/references/floor.md")
 	start := strings.Index(text, "\n## The Factory Floor\n")
 	if start < 0 {
 		t.Fatal("the run skill has no Factory Floor section")
@@ -295,7 +295,7 @@ func TestNothingUnattendedFilesAReportAndTheSkillAsksFirst(t *testing.T) {
 			t.Errorf("%s names filing a report", name)
 		}
 	}
-	text := readText(t, "skills/run/SKILL.md")
+	text := readText(t, "skills/run/references/report.md")
 	parts := strings.SplitN(text, "### Reporting a problem in MACH", 2)
 	if len(parts) != 2 {
 		t.Fatal("the run skill has no section on reporting a problem")

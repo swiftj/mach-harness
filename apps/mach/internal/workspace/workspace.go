@@ -32,6 +32,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -310,19 +311,24 @@ func registered(ctx context.Context, project, repo string) bool {
 	return false
 }
 
-// undo removes what a failed attempt made: the worktree's registration, its folder, and a branch it created. It returns
-// what could not be removed.
-func undo(ctx context.Context, project, repo, branch string, madeBranch bool) []string {
+// undo removes what a failed attempt made: the worktree's registration and its folder, at each place it may be (where
+// Git made it, and where it was moved to), and a branch it created. It returns what could not be removed.
+func undo(ctx context.Context, project, branch string, madeBranch bool, places ...string) []string {
 	var left []string
-	if registered(ctx, project, repo) {
-		if res := git(ctx, project, "worktree", "remove", "--force", "--force", repo); !res.OK() && registered(ctx, project, repo) {
-			left = append(left, fmt.Sprintf("the worktree %s (%s)", repo, said(res)))
+	for i, repo := range places {
+		if slices.Contains(places[:i], repo) {
+			continue
 		}
-	}
-	if present(repo) {
-		_ = os.RemoveAll(repo)
+		if registered(ctx, project, repo) {
+			if res := git(ctx, project, "worktree", "remove", "--force", "--force", repo); !res.OK() && registered(ctx, project, repo) {
+				left = append(left, fmt.Sprintf("the worktree %s (%s)", repo, said(res)))
+			}
+		}
 		if present(repo) {
-			left = append(left, "the folder "+repo)
+			_ = os.RemoveAll(repo)
+			if present(repo) {
+				left = append(left, "the folder "+repo)
+			}
 		}
 	}
 	if madeBranch && branch != "" && hasBranch(ctx, project, branch) {
@@ -331,6 +337,28 @@ func undo(ctx context.Context, project, repo, branch string, madeBranch bool) []
 		}
 	}
 	return left
+}
+
+// recordName is the name Git's own record of the worktree at repo is given (.git/worktrees/<name>), or "" to leave the
+// naming to Git. Git names the record after the folder's last name, and every ticket's checkout is <ticket>/repo (a lane's
+// <ticket>/lanes/<lane>/repo), so the record "repo" went from one ticket to the next. Under a sandbox, a path one ticket
+// was worked in stays protected, and a later ticket's cleanup was then refused the record it had been given. So a ticket's
+// record is <ticket>-repo and a lane's <ticket>-lane-<lane>. The ticket comes first because Git drops ".lock" from the end
+// of a name and a ticket's id may end in it; no two tickets or lanes get the same name. Any other folder (doctor's
+// throwaway one) has a name of its own already, and is made beside itself and moved all the same, so that the doctor's
+// workspace is made exactly as a ticket's is.
+func recordName(repo string) string {
+	if base := filepath.Base(repo); base != "repo" {
+		if base == "." || base == string(filepath.Separator) {
+			return ""
+		}
+		return base + "-made"
+	}
+	holder := filepath.Dir(repo)
+	if lanes := filepath.Dir(holder); filepath.Base(lanes) == "lanes" && filepath.Base(filepath.Dir(lanes)) != "worktrees" {
+		return filepath.Base(filepath.Dir(lanes)) + "-lane-" + filepath.Base(holder)
+	}
+	return filepath.Base(holder) + "-repo"
 }
 
 func checkCanMake(ctx context.Context, project, repo string) error {
@@ -370,36 +398,59 @@ func Create(ctx context.Context, project, repo, branch, start string) error {
 	if err := badStart(start); err != nil {
 		return err
 	}
+	// `git worktree add` cannot be told the record's name, so the worktree is made in a folder beside repo that has that
+	// name, then moved to repo with Git, which keeps the record's name. It is moved before anything is checked out.
+	made := repo
+	if name := recordName(repo); name != "" {
+		made = filepath.Join(filepath.Dir(repo), name)
+		// Only an attempt that was cut short leaves anything there, and it would stop every later one.
+		if present(made) || registered(ctx, project, made) {
+			undo(ctx, project, "", false, made)
+			git(ctx, project, "worktree", "prune")
+		}
+	}
 	madeBranch := false
 	var add []string
 	switch {
 	case branch == "":
-		add = []string{"worktree", "add", "--no-checkout", "--detach", repo, cmp(start, "HEAD")}
+		add = []string{"worktree", "add", "--no-checkout", "--detach", made, cmp(start, "HEAD")}
 	case hasBranch(ctx, project, branch):
-		add = []string{"worktree", "add", "--no-checkout", repo, branch}
+		add = []string{"worktree", "add", "--no-checkout", made, branch}
 	default:
-		add = []string{"worktree", "add", "--no-checkout", "-b", branch, repo}
+		add = []string{"worktree", "add", "--no-checkout", "-b", branch, made}
 		if start != "" {
 			add = append(add, start)
 		}
 		madeBranch = true
 	}
-	steps := []struct {
+	type step struct {
 		args        []string
 		dir         string
 		label, step string
-	}{
-		{add, project, "git worktree add", "add"},
-		{append([]string{"sparse-checkout", "set", "--no-cone"}, Patterns...), repo, "git sparse-checkout set", "sparse"},
-		{[]string{"reset", "-q", "--hard", "HEAD"}, repo, "git reset --hard", "reset"},
 	}
+	if made != repo {
+		// Locked until it is in place: Git renames the folder before it rewrites the record, and a `git worktree prune`
+		// run for another ticket in that moment would take an unlocked record for a dead one and delete it.
+		add = append([]string{"worktree", "add", "--lock"}, add[2:]...)
+	}
+	steps := []step{{add, project, "git worktree add", "add"}}
+	if made != repo {
+		// A step of its own: Git's words for a move are not its words for an add, so only a refusal it names plainly
+		// counts as a sandbox's (RefusedBySandbox).
+		steps = append(steps,
+			step{[]string{"worktree", "move", "--force", "--force", made, repo}, project, "git worktree move", "move"},
+			step{[]string{"worktree", "unlock", repo}, project, "git worktree unlock", "move"})
+	}
+	steps = append(steps,
+		step{append([]string{"sparse-checkout", "set", "--no-cone"}, Patterns...), repo, "git sparse-checkout set", "sparse"},
+		step{[]string{"reset", "-q", "--hard", "HEAD"}, repo, "git reset --hard", "reset"})
 	for _, s := range steps {
 		res := git(ctx, s.dir, s.args...)
 		if res.OK() {
 			continue
 		}
 		tail := " Nothing was left behind."
-		if left := undo(ctx, project, repo, branch, madeBranch); len(left) > 0 {
+		if left := undo(ctx, project, branch, madeBranch, made, repo); len(left) > 0 {
 			tail = " These could not be removed and need a person: " + strings.Join(left, "; ") + "."
 		}
 		if fix := WorktreesFolderFix(ctx, project); fix != "" && s.step == "add" {
@@ -470,11 +521,11 @@ func Remember(project, gitSaid string, now time.Time) {
 func Forget(project string) { _ = os.Remove(memoryPath(project)) }
 
 // RefusedBySandbox reports whether a failure to make a worktree is Git being refused its own admin folders or settings.
-// Only the setting step and the `git worktree add` step can be; for those Git's words decide, and when they say neither
-// way it counts as refused.
+// Only the setting step, the `git worktree add` step and the move into place can be; for the first two Git's words
+// decide, and when they say neither way it counts as refused. A move counts only when Git's words say it was refused.
 func RefusedBySandbox(err error) bool {
 	var e *Error
-	if !errors.As(err, &e) || e.Step != "setting" && e.Step != "add" {
+	if !errors.As(err, &e) || e.Step != "setting" && e.Step != "add" && e.Step != "move" {
 		return false
 	}
 	words := strings.ToLower(e.Said)
@@ -482,6 +533,9 @@ func RefusedBySandbox(err error) bool {
 		if strings.Contains(words, w) {
 			return true
 		}
+	}
+	if e.Step == "move" {
+		return false
 	}
 	for _, w := range realWords {
 		if strings.Contains(words, w) {

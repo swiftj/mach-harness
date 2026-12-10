@@ -96,6 +96,15 @@ func (r *run) openTickets() []string {
 	return ids
 }
 
+// OpenTickets is every open ticket on this machine, as the status lists them: for intake's `mach progress`. Reads only.
+func (b *Belt) OpenTickets(c *cli.Call) []string {
+	r, err := b.open(c)
+	if err != nil {
+		return nil
+	}
+	return r.openTickets()
+}
+
 // Status is the next step for every open ticket (inside a supervised execution, its own ticket only), who is working on
 // one now, the audit's state, and whether an observe pass is due. For work a person drove here, the slices' issues are
 // brought level first.

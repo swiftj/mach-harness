@@ -122,6 +122,7 @@ type row struct {
 	MockFiles  map[string][]byte
 	Key        string
 	HeldBy     *Holder
+	checked    *Checked // what the issue said when it was checked: for progress, never written from here
 }
 
 // NotAccepted is a slice issue or folder that is not accepted, with the reason. It is never built.
@@ -244,13 +245,18 @@ func (l *Line) fromGitHub(led *Ledger, dryRun bool) githubFound {
 		cached := led.Checked[key]
 		var checked *Checked
 		var why, spec *string
-		if cached != nil && cached.UpdatedAt == item.UpdatedAt && !cached.Transient && len(cached.Decision) > 0 {
+		// A check an earlier MACH cached has no status comments at all (nil, where one with none has an empty list): it is
+		// made again, so a slice's stage is not shown as "building" until its issue next changes.
+		if cached != nil && cached.UpdatedAt == item.UpdatedAt && !cached.Transient && len(cached.Decision) > 0 && cached.Moments != nil {
 			checked = cached
 		} else {
 			answer := t.SliceCheck(item.Number, item.Taken)
 			checked = &Checked{UpdatedAt: item.UpdatedAt, Title: answer.Title, Transient: answer.Transient, At: l.now(),
-				BuildingSince: nilIfEmpty(answer.BuildingSince), BuildingBy: nilIfEmpty(answer.BuildingBy), Claims: []jsontext.Value{}}
+				BuildingSince: nilIfEmpty(answer.BuildingSince), BuildingBy: nilIfEmpty(answer.BuildingBy), Claims: []jsontext.Value{}, Moments: answer.Moments}
 			checked.Building = answer.Building != nil && *answer.Building
+			if checked.Moments == nil {
+				checked.Moments = []rules.StatusSeen{} // none seen, which is not the same as never looked for
+			}
 			checked.Epic = jsontext.Value("null")
 			if answer.Epic != nil {
 				checked.Epic, _ = json.Marshal(answer.Epic)
@@ -335,7 +341,7 @@ func (l *Line) fromGitHub(led *Ledger, dryRun bool) githubFound {
 		r := &row{Source: "github", Repository: found.repository, Issue: ptr(issue), SliceID: marker.SliceID, Revision: marker.Revision,
 			Title: checked.Title, Epic: EpicRef{EpicID: epic.EpicID, Issue: nilIfZero(marker.Epic), Title: epic.Title}, Follows: marker.Follows,
 			Jira: marker.Jira, ReadyAt: decision.ReadyAt, ApprovedBy: nilIfEmpty(decision.ApprovedBy), Why: *why, Spec: *spec,
-			WhySHA: specs.TextSHA(*why), SpecSHA: specs.TextSHA(*spec), Small: marker.Small, HeldBy: held}
+			WhySHA: specs.TextSHA(*why), SpecSHA: specs.TextSHA(*spec), Small: marker.Small, HeldBy: held, checked: checked}
 		for _, dep := range marker.Depends {
 			r.Depends = append(r.Depends, Dep{Issue: ptr(dep)})
 		}
@@ -1066,15 +1072,7 @@ func (l *Line) heldElsewhere(led *Ledger, repository *string, issue int, marker 
 		return nil
 	}
 	mine := l.claimToken(marker.SliceID, false)
-	var listed []rules.Claim
-	for _, raw := range checked.Claims {
-		var c issues.ClaimView
-		if json.Unmarshal(raw, &c) == nil && c.SliceID == marker.SliceID {
-			listed = append(listed, rules.Claim{SliceID: c.SliceID, Revision: c.Revision, Token: c.Token, Login: c.Login, At: c.At, ActiveAt: c.ActiveAt,
-				Takeover: c.Takeover, CommentID: c.CommentID})
-		}
-	}
-	holder, _ := rules.ClaimHolder(listed, marker.SliceID, marker.Revision, checked.Building, func(string) (bool, error) { return true, nil }, "", "", "")
+	holder := claimHolding(checkedClaims(checked, marker.SliceID), marker.SliceID, marker.Revision, checked.Building)
 	if holder != nil && holder.Token == mine {
 		return nil
 	}
@@ -1085,6 +1083,33 @@ func (l *Line) heldElsewhere(led *Ledger, repository *string, issue int, marker 
 		return &Holder{Login: checked.BuildingBy, Since: checked.BuildingSince, ActiveAt: checked.BuildingSince, Issue: ptr(issue)}
 	}
 	return nil
+}
+
+// checkedClaims are the claims on a slice that its issue's check recorded.
+func checkedClaims(checked *Checked, sliceID string) []rules.Claim {
+	var listed []rules.Claim
+	if checked == nil {
+		return listed
+	}
+	for _, raw := range checked.Claims {
+		var c issues.ClaimView
+		if json.Unmarshal(raw, &c) == nil && c.SliceID == sliceID {
+			listed = append(listed, claimOf(c))
+		}
+	}
+	return listed
+}
+
+func claimOf(c issues.ClaimView) rules.Claim {
+	return rules.Claim{SliceID: c.SliceID, Revision: c.Revision, Token: c.Token, Login: c.Login, At: c.At, ActiveAt: c.ActiveAt,
+		Takeover: c.Takeover, CommentID: c.CommentID}
+}
+
+// claimHolding is the claim that holds a slice revision among those listed, for showing who has it: staleness is not
+// judged here, and every author's role counts (it may hold, so it is shown).
+func claimHolding(listed []rules.Claim, sliceID string, revision int, building bool) *rules.Claim {
+	holder, _ := rules.ClaimHolder(listed, sliceID, revision, building, func(string) (bool, error) { return true, nil }, "", "", "")
+	return holder
 }
 
 func takeItWords(sliceID string, issue *int) string {

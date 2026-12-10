@@ -23,6 +23,7 @@ import (
 //
 //	mach pull [--limit n] [--sequential] [--here] [--dry-run] [--first SLICE]...
 //	mach product status|intake|import|plan|reconcile|dispatch|events
+//	mach progress
 //	mach schedule <ticket>... [--running T]... [--limit n] [--sequential] [--by-person] [--named] [--dry-run] [--holder H]
 //	mach current [--epic E] [--all] [--at COMMIT]
 //
@@ -31,7 +32,7 @@ func Commands(n *Needs) []*cli.Command {
 	if n == nil {
 		n = &Needs{}
 	}
-	return []*cli.Command{pullCommand(n), productCommand(n), scheduleCommand(n), currentCommand()}
+	return []*cli.Command{pullCommand(n), productCommand(n), progressCommand(n), scheduleCommand(n), currentCommand()}
 }
 
 type list = cli.List

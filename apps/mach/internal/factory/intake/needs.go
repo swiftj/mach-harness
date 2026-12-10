@@ -73,6 +73,10 @@ type Needs struct {
 	// and says so in one line each. Nil: nothing is replaced.
 	OutdatedApps func(c *cli.Call) []string
 
+	// OpenTickets is the belt's list of open tickets on this machine (every ticket with a folder, and every local ticket
+	// not closed), for `mach progress`. Nil: the tickets that have a folder.
+	OpenTickets func(c *cli.Call) []string
+
 	// Tickets is the ticket station the intake files and reads slices through. Nil: issues.New().
 	Tickets *issues.Station
 }

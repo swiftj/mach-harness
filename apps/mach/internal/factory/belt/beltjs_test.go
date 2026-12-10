@@ -899,6 +899,22 @@ func TestBeltJSStartsNoReviewWithTheStepBeforeAStopOrRightAfterOne(t *testing.T)
 	}
 }
 
+// A station that does not move its ticket on is stuck after two runs, a build after five (it comes round more than once
+// by design), and the reason says how many times it ran.
+func TestBeltJSAStuckTicketSaysHowManyTimesItsStationRan(t *testing.T) {
+	needNode(t)
+	got := runScripted(t, []string{"A"}, js{"A": "verified"}, js{"review_sticks": true})
+	if only := got.only(t); only["outcome"] != "stuck" || only["reason"] != "the review station ran twice without moving the ticket on" ||
+		countOf(stringsOf(only["stations"]), "review") != 2 {
+		t.Errorf("review: %v", only)
+	}
+	got = runScripted(t, []string{"A"}, js{"A": "planned"}, js{"build_sticks": true})
+	if only := got.only(t); only["outcome"] != "stuck" || only["reason"] != "the build station ran 5 times without moving the ticket on" ||
+		len(got.starting("Build A")) != 5 {
+		t.Errorf("build: %v %v", only, got.starting("Build A"))
+	}
+}
+
 func TestBeltJSAStepWithAnAgentTypeStillGetsItsModel(t *testing.T) {
 	needNode(t)
 	got := runScripted(t, []string{"A"}, js{"A": "spec-ready"}, js{"always_prepare": []string{}})

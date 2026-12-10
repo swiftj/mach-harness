@@ -228,7 +228,10 @@ type Checked struct {
 	BuildingSince *string          `json:"building_since"`
 	BuildingBy    *string          `json:"building_by"`
 	Claims        []jsontext.Value `json:"claims"`
-	Rest          store.Rest       `json:"-"`
+	// Moments are the status comments seen on the issue when it was checked (moment, account, time), for
+	// `mach progress`. A check recorded by an earlier MACH has none.
+	Moments []rules.StatusSeen `json:"moments,omitzero"`
+	Rest    store.Rest         `json:"-"`
 }
 
 // StatusWrite is one write to a slice's issue in the outbox: recorded before it is tried, retried until it is done.

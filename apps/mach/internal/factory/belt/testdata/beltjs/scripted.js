@@ -30,7 +30,7 @@ async function agent(prompt, opts) {
     if (verb === 'Seat') { asked.push(`${prompt} ${opts.agentType || ''} ${opts.model || ''}`.trim()); return 'reviewed' }
     workers.push({ step: `${verb} ${ticket}`, agentType: opts.agentType || '', model: opts.model || '' })
     if (verb === 'Plan') stages[ticket] = scheduleSays.stuck_plan && scheduleSays.stuck_plan.includes(ticket) ? stages[ticket] : 'planned'
-    if (verb === 'Build') stages[ticket] = 'approved'
+    if (verb === 'Build') stages[ticket] = scheduleSays.build_sticks ? stages[ticket] : 'approved'
     asked.push(`${verb} ${ticket}`)
     return 'done'
   }
