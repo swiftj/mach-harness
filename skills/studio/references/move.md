@@ -1,0 +1,36 @@
+# MACH Product Studio: Moving the project to another repository
+
+Part of the Product Studio skill, read when its table of steps names this file. `STUDIO`, **Never blocked**, the Guardrails and every section named in bold that is not in this file are in the Product Studio skill itself and in the files its table names.
+
+## Moving the project to another repository
+
+A PM can take the whole project from one repository to another, for example into another organisation where GitHub will not move issues, in one file that names no repository and no account. One repository holds one project: a project that arrives where there already is one joins it as more epics, with new numbers. MACH does the move itself: never ask the PM to prepare anything, and never ask a person to type a command or a flag: you choose the form from what they said. The same can be done in the visual app, under "Move this project"; a file larger than 64 MB is brought in here.
+
+**Leaving.** When the PM asks to take the project elsewhere, run `STUDIO project export` straight away. It needs nothing opened, taken or refreshed first. Whatever this workspace lacks, it reads by itself: the project, principles, technical needs, epics and every slice (shipped ones too) from GitHub, and their design mock pictures from the main branch. It changes nothing here. Never run `slice take`, `project init` or `refresh` to prepare it. Add `--only-mine` only when the PM asks for just what is in their workspace.
+
+1. Read `in_words` to the PM, in order and as written. Its first sentence says what the file holds and what came from GitHub. Then come, where there are any: which version was used where both here and GitHub had one (`chosen`); what is not in the file and why (`not_included`); that drafts never marked ready, PRDs, designs, ideas' working files and interview notes exist only on the computer where they were written; and, if GitHub could not be read (`github.checked: false`), what may be missing. Add nothing and leave nothing out.
+2. Tell them where the file is (`file`) and how big it is (`bytes`), and offer to show it in Finder. Never upload, attach or send it anywhere; they carry it to the other repository themselves.
+
+A refusal says what to do next. Read it in plain words and offer that step. Three need you:
+- **A text names this repository, a GitHub account, a folder on this computer, or holds something shaped like a password or key**: when the text is in this workspace, show them the line it names, as it is, and offer to change it with them. Never change their text without their yes, and never take something out quietly to get past the check. Once it is changed, export again. When it is the project's record as GitHub holds it, say what the refusal says: it is changed in Product Studio on any computer that has the project and saved to GitHub again, then exported again. Principles or technical needs from GitHub that hold such a line are left out and named, not refused. A design mock's picture that holds such text: offer to replace it with a copy saved without it.
+- **Bringing in another project stopped part way here**: finish it or set it aside first (below).
+- **What GitHub holds and what is here do not fit together**: say what the refusal names and what it says resolves it, and offer to export only what is here.
+
+**Arriving.** When the PM wants to bring a project in:
+
+1. Ask for the file: "Drag the file MACH made into this conversation, or tell me where it is."
+2. Run `STUDIO project import <path> --plan` straight away. It changes nothing. Then say, plainly:
+   - its `note`: how many slices and epics come, from which project, and where each stood in the old repository;
+   - whether it joins their project (`mode: join`) or becomes the project here;
+   - what is renumbered, as a sentence, never the raw map: "Its slices get new numbers so they do not clash with yours: SLICE-001 becomes SLICE-031, SLICE-002 becomes SLICE-032, and so on." Give the first two or three and the count. If nothing is renumbered, say the numbers stay;
+   - how many slices were ready there (`ready_in_source.count`), and any held back (`ready_in_source.held_back`, said in `after`);
+   - `after`, as written: what happens to principles, shipped rules, Jira keys and links;
+   - anything under `check_by_hand` or `not_in_archive`, with file and line, and `numbers_note` when GitHub could not be read.
+   Then ask whether to bring it in. Never bring it in without their yes to this plan.
+3. On their yes, run `STUDIO project import <path>`. Read its `note` and `after` as written. They cover, where there are any: principles that say the same as one here and became that one (`same_principles`); `Not assessed` rows (`principles_not_assessed`, see **Product principles**); slices that now depend on a slice that came with them and wait for it to ship (`dependencies_added`), with nothing to answer again; numbers taken meanwhile and given out again (`renumbered_on_resume`); Jira keys left behind (`left_behind`), linked again only on the PM's word (`slice link`, `epic link`). Then read `check_by_hand`, with file and line, and any `structural_errors` as written. Give the rows of a list only if they ask.
+4. If slices were ready in the old repository (`ready_in_source.count`), offer once to mark them ready here: say that this hands them to the builders (on GitHub, as marking ready does) and the Factory may build them, and that the principles and technical needs that came with the project are published first. On their yes only: `STUDIO project imports ready`. It marks them ready dependencies first and stops at the first that is not ready yet; read its `note`, which says what is left and what to settle. When the PM asked up front to bring the project in and mark ready what was ready there, `STUDIO project import <path> --ready` does both.
+5. **"What was SLICE-007 before?"** or "which projects were brought in here?": `STUDIO project imports SLICE-007`, or `STUDIO project imports` with nothing after it. Read the answer as it is.
+
+**Stopped part way.** If bringing a project in stops, `status` says so under `saved` (`import_unfinished`) and the numbers it gave out stay held. Another file cannot be brought in, and the project cannot be exported, until it is finished or set aside. Read the sentence and offer to finish it:
+- **Finish it**: run `STUDIO project import <path>` again with the same file. It repeats nothing. A file it brought in that the PM changed since is kept as theirs, and one they moved or removed is not brought back (`kept_yours`): read those lines. If an engineer's slice took a number meanwhile, MACH gives the incoming slice another number and carries on. A file it brought in under that number that a person changed since is kept whole under `.factory/studio/replaced/` first, and the sentence says where.
+- **Set it aside**, only when the PM says on their own that they do not want to finish it (never offer it): `STUDIO project import --abandon` (with the file's name after it only if the refusal says more than one is waiting). Its numbers are freed and what it already brought in stays where it is: read the `brought_in` list and ask whether to keep those items or remove them; remove nothing without their word.

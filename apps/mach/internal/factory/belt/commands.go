@@ -287,6 +287,9 @@ func (b *Belt) nextFor(c *cli.Call, given string, headless bool, holder string, 
 		a.AgentType, a.Model, a.Prompt = deref(found.AgentType, ""), deref(found.Model, ""), deref(found.Prompt, "")
 		return a, nil
 	}
+	if !headless {
+		found.Read = pagesFor(found)
+	}
 	answer := &NextAnswer{Digest: b.digest(r, found), Step: *found, ResolvedFrom: typed}
 	answer.Digest.Faults = b.faultOffer(r)
 	return answer, nil

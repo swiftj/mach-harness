@@ -52,6 +52,8 @@ type Step struct {
 	Parked        *work.Parking `json:"parked,omitzero"`
 	StoppedAt     string        `json:"stopped_at,omitzero"`
 	Why           string        `json:"why,omitzero"`
+	// Read is the pages of the run skill's references folder that say what to do at this stop, when a person is here.
+	Read []string `json:"read,omitzero"`
 
 	// Who works on it: the claim made for the holder, what was taken over, another worker's claim, a take-over that
 	// displaced this holder.
@@ -131,6 +133,18 @@ func str(s string) *string { return &s }
 // stop is a stop for a person (or for nobody, needs "nothing").
 func stop(id string, stage *string, needs, reason string) *Step {
 	return &Step{TicketID: id, Stage: stage, Action: "stop", Stop: true, Reason: reason, Needs: str(needs)}
+}
+
+// pagesFor is the run skill's pages for a stop that waits for a person: the walk through the decisions, and the
+// architecture decisions' page before it where the stop is about one. A stop nobody decides anything at has none.
+func pagesFor(s *Step) []string {
+	if !s.Stop || contains([]string{"", "nothing", "worker-in-cell", "taken-over", "interrupted"}, s.NeedsOf()) {
+		return nil
+	}
+	if strings.HasPrefix(s.NeedsOf(), "adr-") {
+		return []string{"references/adr.md", "references/decisions.md"}
+	}
+	return []string{"references/decisions.md"}
 }
 
 // work is a step of work.
