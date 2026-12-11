@@ -479,6 +479,40 @@ func TestTheTextsRunSkillNamesEveryReferenceItHas(t *testing.T) {
 	}
 }
 
+// The studio skill is a router like the run skill: each input's steps are in a reference file its table names.
+func TestTheTextsStudioSkillNamesEveryReferenceItHas(t *testing.T) {
+	text := readText(t, "skills/studio/SKILL.md")
+	named := map[string]bool{}
+	for _, m := range regexp.MustCompile("`\\$\\{CLAUDE_SKILL_DIR\\}/references/([\\w.-]+\\.md)`").FindAllStringSubmatch(text, -1) {
+		named[m[1]] = true
+		if _, err := os.Stat(filepath.Join(repoRoot, "skills", "studio", "references", m[1])); err != nil {
+			t.Errorf("the studio skill names references/%s, which it does not have", m[1])
+		}
+	}
+	have, _ := filepath.Glob(filepath.Join(repoRoot, "skills", "studio", "references", "*.md"))
+	if len(have) < 10 {
+		t.Fatalf("the studio skill has %d reference files", len(have))
+	}
+	for _, p := range have {
+		name := filepath.Base(p)
+		if !named[name] {
+			t.Errorf("skills/studio/references/%s is named nowhere in the studio skill, so nothing reads it", name)
+		}
+		// Claude Code fills these in, and the install renames a skill, only in SKILL.md.
+		for _, word := range []string{"${CLAUDE_SKILL_DIR}", "$ARGUMENTS", "```!"} {
+			if strings.Contains(readText(t, "skills/studio/references/"+name), word) {
+				t.Errorf("skills/studio/references/%s has %s, which is filled in only in SKILL.md", name, word)
+			}
+		}
+	}
+	for _, words := range []string{"read its file with the Read tool before you do anything for that input", "\n## Guardrails\n",
+		"\n## Start: where things stand\n", "**Never blocked.**"} {
+		if !strings.Contains(text, words) {
+			t.Errorf("the studio skill does not say %q", words)
+		}
+	}
+}
+
 func checkFrontMatter(t *testing.T, file, want string, allowed []string, seen map[string]string) {
 	t.Helper()
 	fields, order, err := frontMatter(readText(t, file))

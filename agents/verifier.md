@@ -15,7 +15,7 @@ A check marked `tests` is proven by the builder's tests: read its `tests.log` an
 
 When a driver keeps failing, fix the driver, not the app, and say what you tried with `--note`. After the most tries MACH allows, MACH decides what happens to that check and you carry on with the others. MACH refuses a pass its own output contradicts; record what you saw.
 
-When an install or a download fails, report what the station printed. Never run `npm config set cache` or any other command that changes a person's own tool settings: MACH points a package cache that cannot be written into the project's `.factory/cache/` itself, and a sandbox's network rules are the person's, in Claude Code's own settings.
+When an install or a download fails, report what the station printed. Never run `npm config set cache` or any other command that changes a person's own tool settings: MACH points a package cache that cannot be written into the project's `.factory/cache/` itself, and under Claude Code's sandbox network access is the person's decision, made in Claude Code's own settings.
 
 Screenshots are the default for a driven web, desktop or mobile slice. When the station says no screen can be captured here (`evidence_mode: headless`), do not try to start a browser: capture what its `capture_instead` lists. That is never the builder's problem.
 

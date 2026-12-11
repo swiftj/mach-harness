@@ -53,7 +53,7 @@ func TestTheInterviewThePlanAndTheProductSeatSayWhatToDoWithShippedRules(t *test
 		t.Error("headless.md does not say a change to a shipped rule is a conflict between rules")
 	}
 	contains(t, "skills/intent/SKILL.md", "CELL shipped")
-	contains(t, "skills/studio/SKILL.md", "shipped_rules")
+	contains(t, "skills/studio/references/slices.md", "shipped_rules")
 	contains(t, "skills/intent/references/contracts-and-plan.md", "earlier slice's tests")
 	contains(t, "agents/contract-engineer.md", "earlier slice's tests")
 	contains(t, "skills/review/references/product.md", "`kept` row")
@@ -79,7 +79,7 @@ func TestTheSmallChangeMethodIsWrittenForTheModelInPlainEnglish(t *testing.T) {
 			t.Errorf("small-change.md does not say %q", words)
 		}
 	}
-	contains(t, "skills/studio/SKILL.md", "small-change.md", "slice widen")
+	contains(t, "skills/studio/references/slices.md", "small-change.md", "slice widen")
 }
 
 // tests/test_mach_policy_packs.py::InstructionsTest
@@ -89,7 +89,7 @@ func TestTheInterviewHeadlessThePlanAndTheReviewersSayWhatToDoWithPolicyPacks(t 
 	contains(t, "skills/intent/references/spec-structure.md", "## Policies")
 	contains(t, "skills/intent/assets/slice-template.md", "## Policies")
 	contains(t, "skills/intent/SKILL.md", "CELL policies")
-	contains(t, "skills/studio/SKILL.md", "policy accept")
+	contains(t, "skills/studio/references/policies.md", "policy accept")
 	contains(t, "skills/run/references/person.md", "policy accept")
 	contains(t, "agents/contract-engineer.md", "Policies")
 	for _, file := range []string{"skills/review/references/security.md", "skills/review/references/product.md", "skills/review/references/reviewer-brief.md",

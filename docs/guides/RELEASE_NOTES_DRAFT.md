@@ -1,6 +1,16 @@
-# MACH release notes: 0.50.8
+# MACH release notes: 0.50.9
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.50.9
+
+The rest of the request to keep `/mach` reliable where an organisation loads strict instructions into Claude Code. What MACH does is the same; nothing you type changes.
+
+- **MACH says which page to read.** When a ticket stops for you, the routing sheet names the page of the run skill that covers it, so a long run finds the decision walkthrough or the architecture decisions without relying on memory.
+- **`/mach-studio` loads far less.** The Product Studio skill is now a short guide, and the steps for each input are read only when that input is used, as `/mach` has done since 0.50.8.
+- **The security rules are in one place.** The run skill's rules about permissions, the sandbox and a supervised Factory's limits are one short section that begins "MACH never weakens a security control; these rules make sure a person decides."
+- **More rules are said plainly.** Across the run skill and the stations' skills, rules about a refused command, a missing permission and reassigning work now say who decides and what happens next.
+- **The guides stay short.** A test stops either guide from growing back.
 
 ## What changed in 0.50.8
 

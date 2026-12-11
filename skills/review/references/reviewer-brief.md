@@ -24,7 +24,7 @@ Everything is listed under `paths` in the packet (a JSON file).
 
 Read with the Read tool, and search with Grep and Glob, using the absolute paths in the packet. You must not edit, add or delete anything in `workdir`, the cell's artifacts or the evidence, and you make no commits. Do not rerun the tests: the verify station ran them in the cell (or reused the build station's run on exactly the same commit, which the log says) and saved the result as `evidence/test-suite.log`.
 
-**One plain command per call.** The Factory runs the panel unattended with a short list of allowed commands, and anything else is refused, not asked about. The only shell command you need is `REVIEW submit` below, written out in full with the program's absolute path, as your prompt gives it. Never chain commands (`&&`, `;`, `|`, a second line), never redirect (`>`, `<`, a heredoc), never `cd`, and never set shell variables. Write your findings file with the Write tool. If a command is refused, do not try another shape of it: report what was refused.
+**One plain command per call.** The Factory runs the panel unattended, with a short list of commands the project allows; no one is at hand to approve any other command, so Claude Code turns it down at once. The only shell command you need is `REVIEW submit` below, written out in full with the program's absolute path, as your prompt gives it. Never chain commands (`&&`, `;`, `|`, a second line), never redirect (`>`, `<`, a heredoc), never `cd`, and never set shell variables. Write your findings file with the Write tool. If a command is refused, report what was refused. Which commands run here is the person's decision, and only they change it, so do not send the same command again in another form.
 
 ## Findings
 
