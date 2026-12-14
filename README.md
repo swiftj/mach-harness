@@ -12,7 +12,7 @@ MACH (Multi-Agent Construction Harness) is a software factory for Claude Code. A
 
 ![The Factory Floor: an isometric drawing of the factory with three tickets being built, each in its own workspace](docs/images/factory-floor-isometric.jpg)
 
-*The Factory Floor, showing its built-in sample factory. [Two short films](#what-it-looks-like) show MACH at work.*
+*The Factory Floor, showing its built-in sample factory. [Three short films](#what-it-looks-like) show MACH at work.*
 
 ## Contents
 
