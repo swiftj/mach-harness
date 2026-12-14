@@ -133,21 +133,9 @@ Both take plain words as well as the forms shown in this guide: "where do things
 
 A request can start as a GitHub issue labelled `mach:request`; Product Studio shows it, and the product manager takes it from there.
 
-```text
-  PRODUCT MANAGER                      ENGINEER                        THE FACTORY
-  /mach-studio                 /mach
+![How work flows, in three parts. The product manager, in /mach-studio, describes the project, is interviewed one question at a time, and marks a slice ready. The engineer, in /mach, takes the work in and dispatches what is ready. The factory moves the ticket through seven stations: groom, plan, build, verify, review, merge and clean up. The factory comes back to the engineer to approve high-risk changes. The engineer qualifies the release, and the product manager records acceptance.](docs/images/how-work-flows.jpg)
 
-  describe the project
-  interview, one question
-  at a time, per slice
-  mark a slice ready
-  (saved as a GitHub issue
-  under its epic)  ─────────────►  take the work in  ───────────►  the issue is the ticket
-                                   dispatch what is ready           groom ► plan ► build ► verify
-                                                                    ► review ► merge ► clean up
-                                   approve high-risk changes  ◄──  stops wherever a person is needed
-  record acceptance  ◄───────────  qualify the release
-```
+A slice marked ready is saved as a GitHub issue under its epic, and that issue is the ticket the factory works. The factory stops wherever a person is needed.
 
 A small team, or one person, can skip the left column: an engineer can groom an idea directly and run it down the line (see [One idea, start to finish](#one-idea-start-to-finish)).
 
