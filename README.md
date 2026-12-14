@@ -1,4 +1,10 @@
-# MACH
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/mach-mark-dark.svg">
+    <img src="docs/images/mach-mark.svg" alt="" width="44" height="44" align="absmiddle">
+  </picture>
+  &nbsp;MACH
+</h1>
 
 MACH (Multi-Agent Construction Harness) is a software factory for Claude Code. A product manager describes what is wanted; the factory turns each piece into a checked specification, builds it test-first in an isolated workspace, proves it works with captured evidence, has it reviewed by a panel of independent agents, and merges it. Every station hands the next one artifacts MACH has checked, not a claim that the work is done.
 
