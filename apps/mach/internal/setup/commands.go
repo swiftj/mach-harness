@@ -42,6 +42,9 @@ func installFlagSet() func(fs *flag.FlagSet) any {
 		fs.BoolVar(&f.noFloor, "no-floor", false, "do not fetch the Factory Floor (or set MACH_FLOOR=skip)")
 		fs.StringVar(&f.isolation, "isolation", "", "how each ticket's work is kept apart: auto, worktree or clone (workspace.isolation; "+
 			"default auto, or "+isolationEnv+"); asked at a terminal when the settings do not say")
+		fs.StringVar(&f.mergeMethod, "merge-method", "", "how each approved ticket is merged in a new project: local (into main here, "+
+			"never pushed; for one person) or pr (a pull request for each ticket; for a team) (merge.method, or "+mergeEnv+"); "+
+			"chosen from how many people GitHub lets push, and asked at a terminal when GitHub cannot be asked")
 		fs.Var(boolPointer{&f.share, true}, "share-settings", "leave the project's settings (.factory/config.json), REVIEW.md, AGENTS.md "+
 			"and the verify kit visible to Git, for a team that commits them; MACH's own files stay out of Git either way")
 		fs.Var(boolPointer{&f.share, false}, "no-share-settings", "keep everything MACH writes out of Git (the default); a file Git "+

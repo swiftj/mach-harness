@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 
 	"mach/internal/config"
@@ -80,26 +82,34 @@ func chooseIsolation(given string, env func(string) string, ask bool, in io.Read
 	if !ask || !terminal(in, out) {
 		return "", nil
 	}
-	fmt.Fprintln(out, "How should MACH keep each ticket's work apart?")
-	for i, k := range isolationKeys {
-		fmt.Fprintf(out, "  %d. %s\n", i+1, isolationChoices[k])
+	return askOne(in, out, "How should MACH keep each ticket's work apart?", isolationKeys, isolationChoices), nil
+}
+
+// askOne asks a person at a terminal to choose one of keys, the first by default: the question, a numbered line for each
+// choice, then the prompt again until the answer is a number shown or Return. "" when the input ends on anything else.
+func askOne(in io.Reader, out io.Writer, question string, keys []string, choices map[string]string) string {
+	fmt.Fprintln(out, question)
+	numbers := make([]string, len(keys))
+	for i, k := range keys {
+		numbers[i] = strconv.Itoa(i + 1)
+		fmt.Fprintf(out, "  %d. %s\n", i+1, choices[k])
 	}
+	listed := strings.Join(numbers[:len(numbers)-1], ", ") + " or " + numbers[len(numbers)-1]
 	reader := bufio.NewReader(in)
 	for {
-		fmt.Fprint(out, "Choose 1, 2 or 3 [1]: ")
+		fmt.Fprintf(out, "Choose %s [1]: ", listed)
 		line, err := reader.ReadString('\n')
 		answer := strings.TrimSpace(line)
-		switch answer {
-		case "", "1", "2", "3":
-			if answer == "" {
-				answer = "1"
-			}
-			return isolationKeys[answer[0]-'1'], nil
+		if answer == "" {
+			return keys[0]
+		}
+		if i := slices.Index(numbers, answer); i >= 0 {
+			return keys[i]
 		}
 		if err != nil {
-			return "", nil
+			return ""
 		}
-		fmt.Fprintln(out, "Type 1, 2 or 3, or press Return for 1.")
+		fmt.Fprintf(out, "Type %s, or press Return for 1.\n", listed)
 	}
 }
 

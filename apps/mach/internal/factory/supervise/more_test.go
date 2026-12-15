@@ -292,3 +292,22 @@ echo '{"type":"result","subtype":"success","is_error":false,"total_cost_usd":1.2
 		t.Errorf("%+v %v", line, err)
 	}
 }
+
+func TestStatusCarriesTheMergedTicketsOnlyOnThisComputer(t *testing.T) {
+	w := newWorld(t)
+	w.p.Git("remote", "add", "origin", "git@github.com:acme/widgets.git")
+	w.p.Git("update-ref", "refs/remotes/origin/main", "HEAD")
+	w.p.Git("checkout", "--quiet", "-b", "landed-13")
+	w.p.Write("landed-13.txt", "13\n")
+	w.p.Commit("Work on 13")
+	w.p.Git("checkout", "--quiet", "main")
+	w.p.Git("merge", "--quiet", "--no-ff", "-m", "Merge 13: A change", "landed-13")
+	var s Status
+	w.p.Mach("factory", "status").OK().Into(&s)
+	if s.Unpushed == nil || len(s.Unpushed.Tickets) != 1 || s.Unpushed.Tickets[0] != "13" || s.Unpushed.Commits != 2 {
+		t.Fatalf("%+v", s.Unpushed)
+	}
+	if !strings.Contains(s.Words(), "1 merged ticket (13) is on main on this computer and not on GitHub. Push main,") {
+		t.Fatal(s.Words())
+	}
+}

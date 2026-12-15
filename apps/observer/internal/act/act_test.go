@@ -427,6 +427,30 @@ func TestParseStatusIsDefensive(t *testing.T) {
 	if s := ParseStop([]byte(`{"stopped": [{"execution_id": "x"}], "supervisor_stopped": true, "note": "Stopped."}`)); *s.Stopped != 1 || !*s.SupervisorStopped || *s.Note != "Stopped." {
 		t.Fatalf("%+v", s)
 	}
+	if got.Unpushed != nil || odd.Unpushed != nil {
+		t.Fatalf("unpushed without mach saying so: %+v %+v", got.Unpushed, odd.Unpushed)
+	}
+}
+
+// The merged tickets only on this computer pass on as identifiers and numbers; mach's sentence does not.
+func TestParseStatusReadsTheUnpushedTicketsAsFactsOnly(t *testing.T) {
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	got := ParseStatus([]byte(`{"factory": "disabled", "supervisor": {"running": false}, "unpushed": {"branch": "main", "tickets": ["13", "16", "<b>x</b>", 7], "commits": 9, "github": true, "in_words": "<script>"}}`), now)
+	u := got.Unpushed
+	if u == nil || u.Count != 2 || len(u.Tickets) != 2 || u.Tickets[1] != "16" || *u.Commits != 9 || *u.Branch != "main" || !u.GitHub {
+		t.Fatalf("%+v", u)
+	}
+	data, _ := json.Marshal(got)
+	if strings.Contains(string(data), "script") || strings.Contains(string(data), "in_words") {
+		t.Fatalf("passed on: %s", data)
+	}
+	odd := ParseStatus([]byte(`{"unpushed": {"branch": "main; rm", "tickets": ["13"], "commits": -1}}`), now)
+	if odd.Unpushed == nil || odd.Unpushed.Branch != nil || odd.Unpushed.Commits != nil || odd.Unpushed.GitHub {
+		t.Fatalf("%+v", odd.Unpushed)
+	}
+	if none := ParseStatus([]byte(`{"unpushed": {"tickets": []}}`), now); none.Unpushed != nil {
+		t.Fatalf("%+v", none.Unpushed)
+	}
 }
 
 // mach is found as --mach names it, else in the project's .factory/bin, else beside this program,

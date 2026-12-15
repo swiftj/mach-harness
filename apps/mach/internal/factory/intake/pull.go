@@ -11,6 +11,7 @@ import (
 	"mach/internal/factory/intake/schedule"
 	"mach/internal/refusal"
 	"mach/internal/store"
+	teams "mach/internal/team" // "team" is a test helper in this package
 )
 
 // Pull is the one command that takes in what is ready and hands the batch to the Factory: reconcile (take in every slice
@@ -119,6 +120,7 @@ type PullReport struct {
 	NeedsYou               []jsontext.Value    `json:"needs_you"`
 	FreshRounds            map[string][]string `json:"fresh_rounds,omitzero"`
 	AppsReplaced           []string            `json:"apps_replaced,omitzero"`
+	Unpushed               *teams.Unpushed     `json:"unpushed,omitzero"` // tickets merged here that origin's main lacks
 	InWords                []string            `json:"in_words"`
 }
 
