@@ -11,7 +11,8 @@ import {
   gatePositions,
   gates,
   modelTiers,
-  reviewerSeats,
+  reviewerWords,
+  seatLook,
   stations,
   toolFamilies,
   type AgentRole,
@@ -23,7 +24,6 @@ import {
   type GatePosition,
   type Lod,
   type ModelTier,
-  type ReviewerSeat,
   type StationKind,
   type ToolFamily,
 } from "./grammar";
@@ -315,7 +315,8 @@ export interface AgentMarkerProps extends Common {
   /** The agent's role (named `agentRole` so it is never mistaken for an ARIA role). */
   agentRole: AgentRole;
   tier: ModelTier;
-  seat?: ReviewerSeat;
+  /** A reviewer's seat: one of MACH's own, or a project's own seat by its name. */
+  seat?: string;
   /** A state, or (M6.2, live) a condition: interrupted, stale (as last seen), unknown. */
   state: MarkState;
   /**
@@ -357,7 +358,7 @@ export interface AgentMarkerProps extends Common {
 export function AgentMarker({ agentRole: role, tier, seat, state, tierKnown = true, open = false, elapsed, arrive = 1, leave = 0, label, labelPosition = "beside", ariaLabel, at, variant = "atlas", lod = "mid", dimmed, showLabel }: AgentMarkerProps) {
   const tierLook = modelTiers[tier];
   const st = markLook(state);
-  const roleLabel = role === "reviewer" && seat ? `${reviewerSeats[seat].label} reviewer` : agentRoles[role].label;
+  const roleLabel = role === "reviewer" && seat ? reviewerWords(seat) : agentRoles[role].label;
   const tierWord = tierKnown ? tierLook.label : "model not recorded";
   const name = `${label ?? roleLabel}, ${tierWord}: ${st.label}${state === "active" && elapsed !== undefined ? `, for ${formatElapsed(elapsed)}` : ""}`;
   const ink = fc(st.ink);
@@ -384,7 +385,7 @@ export function AgentMarker({ agentRole: role, tier, seat, state, tierKnown = tr
         ) : null}
         {seat ? (
           <text x={0} y={-11} textAnchor="middle" style={{ fill: "var(--mach-ink-muted)", fontSize: 8.5, fontWeight: 700 }} aria-hidden="true">
-            {reviewerSeats[seat].letter}
+            {seatLook(seat).letter}
           </text>
         ) : null}
         {labelOn(lod, showLabel) ? (
@@ -428,7 +429,7 @@ export function AgentMarker({ agentRole: role, tier, seat, state, tierKnown = tr
         ) : null}
         {seat && lod !== "far" ? (
           <text x={-11} y={3.5} textAnchor="end" style={{ fill: "var(--mach-ink)", fontSize: 9, fontWeight: 700 }} aria-hidden="true">
-            {reviewerSeats[seat].letter}
+            {seatLook(seat).letter}
           </text>
         ) : null}
         {labelOn(lod, showLabel) && labelPosition === "beside" ? (

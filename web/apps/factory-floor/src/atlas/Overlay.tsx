@@ -23,6 +23,7 @@ import { AFTERGLOW, agentsElapsedKey, animating, anim, chamberOccupant, latestGa
 import { agentName } from "./Bay";
 import { containedWords } from "../text/fields";
 import { PLATE_Z, FLOOR_Z, boxAt, type PlantLayout } from "./layout";
+import { extraSeatsOf, seatAt } from "./seats";
 import { locateScreen } from "./locate";
 import { placeUpright, type Box, type Slot, type Stage, type Upright } from "./place";
 import { fileName, lastToolWords, toolCallWords } from "../text/files";
@@ -432,11 +433,12 @@ function obstacles(L: PlantLayout, scene: Scene, t: number, mode: ViewMode, pref
   const round_ = occ ? occ.cell.reviews[occ.roundIndex] : undefined;
   if (occ && round_) {
     const counts = new Map<string, number>();
+    const extras = extraSeatsOf(round_.seats);
     for (const f of round_.findings) {
-      if (f.seat === "general") continue;
+      const seat = seatAt(L, f.seat, extras);
+      if (!seat) continue;
       const n = counts.get(f.seat) ?? 0;
       counts.set(f.seat, n + 1);
-      const seat = L.review.seats[f.seat];
       const foot = project({ x: seat.x - 20 - n * 8, y: seat.y - 14, z: PLATE_Z });
       out.push({ x0: foot.x - 4, y0: foot.y - 26, x1: foot.x + 16 + (f.rule ? f.rule.length * 5.2 : 0), y1: foot.y + 3 });
     }
@@ -502,14 +504,16 @@ function calloutOffers(L: PlantLayout, scene: Scene, t: number, reduced: boolean
   if (occ && r && r.decidedAt !== null) {
     const op = q(anim("stateChange", t - r.decidedAt, reduced));
     if (r.outcome === "REJECTED") {
-      const b = r.findings.find((f) => f.severity === "blocker");
+      const b = r.findings.find((f) => f.severity === "blocker" && !f.advisory);
       put(`rej-${occ.cell.ticketId}`, { ...L.review.gate, z: PLATE_Z + 40 }, `Rejected · ${b?.seat ?? ""} blocker ${b?.rule ?? ""}`, b ? containedWords("findingTitle", b.title, 58) : undefined, "fail", op, 1);
     } else {
-      put(`dec-${occ.cell.ticketId}`, { ...L.review.gate, z: PLATE_Z + 40 }, `${r.outcome === "AWAITING_HUMAN" ? "Passed panel · needs a person" : "Approved"} · ${r.approvals} of ${r.seats.length}`, `${occ.cell.ticketId}, round ${roundAt(occ.cell, r.round, r.startedAt)}${r.delta ? ", a review of what changed" : ""}`, r.outcome === "AWAITING_HUMAN" ? "human" : "ink", op);
+      put(`dec-${occ.cell.ticketId}`, { ...L.review.gate, z: PLATE_Z + 40 }, `${r.outcome === "AWAITING_HUMAN" ? "Passed panel · needs a person" : "Approved"} · ${r.approvals} of ${r.seats.filter((x) => !x.advisory).length}`, `${occ.cell.ticketId}, round ${roundAt(occ.cell, r.round, r.startedAt)}${r.delta ? ", a review of what changed" : ""}`, r.outcome === "AWAITING_HUMAN" ? "human" : "ink", op);
     }
+    const extras = extraSeatsOf(r.seats);
     for (const f of r.findings.filter((x) => x.outvoted)) {
-      if (f.seat === "general") continue;
-      put(`out-${f.id}`, { ...L.review.seats[f.seat], z: PLATE_Z + 14 }, `Blocker outvoted · ${f.seat} seat ${f.rule ?? ""}`, `${containedWords("findingTitle", f.title, 50)} (reported, not hidden)`, "fail", op, 1);
+      const seat = seatAt(L, f.seat, extras);
+      if (!seat) continue;
+      put(`out-${f.id}`, { ...seat, z: PLATE_Z + 14 }, `Blocker outvoted · ${f.seat} seat ${f.rule ?? ""}`, `${containedWords("findingTitle", f.title, 50)} (reported, not hidden)`, "fail", op, 1);
     }
   }
   // The person's gate: held (still, no pulsing), then released by name.

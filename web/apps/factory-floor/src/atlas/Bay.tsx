@@ -28,7 +28,8 @@ import {
   pointAlong,
   prismFaces,
   project,
-  reviewerSeats,
+  reviewerWords,
+  seatLook,
   round,
   segment,
   toPoints,
@@ -885,7 +886,7 @@ function CountedTicker({ bay, cell, lod, mode, below }: { bay: BaySlot; cell: Ce
 /** The agent's accessible name: role, model (when recorded), ticket, state, and what is known of its tools. */
 export function agentLabel(a: PlacedAgent): string {
   // The simulation keeps its M6.0 names.
-  if (a.agent.meta.authority === "simulated") return `${agentName(a)}${a.agent.role === "reviewer" ? " reviewer" : ""}, ${modelTiers[uiTier(a.agent.model)].label}, ${a.agent.ticketId}: ${agentWord(a)}`;
+  if (a.agent.meta.authority === "simulated") return `${agentName(a)}${a.agent.role === "reviewer" && !ownSeat(a.agent.seat) ? " reviewer" : ""}, ${modelTiers[uiTier(a.agent.model)].label}, ${a.agent.ticketId}: ${agentWord(a)}`;
   // A model no record gives is left out of the name, not said to be unknown.
   const tier = a.tierKnown ? `, ${modelTiers[uiTier(a.agent.model)].label}` : "";
   const tools = a.agent.observation === "count-only" ? `, ${a.agent.toolCallCount === null ? "tool calls not reported yet" : `${a.agent.toolCallCount} tool calls`}${lastToolWords(a.agent.lastTool) ? `, last ${lastToolWords(a.agent.lastTool)!.toLowerCase()}` : ""}` : "";
@@ -901,12 +902,17 @@ export function agentLabel(a: PlacedAgent): string {
           ? `, for ${a.elapsedInferred ? "about " : ""}${duration(a.elapsed)}`
           : ""
         : "";
-  return `${agentName(a)}${a.agent.role === "reviewer" ? " reviewer" : ""}${tier}, ${a.agent.ticketId}: ${agentWord(a)}${elapsed}${tools}${a.open ? " (reconstructed)" : ""}`;
+  return `${agentName(a)}${a.agent.role === "reviewer" && !ownSeat(a.agent.seat) ? " reviewer" : ""}${tier}, ${a.agent.ticketId}: ${agentWord(a)}${elapsed}${tools}${a.open ? " (reconstructed)" : ""}`;
+}
+
+/** A seat a project added (not one of MACH's own): named by its own name, "Reviewer, team-panel seat". */
+function ownSeat(seat: string | null): seat is string {
+  return Boolean(seat) && seat !== "general" && !seatLook(seat ?? "").known;
 }
 
 export function agentName(placed: PlacedAgent): string {
   const a = placed.agent;
-  const role = a.role === "reviewer" && a.seat && a.seat !== "general" ? reviewerSeats[a.seat].label : a.role === "clerk" ? "Clerk" : a.role === "intent" ? "Plan worker" : a.role === "merge" ? "Merge worker" : a.role === "cleanup" ? "Clean-up worker" : agentRoles[uiRole(a)].label;
+  const role = a.role === "reviewer" && a.seat && a.seat !== "general" ? (ownSeat(a.seat) ? reviewerWords(a.seat) : seatLook(a.seat).label) : a.role === "clerk" ? "Clerk" : a.role === "intent" ? "Plan worker" : a.role === "merge" ? "Merge worker" : a.role === "cleanup" ? "Clean-up worker" : agentRoles[uiRole(a)].label;
   return role;
 }
 

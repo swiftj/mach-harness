@@ -59,6 +59,7 @@ import {
   outcomeWords,
   stationNameWords,
   INTEGRITY_WORDS,
+  isMachSeat,
 } from "../../sim";
 import { useScene } from "../../scene";
 import { AgentGlyph, ArtifactGlyph, DependencyGlyph, ExecutionGlyph, GateGlyphSmall, StateGlyph, StationGlyph, ToolGlyph } from "../glyphs";
@@ -1073,7 +1074,10 @@ export function GateAnatomy({ gate }: { gate: GateState }) {
             {review.seats.map((seat) => (
               <li key={seat.seat} className="flex items-center gap-2 text-body-sm">
                 <StateGlyph state={seat.vote === null ? "active" : seat.vote === "APPROVE" ? "succeeded" : "failed"} size={12} />
-                <span className="flex-1 text-ink">{`${seat.seat.charAt(0).toUpperCase()}${seat.seat.slice(1)}`}</span>
+                <span className="flex-1 text-ink">
+                  {seatName(seat.seat)}
+                  {seat.advisory ? <AdvisoryMark /> : null}
+                </span>
                 <span className="text-caption text-ink-muted">{modelName(seat.model)}</span>
                 {/* A seat with no vote on a decided review did not vote as far as the record says: never "voting" after the decision. */}
                 <span className="w-20 text-right text-caption font-semibold text-ink">{seat.vote === "APPROVE" ? "approved" : seat.vote === "REJECT" ? "rejected" : seat.vote ? outcomeWords(seat.vote) : gate.decidedAt !== null ? "no vote" : "voting"}</span>
@@ -1103,11 +1107,27 @@ function ReasonWords({ reason }: { reason: { readonly words: string; readonly co
   return <span>{`${reason.words[0]!.toUpperCase()}${reason.words.slice(1)}`}</span>;
 }
 
+/** A seat's name: MACH's own capitalised ("Security"); a project's own seat by its own name ("team-panel"). */
+export function seatName(seat: string): string {
+  return isMachSeat(seat) ? `${seat.charAt(0).toUpperCase()}${seat.slice(1)}` : seat;
+}
+
+/** A finding's kind in words: "blocker", "blocker, outvoted", "note"; an advisory seat's "advisory blocker", "advisory note". */
+export function findingDetailWords(finding: Pick<FindingState, "severity" | "outvoted" | "advisory">): string {
+  if (finding.advisory) return finding.severity === "blocker" ? "advisory blocker" : "advisory note";
+  return finding.severity === "blocker" ? (finding.outvoted ? "blocker, outvoted" : "blocker") : "note";
+}
+
+/** The mark of an advisory seat: in words, beside its name (never colour alone). */
+function AdvisoryMark() {
+  return <span className="ml-2 rounded-xs border border-dashed border-line-strong px-1 text-caption font-semibold text-ink-muted">advisory</span>;
+}
+
 /** A finding as a link; `seat` names its seat first, where the list mixes seats (a review's findings). */
 function FindingLink({ finding, seat = false }: { finding: FindingState; seat?: boolean }) {
   return (
-    <RefLink to={ref.finding(finding.id)} glyph={<ArtifactGlyph kind="findings" size={16} failed={finding.severity === "blocker"} />} detail={finding.severity === "blocker" ? (finding.outvoted ? "blocker, outvoted" : "blocker") : "note"}>
-      {seat ? <span className="text-ink-muted">{`${finding.seat.charAt(0).toUpperCase()}${finding.seat.slice(1)}:`} </span> : null}
+    <RefLink to={ref.finding(finding.id)} glyph={<ArtifactGlyph kind="findings" size={16} failed={finding.severity === "blocker" && !finding.advisory} />} detail={findingDetailWords(finding)}>
+      {seat ? <span className="text-ink-muted">{`${seatName(finding.seat)}:`} </span> : null}
       <FreeText field="findingTitle" text={finding.title} expandable={false} />
     </RefLink>
   );
@@ -1131,6 +1151,7 @@ export function FindingAnatomy({ finding }: { finding: FindingState }) {
         </figure>
         <Facts
           facts={[
+            finding.advisory ? ["Advisory", "From an advisory seat: shown here, and it never stops the ticket"] : null,
             finding.rule ? ["Rule broken", <Mono key="r">{finding.rule}</Mono>] : null,
             finding.file ? ["File", <Mono key="f">{finding.file}</Mono>] : null,
             // The seat's own vote: a link to the seat. The round's review: a link, with how it ended.
@@ -1565,6 +1586,7 @@ export function SeatAnatomy({ seat }: { seat: SeatEntity }) {
         <Facts
           facts={[
             ["Review", <EntityLink key="g" to={ref.gate(`${seat.ticketId}/review#${seat.round}`)}>Every seat's vote and the decision</EntityLink>],
+            seat.advisory ? ["Advisory", "Its vote and findings are shown, and never change the outcome"] : null,
             // The model once: in the reviewer's link when the agent is seen, else on its own.
             seat.agentId ? ["Reviewer", <ReviewerWords key="r" seat={seat} />] : seatModelName(seat.model) ? ["Model", seatModelName(seat.model)] : null,
             seat.votedLate ? ["Arrived", "late: recorded after events that come after it"] : null,

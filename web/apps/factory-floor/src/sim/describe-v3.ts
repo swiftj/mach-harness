@@ -79,8 +79,11 @@ function roleWords(role: string | null | undefined): string {
   return role === "engineer" ? "An engineer" : role === "supervisor" ? "The supervisor" : "A person";
 }
 
-/** Kinds whose sentence quotes a label someone wrote (an agent's, a tool's): quoted as written. */
-const QUOTES_LABELS = /^(agent\.|tool\.|artifact\.|review\.finding$)/;
+/**
+ * Kinds whose sentence quotes a label someone wrote (an agent's, a tool's): quoted as written. A
+ * review record names its seat by the seat's own name (a project's seat is a slug, "team-panel").
+ */
+const QUOTES_LABELS = /^(agent\.|tool\.|artifact\.|review\.finding$|review\.verdict_submitted$)/;
 
 /**
  * One version 3 event's sentence. Every code a record carries inside it (a reason, a stage, a
@@ -255,11 +258,11 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "review.round_started":
       return `${who}: ${e.ids.round ? `review round ${e.ids.round}` : "a review"} started, with ${count(e.data.panel.length, "reviewer")}.`;
     case "review.verdict_submitted":
-      return `${who}: the ${plainWords(String(e.data.seat)).toLowerCase()} seat voted ${e.data.vote === "APPROVE" ? "to approve" : e.data.vote === "REJECT" ? "to reject" : plainWords(String(e.data.vote)).toLowerCase()}.`;
+      return `${who}: the ${seatInWords(e.data.seat)} seat${e.data.advisory === true ? ", advisory," : ""} voted ${e.data.vote === "APPROVE" ? "to approve" : e.data.vote === "REJECT" ? "to reject" : plainWords(String(e.data.vote)).toLowerCase()}.`;
     case "review.decided":
       return `${who}: the review ${e.data.outcome === "APPROVED" ? "approved it" : e.data.outcome === "REJECTED" ? "rejected it" : e.data.outcome === "AWAITING_HUMAN" ? "approved it, and a person must approve too" : e.data.outcome === "ESCALATE" ? "stopped it for a person" : `decided (${plainWords(String(e.data.outcome)).toLowerCase()})`} (${reviewCount(e.data)}).`;
     case "review.finding":
-      return `${who}: the ${plainWords(String(e.data.seat)).toLowerCase()} seat found ${e.data.severity === "blocker" ? "a blocker" : "a note"}: ${closed(String(e.data.title ?? ""))}`;
+      return `${who}: the ${seatInWords(e.data.seat)} seat found ${e.data.advisory === true ? (e.data.severity === "blocker" ? "an advisory blocker" : "an advisory note") : e.data.severity === "blocker" ? "a blocker" : "a note"}: ${closed(String(e.data.title ?? ""))}`;
     case "human.approval_recorded":
       return approvalSentence(who, isSentBack(e.data.decision), e.ids.ticket_id ? approverName(e.ids.ticket_id, e.ids.round, isSentBack(e.data.decision) ? "sent-back" : "approved") : null);
     case "merge.completed":
@@ -326,4 +329,10 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
       return `${eventTypeWords(unknown.type)} for ${who}.`;
     }
   }
+}
+
+/** A seat in words: a seat's own slug name as it is ("team-panel"), anything else as plain words. */
+function seatInWords(seat: unknown): string {
+  const name = String(seat);
+  return /^[a-z][a-z0-9-]{1,30}$/.test(name) ? name : plainWords(name).toLowerCase();
 }

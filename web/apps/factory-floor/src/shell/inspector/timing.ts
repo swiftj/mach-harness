@@ -45,8 +45,8 @@ export function timingWords(t: Timing): string {
  */
 export function reviewTally(round: Pick<ReviewRoundState, "approvals" | "approvalsNeeded" | "seats">): string {
   const needed = `${round.approvalsNeeded} needed`;
-  if (round.approvals === null) return `${round.seats.length} reviewers, ${needed}`;
-  return `${round.approvals} of ${round.seats.length} reviewers approved, ${needed}`;
+  if (round.approvals === null) return `${round.seats.filter((s) => !s.advisory).length} reviewers, ${needed}`;
+  return `${round.approvals} of ${round.seats.filter((s) => !s.advisory).length} reviewers approved, ${needed}`;
 }
 
 /** A station on its own, across cells (I-22): when its latest visit began (one is in progress) or ended. */

@@ -892,7 +892,7 @@ export function floorCounts(scene: Scene): FloorCounts {
       if (r.humanApproval) approvals += 1;
       if (r.humanSentBack) sendBacks += 1;
       if (!r.repeat) rounds += 1;
-      const recorded = r.findings.filter((f) => f.severity === "blocker" && !f.outvoted).length;
+      const recorded = r.findings.filter((f) => f.severity === "blocker" && !f.outvoted && !f.advisory).length;
       blockers += recorded || (r.blockersDecided ?? 0);
     }
     agents += agentsAtWork(cell);

@@ -14,6 +14,7 @@ import { animationProgress, liftedArc, type ArtifactKind as UiArtifactKind, type
 import { agentTimingAt, createLogFold, entityAt, eventsInWindow, gateStateWords, isKnown, latestGateOf, roundAt, roundShown, stationActivityWords, stationNameWords, toolActivity, type TicketNow, type ActivityState, type AgentState, type ArtifactState, type CellState, type EntityRef, type GateState, type LogEntry, type Scene, type SceneLog, type SceneSource, type StationId, type StationVisit, type ToolCallState } from "../sim";
 import { PLAYBACK_BASE_RATE } from "../scene";
 import { FLOOR_Z, PLATE_Z, type BaySlot, type PlantLayout } from "./layout";
+import { extraSeatsOf, seatAt } from "./seats";
 
 /**
  * Factory ms per spec ms: the store's one time scale (`timeScaleOf` in src/scene), set before the
@@ -732,6 +733,7 @@ export function placeAgents(L: PlantLayout, cell: CellState, t: number, reduced:
   const leaveMs = 360 * RATE;
   const seatCount = new Map<string, number>();
   const out: PlacedAgent[] = [];
+  const extras = extraSeatsOf(cell.reviews.at(-1)?.seats ?? []);
   for (const id of standingOrder(cell)) {
     const a = cell.agents[id] as AgentState;
     if (a.lifecycle === "queued") continue;
@@ -739,8 +741,11 @@ export function placeAgents(L: PlantLayout, cell: CellState, t: number, reduced:
     let at: Vec3;
     let key: string;
     const pad = padOf(a.station);
-    if (a.role === "reviewer" && a.seat && a.seat !== "general") {
-      at = { ...L.review.seats[a.seat], z: PLATE_Z };
+    // A reviewer sits at its seat: MACH's own at their places, a project's own seat in the row along
+    // the chamber's front (seats.ts). A seat with no chair stands where any other agent would.
+    const chair = a.role === "reviewer" && a.seat && a.seat !== "general" ? seatAt(L, a.seat, extras) : null;
+    if (chair && a.seat) {
+      at = { ...chair, z: PLATE_Z };
       key = `seat:${a.seat}`;
     } else if (a.station === "merge") {
       at = L.integration.mergeSpot;

@@ -143,7 +143,18 @@ export const AGENT_TYPES: Readonly<Partial<Record<AgentRole, string>>> = {
 
 /** Review seats (mach review: its seats). */
 export const REVIEW_SEATS = ["architecture", "security", "product", "general"] as const;
-export type ReviewSeat = (typeof REVIEW_SEATS)[number];
+/** One of MACH's own seats. */
+export type MachReviewSeat = (typeof REVIEW_SEATS)[number];
+/**
+ * A seat on a review panel: one of MACH's own, or a seat a project added by its own name (a slug such
+ * as `team-panel`), counting or advisory. A seat this page does not know is kept by its name, never
+ * dropped and never relabelled.
+ */
+export type ReviewSeat = MachReviewSeat | (string & {});
+/** Whether a seat is one of MACH's own (architecture, security, product, general). */
+export function isMachSeat(seat: string): seat is MachReviewSeat {
+  return (REVIEW_SEATS as readonly string[]).includes(seat);
+}
 
 /** Review panels by risk (mach review: its panels); High seats run on the contracts tier, others on build. */
 export const PANELS: Readonly<Record<Risk, { reviewers: number; approvals: number; human_approval: boolean }>> = {

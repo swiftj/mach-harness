@@ -55,7 +55,8 @@ function failedFromRecords(cell: CellState): FailedItem[] {
     return (v?.checks ?? []).filter((c) => c.result === "fail").map((c) => ({ from: "verifier" as const, id: c.targetId, round, title: c.title && c.title !== c.targetId ? c.title : null, note: c.note }));
   }
   const r = [...cell.reviews].reverse().find((x) => x.round === last.round && (x.outcome === "REJECTED" || x.outcome === "ESCALATE"));
-  return (r?.findings ?? []).filter((f) => f.severity === "blocker" && !f.outvoted).map((f) => ({ from: "reviewer" as const, id: f.rule ?? f.id, round: last.round, seat: f.seat, title: f.title }));
+  // An advisory seat's finding is never a cause of the stop: it is shown with its review, marked advisory.
+  return (r?.findings ?? []).filter((f) => f.severity === "blocker" && !f.outvoted && !f.advisory).map((f) => ({ from: "reviewer" as const, id: f.rule ?? f.id, round: last.round, seat: f.seat, title: f.title }));
 }
 
 /** The findings file the last failed round wrote, as the records name it. */
@@ -114,7 +115,7 @@ export function roundResultWords(g: Extract<RoundGroup<VerificationState, Review
   }
   const r = g.review;
   if (r) {
-    const blockers = r.findings.filter((f) => f.severity === "blocker" && !f.outvoted).length;
+    const blockers = r.findings.filter((f) => f.severity === "blocker" && !f.outvoted && !f.advisory).length;
     const b = blockers ? `, ${blockers} blocking finding${blockers === 1 ? "" : "s"}` : "";
     parts.push(r.outcome === null ? (quiet ? "Review open at the last record" : "Review in progress") : r.outcome === "APPROVED" ? "Review approved" : r.outcome === "AWAITING_HUMAN" ? "Review approved, waiting for a person" : `Review rejected${b}`);
   }

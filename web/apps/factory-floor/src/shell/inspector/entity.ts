@@ -163,7 +163,7 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
     }
     case "finding": {
       const f = findFinding(scene, id);
-      return { ...base, name: f ? `${f.severity === "blocker" ? "Blocker" : "Note"} from the ${f.seat} seat` : id };
+      return { ...base, name: f ? `${f.advisory ? "Advisory " : ""}${f.severity === "blocker" ? (f.advisory ? "blocker" : "Blocker") : f.advisory ? "note" : "Note"} from the ${f.seat} seat` : id };
     }
     case "station": {
       const { station } = parseStation(id);
@@ -180,7 +180,7 @@ export function identityOf(entity: AnyRef, scene: Scene): Identity {
       const v = stableEntityAt(scene, entity);
       const cell = v?.kind === "seat" ? scene.cells[v.value.ticketId] : undefined;
       const started = v?.kind === "seat" ? cell?.reviews.find((r) => r.round === v.value.round)?.startedAt : undefined;
-      return { ...base, name: v?.kind === "seat" ? `The ${v.value.seat} seat, round ${cell ? roundAt(cell, v.value.round, started) : v.value.round}` : "A review seat" };
+      return { ...base, name: v?.kind === "seat" ? `The ${v.value.seat} seat${v.value.advisory ? ", advisory" : ""}, round ${cell ? roundAt(cell, v.value.round, started) : v.value.round}` : "A review seat" };
     }
     case "workflow": {
       const v = stableEntityAt(scene, entity);

@@ -411,7 +411,7 @@ function revisionWhy(cell: CellState): string | null {
   }
   if (lastReview?.humanSentBack && reviewAt >= verifyAt) return `${PersonWords(approverName(cell.ticketId, lastReview.round, "sent-back", lastReview.humanSentBack.by))} sent it back in round ${roundName(cell, lastReview.round)}. The builder is working on their reason.`;
   if (lastReview && lastReview.outcome === "REJECTED" && reviewAt >= verifyAt) {
-    const blockers = lastReview.findings.filter((f) => f.severity === "blocker" && !f.outvoted).length;
+    const blockers = lastReview.findings.filter((f) => f.severity === "blocker" && !f.outvoted && !f.advisory).length;
     return `Review rejected round ${roundName(cell, lastReview.round)}${blockers ? ` with ${blockers} blocking finding${blockers === 1 ? "" : "s"}` : ""}. The builder is fixing what it found.`;
   }
   if (lastVerify && lastVerify.status !== "PASS") return `Verification failed in round ${roundName(cell, lastVerify.round)}. The builder is fixing what it found.`;
@@ -650,7 +650,7 @@ export function rowOfCell(scene: Scene, cell: CellState, now: number): LineRow {
   if (t.state === "person") {
     if (t.ask === "approve") {
       const r = cell.reviews.at(-1);
-      const votes = r && r.approvals !== null ? `${r.approvals} of ${r.seats.length} reviewers approved` : "The review panel approved it";
+      const votes = r && r.approvals !== null ? `${r.approvals} of ${r.seats.filter((s) => !s.advisory).length} reviewers approved` : "The review panel approved it";
       // A person's earlier answer, named: "Sam Rivera sent it back in round 1."
       const earlier = t.decision?.decision === "sent-back" ? `${PersonWords(t.decision.name)} sent it back in round ${roundName(cell, t.decision.round)}. ` : "";
       return {

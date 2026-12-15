@@ -5,6 +5,7 @@
 import { factoryTokens, screenBounds, type PlanBox } from "@mach/ui";
 import { entityAt, findAgent, findArtifact, findToolCall, finishedCells, isFinishedAt, ref, refId, refKind, type EntityRef, type Scene } from "../sim";
 import { SIM_MODE, chamberOccupant, placeAgents, type ViewMode } from "./derive";
+import { extraSeatsOf, seatAt } from "./seats";
 import { FLOOR_Z, PLATE_Z, SHELF_SLOTS, boxAt, shelfAt, type BaySlot, type PlantLayout } from "./layout";
 import type { ScreenRect } from "./camera";
 
@@ -124,9 +125,15 @@ export function locate(L: PlantLayout, scene: Scene, t: number, entity: EntityRe
     }
     case "finding": {
       let seat: string | undefined;
-      for (const c of Object.values(scene.cells)) for (const r of c.reviews) for (const f of r.findings) if (f.id === id) seat = f.seat;
-      seat ??= id.split("/")[2];
-      if (seat && seat in L.review.seats) return [boxAt(L.review.seats[seat as keyof PlantLayout["review"]["seats"]], 40, 30, 20)];
+      let extras: string[] = [];
+      for (const c of Object.values(scene.cells)) for (const r of c.reviews) for (const f of r.findings) if (f.id === id) {
+        seat = f.seat;
+        extras = extraSeatsOf(r.seats);
+      }
+      // A reference is `<ticket>/r<round>/<seat>/<n>` or `<round>/<seat>/<n>`: the seat is the one before the number.
+      seat ??= id.split("/").at(-2);
+      const chair = seat ? seatAt(L, seat, extras) : null;
+      if (chair) return [boxAt(chair, 40, 30, 20)];
       return [regionBox(L.regions.review)];
     }
     // The kinds real history adds: found in the scene by identity, placed where what they belong to is.
@@ -138,7 +145,9 @@ export function locate(L: PlantLayout, scene: Scene, t: number, entity: EntityRe
       const found = entityAt(scene, entity);
       if (found?.kind !== "seat") return [];
       const seat = found.value.seat;
-      return seat in L.review.seats ? [boxAt(L.review.seats[seat as keyof PlantLayout["review"]["seats"]], 40, 30, 20)] : [regionBox(L.regions.review)];
+      const round = scene.cells[found.value.ticketId]?.reviews.find((r) => r.round === found.value.round);
+      const chair = seatAt(L, seat, extraSeatsOf(round?.seats ?? []));
+      return chair ? [boxAt(chair, 40, 30, 20)] : [regionBox(L.regions.review)];
     }
     case "workflow": {
       const found = entityAt(scene, entity);

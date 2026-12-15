@@ -258,6 +258,8 @@ export interface SeatEntity {
   readonly votedAt: number | null;
   readonly votedEventId: string | null;
   readonly votedLate: boolean;
+  /** A project's advisory seat: its vote and findings are shown, and never change the outcome. */
+  readonly advisory: boolean;
   /** The round's start: the event that made the seat. */
   readonly eventId: string;
   readonly late: boolean;
@@ -429,6 +431,7 @@ export function entityAt(scene: Scene, entity: AnyRef): EntityState | null {
                 votedAt: seat.votedAt,
                 votedEventId: seat.votedEventId,
                 votedLate: seat.votedLate,
+                advisory: seat.advisory === true,
                 eventId: round.eventId,
                 late: round.late,
                 findings: round.findings.filter((f) => f.seat === seat.seat).length,
