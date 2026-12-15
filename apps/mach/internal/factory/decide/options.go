@@ -98,11 +98,11 @@ func sendBackWithReview(ticket, state, landed string) Option {
 			"with the person's words first when they give any, and the builder fixes it on the same branch; the fix is verified, reviewed and "+
 			"pushed to the same pull request."+rounds, "decide do "+ticket+" send-back", false)
 	}
-	does := "The review station records the person's reason, and the review on the pull request when they ask for it (--from-pr), as findings, " +
+	does := "The review station records the person's reason, and the review on the pull request when they ask for it, as findings, " +
 		"and the builder fixes it on the same branch; the fix is verified, reviewed and pushed to the same pull request." + rounds
 	if state == "landed" {
 		does = "The review station keeps how the ticket landed, and records the person's reason, and the review on its pull request when they ask " +
-			"for it (--from-pr), as findings. The builder makes a targeted fix on the same branch, which is verified, reviewed as the difference " +
+			"for it, as findings. The builder makes a targeted fix on the same branch, which is verified, reviewed as the difference " +
 			"from what landed, and lands as a follow-on of the same ticket." + rounds
 		if landed == "closed" {
 			does = "Cleanup opens the closed ticket again from its branch first. " + does

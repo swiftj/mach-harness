@@ -37,7 +37,7 @@ func TestAPullRequestWithChangesRequestedStopsForAPerson(t *testing.T) {
 	if s(got, "action") != "stop" || s(got, "needs") != "changes-requested" {
 		t.Fatalf("%v", got)
 	}
-	if !strings.Contains(s(got, "reason"), "rivera, kim asked for changes") || !strings.HasSuffix(s(got, "command"), "decide "+ticketID) {
+	if !strings.Contains(s(got, "reason"), "asked for on the pull request by rivera, kim") || !strings.HasSuffix(s(got, "command"), "decide "+ticketID) {
 		t.Fatalf("%v", got)
 	}
 	if digest, _ := got["digest"].(map[string]any); !strings.Contains(s(digest, "needs_person"), "merge it anyway") {

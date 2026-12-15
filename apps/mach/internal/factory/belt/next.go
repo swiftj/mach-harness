@@ -275,7 +275,7 @@ func (b *Belt) next(r *run, id string, headless, meetOnMain bool) (*Step, error)
 			if len(review.By) > 0 {
 				who = strings.Join(review.By, ", ")
 			}
-			s := stop(id, at, "changes-requested", fmt.Sprintf("%s asked for changes on the pull request (%s), so it is not merged. A person sends it "+
+			s := stop(id, at, "changes-requested", fmt.Sprintf("Changes were asked for on the pull request by %s (%s), so it is not merged. A person sends it "+
 				"back to the builder with the review, or merges it anyway.", cutRunes(who, 200), pullRequest(cell)))
 			s.Command = r.names.Skill("run") + " decide " + id
 			return s, nil
