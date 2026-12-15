@@ -178,6 +178,7 @@ type Result struct {
 	ReplanNote         *string      `json:"replan_note"`
 	KeptRefs           *KeptRefs    `json:"kept_refs"`
 	KeptInGit          []Kept       `json:"kept_in_git"`
+	WayBack            *WayBack     `json:"way_back,omitzero"`
 	Forget             string       `json:"forget,omitzero"`
 	ArchivesFromBefore *OldArchives `json:"archives_from_before,omitzero"`
 	SettingNote        string       `json:"setting_note,omitzero"`
@@ -208,6 +209,13 @@ func (r *Result) Words() string {
 	}
 	for _, k := range r.KeptInGit {
 		fmt.Fprintf(&b, "Kept in Git: %s, %s. To see it: %s. To bring it back: %s.\n", k.Name, k.Holds, k.Show, k.BringBack)
+	}
+	if r.WayBack != nil {
+		b.WriteString("Kept a way back: the ticket's folder in " + r.WayBack.Folder)
+		if r.WayBack.Ref != nil {
+			b.WriteString(" and the branch's last commit as " + *r.WayBack.Ref)
+		}
+		b.WriteString(", " + r.WayBack.Why + " (" + r.WayBack.Reopen + ").\n")
 	}
 	if r.ArchivesFromBefore != nil {
 		b.WriteString(r.ArchivesFromBefore.Note + "\n")
@@ -246,19 +254,30 @@ func Run(ctx context.Context, t *work.Ticket, cfg *config.Config, req Request, n
 	bundled := p.Would.BundleBranch
 	excludes := p.defaultRef
 	var members []string
-	if target != "" {
+	// A merged ticket always keeps a way back (0.51.0): its branch's last commit now, its folder once it is known whether
+	// an archive is kept here.
+	wayBack := !abandoning
+	if wayBack {
+		if err := keepTip(ctx, c, p); err != nil {
+			return nil, err
+		}
+	}
+	var log []byte
+	if target != "" || wayBack {
 		// The ticket's folder is about to be deleted, so cleanup's own lifecycle records go only into the archived copy
 		// of the log, after closing any visit still open. If archiving fails nothing claims the cleanup happened.
 		closing := "closed"
 		if abandoning {
 			closing = "abandoned"
 		}
-		log := t.Log().Closing(closing, []work.ClosingEvent{
+		log = t.Log().Closing(closing, []work.ClosingEvent{
 			{Type: work.GateEvaluated, Station: "cleanup", Data: map[string]any{"gate": "cleanup.run", "outcome": "pass", "reason_code": nil, "overridden_by_reason": false}},
 			{Type: work.Entered, Station: "cleanup", Data: map[string]any{"stage": p.Stage}},
 			{Type: "cleanup.completed", Station: "cleanup", Data: map[string]any{"outcome": p.Outcome, "archive": archive, "bundle": bundled, "uncommitted_saved": len(p.Uncommitted) > 0}},
 			{Type: work.Exited, Station: "cleanup", Data: map[string]any{"outcome": p.Outcome}},
 		})
+	}
+	if target != "" {
 		in := archiveInput{target: target, dirty: len(p.Uncommitted) > 0, mergedAs: deref(p.MergedAs), log: log, lanes: p.Lanes}
 		if bundled {
 			in.branchFrom = nonNil(excludes)
@@ -307,6 +326,16 @@ func Run(ctx context.Context, t *work.Ticket, cfg *config.Config, req Request, n
 		published = &Published{Note: &problem}
 	}
 	record.RecordsPublish, record.Archive = published, ptr(archive)
+	var way *WayBack
+	if wayBack {
+		way = wayBackPlan(c, p, archive != "")
+		if archive != "" {
+			way.Folder = archive
+			_ = os.Remove(keptCopy(project, c.id)) // the archive kept here holds the folder now; an earlier kept copy is stale
+		} else if err := keepFolder(ctx, c, log, deref(p.MergedAs), now()); err != nil {
+			return nil, err
+		}
+	}
 
 	keptWords := "No archive is kept, and what only the checkouts held is kept in Git; the run record is not written yet. Fix the cause and run cleanup again."
 	if archive != "" {
@@ -357,13 +386,13 @@ func Run(ctx context.Context, t *work.Ticket, cfg *config.Config, req Request, n
 	archives := archiveFolder(project)
 	for _, name := range p.Would.DeleteArchives { // an abandoned ticket's earlier archives go with the rest of its work
 		path := filepath.Join(project, name)
-		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && filepath.Dir(path) == archives && os.Remove(path) == nil {
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && (filepath.Dir(path) == archives || path == keptCopy(project, c.id)) && os.Remove(path) == nil {
 			removed = append(removed, name)
 		}
 	}
 
 	res := &Result{Status: "CLEANED", TicketID: c.id, Outcome: p.Outcome, MergedAs: p.MergedAs, ArchiveMembers: len(members), RaisedToPerson: p.RaisedToPerson,
-		Removed: removed, Branch: p.Branch, ReplanRefsDeleted: []string{}, KeptInGit: []Kept{}, RunLog: ".factory/archive/" + RunLog, Published: published}
+		Removed: removed, Branch: p.Branch, ReplanRefsDeleted: []string{}, KeptInGit: []Kept{}, RunLog: ".factory/archive/" + RunLog, Published: published, WayBack: way}
 	if p.Would.DeleteBranch != nil {
 		flag := strings.Fields(*p.Would.DeleteBranch)[2]
 		out, err := gitx.At(project).Run(ctx, "branch", flag, c.info.Branch)
@@ -474,7 +503,7 @@ func deleteKept(ctx context.Context, project, id string, refs []string, planned 
 	deleted := []string{}
 	for _, ref := range refs {
 		sha := planned[ref]
-		own := slices.ContainsFunc(KeptPrefixes(id), func(prefix string) bool { return strings.HasPrefix(ref, prefix) })
+		own := ref == landedRef(id) || slices.ContainsFunc(KeptPrefixes(id), func(prefix string) bool { return strings.HasPrefix(ref, prefix) })
 		if sha != "" && own && gitx.At(project).Do(ctx, "update-ref", "-d", ref, sha) == nil {
 			deleted = append(deleted, ref)
 		}

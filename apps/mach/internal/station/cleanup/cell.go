@@ -55,6 +55,7 @@ type cellView struct {
 	ADRExceptions  []jsontext.Value `json:"adr_exceptions"`
 	ADRReplans     jsontext.Value   `json:"adr_replans"`
 	CleanupRemoval jsontext.Value   `json:"cleanup_removal"`
+	LandedBefore   []jsontext.Value `json:"landed_before"` // each earlier landing a person sent back
 }
 
 type productView struct {

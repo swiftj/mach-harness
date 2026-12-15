@@ -87,6 +87,10 @@ func forgetOne(ctx context.Context, project, id string, records []RunRecord) For
 	for _, r := range keptRefs(ctx, project, id) {
 		entry.Refs = append(entry.Refs, RefCommit{Ref: r.name, Commit: r.sha})
 	}
+	// The way back a merged ticket's cleanup kept: the branch's last commit and the copy of its folder.
+	if sha, _ := gitx.At(project).Out(ctx, "rev-parse", "--verify", "-q", landedRef(id)); sha != "" {
+		entry.Refs = append(entry.Refs, RefCommit{Ref: landedRef(id), Commit: sha})
+	}
 	var recorded *NamedCommit
 	for i := len(records) - 1; i >= 0 && recorded == nil; i-- {
 		if k := records[i].KeptInGit; k != nil && k.Branch != nil {
@@ -126,6 +130,9 @@ func forgetOne(ctx context.Context, project, id string, records []RunRecord) For
 		if err == nil && info.Mode().IsRegular() && filepath.Dir(path) == folder && strings.HasSuffix(name, ".tar.gz") && !slices.Contains(entry.Archives, rel(project, path)) {
 			entry.Archives = append(entry.Archives, rel(project, path))
 		}
+	}
+	if regular(keptCopy(project, id)) {
+		entry.Archives = append(entry.Archives, rel(project, keptCopy(project, id)))
 	}
 	return entry
 }

@@ -154,6 +154,17 @@ func (s *scene) refs() []string {
 	return strings.Split(out, "\n")
 }
 
+// setAsideRefs are the refs under refs/mach/ but the way back a merged ticket's cleanup keeps (refs/mach/landed/).
+func (s *scene) setAsideRefs() []string {
+	var out []string
+	for _, ref := range s.refs() {
+		if !strings.HasPrefix(ref, "refs/mach/landed/") {
+			out = append(out, ref)
+		}
+	}
+	return out
+}
+
 func (s *scene) archive(name ...string) string {
 	return s.Path(append([]string{".factory/archive"}, name...)...)
 }
