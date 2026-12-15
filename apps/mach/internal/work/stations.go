@@ -33,6 +33,9 @@ type StationFields struct {
 	PullRequestFindings *PostedFindings  `json:"pull_request_findings,omitzero"`
 	Renumbered          *Renumbered      `json:"renumbered,omitzero"`
 	RenumberedOther     *RenumberedOther `json:"renumbered_other,omitzero"`
+	// PullRequestReview is what people's reviews on the open pull request say, as the merge station last read them.
+	// Merge writes and clears it; the Factory's line and a person's choices read it.
+	PullRequestReview *PullRequestReview `json:"pull_request_review,omitzero"`
 	// LandedBefore is each earlier landing of this ticket that a person sent back with a review from outside MACH,
 	// oldest first. The review station writes it when it sends a landed ticket back; merge and cleanup read it.
 	LandedBefore []Landing `json:"landed_before,omitzero"`
@@ -128,16 +131,27 @@ type MergedRecord struct {
 	LandedCommit  string     `json:"landed_commit"`
 	AlreadyOnMain string     `json:"already_on_main,omitzero"`
 	ByPerson      bool       `json:"by_person,omitzero"`
+	DespiteReview []string   `json:"despite_review,omitzero"` // who had asked for changes when a person merged anyway
 	Rest          store.Rest `json:"-"`
+}
+
+// PullRequestReview is "pull_request_review": people asked for changes on the pull request, so nothing was merged.
+type PullRequestReview struct {
+	PullRequest string     `json:"pull_request"`
+	Decision    string     `json:"decision"` // "CHANGES_REQUESTED"
+	By          []string   `json:"by"`       // who asked for changes
+	Head        string     `json:"head"`     // the commit they reviewed against, as the branch stood
+	At          string     `json:"at"`
+	Rest        store.Rest `json:"-"`
 }
 
 // Landing is one entry of "landed_before": how the ticket had landed when a person sent it back, and who did. The
 // fix that follows is reviewed as the difference from Head, lands a second time, and gets a change record of its own.
 type Landing struct {
-	Merged       *MergedRecord `json:"merged,omitzero"`        // nil when the pull request was still open
+	Merged       *MergedRecord `json:"merged,omitzero"`        // how it had landed
 	PullRequest  string        `json:"pull_request,omitzero"`  // the pull request of that landing
 	ChangeRecord *ChangeRecord `json:"change_record,omitzero"` // the record that landed; never edited afterwards
-	Head         string        `json:"head"`                   // the branch's commit that landed or was in the pull request
+	Head         string        `json:"head"`                   // the branch's commit that landed
 	SentBackBy   string        `json:"sent_back_by"`
 	SentBackAt   string        `json:"sent_back_at"`
 	ReviewFrom   string        `json:"review_from,omitzero"` // the pull request whose review became the findings, if one did
