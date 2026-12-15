@@ -441,11 +441,15 @@ export function UnpushedChip() {
   const unpushed = useSceneStore((s) => s.factoryStatus?.running?.unpushed ?? null);
   const n = unpushedNotice(source, unpushed);
   if (!n?.chip) return null;
-  return <NoticeChip n={{ ...n, chip: n.chip }} />;
+  // Its words stay in sight at every width: an icon alone is how the doctor's warning went unseen.
+  return <NoticeChip n={{ ...n, chip: n.chip }} worded />;
 }
 
-/** A notice as a chip in the top bar: one tab stop, the whole notice in its popover and for screen readers. */
-function NoticeChip({ n }: { readonly n: Notice & { readonly chip: string } }) {
+/**
+ * A notice as a chip in the top bar: one tab stop, the whole notice in its popover and for screen readers. `worded`
+ * keeps its short label in sight on a narrow window too; otherwise the label shows from 1600px.
+ */
+function NoticeChip({ n, worded = false }: { readonly n: Notice & { readonly chip: string }; readonly worded?: boolean }) {
   const bodyId = useId();
   return (
     <Popover>
@@ -462,7 +466,7 @@ function NoticeChip({ n }: { readonly n: Notice & { readonly chip: string } }) {
             <circle cx="5" cy="5" r="4" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.2 }} />
             <path d="M5 4.4V7.4M5 2.6V2.8" style={{ stroke: "currentColor", strokeWidth: 1.3, strokeLinecap: "round" }} />
           </svg>
-          <span className="max-[1599px]:sr-only">{n.chip}</span>
+          <span className={worded ? undefined : "max-[1599px]:sr-only"}>{n.chip}</span>
           <span id={bodyId} className="sr-only">
             {n.body}
           </span>
