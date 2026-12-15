@@ -23,13 +23,13 @@ import (
 const maxCauses = 10
 
 // unblockedByAPerson are the waiting states a person's approval or merge unblocks: walked first.
-var unblockedByAPerson = []string{"approval", "merge", "pull-request"}
+var unblockedByAPerson = []string{"approval", "merge", "pull-request", "changes-requested"}
 
 // DataFields name every field that holds text written by reviewers, the verifier, a test run, a ticket or a person.
 var DataFields = []string{"situation.title", "situation.reason", "situation.causes[].detail", "situation.causes[].rule",
 	"situation.causes[].file", "situation.causes[].requirement.text", "situation.causes[].reasons[]",
 	"situation.parked.reason", "situation.parking.by", "situation.parking.why", "situation.parking.words",
-	"situation.approval_reasons[]", "situation.pull_request",
+	"situation.approval_reasons[]", "situation.pull_request", "situation.review_by[]",
 	"situation.adr.title", "situation.adr.reason", "situation.adr_problems[]", "situation.missing_topics[].topic", "situation.proposed[].title", "situation.question",
 	"situation.conflict.files[]", "situation.conflict.builder_said", "situation.concerns[].statement", "situation.concerns[].why", "situation.concerns[].owner",
 	"situation.stopped.failed[].id", "situation.stopped.failed[].text", "situation.stopped.failed[].note", "guidance",
@@ -47,9 +47,13 @@ var adrStates = map[string]string{"adr-decision": "adr-conflict", "adr-acceptanc
 
 // Summary is MACH's own sentence for what happened, by waiting state.
 var Summary = map[string]string{
-	"approval":         "The review panel approved this change, and a person must approve it before it can merge.",
-	"merge":            "Approved; the project's settings leave merging this ticket to a person.",
-	"pull-request":     "A pull request is open for this ticket and has not landed yet.",
+	"approval":     "The review panel approved this change, and a person must approve it before it can merge.",
+	"merge":        "Approved; the project's settings leave merging this ticket to a person.",
+	"pull-request": "A pull request is open for this ticket and has not landed yet.",
+	"changes-requested": "People asked for changes on this ticket's pull request, so it is not merged. A person sends it back to the builder " +
+		"with their review, or merges it anyway.",
+	"landed": "This ticket has landed. A person who reviewed it afterwards can send it back to its builder with their review, for a targeted " +
+		"fix on the same branch that lands as a follow-on of the same ticket.",
 	"merge-stopped":    "The merge station stopped before landing this approved ticket.",
 	"landed-elsewhere": "Another copy of this slice landed on main first; a person's merge lands only what this copy still changes.",
 	"already-on-main":  "Everything in this copy is already on main, as another copy of its slice landed first; it waits to be closed out.",
@@ -140,6 +144,7 @@ type Ticket struct {
 	Questions      []Question     `json:"questions,omitzero"`
 
 	abandon *Option // never listed; decide do carries it out on the person's own explicit request, where 0.38.1 listed it
+	landed  string  // "merged" or "closed" for a landed ticket a person named: a closed one is opened again before it is sent back
 }
 
 // Round is where a ticket is in its rounds.
@@ -174,6 +179,7 @@ type Situation struct {
 	Note             string                `json:"note,omitzero"`
 	ApprovalReasons  []string              `json:"approval_reasons,omitzero"`
 	PullRequest      *string               `json:"pull_request,omitzero"`
+	ReviewBy         []string              `json:"review_by,omitzero"` // who asked for changes on the pull request
 	MergeRetry       *MergeRetryFact       `json:"merge_retry,omitzero"`
 	Concerns         []explain.Concern     `json:"concerns,omitzero"`
 	Question         *string               `json:"question,omitzero"`
@@ -564,6 +570,10 @@ func (l *lister) classify(id string, step explain.Step, report *explain.Report, 
 	if explain.Parking(cell) != nil || (step.Stop && needs == "parked") {
 		return "parked" // a person parked it; nothing else about it is decided until a person unparks it
 	}
+	// A landed ticket is never listed as waiting: a person reaches it by naming it, to send it back with a review.
+	if named && !cell.Obj("merged").True("already_on_main") && (stage == "merged" || stage == "closed" || (!hasCell && closedMerged(l.project, id))) {
+		return "landed"
+	}
 	if step.Stop {
 		if state, ok := adrStates[needs]; ok {
 			return state // a stop at an architecture decision is a person's whatever claim the planner left
@@ -594,6 +604,8 @@ func (l *lister) classify(id string, step explain.Step, report *explain.Report, 
 			return "exception-expired"
 		case "merge-retry":
 			return "merge-stopped" // tests outside the ticket failed twice at the merge
+		case "changes-requested":
+			return "changes-requested" // people asked for changes on the pull request
 		}
 		return "" // finished, closed, or out of this execution's scope
 	}
@@ -603,6 +615,8 @@ func (l *lister) classify(id string, step explain.Step, report *explain.Report, 
 			return "" // a person's answers already wait for the next grooming
 		}
 		return "answers"
+	case stage == "pr-open" && cell.Obj("pull_request_review").S("decision") == "CHANGES_REQUESTED":
+		return "changes-requested"
 	case stage == "pr-open":
 		return "pull-request"
 	case named && stage == "built" && step.Action == "revise" && l.exceptionOffer(t) != nil:
@@ -628,6 +642,17 @@ func (l *lister) classify(id string, step explain.Step, report *explain.Report, 
 		return "worker-in-cell" // it waits for nothing but the other worker
 	}
 	return ""
+}
+
+// closedMerged reports whether cleanup closed the ticket out after it merged: its last line in the run log.
+func closedMerged(project, id string) bool {
+	outcome := ""
+	for _, line := range loose.Lines(store.In(project).Archive("runs.jsonl")) {
+		if line.S("ticket_id") == id {
+			outcome = line.S("outcome")
+		}
+	}
+	return outcome == "merged"
 }
 
 // exceptionOffer is what the review station's except would accept on this ticket now, or nil. Read only.

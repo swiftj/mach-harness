@@ -59,6 +59,8 @@ type Args struct {
 	Guidance    *string  // carry-on, resolve-main: what the builder should do differently
 	Checks      []string // after-release: the unproven checks
 	Via         string   // "terminal" (default) or "floor"
+	FromPR      bool     // send-back: the review on the ticket's pull request is read as findings
+	PRAddress   string   // send-back --from-pr=<address>: another pull request than the ticket's own
 	ToFactory   bool     // take-over: the Factory carries the ticket on afterwards
 	Holder      string   // this conversation's holder: its own claim is not another worker's
 	LockWait    *time.Duration
@@ -174,6 +176,7 @@ var decidedWords = map[string]string{
 	"amend": "Its slice's scope was changed by a person's decision", "amend-undo": "The amendment of its slice's spec was undone",
 	"resume": "Carried on after errors outside the work", "suite-time": "Its suite was given more time",
 	"park": "Parked", "unpark": "Unparked", "build-anyway": "Its build was let start before what it depends on was merged",
+	"merge-anyway": "Merged over the review that asked for changes",
 }
 
 // waitingFor is what a ticket waits for now, by its state.
@@ -185,6 +188,7 @@ var waitingFor = map[string]string{
 	"escalated": "a person to carry it on with a fix", "stuck": "a person to carry it on", "landed-elsewhere": "a person's merge of this copy",
 	"already-on-main": "this copy to be closed out", "security-veto": "a person to decide on the security finding",
 	"interrupted": "a person to carry it on after errors outside the work", "dependency": "a slice it depends on to be merged",
+	"changes-requested": "a person to decide on the review that asked for changes",
 }
 
 // inConversation is why an option is left to a conversation, said with the command to run.
@@ -506,10 +510,18 @@ func checkInputs(choice Option, key, name string, a Args, optionADRs, optionChec
 	if key == "answer" && !has(a.Reason) {
 		return refusal.Newf("needs-reason", "\"%s\" needs the answer, in the person's own words: give it with --reason \"<their answer>\".%s", label, nothing)
 	}
-	if choice.NeedsReason && !has(a.Reason) {
+	fromPR := slices.Contains(choice.Takes, "from_pr")
+	if (a.FromPR || a.PRAddress != "") && !fromPR {
+		return refusal.Newf("takes-no-pull-request", "\"%s\" does not read a pull request's review: leave --from-pr out.%s", label, nothing)
+	}
+	if choice.NeedsReason && !has(a.Reason) && !(fromPR && a.FromPR) {
+		if fromPR {
+			return refusal.Newf("needs-reason", "\"%s\" needs the person's reason, in their own words, or the review on the pull request: give "+
+				"--reason \"<their words>\", --from-pr, or both.%s", label, nothing)
+		}
 		return refusal.Newf("needs-reason", "\"%s\" needs the person's reason, in their own words: give it with --reason \"<their words>\".%s", label, nothing)
 	}
-	if has(a.Reason) && !choice.NeedsReason && key != "approve" && key != "amend-undo" {
+	if has(a.Reason) && !choice.NeedsReason && key != "approve" && key != "amend-undo" && key != "send-back" {
 		return refusal.Newf("takes-no-reason", "\"%s\" records no reason, so --reason would be lost: leave it out.%s", label, nothing)
 	}
 	needs := func(what string) bool { return slices.Contains(choice.Needs, what) }

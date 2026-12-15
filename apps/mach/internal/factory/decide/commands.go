@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"mach/internal/cli"
@@ -53,6 +54,23 @@ type decideFlags struct {
 	bySet, reasonSet, testCmdSet, guidanceSet, viaSet       bool
 	adr, check                                              cli.List
 	toFactory                                               bool
+	fromPR                                                  optionalValue
+}
+
+// optionalValue is a flag that may be given bare (--from-pr) or with a value (--from-pr=<address>).
+type optionalValue struct {
+	set   bool
+	value string
+}
+
+func (o *optionalValue) String() string   { return o.value }
+func (o *optionalValue) IsBoolFlag() bool { return true }
+func (o *optionalValue) Set(v string) error {
+	o.set = true
+	if v != "true" {
+		o.value = v
+	}
+	return nil
 }
 
 type setString struct {
@@ -82,6 +100,7 @@ func decideCommand(n *Needs) *cli.Command {
 			fs.Var(&f.check, "check", "decide do after-release: a check that could not be proven, such as AC-03 (repeatable)")
 			fs.StringVar(&f.holder, "holder", "", "this conversation's holder token: its own claim on a ticket is not another worker's")
 			fs.Var(setString{&f.via, &f.viaSet}, "via", "decide do: where the person decided, terminal (default) or floor")
+			fs.Var(&f.fromPR, "from-pr", "decide do send-back: read the review on the ticket's pull request as findings; =<address> names another pull request")
 			fs.BoolVar(&f.toFactory, "to-factory", false, "decide do take-over: the Factory carries the ticket on afterwards (with --via=floor it always does)")
 			return f
 		},
@@ -91,6 +110,17 @@ func decideCommand(n *Needs) *cli.Command {
 				return nil, err
 			}
 			if len(c.Args) > 0 && c.Args[0] == "do" {
+				if f.fromPR.set && f.fromPR.value == "" && len(c.Args) == 4 {
+					// --from-pr <address>: the bare flag's address is the word that names a pull request, else the last one.
+					at := 3
+					for i := 1; i < 4; i++ {
+						if strings.Contains(c.Args[i], "/") {
+							at = i
+						}
+					}
+					f.fromPR.value = c.Args[at]
+					c.Args = slices.Delete(slices.Clone(c.Args), at, at+1)
+				}
 				if len(c.Args) != 3 {
 					return nil, cli.Usagef("decide do takes a ticket and one option key: decide do <ticket> <option> [--by NAME] [--reason WHY] ...")
 				}
@@ -98,7 +128,7 @@ func decideCommand(n *Needs) *cli.Command {
 				if err != nil {
 					return nil, err
 				}
-				a := Args{By: f.by, ADRs: f.adr, Checks: f.check, Via: f.via, ToFactory: f.toFactory, Holder: f.holder}
+				a := Args{By: f.by, ADRs: f.adr, Checks: f.check, Via: f.via, ToFactory: f.toFactory, Holder: f.holder, FromPR: f.fromPR.set, PRAddress: f.fromPR.value}
 				if f.reasonSet {
 					a.Reason = &f.reason
 				}
@@ -127,7 +157,7 @@ func decideCommand(n *Needs) *cli.Command {
 				flag string
 				set  bool
 			}{{"--by", f.bySet}, {"--reason", f.reasonSet}, {"--adr", len(f.adr) > 0}, {"--test-cmd", f.testCmdSet}, {"--answers-file", f.answersFile != ""},
-				{"--guidance", f.guidanceSet}, {"--check", len(f.check) > 0}, {"--via", f.viaSet}, {"--to-factory", f.toFactory}} {
+				{"--guidance", f.guidanceSet}, {"--check", len(f.check) > 0}, {"--via", f.viaSet}, {"--to-factory", f.toFactory}, {"--from-pr", f.fromPR.set}} {
 				if name.set {
 					given = append(given, name.flag)
 				}

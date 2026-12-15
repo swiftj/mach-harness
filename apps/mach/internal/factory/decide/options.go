@@ -12,7 +12,7 @@ import (
 // Option is one choice a person has for a waiting ticket. Label and Does are MACH's own words, never a record's text.
 type Option struct {
 	Key         string   `json:"key"`
-	Label       string   `json:"label"` // one to five words
+	Label       string   `json:"label"` // one to six words
 	Does        string   `json:"does"`  // one sentence
 	Route       *string  `json:"route"` // the run skill's input that carries it out; nil for "wait"
 	NeedsReason bool     `json:"needs_reason"`
@@ -36,15 +36,18 @@ func option(key, label, does, route string, needsReason bool) Option {
 // decide do answers them with the command to run, and changes nothing.
 var carriedOut = []string{"approve", "send-back", "merge", "abandon", "replan", "repair", "retry", "run", "revise", "answers", "wait", "take-over",
 	"carry-on", "resolve-main", "answer", "ask", "retry-merge", "after-release", "send-to-builder", "verify-again", "amend", "amend-undo",
-	"resume", "suite-time", "park", "unpark", "build-anyway"}
+	"resume", "suite-time", "park", "unpark", "build-anyway", "merge-anyway"}
 
 // confirmFirst are decisions a person confirms first: they cannot be undone, or they stop another worker.
-var confirmFirst = []string{"approve", "merge", "abandon", "take-over", "retry-merge", "after-release"}
+var confirmFirst = []string{"approve", "merge", "abandon", "take-over", "retry-merge", "after-release", "merge-anyway"}
 
 // takesOverKeys hand the ticket to the Factory at the stage it is at. While another worker's claim on that stage is
 // fresh the Factory would be held by it, so decide do takes the step over as it records the decision: the person asked
 // for it to run.
 var takesOverKeys = []string{"retry", "run", "revise", "set-test-command", "carry-on", "resolve-main", "resume", "suite-time"}
+
+// fromPRStates are where a send-back may read the review on the ticket's pull request (--from-pr).
+var fromPRStates = []string{"pull-request", "changes-requested", "landed"}
 
 // takes is the optional free text an option takes besides its required needs.
 var takes = map[string][]string{"carry-on": {"guidance"}, "resolve-main": {"guidance"}}
@@ -77,9 +80,35 @@ func mark(options []Option, state string, claimed bool) {
 		}
 		o.Do = can
 		o.Takes = append([]string{}, takes[o.Key]...)
+		if o.Key == "send-back" && slices.Contains(fromPRStates, state) {
+			o.Takes = append(o.Takes, "from_pr")
+		}
 		o.Confirm = slices.Contains(confirmFirst, o.Key)
 		o.TakesOver = o.Key == "take-over" || (claimed && can && slices.Contains(takesOverKeys, o.Key))
 	}
+}
+
+// sendBackWithReview is a person sending the ticket back to its builder with a review from outside MACH: while its pull
+// request is open (state pull-request or changes-requested) or after it landed (state landed; landed says merged or
+// closed). Never abandoning: the ticket gets a targeted fix on its existing work.
+func sendBackWithReview(ticket, state, landed string) Option {
+	rounds := " It uses one of the ticket's rounds, and when none is left the builder gets one more."
+	if state == "changes-requested" {
+		return option("send-back", "Send it back with the review", "The review station records the review on the pull request as findings, "+
+			"with the person's words first when they give any, and the builder fixes it on the same branch; the fix is verified, reviewed and "+
+			"pushed to the same pull request."+rounds, "decide do "+ticket+" send-back", false)
+	}
+	does := "The review station records the person's reason, and the review on the pull request when they ask for it (--from-pr), as findings, " +
+		"and the builder fixes it on the same branch; the fix is verified, reviewed and pushed to the same pull request." + rounds
+	if state == "landed" {
+		does = "The review station keeps how the ticket landed, and records the person's reason, and the review on its pull request when they ask " +
+			"for it (--from-pr), as findings. The builder makes a targeted fix on the same branch, which is verified, reviewed as the difference " +
+			"from what landed, and lands as a follow-on of the same ticket." + rounds
+		if landed == "closed" {
+			does = "Cleanup opens the closed ticket again from its branch first. " + does
+		}
+	}
+	return option("send-back", "Send it back with a review", does, fmt.Sprintf(`decide do %s send-back --from-pr --reason "<why>"`, ticket), true)
 }
 
 func parkOption(ticket string) Option {

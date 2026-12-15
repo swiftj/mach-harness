@@ -256,7 +256,7 @@ func optionOf(item *Ticket, key string) *Option {
 
 // checkRecord holds a record to decide's rules (0.38.1 test_mach_decide Base.check_record): at most three options
 // that move the ticket on, then Park, last and never recommended; abandon never offered (the owner's rule); at most
-// one recommended; each label one to five words; each "does" one sentence.
+// one recommended; each label one to six words; each "does" one sentence.
 func checkRecord(t *testing.T, item *Ticket) {
 	t.Helper()
 	var ks []string
@@ -266,6 +266,10 @@ func checkRecord(t *testing.T, item *Ticket) {
 	if item.State == "parked" {
 		if slices.Contains(ks, "park") || ks[0] != "unpark" {
 			t.Errorf("%s: a parked ticket offers Unpark first and no Park: %v", item.TicketID, ks)
+		}
+	} else if item.State == "landed" {
+		if slices.Contains(ks, "park") {
+			t.Errorf("%s: a landed ticket waits for nothing and offers no Park: %v", item.TicketID, ks)
 		}
 	} else {
 		if at := slices.Index(ks, "park"); at != len(ks)-1 || item.Options[at].Recommended {
@@ -287,7 +291,7 @@ func checkRecord(t *testing.T, item *Ticket) {
 		if o.Key == "abandon" {
 			t.Errorf("%s: abandon is offered: %v", item.TicketID, ks)
 		}
-		if n := len(strings.Fields(o.Label)); n < 1 || n > 5 {
+		if n := len(strings.Fields(o.Label)); n < 1 || n > 6 {
 			t.Errorf("%s: label %q", item.TicketID, o.Label)
 		}
 		if !strings.HasSuffix(o.Does, ".") {
@@ -303,6 +307,9 @@ func checkRecord(t *testing.T, item *Ticket) {
 		wantTakes := []string{}
 		if o.Key == "carry-on" || o.Key == "resolve-main" {
 			wantTakes = []string{"guidance"}
+		}
+		if o.Key == "send-back" && slices.Contains(fromPRStates, item.State) {
+			wantTakes = []string{"from_pr"}
 		}
 		if !slices.Equal(o.Takes, wantTakes) {
 			t.Errorf("%s: %s takes %v", item.TicketID, o.Key, o.Takes)

@@ -82,7 +82,25 @@ func (l *lister) record(id, state string, step explain.Step, report *explain.Rep
 		} else {
 			options = append(options, runAgain(id, "The merge station checks the pull request again and lands it if it can.", "Check it again"))
 		}
-		options = append(options, abandonOption(id, "; the pull request stays open on the platform"))
+		options = append(options, sendBackWithReview(id, "pull-request", ""), abandonOption(id, "; the pull request stays open on the platform"))
+	case "changes-requested":
+		review := cell.Obj("pull_request_review")
+		facts.PullRequest = optStr(cell, "pull_request", 200)
+		facts.ReviewBy = []string{}
+		for _, name := range first(review.Strs("by"), 10) {
+			facts.ReviewBy = append(facts.ReviewBy, explain.Clean(name, 80))
+		}
+		o := sendBackWithReview(id, state, "")
+		o.Recommended = true
+		options = append(options, o, option("merge-anyway", "Merge anyway", "The merge station, run for a person, merges the pull request as it is, "+
+			"over the review that asked for changes, and its merge record names who had asked for them.", "decide do "+id+" merge-anyway", false))
+	case "landed":
+		item.landed = stage
+		if stage != "merged" {
+			item.landed = "closed"
+		}
+		facts.PullRequest = optStr(cell, "pull_request", 200)
+		options = append(options, sendBackWithReview(id, state, item.landed))
 	case "landed-elsewhere":
 		if stage == "approved" {
 			options = append(options, option("merge", "Merge this copy as well", "The merge station, run for a person, brings main into this copy and lands "+
@@ -451,7 +469,7 @@ func (l *lister) record(id, state string, step explain.Step, report *explain.Rep
 	}
 	room := 4
 	var parks []Option
-	if state != "parked" {
+	if state != "parked" && state != "landed" { // a landed ticket waits for nothing: there is nothing to park
 		parks = []Option{parkOption(id)}
 		room = 3
 	}
