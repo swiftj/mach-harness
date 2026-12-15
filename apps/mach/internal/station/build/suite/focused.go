@@ -143,7 +143,16 @@ func (s *Suite) readText(name string) (string, bool) {
 	return string(data), true
 }
 
-// TestKind is which runner runs this test file alone: "python", "gradle", "maven", "javascript", "go", "rust", "other"
+// LooksLikeTest reports whether a file is a test file by its path alone: the rules TestKind tries, without opening the
+// file or reading the project's settings. For counting a change's size (changesize), where a helper class named like a
+// test still belongs with the tests.
+func LooksLikeTest(name string) bool {
+	return testFileRE.MatchString(name) ||
+		(jvmFileRE.MatchString(name) && (jvmNameRE.MatchString(name) || strings.Contains("/"+name, "/src/test/"))) ||
+		jsTestRE.MatchString(name) || goTestRE.MatchString(name) || rustTestRE.MatchString(name) || testNameRE.MatchString(name)
+}
+
+// TestKind is which runner runs this test file alone: "python","gradle", "maven", "javascript", "go", "rust", "other"
 // (it matches build.test_file_pattern), "unknown" (it looks like a test no runner here knows), or "" (not a test file:
 // a helper, a fixture, or code). read looks inside a file that exists (a JVM test class, a Playwright test).
 // 0.38.1: build.py test_kind.

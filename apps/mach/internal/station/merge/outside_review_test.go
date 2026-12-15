@@ -281,6 +281,14 @@ func TestASentBackTicketLandsAgainAsASecondMergeCommit(t *testing.T) {
 	if log := f.mainLog(); !strings.HasPrefix(log[0], "Merge LOCAL-001 again: Invite a teammate by email, a fix after dana's review") {
 		t.Fatal(log)
 	}
+	// The fix is measured from the earlier landing: its one file, not the whole ticket again.
+	if second.Size == nil || second.Size.Files != 1 || second.Size.Product.Files != 1 || second.Size.Product.Added != 1 {
+		t.Fatalf("the second landing's size is %+v, want the fix alone", second.Size)
+	}
+	if text, _ := os.ReadFile(f.work("docs", "changes", "LOCAL-001-2.md")); !strings.Contains(string(text), "from the earlier landing, so only the fix") ||
+		!strings.Contains(string(text), "- Product code: 1 line in 1 file (1 added, 0 deleted)") {
+		t.Errorf("the second record's Size section does not count the fix alone:\n%s", text)
+	}
 	if _, err := os.Stat(f.Path("docs", "changes", "LOCAL-001.md")); err != nil {
 		t.Fatal("the first record is gone from main")
 	}

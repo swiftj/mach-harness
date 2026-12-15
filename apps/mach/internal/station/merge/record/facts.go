@@ -167,6 +167,12 @@ func Facts(in Input) map[string]any {
 		"blockers":          blockers,
 		"blockers_recorded": recorded,
 	}
+	// What the change adds and deletes by kind of file (0.52.0); null when it could not be measured.
+	if in.Size != nil {
+		facts["size"] = *in.Size
+	} else {
+		facts["size"] = nil
+	}
 	// A second landing of the ticket names the record of the landing a person sent back, which is never edited.
 	if f := followsOf(info); f != nil && f.record != "" {
 		facts["follows"] = f.record

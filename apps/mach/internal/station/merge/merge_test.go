@@ -11,7 +11,8 @@ import (
 )
 
 // The approved fixture, merged by a person, lands as 0.38.1 landed it: the same change record (the prose word for
-// word, the facts as data), a merge commit on main, and cell.json at merged with nothing 0.38.1 wrote lost.
+// word, the facts as data, besides the change's size that 0.52.0 adds), a merge commit on main, and cell.json at merged
+// with nothing 0.38.1 wrote lost.
 func TestThe0381ApprovedTicketMergesAsTheMergedFixtureRecords(t *testing.T) {
 	t.Parallel()
 	f := fixture(t, "approved")
@@ -27,10 +28,19 @@ func TestThe0381ApprovedTicketMergesAsTheMergedFixtureRecords(t *testing.T) {
 	got := f.Read("docs/changes/LOCAL-001.md")
 	want := testkit.Fixture(t, "merged").Read("docs/changes/LOCAL-001.md")
 	prose := func(s string) string { return s[:strings.Index(s, record.FactsMark)] }
-	if prose(got) != prose(want) {
-		t.Errorf("the record's prose differs from 0.38.1's:\n%s", firstDiff(prose(got), prose(want)))
+	size := strings.Index(got, "## Size\n")
+	if size < 0 || done.Size == nil || done.Size.Product.Files != 1 || done.Size.Tests.Files != 2 || done.Size.Records.Files != 1 {
+		t.Fatalf("the record has no Size section, or the answer's size is %+v", done.Size)
+	}
+	withoutSize := got[:size] + got[size+strings.Index(got[size:], "## Commits"):]
+	if prose(withoutSize) != prose(want) {
+		t.Errorf("the record's prose differs from 0.38.1's:\n%s", firstDiff(prose(withoutSize), prose(want)))
 	}
 	gotFacts, wantFacts := record.ReadFacts(got), record.ReadFacts(want)
+	if sized, ok := gotFacts["size"].(map[string]any); !ok || sized["files"] != float64(done.Size.Files) {
+		t.Errorf("the facts' size is %v, want the answer's totals", gotFacts["size"])
+	}
+	delete(gotFacts, "size")
 	if gotFacts == nil || !reflect.DeepEqual(gotFacts, wantFacts) {
 		t.Errorf("facts\n got %v\nwant %v", gotFacts, wantFacts)
 	}

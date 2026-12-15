@@ -122,3 +122,16 @@ func TestWaitForReviewSetting(t *testing.T) {
 		t.Fatal("not written as the template has it")
 	}
 }
+
+// review.large_change_lines is 2,000 lines of product code unless a project sets a whole number above 0.
+func TestLargeChangeLinesHasADefault(t *testing.T) {
+	t.Parallel()
+	for set, want := range map[int]int{0: 2000, -5: 2000, 1: 1, 4500: 4500} {
+		if got := (Review{LargeChangeLines: set}).LargeChange(); got != want {
+			t.Errorf("large_change_lines %d reads as %d, want %d", set, got, want)
+		}
+	}
+	if Default().Review.LargeChange() != DefaultLargeChangeLines {
+		t.Error("the default settings do not hold the default")
+	}
+}

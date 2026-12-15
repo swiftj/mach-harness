@@ -127,7 +127,17 @@ func (j *job) prTitle() string {
 	return title
 }
 
+// prBody is the pull request's description. Every section is bounded; should the whole still pass bodyLimit, the
+// reviewer's guide drops its file lists.
 func (j *job) prBody() string {
+	body := j.prBodyWith(false)
+	if len(body) > bodyLimit {
+		body = j.prBodyWith(true)
+	}
+	return body
+}
+
+func (j *job) prBodyWith(briefGuide bool) string {
 	checks := j.summary.Get("checks")
 	passed := 0
 	for _, k := range checks.Keys() {
@@ -171,6 +181,7 @@ func (j *job) prBody() string {
 		fmt.Sprintf("**Slice:** %s (`%s`)  ", inert(j.info.Get("slice_id"), 200), inert(j.info.Get("spec_path"), 200)),
 		risk, ""}
 	lines = append(lines, j.againSection()...)
+	lines = append(lines, j.guideSection(briefGuide)...)
 	lines = append(lines, "## Verification",
 		fmt.Sprintf("%s: %d of %d checks passed, run by an independent verifier against the built slice.", statusText, passed, checks.Len()),
 		"", "## Review",
@@ -729,6 +740,7 @@ func (j *job) landByPR(main string, byPerson bool, testedOn string) (prLanding, 
 	}
 	url := j.info.Get("pull_request").S()
 	if url == "" {
+		j.measure(testedOn) // with the change record: what the pull request shows
 		made := j.gh(nil, "pr", "create", "--head", j.branch, "--base", main, "--title", j.prTitle(), "--body", j.prBody())
 		url = foundPRRE.FindString(made.Stdout + made.Stderr)
 		if url == "" {

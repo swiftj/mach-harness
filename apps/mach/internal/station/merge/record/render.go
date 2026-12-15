@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 
+	"mach/internal/changesize"
 	"mach/internal/issues/rules"
 )
 
@@ -40,6 +41,8 @@ type Input struct {
 	JiraURL string // tickets.jira.browse_url, checked; "" for none
 	// SpecSHA256 is the approved spec's SHA-256 as intake takes it (the text without MACH's header line); "" unknown.
 	SpecSHA256 string
+	// Size is what the change adds and deletes by kind of file, without this record; nil when it could not be measured.
+	Size *changesize.Totals
 }
 
 // Digest is a record's SHA-256.
@@ -96,6 +99,7 @@ func Render(in Input) string {
 	lines = append(lines, verificationSection(t, in.Root, again)...)
 	lines = append(lines, reviewSection(t, in.Root, again)...)
 	lines = append(lines, buildSection(t, in.Root)...)
+	lines = append(lines, sizeSection(in.Size, again != nil)...)
 	lines = append(lines, commitsSection(in.Commits)...)
 	lines = append(lines, factsSection(Facts(in))...)
 	return strings.TrimRight(strings.Join(lines, "\n"), " \t\n") + "\n"
@@ -466,4 +470,29 @@ func adrLines(t text, items []V) []string {
 		out = append(out, fmt.Sprintf("- %s: %s (digest %s)", t.one(item.Get("id"), 40), t.one(item.Get("title"), TitleLimit), sha(item.Get("digest"))))
 	}
 	return out
+}
+
+// sizeSection is what the change adds and deletes by kind of file, the numbers only. A second landing counts only the
+// fix: from its earlier landing.
+func sizeSection(size *changesize.Totals, again bool) []string {
+	if size == nil {
+		return nil
+	}
+	from := "from where its branch leaves the main branch"
+	if again {
+		from = "from the earlier landing, so only the fix"
+	}
+	lines := []string{"## Size", "", fmt.Sprintf("What this change adds and deletes, by kind of file, %s, to the commit this record is added on "+
+		"top of; this record is not counted. %s", from, size.Sentence()), ""}
+	for _, g := range changesize.Groups {
+		c := size.Of(g)
+		if c.Files == 0 {
+			continue
+		}
+		name := changesize.GroupWords(g)
+		lines = append(lines, fmt.Sprintf("- %s: %s in %s (%s added, %s deleted)", strings.ToUpper(name[:1])+name[1:], changesize.Lines(c.Lines),
+			changesize.Files(c.Files), changesize.Thousands(c.Added), changesize.Thousands(c.Deleted)))
+	}
+	return append(lines, fmt.Sprintf("- In all: %s in %s (%s added, %s deleted)", changesize.Lines(size.Lines), changesize.Files(size.Files),
+		changesize.Thousands(size.Added), changesize.Thousands(size.Deleted)), "")
 }

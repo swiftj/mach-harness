@@ -117,8 +117,11 @@ type ReviewLevel struct {
 }
 
 type Review struct {
-	MaxLoops            int      `json:"max_loops"`
-	NitCap              int      `json:"nit_cap"`
+	MaxLoops int `json:"max_loops"`
+	NitCap   int `json:"nit_cap"`
+	// LargeChangeLines is how many lines of product code (added and deleted) one review takes in; past it the review
+	// packet says the change is large, and a person's approval is told so. Never a refusal.
+	LargeChangeLines    int      `json:"large_change_lines"`
 	SecurityExceptionBy []string `json:"security_exception_by"`
 	// SecurityVeto: any blocker of the security seat rejects the round. false leaves only a security-class blocker of
 	// high or critical impact vetoing.
@@ -127,6 +130,17 @@ type Review struct {
 	Medium       ReviewLevel `json:"medium"`
 	Low          ReviewLevel `json:"low"`
 	Rest         store.Rest  `json:"-"`
+}
+
+// DefaultLargeChangeLines is review.large_change_lines when a project does not set it to a whole number above 0.
+const DefaultLargeChangeLines = 2000
+
+// LargeChange is review.large_change_lines, or DefaultLargeChangeLines when it is not a whole number above 0.
+func (r Review) LargeChange() int {
+	if r.LargeChangeLines > 0 {
+		return r.LargeChangeLines
+	}
+	return DefaultLargeChangeLines
 }
 
 // Level is the review rule for a risk ("High", "Medium", "Low", in any case); Medium for anything else.
@@ -566,7 +580,7 @@ func Default() *Config {
 		GitHub: GitHubTickets{StatusComments: true, MonitorAccounts: []jsontext.Value{}}}
 	c.Models = Models{Planning: "fable", Contracts: "opus", Build: "opus", Utility: "haiku", Review: "sonnet", Verify: "sonnet", Audit: "sonnet"}
 	c.Telemetry.MaxGroomedPerPass = 3 // 0.38.1: issue_rules.MAX_GROOMED_PER_PASS
-	c.Review = Review{MaxLoops: 3, NitCap: 5, SecurityExceptionBy: []string{}, SecurityVeto: true,
+	c.Review = Review{MaxLoops: 3, NitCap: 5, LargeChangeLines: DefaultLargeChangeLines, SecurityExceptionBy: []string{}, SecurityVeto: true,
 		High:   ReviewLevel{Approvals: 3, Reviewers: 3, HumanApproval: true},
 		Medium: ReviewLevel{Approvals: 2, Reviewers: 3},
 		Low:    ReviewLevel{Approvals: 1, Reviewers: 1}}
