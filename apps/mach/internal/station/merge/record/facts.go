@@ -148,7 +148,7 @@ func Facts(in Input) map[string]any {
 	if IsSHA256(in.SpecSHA256) {
 		specSHA = in.SpecSHA256
 	}
-	return map[string]any{
+	facts := map[string]any{
 		"version":    Version,
 		"ticket_id":  in.Ticket,
 		"slice_id":   sliceID,
@@ -167,6 +167,11 @@ func Facts(in Input) map[string]any {
 		"blockers":          blockers,
 		"blockers_recorded": recorded,
 	}
+	// A second landing of the ticket names the record of the landing a person sent back, which is never edited.
+	if f := followsOf(info); f != nil && f.record != "" {
+		facts["follows"] = f.record
+	}
+	return facts
 }
 
 func nonNil[T any](items []T) []T {

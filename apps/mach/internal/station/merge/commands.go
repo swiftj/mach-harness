@@ -31,8 +31,8 @@ import (
 )
 
 type flags struct {
-	byPerson, retry *bool
-	holder          *string
+	byPerson, retry, despite *bool
+	holder                   *string
 }
 
 // Commands is the merge station's commands, `mach merge <verb>`, joined to what it needs from other areas.
@@ -44,8 +44,9 @@ func Commands(n Needs) []*cli.Command {
 					holder: fs.String("holder", "", "the holder this step was claimed for")}
 				if retry {
 					f.retry = fs.Bool("retry", false, "a person's decision to try again a merge that stopped for tests outside the ticket")
+					f.despite = fs.Bool("despite-review", false, "with --by-person: merge the pull request although a person's review on it asks for changes")
 				} else {
-					f.retry = new(bool)
+					f.retry, f.despite = new(bool), new(bool)
 				}
 				return f
 			},
@@ -56,6 +57,7 @@ func Commands(n Needs) []*cli.Command {
 		verb("run", "bring the branch up to date, test it, write the change record and merge", true, true, (*job).runMerge),
 		verb("send-back", "a person's decision: a merge stopped for tests outside the ticket goes to the builder", false, true, (*job).sendBackCmd),
 		verb("status", "show the ticket's merge state", false, false, (*job).status),
+		reviewsCommand(),
 	}}}
 }
 
@@ -83,6 +85,7 @@ func start(c *cli.Call, n Needs, f flags, name string, changes bool, do func(*jo
 		if err != nil {
 			return nil, err
 		}
+		j.despite = *f.despite
 		return do(j, f)
 	})
 }
@@ -246,18 +249,27 @@ type Status struct {
 	Method              string  `json:"method"`
 	ApprovedCommit      *string `json:"approved_commit"`
 	BranchCommit        string  `json:"branch_commit"`
+	// What people's reviews on the pull request said when they asked for changes, and each earlier landing a person
+	// sent back (0.51.0).
+	PullRequestReview any `json:"pull_request_review,omitzero"`
+	LandedBefore      any `json:"landed_before,omitzero"`
 }
 
 // Words is the state for a person.
 func (s *Status) Words() string {
-	return s.TicketID + " is " + s.Stage + " on " + s.Branch + " (merge " + s.Method + ", " + s.Mode + ")."
+	words := s.TicketID + " is " + s.Stage + " on " + s.Branch + " (merge " + s.Method + ", " + s.Mode + ")."
+	if s.PullRequestReview != nil {
+		words += " A person's review on the pull request asks for changes, so it is not merged."
+	}
+	return words
 }
 
 func (j *job) status(flags) (any, error) {
 	s := &Status{TicketID: j.t.ID, Stage: string(j.cell.Stage), Branch: j.branch, Risk: j.info.Get("risk").Any(),
 		PullRequest: j.info.Get("pull_request").Any(), PullRequestFindings: j.info.Get("pull_request_findings").Any(),
 		Revalidated: j.info.Get("revalidated").Any(), ChangeRecord: j.info.Get("change_record").Any(), Merged: j.info.Get("merged").Any(),
-		Mode: "manual", Method: j.method, BranchCommit: j.head()}
+		Mode: "manual", Method: j.method, BranchCommit: j.head(),
+		PullRequestReview: j.info.Get("pull_request_review").Any(), LandedBefore: j.info.Get("landed_before").Any()}
 	if j.auto {
 		s.Mode = "auto"
 	}

@@ -43,7 +43,7 @@ var executionMay = []string{
 	"verify status", "verify browser-check", "verify compare", "verify do http", "verify do screenshot", "verify do run",
 	"verify do expect", "verify do save", "verify do note", "verify do wait-for", "verify do port-open", "verify do discover", "verify do path",
 	"review start", "review submit", "review tally", "review status",
-	"merge plan", "merge run", "merge status",
+	"merge plan", "merge run", "merge status", "merge reviews",
 	"cleanup plan", "cleanup run", "cleanup orphans", "cleanup status",
 	"audit run", "audit gate",
 	"observe status", "observe due", "observe bands", "bands",

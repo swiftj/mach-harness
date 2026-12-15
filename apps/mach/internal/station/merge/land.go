@@ -18,7 +18,8 @@ import (
 	"mach/internal/work"
 )
 
-// Result is what run, send-back and status answer. Status says what happened: MERGED, PR_OPEN, ALREADY_ON_MAIN,
+// Result is what run, send-back and status answer. Status says what happened: MERGED, PR_OPEN, CHANGES_REQUESTED (a
+// person's review on the pull request asks for changes, so nothing was merged; requested_by names who), ALREADY_ON_MAIN,
 // RECHECK, RENUMBERED, TESTS_FAILED_OUTSIDE or SENT_BACK. (0.38.1 gave PR_OPEN, RECHECK, RENUMBERED and
 // TESTS_FAILED_OUTSIDE exit code 3; here 3 is only a fault, and the status alone says the merge did not land.)
 type Result struct {
@@ -35,6 +36,7 @@ type Result struct {
 	TestedOn         string        `json:"tested_on,omitzero"`
 	ChangeRecord     *RecordShown  `json:"change_record,omitzero"`
 	MainMovedAgain   []string      `json:"main_moved_again,omitzero"`
+	RequestedBy      []string      `json:"requested_by,omitzero"`
 	SuspectedFlaky   *Flaky        `json:"suspected_flaky,omitzero"`
 	OwedAfterRelease []Owed        `json:"owed_after_release,omitzero"`
 	Caches           []string      `json:"caches,omitzero"`
@@ -133,6 +135,11 @@ func (j *job) writeRecord(reval *Revalidated) (*RecordShown, error) {
 	if j.cell.ChangeRecord != nil {
 		earlier = *j.cell.ChangeRecord
 	}
+	for _, l := range j.cell.LandedBefore { // a record that landed is never written again: the fix gets its own
+		if l.ChangeRecord != nil && l.ChangeRecord.Path == earlier.Path {
+			earlier = record.Entry{}
+		}
+	}
 	base := j.head()
 	if known := j.cell.Revalidated; reval == nil && known != nil && known.Head == base {
 		reval = known
@@ -217,7 +224,7 @@ func (j *job) land(p *Plan, byPerson bool) (*Result, error) {
 		if j.method == "local" {
 			break
 		}
-		if pr, err = j.landByPR(main, j.auto || byPerson, testedOn); err != nil {
+		if pr, err = j.landByPR(main, byPerson, testedOn); err != nil {
 			return nil, refusal.New("pr-failed", err.Error()+".")
 		}
 		if pr.mainMoved == "" {
@@ -267,6 +274,9 @@ func (j *job) land(p *Plan, byPerson bool) (*Result, error) {
 			title = "change"
 		}
 		message := fmt.Sprintf("Merge %s: %s", j.t.ID, title)
+		if e := j.earlierLanding(); e != nil {
+			message = fmt.Sprintf("Merge %s again: %s, a fix after %s's review", j.t.ID, title, inert(e.SentBackBy, 80))
+		}
 		if j.jira != "" {
 			message = j.jira + " " + message
 		}
@@ -282,7 +292,7 @@ func (j *job) land(p *Plan, byPerson bool) (*Result, error) {
 			res.Note = fmt.Sprintf("Merged on this machine only. Push %s to origin for others to get it; MACH does not push.", main)
 		}
 	} else {
-		res.PullRequest, res.FindingsPosted, res.Note = pr.url, &pr.posted, pr.note
+		res.PullRequest, res.FindingsPosted, res.Note = pr.url, &pr.posted, joinNotes(pr.note, pr.reviewNote)
 		res.Status = "PR_OPEN"
 		if pr.merged {
 			res.Status, res.MergeCommit, res.CheckoutUpdated = "MERGED", pr.mergeCommit, &pr.checkoutLevel
@@ -290,15 +300,24 @@ func (j *job) land(p *Plan, byPerson bool) (*Result, error) {
 		}
 	}
 	number := prNumber(res.PullRequest)
+	if len(pr.changesRequested) > 0 {
+		res.Status, res.RequestedBy = "CHANGES_REQUESTED", pr.changesRequested
+		res.Reason = fmt.Sprintf("%s asked for changes on the pull request, so nothing was merged. A person sends it back with the review, or "+
+			"merges it anyway: /mach decide %s.", names(pr.changesRequested), j.t.ID)
+		res.Next = fmt.Sprintf("A person decides: /mach decide %s.", j.t.ID)
+		j.log().Exit(station, map[string]any{"outcome": "changes-requested", "stage": string(j.cell.Stage), "pull_request": number})
+		return res, nil
+	}
 	if res.Status != "MERGED" {
 		j.log().Exit(station, map[string]any{"outcome": "pr-open", "stage": string(j.cell.Stage), "pull_request": number})
 		res.Next = "The pull request is open. Run this again once it can be merged, or merge it on the platform; then clean up."
 		return res, nil
 	}
-	merged := Merged{Commit: res.MergeCommit, At: j.now(), Method: j.method, LandedCommit: head, ByPerson: byPerson}
+	merged := Merged{Commit: res.MergeCommit, At: j.now(), Method: j.method, LandedCommit: head, ByPerson: byPerson, DespiteReview: pr.despite}
 	if err := j.update(func(c *work.Cell) error {
 		c.Stage = work.Merged
 		c.Merged = &merged
+		c.PullRequestReview = nil
 		return nil
 	}); err != nil {
 		return nil, err
@@ -313,6 +332,16 @@ func (j *job) land(p *Plan, byPerson bool) (*Result, error) {
 	res.Next = fmt.Sprintf("Merged. Clean up with the cleanup skill for %s.", j.t.ID)
 	res.Dependencies = j.setupAfterMerge(mainBefore) // after the merge is recorded: nothing here can undo or fail it
 	return res, nil
+}
+
+func joinNotes(notes ...string) string {
+	var kept []string
+	for _, n := range notes {
+		if n != "" {
+			kept = append(kept, n)
+		}
+	}
+	return strings.Join(kept, " ")
 }
 
 var prNumberRE = regexp.MustCompile(`/pull/(\d+)`)
