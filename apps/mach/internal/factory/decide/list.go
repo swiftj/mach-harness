@@ -75,6 +75,8 @@ var Summary = map[string]string{
 	"worker-in-cell": "A worker has this ticket's step and is taken to be at work on it. Nothing waits on a person.",
 	"dependency": "This ticket's build waits for a slice its slice depends on, by a person's amendment, to be merged; it starts by itself once " +
 		"that slice is merged, and nobody has to act.",
+	"large-slice": "This ticket's plan is past the project's size for one review, so its build waits for a person once: build it as planned, " +
+		"or split the slice so each part makes a pull request a person can review well.",
 	"adr-conflict":   "The contract engineer found that this slice cannot be planned under an accepted architecture decision (ADR).",
 	"adr-acceptance": "This High-risk ticket's plan proposes a new architecture decision (ADR); the build waits until an engineer accepts it.",
 	"adr-fix":        "An architecture decision record (ADR) on the main branch cannot be read, so no ticket is planned until it is fixed.",
@@ -214,6 +216,8 @@ type Situation struct {
 	Time             *timing.Facts         `json:"time,omitzero"`
 	Amendments       []AmendmentFact       `json:"amendments,omitzero"`
 	AmendmentOpen    *OpenDecision         `json:"amendment_open,omitzero"`
+	PlanSize         *PlanSizeFact         `json:"plan_size,omitzero"` // a plan past the project's size for one review
+	Split            []SplitFact           `json:"split,omitzero"`     // MACH's proposed parts: a suggestion, never applied by itself
 }
 
 // MergeRetryFact is a merge stopped for tests outside the ticket.
@@ -642,6 +646,8 @@ func (l *lister) classify(id string, step explain.Step, report *explain.Report, 
 			return "" // this driver was displaced by a person's take-over: the person has the ticket
 		case "dependency":
 			return "dependency"
+		case "large-slice":
+			return "large-slice" // a plan past the project's size for one review: a person's, whatever claim the planner left
 		}
 	}
 	if step.Stop && needs != "worker-in-cell" {

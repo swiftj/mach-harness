@@ -332,6 +332,8 @@ func (l *lister) record(id, state string, step explain.Step, report *explain.Rep
 		options = append(options, option("build-anyway", "Build it now anyway", fmt.Sprintf("MACH records the person's word, with their reason, that the "+
 			"build starts now without waiting for %s to be merged; the wait is not raised again for it, and the builder may meet work that is not on "+
 			"the main branch yet.", waitsOn), fmt.Sprintf(`decide do %s build-anyway --reason "<why>"`, id), true))
+	case "large-slice":
+		options, rule = l.largeSlice(t, facts)
 	case "worker-in-cell":
 		held := claim
 		if held == nil {
@@ -427,7 +429,7 @@ func (l *lister) record(id, state string, step explain.Step, report *explain.Rep
 		o := cell.Obj("amendment_open")
 		facts.AmendmentOpen = &OpenDecision{By: explain.Clean(o.S("by"), 80), At: explain.Clean(o.S("at"), 40), Words: explain.Clean(o.S("words"), 4000)}
 	}
-	if hasCell && amendAllowed(t, cell) && state != "worker-in-cell" && state != "parked" && state != "dependency" {
+	if hasCell && amendAllowed(t, cell) && state != "worker-in-cell" && state != "parked" && state != "dependency" && state != "large-slice" {
 		var extra []Option
 		all := []loose.Obj{}
 		for _, a := range cell.Objs("amendments") {

@@ -36,7 +36,7 @@ func option(key, label, does, route string, needsReason bool) Option {
 // decide do answers them with the command to run, and changes nothing.
 var carriedOut = []string{"approve", "send-back", "merge", "abandon", "replan", "repair", "retry", "run", "revise", "answers", "wait", "take-over",
 	"carry-on", "resolve-main", "answer", "ask", "retry-merge", "after-release", "send-to-builder", "verify-again", "amend", "amend-undo",
-	"resume", "suite-time", "park", "unpark", "build-anyway", "merge-anyway"}
+	"resume", "suite-time", "park", "unpark", "build-anyway", "merge-anyway", "build-large", "split"}
 
 // confirmFirst are decisions a person confirms first: they cannot be undone, or they stop another worker.
 var confirmFirst = []string{"approve", "merge", "abandon", "take-over", "retry-merge", "after-release", "merge-anyway"}

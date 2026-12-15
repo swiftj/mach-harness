@@ -24,6 +24,7 @@ type Config struct {
 	Review    Review    `json:"review"`
 	Security  Security  `json:"security"`
 	Intent    Intent    `json:"intent"`
+	Plan      Plan      `json:"plan"`
 	Verify    Verify    `json:"verify"`
 	Audit     Audit     `json:"audit"`
 	Build     Build     `json:"build"`
@@ -163,6 +164,23 @@ type Intent struct {
 	// second builder and the join. Less than 1 means the default.
 	LanesFromTasks int        `json:"lanes_from_tasks"`
 	Rest           store.Rest `json:"-"`
+}
+
+// Plan is plan.*: what MACH says, and when it stops, about how big a checked plan is.
+type Plan struct {
+	Size PlanSize   `json:"size"`
+	Rest store.Rest `json:"-"`
+}
+
+// PlanSize is plan.size: past any of these a plan is too big for one review, and its answer says so. 0 (or less)
+// turns one off. MACH measures what the plan names and never guesses lines.
+type PlanSize struct {
+	Files        int `json:"files"`        // product files in the plan's file touch map (test files are not counted)
+	Tasks        int `json:"tasks"`        // tasks in the plan
+	Requirements int `json:"requirements"` // functional requirements plus invariants in the spec
+	// Stop: a plan past one of them waits for a person once, before its build. false: it is only said.
+	Stop bool       `json:"stop"`
+	Rest store.Rest `json:"-"`
 }
 
 type Verify struct {
@@ -574,6 +592,7 @@ func Default() *Config {
 	c.Intent.SmallChange.Requirements, c.Intent.SmallChange.Scenarios = 3, 4
 	c.Intent.SmallChange.Questions, c.Intent.SmallChange.ChangedShippedRules = 5, 1
 	c.Intent.LanesFromTasks = DefaultLanesFromTasks
+	c.Plan.Size = PlanSize{Files: 40, Tasks: 15, Requirements: 12, Stop: true}
 	c.Verify.ScreenEvidence, c.Verify.MaxTries = "prefer", 3
 	c.Audit = Audit{Gold: 90, Silver: 70, MaxAgeDays: 30}
 	c.Build = Build{UpdateFromMain: true, Suite: "checkpoints", MaxLanes: 3, RequireAudit: true, FetchMain: true}

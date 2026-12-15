@@ -64,6 +64,8 @@ func newADRFx(t *testing.T) *adrFx {
 	t.Helper()
 	t.Parallel()
 	f := &adrFx{t: t, p: fixture(t, "groomed")}
+	// The sample slice's 13 requirements are past the default size for one review; these tests are about ADRs.
+	f.p.Record(".factory/config.json", map[string]any{"plan": map[string]any{"size": map[string]any{"stop": false}}})
 	f.p.Write("docs/adr/README.md", "# Decisions\n")
 	f.main("0001-use-python.md", adrLPython)
 	return f

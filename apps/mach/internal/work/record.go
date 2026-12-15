@@ -63,6 +63,8 @@ type Cell struct {
 	// station's plan-brief and plan-skeleton.
 	PlanBrief    *PlanFile `json:"plan_brief,omitzero"`
 	PlanSkeleton *PlanFile `json:"plan_skeleton,omitzero"`
+	// PlanSize is how big the plan checked last is (0.52.0, plan_size.go). Written by check-plan and size-accept.
+	PlanSize *PlanSize `json:"plan_size,omitzero"`
 
 	// The records the policy and principle packages describe; kept here as they were written, because their shape is
 	// theirs (policies.py, cell.py principles), not this package's.

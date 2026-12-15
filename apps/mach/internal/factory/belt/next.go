@@ -218,6 +218,13 @@ func (b *Belt) next(r *run, id string, headless, meetOnMain bool) (*Step, error)
 			return stop(id, at, "repository-hardening", "The repository's readiness tier is Bronze: "+strings.Join(blockerWords(audit.Blockers), " ")+
 				fmt.Sprintf(" Only tickets labelled '%s' may be built until it is hardened.", hardeningLabel)), nil
 		}
+		if passed, size := t.SizeStop(cell, r.cfg); size != nil {
+			// 0.52.0: a slice past the project's size for one review waits for a person once, while splitting it is still cheap.
+			s := stop(id, at, "large-slice", size.Sentence(passed)+fmt.Sprintf(" A person decides before the build starts: build it as planned, "+
+				"or split the slice (%s decide %s).", r.names.Skill("run"), id))
+			s.Command = r.names.Skill("run") + " decide " + id
+			return s, nil
+		}
 		reason, prompt := "Groomed and cleared to build.", "Build MACH ticket "+id+"."
 		if note, said := testCommandNote(t, false); note != "" {
 			reason, prompt = reason+" "+note, prompt+" "+said
