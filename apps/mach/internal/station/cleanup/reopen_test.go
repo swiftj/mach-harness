@@ -183,3 +183,33 @@ func TestReopenRefusesWhatCannotBeOpenedAgain(t *testing.T) {
 		}
 	})
 }
+
+// Landed is what the Factory Floor offers a review after landing for: a ticket closed out as merged with its folder
+// kept, newest first; never one cleaned up without a way back, one abandoned, or one open again.
+func TestLandedListsOnlyTicketsThatCanBeOpenedAgain(t *testing.T) {
+	t.Parallel()
+	s := newScene(t)
+	s.mergedByTheLine()
+	s.ok("run", "LOCAL-001")
+	runs := s.Read(".factory/archive/runs.jsonl")
+	s.Write(".factory/archive/runs.jsonl", runs+
+		`{"ticket_id": "LOCAL-002", "outcome": "merged", "closed_at": "2026-11-01T09:00:00+00:00"}`+"\n"+ // before 0.51.0: nothing kept
+		`{"ticket_id": "LOCAL-003", "outcome": "abandoned", "closed_at": "2026-12-01T09:00:00+00:00"}`+"\n"+
+		`{"ticket_id": "LOCAL-004", "outcome": "merged", "closed_at": "2099-01-01T09:00:00+00:00", "archive": ".factory/archive/LOCAL-004.tar.gz"}`+"\n")
+	s.Write(".factory/archive/LOCAL-004.tar.gz", "an archive")
+	s.Write(".factory/archive/kept/LOCAL-003.tar.gz", "left behind")
+	var ids []string
+	for _, k := range Landed(s.Dir, 0) {
+		ids = append(ids, k.TicketID)
+	}
+	if !slices.Equal(ids, []string{"LOCAL-004", "LOCAL-001"}) {
+		t.Fatal(ids)
+	}
+	if got := Landed(s.Dir, 1); len(got) != 1 || got[0].TicketID != "LOCAL-004" {
+		t.Fatal(got)
+	}
+	s.ok("reopen", "LOCAL-001")
+	if got := Landed(s.Dir, 0); len(got) != 1 || got[0].TicketID != "LOCAL-004" {
+		t.Fatal("a ticket open again is listed", got)
+	}
+}

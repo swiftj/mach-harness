@@ -10,6 +10,7 @@ import (
 	"mach/internal/factory/doctor"
 	"mach/internal/factory/pickup"
 	"mach/internal/factory/supervise/policy"
+	"mach/internal/station/cleanup"
 	"mach/internal/store"
 	"mach/internal/work"
 )
@@ -117,6 +118,13 @@ func (f *Factory) decideNeeds() decide.Needs {
 			rows = append(rows, [2]string{row.ID, row.Status})
 		}
 		return rows, nil
+	}
+	n.Landed = func(project string, limit int) []decide.LandedTicket {
+		var out []decide.LandedTicket
+		for _, k := range cleanup.Landed(project, limit) {
+			out = append(out, decide.LandedTicket{TicketID: k.TicketID, At: k.ClosedAt})
+		}
+		return out
 	}
 	n.RulesChanged = func(c *cli.Call, ticket string) []string {
 		t, err := work.At(c.Project, ticket, work.EnvOf(c))

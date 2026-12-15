@@ -22,6 +22,9 @@ import (
 
 const maxCauses = 10
 
+// maxLanded is how many landed tickets the list offers a review after landing for, newest first.
+const maxLanded = 30
+
 // unblockedByAPerson are the waiting states a person's approval or merge unblocks: walked first.
 var unblockedByAPerson = []string{"approval", "merge", "pull-request", "changes-requested"}
 
@@ -93,18 +96,22 @@ var summaryNotCarried = map[string]string{
 // Listing is what `mach decide` answers: every ticket waiting on a person (or the ones named), with its options, in the
 // order to walk them. It reads only.
 type Listing struct {
-	ReadsOnly      bool              `json:"reads_only"`
-	NothingWaiting bool              `json:"nothing_waiting"`
-	Order          []string          `json:"order"`
-	Tickets        []*Ticket         `json:"tickets"`
-	Parked         []*Ticket         `json:"parked"`
-	WaitingFor     []*Ticket         `json:"waiting_for_dependency"`
-	AtWork         []*Ticket         `json:"at_work"`
-	NotWaiting     []NotWaiting      `json:"not_waiting"`
-	DataFields     []string          `json:"data_fields"`
-	DataNote       string            `json:"data_note"`
-	Skip           string            `json:"skip"`
-	ResolvedFrom   map[string]string `json:"resolved_from,omitzero"`
+	ReadsOnly      bool      `json:"reads_only"`
+	NothingWaiting bool      `json:"nothing_waiting"`
+	Order          []string  `json:"order"`
+	Tickets        []*Ticket `json:"tickets"`
+	Parked         []*Ticket `json:"parked"`
+	WaitingFor     []*Ticket `json:"waiting_for_dependency"`
+	AtWork         []*Ticket `json:"at_work"`
+	// Landed is the tickets that landed and can still be sent back with a person's review (state "landed"), newest first,
+	// at most maxLanded: merged tickets whose folder is here, then closed ones cleanup kept a way back for. Listed apart,
+	// only when no ticket is named: they wait for nobody, so they are never in tickets, order or the words.
+	Landed       []*Ticket         `json:"landed"`
+	NotWaiting   []NotWaiting      `json:"not_waiting"`
+	DataFields   []string          `json:"data_fields"`
+	DataNote     string            `json:"data_note"`
+	Skip         string            `json:"skip"`
+	ResolvedFrom map[string]string `json:"resolved_from,omitzero"`
 }
 
 // NotWaiting is the plain answer for a named ticket that is not waiting on a person.
@@ -434,13 +441,14 @@ func List(c *cli.Call, n *Needs, named []string, mine string) (*Listing, error) 
 	}
 	named = slices.Compact(slices.Clone(named))
 	out := &Listing{ReadsOnly: true, Order: []string{}, Tickets: []*Ticket{}, Parked: []*Ticket{}, WaitingFor: []*Ticket{}, AtWork: []*Ticket{},
-		NotWaiting: []NotWaiting{}, DataFields: DataFields, DataNote: DataNote,
+		Landed: []*Ticket{}, NotWaiting: []NotWaiting{}, DataFields: DataFields, DataNote: DataNote,
 		Skip: "Skip for now is always possible and changes nothing; the skill adds it to every prompt."}
 	tickets := named
 	if len(named) == 0 {
 		tickets = OpenTickets(c.Project)
 	}
 	var waiting []*Ticket
+	var landed []landedItem
 	for _, id := range tickets {
 		step, err := n.NextStep(c, id)
 		if err != nil {
@@ -451,6 +459,8 @@ func List(c *cli.Call, n *Needs, named []string, mine string) (*Listing, error) 
 		if state == "" {
 			if len(named) > 0 {
 				out.NotWaiting = append(out.NotWaiting, notWaiting(id, step))
+			} else if at, ok := l.landedHere(id); ok {
+				landed = append(landed, landedItem{l.record(id, "landed", step, report), at})
 			}
 			continue
 		}
@@ -474,7 +484,56 @@ func List(c *cli.Call, n *Needs, named []string, mine string) (*Listing, error) 
 		out.Order = append(out.Order, item.TicketID)
 	}
 	out.NothingWaiting = len(waiting) == 0
+	if len(named) == 0 {
+		out.Landed = l.landed(landed)
+	}
 	return out, nil
+}
+
+type landedItem struct {
+	item *Ticket
+	at   string
+}
+
+// landedHere reports whether a ticket not waiting for anyone is merged with its folder here (the condition classify
+// gives "landed" for a named ticket), and when it merged.
+func (l *lister) landedHere(id string) (string, bool) {
+	t := l.ticket(id)
+	cell := loose.Read(t.Path("cell.json"))
+	if cell.S("stage") != "merged" || cell.Obj("merged").True("already_on_main") {
+		return "", false
+	}
+	return cell.Obj("merged").S("at"), true
+}
+
+// landed is the "landed" list: the merged tickets here, then the closed ones cleanup kept a way back for, newest first.
+// A closed ticket is described from its run record alone: no belt step and no Git, so the list stays cheap.
+func (l *lister) landed(here []landedItem) []*Ticket {
+	all := slices.Clone(here)
+	if l.n.Landed != nil {
+		for _, k := range l.n.Landed(l.project, maxLanded) {
+			if !ticketIDRE.MatchString(k.TicketID) || loose.Exists(l.ticket(k.TicketID).Path("cell.json")) ||
+				slices.ContainsFunc(all, func(i landedItem) bool { return i.item.TicketID == k.TicketID }) {
+				continue
+			}
+			step := explain.Step{Stage: explain.Ptr("closed")}
+			report := explain.Of(l.c, explain.Input{Project: l.project, Ticket: k.TicketID, Step: step, Config: l.cfg, Now: l.now})
+			all = append(all, landedItem{l.record(k.TicketID, "landed", step, report), k.At})
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		a, aok := store.Time(all[i].at)
+		b, bok := store.Time(all[j].at)
+		if aok && bok {
+			return a.After(b)
+		}
+		return aok && !bok
+	})
+	out := []*Ticket{}
+	for _, i := range first(all, maxLanded) {
+		out = append(out, i.item)
+	}
+	return out
 }
 
 func notWaiting(id string, step explain.Step) NotWaiting {

@@ -77,6 +77,11 @@ type Needs struct {
 	// ticket's spec answered them (0.38.1 cell.py rules_changed), for a digest. Nil: the lines are left out.
 	RulesChanged func(c *cli.Call, ticket string) []string
 
+	// Landed is the tickets cleanup closed out as merged and kept a way back for (cleanup.Landed), newest first, at most
+	// limit: a person can still send one back with a review. It reads files only, never Git. Nil: only merged tickets whose
+	// folder is here are listed under "landed".
+	Landed func(project string, limit int) []LandedTicket
+
 	// Station runs one command of mach's own tree in this process, as `mach <argv...>` would and with that station's
 	// own gates, and returns its answer (0.38.1 act.station_runner). Every option a person chooses is carried out
 	// through it. InTree makes it from the tree. Nil: decide do refuses under not-joined.
@@ -100,6 +105,12 @@ type TookOver struct {
 	FactoryRun bool     `json:"factory_run"`
 	Other      string   `json:"other"` // one sentence about what happened to the other worker
 	Said       []string `json:"said"`  // any further sentences (files kept aside)
+}
+
+// LandedTicket is a ticket cleanup closed out as merged with a way back kept, and when it was closed out.
+type LandedTicket struct {
+	TicketID string
+	At       string
 }
 
 // Going is what the Factory supervisor did with a released ticket (0.38.1 activation.carry_on's answer).

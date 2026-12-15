@@ -51,6 +51,8 @@ export interface NeedsState {
   readonly name: string;
   setName(name: string): void;
   find(ticket: string | null): NeedTicket | null;
+  /** 0.51.0: a ticket that landed and can still be sent back with a review (MACH's `landed`), for its inspector only; never in "Needs you". */
+  landed(ticket: string | null): NeedTicket | null;
   /** Records one decision. While another decision on the project is being recorded it waits and asks again, until it is recorded or `stopWaiting`. */
   decide(ticket: string, option: string, body: DecisionBody): Promise<ActResult>;
   stopWaiting(ticket: string): void;
@@ -67,6 +69,7 @@ const OFF: NeedsState = {
   name: "",
   setName: () => undefined,
   find: () => null,
+  landed: () => null,
   decide: async () => ({ ok: false, message: "Decisions cannot be recorded here." }),
   stopWaiting: () => undefined,
   stop: async () => ({ ok: false, message: "The Factory cannot be stopped from here." }),
@@ -233,6 +236,7 @@ export function NeedsProvider({ children }: { children: ReactNode }) {
     if (!enabled && !canStop) return OFF;
     // A parked ticket's decisions (Unpark first) are found as any other's; it is never in "Needs you" (list.tickets).
     const byTicket = new Map([...(list?.parked ?? []), ...(list?.tickets ?? [])].map((t) => [t.ticketId, t]));
+    const landedBy = new Map((list?.landed ?? []).map((t) => [t.ticketId, t]));
     return {
       enabled,
       canStop,
@@ -243,6 +247,7 @@ export function NeedsProvider({ children }: { children: ReactNode }) {
       name,
       setName,
       find: (ticket) => (ticket && enabled ? (byTicket.get(ticket) ?? null) : null),
+      landed: (ticket) => (ticket && enabled ? (landedBy.get(ticket) ?? null) : null),
       decide,
       stopWaiting,
       stop,

@@ -138,3 +138,53 @@ func TestAClosedTicketIsOpenedAgainBeforeItIsSentBack(t *testing.T) {
 		t.Fatalf("%+v %v", r, f.calls)
 	}
 }
+
+// decide --json lists the tickets that landed apart, for the Factory Floor's inspector: never as waiting, never in the
+// words, each with the landed state's one option. A closed ticket is listed only when cleanup kept a way back for it.
+func TestLandedTicketsAreListedApart(t *testing.T) {
+	f := newFx(t)
+	f.cell(ticket, map[string]any{"stage": "merged", "pull_request": "https://github.com/acme/app/pull/7",
+		"merged": map[string]any{"landed_commit": "abc", "at": "2026-12-14T10:00:00Z"}})
+	f.steps[ticket] = explain.Step{Stage: explain.Ptr("merged"), Action: "cleanup", Reason: "Merged."}
+	f.n.Landed = func(project string, limit int) []LandedTicket {
+		if limit != maxLanded {
+			t.Errorf("limit %d", limit)
+		}
+		return []LandedTicket{{TicketID: "LOCAL-090", At: "2026-12-15T09:00:00Z"}, {TicketID: ticket, At: "2026-12-01T09:00:00Z"}}
+	}
+	f.rebuild()
+	l := f.decide()
+	if len(l.Tickets) != 0 || !l.NothingWaiting || len(l.Order) != 0 {
+		t.Fatalf("a landed ticket is listed as waiting: %+v", l)
+	}
+	var ids []string
+	for _, item := range l.Landed {
+		ids = append(ids, item.TicketID)
+		if item.State != "landed" || len(item.Options) != 1 || item.Options[0].Key != "send-back" || !slices.Equal(item.Options[0].Takes, []string{"from_pr"}) {
+			t.Errorf("%s %s %+v", item.TicketID, item.State, item.Options)
+		}
+	}
+	if !slices.Equal(ids, []string{"LOCAL-090", ticket}) {
+		t.Fatalf("newest first, each once: %v", ids)
+	}
+	if !strings.HasPrefix(l.Landed[0].Options[0].Does, "Cleanup opens the closed ticket again") || strings.HasPrefix(l.Landed[1].Options[0].Does, "Cleanup") {
+		t.Errorf("a closed ticket is opened again first, a merged one is not: %q %q", l.Landed[0].Options[0].Does, l.Landed[1].Options[0].Does)
+	}
+	words := l.Words()
+	if strings.Contains(words, "LOCAL-090") || strings.Contains(words, ticket) {
+		t.Errorf("the words list a landed ticket: %s", words)
+	}
+	if named := f.decide(ticket); len(named.Landed) != 0 || len(named.Tickets) != 1 {
+		t.Errorf("a named ticket is walked as before: %+v", named)
+	}
+}
+
+// From the Factory Floor, the review on the pull request is the finding: no reason is asked for.
+func TestChangesRequestedIsSentBackFromTheFloorWithoutAReason(t *testing.T) {
+	f := newFx(t)
+	f.changesRequested()
+	r := f.do(ticket, "send-back", "--by", "Dana Smith", "--via=floor")
+	if !r.Done || !slices.Equal(f.calls[0], []string{"review", "send-back", ticket, "--by=Dana Smith", "--from-pr", "--via=floor"}) {
+		t.Fatalf("%+v %v", r, f.calls)
+	}
+}
