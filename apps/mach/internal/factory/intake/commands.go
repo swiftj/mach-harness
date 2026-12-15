@@ -11,11 +11,13 @@ import (
 	"strings"
 
 	"mach/internal/cli"
+	"mach/internal/config"
 	"mach/internal/factory/intake/current"
 	"mach/internal/factory/intake/schedule"
 	"mach/internal/gitx"
 	"mach/internal/refusal"
 	"mach/internal/store"
+	teams "mach/internal/team" // "team" is a test helper in this package
 	"mach/internal/work"
 )
 
@@ -89,6 +91,13 @@ func pullCommand(n *Needs) *cli.Command {
 				if replaced := n.OutdatedApps(c); len(replaced) > 0 {
 					rep.AppsReplaced = replaced
 					rep.InWords = append(rep.InWords, replaced...)
+				}
+			}
+			// Tickets merged here that origin does not have: said last, once, never a stop.
+			if cfg, err := config.Load(c.Project); err == nil {
+				if u, _ := teams.ReadUnpushed(c, c.Project, cfg); u != nil {
+					rep.Unpushed = u
+					rep.InWords = append(rep.InWords, u.InWords)
 				}
 			}
 			return rep, nil

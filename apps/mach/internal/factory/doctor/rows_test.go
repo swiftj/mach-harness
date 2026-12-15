@@ -697,3 +697,43 @@ func TestWorkflowsSwitchedOffIsSaidOnlyThen(t *testing.T) {
 		t.Fatalf("%+v", rows)
 	}
 }
+
+func TestMergedTicketsOnlyOnThisComputer(t *testing.T) {
+	t.Run("warns with the tickets and what to do", func(t *testing.T) {
+		t.Parallel()
+		w, log := githubWorld(t, nil)
+		fakeGH(w, log, allLabels, "write", "")
+		w.p.Git("update-ref", "refs/remotes/origin/main", "HEAD")
+		for _, id := range []string{"13", "16"} {
+			w.p.Git("checkout", "--quiet", "-b", "t-"+id)
+			w.p.Write("work-"+id+".txt", id+"\n")
+			w.p.Commit("Work on " + id)
+			w.p.Git("checkout", "--quiet", "main")
+			w.p.Git("merge", "--quiet", "--no-ff", "-m", "Merge "+id+": A change", "t-"+id)
+		}
+		_, rows, _ := w.doctor()
+		got := rows["merge.unpushed"]
+		if got.Status != Warn || got.Detail != "2 merged tickets (13, 16) are on main on this computer and not on GitHub." ||
+			!strings.Contains(got.Fix, "Push main, or open a pull request for it") {
+			t.Errorf("%+v", got)
+		}
+	})
+	t.Run("ok when origin has them", func(t *testing.T) {
+		t.Parallel()
+		w, log := githubWorld(t, nil)
+		fakeGH(w, log, allLabels, "write", "")
+		w.p.Git("update-ref", "refs/remotes/origin/main", "HEAD")
+		if _, rows, _ := w.doctor(); rows["merge.unpushed"].Status != OK {
+			t.Errorf("%+v", rows["merge.unpushed"])
+		}
+	})
+	t.Run("no row with merge.method pr", func(t *testing.T) {
+		t.Parallel()
+		w, log := githubWorld(t, map[string]any{"merge": map[string]any{"method": "pr"}})
+		fakeGH(w, log, allLabels, "write", "")
+		w.p.Git("update-ref", "refs/remotes/origin/main", "HEAD")
+		if _, rows, _ := w.doctor(); rows["merge.unpushed"].ID != "" {
+			t.Errorf("%+v", rows["merge.unpushed"])
+		}
+	})
+}

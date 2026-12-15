@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
 	"mach/internal/issues"
 	"mach/internal/proc"
+	"mach/internal/team"
 )
 
 // MACH reads and writes GitHub Issues on github.com only, so only that host's sign-in is asked about. Without the host,
@@ -389,9 +389,8 @@ func (s *session) checkMergeMethod() []Row {
 	if !s.auth().ok() {
 		return []Row{row(id, title, NotChecked, "merge.method is local; needs the GitHub CLI signed in first to see who can push.", "Run 'gh auth login', then run this check again.")}
 	}
-	got := s.gh("api", fmt.Sprintf("repos/%s/collaborators?per_page=100", repo), "--jq", "[.[] | select(.permissions.push)] | length")
-	writers, err := strconv.Atoi(strings.TrimSpace(got.Out))
-	if !got.ok() || err != nil || writers < 0 {
+	writers, err := team.Pushers(context.Background(), s.ghPath(), s.project, s.environ, repo)
+	if err != nil {
 		return []Row{row(id, title, NotChecked, fmt.Sprintf("merge.method is local; who can push to %s could not be read.", repo), fix)}
 	}
 	if writers > 1 {
@@ -488,4 +487,18 @@ func (s *session) checkCI() []Row {
 	return []Row{row(id, title, Warn, fmt.Sprintf("The latest run of %d %s on %s in %s failed: %s. Tickets merged onto %s until it passes again are not "+
 		"tested the way GitHub tests them.", len(failed), plural(len(failed), "workflow", "workflows"), branch, repo, strings.Join(parts, "; "), branch),
 		"Open the run to see which step failed. If the project's test command or setup changed, change the workflow to match, push, and run this check again.")}
+}
+
+// checkUnpushed: with merge.method "local" and an origin remote, the tickets merged on main here that origin's main
+// lacks, as the last fetch left it. Local Git only; no row where it does not apply or origin's branch was never fetched.
+func (s *session) checkUnpushed() []Row {
+	const id, title = "merge.unpushed", "Merged tickets only on this computer"
+	u, ok := team.ReadUnpushed(context.Background(), s.project, s.cfg)
+	switch {
+	case !ok:
+		return nil
+	case u == nil:
+		return []Row{row(id, title, OK, "Every ticket merged on this computer is on origin too, as the last fetch shows.", "")}
+	}
+	return []Row{row(id, title, Warn, u.Said, u.Then)}
 }

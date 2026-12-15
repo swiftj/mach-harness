@@ -7,7 +7,7 @@
 # MACH is one program, mach. This script downloads it, checks it, puts it at .factory/bin/mach and runs
 # `.factory/bin/mach install`. Arguments are passed to mach: the command (install, the default; upgrade,
 # uninstall, installed, programs) and its flags (--dry-run, --force, --no-studio, --no-floor, --share-settings,
-# --isolation ...). Once MACH is in the project, every command but install runs the program already there.
+# --isolation, --merge-method ...). Once MACH is in the project, every command but install runs the program already there.
 #
 # What it installs: the newest MACH release, or MACH_VERSION=<x.y.z>. It downloads that release's mach-darwin-arm64 and
 # SHA256SUMS, checks the program against the checksum and, when the GitHub CLI is available, verifies its build

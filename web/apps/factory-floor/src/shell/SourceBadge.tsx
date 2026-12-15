@@ -25,7 +25,7 @@ import { useSceneStore, type ConnectionStatus } from "../scene";
 import { refId, refKind, sourceRuntimeOf, streamObservationOf, type Completeness, type SceneSource } from "../sim";
 import { completenessWords, receivedWords, runtimeStateWords, runtimeSummaryWords } from "./inspector/words";
 import { useSource } from "./source/context";
-import { connectionLook, noticesFor, unavailableSourceWords, type ConnectionLook, type Notice } from "./notices";
+import { connectionLook, noticesFor, unavailableSourceWords, unpushedNotice, type ConnectionLook, type Notice } from "./notices";
 
 export { connectionLook, noticesFor, type ConnectionLook, type Notice } from "./notices";
 import type { SourceChoice } from "./source/boot";
@@ -428,8 +428,25 @@ export function StageNotice({ at = "top" }: { readonly at?: "top" | "bottom" } =
  */
 export function FactoryStateChip() {
   const n = useNotices().chip;
+  if (!n?.chip) return null;
+  return <NoticeChip n={{ ...n, chip: n.chip }} />;
+}
+
+/**
+ * Merged tickets on main here and not on GitHub (merge.method "local"): a quiet chip beside the Factory's state,
+ * information and not an alarm; its popover says what to do. The Factory Floor pushes nothing.
+ */
+export function UnpushedChip() {
+  const source = useSceneStore((s) => s.source);
+  const unpushed = useSceneStore((s) => s.factoryStatus?.running?.unpushed ?? null);
+  const n = unpushedNotice(source, unpushed);
+  if (!n?.chip) return null;
+  return <NoticeChip n={{ ...n, chip: n.chip }} />;
+}
+
+/** A notice as a chip in the top bar: one tab stop, the whole notice in its popover and for screen readers. */
+function NoticeChip({ n }: { readonly n: Notice & { readonly chip: string } }) {
   const bodyId = useId();
-  if (!n || !n.chip) return null;
   return (
     <Popover>
       <PopoverTrigger asChild>

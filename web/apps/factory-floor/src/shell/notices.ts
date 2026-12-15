@@ -5,6 +5,7 @@
  * covers the Atlas and never hides an empty or failing stage's notice.
  */
 import { isStale, type ConnectionStatus } from "../scene/connection";
+import type { Unpushed } from "../scene/connection";
 import type { SceneSource } from "../sim";
 import { isMoment, wallMoment } from "./time";
 
@@ -134,6 +135,29 @@ export function noticesFor({ source, connection, empty, settled, notice, observe
   return { stage, chip };
 }
 
+
+/**
+ * Tickets merged on main on this computer and not on GitHub (merge.method "local" never pushes): one quiet
+ * chip in the top bar, information and not an alarm, with what to do. The words are the page's own, built from
+ * the ticket IDs and numbers the observer passes on; null when there are none or the page is not live.
+ */
+export function unpushedNotice(source: SceneSource, unpushed: Unpushed | null | undefined): Notice | null {
+  if (source !== "live" || !unpushed || unpushed.count < 1 || !unpushed.tickets.length) return null;
+  const n = unpushed.count;
+  const where = unpushed.github ? "GitHub" : "origin";
+  const branch = unpushed.branch ?? "main";
+  const shown = unpushed.tickets.slice(0, 10);
+  const more = n - shown.length;
+  const names = more > 0 ? `${shown.join(", ")} and ${more} more` : shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}` : shown[0]!;
+  const tickets = n === 1 ? "1 merged ticket" : `${n} merged tickets`;
+  return {
+    key: "unpushed",
+    tone: "info",
+    chip: `${n === 1 ? "1 ticket" : `${n} tickets`} not on ${where}`,
+    title: `${tickets} ${n === 1 ? "is" : "are"} on ${branch} on this computer and not on ${where}`,
+    body: `${n === 1 ? "Ticket" : "Tickets"} ${names} ${n === 1 ? "was" : "were"} merged here, and MACH never pushes ${branch}. Push ${branch}, or open a pull request for it, so others get them; with merge.method "pr" in .factory/config.json each ticket gets its own pull request and is reviewed on its own.`,
+  };
+}
 
 /** What makes two looks the same announcement: the state, and (M6.6) which sources are unavailable. */
 export function lookKey(look: ConnectionLook): string {
