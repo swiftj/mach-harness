@@ -32,7 +32,7 @@
                   "schema_revision": {
                                        "type": "integer",
                                        "minimum": 0,
-                                       "description": "Additive revisions within version 3. Consumers ignore fields and kinds they do not know. Revision 1: execution.usage gains cost_complete and cost_incomplete_reasons. Revision 2: history.gap gains class and history_lost (and the reasons unexpected-shape and evicted); origin gains runtime_state on execution-stream events. Revision 3: execution.started gains source_commit, provenance (the snapshot the supervisor took at start, or null) and provenance_reason. Revision 4 (M11) is not additive, as MACH has no users yet: ids.wave_id is replaced by ids.epic_id, ids.issue is added, wave.discovered is removed, and slice.materialized gains epic_title. Revision 5 (M12) is additive: the cell-lifecycle kind review.exception_recorded, a person's exception to a security blocker. Revision 6 (M12) is additive: the cell-lifecycle kind review.scan_recorded, what the security scan flagged in a review round and how it was answered, as counts. Revision 7 (M15) is additive: human.required and execution.completed gain needs (a stop code of the routing sheet, only when known), intake.refused gains waiting (mocks), review.round_started gains repeat, verify.check_recorded's target_kind gains design mock, slice.materialized and run.recorded gain jira, merge.completed and run.recorded gain change_record, and inferred gains the rules fixed-phrase, decided-before and cell-file. Revision 8 (M18) is additive: the groom station's station.exited gains kind (small), widened and widened_rule (a rule's code), only for a small change. Revision 9 (M22) is additive: build.task_completed gains lane (a task built in a lane; its commit is then the lane's own commit), gate.evaluated gains lane on a build gate about one lane, and build.task_completed's task_id also takes J-T01. Revision 10 (0.29.0) is additive: gate.evaluated's status also takes NEEDS_PERSON, verify.py's verdict when a check could not be proven at all and nothing failed (a stop for a person, not a failure). Revision 11 (0.37.0) is additive: the cell-lifecycle kinds ticket.parked and ticket.unparked, a person setting a ticket aside and taking it up again, as codes only."
+                                       "description": "Additive revisions within version 3. Consumers ignore fields and kinds they do not know. Revision 1: execution.usage gains cost_complete and cost_incomplete_reasons. Revision 2: history.gap gains class and history_lost (and the reasons unexpected-shape and evicted); origin gains runtime_state on execution-stream events. Revision 3: execution.started gains source_commit, provenance (the snapshot the supervisor took at start, or null) and provenance_reason. Revision 4 (M11) is not additive, as MACH has no users yet: ids.wave_id is replaced by ids.epic_id, ids.issue is added, wave.discovered is removed, and slice.materialized gains epic_title. Revision 5 (M12) is additive: the cell-lifecycle kind review.exception_recorded, a person's exception to a security blocker. Revision 6 (M12) is additive: the cell-lifecycle kind review.scan_recorded, what the security scan flagged in a review round and how it was answered, as counts. Revision 7 (M15) is additive: human.required and execution.completed gain needs (a stop code of the routing sheet, only when known), intake.refused gains waiting (mocks), review.round_started gains repeat, verify.check_recorded's target_kind gains design mock, slice.materialized and run.recorded gain jira, merge.completed and run.recorded gain change_record, and inferred gains the rules fixed-phrase, decided-before and cell-file. Revision 8 (M18) is additive: the groom station's station.exited gains kind (small), widened and widened_rule (a rule's code), only for a small change. Revision 9 (M22) is additive: build.task_completed gains lane (a task built in a lane; its commit is then the lane's own commit), gate.evaluated gains lane on a build gate about one lane, and build.task_completed's task_id also takes J-T01. Revision 10 (0.29.0) is additive: gate.evaluated's status also takes NEEDS_PERSON, verify.py's verdict when a check could not be proven at all and nothing failed (a stop for a person, not a failure). Revision 11 (0.37.0) is additive: the cell-lifecycle kinds ticket.parked and ticket.unparked, a person setting a ticket aside and taking it up again, as codes only. Revision 12 (0.52.0) is additive: a review seat may be a project's own extra seat (a slug such as team-panel) wherever a seat is named; review.round_started gains advisory_seats and a panel entry's advisory, review.verdict_submitted gains advisory and text (and vote NONE), review.decided gains advisory_votes and advisory_findings (votes keeps the counting seats only), and review.finding gains advisory."
                                      },
                   "id": {
                           "type": "string",
@@ -246,7 +246,7 @@
                                                         "minimum": 1,
                                                         "description": "The supervisor's execution attempt for the ticket at its current step (work.claimed, execution.failed). Not the judging round."
                                                       },
-                                           "seat": {"enum": ["architecture", "security", "product", "general", null]},
+                                           "seat": {"anyOf": [{"$ref": "#/$defs/review_seat"}, {"type": "null"}]},
                                            "agent_id": {
                                                          "type": ["string", "null"],
                                                          "description": "<execution_id>/<workflow agentId (a + 16 hex)>, <execution_id>/<Agent-tool agent_id>, or <execution_id>/main. Opaque: never parsed by views."
@@ -1649,18 +1649,13 @@
                                                                                   "additionalProperties": false,
                                                                                   "required": ["seat", "model"],
                                                                                   "properties": {
-                                                                                                  "seat": {
-                                                                                                            "enum": [
-                                                                                                                      "architecture",
-                                                                                                                      "security",
-                                                                                                                      "product",
-                                                                                                                      "general"
-                                                                                                                    ]
-                                                                                                          },
-                                                                                                  "model": {"type": ["string", "null"]}
+                                                                                                  "seat": {"$ref": "#/$defs/review_seat"},
+                                                                                                  "model": {"type": ["string", "null"]},
+                                                                                                  "advisory": {"const": true, "description": "Revision 12 (0.52.0): present, and true, only on a project's advisory seat, whose vote never changes the outcome."}
                                                                                                 }
                                                                                 }
                                                                      },
+                                                            "advisory_seats": {"type": "array", "items": {"$ref": "#/$defs/review_seat"}, "description": "Revision 12 (0.52.0): the panel's advisory seats, present only when the record names them."},
                                                             "delta": {"type": "boolean"},
                                                             "restarted": {"type": "boolean"},
                                                             "repeat": {"type": "integer", "minimum": 0, "description": "Revision 7 (M15). How many times this judging round was decided before this start, as this lifecycle log records it: 0 for the round itself, k for its k-th repeat (review/round-N.k, opened after the merge station voided its approval). A repeat uses no judging round."}
@@ -1671,12 +1666,14 @@
                                                 "additionalProperties": false,
                                                 "required": ["seat", "vote", "blockers", "notes", "rules", "model"],
                                                 "properties": {
-                                                                "seat": {"enum": ["architecture", "security", "product", "general"]},
-                                                                "vote": {"enum": ["APPROVE", "REJECT"]},
+                                                                "seat": {"$ref": "#/$defs/review_seat"},
+                                                                "vote": {"enum": ["APPROVE", "REJECT", "NONE"], "description": "Revision 12 (0.52.0): NONE when the seat handed in free text only (text is then true)."},
                                                                 "blockers": {"type": "integer"},
                                                                 "notes": {"type": "integer"},
                                                                 "rules": {"type": "array", "items": {"type": "string"}},
-                                                                "model": {"type": ["string", "null"]}
+                                                                "model": {"type": ["string", "null"]},
+                                                                "advisory": {"const": true, "description": "Revision 12 (0.52.0): present, and true, only for an advisory seat's verdict, which never counts toward the outcome."},
+                                                                "text": {"const": true, "description": "Revision 12 (0.52.0): present, and true, only when the seat handed in free text only."}
                                                               }
                                               },
              "data_review_decided": {
@@ -1697,12 +1694,20 @@
                                                       "approvals_needed": {"type": "integer"},
                                                       "votes": {
                                                                  "type": "object",
-                                                                 "propertyNames": {"enum": ["architecture", "security", "product", "general"]},
-                                                                 "additionalProperties": {"enum": ["APPROVE", "REJECT"]}
+                                                                 "description": "The counting seats' votes only (MACH's own and a project's counting extra seats).",
+                                                                 "propertyNames": {"$ref": "#/$defs/review_seat"},
+                                                                 "additionalProperties": {"enum": ["APPROVE", "REJECT", "NONE"]}
                                                                },
                                                       "blockers": {"type": "integer"},
                                                       "security_veto": {"type": "boolean"},
-                                                      "human_approval_required": {"type": "boolean"}
+                                                      "human_approval_required": {"type": "boolean"},
+                                                      "advisory_votes": {
+                                                                          "type": "object",
+                                                                          "description": "Revision 12 (0.52.0): the advisory seats' votes, never counted as approvals. Present only when recorded.",
+                                                                          "propertyNames": {"$ref": "#/$defs/review_seat"},
+                                                                          "additionalProperties": {"enum": ["APPROVE", "REJECT", "NONE"]}
+                                                                        },
+                                                      "advisory_findings": {"type": ["integer", "null"], "description": "Revision 12 (0.52.0): how many findings the advisory seats gave. Present only when recorded."}
                                                     }
                                     },
              "data_human_approval_recorded": {
@@ -1718,7 +1723,7 @@
                                                  "description": "Revision 5 (M12): a person's exception to a vetoing security blocker. Codes only: who decided and why stay in the cell's decision.json.",
                                                  "properties": {
                                                                  "findings": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["seat", "index", "impact"],
-                                                                                                         "properties": {"seat": {"enum": ["architecture", "security", "product", "general"]},
+                                                                                                         "properties": {"seat": {"$ref": "#/$defs/review_seat"},
                                                                                                                         "index": {"type": "integer", "minimum": 1},
                                                                                                                         "impact": {"enum": ["critical", "high", "medium", "low", null]}}}},
                                                                  "expires_given": {"type": "boolean"},
@@ -2096,14 +2101,20 @@
                                       "additionalProperties": false,
                                       "required": ["seat", "n", "severity", "rule", "file_rel", "title"],
                                       "properties": {
-                                                      "seat": {"enum": ["architecture", "security", "product", "general"]},
+                                                      "seat": {"$ref": "#/$defs/review_seat"},
                                                       "n": {"type": "integer"},
                                                       "severity": {"enum": ["blocker", "note"]},
                                                       "rule": {"type": ["string", "null"], "maxLength": 80},
                                                       "file_rel": {"type": ["string", "null"], "maxLength": 300},
-                                                      "title": {"type": "string", "maxLength": 200}
+                                                      "title": {"type": "string", "maxLength": 200},
+                                                      "advisory": {"const": true, "description": "Revision 12 (0.52.0): present, and true, only on an advisory seat's finding, which never blocks."}
                                                     }
                                     },
+             "review_seat": {
+                              "type": "string",
+                              "pattern": "^[a-z][a-z0-9-]{1,30}$",
+                              "description": "A review seat: one of MACH's own (architecture, security, product, general), or, from revision 12 (0.52.0), a project's own extra seat by its slug name (team-panel)."
+                            },
              "data_artifact_recorded": {
                                          "type": "object",
                                          "additionalProperties": false,

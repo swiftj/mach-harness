@@ -219,6 +219,7 @@ func cutCell(c *Cell, t int64, execs map[string]*Execution) *Cell {
 		}
 		if later(cr.Decided, t) {
 			cr.Decided, cr.Outcome, cr.Approvals, cr.Votes, cr.Blockers, cr.SecurityVeto = nil, "", nil, nil, nil, false
+			cr.AdvisoryVotes, cr.AdvisoryFindings = nil, nil
 		}
 		if cr.Decided != nil {
 			decided[itoa(cr.Round)] = true

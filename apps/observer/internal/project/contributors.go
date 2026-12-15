@@ -442,7 +442,7 @@ func (ix *FlowIndex) buildContributors(id string) []Contributor {
 		for _, t := range sortedKeys(s.Cells) {
 			cell := s.Cells[t]
 			for _, f := range cell.Findings {
-				if f.Severity != "blocker" {
+				if f.Severity != "blocker" || f.Advisory { // an advisory seat's finding never blocks (0.52.0)
 					continue
 				}
 				// The time of the round's decision (else its start): a finding records none of its own.

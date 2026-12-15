@@ -1,6 +1,7 @@
 package redact
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -162,5 +163,97 @@ func TestHasFreeText(t *testing.T) {
 		if got := HasFreeText(c.rel, []byte(c.data)); got != c.want {
 			t.Errorf("%s %s: %v, want %v", c.rel, c.data, got, c.want)
 		}
+	}
+}
+
+// 0.52.0: a project's own review seats. A vote file's reviewer is the seat that voted; in that
+// one place a value of a seat's form ("team-panel") is a seat, never a person's name: it is kept
+// when the vote is served and never learned, so it is not scrubbed from every other text.
+func TestAVoteReviewerOfASeatsFormIsASeat(t *testing.T) {
+	root := "/work/extra-seats"
+	PeopleFor(root).Learn("Ada Lovelace", "jdoe")
+	cases := []struct {
+		reviewer string
+		kept     bool
+	}{
+		{"security", true},
+		{"team-panel", true},
+		{"a11y", true},
+		{"Ada Lovelace", false}, // not a seat's form
+		{"Team-Panel", false},   // not a seat's form
+		{"jdoe", false},         // a seat's form, but the project's deny-list knows it as a person
+		{"ada@example.org", false},
+	}
+	for _, c := range cases {
+		b, _ := json.Marshal(map[string]any{"reviewer": c.reviewer, "vote": "APPROVE", "advisory": true, "skill": "team-panel", "text": true})
+		out, _, err := ScrubRecord(b, KindVote, root, RecordOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := strings.Contains(out, `"reviewer": "`+c.reviewer+`"`)
+		if got != c.kept {
+			t.Errorf("%q kept %v, want %v: %s", c.reviewer, got, c.kept, out)
+		}
+		if !c.kept && !strings.Contains(out, `"reviewer": "a person"`) {
+			t.Errorf("%q not replaced by the role: %s", c.reviewer, out)
+		}
+		for _, want := range []string{`"advisory": true`, `"skill": "team-panel"`, `"text": true`} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%q: missing %s in %s", c.reviewer, want, out)
+			}
+		}
+	}
+	// Elsewhere a reviewer of a seat's form is still a person field (MACH's four seats aside).
+	out, _, _ := ScrubRecord([]byte(`{"reviewer":"team-panel","outcome":"APPROVED"}`), KindDecision, root, RecordOptions{})
+	if !strings.Contains(out, `"reviewer": "a person"`) {
+		t.Fatalf("a decision's reviewer was kept: %s", out)
+	}
+	out, _, _ = ScrubRecord([]byte(`{"reviewer":"security","outcome":"APPROVED"}`), KindDecision, root, RecordOptions{})
+	if !strings.Contains(out, `"reviewer": "security"`) {
+		t.Fatalf("one of MACH's seats was replaced: %s", out)
+	}
+	// A decision's extra seats are MACH-written and kept.
+	out, _, _ = ScrubRecord([]byte(`{"outcome":"APPROVED","votes":{"team-panel":"APPROVE"},"advisory_findings":2,`+
+		`"extra_seats":[{"seat":"docs-check","skill":"docs-check","counts":false,"advisory":true,"vote":"NONE","gave":"free text","findings":1}],`+
+		`"extra_seats_said":["The docs-check seat gave free text."]}`), KindDecision, root, RecordOptions{})
+	for _, want := range []string{`"team-panel": "APPROVE"`, `"seat": "docs-check"`, `"gave": "free text"`, `"advisory_findings": 2`, `"The docs-check seat gave free text."`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in %s", want, out)
+		}
+	}
+}
+
+func TestLearnVoteNeverLearnsASeat(t *testing.T) {
+	cases := []struct {
+		vote    string
+		learned []string
+		not     []string
+	}{
+		{`{"reviewer":"team-panel","vote":"APPROVE"}`, nil, []string{"team-panel"}},
+		{`{"reviewer":"security","vote":"REJECT"}`, nil, []string{"security"}},
+		// Not a seat's form: learned, as any person field is.
+		{`{"reviewer":"Grace Hopper","vote":"APPROVE"}`, []string{"grace hopper"}, nil},
+		// A person field elsewhere in the vote is still learned.
+		{`{"reviewer":"docs-check","approval":{"by":"Kay J"}}`, []string{"kay j"}, []string{"docs-check"}},
+	}
+	for _, c := range cases {
+		p := &People{names: map[string]bool{}}
+		p.LearnVote([]byte(c.vote))
+		for _, n := range c.learned {
+			if !p.Is(n) {
+				t.Errorf("%s: %s not learned: %v", c.vote, n, p.names)
+			}
+		}
+		for _, n := range c.not {
+			if p.Is(n) {
+				t.Errorf("%s: %s learned as a person: %v", c.vote, n, p.names)
+			}
+		}
+	}
+	// LearnJSON, for every other record, is unchanged: it would take a slug reviewer for a name.
+	p := &People{names: map[string]bool{}}
+	p.LearnJSON([]byte(`{"reviewer":"team-panel"}`))
+	if !p.Is("team-panel") {
+		t.Fatalf("LearnJSON changed: %v", p.names)
 	}
 }

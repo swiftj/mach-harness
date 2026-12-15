@@ -27,8 +27,10 @@ const SchemaVersion = 3
 // cell-lifecycle kind review.scan_recorded; 7 (M15): needs, waiting, repeat, design mock, jira and
 // change_record, all additive; 8 (M18): the groom exit's kind, widened and widened_rule, additive; 9 (M22): build.task_completed's lane,
 // gate.evaluated's lane and the task J-T01, additive; 10 (0.29.0): gate.evaluated's status NEEDS_PERSON, additive; 11 (0.37.0): the cell-lifecycle kinds
-// ticket.parked and ticket.unparked, additive).
-const SchemaRevision = 11
+// ticket.parked and ticket.unparked, additive; 12 (0.52.0): a project's extra review seats by name,
+// and the advisory marks on review.round_started, review.verdict_submitted, review.decided and
+// review.finding, additive).
+const SchemaRevision = 12
 
 // Errors a Log read returns.
 var (

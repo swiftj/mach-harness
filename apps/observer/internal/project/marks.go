@@ -187,8 +187,15 @@ func cellMarks(b *markBuilder, s *State, c *Cell) {
 	for _, rv := range c.Reviews {
 		gate := "gate:" + t + "/review#" + itoa(rv.Round)
 		for _, vd := range rv.Verdicts {
-			b.add("review", vd.At, nil, "seat:"+t+"/review#"+itoa(rv.Round)+"/"+vd.Seat,
-				"The "+orDefault(vd.Seat, "unnamed")+" reviewer voted "+strings.ToLower(orDefault(vd.Vote, "without a recorded vote"))+".", verdictWord(vd.Vote))
+			who := "The " + orDefault(vd.Seat, "unnamed") + " reviewer"
+			if vd.Advisory {
+				who += ", an advisory seat whose vote does not count,"
+			}
+			did := "voted " + strings.ToLower(orDefault(vd.Vote, "without a recorded vote"))
+			if vd.Text {
+				did = "handed in notes only, with no vote"
+			}
+			b.add("review", vd.At, nil, "seat:"+t+"/review#"+itoa(rv.Round)+"/"+vd.Seat, who+" "+did+".", verdictWord(vd.Vote))
 		}
 		if rv.Decided != nil {
 			b.add("review", rv.Decided, nil, gate, "Review round "+orDefault(itoa(rv.Round), "?")+" decided "+orDefault(rv.Outcome, "without a recorded outcome")+".", verdictWord(rv.Outcome))

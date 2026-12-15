@@ -440,6 +440,41 @@ func (p *People) LearnJSON(data []byte) bool {
 	return p.Learn(found...)
 }
 
+// fixedSeats are MACH's own review seats.
+var fixedSeats = map[string]bool{"architecture": true, "security": true, "product": true, "general": true}
+
+// seatRe is the form of a review seat's name: MACH's four, or a project's own extra seat
+// ("team-panel"), which mach accepts only in this form.
+var seatRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}$`)
+
+// SeatName reports a value that has the form of a review seat's name: one of MACH's four seats,
+// or a project's extra seat (lower case letters, digits and hyphens, 2 to 31 long, starting with
+// a letter). The form alone says nothing about who wrote it; callers use it only where MACH
+// itself writes a seat (a vote file's reviewer, a review event's seat).
+func SeatName(s string) bool { return fixedSeats[s] || seatRe.MatchString(s) }
+
+// LearnVote is LearnJSON for a review vote file (review/round-N/votes/<seat>.json), whose
+// top-level "reviewer" is the seat that voted, written by mach: a seat's name ("team-panel") is
+// never learned as a person's, or it would be scrubbed from every text the observer serves. A
+// reviewer that does not have a seat's form ("Jane Doe") is learned as before.
+func (p *People) LearnVote(data []byte) bool {
+	if p == nil || len(data) == 0 || len(data) > 16<<20 {
+		return false
+	}
+	var v any
+	if json.Unmarshal(data, &v) != nil {
+		return false
+	}
+	if m, ok := v.(map[string]any); ok {
+		if s, ok := m["reviewer"].(string); ok && SeatName(s) {
+			delete(m, "reviewer")
+		}
+	}
+	var found []string
+	collectPeople(v, false, &found, 0)
+	return p.Learn(found...)
+}
+
 func collectPeople(v any, inApproval bool, out *[]string, depth int) {
 	if depth > 32 || len(*out) > 256 {
 		return

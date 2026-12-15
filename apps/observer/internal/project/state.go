@@ -554,16 +554,20 @@ type ReviewRound struct {
 	// Repeats counts decisions this judging round took again after an earlier one (a repeat in
 	// review/round-N.k after the merge station voided an approval, M7); the round is still one
 	// judging round, and its standing decision is the last.
-	Repeats      int64             `json:"repeats,omitempty"`
-	Panel        []Seat            `json:"panel"`
-	Started      *Stamp            `json:"started"`
-	Verdicts     []Verdict         `json:"verdicts"`
-	Outcome      string            `json:"outcome,omitempty"`
-	Approvals    *int64            `json:"approvals"`
-	Votes        map[string]string `json:"votes,omitempty"`
-	Blockers     *int64            `json:"blockers"`
-	SecurityVeto bool              `json:"security_veto"`
-	Decided      *Stamp            `json:"decided"`
+	Repeats   int64             `json:"repeats,omitempty"`
+	Panel     []Seat            `json:"panel"`
+	Started   *Stamp            `json:"started"`
+	Verdicts  []Verdict         `json:"verdicts"`
+	Outcome   string            `json:"outcome,omitempty"`
+	Approvals *int64            `json:"approvals"`
+	Votes     map[string]string `json:"votes,omitempty"`
+	// AdvisoryVotes are the advisory seats' votes (0.52.0), kept apart from Votes: an advisory
+	// seat's vote never changes the outcome. AdvisoryFindings counts their findings.
+	AdvisoryVotes    map[string]string `json:"advisory_votes,omitempty"`
+	AdvisoryFindings *int64            `json:"advisory_findings,omitempty"`
+	Blockers         *int64            `json:"blockers"`
+	SecurityVeto     bool              `json:"security_veto"`
+	Decided          *Stamp            `json:"decided"`
 	// SecuritySeat: the standing decision was counted in R3 (its panel had a security seat), so a
 	// repeat's decision takes its place there as it does in R1 (M15).
 	SecuritySeat bool `json:"security_seat,omitempty"`
@@ -582,8 +586,9 @@ func hasVerdict(c *Cell, round int64) bool {
 
 // Seat is a panel seat.
 type Seat struct {
-	Seat  string `json:"seat"`
-	Model string `json:"model,omitempty"`
+	Seat     string `json:"seat"`
+	Model    string `json:"model,omitempty"`
+	Advisory bool   `json:"advisory,omitempty"` // 0.52.0: a project's advisory seat; its vote never counts
 }
 
 // Verdict is one seat's vote.
@@ -595,6 +600,8 @@ type Verdict struct {
 	Rules    []string `json:"rules"`
 	Model    string   `json:"model,omitempty"`
 	At       *Stamp   `json:"at"`
+	Advisory bool     `json:"advisory,omitempty"` // 0.52.0: an advisory seat's verdict, never counted
+	Text     bool     `json:"text,omitempty"`     // 0.52.0: the seat handed in free text only (vote NONE)
 }
 
 // Finding is a reconstructed review finding (model-written title, shown as text).
@@ -607,6 +614,8 @@ type Finding struct {
 	FileRel  string `json:"file_rel,omitempty"`
 	Title    string `json:"title"`
 	Nature   string `json:"nature"` // always "prose": written by an agent
+	// Advisory: a finding of an advisory seat (0.52.0). It never blocks, so R2 never counts it.
+	Advisory bool `json:"advisory,omitempty"`
 }
 
 // Approval is a recorded human approval (never a name).
