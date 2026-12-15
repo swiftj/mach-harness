@@ -84,7 +84,7 @@ Technology decisions (stack, libraries, languages, component structure, API cont
 
 ## Loop limit
 
-A ticket gets three judging rounds, counting failed verifications as well as rejected reviews. After a failure in round one or two it returns to the build station with the findings. After a third failure, work stops: the ticket is labelled `blocked-requires-sme` and a person takes over. The limit is never raised for a single ticket.
+A ticket gets three judging rounds (`review.max_loops` in `.factory/config.json`), counting failed verifications as well as rejected reviews. After a failure in round one or two it returns to the build station with the findings. After a failure in its last round the ticket waits for a person; it is not finished and not given up. The person carries it on with a fix (`/mach decide <ticket>`): the builder gets one more round on the same ticket, with the person's guidance and the findings. A person who sends a change back gets the same when no round is left. The work stays on its ticket: a stopped or sent-back ticket is never replaced by a new ticket or an issue filed elsewhere.
 
 ## Project-specific rules
 
