@@ -155,6 +155,7 @@ type Landing struct {
 	SentBackBy   string        `json:"sent_back_by"`
 	SentBackAt   string        `json:"sent_back_at"`
 	ReviewFrom   string        `json:"review_from,omitzero"` // the pull request whose review became the findings, if one did
+	Findings     string        `json:"findings,omitzero"`    // the person's findings the fix answers, relative to the ticket's folder
 	Rest         store.Rest    `json:"-"`
 }
 

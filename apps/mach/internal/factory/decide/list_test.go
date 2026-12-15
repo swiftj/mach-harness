@@ -108,15 +108,15 @@ func TestAnOpenPullRequest(t *testing.T) {
 	f.config(map[string]any{"merge": map[string]any{"mode": "manual"}})
 	f.cell(ticket, map[string]any{"stage": "pr-open", "pull_request": "https://example.invalid/o/r/pull/7"})
 	item := f.one()
-	if item.State != "pull-request" || !slices.Equal(keys(item), []string{"merge"}) || explain.Val(item.Situation.PullRequest) != "https://example.invalid/o/r/pull/7" {
+	if item.State != "pull-request" || !slices.Equal(keys(item), []string{"merge", "send-back"}) || explain.Val(item.Situation.PullRequest) != "https://example.invalid/o/r/pull/7" {
 		t.Fatalf("the settings leave merging to a person: %s %v", item.State, keys(item))
 	}
 	f.config(map[string]any{"merge": map[string]any{"mode": "auto"}})
-	if k := keys(f.one()); !slices.Equal(k, []string{"run"}) {
+	if k := keys(f.one()); !slices.Equal(k, []string{"run", "send-back"}) {
 		t.Errorf("the line merges it: check again: %v", k)
 	}
 	f.config(map[string]any{"merge": map[string]any{"mode": "auto", "auto": map[string]any{"low": true, "medium": false, "high": false}}})
-	if k := keys(f.one()); !slices.Equal(k, []string{"merge"}) {
+	if k := keys(f.one()); !slices.Equal(k, []string{"merge", "send-back"}) {
 		t.Errorf("this tier is kept for a person: %v", k)
 	}
 }

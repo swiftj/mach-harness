@@ -71,10 +71,42 @@ func (d *doer) carryOut(t *work.Ticket, item *Ticket, choice Option, key, name s
 		}
 		done, what = fmt.Sprintf("%s's approval of %s is recorded.", name, id), "it merges or waits, as the project's merge settings say"
 	case "send-back":
-		if r.Station, answer, err = d.station("review", "send-back", id, opt("by", name), opt("reason", reason), via); err != nil {
-			return nil, nil, err
+		if item.landed == "closed" {
+			// A closed ticket is opened again first: cleanup restores it and moves it to merged. Its refusal is passed on as it is.
+			if _, err := d.n.Station(d.c, "cleanup", "reopen", id); err != nil {
+				return nil, nil, err
+			}
+		}
+		argv := []string{"send-back", id, opt("by", name)}
+		if reason != "" {
+			argv = append(argv, opt("reason", reason))
 		}
 		switch {
+		case a.PRAddress != "":
+			argv = append(argv, opt("from-pr", a.PRAddress))
+		case a.FromPR || item.State == "changes-requested":
+			argv = append(argv, "--from-pr")
+		}
+		if r.Station, answer, err = d.station("review", append(argv, via)...); err != nil {
+			return nil, nil, err
+		}
+		if item.State == "landed" {
+			// The ticket is open and in progress again in the tracker.
+			r.Ticket = d.updateTicket(id, "--state=in_progress")
+		}
+		switch {
+		case item.State == "landed" || answer.S("from") == "merged":
+			done, what = fmt.Sprintf("%s is sent back to its builder after it landed, on %s's word. How it landed is kept; the fix is reviewed as the "+
+				"difference from what landed and lands as a follow-on of the same ticket.", id, name), "the builder fixes it on the same branch"
+			if answer.IsObj("carried_on") {
+				done += fmt.Sprintf(" It had no rounds left, so the builder gets one more, round %s.", loose.Text(answer.Obj("carried_on").Raw("round")))
+			}
+		case answer.S("from") == "pr-open":
+			done, what = fmt.Sprintf("%s is sent back to its builder while its pull request is open, on %s's word; the fix is pushed to the same pull request.", id, name),
+				"the builder fixes it on the same branch"
+			if answer.IsObj("carried_on") {
+				done += fmt.Sprintf(" It had no rounds left, so the builder gets one more, round %s.", loose.Text(answer.Obj("carried_on").Raw("round")))
+			}
 		case answer.S("outcome") == "ESCALATE":
 			r.Ticket = d.updateTicket(id, "--state=blocked", "--label=blocked-requires-sme")
 			done = fmt.Sprintf("%s is sent back with %s's reason. It had no rounds left, so it stops for a person: %s decide do %s carry-on gives the "+
@@ -86,7 +118,7 @@ func (d *doer) carryOut(t *work.Ticket, item *Ticket, choice Option, key, name s
 		default:
 			done, what = fmt.Sprintf("%s is sent back with %s's reason, which uses one of its rounds.", id, name), "the builder revises it"
 		}
-	case "merge", "retry-merge":
+	case "merge", "retry-merge", "merge-anyway":
 		if d.n.TakeOver != nil && isFile(t.Path("displaced.json")) && isFile(t.Path("claim.json")) {
 			// A person's take-over of this ticket stands: a holderless merge would be taken for the worker taken over. The
 			// person deciding takes the ticket first, in the same act.
@@ -97,6 +129,9 @@ func (d *doer) carryOut(t *work.Ticket, item *Ticket, choice Option, key, name s
 		argv := []string{"run", id, "--by-person"}
 		if key == "retry-merge" {
 			argv = append(argv, "--retry")
+		}
+		if key == "merge-anyway" {
+			argv = append(argv, "--despite-review") // the merge station records who had asked for changes
 		}
 		r.Station, answer, err = d.station("merge", argv...)
 		if rf, ok := refusal.As(err); ok && (rf.Code == "sent-back" || rf.Code == "approval-void") {
@@ -126,6 +161,9 @@ func (d *doer) carryOut(t *work.Ticket, item *Ticket, choice Option, key, name s
 				"the merge is checked again until it lands"
 		default:
 			done, what = id+" is merged.", "cleanup follows"
+			if key == "merge-anyway" {
+				done = fmt.Sprintf("%s is merged over the review that asked for changes, on %s's word; the merge record names who had asked.", id, name)
+			}
 		}
 	case "send-to-builder":
 		if r.Station, _, err = d.station("merge", "send-back", id, "--by-person"); err != nil {

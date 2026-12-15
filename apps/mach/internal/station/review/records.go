@@ -39,6 +39,7 @@ type Packet struct {
 	Panel                 []Seat          `json:"panel"`
 	Delta                 *Delta          `json:"delta"`
 	Recheck               *Recheck        `json:"recheck_after_landing,omitzero"`
+	FollowOn              *FollowOn       `json:"follow_on,omitzero"`
 	RiskFloor             *work.RiskFloor `json:"risk_floor,omitzero"`
 	Paths                 PacketPaths     `json:"paths"`
 	DiffStat              string          `json:"diff_stat"`
@@ -75,6 +76,21 @@ type Delta struct {
 	EarlierBlockerFiles []string   `json:"earlier_blocker_files"`
 	MainMergedAfter     string     `json:"main_merged_after,omitzero"`
 	Rest                store.Rest `json:"-"`
+}
+
+// FollowOn is a review of the fix a person asked for after the ticket landed (0.51.0): the diff is only the fix, the
+// difference from the commit that landed.
+type FollowOn struct {
+	Landing      int        `json:"landing"` // which earlier landing the fix follows: 1 for the first
+	SentBackBy   string     `json:"sent_back_by"`
+	SentBackAt   string     `json:"sent_back_at"`
+	Findings     *string    `json:"findings"`      // the person's findings the fix answers
+	ChangeRecord *string    `json:"change_record"` // the earlier landing's change record, in the ticket's working copy
+	SinceCommit  string     `json:"since_commit"`  // where the diff starts: what landed, or main merged on top of it
+	Landed       string     `json:"landed"`        // the branch's commit that landed
+	PullRequest  string     `json:"pull_request,omitzero"`
+	ReviewFrom   string     `json:"review_from,omitzero"`
+	Rest         store.Rest `json:"-"`
 }
 
 // Recheck says why the panel looks again after the merge station found that what landed on main touches the same
@@ -500,11 +516,15 @@ type HumanApproval struct {
 
 // SendBackNote is a person sending an approved change back.
 type SendBackNote struct {
-	By         string     `json:"by"`
-	Reason     string     `json:"reason"`
-	RecordedAt string     `json:"recorded_at"`
-	RecordedBy string     `json:"recorded_by"`
-	Rest       store.Rest `json:"-"`
+	By         string `json:"by"`
+	Reason     string `json:"reason"` // "" when the pull request's review alone was the reason (0.51.0)
+	RecordedAt string `json:"recorded_at"`
+	RecordedBy string `json:"recorded_by"`
+	// After is the stage it was sent back from when that was after the approval: "pr-open" or "merged" (0.51.0).
+	After string `json:"after,omitzero"`
+	// FromPullRequest is the pull request whose review became findings, when one did (0.51.0).
+	FromPullRequest string     `json:"from_pull_request,omitzero"`
+	Rest            store.Rest `json:"-"`
 }
 
 // CarriedOnNote is the round a last-round send-back granted.

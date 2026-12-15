@@ -268,6 +268,18 @@ func (b *Belt) next(r *run, id string, headless, meetOnMain bool) (*Step, error)
 	case work.Merged:
 		return workStep(id, at, "cleanup", "Merged.").withModel(r.model("utility"), "Use the MACH cleanup skill: "+r.names.Skill("cleanup")+" "+id), nil
 	case work.PROpen:
+		if review := cell.PullRequestReview; review != nil && review.Decision == "CHANGES_REQUESTED" {
+			// 0.51.0: people asked for changes on the pull request. Merging again would land over them, so a person decides:
+			// send it back with the review, or merge it anyway.
+			who := "A reviewer"
+			if len(review.By) > 0 {
+				who = strings.Join(review.By, ", ")
+			}
+			s := stop(id, at, "changes-requested", fmt.Sprintf("%s asked for changes on the pull request (%s), so it is not merged. A person sends it "+
+				"back to the builder with the review, or merges it anyway.", cutRunes(who, 200), pullRequest(cell)))
+			s.Command = r.names.Skill("run") + " decide " + id
+			return s, nil
+		}
 		return workStep(id, at, "merge", fmt.Sprintf("A pull request is open for this ticket (%s); the merge station checks whether it can land.", pullRequest(cell))).
 			withModel(r.model("utility"), "Use the MACH merge skill: "+r.names.Skill("merge")+" "+id), nil
 	case work.Approved:
@@ -598,8 +610,8 @@ func (b *Belt) landedElsewhere(r *run, cell *work.Cell) string {
 	if sha == "" {
 		return ""
 	}
-	if cell.Merged != nil || r.merged(cell.Branch) {
-		return "" // its own merge
+	if cell.Merged != nil || r.merged(cell.Branch) || len(cell.LandedBefore) > 0 {
+		return "" // its own merge, or its own earlier landing that a person sent back for a fix
 	}
 	main := r.defaultBranch()
 	var refs []string

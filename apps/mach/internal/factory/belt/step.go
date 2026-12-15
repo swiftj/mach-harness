@@ -212,6 +212,7 @@ var needsText = map[string]string{
 	"security-exception-expired": "A person's exception to a security blocker has expired: record a new one, or let the builder fix the finding.",
 	"main-conflict":              "The builder could not resolve the conflict with the main branch without changing what the spec asks: plan it again, or let the builder try again.",
 	"merge-retry":                "Tests outside this ticket's files failed twice at the merge, and no round was used. Try the merge again.",
+	"changes-requested":          "People asked for changes on the pull request. Send it back to the builder with their review, or merge it anyway.",
 	"interrupted": "Its agent kept ending on errors that were not about the work (the API or the network), and MACH had started the step " +
 		"again three times. Carry on: the same step starts again from where the records are.",
 	"parked": "Nothing: a person parked it. Name it (/mach <ticket>) or unpark it (/mach unpark <ticket>) when it should carry on.",

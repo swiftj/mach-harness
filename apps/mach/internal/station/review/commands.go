@@ -24,6 +24,23 @@ type flags struct {
 	holder, reviewer, findings, by, note, via, reason, expires, finding *string
 	findingList                                                         cli.List
 	useful, notUseful                                                   *bool
+	fromPR                                                              optionalValue
+}
+
+// optionalValue is a flag that may be given bare (--from-pr) or with a value (--from-pr=<address>).
+type optionalValue struct {
+	set   bool
+	value string
+}
+
+func (o *optionalValue) String() string   { return o.value }
+func (o *optionalValue) IsBoolFlag() bool { return true }
+func (o *optionalValue) Set(v string) error {
+	o.set = true
+	if v != "true" {
+		o.value = v
+	}
+	return nil
 }
 
 // verb is one review command: whether it changes the ticket (a holderless call is then refused while a take-over
@@ -82,18 +99,19 @@ func (s *Station) Commands() []*cli.Command {
 				}
 				return s.ApproveHuman(c, t, *f.by, *f.note, *f.via)
 			}},
-		{name: "send-back", summary: "record a person sending the change back to the build station, after the panel approved", args: "<ticket> --by <name> --reason <text>",
-			changes: true, station: "human-approval",
+		{name: "send-back", summary: "record a person sending the change back to the build station: after the panel approved, while its pull request is open, or after it landed",
+			args: "<ticket> --by <name> --reason <text> | --from-pr[=<address>]", changes: true, station: "human-approval",
 			flags: func(fs *flag.FlagSet, f *flags) {
 				f.by = fs.String("by", "", "the name of the person who sent it back")
-				f.reason = fs.String("reason", "", "what has to change, in the person's own words")
+				f.reason = fs.String("reason", "", "what has to change, in the person's own words (not needed when --from-pr finds review comments)")
+				fs.Var(&f.fromPR, "from-pr", "read the review on the ticket's pull request as findings; =<address> names another pull request")
 				via(fs, f)
 			},
 			run: func(c *cli.Call, t *work.Ticket, f *flags) (any, error) {
-				if *f.by == "" || *f.reason == "" {
-					return nil, cli.Usagef("--by and --reason are required")
+				if *f.by == "" || (*f.reason == "" && !f.fromPR.set) {
+					return nil, cli.Usagef("--by, and --reason or --from-pr, are required")
 				}
-				return s.SendBack(c, t, *f.by, *f.reason, *f.via)
+				return s.SendBack(c, t, SendBackArgs{By: *f.by, Reason: *f.reason, Via: *f.via, FromPR: f.fromPR.set, Address: f.fromPR.value})
 			}},
 		{name: "except", summary: "record a person's exception to a vetoing security blocker, for the commit reviewed (a person's act, never unattended)",
 			args: "<ticket> --finding <round>/<seat>/<n> --by <name> --reason <text>", changes: true, station: "review",
@@ -149,6 +167,14 @@ func (s *Station) command(v verb) *cli.Command {
 		},
 		Run: func(c *cli.Call) (any, error) {
 			f := c.Flags.(*flags)
+			if f.fromPR.set && f.fromPR.value == "" && len(c.Args) == 2 {
+				// --from-pr <address>: the bare flag's address is the word that is not the ticket.
+				ticket, address := c.Args[0], c.Args[1]
+				if work.CheckID(ticket) != nil && work.CheckID(address) == nil {
+					ticket, address = address, ticket
+				}
+				f.fromPR.value, c.Args = address, []string{ticket}
+			}
 			if len(c.Args) != 1 {
 				return nil, cli.Usagef("name the ticket: mach review %s %s", v.name, v.args)
 			}
