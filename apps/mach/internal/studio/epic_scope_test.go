@@ -103,7 +103,7 @@ func TestAnEpicThatNamesACapabilityGetsOneSuggestion(t *testing.T) {
 		extra    []string
 		want     []string
 	}{
-		{"Define a Rule", []string{"Operating regs are checked before a flight"}, nil,
+		{"Define a Rule", []string{"Refund policies are checked before a payout"}, nil,
 			[]string{"This epic names a capability, not an outcome. Say whose rules, or which kind, it covers first, such as 'Define <which rules> as rules', so it can be demonstrated and accepted."}},
 		{"Manage users", []string{"A user can be added", "Users can be edited"}, nil,
 			[]string{"names a capability, not an outcome. Say whose users", "Its criteria say the capability works, but none names a particular kind of data, user or situation."}},

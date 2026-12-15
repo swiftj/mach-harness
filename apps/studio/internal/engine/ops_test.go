@@ -217,8 +217,8 @@ func TestEveryOperationsArgumentVector(t *testing.T) {
 			[]string{"epic", "set", "EPIC-001", "--title=T", "--criterion=a", "--criterion=b", "--status=deferred"}},
 		{"epic.renumber", `{"identifier":"EPIC-002"}`, []string{"epic", "renumber", "EPIC-002"}},
 		// 0.52.0: who sees a difference and what will be demonstrated; set sends an empty answer, which clears it.
-		{"epic.add", `{"title":"Define operating regs as rules","criterion":["A reg is checked"],"for":"Crew schedulers","demo":"A scheduler sees a reg fail"}`,
-			[]string{"epic", "add", "--title=Define operating regs as rules", "--criterion=A reg is checked", "--for=Crew schedulers", "--demo=A scheduler sees a reg fail"}},
+		{"epic.add", `{"title":"Define refund policies as rules","criterion":["A policy is checked"],"for":"Support leads","demo":"A lead sees a policy fail"}`,
+			[]string{"epic", "add", "--title=Define refund policies as rules", "--criterion=A policy is checked", "--for=Support leads", "--demo=A lead sees a policy fail"}},
 		{"epic.add", `{"title":"T","criterion":["a"],"for":"","demo":"  "}`, []string{"epic", "add", "--title=T", "--criterion=a"}},
 		{"epic.set", `{"epic_id":"EPIC-001","for":"","demo":"Shown"}`, []string{"epic", "set", "EPIC-001", "--for=", "--demo=Shown"}},
 		{"epic.split", `{"epic_id":"EPIC-001","title":"Narrower","criterion":["c"],"for":"Admins","slice":["SLICE-002","SLICE-003"]}`,
