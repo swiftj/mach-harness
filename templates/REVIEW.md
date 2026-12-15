@@ -32,7 +32,7 @@ Every reviewer starts with a fresh context: the diff, the cell's artifacts and t
 
 ### What Important means here
 
-A note is `important` when a reader should act on it or know it before this change merges: a weak test for a requirement, a risk the spec did not foresee, a builder deviation accepted with reservations, a likely defect the reviewer could not prove. Anything smaller is a `nit`: wording, naming, a tidier shape, a test that could be clearer. A note without a weight counts as important. A security finding is never a nit.
+A note is `important` when a reader should act on it or know it before this change merges: a test that proves its requirement but could be more thorough, a risk the spec did not foresee, a builder deviation accepted with reservations, a likely defect the reviewer could not prove. Anything smaller is a `nit`: wording, naming, a tidier shape, a test that could be clearer. A note without a weight counts as important. A security finding is never a nit.
 
 Each seat keeps at most 5 nits a round (`review.nit_cap` in `.factory/config.json`); the review station keeps the first ones a seat lists and counts the rest, so a seat lists its nits most useful first. Nits never block, and neither the cap nor a note's weight changes any vote, threshold, veto or round. A person may rate a finding useful or not useful (`mach review rate`); the ratings are kept beside the round so the observe station can learn which findings are worth a reader's time.
 
@@ -62,6 +62,8 @@ Each seat keeps at most 5 nits a round (`review.nit_cap` in `.factory/config.jso
 ### 3. Product
 
 - Every decision matrix case and scenario in `spec.json` has a test, and the test asserts the exact message and side effects.
+- Every requirement's test fails when the requirement is broken. One that would still pass is no test, and a blocker: asserting that something exists where the spec gives a count or an absence, testing an order with data already in that order, asserting one obligation of several, or testing a filter with no row it should leave out.
+- Every condition the change adds (a filter, a scope, a permission check, a limit, an ordering) has a test that fails when the condition is taken out.
 - Refusals change nothing.
 - The evidence shows the scenarios actually happening, not just tests passing.
 - Nothing was built that the spec does not ask for.
@@ -89,3 +91,11 @@ A ticket gets three judging rounds, counting failed verifications as well as rej
 Add your own rules below. The observe station proposes additions here when the same defect keeps recurring; each proposal arrives as a `factory-tuning` ticket and is reviewed like any other change.
 
 - None yet.
+
+<!-- Style and code-hygiene rules are yours to add: the panel reports style only where a rule here or in CLAUDE.md asks
+for it, and a rule here is enforced as a blocker. Examples to copy out of this comment and adjust:
+
+- A function takes at most four parameters; more are passed as one named type.
+- A stream or collection pipeline has no side effects: nothing is written to a cache, a list or a field from inside it.
+- A comment says why, never what the next line does. A doc comment that restates the body is removed.
+-->
