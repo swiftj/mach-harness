@@ -99,6 +99,10 @@ export interface Epic {
   tracking?: Tracking;
   /** M16: the idea and outcomes an epic made by Shape's apply serves; identifiers only. */
   serves?: Serves;
+  /** 0.52.0: who sees a difference when the epic is done, in the product manager's words. Absent when not set. */
+  for?: string;
+  /** 0.52.0: what the product manager would show when the epic is done. Absent when not set. */
+  demo?: string;
 }
 
 export interface WorkOrder {
@@ -324,6 +328,12 @@ export interface StatusEpicRow {
    * closed. Theirs keeps the number; this draft needs a new one. Null otherwise.
    */
   same_moment?: SameMoment | null;
+  /** 0.52.0: who sees a difference when the epic is done; null when not set. Absent from an older engine. */
+  for?: string | null;
+  /** 0.52.0: what the product manager would show when the epic is done; null when not set. Absent from an older engine. */
+  demo?: string | null;
+  /** 0.52.0: MACH's notes on how broadly the epic is scoped, in its own words. Information, never a refusal. */
+  scope_notes?: string[];
 }
 
 export interface StatusSliceRow {
@@ -353,6 +363,10 @@ export interface StatusSliceRow {
   /** M18: present only for a slice started as a small change. */
   kind?: "small";
   small?: StatusSmall;
+  /** 0.52.0: MACH's notes on how this slice's scope keeps widening, in its own words. Absent from an older engine. */
+  scope_notes?: string[];
+  /** 0.52.0: what MACH says when this slice is moved to another epic; null when no warning applies. */
+  move_warning?: string | null;
 }
 
 /** An approval the engine withdrew, and why, in the PM's words (status.approvals_withdrawn). */
@@ -848,6 +862,38 @@ export interface SliceMove {
   factory_authorized: false;
 }
 
+/** Where a move to another epic or a split stands on GitHub. */
+export type EpicMoveGithub = "in_place" | "waiting" | "not_needed" | (string & {});
+
+/** `slice move --to-epic` (0.52.0): the slice now belongs to another epic. Every sentence is MACH's. */
+export interface SliceMoveToEpic {
+  moved: string;
+  from_epic: string;
+  epic_id: string;
+  /** 1-based, in the epic it moved to. */
+  position: number;
+  order: OrderRow;
+  from_order: OrderRow;
+  github: EpicMoveGithub;
+  warned: string[];
+  jira: { before: string | null; after: string | null; note: string } | null;
+  factory_authorized: false;
+  note: string;
+}
+
+/** `epic split` (0.52.0): a new epic made from some of an epic's slices. Every sentence is MACH's. */
+export interface EpicSplit {
+  epic: Epic;
+  from_epic: Epic;
+  moved: string[];
+  orders: OrderRow[];
+  github: EpicMoveGithub;
+  warned: string[];
+  scope_notes: string[];
+  factory_authorized: false;
+  note: string;
+}
+
 /** `slice take`: a slice another product manager saved on GitHub, opened here. */
 export interface SliceTake {
   taken: boolean;
@@ -1066,10 +1112,17 @@ export interface Operations {
   "project.join": { args: { batch?: number }; result: ProjectJoin };
   /** M20: close one of the repository's project issues when it has more than one, on the product manager's word. */
   "project.close-issue": { args: { number: number }; result: ProjectIssueClosed };
-  "epic.add": { args: { title: string; criterion: string[] }; result: { epic: Epic } };
+  /** 0.52.0: `for` and `demo` are optional; `scope_notes` are MACH's notes on how broadly the epic is scoped. */
+  "epic.add": { args: { title: string; criterion: string[]; for?: string; demo?: string }; result: { epic: Epic; scope_notes: string[] } };
+  /** 0.52.0: an empty `for` or `demo` clears it. */
   "epic.set": {
-    args: { epic_id: string; title?: string; criterion?: string[]; status?: EpicStatus };
-    result: { epic: Epic };
+    args: { epic_id: string; title?: string; criterion?: string[]; status?: EpicStatus; for?: string; demo?: string };
+    result: { epic: Epic; scope_notes: string[] };
+  };
+  /** 0.52.0: a new epic made from some of an epic's slices (each a slice of epic_id, at least one). */
+  "epic.split": {
+    args: { epic_id: string; title: string; criterion?: string[]; for?: string; demo?: string; slice: string[] };
+    result: EpicSplit;
   };
   "epic.renumber": { args: { identifier: string }; result: Renumber };
   "slice.new": { args: { epic: string; title: string; depends_on?: string[]; id?: string; small?: SmallStart }; result: SliceNew };
@@ -1083,7 +1136,13 @@ export interface Operations {
   "slice.reopen": { args: { slice_id: string }; result: SliceReopen };
   "slice.show": { args: { slice_id: string }; result: SliceShow };
   "slice.renumber": { args: { identifier: string }; result: Renumber };
-  "slice.move": { args: { slice_id: string; before?: string; after?: string; first?: true; last?: true }; result: SliceMove };
+  /**
+   * Within its epic; or (0.52.0) to another epic with `to_epic`, at most one of before/after (a slice of that epic) or
+   * last, none meaning last.
+   */
+  "slice.move":
+    | { args: { slice_id: string; before?: string; after?: string; first?: true; last?: true }; result: SliceMove }
+    | { args: { slice_id: string; to_epic: string; before?: string; after?: string; last?: true }; result: SliceMoveToEpic };
   "slice.take": { args: { issue: number } | { slice_id: string }; result: SliceTake };
   /** A slice by slice_id; M20, the project's or an epic's own text by target ("project" or EPIC-NNN). */
   reconcile:
@@ -1253,6 +1312,8 @@ export const personalActs: ReadonlySet<OperationName> = new Set<OperationName>([
   "reconcile.principles",
   "policy.accept",
   "epic.link",
+  // 0.52.0: making a new epic from some of an epic's slices, confirmed with the slices named.
+  "epic.split",
   "slice.link",
   "jira.export",
   "jira.keys",

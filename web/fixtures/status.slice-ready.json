@@ -37,7 +37,10 @@
           },
           "ready_or_further": 0,
           "ready_or_further_means": "marked ready to build, being built, or shipped"
-        }
+        },
+        "demo": null,
+        "for": null,
+        "scope_notes": []
       }
     ],
     "slices": [
@@ -77,7 +80,9 @@
           "approved_by": null,
           "approved_by_you": false,
           "not_approved": null
-        }
+        },
+        "move_warning": null,
+        "scope_notes": []
       }
     ],
     "saved": {
@@ -140,6 +145,8 @@
       "project.outcomes",
       "epics[].title",
       "epics[].acceptance_criteria",
+      "epics[].for",
+      "epics[].demo",
       "slices[].title",
       "ideas_on_github.items[].title",
       "ideas_on_github.items[].brief",

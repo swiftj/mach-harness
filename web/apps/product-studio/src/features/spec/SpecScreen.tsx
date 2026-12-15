@@ -17,6 +17,7 @@ import { SectionNav } from "../../shared/layout/SectionNav";
 import { WorkPane, WorkPanes, WorkScreen } from "../../shared/layout/WorkScreen";
 import { SliceContextRow } from "../../shared/SliceContextRow";
 import { SmallChangeNotice } from "../small-change/SmallChangeNotice";
+import { MoveSliceDialog } from "../../shared/MoveSliceDialog";
 
 export function SpecScreen() {
   const { sliceId = "" } = useParams();
@@ -137,6 +138,7 @@ function SpecContext({ show, onChanged, refreshing }: { show: SliceShow; onChang
               <PauseDialog show={show} onDone={onChanged} />
             </>
           )}
+          <MoveSliceDialog sliceId={slice.slice_id} onDone={onChanged} />
         </>
       }
     />

@@ -35,7 +35,10 @@
           },
           "ready_or_further": 1,
           "ready_or_further_means": "marked ready to build, being built, or shipped"
-        }
+        },
+        "demo": null,
+        "for": null,
+        "scope_notes": []
       }
     ],
     "slices": [
@@ -75,7 +78,9 @@
           "approved_by": null,
           "approved_by_you": true,
           "not_approved": null
-        }
+        },
+        "move_warning": "SLICE-001 is marked ready, so the builders may already have taken it in under EPIC-001. Records already written keep that name, and nothing built is redone.",
+        "scope_notes": []
       }
     ],
     "saved": {
@@ -138,6 +143,8 @@
       "project.outcomes",
       "epics[].title",
       "epics[].acceptance_criteria",
+      "epics[].for",
+      "epics[].demo",
       "slices[].title",
       "ideas_on_github.items[].title",
       "ideas_on_github.items[].brief",

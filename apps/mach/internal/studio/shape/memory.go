@@ -38,7 +38,7 @@ func handoffProject(p *product.Project) handoff.Project {
 }
 
 func handoffEpic(e *product.Epic) handoff.Epic {
-	return handoff.Epic{EpicID: e.EpicID, Title: e.Title, AcceptanceCriteria: e.AcceptanceCriteria}
+	return handoff.Epic{EpicID: e.EpicID, Title: e.Title, AcceptanceCriteria: e.AcceptanceCriteria, For: e.For, Demo: e.Demo}
 }
 
 // epic is one of the workspace's epics.

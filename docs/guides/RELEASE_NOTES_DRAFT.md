@@ -27,6 +27,15 @@ From a team's report: a pull request of MACH's work was 39,000 lines in 257 file
 - A skill that is not installed never stops a ticket: the round goes ahead without the seat and says so. `/mach doctor` checks each one.
 - In the unattended Factory a seat's skill must be in the project's `.claude/skills`, and shell commands the skill runs by itself are refused unless you allow them when you start the Factory.
 
+**Tighter epics in Product Studio**
+
+From a product manager who wished their epics had been scoped more tightly ("Define operating regs as rules", not "Define a rule"): an epic is what you demonstrate and accept, and its slices are as broad as it is.
+
+- **Two questions before an epic is added.** Product Studio asks who sees a difference when it is done and what you would show then, one at a time, and proposes a title that names the outcome in your words. Your answers are kept with the epic, shown in the app and written on its GitHub issue.
+- **A suggestion when an epic is broad.** An epic that names only a capability, or criteria that name no particular user, kind of data or situation, gets one note with a pattern to follow. It is a suggestion: your title stands if you keep it.
+- **Split an epic, or move a slice to another epic,** at any stage: a draft, a ready slice, one being built, one shipped. `epic split` adds the narrower epic and moves the slices you name; `slice move --to-epic` moves one. A slice keeps its ID and its issue, and on GitHub its issue moves under the new epic. When the builders may already have it, Product Studio says so first; nothing built is redone. If GitHub cannot be reached, the move waits and is finished at the next refresh.
+- **A slice that keeps growing says so.** Reopened or widened twice, or past `plan.size.requirements`, a slice suggests a narrower epic or moving part of it, so part of it can ship sooner.
+
 **Work stays on its ticket**
 
 - MACH no longer suggests fixing something outside MACH, opening an issue elsewhere, or filing a new ticket for work an existing ticket covers. A ticket out of rounds waits for you and carries on with a fix on the same ticket; `REVIEW.md`'s template now says so.

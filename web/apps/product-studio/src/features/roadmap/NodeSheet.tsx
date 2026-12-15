@@ -23,6 +23,8 @@ import { client } from "../../api/client";
 import { IssueLink, IssueNumber } from "../../shared/IssueLink";
 import { SmallChangeLabel } from "../small-change/SmallChangeLabel";
 import type { StartAs } from "../small-change/model";
+import { scopeNotesOf } from "../vision/scope";
+import { ScopeFacts, ScopeNotes } from "../../shared/ScopeNotes";
 
 export interface NodeSheetProps {
   node: MachNode | null;
@@ -133,6 +135,7 @@ function SliceDetail({ id, status }: { id: string; status: Status }) {
   const openQuestions = show?.spec?.model?.open_questions ?? [];
   return (
     <>
+      <ScopeNotes notes={scopeNotesOf(row)} />
       <Facts>
         <Fact term="Status">
           <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -232,6 +235,8 @@ function EpicDetail({
   const slices = status.slices.filter((s) => s.epic_id === id);
   return (
     <>
+      <ScopeNotes notes={scopeNotesOf(epic)} />
+      <ScopeFacts epic={epic} />
       <Facts>
         <Fact term="Status">
           <EpicStatusPill status={epic.status} size="sm" />

@@ -166,8 +166,9 @@ No refusal without a hint in 0.38.1 uses one of these codes in Go. `reconcile` i
 
 | Operation | argv | Answer (file) | Host reads | Result |
 | --- | --- | --- | --- | --- |
-| `epic.add` | `epic add --title=T --criterion=C ...` | `{epic: Epic}` (types.ts) | none | std; `define_project` |
-| `epic.set` | `epic set EPIC-NNN [--title=T] [--criterion=C ...] [--status=S]` | `{epic: Epic}` (types.ts) | none | std |
+| `epic.add` | `epic add --title=T --criterion=C ... [--for=F] [--demo=D]` | `{epic: Epic, scope_notes}` (types.ts) | none | std; `define_project` |
+| `epic.set` | `epic set EPIC-NNN [--title=T] [--criterion=C ...] [--for=F] [--demo=D] [--status=S]` | `{epic: Epic, scope_notes}` (types.ts) | none | std |
+| `epic.split` | `epic split EPIC-NNN --title=T --slice=S ... [--criterion=C ...] [--for=F] [--demo=D]` | `{epic, from_epic, moved, orders, github, warned, scope_notes, note}` | none | std |
 | `epic.renumber` | `epic renumber EPIC-NNN` | `Renumber` (types.ts) | none | std |
 | `epic.current` | today `epic current <EPIC-NNN\|N> --json`; now `epic current <EPIC-NNN\|N>` (global `--json`) | `EpicCurrent` (types.ts) | none | std; refuses `no-integration-branch` when this computer has no integration branch (section 9) |
 | `epic.link` | `epic link EPIC-NNN --jira=KEY` or `epic link EPIC-NNN --no-jira` | `EpicLink` (types.ts) | none | std |
@@ -181,7 +182,7 @@ No refusal without a hint in 0.38.1 uses one of these codes in Go. `reconcile` i
 | `slice.link` | `slice link S --jira=KEY` or `slice link S --no-jira` | `SliceLink` (types.ts) | none | std; `reopen_slice` |
 | `slice.ready` | `slice ready S [--without-mocks]` | `SliceReadyAnswer` (types.ts) | none | std; `reopen_slice`, `mark_ready`, `renumber_slice`, `renumber_epic`, `finish_ready`, `ready_without_mocks`, `define_project` |
 | `slice.reopen` | `slice reopen S` | `SliceReopen` (types.ts) | none | std |
-| `slice.move` | `slice move S --before=S2 \| --after=S2 \| --first \| --last` | `SliceMove` (types.ts) | none | std |
+| `slice.move` | `slice move S --before=S2 \| --after=S2 \| --first \| --last`, or `--to-epic=E [--before=S2 \| --after=S2 \| --last]` | `SliceMove` (types.ts) | none | std |
 | `slice.take` | `slice take <N \| S>` | `SliceTake` (types.ts) | none | std; `define_project` |
 | `slice.renumber` | `slice renumber S` | `Renumber` (types.ts) | none | std |
 | `slice.mock.add` | `slice mock add S <staged picture> [--for=AC-NN] [--binding] [--note=N]` | `MockAdd` (types.ts) | none | std; `reopen_slice` |

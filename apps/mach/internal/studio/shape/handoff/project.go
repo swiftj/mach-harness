@@ -157,11 +157,11 @@ func (h *Handoff) projectChoice(l *Ledger, item *ProductItem, project Project) (
 }
 
 func (h *Handoff) epicChoice(l *Ledger, epic Epic, item *ProductItem) (string, *Text) {
-	mine := EpicSHA(rules.IssueTitle(epic.Title), epic.AcceptanceCriteria)
+	mine := EpicSHA(rules.IssueTitle(epic.Title), epic.AcceptanceCriteria, epic.For, epic.Demo)
 	theirs := ParseEpicText(item.Title, item.Body)
 	var theirSHA, seen *string
 	if theirs != nil {
-		theirSHA = ptr(EpicSHA(theirs.Title, theirs.AcceptanceCriteria))
+		theirSHA = ptr(EpicTextSHA(theirs))
 	}
 	if link := l.Epics[epic.EpicID]; link != nil {
 		seen = link.TextSHA256
@@ -197,7 +197,7 @@ func (h *Handoff) settleText(l *Ledger, kind, epicID string, number int, plan st
 			}
 			l.Project.TextSHA256 = &sha
 		} else {
-			sha = EpicSHA(theirs.Title, theirs.AcceptanceCriteria)
+			sha = EpicTextSHA(theirs)
 			if l.Epics[epicID] == nil {
 				l.Epics[epicID] = &EpicLink{Number: number}
 			}
@@ -215,6 +215,7 @@ func (h *Handoff) settleText(l *Ledger, kind, epicID string, number int, plan st
 			w.Name, w.Vision, w.Outcomes = ptr(theirs.Name), ptr(theirs.Vision), theirs.Outcomes
 		} else {
 			w.Title, w.AcceptanceCriteria = ptr(theirs.Title), nonNil(theirs.AcceptanceCriteria)
+			w.For, w.Demo = nilIfEmpty(theirs.For), nilIfEmpty(theirs.Demo)
 		}
 	}
 	l.Seen.TextChanged[key] = w
@@ -257,7 +258,7 @@ func (h *Handoff) syncEpic(l *Ledger, epic Epic, number int, item *ProductItem) 
 	}
 	chosen := epic
 	if theirs != nil {
-		chosen.AcceptanceCriteria = theirs.AcceptanceCriteria
+		chosen.AcceptanceCriteria, chosen.For, chosen.Demo = theirs.AcceptanceCriteria, theirs.For, theirs.Demo
 	}
 	h.chosen[epic.EpicID] = chosen
 	return chosen, false, nil
@@ -270,7 +271,7 @@ func (h *Handoff) epicToWrite(l *Ledger, epic Epic) Epic {
 		return chosen
 	}
 	if w := l.Seen.TextChanged[epic.EpicID]; w != nil && w.AcceptanceCriteria != nil {
-		epic.AcceptanceCriteria = w.AcceptanceCriteria
+		epic.AcceptanceCriteria, epic.For, epic.Demo = w.AcceptanceCriteria, deref(w.For), deref(w.Demo)
 	}
 	return epic
 }

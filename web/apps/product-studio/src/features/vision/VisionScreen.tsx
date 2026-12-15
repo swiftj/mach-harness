@@ -12,6 +12,9 @@ import { Fold } from "../../shared/layout/Fold";
 import { SectionNav } from "../../shared/layout/SectionNav";
 import { ContextActs, ContextRow, OnePane, WorkPane, WorkPanes, WorkScreen } from "../../shared/layout/WorkScreen";
 import { EpicSheet, knownCriteria } from "./EpicSheet";
+import { SplitEpicDialog } from "./SplitEpicDialog";
+import { scopeNotesOf } from "./scope";
+import { ScopeFacts, ScopeNotes } from "../../shared/ScopeNotes";
 import { OutcomesEditor, ProjectCreator, cleanList } from "./ProjectForm";
 import { NewSliceDialog } from "../roadmap/NewSliceDialog";
 import type { StartAs } from "../small-change/model";
@@ -284,6 +287,8 @@ function Epics({ status }: { status: Status }) {
                     <EpicStatusPill status={epic.status} size="sm" />
                     {epic.issue ? <IssueNumber number={epic.issue} url={epic.url} /> : null}
                   </div>
+                  <ScopeNotes notes={scopeNotesOf(epic)} />
+                  <ScopeFacts epic={epic} />
                   <Text size="body-sm" tone="muted">
                     {slices.length ? `Slices: ${slices.map((s) => s.title).join(", ")}.` : "No slices yet."}
                   </Text>
@@ -313,7 +318,7 @@ function Epics({ status }: { status: Status }) {
                     mine={mineOf(status, epic.changed_elsewhere)}
                   />
                 ) : null}
-                <div className="flex flex-wrap items-start justify-end gap-2">
+                <div className="flex max-w-[21rem] flex-wrap items-start justify-end gap-2">
                   <Button size="sm" onClick={() => setNewSlice({ epicId: epic.epic_id })}>
                     Start a slice
                   </Button>
@@ -323,6 +328,7 @@ function Epics({ status }: { status: Status }) {
                   <Button size="sm" variant="ghost" onClick={() => setSheet({ mode: "edit", epic })}>
                     Edit
                   </Button>
+                  {epic.status === "open" ? <SplitEpicDialog epic={epic} status={status} /> : null}
                   {epic.status === "deferred" ? (
                     <Button size="sm" variant="ghost" onClick={() => void setEpicStatus(epic, "open")} disabled={act.pending}>
                       Bring back

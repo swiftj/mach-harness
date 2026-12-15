@@ -26,7 +26,7 @@ var (
 	// command: the slice interview never touches an idea. Since M17 also every technical needs and
 	// design command: they belong to the product, not to a slice.
 	deniedOps = []string{"slice ready", "reconcile", "slice renumber", "epic renumber",
-		"slice reopen", "slice move", "slice take", "project", "slice new", "epic add", "epic set",
+		"slice reopen", "slice move", "slice take", "project", "slice new", "epic add", "epic set", "epic split",
 		"slice approve", "wave", "send", "feedback", "acceptance",
 		"principle", "policy", "epic link", "slice link", "epic current", "jira", "prd", "slice mock",
 		"idea", "brief", "case", "verdict", "lookback", "need", "design"}
@@ -41,7 +41,7 @@ var (
 	allowedIdeaOps       = []string{"where", "status", "validate", "refresh", "idea list", "request list", "principle list", "policy list"}
 	allowedIdeaOpsArgs   = []string{"epic current"}
 	allowedIdeaOpsWithID = []string{"idea show %s", "brief show %s", "brief check %s", "case show %s", "case check %s"}
-	deniedIdeaOps        = []string{"slice", "reconcile", "epic renumber", "project", "epic add", "epic set", "epic link", "wave", "send", "feedback", "acceptance",
+	deniedIdeaOps        = []string{"slice", "reconcile", "epic renumber", "project", "epic add", "epic set", "epic split", "epic link", "wave", "send", "feedback", "acceptance",
 		"principle add", "principle set", "principle retire", "principle publish", "policy accept", "jira", "prd",
 		"request show", "request pick", "request link", "request met",
 		"idea add", "idea stage", "idea renumber", "idea publish", "idea size", "idea map", "idea settle", "idea map-status", "idea apply", "idea change", "idea chain",

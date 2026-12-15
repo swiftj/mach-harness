@@ -179,6 +179,9 @@ func (l *Line) Progress() (*Progress, error) {
 		if f := fresh[r.SliceID]; f != nil && f.checked != nil {
 			checked = f.checked
 		}
+		if f := fresh[r.SliceID]; f != nil && epicMoved(it.epic, f.Epic) {
+			it.epic = f.Epic // moved to another epic since it was taken in: shown where it is now
+		}
 		it.order = epicOrder(checked)
 		for _, d := range r.DependsOn {
 			if !d.Integrated {

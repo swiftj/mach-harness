@@ -313,7 +313,8 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 			if epicTitle == "" {
 				epicTitle = epicHere
 			}
-			newEpic = &product.Epic{EpicID: epicHere, Title: epicTitle, AcceptanceCriteria: nonNil(rules.EpicCriteria(read.Epic.Body))}
+			forWho, demo := rules.EpicAnswers(read.Epic.Body)
+			newEpic = &product.Epic{EpicID: epicHere, Title: epicTitle, AcceptanceCriteria: nonNil(rules.EpicCriteria(read.Epic.Body)), For: forWho, Demo: demo}
 		}
 		asApproved = readyLike && approved && copyAs == ""
 		jira := ""
@@ -567,7 +568,12 @@ func (s *Studio) Refresh(ctx context.Context) (Answer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.RefreshFound(ctx, ReadGitHub(ctx, h, s.utcNow()))
+	moves := s.FinishEpicMoves(ctx) // 0.52.0: moves waiting for GitHub first, so the read below already holds them
+	out, err := s.RefreshFound(ctx, ReadGitHub(ctx, h, s.utcNow()))
+	if err == nil && moves != nil {
+		out["epic_moves"] = moves
+	}
+	return out, err
 }
 
 // RefreshFound is Refresh from what one read of GitHub found (studio.refreshed(found)): `project join` reads GitHub

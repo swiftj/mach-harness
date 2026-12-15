@@ -369,6 +369,11 @@ func (e *env) slicesNotSaved(l *handoff.Ledger) []NotSaved {
 			}
 		}
 	}
+	for _, id := range sortedKeys(l.EpicMoves) { // 0.52.0: a move to another epic whose issues are not yet under it
+		target, to := id, l.EpicMoves[id].To
+		out = append(out, NotSaved{Kind: "epic_move_waiting", Target: &target,
+			Text: fmt.Sprintf("%s is in %s here, and its issue on GitHub is not under %s's issue yet. It moves at the next refresh, by itself.", id, to, to)})
+	}
 	return out
 }
 

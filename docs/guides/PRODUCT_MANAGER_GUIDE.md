@@ -152,7 +152,7 @@ Most changes to a product that has shipped are small: a rule that is not holding
 
 A **project** has a name, a vision and one or more outcomes. An outcome is a result for a person, such as "Invited members can open the campaigns they were invited to". It is not a feature list.
 
-An **epic** is a larger capability. A **slice** is one thin, complete outcome for one kind of user, small enough to build and check in one go. Each slice has three parts: a work order, a "why", and a spec written in business terms. An epic must be approved before its slices can be.
+An **epic** is an outcome a stakeholder can see, such as "Define operating regs as rules" rather than "Define a rule". A **slice** is one thin, complete outcome for one kind of user, small enough to build and check in one go. Each slice has three parts: a work order, a "why", and a spec written in business terms. An epic must be approved before its slices can be.
 
 Everything you write is a private draft until you mark it ready. Drafts live in a folder in your project that is not shared. Nothing leaves your computer until you mark a slice ready (section 6).
 

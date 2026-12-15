@@ -12,7 +12,8 @@
         "Only invited people can join",
         "Admins can see who is invited"
       ]
-    }
+    },
+    "scope_notes": []
   },
   "refused": null,
   "hint": null

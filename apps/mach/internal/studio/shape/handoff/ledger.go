@@ -56,8 +56,9 @@ type Ledger struct {
 	Slices        map[string]*Entry    `json:"slices"`
 	Seen          Seen                 `json:"seen"`
 	Order         map[string]*Order    `json:"order"`
-	Principles    *SetRecord           `json:"principles"`     // always written once loaded (0.38.1 wrote {})
-	Needs         *SetRecord           `json:"needs,omitzero"` // only once the project has technical needs (0.38.1 wrote {} then)
+	Principles    *SetRecord           `json:"principles"`          // always written once loaded (0.38.1 wrote {})
+	Needs         *SetRecord           `json:"needs,omitzero"`      // only once the project has technical needs (0.38.1 wrote {} then)
+	EpicMoves     map[string]*EpicMove `json:"epic_moves,omitzero"` // 0.52.0: slices moved to another epic, waiting for GitHub
 	Rest          store.Rest           `json:"-"`
 }
 
@@ -96,6 +97,7 @@ type Entry struct {
 	MocksSHA256  *string              `json:"mocks_sha256,omitempty"`
 	Small        *rules.Small         `json:"small,omitempty"`
 	Lost         *Lost                `json:"lost,omitempty"`
+	Reopened     int                  `json:"reopened,omitzero"` // 0.52.0: times taken back from the builders (slice reopen)
 	NotApproved  *NotApproved         `json:"not_approved,omitempty"`
 	Base         *Base                `json:"base,omitempty"`
 	// Undecided is joining's record of a workspace from before the base (0.38.1 join.py): read and cleared here,
@@ -272,6 +274,8 @@ type TextWaiting struct {
 	Outcomes           []string   `json:"outcomes,omitempty"`
 	Title              *string    `json:"title,omitempty"`
 	AcceptanceCriteria []string   `json:"acceptance_criteria,omitempty"`
+	For                *string    `json:"for,omitempty"`
+	Demo               *string    `json:"demo,omitempty"`
 	Rest               store.Rest `json:"-"`
 }
 
@@ -379,7 +383,16 @@ func readTolerant(path string) *Ledger {
 			raw.Order[id] = &o
 		}
 	})
-	known := []string{"schema_version", "repository", "form", "form_decided_at", "project", "seen", "principles", "needs", "epics", "slices", "order"}
+	entries("epic_moves", func(id string, v jsontext.Value) {
+		var m EpicMove
+		if store.Unmarshal(v, &m) == nil && rules.SliceIDRE.MatchString(id) && rules.EpicIDRE.MatchString(m.From) && rules.EpicIDRE.MatchString(m.To) {
+			if raw.EpicMoves == nil {
+				raw.EpicMoves = map[string]*EpicMove{}
+			}
+			raw.EpicMoves[id] = &m
+		}
+	})
+	known := []string{"schema_version", "repository", "form", "form_decided_at", "project", "seen", "principles", "needs", "epics", "slices", "order", "epic_moves"}
 	for key, value := range top {
 		if !slices.Contains(known, key) {
 			if raw.Rest == nil {
@@ -393,7 +406,7 @@ func readTolerant(path string) *Ledger {
 
 func clean(raw *Ledger) *Ledger {
 	l := &Ledger{SchemaVersion: SchemaVersion, Epics: map[string]*EpicLink{}, Slices: map[string]*Entry{}, Order: map[string]*Order{}, Rest: raw.Rest,
-		Seen: raw.Seen, FormDecidedAt: raw.FormDecidedAt}
+		Seen: raw.Seen, FormDecidedAt: raw.FormDecidedAt, EpicMoves: raw.EpicMoves}
 	if raw.Repository != nil && rules.IsRepository(*raw.Repository) {
 		l.Repository = raw.Repository
 	}
@@ -501,7 +514,7 @@ func (l *Ledger) Repo() string {
 // written to, and only what was saved to the ready folder is kept.
 func (l *Ledger) ForRepository(repository string) {
 	if l.Repository != nil && *l.Repository != repository {
-		l.Form, l.Project, l.Epics, l.Seen = nil, nil, map[string]*EpicLink{}, Seen{}
+		l.Form, l.Project, l.Epics, l.Seen, l.EpicMoves = nil, nil, map[string]*EpicLink{}, Seen{}, nil
 		kept := map[string]*Entry{}
 		for id, e := range l.Slices {
 			if e.Saved != nil && *e.Saved == "folder" {

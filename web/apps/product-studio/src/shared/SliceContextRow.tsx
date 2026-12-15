@@ -5,6 +5,9 @@ import { IssueLink } from "./IssueLink";
 import { SliceSections } from "./SliceSections";
 import { ContextRow } from "./layout/WorkScreen";
 import { SmallChangeLabel } from "../features/small-change/SmallChangeLabel";
+import { scopeNotesOf } from "../features/vision/scope";
+import { useStatus } from "../api/store";
+import { ScopeNotes } from "./ScopeNotes";
 
 /**
  * The slim context row of a slice's own pages (M16 layout): line one says which slice (its ID, name, epic, state, its
@@ -35,6 +38,8 @@ export function SliceContextRow({
 }) {
   const slice = show?.slice ?? order ?? null;
   const named = Boolean(title);
+  // 0.52.0: MACH's notes on how this slice's scope keeps widening, from status, quietly under the title.
+  const notes = scopeNotesOf(useStatus().data?.slices.find((s) => s.slice_id === sliceId));
   return (
     <ContextRow
       identity={
@@ -65,7 +70,12 @@ export function SliceContextRow({
       about={about}
       trail={slice && show ? <SliceLifecycle status={slice.status} openQuestions={show.check.open_questions.length} className="max-w-full" /> : undefined}
       actions={actions}
-      below={<SliceSections sliceId={sliceId} fromPrd={slice?.source?.kind === "prd"} />}
+      below={
+        <>
+          <ScopeNotes notes={notes} className="pb-1" />
+          <SliceSections sliceId={sliceId} fromPrd={slice?.source?.kind === "prd"} />
+        </>
+      }
     />
   );
 }

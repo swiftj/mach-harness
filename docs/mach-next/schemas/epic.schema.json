@@ -13,6 +13,8 @@
     "title": {"type": "string", "minLength": 1},
     "status": {"enum": ["open", "deferred"]},
     "acceptance_criteria": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "for": {"description": "Optional (0.52.0): who sees a difference when the epic is done, in the product manager's words.", "type": "string", "minLength": 1},
+    "demo": {"description": "Optional (0.52.0): what the product manager would demonstrate when the epic is done, in their words.", "type": "string", "minLength": 1},
     "tracking": {
       "description": "Optional (M13 E): the Jira issue this belongs to. An identifier only; MACH never calls Jira.",
       "type": "object",

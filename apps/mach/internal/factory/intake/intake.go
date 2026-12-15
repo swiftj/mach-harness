@@ -277,6 +277,16 @@ type Report struct {
 	ImportedFrom      string         `json:"imported_from,omitzero"`
 	IssueStatus       map[string]int `json:"issue_status,omitzero"`
 	AmendmentsTold    map[string]int `json:"amendments_told,omitzero"`
+	EpicMoved         []string       `json:"epic_moved,omitzero"` // 0.52.0: slices taken in before, now under another epic
+}
+
+// epicMoved reports whether a slice taken in before is now listed under another epic. An epic that could not be read
+// this time (no ID) is never taken for a move.
+func epicMoved(was, now EpicRef) bool {
+	if now.EpicID == nil || *now.EpicID == "" {
+		return false
+	}
+	return was.EpicID == nil || *was.EpicID != *now.EpicID || (now.Issue != nil && !sameIssue(was.Issue, now.Issue))
 }
 
 func newReport(dryRun bool, source map[string]any, notes, refused []string) *Report {
@@ -456,6 +466,16 @@ func (l *Line) intake(dryRun bool, reissue []string) (*Report, error) {
 			}
 			if e.PendingTicket {
 				if err := l.materialize(led, e, rep, false); err != nil {
+					return nil, err
+				}
+			}
+			if r := full[id]; r != nil && epicMoved(e.Epic, r.Epic) {
+				// 0.52.0: the product manager moved the slice to another epic. Same revision and text, so it is neither
+				// new nor reissued: only the epic it is listed under, and its place there, follow. What was already
+				// written under the old epic (its ticket's spec header, change and run records) stays as it is.
+				e.Epic, e.Order = r.Epic, r.Order
+				rep.EpicMoved = append(rep.EpicMoved, id)
+				if err := l.Save(led); err != nil {
 					return nil, err
 				}
 			}

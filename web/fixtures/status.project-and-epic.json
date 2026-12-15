@@ -35,7 +35,10 @@
           "by_progress": {},
           "ready_or_further": 0,
           "ready_or_further_means": "marked ready to build, being built, or shipped"
-        }
+        },
+        "demo": null,
+        "for": null,
+        "scope_notes": []
       }
     ],
     "slices": [],
@@ -91,6 +94,8 @@
       "project.outcomes",
       "epics[].title",
       "epics[].acceptance_criteria",
+      "epics[].for",
+      "epics[].demo",
       "slices[].title",
       "ideas_on_github.items[].title",
       "ideas_on_github.items[].brief",

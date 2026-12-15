@@ -19,7 +19,7 @@ Tell the PM in one line: the PRD's ID, how many sections it has, and that nothin
 
 Read the document with `STUDIO prd show <PRD-ID>` (`--lines a-b` for the rest of a long one). Then propose, in one message to the PM:
 
-- **Epics**: a larger capability each, with a title a stakeholder would recognise and checkable criteria. Prefer an epic that already exists in `status` over a new one.
+- **Epics**: an outcome a stakeholder can see each, with a title that names it and its scope and checkable criteria. Prefer an epic that already exists in `status` over a new one.
 - **Thin slices**: each one complete, verifiable business outcome for one kind of user, as the interview method's scope rules define it. A PRD feature usually becomes several slices. Give each a short outcome-focused title, a one-line scope, its epic and the slices it depends on.
 - **Citations**: each slice cites the line ranges of the PRD it rests on (`"12-18"` or `"12"`). Cite the lines that say what the slice must do, not whole chapters.
 - **What no slice covers**: name each section you left out and say why (out of scope, later, or belongs to a slice).

@@ -3,8 +3,10 @@ package shape
 import (
 	"flag"
 	"path/filepath"
+	"strings"
 
 	"mach/internal/cli"
+	briefside "mach/internal/studio/brief"
 	"mach/internal/studio/shape/tracker"
 )
 
@@ -13,7 +15,7 @@ import (
 //
 //	idea add|list|faults|show|stage|lookups|publish|renumber|size   brief check|show   case check|show
 //	verdict record   lookback record
-//	slice ready|reopen|take|move|renumber   epic renumber   acceptance record
+//	slice ready|reopen|take|move|renumber   epic renumber|split   acceptance record
 //	reconcile   refresh   project close-issue   request list|show|pick|link|met   replaced list|restore
 //
 // Each group holds only this package's verbs; internal/studio merges groups of the same name (slice, epic, project)
@@ -69,6 +71,11 @@ func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 	type moveFlags struct {
 		before, after *string
 		first, last   *bool
+		toEpic        *string
+	}
+	type splitFlags struct {
+		title, forWho, demo *string
+		criteria, slices    *cli.List
 	}
 	type acceptFlags struct{ release, commit, decision, readiness *string }
 	type takeFlags struct{ take *string }
@@ -210,9 +217,10 @@ func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 			}
 			return open(c).TakeSlice(c, c.Arg(0), nil, "", nil, false, false)
 		}),
-		cmd("move", "<SLICE-NNN>", "set a slice's place in its epic's order, which the builders follow (only on the product manager's word)",
+		cmd("move", "<SLICE-NNN>", "set a slice's place in its epic's order, which the builders follow, or move it to another epic with --to-epic (only on the product manager's word)",
 			func(fs *flag.FlagSet) any {
-				return moveFlags{str(fs, "before", "the slice it goes before"), str(fs, "after", "the slice it goes after"), fs.Bool("first", false, "first"), fs.Bool("last", false, "last")}
+				return moveFlags{str(fs, "before", "the slice it goes before"), str(fs, "after", "the slice it goes after"), fs.Bool("first", false, "first"), fs.Bool("last", false, "last"),
+					str(fs, "to-epic", "move it to this epic, in any state (last there, or --before or --after one of its slices)")}
 			},
 			func(c *cli.Call) (any, error) {
 				f := extra(c).(moveFlags)
@@ -222,8 +230,14 @@ func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 						n++
 					}
 				}
+				if *f.toEpic != "" {
+					if err := need(c, 1); err != nil || n > 1 || *f.first {
+						return nil, cli.Usagef("slice move <SLICE-NNN> --to-epic <EPIC-NNN> with at most one of --before, --after, --last")
+					}
+					return open(c).SliceMoveToEpic(c, c.Arg(0), *f.toEpic, *f.before, *f.after)
+				}
 				if err := need(c, 1); err != nil || n != 1 {
-					return nil, cli.Usagef("slice move <SLICE-NNN> with one of --before, --after, --first, --last")
+					return nil, cli.Usagef("slice move <SLICE-NNN> with one of --before, --after, --first, --last, or --to-epic <EPIC-NNN>")
 				}
 				return open(c).SliceMove(c, c.Arg(0), *f.before, *f.after, *f.first, *f.last)
 			}),
@@ -241,6 +255,21 @@ func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 			}
 			return open(c).Renumber(c, "epic", c.Arg(0))
 		}),
+		cmd("split", "<EPIC-NNN>", "add a narrower epic and move the named slices of this one to it, in one act (only on the product manager's word)",
+			func(fs *flag.FlagSet) any {
+				f := splitFlags{title: str(fs, "title", "the new epic's title"), forWho: str(fs, "for", "who sees a difference when the new epic is done, in the product manager's words"),
+					demo: str(fs, "demo", "what the product manager would demonstrate when it is done, in their words"), criteria: &cli.List{}, slices: &cli.List{}}
+				fs.Var(f.criteria, "criterion", "an acceptance criterion of the new epic; repeat for each")
+				fs.Var(f.slices, "slice", "a slice of this epic to move to the new one; repeat for each")
+				return f
+			},
+			func(c *cli.Call) (any, error) {
+				f := extra(c).(splitFlags)
+				if err := need(c, 1); err != nil || strings.TrimSpace(*f.title) == "" || len(*f.slices) == 0 {
+					return nil, cli.Usagef("epic split <EPIC-NNN> --title \"...\" --slice <SLICE-NNN> [--slice ...] [--criterion ...] [--for ...] [--demo ...]")
+				}
+				return open(c).EpicSplit(c, c.Arg(0), briefside.EpicWords{Title: *f.title, Criteria: *f.criteria, For: *f.forWho, Demo: *f.demo}, *f.slices)
+			}),
 	}}
 	acceptance := &cli.Command{Name: "acceptance", Summary: "product's decision on one release of an epic", Sub: []*cli.Command{
 		cmd("record", "<EPIC-NNN>", "record accepted or rejected for one release of an epic, on its issue (only on the product manager's word)",

@@ -314,10 +314,24 @@ func cmdProjectSet(e *env) (any, error) {
 // AddEpic is the steps of `epic add`, shared with `prd apply` and Shape's `idea apply` (which records the idea it
 // serves): the next free epic ID, open, with its criteria.
 func AddEpic(c *cli.Call, m *product.Memory, title string, criteria []string, serves *product.Serves) (*product.Epic, error) {
+	return AddEpicWith(c, m, EpicWords{Title: title, Criteria: criteria}, serves)
+}
+
+// EpicWords are an epic's own words as the product manager gave them: its title and criteria, and (0.52.0) who sees
+// a difference when it is done and what they would demonstrate then. For and Demo are "" when not given.
+type EpicWords struct {
+	Title    string
+	Criteria []string
+	For      string
+	Demo     string
+}
+
+// AddEpicWith is AddEpic with every word the product manager gave (epic add, epic split).
+func AddEpicWith(c *cli.Call, m *product.Memory, words EpicWords, serves *product.Serves) (*product.Epic, error) {
 	if err := m.Prepare(c); err != nil {
 		return nil, err
 	}
-	clean, err := cleanList(criteria, "acceptance criterion")
+	clean, err := cleanList(words.Criteria, "acceptance criterion")
 	if err != nil {
 		return nil, err
 	}
@@ -328,21 +342,25 @@ func AddEpic(c *cli.Call, m *product.Memory, title string, criteria []string, se
 			return err
 		}
 		data = &product.Epic{SchemaVersion: product.SchemaVersion, EpicID: m.NextEpicID(), ProjectID: id, Revision: 1,
-			Title: strings.TrimSpace(title), Status: product.EpicOpen, AcceptanceCriteria: clean, Serves: serves}
+			Title: strings.TrimSpace(words.Title), Status: product.EpicOpen, AcceptanceCriteria: clean, Serves: serves,
+			For: oneLineWords(words.For), Demo: oneLineWords(words.Demo)}
 		return tx.PutEpic(data)
 	})
 	return data, err
 }
 
+// oneLineWords is a person's answer kept as one line: the epic's issue writes it on one line, so it is stored that way.
+func oneLineWords(text string) string { return strings.Join(strings.Fields(text), " ") }
+
 func cmdEpicAdd(e *env) (any, error) {
 	if !e.o.Title.set {
-		return nil, cli.Usagef("epic add takes --title and --criterion")
+		return nil, cli.Usagef("epic add takes --title and --criterion, and may take --for and --demo")
 	}
-	data, err := AddEpic(e.c, e.m, e.o.Title.v, e.o.Criteria, nil)
+	data, err := AddEpicWith(e.c, e.m, EpicWords{Title: e.o.Title.v, Criteria: e.o.Criteria, For: e.o.For.v, Demo: e.o.Demo.v}, nil)
 	if err != nil {
 		return nil, err
 	}
-	return Answer{"epic": data}, nil
+	return Answer{"epic": data, "scope_notes": EpicScopeNotes(data, e.app)}, nil
 }
 
 func cmdEpicSet(e *env) (any, error) {
@@ -364,6 +382,12 @@ func cmdEpicSet(e *env) (any, error) {
 				return err
 			}
 		}
+		if o.For.set { // an empty answer clears it
+			ep.For = oneLineWords(o.For.v)
+		}
+		if o.Demo.set {
+			ep.Demo = oneLineWords(o.Demo.v)
+		}
 		if o.Status.set {
 			if !slices.Contains(product.EpicStatuses, o.Status.v) {
 				return cli.Usagef("--status is open or deferred (deferred sets it aside; open brings it back), not '%s'", o.Status.v)
@@ -376,7 +400,7 @@ func cmdEpicSet(e *env) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Answer{"epic": data}, nil
+	return Answer{"epic": data, "scope_notes": EpicScopeNotes(data, e.app)}, nil
 }
 
 // jiraKey is the key to store ("" to remove it), checked against Jira's form with the issue rules' one rule.

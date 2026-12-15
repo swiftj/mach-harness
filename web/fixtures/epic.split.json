@@ -1,0 +1,83 @@
+{
+  "exit_code": 0,
+  "data": {
+    "epic": {
+      "schema_version": 1,
+      "epic_id": "EPIC-003",
+      "project_id": "team-space",
+      "revision": 1,
+      "title": "Invite by link or email",
+      "status": "open",
+      "acceptance_criteria": []
+    },
+    "from_epic": {
+      "schema_version": 1,
+      "epic_id": "EPIC-001",
+      "project_id": "team-space",
+      "revision": 2,
+      "title": "Team membership",
+      "status": "open",
+      "acceptance_criteria": [
+        "Only invited people can join"
+      ],
+      "demo": "An admin invites a teammate, who joins and sees the team's work",
+      "for": "Team admins and the people they invite"
+    },
+    "moved": [
+      "SLICE-002",
+      "SLICE-003"
+    ],
+    "orders": [
+      {
+        "epic_id": "EPIC-001",
+        "issue": 2,
+        "slices": [],
+        "on_github": false,
+        "github_order": null,
+        "github_read_at": null,
+        "matches_github": null,
+        "unfinished": false,
+        "taken_from_github": false,
+        "could_not_read": false,
+        "note": null
+      },
+      {
+        "epic_id": "EPIC-003",
+        "issue": 6,
+        "slices": [
+          {
+            "slice_id": "SLICE-002",
+            "title": "Remove a teammate",
+            "in_workspace": true,
+            "issue": 4,
+            "state_label": "mach:ready"
+          },
+          {
+            "slice_id": "SLICE-003",
+            "title": "Invite by link",
+            "in_workspace": true,
+            "issue": null,
+            "state_label": null
+          }
+        ],
+        "on_github": true,
+        "github_order": [
+          "SLICE-002"
+        ],
+        "github_read_at": "2026-12-15T19:24:12Z",
+        "matches_github": true,
+        "unfinished": false,
+        "taken_from_github": false,
+        "could_not_read": false,
+        "note": null
+      }
+    ],
+    "github": "in_place",
+    "warned": [],
+    "scope_notes": [],
+    "factory_authorized": false,
+    "note": "EPIC-003 is added, and SLICE-002 and SLICE-003 are moved to it from EPIC-001, in the order they had there. On GitHub SLICE-002's issue is now under EPIC-003's issue (#6), where the builders read it."
+  },
+  "refused": null,
+  "hint": null
+}

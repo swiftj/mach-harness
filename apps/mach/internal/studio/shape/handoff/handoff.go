@@ -68,6 +68,8 @@ type Epic struct {
 	EpicID             string
 	Title              string
 	AcceptanceCriteria []string
+	For                string // who sees a difference when it is done; "" when not given (0.52.0)
+	Demo               string // what will be demonstrated then; "" when not given (0.52.0)
 }
 
 // Text is the project's (Name, Vision, Outcomes) or an epic's (Title, AcceptanceCriteria) text as GitHub holds it.
@@ -77,6 +79,8 @@ type Text struct {
 	Outcomes           []string `json:"outcomes,omitempty"`
 	Title              string   `json:"title,omitempty"`
 	AcceptanceCriteria []string `json:"acceptance_criteria,omitempty"`
+	For                string   `json:"for,omitempty"`
+	Demo               string   `json:"demo,omitempty"`
 }
 
 // TextNote is what happened to the project's or an epic's text in this command.

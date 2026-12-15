@@ -50,6 +50,7 @@ func (h *Handoff) Withdraw(ctx context.Context, sliceID string, readQuestion boo
 		if e.Number == nil {
 			if e.Saved != nil && *e.Saved == "folder" {
 				out.Where = ptr("folder")
+				e.Reopened++
 			}
 			if err := os.RemoveAll(h.ReadyFolder(sliceID)); err != nil {
 				return err
@@ -90,6 +91,7 @@ func (h *Handoff) Withdraw(ctx context.Context, sliceID string, readQuestion boo
 			sort.Ints(e.Shipped)
 		}
 		e.Run, e.Saved = nil, ptr("withdrawn")
+		e.Reopened++
 		out = Withdrawn{Where: ptr("github"), Issue: number, Building: ptr(current.HasLabel("mach:building")), Question: ptr(current.HasLabel("mach:question")),
 			Shipped: ptr(shipped), QuestionText: out.QuestionText}
 		return h.Save(l)

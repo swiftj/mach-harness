@@ -291,8 +291,12 @@ func (l *Ledger) TextChangedView() []TextChanged {
 				row.Theirs = &Text{Name: deref(w.Name), Vision: deref(w.Vision), Outcomes: w.Outcomes}
 				row.TheirsShown = map[string]any{"name": w.Name, "vision": w.Vision, "outcomes": listOrNull(w.Outcomes)}
 			} else {
-				row.Theirs = &Text{Title: deref(w.Title), AcceptanceCriteria: w.AcceptanceCriteria}
-				row.TheirsShown = map[string]any{"title": w.Title, "acceptance_criteria": listOrNull(w.AcceptanceCriteria)}
+				row.Theirs = &Text{Title: deref(w.Title), AcceptanceCriteria: w.AcceptanceCriteria, For: deref(w.For), Demo: deref(w.Demo)}
+				shown := map[string]any{"title": w.Title, "acceptance_criteria": listOrNull(w.AcceptanceCriteria)}
+				if w.For != nil || w.Demo != nil {
+					shown["for"], shown["demo"] = w.For, w.Demo
+				}
+				row.TheirsShown = shown
 			}
 		}
 		rows = append(rows, row)

@@ -14,7 +14,7 @@ func TestAllowlistIsExactlyTheContract(t *testing.T) {
 	want := []string{
 		"brief.check", "brief.show", "case.check", "case.show",
 		"design.import", "design.list", "design.publish", "design.settle", "design.show",
-		"epic.add", "epic.current", "epic.link", "epic.renumber", "epic.set",
+		"epic.add", "epic.current", "epic.link", "epic.renumber", "epic.set", "epic.split",
 		"idea.add", "idea.apply", "idea.chain", "idea.change", "idea.faults", "idea.list", "idea.lookups", "idea.map", "idea.map-status", "idea.publish",
 		"idea.renumber", "idea.settle", "idea.show", "idea.size", "idea.stage",
 		"jira.export", "jira.keys", "lookback.record",
@@ -108,7 +108,7 @@ func TestAllowlistIsExactlyTheContract(t *testing.T) {
 	}
 	// Reaching GitHub: marking ready, reopening, taking a version, picking up a request (a live
 	// re-read) and marking it as met (closing the issue).
-	for _, name := range []string{"slice.ready", "slice.reopen", "slice.move", "slice.take", "reconcile", "request.pick", "request.met"} {
+	for _, name := range []string{"slice.ready", "slice.reopen", "slice.move", "slice.take", "reconcile", "request.pick", "request.met", "epic.split"} {
 		if op, _ := engine.Lookup(name); !op.Network || op.ReadOnly {
 			t.Errorf("%s reaches GitHub and changes the workspace", name)
 		}
@@ -216,6 +216,16 @@ func TestEveryOperationsArgumentVector(t *testing.T) {
 		{"epic.set", `{"epic_id":"EPIC-001","title":"T","criterion":["a","b"],"status":"deferred"}`,
 			[]string{"epic", "set", "EPIC-001", "--title=T", "--criterion=a", "--criterion=b", "--status=deferred"}},
 		{"epic.renumber", `{"identifier":"EPIC-002"}`, []string{"epic", "renumber", "EPIC-002"}},
+		// 0.52.0: who sees a difference and what will be demonstrated; set sends an empty answer, which clears it.
+		{"epic.add", `{"title":"Define operating regs as rules","criterion":["A reg is checked"],"for":"Crew schedulers","demo":"A scheduler sees a reg fail"}`,
+			[]string{"epic", "add", "--title=Define operating regs as rules", "--criterion=A reg is checked", "--for=Crew schedulers", "--demo=A scheduler sees a reg fail"}},
+		{"epic.add", `{"title":"T","criterion":["a"],"for":"","demo":"  "}`, []string{"epic", "add", "--title=T", "--criterion=a"}},
+		{"epic.set", `{"epic_id":"EPIC-001","for":"","demo":"Shown"}`, []string{"epic", "set", "EPIC-001", "--for=", "--demo=Shown"}},
+		{"epic.split", `{"epic_id":"EPIC-001","title":"Narrower","criterion":["c"],"for":"Admins","slice":["SLICE-002","SLICE-003"]}`,
+			[]string{"epic", "split", "EPIC-001", "--title=Narrower", "--criterion=c", "--for=Admins", "--slice=SLICE-002", "--slice=SLICE-003"}},
+		{"slice.move", `{"slice_id":"SLICE-003","to_epic":"EPIC-002"}`, []string{"slice", "move", "SLICE-003", "--to-epic=EPIC-002"}},
+		{"slice.move", `{"slice_id":"SLICE-003","to_epic":"EPIC-002","before":"SLICE-005"}`,
+			[]string{"slice", "move", "SLICE-003", "--to-epic=EPIC-002", "--before=SLICE-005"}},
 		{"slice.new", `{"epic":"EPIC-001","title":"Invite","depends_on":["SLICE-001"],"id":"SLICE-004"}`,
 			[]string{"slice", "new", "--epic=EPIC-001", "--title=Invite", "--depends-on=SLICE-001", "--id=SLICE-004"}},
 		{"slice.new", `{"epic":"EPIC-001","title":"-rf looks like an option"}`,
@@ -470,6 +480,12 @@ func TestRequestsTheHostRejects(t *testing.T) {
 		{"slice.move", `{"slice_id":"SLICE-001","first":true,"last":true}`, "exactly one"},
 		{"slice.move", `{"slice_id":"SLICE-001","before":"--first"}`, "SLICE-002"},
 		{"slice.move", `{"slice_id":"SLICE-001","first":"yes"}`, "wrong type"},
+		{"slice.move", `{"slice_id":"SLICE-001","to_epic":"--first"}`, "EPIC-002"},
+		{"slice.move", `{"slice_id":"SLICE-001","to_epic":"EPIC-002","first":true}`, "at most one"},
+		{"slice.move", `{"slice_id":"SLICE-001","to_epic":"EPIC-002","before":"SLICE-002","last":true}`, "at most one"},
+		{"epic.split", `{"epic_id":"EPIC-001","title":"Narrower","slice":[]}`, "at least 1"},
+		{"epic.split", `{"epic_id":"EPIC-001","title":"","slice":["SLICE-002"]}`, "title is required"},
+		{"epic.split", `{"epic_id":"EPIC-001","title":"N","slice":["../x"]}`, "SLICE-001"},
 		{"slice.take", `{}`, "exactly one"},
 		{"slice.take", `{"issue":41,"slice_id":"SLICE-001"}`, "exactly one"},
 		{"slice.take", `{"issue":0}`, "issue number"},

@@ -359,17 +359,17 @@ func (p *Plan) Run(ctx context.Context) (*Saved, error) {
 	title := rules.IssueTitle(epic.Title)
 	if step("epic") {
 		item := productItem(s.Epics, epicNumber)
-		epicBody := func(criteria []string) string {
-			b, _ := rules.EpicIssueBody(epic.EpicID, criteria, nil, false)
+		epicBody := func(text Epic) string {
+			b, _ := rules.EpicIssueBodyWith(epic.EpicID, text.AcceptanceCriteria, text.For, text.Demo, nil, false)
 			return b
 		}
 		if epicNumber == 0 {
-			n, f := h.ensure(ctx, repository, 0, title, epicBody(epic.AcceptanceCriteria), []string{"mach:epic"}, "mach:epic")
+			n, f := h.ensure(ctx, repository, 0, title, epicBody(epic), []string{"mach:epic"}, "mach:epic")
 			if f != nil {
 				return nil, stop(f)
 			}
 			epicNumber = n
-			l.Epics[epic.EpicID] = &EpicLink{Number: n, TextSHA256: ptr(EpicSHA(title, epic.AcceptanceCriteria))}
+			l.Epics[epic.EpicID] = &EpicLink{Number: n, TextSHA256: ptr(EpicSHA(title, epic.AcceptanceCriteria, epic.For, epic.Demo))}
 			_ = h.Save(l)
 			// M20: look again. Another product manager may have made this epic's issue at the same moment.
 			earlier, f := h.earlierOpen(ctx, repository, "mach:epic", func(p ProductItem, _ SliceItem) bool { return p.Kind == "epic" && p.ID == epic.EpicID }, n)
@@ -405,13 +405,13 @@ func (p *Plan) Run(ctx context.Context) (*Saved, error) {
 			}
 		}
 		if write {
-			if _, f := h.ensure(ctx, repository, epicNumber, title, epicBody(chosen.AcceptanceCriteria), []string{"mach:epic"}, "mach:epic"); f != nil {
+			if _, f := h.ensure(ctx, repository, epicNumber, title, epicBody(chosen), []string{"mach:epic"}, "mach:epic"); f != nil {
 				return nil, stop(f)
 			}
 			if l.Epics[epic.EpicID] == nil {
 				l.Epics[epic.EpicID] = &EpicLink{Number: epicNumber}
 			}
-			l.Epics[epic.EpicID].TextSHA256 = ptr(EpicSHA(title, chosen.AcceptanceCriteria))
+			l.Epics[epic.EpicID].TextSHA256 = ptr(EpicSHA(title, chosen.AcceptanceCriteria, chosen.For, chosen.Demo))
 			delete(l.Seen.TextChanged, epic.EpicID)
 		}
 		if l.Form == nil {
@@ -704,7 +704,7 @@ func (h *Handoff) epicBody(l *Ledger, epic Epic, epicNumber int, s *Snapshot, sl
 	for _, id := range ids {
 		list = append(list, tasks[id])
 	}
-	body, _ := rules.EpicIssueBody(epic.EpicID, epic.AcceptanceCriteria, list, true)
+	body, _ := rules.EpicIssueBodyWith(epic.EpicID, epic.AcceptanceCriteria, epic.For, epic.Demo, list, true)
 	return body
 }
 
