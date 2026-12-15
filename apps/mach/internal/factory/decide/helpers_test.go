@@ -256,7 +256,7 @@ func optionOf(item *Ticket, key string) *Option {
 
 // checkRecord holds a record to decide's rules (0.38.1 test_mach_decide Base.check_record): at most three options
 // that move the ticket on, then Park, last and never recommended; abandon never offered (the owner's rule); at most
-// one recommended; each label one to six words; each "does" one sentence.
+// one recommended; each label one to five words; each "does" one sentence.
 func checkRecord(t *testing.T, item *Ticket) {
 	t.Helper()
 	var ks []string
@@ -291,7 +291,7 @@ func checkRecord(t *testing.T, item *Ticket) {
 		if o.Key == "abandon" {
 			t.Errorf("%s: abandon is offered: %v", item.TicketID, ks)
 		}
-		if n := len(strings.Fields(o.Label)); n < 1 || n > 6 {
+		if n := len(strings.Fields(o.Label)); n < 1 || n > 5 {
 			t.Errorf("%s: label %q", item.TicketID, o.Label)
 		}
 		if !strings.HasSuffix(o.Does, ".") {

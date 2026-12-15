@@ -94,7 +94,7 @@ func mark(options []Option, state string, claimed bool) {
 func sendBackWithReview(ticket, state, landed string) Option {
 	rounds := " It uses one of the ticket's rounds, and when none is left the builder gets one more."
 	if state == "changes-requested" {
-		return option("send-back", "Send it back with the review", "The review station records the review on the pull request as findings, "+
+		return option("send-back", "Send back with the review", "The review station records the review on the pull request as findings, "+
 			"with the person's words first when they give any, and the builder fixes it on the same branch; the fix is verified, reviewed and "+
 			"pushed to the same pull request."+rounds, "decide do "+ticket+" send-back", false)
 	}
@@ -108,7 +108,7 @@ func sendBackWithReview(ticket, state, landed string) Option {
 			does = "Cleanup opens the closed ticket again from its branch first. " + does
 		}
 	}
-	return option("send-back", "Send it back with a review", does, fmt.Sprintf(`decide do %s send-back --from-pr --reason "<why>"`, ticket), true)
+	return option("send-back", "Send back with a review", does, fmt.Sprintf(`decide do %s send-back --from-pr --reason "<why>"`, ticket), true)
 }
 
 func parkOption(ticket string) Option {

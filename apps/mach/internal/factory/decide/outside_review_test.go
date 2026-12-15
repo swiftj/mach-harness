@@ -29,7 +29,7 @@ func TestChangesRequestedWaitsForAPersonWithTheReviewRecommended(t *testing.T) {
 	if !slices.Equal(keys(item), []string{"send-back", "merge-anyway"}) || !item.Options[0].Recommended {
 		t.Fatalf("%v", keys(item))
 	}
-	if item.Options[0].Label != "Send it back with the review" || !item.Options[0].Do || item.Options[0].NeedsReason {
+	if item.Options[0].Label != "Send back with the review" || !item.Options[0].Do || item.Options[0].NeedsReason {
 		t.Errorf("%+v", item.Options[0])
 	}
 	if o := optionOf(item, "merge-anyway"); o.Label != "Merge anyway" || !o.Do || !o.Confirm {
@@ -98,7 +98,7 @@ func TestALandedTicketIsReachedOnlyByNamingIt(t *testing.T) {
 	if item.State != "landed" || !slices.Equal(keys(item), []string{"send-back"}) || slices.ContainsFunc(item.Options, func(o Option) bool { return o.Key == "park" }) {
 		t.Fatalf("%s %v", item.State, keys(item))
 	}
-	if o := item.Options[0]; o.Label != "Send it back with a review" || !strings.Contains(o.Does, "lands as a follow-on") || !slices.Equal(o.Takes, []string{"from_pr"}) {
+	if o := item.Options[0]; o.Label != "Send back with a review" || !strings.Contains(o.Does, "lands as a follow-on") || !slices.Equal(o.Takes, []string{"from_pr"}) {
 		t.Errorf("%+v", o)
 	}
 	if item.abandon != nil {

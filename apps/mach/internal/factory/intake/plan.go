@@ -697,6 +697,18 @@ func (l *Line) record(led *Ledger, rows map[string]*Row) error {
 		reasons = nonNil(reasons)
 		before := deref(e.LastState)
 		refs := []string{fmt.Sprintf("%s@r%d", k, e.Revision)}
+		if e.Integrated != nil && !e.Integrated.Elsewhere && r.State == "active" {
+			// A person sent the landed ticket back with a review from outside MACH (0.51.0): its work is being built
+			// again. The issue says so now, and says shipped again when the fix lands, so both writes are made anew.
+			e.Integrated = nil
+			for _, moment := range []string{"building", "shipped"} {
+				if e.Source == "github" && e.Issue != nil && e.Repository != nil {
+					delete(led.Status, outboxKey(moment, *e.Repository, fmt.Sprint(*e.Issue), refs[0]))
+				}
+			}
+			l.queueStatus(led, e, "building", refs, nil)
+			changed = true
+		}
 		if r.State == "completed" && e.Integrated == nil {
 			if r.Elsewhere {
 				e.Integrated = &Integrated{VerifiedAt: l.now(), Elsewhere: true}
