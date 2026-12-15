@@ -298,7 +298,7 @@ func checkRecord(t *testing.T, item *Ticket) {
 			t.Errorf("%s: %s does not end as a sentence: %q", item.TicketID, o.Key, o.Does)
 		}
 		if o.NeedsReason != strings.Contains(explain.Val(o.Route), "<why>") && o.Key != "answer" && o.Key != "amend" && o.Key != "accept" &&
-			o.Key != "new" && o.Key != "after-release" && o.Key != "set-test-command" {
+			o.Key != "new" && o.Key != "after-release" && o.Key != "set-test-command" && o.Key != "split" {
 			t.Errorf("%s: %s needs_reason %v for route %q", item.TicketID, o.Key, o.NeedsReason, explain.Val(o.Route))
 		}
 		if o.Key == "approve" && o.Recommended {

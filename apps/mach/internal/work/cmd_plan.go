@@ -576,9 +576,17 @@ func (s *station) runCheckPlan(c *cli.Call) (any, error) {
 	if risk == "High" {
 		high = t.highFiles(c, appType, append(append([]string{}, files...), contracts...))
 	}
+	size, sizeSaid, err := s.measuredPlan(c, t, cell, &model, text, len(taskLines), files)
+	if err != nil {
+		return nil, err
+	}
 	var unused *Decision
 	cell, err = t.Update(func(fresh *Cell) error {
 		fresh.AppType, fresh.Contracts, fresh.Stage, fresh.ADRs = Str(appType), contracts, Planned, decisions.record
+		if fresh.PlanSize != nil {
+			size.Accepted = fresh.PlanSize.Accepted // a person's word holds over a re-plan
+		}
+		fresh.PlanSize = size
 		t.recordPlanRisk(fresh, planned, risk, high)
 		fresh.ADRConflict = nil
 		// A person's decision the contract engineer did not need to amend the spec for: the plan carries it.
@@ -631,6 +639,15 @@ func (s *station) runCheckPlan(c *cli.Call) (any, error) {
 	}
 	if lanePlan != nil {
 		out["lanes"] = lanePlan
+	}
+	out["plan_size"] = size
+	if sizeSaid != "" {
+		// A slice past the project's size for one review is said while it is still cheap to split: before anything is built.
+		if waits := t.sizeWaits(cell); waits != "" {
+			sizeSaid += " " + waits
+		}
+		out["size"] = sizeSaid
+		say = append(say, sizeSaid)
 	}
 	if unused != nil {
 		out["amendment_cleared"] = map[string]any{"by": unused.By, "at": unused.At,

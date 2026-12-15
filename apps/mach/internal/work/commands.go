@@ -105,7 +105,7 @@ func (s *station) commands() []*cli.Command {
 	verbs := []verb{
 		s.open(), s.widen(), s.nextID(), s.validate(), s.principles(), s.shipped(), s.policies(), s.policyAccept(),
 		s.finalize(), s.replan(), s.checkPlan(), s.claim(), s.adrs(), s.adrDraft(), s.adrConflict(), s.specQuestion(),
-		s.specAnswer(), s.specQuestionAsk(), s.amendOpen(), s.specAmend(), s.amendUndo(), s.dependencyWaive(),
+		s.specAnswer(), s.specQuestionAsk(), s.amendOpen(), s.specAmend(), s.amendUndo(), s.dependencyWaive(), s.sizeAccept(),
 		s.adrException(), s.adrAccept(), s.park(), s.unpark(), s.riskSet(), s.status(), s.ticketNew(), s.ticketNote(), s.planBrief(), s.planSkeleton(), s.planScouts(), s.planMerge(),
 	}
 	var out []*cli.Command

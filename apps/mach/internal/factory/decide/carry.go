@@ -248,41 +248,41 @@ func (d *doer) carryOut(t *work.Ticket, item *Ticket, choice Option, key, name s
 		if r.Station, _, err = d.station("intent", "spec-question-ask", id, opt("by", name), via); err != nil {
 			return nil, nil, err
 		}
-		sent := &Asked{}
-		if d.n.AskProduct != nil {
-			if got, err := d.n.AskProduct(d.c, id); err != nil {
-				sent.Problem = cut(err.Error(), 200)
-			} else if got != nil {
-				sent = got
-			}
-		}
-		if sent.Issue != nil && sent.Repository != "" {
-			sent.URL = fmt.Sprintf("https://github.com/%s/issues/%d", sent.Repository, *sent.Issue)
-		}
-		r.Sent = sent
-		where := "the slice's issue"
-		if sent.Issue != nil {
-			where = fmt.Sprintf("issue #%d of %s", *sent.Issue, sent.Repository)
-		}
-		var said string
-		switch {
-		case sent.Posted:
-			said = "MACH posted the question on " + where + " for the product manager"
-			if sent.URL != "" {
-				said += ": " + sent.URL
-			} else {
-				said += "."
-			}
-		case sent.Issue != nil:
-			said = fmt.Sprintf("%s's word to send the question to the product manager is recorded, and MACH could not post it on %s yet", name, where)
-			if sent.Problem != "" {
-				said += " (" + strings.TrimSuffix(explain.Sentence(sent.Problem), ".") + ")"
-			}
-			said += fmt.Sprintf(". The next %s pull tries again.", d.skill())
-		default:
-			said = fmt.Sprintf("%s's word to send the question to the product manager is recorded. This slice has no GitHub issue, so it waits for them in Product Studio.", name)
-		}
+		said := d.askProduct(id, name, r)
 		return finish(fmt.Sprintf("%s %s waits for their answer; %s decide %s still lets a person answer it here.", said, id, d.skill(), id))
+	case "build-large":
+		if r.Station, _, err = d.station("intent", "size-accept", id, opt("by", name), via); err != nil {
+			return nil, nil, err
+		}
+		done, what = fmt.Sprintf("%s's word is recorded: %s is built as planned, and its size does not stop it again unless a later plan grows "+
+			"by half again.", name, id), "the builder starts the build"
+	case "split":
+		if typed, err := t.Cell(); err != nil || !typed.FromStudio() || operatorDecisions(d.cfg) != "product-manager" {
+			// The person's decision amends the slice's spec, as any decision about its scope does: the contract engineer
+			// moves the requirements they name to another slice (spec-amend --moved) and plans this ticket again.
+			if r.Station, _, err = d.station("intent", "amend-open", id, opt("by", name), opt("words", reason), via); err != nil {
+				return nil, nil, err
+			}
+			done, what = fmt.Sprintf("%s's decision to split %s's slice is recorded. It amends the slice's spec; where the slice came from Product "+
+				"Studio, the product manager is told on its issue once the amendment is recorded.", name, id),
+				"the contract engineer moves the requirements they named to another slice, then plans this ticket again"
+			break
+		}
+		// The project sends decisions about a Product Studio slice's scope to the product manager: the plan is set aside
+		// and the question, with MACH's proposed parts, goes on the slice's issue.
+		if _, _, err = d.station("intent", "replan", id, opt("reason", name+" chose to split the slice; the product manager decides how."),
+			opt("by", name), via); err != nil {
+			return nil, nil, err
+		}
+		if _, _, err = d.station("intent", "spec-question", id, opt("question", splitQuestion(name, item))); err != nil {
+			return nil, nil, err
+		}
+		if r.Station, _, err = d.station("intent", "spec-question-ask", id, opt("by", name), via); err != nil {
+			return nil, nil, err
+		}
+		said := d.askProduct(id, name, r)
+		return finish(fmt.Sprintf("%s's choice to split %s's slice is recorded and its plan is set aside. %s %s waits for the product manager's "+
+			"new revision; %s decide %s lets a person answer the question here instead.", name, id, said, id, d.skill(), id))
 	case "replan":
 		if r.Station, _, err = d.station("intent", "replan", id, opt("reason", reason), opt("by", name), via); err != nil {
 			return nil, nil, err
@@ -510,4 +510,45 @@ func (d *doer) carryOut(t *work.Ticket, item *Ticket, choice Option, key, name s
 func jsontextOf(v any) ([]byte, error) {
 	data, err := store.Marshal(v)
 	return []byte(strings.TrimSpace(string(data))), err
+}
+
+// askProduct posts the open question about the spec on the slice's issue for the product manager, through intake, and
+// says what happened. A post that fails is said, never a refusal: the person's word is recorded and the next pull
+// tries again.
+func (d *doer) askProduct(id, name string, r *Result) string {
+	sent := &Asked{}
+	if d.n.AskProduct != nil {
+		if got, err := d.n.AskProduct(d.c, id); err != nil {
+			sent.Problem = cut(err.Error(), 200)
+		} else if got != nil {
+			sent = got
+		}
+	}
+	if sent.Issue != nil && sent.Repository != "" {
+		sent.URL = fmt.Sprintf("https://github.com/%s/issues/%d", sent.Repository, *sent.Issue)
+	}
+	r.Sent = sent
+	where := "the slice's issue"
+	if sent.Issue != nil {
+		where = fmt.Sprintf("issue #%d of %s", *sent.Issue, sent.Repository)
+	}
+	var said string
+	switch {
+	case sent.Posted:
+		said = "MACH posted the question on " + where + " for the product manager"
+		if sent.URL != "" {
+			said += ": " + sent.URL
+		} else {
+			said += "."
+		}
+	case sent.Issue != nil:
+		said = fmt.Sprintf("%s's word to send the question to the product manager is recorded, and MACH could not post it on %s yet", name, where)
+		if sent.Problem != "" {
+			said += " (" + strings.TrimSuffix(explain.Sentence(sent.Problem), ".") + ")"
+		}
+		said += fmt.Sprintf(". The next %s pull tries again.", d.skill())
+	default:
+		said = fmt.Sprintf("%s's word to send the question to the product manager is recorded. This slice has no GitHub issue, so it waits for them in Product Studio.", name)
+	}
+	return said
 }
