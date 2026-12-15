@@ -1,6 +1,42 @@
-# MACH release notes: 0.50.9
+# MACH release notes: 0.51.0
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.51.0
+
+From a team's report: a colleague reviewed a ticket's pull request and asked for changes, MACH had already recorded the ticket as merged, and the fix had to be made outside MACH.
+
+**A review from outside MACH comes back to the same ticket**
+
+- **Send a ticket back after it landed.** `/mach decide do <ticket> send-back` works while the pull request is open, after the merge, and after cleanup. Give your reason, or add `--from-pr` and MACH reads the reviews and line comments on the pull request and gives them to the builder as findings. `--from-pr=<address>` names any pull request, such as one you opened by hand.
+- **The fix lands under the same ticket.** The builder fixes on the ticket's existing branch. The fix is verified, reviewed as the difference from what landed, and merged again. It gets its own change record, `<ticket>-2.md`; the first record is never edited.
+- **Cleanup keeps a way back.** A merged ticket keeps a small copy of its folder and its branch's last commit, so a review that arrives later can still be sent back to it. `mach cleanup forget` clears them. A ticket cleaned up before 0.51.0 kept nothing: MACH says so and gives the command for a small change.
+
+**The merge**
+
+- **MACH reads people's reviews on the pull request.** If anyone's latest review asks for changes, MACH merges nothing and asks a person: send it back with the review, or merge anyway, which is recorded with who had asked for changes.
+- **Waiting for a review is a setting.** Set `merge.pr.wait_for_review` to `true` and the Factory leaves an opened pull request unmerged until a person's approving review is on it. It is off unless you set it.
+
+**The review panel**
+
+- **A test that cannot fail is a blocker.** When a requirement's test would still pass with the requirement broken, the panel rejects the round: asserting that something exists where the spec gives a count, testing an order with data already in that order, asserting one obligation of several, or testing a filter with no row it should leave out.
+- **Every guard has a test.** The product seat goes through each filter, scope, permission check, limit and ordering the change adds, and looks for the test that fails when it is taken out.
+- **Style rules are yours to turn on.** The panel reports style only where a project rule asks for it. `REVIEW.md` now carries examples to copy.
+
+**The Factory Floor**
+
+- A ticket whose review asks for changes appears under "Needs you" with both choices. A merged or closed ticket has a section, "A review after it landed", where you send it back with your reason or the pull request's review.
+
+**After you upgrade: your REVIEW.md**
+
+MACH never rewrites your project's `REVIEW.md`. To get the new test rules, add these two lines under "### 3. Product":
+
+```
+- Every requirement's test fails when the requirement is broken. One that would still pass is no test, and a blocker: asserting that something exists where the spec gives a count or an absence, testing an order with data already in that order, asserting one obligation of several, or testing a filter with no row it should leave out.
+- Every condition the change adds (a filter, a scope, a permission check, a limit, an ordering) has a test that fails when the condition is taken out.
+```
+
+Style rules go under "## Project-specific rules", one line each, for example: "A function takes at most four parameters; more are passed as one named type."
 
 ## What changed in 0.50.9
 
