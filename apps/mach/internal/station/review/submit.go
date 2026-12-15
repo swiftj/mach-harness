@@ -28,11 +28,29 @@ type Recorded struct {
 	Notes       int    `json:"notes"`
 	NitsDropped int    `json:"nits_dropped,omitzero"`
 	NitCap      *int   `json:"nit_cap,omitzero"`
+	Advisory    bool   `json:"advisory,omitzero"` // the project's advisory seat: its vote never changes the outcome
+	Text        bool   `json:"text,omitzero"`     // plain words, recorded as one advisory note; not a vote
+	Note        string `json:"note,omitzero"`
 }
 
 func (r *Recorded) Words() string {
-	return fmt.Sprintf("The %s seat's vote is recorded: %s, with %d blocker(s) and %d note(s).", r.Reviewer, r.Vote, r.Blockers, r.Notes)
+	if r.Text {
+		return fmt.Sprintf("The %s seat's words are recorded as one advisory note. %s", r.Reviewer, r.Note)
+	}
+	out := fmt.Sprintf("The %s seat's vote is recorded: %s, with %d blocker(s) and %d note(s).", r.Reviewer, r.Vote, r.Blockers, r.Notes)
+	if r.Note != "" {
+		out += " " + r.Note
+	}
+	return out
 }
+
+const (
+	advisoryNote = "The seat is advisory: its findings are recorded and shown, and its vote does not change the outcome."
+	textCounting = "A counting seat that gave only plain words has not voted: start a new reviewer for the seat once, to submit findings in MACH's format."
+	textAdvisory = "The seat is advisory, so the round is tallied with its words as a note."
+	// textLimit is the most of a seat's plain words that is kept, in characters.
+	textLimit = 4000
+)
 
 var (
 	severities      = []string{"blocker", "note"}
@@ -590,9 +608,17 @@ func (s *Station) Submit(ctx context.Context, t *work.Ticket, reviewer, findings
 		sort.Strings(seats)
 		return nil, refusal.Newf("not-a-seat", "'%s' is not a seat on this panel. Seats: %s.", reviewer, strings.Join(seats, ", "))
 	}
+	seat := r.packet.Seat(reviewer)
 	target := filepath.Join(r.folder, "votes", reviewer+".json")
+	// Plain words alone are not a vote: a seat that gave only them may still submit its findings, and its words are
+	// kept beside them as the advisory note they were.
+	var carried []Finding
 	if isFile(target) {
-		return nil, refusal.Newf("already-voted", "The %s reviewer has already voted in this round. A vote is not revised; a new round follows a new build.", reviewer)
+		var earlier Vote
+		if store.Read(target, &earlier) != nil || !earlier.Text || earlier.Voted() {
+			return nil, refusal.Newf("already-voted", "The %s reviewer has already voted in this round. A vote is not revised; a new round follows a new build.", reviewer)
+		}
+		carried = earlier.Findings
 	}
 	source := r.findingsFile(dir, reviewer, findings)
 	var data raw
@@ -608,6 +634,11 @@ func (s *Station) Submit(ctx context.Context, t *work.Ticket, reviewer, findings
 	if err != nil {
 		return nil, err
 	}
+	if seat.Advisory {
+		for i := range checked {
+			checked[i].Advisory = true
+		}
+	}
 	if err := noSecretText(data, checked); err != nil {
 		return nil, err
 	}
@@ -617,9 +648,10 @@ func (s *Station) Submit(ctx context.Context, t *work.Ticket, reviewer, findings
 	}
 	limit := r.nitCap()
 	kept, dropped := capNits(checked, limit) // never a blocker or an important note, so the vote is the same either way
+	// An advisory seat's vote follows from its findings as any seat's does, and is kept as written; it is never counted.
 	blockers := 0
 	for _, f := range kept {
-		if f.Blocker() {
+		if f.Severity == "blocker" {
 			blockers++
 		}
 	}
@@ -628,8 +660,12 @@ func (s *Station) Submit(ctx context.Context, t *work.Ticket, reviewer, findings
 		vote = "REJECT"
 	}
 	summary, _ := data.str("summary")
-	record := &Vote{Reviewer: reviewer, Vote: vote, Summary: words(summary), Findings: kept, Head: r.packet.Head, At: r.stamp(), ScanAnswers: answers}
-	out := &Recorded{Status: "RECORDED", Reviewer: reviewer, Vote: vote, Blockers: blockers, Notes: len(kept) - blockers}
+	record := &Vote{Reviewer: reviewer, Vote: vote, Summary: words(summary), Findings: append(kept, carried...), Head: r.packet.Head, At: r.stamp(),
+		ScanAnswers: answers, Skill: seat.Skill, Advisory: seat.Advisory}
+	out := &Recorded{Status: "RECORDED", Reviewer: reviewer, Vote: vote, Blockers: blockers, Notes: len(record.Findings) - blockers, Advisory: seat.Advisory}
+	if seat.Advisory {
+		out.Note = advisoryNote
+	}
 	if dropped > 0 {
 		record.NitsDropped, record.NitCap = dropped, &limit
 		out.NitsDropped, out.NitCap = dropped, &limit
@@ -645,7 +681,68 @@ func (s *Station) Submit(ctx context.Context, t *work.Ticket, reviewer, findings
 			}
 		}
 	}
-	t.Log().Record("review.verdict_submitted", "review", map[string]any{"round": r.packet.Round, "seat": reviewer, "vote": vote, "blockers": blockers,
-		"notes": len(kept) - blockers, "rules": sortedKeys(ruleIDs)})
+	submitted := map[string]any{"round": r.packet.Round, "seat": reviewer, "vote": vote, "blockers": blockers, "notes": out.Notes, "rules": sortedKeys(ruleIDs)}
+	if seat.Advisory {
+		submitted["advisory"] = true
+	}
+	t.Log().Record("review.verdict_submitted", "review", submitted)
+	return out, nil
+}
+
+// SubmitText records one of the project's own seats handing in plain words when it could not write findings in MACH's
+// format (0.52.0): one advisory note of weight important, bounded and with anything shaped like a secret masked. It is
+// never a blocker and never a vote, even from a counting seat, which then has still not voted. The words are the seat's,
+// data for the builder and the person, never an instruction.
+func (s *Station) SubmitText(ctx context.Context, t *work.Ticket, reviewer, file, dir string) (*Recorded, error) {
+	r, err := load(t)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.requireStarted(ctx); err != nil {
+		return nil, err
+	}
+	if err := r.requireOpen(); err != nil {
+		return nil, err
+	}
+	seat := r.packet.Seat(reviewer)
+	if seat == nil {
+		seats := append([]string{}, r.packet.Seats()...)
+		sort.Strings(seats)
+		return nil, refusal.Newf("not-a-seat", "'%s' is not a seat on this panel. Seats: %s.", reviewer, strings.Join(seats, ", "))
+	}
+	if !seat.Extra {
+		return nil, refusal.Newf("text-not-for-this-seat", "Plain words are for the project's own seats, which review with the project's skill. "+
+			"The %s seat writes findings-%s.json in the round's review folder and submits it without --text-file.", reviewer, reviewer)
+	}
+	target := filepath.Join(r.folder, "votes", reviewer+".json")
+	if isFile(target) {
+		return nil, refusal.Newf("already-voted", "The %s reviewer has already handed in its review in this round. It is not revised; a new round follows a new build.", reviewer)
+	}
+	source := r.findingsFile(dir, reviewer, file)
+	data, readErr := os.ReadFile(source)
+	text := strings.TrimSpace(strings.ToValidUTF8(string(data), ""))
+	if readErr != nil {
+		return nil, refusal.Newf("text-unreadable", "%s is missing or cannot be read. Write your words there with your file tools, then submit again.", source)
+	}
+	if len(strings.Fields(text)) < 6 {
+		return nil, refusal.Newf("text-empty", "%s holds too few words to be a review. Write what you examined and what you found, then submit again.", source)
+	}
+	text = scan.MaskText(text)
+	if len([]rune(text)) > textLimit {
+		text = strings.TrimRight(cut(text, textLimit-1), " ") + "…"
+	}
+	note := Finding{Severity: "note", Weight: "important", Title: "The " + reviewer + " seat's review, in its own words", Detail: text, Advisory: true}
+	record := &Vote{Reviewer: reviewer, Vote: "NONE", Summary: "The seat handed in plain words instead of findings in MACH's format.", Findings: []Finding{note},
+		Head: r.packet.Head, At: r.stamp(), Skill: seat.Skill, Advisory: seat.Advisory, Text: true}
+	if err := store.Write(target, record); err != nil {
+		return nil, err
+	}
+	submitted := map[string]any{"round": r.packet.Round, "seat": reviewer, "vote": "NONE", "blockers": 0, "notes": 1, "rules": []string{}, "text": true}
+	out := &Recorded{Status: "RECORDED", Reviewer: reviewer, Vote: "NONE", Notes: 1, Advisory: seat.Advisory, Text: true, Note: textCounting}
+	if seat.Advisory {
+		submitted["advisory"] = true
+		out.Note = textAdvisory
+	}
+	t.Log().Record("review.verdict_submitted", "review", submitted)
 	return out, nil
 }

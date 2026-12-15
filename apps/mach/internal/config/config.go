@@ -130,7 +130,10 @@ type Review struct {
 	High         ReviewLevel `json:"high"`
 	Medium       ReviewLevel `json:"medium"`
 	Low          ReviewLevel `json:"low"`
-	Rest         store.Rest  `json:"-"`
+	// ExtraSeats are the project's own review seats (0.52.0): each runs MACH's reviewer agent with a skill the project
+	// installed, beside MACH's panel. review_seats.go checks them; a seat whose setting cannot be used is not seated.
+	ExtraSeats []ExtraSeat `json:"extra_seats"`
+	Rest       store.Rest  `json:"-"`
 }
 
 // DefaultLargeChangeLines is review.large_change_lines when a project does not set it to a whole number above 0.
@@ -601,7 +604,7 @@ func Default() *Config {
 	c.Review = Review{MaxLoops: 3, NitCap: 5, LargeChangeLines: DefaultLargeChangeLines, SecurityExceptionBy: []string{}, SecurityVeto: true,
 		High:   ReviewLevel{Approvals: 3, Reviewers: 3, HumanApproval: true},
 		Medium: ReviewLevel{Approvals: 2, Reviewers: 3},
-		Low:    ReviewLevel{Approvals: 1, Reviewers: 1}}
+		Low:    ReviewLevel{Approvals: 1, Reviewers: 1}, ExtraSeats: []ExtraSeat{}}
 	c.Security.Scan.Enabled = true
 	c.Intent.SmallChange.Requirements, c.Intent.SmallChange.Scenarios = 3, 4
 	c.Intent.SmallChange.Questions, c.Intent.SmallChange.ChangedShippedRules = 5, 1

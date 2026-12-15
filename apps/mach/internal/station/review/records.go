@@ -14,11 +14,19 @@ import (
 
 // Seat is one seat of a panel.
 type Seat struct {
-	Role  string     `json:"role"`
-	Focus string     `json:"focus"`
-	Model string     `json:"model"`
-	Rest  store.Rest `json:"-"`
+	Role  string `json:"role"`
+	Focus string `json:"focus"`
+	Model string `json:"model"`
+	// The project's own seat (0.52.0): the skill its reviewer loads, and whether it is advisory (its vote never
+	// changes the outcome) or counting (a voting member).
+	Skill    string     `json:"skill,omitzero"`
+	Extra    bool       `json:"extra,omitzero"`
+	Advisory bool       `json:"advisory,omitzero"`
+	Rest     store.Rest `json:"-"`
 }
+
+// Counting reports whether the seat's vote counts: MACH's own seats and a project's counting seat.
+func (s Seat) Counting() bool { return !s.Advisory }
 
 // Packet is a round's packet.json: everything the panel reads, by path, and the rules it is held to.
 type Packet struct {
@@ -58,7 +66,9 @@ type Packet struct {
 	SecurityScan          *ScanFound      `json:"security_scan,omitzero"`
 	Size                  *PacketSize     `json:"size,omitzero"`  // the change by kind of file (0.52.0); see size.go
 	Large                 bool            `json:"large,omitzero"` // true when the product code is past review.large_change_lines
-	Rest                  store.Rest      `json:"-"`
+	// ExtraSeatsSaid is one sentence for each of the project's own seats that is not seated, with what to do (0.52.0).
+	ExtraSeatsSaid []string   `json:"extra_seats_said,omitzero"`
+	Rest           store.Rest `json:"-"`
 }
 
 // Seats are the roles on the packet's panel, in its order.
@@ -68,6 +78,16 @@ func (p *Packet) Seats() []string {
 		roles = append(roles, s.Role)
 	}
 	return roles
+}
+
+// Seat is the panel's seat with this role, nil when there is none.
+func (p *Packet) Seat(role string) *Seat {
+	for i := range p.Panel {
+		if p.Panel[i].Role == role {
+			return &p.Panel[i]
+		}
+	}
+	return nil
 }
 
 // Delta is a later round's view of the fix: what changed since the round before.
@@ -403,21 +423,25 @@ type ScanDep struct {
 
 // Finding is one finding as a vote stores it.
 type Finding struct {
-	Severity   string     `json:"severity"` // "blocker" or "note"
-	Title      string     `json:"title"`
-	Detail     string     `json:"detail"`
-	File       *string    `json:"file"`
-	Line       *int       `json:"line"`
-	Rule       *string    `json:"rule"`
-	Class      string     `json:"class,omitzero"`  // "security"
-	Impact     string     `json:"impact,omitzero"` // critical, high, medium, low
-	Weight     string     `json:"weight,omitzero"` // a note's: important or nit
-	NewInDelta bool       `json:"new_in_delta,omitzero"`
-	Rest       store.Rest `json:"-"`
+	Severity   string  `json:"severity"` // "blocker" or "note"
+	Title      string  `json:"title"`
+	Detail     string  `json:"detail"`
+	File       *string `json:"file"`
+	Line       *int    `json:"line"`
+	Rule       *string `json:"rule"`
+	Class      string  `json:"class,omitzero"`  // "security"
+	Impact     string  `json:"impact,omitzero"` // critical, high, medium, low
+	Weight     string  `json:"weight,omitzero"` // a note's: important or nit
+	NewInDelta bool    `json:"new_in_delta,omitzero"`
+	// Advisory: an advisory seat's finding (0.52.0). It is kept as written, shown marked advisory, and never changes the
+	// outcome: its blocker counts as an important note.
+	Advisory bool       `json:"advisory,omitzero"`
+	Rest     store.Rest `json:"-"`
 }
 
-// Blocker reports whether the finding is a blocker.
-func (f *Finding) Blocker() bool { return f.Severity == "blocker" }
+// Blocker reports whether the finding is a blocker that counts: an advisory seat's blocker is kept as written but
+// counts as an important note.
+func (f *Finding) Blocker() bool { return f.Severity == "blocker" && !f.Advisory }
 
 // Nit reports whether the finding is a note weighted as a nit.
 func (f *Finding) Nit() bool { return f.Severity == "note" && f.Weight == "nit" }
@@ -439,8 +463,16 @@ type Vote struct {
 	ScanAnswers *ScanAnswers `json:"scan_answers,omitzero"`
 	NitsDropped int          `json:"nits_dropped,omitzero"`
 	NitCap      *int         `json:"nit_cap,omitzero"`
-	Rest        store.Rest   `json:"-"`
+	// The project's own seat (0.52.0): its skill, whether it is advisory, and whether it handed in only free text (then
+	// Vote is "NONE" and Findings hold one advisory note).
+	Skill    string     `json:"skill,omitzero"`
+	Advisory bool       `json:"advisory,omitzero"`
+	Text     bool       `json:"text,omitzero"`
+	Rest     store.Rest `json:"-"`
 }
+
+// Voted reports whether the vote is a vote: free text alone is not one.
+func (v *Vote) Voted() bool { return v.Vote == "APPROVE" || v.Vote == "REJECT" }
 
 // ScanAnswers are the answering seat's answers to the security scan.
 type ScanAnswers struct {
@@ -479,6 +511,11 @@ type Decision struct {
 	BlockersBySeat        map[string]SeatRefs `json:"blockers_by_seat,omitzero"`
 	Exceptable            *bool               `json:"exceptable,omitzero"`
 	SecurityScan          *ScanDecision       `json:"security_scan,omitzero"`
+	// The project's own seats (0.52.0): how each one that was seated did. An advisory seat is here and never in Votes;
+	// a counting seat is in both.
+	ExtraSeats       []ExtraSeatOutcome `json:"extra_seats,omitzero"`
+	AdvisoryFindings int                `json:"advisory_findings,omitzero"`
+	ExtraSeatsSaid   []string           `json:"extra_seats_said,omitzero"`
 
 	// A person's exception to a security blocker (M12).
 	Exceptions                []Exception `json:"exceptions,omitzero"`
@@ -499,6 +536,18 @@ type Decision struct {
 	OutcomeBeforeVoid *string     `json:"outcome_before_void,omitzero"`
 
 	Rest store.Rest `json:"-"`
+}
+
+// ExtraSeatOutcome is how one of the project's own seats did in a round.
+type ExtraSeatOutcome struct {
+	Seat     string     `json:"seat"`
+	Skill    string     `json:"skill"`
+	Counts   bool       `json:"counts"`
+	Advisory bool       `json:"advisory"`
+	Vote     string     `json:"vote"` // "APPROVE", "REJECT", "NONE" (free text only) or "" (nothing)
+	Gave     string     `json:"gave"` // "findings", "free text" or "no findings"
+	Findings int        `json:"findings"`
+	Rest     store.Rest `json:"-"`
 }
 
 // SeatRefs are one rejecting seat's blockers as finding references, split into those that vetoed and the rest.

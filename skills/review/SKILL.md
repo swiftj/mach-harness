@@ -35,15 +35,17 @@ When a person's decision amended the slice's spec while it was in the line, the 
 
 The packet's `security_scan` lists what the shared scan found in the change: secret candidates on its added lines (with any the builder recorded as not a secret) and the dependencies its manifests add or change. When it is `flagged` (a secret candidate, or an added or changed runtime dependency), `start` has already strengthened the panel: the security seat runs on the contracts tier's model, and a Low-risk panel becomes three seats with Medium's threshold; `panel_change` says so. You do not change seats or models yourself. The answering seat (`answering_seat`) must answer every item in its findings file; the station refuses its vote until it has. If `enabled` is false, the project switched the scan off; say so in your report.
 
+**The project's own seats (0.52.0).** A project may add seats under `review.extra_seats` in `.factory/config.json`: each has a `name`, the `skill` its reviewer loads (installed in the project's `.claude/skills` or the person's `~/.claude/skills`, or a plugin's skill written `plugin:skill`), `counts` (default false: advisory), the `tiers` it sits on (default every tier) and an optional `model`. `start` seats each one that sits on this tier after MACH's own seats, in the same `panel`, with `skill` and, for an advisory seat, `advisory: true`; a counting seat has already raised the approvals needed by one. A seat that cannot be seated (its skill is not installed, or its setting cannot be used) is left out and `extra_seats_said` says why in one sentence with what to do: pass that sentence on in your report; it is never a reason to stop. Its prompt, in `prompts` like every seat's, tells MACH's reviewer to load the skill and submit in MACH's format: you do nothing different for it.
+
 If it refuses, report the reason and stop.
 
 ### 2. Seat the panel
 
-Start one reviewer sub-agent per seat, all in the same message so they run in parallel. Use the reviewer agent (`mach-reviewer`) and set each sub-agent's model to its seat's `model`. If the agent is not available, use a general sub-agent on that model. Give each one exactly its prompt from `prompts` in what `start` printed, keyed by seat, and nothing else: it already names the brief, the checklist, the packet and the command to submit with, by their absolute paths.
+Start one reviewer sub-agent per seat, the project's own seats included, all in the same message so they run in parallel. Use the reviewer agent (`mach-reviewer`) and set each sub-agent's model to its seat's `model`. If the agent is not available, use a general sub-agent on that model. Give each one exactly its prompt from `prompts` in what `start` printed, keyed by seat, and nothing else: it already names the brief, the checklist, the packet and the command to submit with, by their absolute paths.
 
 ### 3. Tally
 
-When every reviewer has returned, run `REVIEW tally <ticket>`. Do not rely on what the reviewers told you: the station reads the votes they submitted. If it says a seat has not voted, apply Rule 3.
+When every reviewer has returned, run `REVIEW tally <ticket>`. Do not rely on what the reviewers told you: the station reads the votes they submitted. If it says a seat has not voted, apply Rule 3. A project's counting seat is held to that like MACH's own (one that handed in only plain words has not voted); an advisory seat that gave nothing is recorded as having given no findings, and the round is tallied without it. An advisory seat's findings are in `findings.md` under their own heading, marked advisory, and the outcome's `next` says how many there are and that they did not change the result: show them with the others, as advisory.
 
 | Outcome | Meaning | What you do |
 |---------|---------|-------------|

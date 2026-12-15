@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"mach/internal/config"
 	"mach/internal/store"
 )
 
@@ -185,6 +186,9 @@ func ProjectFiles(project string) (map[string][]byte, error) {
 	if !stations["run"] {
 		return nil, pluginErr("MACH's run skill is not installed in this project's .claude/skills.")
 	}
+	if err := seatSkills(project, skills, files, stations); err != nil {
+		return nil, err
+	}
 	agents, _ := filepath.Glob(filepath.Join(source, "agents", "mach-*.md"))
 	sort.Strings(agents)
 	for _, path := range agents {
@@ -238,6 +242,54 @@ func ProjectFiles(project string) (map[string][]byte, error) {
 	}{"mach", version, "MACH as installed in this project, loaded by the Factory for unattended runs. Generated; do not edit."})
 	files[".claude-plugin/plugin.json"] = plugin
 	return files, nil
+}
+
+// seatSkills adds the skills the project's own review seats name (review.extra_seats, 0.52.0) that are installed in
+// its .claude/skills, so a seat's reviewer can load one in an unattended run, as mach:<skill>. Copied as written: a
+// skill is the project's own guidance on how to review, and changes no tool the run allows. A seat whose skill is
+// elsewhere (the person's own folder, a plugin) is not seated in a supervised run; the review station says so.
+func seatSkills(project, skills string, files map[string][]byte, stations map[string]bool) error {
+	cfg, err := config.Load(project)
+	if err != nil {
+		return nil // the settings file is said elsewhere; MACH's own skills are still the plugin
+	}
+	seats, _ := cfg.Review.Seats()
+	for _, seat := range seats {
+		if seat.PluginSkill() || stations[seat.Skill] || notForTheFactory[seat.Skill] {
+			continue
+		}
+		dir := filepath.Join(skills, seat.Skill)
+		if info, err := os.Lstat(dir); err != nil || !info.IsDir() || !isFile(filepath.Join(dir, "SKILL.md")) {
+			continue
+		}
+		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() && d.Name() == "__pycache__" {
+				return filepath.SkipDir
+			}
+			if d.Type()&fs.ModeSymlink != 0 || !d.Type().IsRegular() {
+				return nil
+			}
+			rel, _ := filepath.Rel(dir, path)
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			files["skills/"+seat.Skill+"/"+filepath.ToSlash(rel)] = data
+			return nil
+		})
+		if err != nil {
+			return pluginErr("the skill %s, which the project's review seat %s names, could not be read: %v", seat.Skill, seat.Name, err)
+		}
+	}
+	return nil
+}
+
+func isFile(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular()
 }
 
 func isLink(path string) bool {

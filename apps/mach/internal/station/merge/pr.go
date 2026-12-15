@@ -164,6 +164,17 @@ func (j *job) prBodyWith(briefGuide bool) string {
 	for _, seat := range sortedKeys(votes) {
 		vs = append(vs, inert(seat, 40)+" "+inert(votes.Get(seat), 20))
 	}
+	// The project's advisory seats (0.52.0) are not among the votes: shown after them, marked.
+	for _, extra := range j.decision.Get("extra_seats").Objects() {
+		if !extra.Get("advisory").Truthy() {
+			continue
+		}
+		vote := extra.Get("vote").S()
+		if vote == "" || vote == "NONE" {
+			vote = "no vote"
+		}
+		vs = append(vs, inert(extra.Get("seat"), 40)+" "+inert(vote, 20)+" (advisory)")
+	}
 	blockers := j.decision.Get("blockers")
 	blockersText := "0"
 	if !blockers.Null() {
@@ -423,8 +434,8 @@ func (j *job) approvingFindings() (int, []finding) {
 		}
 	}
 	rank := func(f record.V) int {
-		if f.Get("severity").S() == "blocker" {
-			return 0
+		if f.Get("severity").S() == "blocker" && !f.Get("advisory").Truthy() {
+			return 0 // an advisory seat's blocker counts as an important note (0.52.0)
 		}
 		if f.Get("weight").S() == "nit" {
 			return 2
@@ -470,6 +481,9 @@ func findingText(seat string, f record.V) finding {
 			impact = "unstated"
 		}
 		label += fmt.Sprintf(" · security, %s impact", impact)
+	}
+	if f.Get("advisory").Truthy() {
+		label += " · advisory, did not change the outcome"
 	}
 	out := finding{label: label, title: safe(f.Get("title"), titleLimit, true), detail: safe(f.Get("detail"), detailLimit, false),
 		rule: safe(f.Get("rule"), ruleLimit, true), hadFile: f.Get("file").Truthy()}

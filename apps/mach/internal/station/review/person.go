@@ -113,7 +113,7 @@ type Rated struct {
 
 func (r *Rated) Words() string { return fmt.Sprintf("%s is rated %s. %s", r.Finding, r.Rating, r.Note) }
 
-var findingRef = regexp.MustCompile(`^(\d{1,3}(?:\.\d{1,3})?)/([a-z]+)/(\d{1,3})$`)
+var findingRef = regexp.MustCompile(`^(\d{1,3}(?:\.\d{1,3})?)/([a-z][a-z0-9-]{0,30})/(\d{1,3})$`) // a seat may be the project's own (0.52.0)
 
 // Rate records a person's rating of one finding, useful or not, beside the round's votes. Rating again replaces that
 // person's earlier rating of the same finding; a vote is never rewritten.

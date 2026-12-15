@@ -1402,6 +1402,21 @@ func TestBeltJSSeatsOnlyEverRunAsTheReviewer(t *testing.T) {
 	}
 }
 
+// A panel with the project's own seats (0.52.0) is five seats or more, each by its own name, and each still the reviewer:
+// nothing in the belt holds a panel to three seats.
+func TestBeltJSKeepsEverySeatOfALargerPanel(t *testing.T) {
+	var five []js
+	for _, role := range []string{"architecture", "security", "product", "team-panel", "house-rules"} {
+		five = append(five, js{"role": role, "model": "sonnet", "agent_type": "mach-reviewer", "prompt": "look"})
+	}
+	five[3]["agent_type"] = "our-review-skill" // a relay's copy that names the skill: still the reviewer
+	got := evalCases(t, section(t, beltSource(t), "cleanSeats"), js{"five": five}, "cleanSeats(v, 'mach-reviewer')")
+	seats := list(obj(got["five"])["seats"])
+	if len(seats) != 5 || obj(seats[3])["role"] != "team-panel" || obj(seats[3])["agent_type"] != "mach-reviewer" || obj(seats[4])["role"] != "house-rules" {
+		t.Errorf("%v", got["five"])
+	}
+}
+
 // The review's own commands carry the run's holder, which the review station needs once a person has taken the ticket.
 func TestBeltJSPassesItsHolderToTheReview(t *testing.T) {
 	needNode(t)

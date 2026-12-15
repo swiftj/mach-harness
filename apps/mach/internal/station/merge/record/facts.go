@@ -69,8 +69,8 @@ func Facts(in Input) map[string]any {
 				reviewer = seat
 			}
 			for _, f := range vote.Get("findings").Objects() {
-				if f.Get("severity").S() != "blocker" {
-					continue
+				if f.Get("severity").S() != "blocker" || f.Get("advisory").Truthy() {
+					continue // an advisory seat's blocker counts as an important note (0.52.0)
 				}
 				var class any
 				if f.Get("class").S() == "security" {

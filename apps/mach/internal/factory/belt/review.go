@@ -63,7 +63,9 @@ type Panel struct {
 	HumanApprovalRequired bool   `json:"human_approval_required"`
 	DiffStat              string `json:"diff_stat"`
 	Seats                 []Seat `json:"seats"`
-	Next                  string `json:"next"`
+	// ExtraSeatsSaid is one sentence for each of the project's own seats that is not seated, with what to do (0.52.0).
+	ExtraSeatsSaid []string `json:"extra_seats_said,omitzero"`
+	Next           string   `json:"next"`
 }
 
 func (p *Panel) Words() string {
@@ -94,7 +96,7 @@ func (b *Belt) SeatPanel(c *cli.Call, id, holder string) (*Panel, error) {
 	}
 	home := skillDir(r.project, "review")
 	p := &Panel{Round: started.Round, MaxRounds: started.MaxRounds, Risk: started.Risk, ApprovalsNeeded: started.ApprovalsNeeded,
-		HumanApprovalRequired: started.HumanApprovalRequired, DiffStat: started.DiffStat, Seats: []Seat{},
+		HumanApprovalRequired: started.HumanApprovalRequired, DiffStat: started.DiffStat, Seats: []Seat{}, ExtraSeatsSaid: started.ExtraSeatsSaid,
 		Next: "Start every seat at once, each a fresh sub-agent of its agent_type on its model, with exactly its prompt. Then run review-tally."}
 	for _, seat := range started.Panel {
 		prompt := started.Prompts[seat.Role]

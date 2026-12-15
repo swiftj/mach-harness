@@ -24,7 +24,10 @@ type Tallied struct {
 	Blockers        int               `json:"blockers"`
 	Overruled       []string          `json:"overruled_blockers_from"`
 	Findings        string            `json:"findings"`
-	Next            string            `json:"next"`
+	// The project's own seats (0.52.0): how each did, and how many advisory findings there are.
+	ExtraSeats       []ExtraSeatOutcome `json:"extra_seats,omitzero"`
+	AdvisoryFindings int                `json:"advisory_findings,omitzero"`
+	Next             string             `json:"next"`
 }
 
 func (t *Tallied) Words() string { return t.Outcome + ". " + t.Next }
@@ -153,16 +156,24 @@ func (s *Station) Tally(ctx context.Context, t *work.Ticket) (*Tallied, error) {
 	if found, _ := store.ReadOr(filepath.Join(r.folder, "decision.json"), &earlier); found {
 		return nil, refusal.Newf("already-tallied", "This round was already tallied: %s. A decision is not recounted; a new round follows a new build.", earlier.Outcome)
 	}
-	votes := r.votes()
+	all := r.votes()
+	// Every seat that counts must vote first, a project's counting seat as MACH's own; an advisory seat that gave
+	// nothing is recorded as having given no findings, and the round is tallied without it.
 	var absent []string
-	for _, role := range r.packet.Seats() {
-		if voteOf(votes, role) == nil {
-			absent = append(absent, role)
+	for _, seat := range r.packet.Panel {
+		if !seat.Counting() {
+			continue
+		}
+		if v := voteOf(all, seat.Role); v == nil {
+			absent = append(absent, seat.Role)
+		} else if !v.Voted() {
+			absent = append(absent, seat.Role+" (it gave only plain words)")
 		}
 	}
 	if len(absent) > 0 {
 		return nil, refusal.Newf("votes-missing", "No vote yet from: %s. Every seat must submit findings before the tally.", strings.Join(absent, ", "))
 	}
+	votes := counting(all)
 	p := r.packet
 	approvals, blockers, securityBlockers := 0, 0, 0
 	for _, v := range votes {
@@ -214,7 +225,9 @@ func (s *Station) Tally(ctx context.Context, t *work.Ticket) (*Tallied, error) {
 	exceptable := len(vetoing) > 0 && (outcome == "REJECTED" || outcome == "ESCALATE") && !p.Tuning && recount(d, d.BlockersBySeat, vetoing).Passes
 	d.Exceptable = &exceptable
 	d.SecurityScan = r.scanDecision(votes)
-	if err := store.WriteFile(findingsPath, []byte(r.findingsMarkdown(votes, outcome)), 0o644); err != nil {
+	d.ExtraSeats, d.AdvisoryFindings = extraOutcomes(p, all)
+	d.ExtraSeatsSaid = p.ExtraSeatsSaid
+	if err := store.WriteFile(findingsPath, []byte(r.findingsMarkdown(all, outcome)), 0o644); err != nil {
 		return nil, err
 	}
 	if err := r.writeDecision(r.folder, d); err != nil {
@@ -239,8 +252,18 @@ func (s *Station) Tally(ctx context.Context, t *work.Ticket) (*Tallied, error) {
 	for k, v := range byRole {
 		votesData[k] = v
 	}
-	log.Record("review.decided", "review", map[string]any{"round": d.Round, "decision": outcome, "approvals": approvals, "needed": p.ApprovalsNeeded,
-		"votes": votesData, "blockers": blockers, "security_veto": d.SecurityVeto, "human_approval_required": d.HumanApprovalRequired})
+	decided := map[string]any{"round": d.Round, "decision": outcome, "approvals": approvals, "needed": p.ApprovalsNeeded,
+		"votes": votesData, "blockers": blockers, "security_veto": d.SecurityVeto, "human_approval_required": d.HumanApprovalRequired}
+	advisoryVotes := map[string]any{}
+	for _, v := range all {
+		if v.advisory {
+			advisoryVotes[v.role] = v.vote.Vote
+		}
+	}
+	if len(advisoryVotes) > 0 || d.AdvisoryFindings > 0 {
+		decided["advisory_votes"], decided["advisory_findings"] = advisoryVotes, d.AdvisoryFindings
+	}
+	log.Record("review.decided", "review", decided)
 	log.Exit("review", map[string]any{"outcome": outcome, "stage": stageOf[outcome], "round": d.Round})
 	if outcome == "AWAITING_HUMAN" {
 		log.Record(work.Entered, "human-approval", map[string]any{"stage": "awaiting-human", "round": d.Round})
@@ -277,8 +300,54 @@ func (s *Station) Tally(ctx context.Context, t *work.Ticket) (*Tallied, error) {
 			"same from the Factory Floor; the builder then gets one more round on this branch. Do not send it to the build station until then. "+
 			"Label the ticket 'blocked-requires-sme', set its state to blocked, and give the person the findings.", r.counted(p.Round), t.ID)
 	}
+	next += extraWords(d.ExtraSeats, d.AdvisoryFindings)
 	return &Tallied{Outcome: outcome, Round: d.Round, Risk: d.Risk, Approvals: approvals, ApprovalsNeeded: p.ApprovalsNeeded, Votes: byRole,
-		Blockers: blockers, Overruled: overruled, Findings: findingsPath, Next: next}, nil
+		Blockers: blockers, Overruled: overruled, Findings: findingsPath, ExtraSeats: d.ExtraSeats, AdvisoryFindings: d.AdvisoryFindings, Next: next}, nil
+}
+
+// extraOutcomes are how each of the project's own seats did, and how many advisory findings the round has (an advisory
+// seat's, and any seat's plain words).
+func extraOutcomes(p *Packet, all []castVote) ([]ExtraSeatOutcome, int) {
+	advisory := 0
+	for _, v := range all {
+		for _, f := range v.vote.Findings {
+			if f.Advisory {
+				advisory++
+			}
+		}
+	}
+	var out []ExtraSeatOutcome
+	for _, seat := range p.Panel {
+		if !seat.Extra {
+			continue
+		}
+		o := ExtraSeatOutcome{Seat: seat.Role, Skill: seat.Skill, Counts: !seat.Advisory, Advisory: seat.Advisory, Gave: "no findings"}
+		if v := voteOf(all, seat.Role); v != nil {
+			o.Vote, o.Findings, o.Gave = v.Vote, len(v.Findings), "findings"
+			if !v.Voted() {
+				o.Gave = "free text"
+			}
+		}
+		out = append(out, o)
+	}
+	return out, advisory
+}
+
+// extraWords is what the outcome sentence adds for the project's own seats: how many advisory findings there are and
+// that they did not change the result, and each advisory seat that gave nothing.
+func extraWords(seats []ExtraSeatOutcome, advisory int) string {
+	out := ""
+	if advisory == 1 {
+		out += " 1 advisory finding is listed in the findings with the others; it did not change the result."
+	} else if advisory > 1 {
+		out += fmt.Sprintf(" %d advisory findings are listed in the findings with the others; they did not change the result.", advisory)
+	}
+	for _, s := range seats {
+		if s.Advisory && s.Gave == "no findings" {
+			out += fmt.Sprintf(" The advisory %s seat gave no findings, so the round was tallied without it.", s.Seat)
+		}
+	}
+	return out
 }
 
 // scanDecision is what the scan flagged and how each item was answered (this round, or carried from an earlier one).
@@ -419,7 +488,14 @@ func plainPtr(s *string) string {
 func (r *round) findingsMarkdown(votes []castVote, outcome string) string {
 	var tallies []string
 	for _, v := range votes {
-		tallies = append(tallies, v.role+": "+v.vote.Vote)
+		shown := v.role + ": " + v.vote.Vote
+		if !v.vote.Voted() {
+			shown = v.role + ": plain words, no vote"
+		}
+		if v.advisory {
+			shown += " (advisory)"
+		}
+		tallies = append(tallies, shown)
 	}
 	lines := []string{fmt.Sprintf("# Review findings for %s, round %d", r.t.ID, r.counted(r.packet.Round)), "",
 		fmt.Sprintf("Outcome: %s. %s.", outcome, strings.Join(tallies, ", ")), ""}
@@ -429,8 +505,9 @@ func (r *round) findingsMarkdown(votes []castVote, outcome string) string {
 		nits    bool
 	}{
 		{"Blockers: each must be fixed", (*Finding).Blocker, false},
-		{"Notes: do not block", func(f *Finding) bool { return f.Severity == "note" && !f.Nit() }, false},
-		{"Nits: do not block", (*Finding).Nit, true},
+		{"Notes: do not block", func(f *Finding) bool { return f.Severity == "note" && !f.Nit() && !f.Advisory }, false},
+		{"Nits: do not block", func(f *Finding) bool { return f.Nit() && !f.Advisory }, true},
+		{"Advisory: from the project's own seats, do not change the outcome", func(f *Finding) bool { return f.Advisory }, false},
 	}
 	for _, sec := range sections {
 		type item struct {
@@ -475,7 +552,14 @@ func (r *round) findingsMarkdown(votes []castVote, outcome string) string {
 					rule += " Newly found in this round."
 				}
 			}
-			lines = append(lines, fmt.Sprintf("%d. **%s** (%s; %s).%s %s", i+1, it.f.Title, it.role, where, rule, it.f.Detail))
+			who := it.role
+			if it.f.Advisory {
+				who = it.role + ", advisory " + it.f.Severity
+				if it.f.Weight != "" {
+					who += ", " + it.f.Weight
+				}
+			}
+			lines = append(lines, fmt.Sprintf("%d. **%s** (%s; %s).%s %s", i+1, it.f.Title, who, where, rule, it.f.Detail))
 		}
 		for _, v := range dropped {
 			s := "s"
@@ -490,7 +574,19 @@ func (r *round) findingsMarkdown(votes []castVote, outcome string) string {
 		}
 		lines = append(lines, "")
 	}
-	lines = append(lines, scanMarkdown(r.scanDecision(votes))...)
+	var quiet []string
+	for _, seat := range r.packet.Panel {
+		if seat.Extra && seat.Advisory && voteOf(votes, seat.Role) == nil {
+			quiet = append(quiet, fmt.Sprintf("- The advisory %s seat gave no findings, so the round was tallied without it.", seat.Role))
+		}
+	}
+	for _, said := range r.packet.ExtraSeatsSaid {
+		quiet = append(quiet, "- "+said)
+	}
+	if len(quiet) > 0 {
+		lines = append(append(append(lines, "## The project's own seats", ""), quiet...), "")
+	}
+	lines = append(lines, scanMarkdown(r.scanDecision(counting(votes)))...)
 	amendments := r.packet.Amendments
 	if amendments == nil {
 		amendments = packetAmendments(r.cell)

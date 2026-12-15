@@ -40,7 +40,9 @@ type Started struct {
 	OwedAfterRelease      []string          `json:"owed_after_release,omitzero"`
 	SecurityScan          StartedScan       `json:"security_scan"`
 	Prompts               map[string]string `json:"prompts"`
-	Next                  string            `json:"next"`
+	// ExtraSeatsSaid is one sentence for each of the project's own seats that is not seated, with what to do (0.52.0).
+	ExtraSeatsSaid []string `json:"extra_seats_said,omitzero"`
+	Next           string   `json:"next"`
 }
 
 // StartedScan is the scan in counts, as start says it.
@@ -57,10 +59,18 @@ type StartedScan struct {
 func (s *Started) Words() string {
 	var seats []string
 	for _, seat := range s.Panel {
-		seats = append(seats, seat.Role+" on "+seat.Model)
+		shown := seat.Role + " on " + seat.Model
+		if seat.Advisory {
+			shown += " (advisory)"
+		}
+		seats = append(seats, shown)
 	}
-	return fmt.Sprintf("Review round %d of %d started: %s risk, %d approvals needed, seats %s.\n%s", s.Round, s.MaxRounds, s.Risk,
-		s.ApprovalsNeeded, strings.Join(seats, ", "), s.Next)
+	said := ""
+	for _, line := range s.ExtraSeatsSaid {
+		said += "\n" + line
+	}
+	return fmt.Sprintf("Review round %d of %d started: %s risk, %d approvals needed, seats %s.%s\n%s", s.Round, s.MaxRounds, s.Risk,
+		s.ApprovalsNeeded, strings.Join(seats, ", "), said, s.Next)
 }
 
 const (
@@ -152,6 +162,11 @@ func (s *Station) Start(ctx context.Context, t *work.Ticket) (*Started, error) {
 	if found.Flagged && !tuning {
 		found.PanelChange = strengthenForScan(r.cfg, &rules, risk)
 	}
+	home := ""
+	if t.Env.Getenv != nil {
+		home = t.Env.Getenv("HOME")
+	}
+	extraSaid := seatExtras(r.cfg, risk, t.Project, home, t.Env.Supervised(), &rules)
 	reasons := []string{}
 	if rules.human {
 		reasons = append(reasons, "the change is "+risk+" risk")
@@ -293,6 +308,7 @@ func (s *Station) Start(ctx context.Context, t *work.Ticket) (*Started, error) {
 	p.EvidenceMode = r.packetEvidenceMode()
 	p.Proof = r.packetProof()
 	p.OwedAfterRelease = r.packetAfterRelease()
+	p.ExtraSeatsSaid = extraSaid
 	if span != "" {
 		p.Size, p.Large = r.packetSize(ctx, baseline, head)
 	}
@@ -312,13 +328,21 @@ func (s *Station) Start(ctx context.Context, t *work.Ticket) (*Started, error) {
 	log.Gate("review", "review.start", "pass", nil, false, nil)
 	log.Record(work.Entered, "review", map[string]any{"stage": stage, "head": work.Short(head), "round": p.Round})
 	var roles []string
+	advisory := []string{}
 	models := map[string]any{}
 	for _, seat := range rules.panel {
 		roles = append(roles, seat.Role)
 		models[seat.Role] = seat.Model
+		if seat.Advisory {
+			advisory = append(advisory, seat.Role)
+		}
 	}
-	log.Record("review.round_started", "review", map[string]any{"round": p.Round, "max_rounds": p.MaxRounds, "risk": risk, "tuning": tuning,
-		"seats": roles, "models": models, "approvals_needed": rules.approvals, "human_approval_required": p.HumanApprovalRequired, "delta": delta != nil})
+	started := map[string]any{"round": p.Round, "max_rounds": p.MaxRounds, "risk": risk, "tuning": tuning,
+		"seats": roles, "models": models, "approvals_needed": rules.approvals, "human_approval_required": p.HumanApprovalRequired, "delta": delta != nil}
+	if len(advisory) > 0 {
+		started["advisory_seats"] = advisory
+	}
+	log.Record("review.round_started", "review", started)
 
 	toAnswer := 0
 	for _, s := range found.Secrets {
@@ -336,8 +360,9 @@ func (s *Station) Start(ctx context.Context, t *work.Ticket) (*Started, error) {
 		DiffStat: p.DiffStat,
 		SecurityScan: StartedScan{Enabled: found.Enabled, Flagged: found.Flagged, Secrets: len(found.Secrets), Dependencies: len(found.Dependencies),
 			ToAnswer: toAnswer, AnsweringSeat: found.AnsweringSeat, PanelChange: found.PanelChange},
-		Prompts: s.prompts(t, rules.panel, out0(r.folder)),
-		Next:    "Start one fresh reviewer per panel seat, in parallel, each as the sub-agent in `agent_type`, on its seat's model, with exactly its prompt from `prompts`. Then run tally."}
+		Prompts: s.prompts(t, rules.panel, out0(r.folder)), ExtraSeatsSaid: extraSaid,
+		Next: "Start one fresh reviewer per panel seat, the project's own seats included, in parallel, each as the sub-agent in `agent_type`, " +
+			"on its seat's model, with exactly its prompt from `prompts`. Then run tally."}
 	if p.OwedAfterRelease != nil {
 		out.OwedAfterRelease = p.OwedAfterRelease.Said
 	}
@@ -354,6 +379,10 @@ func (s *Station) prompts(t *work.Ticket, panel []Seat, packet string) map[strin
 	mach := work.MachCommand(t.Project)
 	out := map[string]string{}
 	for _, seat := range panel {
+		if seat.Extra {
+			out[seat.Role] = extraPrompt(t, seat, home, packet, mach)
+			continue
+		}
 		roles := []string{seat.Role}
 		if seat.Role == "general" {
 			roles = threeSeats
@@ -371,6 +400,31 @@ func (s *Station) prompts(t *work.Ticket, panel []Seat, packet string) map[strin
 		}, "\n")
 	}
 	return out
+}
+
+// extraPrompt is a project's own seat's prompt: MACH's reviewer, told to load the project's skill and review the way it
+// says, then submit in MACH's format with the same command as every seat (0.52.0). The skill is the project's guidance
+// on how to review; where the reviewer writes, what it runs and how it submits stay the brief's.
+func extraPrompt(t *work.Ticket, seat Seat, home, packet, mach string) string {
+	skill := "'" + seat.Skill + "'"
+	if !strings.Contains(seat.Skill, ":") {
+		skill += " (in a supervised Factory run it is 'mach:" + seat.Skill + "')"
+	}
+	vote := "Your seat is advisory: your findings are recorded, shown and given to the builder, and your vote never changes the outcome."
+	if !seat.Advisory {
+		vote = "Your seat counts: your vote is counted with the panel's, and any blocker you find is a reject."
+	}
+	submit := fmt.Sprintf("%s review submit %s --reviewer %s", mach, t.ID, seat.Role)
+	return strings.Join([]string{
+		fmt.Sprintf("You are the %s reviewer for MACH ticket %s, a seat the project added with its own review skill.", seat.Role, t.ID),
+		"Brief (read first, follow exactly; its section \"A seat that uses the project's own skill\" is yours): " + filepath.Join(home, "references", "reviewer-brief.md"),
+		"Your skill: load " + skill + " with the Skill tool and review the change the way it says, using the review packet for where everything is. " +
+			"It tells you how to review; where you write, which commands you run and how you submit are the brief's.",
+		"Review packet: " + packet,
+		vote,
+		"Submit with: " + submit,
+		"Only if you cannot write your findings in MACH's format, hand in plain words instead: " + submit + " --text-file <a file you wrote in the packet's review_dir>",
+	}, "\n")
 }
 
 func (s *Station) evals(ctx context.Context, t *work.Ticket, head string) jsontext.Value {

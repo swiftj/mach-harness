@@ -259,7 +259,11 @@ func reviewSection(t text, root string, again *follows) []string {
 		var findings []string
 		total := 0
 		for _, seat := range seats {
-			lines = append(lines, fmt.Sprintf("- %s: %s", t.one(seat, 40), t.one(votes[seat].Get("vote"), 20)))
+			line := fmt.Sprintf("- %s: %s", t.one(seat, 40), t.one(votes[seat].Get("vote"), 20))
+			if votes[seat].Get("advisory").Truthy() {
+				line += " (advisory: the project's own seat, whose vote does not change the outcome)"
+			}
+			lines = append(lines, line)
 		}
 		for _, seat := range seats {
 			for _, f := range votes[seat].Get("findings").Objects() {
@@ -324,6 +328,9 @@ func findingLine(t text, seat string, f V) string {
 	}
 	if f.Get("class").S() == "security" {
 		label += ", security, " + t.one(f.Get("impact"), 20, "unstated") + " impact"
+	}
+	if f.Get("advisory").Truthy() {
+		label += ", advisory"
 	}
 	where := "no file"
 	if f.Get("file").Truthy() {
