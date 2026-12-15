@@ -41,7 +41,8 @@ func Build() build.Needs { return build.Needs{} }
 // shipped.read with current.read_specs), from which neighbouring scenarios are chosen. System is the real machine.
 func Verify() verify.Needs { return verify.Needs{ShippedSpecs: current.ForVerify} }
 
-// Review is the review station's needs: the observe station's eval packet and the merge station's change record.
+// Review is the review station's needs: the observe station's eval packet, the merge station's change record, and
+// its reading of people's reviews on a pull request.
 func Review() review.Needs {
 	return review.Needs{
 		Evals: func(_ context.Context, project, ticket, head string) jsontext.Value {
@@ -60,6 +61,20 @@ func Review() review.Needs {
 				return false
 			}
 			return record.Holds(ctx, workDir, &e, head, bases...)
+		},
+		PullRequestReviews: func(c *cli.Call, ticket, address string) (*review.OutsideReview, error) {
+			read, err := merge.ReadReviews(c, ticket, address)
+			if err != nil {
+				return nil, err
+			}
+			out := &review.OutsideReview{PullRequest: read.PullRequest, Decision: read.Decision}
+			for _, r := range read.Reviews {
+				out.Reviews = append(out.Reviews, review.OutsideVerdict{By: r.By, State: r.State, Body: r.Body, At: r.At})
+			}
+			for _, k := range read.Comments {
+				out.Comments = append(out.Comments, review.OutsideComment{By: k.By, Path: k.Path, Line: k.Line, Body: k.Body})
+			}
+			return out, nil
 		},
 	}
 }

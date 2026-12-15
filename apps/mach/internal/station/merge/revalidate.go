@@ -402,6 +402,11 @@ func (j *job) landedOverlap(before, mainHead string) overlap {
 	if landedBase != "" {
 		o.commits = strings.Fields(out(j.c, j.work, "rev-list", "--no-merges", before+".."+mainHead))
 	}
+	// What this ticket itself landed before a person sent it back (squashed, perhaps) is not work that landed since.
+	if after := j.afterEarlierLanding(j.work, landedBase, mainHead); after != landedBase {
+		landedBase = after
+		o.commits = strings.Fields(out(j.c, j.work, "rev-list", "--no-merges", mainHead, "^"+before, "^"+after))
+	}
 	landed, ok1 := j.changedBetween(landedBase, mainHead)
 	own, ok2 := j.changedBetween(ticketBase, approved)
 	if landedBase == "" || ticketBase == "" || !ok1 || !ok2 {

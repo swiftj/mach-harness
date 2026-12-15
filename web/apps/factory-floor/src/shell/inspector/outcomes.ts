@@ -388,6 +388,12 @@ export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
   "already-started": "the station's work had already started",
   "no-cell": "the ticket has no workspace yet",
   "unknown-task": "the plan has no such task",
+  // 0.51.0: the way back cleanup keeps for a merged ticket, and opening it again (cleanup reopen)
+  "way-back-not-kept": "the way back to the ticket could not be kept, so nothing was removed",
+  "ticket-abandoned": "the ticket was abandoned, so its work was not kept",
+  "nothing-kept": "nothing of the ticket's work was kept when it was cleaned up",
+  "kept-copy-unreadable": "the kept copy of the ticket's folder could not be read",
+  "checkout-not-made": "the ticket's checkout could not be made again",
 };
 
 /**

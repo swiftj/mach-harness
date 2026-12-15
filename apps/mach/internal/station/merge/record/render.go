@@ -81,6 +81,8 @@ func Render(in Input) string {
 				"renumbered to %s (%s) in this change, so the main branch holds one spec per number.",
 				t.one(o.Get("slice_id"), 40), t.one(o.Get("spec"), 120), t.one(o.Get("to"), 40), t.one(o.Get("as"), 120)), "")
 	}
+	again := followsOf(info)
+	lines = append(lines, followsSection(t, again)...)
 	lines = append(lines, ticketSection(t, info, in.Ticket, in.JiraURL)...)
 	lines = append(lines, "## Why", "")
 	lines = append(lines, t.block(readText(filepath.Join(in.Root, "intent.md")), IntentLimit)...)
@@ -91,8 +93,8 @@ func Render(in Input) string {
 	lines = append(lines, policiesSection(t, spec, info)...)
 	lines = append(lines, effectsSection(t, spec, info)...)
 	lines = append(lines, planSection(t, in.Root, info)...)
-	lines = append(lines, verificationSection(t, in.Root)...)
-	lines = append(lines, reviewSection(t, in.Root)...)
+	lines = append(lines, verificationSection(t, in.Root, again)...)
+	lines = append(lines, reviewSection(t, in.Root, again)...)
 	lines = append(lines, buildSection(t, in.Root)...)
 	lines = append(lines, commitsSection(in.Commits)...)
 	lines = append(lines, factsSection(Facts(in))...)

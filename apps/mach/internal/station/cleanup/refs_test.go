@@ -68,7 +68,7 @@ func TestKeptRefs(t *testing.T) {
 		if done.str("replans_bundle") != "LOCAL-001/replans.bundle" || !slices.Equal(strs(done.get("replan_refs_deleted")), []string{replanRef}) || done.get("replan_note") != nil {
 			t.Fatal(done)
 		}
-		if !slices.Equal(s.refs(), []string{otherRef}) {
+		if !slices.Equal(s.setAsideRefs(), []string{otherRef}) {
 			t.Fatal("another ticket's ref is never touched", s.refs())
 		}
 		if s.restored(done, replanRef) != tip {
@@ -84,7 +84,7 @@ func TestKeptRefs(t *testing.T) {
 			t.Fatal(p)
 		}
 		done := s.ok("run", "LOCAL-001", "--keep-archive")
-		if done.get("replans_bundle") != nil || !slices.Equal(strs(done.get("replan_refs_deleted")), []string{replanRef}) || len(s.refs()) != 0 ||
+		if done.get("replans_bundle") != nil || !slices.Equal(strs(done.get("replan_refs_deleted")), []string{replanRef}) || len(s.setAsideRefs()) != 0 ||
 			has(s.members("LOCAL-001.tar.gz"), "LOCAL-001/replans.bundle") {
 			t.Fatal(done)
 		}
@@ -115,7 +115,7 @@ func TestKeptRefs(t *testing.T) {
 			t.Fatal(got)
 		}
 		done := s.ok("run", "LOCAL-001", "--keep-archive")
-		if len(done.list("replan_refs_deleted")) != 2 || !slices.Equal(s.refs(), []string{otherRef}) || s.restored(done, laneRef) != tip {
+		if len(done.list("replan_refs_deleted")) != 2 || !slices.Equal(s.setAsideRefs(), []string{otherRef}) || s.restored(done, laneRef) != tip {
 			t.Fatal(done)
 		}
 	})

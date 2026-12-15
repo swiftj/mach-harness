@@ -24,6 +24,7 @@ import { costWords, feedParts, modelWords } from "./words";
 import { EpicName, issueWords } from "./Epic";
 import { CommandsPart, LanesPart } from "./Lanes";
 import { ParkedPart } from "../parked/ParkedPart";
+import { LandedPart } from "../needs/LandedPart";
 import { ToolingChanges } from "../tooling/ToolingChanges";
 import type { CommandsPanel, LanesPanel } from "./lanesModel";
 
@@ -230,6 +231,8 @@ export function TicketPanel({
       )}
       </>
       )}
+      {/* 0.51.0: a merged or closed ticket MACH can still send back with a person's review. Quiet: nothing waits on it. */}
+      {row.parking ? null : <LandedPart ticketId={row.ticketId} frame={(title, children) => <Part title={title}>{children}</Part>} />}
       <Part title="Where the time went">
         <TimeBars times={row.times} />
       </Part>

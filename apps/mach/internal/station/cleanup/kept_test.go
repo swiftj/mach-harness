@@ -262,7 +262,7 @@ func TestWithNoArchiveARePlansRefsStayInGitWithCommandsThatBringThemBack(t *test
 	}
 	done := s.ok("run", "LOCAL-001")
 	s.noArchive(done)
-	got := s.refs()
+	got := s.setAsideRefs()
 	slices.Sort(got)
 	want := slices.Clone(refs)
 	slices.Sort(want)
@@ -372,16 +372,18 @@ func TestForget(t *testing.T) {
 		listed := s.ok("forget", "LOCAL-001")
 		entry := answer(listed.list("tickets")[0].(map[string]any))
 		if listed.str("status") != "LISTED" || entry.list("refs")[0].(map[string]any)["ref"] != "refs/mach/replan/LOCAL-001/1" || entry.str("branch.name") != branch ||
-			!slices.Equal(strs(entry.get("archives")), []string{".factory/archive/LOCAL-001.tar.gz"}) || !strings.Contains(listed.str("note"), "mach cleanup forget LOCAL-001 --confirm") {
+			!slices.Equal(strs(entry.get("archives")), []string{".factory/archive/LOCAL-001.tar.gz", ".factory/archive/kept/LOCAL-001.tar.gz"}) ||
+			entry.list("refs")[1].(map[string]any)["ref"] != "refs/mach/landed/LOCAL-001" || !strings.Contains(listed.str("note"), "mach cleanup forget LOCAL-001 --confirm") {
 			t.Fatal(listed)
 		}
-		if len(s.refs()) != 2 || !strings.Contains(s.branches(), branch) {
+		if len(s.refs()) != 3 || !strings.Contains(s.branches(), branch) {
 			t.Fatal("without --confirm nothing is deleted")
 		}
 		done := s.ok("forget", "LOCAL-001", "--confirm")
 		deleted := strs(answer(done.list("tickets")[0].(map[string]any)).get("deleted"))
 		slices.Sort(deleted)
-		if done.str("status") != "FORGOTTEN" || !slices.Equal(deleted, []string{".factory/archive/LOCAL-001.tar.gz", branch, "refs/mach/replan/LOCAL-001/1"}) {
+		if done.str("status") != "FORGOTTEN" || !slices.Equal(deleted, []string{".factory/archive/LOCAL-001.tar.gz", ".factory/archive/kept/LOCAL-001.tar.gz", branch,
+			"refs/mach/landed/LOCAL-001", "refs/mach/replan/LOCAL-001/1"}) {
 			t.Fatal(done)
 		}
 		if !slices.Equal(s.refs(), []string{"refs/mach/replan/LOCAL-0011/1"}) || strings.Contains(s.branches(), branch) || len(s.tarballs()) != 0 || len(s.records()) != 1 {

@@ -11,6 +11,7 @@ import (
 	"mach/internal/gitx"
 	"mach/internal/refusal"
 	"mach/internal/store"
+	"mach/internal/work"
 )
 
 func ticketFolders(project string) []string {
@@ -73,6 +74,23 @@ func prunable(ctx context.Context, project string) []Prunable {
 	return found
 }
 
+// reopened reports whether the ticket's folder was put back by mach cleanup reopen and not cleaned up since.
+func reopened(folder string) bool {
+	events := (&work.Log{Dir: folder}).Events()
+	for i := len(events) - 1; i >= 0; i-- {
+		if e := events[i]; e.Type == work.GateEvaluated && e.Station == "cleanup" {
+			gate, _ := e.Data["gate"].(string)
+			if gate == "cleanup.reopen" {
+				return true
+			}
+			if gate == "cleanup.run" && e.Data["outcome"] == "pass" {
+				return false
+			}
+		}
+	}
+	return false
+}
+
 // ListOrphans lists, and never removes, tickets that look finished or broken; prune also drops Git's stale records of
 // worktrees, touching no file.
 func ListOrphans(ctx context.Context, project string, prune bool) (*Orphans, error) {
@@ -96,7 +114,10 @@ func ListOrphans(ctx context.Context, project string, prune bool) (*Orphans, err
 				if !isDir(filepath.Join(folder, "repo")) {
 					o.Reasons = append(o.Reasons, "cell.json says the ticket has a worktree, but repo/ is missing.")
 				}
-				if info.Branch != "" && branchExists(ctx, project, info.Branch) && mergedInto(ctx, project, info.Branch, refs) != "" {
+				// A ticket opened again after it landed, or sent back to its builder by a review that came after: its branch
+				// is merged and that is expected while the review is settled. Neither finished nor broken (0.51.0).
+				waiting := (info.Stage == "merged" && reopened(folder)) || (len(info.LandedBefore) > 0 && !slices.Contains(doneStages, info.Stage))
+				if !waiting && info.Branch != "" && branchExists(ctx, project, info.Branch) && mergedInto(ctx, project, info.Branch, refs) != "" {
 					if slices.Contains(doneStages, info.Stage) {
 						o.Reasons = append(o.Reasons, fmt.Sprintf("The branch %s is merged into %s.", info.Branch, name))
 					} else {

@@ -61,7 +61,10 @@ type RunRecord struct {
 	RecordsPublish         *Published   `json:"records_publish,omitzero"`
 	Deleted                *Deleted     `json:"deleted,omitzero"`
 	KeptInGit              *KeptInGit   `json:"kept_in_git,omitzero"`
-	Rest                   store.Rest   `json:"-"`
+	// FollowOn is how many earlier landings of this ticket a person sent back (cell.json's landed_before): this record is
+	// of a landing after a review that arrived once the ticket had landed. Left out for a ticket's first landing.
+	FollowOn int        `json:"follow_on,omitzero"`
+	Rest     store.Rest `json:"-"`
 }
 
 // Integration is what landed, and where. Every commit named was checked against the default branch before the ticket
@@ -425,6 +428,7 @@ func runRecord(c *cell, p *Plan, closedAt, archive string) *RunRecord {
 		r.ChangeRecord = changeRef(c.info.ChangeRecord)
 	}
 	r.SlowTests = slowTests(c, build)
+	r.FollowOn = len(c.info.LandedBefore)
 	return r
 }
 

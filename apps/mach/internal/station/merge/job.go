@@ -51,6 +51,7 @@ type job struct {
 	summary      record.V // evidence/summary.json, the verify station's
 
 	auto        bool // merge.mode is "auto"
+	despite     bool // --despite-review: a person merges over a "changes requested" on the pull request
 	method      string
 	records     record.Settings
 	jira        string // the slice's Jira key, checked

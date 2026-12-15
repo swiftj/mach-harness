@@ -267,6 +267,10 @@ func checkRecord(t *testing.T, item *Ticket) {
 		if slices.Contains(ks, "park") || ks[0] != "unpark" {
 			t.Errorf("%s: a parked ticket offers Unpark first and no Park: %v", item.TicketID, ks)
 		}
+	} else if item.State == "landed" {
+		if slices.Contains(ks, "park") {
+			t.Errorf("%s: a landed ticket waits for nothing and offers no Park: %v", item.TicketID, ks)
+		}
 	} else {
 		if at := slices.Index(ks, "park"); at != len(ks)-1 || item.Options[at].Recommended {
 			t.Errorf("%s: park comes last and is never recommended: %v", item.TicketID, ks)
@@ -303,6 +307,9 @@ func checkRecord(t *testing.T, item *Ticket) {
 		wantTakes := []string{}
 		if o.Key == "carry-on" || o.Key == "resolve-main" {
 			wantTakes = []string{"guidance"}
+		}
+		if o.Key == "send-back" && slices.Contains(fromPRStates, item.State) {
+			wantTakes = []string{"from_pr"}
 		}
 		if !slices.Equal(o.Takes, wantTakes) {
 			t.Errorf("%s: %s takes %v", item.TicketID, o.Key, o.Takes)

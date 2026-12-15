@@ -104,6 +104,7 @@ import { verificationWords } from "../../stopped/model";
 import { useNeeds } from "../../needs/context";
 import { DecidePanel } from "../../needs/Decide";
 import { parkedSaid } from "../../needs/model";
+import { LandedPart } from "../../needs/LandedPart";
 import { historyEndedAt, useSceneStore } from "../../scene";
 import { isStale, type FactoryStatus } from "../../scene/connection";
 import { dollars } from "../../text/money";
@@ -433,6 +434,8 @@ export function CellAnatomy({ cell }: { cell: CellState }) {
         </Section>
       ) : null}
       {stopped ? <CellStopped cell={cell} /> : null}
+      {/* 0.51.0: a merged or closed ticket MACH can still send back with a person's review. Quiet: nothing waits on it. */}
+      {parking ? null : <LandedPart ticketId={cell.ticketId} />}
       <Section title="Details">
         <Facts
           facts={[

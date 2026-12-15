@@ -84,12 +84,14 @@ type Plan struct {
 	KeepBranch           bool              `json:"keep_branch"`
 	KeepInGit            []string          `json:"keep_in_git"`
 	ArchiveThen          *string           `json:"archive_then"`
+	WayBack              *WayBack          `json:"way_back,omitzero"` // a merged ticket: what is kept so it can be opened again
 	DeletesForGood       bool              `json:"deletes_for_good,omitzero"`
 	Deletes              *Deletes          `json:"deletes,omitzero"`
 	InWords              string            `json:"in_words,omitzero"`
 	Next                 string            `json:"next,omitzero"`
 
 	branchTip  string
+	landedTip  string // where refs/mach/landed/<ticket> points, from an earlier cleanup; "" when it is not there
 	defaultRef []string
 	request    Request
 }
@@ -119,6 +121,9 @@ func (p *Plan) Words() string {
 		}
 		for _, k := range p.KeepInGit {
 			b.WriteString("Keep in Git: " + k + "\n")
+		}
+		if p.WayBack != nil {
+			b.WriteString(p.WayBack.words() + "\n")
 		}
 	}
 	if p.Next != "" {
@@ -169,6 +174,9 @@ func survey(ctx context.Context, c *cell, cfg *config.Config, req Request) *Plan
 		}
 	}
 	p.RaisedToPerson, p.ArchiveDecision = raised, d
+	if !abandoning {
+		p.WayBack = wayBackPlan(c, p, keep)
+	}
 	if makeOne {
 		then := "kept in .factory/archive/"
 		if !keep {
@@ -196,6 +204,10 @@ func deleting(c *cell, p *Plan, d Decision) *Plan {
 		w.DeleteBranch = ptr("git branch -D " + deref(p.Branch))
 	}
 	w.DeleteKept = slices.Clone(p.KeptRefs)
+	if p.landedTip != "" { // the way back an earlier cleanup kept goes with the rest of the work
+		w.DeleteKept = append(w.DeleteKept, landedRef(c.id))
+		p.KeptTips[landedRef(c.id)] = p.landedTip
+	}
 	files, laneCommits := len(p.Uncommitted), 0
 	if p.Lanes != nil {
 		w.BundleLanes = boolPtr(false)
@@ -208,8 +220,11 @@ func deleting(c *cell, p *Plan, d Decision) *Plan {
 	if laneCommits > 0 {
 		gone = append(gone, plural(laneCommits, "commit")+" only its lanes hold")
 	}
-	refs := len(p.KeptRefs)
+	refs := len(w.DeleteKept)
 	earlier := earlierArchives(c.project, c.id)
+	if regular(keptCopy(c.project, c.id)) {
+		earlier = append(earlier, rel(c.project, keptCopy(c.project, c.id)))
+	}
 	w.DeleteArchives = earlier
 	d.Kept, d.ChosenBy = false, "abandon"
 	d.Reason = "The ticket was abandoned: its work was deleted from this machine, with nothing archived or kept in Git. Only a person's --keep-archive keeps an abandoned ticket's work."
@@ -309,6 +324,7 @@ func gates(ctx context.Context, c *cell, req Request) *Plan {
 		p.Refusals = append(p.Refusals, fmt.Sprintf("Review has not approved this ticket (the ticket's stage is '%s'). Finish the review, then run cleanup again.", stage))
 	}
 	p.MergedAs = ptr(landed)
+	p.landedTip, _ = gitx.At(project).Out(ctx, "rev-parse", "--verify", "-q", landedRef(id))
 
 	dirty := c.dirty(ctx)
 	if len(dirty) > 0 && !abandoning {

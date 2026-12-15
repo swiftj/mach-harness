@@ -41,6 +41,11 @@ var Options = map[string]bool{
 // --<name>=<text>. Only "guidance" exists: what the builder should do differently, for carry-on.
 var Takes = map[string]bool{"guidance": true}
 
+// Switches are the optional yes-or-no inputs an option may take (decide --json's `takes`), each sent
+// as --<flag> when true. Only "from_pr" exists (0.51.0): a send-back reads the review on the ticket's
+// pull request as its findings. The Floor sends a boolean only, never another pull request's address.
+var Switches = map[string]string{"from_pr": "--from-pr"}
+
 // TakesKey is how the server's list of what was offered records that an option takes an input
 // (option keys never hold "?").
 func TakesKey(option, name string) string { return option + "?" + name }
@@ -80,6 +85,9 @@ type Body struct {
 	Guidance *string `json:"guidance"`
 	// Checks are the unproven checks a person marks proven after release (after-release only).
 	Checks []string `json:"checks"`
+	// FromPR: the review on the ticket's pull request is read as the findings (0.51.0; a send-back the
+	// list offered with takes: ["from_pr"]). A boolean only: false is the same as leaving it out.
+	FromPR *bool `json:"from_pr"`
 }
 
 // Decision is one person's decision on one ticket, as the page asked for it.
@@ -203,6 +211,9 @@ func (d Decision) Check(allowed func(ticket, option string) bool) error {
 			return err
 		}
 	}
+	if d.FromPR != nil && *d.FromPR && (allowed == nil || !allowed(d.Ticket, TakesKey(d.Option, "from_pr"))) {
+		return invalid("%q takes no review from outside MACH for %s now. Read the list again.", d.Option, d.Ticket)
+	}
 	if len(d.ADRs) > MaxADRs {
 		return invalid("At most %d architecture decisions at once.", MaxADRs)
 	}
@@ -280,6 +291,9 @@ func (d Decision) Argv(answersFile string) []string {
 	}
 	for _, id := range d.Checks {
 		argv = append(argv, flag("check", id))
+	}
+	if d.FromPR != nil && *d.FromPR {
+		argv = append(argv, Switches["from_pr"])
 	}
 	return append(argv, "--via=floor", "--json")
 }

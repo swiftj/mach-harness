@@ -9,22 +9,35 @@ import (
 	"mach/internal/num"
 )
 
-func verificationSection(t text, root string) []string {
+// verificationSection is every verification run, or for a ticket landing a second time those since it was sent back.
+func verificationSection(t text, root string, again *follows) []string {
 	evidence := filepath.Join(root, "evidence")
 	type run struct {
 		prefix  string
 		summary V
 	}
 	var runs []run
+	earlier := 0
+	keep := func(r run) {
+		if again.before(r.summary.Get("timestamp")) {
+			earlier++
+			return
+		}
+		runs = append(runs, r)
+	}
 	for _, dir := range numbered(evidence, "previous") {
 		if s := Load(filepath.Join(dir, "summary.json")); s.Obj() && s.Len() > 0 {
-			runs = append(runs, run{"evidence/" + filepath.Base(dir) + "/", s})
+			keep(run{"evidence/" + filepath.Base(dir) + "/", s})
 		}
 	}
 	if s := Load(filepath.Join(evidence, "summary.json")); s.Obj() && s.Len() > 0 {
-		runs = append(runs, run{"evidence/", s})
+		keep(run{"evidence/", s})
 	}
 	lines := []string{"## Verification", ""}
+	if earlier > 0 {
+		lines = append(lines, fmt.Sprintf("%d earlier verification run%s, before a person sent this ticket back, %s in %s.", earlier, plural(earlier),
+			map[bool]string{true: "is", false: "are"}[earlier == 1], again.where(t)), "")
+	}
 	if len(runs) == 0 {
 		return append(lines, "No verification summary was recorded.", "")
 	}
@@ -207,9 +220,21 @@ func votesIn(dir string) ([]string, map[string]V) {
 	return seats, votes
 }
 
-func reviewSection(t text, root string) []string {
-	rounds := numbered(filepath.Join(root, "review"), "round")
+// reviewSection is every review round, or for a ticket landing a second time those since it was sent back.
+func reviewSection(t text, root string, again *follows) []string {
+	var rounds, earlier []string
+	for _, dir := range numbered(filepath.Join(root, "review"), "round") {
+		if again.before(Load(filepath.Join(dir, "decision.json")).Get("decided_at")) {
+			earlier = append(earlier, strings.TrimPrefix(filepath.Base(dir), "round-"))
+			continue
+		}
+		rounds = append(rounds, dir)
+	}
 	lines := []string{"## Review", ""}
+	if len(earlier) > 0 {
+		lines = append(lines, fmt.Sprintf("Review round%s %s, before a person sent this ticket back, %s in %s.", plural(len(earlier)),
+			t.one(listed(earlier), 200), map[bool]string{true: "is", false: "are"}[len(earlier) == 1], again.where(t)), "")
+	}
 	if len(rounds) == 0 {
 		return append(lines, "No review round was recorded.", "")
 	}
@@ -271,6 +296,14 @@ func reviewSection(t text, root string) []string {
 		lines = append(lines, "")
 	}
 	return lines
+}
+
+// listed is "1", "1 and 2", "1, 2 and 3".
+func listed(items []string) string {
+	if len(items) < 2 {
+		return strings.Join(items, "")
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
 }
 
 func plural(n int) string {

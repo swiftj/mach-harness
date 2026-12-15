@@ -220,7 +220,7 @@ func TestStagesFollowTheLine(t *testing.T) {
 	}{
 		{SpecReady, Planned, true}, {Planned, Building, true}, {Building, Built, true}, {Built, Verified, true},
 		{Verified, Approved, true}, {Approved, Merged, true}, {Blocked, Built, true}, {Interview, Built, false},
-		{Merged, Building, false}, {Planned, SpecReady, true}, {Stage("odd"), Built, true}, {Built, Abandoned, true},
+		{Merged, Building, false}, {Merged, Built, true}, {Closed, Merged, true}, {Closed, Built, false}, {Planned, SpecReady, true}, {Stage("odd"), Built, true}, {Built, Abandoned, true},
 	}
 	for _, c := range cases {
 		if CanMove(c.from, c.to) != c.ok {

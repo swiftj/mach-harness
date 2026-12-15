@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"mach/internal/store"
@@ -96,5 +97,28 @@ func TestABrokenFileIsAnError(t *testing.T) {
 	_ = store.WriteFile(store.In(project).Config(), []byte(`{"factory": `), 0o644)
 	if _, err := Load(project); err == nil {
 		t.Fatal("a settings file that is not JSON was read as settings")
+	}
+}
+
+// merge.pr.wait_for_review is off by default and written as false, as the template has it; given, it is read, and a value
+// that is not true or false keeps the default and is reported.
+func TestWaitForReviewSetting(t *testing.T) {
+	if Default().Merge.PR.WaitForReview {
+		t.Fatal("on by default")
+	}
+	project := t.TempDir()
+	_ = store.WriteFile(store.In(project).Config(), []byte(`{"merge": {"pr": {"wait_for_review": true}}}`), 0o644)
+	c, problems, err := Read(project)
+	if err != nil || len(problems) != 0 || !c.Merge.PR.WaitForReview || !c.Merge.PR.InlineFindings {
+		t.Fatalf("%+v %v %v", c.Merge.PR, problems, err)
+	}
+	_ = store.WriteFile(store.In(project).Config(), []byte(`{"merge": {"pr": {"wait_for_review": "yes"}}}`), 0o644)
+	c, problems, _ = Read(project)
+	if c.Merge.PR.WaitForReview || len(problems) != 1 || problems[0].Setting != "merge.pr.wait_for_review" {
+		t.Fatalf("%+v %v", c.Merge.PR, problems)
+	}
+	saved, _ := store.Marshal(Default())
+	if !strings.Contains(string(saved), `"wait_for_review": false`) {
+		t.Fatal("not written as the template has it")
 	}
 }

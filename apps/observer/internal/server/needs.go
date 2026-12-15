@@ -5,7 +5,8 @@ package server
 // internal/act, the one package that starts a process, with a fixed argument vector:
 //
 //	GET  /api/v1/needs                    decide --json (reads only), cached briefly; the tickets a
-//	                                      person parked come apart, under "parked" (0.37.0)
+//	                                      person parked come apart, under "parked" (0.37.0), and
+//	                                      the tickets that landed, under "landed" (0.51.0)
 //	POST /api/v1/needs/{ticket}/{option}  decide do <ticket> <option> ... --via=floor --json
 //	POST /api/v1/factory/stop             factory stop
 //	(GET /api/v1/factory/status adds `running`, from factory status, cached briefly)
@@ -24,6 +25,7 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -159,9 +161,19 @@ func shapeNeeds(raw []byte, root string) (map[string]any, map[string]map[string]
 	// 0.37.0: the tickets a person parked, listed apart from what waits for a person, each with what it
 	// offers (Unpark first). Their options are offered as any other's.
 	parked, _ := top["parked"].([]any)
+	// 0.51.0: the tickets that landed and can still be sent back with a person's review, listed apart:
+	// they wait for nobody. Their one option is offered as any other's.
+	landed, _ := top["landed"].([]any)
 	offered := map[string]map[string]bool{}
 	var safe []string
-	for _, t := range append(append([]any(nil), tickets...), parked...) {
+	all := append(append(append([]any(nil), tickets...), parked...), landed...)
+	for _, t := range all {
+		item, _ := t.(map[string]any)
+		if situation, ok := item["situation"].(map[string]any); ok {
+			reviewers(situation, root)
+		}
+	}
+	for _, t := range all {
 		item, _ := t.(map[string]any)
 		id, _ := item["ticket_id"].(string)
 		if paths, ok := item["show_first"].([]any); ok {
@@ -191,7 +203,7 @@ func shapeNeeds(raw []byte, root string) (map[string]any, map[string]map[string]
 				// The optional inputs it takes (`takes`), so only those are passed on with it.
 				if takes, ok := opt["takes"].([]any); ok {
 					for _, t := range takes {
-						if name, ok := t.(string); ok && act.Takes[name] {
+						if name, ok := t.(string); ok && (act.Takes[name] || act.Switches[name] != "") {
 							offered[id][act.TakesKey(key, name)] = true
 						}
 					}
@@ -209,16 +221,57 @@ func shapeNeeds(raw []byte, root string) (map[string]any, map[string]map[string]
 	if parked == nil {
 		parked = []any{}
 	}
+	if landed == nil {
+		landed = []any{}
+	}
 	out := map[string]any{
 		"tickets":         scrubAll(tickets, scrub, 0),
 		"parked":          scrubAll(parked, scrub, 0),
+		"landed":          scrubAll(landed, scrub, 0),
 		"order":           scrubAll(orEmpty(top["order"]), scrub, 0),
 		"nothing_waiting": len(tickets) == 0,
 		"data_fields":     orEmpty(top["data_fields"]),
 		"data_note":       top["data_note"],
 		"by":              "MACH's own list of what waits for a person, read now; reading it changes nothing",
 	}
+	for _, t := range all {
+		item, _ := t.(map[string]any)
+		if situation, ok := item["situation"].(map[string]any); ok {
+			pullRequest(situation)
+		}
+	}
 	return out, offered
+}
+
+// reviewers takes out who asked for changes on a pull request (situation.review_by, people's names
+// from the platform) and serves how many asked, as review_by_count: the observer never serves a
+// person's name in a list. Each name is learnt first, so any text that names them says "a person".
+func reviewers(situation map[string]any, root string) {
+	by, ok := situation["review_by"].([]any)
+	delete(situation, "review_by")
+	if !ok {
+		return
+	}
+	n := 0
+	for _, v := range by {
+		if name, ok := v.(string); ok && strings.TrimSpace(name) != "" {
+			redact.PeopleFor(root).Learn(name)
+			n++
+		}
+	}
+	situation["review_by_count"] = n
+}
+
+// pullRequest keeps situation.pull_request only as a plain https address, as /api/v1/tooling serves
+// one; anything else is left out.
+func pullRequest(situation map[string]any) {
+	v, ok := situation["pull_request"]
+	if !ok {
+		return
+	}
+	if s, ok := v.(string); !ok || len(s) > 300 || !toolingPullRe.MatchString(s) || redact.Sensitive(s) {
+		delete(situation, "pull_request")
+	}
 }
 
 func orEmpty(v any) any {
@@ -409,4 +462,6 @@ var needsFreeText = []map[string]any{
 	{"route": "/api/v1/needs", "path": "parked[].situation.title", "from": "cell.json title", "max": 120},
 	{"route": "/api/v1/needs", "path": "parked[].situation.summary", "from": "the parking record's sentence: who parked the ticket, when, and their words (cell.json parked)", "max": 1000},
 	{"route": "/api/v1/needs", "path": "parked[] (every path the reply's data_fields lists)", "from": "mach decide's data_fields", "max": 2000},
+	{"route": "/api/v1/needs", "path": "landed[].situation.title", "from": "cell.json title", "max": 120},
+	{"route": "/api/v1/needs", "path": "landed[] (every path the reply's data_fields lists)", "from": "mach decide's data_fields", "max": 300},
 }

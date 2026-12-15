@@ -59,17 +59,32 @@ func (q *run) evaluate(source Integration, commit, releaseID, folder string, sc 
 				written = append(written, r)
 			}
 		}
+		// A ticket a person sent back after it landed has a record for each landing; the later one says which it follows.
+		// The slice is judged by the latest: the record no other one follows. The earlier ones are the same slice's, in scope.
+		followed := map[string]bool{}
+		for _, r := range written {
+			if earlier := r.facts.Get("follows").S(); earlier != "" {
+				followed[earlier] = true
+			}
+		}
 		var rec *changeRecord
 		for i := len(written) - 1; i >= 0 && sp != nil; i-- {
-			if written[i].specFacts().Get("sha256").S() == sp.sha {
+			if written[i].specFacts().Get("sha256").S() != sp.sha {
+				continue
+			}
+			if rec == nil || followed[rec.path] && !followed[written[i].path] {
 				rec = written[i]
-				break
 			}
 		}
 		b := &bound{}
 		if rec != nil {
 			b = q.git.bind(rec, commit)
 			inScope[rec.path] = true
+			for _, r := range written {
+				if followed[r.path] {
+					inScope[r.path] = true
+				}
+			}
 		}
 		facts := record.V{}
 		if rec != nil && b.problem == "" {

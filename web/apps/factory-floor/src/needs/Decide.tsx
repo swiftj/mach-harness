@@ -22,7 +22,8 @@ import { UncheckedText } from "../text/UncheckedText";
 import { isUnchecked, uncheckedView, type UncheckedText as Unchecked } from "../text/unchecked";
 import { notSaid } from "../text/same";
 import { useNeeds, type Outcome, type Waiting } from "./context";
-import { ABANDON, CARRY_ON, PARK, PARK_REASON_MAX, TAKES_WORDS, WAITING_WORDS, answersPayload, carryOnNext, confirmWords, decisionBody, missingInput, waitedWords, type AnswerDraft, type NeedOption, type NeedTicket, type TakesName } from "./model";
+import { ABANDON, CARRY_ON, FROM_PR_MISSING, FROM_PR_WORDS, PARK, PARK_REASON_MAX, TAKES_WORDS, WAITING_WORDS, answersPayload, carryOnNext, confirmWords, decisionBody, missingInput, reviewWords, waitedWords, type AnswerDraft, type NeedOption, type NeedTicket, type TakesName } from "./model";
+import { pullRequestWords } from "../tooling/model";
 import { useSceneStore } from "../scene";
 
 /** MACH's warnings for a ticket, above its options: read before deciding, never a reason an option is unavailable. */
@@ -151,10 +152,26 @@ function Answers({ ticket, drafts, onChange }: { ticket: NeedTicket; drafts: Rec
 }
 
 /** The decision part of a ticket's panel: everything a person needs to decide here. */
-export function DecidePanel({ ticket, compact = false, preselect = false, said = [] }: { ticket: NeedTicket; compact?: boolean; preselect?: boolean; /** What the panel around it already says (its title, "Why it is here"): not said again here. */ said?: readonly (string | null | undefined)[] }) {
+export function DecidePanel({
+  ticket,
+  compact = false,
+  preselect = false,
+  open,
+  said = [],
+}: {
+  ticket: NeedTicket;
+  compact?: boolean;
+  preselect?: boolean;
+  /** The option open from the start, by key (a landed ticket's one choice), when it can be done here. */
+  open?: string;
+  /** What the panel around it already says (its title, "Why it is here"): not said again here. */ said?: readonly (string | null | undefined)[];
+}) {
   const needs = useNeeds();
   // `preselect`: the recommended option is open from the start (a stopped ticket's "Carry on with a fix"), when it can be done here.
-  const [chosen, setChosen] = useState<NeedOption | null>(() => (preselect ? (ticket.options.find((o) => o.recommended && o.canDo) ?? null) : null));
+  const [chosen, setChosen] = useState<NeedOption | null>(() =>
+    open ? (ticket.options.find((o) => o.key === open && o.canDo) ?? null) : preselect ? (ticket.options.find((o) => o.recommended && o.canDo) ?? null) : null,
+  );
+  const [fromPR, setFromPR] = useState(false);
   const [reason, setReason] = useState("");
   const [testCmd, setTestCmd] = useState("");
   const [takes, setTakes] = useState<Partial<Record<TakesName, string>>>({});
@@ -195,9 +212,10 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
     if (!chosen) return false;
     setSending(true);
     try {
-      const result = await needs.decide(ticket.ticketId, chosen.key, decisionBody(chosen, { name: needs.name, reason, testCmd, answers: payload?.answers ?? null, takes, checks }));
+      const result = await needs.decide(ticket.ticketId, chosen.key, decisionBody(chosen, { name: needs.name, reason, testCmd, answers: payload?.answers ?? null, takes, checks, fromPR }));
       if (result.ok) {
         setChosen(null);
+        setFromPR(false);
         setReason("");
         setTestCmd("");
         setTakes({});
@@ -219,7 +237,7 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
 
   const submit = () => {
     if (!chosen) return;
-    const missing = missingInput(chosen, { reason, testCmd, checks }) ?? (chosen.needsAnswers ? (payload?.problem ?? null) : null);
+    const missing = missingInput(chosen, { reason, testCmd, checks, fromPR }) ?? (chosen.needsAnswers ? (payload?.problem ?? null) : null);
     setProblem(missing);
     if (missing) return;
     // Abandoning deletes work: it is confirmed here whatever MACH's list says.
@@ -232,6 +250,10 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
   };
 
   const confirm = chosen ? confirmWords(ticket.ticketId, chosen) : null;
+  // A send-back that may use the review on the pull request: with neither the review nor a reason, it cannot be sent yet.
+  const asksReviewOrReason = chosen !== null && chosen.canDo && chosen.needsReason && chosen.fromPR;
+  const needsReviewOrReason = asksReviewOrReason && !fromPR && reason.trim() === "";
+  const review = reviewWords(ticket);
 
   return (
     <section aria-labelledby={headingId} data-decide={ticket.ticketId}>
@@ -269,6 +291,21 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
             Issue #{ticket.issue.number} on GitHub
           </a>
           <span className="text-ink-muted"> ({ticket.issue.repository}, opens in a new tab)</span>
+        </p>
+      ) : null}
+      {review || ticket.pullRequest ? (
+        // 0.51.0: a review from outside MACH. Who asked is never named here (the observer serves no names); the pull
+        // request is linked as the Factory Floor links one elsewhere (tooling changes).
+        <p className="mt-2 text-body-sm text-ink" data-decide-review="">
+          {review ? <span>{review} </span> : null}
+          {ticket.pullRequest ? (
+            <>
+              <a href={ticket.pullRequest} target="_blank" rel="noreferrer noopener" className="font-semibold text-accent-ink underline underline-offset-2" data-decide-pr="">
+                {pullRequestWords(ticket.pullRequest)}
+              </a>
+              <span className="text-ink-muted"> (opens in a new tab)</span>
+            </>
+          ) : null}
         </p>
       ) : null}
       {ticket.showFirst.length > 0 && !compact ? (
@@ -344,9 +381,15 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
           ) : (
             <>
               {chosen.needsReason ? (
-                <Field label={chosen.key === "answer" ? "Your answer, in your own words" : chosen.key === PARK ? "Why park it now? In your own words" : "Your reason, in your own words"}>
+                <Field
+                  label={chosen.key === "answer" ? "Your answer, in your own words" : chosen.key === PARK ? "Why park it now? In your own words" : "Your reason, in your own words"}
+                  optional={asksReviewOrReason && fromPR}
+                >
                   <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={chosen.key === PARK ? PARK_REASON_MAX : 4000} data-decide-reason="" />
                 </Field>
+              ) : null}
+              {asksReviewOrReason ? (
+                <Checkbox label={FROM_PR_WORDS.label} description={FROM_PR_WORDS.hint} checked={fromPR} onCheckedChange={(v) => setFromPR(v === true)} data-decide-from-pr="" />
               ) : null}
               {chosen.needsTestCommand ? (
                 <Field label="The command that runs the tests">
@@ -378,9 +421,15 @@ export function DecidePanel({ ticket, compact = false, preselect = false, said =
                   {problem}
                 </p>
               ) : null}
+              {needsReviewOrReason && !problem ? (
+                <p className="text-body-sm text-ink-muted" data-decide-from-pr-hint="">
+                  {FROM_PR_MISSING}
+                </p>
+              ) : null}
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   ref={sendRef}
+                  disabled={needsReviewOrReason}
                   variant={chosen.key === "abandon" ? "danger" : "primary"}
                   size="sm"
                   loading={sending && !confirming}

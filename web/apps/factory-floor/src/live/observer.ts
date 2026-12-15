@@ -92,6 +92,8 @@ export interface DecisionBody {
   readonly guidance?: string;
   /** For "Proven after release" (`needs: ["checks"]`): the unproven checks the person marks, by ID. */
   readonly checks?: readonly string[];
+  /** 0.51.0: for a send-back that takes it (`takes: ["from_pr"]`): the review on the ticket's pull request is read as the findings. */
+  readonly from_pr?: boolean;
 }
 
 export interface EventsPage {

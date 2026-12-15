@@ -137,6 +137,9 @@ func (j *job) landedCopy(main string) (*Landed, error) {
 	if has(j.c, j.t.Project, "merge-base", "--is-ancestor", j.head(), landed.Ref) {
 		return nil, nil // this branch is what was merged
 	}
+	if j.ownEarlierLanding(landed.Ref) {
+		return nil, nil // this ticket landed it before a person sent it back: this is its fix landing on top
+	}
 	if url := j.info.Get("pull_request").S(); j.method == "pr" && url != "" {
 		res := j.gh(nil, "pr", "view", url, "--json", "state")
 		if record.Parse([]byte(res.Stdout)).Get("state").S() == "MERGED" {
@@ -172,7 +175,13 @@ func (j *job) sliceIDClash(main string) *clash {
 	if len(refs) == 0 {
 		return nil
 	}
-	added := strings.Fields(out(j.c, j.work, "diff", "--name-only", "--diff-filter=A", refs[len(refs)-1]+"...HEAD", "--", specDir))
+	// What this branch adds since it met main, or since its own earlier landing: a spec that landed with this ticket
+	// before a person sent it back is not added again.
+	base := j.afterEarlierLanding(j.work, out(j.c, j.work, "merge-base", refs[len(refs)-1], "HEAD"), "HEAD")
+	if base == "" {
+		return nil
+	}
+	added := strings.Fields(out(j.c, j.work, "diff", "--name-only", "--diff-filter=A", base, "HEAD", "--", specDir))
 	ours := map[string]string{}
 	for _, path := range added {
 		if strings.Count(path, "/") == 2 {

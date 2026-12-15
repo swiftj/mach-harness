@@ -22,14 +22,17 @@ import (
 
 const maxCauses = 10
 
+// maxLanded is how many landed tickets the list offers a review after landing for, newest first.
+const maxLanded = 30
+
 // unblockedByAPerson are the waiting states a person's approval or merge unblocks: walked first.
-var unblockedByAPerson = []string{"approval", "merge", "pull-request"}
+var unblockedByAPerson = []string{"approval", "merge", "pull-request", "changes-requested"}
 
 // DataFields name every field that holds text written by reviewers, the verifier, a test run, a ticket or a person.
 var DataFields = []string{"situation.title", "situation.reason", "situation.causes[].detail", "situation.causes[].rule",
 	"situation.causes[].file", "situation.causes[].requirement.text", "situation.causes[].reasons[]",
 	"situation.parked.reason", "situation.parking.by", "situation.parking.why", "situation.parking.words",
-	"situation.approval_reasons[]", "situation.pull_request",
+	"situation.approval_reasons[]", "situation.pull_request", "situation.review_by[]",
 	"situation.adr.title", "situation.adr.reason", "situation.adr_problems[]", "situation.missing_topics[].topic", "situation.proposed[].title", "situation.question",
 	"situation.conflict.files[]", "situation.conflict.builder_said", "situation.concerns[].statement", "situation.concerns[].why", "situation.concerns[].owner",
 	"situation.stopped.failed[].id", "situation.stopped.failed[].text", "situation.stopped.failed[].note", "guidance",
@@ -47,9 +50,13 @@ var adrStates = map[string]string{"adr-decision": "adr-conflict", "adr-acceptanc
 
 // Summary is MACH's own sentence for what happened, by waiting state.
 var Summary = map[string]string{
-	"approval":         "The review panel approved this change, and a person must approve it before it can merge.",
-	"merge":            "Approved; the project's settings leave merging this ticket to a person.",
-	"pull-request":     "A pull request is open for this ticket and has not landed yet.",
+	"approval":     "The review panel approved this change, and a person must approve it before it can merge.",
+	"merge":        "Approved; the project's settings leave merging this ticket to a person.",
+	"pull-request": "A pull request is open for this ticket and has not landed yet.",
+	"changes-requested": "People asked for changes on this ticket's pull request, so it is not merged. A person sends it back to the builder " +
+		"with their review, or merges it anyway.",
+	"landed": "This ticket has landed. A person who reviewed it afterwards can send it back to its builder with their review, for a targeted " +
+		"fix on the same branch that lands as a follow-on of the same ticket.",
 	"merge-stopped":    "The merge station stopped before landing this approved ticket.",
 	"landed-elsewhere": "Another copy of this slice landed on main first; a person's merge lands only what this copy still changes.",
 	"already-on-main":  "Everything in this copy is already on main, as another copy of its slice landed first; it waits to be closed out.",
@@ -89,18 +96,22 @@ var summaryNotCarried = map[string]string{
 // Listing is what `mach decide` answers: every ticket waiting on a person (or the ones named), with its options, in the
 // order to walk them. It reads only.
 type Listing struct {
-	ReadsOnly      bool              `json:"reads_only"`
-	NothingWaiting bool              `json:"nothing_waiting"`
-	Order          []string          `json:"order"`
-	Tickets        []*Ticket         `json:"tickets"`
-	Parked         []*Ticket         `json:"parked"`
-	WaitingFor     []*Ticket         `json:"waiting_for_dependency"`
-	AtWork         []*Ticket         `json:"at_work"`
-	NotWaiting     []NotWaiting      `json:"not_waiting"`
-	DataFields     []string          `json:"data_fields"`
-	DataNote       string            `json:"data_note"`
-	Skip           string            `json:"skip"`
-	ResolvedFrom   map[string]string `json:"resolved_from,omitzero"`
+	ReadsOnly      bool      `json:"reads_only"`
+	NothingWaiting bool      `json:"nothing_waiting"`
+	Order          []string  `json:"order"`
+	Tickets        []*Ticket `json:"tickets"`
+	Parked         []*Ticket `json:"parked"`
+	WaitingFor     []*Ticket `json:"waiting_for_dependency"`
+	AtWork         []*Ticket `json:"at_work"`
+	// Landed is the tickets that landed and can still be sent back with a person's review (state "landed"), newest first,
+	// at most maxLanded: merged tickets whose folder is here, then closed ones cleanup kept a way back for. Listed apart,
+	// only when no ticket is named: they wait for nobody, so they are never in tickets, order or the words.
+	Landed       []*Ticket         `json:"landed"`
+	NotWaiting   []NotWaiting      `json:"not_waiting"`
+	DataFields   []string          `json:"data_fields"`
+	DataNote     string            `json:"data_note"`
+	Skip         string            `json:"skip"`
+	ResolvedFrom map[string]string `json:"resolved_from,omitzero"`
 }
 
 // NotWaiting is the plain answer for a named ticket that is not waiting on a person.
@@ -140,6 +151,7 @@ type Ticket struct {
 	Questions      []Question     `json:"questions,omitzero"`
 
 	abandon *Option // never listed; decide do carries it out on the person's own explicit request, where 0.38.1 listed it
+	landed  string  // "merged" or "closed" for a landed ticket a person named: a closed one is opened again before it is sent back
 }
 
 // Round is where a ticket is in its rounds.
@@ -174,6 +186,7 @@ type Situation struct {
 	Note             string                `json:"note,omitzero"`
 	ApprovalReasons  []string              `json:"approval_reasons,omitzero"`
 	PullRequest      *string               `json:"pull_request,omitzero"`
+	ReviewBy         []string              `json:"review_by,omitzero"` // who asked for changes on the pull request
 	MergeRetry       *MergeRetryFact       `json:"merge_retry,omitzero"`
 	Concerns         []explain.Concern     `json:"concerns,omitzero"`
 	Question         *string               `json:"question,omitzero"`
@@ -428,13 +441,14 @@ func List(c *cli.Call, n *Needs, named []string, mine string) (*Listing, error) 
 	}
 	named = slices.Compact(slices.Clone(named))
 	out := &Listing{ReadsOnly: true, Order: []string{}, Tickets: []*Ticket{}, Parked: []*Ticket{}, WaitingFor: []*Ticket{}, AtWork: []*Ticket{},
-		NotWaiting: []NotWaiting{}, DataFields: DataFields, DataNote: DataNote,
+		Landed: []*Ticket{}, NotWaiting: []NotWaiting{}, DataFields: DataFields, DataNote: DataNote,
 		Skip: "Skip for now is always possible and changes nothing; the skill adds it to every prompt."}
 	tickets := named
 	if len(named) == 0 {
 		tickets = OpenTickets(c.Project)
 	}
 	var waiting []*Ticket
+	var landed []landedItem
 	for _, id := range tickets {
 		step, err := n.NextStep(c, id)
 		if err != nil {
@@ -445,6 +459,8 @@ func List(c *cli.Call, n *Needs, named []string, mine string) (*Listing, error) 
 		if state == "" {
 			if len(named) > 0 {
 				out.NotWaiting = append(out.NotWaiting, notWaiting(id, step))
+			} else if at, ok := l.landedHere(id); ok {
+				landed = append(landed, landedItem{l.record(id, "landed", step, report), at})
 			}
 			continue
 		}
@@ -468,7 +484,56 @@ func List(c *cli.Call, n *Needs, named []string, mine string) (*Listing, error) 
 		out.Order = append(out.Order, item.TicketID)
 	}
 	out.NothingWaiting = len(waiting) == 0
+	if len(named) == 0 {
+		out.Landed = l.landed(landed)
+	}
 	return out, nil
+}
+
+type landedItem struct {
+	item *Ticket
+	at   string
+}
+
+// landedHere reports whether a ticket not waiting for anyone is merged with its folder here (the condition classify
+// gives "landed" for a named ticket), and when it merged.
+func (l *lister) landedHere(id string) (string, bool) {
+	t := l.ticket(id)
+	cell := loose.Read(t.Path("cell.json"))
+	if cell.S("stage") != "merged" || cell.Obj("merged").True("already_on_main") {
+		return "", false
+	}
+	return cell.Obj("merged").S("at"), true
+}
+
+// landed is the "landed" list: the merged tickets here, then the closed ones cleanup kept a way back for, newest first.
+// A closed ticket is described from its run record alone: no belt step and no Git, so the list stays cheap.
+func (l *lister) landed(here []landedItem) []*Ticket {
+	all := slices.Clone(here)
+	if l.n.Landed != nil {
+		for _, k := range l.n.Landed(l.project, maxLanded) {
+			if !ticketIDRE.MatchString(k.TicketID) || loose.Exists(l.ticket(k.TicketID).Path("cell.json")) ||
+				slices.ContainsFunc(all, func(i landedItem) bool { return i.item.TicketID == k.TicketID }) {
+				continue
+			}
+			step := explain.Step{Stage: explain.Ptr("closed")}
+			report := explain.Of(l.c, explain.Input{Project: l.project, Ticket: k.TicketID, Step: step, Config: l.cfg, Now: l.now})
+			all = append(all, landedItem{l.record(k.TicketID, "landed", step, report), k.At})
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		a, aok := store.Time(all[i].at)
+		b, bok := store.Time(all[j].at)
+		if aok && bok {
+			return a.After(b)
+		}
+		return aok && !bok
+	})
+	out := []*Ticket{}
+	for _, i := range first(all, maxLanded) {
+		out = append(out, i.item)
+	}
+	return out
 }
 
 func notWaiting(id string, step explain.Step) NotWaiting {
@@ -564,6 +629,10 @@ func (l *lister) classify(id string, step explain.Step, report *explain.Report, 
 	if explain.Parking(cell) != nil || (step.Stop && needs == "parked") {
 		return "parked" // a person parked it; nothing else about it is decided until a person unparks it
 	}
+	// A landed ticket is never listed as waiting: a person reaches it by naming it, to send it back with a review.
+	if named && !cell.Obj("merged").True("already_on_main") && (stage == "merged" || stage == "closed" || (!hasCell && closedMerged(l.project, id))) {
+		return "landed"
+	}
 	if step.Stop {
 		if state, ok := adrStates[needs]; ok {
 			return state // a stop at an architecture decision is a person's whatever claim the planner left
@@ -594,6 +663,8 @@ func (l *lister) classify(id string, step explain.Step, report *explain.Report, 
 			return "exception-expired"
 		case "merge-retry":
 			return "merge-stopped" // tests outside the ticket failed twice at the merge
+		case "changes-requested":
+			return "changes-requested" // people asked for changes on the pull request
 		}
 		return "" // finished, closed, or out of this execution's scope
 	}
@@ -603,6 +674,8 @@ func (l *lister) classify(id string, step explain.Step, report *explain.Report, 
 			return "" // a person's answers already wait for the next grooming
 		}
 		return "answers"
+	case stage == "pr-open" && cell.Obj("pull_request_review").S("decision") == "CHANGES_REQUESTED":
+		return "changes-requested"
 	case stage == "pr-open":
 		return "pull-request"
 	case named && stage == "built" && step.Action == "revise" && l.exceptionOffer(t) != nil:
@@ -628,6 +701,17 @@ func (l *lister) classify(id string, step explain.Step, report *explain.Report, 
 		return "worker-in-cell" // it waits for nothing but the other worker
 	}
 	return ""
+}
+
+// closedMerged reports whether cleanup closed the ticket out after it merged: its last line in the run log.
+func closedMerged(project, id string) bool {
+	outcome := ""
+	for _, line := range loose.Lines(store.In(project).Archive("runs.jsonl")) {
+		if line.S("ticket_id") == id {
+			outcome = line.S("outcome")
+		}
+	}
+	return outcome == "merged"
 }
 
 // exceptionOffer is what the review station's except would accept on this ticket now, or nil. Read only.

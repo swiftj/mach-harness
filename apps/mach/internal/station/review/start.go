@@ -138,6 +138,11 @@ func (s *Station) Start(ctx context.Context, t *work.Ticket) (*Started, error) {
 	if fork != "" && fork != head {
 		baseline = fork
 	}
+	// A fix a person asked for after the ticket landed is reviewed alone: the diff starts at what landed.
+	follow := r.followOn(ctx, head)
+	if follow != nil {
+		baseline = follow.SinceCommit
+	}
 	found, err := r.securityScan(ctx, baseline, head)
 	if err != nil {
 		return nil, err
@@ -206,7 +211,9 @@ func (s *Station) Start(ctx context.Context, t *work.Ticket) (*Started, error) {
 		recheck = &Recheck{Why: top.Void.Reason, Details: top.Void.FindingsPath, LandedFiles: orEmpty(top.Void.LandedFiles),
 			LandedSlices: orEmpty(top.Void.LandedSlices), Note: "Context, not findings to answer: check this change still holds with what landed."}
 	}
-	if recheck == nil && r.loop > 0 && earlier != nil && earlier.Head != "" && earlier.Head != head {
+	// The first round of a follow-on fix judges the fix itself; the round before it judged what landed.
+	firstFix := follow != nil && (earlier == nil || earlier.FollowOn == nil || earlier.FollowOn.Landing != follow.Landing)
+	if recheck == nil && !firstFix && r.loop > 0 && earlier != nil && earlier.Head != "" && earlier.Head != head {
 		since := r.deltaStart(ctx, earlier.Head, head)
 		deltaPath := filepath.Join(r.folder, "delta.patch")
 		if err := store.WriteFile(deltaPath, []byte(gitRaw(ctx, r.work, "diff", since+".."+head)), 0o644); err != nil {
@@ -254,7 +261,7 @@ func (s *Station) Start(ctx context.Context, t *work.Ticket) (*Started, error) {
 		TicketID: t.ID, SliceID: r.cell.SliceID, Round: r.loop + 1, MaxRounds: allowance.Limit(r.cfg), RoundsBase: allowance.RoundsBase,
 		Risk: risk, ApprovalsNeeded: rules.approvals, HumanApprovalRequired: len(reasons) > 0, HumanApprovalReasons: reasons,
 		Head: head, Baseline: nonEmpty(baseline), Branch: r.cell.Branch, StartedAt: r.stamp(), RepeatOf: repeatOf, Panel: rules.panel,
-		Delta: delta, Recheck: recheck,
+		Delta: delta, Recheck: recheck, FollowOn: follow,
 		Paths: PacketPaths{Workdir: r.work, Diff: diffPath, ReviewRules: reviewRules, Intent: t.Path("intent.md"), Spec: t.Path("spec.json"),
 			Plan: t.Path("plan.md"), BuildReport: t.Path("build-report.json"), EvidenceSummary: t.Path("evidence", "summary.json"),
 			EvidenceDir: t.Path("evidence"), ReviewDir: r.folder, EarlierFindings: earlierFindings},
@@ -386,6 +393,37 @@ func (r *round) ownBase(ctx context.Context, fork, head string) string {
 		}
 	}
 	return fork
+}
+
+// followOn is the packet's follow_on when the ticket landed before and a person sent it back: nil otherwise, or when
+// what landed is not in the branch's history (then the whole change is reviewed).
+func (r *round) followOn(ctx context.Context, head string) *FollowOn {
+	n := len(r.cell.LandedBefore)
+	if n == 0 {
+		return nil
+	}
+	landing := r.cell.LandedBefore[n-1]
+	if landing.Head == "" || head == "" || !gitHas(ctx, r.work, "merge-base", "--is-ancestor", landing.Head, head) {
+		return nil
+	}
+	since := landing.Head
+	// The revision brings main in before any fix: what main brought is other work, so the diff starts at the last such
+	// merge on top of what landed.
+	for _, m := range r.build.MainMerges.Merges {
+		if fullCommit.MatchString(m.MergeCommit) && m.MergeCommit != landing.Head &&
+			gitHas(ctx, r.work, "merge-base", "--is-ancestor", landing.Head, m.MergeCommit) && gitHas(ctx, r.work, "merge-base", "--is-ancestor", m.MergeCommit, head) {
+			since = m.MergeCommit
+		}
+	}
+	f := &FollowOn{Landing: n, SentBackBy: landing.SentBackBy, SentBackAt: landing.SentBackAt, SinceCommit: since, Landed: landing.Head,
+		PullRequest: landing.PullRequest, ReviewFrom: landing.ReviewFrom}
+	if landing.Findings != "" {
+		f.Findings = str(r.t.Path(filepath.FromSlash(landing.Findings)))
+	}
+	if landing.ChangeRecord != nil && landing.ChangeRecord.Path != "" {
+		f.ChangeRecord = str(filepath.Join(r.work, filepath.FromSlash(landing.ChangeRecord.Path)))
+	}
+	return f
 }
 
 // deltaStart is where a later round's delta starts: the earlier round's head, or, when the build merged main into the

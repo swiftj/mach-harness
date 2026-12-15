@@ -11,6 +11,7 @@
 import type { DecisionBody } from "../live/observer";
 import { unchecked, uncheckedView, type UncheckedText } from "../text/unchecked";
 import { durationWords } from "@mach/ui/datetime";
+import { pullRequestOf } from "../tooling/model";
 
 export interface NeedOption {
   readonly key: string;
@@ -32,6 +33,11 @@ export interface NeedOption {
   readonly takesOver: boolean;
   /** Optional free-text inputs the option takes, by name (MACH's `takes`, such as "guidance"): one text box each, never required. */
   readonly takes: readonly TakesName[];
+  /**
+   * 0.51.0: a send-back that may read the review on the ticket's pull request as its findings (MACH's `takes:
+   * ["from_pr"]`). A yes-or-no, never text: the page sends `from_pr: true` and nothing else about it.
+   */
+  readonly fromPR: boolean;
 }
 
 /** The optional inputs the page knows how to ask for and send (each is a body field of the same name). */
@@ -99,6 +105,13 @@ export interface NeedTicket {
   readonly unproven?: readonly string[];
   /** The tests that failed twice at the merge, outside the ticket's files (`situation.merge_retry.tests`), as the runner named them. */
   readonly mergeRetryTests?: readonly UncheckedText[];
+  /**
+   * 0.51.0: how many people asked for changes on the pull request (the observer's `review_by_count`; it never serves
+   * their names); null when MACH says nothing of a review.
+   */
+  readonly reviewCount?: number | null;
+  /** The ticket's pull request, as a plain https address (`situation.pull_request`); null when MACH gives none. */
+  readonly pullRequest?: string | null;
 }
 
 export interface NeedIssue {
@@ -124,6 +137,12 @@ export interface NeedsList {
    * an observer from before 0.37.0.
    */
   readonly parked?: readonly NeedTicket[];
+  /**
+   * 0.51.0: the tickets that landed and can still be sent back with a person's review, which MACH lists apart
+   * (`landed`): never in "Needs you" and never counted with it. Each offers "Send back with a review". Shown only
+   * in a landed ticket's inspector. Absent: none, or an observer from before 0.51.0.
+   */
+  readonly landed?: readonly NeedTicket[];
   readonly readAt: number | null;
   /**
    * False when MACH could not list what waits (the observer then answers an empty list with `read: false`
@@ -236,6 +255,7 @@ function readOption(value: unknown): NeedOption | null {
     confirm: o.confirm === true || o.takes_over === true,
     takesOver: o.takes_over === true,
     takes: arr(o.takes).filter((x): x is TakesName => typeof x === "string" && (TAKES as readonly string[]).includes(x)),
+    fromPR: arr(o.takes).includes("from_pr"),
   };
 }
 
@@ -315,6 +335,8 @@ function readNeedTicket(t: unknown): NeedTicket | null {
       issue: readIssue(situation.issue),
       unproven: arr(situation.unproven).filter((x): x is string => typeof x === "string" && SAFE_ID.test(x)).slice(0, 60),
       mergeRetryTests: retryTests(situation),
+      reviewCount: typeof situation.review_by_count === "number" && Number.isInteger(situation.review_by_count) && situation.review_by_count >= 0 ? Math.min(situation.review_by_count, 99) : null,
+      pullRequest: pullRequestOf(situation.pull_request),
     };
 }
 
@@ -342,9 +364,10 @@ export function readNeeds(data: unknown): NeedsList {
   const d = obj(data);
   const tickets = arr(d.tickets).map(readNeedTicket).filter((t): t is NeedTicket => t !== null);
   const parked = arr(d.parked).map(readParkedTicket).filter((t): t is NeedTicket => t !== null);
+  const landed = arr(d.landed).map(readNeedTicket).filter((t): t is NeedTicket => t !== null && t.state === "landed");
   const at = str(d.read_at);
   const read = d.read !== false;
-  return { tickets, parked, readAt: at && Number.isFinite(Date.parse(at)) ? Date.parse(at) : null, ...(read ? {} : { read: false, reason: str(d.reason)?.slice(0, 600) ?? null }) };
+  return { tickets, parked, landed, readAt: at && Number.isFinite(Date.parse(at)) ? Date.parse(at) : null, ...(read ? {} : { read: false, reason: str(d.reason)?.slice(0, 600) ?? null }) };
 }
 
 /** What the observer answered for one decision (`decide do`, without the person's name). */
@@ -429,6 +452,8 @@ export function decisionBody(
     readonly answers?: DecisionBody["answers"] | null;
     readonly takes?: Readonly<Partial<Record<TakesName, string>>>;
     readonly checks?: readonly string[];
+    /** The person ticked "Use the review on the pull request" (an option that takes from_pr). */
+    readonly fromPR?: boolean;
   },
 ): DecisionBody {
   const name = input.name.trim();
@@ -438,9 +463,12 @@ export function decisionBody(
     const v = input.takes?.[key] ?? "";
     if (v.trim()) taken[key] = v.slice(0, TAKES_WORDS[key].max);
   }
+  const fromPR = option.fromPR && input.fromPR === true;
   return {
     ...(name ? { by: name } : {}),
-    ...(option.needsReason ? { reason: input.reason } : {}),
+    // With the review on the pull request as the findings, the reason is optional: sent only when written.
+    ...(option.needsReason && !(fromPR && input.reason.trim() === "") ? { reason: input.reason } : {}),
+    ...(fromPR ? { from_pr: true } : {}),
     ...(option.needsTestCommand ? { test_cmd: input.testCmd.trim() } : {}),
     ...(option.needsAnswers && input.answers ? { answers: input.answers } : {}),
     ...(option.needsChecks ? { checks: [...(input.checks ?? [])] } : {}),
@@ -449,11 +477,32 @@ export function decisionBody(
 }
 
 /** What is still missing before a decision can be sent, in words; null when nothing is. */
-export function missingInput(option: NeedOption, input: { readonly reason: string; readonly testCmd: string; readonly checks?: readonly string[] }): string | null {
+export function missingInput(option: NeedOption, input: { readonly reason: string; readonly testCmd: string; readonly checks?: readonly string[]; readonly fromPR?: boolean }): string | null {
   if (option.needsChecks && (input.checks ?? []).length === 0) return "Choose the checks that are proven after release.";
-  if (option.needsReason && input.reason.trim() === "") return option.key === "answer" ? "Write your answer, in your own words." : "Write your reason, in your own words.";
+  const fromPR = option.fromPR && input.fromPR === true;
+  if (option.needsReason && option.fromPR && !fromPR && input.reason.trim() === "") return FROM_PR_MISSING;
+  if (option.needsReason && !fromPR && input.reason.trim() === "") return option.key === "answer" ? "Write your answer, in your own words." : "Write your reason, in your own words.";
   if (option.needsTestCommand && input.testCmd.trim() === "") return "Write the command that runs the tests.";
   return null;
+}
+
+/** The box beside the reason for an option that takes from_pr (0.51.0). */
+export const FROM_PR_WORDS = {
+  label: "Use the review on the pull request",
+  hint: "MACH reads the reviews and line comments on the ticket's pull request and gives them to the builder as findings. Your reason is then optional.",
+} as const;
+
+/** What is missing for such an option with neither a reason nor the review. */
+export const FROM_PR_MISSING = "Write your reason, or use the review on the pull request.";
+
+/**
+ * Who asked for changes on the pull request, without names (the observer never serves them): "A person asked for
+ * changes on the pull request." or "3 people asked ..."; null when MACH says nothing of a review.
+ */
+export function reviewWords(need: Pick<NeedTicket, "state" | "reviewCount">): string | null {
+  const n = need.reviewCount ?? null;
+  if (n === null && need.state !== "changes-requested") return null;
+  return n !== null && n > 1 ? `${n} people asked for changes on the pull request.` : "A person asked for changes on the pull request.";
 }
 
 /** The confirm dialog for a decision that cannot be undone: what will happen, and that it cannot be undone. */
@@ -473,6 +522,13 @@ export function confirmWords(ticket: string, option: NeedOption): { readonly tit
         title: `Mark checks on ${ticket} proven after release?`,
         description: `${option.does} Your name and your reason are recorded with each one, and it cannot be undone from here.`,
         verb: "Mark them proven after release",
+        tone: "primary",
+      };
+    case "merge-anyway":
+      return {
+        title: `Merge ${ticket} anyway?`,
+        description: `A person's review on the pull request asked for changes. MACH merges it as it is, over that review, and records in the merge record that it was merged anyway and who had asked for changes. A merge cannot be undone from here.`,
+        verb: "Merge anyway",
         tone: "primary",
       };
     case "take-over":
