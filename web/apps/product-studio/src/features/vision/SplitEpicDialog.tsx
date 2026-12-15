@@ -111,8 +111,8 @@ export function SplitEpicDialog({ epic, status, size = "sm" }: { epic: StatusEpi
           }
         >
           <div className="flex flex-col gap-6 pb-1">
-            <Field label="Title of the new epic" hint="A capability a stakeholder would recognise." error={problems.title}>
-              <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example, Define operating regs as rules" />
+            <Field label="Title of the new epic" hint="An outcome a stakeholder can see, with its scope in the title." error={problems.title}>
+              <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example, Invite teammates to a team space" />
             </Field>
             <fieldset className="flex flex-col gap-2" aria-describedby={problems.slices ? "split-slices-problem" : undefined}>
               <legend className="text-label text-ink">Slices to move to the new epic</legend>

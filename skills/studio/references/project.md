@@ -23,7 +23,7 @@ Before adding an epic, ask exactly these two questions, one at a time, and wait 
 1. "Who sees a difference when this is done?"
 2. "What would you show when it is done?"
 
-Then propose one title that names the outcome and its scope, in the PM's words (for example "Define operating regs as rules", not "Define a rule"), for the PM to accept or change. Either answer may be "I don't know": add the epic without it. Still no deep interview: the slices carry the detail, and the epic needs a title a stakeholder would recognize and criteria that could be checked.
+Then propose one title that names the outcome and its scope, in the PM's words (for example "Define refund policies as rules", not "Define a rule"), for the PM to accept or change. Either answer may be "I don't know": add the epic without it. Still no deep interview: the slices carry the detail, and the epic needs a title a stakeholder would recognize and criteria that could be checked.
 
 - `STUDIO epic add --title "<title>" --criterion "<criterion>" --for "<who sees a difference>" --demo "<what they would show>"` (repeat `--criterion`; `--for` and `--demo` hold the PM's answers as they gave them, and are left out when they gave none). It is `open`.
 - `STUDIO epic set <EPIC-ID>` changes the title, criteria, `--for` or `--demo` (`--for ""` clears an answer); `--status deferred` sets it aside and `--status open` brings it back.

@@ -29,7 +29,7 @@ From a team's report: a pull request of MACH's work was 39,000 lines in 257 file
 
 **Tighter epics in Product Studio**
 
-From a product manager who wished their epics had been scoped more tightly ("Define operating regs as rules", not "Define a rule"): an epic is what you demonstrate and accept, and its slices are as broad as it is.
+From a product manager who wished their epics had been scoped more tightly ("Define refund policies as rules", not "Define a rule"): an epic is what you demonstrate and accept, and its slices are as broad as it is.
 
 - **Two questions before an epic is added.** Product Studio asks who sees a difference when it is done and what you would show then, one at a time, and proposes a title that names the outcome in your words. Your answers are kept with the epic, shown in the app and written on its GitHub issue.
 - **A suggestion when an epic is broad.** An epic that names only a capability, or criteria that name no particular user, kind of data or situation, gets one note with a pattern to follow. It is a suggestion: your title stands if you keep it.

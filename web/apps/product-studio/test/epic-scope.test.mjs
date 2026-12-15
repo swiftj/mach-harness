@@ -45,13 +45,13 @@ test("the two questions keep their exact labels, on the form and wherever the ep
 });
 
 test("adding an epic sends for and demo only when written, trimmed", () => {
-  assert.deepEqual(epicAddArgs(" Define operating regs as rules ", ["A reg is a rule", " "], { for: "", demo: "  " }), {
-    title: "Define operating regs as rules",
-    criterion: ["A reg is a rule"],
+  assert.deepEqual(epicAddArgs(" Define refund policies as rules ", ["A refund policy is a rule", " "], { for: "", demo: "  " }), {
+    title: "Define refund policies as rules",
+    criterion: ["A refund policy is a rule"],
   });
-  assert.deepEqual(epicAddArgs("Define operating regs as rules", ["A reg is a rule"], { for: " Operations leads ", demo: "A reg checked as a rule" }), {
-    title: "Define operating regs as rules",
-    criterion: ["A reg is a rule"],
+  assert.deepEqual(epicAddArgs("Define refund policies as rules", ["A refund policy is a rule"], { for: " Operations leads ", demo: "A reg checked as a rule" }), {
+    title: "Define refund policies as rules",
+    criterion: ["A refund policy is a rule"],
     for: "Operations leads",
     demo: "A reg checked as a rule",
   });

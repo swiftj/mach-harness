@@ -108,7 +108,7 @@ func TestAnEpicThatNamesACapabilityGetsOneSuggestion(t *testing.T) {
 		{"Manage users", []string{"A user can be added", "Users can be edited"}, nil,
 			[]string{"names a capability, not an outcome. Say whose users", "Its criteria say the capability works, but none names a particular kind of data, user or situation."}},
 		{"Reporting", []string{"Finance sees overdue invoices by region"}, nil, []string{"Say who it is for, or which kind, it covers first, such as 'Reporting for <whom>'"}},
-		{"Define Operating Regs as Rules", []string{"A rule can be defined"}, nil, nil},
+		{"Define Refund Policies as Rules", []string{"A rule can be defined"}, nil, nil},
 		{"Manage users", []string{"A user can be added"}, []string{"--for", "Team admins"}, nil},
 		{"Manage users", nil, []string{"--demo", "An admin adds a member"}, nil},
 	}

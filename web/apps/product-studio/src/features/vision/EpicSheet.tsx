@@ -87,7 +87,7 @@ function EpicSheetBody({ state, onClose }: { state: NonNullable<EpicSheetState>;
         }
       >
         <form id="epic-form" onSubmit={submit} noValidate className="flex flex-col gap-6">
-          <Field label="Title" hint="A capability a stakeholder would recognise." error={errors.title}>
+          <Field label="Title" hint="An outcome a stakeholder can see, with its scope in the title." error={errors.title}>
             <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example, Team membership" />
           </Field>
           {replaceCriteria ? (
