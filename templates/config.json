@@ -20,6 +20,7 @@
   "review": {
     "max_loops": 3,
     "nit_cap": 5,
+    "large_change_lines": 2000,
     "security_exception_by": [],
     "high": { "approvals": 3, "reviewers": 3, "human_approval": true },
     "medium": { "approvals": 2, "reviewers": 3, "human_approval": false },

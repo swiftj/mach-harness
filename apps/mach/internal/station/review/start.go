@@ -293,6 +293,9 @@ func (s *Station) Start(ctx context.Context, t *work.Ticket) (*Started, error) {
 	p.EvidenceMode = r.packetEvidenceMode()
 	p.Proof = r.packetProof()
 	p.OwedAfterRelease = r.packetAfterRelease()
+	if span != "" {
+		p.Size, p.Large = r.packetSize(ctx, baseline, head)
+	}
 	if delta != nil {
 		r.carryScanAnswers(found, earlier)
 	}

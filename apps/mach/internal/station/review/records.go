@@ -56,6 +56,8 @@ type Packet struct {
 	Proof                 *Proof          `json:"proof,omitzero"`
 	OwedAfterRelease      *AfterRelease   `json:"owed_after_release,omitzero"`
 	SecurityScan          *ScanFound      `json:"security_scan,omitzero"`
+	Size                  *PacketSize     `json:"size,omitzero"`  // the change by kind of file (0.52.0); see size.go
+	Large                 bool            `json:"large,omitzero"` // true when the product code is past review.large_change_lines
 	Rest                  store.Rest      `json:"-"`
 }
 
@@ -507,11 +509,12 @@ type SeatRefs struct {
 
 // HumanApproval is a person's sign-off.
 type HumanApproval struct {
-	By         string     `json:"by"`
-	Note       *string    `json:"note"`
-	RecordedAt string     `json:"recorded_at"`
-	RecordedBy string     `json:"recorded_by"`
-	Rest       store.Rest `json:"-"`
+	By         string        `json:"by"`
+	Note       *string       `json:"note"`
+	RecordedAt string        `json:"recorded_at"`
+	RecordedBy string        `json:"recorded_by"`
+	Size       *ApprovedSize `json:"size,omitzero"` // the size the person approved (0.52.0)
+	Rest       store.Rest    `json:"-"`
 }
 
 // SendBackNote is a person sending an approved change back.

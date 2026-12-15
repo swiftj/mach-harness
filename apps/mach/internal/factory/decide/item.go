@@ -9,8 +9,28 @@ import (
 	"mach/internal/factory/decide/explain"
 	"mach/internal/factory/decide/loose"
 	"mach/internal/factory/decide/timing"
+	"mach/internal/station/review"
 	"mach/internal/work"
 )
+
+// SizeFact is the size of a change awaiting a person's approval (0.52.0), from the round's review packet, and the
+// sentence that says it: past the project's size for one review, it says where a reading order is.
+type SizeFact struct {
+	ProductLines int    `json:"product_lines"`
+	ProductFiles int    `json:"product_files"`
+	TotalLines   int    `json:"total_lines"`
+	Large        bool   `json:"large"`
+	Words        string `json:"words"`
+}
+
+// sizeFact is the size of the change the round in folder reviewed; nil when its packet has none.
+func sizeFact(folder string) *SizeFact {
+	a := review.RoundSize(folder)
+	if a == nil {
+		return nil
+	}
+	return &SizeFact{ProductLines: a.ProductLines, ProductFiles: a.ProductFiles, TotalLines: a.TotalLines, Large: a.Large, Words: review.SizeWords(a)}
+}
 
 // record is one waiting ticket's situation and options. At most three options that move the ticket on, then "Park
 // it" (offered for every ticket described here, never recommended, never the option dropped). Abandoning is never
@@ -51,6 +71,7 @@ func (l *lister) record(id, state string, step explain.Step, report *explain.Rep
 		for _, reason := range first(decision.Strs("human_approval_reasons"), 5) {
 			facts.ApprovalReasons = append(facts.ApprovalReasons, explain.Clean(reason, 200))
 		}
+		facts.Size = sizeFact(explain.RoundFolder(t.Dir, decision))
 		if isFile(findings) {
 			showFirst(findings)
 			options = append(options, option("approve", "Approve the change",

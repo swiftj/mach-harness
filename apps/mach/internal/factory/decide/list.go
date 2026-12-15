@@ -185,6 +185,7 @@ type Situation struct {
 	Claim            *ClaimFact            `json:"claim,omitzero"`
 	Note             string                `json:"note,omitzero"`
 	ApprovalReasons  []string              `json:"approval_reasons,omitzero"`
+	Size             *SizeFact             `json:"size,omitzero"` // the change awaiting approval (item.go)
 	PullRequest      *string               `json:"pull_request,omitzero"`
 	ReviewBy         []string              `json:"review_by,omitzero"` // who asked for changes on the pull request
 	MergeRetry       *MergeRetryFact       `json:"merge_retry,omitzero"`
