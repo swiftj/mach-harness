@@ -329,6 +329,29 @@ export function DecidePanel({
           {ticket.note}
         </p>
       ) : null}
+      {ticket.sizeWords || ticket.planSizeWords ? (
+        // 0.52.0: MACH's own sentence of how big the change (or the plan) is, so the choice is made knowing it.
+        <p className="mt-2 text-body-sm text-ink" data-decide-size="">
+          {ticket.planSizeWords ?? ticket.sizeWords}
+        </p>
+      ) : null}
+      {ticket.split?.length ? (
+        // MACH's proposed parts: a suggestion to choose from, never applied by itself.
+        <div className="mt-2" data-decide-split="">
+          <p className="text-body-sm text-ink-muted">MACH suggests these parts. You decide which requirements move.</p>
+          <ul className="mt-1 list-none space-y-0.5 p-0 text-body-sm text-ink">
+            {ticket.split.map((p) => (
+              <li key={p.part}>
+                Part {p.part}: <span className="font-mono text-code">{p.requirements.join(", ")}</span>
+                <span className="text-ink-muted">
+                  {" "}
+                  ({p.tasks} {p.tasks === 1 ? "task" : "tasks"}, {p.productFiles} product {p.productFiles === 1 ? "file" : "files"})
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <OutcomeLine outcome={outcome} ticket={ticket.ticketId} />
       <Warnings warnings={ticket.warnings} className="mt-3" />
       {waiting ? <WaitingLine waiting={waiting} onStop={() => needs.stopWaiting(ticket.ticketId)} className="mt-3" /> : null}

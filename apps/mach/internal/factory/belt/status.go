@@ -9,6 +9,7 @@ import (
 	"mach/internal/cli"
 	"mach/internal/station/observe"
 	"mach/internal/store"
+	"mach/internal/team"
 	"mach/internal/work"
 )
 
@@ -52,6 +53,9 @@ type Status struct {
 	BeingWorkedOn      []string        `json:"being_worked_on"`
 	WaitingOnAPerson   []string        `json:"waiting_on_a_person"`
 	Parked             []string        `json:"parked"`
+	// Unpushed is the merged tickets main holds on this computer and origin does not (merge.method "local" with a
+	// remote): said once, never a stop.
+	Unpushed *team.Unpushed `json:"unpushed,omitzero"`
 }
 
 // RunsHere is 0.37.0's word that no Factory execution can start on this machine, so the work runs in the conversation.
@@ -66,6 +70,9 @@ func (s *Status) Words() string {
 	lines := []string{s.Digest.Where, "A person must decide: " + s.Digest.NeedsPerson}
 	for _, row := range s.Tickets {
 		lines = append(lines, "  "+row.TicketID+": "+row.Reason)
+	}
+	if s.Unpushed != nil {
+		lines = append(lines, s.Unpushed.InWords)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -164,6 +171,9 @@ func (b *Belt) Status(c *cli.Call, headless bool) (*Status, error) {
 	due := observe.Due(r.project, r.cfg)
 	s := &Status{Digest: b.statusDigest(r, rows), Audit: work.Audit(c, r.project, r.cfg, r.now()), ObserveDue: due.Due, ControlBands: due.Bands,
 		FactoryTuningReady: []string{}, Tickets: rows, ReadyToRun: []string{}, BeingWorkedOn: []string{}, WaitingOnAPerson: []string{}, Parked: []string{}}
+	if u, ok := team.ReadUnpushed(c, r.project, r.cfg); ok && u != nil && scope == "" {
+		s.Unpushed = u
+	}
 	if scope != "" {
 		s.ScopedTo = &scope
 		// The observe pass and any tuning ticket it files are separate work: the supervisor, which alone dispatches, reports them.

@@ -81,12 +81,12 @@ func TestALargePlanIsSaidWithItsNumbersAndASplitIsProposed(t *testing.T) {
 	for _, p := range z.Large {
 		measures = append(measures, p.Measure)
 	}
-	if !slices.Equal(measures, []string{"tasks", "requirements"}) || z.Large[0].Limit != 15 || z.Large[1].Limit != 12 {
+	if !slices.Equal(measures, []string{"tasks", "requirements"}) || z.Large[0].Limit != 15 || z.Large[1].Limit != 20 {
 		t.Fatalf("large: %+v", z.Large)
 	}
 	said, _ := got["size"].(string)
 	if !strings.HasPrefix(said, "This plan touches ") || !strings.Contains(said, " in 27 tasks for 24 requirements, past this project's size for "+
-		"one review (15 tasks, 12 requirements). A slice this size makes a pull request a person cannot review well.") ||
+		"one review (15 tasks, 20 requirements). A slice this size makes a pull request a person cannot review well.") ||
 		!strings.Contains(said, "Its build waits for a person once: build it as planned, or split the slice (mach decide LOCAL-001).") {
 		t.Fatalf("%q", said)
 	}

@@ -64,6 +64,8 @@ Record the outcome on the ticket with the ticket skill if it is installed: a com
 
 When the input is `<ticket> approve --by <name>`, or the user approves a ticket that is `AWAITING_HUMAN`: if their message says they have read the findings for this round, or you showed them the findings earlier in this conversation, their approval is complete; do not ask again. Otherwise show them the outcome and the findings once, and wait for their answer. Then run `REVIEW approve-human <ticket> --by '<name>' --note '<their words, if they gave a reason>'`. If they decline, do not record an approval: ask whether they want it sent back to the build station, and follow **Recording a person sending it back** below.
 
+**The size of what they approve (0.52.0).** `REVIEW approve-human` answers `size_words`, and records the size in the round's `decision.json`. Say that sentence to the person as it is. When the change is past the project's size for one review (`review.large_change_lines`, 2,000 lines of product code unless set), the sentence says so and points to the reading order in the pull request's "How to review this". It is never a refusal: the person decides.
+
 ## Recording a person sending it back
 
 A person may answer a ticket that is `AWAITING_HUMAN` by sending it back: the panel approved, and they want something changed before they will approve. Only on their explicit word in this conversation, with the reason in their own words. Never write the reason for them, and never improve it.

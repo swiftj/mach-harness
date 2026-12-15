@@ -300,9 +300,11 @@ func TestAPlannedTicketThroughEveryStation(t *testing.T) {
 	if !b.Exists("app/invite.py") {
 		t.Error("main lacks the ticket's code")
 	}
-	// The change record on main has the sections 0.38.1's has (its rounds differ: the fixture's ticket was reviewed twice).
-	if got, want := sections(b.Git("show", "main:docs/changes/LOCAL-001.md")), sections(want.Read("docs/changes/LOCAL-001.md")); !slices.Equal(got, want) {
-		t.Errorf("the change record's sections %v, the merged fixture's %v", got, want)
+	// The change record on main has the sections 0.38.1's has (its rounds differ: the fixture's ticket was reviewed twice),
+	// and since 0.52.0 its Size.
+	have := slices.DeleteFunc(sections(b.Git("show", "main:docs/changes/LOCAL-001.md")), func(s string) bool { return s == "## Size" })
+	if want := sections(want.Read("docs/changes/LOCAL-001.md")); !slices.Equal(have, want) {
+		t.Errorf("the change record's sections %v, the merged fixture's %v", have, want)
 	}
 	for _, name := range []string{"build-report.json", "evidence/summary.json", "review/decision.json", "review/round-1/packet.json",
 		"review/round-1/votes/security.json", "spec.json", "plan.md"} {

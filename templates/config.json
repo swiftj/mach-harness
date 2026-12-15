@@ -34,7 +34,7 @@
     "lanes_from_tasks": 6
   },
   "plan": {
-    "size": { "files": 40, "tasks": 15, "requirements": 12, "stop": true }
+    "size": { "files": 40, "tasks": 15, "requirements": 20, "stop": true }
   },
   "verify": {
     "screen_evidence": "prefer",

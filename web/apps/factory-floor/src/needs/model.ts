@@ -112,6 +112,33 @@ export interface NeedTicket {
   readonly reviewCount?: number | null;
   /** The ticket's pull request, as a plain https address (`situation.pull_request`); null when MACH gives none. */
   readonly pullRequest?: string | null;
+  /** 0.52.0: MACH's own sentence of the size of the change awaiting approval (`situation.size.words`); null when it gives none. */
+  readonly sizeWords?: string | null;
+  /** 0.52.0: MACH's own sentence of a plan past the project's size for one review (`situation.plan_size.said`). */
+  readonly planSizeWords?: string | null;
+  /** 0.52.0: MACH's proposed parts for splitting a large slice (`situation.split`): a suggestion, never applied by itself. */
+  readonly split?: readonly SplitPart[];
+}
+
+/** One proposed part of a split: the requirement IDs it would keep, and how much of the plan serves them. */
+export interface SplitPart {
+  readonly part: number;
+  readonly requirements: readonly string[];
+  readonly tasks: number;
+  readonly productFiles: number;
+}
+
+/** `situation.split`, read tolerantly: IDs that are plain IDs only; at most 4 parts of 40 requirements. */
+function readSplit(v: unknown): SplitPart[] {
+  const out: SplitPart[] = [];
+  for (const raw of arr(v).slice(0, 4)) {
+    const p = obj(raw);
+    const part = typeof p.part === "number" && Number.isInteger(p.part) && p.part > 0 ? p.part : out.length + 1;
+    const requirements = arr(p.requirements).filter((x): x is string => typeof x === "string" && SAFE_ID.test(x)).slice(0, 40);
+    if (!requirements.length) continue;
+    out.push({ part, requirements, tasks: arr(p.tasks).length, productFiles: typeof p.product_files === "number" && p.product_files >= 0 ? Math.floor(p.product_files) : 0 });
+  }
+  return out;
 }
 
 export interface NeedIssue {
@@ -337,6 +364,9 @@ function readNeedTicket(t: unknown): NeedTicket | null {
       mergeRetryTests: retryTests(situation),
       reviewCount: typeof situation.review_by_count === "number" && Number.isInteger(situation.review_by_count) && situation.review_by_count >= 0 ? Math.min(situation.review_by_count, 99) : null,
       pullRequest: pullRequestOf(situation.pull_request),
+      sizeWords: str(obj(situation.size).words)?.slice(0, 400) ?? null,
+      planSizeWords: str(obj(situation.plan_size).said)?.slice(0, 400) ?? null,
+      split: readSplit(situation.split),
     };
 }
 

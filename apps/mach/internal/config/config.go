@@ -606,7 +606,7 @@ func Default() *Config {
 	c.Intent.SmallChange.Requirements, c.Intent.SmallChange.Scenarios = 3, 4
 	c.Intent.SmallChange.Questions, c.Intent.SmallChange.ChangedShippedRules = 5, 1
 	c.Intent.LanesFromTasks = DefaultLanesFromTasks
-	c.Plan.Size = PlanSize{Files: 40, Tasks: 15, Requirements: 12, Stop: true}
+	c.Plan.Size = PlanSize{Files: 40, Tasks: 15, Requirements: 20, Stop: true}
 	c.Verify.ScreenEvidence, c.Verify.MaxTries = "prefer", 3
 	c.Audit = Audit{Gold: 90, Silver: 70, MaxAgeDays: 30}
 	c.Build = Build{UpdateFromMain: true, Suite: "checkpoints", MaxLanes: 3, RequireAudit: true, FetchMain: true}
