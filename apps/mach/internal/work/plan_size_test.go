@@ -93,8 +93,9 @@ func TestALargePlanIsSaidWithItsNumbersAndASplitIsProposed(t *testing.T) {
 	if strings.ContainsAny(said, "—–") {
 		t.Errorf("a dash: %q", said)
 	}
-	// 24 requirements is twice 12: three parts, every functional requirement in one, every task in one.
-	if len(z.Split) != 3 {
+	// No limit is passed twice over (27 tasks of 15, 24 requirements of 20): two parts, every functional requirement in
+	// one, every task in one.
+	if len(z.Split) != 2 {
 		t.Fatalf("split: %+v", z.Split)
 	}
 	var reqs, tasks []string
