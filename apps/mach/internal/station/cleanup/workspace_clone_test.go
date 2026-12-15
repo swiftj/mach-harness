@@ -76,7 +76,7 @@ func TestOnACloneARePlansRefsStayInTheProjectsGitWithNoArchive(t *testing.T) {
 	if s.Exists(".factory/worktrees/LOCAL-001") {
 		t.Error("the ticket's folder, its clone with it, is gone")
 	}
-	got := s.refs()
+	got := s.setAsideRefs()
 	slices.Sort(got)
 	want := slices.Clone(refs)
 	slices.Sort(want)

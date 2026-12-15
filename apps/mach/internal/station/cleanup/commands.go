@@ -7,6 +7,10 @@
 // or "all". With no archive, MACH's own refs for the ticket stay in Git, and what only the lanes' checkouts hold is
 // kept under refs/mach/ first; the answer names each with the commands that show it and bring it back.
 //
+// A merged ticket always keeps a way back, whatever cleanup.archive says: its folder without its checkout (in the archive,
+// or as .factory/archive/kept/<ticket>.tar.gz) and its branch's last commit (refs/mach/landed/<ticket>), so a review that
+// arrives after the merge can send it back; `mach cleanup reopen` opens it again from them (reopen.go).
+//
 // An abandoned ticket's work is deleted from this machine for good: its folder, its checkouts, its local branch and
 // every ref MACH kept for it, whatever cleanup.archive says. Only a person's --keep-archive keeps it (then it is
 // archived). The plan says first how many unmerged commits and uncommitted files go. Cleanup never merges, never
@@ -175,6 +179,17 @@ func Commands() []*cli.Command {
 					return nil, cli.Usagef("name at most one ticket")
 				}
 				return Forget(c, c.Project, c.Arg(0), days, *f.confirm, c.Now())
+			}},
+		{Name: "reopen", Summary: "open again a ticket cleanup closed out as merged, so a review that arrives later can send it back", Args: "<ticket>",
+			Run: func(c *cli.Call) (any, error) {
+				if len(c.Args) != 1 {
+					return nil, cli.Usagef("name one ticket: mach cleanup reopen <ticket>")
+				}
+				t, err := work.At(c.Project, c.Args[0], work.EnvOf(c))
+				if err != nil {
+					return nil, err
+				}
+				return Reopen(c, t, c.Now())
 			}},
 		{Name: "orphans", Summary: "list tickets that look finished or broken; removes nothing",
 			Flags: func(fs *flag.FlagSet) any {

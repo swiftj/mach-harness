@@ -189,6 +189,7 @@ type archiveInput struct {
 	replans    []string // the kept refs to bundle, and what holds their commits already
 	replanNot  []string
 	lanes      *LaneSurvey
+	replace    bool // the target is a kept copy, which replaces the one an earlier cleanup of the ticket kept
 }
 
 // writeArchive writes the archive beside the others, checks it, and returns its member names. On any failure nothing
@@ -316,7 +317,7 @@ func writeArchive(ctx context.Context, c *cell, in archiveInput, now time.Time) 
 			return nil, errors.New("The archive unexpectedly contains a lane's worktree.")
 		}
 	}
-	if exists(in.target) {
+	if exists(in.target) && !in.replace {
 		return nil, fmt.Errorf("%s appeared while archiving; refusing to overwrite it.", in.target)
 	}
 	if err := os.Rename(partial, in.target); err != nil {
