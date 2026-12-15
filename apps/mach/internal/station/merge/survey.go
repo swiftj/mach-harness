@@ -38,9 +38,13 @@ type Plan struct {
 	ApprovalVoid    bool        `json:"approval_void,omitzero"`
 	Jira            *string     `json:"jira"`
 	SharedMainAhead *int        `json:"shared_main_ahead,omitzero"`
-	Would           []string    `json:"would"`
-	Allowed         bool        `json:"allowed"`
-	Refusals        []string    `json:"refusals"`
+	// PullRequestReview is the last reading of people's reviews on the open pull request when they asked for changes
+	// (status CHANGES_REQUESTED); LandedBefore, each earlier landing a person sent back (this one lands again).
+	PullRequestReview *PullRequestReview `json:"pull_request_review,omitzero"`
+	LandedBefore      []Landing          `json:"landed_before,omitzero"`
+	Would             []string           `json:"would"`
+	Allowed           bool               `json:"allowed"`
+	Refusals          []string           `json:"refusals"`
 
 	expired string // the first lapsed exception's expiry, for the words
 }
@@ -188,6 +192,9 @@ func (j *job) survey(byPerson, retry bool) *Plan {
 		refuse(fmt.Sprintf("The approval was for commit %s, but the branch is now at %s: something was added after review. The approval no longer "+
 			"holds; the ticket must be verified and reviewed again.", short(approved, 10), short(head, 10)))
 	}
+	if j.despite && !byPerson {
+		refuse(fmt.Sprintf("--despite-review is a person's decision: run it with --by-person (/mach decide %s does).", j.t.ID))
+	}
 	if retry && !byPerson {
 		refuse("--retry is a person's decision: run it with --by-person (mach decide do retry-merge does).")
 	}
@@ -256,10 +263,23 @@ func (j *job) survey(byPerson, retry bool) *Plan {
 	} else {
 		last := "leave the pull request for a person to merge"
 		if j.auto || byPerson {
-			last = "merge the pull request at the approved commit"
+			last = "read people's reviews on the pull request, and merge it at the approved commit unless a person asked for changes"
+			if j.despite {
+				last = "merge the pull request at the approved commit, even if a person's review on it asks for changes"
+			}
 		}
-		p.Would = append(p.Would, "push "+j.branch, "open a pull request into "+main, last)
+		if j.auto && !byPerson && j.cfg.Merge.PR.WaitForReview {
+			last = "merge the pull request at the approved commit once a person approved it on GitHub and nobody asks for changes (merge.pr.wait_for_review)"
+		}
+		opened := "open a pull request into " + main
+		if url := j.info.Get("pull_request").S(); url != "" {
+			opened = "use the pull request already open (" + url + ")"
+		} else if e := j.earlierLanding(); e != nil {
+			opened = "open a new pull request into " + main + " that follows the earlier one this ticket landed through"
+		}
+		p.Would = append(p.Would, "push "+j.branch, opened, last)
 	}
+	p.PullRequestReview, p.LandedBefore = j.cell.PullRequestReview, j.cell.LandedBefore
 	p.Allowed = len(p.Refusals) == 0
 	return p
 }

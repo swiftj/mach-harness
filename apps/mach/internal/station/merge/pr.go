@@ -39,18 +39,7 @@ var (
 
 // gh runs gh in the project's own folder, with a time limit. A hung or missing gh comes back as a failed result.
 func (j *job) gh(stdin *string, args ...string) proc.Result {
-	cmd := proc.Cmd{Argv: append([]string{"gh"}, args...), Dir: j.t.Project, Env: j.c.Environ, Timeout: ghLimit}
-	if stdin != nil {
-		cmd.Stdin = strings.NewReader(*stdin)
-	}
-	res, err := proc.Run(j.c, cmd)
-	if err != nil {
-		return proc.Result{Code: 127, Stderr: "gh could not be started: " + err.Error()}
-	}
-	if res.TimedOut {
-		res.Stderr = fmt.Sprintf("gh did not answer within %d seconds", int(ghLimit.Seconds()))
-	}
-	return res
+	return ghIn(j.c, j.t.Project, stdin, args...)
 }
 
 // inert is one line of text from the ticket made safe for a pull request: printable, bounded, linking no issue.
@@ -131,7 +120,7 @@ func (j *job) prTitle() string {
 	if !what.Truthy() {
 		name = "change"
 	}
-	title := inert(fmt.Sprintf("%s%s: %s", j.t.ID, small, name), 240)
+	title := inert(fmt.Sprintf("%s%s: %s%s", j.t.ID, small, name, j.againWords()), 240)
 	if j.jira != "" {
 		return j.jira + " " + title
 	}
@@ -180,10 +169,12 @@ func (j *job) prBody() string {
 	}
 	lines := []string{ticket + "  ",
 		fmt.Sprintf("**Slice:** %s (`%s`)  ", inert(j.info.Get("slice_id"), 200), inert(j.info.Get("spec_path"), 200)),
-		risk, "", "## Verification",
+		risk, ""}
+	lines = append(lines, j.againSection()...)
+	lines = append(lines, "## Verification",
 		fmt.Sprintf("%s: %d of %d checks passed, run by an independent verifier against the built slice.", statusText, passed, checks.Len()),
 		"", "## Review",
-		fmt.Sprintf("Round %s: %s. Blockers: %s.", inert(j.decision.Get("round"), 200), strings.Join(vs, ", "), blockersText), human, ""}
+		fmt.Sprintf("Round %s: %s. Blockers: %s.", inert(j.decision.Get("round"), 200), strings.Join(vs, ", "), blockersText), human, "")
 	lines = append(lines, j.exceptionsSection()...)
 	lines = append(lines, j.scanSection()...)
 	seen := j.build.Get("tests_seen_failing_first")
@@ -694,6 +685,11 @@ type prLanding struct {
 	note          string
 	untested      string
 	warning       string
+
+	changesRequested []string // people whose review asks for changes: nothing was merged
+	despite          []string // people who had asked for changes when a person merged anyway
+	waiting          bool     // merge.pr.wait_for_review: no person's approving review yet
+	reviewNote       string   // the reviews could not be read, and the merge went ahead
 }
 
 func (j *job) pushBranch() (string, bool) {
@@ -722,7 +718,11 @@ func (j *job) viewPR(url string) prView {
 // landByPR pushes, opens (once) and merges the pull request. Just before merging, origin's main is read again; if it
 // moved, nothing is merged and mainMoved says where it is now, so the caller re-validates. GitHub's merge is bound to
 // the head commit; after merging, the merge commit's first parent is compared with testedOn and a difference reported.
-func (j *job) landByPR(main string, mergeNow bool, testedOn string) (prLanding, error) {
+//
+// Before merging, people's reviews on the pull request are read (heedReviews): a person's "changes requested" merges
+// nothing unless a person merges anyway (--despite-review), and merge.pr.wait_for_review waits for an approving one.
+func (j *job) landByPR(main string, byPerson bool, testedOn string) (prLanding, error) {
+	mergeNow := j.auto || byPerson
 	head := j.head()
 	if said, ok := j.pushBranch(); !ok {
 		return prLanding{}, fmt.Errorf("the branch could not be pushed: %s", said)
@@ -733,6 +733,10 @@ func (j *job) landByPR(main string, mergeNow bool, testedOn string) (prLanding, 
 		url = foundPRRE.FindString(made.Stdout + made.Stderr)
 		if url == "" {
 			return prLanding{}, fmt.Errorf("the pull request could not be opened: %s", ghSaid(made, "gh pr create failed"))
+		}
+		if j.landedIn(url) {
+			return prLanding{}, fmt.Errorf("gh answered with %s, the pull request this ticket landed through before a person sent it back, "+
+				"so no new pull request was opened and nothing was merged. Run this again", url)
 		}
 		if err := j.update(func(c *work.Cell) error {
 			c.Stage = work.PROpen
@@ -746,6 +750,9 @@ func (j *job) landByPR(main string, mergeNow bool, testedOn string) (prLanding, 
 	view := j.viewPR(url)
 	mergedHere := false
 	if view.State != "MERGED" && mergeNow {
+		if stop, err := j.heedReviews(url, head, byPerson, &l); stop || err != nil {
+			return l, err
+		}
 		tip := j.remoteTip(main)
 		if tip == "" {
 			l.note = fmt.Sprintf("The pull request is open, but MACH could not read origin's %s once more just before merging, so it did not merge. Run this again.", main)
