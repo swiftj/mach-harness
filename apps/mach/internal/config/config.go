@@ -330,7 +330,7 @@ type Merge struct {
 		InlineFindings bool `json:"inline_findings"`
 		// WaitForReview: the Factory merges an opened pull request only once a person's approving review is on it; a
 		// person's own merge (--by-person) does not wait. Off by default, and left out of the file while off.
-		WaitForReview bool       `json:"wait_for_review,omitzero"`
+		WaitForReview bool       `json:"wait_for_review"`
 		Rest          store.Rest `json:"-"`
 	} `json:"pr"`
 	RevalidateOverlap bool `json:"revalidate_overlap"`

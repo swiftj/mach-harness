@@ -100,7 +100,7 @@ func TestABrokenFileIsAnError(t *testing.T) {
 	}
 }
 
-// merge.pr.wait_for_review is off by default and left out of a saved file while off; given, it is read, and a value
+// merge.pr.wait_for_review is off by default and written as false, as the template has it; given, it is read, and a value
 // that is not true or false keeps the default and is reported.
 func TestWaitForReviewSetting(t *testing.T) {
 	if Default().Merge.PR.WaitForReview {
@@ -118,7 +118,7 @@ func TestWaitForReviewSetting(t *testing.T) {
 		t.Fatalf("%+v %v", c.Merge.PR, problems)
 	}
 	saved, _ := store.Marshal(Default())
-	if strings.Contains(string(saved), "wait_for_review") {
-		t.Fatal("written while off")
+	if !strings.Contains(string(saved), `"wait_for_review": false`) {
+		t.Fatal("not written as the template has it")
 	}
 }
