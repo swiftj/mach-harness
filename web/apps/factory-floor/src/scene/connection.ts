@@ -199,7 +199,23 @@ export interface FactoryStatus {
     readonly lifetime: "session" | "background" | null;
     readonly since: number | null;
     readonly executions: number | null;
+    /**
+     * Tickets merged on main on this computer (merge.method "local") that origin's main does not have, as the
+     * last fetch left it (`factory status` `unpushed`, observer 0.52). Null or absent: none, or not said.
+     */
+    readonly unpushed?: Unpushed | null;
   } | null;
+}
+
+/** The merged tickets on main here and not on origin: identifiers and numbers only, never mach's sentence. */
+export interface Unpushed {
+  /** Oldest merge first. */
+  readonly tickets: readonly string[];
+  /** Every ticket mach named (the list may be cut short). */
+  readonly count: number;
+  readonly branch: string | null;
+  /** Origin is on github.com. */
+  readonly github: boolean;
 }
 
 /** Whether what the scene shows as executing may have changed unseen. */

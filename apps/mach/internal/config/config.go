@@ -24,6 +24,7 @@ type Config struct {
 	Review    Review    `json:"review"`
 	Security  Security  `json:"security"`
 	Intent    Intent    `json:"intent"`
+	Plan      Plan      `json:"plan"`
 	Verify    Verify    `json:"verify"`
 	Audit     Audit     `json:"audit"`
 	Build     Build     `json:"build"`
@@ -117,8 +118,11 @@ type ReviewLevel struct {
 }
 
 type Review struct {
-	MaxLoops            int      `json:"max_loops"`
-	NitCap              int      `json:"nit_cap"`
+	MaxLoops int `json:"max_loops"`
+	NitCap   int `json:"nit_cap"`
+	// LargeChangeLines is how many lines of product code (added and deleted) one review takes in; past it the review
+	// packet says the change is large, and a person's approval is told so. Never a refusal.
+	LargeChangeLines    int      `json:"large_change_lines"`
 	SecurityExceptionBy []string `json:"security_exception_by"`
 	// SecurityVeto: any blocker of the security seat rejects the round. false leaves only a security-class blocker of
 	// high or critical impact vetoing.
@@ -126,7 +130,21 @@ type Review struct {
 	High         ReviewLevel `json:"high"`
 	Medium       ReviewLevel `json:"medium"`
 	Low          ReviewLevel `json:"low"`
-	Rest         store.Rest  `json:"-"`
+	// ExtraSeats are the project's own review seats (0.52.0): each runs MACH's reviewer agent with a skill the project
+	// installed, beside MACH's panel. review_seats.go checks them; a seat whose setting cannot be used is not seated.
+	ExtraSeats []ExtraSeat `json:"extra_seats"`
+	Rest       store.Rest  `json:"-"`
+}
+
+// DefaultLargeChangeLines is review.large_change_lines when a project does not set it to a whole number above 0.
+const DefaultLargeChangeLines = 2000
+
+// LargeChange is review.large_change_lines, or DefaultLargeChangeLines when it is not a whole number above 0.
+func (r Review) LargeChange() int {
+	if r.LargeChangeLines > 0 {
+		return r.LargeChangeLines
+	}
+	return DefaultLargeChangeLines
 }
 
 // Level is the review rule for a risk ("High", "Medium", "Low", in any case); Medium for anything else.
@@ -163,6 +181,23 @@ type Intent struct {
 	// second builder and the join. Less than 1 means the default.
 	LanesFromTasks int        `json:"lanes_from_tasks"`
 	Rest           store.Rest `json:"-"`
+}
+
+// Plan is plan.*: what MACH says, and when it stops, about how big a checked plan is.
+type Plan struct {
+	Size PlanSize   `json:"size"`
+	Rest store.Rest `json:"-"`
+}
+
+// PlanSize is plan.size: past any of these a plan is too big for one review, and its answer says so. 0 (or less)
+// turns one off. MACH measures what the plan names and never guesses lines.
+type PlanSize struct {
+	Files        int `json:"files"`        // product files in the plan's file touch map (test files are not counted)
+	Tasks        int `json:"tasks"`        // tasks in the plan
+	Requirements int `json:"requirements"` // functional requirements plus invariants in the spec
+	// Stop: a plan past one of them waits for a person once, before its build. false: it is only said.
+	Stop bool       `json:"stop"`
+	Rest store.Rest `json:"-"`
 }
 
 type Verify struct {
@@ -566,14 +601,15 @@ func Default() *Config {
 		GitHub: GitHubTickets{StatusComments: true, MonitorAccounts: []jsontext.Value{}}}
 	c.Models = Models{Planning: "fable", Contracts: "opus", Build: "opus", Utility: "haiku", Review: "sonnet", Verify: "sonnet", Audit: "sonnet"}
 	c.Telemetry.MaxGroomedPerPass = 3 // 0.38.1: issue_rules.MAX_GROOMED_PER_PASS
-	c.Review = Review{MaxLoops: 3, NitCap: 5, SecurityExceptionBy: []string{}, SecurityVeto: true,
+	c.Review = Review{MaxLoops: 3, NitCap: 5, LargeChangeLines: DefaultLargeChangeLines, SecurityExceptionBy: []string{}, SecurityVeto: true,
 		High:   ReviewLevel{Approvals: 3, Reviewers: 3, HumanApproval: true},
 		Medium: ReviewLevel{Approvals: 2, Reviewers: 3},
-		Low:    ReviewLevel{Approvals: 1, Reviewers: 1}}
+		Low:    ReviewLevel{Approvals: 1, Reviewers: 1}, ExtraSeats: []ExtraSeat{}}
 	c.Security.Scan.Enabled = true
 	c.Intent.SmallChange.Requirements, c.Intent.SmallChange.Scenarios = 3, 4
 	c.Intent.SmallChange.Questions, c.Intent.SmallChange.ChangedShippedRules = 5, 1
 	c.Intent.LanesFromTasks = DefaultLanesFromTasks
+	c.Plan.Size = PlanSize{Files: 40, Tasks: 15, Requirements: 20, Stop: true}
 	c.Verify.ScreenEvidence, c.Verify.MaxTries = "prefer", 3
 	c.Audit = Audit{Gold: 90, Silver: 70, MaxAgeDays: 30}
 	c.Build = Build{UpdateFromMain: true, Suite: "checkpoints", MaxLanes: 3, RequireAudit: true, FetchMain: true}

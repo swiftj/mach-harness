@@ -453,6 +453,8 @@ export interface FindingState {
   readonly at: number;
   /** Set when the round is decided: a blocker that did not stop an approval. */
   readonly outvoted: boolean;
+  /** A finding of an advisory seat: recorded and shown, marked advisory; it never stops a ticket. */
+  readonly advisory?: boolean;
   readonly meta: EntityMeta;
 }
 
@@ -465,6 +467,8 @@ export interface SeatState {
   /** The verdict's event (`review.verdict_submitted`; simulation `review.vote`), and whether it arrived late. */
   readonly votedEventId: string | null;
   readonly votedLate: boolean;
+  /** A project's advisory seat: its vote is recorded and shown, and never changes the outcome. */
+  readonly advisory?: boolean;
 }
 
 export interface ReviewRoundState {

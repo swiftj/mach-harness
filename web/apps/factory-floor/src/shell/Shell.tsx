@@ -27,7 +27,7 @@ import { DecisionsWorkspace } from "../decisions/Workspace";
 import { LineWorkspace } from "../line/Workspace";
 import { Announcer } from "./Announcer";
 import { Brand, PlacesChip, RunIdentity, WorkspaceSwitch } from "./chrome";
-import { CompletenessBadge, ConnectionBadge, FactoryStateChip, SOURCE_WORDS, SourceBadge, StageNotice } from "./SourceBadge";
+import { CompletenessBadge, ConnectionBadge, FactoryStateChip, SOURCE_WORDS, SourceBadge, StageNotice, UnpushedChip } from "./SourceBadge";
 import { RecordAge } from "./RecordAge";
 import { OnDiskNotice } from "./OnDiskNotice";
 import { useSource } from "./source/context";
@@ -181,6 +181,7 @@ function TopBar({ inspectorOpen, onInspector, onHelp, sourceOpen, onSource }: { 
         <RecordAge />
         <CompletenessBadge />
         <FactoryStateChip />
+        <UnpushedChip />
         <PlacesChip />
       </div>
       <div className="flex shrink-0 items-center gap-1 max-[639px]:order-3">

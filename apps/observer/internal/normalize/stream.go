@@ -576,8 +576,10 @@ func tokenOr(v any) string {
 	return "other"
 }
 
-// Worker labels written by belt.js [A3]: "<ticket>: <worker>". Only these forms are read.
-var labelRe = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9_.-]{0,79}): (build|revise|verify|merge|cleanup|what next\?|tally|seat the panel|(architecture|security|product|general) reviewer)$`)
+// Worker labels written by belt.js [A3]: "<ticket>: <worker>". Only these forms are read. A
+// reviewer is "<seat> reviewer", for MACH's four seats and a project's extra seats alike (0.52.0:
+// "LOCAL-001: team-panel reviewer"); the seat has redact.SeatName's form.
+var labelRe = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9_.-]{0,79}): (build|revise|verify|merge|cleanup|what next\?|tally|seat the panel|([a-z][a-z0-9-]{1,30}) reviewer)$`)
 
 func parseLabel(label string) (ticket, station, seat string) {
 	m := labelRe.FindStringSubmatch(label)

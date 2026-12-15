@@ -1,0 +1,21 @@
+{
+  "exit_code": 0,
+  "data": {
+    "epic": {
+      "schema_version": 1,
+      "epic_id": "EPIC-002",
+      "project_id": "team-space",
+      "revision": 1,
+      "title": "Define a rule",
+      "status": "open",
+      "acceptance_criteria": [
+        "A rule can be written and saved"
+      ]
+    },
+    "scope_notes": [
+      "This epic names a capability, not an outcome. Say whose rules, or which kind, it covers first, such as 'Define <which rules> as rules', so it can be demonstrated and accepted."
+    ]
+  },
+  "refused": null,
+  "hint": null
+}

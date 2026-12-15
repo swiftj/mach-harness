@@ -28,6 +28,8 @@ When a change alters what MACH does, update the matching section of `docs/BLUEPR
   changed, so `make test` while working is quick; `-count=1` runs everything again. The whole
   `apps/mach` suite takes a while: give it `-timeout 40m`.
 - The texts and front matter: `make validate`. Both: `make check`.
+- Before tagging a release: `make release-check` (`VERSION`, the README, the release notes and `NEXT.md` name the same
+  release). The release workflow runs it first.
 - Before finishing a change to `apps/mach`: `gofmt -l .` and `go vet ./...` there.
 - Build the program: `make mach` (into `apps/mach/bin/mach`); `make mach-linux`,
   `make mach-windows` for other machines.

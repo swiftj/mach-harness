@@ -29,9 +29,20 @@ permissions:
   contents: read
 
 jobs:
+  # The cheapest checks first, where nothing waits behind a busy runner: the tag, VERSION, the README and the release
+  # notes all name the same release (`make release-check`, which a person runs before tagging).
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The tag, VERSION, the README and the release notes name the same release
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then make release-check TAG="$GITHUB_REF_NAME"; else make release-check; fi
+
   # mach, built where it runs: macOS on Apple silicon, with cgo. Its file goes to the build job, which lists it in
   # SHA256SUMS with the others.
   native:
+    needs: check
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

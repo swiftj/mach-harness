@@ -2,6 +2,7 @@ package act
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -23,6 +24,12 @@ import (
 //	supervisor.pid             int                        (read, never passed on)
 //	executions[]               the running executions     (counted only)
 //	factory                    "disabled" | "paused" | "observe" | "supervised"
+//	unpushed.tickets[]         ticket IDs merged on main here that origin's main lacks (merge.method "local")
+//	unpushed.commits           int
+//	unpushed.branch            the branch they are on
+//	unpushed.github            bool: origin is on github.com
+//	                           (absent when there are none; unpushed.in_words is mach's, not passed on:
+//	                           the Factory Floor says it from these facts)
 //
 // factory stop --json (mach's supervise StopAnswer):
 //
@@ -47,7 +54,52 @@ type Running struct {
 	Since      *string `json:"since"`      // as mach wrote it (a time)
 	Executions *int    `json:"executions"` // how many executions run now
 	Mode       *string `json:"mode"`       // the Factory's mode here
-	ReadAt     string  `json:"read_at"`
+	// Unpushed: tickets merged on main on this computer that origin's main does not have, as the last
+	// fetch left it. Nil when there are none, or when mach does not say.
+	Unpushed *Unpushed `json:"unpushed"`
+	ReadAt   string    `json:"read_at"`
+}
+
+// Unpushed is the facts of `factory status` `unpushed`: identifiers and numbers only.
+type Unpushed struct {
+	Tickets []string `json:"tickets"` // oldest merge first, at most maxUnpushed
+	Count   int      `json:"count"`   // every ticket mach named
+	Commits *int     `json:"commits"` // nil when not a whole number
+	Branch  *string  `json:"branch"`  // nil when not a plain branch name
+	GitHub  bool     `json:"github"`
+}
+
+// maxUnpushed: at most this many ticket IDs are passed on; Count says how many there were.
+const maxUnpushed = 50
+
+var branchPattern = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,200}$`)
+
+func parseUnpushed(v any) *Unpushed {
+	u, ok := v.(map[string]any)
+	if !ok {
+		return nil
+	}
+	list, _ := u["tickets"].([]any)
+	out := &Unpushed{Tickets: []string{}, GitHub: u["github"] == true}
+	for _, t := range list {
+		if s, ok := t.(string); ok && TicketPattern.MatchString(s) && len(s) <= MaxTicket {
+			out.Count++
+			if len(out.Tickets) < maxUnpushed {
+				out.Tickets = append(out.Tickets, s)
+			}
+		}
+	}
+	if out.Count == 0 {
+		return nil
+	}
+	if n, ok := u["commits"].(float64); ok && n >= 0 && n == float64(int(n)) {
+		c := int(n)
+		out.Commits = &c
+	}
+	if b, ok := u["branch"].(string); ok && branchPattern.MatchString(b) {
+		out.Branch = &b
+	}
+	return out
 }
 
 var lifetimes = map[string]bool{"session": true, "background": true}
@@ -81,6 +133,7 @@ func ParseStatus(data []byte, now time.Time) Running {
 		out.Executions = &n
 	}
 	out.Mode = oneOf(top["factory"], modes)
+	out.Unpushed = parseUnpushed(top["unpushed"])
 	return out
 }
 

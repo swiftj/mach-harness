@@ -140,7 +140,7 @@ function Steps({ status, item, title, reloadRequests }: { status: Status; item: 
                   <Text>
                     {epics.length
                       ? "The request goes into one of these epics when you pick it up. Add another if none fits."
-                      : "An epic is a larger capability, such as “Team membership”, that several slices deliver. Add the one this request belongs to."}
+                      : "An epic is an outcome a stakeholder can see, such as “Invite teammates to a team space”, that several slices deliver. Add the one this request belongs to."}
                   </Text>
                   <Button variant={epics.length ? "secondary" : "primary"} onClick={() => setAddEpic(true)}>
                     {epics.length ? "Add another epic" : "Add the epic"}

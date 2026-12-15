@@ -33,14 +33,22 @@ func ProjectSHA(title, vision string, outcomes []string) string {
 	return rules.PyListDigest("project", title, oneLine(vision), anyList(lines))
 }
 
-// EpicSHA is an epic's own text (title, acceptance criteria); its task list is not part of it.
-func EpicSHA(title string, criteria []string) string {
+// EpicSHA is an epic's own text (title, acceptance criteria, and since 0.52.0 who sees a difference and what will be
+// demonstrated); its task list is not part of it. The two answers enter only when one is given, so the digest of an
+// epic without them is the one 0.38.1 stored.
+func EpicSHA(title string, criteria []string, forWho, demo string) string {
 	lines := make([]string, len(criteria))
 	for i, c := range criteria {
 		lines[i] = oneLine(c)
 	}
-	return rules.PyListDigest("epic", title, anyList(lines))
+	if oneLine(forWho) == "" && oneLine(demo) == "" {
+		return rules.PyListDigest("epic", title, anyList(lines))
+	}
+	return rules.PyListDigest("epic", title, anyList(lines), oneLine(forWho), oneLine(demo))
 }
+
+// EpicTextSHA is EpicSHA of an epic's text as GitHub holds it.
+func EpicTextSHA(t *Text) string { return EpicSHA(t.Title, t.AcceptanceCriteria, t.For, t.Demo) }
 
 // BodyDigest is the SHA-256 of an issue's body as listed (line endings made one); nil when it has none.
 func BodyDigest(body *string) *string {
@@ -94,7 +102,8 @@ func ParseEpicText(title, body string) *Text {
 		}
 		criteria = append(criteria, line[2:])
 	}
-	return &Text{Title: title, AcceptanceCriteria: criteria}
+	forWho, demo := rules.EpicAnswers(body)
+	return &Text{Title: title, AcceptanceCriteria: criteria, For: forWho, Demo: demo}
 }
 
 // textPlan is what to do with text on GitHub. same: GitHub already holds this workspace's text. take: GitHub's

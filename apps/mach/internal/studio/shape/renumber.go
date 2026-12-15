@@ -52,6 +52,8 @@ func (s *Studio) renumber(ctx context.Context, kind, old string) (*brief.Renumbe
 		}
 	} else if err := h.ForgetEpicLost(old); err != nil { // M20: the number another epic's issue took is no longer this draft's
 		return nil, err
+	} else if err := h.RenameEpicInMoves(old, moved.To); err != nil { // 0.52.0: a move waiting for GitHub follows the new number
+		return nil, err
 	}
 	if mine && s.Needs.RenamedHere != nil { // M21: the records of projects brought in here follow the new number
 		records, err := s.Needs.RenamedHere(s.Project, old, moved.To, s.utcNow())

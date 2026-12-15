@@ -81,7 +81,7 @@ func TestTheIdeaConversationMayOnlyReadLookUpAndWriteItsOwnBriefAndCase(t *testi
 		t.Fatalf("counts %v with %d spellings", counts, testkit.MachSpellings(p.Machs))
 	}
 	for _, op := range append(append([]string{}, shapeActs...), "idea map-status", "idea chain", "slice", "reconcile", "project", "epic add",
-		"epic set", "principle add", "principle publish", "policy accept", "jira", "prd", "request pick", "request met", "acceptance") {
+		"epic set", "epic split", "principle add", "principle publish", "policy accept", "jira", "prd", "request pick", "request met", "acceptance") {
 		found := false
 		for _, rule := range deny {
 			if strings.HasSuffix(rule, " "+op+" *)") {

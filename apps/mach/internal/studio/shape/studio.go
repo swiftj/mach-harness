@@ -138,7 +138,7 @@ func (s *Studio) adoptText(kind, epicID string, t handoff.Text) error {
 	if kind == "project" {
 		return brief.AdoptProjectText(m, t.Name, t.Vision, t.Outcomes)
 	}
-	return brief.AdoptEpicText(m, epicID, t.Title, t.AcceptanceCriteria)
+	return brief.AdoptEpicText(m, epicID, t.Title, t.AcceptanceCriteria, t.For, t.Demo)
 }
 
 // Requests is the workspace's request cache.

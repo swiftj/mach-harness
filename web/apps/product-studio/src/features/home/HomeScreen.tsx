@@ -45,6 +45,9 @@ import { RenumberDialog } from "../../shared/RenumberDialog";
 import { AnswerQuestionDialog } from "../../shared/BuildersQuestion";
 import { SliceTimes } from "../../shared/SliceTimes";
 import { EpicSheet } from "../vision/EpicSheet";
+import { SplitEpicDialog } from "../vision/SplitEpicDialog";
+import { scopeNotesOf } from "../vision/scope";
+import { ScopeFacts, ScopeNotes } from "../../shared/ScopeNotes";
 import { BringingIn, StartScreen } from "./start/StartScreen";
 import { projectEntry } from "./start/model";
 import { joining, startJoin, useJoin, useStartAnyway } from "../../api/join";
@@ -190,7 +193,7 @@ function ProjectHome({ status }: { status: Status }) {
               ))
             ) : (
               <div className="flex flex-col items-start gap-3 rounded-md border border-dashed border-line-strong px-5 py-5">
-                <Text>No epics yet. An epic is a larger capability, such as “Team membership”, that several slices of intent deliver.</Text>
+                <Text>No epics yet. An epic is an outcome a stakeholder can see, such as “Invite teammates to a team space”, that several slices of intent deliver.</Text>
                 <Button variant="primary" size="sm" onClick={() => setAddEpic(true)}>
                   Add the first epic
                 </Button>
@@ -411,6 +414,8 @@ function EpicBlock({ epic, status, onAddSlice }: { epic: StatusEpicRow; status: 
           Ready or further means {counts.ready_or_further_means}.
         </Text>
       ) : null}
+      <ScopeNotes notes={scopeNotesOf(epic)} />
+      <ScopeFacts epic={epic} />
       {/* M20: this epic's number was taken at the same moment by someone else's epic: said on the epic itself, with its one act. */}
       <EpicNumberTakenNotice epicId={epic.epic_id} moment={epic.same_moment} className="max-w-reading" />
       <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
@@ -445,6 +450,7 @@ function EpicBlock({ epic, status, onAddSlice }: { epic: StatusEpicRow; status: 
           <Feather aria-hidden="true" />
           Start a small change in {epic.title}
         </Button>
+        {epic.status === "open" ? <SplitEpicDialog epic={epic} status={status} /> : null}
       </div>
     </section>
   );

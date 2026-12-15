@@ -41,9 +41,14 @@ import (
 // takes NEEDS_PERSON, verify.py's verdict when a check could not be proven at all and nothing failed.
 // Revision 11 (0.37.0) adds two cell-lifecycle kinds, ticket.parked and ticket.unparked: a person set
 // the ticket aside ("not now") and took it up again. Codes only: who and why stay in the cell's cell.json.
+// Revision 12 (0.52.0) is additive: a review seat may be a project's own extra seat (a slug such as
+// team-panel) wherever a seat is named; review.round_started gains advisory_seats and a panel
+// entry's advisory, review.verdict_submitted gains advisory and text (and vote NONE, a seat that
+// handed in free text only), review.decided gains advisory_votes and advisory_findings (votes keeps
+// the counting seats only), and review.finding gains advisory.
 const (
 	Version  = 3
-	Revision = 11
+	Revision = 12
 )
 
 // Gap classes (history.gap data.class, revision 2): what a gap means for the history a reader

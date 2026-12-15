@@ -134,7 +134,7 @@ function PickUpBody({ onOpenChange, item, onDone, also, epics, onPicked }: Dialo
           <StartChoiceFields choice={choice} onChange={setChoice} epicId={epic} explain missing={tried ? (smallStart.missing ?? null) : null} />
         ) : null}
         {epics.length ? (
-          <Field label="Epic" hint="The larger capability the new slice delivers part of.">
+          <Field label="Epic" hint="The outcome the new slice delivers part of.">
             <Select
               value={epic}
               onValueChange={(next) => {

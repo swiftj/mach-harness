@@ -39,7 +39,9 @@ test("reflow: below 640 px the inspector is a full-width sheet under the measure
 });
 
 test("1440 px: the Factory-state chip's words fold to its glyph below 1600 px, so the top bar keeps one row and the project's name", () => {
-  assert.match(src("shell/SourceBadge.tsx"), /<span className="max-\[1599px\]:sr-only">\{n\.chip\}<\/span>/);
+  // 0.52.0: the fold is the default; only a chip marked `worded` (merged tickets not on GitHub) keeps its words.
+  assert.match(src("shell/SourceBadge.tsx"), /<span className=\{worded \? undefined : "max-\[1599px\]:sr-only"\}>\{n\.chip\}<\/span>/);
+  assert.match(src("shell/SourceBadge.tsx"), /function FactoryStateChip\(\) \{[^}]*<NoticeChip n=\{\{ \.\.\.n, chip: n\.chip \}\} \/>/);
 });
 
 // ---------------------------------------------------------------- 2 focus ring

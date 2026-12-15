@@ -391,9 +391,10 @@ func (l *Lifecycle) data(ev *event.Event, typ, station string, in map[string]any
 		d["reason_code"] = nullStr(reason, okR)
 		get("overridden_by_reason")
 		var subject any
+		subjectKey := ""
 		for _, k := range []string{"task", "item", "seat"} {
 			if s, ok := redact.ID(get(k)); ok && len(s) <= 60 && subject == nil {
-				subject = s
+				subject, subjectKey = s, k
 			}
 		}
 		d["subject"] = subject
@@ -416,7 +417,8 @@ func (l *Lifecycle) data(ev *event.Event, typ, station string, in map[string]any
 		carriedOn(d, in, used)
 		d["counts"] = counts(in, used)
 		if s, ok := subject.(string); ok && strings.Contains(gate, "review") {
-			if seat := enum(s, seats...); seat != nil {
+			// A seat: one of MACH's four by any key, as before, or a project's extra seat named as the seat.
+			if seat := seatOf(s); seat != nil && (subjectKey == "seat" || fixedSeat(s)) {
 				ev.IDs.Seat = s
 			}
 		}
@@ -494,18 +496,37 @@ func (l *Lifecycle) data(ev *event.Event, typ, station string, in map[string]any
 		require(ev, d, "approvals_needed", intOrNil(get("approvals_needed")), int64(0))
 		d["human_approval_required"] = boolOr(get("human_approval_required"), false)
 		models := obj(get("models"))
+		// Revision 12 (0.52.0): a project's extra seats sit on the panel by their own names; an
+		// advisory one (its vote never changes the outcome) is listed in advisory_seats and marked
+		// advisory on its panel entry. Both appear only when the record names advisory seats.
+		advisory := map[string]bool{}
+		advisorySeats := []any{}
+		_, namesAdvisory := in["advisory_seats"]
+		for _, s := range arr(get("advisory_seats")) {
+			if seat, ok := seatOf(s).(string); ok && !advisory[seat] && len(advisorySeats) < 32 {
+				advisory[seat] = true
+				advisorySeats = append(advisorySeats, seat)
+			}
+		}
 		panel := []any{}
 		m := map[string]string{}
 		for _, s := range arr(get("seats")) {
-			seat, ok := enum(s, seats...).(string)
-			if !ok {
+			seat, ok := seatOf(s).(string)
+			if !ok || len(panel) >= 32 {
 				continue
 			}
 			model, okM := redact.Name(models[seat])
 			m[seat] = model
-			panel = append(panel, map[string]any{"seat": seat, "model": nullStr(model, okM)})
+			entry := map[string]any{"seat": seat, "model": nullStr(model, okM)}
+			if advisory[seat] {
+				entry["advisory"] = true
+			}
+			panel = append(panel, entry)
 		}
 		d["panel"] = panel
+		if namesAdvisory {
+			d["advisory_seats"] = advisorySeats
+		}
 		d["delta"] = boolOr(get("delta"), false)
 		get("round")
 		r := ev.IDs.Round
@@ -526,7 +547,7 @@ func (l *Lifecycle) data(ev *event.Event, typ, station string, in map[string]any
 			ev.Ref("seat:" + l.cellName() + "/review#" + itoa(r) + "/" + p.(map[string]any)["seat"].(string))
 		}
 	case "review.verdict_submitted":
-		seat := enum(get("seat"), seats...)
+		seat := seatOf(get("seat"))
 		require(ev, d, "seat", seat, "general")
 		if s, ok := seat.(string); ok {
 			ev.IDs.Seat = s
@@ -552,19 +573,43 @@ func (l *Lifecycle) data(ev *event.Event, typ, station string, in map[string]any
 			}
 		}
 		d["model"] = model
+		// Revision 12 (0.52.0): an advisory seat's verdict (never counted toward the outcome), and a
+		// seat that handed in free text only (its vote is NONE). Each appears only when true.
+		if b, ok := get("advisory").(bool); ok && b {
+			d["advisory"] = true
+		}
+		if b, ok := get("text").(bool); ok && b {
+			d["text"] = true
+		}
 	case "review.decided":
 		require(ev, d, "outcome", enum(get("decision"), "APPROVED", "AWAITING_HUMAN", "REJECTED", "ESCALATE"), "REJECTED")
 		require(ev, d, "approvals", intOrNil(get("approvals")), int64(0))
 		require(ev, d, "approvals_needed", intOrNil(get("needed")), int64(0))
 		votes := map[string]any{}
 		for k, v := range obj(get("votes")) {
-			if seat := enum(k, seats...); seat != nil {
+			if seat := seatOf(k); seat != nil && len(votes) < 32 {
 				if vv := vote(v); vv != nil {
 					votes[k] = vv
 				}
 			}
 		}
 		d["votes"] = votes
+		// Revision 12 (0.52.0): votes holds the counting seats only; the advisory seats' votes and
+		// their findings' count come apart, and are never counted as approvals. Only when recorded.
+		if _, ok := in["advisory_votes"]; ok {
+			advisoryVotes := map[string]any{}
+			for k, v := range obj(get("advisory_votes")) {
+				if seat := seatOf(k); seat != nil && len(advisoryVotes) < 32 {
+					if vv := vote(v); vv != nil {
+						advisoryVotes[k] = vv
+					}
+				}
+			}
+			d["advisory_votes"] = advisoryVotes
+		}
+		if _, ok := in["advisory_findings"]; ok {
+			d["advisory_findings"] = intOrNil(get("advisory_findings"))
+		}
 		require(ev, d, "blockers", intOrNil(get("blockers")), int64(0))
 		d["security_veto"] = boolOr(get("security_veto"), false)
 		d["human_approval_required"] = boolOr(get("human_approval_required"), false)
@@ -589,7 +634,7 @@ func (l *Lifecycle) data(ev *event.Event, typ, station string, in map[string]any
 		findings := []any{}
 		for _, item := range arr(get("findings")) {
 			f := obj(item)
-			seat, okS := enum(f["seat"], seats...).(string)
+			seat, okS := seatOf(f["seat"]).(string)
 			index, okI := redact.Int(f["index"])
 			if !okS || !okI || index < 1 || len(findings) >= 16 {
 				continue
@@ -674,7 +719,7 @@ func (l *Lifecycle) data(ev *event.Event, typ, station string, in map[string]any
 
 func vote(v any) any {
 	s, _ := v.(string)
-	return enum(strings.ToUpper(s), "APPROVE", "REJECT")
+	return enum(strings.ToUpper(s), "APPROVE", "REJECT", "NONE") // NONE (0.52.0): a seat that handed in free text only
 }
 
 func targetKindOf(id string) string {

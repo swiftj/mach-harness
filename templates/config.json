@@ -20,10 +20,12 @@
   "review": {
     "max_loops": 3,
     "nit_cap": 5,
+    "large_change_lines": 2000,
     "security_exception_by": [],
     "high": { "approvals": 3, "reviewers": 3, "human_approval": true },
     "medium": { "approvals": 2, "reviewers": 3, "human_approval": false },
-    "low": { "approvals": 1, "reviewers": 1, "human_approval": false }
+    "low": { "approvals": 1, "reviewers": 1, "human_approval": false },
+    "extra_seats": []
   },
   "security": {
     "scan": { "enabled": true }
@@ -31,6 +33,9 @@
   "intent": {
     "small_change": { "requirements": 3, "scenarios": 4, "questions": 5, "changed_shipped_rules": 1 },
     "lanes_from_tasks": 6
+  },
+  "plan": {
+    "size": { "files": 40, "tasks": 15, "requirements": 20, "stop": true }
   },
   "verify": {
     "screen_evidence": "prefer",

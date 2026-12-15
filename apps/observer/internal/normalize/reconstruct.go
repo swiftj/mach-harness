@@ -156,6 +156,7 @@ func (l *Lifecycle) findings(basis *event.Event, rel, seat string) []*event.Even
 	}
 	var vote struct {
 		Findings []map[string]any `json:"findings"`
+		Advisory bool             `json:"advisory"` // 0.52.0: an advisory seat's vote; its findings never block
 	}
 	if json.Unmarshal(b, &vote) != nil {
 		return nil
@@ -182,6 +183,10 @@ func (l *Lifecycle) findings(basis *event.Event, rel, seat string) []*event.Even
 		}
 		title, _ := redact.Text(f["title"], l.Root, 200)
 		ev.Data = map[string]any{"seat": seat, "n": n, "severity": enum(f["severity"], "blocker", "note"), "rule": rule, "file_rel": file, "title": title}
+		// Revision 12 (0.52.0): a finding of an advisory seat is marked, so nothing counts it as a blocker.
+		if b, _ := f["advisory"].(bool); b || vote.Advisory {
+			ev.Data["advisory"] = true
+		}
 		if ev.Data["severity"] == nil {
 			ev.Data["severity"] = "note"
 			ev.AddUnknown("data.severity")

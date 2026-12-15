@@ -1,0 +1,69 @@
+{
+  "exit_code": 0,
+  "data": {
+    "moved": "SLICE-001",
+    "from_epic": "EPIC-001",
+    "epic_id": "EPIC-002",
+    "position": 1,
+    "order": {
+      "epic_id": "EPIC-002",
+      "issue": 5,
+      "slices": [
+        {
+          "slice_id": "SLICE-001",
+          "title": "Invite a teammate",
+          "in_workspace": true,
+          "issue": 3,
+          "state_label": "mach:ready"
+        }
+      ],
+      "on_github": true,
+      "github_order": [
+        "SLICE-001"
+      ],
+      "github_read_at": "2026-12-15T19:24:11Z",
+      "matches_github": true,
+      "unfinished": false,
+      "taken_from_github": false,
+      "could_not_read": false,
+      "note": null
+    },
+    "from_order": {
+      "epic_id": "EPIC-001",
+      "issue": 2,
+      "slices": [
+        {
+          "slice_id": "SLICE-002",
+          "title": "Remove a teammate",
+          "in_workspace": true,
+          "issue": 4,
+          "state_label": "mach:ready"
+        },
+        {
+          "slice_id": "SLICE-003",
+          "title": "Invite by link",
+          "in_workspace": true,
+          "issue": null,
+          "state_label": null
+        }
+      ],
+      "on_github": true,
+      "github_order": null,
+      "github_read_at": null,
+      "matches_github": null,
+      "unfinished": false,
+      "taken_from_github": false,
+      "could_not_read": false,
+      "note": null
+    },
+    "github": "in_place",
+    "warned": [
+      "SLICE-001 is marked ready, so the builders may already have taken it in under EPIC-001. Records already written keep that name, and nothing built is redone."
+    ],
+    "jira": null,
+    "factory_authorized": false,
+    "note": "SLICE-001 is marked ready, so the builders may already have taken it in under EPIC-001. Records already written keep that name, and nothing built is redone. SLICE-001 is now in EPIC-002, at place 1 of 1. SLICE-001 keeps its ID, its versions and its issue. On GitHub its issue is now under EPIC-002's issue (#5), where the builders read it."
+  },
+  "refused": null,
+  "hint": null
+}

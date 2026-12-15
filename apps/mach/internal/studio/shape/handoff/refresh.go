@@ -310,7 +310,7 @@ func (h *Handoff) TextTaken(kind, epicID string, fields Text) error {
 				l.Project.TextSHA256 = ptr(ProjectSHA(fields.Name, fields.Vision, fields.Outcomes))
 			}
 		} else if link := l.Epics[epicID]; link != nil {
-			link.TextSHA256 = ptr(EpicSHA(fields.Title, fields.AcceptanceCriteria))
+			link.TextSHA256 = ptr(EpicTextSHA(&fields))
 		}
 		delete(l.Seen.TextChanged, key)
 		return h.Save(l)
@@ -330,7 +330,7 @@ func (h *Handoff) TextKept(key string) error {
 			case w.Readable && key == "project":
 				sha = ptr(ProjectSHA(deref(w.Name), deref(w.Vision), w.Outcomes))
 			case w.Readable:
-				sha = ptr(EpicSHA(deref(w.Title), w.AcceptanceCriteria))
+				sha = ptr(EpicSHA(deref(w.Title), w.AcceptanceCriteria, deref(w.For), deref(w.Demo)))
 			}
 			if key == "project" && l.Project != nil {
 				l.Project.TextSHA256 = sha

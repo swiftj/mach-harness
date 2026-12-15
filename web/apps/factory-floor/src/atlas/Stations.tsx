@@ -29,6 +29,7 @@ import {
   type Vec3,
 } from "@mach/ui";
 import { chamberGate } from "./consensus";
+import { DRAWN_SEATS, extraSeatsOf, seatAt, seatLetter, seatWords } from "./seats";
 import { FloorLettering } from "@mach/ui";
 import { usePeopleVersion } from "../live/people";
 import { schedulerLook } from "../shell/vocab";
@@ -244,7 +245,15 @@ function HoldingPad({ bay, slice, cell, wait, hold, t, reduced, lod, dense, dimm
 
 // ---------------------------------------------------------------- review chamber
 
-const SEATS = ["architecture", "security", "product"] as const;
+const SEATS = DRAWN_SEATS;
+
+/** A panel's seats in words: "three seats", "five seats, one of them advisory". */
+function seatCountWords(seats: readonly { readonly advisory?: boolean }[]): string {
+  const words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+  const say = (n: number) => words[n] ?? String(n);
+  const advisory = seats.filter((x) => x.advisory).length;
+  return `${say(seats.length)} ${seats.length === 1 ? "seat" : "seats"}${advisory ? `, ${say(advisory)} of them advisory` : ""}`;
+}
 
 export function ChamberWorks() {
   const { lod, layout: L, visibleBays } = useAtlas();
@@ -272,17 +281,27 @@ export function ChamberWorks() {
     if (seat.vote === "REJECT") return "fail";
     return "pending";
   });
-  const targets = SEATS.map((s) => R.seats[s]);
-  const fan = round_ ? SEATS.map((_, i) => q(anim("fanOut", t - round_.startedAt - i * 90 * RATE, reduced))) : [0, 0, 0];
-  const joinP = round_ ? SEATS.map((s) => {
+  // A project's own seats (seats.ts): in the row along the chamber's front, after MACH's three.
+  const extras = round_ ? extraSeatsOf(round_.seats) : [];
+  const extraChairs = extras.map((s) => ({ seat: s, at: seatAt(L, s, extras)!, advisory: round_?.seats.some((x) => x.seat === s && x.advisory) === true }));
+  const allSeats: string[] = [...SEATS, ...extras];
+  const targets = allSeats.map((s) => seatAt(L, s, extras)!);
+  const fan = round_ ? allSeats.map((_, i) => q(anim("fanOut", t - round_.startedAt - i * 90 * RATE, reduced))) : allSeats.map(() => 0);
+  const voteState = (s: string): FactoryState => {
+    const seat = round_?.seats.find((x) => x.seat === s);
+    if (!round_) return "idle";
+    return seat?.vote === "APPROVE" ? "succeeded" : seat?.vote === "REJECT" ? "failed" : "active";
+  };
+  // The votes that join at the consensus gate: MACH's three and a project's counting seats. An advisory
+  // seat's vote is shown on its own chair and never joins the gate (it never changes the outcome).
+  const joining = [...SEATS, ...extraChairs.filter((c) => !c.advisory).map((c) => c.seat)];
+  const joinTargets = joining.map((s) => seatAt(L, s, extras)!);
+  const joinP = round_ ? joining.map((s) => {
     const seat = round_.seats.find((x) => x.seat === s);
     return seat?.votedAt != null ? q(anim("voteConverge", t - seat.votedAt, reduced)) : 0;
-  }) : [0, 0, 0];
-  const joinStates: FactoryState[] = round_ ? SEATS.map((s) => {
-    const seat = round_.seats.find((x) => x.seat === s);
-    return seat?.vote === "APPROVE" ? "succeeded" : seat?.vote === "REJECT" ? "failed" : "active";
-  }) : ["idle", "idle", "idle"];
-  const fanStates: FactoryState[] = SEATS.map((_, i) => (round_?.decidedAt != null ? (joinStates[i] ?? "idle") : "active"));
+  }) : joining.map(() => 0);
+  const joinStates: FactoryState[] = joining.map(voteState);
+  const fanStates: FactoryState[] = allSeats.map((s) => (round_?.decidedAt != null ? voteState(s) : "active"));
   const dim = occ ? isDimmed(highlight, ref.cell(occ.cell.ticketId)) : false;
   const packet = occ ? occ.cell.artifacts.find((a) => a.kind === "review-packet" && a.round === round_?.round) : undefined;
   const gateRef: EntityRef = named.ref;
@@ -298,13 +317,39 @@ export function ChamberWorks() {
             {lod !== "far" ? <circle cx={R.seats[s].x} cy={R.seats[s].y} r={9.5} style={{ fill: "none", stroke: fc("grid-major"), strokeWidth: 0.7 * planeStroke, strokeDasharray: "2 2" }} /> : null}
           </g>
         ))}
+        {/* A project's own seats: the same chair; an advisory seat's ring is dashed (its vote never counts). */}
+        {extraChairs.map((c) => (
+          <circle key={`extra-${c.seat}`} cx={c.at.x} cy={c.at.y} r={13} style={{ fill: fc("floor"), stroke: fc("plate-edge"), strokeWidth: planeStroke, strokeDasharray: c.advisory ? "3 2" : undefined }} />
+        ))}
         {/* The panel's dashed triangle between the seats: the review symbol, inlaid. */}
         <path d={`M${R.seats.architecture.x} ${R.seats.architecture.y}L${R.seats.security.x} ${R.seats.security.y}L${R.seats.product.x} ${R.seats.product.y}Z`} style={{ fill: "none", stroke: fc("grid-major"), strokeWidth: planeStroke, strokeDasharray: "3 3" }} />
       </g>
       {lod !== "far"
         ? SEATS.map((s) => (
-            <FloorLettering key={s} at={{ x: R.seats[s].x - 30, y: R.seats[s].y + 4, z: PLATE_Z }} text={s === "architecture" ? "A" : s === "security" ? "S" : "P"} size={8} font="mono" tone="subtle" weight={600} decorative />
+            <FloorLettering key={s} at={{ x: R.seats[s].x - 30, y: R.seats[s].y + 4, z: PLATE_Z }} text={seatLetter(s)} size={8} font="mono" tone="subtle" weight={600} decorative />
           ))
+        : null}
+      {/* A project's own seat, lettered with its own first letter and named in full (its hit target). */}
+      {lod !== "far"
+        ? extraChairs.map((c) => (
+            <FloorLettering key={`extra-letter-${c.seat}`} at={{ x: c.at.x - 22, y: c.at.y + 4, z: PLATE_Z }} text={seatLetter(c.seat)} size={8} font="mono" tone="subtle" weight={600} decorative />
+          ))
+        : null}
+      {lod === "near"
+        ? extraChairs.map((c) => (
+            <FloorLettering key={`extra-name-${c.seat}`} at={{ x: c.at.x - 13, y: c.at.y + 20, z: PLATE_Z }} text={c.advisory ? `${c.seat}, advisory` : c.seat} size={5.6} font="mono" tone="muted" weight={500} decorative />
+          ))
+        : null}
+      {occ && round_
+        ? extraChairs.map((c) => {
+            const seat = round_.seats.find((x) => x.seat === c.seat);
+            const vote = seat?.vote === "APPROVE" ? "approved" : seat?.vote === "REJECT" ? "rejected" : round_.decidedAt !== null ? "no vote recorded" : "voting";
+            return (
+              <Hit key={`extra-hit-${c.seat}`} entity={ref.seat(occ.cell.ticketId, round_.round, c.seat)} label={`${seatWords(c.seat, c.advisory).replace(/^t/, "T")}, round ${round_.round}: ${vote}`}>
+                <circle cx={round(project(c.at).x)} cy={round(project(c.at).y)} r={10} style={{ fill: "transparent" }} />
+              </Hit>
+            );
+          })
         : null}
       {/* A reading desk beside each seat, facing the consensus gate (furniture: not at far zoom). */}
       {(lod === "far" ? [] : SEATS).map((s) => (
@@ -324,17 +369,17 @@ export function ChamberWorks() {
       {/* Reduced motion: fanOut "fades" (spec e): the branches are drawn whole and only their opacity ramps. */}
       {round_ ? (
         <g style={{ opacity: reduced ? q(Math.min(...fan)) : 1 }}>
-          <Branches origin={R.entry} targets={targets} mode="fan-out" progress={reduced ? fan.map((p) => (p > 0 ? 1 : 0)) : fan} states={fanStates} label={`Review panel, ${occ?.cell.ticketId} round ${round_.round}: three seats`} />
+          <Branches origin={R.entry} targets={targets} mode="fan-out" progress={reduced ? fan.map((p) => (p > 0 ? 1 : 0)) : fan} states={fanStates} label={`Review panel, ${occ?.cell.ticketId} round ${round_.round}: ${seatCountWords(round_.seats)}`} />
         </g>
       ) : null}
-      {round_ ? <Branches origin={R.gate} targets={targets} mode="join" progress={joinP} states={joinStates} label={`Votes, ${occ?.cell.ticketId} round ${round_.round}`} /> : null}
+      {round_ ? <Branches origin={R.gate} targets={joinTargets} mode="join" progress={joinP} states={joinStates} label={`Votes, ${occ?.cell.ticketId} round ${round_.round}`} /> : null}
       {round_ ? <Findings occ={occ!.cell} roundIndex={occ!.roundIndex} L={L} t={t} reduced={reduced} lod={lod} /> : null}
       {/* The chamber's plaque: two short lines at the back-left corner, clear of the rule board at x + 132
           (one long line ran into it and overprinted "High · 3 of 3 + a person", findings D7). */}
       {round_ && lod !== "far" ? (
         <>
           <FloorLettering at={{ x: L.regions.review.x + 16, y: L.regions.review.y + 20, z: PLATE_Z }} text={`${occ!.cell.ticketId} · R${round_.round}`} size={8.5} font="mono" tone={round_.delta ? "live" : "muted"} weight={600} decorative />
-          <FloorLettering at={{ x: L.regions.review.x + 16, y: L.regions.review.y + 31, z: PLATE_Z }} text={`${round_.approvalsNeeded} OF ${round_.seats.length} NEEDED`} size={7.5} font="mono" tone={round_.delta ? "live" : "muted"} weight={600} decorative />
+          <FloorLettering at={{ x: L.regions.review.x + 16, y: L.regions.review.y + 31, z: PLATE_Z }} text={`${round_.approvalsNeeded} OF ${round_.seats.filter((x) => !x.advisory).length} NEEDED`} size={7.5} font="mono" tone={round_.delta ? "live" : "muted"} weight={600} decorative />
         </>
       ) : null}
       {sitting.length > 1 && lod !== "far" ? (
@@ -390,23 +435,25 @@ function Findings({ occ, roundIndex, L, t, reduced, lod }: { occ: CellState; rou
   const r = occ.reviews[roundIndex];
   if (!r) return null;
   const counts = new Map<string, number>();
+  const extras = extraSeatsOf(r.seats);
   return (
     <g>
       {r.findings.map((f) => {
-        if (f.seat === "general") return null;
+        const seat = seatAt(L, f.seat, extras);
+        if (!seat) return null;
         // At far zoom only blocking findings are planted; notes are detail (the far element budget).
-        if (lod === "far" && f.severity !== "blocker") return null;
+        if (lod === "far" && (f.severity !== "blocker" || f.advisory)) return null;
         const k = counts.get(f.seat) ?? 0;
         counts.set(f.seat, k + 1);
-        const seat = L.review.seats[f.seat];
         const at: Vec3 = { x: seat.x - 20 - k * 8, y: seat.y - 14, z: PLATE_Z };
         const blocker = f.severity === "blocker";
         const appear = anim("artifactMaterialise", t - f.at, reduced);
         const foot = project(at);
         return (
-          <Hit key={f.id} entity={ref.finding(f.id)} label={`${blocker ? "Blocking finding" : "Note"}${f.rule ? ` citing ${f.rule}` : ""}, from the ${f.seat} seat${f.outvoted ? ". Outvoted, reported" : ""}`}>
+          <Hit key={f.id} entity={ref.finding(f.id)} label={`${f.advisory ? "Advisory " : ""}${blocker ? (f.advisory ? "blocking finding" : "Blocking finding") : f.advisory ? "note" : "Note"}${f.rule ? ` citing ${f.rule}` : ""}, from ${seatWords(f.seat, f.advisory)}${f.outvoted ? ". Outvoted, reported" : ""}${f.advisory ? ". It never stops the ticket" : ""}`}>
             <g style={{ opacity: Math.min(1, appear * 1.6) }}>
-              <FindingsFlag at={at} severity={f.severity} rule={f.rule ?? undefined} lod={lod} />
+              {/* An advisory seat's finding is planted as a note: it never stops the ticket (its name says advisory). */}
+              <FindingsFlag at={at} severity={f.advisory ? "note" : f.severity} rule={f.rule ?? undefined} lod={lod} />
               {/* An outvoted blocker keeps its flag, struck through: reported, not hidden. */}
               {f.outvoted ? <line aria-hidden="true" x1={round(foot.x - 2)} y1={round(foot.y - 12)} x2={round(foot.x + 14)} y2={round(foot.y - 26)} style={{ stroke: fc("fail"), strokeWidth: 1.4, strokeLinecap: "round" }} /> : null}
             </g>

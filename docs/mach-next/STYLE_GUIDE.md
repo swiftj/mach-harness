@@ -1298,7 +1298,7 @@ See 8.9 for the pattern and 12.2 for exact measurements.
 
 | Situation | What to show |
 |-----------|--------------|
-| Nothing yet, the person can act | Empty state with the one action ("No epics yet. An epic is a larger capability, such as "Team membership", that several slices deliver." → "Add the first epic") |
+| Nothing yet, the person can act | Empty state with the one action ("No epics yet. An epic is an outcome a stakeholder can see, such as "Invite teammates to a team space", that several slices deliver." → "Add the first epic") |
 | Nothing yet, nothing to do | A plain sentence in `ink-muted` saying what will appear and when ("Nothing has happened yet. Each step the Factory records appears here as it happens.") |
 | Short wait | Loading state with words |
 | Layout-shaped wait | Skeletons shaped like the content, region `aria-busy` |
@@ -1550,7 +1550,7 @@ Plain, specific, calm and honest. Say what happened, what it means and what the 
 
 ### 9.7 Real examples from the apps
 
-- Empty states: "No slices yet." · "No epics yet. An epic is a larger capability, such as "Team membership", that several slices deliver." · "No ticket has started yet" / "The simulated run is starting: its tickets appear here in a moment." · "No tickets on the line yet" / "Connected and waiting: each ticket appears here as the Factory records it."
+- Empty states: "No slices yet." · "No epics yet. An epic is an outcome a stakeholder can see, such as "Invite teammates to a team space", that several slices deliver." · "No ticket has started yet" / "The simulated run is starting: its tickets appear here in a moment." · "No tickets on the line yet" / "Connected and waiting: each ticket appears here as the Factory records it."
 - Banners: "Could not check GitHub" · "GitHub could not be read" · "3 things need your answer" · "Some of your drafts no longer fit together" · "Updates to GitHub".
 - Waiting items: "Someone else saved a newer version of Renew a loan: choose theirs or keep yours." · "The builders have a question about Show overdue fines at checkout."
 - Notices: the chip "Unattended runs: off", opening "Unattended runs: off on this machine" / "MACH is installed and working, and the Factory Floor shows what is recorded. Only the Factory Supervisor, which runs work unattended, is off on this machine. /mach pull in Claude Code hands it the ready work; the Factory Floor never starts work itself."
@@ -2251,7 +2251,7 @@ The default screen; it leads everywhere, so there is no rail.
    - "Ready or further means …" in `caption` `ink-subtle`.
    - The slice list: a `ul`, radius 8px, 1px `line`, `surface`, rows divided by `line`. Each row wraps, 16px by 6px gaps, padding 12px 16px (`accent-soft` when it is the slice the person last worked on): the title as a link in `body` semibold `ink` (underline on hover) with its ID chip; a `caption` `ink-muted` line ("You were last working on this slice · 2 open questions"); its times; then its status pill and any builder pills (`sm`), the issue link, and a `sm` button "Start the interview" or "Continue the interview" (secondary for the current slice, ghost otherwise; its name includes the slice's title).
    - A ghost `sm` "Add a slice to Loans" with a `Plus` icon.
-   - With no epics: an inline dashed empty box (radius 8px, dashed `line-strong`, padding 20px) with "No epics yet. An epic is a larger capability, such as "Team membership", that several slices deliver." and a primary `sm` "Add the first epic".
+   - With no epics: an inline dashed empty box (radius 8px, dashed `line-strong`, padding 20px) with "No epics yet. An epic is an outcome a stakeholder can see, such as "Invite teammates to a team space", that several slices deliver." and a primary `sm` "Add the first epic".
 
 **Loading**: a `role="status"` region named "Reading your project", `aria-busy`, with skeletons: a 44×320px title block, two text lines, a 16×384px line, a 96px-tall block, a 28×224px heading and two 56px rows, 40px and 16px apart.
 

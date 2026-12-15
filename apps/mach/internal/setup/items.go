@@ -122,9 +122,9 @@ func skillItems(fsys fs.FS) ([]item, error) {
 	return items, nil
 }
 
-// seedItems are the project's settings, review rules and agent roles, written only where absent. provider and isolation
-// go into a configuration this install creates (tickets.provider and workspace.isolation).
-func seedItems(fsys fs.FS, provider, isolation string) ([]item, error) {
+// seedItems are the project's settings, review rules and agent roles, written only where absent. provider, isolation and
+// merge go into a configuration this install creates (tickets.provider, workspace.isolation and merge.method).
+func seedItems(fsys fs.FS, provider, isolation, merge string) ([]item, error) {
 	var items []item
 	for _, dest := range sortedKeys(seeds) {
 		data, err := fs.ReadFile(fsys, seeds[dest])
@@ -132,7 +132,7 @@ func seedItems(fsys fs.FS, provider, isolation string) ([]item, error) {
 			return nil, fmt.Errorf("this build of mach carries no %s: %w", seeds[dest], err)
 		}
 		if dest == configDest {
-			if data, err = configSeed(data, provider, isolation); err != nil {
+			if data, err = configSeed(data, provider, isolation, merge); err != nil {
 				return nil, err
 			}
 		}
@@ -150,9 +150,10 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-// configSeed is the configuration template with tickets.provider and workspace.isolation set, laid out as the template
-// is: the template's own value is replaced where it stands, and set as a new member only where the template has none.
-func configSeed(data []byte, provider, isolation string) ([]byte, error) {
+// configSeed is the configuration template with tickets.provider, workspace.isolation and merge.method set, laid out as
+// the template is: the template's own value is replaced where it stands, and set as a new member only where the
+// template has none.
+func configSeed(data []byte, provider, isolation, merge string) ([]byte, error) {
 	var err error
 	if provider != "" && provider != "local" {
 		if data, err = setTemplateValue(data, "tickets", "provider", "local", provider); err != nil {
@@ -164,11 +165,17 @@ func configSeed(data []byte, provider, isolation string) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if merge != "" && merge != mergeDefault {
+		if data, err = setTemplateValue(data, "merge", "method", mergeDefault, merge); err != nil {
+			return nil, err
+		}
+	}
 	return data, nil
 }
 
 func setTemplateValue(data []byte, section, key, was, value string) ([]byte, error) {
-	pattern := regexp.MustCompile(`("` + section + `":\s*\{\s*"` + key + `":\s*)"` + regexp.QuoteMeta(was) + `"`)
+	// The key may follow other members of its section ("merge": {"mode": ..., "method": ...}), never a nested object.
+	pattern := regexp.MustCompile(`("` + section + `":\s*\{[^{}]*?"` + key + `":\s*)"` + regexp.QuoteMeta(was) + `"`)
 	if loc := pattern.FindSubmatchIndex(data); loc != nil {
 		var b bytes.Buffer
 		b.Write(data[:loc[3]])

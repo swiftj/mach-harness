@@ -202,9 +202,9 @@ export interface V3DataMap {
   /** Revision 9 (M22): `lane` on a task built in a lane only (its commit is then the lane's own commit); `task_id` may be J-T01, the join's task. */
   "build.task_completed": { task_id: string; kind: "test" | "impl" | "contract" | "refactor" | "docs"; step: "red" | "green" | "done"; first_run: "pass" | "fail" | "not-run" | null; suite: "unknown" | "red" | "green" | null; commit: string | null; lane?: string | null };
   "verify.check_recorded": { target_id: string; target_kind: "scenario" | "matrix rule" | "holdout" | "design mock"; result: "pass" | "fail"; evidence: Array<{ file: string; sha256: string | null; bytes?: number | null }>; rerecorded: boolean };
-  "review.round_started": { risk: Risk; max_rounds: number; tuning: boolean; approvals_needed: number; human_approval_required: boolean; panel: Array<{ seat: ReviewSeat; model: string | null }>; delta: boolean; restarted: boolean; /** Revision 7: k for the k-th repeat of a judging round (round-N.k, after a voided approval); 0 otherwise. */ repeat?: number };
-  "review.verdict_submitted": { seat: ReviewSeat; vote: "APPROVE" | "REJECT"; blockers: number; notes: number; rules: string[]; model: string | null };
-  "review.decided": { outcome: "APPROVED" | "AWAITING_HUMAN" | "REJECTED" | "ESCALATE"; approvals: number; approvals_needed: number; votes: Readonly<Record<string, "APPROVE" | "REJECT">>; blockers: number; security_veto: boolean; human_approval_required: boolean };
+  "review.round_started": { risk: Risk; max_rounds: number; tuning: boolean; approvals_needed: number; human_approval_required: boolean; panel: Array<{ seat: ReviewSeat; model: string | null; /** A project's advisory seat. */ advisory?: boolean }>; delta: boolean; restarted: boolean; /** The panel's advisory seats, by name. */ advisory_seats?: string[]; /** Revision 7: k for the k-th repeat of a judging round (round-N.k, after a voided approval); 0 otherwise. */ repeat?: number };
+  "review.verdict_submitted": { seat: ReviewSeat; vote: "APPROVE" | "REJECT"; blockers: number; notes: number; rules: string[]; model: string | null; advisory?: boolean };
+  "review.decided": { outcome: "APPROVED" | "AWAITING_HUMAN" | "REJECTED" | "ESCALATE"; approvals: number; approvals_needed: number; votes: Readonly<Record<string, "APPROVE" | "REJECT">>; blockers: number; security_veto: boolean; human_approval_required: boolean; /** The advisory seats' votes: shown, never counted (`votes` holds the counting seats only). */ advisory_votes?: Readonly<Record<string, "APPROVE" | "REJECT">>; advisory_findings?: number };
   "human.approval_recorded": { by_role: "person"; note_given: boolean; decision?: "APPROVED" | "SENT_BACK" | null };
   "merge.completed": { method: "local" | "pr"; merge_commit: string | null; approved_commit: string | null; landed_commit: string | null; revalidated: boolean; pull_request: number | null; /** Revision 7 (M13): the change record mach merge wrote, from cell.json. */ change_record?: ChangeRecordRef | null };
   "cleanup.completed": { outcome: "merged" | "abandoned"; archive: string | null; bundle: boolean; uncommitted_saved: boolean };
@@ -266,7 +266,7 @@ export interface V3DataMap {
     cost_complete?: boolean | null;
     cost_incomplete_reasons?: string[] | null;
   };
-  "review.finding": { seat: ReviewSeat; n: number; severity: "blocker" | "note"; rule: string | null; file_rel: string | null; title: string };
+  "review.finding": { seat: ReviewSeat; n: number; severity: "blocker" | "note"; rule: string | null; file_rel: string | null; title: string; advisory?: boolean };
   "artifact.recorded": { kind: string; path_rel: string; sha256: string | null; bytes: number | null; media_type: string | null; commit: string | null; nature: "evidence" | "record" | "code" | "prose"; integrity: "match" | "mismatch" | "missing" | "unchecked" };
   "verify.targets_listed": { targets: Array<{ id: string; kind: "scenario" | "matrix rule" | "holdout" }>; source: "spec.json" };
   "capacity.wait_changed": { state: "waiting" | "released"; scope: "execution"; limit: number | null };
@@ -307,7 +307,7 @@ export interface SnapshotReview {
   readonly approvals_needed: number | null;
   readonly human_approval_required: boolean;
   readonly delta: boolean;
-  readonly seats: ReadonlyArray<{ readonly seat: string; readonly model: string | null; readonly vote: string | null; readonly at_ms: number | null }>;
+  readonly seats: ReadonlyArray<{ readonly seat: string; readonly model: string | null; readonly vote: string | null; readonly at_ms: number | null; readonly advisory?: boolean }>;
   readonly started_ms: number | null;
   readonly outcome: string | null;
   readonly approvals: number | null;

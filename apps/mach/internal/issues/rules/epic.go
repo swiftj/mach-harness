@@ -27,12 +27,32 @@ type EpicTask struct {
 // EpicIssueBody is an epic's body. tasks is given (withTasks) only where sub-issues are not available: the slices as a
 // task list, in the product manager's order.
 func EpicIssueBody(epicID string, criteria []string, tasks []EpicTask, withTasks bool) (string, error) {
+	return EpicIssueBodyWith(epicID, criteria, "", "", tasks, withTasks)
+}
+
+// The headings of an epic's two optional answers (0.52.0), each followed by one line in the product manager's words.
+const (
+	EpicForHeading  = "## Who sees a difference"
+	EpicDemoHeading = "## What will be demonstrated"
+	epicAnswerLimit = 1000
+)
+
+// EpicIssueBodyWith is an epic's body with who sees a difference when it is done (forWho) and what will be
+// demonstrated then (demo), each under its own heading after the criteria; "" leaves a heading out, so an epic
+// without them is written exactly as before.
+func EpicIssueBodyWith(epicID string, criteria []string, forWho, demo string, tasks []EpicTask, withTasks bool) (string, error) {
 	if !EpicIDRE.MatchString(epicID) {
 		return "", errors.New("not an epic ID")
 	}
 	lines := []string{"<!-- mach:epic id=" + epicID + " -->", "## Done when"}
 	for _, c := range criteria {
 		lines = append(lines, "- "+OneLine(c))
+	}
+	if text := OneLine(forWho); text != "" {
+		lines = append(lines, "", EpicForHeading, text)
+	}
+	if text := OneLine(demo); text != "" {
+		lines = append(lines, "", EpicDemoHeading, text)
 	}
 	if withTasks {
 		lines = append(lines, "", "## Slices")
@@ -48,6 +68,26 @@ func EpicIssueBody(epicID string, criteria []string, tasks []EpicTask, withTasks
 		}
 	}
 	return strings.Join(lines, "\n") + "\n\nWritten by MACH Product Studio.\n", nil
+}
+
+// EpicAnswers are who sees a difference and what will be demonstrated, as an epic issue Product Studio wrote holds
+// them, bounded; "" for one it does not hold.
+func EpicAnswers(body string) (forWho, demo string) {
+	if _, _, ok := ProductMarker(body); !ok {
+		return "", ""
+	}
+	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
+	for i := 0; i+1 < len(lines); i++ {
+		switch lines[i] {
+		case EpicForHeading:
+			forWho = Bounded(lines[i+1], epicAnswerLimit, true)
+		case EpicDemoHeading:
+			demo = Bounded(lines[i+1], epicAnswerLimit, true)
+		case "## Slices":
+			return forWho, demo
+		}
+	}
+	return forWho, demo
 }
 
 // ProductMarker is ("project", id) or ("epic", id) for a body Product Studio wrote; ok is false otherwise.

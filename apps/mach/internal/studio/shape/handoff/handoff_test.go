@@ -16,7 +16,7 @@ func TestTheTextDigestsAreThe0381Ones(t *testing.T) {
 	if got := ProjectSHA("Café", "A  vision\nhere", []string{"One", "Two  x"}); got != "7ad86b52e5bf0b58a3bf4c707bdfd505958d0d91c58250127263c0bf9506857a" {
 		t.Errorf("project %s", got)
 	}
-	if got := EpicSHA("Sign in", []string{"Works", "Fast"}); got != "e0b0541c0e9c2928373d3b975222dc7189a8e333c6e69fb277feb1410e8fdd14" {
+	if got := EpicSHA("Sign in", []string{"Works", "Fast"}, "", ""); got != "e0b0541c0e9c2928373d3b975222dc7189a8e333c6e69fb277feb1410e8fdd14" {
 		t.Errorf("epic %s", got)
 	}
 	if got := RawSHA("T", "a\r\nb"); got != "raw:9ec7c2f0ba38ee00d3d1c87719c38c487fc04e583566be90afc06763e672b44e" {

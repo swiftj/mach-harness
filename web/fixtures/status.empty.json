@@ -43,6 +43,8 @@
       "project.outcomes",
       "epics[].title",
       "epics[].acceptance_criteria",
+      "epics[].for",
+      "epics[].demo",
       "slices[].title",
       "ideas_on_github.items[].title",
       "ideas_on_github.items[].brief",

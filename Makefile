@@ -1,5 +1,5 @@
 # Development tasks for the MACH repository itself. `make help` lists them.
-.PHONY: help test validate check mach mach-linux mach-windows mach-files
+.PHONY: help test validate release-check check mach mach-linux mach-windows mach-files
 
 help: ## List these tasks
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
@@ -11,6 +11,9 @@ test: ## Run the Go tests of mach, Product Studio's host and the observer
 	cd apps/studio && go test ./...
 	cd apps/observer && go test ./...
 	@echo "The web tests run from web/: pnpm typecheck, pnpm lint, pnpm build, pnpm --filter @mach/product-studio test, pnpm --filter @mach/factory-floor test"
+
+release-check: ## Before tagging: VERSION, the README, the release notes and the status file name the same release (TAG=v<x.y.z> checks a tag too)
+	@sh scripts/release-check.sh "$(TAG)"
 
 validate: ## Check every skill's and agent's front matter, and that the texts name only commands mach has
 	cd apps/mach && go test -count=1 -run '^TestTheTexts' ./internal/tree/

@@ -119,6 +119,9 @@ type Note struct {
 	Title    string  `json:"title"`
 	File     *string `json:"file"`
 	Weight   string  `json:"weight,omitzero"`
+	// Advisory: from the project's advisory seat (0.52.0), whose findings never change the outcome; its blocker is
+	// recorded here as an important note.
+	Advisory bool `json:"advisory,omitzero"`
 }
 
 // Exception is a person's exception to a security blocker: identifiers and codes; who decided and why stay in the
@@ -356,16 +359,23 @@ func runRecord(c *cell, p *Plan, closedAt, archive string) *RunRecord {
 			stem = stem[:len(stem)-len(".json")]
 			reviewer := or(v.Reviewer, stem)
 			for i, f := range v.Findings {
-				switch s(f, "severity") {
+				severity := s(f, "severity")
+				if f["advisory"] == true && severity == "blocker" {
+					severity = "note" // an advisory seat's blocker (0.52.0) counts as an important note, marked advisory
+				}
+				switch severity {
 				case "blocker":
 					b := Blocker{Round: round.N, Reviewer: reviewer, Rule: ptr(s(f, "rule")), Title: textOf(f["title"]), File: ptr(s(f, "file")),
 						Class: s(f, "class"), Impact: s(f, "impact")}
 					b.Excepted = excepted[label+"/"+stem+"/"+jsonText(i+1)]
 					r.Blockers = append(r.Blockers, b)
 				case "note":
-					n := Note{Round: round.N, Reviewer: reviewer, Title: textOf(f["title"]), File: ptr(s(f, "file"))}
+					n := Note{Round: round.N, Reviewer: reviewer, Title: textOf(f["title"]), File: ptr(s(f, "file")), Advisory: f["advisory"] == true}
 					if w := s(f, "weight"); w == "important" || w == "nit" {
 						n.Weight = w
+					}
+					if s(f, "severity") == "blocker" {
+						n.Weight = "important"
 					}
 					r.Notes = append(r.Notes, n)
 				}

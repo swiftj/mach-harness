@@ -157,6 +157,57 @@ func strengthenForScan(cfg *config.Config, r *rules, risk string) []string {
 	return changes
 }
 
+// seatExtras seats the project's own seats that sit on this tier (review.extra_seats, 0.52.0), after MACH's own, on
+// MACH's seats' model unless a seat names its own. A counting seat raises the reviewers and the approvals needed by one
+// each, so its reject is felt; an advisory seat changes neither. A seat that cannot be seated is said in one sentence
+// with what to do, and the round goes ahead without it: never a refusal. home is the person's home folder, "" when not
+// known.
+// supervised: inside a supervised Factory run, which loads only skills in the project's own .claude/skills (copied into
+// its plugin), so a seat whose skill is elsewhere is not seated there.
+func seatExtras(cfg *config.Config, risk, project, home string, supervised bool, r *rules) []string {
+	ok, said := cfg.Review.Seats()
+	if _, problems, err := config.Read(project); err == nil {
+		for _, p := range problems {
+			if p.Setting == "review.extra_seats" || strings.HasPrefix(p.Setting, "review.extra_seats.") {
+				said = append(said, "The project's own review seats are not seated: "+p.Sentence())
+			}
+		}
+	}
+	model := seatModel(cfg)
+	if len(r.panel) > 0 {
+		model = r.panel[0].Model
+	}
+	for _, s := range ok {
+		if !s.Sits(risk) {
+			continue
+		}
+		where, found := config.FindSkill(project, home, s)
+		if !found {
+			said = append(said, fmt.Sprintf("The project's review seat '%s' is not seated: its skill '%s' is not installed in this project's "+
+				".claude/skills or in your own ~/.claude/skills. Install the skill, or correct its name under review.extra_seats in .factory/config.json.",
+				s.Name, s.Skill))
+			continue
+		}
+		if supervised && !config.InProject(project, where) {
+			said = append(said, fmt.Sprintf("The project's review seat '%s' is not seated in this supervised Factory run: its skill '%s' is not in the "+
+				"project's own .claude/skills, and a supervised run loads only those. Install the skill there to have the seat sit on unattended runs.",
+				s.Name, s.Skill))
+			continue
+		}
+		m := model
+		if s.Model != "" {
+			m = s.Model
+		}
+		r.panel = append(r.panel, Seat{Role: s.Name, Focus: "The project's own review, the way its skill " + s.Skill + " says.", Model: m,
+			Skill: s.Skill, Extra: true, Advisory: !s.Counts})
+		if s.Counts {
+			r.reviewers++
+			r.approvals++
+		}
+	}
+	return said
+}
+
 // holdRiskFloor is the tier a security-scan ticket is reviewed at: never below the floor its labels set (grooming
 // raised the ticket's tier already; this holds a tier groomed before the rule, or changed by hand). The floor that was
 // applied, or nil.

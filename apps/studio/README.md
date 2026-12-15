@@ -168,6 +168,8 @@ delivery waves. These operations may reach GitHub:
 | `slice.reopen` | `{slice_id}` | `slice reopen <SLICE>` | takes the slice back from GitHub first |
 | `reconcile` | `{slice_id, take}` | `reconcile <SLICE> --take=mine\|theirs` | for a slice someone else saved a newer version of |
 | `slice.move` | `{slice_id}` and exactly one of `before`, `after` (slice IDs), `first`, `last` (`true`) | `slice move <SLICE> --before=<SLICE>\|--after=<SLICE>\|--first\|--last` | the product manager's order within the epic; GitHub's order is put in place where the epic's slices are there |
+| `slice.move` with `to_epic` (0.52.0) | `{slice_id, to_epic}` and at most one of `before`, `after`, `last` | `slice move <SLICE> --to-epic=<EPIC> [--before=<SLICE>\|--after=<SLICE>\|--last]` | moves the slice to another epic in any state; its issues move under that epic's issue, or wait for the next refresh |
+| `epic.split` (0.52.0) | `{epic_id, title, slice: [...]}`, optional `criterion`, `for`, `demo` | `epic split <EPIC> --title=T --slice=S ... [--criterion=C ...] [--for=F] [--demo=D]` | adds the new epic and moves the named slices to it in one act |
 | `slice.take` | exactly one of `{issue}` (a whole number) or `{slice_id}` | `slice take <n\|SLICE>` | opens a slice another product manager saved on GitHub as a draft here |
 
 ### What M13 and M14 added (M15)
@@ -319,7 +321,7 @@ claude -p --output-format stream-json --verbose --include-partial-messages
   program the model may type (the project's `.factory/bin/mach` as the skill spells it, the program
   the host runs, and their real paths), bare, in single quotes and in double quotes;
   `Edit(//…)` for that slice's spec and why only. Denied again: `slice ready`,
-  reconcile, renumber, reopen, `slice move`, `slice take`, project, slice new and epic add/set, and
+  reconcile, renumber, reopen, `slice move`, `slice take`, project, slice new and epic add/set/split, and
   names the app never offers (`slice approve`, `wave`, `send`, `feedback`, `acceptance`), and since
   M15 `principle`, `policy`, `epic link`, `slice link`, `epic current`, `jira`, `prd` and `slice mock`.
 - Since M16 the slice interview also denies every Shape command (`idea`, `brief`, `case`,

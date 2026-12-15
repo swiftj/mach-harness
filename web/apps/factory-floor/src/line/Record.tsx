@@ -76,7 +76,8 @@ function LookAt({ cell, v, onEvidence }: { cell: CellState; v: StationVisit; onE
     case "review": {
       const round = reviewOfVisit(cell, v);
       if (!round) return <span className="text-ink-muted">no round recorded</span>;
-      const blockers = round.findings.filter((f) => f.severity === "blocker");
+      const blockers = round.findings.filter((f) => f.severity === "blocker" && !f.advisory);
+      const advisory = round.findings.filter((f) => f.advisory).length;
       const rules = [...new Set(blockers.map((f) => f.rule).filter((r): r is string => Boolean(r)))];
       // A review that rejected or stopped the ticket has findings: none here means none reached this page, never "0 findings".
       if (round.findings.length === 0) {
@@ -86,6 +87,7 @@ function LookAt({ cell, v, onEvidence }: { cell: CellState; v: StationVisit; onE
       return (
         <span className="text-ink">
           {round.findings.length} finding{round.findings.length === 1 ? "" : "s"}, {blockers.length ? `${blockers.length} blocking` : "none blocking"}
+          {advisory ? `, ${advisory} advisory` : ""}
           {rules.length ? (
             <>
               {" "}

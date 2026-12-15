@@ -98,7 +98,7 @@ function NewSliceBody({ onOpenChange, epics, epicId, start = "slice" }: NewSlice
       >
         <form id="new-slice" ref={form} onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <StartChoiceFields choice={choice} onChange={setChoice} epicId={epic} missing={tried ? (args.missing ?? null) : null} />
-          <Field label="Epic" hint={small ? "The capability the change belongs to." : "The larger capability this slice delivers part of."}>
+          <Field label="Epic" hint={small ? "The capability the change belongs to." : "The outcome this slice delivers part of."}>
             <Select
               value={epic}
               onValueChange={(next) => {

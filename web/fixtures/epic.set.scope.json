@@ -1,0 +1,21 @@
+{
+  "exit_code": 0,
+  "data": {
+    "epic": {
+      "schema_version": 1,
+      "epic_id": "EPIC-001",
+      "project_id": "team-space",
+      "revision": 2,
+      "title": "Team membership",
+      "status": "open",
+      "acceptance_criteria": [
+        "Only invited people can join"
+      ],
+      "for": "Team admins and the people they invite",
+      "demo": "An admin invites a teammate, who joins and sees the team's work"
+    },
+    "scope_notes": []
+  },
+  "refused": null,
+  "hint": null
+}

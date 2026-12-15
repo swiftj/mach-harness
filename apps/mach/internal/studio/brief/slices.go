@@ -12,6 +12,7 @@ import (
 	"mach/internal/policies"
 	"mach/internal/refusal"
 	"mach/internal/studio/product"
+	"mach/internal/studio/shape/handoff"
 	"mach/internal/work"
 )
 
@@ -292,6 +293,11 @@ func cmdSliceResume(e *env) (any, error) {
 	if small := e.smallResume(s, check); small != nil {
 		out["small_change"] = small
 	}
+	var entry *handoff.Entry
+	if h, err := e.handoff(); err == nil {
+		entry = h.Load().Slices[id]
+	}
+	out["scope_notes"] = e.sliceScopeNotes(s, entry)
 	return out, nil
 }
 

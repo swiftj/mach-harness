@@ -82,7 +82,7 @@ type Options struct {
 	Jira, Change, Rule, Note, Statement      text
 	Reason, Kind, Why, SaidBy, SaidOn, Lines text
 	From, As, Accept, Discuss, By, ByRule    text
-	For                                      text
+	For, Demo                                text
 	Outcomes, Criteria, DependsOn            cli.List
 	dependsSet, outcomesSet, criteriaSet     bool
 	Anyway, NoJira, Small, Ready, Binding    bool
@@ -233,6 +233,8 @@ func epicFlags(set bool) []flagSpec {
 	flags := []flagSpec{
 		strFlag("title", "the epic's title", func(o *Options) *text { return &o.Title }),
 		listOf("criterion", "an acceptance criterion; repeat for each (set: replaces the list)", func(o *Options) (*cli.List, *bool) { return &o.Criteria, &o.criteriaSet }),
+		strFlag("for", "who sees a difference when the epic is done, in the product manager's words (set: \"\" clears it)", func(o *Options) *text { return &o.For }),
+		strFlag("demo", "what the product manager would demonstrate when the epic is done, in their words (set: \"\" clears it)", func(o *Options) *text { return &o.Demo }),
 	}
 	if set {
 		flags = append(flags, strFlag("status", "deferred sets it aside; open brings it back", func(o *Options) *text { return &o.Status }))

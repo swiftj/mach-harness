@@ -41,8 +41,7 @@ import type { Authority, EntityMeta, HistoryGapState } from "./provenance";
 import type { AnyV3Event, CarriedOnData, FactoryEventV3, UnknownV3Event, V3DataMap } from "./v3";
 import { isEntityRefString, isKnownV3Kind, isSentBack, occurredMs, timeQualityOf } from "./v3";
 import type { AgentRole, AppType, ArtifactKind, BeltPhase, CellStage, ModelId, Risk, StationId, StepAction, ToolName } from "./vocabulary";
-import { ARTIFACT_KINDS, BELT_PHASES, CELL_STAGES, REVIEW_SEATS as REVIEW_SEAT_NAMES, RISKS, STATIONS, TOOLS } from "./vocabulary";
-import type { ReviewSeat as ReviewSeatName } from "./vocabulary";
+import { ARTIFACT_KINDS, BELT_PHASES, CELL_STAGES, RISKS, STATIONS, TOOLS } from "./vocabulary";
 import { bump, EMPTY_EXECUTION_EXTRAS, newCell, put, replaceLast, schedule, setGate, withAgent, withCell, withExecution, withSlice } from "./reducer";
 
 type E<K extends keyof V3DataMap> = FactoryEventV3<K>;
@@ -720,7 +719,7 @@ function apply(input: Scene, e: AnyV3Event, definitions: ProductDefinitions): Sc
       const d = e.data;
       return withCell(s, ticket, (cell) => ({
         ...cell,
-        reviews: replaceLast(cell.reviews, (r) => e.ids.round === null || r.round === e.ids.round, (r) => ({ ...r, seats: r.seats.map((seat) => (seat.seat === d.seat ? { ...seat, vote: d.vote, votedAt: at, votedEventId: e.id, votedLate: e.late === true } : seat)) })),
+        reviews: replaceLast(cell.reviews, (r) => e.ids.round === null || r.round === e.ids.round, (r) => ({ ...r, seats: r.seats.map((seat) => (seat.seat === d.seat ? { ...seat, vote: d.vote, votedAt: at, votedEventId: e.id, votedLate: e.late === true, ...(d.advisory === true ? { advisory: true } : {}) } : seat)) })),
       }));
     }
     case "review.decided":
@@ -907,6 +906,8 @@ function apply(input: Scene, e: AnyV3Event, definitions: ProductDefinitions): Sc
       s = ensureCell(s, e, definitions);
       const d = e.data;
       const round = e.ids.round ?? 1;
+      // A finding of an advisory seat: marked so by the record, or by its seat on the round's panel.
+      const advisory = d.advisory === true || (s.cells[ticket ?? ""]?.reviews.find((r) => r.round === round)?.seats.some((x) => x.seat === d.seat && x.advisory) ?? false);
       const finding: FindingState = {
         id: firstRef(e, "finding") ?? `${ticket ?? ""}/r${round}/${d.seat}/${d.n}`,
         round,
@@ -917,6 +918,7 @@ function apply(input: Scene, e: AnyV3Event, definitions: ProductDefinitions): Sc
         file: d.file_rel,
         at,
         outvoted: false,
+        ...(advisory ? { advisory: true } : {}),
         meta: metaOf(e),
       };
       s = withCell(s, ticket, (cell) => ({
@@ -1360,7 +1362,8 @@ function reviewStarted(input: Scene, e: E<"review.round_started">, at: number): 
     humanApprovalReasons: [],
     delta: null,
     isDelta: d.delta,
-    seats: d.panel.map((p) => ({ seat: p.seat, model: modelIdOf(p.model) ?? "sonnet", agentId: null, vote: null, votedAt: null, votedEventId: null, votedLate: false })),
+    // Every seat by its own name, MACH's and a project's own; an advisory seat is marked so (its vote never counts).
+    seats: d.panel.map((p) => ({ seat: p.seat, model: modelIdOf(p.model) ?? "sonnet", agentId: null, vote: null, votedAt: null, votedEventId: null, votedLate: false, ...(p.advisory === true || (d.advisory_seats ?? []).includes(p.seat) ? { advisory: true } : {}) })),
     findings: [],
     startedAt: at,
     outcome: null,
@@ -1405,7 +1408,10 @@ function reviewDecided(input: Scene, e: E<"review.decided">, at: number): Scene 
       approvals: d.approvals,
       blockersDecided: typeof d.blockers === "number" ? d.blockers : null,
       overruledBlockersFrom: overruled,
-      findings: r.findings.map((f) => (passed && f.severity === "blocker" ? { ...f, outvoted: true } : f)),
+      // An advisory seat's blocker is never outvoted: it never counted.
+      findings: r.findings.map((f) => (passed && f.severity === "blocker" && !f.advisory ? { ...f, outvoted: true } : f)),
+      // The advisory seats' votes, as the decision recorded them: shown on their seats, never counted.
+      seats: d.advisory_votes ? r.seats.map((seat) => (d.advisory_votes?.[seat.seat] ? { ...seat, advisory: true, vote: seat.vote ?? d.advisory_votes[seat.seat]! } : seat)) : r.seats,
     })),
   }));
   s = setGate(s, ticket ?? "", "review", round, passed ? "passed" : "failed", `${outcomeWords(d.outcome)[0]!.toUpperCase()}${outcomeWords(d.outcome).slice(1)}: ${d.approvals} approved, ${d.approvals_needed} needed.`, at, e.pos, metaOf(e));
@@ -1708,7 +1714,8 @@ function seededHistory(input: CellState, c: SnapshotCell, at: number, meta: (unk
         humanApprovalReasons: [],
         delta: null,
         isDelta: r.delta,
-        seats: r.seats.filter((x) => (REVIEW_SEAT_NAMES as readonly string[]).includes(x.seat)).map((x) => ({ seat: x.seat as ReviewSeatName, model: modelIdOf(x.model) ?? "sonnet", agentId: null, vote: x.vote === "APPROVE" || x.vote === "REJECT" ? x.vote : null, votedAt: x.at_ms, votedEventId: null, votedLate: false })),
+        // Every seat the summary names, by its own name (a project's own seat is never dropped).
+        seats: r.seats.filter((x) => typeof x.seat === "string" && x.seat !== "").map((x) => ({ seat: x.seat, model: modelIdOf(x.model) ?? "sonnet", agentId: null, vote: x.vote === "APPROVE" || x.vote === "REJECT" ? x.vote : null, votedAt: x.at_ms, votedEventId: null, votedLate: false, ...(x.advisory === true ? { advisory: true } : {}) })),
         findings: [],
         startedAt: r.started_ms ?? at,
         outcome,

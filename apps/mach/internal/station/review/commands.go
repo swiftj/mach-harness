@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"mach/internal/cli"
+	"mach/internal/config"
 	"mach/internal/work"
 	"mach/internal/workspace"
 )
@@ -21,10 +22,10 @@ func New(n Needs) *Station { return &Station{n: n} }
 func Commands(n Needs) []*cli.Command { return New(n).Commands() }
 
 type flags struct {
-	holder, reviewer, findings, by, note, via, reason, expires, finding *string
-	findingList                                                         cli.List
-	useful, notUseful                                                   *bool
-	fromPR                                                              optionalValue
+	holder, reviewer, findings, textFile, by, note, via, reason, expires, finding *string
+	findingList                                                                   cli.List
+	useful, notUseful                                                             *bool
+	fromPR                                                                        optionalValue
 }
 
 // optionalValue is a flag that may be given bare (--from-pr) or with a value (--from-pr=<address>).
@@ -71,8 +72,9 @@ func (s *Station) Commands() []*cli.Command {
 			}},
 		{name: "submit", summary: "record one reviewer's findings; the vote follows from them", args: "<ticket> --reviewer <seat>", station: "review",
 			flags: func(fs *flag.FlagSet, f *flags) {
-				f.reviewer = fs.String("reviewer", "", "the seat: architecture, security, product or general")
+				f.reviewer = fs.String("reviewer", "", "the seat: architecture, security, product, general, or one of the project's own seats")
 				f.findings = fs.String("findings", "", "the findings file (default: findings-<seat>.json in the round's review folder)")
+				f.textFile = fs.String("text-file", "", "the project's own seats only: plain words, when findings in MACH's format could not be written")
 			},
 			run: func(c *cli.Call, t *work.Ticket, f *flags) (any, error) {
 				roles := make([]string, 0, len(Roles))
@@ -80,8 +82,14 @@ func (s *Station) Commands() []*cli.Command {
 					roles = append(roles, r)
 				}
 				sort.Strings(roles)
-				if !slices.Contains(roles, *f.reviewer) {
-					return nil, cli.Usagef("--reviewer must be one of %s", strings.Join(roles, ", "))
+				if !slices.Contains(roles, *f.reviewer) && !config.SeatName(*f.reviewer) {
+					return nil, cli.Usagef("--reviewer must be one of %s, or the name of one of the project's own seats", strings.Join(roles, ", "))
+				}
+				if *f.textFile != "" {
+					if *f.findings != "" {
+						return nil, cli.Usagef("give --findings or --text-file, not both")
+					}
+					return s.SubmitText(c, t, *f.reviewer, *f.textFile, c.Dir)
 				}
 				return s.Submit(c, t, *f.reviewer, *f.findings, c.Dir)
 			}},

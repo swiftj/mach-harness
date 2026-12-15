@@ -3,6 +3,7 @@ package engine
 import (
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -163,6 +164,10 @@ func (a *ProjectJoinArgs) Argv() ([]string, error) {
 type EpicAddArgs struct {
 	Title     string   `json:"title"`
 	Criterion []string `json:"criterion"`
+	// For and Demo (0.52.0) are the product manager's answers: who sees a difference when it is done, and what they
+	// would demonstrate then. Optional.
+	For  *string `json:"for"`
+	Demo *string `json:"demo"`
 }
 
 func (a *EpicAddArgs) Argv() ([]string, error) {
@@ -172,7 +177,30 @@ func (a *EpicAddArgs) Argv() ([]string, error) {
 	if err := checkList("criterion", a.Criterion, maxLongText); err != nil {
 		return nil, err
 	}
-	return append([]string{"epic", "add", flag("title", a.Title)}, repeated("criterion", a.Criterion)...), nil
+	answers, err := epicAnswers(a.For, a.Demo, false)
+	if err != nil {
+		return nil, err
+	}
+	argv := append([]string{"epic", "add", flag("title", a.Title)}, repeated("criterion", a.Criterion)...)
+	return append(argv, answers...), nil
+}
+
+// epicAnswers are --for and --demo. canClear (epic set): an empty answer is sent, and clears it.
+func epicAnswers(forWho, demo *string, canClear bool) ([]string, error) {
+	var argv []string
+	for _, f := range []struct {
+		name  string
+		value *string
+	}{{"for", forWho}, {"demo", demo}} {
+		if f.value == nil || (!canClear && strings.TrimSpace(*f.value) == "") {
+			continue
+		}
+		if err := checkText(f.name, *f.value, maxLongText, false); err != nil {
+			return nil, err
+		}
+		argv = append(argv, flag(f.name, *f.value))
+	}
+	return argv, nil
 }
 
 type EpicSetArgs struct {
@@ -180,6 +208,8 @@ type EpicSetArgs struct {
 	Title     *string  `json:"title"`
 	Criterion []string `json:"criterion"`
 	Status    *string  `json:"status"`
+	For       *string  `json:"for"`  // "" clears it
+	Demo      *string  `json:"demo"` // "" clears it
 }
 
 func (a *EpicSetArgs) Argv() ([]string, error) {
@@ -195,10 +225,48 @@ func (a *EpicSetArgs) Argv() ([]string, error) {
 	if err := checkOptionalText("status", a.Status, maxIDLength); err != nil {
 		return nil, err
 	}
+	answers, err := epicAnswers(a.For, a.Demo, true)
+	if err != nil {
+		return nil, err
+	}
 	argv := []string{"epic", "set", a.EpicID}
 	argv = append(argv, optional("title", a.Title)...)
 	argv = append(argv, repeated("criterion", a.Criterion)...)
+	argv = append(argv, answers...)
 	return append(argv, optional("status", a.Status)...), nil
+}
+
+// EpicSplitArgs serves epic.split (0.52.0): a new epic with the product manager's words, and the named slices of
+// epic_id moved to it in one act.
+type EpicSplitArgs struct {
+	EpicID    string   `json:"epic_id"`
+	Title     string   `json:"title"`
+	Criterion []string `json:"criterion"`
+	For       *string  `json:"for"`
+	Demo      *string  `json:"demo"`
+	Slice     []string `json:"slice"`
+}
+
+func (a *EpicSplitArgs) Argv() ([]string, error) {
+	if err := checkID("epic_id", a.EpicID, EpicIDPattern, "EPIC-001"); err != nil {
+		return nil, err
+	}
+	if err := checkText("title", a.Title, maxShortText, true); err != nil {
+		return nil, err
+	}
+	if err := checkList("criterion", a.Criterion, maxLongText); err != nil {
+		return nil, err
+	}
+	if err := checkIDList("slice", a.Slice, SliceIDPattern, "SLICE-001", 1); err != nil {
+		return nil, err
+	}
+	answers, err := epicAnswers(a.For, a.Demo, false)
+	if err != nil {
+		return nil, err
+	}
+	argv := append([]string{"epic", "split", a.EpicID, flag("title", a.Title)}, repeated("criterion", a.Criterion)...)
+	argv = append(argv, answers...)
+	return append(argv, repeated("slice", a.Slice)...), nil
 }
 
 // RenumberArgs serves epic and slice renumber; `identifier` is the engine's own name.
@@ -359,6 +427,8 @@ type SliceMoveArgs struct {
 	After   *string `json:"after"`
 	First   bool    `json:"first"`
 	Last    bool    `json:"last"`
+	// ToEpic (0.52.0) moves the slice to another epic: last there, or before or after one of its slices.
+	ToEpic *string `json:"to_epic"`
 }
 
 func (a *SliceMoveArgs) Argv() ([]string, error) {
@@ -383,6 +453,15 @@ func (a *SliceMoveArgs) Argv() ([]string, error) {
 	}
 	if a.Last {
 		where = append(where, "--last")
+	}
+	if a.ToEpic != nil {
+		if err := checkID("to_epic", *a.ToEpic, EpicIDPattern, "EPIC-002"); err != nil {
+			return nil, err
+		}
+		if len(where) > 1 || a.First {
+			return nil, invalid("With to_epic, give at most one of before, after or last.")
+		}
+		return append([]string{"slice", "move", a.SliceID, flag("to-epic", *a.ToEpic)}, where...), nil
 	}
 	if len(where) != 1 {
 		return nil, invalid("Give exactly one of before, after, first or last.")
@@ -538,6 +617,7 @@ func init() {
 	register(Operation{Name: "epic.add", New: func() Args { return &EpicAddArgs{} }})
 	register(Operation{Name: "epic.set", New: func() Args { return &EpicSetArgs{} }})
 	register(Operation{Name: "epic.renumber", New: func() Args { return &RenumberArgs{kind: "epic"} }})
+	register(Operation{Name: "epic.split", New: func() Args { return &EpicSplitArgs{} }, Network: true})
 	register(Operation{Name: "slice.new", New: func() Args { return &SliceNewArgs{} }})
 	register(Operation{Name: "slice.set", New: func() Args { return &SliceSetArgs{} }})
 	register(Operation{Name: "slice.resume", New: func() Args { return &SliceResumeArgs{} }})

@@ -185,7 +185,8 @@ function lookOf(entity: AnyRef, value: unknown, historyEnd: number | null = null
     }
     case "finding": {
       const f = value as FindingState;
-      return { glyph: <ArtifactGlyph kind="findings" size={28} failed={f.severity === "blocker"} />, state: f.severity === "blocker" ? "failed" : "idle", word: f.severity === "blocker" ? (f.outvoted ? "Blocker, outvoted" : "Blocker") : "Note", phase: "finished", since: f.at, sinceWord: "Recorded" };
+      // An advisory seat's finding is marked so in words, and never drawn as a failure (it never stops the ticket).
+      return { glyph: <ArtifactGlyph kind="findings" size={28} failed={f.severity === "blocker" && !f.advisory} />, state: f.severity === "blocker" && !f.advisory ? "failed" : "idle", word: f.advisory ? (f.severity === "blocker" ? "Advisory blocker" : "Advisory note") : f.severity === "blocker" ? (f.outvoted ? "Blocker, outvoted" : "Blocker") : "Note", phase: "finished", since: f.at, sinceWord: "Recorded" };
     }
     case "execution": {
       const x = value as ExecutionState;

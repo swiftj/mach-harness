@@ -10,7 +10,7 @@
  * unknown fields are ignored, missing optional ones are null.
  */
 
-import type { FactoryStatus, RuntimeState, RuntimeSummary } from "../scene/connection";
+import type { FactoryStatus, RuntimeState, RuntimeSummary, Unpushed } from "../scene/connection";
 import type { LostRange, ObserverHistory } from "../sim/provenance";
 import type { ObserverSnapshotState } from "../sim/v3";
 import { readApprovers, readParkedRecord, readRiskWhy, type Approver, type ParkedRecord, type RiskWhy } from "../sim/people";
@@ -661,7 +661,19 @@ function readRunning(value: unknown): FactoryStatus["running"] {
   const r = obj(value);
   if (r.known !== true) return null;
   const lifetime = r.lifetime === "session" || r.lifetime === "background" ? r.lifetime : null;
-  return { running: bool(r.running), lifetime, since: timeOf(r.since), executions: num(r.executions) };
+  const unpushed = readUnpushed(r.unpushed);
+  return { running: bool(r.running), lifetime, since: timeOf(r.since), executions: num(r.executions), ...(unpushed ? { unpushed } : {}) };
+}
+
+/** `running.unpushed` (observer 0.52): ticket IDs and numbers only; null when absent, empty or not in that shape. */
+function readUnpushed(value: unknown): Unpushed | null {
+  if (!value || typeof value !== "object") return null;
+  const u = obj(value);
+  const tickets = list(u.tickets).filter((t): t is string => typeof t === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(t));
+  const count = Math.max(num(u.count) ?? 0, tickets.length);
+  if (!tickets.length || count < 1) return null;
+  const branch = typeof u.branch === "string" && /^[A-Za-z0-9._/-]{1,200}$/.test(u.branch) ? u.branch : null;
+  return { tickets, count, branch, github: u.github === true };
 }
 
 /** A cell source's `cell {ticket_id, folder, lifecycle_log, cell_json, first_seen_ms}`, or null when absent or not in that shape. */

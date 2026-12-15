@@ -71,6 +71,8 @@ type Install struct {
 	SharedKept bool     `json:"settings_shared_kept"`
 	PythonGone int      `json:"python_removed"` // files of MACH 0.38's Python taken out by this install
 	Next       []string `json:"next"`
+	// MergeMethod is merge.method as this install chose or kept it, and why; absent without the scaffold.
+	MergeMethod *MergeChoice `json:"merge_method,omitzero"`
 }
 
 func (a Install) Words() string {
@@ -145,7 +147,7 @@ func (a Install) Words() string {
 
 type installFlags struct {
 	dryRun, force, noScaffold, noStudio, noFloor bool
-	isolation                                    string
+	isolation, mergeMethod                       string
 	share                                        *bool // --share-settings / --no-share-settings; nil when neither
 }
 
@@ -226,11 +228,19 @@ func install(c *cli.Call, n Needs, f *installFlags) (any, error) {
 	isolation := ""
 	records := map[string]ProgramRecord{}
 	var programNotes []string
+	var merge *MergeChoice
+	var mergeSaid mergeTold
 	if scaffold {
 		if isolation, err = chooseIsolation(f.isolation, c.Env, (fresh || had == "") && !f.dryRun, c.Stdin, c.Out.Stderr); err != nil {
 			return nil, err
 		}
-		got, err := seedItems(fsys, where, isolation)
+		chosen, said, err := chooseMerge(c, mergeAsk{given: f.mergeMethod, env: c.Env, environ: c.Environ, project: project, fresh: fresh,
+			dry: f.dryRun, in: c.Stdin, out: c.Out.Stderr})
+		if err != nil {
+			return nil, err
+		}
+		merge, mergeSaid = &chosen, said
+		got, err := seedItems(fsys, where, isolation, chosen.Value)
 		if err != nil {
 			return nil, err
 		}
@@ -278,11 +288,18 @@ func install(c *cli.Call, n Needs, f *installFlags) (any, error) {
 		if note := isolationNote(project, isolation, fresh, had, s.dry); note != "" {
 			answer.Notes = append(answer.Notes, note)
 		}
+		if mergeSaid.note != "" {
+			answer.Notes = append(answer.Notes, mergeSaid.note)
+		}
+		answer.MergeMethod = merge
 		if !fresh {
 			if note := defaultSettings(project, fsys, s.dry); note != "" {
 				answer.Notes = append(answer.Notes, note)
 			}
 		}
+	}
+	if mergeSaid.closing != "" {
+		answer.Next = append(answer.Next, mergeSaid.closing)
 	}
 	if !s.dry {
 		if skills {

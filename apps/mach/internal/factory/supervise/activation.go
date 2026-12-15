@@ -14,6 +14,7 @@ import (
 	"mach/internal/gitx"
 	"mach/internal/refusal"
 	"mach/internal/store"
+	"mach/internal/team"
 )
 
 // The Factory's lifecycle on one machine:
@@ -241,6 +242,9 @@ type Status struct {
 	CannotStart         *executor.CannotStart `json:"cannot_start"`
 	Models              string                `json:"models,omitzero"`
 	FactoryStarted      bool                  `json:"factory_started"`
+	// Unpushed is the tickets merged on main here (merge.method "local") that origin's main does not have, as the last
+	// fetch left it; absent when there are none. Said once, never a stop. The Factory Floor reads it.
+	Unpushed *team.Unpushed `json:"unpushed,omitzero"`
 }
 
 // Words says it.
@@ -258,6 +262,9 @@ func (s *Status) Words() string {
 	}
 	if s.Models != "" {
 		said += " " + s.Models
+	}
+	if s.Unpushed != nil {
+		said += " " + s.Unpushed.InWords
 	}
 	return said
 }
@@ -337,6 +344,7 @@ func (f *Factory) Status() (*Status, error) {
 			s.WaitingForAPerson[ticket] = state.Parked[ticket]
 		}
 	}
+	s.Unpushed, _ = team.ReadUnpushed(f.ctx(), f.Project, f.settings())
 	return s, nil
 }
 

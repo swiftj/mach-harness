@@ -775,3 +775,38 @@ func TestParkPullPullThenNameIt(t *testing.T) {
 		t.Fatalf("%+v", rep.Parked)
 	}
 }
+
+// landHere merges a ticket's branch onto main as the merge station does with merge.method "local".
+func landHere(p *testkit.Project, ticket string) {
+	p.Git("checkout", "--quiet", "-B", "landed-"+ticket)
+	p.Write("landed-"+ticket+".txt", ticket+"\n")
+	p.Commit("Work on " + ticket)
+	p.Git("checkout", "--quiet", "main")
+	p.Git("merge", "--quiet", "--no-ff", "-m", "Merge "+ticket+": A change", "landed-"+ticket)
+}
+
+func TestAPullSaysOnceWhichMergedTicketsAreOnlyOnThisComputer(t *testing.T) {
+	t.Parallel()
+	w := newPullWorld(t, 2)
+	w.p.Git("remote", "add", "origin", "git@github.com:acme/widgets.git")
+	w.p.Git("update-ref", "refs/remotes/origin/main", "HEAD")
+	rep := w.pull()
+	if rep.Unpushed != nil {
+		t.Fatalf("%+v", rep.Unpushed)
+	}
+	landHere(w.p, "13")
+	landHere(w.p, "16")
+	rep = w.pull()
+	if rep.Unpushed == nil || !slices.Equal(rep.Unpushed.Tickets, []string{"13", "16"}) {
+		t.Fatalf("%+v", rep.Unpushed)
+	}
+	said := 0
+	for _, line := range rep.InWords {
+		if strings.HasPrefix(line, "2 merged tickets (13, 16) are on main on this computer and not on GitHub.") {
+			said++
+		}
+	}
+	if said != 1 {
+		t.Fatalf("%q", rep.InWords)
+	}
+}

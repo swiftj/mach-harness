@@ -69,8 +69,8 @@ func Facts(in Input) map[string]any {
 				reviewer = seat
 			}
 			for _, f := range vote.Get("findings").Objects() {
-				if f.Get("severity").S() != "blocker" {
-					continue
+				if f.Get("severity").S() != "blocker" || f.Get("advisory").Truthy() {
+					continue // an advisory seat's blocker counts as an important note (0.52.0)
 				}
 				var class any
 				if f.Get("class").S() == "security" {
@@ -166,6 +166,12 @@ func Facts(in Input) map[string]any {
 			"human_approval_required": decision.Get("human_approval_required").True(), "human_approval": human, "exceptions": exceptions},
 		"blockers":          blockers,
 		"blockers_recorded": recorded,
+	}
+	// What the change adds and deletes by kind of file (0.52.0); null when it could not be measured.
+	if in.Size != nil {
+		facts["size"] = *in.Size
+	} else {
+		facts["size"] = nil
 	}
 	// A second landing of the ticket names the record of the landing a person sent back, which is never edited.
 	if f := followsOf(info); f != nil && f.record != "" {

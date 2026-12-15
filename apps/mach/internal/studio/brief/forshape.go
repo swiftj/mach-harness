@@ -431,8 +431,9 @@ func AdoptProjectText(m *product.Memory, name, vision string, outcomes []string)
 	})
 }
 
-// AdoptEpicText takes an epic's text as GitHub holds it. No such epic here: nothing to do.
-func AdoptEpicText(m *product.Memory, epicID, title string, criteria []string) error {
+// AdoptEpicText takes an epic's text as GitHub holds it: title, criteria, and who sees a difference and what will be
+// demonstrated ("" when its issue holds none). No such epic here: nothing to do.
+func AdoptEpicText(m *product.Memory, epicID, title string, criteria []string, forWho, demo string) error {
 	if !product.EpicRE.MatchString(epicID) || !product.IsFile(m.Product("epics", epicID+".json")) {
 		return nil
 	}
@@ -445,6 +446,7 @@ func AdoptEpicText(m *product.Memory, epicID, title string, criteria []string) e
 			e.Title = title
 		}
 		e.AcceptanceCriteria = append([]string{}, criteria...)
+		e.For, e.Demo = oneLineWords(forWho), oneLineWords(demo)
 		return tx.PutEpic(e)
 	})
 }
@@ -792,4 +794,26 @@ func (w *Workspace) moveRecord(kind, old string, out *Renumbered, changed map[st
 	}
 	changed[m.Relative(newPath)] = true
 	return nil
+}
+
+// MoveSliceRecord is the slice's draft moved to another epic (slice move --to-epic, epic split), in any state: the
+// epic is not part of what a slice's approval covers. It answers the slice as it was before the move.
+func MoveSliceRecord(m *product.Memory, id, to string) (*product.Slice, error) {
+	var before product.Slice
+	err := m.Commit("Moving "+id+" to "+to, func(tx *product.Tx) error {
+		s, err := m.ReadSlice(id)
+		if err != nil {
+			return err
+		}
+		if _, err := m.ReadEpic(to); err != nil {
+			return err
+		}
+		before = *s
+		s.EpicID = to
+		return tx.PutSlice(s)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &before, nil
 }

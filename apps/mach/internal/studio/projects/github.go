@@ -118,8 +118,16 @@ func epicRecordOf(epicID, projectID string, item handoff.ProductItem) obj {
 	for _, line := range rules.EpicCriteria(item.Body) {
 		criteria = append(criteria, line)
 	}
-	return obj{"schema_version": 1, "epic_id": epicID, "project_id": projectID, "revision": 1, "title": title, "status": "open",
+	record := obj{"schema_version": 1, "epic_id": epicID, "project_id": projectID, "revision": 1, "title": title, "status": "open",
 		"acceptance_criteria": criteria}
+	forWho, demo := rules.EpicAnswers(item.Body) // 0.52.0: only when its issue holds them, so an epic without is as before
+	if forWho != "" {
+		record["for"] = forWho
+	}
+	if demo != "" {
+		record["demo"] = demo
+	}
+	return record
 }
 
 // projectIssueOf is this project's issue on GitHub, without refusing: its number, or why GitHub's epics and slices

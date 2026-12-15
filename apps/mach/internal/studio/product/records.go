@@ -25,7 +25,9 @@ type Project struct {
 // Epic is product/epics/EPIC-NNN.json: a container for slices, in the project (open) or set aside (deferred).
 type Epic struct {
 	AcceptanceCriteria []string   `json:"acceptance_criteria"`
+	Demo               string     `json:"demo,omitzero"` // 0.52.0: what the product manager would demonstrate when it is done, their words
 	EpicID             string     `json:"epic_id"`
+	For                string     `json:"for,omitzero"` // 0.52.0: who sees a difference when it is done, their words
 	ProjectID          string     `json:"project_id"`
 	Revision           int        `json:"revision"`
 	SchemaVersion      int        `json:"schema_version"`

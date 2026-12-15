@@ -183,15 +183,27 @@ func (r *round) votes() []castVote {
 	for _, seat := range r.packet.Panel {
 		var v Vote
 		if found, err := store.ReadOr(filepath.Join(r.folder, "votes", seat.Role+".json"), &v); found && err == nil {
-			out = append(out, castVote{seat.Role, &v})
+			out = append(out, castVote{seat.Role, &v, seat.Advisory})
 		}
 	}
 	return out
 }
 
 type castVote struct {
-	role string
-	vote *Vote
+	role     string
+	vote     *Vote
+	advisory bool // the project's advisory seat (0.52.0): shown, never counted
+}
+
+// counting are the votes that count: every seat's but an advisory seat's, and only a vote (plain words alone are not one).
+func counting(votes []castVote) []castVote {
+	var out []castVote
+	for _, v := range votes {
+		if !v.advisory && v.vote.Voted() {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func voteOf(votes []castVote, role string) *Vote {

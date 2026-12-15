@@ -632,8 +632,8 @@ func ReviewBlockers(ticketDir string, decision loose.Obj, index map[string]strin
 		stem := strings.TrimSuffix(filepath.Base(path), ".json")
 		seat := Clean(orWords(vote.S("reviewer"), stem), 40)
 		for number, finding := range vote.Objs("findings") {
-			if finding.S("severity") != "blocker" {
-				continue
+			if finding.S("severity") != "blocker" || finding.True("advisory") {
+				continue // an advisory seat's blocker (0.52.0) never stopped anything: it counts as an important note
 			}
 			ref := ""
 			if label != "" {

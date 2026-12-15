@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"mach/internal/changesize"
 	"mach/internal/cli"
 	"mach/internal/commandenv"
 	"mach/internal/config"
@@ -58,6 +59,7 @@ type job struct {
 	jiraURL     string
 	jiraProblem string
 	env         *commandenv.Env
+	size        *changesize.Size // what the ticket lands, measured last (size.go); nil until measured or when Git cannot say
 }
 
 func open(c *cli.Call, n Needs, id string) (*job, error) {

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"mach/internal/changesize"
 	"mach/internal/config"
 	"mach/internal/proc"
 	"mach/internal/refusal"
@@ -23,35 +24,36 @@ import (
 // RECHECK, RENUMBERED, TESTS_FAILED_OUTSIDE or SENT_BACK. (0.38.1 gave PR_OPEN, RECHECK, RENUMBERED and
 // TESTS_FAILED_OUTSIDE exit code 3; here 3 is only a fault, and the status alone says the merge did not land.)
 type Result struct {
-	TicketID         string        `json:"ticket_id"`
-	Status           string        `json:"status"`
-	Branch           string        `json:"branch,omitzero"`
-	Into             string        `json:"into,omitzero"`
-	Method           string        `json:"method,omitzero"`
-	ApprovedCommit   *string       `json:"approved_commit,omitzero"`
-	LandedCommit     string        `json:"landed_commit,omitzero"`
-	Revalidated      *Revalidated  `json:"revalidated"`
-	Jira             *string       `json:"jira,omitzero"`
-	ComparedWith     string        `json:"compared_with,omitzero"`
-	TestedOn         string        `json:"tested_on,omitzero"`
-	ChangeRecord     *RecordShown  `json:"change_record,omitzero"`
-	MainMovedAgain   []string      `json:"main_moved_again,omitzero"`
-	RequestedBy      []string      `json:"requested_by,omitzero"`
-	SuspectedFlaky   *Flaky        `json:"suspected_flaky,omitzero"`
-	OwedAfterRelease []Owed        `json:"owed_after_release,omitzero"`
-	Caches           []string      `json:"caches,omitzero"`
-	MergeCommit      *string       `json:"merge_commit,omitzero"`
-	PullRequest      string        `json:"pull_request,omitzero"`
-	CheckoutUpdated  *bool         `json:"main_checkout_updated,omitzero"`
-	FindingsPosted   *Posted       `json:"findings_posted,omitzero"`
-	UntestedBase     string        `json:"untested_base,omitzero"`
-	Warning          string        `json:"warning,omitzero"`
-	Note             string        `json:"note,omitzero"`
-	LandedFirst      *LandedFirst  `json:"landed_first,omitzero"`
-	Findings         string        `json:"findings,omitzero"`
-	Reason           string        `json:"reason,omitzero"`
-	Dependencies     *Dependencies `json:"dependencies,omitzero"`
-	Next             string        `json:"next,omitzero"`
+	TicketID         string             `json:"ticket_id"`
+	Status           string             `json:"status"`
+	Branch           string             `json:"branch,omitzero"`
+	Into             string             `json:"into,omitzero"`
+	Method           string             `json:"method,omitzero"`
+	ApprovedCommit   *string            `json:"approved_commit,omitzero"`
+	LandedCommit     string             `json:"landed_commit,omitzero"`
+	Revalidated      *Revalidated       `json:"revalidated"`
+	Jira             *string            `json:"jira,omitzero"`
+	ComparedWith     string             `json:"compared_with,omitzero"`
+	TestedOn         string             `json:"tested_on,omitzero"`
+	ChangeRecord     *RecordShown       `json:"change_record,omitzero"`
+	Size             *changesize.Totals `json:"size,omitzero"` // what landed, by kind of file (0.52.0)
+	MainMovedAgain   []string           `json:"main_moved_again,omitzero"`
+	RequestedBy      []string           `json:"requested_by,omitzero"`
+	SuspectedFlaky   *Flaky             `json:"suspected_flaky,omitzero"`
+	OwedAfterRelease []Owed             `json:"owed_after_release,omitzero"`
+	Caches           []string           `json:"caches,omitzero"`
+	MergeCommit      *string            `json:"merge_commit,omitzero"`
+	PullRequest      string             `json:"pull_request,omitzero"`
+	CheckoutUpdated  *bool              `json:"main_checkout_updated,omitzero"`
+	FindingsPosted   *Posted            `json:"findings_posted,omitzero"`
+	UntestedBase     string             `json:"untested_base,omitzero"`
+	Warning          string             `json:"warning,omitzero"`
+	Note             string             `json:"note,omitzero"`
+	LandedFirst      *LandedFirst       `json:"landed_first,omitzero"`
+	Findings         string             `json:"findings,omitzero"`
+	Reason           string             `json:"reason,omitzero"`
+	Dependencies     *Dependencies      `json:"dependencies,omitzero"`
+	Next             string             `json:"next,omitzero"`
 }
 
 // Words is the result for a person.
@@ -150,7 +152,7 @@ func (j *job) writeRecord(reval *Revalidated) (*RecordShown, error) {
 		return nil, refused(err.Error() + "; no change record was written.")
 	}
 	in := record.Input{Root: j.t.Dir, Ticket: j.t.ID, Cell: j.info, JiraURL: j.jiraURL,
-		Commits: record.Commits{Approved: j.approved(), Base: base}}
+		Commits: record.Commits{Approved: j.approved(), Base: base}, Size: j.totals()}
 	if reval != nil {
 		in.Commits.Revalidated, in.Commits.Onto = reval.Head, reval.Onto
 	}
@@ -216,6 +218,7 @@ func (j *job) land(p *Plan, byPerson bool) (*Result, error) {
 		if r != nil {
 			reval = r
 		}
+		j.measure(testedOn)
 		if j.records.Enabled {
 			if rec, err = j.writeRecord(reval); err != nil {
 				return nil, err
@@ -255,7 +258,8 @@ func (j *job) land(p *Plan, byPerson bool) (*Result, error) {
 	}
 	head := j.head()
 	res := &Result{TicketID: j.t.ID, Branch: j.branch, Into: main, Method: j.method, ApprovedCommit: p.ApprovedCommit, LandedCommit: head,
-		Revalidated: reval, Jira: strp(j.jira), ComparedWith: p.ComparedWith, TestedOn: testedOn, MainMovedAgain: moves, OwedAfterRelease: j.owedAfterRelease()}
+		Revalidated: reval, Jira: strp(j.jira), ComparedWith: p.ComparedWith, TestedOn: testedOn, MainMovedAgain: moves, OwedAfterRelease: j.owedAfterRelease(),
+		Size: j.totals()}
 	if rec != nil {
 		res.ChangeRecord = rec
 	} else {

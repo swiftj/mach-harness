@@ -9,8 +9,28 @@ import (
 	"mach/internal/factory/decide/explain"
 	"mach/internal/factory/decide/loose"
 	"mach/internal/factory/decide/timing"
+	"mach/internal/station/review"
 	"mach/internal/work"
 )
+
+// SizeFact is the size of a change awaiting a person's approval (0.52.0), from the round's review packet, and the
+// sentence that says it: past the project's size for one review, it says where a reading order is.
+type SizeFact struct {
+	ProductLines int    `json:"product_lines"`
+	ProductFiles int    `json:"product_files"`
+	TotalLines   int    `json:"total_lines"`
+	Large        bool   `json:"large"`
+	Words        string `json:"words"`
+}
+
+// sizeFact is the size of the change the round in folder reviewed; nil when its packet has none.
+func sizeFact(folder string) *SizeFact {
+	a := review.RoundSize(folder)
+	if a == nil {
+		return nil
+	}
+	return &SizeFact{ProductLines: a.ProductLines, ProductFiles: a.ProductFiles, TotalLines: a.TotalLines, Large: a.Large, Words: review.SizeWords(a)}
+}
 
 // record is one waiting ticket's situation and options. At most three options that move the ticket on, then "Park
 // it" (offered for every ticket described here, never recommended, never the option dropped). Abandoning is never
@@ -51,6 +71,7 @@ func (l *lister) record(id, state string, step explain.Step, report *explain.Rep
 		for _, reason := range first(decision.Strs("human_approval_reasons"), 5) {
 			facts.ApprovalReasons = append(facts.ApprovalReasons, explain.Clean(reason, 200))
 		}
+		facts.Size = sizeFact(explain.RoundFolder(t.Dir, decision))
 		if isFile(findings) {
 			showFirst(findings)
 			options = append(options, option("approve", "Approve the change",
@@ -332,6 +353,8 @@ func (l *lister) record(id, state string, step explain.Step, report *explain.Rep
 		options = append(options, option("build-anyway", "Build it now anyway", fmt.Sprintf("MACH records the person's word, with their reason, that the "+
 			"build starts now without waiting for %s to be merged; the wait is not raised again for it, and the builder may meet work that is not on "+
 			"the main branch yet.", waitsOn), fmt.Sprintf(`decide do %s build-anyway --reason "<why>"`, id), true))
+	case "large-slice":
+		options, rule = l.largeSlice(t, facts)
 	case "worker-in-cell":
 		held := claim
 		if held == nil {
@@ -427,7 +450,7 @@ func (l *lister) record(id, state string, step explain.Step, report *explain.Rep
 		o := cell.Obj("amendment_open")
 		facts.AmendmentOpen = &OpenDecision{By: explain.Clean(o.S("by"), 80), At: explain.Clean(o.S("at"), 40), Words: explain.Clean(o.S("words"), 4000)}
 	}
-	if hasCell && amendAllowed(t, cell) && state != "worker-in-cell" && state != "parked" && state != "dependency" {
+	if hasCell && amendAllowed(t, cell) && state != "worker-in-cell" && state != "parked" && state != "dependency" && state != "large-slice" {
 		var extra []Option
 		all := []loose.Obj{}
 		for _, a := range cell.Objs("amendments") {

@@ -8,7 +8,7 @@
 
 MACH (Multi-Agent Construction Harness) is a software factory for Claude Code. A product manager describes what is wanted; the factory turns each piece into a checked specification, builds it test-first in an isolated workspace, proves it works with captured evidence, has it reviewed by a panel of independent agents, and merges it. Every station hands the next one artifacts MACH has checked, not a claim that the work is done.
 
-> **Status: 0.51.0.** [`docs/BLUEPRINT.md`](docs/BLUEPRINT.md) is the full blueprint.
+> **Status: 0.52.0.** [`docs/BLUEPRINT.md`](docs/BLUEPRINT.md) is the full blueprint.
 
 ![The Factory Floor: an isometric drawing of the factory with three tickets being built, each in its own workspace](docs/images/factory-floor-isometric.jpg)
 
@@ -107,7 +107,7 @@ Each install brings all of MACH's own files to the program's version: its skills
 If it says the newest release could not be found, GitHub's API did not answer from your network (it allows a limited number of unsigned requests an hour). Name the release yourself:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | MACH_VERSION=0.51.0 sh
+curl -fsSL https://raw.githubusercontent.com/swiftj/mach-harness/main/install.sh | MACH_VERSION=0.52.0 sh
 ```
 
 To install what is on a branch ahead of the next release, build `mach` in a checkout of that branch (`make mach`) and run the installer with `MACH_SOURCE=<the checkout>`; such a build is not verified, and the installer says so.
@@ -156,7 +156,7 @@ Open Claude Code in the project folder and type:
 With nothing after it, it opens Product Studio's visual app in your browser, always the release of MACH installed in the project. To work in the terminal instead, type `/mach-studio status` (or say "where do things stand"): it shows where things stand and suggests the next step. The app and the conversation share the same drafts.
 
 1. **Describe the project.** A name, a vision, and the outcomes you want for people. In the app, a new project first asks how you want to start: describe the product, start from a PRD, shape an idea first, or start from a request waiting on GitHub.
-2. **Add an epic**, a larger capability that several slices of intent deliver. An epic needs no approval; each slice is approved on its own when you mark it ready.
+2. **Add an epic**, an outcome a stakeholder can see that several slices of intent deliver. Product Studio asks who sees a difference when it is done and what you would show then. An epic needs no approval; each slice is approved on its own when you mark it ready.
 3. **Start a slice.** Claude interviews you one question at a time. Each question is a yes-or-no proposal with a recommended answer:
 
    | You say | What happens |

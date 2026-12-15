@@ -73,11 +73,15 @@ var rules = map[RecordKind]recordRules{
 	KindDecision: {known: keys("ticket_id", "round", "risk", "outcome", "approvals", "approvals_needed", "votes", "blockers", "security_veto",
 		"human_approval_required", "human_approval_reasons", "human_approval", "note", "recorded_at", "head", "findings", "decided_at",
 		"since_commit", "delta", "seats", "models", "notes",
+		// Extra review seats (0.52.0): each extra seat's part, and what the advisory seats said.
+		"extra_seats", "seat", "skill", "counts", "advisory", "vote", "gave", "advisory_findings", "extra_seats_said",
 		// M7: a decision the merge station voided keeps its record, marked void (merge.py).
 		"void", "void_reason", "outcome_before_void", "reason", "voided_at", "approved_commit", "branch_commit", "by"),
 		idMap: keys("votes", "models")},
 	KindVote: {known: keys("at", "head", "seat", "reviewer", "model", "summary", "vote", "findings", "severity", "rule", "file", "title",
-		"detail", "line", "round", "notes", "note", "since_commit")},
+		"detail", "line", "round", "notes", "note", "since_commit",
+		// Extra review seats (0.52.0): an advisory seat's mark, its skill, and a vote handed in as free text only.
+		"advisory", "skill", "text")},
 	KindResults: {known: keys("app_type", "contracts", "log", "valid", "head", "records", "at", "evidence", "bytes", "file", "sha256", "kind",
 		"note", "result", "review_loop", "slice_id", "started_at", "started_epoch", "suite", "command", "exit_code", "passed", "seconds",
 		"ticket_id", "tools_available", "holdouts"),
@@ -101,8 +105,17 @@ var rules = map[RecordKind]recordRules{
 		"raised_to_person", "archive_kept", "kept", "setting", "chosen_by", "published", "reason")},
 }
 
-// seatNames are what a vote's "reviewer" holds when a model, not a person, reviewed.
-var seatNames = keys("architecture", "security", "product", "general")
+// voteSeat reports whether a vote file's "reviewer" is the seat that voted, not a person. mach
+// writes a vote's reviewer as the seat's name: one of MACH's four seats, or a project's extra
+// seat, whose name mach accepts only in the slug form SeatName checks ("team-panel"). A person's
+// name is never a vote's reviewer, so in a vote record (and only there) a reviewer of that form
+// is kept as a seat. Two guards stay: a value the project's deny-list knows as a person's name is
+// still replaced (unless it is one of MACH's four), and a reviewer in any other record kind (save
+// MACH's four seats, kept everywhere as before), or one not of the slug form ("Jane Doe",
+// "jane@example.com"), is replaced by the role.
+func (w *walker) voteSeat(s string) bool {
+	return fixedSeats[s] || w.kind == KindVote && SeatName(s) && !w.people.Hit(s) && !Sensitive(s)
+}
 
 // RecordOptions tune ScrubRecord.
 type RecordOptions struct {
@@ -120,7 +133,7 @@ func ScrubRecord(data []byte, kind RecordKind, projectRoot string, opt RecordOpt
 	if !ok {
 		return "", 0, ErrNotRecord
 	}
-	w := &walker{r: r, root: projectRoot, people: PeopleFor(projectRoot), hash: keys(opt.HashKeys...), safe: keys(opt.SafeNames...)}
+	w := &walker{r: r, kind: kind, root: projectRoot, people: PeopleFor(projectRoot), hash: keys(opt.HashKeys...), safe: keys(opt.SafeNames...)}
 	var out bytes.Buffer
 	if kind == KindRunRecord {
 		for _, line := range bytes.Split(data, []byte("\n")) {
@@ -151,6 +164,7 @@ func ScrubRecord(data []byte, kind RecordKind, projectRoot string, opt RecordOpt
 
 type walker struct {
 	r      recordRules
+	kind   RecordKind
 	root   string
 	people *People
 	hash   map[string]bool
@@ -194,7 +208,7 @@ func (w *walker) value(v any, key string, known, approval bool, depth int) any {
 				continue
 			}
 			if PersonKey(k) || approval && personInApproval(k) {
-				if s, ok := kv.v.(string); ok && k == "reviewer" && seatNames[s] {
+				if s, ok := kv.v.(string); ok && k == "reviewer" && w.voteSeat(s) {
 					kept = append(kept, kv) // a seat, not a person
 					continue
 				}

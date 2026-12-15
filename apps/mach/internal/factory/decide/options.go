@@ -36,7 +36,7 @@ func option(key, label, does, route string, needsReason bool) Option {
 // decide do answers them with the command to run, and changes nothing.
 var carriedOut = []string{"approve", "send-back", "merge", "abandon", "replan", "repair", "retry", "run", "revise", "answers", "wait", "take-over",
 	"carry-on", "resolve-main", "answer", "ask", "retry-merge", "after-release", "send-to-builder", "verify-again", "amend", "amend-undo",
-	"resume", "suite-time", "park", "unpark", "build-anyway", "merge-anyway"}
+	"resume", "suite-time", "park", "unpark", "build-anyway", "merge-anyway", "build-large", "split"}
 
 // confirmFirst are decisions a person confirms first: they cannot be undone, or they stop another worker.
 var confirmFirst = []string{"approve", "merge", "abandon", "take-over", "retry-merge", "after-release", "merge-anyway"}
@@ -169,7 +169,8 @@ func replanOption(ticket string) Option {
 		"files, and the contract engineer writes a new plan.", fmt.Sprintf(`replan %s "<why>"`, ticket), true)
 }
 
-var exceptionRefRE = regexp.MustCompile(`^\d{1,3}(?:\.\d{1,3})?/[a-z]+/\d{1,3}$`)
+// The seat may be one of the project's own (0.52.0), such as 1/team-panel/2.
+var exceptionRefRE = regexp.MustCompile(`^\d{1,3}(?:\.\d{1,3})?/[a-z][a-z0-9-]{0,30}/\d{1,3}$`)
 
 func exceptionOption(ticket, mode string, open []string) Option {
 	var refs []string

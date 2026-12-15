@@ -99,7 +99,7 @@ func makeWorld(t testing.TB, version string) *world {
 	w := &world{t: t, p: p, self: self,
 		n: Needs{Version: version, Self: self, Files: carried(t), GOOS: "darwin", GOARCH: "arm64"}}
 	p.Env["MACH_STUDIO"], p.Env["MACH_FLOOR"] = "skip", "skip"
-	for _, name := range []string{"MACH_STUDIO_URL", "MACH_FLOOR_URL", "MACH_RELEASE_URL", "MACH_REPO", "MACH_ISOLATION",
+	for _, name := range []string{"MACH_STUDIO_URL", "MACH_FLOOR_URL", "MACH_RELEASE_URL", "MACH_REPO", "MACH_ISOLATION", "MACH_MERGE_METHOD",
 		"MACH_INSTALL_SOURCE", "MACH_INSTALL_CHECKED", "MACH_REQUIRE_PROVENANCE"} {
 		p.Env[name] = ""
 	}

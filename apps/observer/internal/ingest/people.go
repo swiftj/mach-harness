@@ -127,7 +127,7 @@ func (p *peopleScan) reviewFolder(files normalize.Files, dir string) bool {
 		for _, v := range votes {
 			if strings.HasSuffix(v, ".json") {
 				if b, ok := files.Read(dir+"/votes/"+v, maxIdentityFile); ok {
-					p.list.LearnJSON(b)
+					p.list.LearnVote(b) // a vote's reviewer is its seat, never a person (redact.LearnVote)
 				}
 			}
 		}

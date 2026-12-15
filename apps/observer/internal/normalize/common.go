@@ -317,7 +317,6 @@ func require(ev *event.Event, d map[string]any, key string, v any, zero any) {
 var (
 	stages  = []string{"interview", "spec-open", "spec-ready", "planned", "building", "built", "verified", "awaiting-human", "approved", "pr-open", "merged", "blocked"}
 	actions = []string{"audit", "groom", "plan", "build", "revise", "verify", "review", "merge", "cleanup", "stop"}
-	seats   = []string{"architecture", "security", "product", "general"}
 	risks   = []string{"High", "Medium", "Low"}
 	// Lifecycle stations and the observer's ids.station enum.
 	stations = []string{"intake", "groom", "plan", "audit", "build", "verify", "review", "human-approval", "merge", "cleanup", "observe"}
@@ -327,6 +326,20 @@ var (
 // order (skills/intent/scripts/small.py RULES): the only text a small change's widening carries.
 var SmallRules = []string{"actor", "capability", "requirements", "scenarios", "matrix", "changed-rules", "retired-rule",
 	"principle-exception", "policy-concern", "permission", "unshipped-dependency", "risk", "questions", "contract", "high-risk-file", "adr"}
+
+// seatOf is a review seat's name: one of MACH's four seats, or a project's own extra seat
+// (0.52.0), a slug such as "team-panel" (redact.SeatName); nil for anything else.
+func seatOf(v any) any {
+	if s, ok := v.(string); ok && redact.SeatName(s) {
+		return s
+	}
+	return nil
+}
+
+// fixedSeat reports one of MACH's own four seats.
+func fixedSeat(s string) bool {
+	return enum(s, "architecture", "security", "product", "general") != nil
+}
 
 func stage(v any) any  { return enum(v, stages...) }
 func action(v any) any { return enum(v, actions...) }

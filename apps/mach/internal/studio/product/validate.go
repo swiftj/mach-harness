@@ -52,7 +52,7 @@ var shapes = map[string][]string{
 // Fields an artifact may carry or leave out.
 var optional = map[string][]string{
 	"slice": {"origin", "source", "tracking", "mocks", "serves", "kind", "small", "widened"},
-	"epic":  {"tracking", "serves"},
+	"epic":  {"tracking", "serves", "for", "demo"},
 }
 
 var enums = map[string]map[string][]string{
@@ -453,6 +453,13 @@ func checkShape(kind string, o obj, location string, c *checker) {
 		}
 		if o.has("widened") && !isWidened(o["widened"]) {
 			c.add(location, "widened must be {at: a date-time, reason: nonempty text, rule: a rule code or null}")
+		}
+	}
+	if kind == "epic" {
+		for _, key := range []string{"for", "demo"} {
+			if o.has(key) && !nonEmptyText(o, key) {
+				c.add(location, key+" must be nonempty text when it is given")
+			}
 		}
 	}
 	if o.has("serves") && !isServes(o["serves"]) {

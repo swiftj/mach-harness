@@ -25,7 +25,7 @@ func TestEveryDecisionStateHasAWayForwardAndNeverOffersAbandon(t *testing.T) {
 		"build-gate": "building", "escalated": "blocked", "stuck": "sideways", "bronze": "planned", "stopped": "building", "parked": "blocked",
 		"worker-in-cell": "building", "adr-conflict": "spec-ready", "adr-acceptance": "planned", "adr-fix": "spec-ready", "adr-baseline": "spec-ready",
 		"security-veto": "built", "exception-expired": "approved", "main-conflict": "built", "interrupted": "building", "dependency": "planned",
-		"changes-requested": "pr-open", "landed": "merged"}
+		"changes-requested": "pr-open", "landed": "merged", "large-slice": "planned"}
 	if !slices.Equal(slices.Sorted(maps.Keys(stage)), slices.Sorted(maps.Keys(Summary))) {
 		t.Fatalf("a new state is added to this test: %v", slices.Sorted(maps.Keys(Summary)))
 	}
@@ -33,7 +33,11 @@ func TestEveryDecisionStateHasAWayForwardAndNeverOffersAbandon(t *testing.T) {
 	for _, built := range []bool{false, true} {
 		for state, at := range stage {
 			p := testkit.New(t)
-			p.Record(".factory/worktrees/"+ticket+"/cell.json", map[string]any{"ticket_id": ticket, "stage": at})
+			cell := map[string]any{"ticket_id": ticket, "stage": at}
+			if state == "large-slice" {
+				cell["plan_size"] = map[string]any{"tasks": 19, "product_files": 90, "requirements": 9, "large": []any{}}
+			}
+			p.Record(".factory/worktrees/"+ticket+"/cell.json", cell)
 			if built {
 				p.Record(".factory/worktrees/"+ticket+"/build.json", map[string]any{"loop": 2, "tasks": []any{map[string]any{"id": "T01", "status": "done"}}})
 			}
@@ -56,6 +60,9 @@ func TestEveryDecisionStateHasAWayForwardAndNeverOffersAbandon(t *testing.T) {
 			if len(ahead) == 0 {
 				t.Errorf("%s built=%v: %v", state, built, keys)
 				continue
+			}
+			if state == "large-slice" && !slices.Equal(keys, []string{"split", "build-large", "park"}) { // 90 files is past 40 by a wide margin
+				t.Errorf("large-slice: %v", keys)
 			}
 			if !slices.Contains(waitingIsTheWay, state) && !slices.ContainsFunc(ahead, func(k string) bool { return k != "wait" }) {
 				t.Errorf("%s built=%v: only wait: %v", state, built, keys)

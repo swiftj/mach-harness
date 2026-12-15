@@ -288,7 +288,7 @@ const exR2NoFinding = "blockers counted in a finished-ticket record with no revi
 func (s *State) syncR2(c *Cell, dd string) {
 	var found int64
 	for _, f := range c.Findings {
-		if f.Severity == "blocker" {
+		if f.Severity == "blocker" && !f.Advisory {
 			found++
 		}
 	}
@@ -1451,6 +1451,8 @@ func (s *State) applyLifecycle(e *feed.Event, st *Stamp) {
 			Notes    int64    `json:"notes"`
 			Rules    []string `json:"rules"`
 			Model    *string  `json:"model"`
+			Advisory bool     `json:"advisory"`
+			Text     bool     `json:"text"`
 		}
 		e.DataAs(&d)
 		r := c.review(round)
@@ -1458,7 +1460,8 @@ func (s *State) applyLifecycle(e *feed.Event, st *Stamp) {
 			r = &ReviewRound{Round: round, Verdicts: []Verdict{}, Panel: []Seat{}}
 			c.Reviews = append(c.Reviews, r)
 		}
-		r.Verdicts = append(r.Verdicts, Verdict{Seat: d.Seat, Vote: d.Vote, Blockers: d.Blockers, Notes: d.Notes, Rules: nonNilS(d.Rules), Model: feed.Str(d.Model), At: st})
+		r.Verdicts = append(r.Verdicts, Verdict{Seat: d.Seat, Vote: d.Vote, Blockers: d.Blockers, Notes: d.Notes, Rules: nonNilS(d.Rules), Model: feed.Str(d.Model), At: st,
+			Advisory: d.Advisory, Text: d.Text})
 	case "review.decided":
 		var d struct {
 			Outcome      string            `json:"outcome"`
@@ -1466,6 +1469,10 @@ func (s *State) applyLifecycle(e *feed.Event, st *Stamp) {
 			Votes        map[string]string `json:"votes"`
 			Blockers     *int64            `json:"blockers"`
 			SecurityVeto bool              `json:"security_veto"`
+			// 0.52.0: the advisory seats' votes, apart from votes (the counting seats only); never
+			// counted as approvals, nor as a security seat for R3.
+			AdvisoryVotes    map[string]string `json:"advisory_votes"`
+			AdvisoryFindings *int64            `json:"advisory_findings"`
 		}
 		e.DataAs(&d)
 		r := c.review(round)
@@ -1485,6 +1492,7 @@ func (s *State) applyLifecycle(e *feed.Event, st *Stamp) {
 			r.Repeats++
 		}
 		r.Outcome, r.Approvals, r.Votes, r.Blockers, r.SecurityVeto, r.Decided = d.Outcome, d.Approvals, d.Votes, d.Blockers, d.SecurityVeto, st
+		r.AdvisoryVotes, r.AdvisoryFindings = d.AdvisoryVotes, d.AdvisoryFindings
 		m.Rate("R1", s.cdims(c.TicketID, "round", itoa(round)), day(st), b2f(d.Outcome == "REJECTED" || d.Outcome == "ESCALATE"), 1)
 		hasSecurity := false
 		for _, seat := range r.Panel {
@@ -2132,13 +2140,15 @@ func (s *State) applyObserver(e *feed.Event, st *Stamp) {
 			Rule     *string `json:"rule"`
 			FileRel  *string `json:"file_rel"`
 			Title    string  `json:"title"`
+			Advisory bool    `json:"advisory"`
 		}
 		e.DataAs(&d)
 		if c := s.cell(e, st); c != nil && len(c.Findings) < maxListPerCell {
 			c.Findings = append(c.Findings, Finding{Round: e.IDs.Round, Seat: d.Seat, N: d.N, Severity: d.Severity, Rule: feed.Str(d.Rule),
-				FileRel: feed.Str(d.FileRel), Title: d.Title, Nature: "prose"})
+				FileRel: feed.Str(d.FileRel), Title: d.Title, Nature: "prose", Advisory: d.Advisory})
 		}
-		if d.Severity == "blocker" {
+		// R2 counts blockers: an advisory seat's finding never blocks, whatever its severity (0.52.0).
+		if d.Severity == "blocker" && !d.Advisory {
 			m.Count("R2", s.cdims(e.Ticket(), "rule", feed.Str(d.Rule), "seat", d.Seat), day(st), 1)
 			if c := s.Cells[e.Ticket()]; c != nil {
 				s.syncR2(c, day(st))

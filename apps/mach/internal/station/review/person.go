@@ -32,12 +32,19 @@ func viaOf(where string) (string, error) {
 
 // Approved is the answer of approve-human.
 type Approved struct {
-	Outcome    string `json:"outcome"`
-	ApprovedBy string `json:"approved_by"`
-	Next       string `json:"next"`
+	Outcome    string        `json:"outcome"`
+	ApprovedBy string        `json:"approved_by"`
+	Size       *ApprovedSize `json:"size,omitzero"`
+	SizeWords  string        `json:"size_words,omitzero"`
+	Next       string        `json:"next"`
 }
 
-func (a *Approved) Words() string { return a.Next }
+func (a *Approved) Words() string {
+	if a.SizeWords != "" {
+		return a.SizeWords + "\n" + a.Next
+	}
+	return a.Next
+}
 
 // awaiting is the round's decision while it waits for a person, with the branch still the commit the panel voted on.
 func (r *round) awaiting(ctx context.Context, what string) (*Decision, error) {
@@ -79,7 +86,8 @@ func (s *Station) ApproveHuman(ctx context.Context, t *work.Ticket, by, note, vi
 	if len([]rune(name)) < 2 {
 		return nil, refusal.New("by-missing", "--by must name the person who approved.")
 	}
-	d.HumanApproval = &HumanApproval{By: name, Note: nonEmpty(strings.TrimSpace(note)), RecordedAt: r.stamp(), RecordedBy: RecordedVia[where]}
+	size := approvedSize(r.packet)
+	d.HumanApproval = &HumanApproval{By: name, Note: nonEmpty(strings.TrimSpace(note)), RecordedAt: r.stamp(), RecordedBy: RecordedVia[where], Size: size}
 	d.Outcome = "APPROVED"
 	if err := r.writeDecision(r.folder, d); err != nil {
 		return nil, err
@@ -89,7 +97,8 @@ func (s *Station) ApproveHuman(ctx context.Context, t *work.Ticket, by, note, vi
 	}
 	t.Log().Record("human.approval_recorded", "human-approval", map[string]any{"round": d.Round, "decision": "APPROVED", "note_given": strings.TrimSpace(note) != ""})
 	t.Log().Exit("human-approval", map[string]any{"outcome": "approved", "stage": "approved"})
-	return &Approved{Outcome: "APPROVED", ApprovedBy: name, Next: fmt.Sprintf("Approved. The branch %s may be merged.", work.Val(r.cell.Branch))}, nil
+	return &Approved{Outcome: "APPROVED", ApprovedBy: name, Size: size, SizeWords: SizeWords(size),
+		Next: fmt.Sprintf("Approved. The branch %s may be merged.", work.Val(r.cell.Branch))}, nil
 }
 
 // Rated is the answer of rate.
@@ -104,7 +113,7 @@ type Rated struct {
 
 func (r *Rated) Words() string { return fmt.Sprintf("%s is rated %s. %s", r.Finding, r.Rating, r.Note) }
 
-var findingRef = regexp.MustCompile(`^(\d{1,3}(?:\.\d{1,3})?)/([a-z]+)/(\d{1,3})$`)
+var findingRef = regexp.MustCompile(`^(\d{1,3}(?:\.\d{1,3})?)/([a-z][a-z0-9-]{0,30})/(\d{1,3})$`) // a seat may be the project's own (0.52.0)
 
 // Rate records a person's rating of one finding, useful or not, beside the round's votes. Rating again replaces that
 // person's earlier rating of the same finding; a vote is never rewritten.

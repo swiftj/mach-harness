@@ -127,7 +127,17 @@ func (j *job) prTitle() string {
 	return title
 }
 
+// prBody is the pull request's description. Every section is bounded; should the whole still pass bodyLimit, the
+// reviewer's guide drops its file lists.
 func (j *job) prBody() string {
+	body := j.prBodyWith(false)
+	if len(body) > bodyLimit {
+		body = j.prBodyWith(true)
+	}
+	return body
+}
+
+func (j *job) prBodyWith(briefGuide bool) string {
 	checks := j.summary.Get("checks")
 	passed := 0
 	for _, k := range checks.Keys() {
@@ -154,6 +164,17 @@ func (j *job) prBody() string {
 	for _, seat := range sortedKeys(votes) {
 		vs = append(vs, inert(seat, 40)+" "+inert(votes.Get(seat), 20))
 	}
+	// The project's advisory seats (0.52.0) are not among the votes: shown after them, marked.
+	for _, extra := range j.decision.Get("extra_seats").Objects() {
+		if !extra.Get("advisory").Truthy() {
+			continue
+		}
+		vote := extra.Get("vote").S()
+		if vote == "" || vote == "NONE" {
+			vote = "no vote"
+		}
+		vs = append(vs, inert(extra.Get("seat"), 40)+" "+inert(vote, 20)+" (advisory)")
+	}
 	blockers := j.decision.Get("blockers")
 	blockersText := "0"
 	if !blockers.Null() {
@@ -171,6 +192,7 @@ func (j *job) prBody() string {
 		fmt.Sprintf("**Slice:** %s (`%s`)  ", inert(j.info.Get("slice_id"), 200), inert(j.info.Get("spec_path"), 200)),
 		risk, ""}
 	lines = append(lines, j.againSection()...)
+	lines = append(lines, j.guideSection(briefGuide)...)
 	lines = append(lines, "## Verification",
 		fmt.Sprintf("%s: %d of %d checks passed, run by an independent verifier against the built slice.", statusText, passed, checks.Len()),
 		"", "## Review",
@@ -412,8 +434,8 @@ func (j *job) approvingFindings() (int, []finding) {
 		}
 	}
 	rank := func(f record.V) int {
-		if f.Get("severity").S() == "blocker" {
-			return 0
+		if f.Get("severity").S() == "blocker" && !f.Get("advisory").Truthy() {
+			return 0 // an advisory seat's blocker counts as an important note (0.52.0)
 		}
 		if f.Get("weight").S() == "nit" {
 			return 2
@@ -459,6 +481,9 @@ func findingText(seat string, f record.V) finding {
 			impact = "unstated"
 		}
 		label += fmt.Sprintf(" · security, %s impact", impact)
+	}
+	if f.Get("advisory").Truthy() {
+		label += " · advisory, did not change the outcome"
 	}
 	out := finding{label: label, title: safe(f.Get("title"), titleLimit, true), detail: safe(f.Get("detail"), detailLimit, false),
 		rule: safe(f.Get("rule"), ruleLimit, true), hadFile: f.Get("file").Truthy()}
@@ -729,6 +754,7 @@ func (j *job) landByPR(main string, byPerson bool, testedOn string) (prLanding, 
 	}
 	url := j.info.Get("pull_request").S()
 	if url == "" {
+		j.measure(testedOn) // with the change record: what the pull request shows
 		made := j.gh(nil, "pr", "create", "--head", j.branch, "--base", main, "--title", j.prTitle(), "--body", j.prBody())
 		url = foundPRRE.FindString(made.Stdout + made.Stderr)
 		if url == "" {

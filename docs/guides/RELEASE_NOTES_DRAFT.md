@@ -1,6 +1,49 @@
-# MACH release notes: 0.51.0
+# MACH release notes: 0.52.0
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.52.0
+
+From a team's report: a pull request of MACH's work was 39,000 lines in 257 files, and the person asked to review it could only approve it unread. It held five tickets. The project merged with `merge.method` `local`, so each ticket was merged on one computer and never pushed, and one pull request opened by hand carried them all.
+
+**One ticket, one pull request**
+
+- **Install chooses how tickets are merged.** For a new project, `mach install` sets `merge.method` to `pr` when GitHub shows more than one person who can push, so each ticket gets its own pull request. One person keeps `local`. `--merge-method` sets it yourself. An existing project's setting is never changed; install says once when it is `local` and several people can push.
+- **MACH says when merged tickets are only on your computer.** With `local` and a remote, `/mach status`, `/mach pull`, `/mach doctor` and the Factory Floor name the merged tickets that main holds here and GitHub does not, and what to do. MACH never pushes main.
+
+**A change a person can review**
+
+- **Every pull request opens with "How to review this".** It gives the size of the product code alone and what the rest is (tests, the slice's spec and MACH's records, the contract), the product files in reading order under the plan's tasks, the contract and migrations apart, where the tests are, and what you do not need to read.
+- **The change record has its size**, by kind of file, with either merge method.
+- **A large plan waits for you before it is built.** Past 40 product files, 15 tasks or 20 requirements (`plan.size` in `.factory/config.json`), the build waits once: build it as planned, or split the slice. MACH suggests the parts; you decide. Set `plan.size.stop` to `false` to be told without waiting.
+- **The review panel works through a large change task by task** (past `review.large_change_lines`, 2,000 lines of product code) and says which tasks it covered.
+- **Your approval records the size of what you approved**, and MACH says it before you approve.
+
+**Your own review skill on the panel**
+
+- **`review.extra_seats`** names Claude Code skills of your own that review every ticket beside MACH's seats:
+  `"extra_seats": [{ "name": "team-panel", "skill": "our-review-skill", "counts": false, "tiers": ["medium", "high"] }]`
+- A seat is advisory unless `counts` is `true`: its findings are recorded, shown to you, given to the builder, posted on the pull request and written in the change record, marked as advisory, and never change the outcome. A counting seat votes with the panel.
+- A skill that is not installed never stops a ticket: the round goes ahead without the seat and says so. `/mach doctor` checks each one.
+- In the unattended Factory a seat's skill must be in the project's `.claude/skills`, and shell commands the skill runs by itself are refused unless you allow them when you start the Factory.
+
+**Tighter epics in Product Studio**
+
+From a product manager who wished their epics had been scoped more tightly ("Define refund policies as rules", not "Define a rule"): an epic is what you demonstrate and accept, and its slices are as broad as it is.
+
+- **Two questions before an epic is added.** Product Studio asks who sees a difference when it is done and what you would show then, one at a time, and proposes a title that names the outcome in your words. Your answers are kept with the epic, shown in the app and written on its GitHub issue.
+- **A suggestion when an epic is broad.** An epic that names only a capability, or criteria that name no particular user, kind of data or situation, gets one note with a pattern to follow. It is a suggestion: your title stands if you keep it.
+- **Split an epic, or move a slice to another epic,** at any stage: a draft, a ready slice, one being built, one shipped. `epic split` adds the narrower epic and moves the slices you name; `slice move --to-epic` moves one. A slice keeps its ID and its issue, and on GitHub its issue moves under the new epic. When the builders may already have it, Product Studio says so first; nothing built is redone. If GitHub cannot be reached, the move waits and is finished at the next refresh.
+- **A slice that keeps growing says so.** Reopened or widened twice, or past `plan.size.requirements`, a slice suggests a narrower epic or moving part of it, so part of it can ship sooner.
+
+**Work stays on its ticket**
+
+- MACH no longer suggests fixing something outside MACH, opening an issue elsewhere, or filing a new ticket for work an existing ticket covers. A ticket out of rounds waits for you and carries on with a fix on the same ticket; `REVIEW.md`'s template now says so.
+
+**After you upgrade**
+
+- On a team, set `"method": "pr"` under `"merge"` in `.factory/config.json`.
+- The observer rebuilds its index once on its first start.
 
 ## What changed in 0.51.0
 

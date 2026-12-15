@@ -104,9 +104,11 @@ func Diagnose(ctx context.Context, in Input, n Needs, opts Options) *Report {
 	add("requests", "Requests", s.checkRequests)
 	add("merge.protection", "Merge protection", s.checkMergeProtection)
 	add("merge.method", "Merge method for a team", s.checkMergeMethod)
+	add("merge.unpushed", "Merged tickets only on this computer", s.checkUnpushed)
 	add("ci", "Latest CI", s.checkCI)
 	add("models", "Models this account can use", func() []Row { return s.checkModels(ctx) })
 	add("models.build", "The builder's model", s.checkBuilderModel)
+	add("review.extra_seats", "The project's own review seats", s.checkExtraSeats)
 
 	r := &Report{Project: s.project, Checks: rows, Created: s.created}
 	if r.Created == nil {

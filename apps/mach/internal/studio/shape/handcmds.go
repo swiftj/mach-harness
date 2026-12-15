@@ -536,7 +536,8 @@ func (s *Studio) SliceMove(ctx context.Context, id, before, after string, first,
 				return refusal.Newf("no-slice", "No slice %s is in this workspace or was on GitHub at the last refresh. Nothing was changed.", reference).Then("Refresh, then try again.")
 			case other != epicID:
 				return refusal.Newf("other-epic", "%s is in %s and %s is in %s. Slices are put in order only within their own epic, so nothing was changed.", id, epicID, reference, other).
-					Then("Name a slice of the same epic.")
+					Then(s.say(fmt.Sprintf("Name a slice of %s, or move %s to %s first (slice move %s --to-epic %s).", epicID, id, other, id, other),
+						fmt.Sprintf("Choose a slice of %s, or move %s to %s first.", epicID, id, other)))
 			}
 		}
 		order = slices.DeleteFunc(l.EffectiveOrder(local, epicID), func(x string) bool { return x == id })
@@ -581,7 +582,7 @@ func (s *Studio) SliceMove(ctx context.Context, id, before, after string, first,
 		if err := h.Save(l); err != nil {
 			return err
 		}
-		if f := h.Arrange(ctx, l, channel.Repository, handoff.Epic{EpicID: epicID, Title: epic.Title, AcceptanceCriteria: epic.AcceptanceCriteria}, order, id); f != nil {
+		if f := h.Arrange(ctx, l, channel.Repository, handoffEpic(&epic), order, id); f != nil {
 			_ = h.Save(l)
 			return refusal.Newf("unfinished", "The new order of %s is saved here, but putting it in place on GitHub stopped part way. %s", epicID, f.Error()).
 				Then("Move it again to finish; nothing is moved twice.")

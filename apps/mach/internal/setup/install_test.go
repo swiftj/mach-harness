@@ -602,3 +602,120 @@ func TestCheckoutOf(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// ghWith puts a stand-in GitHub CLI first on this project's PATH (the command's own, so the test may run beside others):
+// it answers the question of who can push with answer, and logs what it was asked.
+func ghWith(w *world, answer string) string {
+	w.t.Helper()
+	bin := w.t.TempDir()
+	log := filepath.Join(bin, "asked")
+	body := "#!/bin/sh\necho \"$@\" >> " + log + "\ncase \"$2\" in repos/*/collaborators*) " + answer + ";; esac\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(body), 0o755); err != nil {
+		w.t.Fatal(err)
+	}
+	w.p.Env["PATH"] = bin + string(os.PathListSeparator) + os.Getenv("PATH")
+	return log
+}
+
+func TestTheMergeMethodIsChosenAtInstallFromWhoCanPush(t *testing.T) {
+	cases := []struct {
+		name, remote, gh, want, by, says string
+	}{
+		{"a team", "git@github.com:acme/widgets.git", "echo 3; exit 0", "pr", "people", `merge.method is "pr" because 3 people can push to acme/widgets`},
+		{"one person", "git@github.com:acme/widgets.git", "echo 1; exit 0", "local", "people", "only one person can push to acme/widgets"},
+		{"GitHub not reached", "git@github.com:acme/widgets.git", "echo 'error connecting to api.github.com' >&2; exit 1", "local", "default", `set it to "pr" in .factory/config.json`},
+		{"an origin elsewhere", "https://gitlab.example/acme/widgets.git", "echo 3; exit 0", "local", "default", "which suits one person"},
+		{"no origin", "", "echo 3; exit 0", "local", "default", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w := newWorld(t, "0.50.0")
+			if c.remote != "" {
+				w.p.Git("remote", "add", "origin", c.remote)
+			}
+			log := ghWith(w, c.gh)
+			a := w.install()
+			if a.MergeMethod == nil || a.MergeMethod.Value != c.want || a.MergeMethod.ChosenBy != c.by {
+				t.Fatalf("%+v", a.MergeMethod)
+			}
+			contains(t, w.p.Read(configDest), `"method": "`+c.want+`"`)
+			if c.says != "" {
+				contains(t, joined(a.Notes), c.says)
+			} else {
+				lacks(t, joined(a.Notes), "merge.method")
+			}
+			if c.remote == "" || !strings.Contains(c.remote, "github.com") {
+				if asked, _ := os.ReadFile(log); len(asked) > 0 {
+					t.Fatalf("gh was asked: %s", asked)
+				}
+			}
+			for _, s := range append(a.Notes, a.Next...) {
+				if strings.ContainsAny(s, "—–") {
+					t.Fatalf("a dash: %s", s)
+				}
+			}
+		})
+	}
+	t.Run("the template's layout is kept", func(t *testing.T) {
+		w := newWorld(t, "0.50.0")
+		w.p.Git("remote", "add", "origin", "git@github.com:acme/widgets.git")
+		ghWith(w, "echo 2; exit 0")
+		w.install()
+		contains(t, w.p.Read(configDest), `"mode": "auto",`+"\n    "+`"method": "pr",`)
+	})
+}
+
+func TestTheMergeMethodFlagWinsAndGitHubIsNotAsked(t *testing.T) {
+	w := newWorld(t, "0.50.0")
+	w.p.Git("remote", "add", "origin", "git@github.com:acme/widgets.git")
+	log := ghWith(w, "echo 3; exit 0")
+	a := w.install("--merge-method", "local")
+	if a.MergeMethod == nil || *a.MergeMethod != (MergeChoice{"local", "flag"}) {
+		t.Fatalf("%+v", a.MergeMethod)
+	}
+	if asked, _ := os.ReadFile(log); len(asked) > 0 {
+		t.Fatalf("gh was asked: %s", asked)
+	}
+	w.mach("install", "--merge-method", "github").Refused("bad-merge-method")
+
+	other := makeWorld(t, "0.50.0")
+	other.p.Env[mergeEnv] = "pr"
+	a = other.install()
+	if *a.MergeMethod != (MergeChoice{"pr", "flag"}) {
+		t.Fatalf("%+v", a.MergeMethod)
+	}
+	contains(t, other.p.Read(configDest), `"method": "pr"`)
+}
+
+func TestAnExistingProjectsMergeMethodIsNeverChanged(t *testing.T) {
+	w := newWorld(t, "0.50.0")
+	w.p.Git("remote", "add", "origin", "git@github.com:acme/widgets.git")
+	w.p.Write(configDest, "{\n  \"merge\": {\"method\": \"local\"}\n}\n")
+	ghWith(w, "echo 4; exit 0")
+	a := w.install("--merge-method", "pr")
+	contains(t, w.p.Read(configDest), `"method": "local"`)
+	if *a.MergeMethod != (MergeChoice{"local", "kept"}) {
+		t.Fatalf("%+v", a.MergeMethod)
+	}
+	contains(t, joined(a.Notes), `kept merge.method "local"`)
+	// Said once, in the closing words, with the one setting to change.
+	said := 0
+	for _, line := range a.Next {
+		if strings.Contains(line, "4 people can push to acme/widgets") {
+			said++
+			contains(t, line, `set "merge.method" to "pr" in .factory/config.json`)
+		}
+	}
+	if said != 1 {
+		t.Fatalf("closing words: %v", a.Next)
+	}
+
+	// A lookup that fails says nothing.
+	ghWith(w, "exit 1")
+	a = w.install()
+	for _, line := range append(a.Notes, a.Next...) {
+		if strings.Contains(line, "merge.method") {
+			t.Fatalf("said: %s", line)
+		}
+	}
+}

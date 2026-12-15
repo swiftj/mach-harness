@@ -242,6 +242,22 @@ export const reviewerSeats: Record<ReviewerSeat, { label: string; letter: string
   product: { label: "Product", letter: "P" },
 };
 
+/**
+ * A seat's look by its name: MACH's own seats as above; a seat a project added (a slug such as
+ * `team-panel`) keeps its own name, lettered with its first letter. Never throws on a seat it does
+ * not know, and never relabels one as another.
+ */
+export function seatLook(seat: string): { label: string; letter: string; known: boolean } {
+  if (Object.prototype.hasOwnProperty.call(reviewerSeats, seat)) return { ...reviewerSeats[seat as ReviewerSeat], known: true };
+  return { label: seat, letter: (seat.charAt(0) || "?").toUpperCase(), known: false };
+}
+
+/** A reviewer's role in words: "Architecture reviewer"; a project's own seat by its name, "Reviewer, team-panel seat". */
+export function reviewerWords(seat: string): string {
+  const look = seatLook(seat);
+  return look.known ? `${look.label} reviewer` : `Reviewer, ${seat} seat`;
+}
+
 /** Tier is read from the head's shape and the agent's height: heavier models stand taller. */
 export const modelTiers: Record<ModelTier, { label: string; head: "diamond" | "square" | "circle" | "triangle"; height: number }> = {
   fable: { label: "Fable", head: "diamond", height: 32 },

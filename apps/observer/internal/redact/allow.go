@@ -80,14 +80,17 @@ var Allow = map[string]*Shape{
 	"execution.completed": obj("stage", "next", "waiting_for", "needs", "how", "seen_to_end", "cost_usd", "exit_code", "refused_tools", leafList),
 	"execution.failed":    obj("stage", "next", "how", "claude_error", "exit_code", "attempt", "not_progressing"),
 
-	"station.entered":           obj("station", "stage", "action", "resumed", "unclosed_visit", "head", "counts", anyKeys(scalar), "carried_on", obj("outcome", "round", "max", "number", "base", "by", "stopped_at")),
-	"station.exited":            obj("station", "outcome", "stage", "duration_ms", "closed_by", "head", "counts", anyKeys(scalar), "carried_on", obj("outcome", "round", "max", "number", "base", "by", "stopped_at"), "app_type", "risk", "kind", "widened", "widened_rule"), // revision 2: app_type, risk (plan exit); revision 8: kind, widened, widened_rule (a small change, groom exit)
-	"gate.evaluated":            obj("gate", "verdict", "reason_code", "subject", "status", "audit_tier", "counts", anyKeys(scalar), "carried_on", obj("outcome", "round", "max", "number", "base", "by", "stopped_at"), "lane"),                                              // revision 9: lane (M22)
-	"build.task_completed":      obj("task_id", "kind", "step", "first_run", "suite", "commit", "lane"),                                                                                                                                                                       // revision 9: lane (M22)
-	"verify.check_recorded":     obj("target_id", "target_kind", "result", "evidence", list(obj("file", "sha256", "bytes")), "rerecorded"),
-	"review.round_started":      obj("risk", "max_rounds", "tuning", "approvals_needed", "human_approval_required", "panel", list(obj("seat", "model")), "delta", "restarted", "repeat"),
-	"review.verdict_submitted":  obj("seat", "vote", "blockers", "notes", "rules", leafList, "model"),
-	"review.decided":            obj("outcome", "approvals", "approvals_needed", "votes", anyKeys(scalar), "blockers", "security_veto", "human_approval_required"),
+	"station.entered":       obj("station", "stage", "action", "resumed", "unclosed_visit", "head", "counts", anyKeys(scalar), "carried_on", obj("outcome", "round", "max", "number", "base", "by", "stopped_at")),
+	"station.exited":        obj("station", "outcome", "stage", "duration_ms", "closed_by", "head", "counts", anyKeys(scalar), "carried_on", obj("outcome", "round", "max", "number", "base", "by", "stopped_at"), "app_type", "risk", "kind", "widened", "widened_rule"), // revision 2: app_type, risk (plan exit); revision 8: kind, widened, widened_rule (a small change, groom exit)
+	"gate.evaluated":        obj("gate", "verdict", "reason_code", "subject", "status", "audit_tier", "counts", anyKeys(scalar), "carried_on", obj("outcome", "round", "max", "number", "base", "by", "stopped_at"), "lane"),                                              // revision 9: lane (M22)
+	"build.task_completed":  obj("task_id", "kind", "step", "first_run", "suite", "commit", "lane"),                                                                                                                                                                       // revision 9: lane (M22)
+	"verify.check_recorded": obj("target_id", "target_kind", "result", "evidence", list(obj("file", "sha256", "bytes")), "rerecorded"),
+	// Revision 12 (0.52.0): a project's extra seats; advisory ones are marked and their votes kept apart.
+	"review.round_started": obj("risk", "max_rounds", "tuning", "approvals_needed", "human_approval_required", "panel", list(obj("seat", "model", "advisory")),
+		"advisory_seats", leafList, "delta", "restarted", "repeat"),
+	"review.verdict_submitted": obj("seat", "vote", "blockers", "notes", "rules", leafList, "model", "advisory", "text"),
+	"review.decided": obj("outcome", "approvals", "approvals_needed", "votes", anyKeys(scalar), "blockers", "security_veto", "human_approval_required",
+		"advisory_votes", anyKeys(scalar), "advisory_findings"),
 	"human.approval_recorded":   obj("by_role", "note_given", "decision"),                                                     // decision: Enums (M9)
 	"review.exception_recorded": obj("findings", list(obj("seat", "index", "impact")), "expires_given", "renewal", "outcome"), // M12: codes only
 	"review.scan_recorded": obj("enabled", "flagged", "panel_raised", "secret_candidates", "real", "not_a_secret", "overridden_by_builder",
@@ -120,7 +123,7 @@ var Allow = map[string]*Shape{
 		"models", anyKeys(obj("cost_usd", "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens")),
 		"cost_complete", "cost_incomplete_reasons", leafList), // revision 1
 
-	"review.finding":        obj("seat", "n", "severity", "rule", "file_rel", "title"),
+	"review.finding":        obj("seat", "n", "severity", "rule", "file_rel", "title", "advisory"), // revision 12: advisory
 	"artifact.recorded":     obj("kind", "path_rel", "sha256", "bytes", "media_type", "commit", "nature", "integrity"),
 	"verify.targets_listed": obj("targets", list(obj("id", "kind")), "source"),
 	"capacity.wait_changed": obj("state", "scope", "limit"),

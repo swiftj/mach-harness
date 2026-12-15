@@ -216,8 +216,34 @@ function withoutGh() {
   });
 }
 
+/**
+ * 0.52.0: an epic's scope. Who sees a difference and what to show, MACH's scope note on a bare capability, a ready
+ * slice moved to another epic (its warning first, in status) and an epic split. The flag names are the `mach studio`
+ * ones for the operations' arguments (for, demo, to_epic, slice).
+ */
+function epicScope() {
+  scenario((s) => {
+    s.projectAndEpic();
+    s.drafted();
+    s.ready();
+    s.drafted({ title: "Remove a teammate" });
+    s.drafted({ title: "Invite by link" });
+    // SLICE-002 reopened twice: its status carries a scope note.
+    s.ready("SLICE-002");
+    s.ok(s.a, "slice", "reopen", "SLICE-002");
+    s.ready("SLICE-002");
+    s.ok(s.a, "slice", "reopen", "SLICE-002");
+    s.capture("epic.add.scope", "epic", "add", "--title", "Define a rule", "--criterion", "A rule can be written and saved");
+    s.capture("epic.set.scope", "epic", "set", "EPIC-001", "--for", "Team admins and the people they invite", "--demo", "An admin invites a teammate, who joins and sees the team's work");
+    s.capture("status.epic-scope", "status");
+    s.capture("slice.move.to-epic", "slice", "move", "SLICE-001", "--to-epic", "EPIC-002");
+    s.capture("epic.split", "epic", "split", "EPIC-001", "--title", "Invite by link or email", "--slice", "SLICE-002", "--slice", "SLICE-003");
+  });
+}
+
 export function generate() {
   onGithub();
+  epicScope();
   buildersQuestion();
   someoneElses();
   someoneElsesRefused();

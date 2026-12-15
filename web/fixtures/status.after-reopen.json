@@ -20,7 +20,7 @@
         "artifact": "SLICE-001",
         "kind": "slice",
         "reason": "You reopened it to change it.",
-        "at": "2026-12-04T23:24:09Z"
+        "at": "2026-12-15T19:23:48Z"
       }
     ],
     "epics": [
@@ -47,7 +47,10 @@
           },
           "ready_or_further": 2,
           "ready_or_further_means": "marked ready to build, being built, or shipped"
-        }
+        },
+        "demo": null,
+        "for": null,
+        "scope_notes": []
       }
     ],
     "slices": [
@@ -87,7 +90,9 @@
           "approved_by": null,
           "approved_by_you": true,
           "not_approved": null
-        }
+        },
+        "move_warning": null,
+        "scope_notes": []
       },
       {
         "slice_id": "SLICE-002",
@@ -127,7 +132,9 @@
           "approved_by": "ada-pm",
           "approved_by_you": true,
           "not_approved": null
-        }
+        },
+        "move_warning": "SLICE-002 is being built under EPIC-001's name in records already written. Those records stay as they are, and nothing built is redone.",
+        "scope_notes": []
       },
       {
         "slice_id": "SLICE-003",
@@ -165,7 +172,9 @@
           "approved_by": "ada-pm",
           "approved_by_you": true,
           "not_approved": null
-        }
+        },
+        "move_warning": "SLICE-003 has shipped under EPIC-001's name in records already written. Those records stay as they are, and nothing is built again.",
+        "scope_notes": []
       },
       {
         "slice_id": "SLICE-004",
@@ -203,7 +212,9 @@
           "approved_by": "ada-pm",
           "approved_by_you": true,
           "not_approved": null
-        }
+        },
+        "move_warning": "SLICE-004 is marked ready, so the builders may already have taken it in under EPIC-001. Records already written keep that name, and nothing built is redone.",
+        "scope_notes": []
       }
     ],
     "saved": {
@@ -253,7 +264,7 @@
           "SLICE-003",
           "SLICE-004"
         ],
-        "github_read_at": "2026-12-04T23:24:06Z",
+        "github_read_at": "2026-12-15T19:23:47Z",
         "matches_github": true,
         "unfinished": false,
         "taken_from_github": false,
@@ -267,16 +278,16 @@
       "url": "https://github.com/acme/team-space/issues/1",
       "name": "Team Space",
       "readable": true,
-      "read_at": "2026-12-04T23:24:06Z"
+      "read_at": "2026-12-15T19:23:47Z"
     },
     "github": {
       "repository": "acme/team-space",
       "form": "sub_issues",
-      "last_read": "2026-12-04T23:24:06Z",
+      "last_read": "2026-12-15T19:23:47Z",
       "connected": true
     },
     "current_slice": "SLICE-004",
-    "last_refreshed": "2026-12-04T23:24:06Z",
+    "last_refreshed": "2026-12-15T19:23:47Z",
     "structurally_valid": true,
     "structural_errors": [],
     "factory_authorized": false,
@@ -314,6 +325,8 @@
       "project.outcomes",
       "epics[].title",
       "epics[].acceptance_criteria",
+      "epics[].for",
+      "epics[].demo",
       "slices[].title",
       "ideas_on_github.items[].title",
       "ideas_on_github.items[].brief",

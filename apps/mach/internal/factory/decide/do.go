@@ -177,6 +177,7 @@ var decidedWords = map[string]string{
 	"resume": "Carried on after errors outside the work", "suite-time": "Its suite was given more time",
 	"park": "Parked", "unpark": "Unparked", "build-anyway": "Its build was let start before what it depends on was merged",
 	"merge-anyway": "Merged over the review that asked for changes",
+	"build-large":  "Its plan was let be built at its size", "split": "Its slice was split",
 }
 
 // waitingFor is what a ticket waits for now, by its state.
@@ -189,6 +190,7 @@ var waitingFor = map[string]string{
 	"already-on-main": "this copy to be closed out", "security-veto": "a person to decide on the security finding",
 	"interrupted": "a person to carry it on after errors outside the work", "dependency": "a slice it depends on to be merged",
 	"changes-requested": "a person to decide on the review that asked for changes",
+	"large-slice":       "a person to build its large plan as it is, or split the slice",
 }
 
 // inConversation is why an option is left to a conversation, said with the command to run.
