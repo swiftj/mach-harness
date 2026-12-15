@@ -51,11 +51,13 @@ var follows = map[Stage][]Stage{
 	Approved:      {Merged, PROpen, Built, Blocked},
 	PROpen:        {Merged, Built, Approved, Blocked},
 	Blocked:       {Built, Closed, Abandoned},
-	Merged:        {Closed},
+	Merged:        {Closed, Built},
+	Closed:        {Merged},
 }
 
 // CanMove reports whether a ticket at from may move to to. A ticket may always be closed or abandoned before it is
-// merged, and a stopped ticket (a stage the line does not know) may be carried on to built.
+// merged. A merged ticket goes back to built when a person sends it back with a review from outside MACH (0.51.0), and a
+// closed one is opened again as merged for the same reason. A stopped ticket (a stage the line does not know) may be carried on to built.
 func CanMove(from, to Stage) bool {
 	if from == to {
 		return true

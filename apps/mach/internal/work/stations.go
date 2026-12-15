@@ -33,6 +33,9 @@ type StationFields struct {
 	PullRequestFindings *PostedFindings  `json:"pull_request_findings,omitzero"`
 	Renumbered          *Renumbered      `json:"renumbered,omitzero"`
 	RenumberedOther     *RenumberedOther `json:"renumbered_other,omitzero"`
+	// LandedBefore is each earlier landing of this ticket that a person sent back with a review from outside MACH,
+	// oldest first. The review station writes it when it sends a landed ticket back; merge and cleanup read it.
+	LandedBefore []Landing `json:"landed_before,omitzero"`
 
 	// A conflict with main and its resolution. main_conflict is written by the build station (internal/station/build/
 	// mainline) and by merge; main_resolution and main_resolved by the build station.
@@ -126,6 +129,19 @@ type MergedRecord struct {
 	AlreadyOnMain string     `json:"already_on_main,omitzero"`
 	ByPerson      bool       `json:"by_person,omitzero"`
 	Rest          store.Rest `json:"-"`
+}
+
+// Landing is one entry of "landed_before": how the ticket had landed when a person sent it back, and who did. The
+// fix that follows is reviewed as the difference from Head, lands a second time, and gets a change record of its own.
+type Landing struct {
+	Merged       *MergedRecord `json:"merged,omitzero"`        // nil when the pull request was still open
+	PullRequest  string        `json:"pull_request,omitzero"`  // the pull request of that landing
+	ChangeRecord *ChangeRecord `json:"change_record,omitzero"` // the record that landed; never edited afterwards
+	Head         string        `json:"head"`                   // the branch's commit that landed or was in the pull request
+	SentBackBy   string        `json:"sent_back_by"`
+	SentBackAt   string        `json:"sent_back_at"`
+	ReviewFrom   string        `json:"review_from,omitzero"` // the pull request whose review became the findings, if one did
+	Rest         store.Rest    `json:"-"`
 }
 
 // MergeRetry is "merge_retry": the merge stopped for a person after tests outside the ticket failed twice.
