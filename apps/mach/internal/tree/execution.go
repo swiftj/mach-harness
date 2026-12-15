@@ -76,6 +76,7 @@ var personOnly = map[string]refused{
 	"intent ticket-new":    here("Filing a new ticket"),
 	"review approve-human": here("A person's approval of a ticket"),
 	"review send-back":     here("A person sending a ticket back to the builder"),
+	"cleanup reopen":       here("Opening a finished ticket again"),
 	"cleanup forget":       here("Deleting what cleanup kept for finished tickets"),
 	"idea file":            here("Filing an idea"),
 	"release qualify":      here("Qualifying a release"),
