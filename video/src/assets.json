@@ -11,8 +11,8 @@
     "light-atlas-review": 12.3,
     "light-atlas-verify": 10.63,
     "light-atlas-wide": 18.33,
-    "light-line-review": 8.63,
     "light-line": 23.3,
+    "light-line-review": 8.63,
     "light-needs-you": 8.8,
     "light-record": 15.53,
     "light-switch": 8.53,
@@ -25,8 +25,13 @@
     "studio-home": 10.03,
     "studio-interview": 26.23,
     "studio-ready": 12.3,
+    "studio-spec": 10.17,
     "studio-spec-rules": 14.57,
-    "studio-spec": 10.17
+    "team-choose": 6.63,
+    "team-needs-you": 9.33,
+    "team-plan": 11.4,
+    "team-refine": 15.5,
+    "team-share": 11.47
   },
   "audio": {
     "narration": 121.21,
@@ -154,6 +159,52 @@
         {
           "start": 140.96,
           "end": 147.76
+        }
+      ]
+    },
+    "team": {
+      "narration": 108.49,
+      "music": 125.04,
+      "lines": [
+        {
+          "start": 0.3,
+          "end": 7.14
+        },
+        {
+          "start": 8.34,
+          "end": 19.34
+        },
+        {
+          "start": 20.54,
+          "end": 31.3
+        },
+        {
+          "start": 32.5,
+          "end": 43.19
+        },
+        {
+          "start": 44.39,
+          "end": 55.86
+        },
+        {
+          "start": 57.06,
+          "end": 66.46
+        },
+        {
+          "start": 67.66,
+          "end": 78.19
+        },
+        {
+          "start": 79.39,
+          "end": 89.03
+        },
+        {
+          "start": 90.23,
+          "end": 98.66
+        },
+        {
+          "start": 99.86,
+          "end": 108.85
         }
       ]
     }

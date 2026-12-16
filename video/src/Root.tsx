@@ -11,6 +11,8 @@ import * as F from "./factory/scenes";
 import * as FS from "./factory/script";
 import * as S from "./shape/scenes";
 import * as SS from "./shape/script";
+import * as T from "./team/scenes";
+import * as TS from "./team/script";
 
 const FSCENE: Record<FS.SceneId, React.FC<{ voiceAt: number }>> = { title: F.Title, premise: F.Premise, studio: F.Studio, engineer: F.Engineer, floor: F.Floor, proof: F.Proof, line: F.Line, people: F.People, close: F.Close };
 const fVoiceStart = Math.round(FS.LEAD * FPS);
@@ -64,6 +66,32 @@ const ShapeFilm: React.FC = () => (
   </AbsoluteFill>
 );
 
+const TSCENE: Record<TS.SceneId, React.FC<T.Props>> = { title: T.Title, plan: T.Plan, share: T.Share, refine: T.Refine, coming: T.Coming, size: T.Size, request: T.Request, review: T.Review, panel: T.Panel, close: T.Close };
+const tVoiceStart = Math.round(TS.LEAD * FPS);
+const tVoiceEnd = TS.cuts[TS.cuts.length - 1].from + TS.cuts[TS.cuts.length - 1].voiceAt + TS.cuts[TS.cuts.length - 1].voiceLen;
+const tMusic = (f: number) =>
+  interpolate(f, [0, 12, tVoiceStart - 8, tVoiceStart + 14, tVoiceEnd, tVoiceEnd + 20, TS.TOTAL - 50, TS.TOTAL - 2], [0, 0.6, 0.6, 0.16, 0.16, 0.58, 0.58, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+
+/** The fourth film: MACH for a team, several people sharing one plan, one line and one codebase, in light theme. */
+const TeamFilm: React.FC = () => (
+  <AbsoluteFill style={{ background: c.cream }}>
+    {TS.cuts.map((cut) => {
+      const Part = TSCENE[cut.id];
+      return (
+        <Sequence key={cut.id} from={cut.from} durationInFrames={cut.frames} name={cut.id}>
+          <Part voiceAt={cut.voiceAt} cue={TS.cueFor(cut.id, cut.voiceAt, cut.voiceLen)} />
+        </Sequence>
+      );
+    })}
+    {TS.hasMusic ? <Audio src={staticFile("audio/music-team.mp3")} volume={tMusic} /> : null}
+    {TS.hasNarration ? (
+      <Sequence from={tVoiceStart}>
+        <Audio src={staticFile("audio/narration-team.mp3")} />
+      </Sequence>
+    ) : null}
+  </AbsoluteFill>
+);
+
 const SCENE: Record<SceneId, React.FC<{ voiceAt: number }>> = {
   title: Title, problem: Problem, interview: Interview, ready: Ready, engineer: Engineer, line: Line, visibility: Visibility, analytics: Analytics, close: Close,
 };
@@ -98,5 +126,6 @@ export const Root: React.FC = () => (
     <Composition id="MachDemo" component={Film} durationInFrames={TOTAL} fps={FPS} width={W} height={H} />
     <Composition id="MachFactory" component={FactoryFilm} durationInFrames={FS.TOTAL} fps={FPS} width={W} height={H} />
     <Composition id="MachShape" component={ShapeFilm} durationInFrames={SS.TOTAL} fps={FPS} width={W} height={H} />
+    <Composition id="MachTeam" component={TeamFilm} durationInFrames={TS.TOTAL} fps={FPS} width={W} height={H} />
   </>
 );
