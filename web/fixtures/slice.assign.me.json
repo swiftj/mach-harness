@@ -1,0 +1,15 @@
+{
+  "exit_code": 0,
+  "data": {
+    "assigned_to": "ada-pm",
+    "factory_authorized": false,
+    "issue": 6,
+    "note": "SLICE-004 is assigned to ada-pm on GitHub (#6).",
+    "on_github": true,
+    "problem": null,
+    "slice_id": "SLICE-004",
+    "was": []
+  },
+  "refused": null,
+  "hint": null
+}

@@ -171,6 +171,17 @@ delivery waves. These operations may reach GitHub:
 | `slice.move` with `to_epic` (0.52.0) | `{slice_id, to_epic}` and at most one of `before`, `after`, `last` | `slice move <SLICE> --to-epic=<EPIC> [--before=<SLICE>\|--after=<SLICE>\|--last]` | moves the slice to another epic in any state; its issues move under that epic's issue, or wait for the next refresh |
 | `epic.split` (0.52.0) | `{epic_id, title, slice: [...]}`, optional `criterion`, `for`, `demo` | `epic split <EPIC> --title=T --slice=S ... [--criterion=C ...] [--for=F] [--demo=D]` | adds the new epic and moves the named slices to it in one act |
 | `slice.take` | exactly one of `{issue}` (a whole number) or `{slice_id}` | `slice take <n\|SLICE>` | opens a slice another product manager saved on GitHub as a draft here |
+| `share.preview` (0.53.0) | `{}`, or one of `{slice_id}`, `{epic_id}` | `share [<SLICE>\|--epic=<EPIC>] --dry-run` | says how many issues sharing would make; writes nothing |
+| `share` (0.53.0) | as `share.preview`, with `confirm?` | `share [<SLICE>\|--epic=<EPIC>] [--confirm]` | shares what is not ready as drafts the builders leave alone; more than 20 new issues needs `confirm` |
+| `unshare` (0.53.0) | `{slice_id}` | `unshare <SLICE>` | takes a shared draft off GitHub; it stays on this computer |
+| `slice.assign` (0.53.0) | `{slice_id, to}` (a GitHub login, or `me`) | `slice assign <SLICE> --to=<LOGIN>` | who is refining the slice; never a lock. A slice only on this computer is shared first |
+| `slice.unassign` (0.53.0) | `{slice_id}` | `slice unassign <SLICE>` | assigns the slice to nobody |
+
+On this computer (0.53.0): `slice.placeholder` (`{confirm?}`, `slice placeholder --from-reserved [--confirm]`) lists the
+IDs earlier specs reserved that have no slice and, with `confirm`, makes a placeholder slice for each; `slice.adopt`
+(`{slice_id, epic}`, `slice adopt <SLICE> --epic=<EPIC>`) brings in a slice written before Product Studio. `status`
+takes `{mine: true}` (`status --mine`): only the slices assigned to the account signed in. A `share-stopped` refusal
+carries the hint `share_stopped`: sharing again finishes it.
 
 ### What M13 and M14 added (M15)
 
@@ -321,7 +332,8 @@ claude -p --output-format stream-json --verbose --include-partial-messages
   program the model may type (the project's `.factory/bin/mach` as the skill spells it, the program
   the host runs, and their real paths), bare, in single quotes and in double quotes;
   `Edit(//…)` for that slice's spec and why only. Denied again: `slice ready`,
-  reconcile, renumber, reopen, `slice move`, `slice take`, project, slice new and epic add/set/split, and
+  reconcile, renumber, reopen, `slice move`, `slice take`, project, slice new and epic add/set/split, since
+  0.53.0 `share`, `unshare`, `slice assign`, `slice unassign`, `slice placeholder` and `slice adopt`, and
   names the app never offers (`slice approve`, `wave`, `send`, `feedback`, `acceptance`), and since
   M15 `principle`, `policy`, `epic link`, `slice link`, `epic current`, `jira`, `prd` and `slice mock`.
 - Since M16 the slice interview also denies every Shape command (`idea`, `brief`, `case`,

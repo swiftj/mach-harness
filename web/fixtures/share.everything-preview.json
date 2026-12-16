@@ -1,0 +1,66 @@
+{
+  "exit_code": 0,
+  "data": {
+    "changed": 0,
+    "dry_run": true,
+    "epics_made": 1,
+    "factory_authorized": false,
+    "items": [
+      {
+        "slice_id": "SLICE-002",
+        "epic_id": "EPIC-001",
+        "action": "unchanged",
+        "issue": 4,
+        "url": "https://github.com/acme/team-space/issues/4",
+        "stage": "proposed",
+        "done": false
+      },
+      {
+        "slice_id": "SLICE-003",
+        "epic_id": "EPIC-001",
+        "action": "unchanged",
+        "issue": 5,
+        "url": "https://github.com/acme/team-space/issues/5",
+        "stage": "proposed",
+        "done": false
+      },
+      {
+        "slice_id": "SLICE-004",
+        "epic_id": "EPIC-001",
+        "action": "unchanged",
+        "issue": 6,
+        "url": "https://github.com/acme/team-space/issues/6",
+        "stage": "proposed",
+        "done": false
+      },
+      {
+        "slice_id": "SLICE-005",
+        "epic_id": "EPIC-001",
+        "action": "make",
+        "issue": null,
+        "url": null,
+        "stage": "proposed",
+        "done": false
+      },
+      {
+        "slice_id": "SLICE-006",
+        "epic_id": "EPIC-002",
+        "action": "make",
+        "issue": null,
+        "url": null,
+        "stage": "proposed",
+        "done": false
+      }
+    ],
+    "made": 3,
+    "needs_confirm": false,
+    "note": "This makes 3 issues on GitHub: 1 epic and 2 slices. Nothing was written yet.",
+    "project_made": false,
+    "renumber": [],
+    "shared": false,
+    "skipped": [],
+    "slices_made": 2
+  },
+  "refused": null,
+  "hint": null
+}

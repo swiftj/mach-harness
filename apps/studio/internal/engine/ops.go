@@ -54,9 +54,17 @@ type whereArgs struct{ NoArgs }
 
 func (whereArgs) Argv() ([]string, error) { return []string{"where"}, nil }
 
-type statusArgs struct{ NoArgs }
+// statusArgs serves status; Mine (0.53.0) lists only the slices assigned to the account signed in.
+type statusArgs struct {
+	Mine bool `json:"mine"`
+}
 
-func (statusArgs) Argv() ([]string, error) { return []string{"status"}, nil }
+func (a *statusArgs) Argv() ([]string, error) {
+	if a.Mine {
+		return []string{"status", "--mine"}, nil
+	}
+	return []string{"status"}, nil
+}
 
 type validateArgs struct{ NoArgs }
 

@@ -92,7 +92,7 @@ func TestTheNeedsConversationMayOnlyReadRecordNeedsAndMapADesign(t *testing.T) {
 		t.Fatalf("counts %v with %d spellings", counts, testkit.MachSpellings(p.Machs))
 	}
 	for _, op := range append(append([]string{}, needsActs...), "slice", "project", "epic", "principle add", "principle publish", "policy accept",
-		"jira", "prd", "request", "idea", "brief", "case", "verdict", "lookback", "acceptance") {
+		"jira", "prd", "request", "idea", "brief", "case", "verdict", "lookback", "acceptance", "share", "unshare") {
 		found := false
 		for _, rule := range deny {
 			if strings.HasSuffix(rule, " "+op+" *)") {

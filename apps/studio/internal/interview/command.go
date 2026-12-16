@@ -24,9 +24,11 @@ var (
 	// the PRD on-ramp's import, map, settle, apply, draft and confirm, design mocks), and their reads,
 	// which the interview has no need of: the app's own buttons do them. Since M16 also every Shape
 	// command: the slice interview never touches an idea. Since M17 also every technical needs and
-	// design command: they belong to the product, not to a slice.
+	// design command: they belong to the product, not to a slice. Since 0.53.0 also sharing the plan, taking a shared
+	// draft off GitHub, assigning a slice, placeholder slices and bringing in a slice written before Product Studio.
 	deniedOps = []string{"slice ready", "reconcile", "slice renumber", "epic renumber",
 		"slice reopen", "slice move", "slice take", "project", "slice new", "epic add", "epic set", "epic split",
+		"share", "unshare", "slice assign", "slice unassign", "slice placeholder", "slice adopt",
 		"slice approve", "wave", "send", "feedback", "acceptance",
 		"principle", "policy", "epic link", "slice link", "epic current", "jira", "prd", "slice mock",
 		"idea", "brief", "case", "verdict", "lookback", "need", "design"}
@@ -42,6 +44,7 @@ var (
 	allowedIdeaOpsArgs   = []string{"epic current"}
 	allowedIdeaOpsWithID = []string{"idea show %s", "brief show %s", "brief check %s", "case show %s", "case check %s"}
 	deniedIdeaOps        = []string{"slice", "reconcile", "epic renumber", "project", "epic add", "epic set", "epic split", "epic link", "wave", "send", "feedback", "acceptance",
+		"share", "unshare",
 		"principle add", "principle set", "principle retire", "principle publish", "policy accept", "jira", "prd",
 		"request show", "request pick", "request link", "request met",
 		"idea add", "idea stage", "idea renumber", "idea publish", "idea size", "idea map", "idea settle", "idea map-status", "idea apply", "idea change", "idea chain",
@@ -57,7 +60,7 @@ var (
 var (
 	allowedNeedsOps     = []string{"where", "status", "validate", "refresh", "need list", "design list", "principle list", "policy list"}
 	allowedNeedsOpsArgs = []string{"need add", "need set", "need none", "design show"}
-	deniedNeedsOps      = []string{"slice", "reconcile", "epic", "project", "wave", "send", "feedback", "acceptance",
+	deniedNeedsOps      = []string{"slice", "reconcile", "epic", "project", "wave", "send", "feedback", "acceptance", "share", "unshare",
 		"principle add", "principle set", "principle retire", "principle publish", "policy accept", "jira", "prd", "request",
 		"idea", "brief", "case", "verdict", "lookback",
 		"need retire", "need publish", "design import", "design settle", "design publish"}
@@ -71,7 +74,7 @@ var (
 var (
 	allowedPrdOps       = []string{"where", "status", "validate", "refresh", "prd list", "principle list", "policy list"}
 	allowedPrdOpsWithID = []string{"prd status %s", "prd show %s"}
-	deniedPrdOps        = []string{"slice", "reconcile", "epic", "project", "wave", "send", "feedback", "acceptance",
+	deniedPrdOps        = []string{"slice", "reconcile", "epic", "project", "wave", "send", "feedback", "acceptance", "share", "unshare",
 		"principle add", "principle set", "principle retire", "principle publish", "policy accept", "jira", "request",
 		"idea", "brief", "case", "verdict", "lookback", "need", "design",
 		"prd import", "prd settle", "prd apply", "prd draft", "prd confirm"}
@@ -127,7 +130,8 @@ const Tools = "Read,Glob,Grep,Edit,Write,Bash"
 const HostNote = "You are the interviewer inside MACH Product Studio's local app. Each of your messages is shown to the " +
 	"product manager as is, and their reply comes back as the next message. The app created the slice before " +
 	"this session started. Marking a slice ready to build, reopening, choosing between versions and " +
-	"renumbering, and changing principles, accepting a policy concern, Jira keys, design mocks and PRD steps, " +
+	"renumbering, sharing the plan with the team, taking a shared draft off GitHub, assigning a slice, and changing " +
+	"principles, accepting a policy concern, Jira keys, design mocks and PRD steps, " +
 	"are the product manager's own acts, done with the app's buttons; you cannot run them here, so " +
 	"if asked, tell the PM which button to use. For a small change, when an answer shows that a rule of a small change " +
 	"does not hold, run slice widen with --by-rule and that rule; making it a full slice for the PM's own reason is their " +

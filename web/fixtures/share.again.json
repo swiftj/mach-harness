@@ -1,0 +1,27 @@
+{
+  "exit_code": 0,
+  "data": {
+    "changed": 1,
+    "epics_made": 0,
+    "factory_authorized": false,
+    "items": [
+      {
+        "slice_id": "SLICE-002",
+        "epic_id": "EPIC-001",
+        "action": "change",
+        "issue": 4,
+        "url": "https://github.com/acme/team-space/issues/4",
+        "stage": "proposed",
+        "done": true
+      }
+    ],
+    "made": 0,
+    "note": "Shared with your team on GitHub. 1 shared slice updated. They are drafts for your team to see and refine; nothing is marked ready, and the builders leave them alone.",
+    "renumbered": [],
+    "shared": true,
+    "skipped": [],
+    "slices_made": 0
+  },
+  "refused": null,
+  "hint": null
+}

@@ -50,8 +50,8 @@ export function machArgv(argv, project, { app = true } = {}) {
 // ---- refusal hints, built from the refusal's code as Product Studio's host builds them ----
 
 const HINTED = new Set(["reopen-slice", "mark-ready", "define-project", "edit-project", "start-anyway", "ready-without-mocks",
-  "renumber-slice", "renumber-epic", "finish-ready", "reconcile"]);
-const NO_TARGET = new Set(["define-project", "edit-project", "start-anyway"]);
+  "renumber-slice", "renumber-epic", "finish-ready", "reconcile", "share-stopped"]);
+const NO_TARGET = new Set(["define-project", "edit-project", "start-anyway", "share-stopped"]);
 
 /** The act's own subject: the slice of a slice act (and of policy accept, request link, prd draft and confirm), a reconcile's target. */
 function subjectOf(argv) {

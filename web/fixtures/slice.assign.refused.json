@@ -1,0 +1,6 @@
+{
+  "exit_code": 1,
+  "data": null,
+  "refused": "'not a login' is not a GitHub login, such as octocat. Give the person's GitHub login, or me for yourself.",
+  "hint": null
+}

@@ -1,0 +1,15 @@
+{
+  "exit_code": 0,
+  "data": {
+    "assigned_to": "ben-pm",
+    "factory_authorized": false,
+    "issue": 5,
+    "note": "SLICE-003 is assigned to ben-pm on GitHub (#5).",
+    "on_github": true,
+    "problem": null,
+    "slice_id": "SLICE-003",
+    "was": []
+  },
+  "refused": null,
+  "hint": null
+}

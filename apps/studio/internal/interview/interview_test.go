@@ -249,6 +249,9 @@ func TestTheInterviewerProcessIsExactlyAsSpecified(t *testing.T) {
 		}
 	}
 	tail := first.Argv[len(first.Argv)-6:]
+	if !strings.Contains(interview.HostNote, "sharing the plan with the team") || !strings.Contains(interview.HostNote, "assigning a slice") {
+		t.Fatalf("the host note does not say sharing and assigning are the product manager's: %s", interview.HostNote)
+	}
 	if tail[0] != "--append-system-prompt" || tail[1] != interview.HostNote || tail[2] != "--session-id" || tail[4] != "--" {
 		t.Fatalf("tail %q", tail)
 	}
@@ -332,7 +335,9 @@ func TestTheAllowListIsOnlyTheInterviewersOperationsOnItsOwnSlice(t *testing.T) 
 	// M15: every act M13 and M14 added that the engine does only on the product manager's word,
 	// with its reads, is denied again, so a turn can reach none of them through any spelling.
 	for _, op := range []string{"slice ready", "slice move", "slice take", "slice approve", "wave", "send", "feedback", "acceptance", "reconcile", "project", "slice new",
-		"principle", "policy", "epic link", "slice link", "epic current", "jira", "prd", "slice mock", "epic split"} {
+		"principle", "policy", "epic link", "slice link", "epic current", "jira", "prd", "slice mock", "epic split",
+		// 0.53.0: sharing, taking a shared draft off GitHub and assigning are the product manager's acts.
+		"share", "unshare", "slice assign", "slice unassign", "slice placeholder", "slice adopt"} {
 		found := false
 		for _, rule := range deny {
 			if strings.HasSuffix(rule, " "+op+" *)") {

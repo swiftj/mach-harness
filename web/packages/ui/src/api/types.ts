@@ -133,6 +133,8 @@ export interface WorkOrder {
   small?: SmallOnWorkOrder;
   /** M18: when and why it became a full slice; absent while it is still a small change. */
   widened?: SmallWidened;
+  /** 0.53.0: a slice written before Product Studio, brought in from the repository's own files. */
+  adopted?: { at: string; commit: string | null; from: "integration_branch" | "project_folder" | (string & {}); path: string; shipped: boolean };
 }
 
 /* ── Operation results ──────────────────────────────────────────────────── */
@@ -195,6 +197,40 @@ export interface SliceGithub {
   times: { marked_ready: string | null; building: string | null; question: string | null; shipped: string | null };
   /** One word for where the slice is: its draft's state until approved, then where it is with the builders. */
   progress: SliceProgress | null;
+  /** 0.53.0: the slice shared on GitHub as a draft before it is ready; null when it is not. Absent from an older engine. */
+  shared?: SharedView | null;
+  /** 0.53.0: who is refining the slice: the assignment made here, else GitHub's first assignee; null for nobody. */
+  assigned_to?: string | null;
+  /** 0.53.0: the assignment made here, and whether GitHub took it; null when none was made here. */
+  assignment?: SliceAssignment | null;
+}
+
+/**
+ * 0.53.0: a slice shared with the team on GitHub before it is ready (`slices[].github.shared`). The issue is a draft the
+ * builders leave alone. `unshared_changes`: changed here since it was last shared. `withdrawn`: the person who shared it
+ * took it off GitHub; the copy here stays (`issue` and `url` are then null).
+ */
+export interface SharedView {
+  issue: number | null;
+  url: string | null;
+  /** ISO 8601: when it was last shared. */
+  at: string | null;
+  by_you: boolean;
+  /** "proposed" for a draft; "adopted" for a slice brought in from before Product Studio. */
+  stage: "proposed" | "adopted" | (string & {});
+  digest?: string;
+  revision?: number;
+  unshared_changes: boolean;
+  withdrawn: { at: string; issue: number; by_you: boolean; changed_here: boolean } | null;
+}
+
+/** 0.53.0: an assignment made here (`slices[].github.assignment`). `problem` is MACH's sentence when GitHub would not take it. */
+export interface SliceAssignment {
+  to: string | null;
+  at: string | null;
+  on_github: boolean;
+  problem: string | null;
+  waiting?: boolean;
 }
 
 /**
@@ -334,6 +370,10 @@ export interface StatusEpicRow {
   demo?: string | null;
   /** 0.52.0: MACH's notes on how broadly the epic is scoped, in its own words. Information, never a refusal. */
   scope_notes?: string[];
+  /** 0.53.0: the epic has an issue on GitHub. Absent from an older engine. */
+  shared?: boolean;
+  /** 0.53.0: how many of its slices are assigned to each GitHub login. */
+  assigned?: Record<string, number>;
 }
 
 export interface StatusSliceRow {
@@ -367,6 +407,8 @@ export interface StatusSliceRow {
   scope_notes?: string[];
   /** 0.52.0: what MACH says when this slice is moved to another epic; null when no warning applies. */
   move_warning?: string | null;
+  /** 0.53.0: who is refining the slice (as `github.assigned_to`); null for nobody. Absent from an older engine. */
+  assigned_to?: string | null;
 }
 
 /** An approval the engine withdrew, and why, in the PM's words (status.approvals_withdrawn). */
@@ -451,6 +493,10 @@ export interface Status {
   needs?: NeedsBlock;
   /** M17: the brought-in designs, one summary each. Absent when none was brought in. */
   designs?: DesignSummary[];
+  /** 0.53.0: the epics and slices only on this computer, and MACH's one sentence about them (null when there are none). */
+  not_shared?: { epics: string[]; slices: string[]; note: string | null };
+  /** 0.53.0: present for `status` with `mine`: the account signed in, and MACH's sentence. `slices` holds only theirs. */
+  mine?: { login: string | null; note: string };
 }
 
 /**
@@ -491,7 +537,9 @@ export type HintKind =
   /** POST /api/interview while another window on this computer writes the subject: the message is the warning; start again with `take_over`. */
   | "take_over"
   /** A draft edit or an act while a conversation writes it (`target`: its subject): the message is the warning; send it again with `interrupt`. */
-  | "interrupt_turn";
+  | "interrupt_turn"
+  /** 0.53.0: sharing stopped part way; sharing again finishes it, and nothing is made twice. */
+  | "share_stopped";
 
 /** The engine's NEXT_ACTION_KINDS. Unknown kinds are still shown, routed by their target. */
 export type NextActionKind =
@@ -517,6 +565,8 @@ export type NextActionKind =
   | "reconcile"
   | "renumber_slice"
   | "renumber_epic"
+  /** 0.53.0: epics and slices only on this computer, and the repository is on GitHub (`related`: their IDs). */
+  | "share_plan"
   | (string & {});
 
 export interface Validate {
@@ -609,7 +659,8 @@ export interface GithubIdea {
 }
 
 /** Where a slice brought in from GitHub stands. */
-export type JoinedSliceState = "ready" | "being_built" | "question" | "shipped" | "to_approve" | "draft";
+/** 0.53.0: `shared`, a draft someone shared before it is ready. */
+export type JoinedSliceState = "ready" | "being_built" | "question" | "shipped" | "to_approve" | "draft" | "shared";
 
 export interface JoinedSlice {
   slice_id: string;
@@ -657,6 +708,8 @@ export interface ProjectJoin {
   /** The project as it now is in this workspace, in one sentence ("This repository's project is X. MACH brought it in from GitHub: ..."). */
   project_words?: string;
   in_words?: string[];
+  /** 0.53.0: shared drafts their author took off GitHub; the copy here stays. `words` is MACH's sentence. */
+  withdrawn?: Array<{ slice_id: string; issue: number; words: string }>;
   note: string;
   factory_authorized: false;
 }
@@ -1100,7 +1153,8 @@ export interface SliceShow {
  */
 export interface Operations {
   where: { args: Record<string, never>; result: Where };
-  status: { args: Record<string, never>; result: Status };
+  /** 0.53.0: `mine` lists only the slices assigned to the account signed in. */
+  status: { args: { mine?: boolean }; result: Status };
   validate: { args: Record<string, never>; result: Validate };
   refresh: { args: Record<string, never>; result: Refresh };
   "project.init": { args: { id?: string; name: string; vision: string; outcome: string[]; anyway?: boolean }; result: ProjectInit };
@@ -1251,6 +1305,105 @@ export interface Operations {
   "project.imports": { args: { identifier?: string }; result: ProjectImportsList | ProjectImportsLookup };
   /** Marks ready, dependencies first, what was ready in the old repository, for an import already done. */
   "project.imports.ready": { args: { which?: string }; result: ProjectImportsReady };
+
+  /* 0.53.0: the plan shared with the team before anything is ready (apps/studio/internal/engine/ops_share.go). */
+  /** What sharing would make; writes nothing. The whole plan, one epic or one slice. */
+  "share.preview": { args: { slice_id?: string; epic_id?: string }; result: SharePreview };
+  /** More than 20 new issues needs `confirm`; without it the answer is the preview (`shared: false`, `needs_confirm`). */
+  share: { args: { slice_id?: string; epic_id?: string; confirm?: boolean }; result: ShareResult };
+  unshare: { args: { slice_id: string }; result: Unshared };
+  "slice.assign": { args: { slice_id: string; to: string }; result: SliceAssigned };
+  "slice.unassign": { args: { slice_id: string }; result: SliceAssigned };
+  "slice.placeholder": { args: { confirm?: boolean }; result: Placeholders };
+  "slice.adopt": { args: { slice_id: string; epic: string }; result: SliceAdopted };
+}
+
+/** One epic or slice in a share's answer. */
+export interface ShareItem {
+  slice_id: string;
+  epic_id: string;
+  action: "make" | "change" | "unchanged" | "renumber" | "after_epic" | (string & {});
+  issue: number | null;
+  url: string | null;
+  stage: "proposed" | "adopted" | (string & {});
+  done: boolean;
+}
+
+/** `share --dry-run`, or a share that wrote nothing (more than 20 issues without confirm, or nothing to share). */
+export interface SharePreview {
+  shared: false;
+  dry_run?: boolean;
+  needs_confirm: boolean;
+  made: number;
+  changed: number;
+  epics_made: number;
+  slices_made: number;
+  project_made: boolean;
+  items: ShareItem[];
+  skipped: Array<{ slice_id: string; reason: string }>;
+  renumber: Array<{ kind: string; id: string; holder: number | null }>;
+  /** MACH's sentence: the count, plainly. */
+  note: string;
+  factory_authorized: false;
+}
+
+/** `share` that wrote to GitHub. */
+export interface ShareWritten {
+  shared: true;
+  made: number;
+  changed: number;
+  epics_made: number;
+  slices_made: number;
+  items: ShareItem[];
+  skipped: Array<{ slice_id: string; reason: string }>;
+  renumbered: Array<{ from: string; to: string }>;
+  warned?: string[];
+  note: string;
+  factory_authorized: false;
+}
+
+export type ShareResult = ShareWritten | SharePreview;
+
+export interface Unshared {
+  unshared: string;
+  issue: number | null;
+  note: string;
+  factory_authorized: false;
+}
+
+/** `slice assign` and `slice unassign`. A login GitHub would not take: `on_github` false, `problem` MACH's sentence. */
+export interface SliceAssigned {
+  /** The slice's number after sharing (a slice only on this computer is shared first). */
+  slice_id: string;
+  assigned_to: string | null;
+  issue: number | null;
+  on_github: boolean;
+  problem: string | null;
+  was: string[];
+  warned?: string[];
+  note: string;
+  factory_authorized: false;
+}
+
+/** `slice placeholder --from-reserved`: the reserved IDs with no slice; `made` once confirmed. */
+export interface Placeholders {
+  placeholders: Array<{ id: string; feature: string; reserved_by: string; epic_id: string | null; made: boolean }>;
+  made: number;
+  needs_confirm: boolean;
+  note: string;
+  factory_authorized: false;
+}
+
+export interface SliceAdopted {
+  adopted: string;
+  epic_id: string;
+  slice: WorkOrder;
+  from: "integration_branch" | "project_folder" | (string & {});
+  path: string;
+  commit: string | null;
+  shipped: boolean;
+  note: string;
+  factory_authorized: false;
 }
 
 export type OperationName = keyof Operations;
@@ -1287,6 +1440,7 @@ export const readOnlyOperations: ReadonlySet<OperationName> = new Set<OperationN
   "design.list",
   "design.show",
   "project.imports",
+  "share.preview",
 ]);
 
 /**
@@ -1349,6 +1503,14 @@ export const personalActs: ReadonlySet<OperationName> = new Set<OperationName>([
   "project.import",
   "project.import.abandon",
   "project.imports.ready",
+  // 0.53.0: sharing the plan, taking a shared draft off GitHub, who is refining a slice, placeholder slices and bringing
+  // in a slice written before Product Studio.
+  "share",
+  "unshare",
+  "slice.assign",
+  "slice.unassign",
+  "slice.placeholder",
+  "slice.adopt",
 ]);
 
 /* ── M15: types for what M13 and M14 added (web/fixtures/scenarios/product.mjs holds real samples) ── */

@@ -119,6 +119,7 @@ Every place 0.38.1 gave a hint (`hint(` in `studio.py`, the `{"kind": ...}` give
 | `finish_ready` (`finish-ready`) | `handoff.py:517` `run` (saving stopped part way), `handoff.py:856` `lose_slice` (closing stopped part way) | `slice.ready` | the slice under its number at that moment | yes, unless renumbered earlier in the act | `finish-ready` (`shape/handoff/ready.go:312`, `582`) | The request's `slice_id`, with the renumber caveat. |
 | `ready_without_mocks` (`ready-without-mocks`) | `join.py:605` `before_ready` | `slice.ready` without `without_mocks` | the slice | yes | `ready-without-mocks` (`projects/forshape.go` `BeforeReady`, joined as `shape.Needs.BeforeReady`). | The request's `slice_id`. |
 | `reconcile` (`reconcile`) | `studio.py:2806` `reconcile_text` | `reconcile` with `target` (`project` or `EPIC-NNN`) and `take: theirs`, when GitHub's text is not in the form MACH writes | the target | yes | `reconcile` (`shape/handcmds.go:767`) | The request's `target`. |
+| `share_stopped` (`share-stopped`) | none (0.53.0) | `share` | `null` | no target | `share-stopped` | `null`: sharing again, as asked before, finishes it. |
 | `several_projects` | `handoff.py:2023` `several_hint`, carrying `issues: [{issue, url}]` | none | `null` | | | Nothing to carry: `several_hint` is never called in 0.38.1. Several project issues are a warning in answers (`warned`, `extra_issues`), never a refusal. The app's `shared/AppHint.tsx` branch for it cannot be reached from a refusal. |
 
 The renumber caveat: `slice ready` gives the draft (or its epic) the next free number when someone else holds it and
@@ -599,8 +600,13 @@ meant:
 
 ## 12. Sharing a plan before anything is ready (0.53.0)
 
-New verbs, for operations the host does not register yet. Each is std (section 2) and takes `--app`. All are the
-product manager's acts, on their word, except `status --mine` and `share --dry-run`, which change nothing.
+New verbs. Each is std (section 2) and takes `--app`. All are the product manager's acts, on their word, except
+`status --mine` and `share --dry-run`, which change nothing. The host registers them as the operations `share.preview`
+(`{slice_id?, epic_id?}`, always `--dry-run`), `share` (`{slice_id?, epic_id?, confirm?}`), `unshare` (`{slice_id}`),
+`slice.assign` (`{slice_id, to}`), `slice.unassign` (`{slice_id}`), `slice.placeholder` (`{confirm?}`, always
+`--from-reserved`), `slice.adopt` (`{slice_id, epic}`) and `status` with `{mine: true}`. The first five reach GitHub;
+`slice.placeholder` and `slice.adopt` stay on this computer. The interviewer runs none of them. A `share-stopped` refusal carries the hint `{kind: "share_stopped",
+target: null}` (section 4): sharing again finishes it.
 
 | Verb | argv | Answer |
 | --- | --- | --- |

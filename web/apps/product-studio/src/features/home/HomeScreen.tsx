@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { ArrowDown, ArrowRight, ArrowUp, CircleAlert, Feather, Plus } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, CircleAlert, Feather, Plus, Share2 } from "lucide-react";
 import {
   ArtifactId,
   Banner,
@@ -60,6 +60,31 @@ import { FromGithubPanel } from "../../shared/FromGithubPanel";
 import { CloseProjectIssues } from "../../shared/CloseProjectIssue";
 import { ImportUnfinishedNotice } from "../../shared/ImportUnfinishedNotice";
 import { approverWords, numberTakenLine, teamNotices } from "../../shared/team";
+import { useOperation } from "../../api/useOperation";
+import { ShareDialog } from "./ShareDialog";
+import { SliceMenu } from "./SliceMenu";
+import { PlaceholdersDialog } from "./PlaceholdersDialog";
+import { SharedPills, SharingNotes } from "./SharedParts";
+import {
+  PLACEHOLDERS_LABEL,
+  SHARE_EPIC_LABEL,
+  SHARE_LABEL,
+  assignedWords,
+  epicSharing,
+  mineByEpic,
+  notSharedLine,
+  pillsGithub,
+  sliceSharing,
+  type ShareScope,
+} from "./sharing";
+
+/** What the slice rows need to show and offer sharing (0.53.0): this visit's refresh, the account when known, the dialog. */
+interface Sharing {
+  refresh: Refresh | null;
+  me: string | null;
+  openShare: (scope: ShareScope) => void;
+}
+const SharingContext = createContext<Sharing>({ refresh: null, me: null, openShare: () => undefined });
 
 /** Refresh once per visit, when the project home first opens. */
 let refreshedThisVisit = false;
@@ -111,9 +136,25 @@ function ProjectHome({ status }: { status: Status }) {
   const [addEpic, setAddEpic] = useState(false);
   const [answer, setAnswer] = useState<string | null>(null);
   const [answerError, setAnswerError] = useState<ReturnType<typeof failureText> | null>(null);
+  const [share, setShare] = useState<ShareScope | null>(null);
+  const [placeholders, setPlaceholders] = useState(false);
+  const [view, setView] = useState<"all" | "mine">("all");
+  const statusAt = useStatus().at;
+  const mine = useOperation("status", view === "mine" ? { mine: true } : null);
+  const reloadMine = mine.reload;
+  useEffect(() => {
+    // Read again after anything changed the workspace (an act reloads the shared status).
+    if (view === "mine") reloadMine();
+  }, [statusAt, view, reloadMine]);
+  const me = mine.data?.mine?.login ?? null;
   const [next] = nextActions(status);
+  const shareLine = notSharedLine(status);
 
   const runRoute = (action: NextAction) => {
+    if (action.kind === "share_plan") {
+      setShare({ kind: "plan" });
+      return;
+    }
     const route = routeFor(action);
     if (route.type === "navigate") void navigate(route.to, route.state ? { state: route.state } : undefined);
     else if (route.type === "new-slice") setNewSlice({ epicId: route.epicId });
@@ -150,6 +191,11 @@ function ProjectHome({ status }: { status: Status }) {
                     </button>
                   </li>
                   <RowLink to="/vision">Edit the vision and outcomes</RowLink>
+                  <li>
+                    <button type="button" onClick={() => setPlaceholders(true)} className="rounded-xs font-semibold text-accent-ink underline-offset-2 hover:underline">
+                      {PLACEHOLDERS_LABEL}
+                    </button>
+                  </li>
                   {requestCount > 0 ? <RowLink to="/inbox">{plural(requestCount, "request")} from other people</RowLink> : null}
                   {destinations
                     .filter((d) => d.to !== "/vision")
@@ -166,7 +212,11 @@ function ProjectHome({ status }: { status: Status }) {
       }
     >
       <OnePane label="Next steps, epics and slices">
+        <SharingContext.Provider value={{ refresh: refresh.data, me, openShare: setShare }}>
         <div className="flex flex-col gap-8">
+          {/* 0.53.0: what is only on this computer, in MACH's sentence, with the one act; unless that is already the next step. */}
+          {shareLine && next?.kind !== "share_plan" ? <ShareLine note={shareLine} onShare={() => setShare({ kind: "plan" })} /> : null}
+
           {/* The one act first: the engine's most useful next step. Then what waits for an answer, then the epics. */}
           {next ? <CarryOn action={next} onGo={() => runRoute(next)} /> : null}
 
@@ -179,10 +229,15 @@ function ProjectHome({ status }: { status: Status }) {
           <IdeasOnGithub status={status} />
 
           <section aria-labelledby="epics-title" className="flex flex-col gap-8">
-            <Heading level={2} size="title-3" id="epics-title" className="sr-only">
-              Epics and their slices
-            </Heading>
-            {status.epics.length ? (
+            <div className="-mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+              <Heading level={2} size="title-3" id="epics-title" className="sr-only">
+                Epics and their slices
+              </Heading>
+              {status.epics.length ? <WhichSlices value={view} onChange={setView} /> : null}
+            </div>
+            {view === "mine" ? (
+              <MineView status={status} mine={mine} />
+            ) : status.epics.length ? (
               status.epics.map((epic) => (
                 <EpicBlock
                   key={epic.epic_id}
@@ -199,7 +254,7 @@ function ProjectHome({ status }: { status: Status }) {
                 </Button>
               </div>
             )}
-            {orphans.length ? (
+            {view === "all" && orphans.length ? (
               <section aria-labelledby="orphans-title" className="flex flex-col gap-3">
                 <Heading level={3} size="title-2" id="orphans-title">
                   Slices whose epic is not in your workspace
@@ -209,11 +264,14 @@ function ProjectHome({ status }: { status: Status }) {
             ) : null}
           </section>
         </div>
+        </SharingContext.Provider>
       </OnePane>
 
       <NewSliceDialog open={newSlice !== null} onOpenChange={(open) => !open && setNewSlice(null)} epics={status.epics} epicId={newSlice?.epicId} start={newSlice?.start} />
       <RenumberDialog id={renumber} onOpenChange={(open) => !open && setRenumber(null)} />
       <EpicSheet state={addEpic ? { mode: "add" } : null} onClose={() => setAddEpic(false)} />
+      <ShareDialog scope={share} onClose={() => setShare(null)} />
+      <PlaceholdersDialog open={placeholders} onOpenChange={setPlaceholders} />
       <AnswerQuestionDialog
         sliceId={answer}
         open={answer !== null}
@@ -258,6 +316,92 @@ function CarryOn({ action, onGo }: { action: NextAction; onGo: () => void }) {
   );
 }
 
+/**
+ * 0.53.0: what is only on this computer, in MACH's one sentence, and the act that shares it. Calm: a line, not a notice;
+ * nothing here stops other work.
+ */
+function ShareLine({ note, onShare }: { note: string; onShare: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <p className="flex min-w-0 max-w-reading items-start gap-2 text-body text-ink-muted">
+        <Share2 aria-hidden="true" className="mt-1 size-4 shrink-0 text-ink-subtle" />
+        <span className="min-w-0">{note}</span>
+      </p>
+      <Button variant="primary" size="sm" onClick={onShare}>
+        {SHARE_LABEL}
+      </Button>
+    </div>
+  );
+}
+
+/** All slices, or only the ones assigned to the person (MACH's `status` with mine). A radio group, as the theme switch. */
+function WhichSlices({ value, onChange }: { value: "all" | "mine"; onChange: (value: "all" | "mine") => void }) {
+  const name = useId();
+  const options = [
+    { value: "all" as const, label: "All" },
+    { value: "mine" as const, label: "Mine" },
+  ];
+  return (
+    <fieldset className="ml-auto flex rounded-sm border border-line bg-surface-sunken p-0.5">
+      <legend className="sr-only">Which slices to show</legend>
+      {options.map((option) => (
+        <label
+          key={option.value}
+          className={cn(
+            "relative flex h-7 cursor-pointer items-center rounded-xs px-3 text-body-sm text-ink-muted hover:text-ink",
+            "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-focus",
+            value === option.value && "bg-surface font-semibold text-ink shadow-1",
+          )}
+        >
+          <input type="radio" name={name} value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} className="sr-only" />
+          {option.label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Only the slices assigned to the person, under their epics, with MACH's sentence saying whose and how many. */
+function MineView({ status, mine }: { status: Status; mine: ReturnType<typeof useOperation<"status">> }) {
+  if (!mine.data) {
+    if (mine.error) {
+      const { title, message } = describeError(mine.error);
+      return (
+        <Banner tone="danger" live="assertive" title={title} actions={<Button size="sm" onClick={mine.reload}>Try again</Button>}>
+          {message}
+        </Banner>
+      );
+    }
+    return (
+      <div role="status" aria-busy="true" aria-label="Reading the slices assigned to you" className="flex flex-col gap-3">
+        <Skeleton className="h-5 w-72" />
+        <Skeleton className="h-14 w-full" />
+      </div>
+    );
+  }
+  const groups = mineByEpic(status, mine.data);
+  return (
+    <div className="flex flex-col gap-6" aria-live="polite">
+      {mine.data.mine?.note ? (
+        <Text tone="muted" className="max-w-reading">
+          {mine.data.mine.note}
+        </Text>
+      ) : null}
+      {groups.map(({ epic, slices }) => (
+        <section key={epic.epic_id} aria-labelledby={`mine-${epic.epic_id}`} className="flex flex-col gap-3 border-t border-line pt-6">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Heading level={3} size="title-2" id={`mine-${epic.epic_id}`}>
+              {epic.title}
+            </Heading>
+            <ArtifactId>{epic.epic_id}</ArtifactId>
+          </div>
+          <SliceList slices={slices} status={status} />
+        </section>
+      ))}
+    </div>
+  );
+}
+
 /** Everything the engine reports as waiting for the PM, in one notice, plus problems reaching GitHub. */
 function Notices({ status, refresh, refreshError, onRetry }: { status: Status; refresh: Refresh | null; refreshError: string | null; onRetry: () => void }) {
   const notices: ReactNode[] = [<ProjectStartNotice key="start" />, <ImportUnfinishedNotice key="import" status={status} />];
@@ -278,7 +422,7 @@ function Notices({ status, refresh, refreshError, onRetry }: { status: Status; r
   const waiting: ReactNode[] = [];
   const named = (slice: Status["slices"][number]) => <span className="font-semibold">{slice.title}</span>;
   for (const slice of status.slices) {
-    if (slice.github.changed_on_github)
+    if (pillsGithub(slice.github).changed_on_github)
       waiting.push(
         <li key={`c-${slice.slice_id}`}>
           {named(slice)} was changed on GitHub after {approverWords(slice.github)} approved it: the builders will not take it until it is marked ready again.
@@ -390,6 +534,8 @@ function titled(id: string, status: Status): string {
 
 function EpicBlock({ epic, status, onAddSlice }: { epic: StatusEpicRow; status: Status; onAddSlice: (start?: StartAs) => void }) {
   const slices = status.slices.filter((s) => s.epic_id === epic.epic_id);
+  const sharing = epicSharing(epic, status);
+  const { openShare } = useContext(SharingContext);
   const headingId = `epic-${epic.epic_id}-title`;
   const counts = epic.counts;
   const order = status.order.find((o) => o.epic_id === epic.epic_id);
@@ -408,7 +554,17 @@ function EpicBlock({ epic, status, onAddSlice }: { epic: StatusEpicRow; status: 
             <span className="sr-only"> ({counts.ready_or_further_means})</span>
           </Text>
         ) : null}
+        {sharing.label ? (
+          <Text as="span" size="body-sm" tone="muted">
+            {sharing.label}
+          </Text>
+        ) : null}
       </div>
+      {sharing.assigned.length ? (
+        <Text size="caption" tone="muted">
+          Assigned to {assignedWords(sharing.assigned)}
+        </Text>
+      ) : null}
       {counts.total ? (
         <Text size="caption" tone="subtle">
           Ready or further means {counts.ready_or_further_means}.
@@ -451,6 +607,12 @@ function EpicBlock({ epic, status, onAddSlice }: { epic: StatusEpicRow; status: 
           Start a small change in {epic.title}
         </Button>
         {epic.status === "open" ? <SplitEpicDialog epic={epic} status={status} /> : null}
+        {sharing.offerShare ? (
+          <Button variant="ghost" size="sm" onClick={() => openShare({ kind: "epic", epicId: epic.epic_id, title: epic.title })}>
+            <Share2 aria-hidden="true" />
+            {SHARE_EPIC_LABEL}
+          </Button>
+        ) : null}
       </div>
     </section>
   );
@@ -499,6 +661,8 @@ function SliceList({ slices, status }: { slices: Status["slices"]; status: Statu
 
 function SliceRow({ slice, status, children }: { slice: StatusSliceRow; status: Status; children?: ReactNode }) {
   const current = slice.slice_id === status.current_slice;
+  const { refresh, me, openShare } = useContext(SharingContext);
+  const sharing = sliceSharing(slice, { me, refresh });
   const interview = slice.editable === false ? null : slice.status === "draft" ? "Start the interview" : slice.status === "interviewing" ? "Continue the interview" : null;
   return (
     <li className={cn("flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3", current && "bg-accent-soft")}>
@@ -510,21 +674,24 @@ function SliceRow({ slice, status, children }: { slice: StatusSliceRow; status: 
           <ArtifactId>{slice.slice_id}</ArtifactId>
           <SmallChangeLabel slice={slice} className="self-center" />
         </span>
-        {slice.open_questions > 0 || current || slice.github.approved_by ? (
+        {slice.open_questions > 0 || current || slice.github.approved_by || sharing.assigned ? (
           <span className="text-caption text-ink-muted">
             {[
               current ? "You were last working on this slice" : null,
               slice.open_questions > 0 ? `${plural(slice.open_questions, "open question")}` : null,
               slice.github.approved_by ? `Approved by @${slice.github.approved_by}` : null,
+              sharing.assigned,
             ]
               .filter(Boolean)
               .join(" · ")}
           </span>
         ) : null}
         <SliceTimes github={slice.github} mode="latest" />
+        <SharingNotes notes={sharing.notes} className="pt-0.5" />
       </div>
       <SliceStatusPill status={slice.status} size="sm" />
-      <SliceGithubPills github={slice.github} size="sm" />
+      <SharedPills pills={sharing.pills} />
+      <SliceGithubPills github={pillsGithub(slice.github)} size="sm" />
       {slice.github.issue ? <IssueLink number={slice.github.issue} url={slice.github.url} /> : null}
       {interview ? (
         <Button size="sm" variant={current ? "secondary" : "ghost"} asChild>
@@ -534,6 +701,7 @@ function SliceRow({ slice, status, children }: { slice: StatusSliceRow; status: 
         </Button>
       ) : null}
       {children}
+      <SliceMenu slice={slice} menu={sharing.menu} onShare={openShare} />
     </li>
   );
 }

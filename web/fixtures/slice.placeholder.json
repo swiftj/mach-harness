@@ -1,0 +1,20 @@
+{
+  "exit_code": 0,
+  "data": {
+    "factory_authorized": false,
+    "made": 1,
+    "needs_confirm": false,
+    "note": "Made 1 placeholder slice, each in the epic of the spec that reserved it: SLICE-009. Move any of them to another epic whenever you want.",
+    "placeholders": [
+      {
+        "id": "SLICE-009",
+        "feature": "Inviting many teammates at once",
+        "reserved_by": "SLICE-001-invite-teammate.md",
+        "epic_id": "EPIC-001",
+        "made": true
+      }
+    ]
+  },
+  "refused": null,
+  "hint": null
+}

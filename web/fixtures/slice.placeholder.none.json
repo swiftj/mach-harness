@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "data": {
+    "factory_authorized": false,
+    "made": 0,
+    "needs_confirm": false,
+    "note": "Every ID an earlier spec reserved already has a slice; there is nothing to make.",
+    "placeholders": []
+  },
+  "refused": null,
+  "hint": null
+}

@@ -80,7 +80,7 @@ func TestThePrdConversationMayOnlyReadAndRecordItsOwnMap(t *testing.T) {
 		t.Fatalf("counts %v with %d spellings", counts, testkit.MachSpellings(p.Machs))
 	}
 	for _, op := range append(append([]string{}, prdActs...), "reconcile", "principle add", "policy accept", "jira", "request", "idea", "brief",
-		"case", "verdict", "lookback", "need", "design", "acceptance") {
+		"case", "verdict", "lookback", "need", "design", "acceptance", "share", "unshare") {
 		found := false
 		for _, rule := range deny {
 			if strings.HasSuffix(rule, " "+op+" *)") {

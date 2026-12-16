@@ -23,7 +23,7 @@
 //                     label (the look-again after making an issue). hidden_look_again: true leaves them out of that
 //                     listing too (the look-again missed them as well).
 // A call's key: "issue create:<first label>", "issue edit labels", "issue edit body", "issue comments", "issue list",
-// "issue view", "issue comment", "issue close", "issue pin", "label list", "label create", "repo view", "pr list",
+// "issue edit assignees", "issue view", "issue comment", "issue close", "issue pin", "label list", "label create", "repo view", "pr list",
 // "api user", "api issue", "api events", "api comments", "api PATCH comment", "api permission",
 // "api GET sub_issues", "api POST sub_issues", "api PATCH priority".
 import { appendFileSync, mkdirSync, readFileSync, rmdirSync, statSync, writeFileSync } from "node:fs";
@@ -124,7 +124,10 @@ function key() {
   }
   let k = args.slice(0, 2).join(" ");
   if (args[0] === "issue" && args[1] === "create") k += ":" + (values("--label")[0] ?? "");
-  if (args[0] === "issue" && args[1] === "edit") k += args.includes("--add-label") || args.includes("--remove-label") ? " labels" : " body";
+  if (args[0] === "issue" && args[1] === "edit") {
+    k += args.includes("--add-label") || args.includes("--remove-label") ? " labels"
+      : args.includes("--add-assignee") || args.includes("--remove-assignee") ? " assignees" : " body";
+  }
   if (args[0] === "issue" && args[1] === "view" && value("--json") === "comments") k = "issue comments";
   return k;
 }
@@ -153,7 +156,8 @@ function issueJSON(i, fields) {
     if (f === "url") out[f] = i.url || `https://github.com/${repo}/issues/${i.number}`;
     else if (f === "comments") {
       out[f] = i.comments.map((c) => ({ author: { login: c.login }, body: c.body, ...(c.created_at ? { createdAt: c.created_at } : {}) }));
-    } else out[f] = i[f] ?? null;
+    } else if (f === "assignees") out[f] = (i.assignees ?? []).map((login) => ({ login }));
+    else out[f] = i[f] ?? null;
   }
   return out;
 }
@@ -226,6 +230,16 @@ if (is("repo", "view")) {
       event(i, "unlabeled", name);
     }
   }
+  // 0.53.0: who is refining a slice. GitHub refuses a login that cannot be assigned on the repository (one not in accounts).
+  for (const login of values("--add-assignee")) {
+    if (!(login in accounts)) {
+      complain(`failed to update https://github.com/${repo}/issues/${i.number}: could not assign user: '${login}' not found`);
+      done(1);
+    }
+    if (!(i.assignees ??= []).includes(login)) i.assignees.push(login);
+  }
+  for (const login of values("--remove-assignee")) i.assignees = (i.assignees ?? []).filter((a) => a !== login);
+  if (args.includes("--add-assignee") || args.includes("--remove-assignee")) i.updatedAt = tick();
 } else if (is("issue", "comment")) {
   const at = tick();
   const me = state.me;

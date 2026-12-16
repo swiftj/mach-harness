@@ -1,0 +1,30 @@
+{
+  "exit_code": 0,
+  "data": {
+    "changed": 0,
+    "dry_run": true,
+    "epics_made": 1,
+    "factory_authorized": false,
+    "items": [
+      {
+        "slice_id": "SLICE-006",
+        "epic_id": "EPIC-002",
+        "action": "make",
+        "issue": null,
+        "url": null,
+        "stage": "proposed",
+        "done": false
+      }
+    ],
+    "made": 2,
+    "needs_confirm": false,
+    "note": "This makes 2 issues on GitHub: 1 epic and 1 slice. Nothing was written yet.",
+    "project_made": false,
+    "renumber": [],
+    "shared": false,
+    "skipped": [],
+    "slices_made": 1
+  },
+  "refused": null,
+  "hint": null
+}

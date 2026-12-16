@@ -10,14 +10,14 @@
 // refusal's hint, built from its code as the host builds it, is kept under "hint".
 //
 // Run from the repository root:   node web/fixtures/generate.mjs
-// One part only:                   node web/fixtures/generate.mjs --only <github|product|needs|small|start|team|move|small-change>
+// One part only:                   node web/fixtures/generate.mjs --only <github|product|needs|small|start|team|move|share|small-change>
 // Needs Go (to build apps/mach, unless MACH_BIN names a built mach) and Git. FIXTURES_KEEP=1 keeps each world.
 // FIXTURES_OUT=<folder> writes there instead of here (node web/fixtures/compare.mjs does, to check this folder).
 import { readdirSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { output, written } from "./lib/scenario.mjs";
 
-const parts = ["github", "product", "needs", "small", "start", "team", "move"];
+const parts = ["github", "product", "needs", "small", "start", "team", "move", "share"];
 const load = async (name) => import(`./scenarios/${name}.mjs`);
 
 const snapshot = () => new Map(readdirSync(output).filter((f) => f.endsWith(".json")).map((f) => [f, readFileSync(join(output, f))]));
