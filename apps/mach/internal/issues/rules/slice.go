@@ -24,6 +24,7 @@ var ProductLabels = map[string]LabelSpec{
 	"mach:project":  {"5319E7", "MACH: the product's vision and outcomes"},
 	"mach:epic":     {"0052CC", "MACH: an epic; its slices are listed under it"},
 	"mach:slice":    {"C5DEF5", "MACH: one slice of product work, written by Product Studio"},
+	"mach:proposed": {"D4C5F9", "MACH: shared before it is ready, for the team to see and refine; the builders leave it alone"},
 	"mach:ready":    {"1D76DB", "MACH: approved by product; the builders may take it"},
 	"mach:building": {"FBCA04", "MACH: the builders have taken it"},
 	"mach:question": {"D93F0B", "MACH: the builders need the product manager's answer"},
@@ -31,7 +32,10 @@ var ProductLabels = map[string]LabelSpec{
 }
 
 const (
-	ReadyLabel    = "mach:ready"
+	ReadyLabel = "mach:ready"
+	// ProposedLabel marks a slice shared before it is ready (0.53.0): teammates' Product Studio takes it in at a
+	// refresh, and the Factory never builds it. Product Studio sets it, and removes it when the slice is marked ready.
+	ProposedLabel = "mach:proposed"
 	BuildingLabel = "mach:building"
 	SliceLabel    = "mach:slice"
 	EpicLabel     = "mach:epic"
