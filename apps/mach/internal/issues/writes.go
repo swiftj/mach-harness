@@ -100,13 +100,17 @@ func (t *Tracker) SliceStatus(number int64, repository, moment string, refs []st
 	}
 	result.Repository = named
 	err = func() error {
-		here, err := t.issueIsHere(named, number)
+		here, labelsNow, err := t.issueHereWithLabels(named, number)
 		if err != nil {
 			return err
 		}
 		if !here {
 			result.Kind = "moved" // the issue has moved to another repository: nothing is written
 			return errMoved
+		}
+		if rules.IsProposalLabels(labelsNow) {
+			result.Kind = "proposed" // taken back to a proposal: the Factory writes no label or comment on it
+			return errProposed
 		}
 		for _, label := range labels.Add {
 			edit := []string{"issue", "edit", itoa64(number), "--repo", named, "--add-label", label}
@@ -167,6 +171,8 @@ func (t *Tracker) SliceStatus(number int64, repository, moment string, refs []st
 	switch {
 	case errors.Is(err, errMoved):
 		return answer("pending", "moved")
+	case errors.Is(err, errProposed):
+		return answer("refused", "proposed")
 	case err != nil:
 		return answer("pending", kindOf(err))
 	case result.Comment == "already_present":
@@ -175,7 +181,16 @@ func (t *Tracker) SliceStatus(number int64, repository, moment string, refs []st
 	return answer("done", "")
 }
 
-var errMoved = errors.New("moved")
+var (
+	errMoved    = errors.New("moved")
+	errProposed = errors.New("proposed")
+)
+
+// proposedAgain is why nothing is claimed on a slice's issue that product took back to a proposal (0.53.0).
+func proposedAgain(number int64) string {
+	return "Issue #" + itoa64(number) + " is a proposal again: product took it back to refine it, so the Factory does not build it. " +
+		"It is built once product marks it ready again in Product Studio."
+}
 
 // ClaimHolderView names the claim that holds a slice.
 type ClaimHolderView struct {
@@ -326,6 +341,9 @@ func (t *Tracker) SliceClaim(number int64, r ClaimRequest) (SliceClaim, error) {
 		}
 		if !issue.Open() || !issue.HasLabel(rules.SliceLabel) {
 			return answer("refused", "not_open", "Issue #"+itoa64(number)+" is no longer an open slice issue.")
+		}
+		if issue.IsProposal() {
+			return answer("refused", "proposed", proposedAgain(number))
 		}
 		if parsed := rules.ParseSliceBody(issue.Body); parsed == nil || parsed.SliceID != r.SliceID || parsed.Revision != r.Revision {
 			return answer("refused", "changed", "Issue #"+itoa64(number)+" no longer holds "+r.SliceID+" revision "+itoa(r.Revision)+" as it was taken in.")
@@ -529,6 +547,9 @@ func (t *Tracker) SliceAlive(number int64, r AliveRequest) (SliceAlive, error) {
 		}
 		if !issue.Open() || !issue.HasLabel(rules.SliceLabel) {
 			return answer("refused", "not_open")
+		}
+		if issue.IsProposal() {
+			return answer("refused", "proposed")
 		}
 		if parsed := rules.ParseSliceBody(issue.Body); parsed == nil || parsed.SliceID != r.SliceID || parsed.Revision != r.Revision {
 			return answer("refused", "changed")

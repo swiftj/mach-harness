@@ -216,6 +216,12 @@ type Refused struct {
 	Rest     store.Rest `json:"-"`
 }
 
+// ProposedSeen is a dependency that was a proposal when GitHub was last read: the slice ID its marker names, if any.
+type ProposedSeen struct {
+	SliceID *string    `json:"slice_id"`
+	Rest    store.Rest `json:"-"`
+}
+
 // Checked is a slice issue's check, cached while the issue has not changed.
 type Checked struct {
 	UpdatedAt     string           `json:"updated_at"`
@@ -296,6 +302,10 @@ type Ledger struct {
 	Intakes       map[string]*IntakeRecord `json:"intakes"`
 	Refused       map[string]*Refused      `json:"refused"`
 	Checked       map[string]*Checked      `json:"checked"`
+	// Proposed is, by issue number, each slice issue a slice here depends on that was a proposal at the last read of
+	// GitHub (0.53.0), so the plan can say plainly what a ready slice waits for. Only the dependency's identifiers are
+	// kept, and only while it is a proposal: nothing else of a proposal is ever recorded.
+	Proposed      map[string]*ProposedSeen `json:"proposed,omitzero"`
 	Status        map[string]*StatusWrite  `json:"status"`
 	StatusNonce   string                   `json:"status_nonce,omitzero"`
 	StatusSynced  map[string]string        `json:"status_synced,omitzero"`

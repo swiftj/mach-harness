@@ -190,6 +190,11 @@ type githubFound struct {
 	notAccepted []NotAccepted
 	problem     string
 	listed      []int
+	notes       []string
+	// proposed are the open proposals (0.53.0), read for what a ready slice waits for and what is coming, never to be
+	// built; nil when they could not be read.
+	proposed       []issues.ProposedSlice
+	proposedFailed string
 }
 
 func (l *Line) tracker(provider string) (*issues.Tracker, error) {
@@ -238,9 +243,20 @@ func (l *Line) fromGitHub(led *Ledger, dryRun bool) githubFound {
 	if listed.LimitReached {
 		found.problem = "200 or more issues are marked ready; only the first 200 were read this time."
 	}
+	if proposals := t.ProposedIn(listed.Repository); proposals.Issues != nil {
+		found.proposed = proposals.Issues
+	} else {
+		found.proposedFailed = proposals.Failure.KindOf()
+	}
 	for _, item := range listed.Issues {
 		issue := int(item.Number)
 		found.listed = append(found.listed, issue)
+		if item.Proposed {
+			// A slice caught part-way through being marked ready: its approval decides, as for any ready slice.
+			found.notes = append(found.notes, fmt.Sprintf("Issue #%d carries %s as well as %s; its approval decides whether it is built, as for any "+
+				"slice marked ready. Product Studio takes %s off when it marks a slice ready; if it stays, take it off the issue on GitHub.",
+				issue, rules.ProposedLabel, rules.ReadyLabel, rules.ProposedLabel))
+		}
 		key := fmt.Sprint(issue)
 		cached := led.Checked[key]
 		var checked *Checked
@@ -747,6 +763,10 @@ type Discovered struct {
 	rows             []*row
 	githubRead       bool
 	githubRepository *string
+	// proposed are the open proposals as GitHub gave them (0.53.0): for `mach progress` only, never taken in, never
+	// among NotAccepted. nil when they were not read.
+	proposed       []issues.ProposedSlice
+	proposedFailed string
 }
 
 // Withdrawn is a slice the ledger holds that its source no longer offers.
@@ -779,6 +799,8 @@ func (l *Line) Discover(led *Ledger, dryRun bool) *Discovered {
 	if gh.problem != "" {
 		d.Notes = append(d.Notes, gh.problem)
 	}
+	d.Notes = append(d.Notes, gh.notes...)
+	d.proposed, d.proposedFailed = gh.proposed, gh.proposedFailed
 	ghRows, waiting := withMocks(gh.rows, folders.mockFiles)
 	offered := map[string]bool{}
 	for _, r := range ghRows {
@@ -874,6 +896,9 @@ func (l *Line) Discover(led *Ledger, dryRun bool) *Discovered {
 				continue
 			}
 			reason = why
+		case e.Source == "github" && e.Issue != nil && proposalAt(gh.proposed, *e.Issue) != nil:
+			reason = fmt.Sprintf("Issue #%d is a proposal again: product took it back to refine it. It is taken in again once product marks it "+
+				"ready in Product Studio.", *e.Issue)
 		case e.Source == "github":
 			reason = fmt.Sprintf("Issue #%d is no longer open and marked ready.", deref(e.Issue))
 		case slices.Contains(folders.present, id):
@@ -891,7 +916,47 @@ func (l *Line) Discover(led *Ledger, dryRun bool) *Discovered {
 		}
 	}
 	d.NotAccepted = nonNil(d.NotAccepted)
+	if gh.read && gh.proposed != nil {
+		led.Proposed = proposedDependencies(led, d.rows, gh.proposed)
+	}
 	return d
+}
+
+// proposalAt is the proposal on issue n, nil when n is not one.
+func proposalAt(proposed []issues.ProposedSlice, n int) *issues.ProposedSlice {
+	for i := range proposed {
+		if proposed[i].Number == int64(n) {
+			return &proposed[i]
+		}
+	}
+	return nil
+}
+
+// proposedDependencies is, of the proposals GitHub gave, those a slice offered now or held in the ledger depends on by
+// issue: what the plan needs to say a ready slice waits for a slice product has not marked ready yet. nil when there is
+// none, so a ledger with no such dependency records nothing about proposals.
+func proposedDependencies(led *Ledger, rows []*row, proposed []issues.ProposedSlice) map[string]*ProposedSeen {
+	var out map[string]*ProposedSeen
+	note := func(deps []Dep) {
+		for _, d := range deps {
+			if d.Issue == nil {
+				continue
+			}
+			if p := proposalAt(proposed, *d.Issue); p != nil {
+				if out == nil {
+					out = map[string]*ProposedSeen{}
+				}
+				out[fmt.Sprint(*d.Issue)] = &ProposedSeen{SliceID: nilIfEmpty(p.SliceID)}
+			}
+		}
+	}
+	for _, r := range rows {
+		note(r.Depends)
+	}
+	for _, id := range sortedSlices(led) {
+		note(led.Slices[id].Depends)
+	}
+	return out
 }
 
 func nonNil[T any](l []T) []T {

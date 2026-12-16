@@ -18,10 +18,35 @@ type Issue struct {
 	Body      string   `json:"body"`
 	Labels    []string `json:"labels"`
 	UpdatedAt string   `json:"updated_at"`
+	// Assignees are the GitHub accounts the issue is assigned to, each in a login's form (0.53.0: on a proposal, who
+	// is refining it). Data only: nothing is decided by them.
+	Assignees []string `json:"assignees,omitzero"`
 }
 
 // HasLabel reports whether the issue carries label.
 func (i Issue) HasLabel(label string) bool { return contains(i.Labels, label) }
+
+// IsProposal reports whether the issue is a slice shared before it is ready (0.53.0): it carries mach:slice and
+// mach:proposed, and neither mach:ready nor mach:building. One that carries both is a slice caught part-way through
+// being marked ready, and its approval decides as for any ready slice. The Factory leaves a proposal alone.
+func (i Issue) IsProposal() bool { return IsProposalLabels(i.Labels) }
+
+// IsProposalLabels is IsProposal for an issue's labels.
+func IsProposalLabels(labels []string) bool {
+	return contains(labels, SliceLabel) && contains(labels, ProposedLabel) && !contains(labels, ReadyLabel) && !contains(labels, BuildingLabel)
+}
+
+// Logins are the entries of list in a GitHub login's form, each once, in order: anything else is dropped, never
+// repaired.
+func Logins(list []string) []string {
+	out := []string{}
+	for _, s := range list {
+		if IsLogin(s) && !contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
 
 // Open reports whether the issue is open.
 func (i Issue) Open() bool { return strings.EqualFold(i.State, "open") }

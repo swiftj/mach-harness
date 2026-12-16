@@ -8,6 +8,7 @@ import (
 
 	"mach/internal/cli"
 	"mach/internal/factory/intake/specs"
+	"mach/internal/issues"
 	"mach/internal/issues/rules"
 	"mach/internal/store"
 	"mach/internal/work"
@@ -27,8 +28,11 @@ type SliceProgress struct {
 	Issue    *int    `json:"issue"`
 	Revision int     `json:"revision,omitzero"`
 	TicketID *string `json:"ticket_id"`
-	// State is not_started, ready, in_progress, waiting_for_person, blocked or shipped.
+	// State is not_started, ready, in_progress, waiting_for_person, blocked, shipped or proposed (0.53.0: shared by
+	// product to refine, not marked ready, and never built until it is).
 	State string `json:"state"`
+	// RefinedBy is who is refining a proposal: the GitHub accounts its issue is assigned to; empty when none is.
+	RefinedBy []string `json:"refined_by,omitzero"`
 	// Who has it: "this machine", "@login" (the account whose claim holds the slice's issue) or "another machine"; ""
 	// when nobody has.
 	Who  string `json:"who"`
@@ -49,11 +53,14 @@ type SliceProgress struct {
 
 // EpicProgress is one epic's slices, in the product manager's order where it is known.
 type EpicProgress struct {
-	EpicID *string         `json:"epic_id"`
-	Title  *string         `json:"title"`
-	Issue  *int            `json:"issue"`
-	Counts map[string]int  `json:"counts"`
-	Slices []SliceProgress `json:"slices"`
+	EpicID *string `json:"epic_id"`
+	Title  *string `json:"title"`
+	Issue  *int    `json:"issue"`
+	// Counts are its slices by state; a proposal counts under "proposed" only.
+	Counts map[string]int `json:"counts"`
+	// Proposed is how many of its slices are proposals; they are listed after the others.
+	Proposed int             `json:"proposed"`
+	Slices   []SliceProgress `json:"slices"`
 }
 
 // TicketProgress is a ticket on this machine that belongs to no slice.
@@ -89,7 +96,10 @@ type Progress struct {
 	HoldingUp         []Holding        `json:"holding_up"`
 	WaitingForAPerson []string         `json:"waiting_for_a_person"`
 	Stale             []string         `json:"stale"`
-	Notes             []string         `json:"notes"`
+	// Proposed is how many proposals there are across the epics: what is coming. None is ever waiting, stale or
+	// holding anything up.
+	Proposed int      `json:"proposed"`
+	Notes    []string `json:"notes"`
 }
 
 // stageWords is a ticket's stage as a person says it.
@@ -109,7 +119,7 @@ var momentWords = map[string][2]string{
 }
 
 var stateWords = map[string]string{"not_started": "not started", "ready": "ready", "in_progress": "in progress", "waiting_for_person": "waiting for a person",
-	"blocked": "blocked", "shipped": "shipped"}
+	"blocked": "blocked", "shipped": "shipped", "proposed": "proposed"}
 
 var stateOrder = []string{"in_progress", "waiting_for_person", "blocked", "ready", "not_started", "shipped"}
 
@@ -159,6 +169,11 @@ func (l *Line) Progress() (*Progress, error) {
 	for id, e := range led.Slices {
 		if e.Issue != nil {
 			byIssue[*e.Issue] = id
+		}
+	}
+	for _, pr := range found.proposed {
+		if _, known := byIssue[int(pr.Number)]; !known && pr.SliceID != "" {
+			byIssue[int(pr.Number)] = pr.SliceID
 		}
 	}
 	p := &Progress{Repository: found.githubRepository, GitHubRead: found.githubRead, AsOf: l.now(), StaleAfterDays: l.cfgStale, Epics: []EpicProgress{},
@@ -261,12 +276,18 @@ func (l *Line) Progress() (*Progress, error) {
 	}
 
 	// The epic's other slices, by the order its issue gives: merged where a spec for that issue is on the integration
-	// branch, otherwise not started (not marked ready, or marked ready and not accepted).
+	// branch, otherwise not started (not marked ready, or marked ready and not accepted). Proposals first, each as what
+	// it is: proposed, with who is refining it.
 	shown, notAccepted := map[int]bool{}, map[int]bool{}
 	for _, it := range items {
 		if it.Issue != nil {
 			shown[*it.Issue] = true
 		}
+	}
+	items = append(items, l.proposalItems(found.proposed, items, shown, inGit)...)
+	if found.githubRead && found.proposed == nil {
+		p.Notes = append(p.Notes, fmt.Sprintf("The slices product has shared as proposals could not be read (%s); they are not shown this time.",
+			orDefault(found.proposedFailed, "other")))
 	}
 	for _, na := range found.NotAccepted {
 		if na.Issue != nil {
@@ -306,8 +327,14 @@ func (l *Line) Progress() (*Progress, error) {
 		}
 	}
 
-	// By epic, in the order the epics were first seen by slice number.
+	// By epic, in the order the epics were first seen by slice number; within an epic, proposals after the rest.
 	slices.SortStableFunc(items, func(a, b *progressItem) int {
+		if pa, pb := a.State == "proposed", b.State == "proposed"; pa != pb {
+			if pa {
+				return 1
+			}
+			return -1
+		}
 		ia, ib := place(a), place(b)
 		if ia != ib {
 			return ia - ib
@@ -326,6 +353,11 @@ func (l *Line) Progress() (*Progress, error) {
 		ep := &p.Epics[at]
 		ep.Counts[it.State]++
 		ep.Slices = append(ep.Slices, it.SliceProgress)
+		if it.State == "proposed" {
+			ep.Proposed++
+			p.Proposed++
+			continue // never waiting, stale or holding anything up: nobody is building it
+		}
 		name := orDefault(it.SliceID, fmt.Sprintf("#%d", deref(it.Issue)))
 		if it.State == "waiting_for_person" {
 			p.WaitingForAPerson = append(p.WaitingForAPerson, name)
@@ -371,6 +403,64 @@ func (l *Line) Progress() (*Progress, error) {
 	}
 	p.Notes = slices.Compact(p.Notes)
 	return p, nil
+}
+
+// proposalItems are the proposals (0.53.0) not already shown, each under its epic: proposed, with who is refining it,
+// or shipped where its spec is already on the integration branch (a slice written before Product Studio, shared since).
+// Nothing of a proposal is waiting, stale or holding anything up. An epic no other slice names is read once, for its
+// ID, title and order.
+func (l *Line) proposalItems(proposed []issues.ProposedSlice, items []*progressItem, shown map[int]bool, inGit specs.InGit) []*progressItem {
+	epics := map[int]*progressItem{}
+	for _, it := range items {
+		if it.epic.Issue != nil && epics[*it.epic.Issue] == nil {
+			epics[*it.epic.Issue] = it
+		}
+	}
+	read := map[int]*progressItem{}
+	epicFor := func(n int) (EpicRef, []int) {
+		if it := epics[n]; it != nil {
+			return it.epic, it.order
+		}
+		if it, ok := read[n]; ok {
+			if it == nil {
+				return EpicRef{Issue: ptr(n)}, nil
+			}
+			return it.epic, it.order
+		}
+		read[n] = nil
+		t, err := l.tracker("github")
+		if err != nil {
+			return EpicRef{Issue: ptr(n)}, nil
+		}
+		check := t.EpicCheck(int64(n), "", "")
+		if check.Epic == nil || check.Epic.Problem != "" {
+			return EpicRef{Issue: ptr(n)}, nil
+		}
+		it := &progressItem{epic: EpicRef{EpicID: check.Epic.EpicID, Issue: ptr(n), Title: check.Epic.Title}}
+		for _, o := range check.Epic.Order {
+			it.order = append(it.order, int(o))
+		}
+		read[n] = it
+		return it.epic, it.order
+	}
+	var out []*progressItem
+	for _, pr := range proposed {
+		n := int(pr.Number)
+		if shown[n] {
+			continue
+		}
+		shown[n] = true
+		it := &progressItem{SliceProgress: SliceProgress{SliceID: pr.SliceID, Title: ptr(pr.Title), Issue: ptr(n), State: "proposed",
+			RefinedBy: pr.Assignees, WaitsOn: []string{}, HoldsUp: []string{}}}
+		if pr.Epic != 0 {
+			it.epic, it.order = epicFor(int(pr.Epic))
+		}
+		if inGit.Issues[n] || pr.SliceID != "" && inGit.Slices[pr.SliceID] {
+			it.State, it.Stage, it.Note, it.RefinedBy = "shipped", "merged", "Its spec is on the integration branch.", nil
+		}
+		out = append(out, it)
+	}
+	return out
 }
 
 // place is where a slice comes in its epic: by the product manager's order where its issue is in it, then the rest.
@@ -546,6 +636,9 @@ func (p *Progress) Words() string {
 			}
 		}
 		var counts []string
+		if e.Proposed == len(e.Slices) {
+			counts = append(counts, "nothing marked ready yet")
+		}
 		for _, state := range stateOrder {
 			if n := e.Counts[state]; n > 0 {
 				counts = append(counts, fmt.Sprintf("%d %s", n, stateWords[state]))
@@ -567,6 +660,9 @@ func (p *Progress) Words() string {
 					who += ", ticket " + *s.TicketID
 				}
 				parts = append(parts, who)
+			}
+			if len(s.RefinedBy) > 0 {
+				parts = append(parts, "refined by @"+strings.Join(s.RefinedBy, ", @"))
 			}
 			if s.State == "in_progress" || s.State == "waiting_for_person" || s.State == "blocked" {
 				if s.Stage != "" {
@@ -596,6 +692,10 @@ func (p *Progress) Words() string {
 				line += ". " + s.Note
 			}
 			lines = append(lines, line)
+		}
+		if e.Proposed > 0 {
+			lines = append(lines, fmt.Sprintf("  %d proposed: shared by product to refine, and built only once product marks %s ready.", e.Proposed,
+				map[bool]string{true: "it", false: "them"}[e.Proposed == 1]))
 		}
 	}
 	if len(p.Tickets) > 0 {

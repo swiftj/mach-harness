@@ -75,6 +75,7 @@ type teamIssue struct {
 	Events    []teamEvent   `json:"events"`
 	Comments  []teamComment `json:"comments"`
 	SubIssues []int64       `json:"sub_issues"`
+	Assignees []string      `json:"assignees"`
 }
 
 type teamAccount struct {
@@ -213,7 +214,12 @@ func (g *teamGH) do(args []string) (string, string, int) {
 			for _, l := range issue.Labels {
 				labels = append(labels, map[string]string{"name": l})
 			}
-			list = append(list, map[string]any{"number": issue.Number, "labels": labels, "updatedAt": issue.UpdatedAt, "body": issue.Body})
+			assignees := []map[string]string{}
+			for _, a := range issue.Assignees {
+				assignees = append(assignees, map[string]string{"login": a})
+			}
+			list = append(list, map[string]any{"number": issue.Number, "title": issue.Title, "labels": labels, "updatedAt": issue.UpdatedAt,
+				"body": issue.Body, "assignees": assignees})
 		}
 		return teamLine(list), "", 0
 	case len(args) >= 3 && args[0] == "issue":
@@ -230,7 +236,15 @@ func (g *teamGH) do(args []string) (string, string, int) {
 				}
 				return teamLine(map[string]any{"comments": comments}), "", 0
 			}
-			return teamLine(map[string]any{"number": issue.Number, "url": "https://github.com/" + teamRepo + "/issues/" + args[2]}), "", 0
+			view := map[string]any{"number": issue.Number, "url": "https://github.com/" + teamRepo + "/issues/" + args[2]}
+			if strings.Contains(teamFlag(args, "--json"), "labels") {
+				labels := []map[string]string{}
+				for _, l := range issue.Labels {
+					labels = append(labels, map[string]string{"name": l})
+				}
+				view["labels"] = labels
+			}
+			return teamLine(view), "", 0
 		case "edit":
 			at := g.tick()
 			if label := teamFlag(args, "--add-label"); label != "" {
@@ -322,8 +336,13 @@ func (g *teamGH) api(args []string) (string, string, int) {
 			labels = []string{}
 		}
 		a := g.account(issue.Author)
+		assignees := issue.Assignees
+		if assignees == nil {
+			assignees = []string{}
+		}
 		return teamLine(map[string]any{"number": issue.Number, "state": issue.State, "title": issue.Title, "body": issue.Body, "labels": labels,
-			"updated_at": issue.UpdatedAt, "id": a.ID, "login": issue.Author, "type": "User", "created_at": "2026-12-01T00:00:00Z"}), "", 0
+			"updated_at": issue.UpdatedAt, "id": a.ID, "login": issue.Author, "type": "User", "created_at": "2026-12-01T00:00:00Z",
+			"assignees": assignees}), "", 0
 	case "events":
 		for _, e := range issue.Events {
 			out.WriteString(teamLine(map[string]any{"event": e.Event, "label": e.Label, "login": e.Login, "id": g.account(e.Login).ID, "type": "User",
@@ -336,7 +355,11 @@ func (g *teamGH) api(args []string) (string, string, int) {
 		}
 	case "sub_issues":
 		for _, n := range issue.SubIssues {
-			out.WriteString(teamLine(map[string]int64{"number": n}))
+			sub := map[string]any{"number": n}
+			if child := g.Issues[fmt.Sprint(n)]; child != nil {
+				sub["state"], sub["labels"] = child.State, child.Labels
+			}
+			out.WriteString(teamLine(sub))
 		}
 	}
 	return out.String(), "", 0

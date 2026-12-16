@@ -76,6 +76,7 @@ type fakeIssue struct {
 	Events    []fakeEvent   `json:"events"`
 	Comments  []fakeComment `json:"comments"`
 	SubIssues []int64       `json:"sub_issues"`
+	Assignees []string      `json:"assignees"`
 }
 
 type fakePR struct {
@@ -271,7 +272,12 @@ func (g *fakeGitHub) answer(args []string) (string, string, int) {
 			for _, l := range issue.Labels {
 				labels = append(labels, map[string]string{"name": l})
 			}
-			list = append(list, map[string]any{"number": issue.Number, "labels": labels, "updatedAt": issue.UpdatedAt, "body": issue.Body})
+			assignees := []map[string]string{}
+			for _, a := range issue.Assignees {
+				assignees = append(assignees, map[string]string{"login": a})
+			}
+			list = append(list, map[string]any{"number": issue.Number, "title": issue.Title, "labels": labels, "updatedAt": issue.UpdatedAt,
+				"body": issue.Body, "assignees": assignees})
 		}
 		if list == nil {
 			list = []map[string]any{}
@@ -295,7 +301,15 @@ func (g *fakeGitHub) answer(args []string) (string, string, int) {
 			if repo == "" {
 				repo = g.Repo
 			}
-			return line(map[string]any{"number": issue.Number, "url": "https://github.com/" + repo + "/issues/" + args[2]}), "", 0
+			view := map[string]any{"number": issue.Number, "url": "https://github.com/" + repo + "/issues/" + args[2]}
+			if strings.Contains(flagValue(args, "--json"), "labels") {
+				var labels []map[string]string
+				for _, l := range issue.Labels {
+					labels = append(labels, map[string]string{"name": l})
+				}
+				view["labels"] = labels
+			}
+			return line(view), "", 0
 		case "edit":
 			at := g.tick()
 			if label := flagValue(args, "--add-label"); label != "" {
@@ -387,8 +401,12 @@ func (g *fakeGitHub) api(args []string) (string, string, int) {
 		if labels == nil {
 			labels = []string{}
 		}
+		assignees := issue.Assignees
+		if assignees == nil {
+			assignees = []string{}
+		}
 		return line(map[string]any{"number": issue.Number, "state": issue.State, "title": issue.Title, "body": issue.Body, "labels": labels,
-			"updated_at": issue.UpdatedAt}), "", 0
+			"updated_at": issue.UpdatedAt, "assignees": assignees}), "", 0
 	case "events":
 		for _, e := range issue.Events {
 			a := g.account(e.Login)
@@ -402,7 +420,11 @@ func (g *fakeGitHub) api(args []string) (string, string, int) {
 		}
 	case "sub_issues":
 		for _, n := range issue.SubIssues {
-			out.WriteString(line(map[string]int64{"number": n}))
+			sub := map[string]any{"number": n}
+			if child := g.Issues[strconv.FormatInt(n, 10)]; child != nil {
+				sub["state"], sub["labels"] = child.State, child.Labels
+			}
+			out.WriteString(line(sub))
 		}
 	}
 	return out.String(), "", 0
